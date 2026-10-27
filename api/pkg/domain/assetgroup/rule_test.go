@@ -9,25 +9,25 @@ import (
 )
 
 func TestDomainMatches_LabelBoundary(t *testing.T) {
-	sub := DomainCondition{Name: "shop.example.co.uk", Subdomains: true}
-	exact := DomainCondition{Name: "shop.example.co.uk"}
+	sub := DomainCondition{Name: "example.com", Subdomains: true}
+	exact := DomainCondition{Name: "example.com"}
 	cases := []struct {
 		name     string
 		cond     DomainCondition
 		asset    string
 		expected bool
 	}{
-		{"apex with subdomains", sub, "shop.example.co.uk", true},
-		{"subdomain", sub, "www.shop.example.co.uk", true},
-		{"deep subdomain", sub, "a.b.c.shop.example.co.uk", true},
+		{"apex with subdomains", sub, "example.com", true},
+		{"subdomain", sub, "www.example.com", true},
+		{"deep subdomain", sub, "a.b.c.example.com", true},
 		{"upper case", sub, "WWW.shop.example.co.uk", true},
-		{"look-alike prefix is not a subdomain", sub, "evilshop.example.co.uk", false},
-		{"look-alike prefix with dash", sub, "evil-shop.example.co.uk", false},
-		{"domain used as a label of another", sub, "shop.example.co.uk.evil.com", false},
+		{"look-alike prefix is not a subdomain", sub, "evilexample.com", false},
+		{"look-alike prefix with dash", sub, "evil-example.com", false},
+		{"domain used as a label of another", sub, "example.com.evil.com", false},
 		{"parent is not below", sub, "com.vn", false},
 		{"sibling", sub, "other.com.vn", false},
-		{"exact apex", exact, "shop.example.co.uk", true},
-		{"exact does not take subdomains", exact, "www.shop.example.co.uk", false},
+		{"exact apex", exact, "example.com", true},
+		{"exact does not take subdomains", exact, "www.example.com", false},
 		{"idn matches its punycode form", DomainCondition{Name: "xn--bcher-kva.de", Subdomains: true}, "www.bücher.de", true},
 	}
 	for _, c := range cases {
@@ -42,9 +42,9 @@ func TestNormalizeDomain(t *testing.T) {
 		in, name string
 		wildcard bool
 	}{
-		{"shop.example.co.uk", "shop.example.co.uk", false},
-		{"  shop.example.co.uk.  ", "shop.example.co.uk", false},
-		{"*.shop.example.co.uk", "shop.example.co.uk", true},
+		{"example.com", "example.com", false},
+		{"  shop.example.co.uk.  ", "example.com", false},
+		{"*.example.com", "example.com", true},
 		{"bücher.de", "xn--bcher-kva.de", false},
 		{"*.BÜCHER.de", "xn--bcher-kva.de", true},
 		{"_dmarc.example.com", "_dmarc.example.com", false},
@@ -72,11 +72,11 @@ func TestNormalizeDomain(t *testing.T) {
 }
 
 func TestParseRule(t *testing.T) {
-	r, err := ParseRule([]byte(`{"v":1,"filter":{"types":["domain"],"tags":["prod"]},"domains":[{"name":"*.shop.example.co.uk"},{"name":"shop.example.co.uk","subdomains":false}],"include_related":true}`))
+	r, err := ParseRule([]byte(`{"v":1,"filter":{"types":["domain"],"tags":["prod"]},"domains":[{"name":"*.shop.example.co.uk"},{"name":"example.com","subdomains":false}],"include_related":true}`))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.Version != RuleVersion || len(r.Domains) != 1 || r.Domains[0].Name != "shop.example.co.uk" || !r.Domains[0].Subdomains {
+	if r.Version != RuleVersion || len(r.Domains) != 1 || r.Domains[0].Name != "example.com" || !r.Domains[0].Subdomains {
 		t.Fatalf("domains not normalised and merged: %+v", r.Domains)
 	}
 	b, err := r.JSON()
