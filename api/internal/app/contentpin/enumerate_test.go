@@ -52,7 +52,7 @@ func TestPin_EnumerationJobGetsPackAndLearnedLabels(t *testing.T) {
 		t.Fatalf("%d inputs, want the learned list", len(inputs))
 	}
 	lines := strings.Split(strings.TrimSpace(string(gunzip(t, inputs[0].Data))), "\n")
-	for _, want := range []string{"reports-uat", "reports", "uat", "campusweb", "ledger"} {
+	for _, want := range []string{"reports-uat", "reports", "uat", "campusweb", "ledger", "reports-uat2"} {
 		if !slices.Contains(lines, want) {
 			t.Errorf("%q missing from the learned labels %v", want, lines)
 		}
