@@ -141,12 +141,15 @@ describe('QueueDecisionActions', () => {
 
   it('four eyes: your own request has no decision control, and says why', () => {
     const { container } = render(<QueueDecisionActions {...base} canDecide own />)
-    expect(screen.queryByRole('button')).toBeNull()
+    expect(screen.queryByRole('button', { name: /approve|reject/i })).toBeNull()
     const own = container.querySelector('[data-slot="queue-own-request"]')
     expect(own).toHaveTextContent('Your request')
     expect(own).toHaveTextContent('Someone else decides a request you made.')
-    // Reachable by keyboard, so the reason can be read on focus.
-    expect(own).toHaveAttribute('tabindex', '0')
+    // A hint (HintText): a button with an info icon, never dotted-underlined
+    // text that reads as a broken link.
+    expect(own?.tagName).toBe('BUTTON')
+    expect(own?.querySelector('[data-slot="hint-text-icon"]')).not.toBeNull()
+    expect(own?.className).not.toMatch(/decoration-dotted|underline/)
   })
 
   it('four eyes on a card: the reason is written out', () => {
@@ -184,9 +187,10 @@ describe('QueueDecisionActions', () => {
         menu={[{ id: 'remind', label: 'Remind' }]}
       />
     )
-    const own = container.querySelector('span[data-slot="queue-own-request"]')
+    const own = container.querySelector('button[data-slot="queue-own-request"]')
     expect(own).toHaveTextContent('Your request')
-    expect(own).toHaveAttribute('tabindex', '0')
+    // It stands in for the decision buttons: their height (one row height).
+    expect(own).toHaveClass('h-control-dense')
     expect(screen.getByRole('group', { name: 'Actions for Request A' })).toHaveAttribute(
       'data-items',
       'remind'

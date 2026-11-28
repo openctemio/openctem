@@ -59,6 +59,14 @@ disagree. Change both together.
   `src/components/ui/__tests__/kit-restyle-ratchet.test.ts` counts today's
   overrides per file (`scripts/kit-restyle-debt.json`, `node
 scripts/kit-restyle.mjs --files`); the count may only go down.
+- An icon in a button sits `gap-1.5` from its label, the button's own gap: a
+  margin on the icon (`me-2`) is cancelled by the kit (`[&>svg]:mx-0`), so
+  buttons in a row never differ in their icon spacing.
+- Text that explains itself on demand is `HintText`
+  (`src/components/ui/hint-text.tsx`): the words, a small info icon as the
+  affordance, the explanation in a tooltip on hover, focus or a tap. No text is
+  dotted-underlined: it reads as a broken link and a phone cannot hover to
+  learn otherwise (`hint-text.test.tsx` fails on `decoration-dotted`).
 - Icon-only buttons are squares at every size (`icon`, `icon-sm`, `icon-seg`, `xs`, or
   `iconOnlyBelow` when the label shows only from a width up), in the tenant
   app and the platform console (`console/src`);
@@ -214,14 +222,15 @@ the phone top bar (the account menu, notifications), which keeps the bar's
 
 ### Decisions
 
-| Date       | Decision                                                                                                                                                              | By                                                            |
-| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------- |
-| 2026-11-12 | Control scale 32 / 28, 36 on entry pages                                                                                                                              | Owner                                                         |
-| 2026-11-13 | Text fields and selects share the row height (32), not 36                                                                                                             | Coordinator, under the owner's "do the best"                  |
-| 2026-11-13 | Organization chip initials 12 px 600 (the 12 px floor holds)                                                                                                          | Design                                                        |
-| 2026-11-13 | Phone heights = the live UI (36, small 32, large 40; fields 36 with 16 px text), compact button content, 44 px as an invisible touch target, icon-only buttons square | Owner, after viewing the preview and the live UI on his phone |
-| 2026-11-15 | Popups keep 16 px from every screen edge (phone top-bar sheets keep the bar's 8 px, as the shell package set them)                                                    | Owner                                                         |
-| 2026-11-15 | On a touch screen no popup focuses a text field on open (typing surfaces listed once); a picker sheet follows the visible viewport when the keyboard opens            | Owner                                                         |
+| Date       | Decision                                                                                                                                                              | By                                                             |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------- |
+| 2026-11-12 | Control scale 32 / 28, 36 on entry pages                                                                                                                              | Owner                                                          |
+| 2026-11-13 | Text fields and selects share the row height (32), not 36                                                                                                             | Coordinator, under the owner's "do the best"                   |
+| 2026-11-13 | Organization chip initials 12 px 600 (the 12 px floor holds)                                                                                                          | Design                                                         |
+| 2026-11-13 | Phone heights = the live UI (36, small 32, large 40; fields 36 with 16 px text), compact button content, 44 px as an invisible touch target, icon-only buttons square | Owner, after viewing the preview and the live UI on his phone  |
+| 2026-11-15 | Popups keep 16 px from every screen edge (phone top-bar sheets keep the bar's 8 px, as the shell package set them)                                                    | Owner                                                          |
+| 2026-11-15 | On a touch screen no popup focuses a text field on open (typing surfaces listed once); a picker sheet follows the visible viewport when the keyboard opens            | Owner                                                          |
+| 2026-11-28 | Filled button in dark = toned paper `primary-fill` (no white slab); hints are `HintText` with an info icon, never dotted-underlined text                              | Design, after the owner's "the buttons look bad" (phone, dark) |
 
 ## Entry pages
 
@@ -1001,8 +1010,9 @@ and no page rebuilds:
   finding page) with the same dialogs; there is no second decision component. Without the permission there is no decision control. New decisions and bulk decisions
   are not added by a page: they need their own design with gates, confirm and audit.
 - **Four eyes**: nobody decides a request they made. The decision controls are absent and "Your request"
-  stands in their place, with the reason on hover and focus in a table row and written out on a card. The
-  server is the authority; the list only says so.
+  stands in their place, as a `HintText` (the words, an info icon, the reason in its tooltip on hover, focus
+  or a tap) in a table row and on a phone card, and written out on a desktop card. The server is the
+  authority; the list only says so.
 - **Reason dialog** (`QueueReasonDialog`): Reject, and any decision the queue asks a reason for. It shows
   what is decided, one required reason field with its length, and keeps the typed reason when the save fails.
 - **Decide by** (`QueueDecideBy`): a calendar date (the exact time on hover); once it has passed, "Overdue"
@@ -1016,10 +1026,14 @@ and no page rebuilds:
 - **Phone** (`QueueCard`): a phone card of the list kit, balanced on both sides, with no line that holds
   one control alone:
   - the title line: the item's name (two lines at most) with its state chip at the end (`state`: Pending,
-    the severity of a finding that waits to close);
-  - the reason or evidence, two lines at most;
+    the severity of a finding that waits to close). A name too long to share its line takes the card's
+    full width and the chip moves under it: a name is never cut to make room for a chip;
+  - the reason or evidence, two lines at most; a requester's own words are quoted (`<q>`), so a short
+    note ("False") never reads as a value;
   - one line of key facts (`meta`: what is asked, by when, who asked; the last item gives way with an
-    ellipsis) with the decision at its end: `QueueDecisionActions layout="compact"`, one main action (Approve,
+    ellipsis). Each fact says what it is in its own words ("Requested by you", "Decide by 11 Dec"), never
+    a bare value ("You") that only a column header would explain; who asked is left out when the controls
+    already say "Your request" with the decision at its end: `QueueDecisionActions layout="compact"`, one main action (Approve,
     with its icon) and More, whose first item is the second decision (Reject). "Your request" reads as in a
     row. Where nothing can be decided (no permission, a decided request) a chevron to the item (`href`) holds
     the end instead, a pointer target only (the title is the link for the keyboard).
@@ -1081,7 +1095,8 @@ Every settings page is built from the same parts (`@/features/shared`):
     that does not fit beside it, and a `wide` control (a text field or
     select), goes under the text. `SettingsSwitchRow`
     is the row of an on / off setting: the label names the switch, the hint
-    describes it.
+    describes it; at every width the switch is level with the label's first
+    line, never centred on a long hint.
   - `SettingsBlock` with `SettingsFieldGrid` and `SettingsField`: fields with
     the label above, as many columns as fit. `SettingsField` ties the label,
     the hint and the error to the control (`aria-describedby`,
@@ -1236,6 +1251,10 @@ Fallback` (a local Arial or Liberation Sans with Inter's average width,
   `surface-sunken` (wells), `border-subtle` (inner dividers),
   `border-strong` (inputs, 3:1), `fg-dim` (low-priority rows; a colour, never
   opacity).
+- The filled button (`Button` default) draws with `primary-fill`: the ink in
+  light; in dark a toned paper (`#DDE3EC`, ink text 13.8:1), so the page's
+  main action and a full-width sheet action stand out without a glaring
+  white slab. `primary` itself (tooltips, selected chips) is unchanged.
 - Radius by role: 4 px chips (`rounded-sm`), 6 px buttons and inputs
   (`rounded-md`), 8 px cards and dialogs (`rounded-lg`).
 - `src/styles/__tests__/contrast.test.ts` checks the brand values and every
