@@ -883,6 +883,7 @@ export default function ControlTestingPage() {
       value: summaryStats.total,
       onClick: () => setStatusParam('all'),
       active: statusFilter === 'all',
+      isDefault: true,
     },
     {
       key: 'passed',

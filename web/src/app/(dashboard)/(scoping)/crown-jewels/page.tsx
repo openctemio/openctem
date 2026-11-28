@@ -313,6 +313,7 @@ export default function CrownJewelsPage() {
         setFilterType('all')
       },
       active: filterExposure === 'all' && filterType === 'all',
+      isDefault: true,
     },
     {
       key: 'exposed',
