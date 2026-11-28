@@ -189,6 +189,8 @@ describe('QueueDecisionActions', () => {
     )
     const own = container.querySelector('button[data-slot="queue-own-request"]')
     expect(own).toHaveTextContent('Your request')
+    // It stands in for the decision buttons: their height (one row height).
+    expect(own).toHaveClass('h-control-dense')
     expect(screen.getByRole('group', { name: 'Actions for Request A' })).toHaveAttribute(
       'data-items',
       'remind'
