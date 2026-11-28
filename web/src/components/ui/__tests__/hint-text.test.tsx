@@ -32,6 +32,7 @@ describe('HintText', () => {
     )
     const b = screen.getByRole('button', { name: /Your request/ })
     expect(b).toHaveAttribute('type', 'button')
+    expect(b).toHaveAttribute('data-variant', 'link')
     expect(b).toHaveTextContent('Another approver must decide.')
     expect(b.querySelector('[data-slot="hint-text-icon"]')).not.toBeNull()
     expect(b.className).not.toMatch(/underline|decoration-dotted/)
