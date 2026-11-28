@@ -128,6 +128,9 @@ describe('brand tokens', () => {
     it(`${mode}: the accent, links, focus ring and inputs`, () => {
       pair('--signal-ink', '--signal', 4.5)
       pair('--primary-foreground', '--primary', 4.5)
+      // The filled button: its label, and the fill against the ground (3:1).
+      pair('--primary-foreground', '--primary-fill', 7)
+      pair('--primary-fill', '--background', 3)
       for (const bg of ['--background', '--card']) {
         pair('--signal-text', bg, 4.5)
         pair('--ring', bg, 3)

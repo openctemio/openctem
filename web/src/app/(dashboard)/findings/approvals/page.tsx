@@ -173,7 +173,9 @@ function JustificationCell({ approval, lines = 1 }: { approval: ApiApproval; lin
         )}
         title={text}
       >
-        {text}
+        {/* On a card, with no column header over it, the note is quoted: the
+            requester's words, never a bare value ("False") of unclear meaning. */}
+        {lines === 2 ? <q>{text}</q> : text}
       </span>
     </div>
   )
@@ -204,6 +206,20 @@ function RequesterCell({
 }) {
   const { t } = useTranslation()
   const who = approvalRequester(approval, currentUserId)
+  // In a card's facts line a bare name ("You", "Alice") says nothing about
+  // its role there: the fact is the whole phrase.
+  if (inline) {
+    if (who.kind === 'you') {
+      return <span>{t('findings.approvals.requestedByYou', 'Requested by you')}</span>
+    }
+    const name =
+      who.kind === 'actor'
+        ? t(`findings.approvals.actor.${who.actor}`, APPROVAL_ACTOR_LABELS[who.actor] ?? who.actor)
+        : who.kind === 'member'
+          ? who.name
+          : t('findings.approvals.requesterFormer', 'Former member')
+    return <span>{t('findings.approvals.requestedBy', 'Requested by {name}', { name })}</span>
+  }
   switch (who.kind) {
     case 'actor':
       return (
@@ -960,12 +976,18 @@ export default function ApprovalsPage() {
                             </span>
                           ) : null,
 
-                          <RequesterCell
-                            key="by"
-                            inline
-                            approval={approval}
-                            currentUserId={currentUserId}
-                          />,
+                          // "Your request" in the controls already says who asked.
+                          approval.status === 'pending' &&
+                          !approval.batch_id &&
+                          can(Permission.FindingsApprove) &&
+                          isOwnApproval(approval, currentUserId) ? null : (
+                            <RequesterCell
+                              key="by"
+                              inline
+                              approval={approval}
+                              currentUserId={currentUserId}
+                            />
+                          ),
                         ]}
                         actions={actionsCell(approval, 'compact')}
                       />

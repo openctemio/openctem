@@ -15,6 +15,8 @@ import { MetaLine } from '../text-layout'
  * the card, and the text always at the full card width.
  *
  *   [ ] Title, up to two lines .......................... [State]
+ *       (a title too long to share its line takes the full width, and the
+ *       state moves under it: never a title cut beside a chip)
  *       The reason, two lines at most
  *       Key fact ...................................... [Approve] [...]
  *       (a key fact too long to share the line takes the full width, and the
@@ -92,12 +94,22 @@ export function QueueCard({
         />
       )}
       <div className="grid min-w-0 flex-1 gap-1.5">
-        <div data-slot="queue-card-head" className="flex min-w-0 items-start gap-2">
-          <div data-slot="queue-card-title" className="min-w-0 flex-1">
+        {/* The state shares the title's line while the whole title fits
+            beside it; a longer title takes the full card width and the state
+            moves under it (flex-wrap with the title's own width as its basis),
+            so a title is never cut to leave room for a chip. */}
+        <div
+          data-slot="queue-card-head"
+          className="flex min-w-0 flex-wrap items-start gap-x-2 gap-y-1"
+        >
+          <div data-slot="queue-card-title" className="min-w-0 flex-[1_1_auto] *:max-w-none">
             {title}
           </div>
           {state ? (
-            <div data-slot="queue-card-state" className="flex shrink-0 items-center gap-1.5">
+            <div
+              data-slot="queue-card-state"
+              className="flex shrink-0 flex-wrap items-center gap-1.5"
+            >
               {state}
             </div>
           ) : null}
