@@ -31,16 +31,36 @@ describe('FilterSelect', () => {
     expect(screen.queryByRole('button', { name: 'Clear Status' })).not.toBeInTheDocument()
   })
 
-  it("keeps the clear button's room while nothing is filtered, so a value never resizes it", () => {
+  // Owner reports 2026-11-27 ("Target: All" in a box sized for "Known
+  // exploited", chevron mid-way) and the list header's no-jump rule: the
+  // token hugs what it shows, its place in the toolbar keeps one width.
+  it('hugs what it shows inside a place sized by every value and the clear button', () => {
     const { rerender } = render(
       <FilterSelect label="Status" value="" options={options} onChange={() => {}} />
     )
-    const room = document.querySelector('[data-slot=filter-select-clear-room]')
-    expect(room).toHaveClass('aspect-square', 'me-1', 'shrink-0')
-    expect(room).toHaveAttribute('aria-hidden')
+    const slot = document.querySelector('[data-slot=filter-select-slot]') as HTMLElement
+    const place = slot.querySelector('[data-slot=filter-select-place]') as HTMLElement
+    const token = slot.querySelector('[data-slot=filter-select]') as HTMLElement
+    // The invisible place is in the flow and sizes the slot; the token is
+    // drawn over its start (out of the flow), never wider than it.
+    expect(slot).toHaveClass('relative', 'inline-flex')
+    expect(place).toHaveClass('invisible')
+    expect(place).toHaveAttribute('aria-hidden', 'true')
+    expect(token).toHaveClass('absolute', 'start-0', 'max-w-full')
+    // The place holds every value (up to 7rem) and the clear button's square.
+    const sized = Array.from(
+      place.querySelectorAll('[data-slot=toolbar-slot] > [aria-hidden=true]')
+    )
+    expect(sized.map((el) => el.getAttribute('data-label'))).toEqual(['All', 'Pending', 'Approved'])
+    expect(place.querySelector('.aspect-square')).not.toBeNull()
+    // The place adds no text to the page (generated content only).
+    expect(place).toHaveTextContent(/^$/)
+    // The token: nothing after the chevron but its padding, no room kept.
+    const trigger = screen.getByRole('button', { name: 'Status: All' })
+    expect(trigger.lastElementChild?.tagName.toLowerCase()).toBe('svg')
+    expect(token.querySelector('.aspect-square')).toBeNull()
     rerender(<FilterSelect label="Status" value="pending" options={options} onChange={() => {}} />)
-    expect(document.querySelector('[data-slot=filter-select-clear-room]')).toBeNull()
-    // Same square as the room: the token's own height, as wide as tall.
+    // Same square as the place keeps: the token's own height, as wide as tall.
     expect(document.querySelector('[data-slot=filter-select-clear]')).toHaveClass(
       'aspect-square',
       'me-1',
@@ -58,7 +78,8 @@ describe('FilterSelect', () => {
         onChange={() => {}}
       />
     )
-    expect(document.querySelector('[data-slot=filter-select-clear-room]')).toBeNull()
+    const place = document.querySelector('[data-slot=filter-select-place]') as HTMLElement
+    expect(place.querySelector('.aspect-square')).toBeNull()
   })
 
   it('lists every value with its count and picks one', async () => {
@@ -134,10 +155,12 @@ describe('FilterSelect', () => {
       '@max-4xl/toolbar:hidden',
       'group-data-[fold=true]/toolbar:hidden'
     )
-    // The key sizes the slot too, so folding moves nothing.
-    const sized = Array.from(trigger.querySelectorAll('[data-slot=toolbar-slot] [data-label]')).map(
-      (el) => el.getAttribute('data-label')
-    )
+    // The key sizes the place too, so folding moves nothing.
+    const sized = Array.from(
+      document.querySelectorAll(
+        '[data-slot=filter-select-place] [data-slot=toolbar-slot] > [aria-hidden=true]'
+      )
+    ).map((el) => el.getAttribute('data-label'))
     expect(sized).toEqual(['All', 'Pending', 'Approved', 'State'])
   })
 
@@ -147,7 +170,7 @@ describe('FilterSelect', () => {
     )
     const trigger = screen.getByRole('button', { name: 'State: Pending' })
     expect(trigger.querySelector('[data-slot=filter-select-key]')).toBeNull()
-    expect(trigger.querySelector('[data-slot=toolbar-slot]')).toHaveTextContent('Pending')
+    expect(trigger.querySelector('[data-slot=filter-select-value]')).toHaveTextContent('Pending')
   })
 
   it('the key never stands in without foldLabel, or for a select that always has a value', () => {

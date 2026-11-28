@@ -9,13 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Tabs, TabsList, TabsTrigger, TabsCount } from '@/components/ui/tabs'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { confirmName } from '@/lib/confirm-name'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
+import { FilterSelect } from '@/features/shared/components/filter-select'
 import { RefreshButton, TableSkeleton } from '@/components/list-page-parts'
 import { useUrlFilter } from '@/hooks/use-url-param'
 import { Can, useCanMutate } from '@/lib/permissions'
@@ -208,26 +202,16 @@ export function CapabilitiesSection() {
   const toolbarStart = (
     <>
       {categories.length > 0 && (
-        <Select value={categoryFilter} onValueChange={setCategoryFilter}>
-          <SelectTrigger
-            className="w-[160px]"
-            aria-label={t('scans.capabilities.filter.categoryLabel', 'Category')}
-          >
-            <SelectValue
-              placeholder={t('scans.capabilities.filter.allCategories', 'All categories')}
-            />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">
-              {t('scans.capabilities.filter.allCategories', 'All categories')}
-            </SelectItem>
-            {categories.map((cat) => (
-              <SelectItem key={cat} value={cat} className="capitalize">
-                {cat}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        <FilterSelect
+          label={t('scans.capabilities.filter.categoryLabel', 'Category')}
+          value={categoryFilter}
+          allValue="all"
+          onChange={setCategoryFilter}
+          options={categories.map((cat) => ({
+            value: cat,
+            label: cat.replace(/\b\w/g, (c) => c.toUpperCase()),
+          }))}
+        />
       )}
     </>
   )

@@ -677,6 +677,7 @@
   "attackSurface.queue.notInScope": "Chưa trong phạm vi.",
   "attackSurface.queue.notInScopeShort": "Chưa trong phạm vi",
   "attackSurface.queue.reasonFilter": "Lọc theo lý do",
+  "attackSurface.queue.reasonLabel": "Lý do",
   "attackSurface.queue.resolvedFrom": "Phân giải từ {names}",
   "attackSurface.queue.scopeAdded.one": "Đã thêm {pattern} vào phạm vi",
   "attackSurface.queue.scopeAdded.other": "Đã thêm {count} mục vào phạm vi",

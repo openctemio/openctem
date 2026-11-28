@@ -18,13 +18,7 @@ import { useTranslation } from '@/context/i18n-provider'
 import { usePermissions } from '@/context/permission-provider'
 import { Permission } from '@/lib/permissions'
 import { Button } from '@/components/ui/button'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
+import { FilterSelect } from '@/features/shared/components/filter-select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState } from '@/features/shared/components/empty-state'
 import { ErrorState } from '@/features/shared/components/error-state'
@@ -370,50 +364,32 @@ export function SuggestionsInbox() {
         }}
         start={
           <>
-            <Select
+            <FilterSelect
+              label={t('remediationHub.suggestions.kindFilter')}
               value={kind}
-              onValueChange={(v) => {
+              allValue="all"
+              onChange={(v) => {
                 setKind(v as SuggestionKind | 'all')
                 setPage(1)
               }}
-            >
-              <SelectTrigger
-                className="w-auto min-w-36"
-                aria-label={t('remediationHub.suggestions.kindFilter')}
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">{t('remediationHub.suggestions.allKinds')}</SelectItem>
-                {(['new_group', 'join', 'task_route'] as const).map((k) => (
-                  <SelectItem key={k} value={k}>
-                    {t(`remediationHub.kind.${k}`)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Select
+              options={(['new_group', 'join', 'task_route'] as const).map((k) => ({
+                value: k,
+                label: t(`remediationHub.kind.${k}`),
+              }))}
+            />
+            <FilterSelect
+              label={t('remediationHub.suggestions.keyKindFilter')}
               value={keyKind}
-              onValueChange={(v) => {
+              allValue="all"
+              onChange={(v) => {
                 setKeyKind(v)
                 setPage(1)
               }}
-            >
-              <SelectTrigger
-                className="w-auto min-w-36"
-                aria-label={t('remediationHub.suggestions.keyKindFilter')}
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">{t('remediationHub.suggestions.allFixes')}</SelectItem>
-                {['upgrade', 'rotate', 'sol', 'control'].map((k) => (
-                  <SelectItem key={k} value={k}>
-                    {t(`remediationHub.keyKind.${k}`)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              options={['upgrade', 'rotate', 'sol', 'control'].map((k) => ({
+                value: k,
+                label: t(`remediationHub.keyKind.${k}`),
+              }))}
+            />
           </>
         }
         end={
