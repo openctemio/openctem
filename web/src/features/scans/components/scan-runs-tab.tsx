@@ -414,6 +414,7 @@ function ScanRunsTable() {
       value: counts?.total ?? 0,
       onClick: () => setStatus('all'),
       active: statusFilter === 'all',
+      isDefault: true,
     },
     {
       key: 'running',

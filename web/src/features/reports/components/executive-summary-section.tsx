@@ -60,7 +60,7 @@ export function ExecutiveSummarySection() {
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <Select value={days} onValueChange={(v) => setDays(v as Period)}>
-            <SelectTrigger className="w-[150px]" aria-label={t('insights.period.label', 'Period')}>
+            <SelectTrigger aria-label={t('insights.period.label', 'Period')}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>

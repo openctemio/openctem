@@ -634,7 +634,7 @@ vars:
     group: "Authentication"
     type: duration
     default: "30s"
-    description: "How long after a refresh-token rotation the same client may present the replaced token again (parallel requests) and receive the successor already issued instead of ending the session. 0 disables; capped at 2m. Any other reuse still ends the session."
+    description: "How long after a refresh-token rotation the same client may present the replaced token again (parallel requests) and receive the successor already issued instead of ending the session. 0 disables; capped at 2m; `/auth/token` uses at most 5s. Requires the same user agent and the browser's client binding (`X-Refresh-Client-Binding`, forwarded by the web server); any other reuse still ends the session."
   - name: SCOPE_DENY_EXTRA
     component: api
     group: "Organizations and scope guardrails"
@@ -1632,6 +1632,11 @@ vars:
     type: string
     default: "unset"
     description: "`1` opens every private range. Honored only with `APP_ENV=development`: with any other `APP_ENV` (or none) the API refuses to start, because it would open the platform's own network to every organization. Use `OPENCTEM_HTTPSEC_ALLOW_PRIVATE_CIDRS` instead. Any value other than empty, `0` or `1` is refused."
+  - name: OPENCTEM_HTTPSEC_PLATFORM_HOSTS
+    component: api
+    group: "Integrations"
+    type: list
+    description: "Comma-separated hosts of more platform services (host names, IP addresses, host:port or URLs) that outbound calls of the API must never reach, whatever private ranges are opened. The API already blocks its database and cache hosts (`DB_HOST`, `REDIS_HOST`), the web and gateway health URLs and its own addresses, and resolves the list again every minute. Compose sets it to the admin console service."
   - name: OPENCTEM_HTTPSEC_ALLOW_PRIVATE_CIDRS
     component: api
     group: "Integrations"

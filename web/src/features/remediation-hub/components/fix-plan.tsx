@@ -329,6 +329,7 @@ export function FixPlan() {
       value: openCount,
       onClick: () => setOnly({}),
       active: view === 'open' && !mine && !overdue && !campaignId,
+      isDefault: true,
     },
     {
       key: 'overdue',
