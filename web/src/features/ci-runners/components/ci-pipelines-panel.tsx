@@ -188,6 +188,7 @@ export function CIPipelinesPanel() {
       hint: t('scans.ci.metric.active', 'active'),
       onClick: clearFilters,
       active: statuses.length === 0 && !includeInactive && !hasOverrides,
+      isDefault: true,
     },
     {
       key: 'fresh',
@@ -206,7 +207,11 @@ export function CIPipelinesPanel() {
       label: t('scans.ci.metric.failing', 'Failing gate'),
       value: n('failing'),
       tone: 'danger',
-      detail: t('scans.ci.metric.failingDetail', 'last default-branch run failed'),
+      detail: t(
+        'scans.ci.metric.failingDetail',
+        '{count, plural, =0 {no default-branch run failing} other {last default-branch run failed}}',
+        { count: n('failing') }
+      ),
       onClick: () => toggleStatuses(QUICK.failing),
       active: sameSet(statuses, QUICK.failing),
     },

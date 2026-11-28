@@ -13,7 +13,7 @@
 
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
-import { Check, CircleCheck, Copy, Loader2, TriangleAlert } from 'lucide-react'
+import { Check, CircleCheck, Copy, Loader2, Plus, TriangleAlert } from 'lucide-react'
 import Link from '@/components/link'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -689,6 +689,7 @@ export function CISetupEntry({
   return (
     <>
       <Button size={size} onClick={() => setOpen('steps')}>
+        <Plus aria-hidden />
         {t('scans.ci.connect.open', 'Connect a CI provider')}
       </Button>
       {open === 'steps' && (

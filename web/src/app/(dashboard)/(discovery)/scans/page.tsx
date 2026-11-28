@@ -880,6 +880,7 @@ function ConfigurationsTab() {
       value: stats?.total ?? 0,
       onClick: () => setStatusFilter('all'),
       active: statusFilter === 'all',
+      isDefault: true,
     },
     {
       key: 'active',
