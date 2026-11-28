@@ -72,7 +72,8 @@ export interface FilterSelectProps<V extends string> {
    * The token keeps one width whatever it shows (a fixed scope chip that the
    * list header's no-jump rule covers): the value sits in a box as wide as
    * the longest value, cut to 7rem, and a longer one (a saved view's "Set by
-   * the view") ends in an ellipsis, whole in its title. Without it the token
+   * the view") ends in an ellipsis, whole in its title. Default: on when the
+   * token is not `clearable` (a fixed scope), off otherwise. Without it the token
    * hugs what it shows: key, value, chevron and, once filtered, the clear
    * button, with no empty room inside (owner report 2026-11-27: "Target: All"
    * stood in a box sized for "Known exploited", its chevron mid-way).
@@ -106,11 +107,15 @@ export function FilterSelect<V extends string>({
   clearable = true,
   foldLabel = false,
   sizeLabels,
-  holdWidth = false,
+  holdWidth: holdWidthProp,
   onOpenChange,
   className,
 }: FilterSelectProps<V>) {
   const { t, locale } = useTranslation()
+  // A token that cannot be cleared is a fixed scope (State, Origin, Practice):
+  // the list header's no-jump rule covers it, so it holds its width unless the
+  // caller says otherwise. A clearable filter hugs what it shows.
+  const holdWidth = holdWidthProp ?? !clearable
   const all = allLabel ?? t('common.filter.all', 'All')
   const current = options.find((o) => o.value === value)
   const filtered = clearable && value !== allValue && Boolean(current)

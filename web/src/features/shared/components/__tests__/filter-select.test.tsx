@@ -227,4 +227,34 @@ describe('FilterSelect', () => {
     expect(clear).toHaveClass('aspect-square')
     expect(clear).not.toHaveClass('w-7')
   })
+  // A token that cannot be cleared is a fixed scope (the scans list's State and
+  // Origin): choosing a value must not move the toolbar row, so it holds its
+  // width by default; a clearable filter hugs what it shows.
+  it('holds its width by default when it is not clearable, and hugs when it is', () => {
+    const view = render(
+      <FilterSelect
+        label="State"
+        value=""
+        options={options}
+        clearable={false}
+        onChange={() => {}}
+      />
+    )
+    const token = () => document.querySelector('[data-slot=filter-select]')
+    expect(token()).toHaveAttribute('data-hold-width', 'true')
+    expect(document.querySelector('[data-slot=toolbar-slot]')).not.toBeNull()
+    view.rerender(
+      <FilterSelect
+        label="State"
+        value=""
+        options={options}
+        clearable={false}
+        holdWidth={false}
+        onChange={() => {}}
+      />
+    )
+    expect(token()).not.toHaveAttribute('data-hold-width')
+    view.rerender(<FilterSelect label="Status" value="" options={options} onChange={() => {}} />)
+    expect(token()).not.toHaveAttribute('data-hold-width')
+  })
 })
