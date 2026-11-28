@@ -626,6 +626,7 @@ export default function BusinessUnitsPage() {
         setFilterRiskTolerance('all')
       },
       active: filterCriticality === 'all' && filterRiskTolerance === 'all',
+      isDefault: true,
     },
     {
       key: 'critical',

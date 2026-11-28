@@ -431,19 +431,22 @@ export default function CompliancePage() {
   const metrics: MetricStripItem[] = [
     {
       key: 'frameworks',
-      label: 'Frameworks',
+      label: t('scoping.compliance.metric.frameworks', 'Frameworks'),
       value: stats.totalFrameworks,
       href: '/compliance?tab=frameworks',
-      active: activeTab === 'frameworks',
     },
     {
       key: 'controls',
-      label: 'Controls',
+      label: t('scoping.compliance.metric.controls', 'Controls'),
       value: apiStats?.total_controls ?? stats.totalControls,
       // Counted from the selected framework's controls, loaded on the Controls tab.
-      hint: activeTab === 'controls' ? `${stats.byStatus.implemented} implemented` : undefined,
+      hint:
+        activeTab === 'controls'
+          ? t('scoping.compliance.metric.implemented', '{count} implemented', {
+              count: stats.byStatus.implemented,
+            })
+          : undefined,
       href: '/compliance?tab=controls',
-      active: activeTab === 'controls',
     },
   ]
 

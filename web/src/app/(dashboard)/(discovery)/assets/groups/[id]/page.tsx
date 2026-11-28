@@ -779,14 +779,12 @@ function AssetGroupDetailContent({ params }: PageProps) {
                 label: t('assetGroups.detail.stat.assets', 'Total assets'),
                 value: group.assetCount,
                 onClick: () => handleTabChange('assets'),
-                active: activeTab === 'assets',
               },
               {
                 key: 'findings',
                 label: t('assetGroups.detail.stat.findings', 'Findings'),
                 value: group.findingCount,
                 onClick: () => handleTabChange('findings'),
-                active: activeTab === 'findings',
               },
             ]}
           />

@@ -628,6 +628,7 @@ export function EASMExposureItems() {
       label: t('attackSurface.exposures.metric.total', 'Exposures'),
       value: s?.total ?? 0,
       active: severities.length === 0,
+      isDefault: true,
       onClick: () => setList('severity', []),
     },
     sevItem('critical', 'danger'),

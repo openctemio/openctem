@@ -665,7 +665,7 @@
   "scans.ci.metric.attention": "Cũ hoặc suy giảm",
   "scans.ci.metric.attentionDetail": "{stale} cũ, {degraded} suy giảm",
   "scans.ci.metric.failing": "Cổng không đạt",
-  "scans.ci.metric.failingDetail": "lần chạy gần nhất trên nhánh mặc định không đạt",
+  "scans.ci.metric.failingDetail": "{count, plural, =0 {không có lần chạy nào trên nhánh mặc định không đạt} other {lần chạy gần nhất trên nhánh mặc định không đạt}}",
   "scans.ci.metric.fresh": "Còn mới",
   "scans.ci.metric.ofTotal": "trên {total}",
   "scans.ci.metric.pipelines": "Pipeline CI",

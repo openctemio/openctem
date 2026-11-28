@@ -400,6 +400,7 @@ export function EASMTechnologies() {
       label: t('attackSurface.technologies.metric.total', 'Technology versions'),
       value: s?.total ?? 0,
       active: !withCves && !kev && !version,
+      isDefault: true,
       onClick: () => {
         toggle('cves', false)
         toggle('kev', false)

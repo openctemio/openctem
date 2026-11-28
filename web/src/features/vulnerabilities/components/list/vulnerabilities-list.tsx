@@ -293,6 +293,7 @@ function VulnerabilitiesListBody() {
         'Distinct vulnerabilities on the assets you can see, under the current filters'
       ),
       active: !flag('kev') && !flag('exploit') && !flag('emerging') && !flag('past_sla'),
+      isDefault: true,
       onClick: () => patchUrl({ kev: null, exploit: null, emerging: null, past_sla: null }),
     },
     {

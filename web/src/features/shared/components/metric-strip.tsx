@@ -72,6 +72,15 @@ export interface MetricStripItem {
   /** The filter this metric applies (or the list it links to) is current. */
   active?: boolean
   /**
+   * The tile is the view the list opens on: its total (the click clears the
+   * strip's filters) or the page's first view. It is `active` at rest and
+   * pressed then (`aria-pressed`), but never filled: the list's normal state
+   * is not a selection, and a filled first tile at rest read as a highlight
+   * with no meaning. Only a tile that narrows or changes the list is filled
+   * while it applies.
+   */
+  isDefault?: boolean
+  /**
    * There is no figure to open (too little data to measure): the tile states
    * why instead of a number, so it is the one tile that may be neither a link
    * nor a toggle.
@@ -335,7 +344,7 @@ export function MetricStrip({
             'flex min-w-0 flex-col items-stretch justify-start -ms-px -mt-px border-s border-t px-3 text-start sm:col-span-1 sm:px-4',
             embedded ? 'py-1.5 sm:py-2' : 'py-2 sm:py-2.5',
             PHONE_SPAN_CLASS[span],
-            item.active && 'bg-accent'
+            item.active && !item.isDefault && 'bg-accent'
           )
           const interactive =
             'transition-colors hover:bg-accent/60 focus-visible:relative focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring'
