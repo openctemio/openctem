@@ -52,14 +52,12 @@ export interface SettingsRowProps {
   hintId?: string
   /** A text field or select as the control: it gets a column of its own width. */
   wide?: boolean
-  /** The control(s) at the row end. */
-  children?: ReactNode
   /**
-   * `start`: the control stays level with the label's first line at every
-   * width (a switch: it belongs to its label, not to the middle of a long
-   * hint). Default: centred on the row from 45rem.
+   * The control(s) at the row end. A switch stays level with the label's
+   * first line at every width (it belongs to its label, not to the middle of
+   * a long hint); any other control is centred on the row from 45rem.
    */
-  controlAlign?: 'center' | 'start'
+  children?: ReactNode
   className?: string
   id?: string
 }
@@ -71,7 +69,6 @@ export function SettingsRow({
   hintId,
   wide = false,
   children,
-  controlAlign = 'center',
   className,
   id,
 }: SettingsRowProps) {
@@ -105,7 +102,7 @@ export function SettingsRow({
           className={cn(
             'flex min-w-0 flex-wrap items-center gap-2',
             besideOnPhone && 'max-w-full shrink-0',
-            controlAlign === 'start' && 'min-h-5 @[45rem]:self-start',
+            'has-[>[data-slot=switch]]:min-h-5 @[45rem]:has-[>[data-slot=switch]]:self-start',
             wide ? '@[45rem]:justify-self-stretch' : '@[45rem]:justify-self-end'
           )}
         >
@@ -145,7 +142,6 @@ export function SettingsSwitchRow({
       label={<label htmlFor={switchId}>{label}</label>}
       hint={hint}
       hintId={hintId}
-      controlAlign="start"
     >
       <Switch
         id={switchId}
