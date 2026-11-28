@@ -6,7 +6,12 @@ import { cn } from '@/lib/utils'
 import { useTranslation } from '@/context/i18n-provider'
 import { ListSearch, type ListSearchProps, type ListSearchStatusSlot } from './list-search'
 import { FilterButton, FilterPanelToggle, type FilterPanelToggleProps } from './filter-button'
-import { FilterSheet, claimFilterSheetTokens, useFilterSheetTokensHost } from './filter-sheet'
+import {
+  FilterSheet,
+  SHEET_TOKENS_CLASS,
+  claimFilterSheetTokens,
+  useFilterSheetTokensHost,
+} from './filter-sheet'
 import { drawsSomething } from './draws-something'
 
 /**
@@ -374,6 +379,12 @@ export function ListToolbar({
     />
   ) : null
   const filter = toggle ? <FilterPanelToggle {...toggle} /> : (filterProp ?? phoneFilter)
+  // While a sheet holds the tokens (the toolbar's own, or the facet sheet it
+  // lent them to), the toolbar's copies are not drawn: a filter shows once,
+  // in the sheet, never also under the Filters button behind it (owner
+  // report 2026-11-28). They keep their boxes (visibility only), so nothing
+  // in the header moves behind the sheet or when it closes.
+  const tokensInOpenSheet = (phoneSheet && sheetOpen) || (!!facetHost && !!start)
   useListShortcuts(ref)
 
   // The status row of the query field: the editor draws its problem line
@@ -465,6 +476,7 @@ export function ListToolbar({
               ref={tokensRef}
               data-slot="list-toolbar-tokens"
               data-inactive={top ? '' : undefined}
+              data-in-sheet={tokensInOpenSheet ? '' : undefined}
               inert={top || undefined}
               className={cn(
                 'contents',
@@ -475,6 +487,7 @@ export function ListToolbar({
                 top && 'hidden @max-md/toolbar:hidden',
                 // Overflow: the tokens are in the Filters sheet, as on a phone.
                 overflow && 'hidden',
+                tokensInOpenSheet && 'invisible',
                 EMPTY_GROUP_CLASS
               )}
             >
@@ -578,7 +591,7 @@ export function ListToolbar({
           onOpenChange={setSheetOpen}
           title={t('common.filters', 'Filters')}
         >
-          <div data-slot="list-toolbar-sheet-tokens" className="flex flex-wrap items-center gap-2">
+          <div data-slot="list-toolbar-sheet-tokens" className={SHEET_TOKENS_CLASS}>
             {start}
           </div>
         </FilterSheet>

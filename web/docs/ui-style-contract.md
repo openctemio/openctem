@@ -583,9 +583,18 @@ reference.
     `toolbarStart`: a token that reads "Status: Pending", opens a menu of every
     value with its count (counted in the viewer's scope), can be cleared to
     all rows, and keeps its value in the URL (`useUrlFilter`, the page's
-    default value when the parameter is absent); the room of its clear button
-    is kept while nothing is chosen, so choosing a value never changes the
-    token's width;
+    default value when the parameter is absent). Its width is two things:
+    its place in the toolbar, an invisible copy as wide as its longest value
+    (up to 7rem of value, longer values cut unless shown) with its clear
+    button's square, which is what the toolbar lays out, so choosing a value,
+    adding a filter, a saved view's value or late options never move what
+    follows and never fold the toolbar; and the token drawn over the start of
+    that place, which hugs what it shows (key, value, chevron, and the clear
+    button once a value is chosen), so it never holds empty room inside (a
+    token sized for its longest value left "Target: All" with its chevron
+    mid-way, owner report 2026-11-27). A value longer than the place widens
+    it (whole up to 15rem); with `holdWidth` (a fixed scope) it is cut to the
+    place instead;
     its trigger and its clear button are the full height of the token, border
     included (36 px on a phone, 32 px from 768px), so neither is a smaller hit
     area than the controls beside it; the clear button is icon-only, so it is a
@@ -599,8 +608,14 @@ reference.
     toolbar's height with `aria-pressed`, filled while on, one box in both
     states (Button variant `toggle`: the border stays, so turning it on moves
     nothing), an optional `shortLabel` for a phone and `disabledReason`; never
-    a `Switch` with a label, and never a Button that swaps `outline` for
-    `secondary` (they differ by the border);
+    a `Switch` with a label (in the start or the end of a toolbar: two
+    labelled switches beside the search ran to the screen's edge on a phone),
+    and never a Button that swaps `outline` for `secondary` (they differ by
+    the border). A select in a toolbar is a `FilterSelect`, never a plain
+    `Select`: the Filters button counts only the kit's tokens, and a phone
+    hides a plain select even while it filters
+    (`toolbar-tokens-governance.test.ts`: no switch, plain selects only go
+    down);
   - common combinations are saved views or sidebar quick views;
   - `ViewSwitcher` (or a segmented control) is only for the view mode of the
     same rows (table, board, analytics) at the end of the toolbar.
@@ -615,6 +630,13 @@ reference.
     a sheet of the tokens itself. The tokens that filter stay drawn on the
     second line and wrap onto lines (never a strip that scrolls), so every
     filter in force is seen and cleared in place; the chips row follows them.
+    A filter shows once: while a sheet holds the tokens (the toolbar's own or
+    the facet sheet) the toolbar's copies are not drawn (visibility only, so
+    no box in the header changes). In the sheet each token is a full-width
+    field, one per line: a select reads its key and value from the start with
+    its chevron and clear button at the end (only the trigger grows, the clear
+    button stays a square, no room is kept between them), an on/off token is
+    a full-width row from the start.
     The end actions (Views, Group, Export, Refresh) end the first line and the
     search keeps at least 12rem. A line that draws nothing takes no room.
     Every line starts with its content, left to right: no list shows a line

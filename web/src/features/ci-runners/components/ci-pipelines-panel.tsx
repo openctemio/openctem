@@ -14,8 +14,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Workflow } from 'lucide-react'
 import type { ColumnDef } from '@tanstack/react-table'
-import { Label } from '@/components/ui/label'
-import { Switch } from '@/components/ui/switch'
 import {
   DataTable,
   EmptyState,
@@ -26,6 +24,7 @@ import {
   StackedCell,
   type MetricStripItem,
 } from '@/features/shared'
+import { FilterToggle } from '@/features/shared/components/filter-toggle'
 import { ProviderIcon } from '@/features/scm-connections'
 import { useUrlFilter, useUrlFilterList } from '@/hooks/use-url-param'
 import { useListParams } from '@/hooks/use-list-params'
@@ -301,36 +300,30 @@ export function CIPipelinesPanel() {
             placeholder: t('scans.ci.searchPipelines', 'Search repository or workflow…'),
             label: t('scans.ci.searchPipelinesLabel', 'Search CI pipelines'),
           }}
-          toolbarEnd={
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-              <div className="flex items-center gap-2">
-                <Switch
-                  id="pipelines-overrides"
-                  checked={hasOverrides}
-                  onCheckedChange={(on) => {
-                    setOverridesParam(on ? '1' : '')
-                    setPage(1)
-                  }}
-                />
-                <Label htmlFor="pipelines-overrides" className="text-sm font-normal">
-                  {t('scans.ci.hasOverrides', 'Has overrides')}
-                </Label>
-              </div>
-              <div className="flex items-center gap-2">
-                <Switch
-                  id="pipelines-inactive"
-                  checked={includeInactive}
-                  onCheckedChange={setInactive}
-                />
-                <Label htmlFor="pipelines-inactive" className="text-sm font-normal">
-                  {inactive > 0
+          // On/off filters are filter tokens after the search (a phone holds
+          // them in the Filters sheet), never switches beside the search.
+          toolbarStart={
+            <>
+              <FilterToggle
+                label={t('scans.ci.hasOverrides', 'Has overrides')}
+                pressed={hasOverrides}
+                onPressedChange={(on) => {
+                  setOverridesParam(on ? '1' : '')
+                  setPage(1)
+                }}
+              />
+              <FilterToggle
+                label={
+                  inactive > 0
                     ? t('scans.ci.showInactiveCount', 'Show inactive ({count})', {
                         count: inactive,
                       })
-                    : t('scans.ci.showInactive', 'Show inactive')}
-                </Label>
-              </div>
-            </div>
+                    : t('scans.ci.showInactive', 'Show inactive')
+                }
+                pressed={includeInactive}
+                onPressedChange={setInactive}
+              />
+            </>
           }
         />
       )}

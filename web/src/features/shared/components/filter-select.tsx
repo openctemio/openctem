@@ -63,16 +63,17 @@ export interface FilterSelectProps<V extends string> {
   foldLabel?: boolean
   /**
    * Every value label the control can ever show (default: the options, and
-   * "All" when clearable). The value sits in a box as wide as the longest, so
-   * choosing a value, or options arriving later, never changes the control's
-   * width. Pass the whole set when `options` lists only some of it.
+   * "All" when clearable). The token's place in the toolbar is as wide as the
+   * longest (up to 7rem of value), so choosing a value, or options arriving
+   * later, never moves what follows. Pass the whole set when `options` lists
+   * only some of it.
    */
   sizeLabels?: readonly string[]
   /**
-   * The token keeps one width whatever it shows (a fixed scope chip): the
-   * value never sizes it, and a longer one (a saved view's "Set by the
-   * view") ends in an ellipsis, whole in its title. Without it a long value
-   * is shown whole and may widen the token.
+   * The value is cut to the reserved 7rem (a fixed scope chip): a longer one
+   * (a saved view's "Set by the view") ends in an ellipsis, whole in its
+   * title, so even it never widens the token's place. Without it a value
+   * longer than the reserve is shown whole (up to 15rem) and widens it.
    */
   holdWidth?: boolean
   /** The menu opened or closed: lets a page read what only the menu shows when it opens. */
@@ -94,7 +95,7 @@ const FULL_BOX_HEIGHT = '-my-px h-[calc(100%+2px)]'
 
 export function FilterSelect<V extends string>({
   label,
-  value,
+  value: value_,
   options,
   onChange,
   allValue = '',
@@ -109,8 +110,8 @@ export function FilterSelect<V extends string>({
 }: FilterSelectProps<V>) {
   const { t, locale } = useTranslation()
   const all = allLabel ?? t('common.filter.all', 'All')
-  const current = options.find((o) => o.value === value)
-  const filtered = clearable && value !== allValue && Boolean(current)
+  const current = options.find((o) => o.value === value_)
+  const filtered = clearable && value_ !== allValue && Boolean(current)
   // Folded with nothing chosen: the key stands in for "All".
   const keyForAll = foldLabel && clearable
   const fmt = React.useMemo(() => new Intl.NumberFormat(locale), [locale])
@@ -119,103 +120,147 @@ export function FilterSelect<V extends string>({
       <span className="ms-auto ps-4 tabular-nums text-muted-foreground">{fmt.format(n)}</span>
     ) : null
 
-  return (
-    <div
-      data-slot="filter-select"
-      data-filtered={filtered ? 'true' : 'false'}
-      className={cn(
-        'inline-flex h-control-field max-w-full items-center rounded-md border bg-background text-body max-md:h-control-touch max-md:text-dense',
-        filtered && 'bg-muted/50',
-        className
-      )}
-    >
-      <DropdownMenu onOpenChange={onOpenChange}>
-        <DropdownMenuTrigger
-          className={cn(
-            FULL_BOX_HEIGHT,
-            'inline-flex min-w-0 cursor-pointer items-center gap-1.5 rounded-md ps-3 pe-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
-          )}
-          aria-label={`${label}: ${current?.label ?? all}`}
+  const value = current?.label ?? all
+  const shown =
+    keyForAll && !filtered ? (
+      <>
+        <span className={FOLD_HIDDEN}>{all}</span>
+        <span
+          data-slot="filter-select-key"
+          className="hidden @max-4xl/toolbar:inline group-data-[fold=true]/toolbar:inline"
         >
-          <span className={cn('text-muted-foreground', foldLabel && FOLD_HIDDEN)}>{label}:</span>
-          {/* The other values reserve up to 7rem, so the token keeps one
-              width for short values; the value shown is whole up to 15rem
-              ("Awaiting approval") and ends in an ellipsis only when the row
-              itself is too narrow. The full value stays in its title and the
-              trigger's accessible name. With `holdWidth` the value never
-              sizes the token: it is cut to the values' 7rem instead. */}
+          {label}
+        </span>
+      </>
+    ) : (
+      value
+    )
+  const box =
+    'h-control-field max-w-full min-w-0 items-center rounded-md border text-body max-md:h-control-touch max-md:text-dense'
+
+  // Two layers (owner reports 2026-11-27 and 2026-11-28):
+  // - the place: an invisible copy of the token, in the flow, as wide as the
+  //   longest of its values (up to 7rem) with the clear button's square, or
+  //   as the value shown when that is longer (whole up to 15rem; never with
+  //   `holdWidth`, which cuts it to the reserve). It is what the toolbar lays
+  //   out, so choosing a value, adding a filter, a saved view's "Set by the
+  //   view" or options arriving never move what follows, and the toolbar
+  //   never folds because a value changed;
+  // - the token itself, drawn over the start of the place and hugging what
+  //   it shows (key, value, chevron and, once filtered, the clear button),
+  //   never wider than the place: no empty room inside ("Target: All" no
+  //   longer sits in a box sized for "Known exploited", its chevron mid-way).
+  const valueCopy = (text: string, extra?: string) => (
+    <span data-label={text} className={cn('before:content-[attr(data-label)]', extra)} />
+  )
+  return (
+    <span
+      data-slot="filter-select-slot"
+      className={cn('relative inline-flex max-w-full min-w-0 align-middle', className)}
+    >
+      <span
+        aria-hidden="true"
+        data-slot="filter-select-place"
+        className={cn(box, 'pointer-events-none invisible inline-flex select-none')}
+      >
+        <span className="inline-flex min-w-0 items-center gap-1.5 ps-3 pe-2">
+          {/* Generated content only: the copy adds no text to the page. */}
+          {valueCopy(`${label}:`, foldLabel ? FOLD_HIDDEN : undefined)}
           <ToolbarSlot
             className={cn(holdWidth ? 'max-w-28' : 'max-w-60', 'font-medium')}
             reserveClassName={holdWidth ? undefined : 'max-w-28'}
             options={[
               ...(sizeLabels ?? [...(clearable ? [all] : []), ...options.map((o) => o.label)]),
-              // The key is one of the texts the slot shows: it sizes the slot
-              // too, so folding and choosing a value move nothing.
+              // The key is one of the texts the token shows: it sizes the
+              // place too, so folding and choosing a value move nothing.
               ...(keyForAll ? [label] : []),
             ]}
-            title={current?.label ?? all}
           >
             {keyForAll && !filtered ? (
               <>
-                <span className={FOLD_HIDDEN}>{all}</span>
-                <span
-                  data-slot="filter-select-key"
-                  className="hidden @max-4xl/toolbar:inline group-data-[fold=true]/toolbar:inline"
-                >
-                  {label}
-                </span>
+                {valueCopy(all, FOLD_HIDDEN)}
+                {valueCopy(
+                  label,
+                  'hidden @max-4xl/toolbar:inline group-data-[fold=true]/toolbar:inline'
+                )}
               </>
             ) : (
-              (current?.label ?? all)
+              valueCopy(value)
             )}
           </ToolbarSlot>
-          <ChevronDown aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-        </DropdownMenuTrigger>
-        <DropdownMenuContent>
-          <DropdownMenuRadioGroup
-            value={clearable ? (filtered ? value : allValue) : value}
-            onValueChange={(v) => onChange(v as V | '')}
-          >
-            {clearable && (
-              <DropdownMenuRadioItem value={allValue}>
-                {all}
-                {count(allCount)}
-              </DropdownMenuRadioItem>
+          <ChevronDown className="size-4 shrink-0" />
+        </span>
+        {clearable ? <span className={cn(FULL_BOX_HEIGHT, 'me-1 aspect-square shrink-0')} /> : null}
+      </span>
+      <div
+        data-slot="filter-select"
+        data-filtered={filtered ? 'true' : 'false'}
+        className={cn(
+          box,
+          'absolute inset-y-0 start-0 inline-flex bg-background',
+          filtered && 'bg-muted/50'
+        )}
+      >
+        <DropdownMenu onOpenChange={onOpenChange}>
+          <DropdownMenuTrigger
+            data-slot="filter-select-trigger"
+            className={cn(
+              FULL_BOX_HEIGHT,
+              'inline-flex min-w-0 cursor-pointer items-center gap-1.5 rounded-md ps-3 pe-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
             )}
-            {options.map((o) => (
-              <DropdownMenuRadioItem key={o.value} value={o.value}>
-                {o.label}
-                {count(o.count)}
-              </DropdownMenuRadioItem>
-            ))}
-          </DropdownMenuRadioGroup>
-        </DropdownMenuContent>
-      </DropdownMenu>
-      {/* The clear button's room is kept while nothing is filtered, so
-          choosing a value never changes the token's width. */}
-      {filtered ? (
-        <button
-          type="button"
-          data-slot="filter-select-clear"
-          onClick={() => onChange(allValue)}
-          aria-label={t('common.filter.clearNamed', 'Clear {name}', { name: label })}
-          className={cn(
-            FULL_BOX_HEIGHT,
-            'group/clear me-1 inline-flex aspect-square shrink-0 cursor-pointer items-center justify-center focus-visible:outline-none'
-          )}
-        >
-          {/* The look stays a 28 px square; the button is the full height. */}
-          <span className="inline-flex size-7 items-center justify-center rounded-sm text-muted-foreground group-hover/clear:bg-accent group-hover/clear:text-foreground group-focus-visible/clear:ring-2 group-focus-visible/clear:ring-ring">
-            <X aria-hidden className="size-4" />
-          </span>
-        </button>
-      ) : clearable ? (
-        <span
-          aria-hidden
-          data-slot="filter-select-clear-room"
-          className={cn(FULL_BOX_HEIGHT, 'me-1 aspect-square shrink-0')}
-        />
-      ) : null}
-    </div>
+            aria-label={`${label}: ${value}`}
+          >
+            <span className={cn('text-muted-foreground', foldLabel && FOLD_HIDDEN)}>{label}:</span>
+            {/* Whole up to 15rem (7rem with `holdWidth`), then an ellipsis;
+                the full value stays in its title and the accessible name. */}
+            <span
+              data-slot="filter-select-value"
+              data-cut-tooltip=""
+              title={value}
+              className={cn('min-w-0 truncate font-medium', holdWidth ? 'max-w-28' : 'max-w-60')}
+            >
+              {shown}
+            </span>
+            <ChevronDown aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent>
+            <DropdownMenuRadioGroup
+              value={clearable ? (filtered ? value_ : allValue) : value_}
+              onValueChange={(v) => onChange(v as V | '')}
+            >
+              {clearable && (
+                <DropdownMenuRadioItem value={allValue}>
+                  {all}
+                  {count(allCount)}
+                </DropdownMenuRadioItem>
+              )}
+              {options.map((o) => (
+                <DropdownMenuRadioItem key={o.value} value={o.value}>
+                  {o.label}
+                  {count(o.count)}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+        {filtered ? (
+          <button
+            type="button"
+            data-slot="filter-select-clear"
+            onClick={() => onChange(allValue)}
+            aria-label={t('common.filter.clearNamed', 'Clear {name}', { name: label })}
+            className={cn(
+              FULL_BOX_HEIGHT,
+              'group/clear me-1 inline-flex aspect-square shrink-0 cursor-pointer items-center justify-center focus-visible:outline-none'
+            )}
+          >
+            {/* The look stays a 28 px square; the button is the full height. */}
+            <span className="inline-flex size-7 items-center justify-center rounded-sm text-muted-foreground group-hover/clear:bg-accent group-hover/clear:text-foreground group-focus-visible/clear:ring-2 group-focus-visible/clear:ring-ring">
+              <X aria-hidden className="size-4" />
+            </span>
+          </button>
+        ) : null}
+      </div>
+    </span>
   )
 }

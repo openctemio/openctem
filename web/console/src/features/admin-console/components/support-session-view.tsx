@@ -15,13 +15,7 @@ import { Loader2, ShieldAlert } from 'lucide-react'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
+import { FilterSelect } from '@/features/shared/components/filter-select'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
   Table,
@@ -204,51 +198,32 @@ function FindingsTab({ session, onEnded }: { session: SupportSessionState; onEnd
         }}
         start={
           <>
-            <Select
+            <FilterSelect
+              label={t('admin.support.severity', 'Severity')}
               value={severity}
-              onValueChange={(v) => {
+              allValue={ALL}
+              onChange={(v) => {
                 setSeverity(v)
                 setPage(1)
               }}
-            >
-              <SelectTrigger
-                className="w-full sm:w-40"
-                aria-label={t('admin.support.severity', 'Severity')}
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL}>
-                  {t('admin.support.allSeverities', 'All severities')}
-                </SelectItem>
-                {SEVERITIES.map((s) => (
-                  <SelectItem key={s} value={s}>
-                    {t(`admin.support.severity.${s}`, s)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Select
+              options={SEVERITIES.map((s) => ({
+                value: s,
+                label: t(`admin.support.severity.${s}`, s),
+              }))}
+            />
+            <FilterSelect
+              label={t('admin.support.status', 'Status')}
               value={status}
-              onValueChange={(v) => {
+              allValue={ALL}
+              onChange={(v) => {
                 setStatus(v)
                 setPage(1)
               }}
-            >
-              <SelectTrigger
-                className="w-full sm:w-44"
-                aria-label={t('admin.support.status', 'Status')}
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {FINDING_STATUSES.map((s) => (
-                  <SelectItem key={s} value={s}>
-                    {t(`admin.support.findingStatus.${s}`, s)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              options={FINDING_STATUSES.filter((s) => s !== ALL).map((s) => ({
+                value: s,
+                label: t(`admin.support.findingStatus.${s}`, s),
+              }))}
+            />
           </>
         }
       />
@@ -424,27 +399,19 @@ function AssetsTab({ session, onEnded }: { session: SupportSessionState; onEnded
         }}
         start={
           <>
-            <Select
+            <FilterSelect
+              label={t('admin.support.status', 'Status')}
               value={status}
-              onValueChange={(v) => {
+              allValue={ALL}
+              onChange={(v) => {
                 setStatus(v)
                 setPage(1)
               }}
-            >
-              <SelectTrigger
-                className="w-full sm:w-44"
-                aria-label={t('admin.support.status', 'Status')}
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {ASSET_STATUSES.map((s) => (
-                  <SelectItem key={s} value={s}>
-                    {t(`admin.support.assetStatus.${s}`, s)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              options={ASSET_STATUSES.filter((s) => s !== ALL).map((s) => ({
+                value: s,
+                label: t(`admin.support.assetStatus.${s}`, s),
+              }))}
+            />
           </>
         }
       />
