@@ -3247,6 +3247,7 @@
   "scans.tools.form.versionCommand": "Version command",
   "scans.tools.form.versionRegex": "Version regex",
   "scans.tools.fullCatalog": "Show full catalog",
+  "scans.tools.fullCatalogByStatus": "The status you chose lists the whole catalog",
   "scans.tools.metric.updates": "Updates available",
   "scans.tools.search.label": "Search tools",
   "scans.tools.search.placeholder": "Search tools…",

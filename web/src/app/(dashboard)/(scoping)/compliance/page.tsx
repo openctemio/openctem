@@ -22,6 +22,7 @@ import {
   DetailSheet,
   DetailStat,
   DetailStatGrid,
+  FilterSelect,
 } from '@/features/shared'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -514,31 +515,30 @@ export default function CompliancePage() {
   // Two filter dimensions: dropdowns in the table toolbar.
   const filterSelects = (
     <>
-      <Select value={selectedFrameworkId} onValueChange={setSelectedFrameworkId}>
-        <SelectTrigger className="w-44" aria-label="Framework">
-          <SelectValue placeholder="Framework" />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="all">First framework</SelectItem>
-          {frameworks.map((fw) => (
-            <SelectItem key={fw.id} value={fw.id}>
-              {fw.name}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      <Select value={selectedStatus} onValueChange={setSelectedStatus}>
-        <SelectTrigger className="w-40" aria-label="Status">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="all">All statuses</SelectItem>
-          <SelectItem value="implemented">Implemented</SelectItem>
-          <SelectItem value="partial">Partial</SelectItem>
-          <SelectItem value="not_implemented">Not implemented</SelectItem>
-          <SelectItem value="not_applicable">N/A</SelectItem>
-        </SelectContent>
-      </Select>
+      <FilterSelect
+        label={t('scoping.compliance.filter.framework', 'Framework')}
+        value={selectedFrameworkId}
+        allValue="all"
+        allLabel={t('scoping.compliance.filter.firstFramework', 'First framework')}
+        options={frameworks.map((fw) => ({ value: fw.id, label: fw.name }))}
+        onChange={(v) => setSelectedFrameworkId(v || 'all')}
+      />
+      <FilterSelect
+        label={t('scoping.compliance.filter.status', 'Status')}
+        value={selectedStatus}
+        allValue="all"
+        allLabel={t('scoping.compliance.filter.allStatuses', 'All statuses')}
+        options={[
+          { value: 'implemented', label: t('scoping.compliance.card.implemented', 'Implemented') },
+          { value: 'partial', label: t('scoping.compliance.card.partial', 'Partial') },
+          {
+            value: 'not_implemented',
+            label: t('scoping.compliance.filter.notImplemented', 'Not implemented'),
+          },
+          { value: 'not_applicable', label: t('scoping.compliance.card.notApplicable', 'N/A') },
+        ]}
+        onChange={(v) => setSelectedStatus(v || 'all')}
+      />
     </>
   )
 

@@ -222,9 +222,11 @@ describe('review queue', () => {
     expect(within(promo).getByText(/Not in scope/)).toBeInTheDocument()
     expect(within(promo).getByRole('button', { name: 'Add to scope' })).toBeInTheDocument()
 
-    await user.click(screen.getByLabelText('Filter by reason'))
+    await user.click(screen.getByRole('button', { name: 'Reason: All' }))
     await user.click(
-      await screen.findByRole('option', { name: /Under a domain you listed, not verified \(10\)/ })
+      await screen.findByRole('menuitemradio', {
+        name: /Under a domain you listed, not verified\s*10/,
+      })
     )
     await waitFor(() =>
       expect(

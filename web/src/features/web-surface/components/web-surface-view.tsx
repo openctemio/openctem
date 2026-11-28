@@ -20,15 +20,7 @@ import {
 import { AttackSurfaceSectionTabs } from '@/features/attack-surface'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Label } from '@/components/ui/label'
-import { Switch } from '@/components/ui/switch'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
+import { FilterToggle } from '@/features/shared/components/filter-toggle'
 import { useUrlFilter } from '@/hooks/use-url-param'
 import { Permission, useHasPermission } from '@/lib/permissions'
 import { useTranslation } from '@/context/i18n-provider'
@@ -454,85 +446,52 @@ export function WebSurfaceView() {
         }
       : undefined
 
+  // Each token is a child of the toolbar's start, so a phone can hold the
+  // ones that do not filter in the Filters sheet one by one.
   const toolbarStart = (
-    <div className="flex flex-wrap items-center gap-2">
+    <>
       {viewSelect}
       {tab === 'endpoints' && (
         <>
-          <Select value={method || 'all'} onValueChange={(v) => setMethod(v === 'all' ? '' : v)}>
-            <SelectTrigger
-              className="w-[120px]"
-              aria-label={t('attackSurface.originWeb.csv.method', 'Method')}
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">
-                {t('attackSurface.web.filter.anyMethod', 'Any method')}
-              </SelectItem>
-              {METHODS.map((m) => (
-                <SelectItem key={m} value={m}>
-                  {m}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Select value={kind || 'all'} onValueChange={(v) => setKind(v === 'all' ? '' : v)}>
-            <SelectTrigger
-              className="w-[120px]"
-              aria-label={t('attackSurface.originWeb.csv.kind', 'Kind')}
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">
-                {t('attackSurface.web.filter.anyKind', 'Any kind')}
-              </SelectItem>
-              {KINDS.map((k) => (
-                <SelectItem key={k} value={k} className="capitalize">
-                  {k}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <FilterSelect
+            label={t('attackSurface.originWeb.csv.method', 'Method')}
+            value={method}
+            allLabel={t('attackSurface.web.filter.anyMethod', 'Any method')}
+            options={METHODS.map((m) => ({ value: m, label: m }))}
+            onChange={setMethod}
+          />
+          <FilterSelect
+            label={t('attackSurface.originWeb.csv.kind', 'Kind')}
+            value={kind}
+            allLabel={t('attackSurface.web.filter.anyKind', 'Any kind')}
+            options={KINDS.map((k) => ({
+              value: k,
+              label: k.charAt(0).toUpperCase() + k.slice(1),
+            }))}
+            onChange={setKind}
+          />
         </>
       )}
       {tab === 'changes' && (
-        <Select
-          value={eventKind || 'all'}
-          onValueChange={(v) => setEventKind(v === 'all' ? '' : v)}
-        >
-          <SelectTrigger
-            className="w-[160px]"
-            aria-label={t('attackSurface.originWeb.changes.kind', 'Change')}
-          >
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="all">
-              {t('attackSurface.web.filter.anyChange', 'Any change')}
-            </SelectItem>
-            {Object.entries(EVENT_KINDS).map(([k, label]) => (
-              <SelectItem key={k} value={k}>
-                {t(`attackSurface.web.event.${k}`, label)}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      )}
-      <div className="flex items-center gap-2">
-        <Switch
-          id="sensitive-only"
-          checked={sensitive === 'true'}
-          onCheckedChange={(c) => {
-            setSensitive(c ? 'true' : 'false')
-            paging.reset()
-          }}
+        <FilterSelect
+          label={t('attackSurface.originWeb.changes.kind', 'Change')}
+          value={eventKind}
+          allLabel={t('attackSurface.web.filter.anyChange', 'Any change')}
+          options={Object.entries(EVENT_KINDS).map(([k, label]) => ({
+            value: k,
+            label: t(`attackSurface.web.event.${k}`, label),
+          }))}
+          onChange={setEventKind}
         />
-        <Label htmlFor="sensitive-only" className="cursor-pointer text-sm font-normal">
-          {t('attackSurface.web.filter.sensitiveOnly', 'Sensitive only')}
-        </Label>
-      </div>
+      )}
+      <FilterToggle
+        label={t('attackSurface.web.filter.sensitiveOnly', 'Sensitive only')}
+        pressed={sensitive === 'true'}
+        onPressedChange={(c) => {
+          setSensitive(c ? 'true' : 'false')
+          paging.reset()
+        }}
+      />
       {(origin || pathHash) && (
         <Button
           variant="ghost"
@@ -548,7 +507,7 @@ export function WebSurfaceView() {
             : t('attackSurface.web.filter.clearPath', 'Clear path filter')}
         </Button>
       )}
-    </div>
+    </>
   )
 
   return (

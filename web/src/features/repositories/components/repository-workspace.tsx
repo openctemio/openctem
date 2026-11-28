@@ -41,6 +41,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { ActionMenu } from '@/components/ui/action-menu'
+import { FilterSelect } from '@/features/shared/components/filter-select'
 import {
   Select,
   SelectContent,
@@ -1628,132 +1629,99 @@ function FindingsTab({
             }}
             start={
               <>
-                <Select
+                <FilterSelect
+                  label={t('assets.repository.findings.severity', 'Severity')}
                   value={severityFilter}
-                  onValueChange={(v) => handleFilterChange(setSeverityFilter, 'severity', v)}
-                >
-                  <SelectTrigger className="w-[110px] text-xs">
-                    <SelectValue
-                      placeholder={t('assets.repository.findings.severity', 'Severity')}
-                    />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">
-                      {t('assets.repository.findings.allSeverities', 'All severities')}
-                    </SelectItem>
-                    {SEVERITY_LEVELS.map((s) => (
-                      <SelectItem key={s} value={s}>
-                        {SEVERITY_LABELS[s]}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Select
+                  allValue="all"
+                  onChange={(v) => handleFilterChange(setSeverityFilter, 'severity', v)}
+                  options={SEVERITY_LEVELS.map((s) => ({ value: s, label: SEVERITY_LABELS[s] }))}
+                />
+                <FilterSelect
+                  label={t('assets.repository.findings.status', 'Status')}
                   value={statusFilter}
-                  onValueChange={(v) => handleFilterChange(setStatusFilter, 'status', v)}
-                >
-                  <SelectTrigger className="w-[110px] text-xs">
-                    <SelectValue placeholder={t('assets.repository.findings.status', 'Status')} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">
-                      {t('assets.repository.findings.allStatuses', 'All statuses')}
-                    </SelectItem>
-                    <SelectItem value="new">
-                      {t('assets.repository.findings.statusOption.new', 'New')}
-                    </SelectItem>
-                    <SelectItem value="confirmed">
-                      {t('assets.repository.findings.statusOption.confirmed', 'Confirmed')}
-                    </SelectItem>
-                    <SelectItem value="in_progress">
-                      {t('assets.repository.findings.statusOption.in_progress', 'In progress')}
-                    </SelectItem>
-                    <SelectItem value="fix_applied">
-                      {t('assets.repository.findings.statusOption.fix_applied', 'Fix applied')}
-                    </SelectItem>
-                    <SelectItem value="resolved">
-                      {t('assets.repository.findings.statusOption.resolved', 'Resolved')}
-                    </SelectItem>
-                    <SelectItem value="false_positive">
-                      {t(
+                  allValue="all"
+                  onChange={(v) => handleFilterChange(setStatusFilter, 'status', v)}
+                  options={[
+                    {
+                      value: 'new',
+                      label: t('assets.repository.findings.statusOption.new', 'New'),
+                    },
+                    {
+                      value: 'confirmed',
+                      label: t('assets.repository.findings.statusOption.confirmed', 'Confirmed'),
+                    },
+                    {
+                      value: 'in_progress',
+                      label: t(
+                        'assets.repository.findings.statusOption.in_progress',
+                        'In progress'
+                      ),
+                    },
+                    {
+                      value: 'fix_applied',
+                      label: t(
+                        'assets.repository.findings.statusOption.fix_applied',
+                        'Fix applied'
+                      ),
+                    },
+                    {
+                      value: 'resolved',
+                      label: t('assets.repository.findings.statusOption.resolved', 'Resolved'),
+                    },
+                    {
+                      value: 'false_positive',
+                      label: t(
                         'assets.repository.findings.statusOption.false_positive',
                         'False positive'
-                      )}
-                    </SelectItem>
-                  </SelectContent>
-                </Select>
-                <Select
+                      ),
+                    },
+                  ]}
+                />
+                <FilterSelect
+                  label={t('assets.repository.findings.scanner', 'Scanner')}
                   value={scannerFilter}
-                  onValueChange={(v) => handleFilterChange(setScannerFilter, 'scanner', v)}
-                >
-                  <SelectTrigger className="w-[120px] text-xs">
-                    <SelectValue placeholder={t('assets.repository.findings.scanner', 'Scanner')} />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">
-                      {t('assets.repository.findings.allScanners', 'All scanners')}
-                    </SelectItem>
-                    {/* i18n-ok: scanner acronym */}
-                    <SelectItem value="sast">SAST</SelectItem>
-                    {/* i18n-ok: scanner acronym */}
-                    <SelectItem value="sca">SCA</SelectItem>
-                    <SelectItem value="secret">
-                      {t('assets.repository.findings.scannerOption.secret', 'Secret')}
-                    </SelectItem>
-                    {/* i18n-ok: scanner acronym */}
-                    <SelectItem value="iac">IaC</SelectItem>
-                    <SelectItem value="container">
-                      {t('assets.repository.findings.scannerOption.container', 'Container')}
-                    </SelectItem>
-                  </SelectContent>
-                </Select>
+                  allValue="all"
+                  onChange={(v) => handleFilterChange(setScannerFilter, 'scanner', v)}
+                  options={[
+                    { value: 'sast', label: 'SAST' }, // i18n-ok: scanner acronym
+                    { value: 'sca', label: 'SCA' }, // i18n-ok: scanner acronym
+                    {
+                      value: 'secret',
+                      label: t('assets.repository.findings.scannerOption.secret', 'Secret'),
+                    },
+                    { value: 'iac', label: 'IaC' }, // i18n-ok: scanner acronym
+                    {
+                      value: 'container',
+                      label: t('assets.repository.findings.scannerOption.container', 'Container'),
+                    },
+                  ]}
+                />
                 {branches.length > 0 && (
-                  <Select
+                  <FilterSelect
+                    label={t('assets.repository.findings.branch', 'Branch')}
                     value={branchFilter}
-                    onValueChange={(v) => handleFilterChange(setBranchFilter, 'branch', v)}
-                  >
-                    <SelectTrigger className="w-[160px] text-xs">
-                      <SelectValue placeholder={t('assets.repository.findings.branch', 'Branch')} />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">
-                        {t('assets.repository.branches.all', 'All branches')}
-                      </SelectItem>
-                      {branches.map((b) => (
-                        <SelectItem key={b.id} value={b.name}>
-                          <span className="flex items-center gap-1">
-                            <GitBranch className="h-3 w-3" />
-                            {b.name}
-                          </span>
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                    allValue="all"
+                    onChange={(v) => handleFilterChange(setBranchFilter, 'branch', v)}
+                    options={branches.map((b) => ({ value: b.name, label: b.name }))}
+                  />
                 )}
                 {branchFilter !== 'all' && (
-                  <Select
+                  <FilterSelect
+                    label={t('assets.repository.findings.onBranch', 'On branch')}
                     value={branchStatusFilter}
-                    onValueChange={(v) =>
-                      handleFilterChange(setBranchStatusFilter, 'branch_status', v)
-                    }
-                  >
-                    <SelectTrigger className="w-[130px] text-xs">
-                      <SelectValue
-                        placeholder={t('assets.repository.findings.onBranch', 'On branch')}
-                      />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">
-                        {t('assets.repository.findings.allOnBranch', 'All on branch')}
-                      </SelectItem>
-                      <SelectItem value="open">
-                        {t('assets.repository.findings.openOnBranch', 'Open on branch')}
-                      </SelectItem>
-                      <SelectItem value="fixed">
-                        {t('assets.repository.findings.fixedOnBranch', 'Fixed on branch')}
-                      </SelectItem>
-                    </SelectContent>
-                  </Select>
+                    allValue="all"
+                    onChange={(v) => handleFilterChange(setBranchStatusFilter, 'branch_status', v)}
+                    options={[
+                      {
+                        value: 'open',
+                        label: t('assets.repository.findings.openOnBranch', 'Open on branch'),
+                      },
+                      {
+                        value: 'fixed',
+                        label: t('assets.repository.findings.fixedOnBranch', 'Fixed on branch'),
+                      },
+                    ]}
+                  />
                 )}
               </>
             }

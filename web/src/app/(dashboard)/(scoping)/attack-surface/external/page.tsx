@@ -53,6 +53,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { FilterSelect } from '@/features/shared/components/filter-select'
 import { useTranslation } from '@/context/i18n-provider'
 import { archiveAndReport, deleteAssetSafely } from '@/features/assets/lib/safe-delete'
 import { AssetDeleteDialogShared } from '@/features/assets/components/asset-delete-dialog-shared'
@@ -632,50 +633,26 @@ export default function ExternalSurfacePage() {
 
   const toolbarStart = (
     <>
-      <Select
+      <FilterSelect
+        label={t('attackSurface.external.form.type', 'Type')}
         value={typeParam}
-        onValueChange={(v) => {
+        allValue="all"
+        onChange={(v) => {
           setTypeParam(v)
           setPage(1)
         }}
-      >
-        <SelectTrigger
-          className="w-36"
-          aria-label={t('attackSurface.external.filterType', 'Filter by type')}
-        >
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="all">{t('attackSurface.external.allTypes', 'All types')}</SelectItem>
-          {TYPE_VALUES.map((v) => (
-            <SelectItem key={v} value={v}>
-              {typeLabel(t, v)}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      <Select
+        options={TYPE_VALUES.map((v) => ({ value: v, label: typeLabel(t, v) }))}
+      />
+      <FilterSelect
+        label={t('attackSurface.external.col.risk', 'Risk')}
         value={riskParam}
-        onValueChange={(v) => {
+        allValue="all"
+        onChange={(v) => {
           setRiskParam(v)
           setPage(1)
         }}
-      >
-        <SelectTrigger
-          className="w-32"
-          aria-label={t('attackSurface.external.filterRisk', 'Filter by risk')}
-        >
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="all">{t('attackSurface.external.allRisks', 'All risks')}</SelectItem>
-          {RISK_VALUES.map((v) => (
-            <SelectItem key={v} value={v}>
-              {riskLabel(t, v)}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+        options={RISK_VALUES.map((v) => ({ value: v, label: riskLabel(t, v) }))}
+      />
     </>
   )
 
