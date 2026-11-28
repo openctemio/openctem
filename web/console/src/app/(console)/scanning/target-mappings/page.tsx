@@ -138,6 +138,7 @@ export default function TargetMappingsPage() {
       label: t('admin.scanningTargetMappingsPage.mappings', 'Mappings'),
       value: s?.total ?? '—',
       active: !status,
+      isDefault: true,
       onClick: () => {
         setStatus('')
         resetPage()

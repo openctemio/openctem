@@ -70,13 +70,15 @@ describe('FindingsBaseChips', () => {
         onLensChange={() => {}}
       />
     )
-    expect(document.querySelector('[data-slot="filter-select"]')).toHaveClass(
+    expect(document.querySelector('[data-slot="filter-select-slot"]')).toHaveClass(
       'max-md:hidden',
       '@max-[42rem]/toolbar:hidden'
     )
     unmount()
     setup({ inSheet: true })
     expect(screen.getByTestId('findings-base-chips-sheet')).toHaveClass('lg:hidden')
-    expect(document.querySelector('[data-slot="filter-select"]')).not.toHaveClass('max-md:hidden')
+    expect(document.querySelector('[data-slot="filter-select-slot"]')).not.toHaveClass(
+      'max-md:hidden'
+    )
   })
 })

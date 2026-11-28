@@ -321,6 +321,7 @@ export function EASMCertificates() {
       label: t('attackSurface.certificates.metric.total', 'Certificates'),
       value: s?.total ?? 0,
       active: !status,
+      isDefault: true,
       onClick: () => pickStatus(''),
     },
     {

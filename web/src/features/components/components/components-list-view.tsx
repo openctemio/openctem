@@ -180,6 +180,7 @@ export function ComponentsListView() {
       }),
       onClick: () => applyPreset('all'),
       active: preset === 'all' && list.q === '',
+      isDefault: true,
     },
     {
       key: 'vulnerable',

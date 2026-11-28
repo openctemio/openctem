@@ -9,13 +9,7 @@ import type { ContentChannelResponse, PlatformContentPackResponse } from '@/lib/
 import { Main } from '@/components/layout'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
+import { FilterSelect } from '@/features/shared/components/filter-select'
 import {
   DataTable,
   DetailField,
@@ -54,7 +48,6 @@ import { ContentLintReportView } from '@console/features/admin-console/component
 import { adminHas } from '@console/features/admin-console/types'
 import { safeHref } from '@/lib/safe-href'
 
-const ANY = 'any'
 const CHANNELS = ['stable', 'canary'] as const
 
 function shortDigest(d?: string): string {
@@ -263,38 +256,21 @@ export default function ContentPacksPage() {
             }}
             toolbarStart={
               <>
-                <Select
-                  value={list.filters.kind || ANY}
-                  onValueChange={(v) => list.setFilter('kind', v === ANY ? '' : v)}
-                >
-                  <SelectTrigger className="sm:w-48" aria-label={t('admin.cp.kind', 'Type')}>
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={ANY}>{t('admin.cp.anyKind', 'Any kind')}</SelectItem>
-                    {KNOWN_KINDS.map((k) => (
-                      <SelectItem key={k} value={k}>
-                        {kindLabel(k)}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                <Select
-                  value={status || ANY}
-                  onValueChange={(v) => list.setFilter('status', v === ANY ? '' : v)}
-                >
-                  <SelectTrigger
-                    className="sm:w-40"
-                    aria-label={t('admin.cp.col.status', 'Status')}
-                  >
-                    <SelectValue />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value={ANY}>{t('admin.cp.anyStatus', 'Any status')}</SelectItem>
-                    <SelectItem value="active">{t('admin.cp.active', 'Active')}</SelectItem>
-                    <SelectItem value="revoked">{t('admin.cp.revoked', 'Revoked')}</SelectItem>
-                  </SelectContent>
-                </Select>
+                <FilterSelect
+                  label={t('admin.cp.kind', 'Type')}
+                  value={list.filters.kind || ''}
+                  onChange={(v) => list.setFilter('kind', v)}
+                  options={KNOWN_KINDS.map((k) => ({ value: k, label: kindLabel(k) }))}
+                />
+                <FilterSelect
+                  label={t('admin.cp.col.status', 'Status')}
+                  value={status || ''}
+                  onChange={(v) => list.setFilter('status', v)}
+                  options={[
+                    { value: 'active', label: t('admin.cp.active', 'Active') },
+                    { value: 'revoked', label: t('admin.cp.revoked', 'Revoked') },
+                  ]}
+                />
               </>
             }
           />

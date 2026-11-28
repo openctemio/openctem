@@ -162,6 +162,7 @@ export default function BusinessServicesPage() {
       value: stats.total,
       onClick: () => setQuick(''),
       active: !quick,
+      isDefault: true,
     },
     {
       key: 'critical',

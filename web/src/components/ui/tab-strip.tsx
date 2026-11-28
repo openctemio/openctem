@@ -92,7 +92,33 @@ export function useTabStripScroll(
     }
     revealActive()
     update()
-    el.addEventListener('scroll', update, { passive: true })
+    // A scroll the user did not make (the browser restoring or re-snapping
+    // the strip after a layout change or a back navigation, a script) must
+    // not leave the current tab out of view: on a phone the strip was found
+    // scrolled to its end with the active first tab hidden behind the fade.
+    // The user's own swipe, wheel, keys or focus are left alone, including the
+    // momentum that keeps a swipe going after the finger lifts.
+    let userUntil = 0
+    const byUser = () => {
+      userUntil = Date.now() + 1500
+    }
+    const onScroll = () => {
+      if (Date.now() < userUntil) {
+        userUntil = Date.now() + 600
+        update()
+      } else {
+        revealActive()
+        update()
+      }
+    }
+    const userEvents = ['pointerdown', 'touchstart', 'wheel', 'keydown', 'focusin'] as const
+    for (const type of userEvents) el.addEventListener(type, byUser, { passive: true })
+    el.addEventListener('scroll', onScroll, { passive: true })
+    // A page shown again from the back-forward cache keeps its old scroll.
+    const onPageShow = (e: PageTransitionEvent) => {
+      if (e.persisted) revealActive()
+    }
+    window.addEventListener('pageshow', onPageShow)
     // The strip keeps its own size when a tab grows (a count arrives, a label
     // is translated, a web font loads), so each tab is observed too: watching
     // only the strip left the end fade off while the last tab was cut.
@@ -150,7 +176,9 @@ export function useTabStripScroll(
     })
     return () => {
       delete el.dataset.tabStrip
-      el.removeEventListener('scroll', update)
+      for (const type of userEvents) el.removeEventListener(type, byUser)
+      el.removeEventListener('scroll', onScroll)
+      window.removeEventListener('pageshow', onPageShow)
       ro?.disconnect()
       shown?.disconnect()
       mo?.disconnect()
