@@ -187,6 +187,7 @@ export default function VulnerabilitiesPage() {
             {canOpenList && (
               <Button asChild variant="outline" size="sm">
                 <Link href="/vulnerabilities">
+                  <Bug aria-hidden />
                   {t('exposures.vulnerabilities.openList', 'Vulnerabilities on my assets')}
                 </Link>
               </Button>

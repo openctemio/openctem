@@ -302,6 +302,7 @@ export default function CredentialsPage() {
         setFilter('severity', '')
       },
       active: !list.filters.status && !list.filters.severity,
+      isDefault: true,
     },
     {
       key: 'active',

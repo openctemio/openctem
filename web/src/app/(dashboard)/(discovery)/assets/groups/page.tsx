@@ -545,6 +545,7 @@ export default function AssetGroupsPage() {
       value: stats.total,
       onClick: clearFilters,
       active: activeFilterCount === 0,
+      isDefault: true,
     },
     {
       key: 'critical',

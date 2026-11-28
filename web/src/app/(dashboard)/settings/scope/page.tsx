@@ -6,6 +6,7 @@
  * scope:approve and step-up (enforced by the API).
  */
 
+import { Fence } from 'lucide-react'
 import Link from '@/components/link'
 import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/context/i18n-provider'
@@ -28,7 +29,10 @@ export default function ScopeSettingsPage() {
       )}
       actions={
         <Button asChild variant="outline">
-          <Link href="/scope">{t('scope.settings.entriesLink', 'Scope entries')}</Link>
+          <Link href="/scope">
+            <Fence aria-hidden />
+            {t('scope.settings.entriesLink', 'Scope entries')}
+          </Link>
         </Button>
       }
       state={error ? 'error' : isLoading || !data ? 'loading' : 'ready'}
