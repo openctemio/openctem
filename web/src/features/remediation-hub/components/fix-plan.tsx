@@ -388,7 +388,9 @@ export function FixPlan() {
           resetPage()
         }}
       />
-      {/* From 768 px the tiles above the table are these two filters. */}
+      {/* From 768 px the tiles above the table are these two filters. Each
+          is a token of its own, so a phone sorts them into the Filters
+          sheet one by one. */}
       <div className="contents md:hidden">
         <FilterToggle
           label={t('remediationHub.plan.mineToggle')}
@@ -398,6 +400,8 @@ export function FixPlan() {
             resetPage()
           }}
         />
+      </div>
+      <div className="contents md:hidden">
         <FilterToggle
           label={t('remediationHub.plan.overdue')}
           pressed={overdue}

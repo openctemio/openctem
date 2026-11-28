@@ -172,10 +172,13 @@ describe('CIPipelinesPanel', () => {
       .getByText('CI pipelines')
       .closest('[data-slot="metric-strip"]') as HTMLElement
     expect(within(strip).getByText('5')).toBeInTheDocument()
-    // Inactive pipelines are hidden by default; the switch carries their count
+    // Inactive pipelines are hidden by default; the Show inactive filter token carries their count
     // (no metric tile repeats it).
     expect(within(strip).queryByText('Inactive')).not.toBeInTheDocument()
-    expect(screen.getByRole('switch', { name: 'Show inactive (2)' })).not.toBeChecked()
+    expect(screen.getByRole('button', { name: 'Show inactive (2)' })).toHaveAttribute(
+      'aria-pressed',
+      'false'
+    )
     expect(lastPipelineFilters?.includeInactive).toBe(false)
   })
 
@@ -183,7 +186,7 @@ describe('CIPipelinesPanel', () => {
     pipelines = [failing]
     counts = { failing: 1 }
     render(<CIPipelinesPanel />)
-    await userEvent.click(screen.getByRole('switch', { name: 'Show inactive' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Show inactive' }))
     expect(lastPipelineFilters?.includeInactive).toBe(true)
     await userEvent.click(screen.getByRole('button', { name: /failing gate/i }))
     expect(lastPipelineFilters?.status).toEqual(['failing'])
@@ -194,7 +197,7 @@ describe('CIPipelinesPanel', () => {
     counts = { failing: 1 }
     render(<CIPipelinesPanel />)
     expect(lastPipelineFilters?.hasPolicyOverride).toBe(false)
-    await userEvent.click(screen.getByRole('switch', { name: 'Has overrides' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Has overrides' }))
     expect(lastPipelineFilters?.hasPolicyOverride).toBe(true)
     expect(window.location.search).toContain('overrides=1')
   })
@@ -203,7 +206,10 @@ describe('CIPipelinesPanel', () => {
     window.history.replaceState(null, '', '/ci-cd?overrides=1')
     render(<CIPipelinesPanel />)
     expect(lastPipelineFilters?.hasPolicyOverride).toBe(true)
-    expect(screen.getByRole('switch', { name: 'Has overrides' })).toBeChecked()
+    expect(screen.getByRole('button', { name: 'Has overrides' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
   })
 
   it('turning Inactive on drops the status filter so the toggle changes the list', async () => {
@@ -212,7 +218,7 @@ describe('CIPipelinesPanel', () => {
     counts = { failing: 1, archived: 2 }
     render(<CIPipelinesPanel />)
     expect(lastPipelineFilters?.status).toEqual(['failing'])
-    await userEvent.click(screen.getByRole('switch', { name: /show inactive/i }))
+    await userEvent.click(screen.getByRole('button', { name: /show inactive/i }))
     expect(lastPipelineFilters?.includeInactive).toBe(true)
     expect(lastPipelineFilters?.status).toEqual([])
   })

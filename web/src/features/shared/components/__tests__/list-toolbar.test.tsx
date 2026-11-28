@@ -321,6 +321,53 @@ describe('ListToolbar slots', () => {
     expect(sheet.textContent).toContain('Status: Pending')
   })
 
+  it('draws a filter once while its sheet is open: the toolbar copy keeps its box but is not drawn', async () => {
+    const user = userEvent.setup()
+    render(
+      <ListToolbar
+        start={
+          <div data-slot="filter-select" data-filtered="true">
+            <button type="button" data-slot="filter-select-trigger">
+              Status: Pending
+            </button>
+          </div>
+        }
+      />
+    )
+    const tokens = document.querySelector('[data-slot="list-toolbar-tokens"]') as HTMLElement
+    const before = tokens.className
+    expect(tokens).not.toHaveAttribute('data-in-sheet')
+    expect(before).not.toContain('invisible')
+    await user.click(document.querySelector('[data-phone-filters]') as HTMLElement)
+    const sheet = await screen.findByRole('dialog')
+    // Owner report 2026-11-28: "Status: Pending" showed under the Filters
+    // button and again in the sheet. Visibility only: the header keeps every
+    // box (no display change), so nothing moves behind the sheet.
+    expect(tokens).toHaveAttribute('data-in-sheet')
+    expect(tokens.className).toContain('invisible')
+    expect(tokens.className.replace(/\s*invisible/, '')).toBe(before)
+    // The sheet lays its tokens out as full-width fields, one per line.
+    const host = sheet.querySelector('[data-slot="list-toolbar-sheet-tokens"]') as HTMLElement
+    expect(host).toHaveClass('flex', 'flex-col', 'items-stretch')
+    expect(host.textContent).toContain('Status: Pending')
+    await user.keyboard('{Escape}')
+    await vi.waitFor(() => expect(tokens).not.toHaveAttribute('data-in-sheet'))
+    expect(tokens.className).toBe(before)
+  })
+
+  it('in the sheet only the select trigger grows: the clear button keeps its square', async () => {
+    const user = userEvent.setup()
+    render(<ListToolbar start={<button type="button">State: Open</button>} />)
+    await user.click(document.querySelector('[data-phone-filters]') as HTMLElement)
+    const sheet = await screen.findByRole('dialog')
+    const body = sheet.querySelector('[data-slot="sheet-body"]') as HTMLElement
+    // Every button child of a token grew (the clear button too), so its x
+    // floated two-thirds across a stretched token.
+    expect(body.className).toContain('[&_[data-slot=filter-select-trigger]]:flex-1')
+    expect(body.className).not.toMatch(/filter-select\]>button\]:flex-1/)
+    expect(body.className).toContain('[&_[data-slot=filter-select-place]]:hidden')
+  })
+
   it('on a phone shows the tokens at the top of the facet sheet its Filters button opens', async () => {
     const user = userEvent.setup()
     function Page() {

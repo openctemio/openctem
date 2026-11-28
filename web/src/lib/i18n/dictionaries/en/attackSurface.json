@@ -677,6 +677,7 @@
   "attackSurface.queue.notInScope": "Not in scope.",
   "attackSurface.queue.notInScopeShort": "Not in scope",
   "attackSurface.queue.reasonFilter": "Filter by reason",
+  "attackSurface.queue.reasonLabel": "Reason",
   "attackSurface.queue.resolvedFrom": "Resolved from {names}",
   "attackSurface.queue.scopeAdded.one": "Added {pattern} to scope",
   "attackSurface.queue.scopeAdded.other": "Added {count, plural, one {# entry} other {# entries}} to scope",

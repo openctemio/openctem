@@ -13,6 +13,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from '@/components/ui/sheet'
+import { cn } from '@/lib/utils'
 import { drawsSomething } from './draws-something'
 
 /**
@@ -63,12 +64,33 @@ export function useFilterSheetClearAll() {
 }
 
 /**
- * Selects in the sheet take the whole width (a token sized for the toolbar
- * stopped at half the sheet on a phone), with the value at the start and the
- * chevron at the end.
+ * In the sheet every filter token is a full-width field (a token sized for the
+ * toolbar stopped at half the sheet on a phone): a select reads its key and
+ * value from the start, with the chevron and its clear button at the end and
+ * no room between them; its value is not cut to the toolbar's width. Only the
+ * trigger grows: the clear button stays its square (it grew too, and its x
+ * floated two-thirds across, owner report 2026-11-28). An on/off token is a
+ * full-width row from the start.
  */
-const SHEET_FIELDS_CLASS =
-  '[&_[data-slot=filter-select]]:flex [&_[data-slot=filter-select]]:w-full [&_[data-slot=filter-select]>button]:flex-1 [&_[data-slot=filter-select]>button>svg:last-child]:ms-auto'
+const SHEET_FIELDS_CLASS = [
+  // The token's place in the toolbar (sized by every value) is not needed
+  // in a full-width field.
+  '[&_[data-slot=filter-select-slot]]:flex [&_[data-slot=filter-select-slot]]:w-full',
+  '[&_[data-slot=filter-select-place]]:hidden',
+  '[&_[data-slot=filter-select]]:static [&_[data-slot=filter-select]]:flex [&_[data-slot=filter-select]]:w-full',
+  '[&_[data-slot=filter-select-trigger]]:min-w-0 [&_[data-slot=filter-select-trigger]]:flex-1',
+  '[&_[data-slot=filter-select-trigger]>svg:last-child]:ms-auto',
+  '[&_[data-slot=filter-select-value]]:max-w-none',
+  '[&_[data-slot=filter-toggle]]:w-full [&_[data-slot=filter-toggle]]:justify-start',
+].join(' ')
+
+/**
+ * The column a list toolbar's tokens take in a filter sheet (the facet sheet's
+ * host above, and the toolbar's own sheet): one field per line, each the
+ * sheet's width, a plain select trigger too.
+ */
+export const SHEET_TOKENS_CLASS =
+  'flex flex-col items-stretch gap-2 [&_[data-slot=select-trigger]]:w-full'
 
 /**
  * The filter panel below `lg`, opened by `FilterPanelToggle`'s sheet button.
@@ -148,7 +170,10 @@ export function FilterSheet({
           <div
             ref={hostRef}
             data-slot="filter-sheet-tokens"
-            className="mb-4 flex flex-col items-stretch gap-2 border-b pb-4 empty:hidden data-[empty]:hidden"
+            className={cn(
+              SHEET_TOKENS_CLASS,
+              'mb-4 border-b pb-4 empty:hidden data-[empty]:hidden'
+            )}
           />
           <FilterSheetContext.Provider value={setClearAll}>{children}</FilterSheetContext.Provider>
         </SheetBody>

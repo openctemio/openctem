@@ -46,13 +46,6 @@ import { useDecideReviewBatch, useEASMReviewQueue } from '../hooks/use-easm-revi
 import { useEASMSummary } from '../hooks/use-easm-summary'
 import { reviewReasonLabel } from '../lib/review-reasons'
 import { ScopeEntryDialog, ScopeFixButtons, type ScopeEntryDraft } from '@/features/scope'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import { useTranslation } from '@/context/i18n-provider'
 
 /**
@@ -510,30 +503,20 @@ export function EASMReviewQueue() {
               }}
             />
             {view === 'review' && reasons.length > 0 && (
-              <Select
+              <FilterSelect
+                label={t('attackSurface.queue.reasonLabel', 'Reason')}
                 value={reason ?? 'all'}
-                onValueChange={(v) => {
+                allValue="all"
+                onChange={(v) => {
                   setReasonParam(v)
                   setPage(1)
                 }}
-              >
-                <SelectTrigger
-                  className="w-auto min-w-44"
-                  aria-label={t('attackSurface.queue.reasonFilter', 'Filter by reason')}
-                >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">
-                    {t('attackSurface.queue.everyReason', 'Every reason')}
-                  </SelectItem>
-                  {reasons.map(([r, n]) => (
-                    <SelectItem key={r} value={r}>
-                      {reviewReasonLabel(t, r)} ({n})
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                options={reasons.map(([r, n]) => ({
+                  value: r,
+                  label: reviewReasonLabel(t, r),
+                  count: n,
+                }))}
+              />
             )}
           </>
         }
