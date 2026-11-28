@@ -66,7 +66,7 @@ export function HintText({
           {srHint ? <span className="sr-only"> {srHint}</span> : null}
         </button>
       </TooltipTrigger>
-      <TooltipContent side={side} className={cn('max-w-xs text-xs', contentClassName)}>
+      <TooltipContent side={side} className={cn('max-w-xs text-cap', contentClassName)}>
         {hint}
       </TooltipContent>
     </Tooltip>
