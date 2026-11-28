@@ -25,6 +25,7 @@ import { HealthStatus } from '@/components/ui/health-status'
 import type { HealthState } from '@/lib/health-colors'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { HintText } from '@/components/ui/hint-text'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import {
   DetailCallout,
@@ -702,22 +703,13 @@ function TransportValue({ protocol }: { protocol: NonNullable<Sensor['protocol']
     <span className="flex flex-col text-xs text-muted-foreground" data-testid="sensor-transport">
       <span>{t('sensors.transport.label', 'Transport: {binding}', { binding })}</span>
       {reason ? (
-        <>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <span
-                tabIndex={0}
-                className="rounded-sm underline decoration-dotted underline-offset-2 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-                data-testid="sensor-transport-reason"
-              >
-                {t(`sensors.transport.reason.${TRANSPORT_REASONS.has(reason) ? reason : 'other'}`)}
-              </span>
-            </TooltipTrigger>
-            <TooltipContent className="font-mono text-xs">
-              {t('sensors.transport.code', 'Reason code: {code}', { code: reason })}
-            </TooltipContent>
-          </Tooltip>
-        </>
+        <HintText
+          data-testid="sensor-transport-reason"
+          contentClassName="font-mono"
+          hint={t('sensors.transport.code', 'Reason code: {code}', { code: reason })}
+        >
+          {t(`sensors.transport.reason.${TRANSPORT_REASONS.has(reason) ? reason : 'other'}`)}
+        </HintText>
       ) : null}
     </span>
   )
