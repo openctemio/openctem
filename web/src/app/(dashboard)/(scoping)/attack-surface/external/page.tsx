@@ -274,6 +274,7 @@ export default function ExternalSurfacePage() {
         setPage(1)
       },
       active: riskParam === 'all' && findingsParam === 'all',
+      isDefault: true,
     },
     {
       key: 'critical',

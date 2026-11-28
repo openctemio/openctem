@@ -75,6 +75,32 @@ describe('MetricStrip', () => {
     expect(screen.queryByRole('button', { name: /total/i })).not.toBeInTheDocument()
   })
 
+  it('never fills the default tile at rest: pressed, but no highlight with no meaning', () => {
+    const items = (filtered: boolean) => [
+      {
+        key: 'all',
+        label: 'Pipelines',
+        value: 2,
+        onClick: vi.fn(),
+        active: !filtered,
+        isDefault: true,
+      },
+      { key: 'failing', label: 'Failing', value: 0, onClick: vi.fn(), active: filtered },
+    ]
+    const { rerender } = render(<MetricStrip items={items(false)} />)
+    const all = screen.getByRole('button', { name: /pipelines/i })
+    expect(all).toHaveAttribute('aria-pressed', 'true')
+    expect(all.classList.contains('bg-accent')).toBe(false)
+    // A tile that narrows the list is filled while it applies.
+    rerender(<MetricStrip items={items(true)} />)
+    const failing = screen.getByRole('button', { name: /failing/i })
+    expect(failing).toHaveAttribute('aria-pressed', 'true')
+    expect(failing.classList.contains('bg-accent')).toBe(true)
+    expect(screen.getByRole('button', { name: /pipelines/i }).classList.contains('bg-accent')).toBe(
+      false
+    )
+  })
+
   it('balances the tablet grid so no metric is left alone on a row', () => {
     const cols = [1, 2, 3, 4, 5, 6, 7, 8].map(smColumns)
     expect(cols).toEqual([1, 2, 3, 4, 3, 3, 4, 4])

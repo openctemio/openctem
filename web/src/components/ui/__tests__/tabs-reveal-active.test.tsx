@@ -135,3 +135,59 @@ describe('useTabStripScroll after the strip was mounted hidden', () => {
     vi.unstubAllGlobals()
   })
 })
+
+/** A strip whose scroll position a test moves, as the browser would. */
+function MovableStrip({ onScrollBy }: { onScrollBy: (l: number) => void }) {
+  const ref = React.useRef<HTMLDivElement | null>(null)
+  const setRef = (el: HTMLDivElement | null) => {
+    if (el && !ref.current) {
+      let x = 0
+      Object.defineProperty(el, 'scrollWidth', { value: 544, configurable: true })
+      Object.defineProperty(el, 'clientWidth', { value: 348, configurable: true })
+      Object.defineProperty(el, 'scrollLeft', {
+        get: () => x,
+        set: (v: number) => {
+          x = v
+        },
+        configurable: true,
+      })
+      el.getBoundingClientRect = () => rect({ left: 0, right: 348 })
+      el.scrollBy = ((o: ScrollToOptions) => onScrollBy(o.left ?? 0)) as typeof el.scrollBy
+      // The first tab is the active one: in view at 0, hidden once scrolled.
+      const tab = el.querySelector<HTMLElement>('[data-state="active"]')
+      if (tab) tab.getBoundingClientRect = () => rect({ left: -x, right: 66 - x })
+    }
+    ref.current = el
+  }
+  useTabStripScroll(ref)
+  return (
+    <div ref={setRef} data-testid="strip">
+      <button data-state="active">Pipelines</button>
+      <button data-state="inactive">Pull request feedback</button>
+    </div>
+  )
+}
+
+describe('useTabStripScroll after a scroll the user did not make', () => {
+  it('brings the active tab back when the browser scrolls the strip to its end', () => {
+    const onScrollBy = vi.fn()
+    const { getByTestId } = render(<MovableStrip onScrollBy={onScrollBy} />)
+    expect(onScrollBy).not.toHaveBeenCalled()
+    const strip = getByTestId('strip')
+    strip.scrollLeft = 196
+    strip.dispatchEvent(new Event('scroll'))
+    expect(onScrollBy).toHaveBeenCalled()
+    expect(onScrollBy.mock.calls[0][0]).toBeLessThan(0)
+  })
+
+  it('leaves the strip where the user swiped it', () => {
+    const onScrollBy = vi.fn()
+    const { getByTestId } = render(<MovableStrip onScrollBy={onScrollBy} />)
+    const strip = getByTestId('strip')
+    strip.dispatchEvent(new Event('touchstart'))
+    strip.scrollLeft = 196
+    strip.dispatchEvent(new Event('scroll'))
+    expect(onScrollBy).not.toHaveBeenCalled()
+    expect(strip.dataset.fadeStart).toBe('true')
+  })
+})

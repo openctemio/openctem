@@ -86,6 +86,8 @@ function CycleDetail() {
       label: t('scoping.cycleDetail.timeline', 'Timeline'),
       value: when.value,
       hint: when.hint,
+      // Every tile opens the tab that holds its figure: the dates are in the charter.
+      onClick: () => setTab('charter'),
     },
     {
       key: 'scope',
@@ -102,7 +104,6 @@ function CycleDetail() {
                 { n: charter.in_scope_services?.length ?? 0 }
               ),
       onClick: () => setTab('scope'),
-      active: tab === 'scope',
     },
     {
       key: 'profiles',
@@ -112,7 +113,6 @@ function CycleDetail() {
         ? t('scope.cycles.profilesLoadFailed', 'Attacker profiles could not be loaded.')
         : undefined,
       onClick: () => setTab('profiles'),
-      active: tab === 'profiles',
     },
     {
       key: 'criteria',
@@ -122,7 +122,6 @@ function CycleDetail() {
         ? undefined
         : t('scoping.cycleDetail.evaluatedAtClose', 'Evaluated at close'),
       onClick: () => setTab('outcome'),
-      active: tab === 'outcome',
     },
   ]
 
