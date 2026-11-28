@@ -16,7 +16,6 @@ interface AIStatusStripProps {
   config?: AIConfig
   masking?: AIMaskingPolicy | null
   loading?: boolean
-  tab: AISettingsTab
   onTab: (tab: AISettingsTab) => void
 }
 
@@ -24,16 +23,10 @@ interface AIStatusStripProps {
  * Settings > AI at a glance (api: docs/architecture/ai-triage.md): whether
  * AI triage is on, where the AI comes from, this month's use against the
  * limit, automatic triage and masking. Each tile opens the tab that changes
- * it, so the strip follows the page anatomy rule (every tile acts).
+ * it, so the strip follows the page anatomy rule (every tile acts). A tile
+ * is never marked as the open tab: the tab row below shows where you are.
  */
-export function AIStatusStrip({
-  settings,
-  config,
-  masking,
-  loading,
-  tab,
-  onTab,
-}: AIStatusStripProps) {
+export function AIStatusStrip({ settings, config, masking, loading, onTab }: AIStatusStripProps) {
   const { t } = useTranslation()
   const on = settings?.enabled === true && settings?.source !== 'off'
   const missing = config?.reason === 'platform_not_configured'
@@ -57,7 +50,6 @@ export function AIStatusStrip({
       label: t('settings.ai.status.triage', 'AI triage'),
       value: on ? t('settings.ai.status.on', 'On') : t('settings.ai.status.off', 'Off'),
       onClick: () => onTab('provider'),
-      active: tab === 'provider',
     },
     {
       key: 'source',
@@ -65,7 +57,6 @@ export function AIStatusStrip({
       value: source,
       hint: config?.model || undefined,
       onClick: () => onTab('provider'),
-      active: tab === 'provider',
     },
     {
       key: 'month',
@@ -79,7 +70,6 @@ export function AIStatusStrip({
           : t('settings.ai.status.monthNoLimit', 'tokens, no limit'),
       tone: limit > 0 && used >= limit ? 'warning' : 'default',
       onClick: () => onTab('limits'),
-      active: tab === 'limits',
     },
     {
       key: 'auto',
@@ -88,14 +78,12 @@ export function AIStatusStrip({
         ? t('settings.ai.status.on', 'On')
         : t('settings.ai.status.off', 'Off'),
       onClick: () => onTab('features'),
-      active: tab === 'features',
     },
     {
       key: 'masking',
       label: t('settings.ai.status.masking', 'Masked data kinds'),
       value: classes > 0 ? `${masked}/${classes}` : '—',
       onClick: () => onTab('limits'),
-      active: tab === 'limits',
     },
   ]
 

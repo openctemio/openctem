@@ -310,6 +310,11 @@ Every page, top to bottom:
    - Actions (children): at most **one primary** button (`size="sm"`) plus up
      to **two** `variant="outline"` buttons. Anything more goes into a `⋯`
      "More" dropdown. Icon-only buttons need `aria-label` and a tooltip.
+   - **Every header action has an icon** (a lucide icon before its label).
+     Below 640px the header shows each one as a square icon button (its label
+     stays its accessible name), so the title keeps its line: a text-only
+     button there squeezed "CI/CD integration" onto two lines beside it. A
+     choice (a period select) keeps its value.
    - `titleAction`: one control on the title's own line, right after the title
      text and outside the h1, when the title itself is a choice (a chevron that
      switches between dashboards). Not a place for the page's actions.
@@ -338,12 +343,13 @@ Every page, top to bottom:
      Route tabs take the icon from `SectionTab.icon` only; in-page tab icons
      carry no `className`. A strip that mixes icons and none draws no icons.
    - **Tabs that do not fit** (a phone, a long section): `SectionTabs` drops
-     the icons first, then moves the last tabs into a "More" menu at the end
-     of the strip. The current tab is always one of the shown tabs; a label is
-     never cut at the edge and the strip never scrolls sideways. In-page
-     `<Tabs>` scroll with a fade on the hidden side and keep the active tab in
-     full view: a tab under an edge's 2.5rem fade counts as hidden and is
-     scrolled to the middle (at the ends, the strip stops at its edge).
+     the icons first; then every strip (`SectionTabs` and in-page `<Tabs>`)
+     scrolls sideways with a fade on the hidden side, never a menu, a wrap or
+     a cut label. The active tab is kept in full view: a tab under an edge's
+     2.5rem fade counts as hidden and is scrolled to the middle (at the ends,
+     the strip stops at its edge), on load, when the strip gets its width, and
+     after any scroll the user did not make (the browser restoring or
+     re-snapping the strip). The user's own swipe is left where it is.
 5. **Sidebar**: the main sidebar collapses and its width can be resized
    (persisted per user, between 13rem and 20rem). Its links are the same in
    every organization. Settings and the admin console keep their own rail.
@@ -473,6 +479,17 @@ reference.
   tiles is the filter in use: it is the way back), nor one whose list is
   empty with no filter (`listEmpty`): the empty state says it, and figures
   counted elsewhere never contradict it.
+- **No highlight without a meaning.** A filter tile is filled only while the
+  filter it applies is on. The tile of the view the list opens on (its total,
+  or the page's first view) takes `isDefault`: pressed at rest, never filled.
+  A tile that opens a tab of the page is never `active`: the tab row
+  already shows where you are.
+- **A caption agrees with its count, 0 included**: a detail that states a
+  fact about the counted items ("last default-branch run failed") takes an
+  ICU plural with a `=0` branch ("no default-branch run failing"), in en
+  and vi.
+- Every tile is a link or a filter (or `notMeasured`): a fact with nowhere to
+  go opens the tab that holds it, or is not a tile.
 - No corner icons, no default trend arrows, no `StatsCard` tile walls.
 - **Phone**: compact tiles on a six-track grid, at most two rows (2 and 4
   tiles in halves, 3 in thirds, 5 as three thirds over two halves), a long
@@ -592,9 +609,18 @@ reference.
     `toolbarStart`: a token that reads "Status: Pending", opens a menu of every
     value with its count (counted in the viewer's scope), can be cleared to
     all rows, and keeps its value in the URL (`useUrlFilter`, the page's
-    default value when the parameter is absent); the room of its clear button
-    is kept while nothing is chosen, so choosing a value never changes the
-    token's width;
+    default value when the parameter is absent). Its width is two things:
+    its place in the toolbar, an invisible copy as wide as its longest value
+    (up to 7rem of value, longer values cut unless shown) with its clear
+    button's square, which is what the toolbar lays out, so choosing a value,
+    adding a filter, a saved view's value or late options never move what
+    follows and never fold the toolbar; and the token drawn over the start of
+    that place, which hugs what it shows (key, value, chevron, and the clear
+    button once a value is chosen), so it never holds empty room inside (a
+    token sized for its longest value left "Target: All" with its chevron
+    mid-way, owner report 2026-11-27). A value longer than the place widens
+    it (whole up to 15rem); with `holdWidth` (a fixed scope) it is cut to the
+    place instead;
     its trigger and its clear button are the full height of the token, border
     included (36 px on a phone, 32 px from 768px), so neither is a smaller hit
     area than the controls beside it; the clear button is icon-only, so it is a
@@ -608,8 +634,14 @@ reference.
     toolbar's height with `aria-pressed`, filled while on, one box in both
     states (Button variant `toggle`: the border stays, so turning it on moves
     nothing), an optional `shortLabel` for a phone and `disabledReason`; never
-    a `Switch` with a label, and never a Button that swaps `outline` for
-    `secondary` (they differ by the border);
+    a `Switch` with a label (in the start or the end of a toolbar: two
+    labelled switches beside the search ran to the screen's edge on a phone),
+    and never a Button that swaps `outline` for `secondary` (they differ by
+    the border). A select in a toolbar is a `FilterSelect`, never a plain
+    `Select`: the Filters button counts only the kit's tokens, and a phone
+    hides a plain select even while it filters
+    (`toolbar-tokens-governance.test.ts`: no switch, plain selects only go
+    down);
   - common combinations are saved views or sidebar quick views;
   - `ViewSwitcher` (or a segmented control) is only for the view mode of the
     same rows (table, board, analytics) at the end of the toolbar.
@@ -624,6 +656,13 @@ reference.
     a sheet of the tokens itself. The tokens that filter stay drawn on the
     second line and wrap onto lines (never a strip that scrolls), so every
     filter in force is seen and cleared in place; the chips row follows them.
+    A filter shows once: while a sheet holds the tokens (the toolbar's own or
+    the facet sheet) the toolbar's copies are not drawn (visibility only, so
+    no box in the header changes). In the sheet each token is a full-width
+    field, one per line: a select reads its key and value from the start with
+    its chevron and clear button at the end (only the trigger grows, the clear
+    button stays a square, no room is kept between them), an on/off token is
+    a full-width row from the start.
     The end actions (Views, Group, Export, Refresh) end the first line and the
     search keeps at least 12rem. A line that draws nothing takes no room.
     Every line starts with its content, left to right: no list shows a line
@@ -1687,6 +1726,9 @@ user taps the field. With a mouse or trackpad the field gets focus on open.
   keep the full width; a form page uses the settings column. The layout
   matrix fails a text line or a field wider than 960 px, or a rail 400 px
   from its content, from 1900 px up.
+- A notice (`Alert`) is as wide as its column up to 56rem, and from 1536 px
+  it stops there: its sentences use the box's width, never a capped line
+  inside a wider box, and never one line wider than the 960 px rule above.
 - Wide screens (1920, 2048 and 2560 px) use the width for content, not for
   margins: lists show more columns and fuller titles (column sizing by
   content, §3), card and link grids add columns (`auto-fill` with a minimum

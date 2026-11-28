@@ -25,13 +25,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
+import { FilterSelect } from '@/features/shared/components/filter-select'
 import { RefreshButton, TableSkeleton } from '@/components/list-page-parts'
 import { useUrlFilter } from '@/hooks/use-url-param'
 
@@ -461,40 +455,31 @@ export function ScannerTemplatesSection() {
   // server-backed search box instead of its built-in client filter.
   const toolbarStart = (
     <>
-      <Select value={typeFilter} onValueChange={setTypeFilter}>
-        <SelectTrigger
-          className="w-[140px]"
-          aria-label={t('scans.templates.filter.type', 'Template type')}
-        >
-          <SelectValue placeholder={t('scans.templates.filter.allTypes', 'All types')} />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="all">{t('scans.templates.filter.allTypes', 'All types')}</SelectItem>
-          {TEMPLATE_TYPES.map((type) => (
-            <SelectItem key={type} value={type}>
-              {TEMPLATE_TYPE_DISPLAY_NAMES[type]}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      <Select value={statusFilter} onValueChange={setStatusFilter}>
-        <SelectTrigger className="w-[150px]" aria-label={t('scans.templates.col.status', 'Status')}>
-          <SelectValue placeholder={t('scans.templates.filter.allStatuses', 'All statuses')} />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="all">
-            {t('scans.templates.filter.allStatuses', 'All statuses')}
-          </SelectItem>
-          <SelectItem value="active">{t('scans.templates.status.active', 'Active')}</SelectItem>
-          <SelectItem value="pending_review">
-            {t('scans.templates.status.pending_review', 'Pending review')}
-          </SelectItem>
-          <SelectItem value="deprecated">
-            {t('scans.templates.status.deprecated', 'Deprecated')}
-          </SelectItem>
-          <SelectItem value="revoked">{t('scans.templates.status.revoked', 'Revoked')}</SelectItem>
-        </SelectContent>
-      </Select>
+      <FilterSelect
+        label={t('scans.templates.filter.type', 'Template type')}
+        value={typeFilter}
+        allValue="all"
+        onChange={setTypeFilter}
+        options={TEMPLATE_TYPES.map((type) => ({
+          value: type,
+          label: TEMPLATE_TYPE_DISPLAY_NAMES[type],
+        }))}
+      />
+      <FilterSelect
+        label={t('scans.templates.col.status', 'Status')}
+        value={statusFilter}
+        allValue="all"
+        onChange={setStatusFilter}
+        options={[
+          { value: 'active', label: t('scans.templates.status.active', 'Active') },
+          {
+            value: 'pending_review',
+            label: t('scans.templates.status.pending_review', 'Pending review'),
+          },
+          { value: 'deprecated', label: t('scans.templates.status.deprecated', 'Deprecated') },
+          { value: 'revoked', label: t('scans.templates.status.revoked', 'Revoked') },
+        ]}
+      />
     </>
   )
 

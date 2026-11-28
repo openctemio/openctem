@@ -6,21 +6,14 @@ import type { ColumnDef } from '@tanstack/react-table'
 import { useUrlParam } from '@/hooks/use-url-param'
 import { Main } from '@/components/layout'
 import { Button } from '@/components/ui/button'
-import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import { toast } from 'sonner'
 import { Bell, ExternalLink } from 'lucide-react'
 import {
   DataTable,
   EmptyState,
   ErrorState,
+  FilterSelect,
   PageStack,
   RunStatusBadge,
   SeverityBadge,
@@ -227,33 +220,20 @@ function HistoryContent() {
   // The channel picked here, else the one in the link, else the first.
   const selectedId = pickedId || urlId || integrations[0]?.id || ''
 
+  // The channel whose history the list shows: always one, so it cannot be
+  // cleared; it hugs its value (a channel's name can be long).
   const picker = (
-    <Select value={selectedId} onValueChange={setPickedId}>
-      <SelectTrigger
-        className="w-[16rem] max-w-full"
-        aria-label={t('notificationChannels.history.channel', 'Channel')}
-      >
-        <SelectValue
-          placeholder={t('notificationChannels.history.selectChannel', 'Select channel…')}
-        />
-      </SelectTrigger>
-      <SelectContent>
-        {integrations.map((i) => (
-          <SelectItem key={i.id} value={i.id}>
-            {/* A long channel name ends in an ellipsis in the trigger;
-                the full name is in the list and the title. */}
-            <div className="flex min-w-0 items-center gap-2">
-              <span data-slot="select-text" title={i.name}>
-                {i.name}
-              </span>
-              <Badge variant="outline" className="shrink-0">
-                {NOTIFICATION_PROVIDER_LABELS[i.provider] ?? i.provider}
-              </Badge>
-            </div>
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+    <FilterSelect
+      label={t('notificationChannels.history.channel', 'Channel')}
+      value={selectedId}
+      clearable={false}
+      holdWidth={false}
+      options={integrations.map((i) => ({
+        value: i.id,
+        label: `${i.name} (${NOTIFICATION_PROVIDER_LABELS[i.provider] ?? i.provider})`,
+      }))}
+      onChange={(id) => id && setPickedId(id)}
+    />
   )
 
   // The section's header stays as on Channels; the tabs show this sub-page,

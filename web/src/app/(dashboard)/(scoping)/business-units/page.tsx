@@ -61,6 +61,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { FilterSelect } from '@/features/shared/components/filter-select'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import {
   Command,
@@ -625,6 +626,7 @@ export default function BusinessUnitsPage() {
         setFilterRiskTolerance('all')
       },
       active: filterCriticality === 'all' && filterRiskTolerance === 'all',
+      isDefault: true,
     },
     {
       key: 'critical',
@@ -821,50 +823,26 @@ export default function BusinessUnitsPage() {
               }
               toolbarStart={
                 <>
-                  <Select value={filterCriticality} onValueChange={setFilterCriticality}>
-                    <SelectTrigger
-                      className="w-auto min-w-36"
-                      aria-label={t(
-                        'businessContext.units.filter.criticality.aria',
-                        'Filter by criticality'
-                      )}
-                    >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">
-                        {t('businessContext.units.filter.criticality.all', 'All criticalities')}
-                      </SelectItem>
-                      {CRITICALITY_OPTIONS.map((level) => (
-                        <SelectItem key={level} value={level}>
-                          {criticalityLabel(level)}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                  <Select value={filterRiskTolerance} onValueChange={setFilterRiskTolerance}>
-                    <SelectTrigger
-                      className="w-auto min-w-36"
-                      aria-label={t(
-                        'businessContext.units.filter.tolerance.aria',
-                        'Filter by risk tolerance'
-                      )}
-                    >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">
-                        {t('businessContext.units.filter.tolerance.all', 'All risk tolerances')}
-                      </SelectItem>
-                      {RISK_TOLERANCE_OPTIONS.map((level) => (
-                        <SelectItem key={level} value={level}>
-                          {t('businessContext.tolerance.option', '{level} tolerance', {
-                            level: toleranceLabel(level),
-                          })}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
+                  <FilterSelect
+                    label={t('businessContext.units.col.criticality', 'Criticality')}
+                    value={filterCriticality}
+                    allValue="all"
+                    onChange={setFilterCriticality}
+                    options={CRITICALITY_OPTIONS.map((level) => ({
+                      value: level,
+                      label: criticalityLabel(level),
+                    }))}
+                  />
+                  <FilterSelect
+                    label={t('businessContext.units.col.tolerance', 'Acceptable risk')}
+                    value={filterRiskTolerance}
+                    allValue="all"
+                    onChange={setFilterRiskTolerance}
+                    options={RISK_TOLERANCE_OPTIONS.map((level) => ({
+                      value: level,
+                      label: toleranceLabel(level),
+                    }))}
+                  />
                 </>
               }
               toolbarEnd={
