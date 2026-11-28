@@ -79,7 +79,7 @@ describe('MetricStrip', () => {
     const items = (filtered: boolean) => [
       {
         key: 'all',
-        label: 'Pipelines',
+        label: 'Repositories',
         value: 2,
         onClick: vi.fn(),
         active: !filtered,
@@ -88,7 +88,7 @@ describe('MetricStrip', () => {
       { key: 'failing', label: 'Failing', value: 0, onClick: vi.fn(), active: filtered },
     ]
     const { rerender } = render(<MetricStrip items={items(false)} />)
-    const all = screen.getByRole('button', { name: /pipelines/i })
+    const all = screen.getByRole('button', { name: /repositories/i })
     expect(all).toHaveAttribute('aria-pressed', 'true')
     expect(all.classList.contains('bg-accent')).toBe(false)
     // A tile that narrows the list is filled while it applies.
@@ -96,9 +96,9 @@ describe('MetricStrip', () => {
     const failing = screen.getByRole('button', { name: /failing/i })
     expect(failing).toHaveAttribute('aria-pressed', 'true')
     expect(failing.classList.contains('bg-accent')).toBe(true)
-    expect(screen.getByRole('button', { name: /pipelines/i }).classList.contains('bg-accent')).toBe(
-      false
-    )
+    expect(
+      screen.getByRole('button', { name: /repositories/i }).classList.contains('bg-accent')
+    ).toBe(false)
   })
 
   it('balances the tablet grid so no metric is left alone on a row', () => {
