@@ -80,10 +80,6 @@ func NewIPAllowlistChangeBus(client *Client, local CacheInvalidator, log *logger
 	return NewCacheInvalidationBus(client, IPAllowlistChangeChannel, local, log)
 }
 
-func newModuleChangeBus(rc redislib.UniversalClient, local CacheInvalidator, log *logger.Logger) *ModuleChangeBus {
-	return newCacheInvalidationBus(rc, ModuleChangeChannel, local, log)
-}
-
 func newCacheInvalidationBus(rc redislib.UniversalClient, channel string, local CacheInvalidator, log *logger.Logger) *CacheInvalidationBus {
 	var b [8]byte
 	_, _ = rand.Read(b[:])
