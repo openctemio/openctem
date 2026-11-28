@@ -157,11 +157,13 @@ export function QueueDecisionActions({
               <span className="font-medium text-foreground">{yours}</span> {why}
             </p>
           ) : (
+            // It stands in for the decision buttons: their height, so the row
+            // of controls keeps one height (28, 36 below 768).
             <HintText
               data-slot="queue-own-request"
               hint={why}
               srHint={why}
-              className="text-xs whitespace-nowrap text-muted-foreground"
+              className="h-control-dense text-cap whitespace-nowrap text-muted-foreground max-md:h-control-touch-dense"
             >
               {yours}
             </HintText>
