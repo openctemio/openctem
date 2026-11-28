@@ -129,7 +129,6 @@ export default function AISettingsPage() {
           config={config.data}
           masking={masking.data}
           loading={settings.isLoading}
-          tab={tab}
           onTab={setUrlTab}
         />
 

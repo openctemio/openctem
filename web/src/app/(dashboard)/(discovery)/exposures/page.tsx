@@ -444,6 +444,7 @@ export default function ExposuresPage() {
       tone: 'danger',
       onClick: () => setView('needs_attention'),
       active: activeView === 'needs_attention',
+      isDefault: true,
     },
     {
       key: 'resolved',

@@ -665,7 +665,7 @@
   "scans.ci.metric.attention": "Stale or degraded",
   "scans.ci.metric.attentionDetail": "{stale} stale, {degraded} degraded",
   "scans.ci.metric.failing": "Failing gate",
-  "scans.ci.metric.failingDetail": "last default-branch run failed",
+  "scans.ci.metric.failingDetail": "{count, plural, =0 {no default-branch run failing} other {last default-branch run failed}}",
   "scans.ci.metric.fresh": "Fresh",
   "scans.ci.metric.ofTotal": "of {total}",
   "scans.ci.metric.pipelines": "CI pipelines",

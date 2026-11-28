@@ -256,6 +256,7 @@ export default function AttackSimulationPage() {
       value: stats.total,
       onClick: () => setView('all'),
       active: view === 'all',
+      isDefault: true,
     },
     {
       key: 'active',

@@ -301,6 +301,11 @@ Every page, top to bottom:
    - Actions (children): at most **one primary** button (`size="sm"`) plus up
      to **two** `variant="outline"` buttons. Anything more goes into a `⋯`
      "More" dropdown. Icon-only buttons need `aria-label` and a tooltip.
+   - **Every header action has an icon** (a lucide icon before its label).
+     Below 640px the header shows each one as a square icon button (its label
+     stays its accessible name), so the title keeps its line: a text-only
+     button there squeezed "CI/CD integration" onto two lines beside it. A
+     choice (a period select) keeps its value.
    - `titleAction`: one control on the title's own line, right after the title
      text and outside the h1, when the title itself is a choice (a chevron that
      switches between dashboards). Not a place for the page's actions.
@@ -329,12 +334,13 @@ Every page, top to bottom:
      Route tabs take the icon from `SectionTab.icon` only; in-page tab icons
      carry no `className`. A strip that mixes icons and none draws no icons.
    - **Tabs that do not fit** (a phone, a long section): `SectionTabs` drops
-     the icons first, then moves the last tabs into a "More" menu at the end
-     of the strip. The current tab is always one of the shown tabs; a label is
-     never cut at the edge and the strip never scrolls sideways. In-page
-     `<Tabs>` scroll with a fade on the hidden side and keep the active tab in
-     full view: a tab under an edge's 2.5rem fade counts as hidden and is
-     scrolled to the middle (at the ends, the strip stops at its edge).
+     the icons first; then every strip (`SectionTabs` and in-page `<Tabs>`)
+     scrolls sideways with a fade on the hidden side, never a menu, a wrap or
+     a cut label. The active tab is kept in full view: a tab under an edge's
+     2.5rem fade counts as hidden and is scrolled to the middle (at the ends,
+     the strip stops at its edge), on load, when the strip gets its width, and
+     after any scroll the user did not make (the browser restoring or
+     re-snapping the strip). The user's own swipe is left where it is.
 5. **Sidebar**: the main sidebar collapses and its width can be resized
    (persisted per user, between 13rem and 20rem). Its links are the same in
    every organization. Settings and the admin console keep their own rail.
@@ -464,6 +470,17 @@ reference.
   tiles is the filter in use: it is the way back), nor one whose list is
   empty with no filter (`listEmpty`): the empty state says it, and figures
   counted elsewhere never contradict it.
+- **No highlight without a meaning.** A filter tile is filled only while the
+  filter it applies is on. The tile of the view the list opens on (its total,
+  or the page's first view) takes `isDefault`: pressed at rest, never filled.
+  A tile that opens a tab of the page is never `active`: the tab row
+  already shows where you are.
+- **A caption agrees with its count, 0 included**: a detail that states a
+  fact about the counted items ("last default-branch run failed") takes an
+  ICU plural with a `=0` branch ("no default-branch run failing"), in en
+  and vi.
+- Every tile is a link or a filter (or `notMeasured`): a fact with nowhere to
+  go opens the tab that holds it, or is not a tile.
 - No corner icons, no default trend arrows, no `StatsCard` tile walls.
 - **Phone**: compact tiles on a six-track grid, at most two rows (2 and 4
   tiles in halves, 3 in thirds, 5 as three thirds over two halves), a long
