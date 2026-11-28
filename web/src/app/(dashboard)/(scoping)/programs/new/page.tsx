@@ -13,6 +13,7 @@ import { toast } from 'sonner'
 import { Main } from '@/components/layout'
 import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/context/i18n-provider'
+import { X } from 'lucide-react'
 import { NoAccessState, PageHeader, PageStack } from '@/features/shared'
 import { Permission, useHasPermission } from '@/lib/permissions'
 import { ProgramForm, importProgram, invalidatePrograms } from '@/features/programs'
@@ -43,7 +44,10 @@ export default function NewProgramPage() {
           )}
         >
           <Button asChild variant="outline" size="sm">
-            <Link href="/programs">{t('common.cancel', 'Cancel')}</Link>
+            <Link href="/programs">
+              <X aria-hidden />
+              {t('common.cancel', 'Cancel')}
+            </Link>
           </Button>
         </PageHeader>
         <ProgramForm

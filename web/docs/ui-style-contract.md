@@ -301,6 +301,11 @@ Every page, top to bottom:
    - Actions (children): at most **one primary** button (`size="sm"`) plus up
      to **two** `variant="outline"` buttons. Anything more goes into a `⋯`
      "More" dropdown. Icon-only buttons need `aria-label` and a tooltip.
+   - **Every header action has an icon** (a lucide icon before its label).
+     Below 640px the header shows each one as a square icon button (its label
+     stays its accessible name), so the title keeps its line: a text-only
+     button there squeezed "CI/CD integration" onto two lines beside it. A
+     choice (a period select) keeps its value.
    - `titleAction`: one control on the title's own line, right after the title
      text and outside the h1, when the title itself is a choice (a chevron that
      switches between dashboards). Not a place for the page's actions.
@@ -329,12 +334,13 @@ Every page, top to bottom:
      Route tabs take the icon from `SectionTab.icon` only; in-page tab icons
      carry no `className`. A strip that mixes icons and none draws no icons.
    - **Tabs that do not fit** (a phone, a long section): `SectionTabs` drops
-     the icons first, then moves the last tabs into a "More" menu at the end
-     of the strip. The current tab is always one of the shown tabs; a label is
-     never cut at the edge and the strip never scrolls sideways. In-page
-     `<Tabs>` scroll with a fade on the hidden side and keep the active tab in
-     full view: a tab under an edge's 2.5rem fade counts as hidden and is
-     scrolled to the middle (at the ends, the strip stops at its edge).
+     the icons first; then every strip (`SectionTabs` and in-page `<Tabs>`)
+     scrolls sideways with a fade on the hidden side, never a menu, a wrap or
+     a cut label. The active tab is kept in full view: a tab under an edge's
+     2.5rem fade counts as hidden and is scrolled to the middle (at the ends,
+     the strip stops at its edge), on load, when the strip gets its width, and
+     after any scroll the user did not make (the browser restoring or
+     re-snapping the strip). The user's own swipe is left where it is.
 5. **Sidebar**: the main sidebar collapses and its width can be resized
    (persisted per user, between 13rem and 20rem). Its links are the same in
    every organization. Settings and the admin console keep their own rail.
@@ -464,6 +470,17 @@ reference.
   tiles is the filter in use: it is the way back), nor one whose list is
   empty with no filter (`listEmpty`): the empty state says it, and figures
   counted elsewhere never contradict it.
+- **No highlight without a meaning.** A filter tile is filled only while the
+  filter it applies is on. The tile of the view the list opens on (its total,
+  or the page's first view) takes `isDefault`: pressed at rest, never filled.
+  A tile that opens a tab of the page is never `active`: the tab row
+  already shows where you are.
+- **A caption agrees with its count, 0 included**: a detail that states a
+  fact about the counted items ("last default-branch run failed") takes an
+  ICU plural with a `=0` branch ("no default-branch run failing"), in en
+  and vi.
+- Every tile is a link or a filter (or `notMeasured`): a fact with nowhere to
+  go opens the tab that holds it, or is not a tile.
 - No corner icons, no default trend arrows, no `StatsCard` tile walls.
 - **Phone**: compact tiles on a six-track grid, at most two rows (2 and 4
   tiles in halves, 3 in thirds, 5 as three thirds over two halves), a long
@@ -779,6 +796,59 @@ reference.
   `risk` holds the risk score badge: 148 fits its longest text ("Not yet
   scored") in both languages.
 
+- **Column sizing by content** (`columnSizing="content"`, the target for
+  every list; `data-table/column-sizing.ts`, `measure-columns.ts`). A column
+  declares its kind, never px. The table measures the header and the rows on
+  screen (one hidden copy per column, one layout, before paint; O(columns x
+  rows), only real rows, never skeletons) and sizes each column from that:
+
+  | Kind                   | Floor (px)     | Cap (px) | Weight | Below its content |
+  | ---------------------- | -------------- | -------- | ------ | ----------------- |
+  | `name`                 | min(192, 36vw) | 640      | 4      | ellipsis + title  |
+  | `asset`                | 128            | 360      | 2      | ellipsis + title  |
+  | `text`                 | 96             | 320      | 1      | ellipsis + title  |
+  | `tags`                 | 112            | 280      | 1      | folds to "+N"     |
+  | `owner`                | 112            | 240      | 0      | wraps             |
+  | `status`               | 88             | 260      | 0      | never             |
+  | `status-edit`          | 120            | 240      | 0      | never             |
+  | `id`                   | 72             | 240      | 0      | never             |
+  | `priority`             | 48             | 112      | 0      | never             |
+  | `risk`                 | 88             | 176      | 0      | never             |
+  | `severity`             | 80             | 160      | 0      | never             |
+  | `datetime-recent`      | 80             | 184      | 0      | never             |
+  | `date`                 | 88             | 160      | 0      | never             |
+  | `due`                  | 88             | 176      | 0      | never             |
+  | `number`               | 48             | 136      | 0      | never             |
+  | `signals`              | 80             | 240      | 0      | never (folds)     |
+  | `masked`               | 160            | 280      | 0      | never             |
+  | `select`               | 40             | 40       | 0      | never             |
+  | `actions`, `decisions` | content        | 200, 400 | 0      | never             |
+  1. Each column asks for its content (widest cell or header, padding
+     included), clamped to its floor and cap.
+  2. Spare room: first a value longer than its cap grows to its whole
+     length (never cut meaning when there is room), then the flexible columns
+     (weight above 0, the title first) share the rest by weight.
+  3. Short room: optional columns drop first (`meta.dropOrder`: 1 drops first),
+     while the title would get less than its content or 320 px; then the
+     flexible columns give way to their floor, the title least; a whole value
+     (a chip, a date, a number, an id) never goes below its content. What is
+     still missing scrolls the frame (Mode B).
+  4. Stability: widths settle once per data set (`sizingKey`: the filters and
+     search, not the sort or the page). Paging, sorting and refreshing keep
+     the title's width; a whole value grows only when a new row needs more
+     than 2 px more, never shrinks. A resize recomputes from the kept
+     measurements without measuring again; the language or the data set
+     measures again. The table uses a fixed layout with the computed widths,
+     so the header and rows align and frozen columns know their offsets.
+  5. Overrides: `width` (exact), `minWidth`, `maxWidth` in a column's meta
+     only with `sizeReason: '<why>'` beside it, and `dropOrder` instead of
+     px `hideBelow` points (`column-width-override.test.ts`). The viewer's
+     choice under Columns still wins over dropping.
+  6. A cut cell carries its whole value in `title`. The phone card is not
+     affected.
+
+  Lists not yet moved keep the kind defaults below.
+
 - **Column priority**: a column that may drop on a narrow screen sets
   `meta: { hideBelow: <table frame width in px> }`; `DataTable` hides it below
   that width instead of scrolling the table sideways. Set it from measured
@@ -946,6 +1016,22 @@ and no page rebuilds:
 - No card inside a card. Group related numbers with a divider or a grid, not a
   nested card.
 - Section headings outside cards: `text-base font-semibold`, sentence case.
+
+### Index pages
+
+An index page is an overview of links in groups (the settings overview, a
+section's overview). It is not a form, so it never sits in the reading
+column: `SettingsPage wide` (or the page's full width), the groups in
+`IndexGroups` and each group's links in `IndexLinkList`
+(`@/features/shared`, `index-grid.tsx`):
+
+- the groups one under the other, and two side by side once the content is
+  80rem wide (a 1920 px screen with the sidebar), each as tall as its own
+  links;
+- a group's links in as many columns as fit, at least 14rem each: 1 on a
+  phone, 2 to 3 at 1280 and 1440, 3 to 4 per group at 1920 and up, never
+  three narrow columns beside an empty half of the page;
+- search results and other rows of text keep the reading width.
 
 ### Settings pages
 
@@ -1167,6 +1253,13 @@ Fallback` (a local Arial or Liberation Sans with Inter's average width,
 - Series colours come from the `--viz-*` tokens by meaning: severity,
   priority, the eight categories, new against fixed, the sequential ramp.
   Teal (the action colour) never encodes data.
+- A categorical ring or bar never gives two series one colour: past the
+  palette the tail folds into one neutral "Other" that keeps the total
+  (`features/exposures/lib/category-slices.ts`). Legend text is the muted ink;
+  the swatch carries the colour.
+- Flow canvases: an edge that skips a column runs through a slot the layout
+  reserves in each column it crosses (`FlowEdge` `via` waypoints), never across
+  a node, and its label sits on that slot.
 - Colour never carries the meaning alone: a series has its name in the legend
   or beside its mark, a state has an icon or a word, a not-prioritised part is
   hatched.
@@ -1592,6 +1685,24 @@ user taps the field. With a mouse or trackpad the field gets focus on open.
   keep the full width; a form page uses the settings column. The layout
   matrix fails a text line or a field wider than 960 px, or a rail 400 px
   from its content, from 1900 px up.
+- A notice (`Alert`) is as wide as its column up to 56rem, and from 1536 px
+  it stops there: its sentences use the box's width, never a capped line
+  inside a wider box, and never one line wider than the 960 px rule above.
+- Wide screens (1920, 2048 and 2560 px) use the width for content, not for
+  margins: lists show more columns and fuller titles (column sizing by
+  content, §3), card and link grids add columns (`auto-fill` with a minimum
+  track, never a fixed 2 or 3 up), index pages spread their groups (§4,
+  "Index pages"). Only running text keeps the reading measure; a table, a
+  grid or an index is never held in a narrow column with an empty band
+  beside it.
+- Notices take their own room in the page and scroll with it: the shell's
+  notices (platform announcement, vulnerability data status, support access)
+  are the first thing inside the page scroller, never pinned above it, and a
+  page notice is a block in the `PageStack`. Nothing pinned (sticky or
+  fixed) may sit over page content at rest or after a scroll, except a
+  table's own header and frozen columns over its rows; a sticky bar reserves
+  its height (the settings save bar). The layout matrix's `underPinned`
+  detector checks it after scrolling one screen.
 - An ellipsis or a line clamp never hides meaning. A status reason, a metric's
   label, a sentence or a value shows in full: wrap it (two lines), or give it a
   shorter plain label. Only a name or title (a DataTable column of kind `name`,
@@ -1619,6 +1730,35 @@ user taps the field. With a mouse or trackpad the field gets focus on open.
   at the top over the page's first lines, a bar at the bottom over its last
   lines: keep the bar's height as padding). A sticky toolbar or table header
   over text the page has scrolled past passes.
+- A control has no empty room inside it. A control with a trailing icon (a
+  select, a filter token, a menu button, Display, Group) hugs its content, or,
+  when it is given a width (a select field, a token holding one width with
+  `data-hold-width`), pins the icon to its end. The layout matrix's
+  `deadSpace` detector fails an icon more than 12 px from the inner end, or
+  more than 16 px after the text of a filter token, menu button or button
+  that neither fills its column nor holds its width.
+- A select or filter token is one line, as high as the controls beside it: a
+  long value ends in an ellipsis with the full text in its title
+  (`tallControl` fails a control 1.5 times as tall as its row).
+- A list row's action sits at the row's end (under the text on a phone),
+  never mid-row (`floatingAction`), and no control is drawn past the window
+  or the page column outside a box made to scroll sideways (`pastEdge`; a
+  table scroller, the page tab strip, a canvas, or `data-scroll-x`).
+- Controls side by side in one row (a toolbar, a header, a button group)
+  share one height, one centre line and one text size (buttons with
+  buttons, fields with fields: a phone field keeps 16 px text). The layout
+  matrix's `sizeMismatch` runs the page-rhythm row probe at every width.
+- A row's content stays inside the row: in a table row or a ruled list row,
+  no text line or chip comes closer than 3 px to a ruled edge or crosses it
+  (`cellCrowd`): a chip that would wrap past the row's line folds into "+N"
+  or the row grows.
+- The same issue is one row. Three or more consecutive rows of one list that
+  read the same once numbers, addresses and ids are taken out fail the layout
+  matrix's `repeatedRows` detector: fold them into one row with its count and
+  the rest one click away (an overlay or a narrowed list), never drop them.
+- A list is one frame. Five or more framed boxes stacked one per row, each as
+  wide as its column and at most 200 px tall, fail `cardPerRow`: draw one
+  bordered list with a divider between rows.
 - Grids collapse: `grid-cols-1 sm:grid-cols-2 lg:grid-cols-4` style, never a
   fixed column count without breakpoints.
 - `e2e/specs/75a-layout-breaks-lists.spec.ts` (and 75b settings, 75c shell, 75d detail) check the lists and their overlays at

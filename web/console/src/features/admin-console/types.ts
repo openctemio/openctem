@@ -1050,9 +1050,8 @@ export interface FeedProbeResult {
   keyset_version?: number
   /** the newest release there is older than the one applied */
   behind?: boolean
-  /** blocked_address, unreachable, not_found, http_error, root_mismatch, pointer_invalid, not_configured */
+  /** blocked_address, not_verified or not_configured (the cause is only in the server log) */
   error?: string
-  http_status?: number
 }
 
 export interface PrivateDestinationsSettings extends SettingChange {
@@ -1198,7 +1197,10 @@ export interface PlatformRoleInfo {
   base: boolean
   tier: AdminRole
   permissions: string[]
+  /** Named administrators holding it (active, not emergency access). */
   holders: number
+  /** Emergency access (break-glass) accounts holding it, counted apart. */
+  emergency_holders?: number
 }
 
 /** The platform permission catalog and built-in roles. */

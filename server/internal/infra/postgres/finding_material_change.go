@@ -18,6 +18,7 @@ import (
 	"github.com/lib/pq"
 
 	"github.com/openctemio/openctem/server/pkg/domain/approvalpolicy"
+	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
@@ -43,11 +44,13 @@ func NewFindingMaterialChangeRepository(db *DB) *FindingMaterialChangeRepository
 }
 
 // standingFactsSQL is the facts of the finding now, as the evaluator's JSON.
-const standingFactsSQL = `jsonb_build_object(
+// "Internet exposed" is the one shared definition (asset.InternetFacingSQL),
+// so this job and every other surface agree.
+var standingFactsSQL = `jsonb_build_object(
 	'severity', f.severity, 'priority_class', COALESCE(f.priority_class, ''),
 	'kev', COALESCE(f.is_in_kev, false), 'epss', f.epss_score::float8,
 	'exploit_validated', COALESCE(f.validation_outcome = 'reproducible', false),
-	'crown_jewel', COALESCE(a.is_crown_jewel, false), 'internet_exposed', COALESCE(a.is_internet_accessible, false))`
+	'crown_jewel', COALESCE(a.is_crown_jewel, false), 'internet_exposed', COALESCE(` + asset.InternetFacingSQL("a") + `, false))`
 
 // ListStandingDecisions answers up to limit standing decisions whose finding
 // facts moved up since their baseline (or that have no baseline yet): severity
@@ -86,7 +89,7 @@ func (r *FindingMaterialChangeRepository) ListStandingDecisions(ctx context.Cont
 		       OR COALESCE(f.epss_score::float8, 0) > COALESCE((s.baseline->>'epss')::float8, 0)
 		       OR (COALESCE(f.validation_outcome = 'reproducible', false) AND NOT COALESCE((s.baseline->>'exploit_validated')::boolean, false))
 		       OR (COALESCE(a.is_crown_jewel, false) AND NOT COALESCE((s.baseline->>'crown_jewel')::boolean, false))
-		       OR (COALESCE(a.is_internet_accessible, false) AND NOT COALESCE((s.baseline->>'internet_exposed')::boolean, false)))
+		       OR (COALESCE(`+asset.InternetFacingSQL("a")+`, false) AND NOT COALESCE((s.baseline->>'internet_exposed')::boolean, false)))
 		ORDER BY s.last_checked_at NULLS FIRST, s.tenant_id, s.finding_id
 		LIMIT $1`, limit)
 	if err != nil {
