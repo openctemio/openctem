@@ -44,6 +44,9 @@ export function HintText({
           type="button"
           data-slot="hint-text"
           {...props}
+          // Inline text, not a control: row checks treat it as a text link
+          // (it never takes a control height beside the row's buttons).
+          data-variant="link"
           // A tap toggles the tooltip; the trigger would otherwise close it on
           // pointer down and never open it on a touch screen.
           onPointerDown={(e) => {
