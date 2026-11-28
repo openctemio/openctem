@@ -52,7 +52,11 @@ export interface SettingsRowProps {
   hintId?: string
   /** A text field or select as the control: it gets a column of its own width. */
   wide?: boolean
-  /** The control(s) at the row end. */
+  /**
+   * The control(s) at the row end. A switch stays level with the label's
+   * first line at every width (it belongs to its label, not to the middle of
+   * a long hint); any other control is centred on the row from 45rem.
+   */
   children?: ReactNode
   className?: string
   id?: string
@@ -98,6 +102,7 @@ export function SettingsRow({
           className={cn(
             'flex min-w-0 flex-wrap items-center gap-2',
             besideOnPhone && 'max-w-full shrink-0',
+            'has-[>[data-slot=switch]]:min-h-5 @[45rem]:has-[>[data-slot=switch]]:self-start',
             wide ? '@[45rem]:justify-self-stretch' : '@[45rem]:justify-self-end'
           )}
         >

@@ -6,7 +6,7 @@
  * scan output as text only.
  */
 
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { HintText } from '@/components/ui/hint-text'
 import { SeverityBadge } from '@/features/shared'
 import { useTranslation } from '@/context/i18n-provider'
 import { SEVERITY_LABELS } from '@/lib/severity'
@@ -63,35 +63,27 @@ export function ExposureSeverityCell({
     return (
       <span className="flex items-center gap-1.5 whitespace-nowrap">
         <SeverityBadge severity={exposure.severity} />
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <span
-              tabIndex={0}
-              className="cursor-help rounded-sm text-xs text-muted-foreground underline decoration-dotted underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              aria-label={`${changed}. ${o.reason}`}
-            >
-              {t('exposures.severity.changedShort', 'Changed')}
-            </span>
-          </TooltipTrigger>
-          <TooltipContent className="max-w-xs">
-            <p className="font-medium">{changed}</p>
-            <p>{o.reason}</p>
-          </TooltipContent>
-        </Tooltip>
+        <HintText
+          className="text-xs text-muted-foreground"
+          aria-label={`${changed}. ${o.reason}`}
+          hint={
+            <>
+              <p className="font-medium">{changed}</p>
+              <p>{o.reason}</p>
+            </>
+          }
+        >
+          {t('exposures.severity.changedShort', 'Changed')}
+        </HintText>
       </span>
     )
   }
   return (
     <div className="flex flex-col items-start gap-0.5">
       <SeverityBadge severity={exposure.severity} />
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <span className="cursor-help text-xs text-muted-foreground underline decoration-dotted underline-offset-2">
-            {changed}
-          </span>
-        </TooltipTrigger>
-        <TooltipContent className="max-w-xs">{o.reason}</TooltipContent>
-      </Tooltip>
+      <HintText className="text-xs text-muted-foreground" hint={o.reason} srHint={o.reason}>
+        {changed}
+      </HintText>
     </div>
   )
 }

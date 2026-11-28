@@ -30,6 +30,9 @@
   --popover-foreground: var(--foreground);
   --primary: #0a1628;
   --primary-foreground: #fafaf9;
+  /* The filled (primary) button. Light: the ink itself. */
+  --primary-fill: var(--primary);
+  --primary-fill-hover: color-mix(in srgb, var(--primary) 88%, var(--background));
   --secondary: var(--surface-raised);
   --secondary-foreground: var(--foreground);
   --muted: var(--surface-raised);
@@ -353,6 +356,11 @@
   --signal-hover: color-mix(in srgb, var(--signal) 82%, var(--foreground));
   --primary: #fafaf9;
   --primary-foreground: #0a1628;
+  /* Dark: paper toned down toward the ink's hue, so a filled button (a
+     full-width sheet action, the page's main action) is clearly the one to
+     press without glaring as a white slab on the ink. Ink text 13.8:1. */
+  --primary-fill: #dde3ec;
+  --primary-fill-hover: #eef1f6;
   --muted-foreground: #a9b4c4;
   --border: #24354f;
 
@@ -714,6 +722,8 @@
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-primary-fill: var(--primary-fill);
+  --color-primary-fill-hover: var(--primary-fill-hover);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
