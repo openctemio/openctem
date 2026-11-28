@@ -162,7 +162,7 @@ function MovableStrip({ onScrollBy }: { onScrollBy: (l: number) => void }) {
   useTabStripScroll(ref)
   return (
     <div ref={setRef} data-testid="strip">
-      <button data-state="active">Pipelines</button>
+      <button data-state="active">Repositories</button>
       <button data-state="inactive">Pull request feedback</button>
     </div>
   )
