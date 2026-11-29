@@ -121,6 +121,9 @@ func (r *CIRunRepository) RejudgeCommits(ctx context.Context, tenantID shared.ID
 	return out, rows.Err()
 }
 
+// forUpdate locks the rows a read returns.
+const forUpdate = ` FOR UPDATE`
+
 // commitRunsSQL reads every run with a verdict on one commit of a
 // repository (idx_ci_runs_tenant_asset).
 const commitRunsSQL = `SELECT ` + ciRunColumns + ` FROM ci_runs
@@ -134,7 +137,7 @@ type ciQueryer interface {
 func commitRuns(ctx context.Context, q ciQueryer, tenantID shared.ID, key cirun.CommitKey, lock bool) ([]cirun.Run, error) {
 	query := commitRunsSQL
 	if lock {
-		query += ` FOR UPDATE`
+		query += forUpdate
 	}
 	rows, err := q.QueryContext(ctx, query, tenantID.String(), key.RepositoryAssetID.String(), strings.ToLower(key.CommitSHA))
 	if err != nil {
@@ -212,38 +215,9 @@ func (r *CIRunRepository) AppendCommitRevisions(ctx context.Context, tenantID sh
 				return nil
 			}
 		}
-		now := time.Now().UTC()
-		revs := make([]cirun.VerdictRevision, 0, len(built.Revisions))
-		for _, rev := range built.Revisions {
-			run := byID[rev.RunID]
-			rev.TenantID = tenantID
-			rev.Revision = run.CurrentRevision() + 1
-			rev.Reopened, rev.Serious = reopen, serious
-			if rev.CreatedAt.IsZero() {
-				rev.CreatedAt = now
-			}
-			if run.VerdictRevision == 0 && len(run.VerdictDetail) > 0 {
-				at := time.Time{}
-				if run.EvaluatedAt != nil {
-					at = *run.EvaluatedAt
-				}
-				if err := insertRevisionTx(ctx, tx, cirun.VerdictRevision{TenantID: tenantID, RunID: run.ID, Revision: 1,
-					Verdict: run.Verdict, Detail: run.VerdictDetail, Cause: cirun.RevisionCauseEvaluate, CreatedAt: at}); err != nil {
-					return err
-				}
-			}
-			if err := insertRevisionTx(ctx, tx, rev); err != nil {
-				return err
-			}
-			res, err := tx.ExecContext(ctx, appendRevisionSQL,
-				tenantID.String(), run.ID.String(), rev.Verdict, []byte(rev.Detail), rev.Revision, rev.CreatedAt)
-			if err != nil {
-				return err
-			}
-			if err := requireOneRow(res, cirun.ErrRunNotFound); err != nil {
-				return err
-			}
-			revs = append(revs, rev)
+		revs, err := appendRevisionsTx(ctx, tx, tenantID, byID, built.Revisions, reopen, serious)
+		if err != nil {
+			return err
 		}
 		out.Revisions, out.Reopened, out.Serious = revs, reopen, serious
 		return nil
@@ -432,26 +406,8 @@ func (r *CIRunRepository) ResumeReopen(ctx context.Context, tenantID, userID, ow
 			return err
 		}
 		resumed = true
-		rows, err := tx.QueryContext(ctx, `DELETE FROM ci_reopen_holds WHERE tenant_id = $1 AND user_id = $2 RETURNING run_id`,
-			tenantID.String(), userID.String())
+		jobs, err := releaseHoldsTx(ctx, tx, tenantID, userID, payload)
 		if err != nil {
-			return err
-		}
-		var jobs []durablejob.Job
-		for rows.Next() {
-			var id string
-			if err := rows.Scan(&id); err != nil {
-				_ = rows.Close()
-				return err
-			}
-			runID, err := shared.IDFromString(id)
-			if err != nil {
-				_ = rows.Close()
-				return err
-			}
-			jobs = append(jobs, durablejob.Job{Kind: durablejob.KindCIRejudge, TenantID: tenantID, SubjectID: runID, Payload: payload})
-		}
-		if err := rows.Close(); err != nil {
 			return err
 		}
 		released = len(jobs)
@@ -502,4 +458,70 @@ func (r *CIRunRepository) LatestPullRequestRun(ctx context.Context, tenantID sha
 		return nil, err
 	}
 	return &run, nil
+}
+
+// appendRevisionsTx stores the revisions of a commit re-judge: each as its
+// run's next revision (a run judged before revisions existed gets its stored
+// verdict as revision 1 first) and as the run's current verdict, queuing its
+// decoration.
+func appendRevisionsTx(ctx context.Context, tx *sql.Tx, tenantID shared.ID, byID map[shared.ID]*cirun.Run,
+	revisions []cirun.VerdictRevision, reopen, serious bool) ([]cirun.VerdictRevision, error) {
+	now := time.Now().UTC()
+	revs := make([]cirun.VerdictRevision, 0, len(revisions))
+	for _, rev := range revisions {
+		run := byID[rev.RunID]
+		rev.TenantID = tenantID
+		rev.Revision = run.CurrentRevision() + 1
+		rev.Reopened, rev.Serious = reopen, serious
+		if rev.CreatedAt.IsZero() {
+			rev.CreatedAt = now
+		}
+		if run.VerdictRevision == 0 && len(run.VerdictDetail) > 0 {
+			at := time.Time{}
+			if run.EvaluatedAt != nil {
+				at = *run.EvaluatedAt
+			}
+			if err := insertRevisionTx(ctx, tx, cirun.VerdictRevision{TenantID: tenantID, RunID: run.ID, Revision: 1,
+				Verdict: run.Verdict, Detail: run.VerdictDetail, Cause: cirun.RevisionCauseEvaluate, CreatedAt: at}); err != nil {
+				return nil, err
+			}
+		}
+		if err := insertRevisionTx(ctx, tx, rev); err != nil {
+			return nil, err
+		}
+		res, err := tx.ExecContext(ctx, appendRevisionSQL,
+			tenantID.String(), run.ID.String(), rev.Verdict, []byte(rev.Detail), rev.Revision, rev.CreatedAt)
+		if err != nil {
+			return nil, err
+		}
+		if err := requireOneRow(res, cirun.ErrRunNotFound); err != nil {
+			return nil, err
+		}
+		revs = append(revs, rev)
+	}
+	return revs, nil
+}
+
+// releaseHoldsTx removes a person's holds and returns one re-judge job per
+// held commit.
+func releaseHoldsTx(ctx context.Context, tx *sql.Tx, tenantID, userID shared.ID, payload string) ([]durablejob.Job, error) {
+	rows, err := tx.QueryContext(ctx, `DELETE FROM ci_reopen_holds WHERE tenant_id = $1 AND user_id = $2 RETURNING run_id`,
+		tenantID.String(), userID.String())
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = rows.Close() }()
+	var jobs []durablejob.Job
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		runID, err := shared.IDFromString(id)
+		if err != nil {
+			return nil, err
+		}
+		jobs = append(jobs, durablejob.Job{Kind: durablejob.KindCIRejudge, TenantID: tenantID, SubjectID: runID, Payload: payload})
+	}
+	return jobs, rows.Err()
 }
