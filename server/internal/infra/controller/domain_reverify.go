@@ -64,6 +64,9 @@ func (c *DomainReverifyController) Name() string { return "domain-reverify" }
 // Interval returns the reconciliation interval.
 func (c *DomainReverifyController) Interval() time.Duration { return c.config.Interval }
 
+// Exclusive runs it on one replica at a time: it sends loss alerts and suspends SSO members once per lapse.
+func (c *DomainReverifyController) Exclusive() bool { return true }
+
 // Reconcile re-verifies due domains and downgrades any whose TXT record vanished.
 func (c *DomainReverifyController) Reconcile(ctx context.Context) (int, error) {
 	if c.service == nil {
