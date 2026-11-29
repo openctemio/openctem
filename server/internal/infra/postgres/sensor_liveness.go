@@ -85,11 +85,16 @@ func scanLocalStore(id shared.ID, raw []byte, at sql.NullTime) *sensor.LocalStor
 
 // ListLivenessCandidates returns every sensor the health controller watches
 // (health online, late or stale) with its deadline, and the database's now.
+// A suspended organization's sensors are skipped, as its other scheduled work
+// is (docs/architecture/organization-suspension.md): they are refused at
+// authentication, so their silence is the suspension, not an outage, and they
+// are judged again once it is lifted. Shared sensors have no organization and
+// are always watched.
 func (r *SensorRepository) ListLivenessCandidates(ctx context.Context) (time.Time, []sensor.LivenessCandidate, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT id, tenant_id, health, last_seen_at, heartbeat_due_at, heartbeat_interval_seconds, NOW()
 		FROM sensors
-		WHERE health IN ('online', 'late', 'stale')`)
+		WHERE health IN ('online', 'late', 'stale') AND `+organizationActiveSQL("sensors.tenant_id"))
 	if err != nil {
 		return time.Time{}, nil, fmt.Errorf("failed to list sensor deadlines: %w", err)
 	}
@@ -97,7 +102,8 @@ func (r *SensorRepository) ListLivenessCandidates(ctx context.Context) (time.Tim
 }
 
 // ListLivenessCandidatesByIDForPlatform is ListLivenessCandidates restricted to ids
-// (the health controller's fast path over the liveness store's due index).
+// (the health controller's fast path over the liveness store's due index),
+// with the same skip of a suspended organization's sensors.
 func (r *SensorRepository) ListLivenessCandidatesByIDForPlatform(ctx context.Context, ids []shared.ID) (time.Time, []sensor.LivenessCandidate, error) {
 	strs := make([]string, len(ids))
 	for i, id := range ids {
@@ -106,7 +112,7 @@ func (r *SensorRepository) ListLivenessCandidatesByIDForPlatform(ctx context.Con
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT id, tenant_id, health, last_seen_at, heartbeat_due_at, heartbeat_interval_seconds, NOW()
 		FROM sensors
-		WHERE id = ANY($1::uuid[]) AND health IN ('online', 'late', 'stale')`, pq.Array(strs))
+		WHERE id = ANY($1::uuid[]) AND health IN ('online', 'late', 'stale') AND `+organizationActiveSQL("sensors.tenant_id"), pq.Array(strs))
 	if err != nil {
 		return time.Time{}, nil, fmt.Errorf("failed to list sensor deadlines: %w", err)
 	}

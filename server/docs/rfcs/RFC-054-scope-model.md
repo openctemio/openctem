@@ -1512,6 +1512,10 @@ not a gate. The owner also decided that self-hosted code hosts may be claimed wh
   it may only link an existing equal one.
 - **Opt-in governance.** The scope setting `ci_scope_requires_proof` (default off) keeps new managed entries
   inactive until such a run.
+- **Audit.** Each entry a trust adds, puts into effect after its first verified run, or retires is recorded as a
+  scope entry change of the organization (`scope_target.created`, `scope_target.activated`,
+  `scope_target.deleted`, actor `system`, with the trust, the person who saved it and the entry's state), besides
+  the trust's own `ci_trust_config.updated` event.
 - **Existing trusts** keep `manage_scope` off. An administrator turns it on per trust. `ci-trust-scope-plan` is the
   read-only dry run of what that would do.
 - **What a repository entry authorizes.** Nothing about network probes changes. Platform code scanning

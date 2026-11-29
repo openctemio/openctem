@@ -67,8 +67,9 @@ export const LEGACY_SETTINGS_ROUTE_REDIRECTS: LegacyRouteRedirect[] = [
   // SSO approvals are one page with two tabs. A link's #setting keeps working
   // (the browser carries it over a redirect without one of its own, and the
   // page opens the tab that holds it); the other three open the Joining tab
-  // at their section. The API's stored links (notifications, the security
-  // overview's checks) still name the old paths.
+  // at their section. The API links the current pages (server/pkg/weblink,
+  // whose test refuses a legacy source); notifications stored before that
+  // still name the old paths.
   { source: '/settings/authentication', destination: '/settings/sign-in', permanent: true },
   {
     source: '/settings/domains',

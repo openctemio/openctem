@@ -24,7 +24,7 @@ func (g poolStepUpGate) RequireRecentAuth(context.Context, string) error {
 }
 
 // Adding or removing a member of the approval policy's security pool group,
-// and deleting the group, need a recent re-authentication; any other group
+// changing a member's end date, and deleting the group, need a recent re-authentication; any other group
 // does not. With the check unavailable the edit of the pool is refused.
 func TestSecurityPoolGroupEditsNeedStepUp(t *testing.T) {
 	ctx := context.Background()
@@ -55,6 +55,18 @@ func TestSecurityPoolGroupEditsNeedStepUp(t *testing.T) {
 	}
 	if err := svc.DeleteGroup(ctx, pool.ID().String(), actx); !errors.Is(err, errPoolStepUp) {
 		t.Fatalf("stale session deleting the pool: %v", err)
+	}
+	// Moving or clearing a pool member's end date keeps their sign-off: the
+	// same step-up as adding them. Another group needs none.
+	endDate := func(g *group.Group) error {
+		_, err := svc.UpdateMemberAccess(ctx, accesscontrolsvc.SetGroupMemberAccessInput{GroupID: g.ID().String(), UserID: shared.NewID()}, actx)
+		return err
+	}
+	if err := endDate(pool); !errors.Is(err, errPoolStepUp) {
+		t.Fatalf("stale session changing a pool member's end date: %v", err)
+	}
+	if err := endDate(other); errors.Is(err, errPoolStepUp) {
+		t.Fatalf("another group's end date needs no step-up: %v", err)
 	}
 	svc.SetStepUpGate(poolStepUpGate{})
 	if err := add(pool); err != nil {

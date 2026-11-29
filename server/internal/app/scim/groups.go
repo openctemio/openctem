@@ -114,6 +114,34 @@ func (s *GroupService) List(ctx context.Context, tenantID shared.ID) ([]*scimgro
 	return s.groups.ListByTenant(ctx, tenantID)
 }
 
+// ListPage returns one page of the tenant's groups matching f (SCIM
+// startIndex is 1-based; count is clamped by ClampPage) and how many match.
+func (s *GroupService) ListPage(ctx context.Context, tenantID shared.ID, f scimgroup.ListFilter, startIndex, count int) ([]*scimgroup.ScimGroup, int, error) {
+	startIndex, count = ClampPage(startIndex, count)
+	return s.groups.ListPage(ctx, tenantID, f, startIndex-1, count)
+}
+
+// Rename sets the group's displayName and keeps its members. The name can
+// decide its members' role (a group named member or viewer, or a mapping by
+// name), so their roles are reconciled.
+func (s *GroupService) Rename(ctx context.Context, tenantID, id shared.ID, displayName string) (*scimgroup.ScimGroup, error) {
+	if strings.TrimSpace(displayName) == "" {
+		return nil, fmt.Errorf("%w: displayName is required", shared.ErrValidation)
+	}
+	existing, err := s.groups.GetByID(ctx, tenantID, id)
+	if err != nil {
+		return nil, err
+	}
+	if displayName == existing.DisplayName() {
+		return existing, nil
+	}
+	if err := s.groups.UpdateDisplayName(ctx, tenantID, id, displayName); err != nil {
+		return nil, err
+	}
+	s.reconcileUsers(ctx, tenantID, existing.Members(), nil)
+	return s.groups.GetByID(ctx, tenantID, id)
+}
+
 // Replace (PUT) sets the group's displayName + full membership, reconciling the
 // roles of both the previous and new members.
 func (s *GroupService) Replace(ctx context.Context, tenantID, id shared.ID, in GroupInput) (*scimgroup.ScimGroup, error) {

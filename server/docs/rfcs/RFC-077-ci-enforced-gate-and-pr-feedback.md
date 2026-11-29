@@ -160,14 +160,20 @@ when a lock file changed). The run records `scan_mode` (`full`, `diff`) and
 | `scm_app_installations` (tenant-scoped, composite foreign keys) | new table |
 | `ci_trust_owner_pins` (tenant, trust configuration, owner name, owner id, pinned at, pinned by run) | new table |
 
-`SaveVerdict` updates only a run in `running` status (G-4).
+`SaveVerdict` updates only a run in `running` status (G-4). Verdict revisions
+(section 9) add `ci_runs.policy_snapshot`, `verdict_revision`,
+`verdict_revised_at`, `gate_job_id`, `gate_job_retried_revision`, the
+append-only `ci_run_verdicts`, `tenants.ci_reopen_on_decision`,
+`ci_reopen_pauses` and `ci_reopen_holds` (migration
+`20261129064253_ci_run_verdict_revisions`, additive).
 
 ## 7. Security
 
 | Threat | Control |
 |---|---|
 | A pull request disables or edits the scan job | Required platform check (G-1); `workflow_refs` rule (G-10); ungated-merge alert |
-| A job re-evaluates to flip a stored failure | First verdict wins (G-4) |
+| A job re-evaluates to flip a stored failure | The job never changes a verdict (G-4 as amended in section 9): asking again returns the run's latest revision; only a platform re-judge after a final decision appends one |
+| A decision (or a stolen account) opens merge requests in bulk | Re-judge only on final decisions, with the first verdict's policy snapshot and failures; circuit breaker holds a person's serious reopens past 20 per hour until an owner resumes them; owner notice on a serious reopen; audited; organization switch (section 9) |
 | A job claims a wider baseline | The base branch is a hint among the repository's scanned branches; no baseline fails closed |
 | Comment spam or injection | One upserted summary, capped inline comments, escaped platform text only |
 | Cross-tenant decoration | Installation bound to one tenant by a verified owner; repository asset must be in that tenant; installation must cover the repository |
@@ -188,6 +194,7 @@ when a lock file changed). The run records `scan_mode` (`full`, `diff`) and
 | D | Ungated-merge alert | Implemented for GitHub; GitLab open |
 | E | Diff-aware runs in `openctem-ci` (G-6) | Implemented for sast; secrets and dependencies open |
 | F | Policy modes and `.openctem.yml` (G-7, G-8) | Implemented |
+| G | Verdict revisions and re-judge on decision (section 9) | P0.1 implemented (revisions, commit re-judge, hooks, circuit breaker, check re-run, settings); P0.2 open (check run per revision, GitLab gate-job retry, approval mode, merge request note) |
 
 Code to cloud, first step (implemented): a CI `container` report carries the
 image's content digest (`metadata.properties.image_digest`); the platform
@@ -199,3 +206,71 @@ is the job's own report, so nothing is linked without review.
 
 Not in this RFC: image assets of their own with findings filed on them, and
 platform-run pull request scans (RFC-051 R4).
+
+## 9. Amendment: verdict revisions and re-judging after a decision (2026-11-29)
+
+A final decision in the platform (a finding marked false positive or
+duplicate, a risk accepted with an end date, a suppression rule fully
+approved) now reopens the merge requests the gate blocked, without a push
+or a rescan. Design and threat model: `docs/architecture/ci-gate-rejudge.md`.
+
+**G-4 amended.** The first verdict of a run is revision 1 and never changes.
+The CI job cannot change a verdict: a job that asks again gets the run's
+latest revision. Only the platform appends revisions:
+
+- a re-judge after a final decision (cause `decision`), on the run's stored
+  findings, with the decisions as they are now and everything else from the
+  first verdict's snapshot (the policy as applied, the baseline comparison,
+  the run's own failures). A policy change is not a decision: it applies to
+  the next run. Infrastructure reasons are never cleared, and the judged
+  findings' facts (severity, KEV, EPSS, fix) are frozen in the snapshot:
+  only status, an accepted risk's end date and suppression are read now,
+  and a revision needs at least one blocking finding with a final decision.
+- a fresh attempt of a scan job (cause `evaluate`): a later attempt that
+  joins an evaluated aggregate run and uploads opens it again and is judged
+  with the decisions and policy of now. A later attempt that only asks for
+  the verdict (a retried gate job) gets the latest revision.
+
+Revisions are append-only (`ci_run_verdicts`, enforced by a trigger).
+
+**Unit: the commit.** A decision re-judges every failing run on the head
+commit of each affected pull or merge request, and the commit's check
+(strictest of each pipeline's latest verdict) reopens only when none fails.
+Only the commit of a pull request's latest run counts, only while the code
+host reports the request open with that head; forks, unverified commits and
+runs older than 14 days are never re-judged.
+
+**Triggers.** The finding status path (status change, approvals, bulk
+dismiss) for `false_positive`, `duplicate` and `accepted`; a suppression rule
+once fully approved; a re-run of the OpenCTEM gate check on GitHub
+(`check_run` `rerequested`, App webhook), which re-judges with the platform's
+decisions and runs nothing in CI. Each queues a `ci_rejudge` durable job,
+coalesced for 20 seconds per subject; the tenant is the job row's.
+
+**Circuit breaker.** Serious reopens (a secret, a known-exploited or a
+critical finding unblocked) are counted per person and pull request per
+hour. Past 20 the person is paused and their reopens are held, never
+dropped; while a commit has a hold no re-judge reopens it. Re-judges no
+person asked for are counted under one no-person id. A person's reopens
+and resumes are serialized by an advisory lock. Owners and
+administrators are told; an owner resumes the person in the CI settings,
+which releases the held reopens as re-judge jobs. Every reopen of a serious
+finding is announced to owners and administrators.
+
+**Settings.** `GET /api/v1/ci/settings` carries `reopen_on_decision` (on by
+default) and `reopen_paused` (person, reopens, held merge requests).
+`PUT` takes `reopen_on_decision` and, for owners only,
+`resume_reopen_user_ids`.
+
+**Exit under managed mode.** A verdict carries `decided_by: "github_check"`
+when the platform posts it as the App check (an active installation, a
+verified commit). A runner in managed mode then exits 0 after a successful
+upload and the check decides; without it the job's exit decides (fail
+closed). On GitLab the job's exit keeps deciding.
+
+**Open (P0.2).** A GitHub check run per revision (`external_id` =
+`run:revision`); the GitLab gate-job retry for jobs a pipeline execution
+policy injected, with a project bot token, once per revision
+(`gate_job_retried_revision`); the approval mode on GitLab; the merge
+request note naming the role ("the security team"), never a value.
+

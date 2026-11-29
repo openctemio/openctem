@@ -10,6 +10,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"database/sql"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -95,6 +96,26 @@ func TestSignedSensorAuth_DB(t *testing.T) {
 	}
 	if code := do(evidence, sign(http.MethodPost, "/api/v1/validation/evidence", "{}")); code != http.StatusNoContent {
 		t.Fatalf("evidence route signed: %d", code)
+	}
+
+	// A signed body over the global 10 MiB limit but within the route's
+	// (results: 16 MiB) passes the real v2 authenticator and reaches the
+	// route whole.
+	var gotLen int
+	readAll := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, err := io.ReadAll(r.Body)
+		if err != nil {
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+		gotLen = len(b)
+		w.WriteHeader(http.StatusNoContent)
+	})
+	results := middleware.BodyLimit(middleware.DefaultMaxBodySize)(
+		NewSensorResultsV2Handler(nil, svc, logger.NewNop()).Authenticate(middleware.BodyLimit(16 << 20)(readAll)))
+	big := strings.Repeat("a", 12<<20)
+	if code := do(results, sign(http.MethodPut, "/api/v2/sensor/results/r1", big)); code != http.StatusNoContent || gotLen != len(big) {
+		t.Fatalf("12 MiB signed upload: %d, %d bytes reached the route", code, gotLen)
 	}
 
 	// The placeholder hash is no bearer key.

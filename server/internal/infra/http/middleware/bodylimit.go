@@ -28,6 +28,9 @@ type limitedBody struct {
 	limited  io.ReadCloser // http.MaxBytesReader over orig
 	orig     io.ReadCloser
 	consumed bool
+	// w and maxBytes rebuild limited when WrapUnreadBody wraps orig.
+	w        http.ResponseWriter
+	maxBytes int64
 }
 
 func (b *limitedBody) Read(p []byte) (int, error) {
@@ -64,14 +67,39 @@ func BodyLimit(maxBytes int64) func(http.Handler) http.Handler {
 			}
 			if orig != nil {
 				r.Body = &limitedBody{
-					limited: http.MaxBytesReader(w, orig, maxBytes),
-					orig:    orig,
+					limited:  http.MaxBytesReader(w, orig, maxBytes),
+					orig:     orig,
+					w:        w,
+					maxBytes: maxBytes,
 				}
 			}
 
 			next.ServeHTTP(w, r)
 		})
 	}
+}
+
+// WrapUnreadBody replaces r.Body with wrap(r.Body) beneath the body limit:
+// when a BodyLimit installed the (still unread) body, wrap applies to the
+// original body and the limit stays on top, so a later route-level
+// BodyLimit still replaces it. An authenticator that checks the body as it
+// streams (a signed sensor request's Content-Digest) uses it, so the
+// route's limit, not the global one, bounds the body.
+func WrapUnreadBody(r *http.Request, wrap func(io.ReadCloser) io.ReadCloser) {
+	if r.Body == nil {
+		return
+	}
+	if lb, ok := r.Body.(*limitedBody); ok && !lb.consumed {
+		orig := wrap(lb.orig)
+		r.Body = &limitedBody{
+			limited:  http.MaxBytesReader(lb.w, orig, lb.maxBytes),
+			orig:     orig,
+			w:        lb.w,
+			maxBytes: lb.maxBytes,
+		}
+		return
+	}
+	r.Body = wrap(r.Body)
 }
 
 // HandleBodyLimitError is an error handler for body limit exceeded.

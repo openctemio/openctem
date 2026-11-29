@@ -62,10 +62,23 @@ func (g *ScimGroup) SetDisplayName(n string)  { g.displayName = n }
 func (g *ScimGroup) SetMembers(m []shared.ID) { g.members = m }
 
 // Repository persists SCIM groups + their membership.
+// ListFilter narrows a group listing to the SCIM filters an identity
+// provider sends before it creates a group: displayName eq (case-insensitive,
+// as SCIM defines displayName) or externalId eq (exact). Empty fields match
+// every group.
+type ListFilter struct {
+	DisplayName string
+	ExternalID  string
+}
+
 type Repository interface {
 	Create(ctx context.Context, g *ScimGroup) error
 	GetByID(ctx context.Context, tenantID, id shared.ID) (*ScimGroup, error)
 	ListByTenant(ctx context.Context, tenantID shared.ID) ([]*ScimGroup, error)
+	// ListPage returns one page of the tenant's groups that match f, oldest
+	// first, and how many match in all. limit 0 returns no groups, only the
+	// total.
+	ListPage(ctx context.Context, tenantID shared.ID, f ListFilter, offset, limit int) ([]*ScimGroup, int, error)
 	UpdateDisplayName(ctx context.Context, tenantID, id shared.ID, displayName string) error
 	Delete(ctx context.Context, tenantID, id shared.ID) error
 	// SetMembers replaces the group's full membership.

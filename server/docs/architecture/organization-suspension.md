@@ -116,6 +116,10 @@ A suspended organization's scheduled work is skipped, not deleted:
   syncs;
 - command claims: neither the organization's own sensors (refused at
   authentication) nor shared sensors claim its commands.
+- the sensor-health controller: the organization's sensors are refused at
+  authentication, so it does not judge their silence (no step to late, stale
+  or offline, no `sensor.disconnected` entry); it watches them again once the
+  suspension is lifted. Shared sensors are always watched.
 
 After the suspension is lifted, overdue schedules run on their next tick.
 
@@ -136,7 +140,8 @@ The runbook is in `docs/operations/suspension.md`.
   check), service (reason, system organization, conflicts, critical audit,
   cache overwrite, sockets).
 - `internal/infra/postgres/organization_suspension_db_test.go`: store, the
-  scheduled-work queries, sign-in membership lists, block that a stale save
+  scheduled-work queries (and `sensor_liveness_suspended_db_test.go` for the
+  sensor-health controller), sign-in membership lists, block that a stale save
   cannot lift.
 - `internal/infra/http/routes/organization_suspension_db_test.go`: session
   token and API key refused and restored over the real route registration,

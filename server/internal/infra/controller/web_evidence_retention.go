@@ -36,6 +36,10 @@ func NewWebEvidenceRetentionController(s WebEvidenceSweeper, interval time.Durat
 // Name implements Controller.
 func (c *WebEvidenceRetentionController) Name() string { return "web-evidence-retention" }
 
+// Exclusive: the sweep deletes rows of every tenant; with several API
+// replicas exactly one runs it each tick.
+func (c *WebEvidenceRetentionController) Exclusive() bool { return true }
+
 // Interval implements Controller.
 func (c *WebEvidenceRetentionController) Interval() time.Duration { return c.interval }
 

@@ -127,7 +127,7 @@ var errBearerOnV3 = errors.New("protocol v3 needs a key-bound sensor")
 func (h *SensorResultsV2Handler) AuthenticateV3(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ip := getClientIP(r)
-		id, signed, err := authenticateSigned(r, h.sensors, ip, time.Now())
+		id, signed, err := authenticateSignedBuffered(r, h.sensors, ip, time.Now())
 		if errors.Is(err, errNotSigned) {
 			err = errBearerOnV3
 		}

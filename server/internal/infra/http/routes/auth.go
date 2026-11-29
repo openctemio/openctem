@@ -19,6 +19,12 @@ func registerAuthRoutes(router Router, h Handlers, cfg *config.Config, authCfg A
 	passwordRL := authRateLimiter.PasswordMiddleware()
 	tokenExchangeRL := authRateLimiter.TokenExchangeMiddleware()
 	mfaRL := authRateLimiter.MFAMiddleware()
+	// Federated sign-in (OAuth, OIDC, SAML) and the IdP's back-channel
+	// logout have budgets of their own, apart from the password sign-in
+	// limit: many people sign in through SSO from one office address, and
+	// a refused logout leaves a disabled person signed in.
+	federatedRL := newAuthRateLimiter("federated")
+	backchannelRL := federatedRL.BackchannelLogoutMiddleware()
 
 	// The routes below that run before a session exists set session cookies
 	// and carry no double-submit token: a write a browser sends for another
@@ -196,7 +202,7 @@ func registerAuthRoutes(router Router, h Handlers, cfg *config.Config, authCfg A
 		// Gated on the same condition reported by /auth/providers above.
 		if oauthRoutesLive {
 			r.GET("/oauth/{provider}/authorize", h.OAuth.Authorize)
-			callbackHandler := ChainFunc(h.OAuth.Callback, crossSite, loginRL)
+			callbackHandler := ChainFunc(h.OAuth.Callback, crossSite, federatedRL.FederatedMiddleware("oauth-callback"))
 			r.POST("/oauth/{provider}/callback", callbackHandler.ServeHTTP)
 		}
 
@@ -208,32 +214,34 @@ func registerAuthRoutes(router Router, h Handlers, cfg *config.Config, authCfg A
 			// the password is typed, and must not spend the login budget.
 			discoverRL := newAuthRateLimiter("discover").TokenExchangeMiddleware()
 			r.POST("/discover", ChainFunc(h.SSO.Discover, crossSite, discoverRL).ServeHTTP)
-			ssoProvidersHandler := ChainFunc(h.SSO.ListTenantProviders, loginRL)
+			ssoProvidersHandler := ChainFunc(h.SSO.ListTenantProviders, federatedRL.FederatedMiddleware("sso-providers"))
 			r.GET("/sso/providers", ssoProvidersHandler.ServeHTTP)
-			ssoAuthorizeHandler := ChainFunc(h.SSO.Authorize, loginRL)
+			ssoAuthorizeHandler := ChainFunc(h.SSO.Authorize, federatedRL.FederatedMiddleware("sso-authorize"))
 			r.GET("/sso/{provider}/authorize", ssoAuthorizeHandler.ServeHTTP)
-			ssoCallbackHandler := ChainFunc(h.SSO.Callback, crossSite, loginRL)
+			ssoCallbackHandler := ChainFunc(h.SSO.Callback, crossSite, federatedRL.FederatedMiddleware("sso-callback"))
 			r.POST("/sso/{provider}/callback", ssoCallbackHandler.ServeHTTP)
 
 			// OIDC Back-Channel Logout 1.0 (public — authenticated by the signed
 			// logout_token, NOT a user session; no CSRF, rate-limited). The IdP
 			// (e.g. Azure Entra) POSTs form-encoded logout_token here when a user
 			// signs out or is disabled, and we revoke the matching session(s).
-			ssoBackchannelHandler := ChainFunc(h.SSO.BackChannelLogout, loginRL)
+			ssoBackchannelHandler := ChainFunc(h.SSO.BackChannelLogout, backchannelRL)
 			r.POST("/backchannel-logout", ssoBackchannelHandler.ServeHTTP)
 		}
 
 		// SAML 2.0 SP endpoints (public). Metadata is registered with the IdP;
 		// login starts SP-initiated auth; ACS receives the IdP's signed response.
 		if h.SAML != nil {
-			samlMetadata := ChainFunc(h.SAML.Metadata, loginRL)
+			// Metadata is what the IdP fetches, not a sign-in: the general
+			// API limiter, as /auth/providers.
+			samlMetadata := ChainFunc(h.SAML.Metadata, middleware.RateLimit(&cfg.RateLimit, log))
 			r.GET("/saml/{connection}/metadata", samlMetadata.ServeHTTP)
-			samlLogin := ChainFunc(h.SAML.Login, loginRL)
+			samlLogin := ChainFunc(h.SAML.Login, federatedRL.FederatedMiddleware("saml-login"))
 			r.GET("/saml/{connection}/login", samlLogin.ServeHTTP)
 			// ACS is a cross-site top-level POST from the IdP — it carries the
 			// signed SAML assertion (validated server-side), not a CSRF-token
 			// form, so it must not sit behind the CSRF middleware.
-			samlACS := ChainFunc(h.SAML.ACS, loginRL)
+			samlACS := ChainFunc(h.SAML.ACS, federatedRL.FederatedMiddleware("saml-acs"))
 			r.POST("/saml/{connection}/acs", samlACS.ServeHTTP)
 		}
 	})
