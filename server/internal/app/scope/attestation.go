@@ -243,7 +243,7 @@ func (s *Service) auditSystem(ctx context.Context, t *scopedom.Target, action au
 		ev = ev.WithMetadata(k, v)
 	}
 	if err := s.auditor.LogEvent(ctx, auditapp.AuditContext{TenantID: t.TenantID().String()}, ev); err != nil {
-		s.logger.Warn("scope attestation: audit", "error", logger.SanitizeError(err))
+		s.logger.Warn("scope system audit", "error", logger.SanitizeError(err))
 	}
 }
 
