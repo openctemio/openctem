@@ -106,6 +106,7 @@ import {
 import { PhoneMoreFooter } from './phone-more-footer'
 import { isTextCut, syncCutTitle } from './cut-title'
 import { formatNumber } from '@/lib/app-locale'
+import { useSettleSignal } from '../settle-group'
 import {
   knownRowCount,
   loadingRowCount,
@@ -1258,6 +1259,10 @@ export function DataTable<TData, TValue>({
   // Cards have no numbered pager: their footer grows the page size ("Show 25
   // more"). A list with one fixed size keeps the pager.
   const phoneMore = phoneCards && pageSizeOptions?.length !== 1
+  // Inside a ListSettle the section waits for the first rows: whether the
+  // list is empty decides the header (a strip or toolbar a first run does
+  // not draw), so it is shown once that is known.
+  useSettleSignal(isLoading && data.length === 0)
   const cardsRef = React.useRef<HTMLDivElement>(null)
   // Which sides of the horizontally-scrolling table have content hidden under
   // the pinned columns — drives the edge shadows.

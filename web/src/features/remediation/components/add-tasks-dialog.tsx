@@ -303,7 +303,7 @@ export function AddTasksDialog({
             )
           ) : (
             <Button onClick={() => void send(ids, anyInOther)} disabled={busy}>
-              {busy && <Loader2 className="me-2 size-4 animate-spin" aria-hidden />}
+              {busy && <Loader2 className="size-4 animate-spin" aria-hidden />}
               {ids.length === 0
                 ? t('remediationCampaigns.actions.addTasks')
                 : t(

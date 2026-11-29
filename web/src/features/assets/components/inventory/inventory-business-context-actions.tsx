@@ -155,13 +155,13 @@ export function InventoryBusinessContextActions({
     <>
       {!controlled && canUnit && (
         <Button variant="ghost" size="sm" onClick={() => setDialog('unit')}>
-          <Building2 className="me-2 h-4 w-4" />
+          <Building2 className="h-4 w-4" />
           {t('assets.bizctx.addToUnit', 'Add to unit')}
         </Button>
       )}
       {!controlled && canService && (
         <Button variant="ghost" size="sm" onClick={() => setDialog('service')}>
-          <Building className="me-2 h-4 w-4" />
+          <Building className="h-4 w-4" />
           {t('assets.bizctx.addToService', 'Add to service')}
         </Button>
       )}

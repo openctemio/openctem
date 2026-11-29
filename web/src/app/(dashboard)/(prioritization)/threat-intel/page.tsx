@@ -256,9 +256,9 @@ function CVELookup() {
             </div>
             <Button onClick={handleLookup} disabled={isLookingUp}>
               {isLookingUp ? (
-                <Loader2 className="me-2 h-4 w-4 animate-spin" />
+                <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
-                <Search className="me-2 h-4 w-4" />
+                <Search className="h-4 w-4" />
               )}
               {t('threatIntel.lookup.button')}
             </Button>

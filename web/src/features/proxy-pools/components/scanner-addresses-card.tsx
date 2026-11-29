@@ -134,7 +134,7 @@ export function ScannerAddressesCard({ enabled = true }: { enabled?: boolean }) 
                   onClick={() => void copy(snippet, t)}
                   data-testid="scanner-addresses-copy-snippet"
                 >
-                  <Copy className="mr-2 h-4 w-4" aria-hidden />
+                  <Copy className="h-4 w-4" aria-hidden />
                   {t('proxyPools.scanner.copySnippet')}
                 </Button>
               </div>

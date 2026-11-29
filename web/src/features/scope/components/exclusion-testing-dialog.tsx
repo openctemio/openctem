@@ -248,7 +248,7 @@ export function ExclusionTestingDialog({
                 {t('scope.testing.back', 'Back')}
               </Button>
               <Button onClick={() => void apply()} disabled={saving}>
-                {saving && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
+                {saving && <Loader2 className="h-4 w-4 animate-spin" />}
                 {mode === 'blocked'
                   ? t('scope.testing.block', 'Block testing')
                   : t('scope.testing.change', 'Change testing mode')}

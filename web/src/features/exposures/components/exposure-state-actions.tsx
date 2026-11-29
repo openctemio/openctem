@@ -269,7 +269,7 @@ export function ExposureActionDialog({
             onClick={handleSubmit}
             disabled={isSubmitting || (config.requireReason && !reason.trim())}
           >
-            {isSubmitting && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
+            {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
             {config.buttonText}
           </Button>
         </DialogFooter>

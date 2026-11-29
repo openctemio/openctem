@@ -90,7 +90,7 @@ export function ProgramSuggestions({ program: p, canWrite, onChanged }: ProgramS
       </ul>
       {canWrite && (
         <Button disabled={busy || picked.length === 0} onClick={confirm}>
-          {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+          {busy && <Loader2 className="h-4 w-4 animate-spin" />}
           {t('programs.suggestions.confirm', 'Confirm {count} selected targets', {
             count: picked.length,
           })}

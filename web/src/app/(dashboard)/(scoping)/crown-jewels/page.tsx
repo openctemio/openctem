@@ -591,7 +591,7 @@ export default function CrownJewelsPage() {
           >
             <Can permission={Permission.AssetsWrite}>
               <Button size="sm" onClick={() => setIsCreateOpen(true)}>
-                <Plus className="me-2 h-4 w-4" />
+                <Plus className="h-4 w-4" />
                 {t('crownJewels.designate', 'Designate crown jewel')}
               </Button>
             </Can>

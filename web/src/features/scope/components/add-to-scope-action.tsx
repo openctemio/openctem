@@ -86,7 +86,7 @@ export function AddToScopeAction({
     <>
       {!controlled && (
         <Button variant="ghost" size="sm" onClick={() => setOpen(true)}>
-          <Crosshair className="me-2 h-4 w-4" aria-hidden />
+          <Crosshair className="h-4 w-4" aria-hidden />
           {t('scope.bulk.action', 'Add to scope')}
         </Button>
       )}

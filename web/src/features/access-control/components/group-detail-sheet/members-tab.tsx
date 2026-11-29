@@ -86,7 +86,7 @@ export function MembersTab({
         </h4>
         {onAddMember && (
           <Button size="sm" onClick={onAddMember}>
-            <UserPlus className="me-2 h-4 w-4" />
+            <UserPlus className="h-4 w-4" />
             {t('org.teamMembers.add', 'Add member')}
           </Button>
         )}
@@ -107,7 +107,7 @@ export function MembersTab({
             aria-pressed={outsideOnly}
             onClick={() => onOutsideOnlyChange(!outsideOnly)}
           >
-            <Globe className="me-2 h-4 w-4" />
+            <Globe className="h-4 w-4" />
             {t('org.teamMembers.outsideOnly', 'Outside organization only')}
           </Button>
         </div>

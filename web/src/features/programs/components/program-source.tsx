@@ -129,9 +129,9 @@ export function ProgramSource({ program: p, canWrite, onChanged }: ProgramSource
                 disabled={busy}
               >
                 {busy ? (
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  <Loader2 className="h-4 w-4 animate-spin" />
                 ) : (
-                  <RefreshCw className="mr-2 h-4 w-4" />
+                  <RefreshCw className="h-4 w-4" />
                 )}
                 {t('programs.source.syncNow', 'Sync now')}
               </Button>
@@ -276,7 +276,7 @@ export function ProgramSource({ program: p, canWrite, onChanged }: ProgramSource
           )}
           <div className="flex gap-2 sm:col-span-2">
             <Button onClick={save} disabled={busy}>
-              {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {busy && <Loader2 className="h-4 w-4 animate-spin" />}
               {t('programs.source.save', 'Save source')}
             </Button>
             <Button variant="ghost" onClick={() => setEditing(false)} disabled={busy}>

@@ -558,7 +558,7 @@ export function ScopeExclusionDialog({
             form={id}
             disabled={saving || (critical !== null && !criticalConfirmed)}
           >
-            {saving && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
+            {saving && <Loader2 className="h-4 w-4 animate-spin" />}
             {needsReview
               ? t('scope.exclusion.submitRequest', 'Request exclusion')
               : t('scope.exclusion.submitAdd', 'Add exclusion')}

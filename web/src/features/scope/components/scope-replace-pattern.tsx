@@ -304,7 +304,7 @@ export function ScopeReplacePattern({ entry, onReplaced, disabled }: ScopeReplac
           onClick={() => void showChange()}
           disabled={!ready || busy !== null || disabled}
         >
-          {busy === 'preview' && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
+          {busy === 'preview' && <Loader2 className="h-4 w-4 animate-spin" />}
           {t('scope.replace.check', 'Show the change')}
         </Button>
         <Button
@@ -312,7 +312,7 @@ export function ScopeReplacePattern({ entry, onReplaced, disabled }: ScopeReplac
           onClick={() => void replace()}
           disabled={!preview || !ready || busy !== null || disabled}
         >
-          {busy === 'replace' && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
+          {busy === 'replace' && <Loader2 className="h-4 w-4 animate-spin" />}
           {t('scope.replace.confirm', 'Replace pattern')}
         </Button>
       </div>

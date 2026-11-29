@@ -716,7 +716,7 @@ export function AssetOwnersTab({ assetId }: AssetOwnersTabProps) {
                           </span>
                         )}
                       </span>
-                      <ChevronsUpDown className="ms-2 h-4 w-4 shrink-0 opacity-50" />
+                      <ChevronsUpDown className="h-4 w-4 shrink-0 opacity-50" />
                     </Button>
                   </PopoverTrigger>
                   <PopoverContent

@@ -374,7 +374,7 @@ export default function ScanDetailPage() {
             <p className="text-sm text-muted-foreground">{t('scanDetail.notFound.desc')}</p>
             <Button asChild variant="outline" size="sm">
               <Link href="/scans">
-                <ArrowLeft className="me-2 h-4 w-4" />
+                <ArrowLeft className="h-4 w-4" />
                 {t('scanDetail.notFound.back')}
               </Link>
             </Button>

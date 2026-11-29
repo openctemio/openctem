@@ -298,7 +298,7 @@ export function ConnectionErrorScreen({
         </p>
       </div>
       <Button onClick={onRetry} disabled={retrying}>
-        {retrying ? <Loader2 className="me-2 h-4 w-4 animate-spin" aria-hidden /> : null}
+        {retrying ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
         {retrying
           ? t('common.bootstrap.retrying', 'Retrying…')
           : t('common.bootstrap.retry', 'Retry')}

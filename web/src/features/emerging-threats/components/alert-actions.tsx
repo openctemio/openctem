@@ -357,7 +357,7 @@ function CreateTaskDialog({
                 disabled={busy || !title.trim() || eligible.length === 0}
                 onClick={() => void submit()}
               >
-                {busy && <Loader2 className="me-2 h-4 w-4 animate-spin" aria-hidden />}
+                {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
                 {t('emergingThreats.task.confirm', undefined, { n: eligible.length })}
               </Button>
             )}

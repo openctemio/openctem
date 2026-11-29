@@ -11,6 +11,7 @@
  */
 
 import { ListCount, ListTitleRow } from '@/features/shared/components/list-title-row'
+import { ListSettle, useSettleSignal } from '@/features/shared/components/settle-group'
 import { useCallback, useMemo, useState } from 'react'
 import Link from '@/components/link'
 import type { ColumnDef } from '@tanstack/react-table'
@@ -445,6 +446,9 @@ export function ExposureTypeSummary({
   const { t } = useTranslation()
   const labels = useLabels()
   const keys = visibleCategories(counts)
+  // Which categories show depends on the counts (one without a producer
+  // shows once it counts anything): the list section waits for them.
+  useSettleSignal(!!loading)
   return (
     <section aria-label={t('attackSurface.exposures.byType', 'By type')} className="space-y-2">
       <h2 className="text-sm font-medium text-muted-foreground">
@@ -784,7 +788,7 @@ export function EASMExposureItems() {
   } as const
 
   return (
-    <>
+    <ListSettle>
       <MetricStrip loading={stats.isLoading && !s} items={metrics} listFirst />
       <ExposureTypeSummary
         counts={s?.by_category}
@@ -850,6 +854,6 @@ export function EASMExposureItems() {
         onOpenChange={(open) => !open && setSeverityRow(null)}
         onSuccess={refresh}
       />
-    </>
+    </ListSettle>
   )
 }

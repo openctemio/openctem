@@ -440,13 +440,13 @@ export function EASMDiscovery() {
         </Button>
         {canAbort && running && (
           <Button variant="outline" onClick={() => setConfirmAbort(true)}>
-            <Square className="me-2 h-4 w-4" aria-hidden />
+            <Square className="h-4 w-4" aria-hidden />
             {t('attackSurface.discovery.abort.button', 'Abort all')}
           </Button>
         )}
         {canRun && !blockedReason && (
           <Button disabled={busy || !overview} onClick={runAll}>
-            <Play className="me-2 h-4 w-4" aria-hidden />
+            <Play className="h-4 w-4" aria-hidden />
             {t('attackSurface.discovery.runAll', 'Run all')}
           </Button>
         )}

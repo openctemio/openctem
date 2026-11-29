@@ -176,13 +176,13 @@ export function TemplateUpdateCard({
           <DialogFooter>
             <Can permission={Permission.ScanWorkflowsWrite} mode="disable">
               <Button variant="ghost" onClick={() => void act('dismiss')} disabled={busy !== null}>
-                {busy === 'dismiss' && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
+                {busy === 'dismiss' && <Loader2 className="h-4 w-4 animate-spin" />}
                 {t('workflowStages.templateUpdate.dismiss')}
               </Button>
             </Can>
             <Can permission={Permission.ScanWorkflowsWrite} mode="disable">
               <Button onClick={() => void act('apply')} disabled={busy !== null || hasDraft}>
-                {busy === 'apply' && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
+                {busy === 'apply' && <Loader2 className="h-4 w-4 animate-spin" />}
                 {t('workflowStages.templateUpdate.apply')}
               </Button>
             </Can>
