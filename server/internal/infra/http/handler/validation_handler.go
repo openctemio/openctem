@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -148,7 +149,16 @@ func (h *ValidationHandler) IngestEvidence(w http.ResponseWriter, r *http.Reques
 	tenantID := *agt.TenantID
 
 	var req evidenceRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	raw, err := readWholeBody(r, middleware.DefaultMaxBodySize)
+	if errors.Is(err, errBodyTooLarge) {
+		middleware.HandleBodyLimitError(w, r)
+		return
+	}
+	if err != nil {
+		apierror.BadRequest("invalid request body").WriteJSON(w)
+		return
+	}
+	if err := json.NewDecoder(bytes.NewReader(raw)).Decode(&req); err != nil {
 		apierror.BadRequest("invalid JSON body").WriteJSON(w)
 		return
 	}
