@@ -468,12 +468,12 @@ func (r *CIRunRepository) OpenAggregateRun(ctx context.Context, run *cirun.Run) 
 	if err != nil {
 		return nil, false, err
 	}
-	// A later attempt re-opens an evaluated run for its reports; the
-	// verdict's scanner failures keep failing it until a report arrives.
-	if _, err := r.db.ExecContext(ctx, `UPDATE ci_runs SET status = 'running', run_attempt = $5,
-			carried_scan_failures = GREATEST(carried_scan_failures, COALESCE(scan_failures, 0)),
-			carried_failed_capabilities = ARRAY(SELECT DISTINCT c FROM unnest(carried_failed_capabilities || failed_capabilities) AS c),
-			updated_at = NOW()
+	// A later attempt joins an evaluated run without opening it: a job of
+	// that attempt that only asks for the verdict (a retried gate job) gets
+	// the run's latest revision, and the first report of the attempt opens
+	// the run again for a fresh verdict (ReopenForAttempt). The attempt is
+	// recorded now, for a later re-exchange of its tokens.
+	if _, err := r.db.ExecContext(ctx, `UPDATE ci_runs SET run_attempt = $5, updated_at = NOW()
 		WHERE tenant_id = $1 AND pipeline_id = $2 AND external_run_id = $3 AND commit_sha = $4
 		  AND aggregate AND evidence_union AND status = 'evaluated'`,
 		run.TenantID.String(), run.PipelineID.String(), run.ExternalRunID, run.CommitSHA, run.RunAttempt); err != nil {
@@ -509,9 +509,12 @@ func (r *CIRunRepository) ClearCarriedCapabilities(ctx context.Context, tenantID
 // AddRunToken adds an upload token to a running run (a job of an aggregate
 // run, or a re-exchange of the token that opened a run).
 func (r *CIRunRepository) AddRunToken(ctx context.Context, tenantID, runID shared.ID, hash []byte, jobID string, expiresAt time.Time) error {
+	// A job of a later attempt joins an evaluated aggregate run too (see
+	// OpenAggregateRun); its token is newer than the verdict.
 	res, err := r.db.ExecContext(ctx, `INSERT INTO ci_run_tokens (token_hash, tenant_id, run_id, external_job_id, expires_at)
 		SELECT $3, tenant_id, id, $4, $5 FROM ci_runs
-		WHERE tenant_id = $1 AND id = $2 AND status = 'running'`,
+		WHERE tenant_id = $1 AND id = $2
+		  AND (status = 'running' OR (aggregate AND evidence_union AND status = 'evaluated'))`,
 		tenantID.String(), runID.String(), hash, jobID, expiresAt)
 	if err != nil {
 		return err
@@ -547,6 +550,7 @@ func (r *CIRunRepository) GetRunByTokenHash(ctx context.Context, hash []byte, no
 		WHERE token_hash = $1 AND token_expires_at > $2`, hash, now))
 	if err == nil {
 		run.TokenJobID = run.ExternalJobID
+		run.AuthTokenHash = hash
 	}
 	if errors.Is(err, sql.ErrNoRows) {
 		// A job token of an aggregate run: the job is the token's own.
@@ -559,6 +563,7 @@ func (r *CIRunRepository) GetRunByTokenHash(ctx context.Context, hash []byte, no
 				Scan(&run.TokenJobID); jerr != nil && !errors.Is(jerr, sql.ErrNoRows) {
 				return nil, jerr
 			}
+			run.AuthTokenHash = hash
 		}
 	}
 	if errors.Is(err, sql.ErrNoRows) {

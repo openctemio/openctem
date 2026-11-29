@@ -22,7 +22,20 @@ type Service struct {
 	totp      TOTPVerifier
 	policy    PolicySource
 	stepUp    shared.RecentAuthGate
+	// approved runs after a rule became approved (every approval given).
+	approved ApprovedHook
 }
+
+// ApprovedHook is told about a rule that became approved: every required
+// approval is given and the rule applies now. Best effort: the approval is
+// committed before it runs.
+type ApprovedHook interface {
+	RuleApproved(ctx context.Context, tenantID, ruleID, approvedBy shared.ID)
+}
+
+// SetApprovedHook wires what runs after a rule became approved (the CI gate
+// re-judges the merge requests the rule's findings blocked).
+func (s *Service) SetApprovedHook(h ApprovedHook) { s.approved = h }
 
 // TOTPVerifier checks a fresh code from the user's authenticator app. It
 // answers ErrSelfApprovalNeedsTOTP when the account has no authenticator and
@@ -360,6 +373,14 @@ func (s *Service) PreviewRule(ctx context.Context, tenantID, ruleID shared.ID) (
 // a fresh authenticator code; the result says so, and the caller records it
 // at Critical severity (a refusal at High).
 func (s *Service) ApproveRule(ctx context.Context, input ApproveRuleInput) (*ApproveResult, error) {
+	res, err := s.approveRule(ctx, input)
+	if err == nil && res != nil && !res.Pending && res.Rule != nil && res.Rule.IsActive() && s.approved != nil {
+		s.approved.RuleApproved(ctx, input.TenantID, input.RuleID, input.ApprovedBy)
+	}
+	return res, err
+}
+
+func (s *Service) approveRule(ctx context.Context, input ApproveRuleInput) (*ApproveResult, error) {
 	if input.ReviewedUpdatedAt == nil {
 		return nil, ErrReviewedVersionRequired
 	}

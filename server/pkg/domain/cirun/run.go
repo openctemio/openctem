@@ -142,8 +142,11 @@ type Run struct {
 	// request (verified claim; filled by GetRunByTokenHash, never stored on
 	// the run row).
 	TokenJobID string
-	CreatedAt  time.Time
-	UpdatedAt  time.Time
+	// AuthTokenHash is the hash of the upload token that authenticated this
+	// request (filled by GetRunByTokenHash, never stored on the run row).
+	AuthTokenHash []byte
+	CreatedAt     time.Time
+	UpdatedAt     time.Time
 }
 
 // CurrentRevision is the revision the run's verdict holds (a run judged

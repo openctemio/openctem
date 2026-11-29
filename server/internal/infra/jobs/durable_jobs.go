@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	cirunapp "github.com/openctemio/openctem/server/internal/app/cirun"
 	"github.com/openctemio/openctem/server/internal/app/tenant"
 	"github.com/openctemio/openctem/server/pkg/crypto"
 	"github.com/openctemio/openctem/server/pkg/domain/durablejob"
@@ -30,6 +31,26 @@ type StatusSyncer interface {
 func StatusSyncHandler(syncer StatusSyncer) func(context.Context, durablejob.Claimed) error {
 	return func(ctx context.Context, j durablejob.Claimed) error {
 		return syncer.SyncFindingStatus(ctx, j.TenantID, j.SubjectID)
+	}
+}
+
+// CIRejudger re-judges the CI runs a decision may reopen (cirun.Service).
+type CIRejudger interface {
+	Rejudge(ctx context.Context, req cirunapp.RejudgeRequest) (cirunapp.RejudgeResult, error)
+}
+
+// CIRejudgeHandler runs a ci_rejudge job. The tenant is the job row's
+// (written from the decision's own authenticated tenant), never the
+// payload's. A payload that cannot be read is not retried; a re-judge error
+// is (the code host may answer later).
+func CIRejudgeHandler(r CIRejudger) func(context.Context, durablejob.Claimed) error {
+	return func(ctx context.Context, j durablejob.Claimed) error {
+		req, err := cirunapp.ParseRejudgeJob(j)
+		if err != nil {
+			return permanentError{err}
+		}
+		_, err = r.Rejudge(ctx, req)
+		return err
 	}
 }
 
