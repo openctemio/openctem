@@ -78,6 +78,7 @@ import { FilterSheet, PageHeader, PageStack, usePhoneSelectMode } from '@/featur
 import type { DataTableBulk } from '@/features/shared/components/data-table/data-table-selection'
 import { FilterChipsRow } from '@/features/shared/components/filter-chips-row'
 import { ListCount, ListTitleRow } from '@/features/shared/components/list-title-row'
+import { ListSettle, SettleSignal } from '@/features/shared/components/settle-group'
 import { NoAccessState } from '@/features/shared/components/no-access-state'
 import { RemovableFilterChip } from '@/features/shared/components/removable-filter-chip'
 import { AddFilterPanel } from '@/features/shared/components/add-filter-panel'
@@ -396,6 +397,9 @@ export function SensorsSection({
   // Zones, for grouping and the coverage metric.
   const { data: zonesData, error: zonesError } = useScanZones(canReadZones)
   const zones = useMemo(() => zonesData?.data ?? [], [zonesData?.data])
+  // The Zone coverage tile shows only when there are zones: unknown until
+  // they have answered.
+  const zonesPending = canReadZones && !zonesData && !zonesError
 
   // Mutations. Each takes the target sensor's id when triggered: the row
   // handlers below select a sensor and trigger in the same call, so a hook
@@ -1175,7 +1179,10 @@ export function SensorsSection({
       ) : zonesTab ? (
         <ScanZonesPanel createOpen={zoneCreateOpen} onCreateOpenChange={setZoneCreateOpen} />
       ) : (
-        <>
+        // One step: the hint lines and the Zone coverage tile exist only
+        // once the sensors and the zones say so (ListSettle).
+        <ListSettle>
+          <SettleSignal pending={(isLoading && !sensorsData) || zonesPending} />
           {!isPhone && context}
           {!fleetEmpty && titleRow}
           <div
@@ -1189,7 +1196,7 @@ export function SensorsSection({
             )}
           </div>
           {isPhone && context}
-        </>
+        </ListSettle>
       )}
 
       <FilterSheet
