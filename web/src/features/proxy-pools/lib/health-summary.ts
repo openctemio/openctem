@@ -43,3 +43,16 @@ export function summarizePools(pools: Pick<ProxyPool, 'enabled' | 'endpoints'>[]
       { ...EMPTY }
     )
 }
+
+/** The health states a strip tile can filter the pool cards by. */
+export type HealthFilter = 'healthy' | 'probation' | 'quarantined'
+
+/**
+ * Whether a pool has at least one proxy in `state`. Only an enabled pool
+ * carries traffic, so a disabled pool (or a disabled proxy) never matches,
+ * the same rule the strip's counts follow.
+ */
+export function poolHasHealth(pool: Pick<ProxyPool, 'enabled' | 'endpoints'>, state: HealthFilter) {
+  if (!pool.enabled) return false
+  return pool.endpoints.some((e) => e.enabled && e.health.state === state)
+}
