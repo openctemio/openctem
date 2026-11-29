@@ -123,14 +123,20 @@ func (h *SCIMHandler) GetGroup(w http.ResponseWriter, r *http.Request) {
 	writeSCIM(w, http.StatusOK, groupToResource(g))
 }
 
-// ListGroups handles GET /scim/v2/Groups.
+// ListGroups handles GET /scim/v2/Groups (filter, startIndex, count).
 func (h *SCIMHandler) ListGroups(w http.ResponseWriter, r *http.Request) {
 	tenantID, ok := h.tenant(r)
 	if !ok || h.groups == nil {
 		h.scimError(w, http.StatusUnauthorized, "", "no tenant context")
 		return
 	}
-	groups, err := h.groups.List(r.Context(), tenantID)
+	filter, perr := parseGroupFilter(r.URL.Query().Get("filter"))
+	if perr != nil {
+		h.scimError(w, http.StatusBadRequest, "invalidFilter", perr.Error())
+		return
+	}
+	startIndex, count := scimPage(r)
+	groups, total, err := h.groups.ListPage(r.Context(), tenantID, filter, startIndex, count)
 	if err != nil {
 		h.logger.Error("scim list groups failed", "error", err)
 		h.scimError(w, http.StatusInternalServerError, "", "failed to list groups")
@@ -142,8 +148,8 @@ func (h *SCIMHandler) ListGroups(w http.ResponseWriter, r *http.Request) {
 	}
 	writeSCIM(w, http.StatusOK, map[string]any{
 		"schemas":      []string{scimListSchema},
-		"totalResults": len(resources),
-		"startIndex":   1,
+		"totalResults": total,
+		"startIndex":   startIndex,
 		"itemsPerPage": len(resources),
 		"Resources":    resources,
 	})
@@ -225,6 +231,7 @@ func (h *SCIMHandler) PatchGroup(w http.ResponseWriter, r *http.Request) {
 	var adds, removes []shared.ID
 	var replaceSet []shared.ID
 	hasReplace := false
+	rename := ""
 	for _, op := range req.Operations {
 		path := strings.ToLower(strings.TrimSpace(op.Path))
 		switch {
@@ -240,15 +247,56 @@ func (h *SCIMHandler) PatchGroup(w http.ResponseWriter, r *http.Request) {
 			if strings.HasPrefix(path, "members") {
 				removes = append(removes, h.memberValues(op.Value)...)
 			}
-		case strings.EqualFold(op.Op, "replace") && (path == "members" || path == ""):
-			replaceSet = h.memberValues(op.Value)
-			hasReplace = true
+		case strings.EqualFold(op.Op, "replace") && path == "members":
+			ids, ok := strictMemberValues(op.Value)
+			if !ok {
+				h.scimError(w, http.StatusBadRequest, "invalidValue", "member value must be a valid id")
+				return
+			}
+			replaceSet, hasReplace = ids, true
+		case strings.EqualFold(op.Op, "replace") && path == "displayname":
+			// The rename Entra sends: {"op":"Replace","path":"displayName","value":"New"}.
+			if err := json.Unmarshal(op.Value, &rename); err != nil || strings.TrimSpace(rename) == "" {
+				h.scimError(w, http.StatusBadRequest, "invalidValue", "displayName must be a non-empty string")
+				return
+			}
+		case strings.EqualFold(op.Op, "replace") && path == "":
+			// No path: the value holds the attributes to replace. Okta renames
+			// a group with {"id":"..","displayName":"New"} and no members, so
+			// the members are replaced only when the value names them.
+			var attrs map[string]json.RawMessage
+			if err := json.Unmarshal(op.Value, &attrs); err != nil {
+				h.scimError(w, http.StatusBadRequest, "invalidValue", "a replace without a path needs an object value")
+				return
+			}
+			for k, v := range attrs {
+				switch strings.ToLower(k) {
+				case "displayname":
+					if err := json.Unmarshal(v, &rename); err != nil || strings.TrimSpace(rename) == "" {
+						h.scimError(w, http.StatusBadRequest, "invalidValue", "displayName must be a non-empty string")
+						return
+					}
+				case "members":
+					ids, ok := strictMemberValues(v)
+					if !ok {
+						h.scimError(w, http.StatusBadRequest, "invalidValue", "member value must be a valid id")
+						return
+					}
+					replaceSet, hasReplace = ids, true
+				}
+			}
 		default:
-			h.scimError(w, http.StatusBadRequest, "invalidPath", "only member add/remove/replace is supported")
+			h.scimError(w, http.StatusBadRequest, "invalidPath", "only member add/remove/replace and a displayName replace are supported")
 			return
 		}
 	}
 
+	if rename != "" {
+		if _, err := h.groups.Rename(r.Context(), tenantID, id, rename); err != nil {
+			h.writeGroupError(w, err)
+			return
+		}
+	}
 	if hasReplace {
 		if _, err := h.groups.ReplaceMembers(r.Context(), tenantID, id, replaceSet); err != nil {
 			h.writeGroupError(w, err)
@@ -261,6 +309,30 @@ func (h *SCIMHandler) PatchGroup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeSCIM(w, http.StatusOK, groupToResource(g))
+}
+
+// strictMemberValues reads the member refs of a members replace: an array
+// ([] empties the group) or null. Unlike memberValues it refuses a value it
+// cannot read whole, since a replace drops every member it does not list.
+func strictMemberValues(raw json.RawMessage) ([]shared.ID, bool) {
+	if len(raw) == 0 || string(raw) == "null" {
+		return []shared.ID{}, true
+	}
+	var arr []scimGroupMemberRef
+	if err := json.Unmarshal(raw, &arr); err != nil {
+		var obj struct {
+			Members []scimGroupMemberRef `json:"members"`
+		}
+		if oerr := json.Unmarshal(raw, &obj); oerr != nil {
+			return nil, false
+		}
+		arr = obj.Members
+	}
+	ids, err := parseMemberIDs(arr)
+	if err != nil {
+		return nil, false
+	}
+	return ids, true
 }
 
 // memberValues extracts user IDs from a PatchOp value, which may be an array of
