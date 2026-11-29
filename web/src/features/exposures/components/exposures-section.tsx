@@ -83,7 +83,7 @@ export function ViewFindingsButton({
     <Button asChild variant="outline" size="sm">
       <Link href={findingsHrefForSources(sources)}>
         {label}
-        <ArrowRight className="ms-2 h-4 w-4 rtl:rotate-180" />
+        <ArrowRight className="h-4 w-4 rtl:rotate-180" />
       </Link>
     </Button>
   )

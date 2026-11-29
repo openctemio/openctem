@@ -92,7 +92,7 @@ function ExportButton({ onClick, busy }: { onClick: () => void; busy: boolean })
   const { t } = useTranslation()
   return (
     <Button variant="outline" size="sm" onClick={onClick} disabled={busy}>
-      <Download className="me-2 h-4 w-4" aria-hidden />
+      <Download className="h-4 w-4" aria-hidden />
       {t('attackSurface.originWeb.export', 'Export CSV')}
     </Button>
   )

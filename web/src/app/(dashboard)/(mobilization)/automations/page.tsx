@@ -849,7 +849,7 @@ export default function WorkflowsPage() {
           >
             <Can permission={Permission.AutomationsWrite} mode="disable">
               <Button size="sm" onClick={() => setIsCreateDialogOpen(true)}>
-                <Plus className="me-2 h-4 w-4" />
+                <Plus className="h-4 w-4" />
                 {t('automations.page.newWorkflow', 'New workflow')}
               </Button>
             </Can>
@@ -966,12 +966,12 @@ export default function WorkflowsPage() {
                             resetCanvas()
                           }}
                         >
-                          <XCircle className="me-2 h-4 w-4" />
+                          <XCircle className="h-4 w-4" />
                           {t('automations.builder.clear', 'Clear')}
                         </Button>
                       )}
                       <Button variant="outline" size="sm" onClick={resetCanvas}>
-                        <RefreshCw className="me-2 h-4 w-4" />
+                        <RefreshCw className="h-4 w-4" />
                         {t('automations.builder.reset', 'Reset')}
                       </Button>
                       <Button
@@ -979,7 +979,7 @@ export default function WorkflowsPage() {
                         onClick={handleSaveWorkflow}
                         disabled={isSaving || !canWrite}
                       >
-                        <Save className="me-2 h-4 w-4" />
+                        <Save className="h-4 w-4" />
                         {isSaving
                           ? t('automations.builder.saving', 'Saving...')
                           : editingWorkflow

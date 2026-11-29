@@ -1049,7 +1049,7 @@ export default function CredentialsPage() {
                 // Sheet will be closed by handleMarkResolved after success
               }}
             >
-              <CheckCircle className="me-2 h-4 w-4" />
+              <CheckCircle className="h-4 w-4" />
               {t('credentials.drawer.markResolved', 'Mark resolved')}
             </Button>
           ) : null

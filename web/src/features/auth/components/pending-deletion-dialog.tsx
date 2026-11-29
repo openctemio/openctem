@@ -87,7 +87,7 @@ export function PendingDeletionDialog({
                   disabled={busy !== null}
                   onClick={() => void cancel(org)}
                 >
-                  {busy === org.id && <Loader2 className="me-2 size-4 animate-spin" />}
+                  {busy === org.id && <Loader2 className="size-4 animate-spin" />}
                   {t('auth.pendingDeletion.cancel', 'Cancel deletion')}
                 </Button>
               </li>

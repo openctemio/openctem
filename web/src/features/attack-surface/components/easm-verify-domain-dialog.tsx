@@ -176,7 +176,7 @@ export function VerifyDomainDialog({
           )}
           {current && !current.managed && !verified && (
             <Button onClick={() => void check()} disabled={busy}>
-              <RefreshCw className="me-2 h-4 w-4" aria-hidden />
+              <RefreshCw className="h-4 w-4" aria-hidden />
               Check now
             </Button>
           )}

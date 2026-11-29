@@ -253,9 +253,9 @@ function SyncStatusRow({ status, onUpdate }: SyncStatusRowProps) {
           disabled={isSyncing || !status.enabled}
         >
           {isSyncing ? (
-            <Loader2 className="me-2 h-4 w-4 animate-spin" />
+            <Loader2 className="h-4 w-4 animate-spin" />
           ) : (
-            <RefreshCw className="me-2 h-4 w-4" />
+            <RefreshCw className="h-4 w-4" />
           )}
           {t('threatIntel.sync.syncNow')}
         </Button>

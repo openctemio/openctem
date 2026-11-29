@@ -326,9 +326,9 @@ export function StepUpDialog({
                       autoFocus
                     >
                       {busy ? (
-                        <Loader2 className="me-2 size-4 animate-spin" aria-hidden />
+                        <Loader2 className="size-4 animate-spin" aria-hidden />
                       ) : (
-                        <KeyRound className="me-2 size-4" aria-hidden />
+                        <KeyRound className="size-4" aria-hidden />
                       )}
                       {t('components.stepUp.useKey', 'Use security key or passkey')}
                     </Button>
@@ -464,7 +464,7 @@ export function StepUpDialog({
                     disabled={!canSubmit}
                   >
                     {busy ? (
-                      <Loader2 className="me-2 size-4 animate-spin" aria-hidden />
+                      <Loader2 className="size-4 animate-spin" aria-hidden />
                     ) : (
                       (submitIcon ?? <ShieldCheck className="me-2 size-4" aria-hidden />)
                     )}

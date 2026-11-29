@@ -615,9 +615,9 @@ export function NewScanDialog({ open, onOpenChange, onSubmit }: NewScanDialogPro
               data-testid="wizard-create"
             >
               {isLoading ? (
-                <Loader2 className="me-2 h-4 w-4 shrink-0 animate-spin" />
+                <Loader2 className="h-4 w-4 shrink-0 animate-spin" />
               ) : (
-                <Clock className="me-2 h-4 w-4 shrink-0" />
+                <Clock className="h-4 w-4 shrink-0" />
               )}
               {t('scans.new.createWhenApproved')}
             </Button>

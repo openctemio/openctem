@@ -283,9 +283,7 @@ export function CreateTaskFromQueryDialog({
                 onClick={() => void runPreview()}
                 disabled={busy !== null || query.trim().length === 0}
               >
-                {busy === 'preview' && (
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />
-                )}
+                {busy === 'preview' && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
                 {preview
                   ? t('remediationQuery.create.previewAgain')
                   : t('remediationQuery.create.preview')}
@@ -443,7 +441,7 @@ export function CreateTaskFromQueryDialog({
             {t('remediationQuery.create.cancel')}
           </Button>
           <Button onClick={create} disabled={!canCreate || busy !== null}>
-            {busy === 'create' && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />}
+            {busy === 'create' && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
             {t('remediationQuery.create.submit')}
           </Button>
         </DialogFooter>

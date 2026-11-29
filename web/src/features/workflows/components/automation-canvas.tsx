@@ -483,7 +483,7 @@ export function AutomationCanvas({
               aria-expanded={paletteOpen}
               onClick={() => setPaletteOpen((o) => !o)}
             >
-              <Plus className="me-2 h-4 w-4" />
+              <Plus className="h-4 w-4" />
               {t('automations.canvas.addStep', 'Add a step')}
             </Button>
             <div

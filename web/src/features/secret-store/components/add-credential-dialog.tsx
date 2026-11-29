@@ -641,7 +641,7 @@ export function AddCredentialDialog({ open, onOpenChange, onSuccess }: AddCreden
                 {t('common.cancel', 'Cancel')}
               </Button>
               <Button type="submit" disabled={isMutating}>
-                {isMutating && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
+                {isMutating && <Loader2 className="h-4 w-4 animate-spin" />}
                 {t('scans.credentials.add.submit', 'Create credential')}
               </Button>
             </DialogFooter>

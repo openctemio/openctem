@@ -169,11 +169,7 @@ function UploadForm({ onDone }: { onDone: () => void }) {
       </div>
       <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
         <Button onClick={submit} disabled={busy}>
-          {busy ? (
-            <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-          ) : (
-            <Upload className="mr-2 h-4 w-4" />
-          )}
+          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
           {t('letters.upload', 'Upload letter')}
         </Button>
         {problem && (tried || file || title || validFrom || validUntil) && (
@@ -317,7 +313,7 @@ export default function ScopeLettersPage() {
         >
           {canUpload && (
             <Button onClick={() => setUploading((x) => !x)}>
-              <Upload className="mr-2 h-4 w-4" />
+              <Upload className="h-4 w-4" />
               {t('letters.upload', 'Upload letter')}
             </Button>
           )}

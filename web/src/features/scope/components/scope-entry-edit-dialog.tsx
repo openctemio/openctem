@@ -281,7 +281,7 @@ export function ScopeEntryEditDialog({ entry, onOpenChange }: ScopeEntryEditDial
             {t('common.cancel', 'Cancel')}
           </Button>
           <Button type="submit" form={formId} disabled={saving}>
-            {saving && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
+            {saving && <Loader2 className="h-4 w-4 animate-spin" />}
             {t('common.save', 'Save')}
           </Button>
         </DialogFooter>

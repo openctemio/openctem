@@ -381,7 +381,7 @@ export function AddScannerTemplateDialog({
                             disabled={!selectedType}
                             onClick={() => document.getElementById('template-file')?.click()}
                           >
-                            <Upload className="me-2 h-4 w-4" />
+                            <Upload className="h-4 w-4" />
                             {t('scans.templates.add.chooseFile', 'Choose file')}
                           </Button>
                           {fileName && (
@@ -497,7 +497,7 @@ export function AddScannerTemplateDialog({
                 {t('common.cancel', 'Cancel')}
               </Button>
               <Button type="submit" disabled={isCreating || !validationResult?.valid}>
-                {isCreating && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
+                {isCreating && <Loader2 className="h-4 w-4 animate-spin" />}
                 {t('scans.templates.upload', 'Upload template')}
               </Button>
             </DialogFooter>

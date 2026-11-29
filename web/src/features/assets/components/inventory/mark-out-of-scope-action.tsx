@@ -327,7 +327,7 @@ export function MarkOutOfScopeAction({
     <>
       {!controlled && (
         <Button variant="ghost" size="sm" onClick={() => setOpen(true)}>
-          <Ban className="me-2 h-4 w-4" aria-hidden />
+          <Ban className="h-4 w-4" aria-hidden />
           {t('assets.triage.action', 'Mark out of scope')}
         </Button>
       )}
@@ -697,7 +697,7 @@ export function ArchiveAssetsAction(props: ActionProps) {
       title={archive.disabledReason}
       onClick={() => void archive.run()}
     >
-      <Archive className="me-2 h-4 w-4" aria-hidden />
+      <Archive className="h-4 w-4" aria-hidden />
       {archive.label}
     </Button>
   )

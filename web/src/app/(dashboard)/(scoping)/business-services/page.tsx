@@ -484,7 +484,7 @@ export default function BusinessServicesPage() {
         >
           <Can permission={Permission.BusinessServicesWrite}>
             <Button size="sm" onClick={openCreate}>
-              <Plus className="me-2 h-4 w-4" />
+              <Plus className="h-4 w-4" />
               {t('businessContext.services.new', 'New service')}
             </Button>
           </Can>

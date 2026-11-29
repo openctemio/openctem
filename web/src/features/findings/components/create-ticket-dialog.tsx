@@ -241,7 +241,7 @@ export function CreateTicketDialog({
             {t('common.cancel', 'Cancel')}
           </Button>
           <Button type="button" onClick={handleCreate} disabled={isMutating}>
-            <ExternalLink className="me-2 h-4 w-4" />
+            <ExternalLink className="h-4 w-4" />
             {isMutating
               ? t('findings.createTicket.creating', 'Creating...')
               : below

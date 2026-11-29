@@ -129,7 +129,7 @@ export function OwnershipTransferBanner({
             {isNewOwner ? (
               <>
                 <Button size="sm" onClick={() => setConfirm('accept')} disabled={!!busy}>
-                  {busy === 'accept' && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
+                  {busy === 'accept' && <Loader2 className="h-4 w-4 animate-spin" />}
                   {t('org.ownership.banner.accept', 'Accept ownership')}
                 </Button>
                 <Button

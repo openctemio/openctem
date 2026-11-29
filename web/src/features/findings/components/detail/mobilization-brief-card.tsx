@@ -105,7 +105,7 @@ export function MobilizationBriefCard({ findingId, brief, canWrite }: Mobilizati
         </div>
         {canWrite && !editing && (
           <Button size="sm" variant="outline" onClick={startEdit}>
-            <Pencil className="me-2 h-4 w-4" />
+            <Pencil className="h-4 w-4" />
             {hasContent
               ? t('findings.mobilizationBrief.edit', 'Edit')
               : t('findings.mobilizationBrief.add', 'Add')}

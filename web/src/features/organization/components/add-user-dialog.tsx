@@ -210,9 +210,9 @@ export function AddUserDialog({
               </Button>
               <Button type="submit" disabled={busy || !tenantSlug}>
                 {busy ? (
-                  <Loader2 className="me-2 h-4 w-4 animate-spin" />
+                  <Loader2 className="h-4 w-4 animate-spin" />
                 ) : (
-                  <UserPlus className="me-2 h-4 w-4" />
+                  <UserPlus className="h-4 w-4" />
                 )}
                 {t('org.addUser.title', 'Add user')}
               </Button>

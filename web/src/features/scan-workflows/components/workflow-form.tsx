@@ -825,7 +825,7 @@ export function ScanWorkflowForm({
                 <p className="text-xs text-muted-foreground">{t('scans.workflowForm.stepsHint')}</p>
               </div>
               <Button type="button" variant="outline" size="sm" onClick={addStep}>
-                <Plus className="me-2 h-3 w-3" />
+                <Plus className="h-3 w-3" />
                 {t('scans.workflowForm.addStep')}
               </Button>
             </div>

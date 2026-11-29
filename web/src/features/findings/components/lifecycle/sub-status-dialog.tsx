@@ -291,7 +291,7 @@ export function SubStatusDialog({
             {t('common.cancel', 'Cancel')}
           </Button>
           <Button onClick={submit} disabled={!canSave}>
-            {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            {saving && <Loader2 className="h-4 w-4 animate-spin" />}
             {t('findingLifecycle.subStatus.save', 'Save sub-status')}
           </Button>
         </DialogFooter>

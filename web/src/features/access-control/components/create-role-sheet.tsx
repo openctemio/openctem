@@ -697,9 +697,9 @@ export function CreateRoleSheet({ open, onOpenChange, onSuccess }: CreateRoleShe
           </Button>
           <Button onClick={handleCreate} disabled={isCreating || !form.name.trim()}>
             {isCreating ? (
-              <Loader2 className="me-2 h-4 w-4 animate-spin" />
+              <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
-              <Plus className="me-2 h-4 w-4" />
+              <Plus className="h-4 w-4" />
             )}
             {t('org.roleSheet.createTitle', 'Create role')}
           </Button>

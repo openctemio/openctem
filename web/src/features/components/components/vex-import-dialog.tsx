@@ -186,7 +186,7 @@ export function VexImportDialog({
                 {t('common.cancel', 'Cancel')}
               </Button>
               <Button onClick={() => run(true)} disabled={busy}>
-                {busy && <Loader2 className="me-2 h-4 w-4 animate-spin" aria-hidden />}
+                {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
                 {t('components.vexImport.preview', 'Preview')}
               </Button>
             </>
@@ -200,7 +200,7 @@ export function VexImportDialog({
                 onClick={() => run(false)}
                 disabled={busy || !result || result.statements === 0}
               >
-                {busy && <Loader2 className="me-2 h-4 w-4 animate-spin" aria-hidden />}
+                {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
                 {t('components.vexImport.confirm', 'Import {count} statements', { count: writes })}
               </Button>
             </>

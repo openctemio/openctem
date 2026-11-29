@@ -224,7 +224,7 @@ export default function SIEMIntegrationPage() {
   const addButton = (
     <Can route="PUT /api/v1/integrations/{id}">
       <Button size="sm" onClick={() => setShowForm(true)}>
-        <Plus className="me-2 h-4 w-4" />
+        <Plus className="h-4 w-4" />
         {t('siemIntegration.add', 'Add Splunk HEC')}
       </Button>
     </Can>
@@ -345,7 +345,7 @@ export default function SIEMIntegrationPage() {
                 {t('siemIntegration.form.cancel', 'Cancel')}
               </Button>
               <Button onClick={() => void handleCreate()} disabled={creating}>
-                {creating && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
+                {creating && <Loader2 className="h-4 w-4 animate-spin" />}
                 {t('siemIntegration.form.create', 'Create integration')}
               </Button>
             </DialogFooter>
