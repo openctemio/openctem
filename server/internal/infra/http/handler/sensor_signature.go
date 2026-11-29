@@ -15,15 +15,16 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/sensor"
+	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	protov2 "github.com/openctemio/openctem/server/pkg/sensorproto/v2"
 	"github.com/openctemio/openctem/server/pkg/sensorsig"
 )
 
-// maxSignedBodyBytes bounds the body read to check Content-Digest: above the
-// largest sensor route limit (v1 ingest 50 MB). It is read only after the
-// signature verified, so only an authenticated sensor can make the API
-// buffer it, within its own rate limits.
+// maxSignedBodyBytes bounds the body the v3 binding reads to check
+// Content-Digest before the call (authenticateSignedBuffered). It is read
+// only after the signature verified, so only an authenticated sensor can
+// make the API buffer it, within its own rate limits.
 const maxSignedBodyBytes = 64 << 20
 
 // errNotSigned: the request has no signature headers (the bearer path
@@ -85,13 +86,53 @@ type signedAuthenticator interface {
 	RecordSignedUse(id sensor.SensorIdentity, clientIP string)
 }
 
-// authenticateSigned verifies a signed sensor request. It returns
-// errNotSigned when the request carries no signature headers, and
-// errSignedRefused for anything else that is wrong. On success the returned
-// request carries the verified body (already read and checked against
-// Content-Digest). A disabled sensor is returned with Paused set; the caller
-// decides what a paused sensor may reach, as for a bearer key.
+// authenticateSigned verifies a signed sensor request (v1 and v2 routes).
+// It returns errNotSigned when the request carries no signature headers,
+// and errSignedRefused for anything else that is wrong. The signature
+// covers the headers, Content-Digest included; the body is checked as the
+// route reads it (sensorsig.VerifyingBody), under the route's own body
+// limit: the read that reaches the end fails with sensorsig.ErrBodyDigest
+// on a mismatch, so a consumer reads the whole body before it acts on it.
+// A disabled sensor is returned with Paused set; the caller decides what a
+// paused sensor may reach, as for a bearer key.
 func authenticateSigned(r *http.Request, svc signedAuthenticator, clientIP string, now time.Time) (sensor.SensorIdentity, *http.Request, error) {
+	id, p, err := authenticateSignedHeaders(r, svc, now)
+	if err != nil {
+		return sensor.SensorIdentity{}, nil, err
+	}
+	r2, err := streamSignedBody(r, p)
+	if err != nil {
+		return sensor.SensorIdentity{}, nil, errSignedRefused
+	}
+	svc.RecordSignedUse(id, clientIP)
+	return id, r2, nil
+}
+
+// authenticateSignedBuffered is authenticateSigned for the v3 binding: the
+// body (a protocol message, bounded) is read and checked against
+// Content-Digest before the call, and the returned request carries it.
+func authenticateSignedBuffered(r *http.Request, svc signedAuthenticator, clientIP string, now time.Time) (sensor.SensorIdentity, *http.Request, error) {
+	id, p, err := authenticateSignedHeaders(r, svc, now)
+	if err != nil {
+		return sensor.SensorIdentity{}, nil, err
+	}
+	body, err := readSignedBody(r, p)
+	if err != nil {
+		return sensor.SensorIdentity{}, nil, errSignedRefused
+	}
+	r2 := r.Clone(r.Context())
+	r2.Body = io.NopCloser(bytes.NewReader(body))
+	r2.ContentLength = int64(len(body))
+	r2.GetBody = func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(body)), nil }
+	svc.RecordSignedUse(id, clientIP)
+	return id, r2, nil
+}
+
+// authenticateSignedHeaders verifies everything of a signed request but its
+// body: the signature with the registered key over the covered components
+// (Content-Digest included), the time window, the relay route and the
+// nonce.
+func authenticateSignedHeaders(r *http.Request, svc signedAuthenticator, now time.Time) (sensor.SensorIdentity, *sensorsig.Parsed, error) {
 	p, err := sensorsig.Parse(r.Header)
 	if errors.Is(err, sensorsig.ErrMissing) {
 		return sensor.SensorIdentity{}, nil, errNotSigned
@@ -131,16 +172,56 @@ func authenticateSigned(r *http.Request, svc signedAuthenticator, clientIP strin
 	if err := svc.UseNonce(r.Context(), p.Params.KeyID, p.Params.Nonce); err != nil {
 		return sensor.SensorIdentity{}, nil, errSignedRefused
 	}
-	body, err := readSignedBody(r, p)
-	if err != nil {
-		return sensor.SensorIdentity{}, nil, errSignedRefused
+	return id, p, nil
+}
+
+// streamSignedBody returns r with its body checked as it is read against
+// the covered Content-Digest, beneath the body limit (so a route-level
+// BodyLimit still replaces the global one). What can be refused before a
+// byte is read is refused here: a malformed digest, a declared body the
+// signature covers no digest for, and an absent body that does not match
+// its digest.
+func streamSignedBody(r *http.Request, p *sensorsig.Parsed) (*http.Request, error) {
+	header := ""
+	if p.CoversDigest() {
+		header = r.Header.Get(sensorsig.HeaderContentDigest)
+		if !sensorsig.WellFormedDigest(header) {
+			return nil, errSignedRefused
+		}
+	} else if r.ContentLength > 0 {
+		return nil, errSignedRefused
 	}
 	r2 := r.Clone(r.Context())
-	r2.Body = io.NopCloser(bytes.NewReader(body))
-	r2.ContentLength = int64(len(body))
-	r2.GetBody = func() (io.ReadCloser, error) { return io.NopCloser(bytes.NewReader(body)), nil }
-	svc.RecordSignedUse(id, clientIP)
-	return id, r2, nil
+	if r2.Body == nil || r2.Body == http.NoBody {
+		if header != "" && sensorsig.VerifyContentDigest(header, nil) != nil {
+			return nil, errSignedRefused
+		}
+		return r2, nil
+	}
+	middleware.WrapUnreadBody(r2, func(b io.ReadCloser) io.ReadCloser { return sensorsig.VerifyingBody(header, b) })
+	r2.GetBody = nil
+	return r2, nil
+}
+
+// errBodyTooLarge: a body over the route's limit (readWholeBody).
+var errBodyTooLarge = errors.New("request body too large")
+
+// readWholeBody reads r's body to its end, at most maxBytes. A route that a
+// signed sensor request reaches reads its JSON body with it rather than
+// decode it as a stream: the Content-Digest check of a signed body runs at
+// the end (sensorsig.VerifyingBody), and a decoder stops after the first
+// value. It returns errBodyTooLarge over maxBytes (or the route's body
+// limit) and the read error otherwise, a digest mismatch included.
+func readWholeBody(r *http.Request, maxBytes int64) ([]byte, error) {
+	raw, err := io.ReadAll(io.LimitReader(r.Body, maxBytes+1))
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) || int64(len(raw)) > maxBytes {
+		return nil, errBodyTooLarge
+	}
+	if err != nil {
+		return nil, err
+	}
+	return raw, nil
 }
 
 // readSignedBody reads the whole body (bounded) and checks it against the
