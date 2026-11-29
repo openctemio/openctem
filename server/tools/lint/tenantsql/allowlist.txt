@@ -39,7 +39,6 @@ scanner_template_repository.go:ScannerTemplateRepository.Update:scanner_template
 sensor_apikey_repository.go:lockSensorKeys:sensors  D-11 baseline: add the tenant predicate
 sensor_repository.go:retireInlineKey:sensors  D-11 baseline: add the tenant predicate
 sensor_repository.go:SensorRepository.ClearIdentityCloned:sensors  D-11 baseline: add the tenant predicate
-sensor_repository.go:SensorRepository.Delete:sensors  D-11 baseline: add the tenant predicate
 sensor_repository.go:SensorRepository.GetByID:sensors  D-11 baseline: add the tenant predicate
 sensor_repository.go:SensorRepository.IncrementStats:sensors  D-11 baseline: add the tenant predicate
 sensor_repository.go:SensorRepository.ObserveInstance:sensors  D-11 baseline: add the tenant predicate
