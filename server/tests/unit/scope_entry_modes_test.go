@@ -186,8 +186,8 @@ func TestScopeModes_ExclusionsWithoutReview(t *testing.T) {
 }
 
 // Strict keeps the review: pending until another exclusion approver approves
-// it, an extension goes back to review, and taking it out of effect needs an
-// approver other than the creator.
+// it, an extension stays in effect (it only adds protection), and taking it
+// out of effect or shortening it needs an approver other than the creator.
 func TestScopeModes_ExclusionsStrictKeepsReview(t *testing.T) {
 	ctx := context.Background()
 	for _, m := range []scangov.Mode{scangov.ModeStrict, scangov.Mode("")} {
@@ -209,9 +209,14 @@ func TestScopeModes_ExclusionsStrictKeepsReview(t *testing.T) {
 				t.Fatalf("member deactivating: %v", err)
 			}
 			year := time.Now().Add(365 * 24 * time.Hour)
-			got, err := svc.UpdateExclusion(ctx, e.ID().String(), tid.String(), scope.UpdateExclusionInput{ExpiresAt: &year})
-			if err != nil || !got.IsPending() {
-				t.Fatalf("strict extension: %v, want back to pending", err)
+			got, err := svc.UpdateExclusion(ctx, e.ID().String(), tid.String(), scope.UpdateExclusionInput{
+				ExpiresAt: &year, Reviewer: scopedom.Reviewer{UserID: "member1"}})
+			if err != nil || !got.InEffect() || got.IsPending() {
+				t.Fatalf("strict extension: %v, want still in effect", err)
+			}
+			if _, err := svc.UpdateExclusion(ctx, e.ID().String(), tid.String(), scope.UpdateExclusionInput{
+				ExpiresAt: &week, Reviewer: scopedom.Reviewer{UserID: "member1"}}); !errors.Is(err, scopedom.ErrExclusionReduceNeedsApprover) {
+				t.Fatalf("member shortening after the extension: %v", err)
 			}
 		})
 	}

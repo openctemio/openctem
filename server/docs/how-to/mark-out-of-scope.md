@@ -24,6 +24,17 @@ matches as **Asset out of scope**; removing it, giving it an end date or
 changing it to Do not scan reopens them. "Not ours" on an asset does the same
 for that asset. An exclusion with an end date only pauses scanning.
 
+Changing the end date of an exclusion that is in effect:
+
+- **A later end date** keeps it in effect at once, in every scan approval
+  mode: it only protects the target for longer, so no one has to approve it
+  again. The change is in the audit log with the old and the new end date,
+  and the exclusion approvers get a notice.
+- **An earlier end date** lets scans reach the target sooner. In the Strict
+  scan approval mode it needs an exclusion approver other than the person who
+  asked for the exclusion, who signs in again to confirm; administrators get
+  a notice.
+
 A finding closed as out of scope was not fixed, and nothing presents it as
 fixed:
 

@@ -65,7 +65,11 @@ approvals to two and asks a justification. Monitor rules never block.
 In Off and On a scope widening takes effect without a second person (any
 caller with `attack_surface:scope:write`, with step-up; no member requests),
 a new exclusion is in effect at once (its creator recorded as `approved_by`)
-and taking one out of effect needs no second person; a scope entry is not a
+and taking one out of effect needs no second person (in every mode a later
+end keeps an exclusion in effect: it only adds protection, so it is audited
+with both windows and the exclusion approvers are told instead of a new
+review; in Strict a shorter window, deactivation or deletion needs another
+exclusion approver with step-up, `Exclusion.AuthorizeReduction`); a scope entry is not a
 tier ceiling (its targets may get any probe the scan's
 intensity and rules allow); the change still goes to the signer ledger
 (labelled `scan_approval:<mode>`, `policy_required_approvals: 0`, with

@@ -378,18 +378,14 @@ func (e *Exclusion) UpdateReason(reason string) {
 	e.updatedAt = time.Now()
 }
 
-// UpdateExpiresAt changes the exclusion window. When exclusions need review
-// (the Strict scan approval mode, RFC-073 §6) an approval covers the window
-// that was approved: extending it (a later date, or removing the expiry) on
-// an approved exclusion sends it back to pending for a fresh review, so
-// scope:write cannot turn a short approved exclusion into a permanent one.
-// Without review, and when shortening, the approval stays.
-func (e *Exclusion) UpdateExpiresAt(expiresAt *time.Time, needsReview bool) {
-	if needsReview && e.IsApproved() && extendsWindow(e.expiresAt, expiresAt) {
-		e.approvedBy = ""
-		e.approvedAt = nil
-		e.status = StatusPending
-	}
+// UpdateExpiresAt changes the exclusion window. The approval stays: a later
+// end (or no end) only adds protection, so an exclusion in effect stays in
+// effect (RFC-073 §6, RFC-054 §6.1). An extension in effect is audited and
+// announced to the approvers instead of reviewed again. A shorter window is
+// gated by AuthorizeReduction before this is called. The update API cannot
+// remove an end date, so an extension never makes a not ours or retired
+// exclusion close findings (only a permanent one closes them).
+func (e *Exclusion) UpdateExpiresAt(expiresAt *time.Time) {
 	e.expiresAt = expiresAt
 	e.updatedAt = time.Now()
 }
@@ -436,6 +432,12 @@ func (e *Exclusion) AuthorizeReduction(r Reviewer, needsReview bool) error {
 // earlier than now configured (a date in the past included).
 func (e *Exclusion) ShortensWindow(expiresAt *time.Time) bool {
 	return extendsWindow(expiresAt, e.expiresAt)
+}
+
+// ExtendsWindow reports whether setting expiresAt would end the exclusion
+// later than now configured (nil: never).
+func (e *Exclusion) ExtendsWindow(expiresAt *time.Time) bool {
+	return extendsWindow(e.expiresAt, expiresAt)
 }
 
 // extendsWindow reports whether next ends later than prev (nil = never).
