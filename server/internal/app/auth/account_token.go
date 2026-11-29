@@ -31,15 +31,26 @@ type AccountTokenResult struct {
 // IdP required, suspended) therefore still reaches their account settings and
 // the one step that admits them, instead of holding no usable token.
 // The refresh token is checked exactly as for an organization token (replay
-// detection, active session and account) and is rotated in the same family;
-// the access token is bound to the same session, so signing out ends both.
-func (s *AuthService) AccountToken(ctx context.Context, refreshToken string) (*AccountTokenResult, error) {
-	storedToken, sess, u, err := s.refreshForMint(ctx, refreshToken, "account_token")
+// detection, active session and account) and is rotated in the same family
+// with the rotation grace of /auth/refresh: it is the account-only session's
+// refresh, so two tabs (or two web servers) refreshing at once, or a tab that
+// missed a rotation, get the successor already issued instead of ending the
+// session. The grace needs the browser's client binding; without it every
+// re-presented token ends the session. The access token is bound to the same
+// session, so signing out ends both.
+func (s *AuthService) AccountToken(ctx context.Context, input AccountTokenInput) (*AccountTokenResult, error) {
+	client := s.refreshGraceClient(input.UserAgent, input.ClientBinding)
+	storedToken, graceSuccessor, sess, u, err := s.refreshForMintWithGrace(ctx, input.RefreshToken, "account_token", client, true)
 	if err != nil {
 		return nil, err
 	}
 
-	if err := s.spendRefreshToken(ctx, storedToken); err != nil {
+	// Rotate before minting (atomically: a concurrent presentation of the
+	// same token loses the race and, within the grace, gets this
+	// successor). A failure to rotate refuses the request with the
+	// presented token still the live one.
+	newRefresh, graceSuccessor, err := s.rotateOrReuseSuccessor(ctx, storedToken, graceSuccessor, u, sess, client)
+	if err != nil {
 		return nil, err
 	}
 
@@ -53,11 +64,20 @@ func (s *AuthService) AccountToken(ctx context.Context, refreshToken string) (*A
 		s.logger.Error("failed to update session activity", "error", err)
 	}
 
-	newRefresh, err := s.issueSuccessorRefreshToken(ctx, u.ID().String(), u.Email(), u.Name(), sess.ID().String(), storedToken)
-	if err != nil {
-		return nil, err
+	if graceSuccessor != nil {
+		s.logger.Info("refresh token re-presented within the rotation grace; successor handed out again",
+			"session_id", sess.ID().String(), "flow", "account_token")
+		s.auditRefreshGrace(ctx, sess, u.ID().String(), "", "account_token")
 	}
 	return &AccountTokenResult{AccessToken: accessToken, RefreshToken: newRefresh, ExpiresAt: expiresAt}, nil
+}
+
+// AccountTokenInput is the refresh token and the client presenting it (for
+// the rotation grace: the user agent and the browser's client binding).
+type AccountTokenInput struct {
+	RefreshToken  string
+	UserAgent     string
+	ClientBinding string
 }
 
 // issueSuccessorRefreshToken issues the refresh token that replaces stored
