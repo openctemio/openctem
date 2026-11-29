@@ -66,7 +66,9 @@ scripts/kit-restyle.mjs --files`); the count may only go down.
   (`src/components/ui/hint-text.tsx`): the words, a small info icon as the
   affordance, the explanation in a tooltip on hover, focus or a tap. No text is
   dotted-underlined: it reads as a broken link and a phone cannot hover to
-  learn otherwise (`hint-text.test.tsx` fails on `decoration-dotted`).
+  learn otherwise (`hint-text.test.tsx` fails on `decoration-dotted`; the
+  layout matrix's `dottedLink` reports a dotted underline, or a dotted bottom
+  border on inline text, on the rendered page).
 - Icon-only buttons are squares at every size (`icon`, `icon-sm`, `icon-seg`, `xs`, or
   `iconOnlyBelow` when the label shows only from a width up), in the tenant
   app and the platform console (`console/src`);
@@ -1800,6 +1802,34 @@ user taps the field. With a mouse or trackpad the field gets focus on open.
 - A list is one frame. Five or more framed boxes stacked one per row, each as
   wide as its column and at most 200 px tall, fail `cardPerRow`: draw one
   bordered list with a divider between rows.
+- A phone page header holds icon squares only. Below 640 px a text button
+  among its actions (wider than tall, not a select or listbox trigger
+  showing its value) is reported by `headerTextAction`: give it
+  `iconOnlyBelow`, or move it into the page.
+- A metric tile is filled only as the filter it applies: a tile drawn with a
+  background other than its strip's while the address holds no query is
+  reported by `tileAtRest` (the list's first view is `isDefault`, never
+  filled). A tile that reads 0 does not caption a failure without saying so
+  ("0" over "Failed scans"; write "No failed scans"): `zeroCaption`.
+- A fact is printed in words. A whole text that is `true`, `false`, `null`,
+  `undefined`, `NaN` or `[object Object]` (`rawValue`), or a bare "You" /
+  "Bạn" with nothing else in its block (`barePronoun`: "Assigned to you"),
+  is reported outside code, fields and `data-raw-text`.
+- A card's title is never cut to leave room for its state badge: the badge
+  moves under the title (`titleCutByBadge`, queue and phone cards).
+- A switch is level with its name: a `Switch` whose `label[for]` starts more
+  than a line away and whose centre is more than 3/4 of a line off is
+  reported by `switchLabelGap`.
+- A filter token keeps its clear mark beside its chevron (`tokenDeadRoom`,
+  more than 22 px between them). In the Filters sheet every token is a field
+  as wide as the sheet's column (`sheetToken`), its trigger grows with the
+  chevron at its end (deadSpace leaves that layout alone and still reports a
+  stretched clear button whose mark floats), and with the sheet open no
+  filter also shows in the toolbar behind it (`tokenTwice`).
+- These eleven kinds report into the matrix run's JSON
+  (`MATRIX_REPORT_ONLY`) and join the failing kinds once a sweep of develop
+  finds them at zero. A link-styled button (`data-variant=link`) is text, not
+  a control, for every row-height check (`mixedRows` and `sizeMismatch`).
 - Grids collapse: `grid-cols-1 sm:grid-cols-2 lg:grid-cols-4` style, never a
   fixed column count without breakpoints.
 - `e2e/specs/75a-layout-breaks-lists.spec.ts` (and 75b settings, 75c shell, 75d detail) check the lists and their overlays at

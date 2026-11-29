@@ -133,6 +133,40 @@ import { submitSignIn } from './auth'
  *                    stacked one per row, each at least 90% of its column
  *                    wide and at most 200 px tall: a list drawn as boxes,
  *                    where one bordered list holds the same (audit D3)
+ *   headerTextAction below 640 px, a text button (wider than tall) among a
+ *                    page header's actions: on a phone they are icon squares,
+ *                    a text button squeezes the title (a select or listbox
+ *                    trigger shows its value and is left out)
+ *   tileAtRest       a metric tile drawn filled (its background is not its
+ *                    strip's) while the address holds no query: a tile is
+ *                    highlighted only as the filter it applies
+ *   zeroCaption      a metric tile that reads 0 over a caption naming a
+ *                    failure ("Failed", "Overdue", "Offline"...) with no
+ *                    number and no "no"/"none"/"all" in it
+ *   rawValue         a whole text that is a raw value: true, false, null,
+ *                    undefined, NaN or [object Object] (outside code, fields
+ *                    and `data-raw-text`)
+ *   barePronoun      "You" / "Bạn" (or "me" / "tôi") alone in its block, with
+ *                    no label: "Assigned to you", not "You" (a button, menu
+ *                    item, option, table cell, label or avatar is left out)
+ *   dottedLink       text with a dotted underline, or an inline box with a
+ *                    dotted bottom border: it reads as a broken link; a hint
+ *                    is HintText (an info icon)
+ *   titleCutByBadge  a queue or phone card title cut (an ellipsis or a
+ *                    clamp) while the card's state badge shares its line
+ *   switchLabelGap   a Switch whose label (`label[for]`) is not on its line:
+ *                    tops more than a line apart and centres more than 3/4
+ *                    of a line apart
+ *   tokenDeadRoom    a filter token whose clear mark stands more than 22 px
+ *                    after its chevron (the clear button stretched). Room
+ *                    after a token's value or its last mark is deadSpace's
+ *   sheetToken       in the Filters sheet, a token more than 24 px narrower
+ *                    than its column (a token there is a full-width field;
+ *                    one stretched with its chevron or clear mark short of
+ *                    its end is deadSpace's)
+ *   tokenTwice       with the Filters sheet open, a filter shown both in the
+ *                    sheet and in the toolbar behind it
+ * The last eleven are reported only for now (MATRIX_REPORT_ONLY).
  */
 
 export type MatrixBreaks = {
@@ -156,6 +190,17 @@ export type MatrixBreaks = {
   cardPerRow: string[]
   unfilledPlaceholder: string[]
   phoneTable: string[]
+  headerTextAction: string[]
+  tileAtRest: string[]
+  zeroCaption: string[]
+  rawValue: string[]
+  barePronoun: string[]
+  dottedLink: string[]
+  titleCutByBadge: string[]
+  switchLabelGap: string[]
+  tokenDeadRoom: string[]
+  sheetToken: string[]
+  tokenTwice: string[]
 }
 
 export const MATRIX_KINDS: (keyof MatrixBreaks)[] = [
@@ -184,7 +229,21 @@ export const MATRIX_KINDS: (keyof MatrixBreaks)[] = [
  * class is measured over a full sweep first, then moves to MATRIX_KINDS
  * with the debt that sweep finds.
  */
-export const MATRIX_REPORT_ONLY: (keyof MatrixBreaks)[] = ['unfilledPlaceholder', 'phoneTable']
+export const MATRIX_REPORT_ONLY: (keyof MatrixBreaks)[] = [
+  'unfilledPlaceholder',
+  'phoneTable',
+  'headerTextAction',
+  'tileAtRest',
+  'zeroCaption',
+  'rawValue',
+  'barePronoun',
+  'dottedLink',
+  'titleCutByBadge',
+  'switchLabelGap',
+  'tokenDeadRoom',
+  'sheetToken',
+  'tokenTwice',
+]
 
 /** Widths of the v2 matrix with the height of their device class. */
 export const MATRIX_V2: { width: number; height: number }[] = [
@@ -726,6 +785,17 @@ export async function findMatrixBreaks(
       cardPerRow: [] as string[],
       unfilledPlaceholder: [] as string[],
       phoneTable: [] as string[],
+      headerTextAction: [] as string[],
+      tileAtRest: [] as string[],
+      zeroCaption: [] as string[],
+      rawValue: [] as string[],
+      barePronoun: [] as string[],
+      dottedLink: [] as string[],
+      titleCutByBadge: [] as string[],
+      switchLabelGap: [] as string[],
+      tokenDeadRoom: [] as string[],
+      sheetToken: [] as string[],
+      tokenTwice: [] as string[],
     }
     const roots = Array.from(document.querySelectorAll(scope))
     if (!roots.length) return out
@@ -1670,6 +1740,9 @@ export async function findMatrixBreaks(
         if (c.matches('[data-slot="select-trigger"], [role=combobox]')) continue
         if (c.closest('[data-hold-width]') || c.querySelector('[data-slot="toolbar-slot"]'))
           continue
+        // In the Filters sheet a token is a full-width field: its trigger
+        // grows and pins the chevron to its end, as a select field does.
+        if (c.closest('[data-slot="filter-sheet"] [data-slot="filter-select"]')) continue
         const p = c.parentElement
         if (p && painted(p)) {
           const pi = innerBox(p)
@@ -1998,6 +2071,224 @@ export async function findMatrixBreaks(
           )
         }
       }
+
+    // ---- The page anatomy kinds (UI anatomy audit 2026-11-28).
+    // headerTextAction: below 640 px a page header's actions are icon squares;
+    // a text button there squeezes the title. A choice trigger (a select, a
+    // listbox) shows its value and is not counted.
+    const CHOICE = '[role=combobox], [aria-haspopup=listbox], [data-slot="select-trigger"]'
+    if (vw < 640)
+      for (const root of roots)
+        for (const hdr of Array.from(root.querySelectorAll('[data-slot="page-header"]'))) {
+          if (!shown(hdr)) continue
+          const acts = Array.from(
+            hdr.querySelectorAll(
+              '[data-slot="page-header-actions"] > a, [data-slot="page-header-actions"] > button, [data-slot="page-header-actions"] > * > a, [data-slot="page-header-actions"] > * > button'
+            )
+          )
+          for (const b of acts) {
+            if (!shown(b) || b.matches(CHOICE)) continue
+            const r = b.getBoundingClientRect()
+            const text = short((b as HTMLElement).innerText, 30)
+            if (text && r.width > r.height + 8)
+              out.headerTextAction.push(
+                `text button "${text}" ${Math.round(r.width)}px wide in the phone page header`
+              )
+          }
+        }
+    // tileAtRest: a metric tile drawn filled (its background differs from its
+    // strip's) while the address holds no filter: a tile is highlighted only
+    // as the filter it applies.
+    // zeroCaption: a tile that reads 0 with a caption naming a failure
+    // ("0" over "Failed scans") and no number or "no"/"none" in it: the two
+    // say opposite things.
+    const atRest = !location.search || location.search === '?'
+    const FAILURE =
+      /\b(fail|failed|failing|overdue|breach|breached|expired|expiring|stale|degraded|missing|offline|error|errors|late|blocked)\b/i
+    const NEGATED = /\b(no|none|zero|0|nothing|every|all)\b/i
+    for (const root of roots)
+      for (const strip of Array.from(root.querySelectorAll('[data-slot="metric-strip"]'))) {
+        if (!shown(strip)) continue
+        const sbg = getComputedStyle(strip).backgroundColor
+        for (const tile of Array.from(strip.querySelectorAll('[data-slot="metric-tile"]'))) {
+          if (!shown(tile)) continue
+          const label = short(
+            (tile.querySelector('[data-slot="metric-label"]') as HTMLElement | null)?.innerText,
+            30
+          )
+          const bg = getComputedStyle(tile).backgroundColor
+          if (atRest && !clear(bg) && bg !== sbg)
+            out.tileAtRest.push(`tile "${label}" highlighted with no filter in the address`)
+          const val = short(
+            (tile.querySelector('[data-slot="metric-value"]') as HTMLElement | null)?.innerText,
+            20
+          )
+          const det = short(
+            (tile.querySelector('[data-slot="metric-detail"]') as HTMLElement | null)?.innerText,
+            80
+          )
+          if (
+            /^0(\s|$)/.test(val) &&
+            det &&
+            !/\d/.test(det) &&
+            FAILURE.test(det) &&
+            !NEGATED.test(det)
+          )
+            out.zeroCaption.push(`tile "${label}" reads 0 with the caption "${det}"`)
+        }
+      }
+
+    // ---- The content-surface kinds (UI surfaces audit 2026-11-28).
+    const asText = (el: Element) =>
+      !!el.closest(
+        'code, pre, input, textarea, [contenteditable], [data-slot="code-block"], kbd, samp, script, style, svg, [data-raw-text]'
+      )
+    // rawValue: a whole text that is a raw value (true, false, null,
+    // undefined, NaN, [object Object]): a fact is printed in words.
+    // barePronoun: a fact that is only "You" / "Bạn" with nothing around it
+    // (an owner field reading "You" alone): say what it is ("Assigned to you").
+    const RAW = /^(true|false|null|undefined|nan|\[object object\])$/i
+    const BARE = /^(you|me|bạn|tôi)$/i
+    for (const root of roots) {
+      const tw = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+      for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+        const t = (n.textContent ?? '').trim()
+        const el = n.parentElement
+        if (!t || !el || asText(el)) continue
+        if (RAW.test(t) && ((el as HTMLElement).innerText ?? '').trim() === t && shown(el))
+          out.rawValue.push(`"${t}" printed raw at ${selectorOf(el)}`)
+        if (BARE.test(t) && shown(el)) {
+          // Bare when the nearest block box around it says nothing else.
+          let box: Element = el
+          while (box.parentElement && getComputedStyle(box).display.startsWith('inline'))
+            box = box.parentElement
+          if (
+            ((box as HTMLElement).innerText ?? '').trim().toLowerCase() === t.toLowerCase() &&
+            !el.closest(
+              'button, [role=menuitem], [role=option], th, td, label, [data-slot="avatar"]'
+            )
+          )
+            out.barePronoun.push(`"${t}" with no label at ${selectorOf(el)}`)
+        }
+      }
+    }
+    // dottedLink: a dotted underline (or a dotted bottom border on inline
+    // text) reads as a broken link; a hint is HintText, an info icon.
+    for (const root of roots)
+      for (const el of Array.from(root.querySelectorAll('*'))) {
+        const cs = getComputedStyle(el)
+        const dotted =
+          (/underline/.test(cs.textDecorationLine) && cs.textDecorationStyle === 'dotted') ||
+          (cs.borderBottomStyle === 'dotted' &&
+            parseFloat(cs.borderBottomWidth) > 0 &&
+            cs.display.startsWith('inline'))
+        if (dotted && ((el as HTMLElement).innerText ?? '').trim() && shown(el))
+          out.dottedLink.push(
+            `dotted underline on "${short((el as HTMLElement).innerText, 30)}" at ${selectorOf(el)}`
+          )
+      }
+    // titleCutByBadge: a card title cut (an ellipsis or a clamp) while the
+    // card's state badge shares its line: the badge goes under the title.
+    for (const root of roots)
+      for (const head of Array.from(
+        root.querySelectorAll('[data-slot="queue-card-head"], [data-slot="mobile-card-head"]')
+      )) {
+        if (!shown(head)) continue
+        const title = head.querySelector('[data-slot="queue-card-title"]') ?? head.firstElementChild
+        const state = head.querySelector('[data-slot="queue-card-state"]')
+        if (!title || !state || !shown(state)) continue
+        const cut = [title, ...Array.from(title.querySelectorAll('*'))].some((e) => {
+          const s = getComputedStyle(e)
+          return (
+            (e.scrollHeight > e.clientHeight + 2 &&
+              (s.webkitLineClamp !== 'none' || /hidden|clip/.test(s.overflowY))) ||
+            (e.scrollWidth > e.clientWidth + 2 && s.textOverflow === 'ellipsis')
+          )
+        })
+        const tr = title.getBoundingClientRect()
+        const sr = state.getBoundingClientRect()
+        if (cut && sr.top < tr.bottom - 4 && sr.bottom > tr.top + 4)
+          out.titleCutByBadge.push(
+            `title "${short(title.textContent, 30)}" cut beside its badge "${short(state.textContent, 20)}" at ${selectorOf(head)}`
+          )
+      }
+    // switchLabelGap: a switch and its label (label[for]) not on one line:
+    // the switch sits level with its name, never a line above or below it.
+    for (const root of roots)
+      for (const sw of Array.from(root.querySelectorAll('[data-slot="switch"]'))) {
+        if (!sw.id || !shown(sw)) continue
+        const lab = document.querySelector(`label[for="${CSS.escape(sw.id)}"]`)
+        if (!lab || !shown(lab)) continue
+        const a = sw.getBoundingClientRect()
+        const l = lab.getBoundingClientRect()
+        const lh = parseFloat(getComputedStyle(lab).lineHeight) || 20
+        if (
+          Math.abs(a.top - l.top) > lh &&
+          Math.abs((a.top + a.bottom) / 2 - (l.top + l.bottom) / 2) > lh * 0.75
+        )
+          out.switchLabelGap.push(
+            `switch ${Math.round((a.top + a.bottom) / 2 - (l.top + l.bottom) / 2)}px off its label "${short(lab.textContent, 30)}"`
+          )
+      }
+
+    // ---- The filter token kinds (filters audit 2026-11-28). A token is the
+    // kit FilterSelect (`data-slot=filter-select`); the Filters sheet on a
+    // phone is `data-slot=filter-sheet` and lays the toolbar's tokens out as
+    // full-width fields.
+    const sheets = Array.from(document.querySelectorAll('[data-slot="filter-sheet"]')).filter(shown)
+    const inSheet = (el: Element) => sheets.some((s) => s.contains(el))
+    for (const root of roots)
+      for (const tok of Array.from(root.querySelectorAll('[data-slot="filter-select"]'))) {
+        if (!shown(tok)) continue
+        const trigger = tok.querySelector('button, [role=button]')
+        const chevron = trigger && Array.from(trigger.querySelectorAll('svg')).pop()
+        if (!trigger || !chevron) continue
+        const name = nameOf(trigger)
+        const box = tok.getBoundingClientRect()
+        const cv = chevron.getBoundingClientRect()
+        const mark = tok.querySelector('[data-slot="filter-select-clear"] svg')
+        // tokenDeadRoom: empty room between the chevron and the clear
+        // button's mark (the clear button stretched, its x floating away).
+        if (mark) {
+          const g = Math.round(
+            rtlOf(tok)
+              ? cv.left - mark.getBoundingClientRect().right
+              : mark.getBoundingClientRect().left - cv.right
+          )
+          if (g > 22)
+            out.tokenDeadRoom.push(`${g}px between the chevron and the clear mark of "${name}"`)
+        }
+        // sheetToken: in the Filters sheet a token is a field as wide as the
+        // sheet's column, never a box that stops short of it.
+        if (inSheet(tok) && tok.parentElement) {
+          const host = tok.parentElement.getBoundingClientRect()
+          if (host.width - box.width > 24)
+            out.sheetToken.push(
+              `token "${name}" ${Math.round(box.width)}px wide in a ${Math.round(host.width)}px sheet column`
+            )
+        }
+      }
+    // tokenTwice: with the Filters sheet open, a filter shown both in the
+    // sheet and in the toolbar behind it: a filter has one place per width.
+    // The toolbar behind a modal sheet is aria-hidden (the dialog hides its
+    // siblings from assistive tech) but still drawn: it counts when painted.
+    const drawn = (el: Element) => {
+      const r = el.getBoundingClientRect()
+      if (r.width < 1 || r.height < 1) return false
+      for (let a: Element | null = el; a; a = a.parentElement) if (!painted(a)) return false
+      return true
+    }
+    if (sheets.length) {
+      const TOKEN = '[data-slot="filter-select"] > button, [data-slot="filter-toggle"]'
+      const inside = Array.from(sheets[0].querySelectorAll(TOKEN)).filter(shown).map(nameOf)
+      const outside = new Set(
+        Array.from(document.querySelectorAll(TOKEN))
+          .filter((el) => !inSheet(el) && drawn(el))
+          .map(nameOf)
+      )
+      for (const n of inside)
+        if (outside.has(n)) out.tokenTwice.push(`"${n}" in the Filters sheet and in the toolbar`)
+    }
 
     // ---- underPinned: a notice that stays while the page scrolls, or text
     // under a sticky or fixed layer. Last, since it scrolls the page (and puts
