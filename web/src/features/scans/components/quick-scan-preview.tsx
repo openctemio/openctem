@@ -186,7 +186,7 @@ function TargetBody({
               disabled={discovering}
               onClick={() => onDiscover(p.discovery!.tool, p.discovery!.root)}
             >
-              <Radar className="me-2 h-3.5 w-3.5" aria-hidden />
+              <Radar className="h-3.5 w-3.5" aria-hidden />
               {t('scans.quickPreview.discover', undefined, { root: p.discovery.root })}
             </Button>
           )}

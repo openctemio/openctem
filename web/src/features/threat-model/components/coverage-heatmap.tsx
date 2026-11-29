@@ -135,7 +135,7 @@ function CoverageToolbar({
         </span>
       </p>
       <Button variant="outline" size="sm" onClick={handleDownload} disabled={disabled}>
-        <Download className="me-2 h-4 w-4" />
+        <Download className="h-4 w-4" />
         {t('threatModel.heatmap.download', 'Download Navigator layer')}
       </Button>
     </div>

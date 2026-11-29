@@ -996,7 +996,7 @@ export function AllAssetsInventory({ viewSwitcher }: { viewSwitcher?: ReactNode 
               onClick={() => void handleExport()}
               disabled={exporting}
             >
-              <Download className="me-2 h-4 w-4" aria-hidden />
+              <Download className="h-4 w-4" aria-hidden />
               {exporting
                 ? t('assets.inventoryPage.exporting', 'Exporting…')
                 : t('assets.inventoryPage.export', 'Export')}

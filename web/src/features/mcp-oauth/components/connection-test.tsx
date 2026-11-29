@@ -64,7 +64,7 @@ export function ConnectionTest() {
         onClick={() => void run()}
         disabled={running}
       >
-        {running && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />}
+        {running && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
         {result ? t('mcp.test.again', 'Test again') : t('mcp.test.run', 'Test connection')}
       </Button>
       {result && (

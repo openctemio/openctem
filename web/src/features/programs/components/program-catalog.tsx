@@ -106,7 +106,7 @@ export function ProgramCatalog({ onFollowed, onError }: ProgramCatalogProps) {
                 )}
               </div>
               <Button size="sm" disabled={busy !== null} onClick={() => follow(p.id)}>
-                {busy === p.id && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                {busy === p.id && <Loader2 className="h-4 w-4 animate-spin" />}
                 {t('programs.catalog.follow', 'Follow')}
               </Button>
             </li>

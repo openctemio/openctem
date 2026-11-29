@@ -215,7 +215,7 @@ export function PasteEditor({
             onClick={apply}
             disabled={applying || tooLong || !text.trim()}
           >
-            {applying ? <Loader2 className="me-2 h-4 w-4 animate-spin" aria-hidden /> : null}
+            {applying ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
             {t('assetGroups.members.paste.apply', 'Add to group')}
           </Button>
         </div>

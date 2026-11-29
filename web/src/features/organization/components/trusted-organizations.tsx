@@ -287,7 +287,7 @@ function CreateTrustDialog({
               {t('common.cancel', 'Cancel')}
             </Button>
             <Button type="submit" disabled={busy || !domain.trim()}>
-              {busy && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
+              {busy && <Loader2 className="h-4 w-4 animate-spin" />}
               {t('settings.trust.create.submit', 'Request trust')}
             </Button>
           </DialogFooter>
@@ -400,7 +400,7 @@ function EditTrustDialog({
             onClick={() => (weakened.length > 0 ? setConfirmWeaker(true) : void save())}
             disabled={busy}
           >
-            {busy && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
+            {busy && <Loader2 className="h-4 w-4 animate-spin" />}
             {t('common.save', 'Save')}
           </Button>
         </DialogFooter>
@@ -513,11 +513,7 @@ function ApproveTrustDialog({
             {t('common.cancel', 'Cancel')}
           </Button>
           <Button onClick={approve} disabled={busy}>
-            {busy ? (
-              <Loader2 className="me-2 h-4 w-4 animate-spin" />
-            ) : (
-              <Check className="me-2 h-4 w-4" />
-            )}
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
             {t('settings.trust.approve.submit', 'Approve')}
           </Button>
         </DialogFooter>

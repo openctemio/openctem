@@ -454,9 +454,9 @@ export default function RelationshipSuggestionsPage() {
           {canReview && !isPhone && (
             <Button variant="outline" size="sm" onClick={handleGenerate} disabled={isGenerating}>
               {isGenerating ? (
-                <Loader2 className="me-2 h-4 w-4 animate-spin" aria-hidden />
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
               ) : (
-                <Sparkles className="me-2 h-4 w-4" aria-hidden />
+                <Sparkles className="h-4 w-4" aria-hidden />
               )}
               {t('assets.suggestions.scan', 'Scan')}
             </Button>
@@ -481,7 +481,7 @@ export default function RelationshipSuggestionsPage() {
           )}
           {canReview && !isPhone && total > 0 && (
             <Button size="sm" disabled={isApprovingAll} onClick={() => setConfirmAll(true)}>
-              <CheckCheck className="me-2 h-4 w-4" aria-hidden />
+              <CheckCheck className="h-4 w-4" aria-hidden />
               {t('assets.suggestions.approveAllShort', 'Approve all')}
             </Button>
           )}

@@ -277,7 +277,7 @@ export function ThreatActorsPanel() {
           <AlertDescription>
             <p>{getErrorMessage(error, t('threatIntel.actors.tryAgain'))}</p>
             <Button variant="outline" size="sm" className="mt-2" onClick={() => mutate()}>
-              <RefreshCw className="me-2 h-4 w-4" />
+              <RefreshCw className="h-4 w-4" />
               {t('threatIntel.actors.retry')}
             </Button>
           </AlertDescription>
@@ -694,7 +694,7 @@ function CreateThreatActorDialog({
             {t('threatIntel.actors.cancel')}
           </Button>
           <Button onClick={handleSubmit} disabled={submitting}>
-            {submitting && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
+            {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
             {t('threatIntel.actors.add')}
           </Button>
         </DialogFooter>

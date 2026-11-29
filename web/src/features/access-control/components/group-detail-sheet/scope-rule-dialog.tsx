@@ -376,11 +376,11 @@ export function ScopeRuleDialog({
           </Button>
           <Button onClick={handleSubmit} disabled={isSubmitting || !isValid}>
             {isSubmitting ? (
-              <Loader2 className="me-2 h-4 w-4 animate-spin" />
+              <Loader2 className="h-4 w-4 animate-spin" />
             ) : isEditing ? (
-              <Save className="me-2 h-4 w-4" />
+              <Save className="h-4 w-4" />
             ) : (
-              <Plus className="me-2 h-4 w-4" />
+              <Plus className="h-4 w-4" />
             )}
             {isEditing
               ? t('org.scopeRuleDialog.saveChanges', 'Save changes')

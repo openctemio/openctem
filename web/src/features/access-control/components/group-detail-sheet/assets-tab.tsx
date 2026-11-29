@@ -89,13 +89,13 @@ export function AssetsTab({
         <div className="flex items-center gap-2">
           {onBulkAddAssets && (
             <Button size="sm" variant="outline" onClick={onBulkAddAssets}>
-              <Layers className="me-2 h-4 w-4" />
+              <Layers className="h-4 w-4" />
               {t('org.teamAssets.bulkAdd', 'Bulk add')}
             </Button>
           )}
           {onAddAsset && (
             <Button size="sm" onClick={onAddAsset}>
-              <Plus className="me-2 h-4 w-4" />
+              <Plus className="h-4 w-4" />
               {t('org.teamAssets.assign', 'Assign asset')}
             </Button>
           )}

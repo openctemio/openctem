@@ -89,7 +89,7 @@ export function GroupMembersSection({ group, onChanged }: GroupMembersSectionPro
             disabled={saving || empty || badDomains}
             onClick={() => save(draftToDocument(draft))}
           >
-            {saving ? <Loader2 className="me-2 h-4 w-4 animate-spin" aria-hidden /> : null}
+            {saving ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
             {t('assetGroups.members.rule.save', 'Save rule')}
           </Button>
           {group.rule ? (

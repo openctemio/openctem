@@ -134,11 +134,11 @@ export function AccessRequestsCard({ canEdit }: AccessRequestsCardProps) {
                       size="sm"
                       onClick={() => setPending({ req: r, approve: false })}
                     >
-                      <X className="mr-2 h-4 w-4" aria-hidden />
+                      <X className="h-4 w-4" aria-hidden />
                       {t('mcp.requests.deny', 'Decline')}
                     </Button>
                     <Button size="sm" onClick={() => setPending({ req: r, approve: true })}>
-                      <Check className="mr-2 h-4 w-4" aria-hidden />
+                      <Check className="h-4 w-4" aria-hidden />
                       {t('mcp.requests.approve', 'Approve')}
                     </Button>
                   </div>

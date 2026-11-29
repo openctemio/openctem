@@ -168,11 +168,11 @@ export function FilterGroupActions({
       {!controlled && (
         <div className="flex flex-wrap items-center gap-2" data-testid="filter-group-actions">
           <Button type="button" variant="outline" size="sm" onClick={() => setDialog('save')}>
-            <FolderPlus className="me-2 h-4 w-4" aria-hidden />
+            <FolderPlus className="h-4 w-4" aria-hidden />
             {t('assetGroups.filterActions.save', 'Save filter as group')}
           </Button>
           <Button type="button" variant="outline" size="sm" onClick={() => setDialog('add')}>
-            <ListPlus className="me-2 h-4 w-4" aria-hidden />
+            <ListPlus className="h-4 w-4" aria-hidden />
             {t('assetGroups.filterActions.addAll', 'Add all {count} matching to group', {
               count: formatNumber(total),
             })}
@@ -252,7 +252,7 @@ export function FilterGroupActions({
               {t('assetGroups.filterActions.cancel', 'Cancel')}
             </Button>
             <Button type="button" onClick={save} disabled={busy || !name.trim()}>
-              {busy ? <Loader2 className="me-2 h-4 w-4 animate-spin" aria-hidden /> : null}
+              {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
               {t('assetGroups.filterActions.create', 'Create group')}
             </Button>
           </DialogFooter>
@@ -309,7 +309,7 @@ export function FilterGroupActions({
             </Button>
             {!result ? (
               <Button type="button" onClick={addAll} disabled={busy || !groupId}>
-                {busy ? <Loader2 className="me-2 h-4 w-4 animate-spin" aria-hidden /> : null}
+                {busy ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
                 {t('assetGroups.filterActions.add', 'Add to group')}
               </Button>
             ) : null}

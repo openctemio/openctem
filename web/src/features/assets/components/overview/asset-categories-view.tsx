@@ -268,7 +268,7 @@ export function AssetCategoriesView({ viewSwitcher }: { viewSwitcher?: ReactNode
               <Button variant="outline" size="sm" asChild>
                 <Link href="/assets/duplicates">
                   {t('assets.overview.review', 'Review')}
-                  <ArrowRight className="ms-2 h-4 w-4" />
+                  <ArrowRight className="h-4 w-4" />
                 </Link>
               </Button>
             </AlertDescription>
@@ -280,7 +280,7 @@ export function AssetCategoriesView({ viewSwitcher }: { viewSwitcher?: ReactNode
             <AlertTitle>{t('assets.overview.loadError', 'The overview did not load')}</AlertTitle>
             <AlertDescription>
               <Button variant="outline" size="sm" className="mt-2" onClick={() => void mutate()}>
-                <RefreshCw className="me-2 h-4 w-4" />
+                <RefreshCw className="h-4 w-4" />
                 {t('assets.overview.retry', 'Retry')}
               </Button>
             </AlertDescription>

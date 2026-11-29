@@ -125,7 +125,7 @@ export function MyTasksQueue() {
         <Button variant="outline" size="sm" asChild>
           <Link href="/remediation/tasks?view=mine">
             {t('myWork.tasks.viewAll')}
-            <ArrowRight className="ms-2 h-4 w-4" />
+            <ArrowRight className="h-4 w-4" />
           </Link>
         </Button>
       }

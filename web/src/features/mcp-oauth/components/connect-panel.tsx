@@ -201,7 +201,7 @@ export function ConnectPanel({
               className="shrink-0"
               onClick={() => onKeyDialogOpenChange(true)}
             >
-              <KeyRound className="me-2 h-4 w-4" aria-hidden />
+              <KeyRound className="h-4 w-4" aria-hidden />
               {t('mcp.key.generate', 'Generate key')}
             </Button>
           )}
@@ -353,7 +353,7 @@ export function ConnectPanel({
               {t('mcp.common.cancel', 'Cancel')}
             </Button>
             <Button onClick={handleCreate} disabled={isMutating}>
-              {isMutating && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />}
+              {isMutating && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
               {t('mcp.key.generateShort', 'Generate')}
             </Button>
           </DialogFooter>

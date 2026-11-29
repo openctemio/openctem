@@ -685,9 +685,9 @@ export function EditRoleSheet({ role, open, onOpenChange, onSuccess }: EditRoleS
             disabled={isUpdating || !form.name.trim() || !hasChanges}
           >
             {isUpdating ? (
-              <Loader2 className="me-2 h-4 w-4 animate-spin" />
+              <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
-              <Save className="me-2 h-4 w-4" />
+              <Save className="h-4 w-4" />
             )}
             {t('org.roleSheet.saveChanges', 'Save changes')}
           </Button>

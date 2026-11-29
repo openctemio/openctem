@@ -287,7 +287,7 @@ export function CreateFindingDialog({ open, onOpenChange, onSuccess }: CreateFin
                         {t('findings.createFinding.selectAsset', 'Select an asset...')}
                       </span>
                     )}
-                    <ChevronsUpDown className="ms-2 h-4 w-4 shrink-0 opacity-50" />
+                    <ChevronsUpDown className="h-4 w-4 shrink-0 opacity-50" />
                   </Button>
                 </PopoverTrigger>
                 <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0">
@@ -650,7 +650,7 @@ export function CreateFindingDialog({ open, onOpenChange, onSuccess }: CreateFin
               {t('common.cancel', 'Cancel')}
             </Button>
             <Button type="submit" disabled={isCreating}>
-              {isCreating && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
+              {isCreating && <Loader2 className="h-4 w-4 animate-spin" />}
               {t('findings.createFinding.submit', 'Create finding')}
             </Button>
           </DialogFooter>
