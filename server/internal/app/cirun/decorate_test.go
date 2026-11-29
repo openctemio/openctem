@@ -187,6 +187,7 @@ func TestWarnModeIsNeutral(t *testing.T) {
 
 type fakeGitLabAPI struct {
 	mrSHA    string
+	mrState  string
 	head     *gitlabapi.Pipeline
 	statuses []string
 	notes    []string
@@ -197,7 +198,7 @@ func (f *fakeGitLabAPI) CurrentUser(context.Context) (*gitlabapi.User, error)   
 func (f *fakeGitLabAPI) Group(context.Context, string) (*gitlabapi.Group, error) { return nil, nil }
 func (f *fakeGitLabAPI) GroupMember(context.Context, int64, int64) (bool, error) { return true, nil }
 func (f *fakeGitLabAPI) MergeRequest(context.Context, string, int) (*gitlabapi.MergeRequest, error) {
-	return &gitlabapi.MergeRequest{SHA: f.mrSHA, HeadPipeline: f.head}, nil
+	return &gitlabapi.MergeRequest{SHA: f.mrSHA, State: f.mrState, HeadPipeline: f.head}, nil
 }
 func (f *fakeGitLabAPI) SetCommitStatus(_ context.Context, project, sha, state, name, _, _ string, pipelineID int64) error {
 	s := project + "@" + sha + ":" + state + ":" + name
