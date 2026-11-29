@@ -394,7 +394,7 @@ func (s *VulnerabilityService) NotifyApprovalSettingsChanged(ctx context.Context
 		if err := s.approvalInApp.Notify(ctx, notificationdom.NotificationParams{
 			TenantID: tid, Audience: notificationdom.AudienceUser, AudienceID: &uid,
 			NotificationType: notificationdom.TypeFindingApproval, Title: title, Body: body, Message: message,
-			Severity: notificationdom.SeverityHigh, ResourceType: "settings", URL: "/settings/finding-approvals",
+			Severity: notificationdom.SeverityHigh, ResourceType: "settings", URL: weblink.FindingApprovals,
 		}); err != nil {
 			s.logger.Warn("approval settings notice: in-app", "error", logger.SanitizeError(err))
 		}

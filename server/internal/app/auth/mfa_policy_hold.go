@@ -168,6 +168,7 @@ func (s *AuthService) BeginMFAReplacement(ctx context.Context, userID, currentPa
 		return nil, err
 	}
 	if !ok {
+		s.recordAccountCodeFailure(ctx, auditapp.AuditContext{ActorID: u.ID().String(), ActorEmail: u.Email()}, u, "replacement")
 		return nil, ErrMFACodeInvalid
 	}
 	return s.newPendingSecret(ctx, u)

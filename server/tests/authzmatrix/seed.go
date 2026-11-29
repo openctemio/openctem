@@ -184,9 +184,9 @@ func (w *world) ingest(t testing.TB, ten *tenant, key credential) {
 		"metadata": map[string]any{"id": id, "generated_at": time.Now().UTC().Format(time.RFC3339), "channel": "scanner"},
 		"tool":     map[string]any{"name": "nuclei", "version": "3.3.0"},
 		"assets": []map[string]any{
-			{"id": "a1", "type": "domain", "value": "scoped-asset." + ten.Slug + ".example.com"},
-			{"id": "a2", "type": "domain", "value": "oos-asset." + ten.Slug + ".example.com"},
-			{"id": "a3", "type": "domain", "value": "victim-asset." + ten.Slug + ".example.com"},
+			{"id": "a1", "type": "domain_name", "value": "scoped-asset." + ten.Slug + ".example.com"},
+			{"id": "a2", "type": "domain_name", "value": "oos-asset." + ten.Slug + ".example.com"},
+			{"id": "a3", "type": "domain_name", "value": "victim-asset." + ten.Slug + ".example.com"},
 		},
 		"findings": []map[string]any{
 			{"type": "vulnerability", "title": ten.Name + " scoped finding", "severity": "high", "rule_id": "matrix-1", "asset_ref": "a1", "description": "matrix"},

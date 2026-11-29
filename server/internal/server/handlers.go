@@ -2145,6 +2145,21 @@ func newCIRunService(cfg *config.Config, repos *Repositories, svc *Services, log
 	if svc.Suppression != nil {
 		ciSvc.SetSuppressionRules(svc.Suppression)
 	}
+	// Re-judging after a decision (docs/architecture/ci-gate-rejudge.md):
+	// an approved suppression rule is read back tenant-scoped, and a re-run
+	// of the gate check or an owner's resume queues a re-judge. The head
+	// check is wired where the re-judge runs (the durable jobs worker).
+	if repos.Suppression != nil {
+		ciSvc.SetSuppressionRuleReader(repos.Suppression)
+	}
+	if svc.CIRejudge != nil {
+		ciSvc.SetRejudgeQueue(svc.CIRejudge)
+	}
+	// A verdict the App check decides says so (the managed runner then
+	// exits 0 after its upload), only on a deployment with a GitHub App.
+	if repos.SCMApp != nil && newGitHubApp(cfg, log) != nil {
+		ciSvc.SetCheckInstallations(repos.SCMApp)
+	}
 	if repos.RepoIdentity != nil {
 		ciSvc.SetRepositoryIdentity(repos.RepoIdentity)
 	}
@@ -2337,6 +2352,10 @@ func newSCMAppHandler(cfg *config.Config, repos *Repositories, svc *Services, rc
 	}
 	if svc.Encryptor != nil {
 		s.SetGitLab(repos.SCMApp, svc.Encryptor, scmappsvc.DefaultGitLabFactory)
+	}
+	// A re-run of the OpenCTEM gate check re-judges the pull request.
+	if ciSvc := newCIRunService(cfg, repos, svc, log); ciSvc != nil {
+		s.SetCheckRerequester(ciSvc)
 	}
 	return handler.NewSCMAppHandler(s, log)
 }

@@ -306,22 +306,9 @@ func (s *ProvisioningService) List(ctx context.Context, tenantID shared.ID, filt
 	}
 	total := len(members)
 
-	if startIndex < 1 {
-		startIndex = 1
-	}
-	lo := startIndex - 1
-	if lo > total {
-		lo = total
-	}
-	// SCIM (RFC-7644 §3.4.2.4): count == 0 means "return no resources" (the
-	// client just wants totalResults). count < 0 is treated as "no limit".
-	hi := total
-	if count >= 0 {
-		hi = lo + count
-		if hi > total {
-			hi = total
-		}
-	}
+	startIndex, count = ClampPage(startIndex, count)
+	lo := min(startIndex-1, total)
+	hi := min(lo+count, total)
 
 	out := make([]ScimUser, 0, hi-lo)
 	for _, m := range members[lo:hi] {
@@ -356,4 +343,19 @@ func resourceFrom(u *userdom.User, m *tenantdom.Membership) ScimUser {
 		CreatedAt:   u.CreatedAt(),
 		UpdatedAt:   u.UpdatedAt(),
 	}
+}
+
+// MaxPageSize is the most resources one SCIM list page returns
+// (ServiceProviderConfig advertises it as filter.maxResults);
+// DefaultPageSize is the page without a count.
+const (
+	MaxPageSize     = 200
+	DefaultPageSize = 100
+)
+
+// ClampPage bounds SCIM paging (RFC 7644 §3.4.2.4): startIndex below 1 is 1;
+// a negative count is 0 (no resources, only totalResults), and a count over
+// MaxPageSize is MaxPageSize.
+func ClampPage(startIndex, count int) (int, int) {
+	return max(startIndex, 1), min(max(count, 0), MaxPageSize)
 }

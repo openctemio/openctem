@@ -1536,7 +1536,11 @@ func (h *LocalAuthHandler) AccountToken(w http.ResponseWriter, r *http.Request) 
 		apierror.Unauthorized("refresh_token is required (in body or cookie)").WriteJSON(w)
 		return
 	}
-	result, err := h.authService.AccountToken(r.Context(), refreshToken)
+	result, err := h.authService.AccountToken(r.Context(), auth.AccountTokenInput{
+		RefreshToken:  refreshToken,
+		UserAgent:     r.UserAgent(),
+		ClientBinding: refreshClientBinding(r),
+	})
 	if err != nil {
 		h.handleAuthError(w, err)
 		return

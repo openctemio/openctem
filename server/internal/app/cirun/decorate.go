@@ -71,7 +71,7 @@ type InstallationFinder interface {
 // DecorationRepository queues runs to post.
 type DecorationRepository interface {
 	ClaimDecorations(ctx context.Context, limit int) ([]cirun.Run, error)
-	FinishDecoration(ctx context.Context, tenantID, runID shared.ID, state, detail string) error
+	FinishDecoration(ctx context.Context, tenantID, runID shared.ID, revision int, state, detail string) error
 	// CommitVerdicts returns the latest evaluated verdict of each pipeline
 	// on any of the commits of the repository.
 	CommitVerdicts(ctx context.Context, tenantID, assetID shared.ID, shas []string) ([]cirun.CommitVerdict, error)
@@ -124,7 +124,7 @@ func (j *DecorationJob) Run(ctx context.Context) (int, error) {
 	for i := range runs {
 		run := &runs[i]
 		state, detail := j.decorate(ctx, run)
-		if err := j.repo.FinishDecoration(ctx, run.TenantID, run.ID, state, detail); err != nil {
+		if err := j.repo.FinishDecoration(ctx, run.TenantID, run.ID, run.VerdictRevision, state, detail); err != nil {
 			j.log.Warn("ci decoration state not saved", "run_id", run.ID.String(), "error", logger.SanitizeError(err))
 		}
 	}
@@ -181,17 +181,12 @@ func (j *DecorationJob) decorate(ctx context.Context, run *cirun.Run) (string, s
 		// pull request that moved on since gets its check from its next run.
 		// This is also what stops a run from putting its verdict on another
 		// pull request's commit: the head comes from GitHub, not the job.
-		if !strings.EqualFold(pr.MergeCommitSHA, run.CommitSHA) && !strings.EqualFold(pr.Head.SHA, run.CommitSHA) {
-			// GitHub recomputes the merge commit when the base branch moves;
-			// a run that judged the same head merged into an older base
-			// still decides the head (the parents come from GitHub).
-			ok, err := j.mergeOfHead(ctx, inst.InstallationID, owner, repo, run.CommitSHA, pr.Head.SHA)
-			if err != nil {
-				return outcome(err, "read the run's commit")
-			}
-			if !ok {
-				return cirun.DecorationSkipped, "the pull request has newer commits"
-			}
+		ok, err := j.githubRunIsCurrent(ctx, inst.InstallationID, owner, repo, run, pr)
+		if err != nil {
+			return outcome(err, "read the run's commit")
+		}
+		if !ok {
+			return cirun.DecorationSkipped, "the pull request has newer commits"
 		}
 		sha, prNumber = pr.Head.SHA, n
 	} else {
@@ -226,6 +221,86 @@ func (j *DecorationJob) decorate(ctx context.Context, run *cirun.Run) (string, s
 		}
 	}
 	return cirun.DecorationPosted, ""
+}
+
+// githubRunIsCurrent reports whether a pull request run judged the pull
+// request's head as GitHub reports it: the head itself, the merge commit,
+// or (GitHub recomputes the merge commit when the base branch moves) an
+// earlier merge of the same head, its parents read from GitHub.
+func (j *DecorationJob) githubRunIsCurrent(ctx context.Context, installationID int64, owner, repo string, run *cirun.Run, pr *githubapp.PullRequest) (bool, error) {
+	if strings.EqualFold(pr.MergeCommitSHA, run.CommitSHA) || strings.EqualFold(pr.Head.SHA, run.CommitSHA) {
+		return true, nil
+	}
+	return j.mergeOfHead(ctx, installationID, owner, repo, run.CommitSHA, pr.Head.SHA)
+}
+
+// pullRequestNumber is the pull request's number, 0 when it is none.
+func pullRequestNumber(s string) int {
+	n, err := strconv.Atoi(s)
+	if err != nil || n < 0 {
+		return 0
+	}
+	return n
+}
+
+// HeadIsCurrent (HeadChecker) reports whether a pull or merge request run
+// still judges the request as it stands on the code host: the request is
+// open and the run's verified commit is its head, by the same comparison
+// the decoration makes before it posts. Anything it cannot tell (no
+// connection, no installation, a fork, an unverified commit, a closed or
+// merged request) is false: nothing is re-judged then. A code-host error is
+// returned so the re-judge is retried.
+func (j *DecorationJob) HeadIsCurrent(ctx context.Context, run *cirun.Run) (bool, error) {
+	if run == nil || run.PullRequest == "" || run.Fork || !run.CommitVerified || run.CommitSHA == "" {
+		return false, nil
+	}
+	n := pullRequestNumber(run.PullRequest)
+	if n <= 0 {
+		return false, nil
+	}
+	if owner, repo, ok := GitHubRepository(run.Repository); ok {
+		if j.github == nil || j.installs == nil {
+			return false, nil
+		}
+		inst, err := j.installs.ActiveForAccount(ctx, run.TenantID, scmapp.ProviderGitHub, owner)
+		if errors.Is(err, scmapp.ErrNotFound) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		pr, err := j.github.GetPullRequest(ctx, inst.InstallationID, owner, repo, n)
+		if err != nil {
+			return false, err
+		}
+		if pr == nil || !strings.EqualFold(pr.State, "open") || pr.Merged {
+			return false, nil
+		}
+		return j.githubRunIsCurrent(ctx, inst.InstallationID, owner, repo, run, pr)
+	}
+	if run.Provider != cirun.ProviderGitLab || j.gitlab == nil {
+		return false, nil
+	}
+	host, project, found := strings.Cut(strings.ToLower(run.Repository), "/")
+	if !found || host == "" || project == "" {
+		return false, nil
+	}
+	api, _, err := j.gitlab.GitLabClientFor(ctx, run.TenantID, host, project)
+	if errors.Is(err, scmapp.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	mr, err := api.MergeRequest(ctx, project, n)
+	if err != nil {
+		return false, err
+	}
+	if mr == nil || mr.State != "opened" {
+		return false, nil
+	}
+	current, _ := gitlabRunIsCurrent(run, mr)
+	return current, nil
 }
 
 // mergeOfHead reports whether commit is a merge commit with head among its

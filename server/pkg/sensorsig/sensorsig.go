@@ -35,6 +35,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"hash"
 	"io"
 	"net/http"
 	"strconv"
@@ -107,6 +108,69 @@ func ContentDigest(body []byte) string {
 	sum := sha256.Sum256(body)
 	return "sha-256=:" + b64.EncodeToString(sum[:]) + ":"
 }
+
+// ErrBodyDigest is the read error of a VerifyingBody whose bytes do not
+// match the Content-Digest the signature covers, or that carries bytes
+// although the signature covers no digest.
+var ErrBodyDigest = errors.New("sensorsig: request body does not match its content digest")
+
+// WellFormedDigest reports whether header has the shape ContentDigest
+// writes: one sha-256 member of 32 bytes.
+func WellFormedDigest(header string) bool {
+	header = strings.TrimSpace(header)
+	v, ok := strings.CutPrefix(header, "sha-256=:")
+	if !ok {
+		return false
+	}
+	v, ok = strings.CutSuffix(v, ":")
+	if !ok {
+		return false
+	}
+	b, err := b64.DecodeString(v)
+	return err == nil && len(b) == sha256.Size
+}
+
+// VerifyingBody checks body against header as it is read, without holding
+// it: every byte goes through a running sha-256, and the read that reaches
+// the end returns ErrBodyDigest instead of io.EOF when the sum is not the
+// one header names. An empty header means the signature covers no body:
+// the first byte read is ErrBodyDigest.
+//
+// A consumer must read to io.EOF before it acts on what it read; a reader
+// that stops early never sees the check.
+func VerifyingBody(header string, body io.ReadCloser) io.ReadCloser {
+	return &verifyingBody{body: body, want: strings.TrimSpace(header), h: sha256.New()}
+}
+
+type verifyingBody struct {
+	body io.ReadCloser
+	want string
+	h    hash.Hash
+	err  error
+}
+
+func (v *verifyingBody) Read(p []byte) (int, error) {
+	if v.err != nil {
+		return 0, v.err
+	}
+	n, err := v.body.Read(p)
+	if n > 0 && v.want == "" {
+		v.err = ErrBodyDigest
+		return 0, v.err
+	}
+	v.h.Write(p[:n])
+	if errors.Is(err, io.EOF) {
+		got := "sha-256=:" + b64.EncodeToString(v.h.Sum(nil)) + ":"
+		if v.want != "" && subtle.ConstantTimeCompare([]byte(got), []byte(v.want)) != 1 {
+			v.err = ErrBodyDigest
+			return n, v.err
+		}
+		v.err = io.EOF
+	}
+	return n, err
+}
+
+func (v *verifyingBody) Close() error { return v.body.Close() }
 
 // VerifyContentDigest checks that header is exactly the sha-256
 // Content-Digest of body.

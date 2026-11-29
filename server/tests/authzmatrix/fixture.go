@@ -327,6 +327,13 @@ func (w *world) stepUp(t testing.TB, p *principal) {
 func (w *world) invite(t testing.TB, ten *tenant, local string, roleIDs []string) *principal {
 	t.Helper()
 	email := local + "@" + ten.Slug + ".example.com"
+	// The owner brings in more accounts than one inviter may invite in an
+	// hour (tenant.InvitationsPerInviterPerHour); the suite's own seeding
+	// must not trip that cap. Test-stack database tweak: no API ages an
+	// invitation.
+	if _, err := w.db.Exec(`UPDATE tenant_invitations SET created_at = created_at - INTERVAL '2 hours' WHERE invited_by = $1`, ten.owner.userID); err != nil {
+		t.Fatalf("age invitations of %s: %v", ten.owner.Name, err)
+	}
 	r := must(t, "invite "+email)(w.as(t, ten.owner, "POST", "/api/v1/tenants/"+ten.Slug+"/invitations",
 		map[string]any{"email": email, "role_ids": roleIDs}))
 	var inv struct {

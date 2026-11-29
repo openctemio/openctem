@@ -24,22 +24,32 @@ func NewDurableJobRepository(db *DB) *DurableJobRepository {
 
 var _ durablejob.Store = (*DurableJobRepository)(nil)
 
-// insertDurableJobsTx queues jobs in tx. A pending job for the same kind and
-// subject is replaced (payload and due time): its subject changed again
-// before it ran, and the newest payload wins (a rotated invitation token).
+// insertDurableJobsTx queues jobs in tx, due now (insertDelayedJobsTx).
 func insertDurableJobsTx(ctx context.Context, tx *sql.Tx, jobs []durablejob.Job) error {
+	return insertDelayedJobsTx(ctx, tx, 0, jobs)
+}
+
+// insertDelayedJobsTx queues jobs in tx, due after delay. A pending job for
+// the same kind and subject is replaced (payload and due time): its subject
+// changed again before it ran, and the newest payload wins (a rotated
+// invitation token); with a delay the due time moves out again, so a burst
+// of changes to one subject runs once (a bulk decision re-judges once).
+func insertDelayedJobsTx(ctx context.Context, tx *sql.Tx, delay time.Duration, jobs []durablejob.Job) error {
+	if delay < 0 {
+		delay = 0
+	}
 	for _, j := range jobs {
 		var payload any
 		if j.Payload != "" {
 			payload = j.Payload
 		}
 		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO durable_jobs (tenant_id, kind, subject_id, payload)
-			VALUES ($1, $2, $3, $4)
+			INSERT INTO durable_jobs (tenant_id, kind, subject_id, payload, next_attempt_at)
+			VALUES ($1, $2, $3, $4, now() + make_interval(secs => $5))
 			ON CONFLICT (kind, subject_id) WHERE status = 'pending'
-			DO UPDATE SET payload = EXCLUDED.payload, next_attempt_at = now()
+			DO UPDATE SET payload = EXCLUDED.payload, next_attempt_at = EXCLUDED.next_attempt_at
 			WHERE durable_jobs.tenant_id = EXCLUDED.tenant_id`,
-			j.TenantID.String(), string(j.Kind), j.SubjectID.String(), payload); err != nil {
+			j.TenantID.String(), string(j.Kind), j.SubjectID.String(), payload, delay.Seconds()); err != nil {
 			return fmt.Errorf("queue %s job: %w", j.Kind, err)
 		}
 	}
@@ -89,6 +99,15 @@ func enqueueContextJobsForTx(ctx context.Context, tx *sql.Tx, attempted, moved [
 		}
 	}
 	return insertDurableJobsTx(ctx, tx, keep)
+}
+
+// Enqueue queues jobs outside any other write, due after delay (a decision
+// already committed asks for a re-judge). All or none are queued.
+func (r *DurableJobRepository) Enqueue(ctx context.Context, delay time.Duration, jobs ...durablejob.Job) error {
+	if len(jobs) == 0 {
+		return nil
+	}
+	return r.db.Transaction(ctx, func(tx *sql.Tx) error { return insertDelayedJobsTx(ctx, tx, delay, jobs) })
 }
 
 // Claim (see durablejob.Store). A processing job whose lease passed is due
