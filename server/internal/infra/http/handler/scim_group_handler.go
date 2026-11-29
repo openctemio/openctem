@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -34,6 +35,15 @@ type scimGroupResource struct {
 	DisplayName string               `json:"displayName"`
 	Members     []scimGroupMemberRef `json:"members"`
 	Meta        scimMeta             `json:"meta"`
+}
+
+// scimGroupListResponse is a ListResponse of groups (RFC 7644 §3.4.2).
+type scimGroupListResponse struct {
+	Schemas      []string            `json:"schemas"`
+	TotalResults int                 `json:"totalResults"`
+	StartIndex   int                 `json:"startIndex"`
+	ItemsPerPage int                 `json:"itemsPerPage"`
+	Resources    []scimGroupResource `json:"Resources"`
 }
 
 type scimGroupRequest struct {
@@ -146,12 +156,12 @@ func (h *SCIMHandler) ListGroups(w http.ResponseWriter, r *http.Request) {
 	for _, g := range groups {
 		resources = append(resources, groupToResource(g))
 	}
-	writeSCIM(w, http.StatusOK, map[string]any{
-		"schemas":      []string{scimListSchema},
-		"totalResults": total,
-		"startIndex":   startIndex,
-		"itemsPerPage": len(resources),
-		"Resources":    resources,
+	writeSCIM(w, http.StatusOK, scimGroupListResponse{
+		Schemas:      []string{scimListSchema},
+		TotalResults: total,
+		StartIndex:   startIndex,
+		ItemsPerPage: len(resources),
+		Resources:    resources,
 	})
 }
 
@@ -311,11 +321,14 @@ func (h *SCIMHandler) PatchGroup(w http.ResponseWriter, r *http.Request) {
 	writeSCIM(w, http.StatusOK, groupToResource(g))
 }
 
+// jsonNullLiteral is a JSON null value.
+var jsonNullLiteral = []byte("null")
+
 // strictMemberValues reads the member refs of a members replace: an array
 // ([] empties the group) or null. Unlike memberValues it refuses a value it
 // cannot read whole, since a replace drops every member it does not list.
 func strictMemberValues(raw json.RawMessage) ([]shared.ID, bool) {
-	if len(raw) == 0 || string(raw) == "null" {
+	if len(bytes.TrimSpace(raw)) == 0 || bytes.Equal(bytes.TrimSpace(raw), jsonNullLiteral) {
 		return []shared.ID{}, true
 	}
 	var arr []scimGroupMemberRef
