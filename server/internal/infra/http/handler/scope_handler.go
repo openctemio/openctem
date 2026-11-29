@@ -217,6 +217,20 @@ func (h *ScopeHandler) notifyExclusionReduced(tenantID string, e *scopedom.Exclu
 		exclusionReducedMessage(action, e.ExclusionType().String(), e.Pattern()))
 }
 
+// notifyExclusionExtended tells the administrators and the exclusion
+// approvers that an exclusion in effect got a later end (it stays in effect
+// without a new review).
+func (h *ScopeHandler) notifyExclusionExtended(tenantID string, before, after *scopedom.Exclusion) {
+	id, err := shared.IDFromString(tenantID)
+	if err != nil || before == nil || after == nil || before.ExpiresAt() == nil || after.ExpiresAt() == nil {
+		return
+	}
+	from, until := before.ExpiresAt().UTC().Format(time.RFC3339), after.ExpiresAt().UTC().Format(time.RFC3339)
+	h.service.NotifyExclusionApprovers(context.Background(), id, "Scope exclusion extended",
+		after.ExclusionType().String()+" "+after.Pattern()+": until "+until+" (was "+from+")",
+		exclusionExtendedMessage(after.ExclusionType().String(), after.Pattern(), from, until))
+}
+
 // joinedOut is targetOut for a change that can confirm waiting names: it
 // runs the scope join at once and reports how many names the entry
 // confirmed that the caller may see (RFC-054 §4.3). A failed run is logged
@@ -1376,6 +1390,11 @@ func (h *ScopeHandler) UpdateExclusion(w http.ResponseWriter, r *http.Request) {
 	h.auditExclusion(r, audit.ActionScopeExclusionUpdated, exclusionID, before, exclusion)
 	if req.ExpiresAt != nil && before.InEffect() && before.ShortensWindow(req.ExpiresAt) {
 		h.notifyExclusionReduced(tenantID, before, "Scope exclusion shortened", "shortened")
+	}
+	// A later end keeps the exclusion in effect without a new review: the
+	// audit record above has both windows, and the approvers are told.
+	if req.ExpiresAt != nil && before.InEffect() && before.ExtendsWindow(req.ExpiresAt) {
+		h.notifyExclusionExtended(tenantID, before, exclusion)
 	}
 
 	w.Header().Set("Content-Type", "application/json")

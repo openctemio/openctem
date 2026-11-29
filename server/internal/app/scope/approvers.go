@@ -333,3 +333,50 @@ func (s *Service) enqueueChannel(ctx context.Context, t *scopedom.Target, eventT
 		s.logger.Warn("scope notice: enqueue", "event_type", eventType, "error", logger.SanitizeError(err))
 	}
 }
+
+// ExclusionApproverDirectory lists the members who may approve scope
+// exclusions (*postgres.ScopeActorRepository). Optional: without it only the
+// administrators are told.
+type ExclusionApproverDirectory interface {
+	ExclusionApprovers(ctx context.Context, tenantID shared.ID) ([]scopedom.Approver, error)
+}
+
+// NotifyExclusionApprovers tells the administrators and every other member
+// who may approve scope exclusions about a change that took effect without a
+// review (in-app; best effort, the change is saved and audited already).
+func (s *Service) NotifyExclusionApprovers(ctx context.Context, tenantID shared.ID, title, body string, msg *notificationdom.Message) {
+	s.NotifyAdminsMsg(ctx, tenantID, title, body, msg)
+	dir, ok := s.approvers.(ExclusionApproverDirectory)
+	if !ok || s.inApp == nil {
+		return
+	}
+	all, err := dir.ExclusionApprovers(ctx, tenantID)
+	if err != nil {
+		s.logger.Warn("scope exclusion approvers: list", "error", logger.SanitizeError(err))
+		return
+	}
+	admins := map[string]bool{}
+	if s.admins != nil {
+		if ids, err := s.admins.ActiveAdminIDs(ctx, tenantID); err == nil {
+			for _, id := range ids {
+				admins[id.String()] = true
+			}
+		}
+	}
+	for _, a := range all {
+		if admins[a.UserID] {
+			continue // told above
+		}
+		uid, err := shared.IDFromString(a.UserID)
+		if err != nil {
+			continue
+		}
+		if err := s.inApp.Notify(ctx, notificationdom.NotificationParams{
+			TenantID: tenantID, Audience: notificationdom.AudienceUser, AudienceID: &uid,
+			NotificationType: notificationdom.TypeScopeChange, Title: title, Body: body, Message: msg, Severity: "high",
+			ResourceType: "scope", URL: "/scope",
+		}); err != nil {
+			s.logger.Warn("scope exclusion approvers: in-app notification", "error", logger.SanitizeError(err))
+		}
+	}
+}
