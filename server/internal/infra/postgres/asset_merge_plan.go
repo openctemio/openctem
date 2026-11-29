@@ -99,6 +99,11 @@ var assetMergeRefs = []mergeRef{
 	// alert wins; the next plan recomputes the alert from the kept asset.
 	{table: "threat_alert_assets", column: "asset_id", tenantCol: "tenant_id", idCol: "ctid",
 		keys: []mergeKey{{cols: []string{"alert_id"}}}},
+	// Reopens the CI circuit breaker holds follow their repository; a hold the
+	// kept repository already has for the same person, pull request and
+	// commit is the same hold (the merged one is dropped, nothing is lost).
+	{table: "ci_reopen_holds", column: "repository_asset_id", tenantCol: "tenant_id", idCol: "ctid",
+		keys: []mergeKey{{cols: []string{"user_id", "pull_request", "commit_sha"}}}},
 	// Detected technologies (RFC-112): the kept asset's row for a name wins.
 	{table: "asset_technologies", column: "asset_id", tenantCol: "tenant_id", idCol: "ctid",
 		keys: []mergeKey{{cols: []string{"name_key"}}}},
