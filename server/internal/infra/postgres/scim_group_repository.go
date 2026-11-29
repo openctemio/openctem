@@ -135,6 +135,67 @@ func (r *ScimGroupRepository) ListByTenant(ctx context.Context, tenantID shared.
 	return groups, rows.Err()
 }
 
+// ListPage returns one page of the tenant's groups matching f, oldest first,
+// and the number that match. Both queries are bounded by tenant_id (the
+// leading column of uq_scim_groups_tenant_name); one organization holds few
+// groups, so the filter is applied on that range.
+func (r *ScimGroupRepository) ListPage(ctx context.Context, tenantID shared.ID, f scimgroup.ListFilter, offset, limit int) ([]*scimgroup.ScimGroup, int, error) {
+	const where = `tenant_id = $1 AND ($2 = '' OR lower(display_name) = lower($2)) AND ($3 = '' OR external_id = $3)`
+	var total int
+	if err := r.db.QueryRowContext(ctx, `SELECT count(*) FROM scim_groups WHERE `+where,
+		tenantID.String(), f.DisplayName, f.ExternalID).Scan(&total); err != nil {
+		return nil, 0, fmt.Errorf("count scim groups: %w", err)
+	}
+	if limit <= 0 || offset >= total {
+		return []*scimgroup.ScimGroup{}, total, nil
+	}
+	rows, err := r.db.QueryContext(ctx,
+		`SELECT id, display_name, external_id, created_at, updated_at FROM scim_groups WHERE `+where+
+			` ORDER BY created_at, id LIMIT $4 OFFSET $5`,
+		tenantID.String(), f.DisplayName, f.ExternalID, limit, offset)
+	if err != nil {
+		return nil, 0, fmt.Errorf("list scim groups: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	type row struct {
+		id                   shared.ID
+		displayName          string
+		externalID           sql.NullString
+		createdAt, updatedAt sql.NullTime
+	}
+	var page []row
+	for rows.Next() {
+		var (
+			x     row
+			idStr string
+		)
+		if err := rows.Scan(&idStr, &x.displayName, &x.externalID, &x.createdAt, &x.updatedAt); err != nil {
+			return nil, 0, fmt.Errorf("scan scim group: %w", err)
+		}
+		id, perr := shared.IDFromString(idStr)
+		if perr != nil {
+			return nil, 0, fmt.Errorf("parse group id: %w", perr)
+		}
+		x.id = id
+		page = append(page, x)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, 0, err
+	}
+	_ = rows.Close()
+
+	groups := make([]*scimgroup.ScimGroup, 0, len(page))
+	for _, x := range page {
+		members, merr := r.membersOf(ctx, x.id)
+		if merr != nil {
+			return nil, 0, merr
+		}
+		groups = append(groups, scimgroup.Reconstruct(x.id, tenantID, x.displayName, x.externalID.String, members, x.createdAt.Time, x.updatedAt.Time))
+	}
+	return groups, total, nil
+}
+
 func (r *ScimGroupRepository) UpdateDisplayName(ctx context.Context, tenantID, id shared.ID, displayName string) error {
 	res, err := r.db.ExecContext(ctx,
 		`UPDATE scim_groups SET display_name = $1, updated_at = NOW() WHERE tenant_id = $2 AND id = $3`,
