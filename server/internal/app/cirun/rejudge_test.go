@@ -184,3 +184,42 @@ func TestVerdictDecidedBy(t *testing.T) {
 		}
 	}
 }
+
+// One pending job per cause, subject and person: a second decider, a check
+// re-run or an owner's release never replaces another pending re-judge (and
+// so never drops a release or credits the wrong person); one person's
+// burst on one subject still coalesces. The job's subject travels in the
+// payload, its tenant only in the row.
+func TestRejudgeJobKeys(t *testing.T) {
+	tenant, finding, run := shared.NewID(), shared.NewID(), shared.NewID()
+	alice, bob := shared.NewID().String(), shared.NewID().String()
+	a1 := RejudgeJob(tenant, RejudgeCauseFinding, finding, alice, false)
+	a2 := RejudgeJob(tenant, RejudgeCauseFinding, finding, alice, false)
+	b := RejudgeJob(tenant, RejudgeCauseFinding, finding, bob, false)
+	if a1.SubjectID != a2.SubjectID {
+		t.Fatal("one person's burst on one finding does not coalesce")
+	}
+	if a1.SubjectID == b.SubjectID {
+		t.Fatal("a second decider replaces the first one's job")
+	}
+	rel := RejudgeJob(tenant, RejudgeCauseRelease, run, alice, true)
+	rr := RejudgeJob(tenant, RejudgeCauseRerequest, run, "", false)
+	if rel.SubjectID == rr.SubjectID {
+		t.Fatal("a check re-run replaces a pending release")
+	}
+	for _, j := range []durablejob.Job{a1, b, rel, rr} {
+		req, err := ParseRejudgeJob(durablejob.Claimed{Job: j})
+		if err != nil || req.TenantID != tenant {
+			t.Fatalf("parse %+v: %+v %v", j, req, err)
+		}
+		if want := map[string]shared.ID{RejudgeCauseFinding: finding, RejudgeCauseRelease: run, RejudgeCauseRerequest: run}[req.Cause]; req.SubjectID != want {
+			t.Fatalf("%s: subject %s, want %s", req.Cause, req.SubjectID, want)
+		}
+	}
+	if req, _ := ParseRejudgeJob(durablejob.Claimed{Job: b}); req.ActorID == nil || req.ActorID.String() != bob {
+		t.Fatal("the decider was lost")
+	}
+	if req, _ := ParseRejudgeJob(durablejob.Claimed{Job: rr}); req.ActorID != nil || req.breakerActor() != cirun.NoPersonActorID {
+		t.Fatal("a check re-run is not counted as no person")
+	}
+}

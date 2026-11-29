@@ -78,6 +78,29 @@ CREATE TRIGGER trigger_ci_run_verdicts_append_only
     BEFORE UPDATE ON ci_run_verdicts
     FOR EACH ROW EXECUTE FUNCTION ci_run_verdicts_append_only();
 
+-- A revision is deleted only with its run (the foreign key's cascade: the
+-- run's retention or the tenant's deletion), never on its own. The cascade
+-- runs inside the foreign key's trigger, so it arrives at depth 2 or more.
+CREATE OR REPLACE FUNCTION ci_run_verdicts_delete_with_run() RETURNS trigger
+    LANGUAGE plpgsql
+    AS $$
+BEGIN
+    IF pg_trigger_depth() <= 1 THEN
+        RAISE EXCEPTION 'a CI run verdict revision is deleted only with its run (run %, revision %)', OLD.run_id, OLD.revision
+            USING ERRCODE = 'check_violation';
+    END IF;
+    RETURN OLD;
+END;
+$$;
+
+COMMENT ON FUNCTION ci_run_verdicts_delete_with_run() IS
+    'BEFORE DELETE on ci_run_verdicts: only the cascade from the run (or its tenant) deletes a revision.';
+
+DROP TRIGGER IF EXISTS trigger_ci_run_verdicts_delete_with_run ON ci_run_verdicts;
+CREATE TRIGGER trigger_ci_run_verdicts_delete_with_run
+    BEFORE DELETE ON ci_run_verdicts
+    FOR EACH ROW EXECUTE FUNCTION ci_run_verdicts_delete_with_run();
+
 -- Whether a final decision in the platform re-judges the organization's
 -- blocked merge requests (on by default).
 ALTER TABLE tenants ADD COLUMN IF NOT EXISTS ci_reopen_on_decision boolean NOT NULL DEFAULT true;

@@ -7,6 +7,8 @@ DROP TABLE IF EXISTS ci_reopen_holds;
 DROP TABLE IF EXISTS ci_reopen_pauses;
 ALTER TABLE tenants DROP COLUMN IF EXISTS ci_reopen_on_decision;
 
+DROP TRIGGER IF EXISTS trigger_ci_run_verdicts_delete_with_run ON ci_run_verdicts;
+DROP FUNCTION IF EXISTS ci_run_verdicts_delete_with_run();
 DROP TRIGGER IF EXISTS trigger_ci_run_verdicts_append_only ON ci_run_verdicts;
 DROP FUNCTION IF EXISTS ci_run_verdicts_append_only();
 DROP TABLE IF EXISTS ci_run_verdicts;

@@ -103,10 +103,23 @@ type RejudgeRequest struct {
 	// run of the pull request (rerequest, release).
 	SubjectID shared.ID
 	// ActorID is the person whose decision it is (nil: none known; the
-	// circuit breaker does not count it, the switch, holds and audit apply).
+	// circuit breaker counts it under cirun.NoPersonActorID).
 	ActorID *shared.ID
 	// Released: an owner released this person's held reopens.
 	Released bool
+	// BusySince is when a run being judged on a commit first made this
+	// re-judge wait (nil: it has not waited).
+	BusySince *time.Time
+}
+
+// breakerActor is who the circuit breaker counts a re-judge against: the
+// person, or cirun.NoPersonActorID when none is known (a re-run of the
+// check, a decision made without a user), so no re-judge escapes it.
+func (r RejudgeRequest) breakerActor() shared.ID {
+	if r.ActorID != nil {
+		return *r.ActorID
+	}
+	return cirun.NoPersonActorID
 }
 
 // RejudgeResult counts what happened to the pull request heads.
@@ -129,9 +142,20 @@ const (
 	rejudgeBusy      = "busy"
 )
 
+// busyRetry is how long a re-judge waits for a run being judged on the
+// commit (a new scan in flight) before it looks again.
+const busyRetry = 5 * time.Minute
+
+// maxBusyWait bounds the waiting: past the pipeline window the sweeper has
+// concluded any run left running, so a longer wait means something else.
+const maxBusyWait = MaxRunContinuation + time.Hour
+
 // Rejudge re-judges the pull request heads one request may reopen. An error
 // means a retry may help (the job is retried); outcomes that will not
-// change are counted, not returned.
+// change are counted, not returned. A commit with a run being judged waits
+// for it: the re-judge is queued again (busyRetry later, at most
+// maxBusyWait), so the commit never goes green while a scan is in flight
+// and the decision is not lost.
 func (s *Service) Rejudge(ctx context.Context, req RejudgeRequest) (RejudgeResult, error) {
 	var res RejudgeResult
 	if req.TenantID.IsZero() || req.SubjectID.IsZero() {
@@ -177,7 +201,29 @@ func (s *Service) Rejudge(ctx context.Context, req RejudgeRequest) (RejudgeResul
 			res.Unchanged++
 		}
 	}
+	if res.Busy > 0 {
+		s.waitForBusy(ctx, req)
+	}
 	return res, firstErr
+}
+
+// waitForBusy queues the request again for the commits that were busy (the
+// others are unchanged by it, so looking at them again is idempotent).
+func (s *Service) waitForBusy(ctx context.Context, req RejudgeRequest) {
+	now := s.now().UTC()
+	since := now
+	if req.BusySince != nil {
+		since = *req.BusySince
+	}
+	if now.Sub(since) > maxBusyWait {
+		s.log.Warn("ci re-judge gave up waiting for a run being judged", "cause", req.Cause,
+			"subject_id", req.SubjectID.String())
+		return
+	}
+	if s.rejudgeQueue == nil {
+		return
+	}
+	s.rejudgeQueue.requeue(ctx, req, since, busyRetry)
 }
 
 // rejudgeFilter turns the request into the heads to look at; ok false:
@@ -244,6 +290,9 @@ func (s *Service) rejudgeCommit(ctx context.Context, req RejudgeRequest, key cir
 			return "", err
 		}
 		gv, _, err := s.rejudgeVerdict(ctx, run, snap)
+		if errors.Is(err, cirun.ErrNotRejudgeable) {
+			continue
+		}
 		if err != nil {
 			return "", err
 		}
@@ -271,7 +320,7 @@ func (s *Service) rejudgeCommit(ctx context.Context, req RejudgeRequest, key cir
 	}
 	var changes map[shared.ID]change
 	out, err := s.repo.AppendCommitRevisions(ctx, req.TenantID, key, cirun.CommitRejudge{
-		ActorID: req.ActorID, ReopenLimit: cirun.DefaultReopenLimit, Released: req.Released,
+		ActorID: ptr(req.breakerActor()), ReopenLimit: cirun.DefaultReopenLimit, Released: req.Released,
 		Build: func(locked []cirun.Run) (*cirun.CommitRevisions, error) {
 			changes = map[shared.ID]change{}
 			built := &cirun.CommitRevisions{}
@@ -343,6 +392,9 @@ func (s *Service) rejudgeRevision(ctx context.Context, run *cirun.Run, req Rejud
 		return nil, cirun.GateVerdict{}, nil, err
 	}
 	gv, findings, err := s.rejudgeVerdict(ctx, run, snap)
+	if errors.Is(err, cirun.ErrNotRejudgeable) {
+		return nil, cirun.GateVerdict{}, nil, nil
+	}
 	if err != nil || gv.Verdict != cirun.VerdictPass {
 		return nil, cirun.GateVerdict{}, nil, err
 	}
@@ -352,6 +404,13 @@ func (s *Service) rejudgeRevision(ctx context.Context, run *cirun.Run, req Rejud
 	}
 	now := s.now().UTC()
 	counts, ids := cirun.DecidedByDecision(pv.GateVerdict, findings, now)
+	// Only a decision opens a run: at least one finding that blocked the
+	// previous verdict must carry a final decision now. Anything else that
+	// turned the verdict (it cannot be a finding's severity, KEV, EPSS or
+	// fix, which the snapshot froze) appends nothing.
+	if len(ids) == 0 {
+		return nil, cirun.GateVerdict{}, nil, nil
+	}
 	verdict := &Verdict{RunID: run.ID.String(), GateVerdict: gv, RepoFile: snap.RepoFile, Links: VerdictLinks{
 		Run:      s.webURL(run.TenantID, RunPath(run.ID)),
 		Findings: s.webURL(run.TenantID, gateFindingsPath(run)),
@@ -365,10 +424,7 @@ func (s *Service) rejudgeRevision(ctx context.Context, run *cirun.Run, req Rejud
 	if req.Cause == RejudgeCauseSuppressionRule {
 		decisionIDs = append(decisionIDs, req.SubjectID)
 	}
-	var actors []shared.ID
-	if req.ActorID != nil {
-		actors = []shared.ID{*req.ActorID}
-	}
+	actors := []shared.ID{req.breakerActor()}
 	return &cirun.VerdictRevision{RunID: run.ID, Verdict: gv.Verdict, Detail: detail, Cause: cirun.RevisionCauseDecision,
 		DecisionIDs: decisionIDs, ActorIDs: actors, CreatedAt: now}, pv.GateVerdict, ids, nil
 }
@@ -397,8 +453,7 @@ func (s *Service) rejudgeVerdict(ctx context.Context, run *cirun.Run, snap cirun
 			return cirun.GateVerdict{}, nil, fmt.Errorf("load gate override: %w", err)
 		}
 	}
-	gv := cirun.Rejudge(snap, findings, override, now, func(id shared.ID) string { return s.findingURL(run.TenantID, id) })
-	return gv, findings, nil
+	return cirun.Rejudge(snap, findings, override, now, func(id shared.ID) string { return s.findingURL(run.TenantID, id) })
 }
 
 func actorOf(req RejudgeRequest) Actor {
@@ -451,10 +506,7 @@ func (s *Service) alertSeriousReopen(ctx context.Context, run *cirun.Run, decide
 // reopenPaused records and announces that a person's reopens are held
 // (circuit breaker).
 func (s *Service) reopenPaused(ctx context.Context, req RejudgeRequest, key cirun.CommitKey) {
-	who := ""
-	if req.ActorID != nil {
-		who = req.ActorID.String()
-	}
+	who := req.breakerActor().String()
 	s.logAudit(ctx, req.TenantID, actorOf(req),
 		auditapp.NewSuccessEvent(auditdom.ActionCIReopenPaused, auditdom.ResourceTypeCISettings, who).
 			WithSeverity(auditdom.SeverityHigh).
@@ -525,10 +577,41 @@ const rejudgeCoalesce = 20 * time.Second
 // RejudgePayload is the payload of a ci_rejudge job. It never names a
 // tenant: the tenant is the job row's.
 type RejudgePayload struct {
-	Cause   string `json:"cause"`
+	Cause string `json:"cause"`
+	// Subject is the finding, rule or run the job is about (the row's
+	// subject_id is the job's key, see rejudgeJobKey).
+	Subject string `json:"subject,omitempty"`
 	ActorID string `json:"actor_id,omitempty"`
 	// Released: an owner released the actor's held reopens.
 	Released bool `json:"released,omitempty"`
+	// BusySince: the job waits for a run being judged since then.
+	BusySince *time.Time `json:"busy_since,omitempty"`
+}
+
+// rejudgeJobNamespace keys ci_rejudge jobs.
+var rejudgeJobNamespace = uuid.MustParse("6f3a7c52-1d2e-4b8a-9c41-5e0d2b7a9f13")
+
+// rejudgeJobKey is the durable job's subject_id: one pending job per cause,
+// subject and person. Coalescing a burst of one person's decisions keeps
+// working, but a second person's decision, a check re-run or an owner's
+// release never replaces another pending job (and its person or release).
+func rejudgeJobKey(cause string, subject shared.ID, actorID string, released bool) shared.ID {
+	key := cause + "|" + subject.String() + "|" + actorID
+	if released {
+		key += "|released"
+	}
+	return shared.MustIDFromString(uuid.NewSHA1(rejudgeJobNamespace, []byte(key)).String())
+}
+
+// RejudgeJob builds one ci_rejudge job.
+func RejudgeJob(tenantID shared.ID, cause string, subject shared.ID, actorID string, released bool) durablejob.Job {
+	if _, err := uuid.Parse(actorID); err != nil {
+		actorID = ""
+	}
+	p := RejudgePayload{Cause: cause, Subject: subject.String(), ActorID: actorID, Released: released}
+	b, _ := json.Marshal(p)
+	return durablejob.Job{Kind: durablejob.KindCIRejudge, TenantID: tenantID,
+		SubjectID: rejudgeJobKey(cause, subject, actorID, released), Payload: string(b)}
 }
 
 // RejudgeQueue queues a re-judge after each final decision. Best effort: the
@@ -554,10 +637,9 @@ func (q *RejudgeQueue) FindingsDecided(ctx context.Context, tenantID shared.ID, 
 	if q == nil || q.store == nil || len(findingIDs) == 0 {
 		return
 	}
-	payload := RejudgeJobPayload(RejudgeCauseFinding, actorID, false)
 	jobs := make([]durablejob.Job, 0, len(findingIDs))
 	for _, id := range findingIDs {
-		jobs = append(jobs, durablejob.Job{Kind: durablejob.KindCIRejudge, TenantID: tenantID, SubjectID: id, Payload: payload})
+		jobs = append(jobs, RejudgeJob(tenantID, RejudgeCauseFinding, id, actorID, false))
 	}
 	if err := q.store.Enqueue(ctx, rejudgeCoalesce, jobs...); err != nil {
 		q.log.Warn("ci re-judge not queued", "count", len(jobs), "error", logger.SanitizeError(err))
@@ -567,33 +649,36 @@ func (q *RejudgeQueue) FindingsDecided(ctx context.Context, tenantID shared.ID, 
 // RuleApproved queues a re-judge for a suppression rule that became
 // approved (every required approval given).
 func (q *RejudgeQueue) RuleApproved(ctx context.Context, tenantID, ruleID, approvedBy shared.ID) {
-	q.enqueue(ctx, tenantID, ruleID, RejudgeJobPayload(RejudgeCauseSuppressionRule, approvedBy.String(), false))
+	q.enqueue(ctx, rejudgeCoalesce, RejudgeJob(tenantID, RejudgeCauseSuppressionRule, ruleID, approvedBy.String(), false))
 }
 
 // RunRerequested queues a re-judge of the head of the run's pull request.
 func (q *RejudgeQueue) RunRerequested(ctx context.Context, tenantID, runID shared.ID) {
-	q.enqueue(ctx, tenantID, runID, RejudgeJobPayload(RejudgeCauseRerequest, "", false))
+	q.enqueue(ctx, rejudgeCoalesce, RejudgeJob(tenantID, RejudgeCauseRerequest, runID, "", false))
 }
 
-func (q *RejudgeQueue) enqueue(ctx context.Context, tenantID, subject shared.ID, payload string) {
+// requeue queues a request again after delay, marked as waiting since.
+func (q *RejudgeQueue) requeue(ctx context.Context, req RejudgeRequest, since time.Time, delay time.Duration) {
+	actor := ""
+	if req.ActorID != nil {
+		actor = req.ActorID.String()
+	}
+	job := RejudgeJob(req.TenantID, req.Cause, req.SubjectID, actor, req.Released)
+	var p RejudgePayload
+	_ = json.Unmarshal([]byte(job.Payload), &p)
+	p.BusySince = &since
+	b, _ := json.Marshal(p)
+	job.Payload = string(b)
+	q.enqueue(ctx, delay, job)
+}
+
+func (q *RejudgeQueue) enqueue(ctx context.Context, delay time.Duration, job durablejob.Job) {
 	if q == nil || q.store == nil {
 		return
 	}
-	job := durablejob.Job{Kind: durablejob.KindCIRejudge, TenantID: tenantID, SubjectID: subject, Payload: payload}
-	if err := q.store.Enqueue(ctx, rejudgeCoalesce, job); err != nil {
-		q.log.Warn("ci re-judge not queued", "subject_id", subject.String(), "error", logger.SanitizeError(err))
+	if err := q.store.Enqueue(ctx, delay, job); err != nil {
+		q.log.Warn("ci re-judge not queued", "cause", job.Kind, "error", logger.SanitizeError(err))
 	}
-}
-
-// RejudgeJobPayload is the payload of a ci_rejudge job (an actor that is not
-// a person's id is left out).
-func RejudgeJobPayload(cause, actorID string, released bool) string {
-	p := RejudgePayload{Cause: cause, Released: released}
-	if _, err := uuid.Parse(actorID); err == nil {
-		p.ActorID = actorID
-	}
-	b, _ := json.Marshal(p)
-	return string(b)
 }
 
 // ParseRejudgeJob turns a claimed ci_rejudge job into a request; the tenant
@@ -603,7 +688,14 @@ func ParseRejudgeJob(j durablejob.Claimed) (RejudgeRequest, error) {
 	if err := json.Unmarshal([]byte(j.Payload), &p); err != nil {
 		return RejudgeRequest{}, fmt.Errorf("%w: ci_rejudge payload", shared.ErrValidation)
 	}
-	req := RejudgeRequest{TenantID: j.TenantID, Cause: p.Cause, SubjectID: j.SubjectID, Released: p.Released}
+	req := RejudgeRequest{TenantID: j.TenantID, Cause: p.Cause, SubjectID: j.SubjectID, Released: p.Released, BusySince: p.BusySince}
+	if p.Subject != "" {
+		id, err := shared.IDFromString(p.Subject)
+		if err != nil {
+			return RejudgeRequest{}, fmt.Errorf("%w: ci_rejudge subject", shared.ErrValidation)
+		}
+		req.SubjectID = id
+	}
 	if p.ActorID != "" {
 		id, err := shared.IDFromString(p.ActorID)
 		if err != nil {
@@ -617,3 +709,5 @@ func ParseRejudgeJob(j durablejob.Claimed) (RejudgeRequest, error) {
 	}
 	return req, nil
 }
+
+func ptr[T any](v T) *T { return &v }

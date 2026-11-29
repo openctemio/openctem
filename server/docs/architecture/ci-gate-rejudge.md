@@ -33,12 +33,13 @@ ci_rejudge job (tenant from the row)
       keep heads with a failing, verified, non-fork run that has a snapshot and
       recorded the finding (or is on the rule's repository, or is the subject run)
   per head commit:
-    CommitRuns: latest verdict of each pipeline on the commit
-      a run being judged again (fresh attempt)                 → busy, nothing
+    CommitRuns: latest verdict of each pipeline on the commit, and every run being judged
+      a run being judged (a new scan, a fresh attempt)         → busy: queued again in 5 min
+                                                                 (waits at most the pipeline window + 1 h)
     cheap look: which failing runs pass with today's decisions → none: unchanged
     code host: request open and this commit is its head        → else stale, nothing
     AppendCommitRevisions (one transaction):
-      lock every run on the commit (id order)
+      lock every run on the commit (id order); a run being judged → busy
       Build: re-judge each failing run from its snapshot
       reopen = the commit failed before and passes after
       if reopen: holds and circuit breaker (below)             → held, nothing appended
@@ -48,14 +49,22 @@ ci_rejudge job (tenant from the row)
 
 - **Snapshot.** Every CI evaluation stores `ci_runs.policy_snapshot`: the
   policy as applied (after the repository file tightened it), the baseline
-  comparison (which fingerprints were new), and the run's own failures
-  (scan failures, uploads not applied, no results, failed or missing
-  capabilities, too many findings). A re-judge rebuilds the gate input from
-  it with the findings' statuses and the active rules and break-glass of
-  now, and calls the same `Evaluate`. Only the decisions differ, so the
-  run's own failures are never cleared. A run without a usable snapshot
-  (judged before revisions, the sweeper's "not judged", over 10 000 new
-  fingerprints) is never re-judged.
+  comparison (which fingerprints were new), the run's own failures (scan
+  failures, uploads not applied, no results, failed or missing
+  capabilities, too many findings) and the judged findings as they were
+  (severity, KEV, EPSS, fix available, type, rule, path). A re-judge takes
+  only the decisions from the findings as they are now (status, an
+  accepted risk's end date, suppression, and the active rules and
+  break-glass), and calls the same `Evaluate`. A severity, KEV, EPSS or fix
+  change is not a decision and changes nothing; the run's own failures are
+  never cleared. A run without a usable snapshot (judged before
+  revisions, the sweeper's "not judged", over 10 000 new fingerprints or
+  5 000 findings, a judged finding gone from the repository) is never
+  re-judged.
+- **A decision must open it.** A revision is appended only when at least
+  one finding that blocked the previous verdict carries a final decision
+  now. A re-run of the check, or anything else, never opens a run by
+  itself.
 - **The commit is the unit.** The check of a commit is the strictest of
   each pipeline's latest verdict on it, so one failing pipeline keeps it
   red. A decision that opens one run of the commit revises that run; the
@@ -80,6 +89,15 @@ A token of the judged attempt never opens the run again. An extra upload of
 another pipeline can only add a verdict to the commit, never replace a
 failing one.
 
+## Durable jobs
+
+One pending `ci_rejudge` job per cause, subject and person (the row's
+`subject_id` is a key derived from the three; the subject travels in the
+payload): one person's burst of decisions on a finding is judged once, but a
+second person's decision, a check re-run and an owner's release are never
+replaced by one another, so no release is lost and every decision is
+counted against its own person.
+
 ## Circuit breaker
 
 A stolen account with decision rights could open many merge requests at
@@ -93,6 +111,13 @@ since the person's last resume.
   held too. Their decisions still apply to findings.
 - A commit with a hold is not reopened by anyone else's re-judge or by a
   check re-run.
+- A re-judge no person asked for (a check re-run, a decision without a
+  user) is counted and held under one "no person" id per organization,
+  which owners resume the same way.
+- Reopens and resumes of one person are serialized by an advisory lock, so
+  a reopen racing a resume never leaves a hold behind. A hold whose person
+  is no longer paused (an orphan) blocks nothing; it is listed with
+  `paused: false` and resuming again releases it.
 - An owner resumes the person (CI settings, `resume_reopen_user_ids`): the
   pause ends, the count restarts, and each held commit gets a re-judge job
   marked released, all in one transaction. A released job skips that
@@ -101,11 +126,15 @@ since the person's last resume.
 ## Settings API
 
 `GET /api/v1/ci/settings` (`ci:read`): `reopen_on_decision`, `reopen_paused`
-(user id, paused at, reopens, held merge requests), `require_oidc`,
+(user id, paused at, reopens, held merge requests, paused; the no-person
+id `00000000-0000-4000-8000-0000000c1a00` stands for re-judges no person
+asked for), `require_oidc`,
 `runner_release`. `PUT` (`ci:write`, recent sign-in): `reopen_on_decision`,
 `require_oidc`, and `resume_reopen_user_ids` for owners only (403
 otherwise). Every change is audited at high severity
-(`ci_settings.updated`, `ci_settings.reopen_resumed`).
+(`ci_settings.updated`, `ci_settings.reopen_resumed`); an owner resuming
+themselves is allowed (the route needs a recent sign-in, and a sole owner
+has nobody else) and audited as critical.
 
 ## Exit of a managed job
 
@@ -126,7 +155,9 @@ closed). A job whose scan failed exits non-zero either way.
 | Cross-tenant re-judge | Tenant from the durable job row, never the payload; every query tenant-scoped; webhook tenant from the verified, active installation of the repository's own account; negative tests |
 | Forged or replayed check re-run | Signature, delivery once per 24 h, `check_run.app.id` must be this App and the name the gate's; the re-judge reads only platform decisions |
 | Mass reopen from a stolen account | Circuit breaker holds, owner notice, audit, organization switch |
-| Rewriting history | `ci_run_verdicts` append-only (trigger), first verdict kept |
+| Rewriting history | `ci_run_verdicts` append-only: no update (trigger), no delete except with its run (trigger), first verdict kept |
+| A finding's facts changed to open a run (severity, KEV, EPSS, fix) | Frozen in the snapshot; a revision needs a final decision on a blocking finding |
+| A scan in flight while the commit goes green | Running runs make the commit busy; the re-judge waits |
 | Information in public merge requests | The revision view counts decisions by kind and names no person; logs and alerts carry ids and counts, never finding values or secrets |
 | Unknown state | Every doubt (no snapshot, no head check, code-host error, fork, unverified commit, unreadable setting) means no re-judge; code-host errors retry the job |
 

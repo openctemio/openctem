@@ -19,6 +19,7 @@ type settingsRepo struct {
 	reopenOn *bool
 	paused   []cirun.ReopenPause
 	resumed  []string
+	released []durablejob.Job
 }
 
 func (r *settingsRepo) ReopenOnDecision(context.Context, shared.ID) (bool, error) {
@@ -31,11 +32,12 @@ func (r *settingsRepo) SetReopenOnDecision(_ context.Context, _ shared.ID, on bo
 func (r *settingsRepo) ReopenPauses(context.Context, shared.ID) ([]cirun.ReopenPause, error) {
 	return r.paused, nil
 }
-func (r *settingsRepo) ResumeReopen(_ context.Context, _ shared.ID, user, owner shared.ID, payload string) (bool, int, error) {
-	r.resumed = append(r.resumed, user.String()+" by "+owner.String()+" "+payload)
+func (r *settingsRepo) ResumeReopen(_ context.Context, tenant, user, owner shared.ID, release func(shared.ID) durablejob.Job) (bool, int, error) {
+	r.resumed = append(r.resumed, user.String()+" by "+owner.String())
 	for i, p := range r.paused {
 		if p.UserID == user {
 			r.paused = append(r.paused[:i], r.paused[i+1:]...)
+			r.released = append(r.released, release(shared.NewID()))
 			return true, p.Held, nil
 		}
 	}
@@ -137,13 +139,14 @@ func TestUpdateSettings_ReopenSwitchAndOwnerOnlyResume(t *testing.T) {
 	if err != nil || len(got.ReopenPaused) != 0 {
 		t.Fatalf("owner resume: %+v, %v", got, err)
 	}
-	want := paused.String() + " by " + owner.String() + " " + RejudgeJobPayload(RejudgeCauseRelease, paused.String(), true)
-	if len(repo.resumed) != 1 || repo.resumed[0] != want {
-		t.Fatalf("resume = %v, want %q", repo.resumed, want)
+	if len(repo.resumed) != 1 || repo.resumed[0] != paused.String()+" by "+owner.String() || len(repo.released) != 1 {
+		t.Fatalf("resume = %v released %d", repo.resumed, len(repo.released))
 	}
-	req, err := ParseRejudgeJob(durablejob.Claimed{Job: durablejob.Job{Kind: durablejob.KindCIRejudge, TenantID: tenant,
-		SubjectID: shared.NewID(), Payload: RejudgeJobPayload(RejudgeCauseRelease, paused.String(), true)}})
-	if err != nil || !req.Released || req.ActorID == nil || *req.ActorID != paused || req.TenantID != tenant {
+	// The release job names the resumed person, carries the release and the
+	// held run, and is the tenant's.
+	req, err := ParseRejudgeJob(durablejob.Claimed{Job: repo.released[0]})
+	if err != nil || !req.Released || req.Cause != RejudgeCauseRelease || req.ActorID == nil || *req.ActorID != paused ||
+		req.TenantID != tenant || repo.released[0].TenantID != tenant {
 		t.Fatalf("release job = %+v, %v", req, err)
 	}
 }

@@ -20,6 +20,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/domain/durablejob"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
@@ -32,8 +33,19 @@ const (
 )
 
 // SnapshotVersion is the version of JudgeSnapshot this code writes; a
-// snapshot of another version is not re-judged (fail closed).
-const SnapshotVersion = 1
+// snapshot of another version is not re-judged (fail closed). Version 2
+// freezes the judged findings.
+const SnapshotVersion = 2
+
+// MaxSnapshotFindings bounds the findings a snapshot freezes. A run that
+// judged more is not re-judged (its snapshot is incomplete).
+const MaxSnapshotFindings = 5_000
+
+// NoPersonActorID stands for re-judges no person asked for (a re-run of
+// the check on the code host, a decision made without a user): the circuit
+// breaker counts and holds them under this id, so they are limited like a
+// person's, and an owner resumes them the same way.
+var NoPersonActorID = shared.MustIDFromString("00000000-0000-4000-8000-0000000c1a00")
 
 // MaxSnapshotNewFingerprints bounds the new fingerprints a snapshot keeps. A
 // run with more new findings is not re-judged: its snapshot is marked
@@ -92,6 +104,48 @@ type JudgeSnapshot struct {
 	FailedCapabilities  []CapabilityState `json:"failed_capabilities,omitempty"`
 	FindingsOverCap     bool              `json:"findings_over_cap"`
 	MissingCapabilities []string          `json:"missing_capabilities,omitempty"`
+	// Findings are the run's findings as the verdict judged them, without
+	// their decisions: a re-judge takes only the decisions (status, accepted
+	// risk's end, suppression) from the findings as they are now, never a
+	// severity, KEV, EPSS or fix change made since.
+	Findings []FrozenFinding `json:"findings"`
+}
+
+// FrozenFinding is a judged finding without its decision.
+type FrozenFinding struct {
+	ID                shared.ID  `json:"id"`
+	Fingerprint       string     `json:"fp"`
+	Title             string     `json:"title,omitempty"`
+	RuleID            string     `json:"rule_id,omitempty"`
+	Severity          string     `json:"severity"`
+	FindingType       string     `json:"type,omitempty"`
+	Source            string     `json:"source,omitempty"`
+	ToolName          string     `json:"tool,omitempty"`
+	FilePath          string     `json:"path,omitempty"`
+	StartLine         int        `json:"line,omitempty"`
+	IsInKEV           bool       `json:"kev,omitempty"`
+	EPSSScore         *float64   `json:"epss,omitempty"`
+	FixAvailable      bool       `json:"fix,omitempty"`
+	FirstDetectedAt   *time.Time `json:"first_detected_at,omitempty"`
+	LastReopenedAt    *time.Time `json:"last_reopened_at,omitempty"`
+	SecretValid       *bool      `json:"secret_valid,omitempty"`
+	SecretType        string     `json:"secret_type,omitempty"`
+	SecretFingerprint string     `json:"secret_fp,omitempty"`
+}
+
+func freeze(f RunFinding) FrozenFinding {
+	return FrozenFinding{ID: f.ID, Fingerprint: f.Fingerprint, Title: f.Title, RuleID: f.RuleID, Severity: f.Severity,
+		FindingType: f.FindingType, Source: f.Source, ToolName: f.ToolName, FilePath: f.FilePath, StartLine: f.StartLine,
+		IsInKEV: f.IsInKEV, EPSSScore: f.EPSSScore, FixAvailable: f.FixAvailable, FirstDetectedAt: f.FirstDetectedAt,
+		LastReopenedAt: f.LastReopenedAt, SecretValid: f.SecretValid, SecretType: f.SecretType, SecretFingerprint: f.SecretFingerprint}
+}
+
+func (z FrozenFinding) withDecision(live RunFinding) RunFinding {
+	return RunFinding{ID: z.ID, Fingerprint: z.Fingerprint, Title: z.Title, RuleID: z.RuleID, Severity: z.Severity,
+		FindingType: z.FindingType, Source: z.Source, ToolName: z.ToolName, FilePath: z.FilePath, StartLine: z.StartLine,
+		IsInKEV: z.IsInKEV, EPSSScore: z.EPSSScore, FixAvailable: z.FixAvailable, FirstDetectedAt: z.FirstDetectedAt,
+		LastReopenedAt: z.LastReopenedAt, SecretValid: z.SecretValid, SecretType: z.SecretType, SecretFingerprint: z.SecretFingerprint,
+		Status: live.Status, AcceptanceExpiresAt: live.AcceptanceExpiresAt, Suppressed: live.Suppressed}
 }
 
 // NewJudgeSnapshot records what in was computed with.
@@ -109,6 +163,14 @@ func NewJudgeSnapshot(in GateInput, repoFile string) JudgeSnapshot {
 		ScanFailures: in.ScanFailures, UploadsNotApplied: in.UploadsNotApplied, NoResults: in.NoResults,
 		FailedCapabilities: in.FailedCapabilities, FindingsOverCap: in.FindingsOverCap,
 		MissingCapabilities: in.MissingCapabilities,
+	}
+	if len(in.Findings) > MaxSnapshotFindings {
+		s.Incomplete = true
+	} else {
+		s.Findings = make([]FrozenFinding, 0, len(in.Findings))
+		for _, f := range in.Findings {
+			s.Findings = append(s.Findings, freeze(f))
+		}
 	}
 	if !s.AllNew {
 		s.NewFingerprints = make([]string, 0, len(in.NewFingerprints))
@@ -168,12 +230,39 @@ func (s JudgeSnapshot) Input(findings []RunFinding, override *GateOverride, now 
 	}
 }
 
-// Rejudge judges a stored run again: the snapshot's inputs, the findings and
-// decisions as they are now. Infrastructure reasons (scan failure, upload
-// not applied, no results, capability failed or missing, too many findings)
-// come from the snapshot and so are never cleared.
-func Rejudge(s JudgeSnapshot, findings []RunFinding, override *GateOverride, now time.Time, findingURL func(shared.ID) string) GateVerdict {
-	return Evaluate(s.Input(findings, override, now, findingURL))
+// Judged rebuilds the findings the verdict judged with the decisions they
+// carry now (live: the run's findings read now). A judged finding that is
+// gone (deleted, moved to another asset) makes the run not re-judgeable:
+// dropping it could open the run with no decision (fail closed).
+func (s JudgeSnapshot) Judged(live []RunFinding) ([]RunFinding, error) {
+	byID := make(map[shared.ID]RunFinding, len(live))
+	for _, f := range live {
+		byID[f.ID] = f
+	}
+	out := make([]RunFinding, 0, len(s.Findings))
+	for _, z := range s.Findings {
+		l, ok := byID[z.ID]
+		if !ok || l.Fingerprint != z.Fingerprint {
+			return nil, ErrNotRejudgeable
+		}
+		out = append(out, z.withDecision(l))
+	}
+	return out, nil
+}
+
+// Rejudge judges a stored run again: the snapshot's inputs and findings,
+// with the decisions the findings carry now (live). Nothing else a finding
+// carries now counts (a severity, KEV, EPSS or fix change is not a
+// decision), and infrastructure reasons (scan failure, upload not applied,
+// no results, capability failed or missing, too many findings) come from
+// the snapshot, so they are never cleared. It returns the judged findings
+// with their decisions.
+func Rejudge(s JudgeSnapshot, live []RunFinding, override *GateOverride, now time.Time, findingURL func(shared.ID) string) (GateVerdict, []RunFinding, error) {
+	findings, err := s.Judged(live)
+	if err != nil {
+		return GateVerdict{}, nil, err
+	}
+	return Evaluate(s.Input(findings, override, now, findingURL)), findings, nil
 }
 
 // RevisionView is what a verdict says about the revision it is. It goes to
@@ -350,6 +439,9 @@ type ReopenPause struct {
 	Reopens  int       `json:"reopens"`
 	// Held counts the merge requests waiting for an owner.
 	Held int `json:"held"`
+	// Paused is false for a person an owner resumed whose holds were left
+	// (an orphan hold: it blocks nothing, resuming again releases it).
+	Paused bool `json:"paused"`
 }
 
 // RevisionRepository stores verdict revisions. Every method is
@@ -384,9 +476,10 @@ type RevisionRepository interface {
 	// ReopenPauses lists the paused people with their held reopens.
 	ReopenPauses(ctx context.Context, tenantID shared.ID) ([]ReopenPause, error)
 	// ResumeReopen ends a person's pause and, in the same transaction,
-	// queues one re-judge job per held reopen with payload; resumed false
-	// when the person was not paused.
-	ResumeReopen(ctx context.Context, tenantID, userID, ownerID shared.ID, payload string) (resumed bool, released int, err error)
+	// releases their holds (an orphan hold of a person no longer paused
+	// included), queuing the job release builds for each held run; resumed
+	// false when there was neither a pause nor a hold.
+	ResumeReopen(ctx context.Context, tenantID, userID, ownerID shared.ID, release func(runID shared.ID) durablejob.Job) (resumed bool, released int, err error)
 	// ReopenForAttempt opens an evaluated aggregate run again for the
 	// reports of a later attempt, only for an upload token issued after the
 	// verdict; false: the token is not a later attempt's.
