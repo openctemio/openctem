@@ -13,7 +13,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os"
 	"strings"
 	"testing"
 	"time"
@@ -161,25 +160,4 @@ func TestReadWholeBody_SurfacesTheDigestCheck(t *testing.T) {
 	if raw, err := readWholeBody(r2, 4); !errors.Is(err, errBodyTooLarge) {
 		t.Fatalf("over the limit: %q %v", raw, err)
 	}
-}
-
-// Every route a signed request reaches that decodes JSON straight off the
-// body is a place a tampered tail could slip through. Pin the decoders of
-// the sensor routes to readWholeBody.
-func TestSignedRoutesReadTheWholeBody(t *testing.T) {
-	for _, f := range []string{"feed_relay_handler.go", "lookup_job_handler.go", "validation_handler.go",
-		"sensor_control_v2_handler.go", "sensor_results_v2_handler.go", "sensor_secrets_v2_handler.go"} {
-		src, err := readSource(f)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if strings.Contains(src, "json.NewDecoder(r.Body") || strings.Contains(src, "json.NewDecoder(io.LimitReader(r.Body") {
-			t.Errorf("%s decodes a request body as a stream; read it with readWholeBody first", f)
-		}
-	}
-}
-
-func readSource(name string) (string, error) {
-	b, err := os.ReadFile(name)
-	return string(b), err
 }

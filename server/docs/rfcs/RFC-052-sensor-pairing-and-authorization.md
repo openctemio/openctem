@@ -208,7 +208,10 @@ Signature: sig1=:<base64 Ed25519 signature>:
   under the route's own body limit (16 MiB for results, 32 MiB for a feed
   relay file) rather than the global 10 MiB. The read that reaches the end
   fails on a mismatch, so every route reads the whole body before it acts on
-  it (a JSON route reads it whole, then decodes); a body over the route's
+  it (a JSON route reads it whole, then decodes). A test
+  (`handler/signed_body_guard_test.go`) reads the routes these authenticators
+  mount and fails when a handler they reach touches the body other than
+  through a whole-body reader; a body over the route's
   limit answers `413`. The v3 binding reads the (bounded) message and checks
   it before the call.
 - `@authority` is not covered: gateways rewrite the host and the platform
