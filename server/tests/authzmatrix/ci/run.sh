@@ -67,6 +67,11 @@ PGPASSWORD="$MATRIX_DB_PASSWORD" "$WORK/openctem-migrate" -path "$API_DIR/migrat
   # timeout; the connection would close before the answer.
   export SERVER_READ_TIMEOUT=60s SERVER_WRITE_TIMEOUT=60s
   export AUTH_REQUIRE_EMAIL_VERIFICATION=false SELF_SERVICE_START_LIMITS=unlimited
+  # The matrix signs in with passwords only (the fixture also turns the
+  # organization's own two-factor rule off). With the platform floor at its
+  # default (admins), creating any credential needs an enrolled factor and
+  # seeding stops at the first sensor. The floor has its own tests.
+  export AUTH_MFA_FLOOR=none
   # The matrix sends thousands of requests from a handful of accounts.
   export RATE_LIMIT_ENABLED=false RATE_LIMIT_READ_PER_MIN=1000000 RATE_LIMIT_WRITE_PER_MIN=1000000 AUTH_MAX_LOGIN_ATTEMPTS=1000000
   exec "$WORK/server" >"$WORK/server.log" 2>&1
