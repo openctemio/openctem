@@ -235,9 +235,9 @@ export function OffboardMemberDialog({
             }
           >
             {submitting ? (
-              <Loader2 className="me-2 h-4 w-4 animate-spin" />
+              <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
-              <UserMinus className="me-2 h-4 w-4" />
+              <UserMinus className="h-4 w-4" />
             )}
             {t('org.lifecycle.offboardButton', 'Offboard {name}', { name })}
           </Button>

@@ -506,7 +506,7 @@ export function BulkDismissDialog({
               aria-keyshortcuts="Control+Enter Meta+Enter"
               data-testid="bulk-dismiss-submit"
             >
-              {submitting && <Loader2 className="me-2 h-4 w-4 animate-spin" aria-hidden />}
+              {submitting && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
               {ready && actionable > 0
                 ? t('findings.bulkDismiss.submitCount', 'Dismiss {count}', {
                     count: formatNumber(actionable),

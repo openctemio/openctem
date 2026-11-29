@@ -464,7 +464,7 @@ export function RemediationTab({ remediation, finding }: RemediationTabProps) {
               </h3>
               {canWrite && !showStepForm && (
                 <Button size="sm" variant="outline" onClick={() => setShowStepForm(true)}>
-                  <Plus className="me-2 h-4 w-4" />
+                  <Plus className="h-4 w-4" />
                   {t('findings.remediationTab.addStep', 'Add Step')}
                 </Button>
               )}

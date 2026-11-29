@@ -171,9 +171,9 @@ export function AddAssetDialog({
           </Button>
           <Button onClick={handleAssign} disabled={isAssigning || !selectedAssetId}>
             {isAssigning ? (
-              <Loader2 className="me-2 h-4 w-4 animate-spin" />
+              <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
-              <Plus className="me-2 h-4 w-4" />
+              <Plus className="h-4 w-4" />
             )}
             {t('org.assignAsset.submit', 'Assign')}
           </Button>

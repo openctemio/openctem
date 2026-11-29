@@ -136,7 +136,7 @@ export function DetectionsPanel() {
               {getErrorMessage(error, t('threatIntel.detections.tryAgain', 'Please try again.'))}
             </p>
             <Button variant="outline" size="sm" className="mt-2" onClick={() => mutate()}>
-              <RefreshCw className="me-2 h-4 w-4" />
+              <RefreshCw className="h-4 w-4" />
               {t('threatIntel.detections.retry', 'Retry')}
             </Button>
           </AlertDescription>

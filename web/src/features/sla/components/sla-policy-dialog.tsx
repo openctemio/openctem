@@ -467,7 +467,7 @@ export function SlaPolicyDialog({ open, onOpenChange, policy, onSuccess }: SlaPo
                 {t('common.cancel', 'Cancel')}
               </Button>
               <Button type="submit" disabled={isMutating || seedMissing}>
-                {isMutating && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
+                {isMutating && <Loader2 className="h-4 w-4 animate-spin" />}
                 {isEdit
                   ? t('settings.slaPolicies.dialog.save', 'Save changes')
                   : t('settings.slaPolicies.dialog.create', 'Create policy')}

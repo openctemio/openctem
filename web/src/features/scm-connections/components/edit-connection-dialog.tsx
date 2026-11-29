@@ -320,7 +320,7 @@ export function EditConnectionDialog({
                 {t('common.cancel', 'Cancel')}
               </Button>
               <Button type="submit" disabled={isSaving}>
-                {isSaving ? <Loader2 className="me-2 h-4 w-4 animate-spin" /> : null}
+                {isSaving ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
                 {t('scmConnections.edit.save', 'Save changes')}
               </Button>
             </DialogFooter>

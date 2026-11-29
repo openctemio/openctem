@@ -62,7 +62,7 @@ export default function AttackSurfaceSuggestionsPage() {
           </section>
         ) : (
           <Button size="sm" variant="outline" onClick={() => setAll('1')}>
-            <List className="me-2 h-4 w-4" aria-hidden />
+            <List className="h-4 w-4" aria-hidden />
             {t('attackSurface.suggestions.showAll', 'Show all items')}
           </Button>
         )}

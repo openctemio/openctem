@@ -345,7 +345,7 @@ export function VexStatementDialog({
             {t('common.cancel', 'Cancel')}
           </Button>
           <Button onClick={save} disabled={busy}>
-            {busy && <Loader2 className="me-2 h-4 w-4 animate-spin" aria-hidden />}
+            {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
             {t('components.vex.save', 'Save statement')}
           </Button>
         </DialogFooter>

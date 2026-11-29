@@ -647,7 +647,7 @@ export function GroupExceptionSheet({
               {own && (
                 <Can permission={Permission.FindingsWrite}>
                   <Button variant="outline" onClick={() => setCancelOpen(true)} disabled={!!busy}>
-                    <Ban className="me-2 h-4 w-4" aria-hidden />
+                    <Ban className="h-4 w-4" aria-hidden />
                     {t('findings.approvals.action.cancel', 'Cancel request')}
                   </Button>
                 </Can>
@@ -661,7 +661,7 @@ export function GroupExceptionSheet({
                     disabled={!!busy}
                     data-testid="batch-self-approve"
                   >
-                    <ShieldCheck className="me-2 h-4 w-4" aria-hidden />
+                    <ShieldCheck className="h-4 w-4" aria-hidden />
                     {t('findingApprovals.selfApprove.cardAction', 'Approve myself')}
                   </Button>
                 </Can>
@@ -676,14 +676,14 @@ export function GroupExceptionSheet({
                     }}
                     disabled={!!busy}
                   >
-                    <X className="me-2 h-4 w-4 text-destructive" aria-hidden />
+                    <X className="h-4 w-4 text-destructive" aria-hidden />
                     {t('findings.approvals.action.reject', 'Reject')}
                   </Button>
                   <Button onClick={() => setApproveOpen(true)} disabled={!!busy}>
                     {busy === 'approve' ? (
-                      <Loader2 className="me-2 h-4 w-4 animate-spin" aria-hidden />
+                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
                     ) : (
-                      <Check className="me-2 h-4 w-4" aria-hidden />
+                      <Check className="h-4 w-4" aria-hidden />
                     )}
                     {remaining > 1
                       ? t('findingApprovals.group.approveSign', 'Add my approval')
@@ -735,7 +735,7 @@ export function GroupExceptionSheet({
               onClick={() => void reject()}
               disabled={!!busy || !reason.trim()}
             >
-              {busy === 'reject' && <Loader2 className="me-2 h-4 w-4 animate-spin" aria-hidden />}
+              {busy === 'reject' && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
               {t('findings.approvals.action.reject', 'Reject')}
             </Button>
           </DialogFooter>

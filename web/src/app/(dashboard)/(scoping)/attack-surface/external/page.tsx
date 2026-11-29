@@ -818,7 +818,7 @@ export default function ExternalSurfacePage() {
           >
             <Can permission={Permission.AssetsWrite}>
               <Button size="sm" onClick={() => setIsCreateOpen(true)}>
-                <Plus className="me-2 h-4 w-4" />
+                <Plus className="h-4 w-4" />
                 {t('attackSurface.external.addAsset', 'Add asset')}
               </Button>
             </Can>

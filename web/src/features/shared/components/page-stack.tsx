@@ -20,6 +20,8 @@ import { cn } from '@/lib/utils'
  * A tab panel or a component that renders several blocks wraps them in its
  * own `PageStack`; nested stacks keep the same rhythm. Inline Radix `Tabs`
  * directly inside a stack get the same 24px between the strip and the panel.
+ * A list section shown in one step (`ListSettle`) is transparent: its blocks
+ * follow these rules as if they were the stack's own children.
  */
 export function PageStack({ className, ...props }: ComponentProps<'div'>) {
   return (
@@ -35,6 +37,12 @@ export function PageStack({ className, ...props }: ComponentProps<'div'>) {
         // In-page tabs right under the header sit as close as route tabs.
         '[&>[data-slot=page-header]+[data-slot=tabs]]:mt-[calc(var(--sp-section)-var(--sp-page))]!',
         '[&>[data-slot=tabs]]:gap-page',
+        // The same rules through a list section shown in one step (ListSettle,
+        // `display: contents` once shown).
+        '[&>[data-settle=list]>*]:my-0!',
+        '[&>[data-slot=page-header]+[data-settle=list]>[data-slot=tabs]:first-child]:mt-[calc(var(--sp-section)-var(--sp-page))]!',
+        '[&>[data-settle=list]>[data-slot=page-header]+[data-slot=tabs]]:mt-[calc(var(--sp-section)-var(--sp-page))]!',
+        '[&>[data-settle=list]>[data-slot=tabs]]:gap-page',
         className
       )}
       {...props}

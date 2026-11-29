@@ -405,7 +405,7 @@ export default function AttackPathsPage() {
             <Button size="sm" asChild>
               <Link href="/assets">
                 {t('prioritization.goToAssets', 'Go to assets')}
-                <ArrowRight className="ms-2 h-4 w-4" aria-hidden />
+                <ArrowRight className="h-4 w-4" aria-hidden />
               </Link>
             </Button>
           }

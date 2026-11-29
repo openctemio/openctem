@@ -282,7 +282,7 @@ export function IOCsPanel() {
           <AlertDescription>
             <p>{getErrorMessage(error, t('threatIntel.iocs.tryAgain', 'Please try again.'))}</p>
             <Button variant="outline" size="sm" className="mt-2" onClick={() => mutate()}>
-              <RefreshCw className="me-2 h-4 w-4" />
+              <RefreshCw className="h-4 w-4" />
               {t('threatIntel.iocs.retry', 'Retry')}
             </Button>
           </AlertDescription>
@@ -631,7 +631,7 @@ function CreateIOCDialog({
             {t('threatIntel.iocs.create.cancel', 'Cancel')}
           </Button>
           <Button onClick={handleSubmit} disabled={submitting}>
-            {submitting && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
+            {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
             {t('threatIntel.iocs.create.submit', 'Add IOC')}
           </Button>
         </DialogFooter>

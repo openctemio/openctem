@@ -8,6 +8,32 @@ with images, checksums and upgrade commands, are on
 
 Unreleased changes are kept one file per change in [`changelog.d/`](changelog.d/README.md) and folded in here at release.
 
+## v0.26.1 (2026-11-29)
+
+### Fixed: list filters on a phone show once and fill the Filters sheet
+
+- In the Filters sheet a status or kind filter is now a full-width field: its
+  name and value at the start, the arrow and the clear button at the end. The
+  clear button no longer floats in the middle of the field.
+- While the Filters sheet is open, the filters under the Filters button are no
+  longer drawn a second time behind it; nothing in the list header moves when
+  the sheet opens or closes.
+- On/off filters (CI pipelines: Has overrides and Show inactive; tools: Show
+  full catalog; web surface: Sensitive only) are filter buttons after the
+  search instead of switches beside it, so a phone keeps them in the Filters
+  sheet and counts them on the Filters button. Selects in list toolbars are
+  filter tokens too, so they are counted and stay visible while they filter.
+- Docs: web/docs/ui-style-contract.md
+
+### Fixed: calmer filled buttons in dark, hints with an info icon, approval cards that say what each line is
+
+- Buttons: the filled button in the dark theme is a toned paper instead of a glaring white slab (the page's main action and a full-width sheet action such as "Show results"); light is unchanged. An icon in any button sits the same distance from its label (an extra margin on the icon no longer doubles the gap).
+- Hints: text that explains itself ("Your request", "Changed", a sensor's transport reason, a finding's analyst severity, a suggestion's risk points) shows a small info icon and opens its explanation on hover, focus or a tap; no text is dotted-underlined any more, which read as a broken link.
+- Approval requests on a phone: the requester's note is quoted, the requester line reads "Requested by you" or "Requested by {name}" instead of a bare "You", and a long finding title takes the card's full width with its status under it instead of being cut beside it.
+- Settings: a setting's switch stays level with its name on wide screens instead of floating in the middle of a long description.
+- Error notices: Report this problem and Copy diagnostics are the same size as Retry beside them.
+- Docs: web/docs/ui-style-contract.md (Sizes, Queues, Settings pages, Colour)
+
 ## v0.26.0 (2026-11-28)
 
 ### Upgrade notes

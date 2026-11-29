@@ -310,7 +310,7 @@ export default function AttackerProfilesPage() {
           >
             <Can permission={Permission.AttackerProfilesWrite}>
               <Button size="sm" onClick={() => setIsCreateOpen(true)}>
-                <Plus className="me-2 h-4 w-4" />
+                <Plus className="h-4 w-4" />
                 {t('attackerProfiles.new', 'New profile')}
               </Button>
             </Can>

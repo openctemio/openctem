@@ -221,16 +221,16 @@ export function ScopeRulesTab({ groupId }: ScopeRulesTabProps) {
               disabled={isReconciling || scopeRules.length === 0}
             >
               {isReconciling ? (
-                <Loader2 className="me-2 h-4 w-4 animate-spin" />
+                <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
-                <RefreshCw className="me-2 h-4 w-4" />
+                <RefreshCw className="h-4 w-4" />
               )}
               {t('org.scopeRules.reconcile', 'Reconcile')}
             </Button>
           </Can>
           <Can route="POST /api/v1/groups/{groupId}/scope-rules" mode="disable">
             <Button size="sm" onClick={() => setDialogOpen(true)} disabled={isCreating || !groupId}>
-              <Plus className="me-2 h-4 w-4" />
+              <Plus className="h-4 w-4" />
               {t('org.scopeRules.add', 'Add rule')}
             </Button>
           </Can>

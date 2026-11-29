@@ -187,7 +187,7 @@ export function EASMDomainProofPanel() {
             <FieldError {...draftField.message} />
           </div>
           <Button type="submit">
-            <Plus className="me-2 h-4 w-4" aria-hidden />
+            <Plus className="h-4 w-4" aria-hidden />
             {t('attackSurface.domainProof.prove', 'Prove a domain')}
           </Button>
         </form>

@@ -201,7 +201,7 @@ export function SbomImportDialog({
                 {t('common.cancel', 'Cancel')}
               </Button>
               <Button onClick={preview} disabled={busy}>
-                {busy && <Loader2 className="me-2 h-4 w-4 animate-spin" aria-hidden />}
+                {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
                 {t('components.import.preview', 'Preview')}
               </Button>
             </>
@@ -215,7 +215,7 @@ export function SbomImportDialog({
                 onClick={commit}
                 disabled={busy || !result || result.components_imported === 0}
               >
-                {busy && <Loader2 className="me-2 h-4 w-4 animate-spin" aria-hidden />}
+                {busy && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
                 {t('components.import.confirm', 'Import {count} packages', {
                   count: result?.components_imported ?? 0,
                 })}

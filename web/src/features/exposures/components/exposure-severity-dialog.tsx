@@ -151,7 +151,7 @@ export function ExposureSeverityDialog({
             onClick={() => submit(false)}
             disabled={saving || !reason.trim() || (!override && target === exposure.severity)}
           >
-            {saving && <Loader2 className="me-2 h-4 w-4 animate-spin" aria-hidden />}
+            {saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
             {t('exposures.severity.save', 'Change severity')}
           </Button>
         </DialogFooter>

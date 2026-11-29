@@ -215,7 +215,7 @@ export function MembershipEndDialog({
               {t('common.cancel', 'Cancel')}
             </Button>
             <Button type="submit" disabled={busy}>
-              {busy && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
+              {busy && <Loader2 className="h-4 w-4 animate-spin" />}
               {t('common.save', 'Save')}
             </Button>
           </DialogFooter>

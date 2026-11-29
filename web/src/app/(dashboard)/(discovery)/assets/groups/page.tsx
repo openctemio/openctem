@@ -831,7 +831,7 @@ export default function AssetGroupsPage() {
         items={exportItems}
         trigger={
           <Button variant="outline" size="sm">
-            <Download className="me-2 h-4 w-4" aria-hidden />
+            <Download className="h-4 w-4" aria-hidden />
             {t('assetGroups.export', 'Export')}
           </Button>
         }

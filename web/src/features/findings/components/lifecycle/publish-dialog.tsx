@@ -113,7 +113,7 @@ export function PublishDialog({
             {t('common.cancel', 'Cancel')}
           </Button>
           <Button onClick={submit} disabled={busy}>
-            {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            {busy && <Loader2 className="h-4 w-4 animate-spin" />}
             {rollback
               ? t('findingLifecycle.publish.rollbackConfirm', 'Roll back')
               : t('findingLifecycle.publish.confirm', 'Publish')}

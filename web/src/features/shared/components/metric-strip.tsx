@@ -8,6 +8,7 @@ import { Sparkline } from '@/components/ui/sparkline'
 import { safeHref } from '@/lib/safe-href'
 import { cn } from '@/lib/utils'
 import { formatNumber } from '@/lib/app-locale'
+import { useSettleSignal } from './settle-group'
 
 /**
  * Page anatomy rules for a metric strip: research/244. A number earns a tile
@@ -136,7 +137,10 @@ const PHONE_SPAN_CLASS = { 2: 'col-span-2', 3: 'col-span-3', 6: 'col-span-6' } a
  *
  * States: `loading` shows a skeleton per value; `error` shows "—" per value
  * with the reason as the tooltip, so the strip keeps its place and the page
- * does not jump when the numbers come back.
+ * does not jump when the numbers come back. Inside a `ListSettle` (or any
+ * `SettleGroup`) a loading strip holds the section: its tile set may depend
+ * on the data (a tile shown only when it applies), so the list's header is
+ * shown once, with its final tiles.
  */
 export function MetricStrip({
   items,
@@ -174,6 +178,7 @@ export function MetricStrip({
   listEmpty?: boolean
   className?: string
 }) {
+  useSettleSignal(loading)
   if (process.env.NODE_ENV !== 'production' && items.length > METRIC_STRIP_MAX) {
     console.warn(
       `MetricStrip: ${items.length} tiles; the page anatomy allows ${METRIC_STRIP_MAX}. Use quick views or filters for the rest.`

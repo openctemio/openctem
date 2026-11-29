@@ -760,7 +760,7 @@ function OverviewTab({
           </div>
           {onScan && (
             <Button size="sm" onClick={onScan} className="shrink-0">
-              <Play className="me-2 h-4 w-4" />
+              <Play className="h-4 w-4" />
               {t('assets.repository.runFirstScan', 'Run first scan')}
             </Button>
           )}
@@ -2434,11 +2434,11 @@ export function RepositoryWorkspace({ repositoryId }: { repositoryId: string }) 
           </p>
           <div className="flex gap-2 justify-center">
             <Button variant="outline" onClick={() => mutateRepo()}>
-              <RefreshCw className="me-2 h-4 w-4" />
+              <RefreshCw className="h-4 w-4" />
               {t('assets.repository.error.retry', 'Retry')}
             </Button>
             <Button onClick={() => router.push('/assets?types=repository')}>
-              <ArrowLeft className="me-2 h-4 w-4" />
+              <ArrowLeft className="h-4 w-4" />
               {t('assets.repository.error.back', 'Back to repositories')}
             </Button>
           </div>
@@ -2462,7 +2462,7 @@ export function RepositoryWorkspace({ repositoryId }: { repositoryId: string }) 
             )}
           </p>
           <Button onClick={() => router.push('/assets?types=repository')}>
-            <ArrowLeft className="me-2 h-4 w-4" />
+            <ArrowLeft className="h-4 w-4" />
             {t('assets.repository.error.back', 'Back to repositories')}
           </Button>
         </div>
@@ -2537,16 +2537,16 @@ export function RepositoryWorkspace({ repositoryId }: { repositoryId: string }) 
                   )
                 }
               >
-                <ExternalLink className="me-2 h-4 w-4" />
+                <ExternalLink className="h-4 w-4" />
                 {t('assets.repository.header.openIn', 'Open in {provider}', {
                   provider: scmProviderLabel(repository.scm_provider),
                 })}
               </Button>
               <Button variant="outline" size="sm" onClick={handleSync} disabled={isSyncing}>
                 {isSyncing ? (
-                  <Loader2 className="me-2 h-4 w-4 animate-spin" />
+                  <Loader2 className="h-4 w-4 animate-spin" />
                 ) : (
-                  <RefreshCw className="me-2 h-4 w-4" />
+                  <RefreshCw className="h-4 w-4" />
                 )}
                 {isSyncing
                   ? t('assets.repository.header.syncing', 'Syncing...')
@@ -2554,9 +2554,9 @@ export function RepositoryWorkspace({ repositoryId }: { repositoryId: string }) 
               </Button>
               <Button size="sm" onClick={() => setShowScanDialog(true)} disabled={isScanning}>
                 {isScanning ? (
-                  <Loader2 className="me-2 h-4 w-4 animate-spin" />
+                  <Loader2 className="h-4 w-4 animate-spin" />
                 ) : (
-                  <Play className="me-2 h-4 w-4" />
+                  <Play className="h-4 w-4" />
                 )}
                 {isScanning
                   ? t('assets.repository.scanning', 'Scanning...')

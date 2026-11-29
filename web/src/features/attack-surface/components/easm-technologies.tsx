@@ -59,6 +59,7 @@ import {
   type VersionFilter,
 } from '../lib/technologies'
 import { formatNumber } from '@/lib/app-locale'
+import { ListSettle } from '@/features/shared/components/settle-group'
 
 const PAGE_SIZES = [20, 50, 100]
 const SORT_FIELDS = [
@@ -478,7 +479,9 @@ export function EASMTechnologies() {
   ].filter((c): c is ReactElement => Boolean(c))
 
   return (
-    <>
+    // With no technologies yet the strip is not drawn: the section shows
+    // once the list has answered.
+    <ListSettle>
       <MetricStrip
         loading={stats.isLoading && !s}
         items={metrics}
@@ -584,6 +587,6 @@ export function EASMTechnologies() {
           'Technologies appear here once a scan of your external assets fingerprints what they run.'
         )}
       />
-    </>
+    </ListSettle>
   )
 }

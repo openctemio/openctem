@@ -14,6 +14,7 @@ import { Badge } from '@/components/ui/badge'
 import { Tabs, TabsList, TabsTrigger, TabsContent, TabsCount } from '@/components/ui/tabs'
 import { FilterSelect } from '@/features/shared/components/filter-select'
 import { PageStack } from '@/features/shared/components/page-stack'
+import { ListSettle, SettleSignal } from '@/features/shared/components/settle-group'
 import { RefreshButton } from '@/components/list-page-parts'
 import { type ActionMenuEntry } from '@/components/ui/action-menu'
 import { ConfirmDialog } from '@/components/confirm-dialog'
@@ -290,7 +291,11 @@ export default function ApprovalsPage() {
     view === 'groups'
   )
   // Pending group exceptions, for the view switch's count.
-  const { data: pendingGroups, mutate: mutatePendingGroups } = useApprovalBatches(1, 1, 'pending')
+  const {
+    data: pendingGroups,
+    error: pendingGroupsError,
+    mutate: mutatePendingGroups,
+  } = useApprovalBatches(1, 1, 'pending')
   // A decision changes the lists and the sidebar's Approvals badge.
   const mutate = useCallback(
     () => Promise.all([mutateList(), mutatePendingGroups(), refreshPendingApprovalCount()]),
@@ -870,133 +875,137 @@ export default function ApprovalsPage() {
 
           {/* The one tab row: the two kinds of request are different objects
             with their own columns. Each tab counts only what waits for a
-            decision, and shows nothing at zero. */}
-          <Tabs value={view} onValueChange={changeView}>
-            <TabsList aria-label={t('findingApprovals.group.viewLabel', 'Kind of request')}>
-              <TabsTrigger value="requests">
-                {t('findingApprovals.group.viewRequests', 'Finding requests')}
-                <TabsCount value={counts.pending || null} />
-              </TabsTrigger>
-              <TabsTrigger value="groups">
-                {t('findingApprovals.group.viewGroups', 'Group exceptions')}
-                <TabsCount value={pendingGroups?.total || null} />
-              </TabsTrigger>
-            </TabsList>
+            decision, and shows nothing at zero. The counts set the tabs'
+            widths, so the section is shown once they are known. */}
+          <ListSettle>
+            <SettleSignal pending={isInitialLoading || (!pendingGroups && !pendingGroupsError)} />
+            <Tabs value={view} onValueChange={changeView}>
+              <TabsList aria-label={t('findingApprovals.group.viewLabel', 'Kind of request')}>
+                <TabsTrigger value="requests">
+                  {t('findingApprovals.group.viewRequests', 'Finding requests')}
+                  <TabsCount value={counts.pending || null} />
+                </TabsTrigger>
+                <TabsTrigger value="groups">
+                  {t('findingApprovals.group.viewGroups', 'Group exceptions')}
+                  <TabsCount value={pendingGroups?.total || null} />
+                </TabsTrigger>
+              </TabsList>
 
-            {/* The tab panel: its id is what the tab triggers point at. */}
-            <TabsContent value={view}>
-              <PageStack>
-                {titleRow}
-                {view === 'groups' ? (
-                  <GroupExceptionsPanel
-                    status={lensStatus}
-                    pagination={list.pagination}
-                    onPaginationChange={list.setPagination}
-                    currentUserId={currentUserId}
-                    openId={openBatch}
-                    onOpenChange={changeOpenBatch}
-                    onDecided={mutate}
-                    toolbarStart={statusLens}
-                    toolbarEnd={refreshButton}
-                  />
-                ) : noAccess ? (
-                  <NoAccessState
-                    title={t('findings.approvals.errorTitle', 'approval requests')}
-                    permission={Permission.FindingsRead}
-                  />
-                ) : (
-                  <DataTable
-                    columns={columns}
-                    data={approvals}
-                    caption={viewTitle}
-                    // The first read: skeleton rows under a toolbar that stays.
-                    isLoading={isInitialLoading}
-                    isRefreshing={isValidating && !!data}
-                    refreshingLabel={t('findings.approvals.refreshing', 'Refreshing requests')}
-                    // A failed read keeps the page, its tabs and the other
-                    // view; the table says what failed and offers Retry.
-                    error={error}
-                    onRetry={() => void mutate()}
-                    errorTitle={t('findings.approvals.errorTitle', 'approval requests')}
-                    manualPagination
-                    pageCount={pageCount}
-                    rowCount={data?.total ?? 0}
-                    pagination={list.pagination}
-                    onPaginationChange={list.setPagination}
-                    paginationNoun={t('findings.approvals.paginationNoun', 'requests')}
-                    getRowId={(row) => row.id}
-                    pinActions
-                    showSearch={false}
-                    toolbarStart={statusLens}
-                    toolbarEnd={refreshButton}
-                    emptyState={emptyState}
-                    bulk={bulkDecide.bulk}
-                    resetSelectionKey={bulkDecide.resetKey}
-                    showSelectionCount={false}
-                    mobileRow={(approval, selection) => (
-                      <QueueCard
-                        data-testid="approval-phone-card"
-                        selection={selection}
-                        selectLabel={t('findings.bulkDecide.selectRow', 'Select {name}', {
-                          name: requestName(approval),
-                        })}
-                        href={`/findings/${encodeURIComponent(approval.finding_id)}`}
-                        title={
-                          <ApprovalFindingLink
-                            findingId={approval.finding_id}
-                            findingTitle={approval.finding_title}
-                          />
-                        }
-                        // The state; under Pending (every card is pending) what
-                        // is asked for takes its place.
-                        state={showStatusColumn ? statusCell(approval) : requestedCell(approval)}
-                        reason={
-                          <div className="grid gap-1">
-                            <JustificationCell approval={approval} lines={2} />
-                            {approval.expires_at && (
-                              <span className="text-meta text-muted-foreground">
-                                {t('findings.approvals.col.expires', 'Acceptance ends')}{' '}
-                                {formatCalendarDate(approval.expires_at, locale)}
-                              </span>
-                            )}
-                          </div>
-                        }
-                        // What is asked, by when, then who asked (cut first).
-                        meta={[
-                          showStatusColumn ? (
-                            <span key="asked">{requestedCell(approval)}</span>
-                          ) : null,
-                          approval.decide_by && approval.status === 'pending' ? (
-                            <span key="due">
-                              {/* "Overdue, 12 Nov" says it alone. */}
-                              {decideByState(approval.decide_by) !== 'overdue' && (
-                                <>{t('findings.approvals.col.decideBy', 'Decide by')} </>
-                              )}
-                              <QueueDecideBy value={approval.decide_by} className="text-xs" />
-                            </span>
-                          ) : null,
-
-                          // "Your request" in the controls already says who asked.
-                          approval.status === 'pending' &&
-                          !approval.batch_id &&
-                          can(Permission.FindingsApprove) &&
-                          isOwnApproval(approval, currentUserId) ? null : (
-                            <RequesterCell
-                              key="by"
-                              inline
-                              approval={approval}
-                              currentUserId={currentUserId}
+              {/* The tab panel: its id is what the tab triggers point at. */}
+              <TabsContent value={view}>
+                <PageStack>
+                  {titleRow}
+                  {view === 'groups' ? (
+                    <GroupExceptionsPanel
+                      status={lensStatus}
+                      pagination={list.pagination}
+                      onPaginationChange={list.setPagination}
+                      currentUserId={currentUserId}
+                      openId={openBatch}
+                      onOpenChange={changeOpenBatch}
+                      onDecided={mutate}
+                      toolbarStart={statusLens}
+                      toolbarEnd={refreshButton}
+                    />
+                  ) : noAccess ? (
+                    <NoAccessState
+                      title={t('findings.approvals.errorTitle', 'approval requests')}
+                      permission={Permission.FindingsRead}
+                    />
+                  ) : (
+                    <DataTable
+                      columns={columns}
+                      data={approvals}
+                      caption={viewTitle}
+                      // The first read: skeleton rows under a toolbar that stays.
+                      isLoading={isInitialLoading}
+                      isRefreshing={isValidating && !!data}
+                      refreshingLabel={t('findings.approvals.refreshing', 'Refreshing requests')}
+                      // A failed read keeps the page, its tabs and the other
+                      // view; the table says what failed and offers Retry.
+                      error={error}
+                      onRetry={() => void mutate()}
+                      errorTitle={t('findings.approvals.errorTitle', 'approval requests')}
+                      manualPagination
+                      pageCount={pageCount}
+                      rowCount={data?.total ?? 0}
+                      pagination={list.pagination}
+                      onPaginationChange={list.setPagination}
+                      paginationNoun={t('findings.approvals.paginationNoun', 'requests')}
+                      getRowId={(row) => row.id}
+                      pinActions
+                      showSearch={false}
+                      toolbarStart={statusLens}
+                      toolbarEnd={refreshButton}
+                      emptyState={emptyState}
+                      bulk={bulkDecide.bulk}
+                      resetSelectionKey={bulkDecide.resetKey}
+                      showSelectionCount={false}
+                      mobileRow={(approval, selection) => (
+                        <QueueCard
+                          data-testid="approval-phone-card"
+                          selection={selection}
+                          selectLabel={t('findings.bulkDecide.selectRow', 'Select {name}', {
+                            name: requestName(approval),
+                          })}
+                          href={`/findings/${encodeURIComponent(approval.finding_id)}`}
+                          title={
+                            <ApprovalFindingLink
+                              findingId={approval.finding_id}
+                              findingTitle={approval.finding_title}
                             />
-                          ),
-                        ]}
-                        actions={actionsCell(approval, 'compact')}
-                      />
-                    )}
-                  />
-                )}
-              </PageStack>
-            </TabsContent>
-          </Tabs>
+                          }
+                          // The state; under Pending (every card is pending) what
+                          // is asked for takes its place.
+                          state={showStatusColumn ? statusCell(approval) : requestedCell(approval)}
+                          reason={
+                            <div className="grid gap-1">
+                              <JustificationCell approval={approval} lines={2} />
+                              {approval.expires_at && (
+                                <span className="text-meta text-muted-foreground">
+                                  {t('findings.approvals.col.expires', 'Acceptance ends')}{' '}
+                                  {formatCalendarDate(approval.expires_at, locale)}
+                                </span>
+                              )}
+                            </div>
+                          }
+                          // What is asked, by when, then who asked (cut first).
+                          meta={[
+                            showStatusColumn ? (
+                              <span key="asked">{requestedCell(approval)}</span>
+                            ) : null,
+                            approval.decide_by && approval.status === 'pending' ? (
+                              <span key="due">
+                                {/* "Overdue, 12 Nov" says it alone. */}
+                                {decideByState(approval.decide_by) !== 'overdue' && (
+                                  <>{t('findings.approvals.col.decideBy', 'Decide by')} </>
+                                )}
+                                <QueueDecideBy value={approval.decide_by} className="text-xs" />
+                              </span>
+                            ) : null,
+
+                            // "Your request" in the controls already says who asked.
+                            approval.status === 'pending' &&
+                            !approval.batch_id &&
+                            can(Permission.FindingsApprove) &&
+                            isOwnApproval(approval, currentUserId) ? null : (
+                              <RequesterCell
+                                key="by"
+                                inline
+                                approval={approval}
+                                currentUserId={currentUserId}
+                              />
+                            ),
+                          ]}
+                          actions={actionsCell(approval, 'compact')}
+                        />
+                      )}
+                    />
+                  )}
+                </PageStack>
+              </TabsContent>
+            </Tabs>
+          </ListSettle>
         </PageStack>
       </Main>
 

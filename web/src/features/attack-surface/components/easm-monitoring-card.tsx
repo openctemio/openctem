@@ -206,7 +206,7 @@ export function EASMMonitoringCard() {
                 : undefined
             }
           >
-            <Play className="me-2 h-4 w-4" aria-hidden />
+            <Play className="h-4 w-4" aria-hidden />
             {t('attackSurface.monitoring.runNow', 'Run now')}
           </Button>
         )}
