@@ -50,8 +50,6 @@ import (
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/cirun"
 	"github.com/openctemio/openctem/server/pkg/domain/durablejob"
-	"github.com/openctemio/openctem/server/pkg/domain/integration"
-	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/suppression"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -492,15 +490,14 @@ func (s *Service) auditRejudge(ctx context.Context, run *cirun.Run, req RejudgeR
 // opened a merge request a serious finding blocked.
 func (s *Service) alertSeriousReopen(ctx context.Context, run *cirun.Run, decided int) {
 	rid := run.ID
-	s.alertAdmins(ctx, run.TenantID, AdminAlert{
-		EventType: string(integration.EventTypeCIGateReopened), Severity: notificationdom.SeverityHigh,
+	s.alertAdmins(ctx, run.TenantID, gateReopenedAlert(AdminAlert{
 		Title: "Merge request reopened by a decision: " + run.Repository,
 		Body: fmt.Sprintf("A decision in the platform opened pull request %s of %s at %s: %d finding(s) that blocked it, among them a secret, a known-exploited or a critical finding, no longer count.",
 			plain(run.PullRequest, 32), run.Repository, shortSHA(run.CommitSHA), decided),
 		URL: RunPath(run.ID), Aggregate: "ci_run", AggregateID: &rid,
 		Metadata: map[string]any{alertActionKey: "reopened", metaRepository: run.Repository, "pull_request": run.PullRequest,
 			"decided": decided},
-	})
+	}))
 }
 
 // reopenPaused records and announces that a person's reopens are held
@@ -517,14 +514,13 @@ func (s *Service) reopenPaused(ctx context.Context, req RejudgeRequest, key ciru
 			WithMetadata("repository_asset_id", key.RepositoryAssetID.String()).
 			WithMetadata("pull_request", key.PullRequest))
 	tid := req.TenantID
-	s.alertAdmins(ctx, req.TenantID, AdminAlert{
-		EventType: string(integration.EventTypeCIGateReopened), Severity: notificationdom.SeverityHigh,
+	s.alertAdmins(ctx, req.TenantID, gateReopenedAlert(AdminAlert{
 		Title: "Reopening merge requests paused for one person",
 		Body: fmt.Sprintf("One person's decisions reopened %d blocked merge requests with a serious finding within an hour. Their decisions still apply to findings; the merge requests they would reopen wait until an owner resumes them in the CI settings.",
 			cirun.DefaultReopenLimit),
 		URL: "/ci-cd?view=settings", Aggregate: "ci_settings", AggregateID: &tid,
 		Metadata: map[string]any{alertActionKey: "reopen_paused", "user_id": who},
-	})
+	}))
 }
 
 // ------------------------------------------------------------- re-run check --
