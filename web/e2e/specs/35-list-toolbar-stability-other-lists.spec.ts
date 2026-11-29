@@ -6,6 +6,7 @@
  */
 import { test } from '../fixtures/authenticated-page'
 import {
+  firstLoadHoldsStill,
   headerHoldsStill,
   pagingHoldsStill,
   saysItsCountOnce,
@@ -51,4 +52,20 @@ test.describe('Credential leaks list header', { tag: ['@credentials'] }, () => {
 test.describe('Scan workflows list header', { tag: ['@scans'] }, () => {
   headerHoldsStill('/scans/workflows')
   saysItsCountOnce('/scans/workflows')
+})
+// The other lists with a title row: the first load only (nothing drawn moves
+// when the data arrive), the rest of the sequence needs a toolbar spec of its own.
+test.describe('Other list headers on first load', { tag: ['@lists'] }, () => {
+  for (const route of [
+    '/findings/approvals',
+    '/findings/ready-to-close',
+    '/assets/changes',
+    '/assets/groups',
+    '/exposures',
+    '/attack-surface/changes',
+    '/components',
+    '/scans/approvals',
+    '/settings/audit-log',
+  ])
+    firstLoadHoldsStill(route, { optional: true })
 })
