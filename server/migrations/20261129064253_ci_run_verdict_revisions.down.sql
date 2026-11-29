@@ -3,6 +3,7 @@ ALTER TABLE durable_jobs DROP CONSTRAINT IF EXISTS chk_durable_jobs_kind;
 ALTER TABLE durable_jobs ADD CONSTRAINT chk_durable_jobs_kind
     CHECK (kind IN ('jira_status_sync', 'github_status_sync', 'invitation_email'));
 
+DROP TABLE IF EXISTS ci_reopen_holds;
 DROP TABLE IF EXISTS ci_reopen_pauses;
 ALTER TABLE tenants DROP COLUMN IF EXISTS ci_reopen_on_decision;
 
