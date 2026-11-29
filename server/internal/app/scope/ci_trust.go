@@ -28,6 +28,7 @@ import (
 	"strings"
 	"time"
 
+	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
 	scopedom "github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -185,6 +186,9 @@ func (s *Service) ensureCITrustEntry(ctx context.Context, tenantID shared.ID, in
 	case err != nil:
 		return o, err
 	}
+	s.auditSystem(ctx, t, auditdom.ActionScopeTargetCreated, auditdom.SeverityMedium,
+		fmt.Sprintf("Scope entry %s added by the CI trust %q", t.Pattern(), in.TrustName),
+		ciTrustAuditMeta(t, in.TrustName, in.By))
 	return link(t.ID(), scopedom.CITrustCreated)
 }
 
@@ -213,6 +217,9 @@ func (s *Service) retireCITrustEntry(ctx context.Context, tenantID shared.ID, ta
 	}); err != nil {
 		return fmt.Errorf("retire scope entry: %w", err)
 	}
+	s.auditSystem(ctx, t, auditdom.ActionScopeTargetDeleted, auditdom.SeverityMedium,
+		fmt.Sprintf("Scope entry %s retired: no CI trust claims it any more", t.Pattern()),
+		ciTrustAuditMeta(t, "", ""))
 	s.logger.Info("scope entry retired with its ci trust", "id", targetID.String())
 	return nil
 }
@@ -296,6 +303,11 @@ func (s *Service) activateProvenEntry(ctx context.Context, tenantID, targetID sh
 	if err := s.commitEntry(ctx, before, t, false, func() error { return s.targetRepo.Update(ctx, t) }); err != nil {
 		return fmt.Errorf("activate proven scope entry: %w", err)
 	}
+	msg := fmt.Sprintf("Scope entry %s put into effect by a verified CI run", t.Pattern())
+	if approvals > 0 {
+		msg = fmt.Sprintf("Scope entry %s proven by a verified CI run; it waits for %d approval(s)", t.Pattern(), approvals)
+	}
+	s.auditSystem(ctx, t, auditdom.ActionScopeTargetActivated, auditdom.SeverityMedium, msg, ciTrustAuditMeta(t, "", ""))
 	if approvals > 0 {
 		s.NotifyAdminsMsg(ctx, tenantID, "A CI scope entry waits for approval",
 			fmt.Sprintf("A verified pipeline ran under %s; it waits for %d approval(s) before it is in scope.", t.Pattern(), approvals),
@@ -413,4 +425,23 @@ func (s *Service) CITrustLinks(ctx context.Context, tenantID, trustID shared.ID)
 		return nil, err
 	}
 	return links, nil
+}
+
+// ciTrustAuditMeta is what a CI trust's change to an entry records: the
+// entry's state after the change, the trust and the person who saved it
+// (when known).
+func ciTrustAuditMeta(t *scopedom.Target, trust, by string) map[string]any {
+	meta := map[string]any{
+		"origin":             string(t.Origin()),
+		"target_type":        string(t.TargetType()),
+		"status":             t.Status().String(),
+		"approvals_required": t.ApprovalsRequired(),
+	}
+	if trust != "" {
+		meta["ci_trust"] = trust
+	}
+	if by != "" {
+		meta["requested_by"] = by
+	}
+	return meta
 }
