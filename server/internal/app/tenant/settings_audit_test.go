@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/openctemio/openctem/server/pkg/weblink"
+
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
@@ -130,7 +132,7 @@ func TestNotifySecurityLoosened(t *testing.T) {
 		t.Fatalf("critical change: %d notices, want 2 (one per administrator)", len(rec.got))
 	}
 	p := rec.got[0].params
-	if p.URL != "/settings/authentication" || p.NotificationType != notificationdom.TypeSystemAlert ||
+	if p.URL != weblink.SignIn || p.NotificationType != notificationdom.TypeSystemAlert ||
 		p.Title != "Sign-in security was loosened" || p.Severity != notificationdom.SeverityHigh {
 		t.Errorf("unexpected notice: %+v", p)
 	}
@@ -183,7 +185,7 @@ func TestNotifySecurityLoosenedSensorJobs(t *testing.T) {
 	svc.notifySecurityLoosened(ctx, tid, actx,
 		tenantdom.SecuritySettings{MFARequired: true},
 		tenantdom.SecuritySettings{AllowSensorCustomTemplates: true})
-	if len(rec.got) != 1 || rec.got[0].params.URL != "/settings/authentication" {
+	if len(rec.got) != 1 || rec.got[0].params.URL != weblink.SignIn {
 		t.Fatalf("mixed change: want one notice linking Authentication, got %+v", rec.got)
 	}
 	for _, want := range []string{"two-factor no longer required", "sensor custom templates allowed"} {

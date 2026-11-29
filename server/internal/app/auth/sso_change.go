@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/weblink"
+
 	identityproviderdom "github.com/openctemio/openctem/server/pkg/domain/identityprovider"
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -336,7 +338,7 @@ func (s *SSOChangeService) notifyOwners(ctx context.Context, c *ssochange.Change
 }
 
 // SSOChangeReviewPath is the web page where an owner reviews pending changes.
-const SSOChangeReviewPath = "/settings/sso-approvals"
+const SSOChangeReviewPath = weblink.SignInSSOApprovals
 
 // identityProviderNoun names a provider type for a summary: "Google
 // Workspace identity provider", or just "identity provider" for an unknown id

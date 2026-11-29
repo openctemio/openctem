@@ -12,6 +12,8 @@ import (
 	"math"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/weblink"
+
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 )
@@ -179,9 +181,9 @@ func Evaluate(sec *tenant.SecuritySettings, c *Counts, now time.Time) *Overview 
 	}
 	// Each link opens the page at the setting (the web settings anchors).
 	const (
-		linkTwoFactor     = "/settings/authentication#two-factor"
-		linkEmailVerify   = "/settings/authentication#email-verification"
-		linkIPAllowlist   = "/settings/authentication#ip-allowlist"
+		linkTwoFactor     = weblink.SignInTwoFactor
+		linkEmailVerify   = weblink.SignInEmailVerify
+		linkIPAllowlist   = weblink.SignInIPAllowlist
 		linkSensorOptIns  = "/settings/scanning/sensor-safety#opt-ins"
 		linkPrivateTarget = "/settings/scanning/sensor-safety#private-targets"
 		linkMembers       = "/settings/members"
@@ -238,7 +240,7 @@ func Evaluate(sec *tenant.SecuritySettings, c *Counts, now time.Time) *Overview 
 		if c.VerifiedDomains > 0 {
 			st = StatusPass
 		}
-		add(CheckVerifiedDomain, GroupOrganization, st, intp(c.VerifiedDomains), "/settings/domains")
+		add(CheckVerifiedDomain, GroupOrganization, st, intp(c.VerifiedDomains), weblink.SignInVerifiedDomains)
 		add(CheckSupportAccess, GroupOrganization, countStatus(c.ActiveSupportGrants, StatusWarn), intp(c.ActiveSupportGrants), "/settings/support-access")
 	}
 

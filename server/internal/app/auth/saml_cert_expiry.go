@@ -10,6 +10,8 @@ import (
 	"math"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/weblink"
+
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
 	samldom "github.com/openctemio/openctem/server/pkg/domain/samlprovider"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -161,7 +163,7 @@ func (s *SAMLService) alertCertificateExpiry(ctx context.Context, tenantID share
 				Message:          msg,
 				Severity:         notificationdom.SeverityHigh,
 				ResourceType:     "saml_provider",
-				URL:              "/settings/authentication",
+				URL:              weblink.SignInSingleSignOn,
 			}); err != nil {
 				s.logger.Error("notify owner of saml certificate expiry", "tenant_id", tenantID.String(), "error", err)
 			}
