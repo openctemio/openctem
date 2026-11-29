@@ -473,11 +473,13 @@ export function AddConnectionDialog({ open, onOpenChange, onSuccess }: AddConnec
                 onClick={handleTestConnection}
                 disabled={testStatus === 'testing' || isMutating}
               >
-                {testStatus === 'testing' ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                {testStatus === 'testing' ? (
+                  <Loader2 className="me-2 h-4 w-4 animate-spin" />
+                ) : null}
                 {t('scmIntegration.actions.test', 'Test connection')}
               </Button>
               <Button type="submit" disabled={isMutating || testStatus === 'testing'}>
-                {isMutating ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                {isMutating ? <Loader2 className="me-2 h-4 w-4 animate-spin" /> : null}
                 {t('scmIntegration.page.addConnection', 'Add connection')}
               </Button>
             </DialogFooter>
