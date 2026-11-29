@@ -211,9 +211,11 @@ or turning discovery on. Exclusions follow the same mode: in Off and On a new
 exclusion is in effect at once, recorded with its creator as `approved_by`;
 extending it keeps it in effect; taking it out of effect needs the route's
 permission and step-up, not a second person. In Strict an exclusion waits
-for another holder of `attack_surface:scope:exclusions:approve`, an
-extension goes back to review, and taking it out of effect needs an
-approver other than its requester (`Exclusion.AuthorizeReduction`). An
+for another holder of `attack_surface:scope:exclusions:approve`; once in
+effect, an extension keeps it in effect (a later end only adds protection;
+it is audited with the window before and after, and the exclusion approvers
+are told), and taking it out of effect or shortening it needs an approver
+other than its requester with step-up (`Exclusion.AuthorizeReduction`). An
 unreadable or unknown mode is Strict (`scangov.ScopeEntriesNeedApproval`).
 The web console follows `approval_policy.entries_need_approval` and the
 status the API returns: outside Strict it shows no request or approval

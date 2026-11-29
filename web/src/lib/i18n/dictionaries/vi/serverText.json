@@ -400,6 +400,8 @@
   "serverText.scope.entry_widened.title": "Mục phạm vi đã được mở rộng",
   "serverText.scope.exclusion_deactivated.body": "{type} {pattern}",
   "serverText.scope.exclusion_deactivated.title": "Loại trừ phạm vi đã bị tắt",
+  "serverText.scope.exclusion_extended.body": "{type} {pattern} nay kết thúc lúc {until_at} (trước là {from_at}). Loại trừ vẫn có hiệu lực.",
+  "serverText.scope.exclusion_extended.title": "Loại trừ phạm vi đã được gia hạn",
   "serverText.scope.exclusion_removed.body": "{type} {pattern}",
   "serverText.scope.exclusion_removed.title": "Loại trừ phạm vi đã bị xóa",
   "serverText.scope.exclusion_shortened.body": "{type} {pattern}",

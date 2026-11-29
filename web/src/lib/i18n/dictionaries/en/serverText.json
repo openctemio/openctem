@@ -400,6 +400,8 @@
   "serverText.scope.entry_widened.title": "Scope entry widened",
   "serverText.scope.exclusion_deactivated.body": "{type} {pattern}",
   "serverText.scope.exclusion_deactivated.title": "Scope exclusion deactivated",
+  "serverText.scope.exclusion_extended.body": "{type} {pattern} now ends at {until_at} (was {from_at}). It stays in effect.",
+  "serverText.scope.exclusion_extended.title": "Scope exclusion extended",
   "serverText.scope.exclusion_removed.body": "{type} {pattern}",
   "serverText.scope.exclusion_removed.title": "Scope exclusion removed",
   "serverText.scope.exclusion_shortened.body": "{type} {pattern}",

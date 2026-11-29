@@ -922,7 +922,9 @@ func (s *Service) UpdateExclusion(ctx context.Context, exclusionID string, tenan
 		exclusion.UpdateReason(*input.Reason)
 	}
 	if input.ExpiresAt != nil {
-		exclusion.UpdateExpiresAt(input.ExpiresAt, needsReview)
+		// A later end keeps the exclusion in effect: it only adds
+		// protection (the caller audits it and tells the approvers).
+		exclusion.UpdateExpiresAt(input.ExpiresAt)
 	}
 	if input.Kind != nil || input.ExpiresAt != nil {
 		if err := s.checkClosingReach(ctx, parsedTenantID, exclusion.Kind(), exclusion.ExclusionType(),

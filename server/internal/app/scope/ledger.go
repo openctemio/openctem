@@ -202,8 +202,9 @@ func (s *Service) commitExclusionLedger(ctx context.Context, before *jobsign.Led
 	case s.ledger == nil, before == nil && after == nil:
 		return save()
 	case after == nil && !deleted && e.IsPending():
-		// A window extended back to review stays in the ledger as it was
-		// until it is approved again: the ledger only keeps the stricter.
+		// An exclusion not in effect (pending its review) stays in the
+		// ledger as it was until it is approved: the ledger only keeps the
+		// stricter.
 		return save()
 	case after == nil:
 		op = jobsign.LedgerOp{Op: jobsign.OpRemoveExclusion, ID: before.ID}
