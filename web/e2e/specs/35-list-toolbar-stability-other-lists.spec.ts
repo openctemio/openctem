@@ -55,17 +55,20 @@ test.describe('Scan workflows list header', { tag: ['@scans'] }, () => {
 })
 // The other lists with a title row: the first load only (nothing drawn moves
 // when the data arrive), the rest of the sequence needs a toolbar spec of its own.
-test.describe('Other list headers on first load', { tag: ['@lists'] }, () => {
-  for (const route of [
-    '/findings/approvals',
-    '/findings/ready-to-close',
-    '/assets/changes',
-    '/assets/groups',
-    '/exposures',
-    '/attack-surface/changes',
-    '/components',
-    '/scans/approvals',
-    '/settings/audit-log',
-  ])
+test.describe('Finding list headers on first load', { tag: ['@findings'] }, () => {
+  for (const route of ['/findings/approvals', '/findings/ready-to-close', '/exposures'])
     firstLoadHoldsStill(route, { optional: true })
+})
+test.describe('Inventory list headers on first load', { tag: ['@assets'] }, () => {
+  for (const route of ['/assets/changes', '/assets/groups', '/components'])
+    firstLoadHoldsStill(route, { optional: true })
+})
+test.describe('Attack surface changes header on first load', { tag: ['@attack-surface'] }, () => {
+  firstLoadHoldsStill('/attack-surface/changes', { optional: true })
+})
+test.describe('Scan approvals header on first load', { tag: ['@scans'] }, () => {
+  firstLoadHoldsStill('/scans/approvals', { optional: true })
+})
+test.describe('Audit log header on first load', { tag: ['@settings'] }, () => {
+  firstLoadHoldsStill('/settings/audit-log', { optional: true })
 })

@@ -76,6 +76,7 @@ import { ComponentPhoneCard } from './component-phone-card'
 import { SbomExportDialog } from './sbom-export-dialog'
 import { SbomImportDialog } from './sbom-import-dialog'
 import { VexImportDialog } from './vex-import-dialog'
+import { ListSettle } from '@/features/shared/components/settle-group'
 
 const PANEL_ID = 'component-filters'
 
@@ -557,94 +558,98 @@ export function ComponentsListView() {
           )}
         </PageHeader>
 
-        <MetricStrip
-          loading={summaryLoading && !summary}
-          items={metrics}
-          listFirst
-          listEmpty={!!data && total === 0 && !narrowed}
-        />
-        {titleRow}
-
-        {noAccess ? (
-          <NoAccessState title={t('components.list.subject', 'the components list')} />
-        ) : (
-          <DataTable
-            columns={columns}
-            data={data?.data ?? []}
-            error={readError}
-            onRetry={() => void mutate()}
-            errorTitle={t('components.list.subject', 'the components list')}
-            showSearch={false}
-            search={{
-              value: search,
-              onChange: setSearch,
-              placeholder: t('components.searchPlaceholder', 'Search packages…'),
-              label: t('components.searchLabel', 'Search packages by name or namespace'),
-            }}
-            // One filter entry per width: Add filter from 768, this button
-            // (joined to the search field) on a phone, where it opens the sheet.
-            filterToggle={{
-              open: false,
-              onToggle: () => setSheetOpen(true),
-              onOpenSheet: () => setSheetOpen(true),
-              activeCount,
-              controlsId: PANEL_ID,
-              label: t('components.filtersLabel', 'Component filters'),
-              sheetOnly: true,
-            }}
-            toolbarStart={<AddFilterPanel>{facets}</AddFilterPanel>}
-            toolbarBelow={chipsRow}
-            manualPagination
-            rowCount={total}
-            pageCount={Math.max(1, data?.total_pages ?? 1)}
-            pagination={list.pagination}
-            onPaginationChange={list.setPagination}
-            pageSize={list.perPage}
-            pageSizeOptions={[...COMPONENT_PAGE_SIZES]}
-            sorting={list.sorting}
-            onSortingChange={list.setSorting}
-            getRowId={(p) => p.id}
-            isLoading={isLoading && !data}
-            isRefreshing={refreshing}
-            refreshingLabel={t('components.list.refreshing', 'Refreshing components')}
-            // A first run has nothing to search, filter or arrange.
-            showToolbar={!firstRun}
-            staleAt={readAt}
-            refreshFailed={!!error && !!data}
-            onRefresh={() => void mutate()}
-            onRowClick={(p) => router.push(componentHref(p.id))}
-            initialColumnVisibility={{ last_seen: false }}
-            mobileRow={(p) => (
-              <ComponentPhoneCard item={p} onOpen={() => router.push(componentHref(p.id))} />
-            )}
-            paginationNoun={t('components.list.noun', 'packages')}
-            isFiltered={narrowed}
-            onClearFilters={clearFilters}
-            emptyState={{
-              nothingYet: (
-                <EmptyState
-                  icon={Package}
-                  title={t('components.empty.title', 'No components yet')}
-                  description={t(
-                    'components.empty.description',
-                    'Components appear when a sensor runs an SCA tool, a CI job uploads a report, or you import an SBOM (CycloneDX or SPDX JSON).'
-                  )}
-                  action={
-                    <Button variant="outline" size="sm" asChild>
-                      <Link href="/sensors">
-                        {t('components.empty.sensors', 'Set up a sensor')}
-                      </Link>
-                    </Button>
-                  }
-                />
-              ),
-              noMatch: {
-                title: t('components.noMatch', 'No packages match these filters'),
-                hint: t('components.noMatchHint', 'Remove a filter or clear the search.'),
-              },
-            }}
+        {/* A first run (no components yet) draws neither the strip nor the
+            toolbar: the section shows once the list has answered. */}
+        <ListSettle>
+          <MetricStrip
+            loading={summaryLoading && !summary}
+            items={metrics}
+            listFirst
+            listEmpty={!!data && total === 0 && !narrowed}
           />
-        )}
+          {titleRow}
+
+          {noAccess ? (
+            <NoAccessState title={t('components.list.subject', 'the components list')} />
+          ) : (
+            <DataTable
+              columns={columns}
+              data={data?.data ?? []}
+              error={readError}
+              onRetry={() => void mutate()}
+              errorTitle={t('components.list.subject', 'the components list')}
+              showSearch={false}
+              search={{
+                value: search,
+                onChange: setSearch,
+                placeholder: t('components.searchPlaceholder', 'Search packages…'),
+                label: t('components.searchLabel', 'Search packages by name or namespace'),
+              }}
+              // One filter entry per width: Add filter from 768, this button
+              // (joined to the search field) on a phone, where it opens the sheet.
+              filterToggle={{
+                open: false,
+                onToggle: () => setSheetOpen(true),
+                onOpenSheet: () => setSheetOpen(true),
+                activeCount,
+                controlsId: PANEL_ID,
+                label: t('components.filtersLabel', 'Component filters'),
+                sheetOnly: true,
+              }}
+              toolbarStart={<AddFilterPanel>{facets}</AddFilterPanel>}
+              toolbarBelow={chipsRow}
+              manualPagination
+              rowCount={total}
+              pageCount={Math.max(1, data?.total_pages ?? 1)}
+              pagination={list.pagination}
+              onPaginationChange={list.setPagination}
+              pageSize={list.perPage}
+              pageSizeOptions={[...COMPONENT_PAGE_SIZES]}
+              sorting={list.sorting}
+              onSortingChange={list.setSorting}
+              getRowId={(p) => p.id}
+              isLoading={isLoading && !data}
+              isRefreshing={refreshing}
+              refreshingLabel={t('components.list.refreshing', 'Refreshing components')}
+              // A first run has nothing to search, filter or arrange.
+              showToolbar={!firstRun}
+              staleAt={readAt}
+              refreshFailed={!!error && !!data}
+              onRefresh={() => void mutate()}
+              onRowClick={(p) => router.push(componentHref(p.id))}
+              initialColumnVisibility={{ last_seen: false }}
+              mobileRow={(p) => (
+                <ComponentPhoneCard item={p} onOpen={() => router.push(componentHref(p.id))} />
+              )}
+              paginationNoun={t('components.list.noun', 'packages')}
+              isFiltered={narrowed}
+              onClearFilters={clearFilters}
+              emptyState={{
+                nothingYet: (
+                  <EmptyState
+                    icon={Package}
+                    title={t('components.empty.title', 'No components yet')}
+                    description={t(
+                      'components.empty.description',
+                      'Components appear when a sensor runs an SCA tool, a CI job uploads a report, or you import an SBOM (CycloneDX or SPDX JSON).'
+                    )}
+                    action={
+                      <Button variant="outline" size="sm" asChild>
+                        <Link href="/sensors">
+                          {t('components.empty.sensors', 'Set up a sensor')}
+                        </Link>
+                      </Button>
+                    }
+                  />
+                ),
+                noMatch: {
+                  title: t('components.noMatch', 'No packages match these filters'),
+                  hint: t('components.noMatchHint', 'Remove a filter or clear the search.'),
+                },
+              }}
+            />
+          )}
+        </ListSettle>
 
         <FilterSheet
           open={sheetOpen}
