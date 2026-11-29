@@ -119,6 +119,7 @@ import {
 import { SEVERITY_LEVELS } from '@/lib/severity'
 import { SEVERITY_LABELS as SHARED_SEVERITY_LABELS } from '@/lib/severity'
 import { formatNumber } from '@/lib/app-locale'
+import { ListSettle } from '@/features/shared/components/settle-group'
 
 type ActionType = ExposureActionType
 
@@ -754,104 +755,111 @@ export default function ExposuresPage() {
 
         <Tabs value={tab} onValueChange={setTabParam}>
           <TabsContent value="list">
+            {/* A first run (no exposures yet) draws no toolbar: the list
+                section shows once the list has answered. */}
             <PageStack>
-              {statsError ? (
-                <ErrorState
-                  title={t('exposures.stats.errorTitle', 'exposure statistics')}
-                  error={statsError}
-                  onRetry={() => refreshStats()}
-                />
-              ) : (
-                <MetricStrip loading={statsLoading} items={metrics} listFirst />
-              )}
+              <ListSettle>
+                {statsError ? (
+                  <ErrorState
+                    title={t('exposures.stats.errorTitle', 'exposure statistics')}
+                    error={statsError}
+                    onRetry={() => refreshStats()}
+                  />
+                ) : (
+                  <MetricStrip loading={statsLoading} items={metrics} listFirst />
+                )}
 
-              {/* On a phone the list comes first: the tiles follow it. */}
-              {titleRow}
-              {noAccess ? (
-                <NoAccessState title={t('exposures.list.subject', 'the exposures list')} />
-              ) : (
-                <DataTable
-                  columns={columns}
-                  data={exposures}
-                  error={readError}
-                  onRetry={handleRefresh}
-                  errorTitle={t('exposures.list.subject', 'the exposures list')}
-                  isLoading={exposuresLoading && exposures.length === 0}
-                  // A first run has nothing to search, filter or arrange.
-                  showToolbar={!firstRun}
-                  staleAt={readAt}
-                  refreshFailed={!!exposuresError && exposures.length > 0}
-                  onRefresh={handleRefresh}
-                  showSearch={false}
-                  search={{
-                    value: searchQuery,
-                    onChange: handleSearch,
-                    placeholder: t('exposures.search.placeholder', 'Search exposures…'),
-                    label: t('exposures.search.label', 'Search exposures'),
-                  }}
-                  // One filter entry per width: Add filter from 768, this button
-                  // (joined to the search field) on a phone, where it opens the sheet.
-                  filterToggle={{
-                    open: false,
-                    onToggle: () => setFilterSheetOpen(true),
-                    onOpenSheet: () => setFilterSheetOpen(true),
-                    activeCount: chipCount + (activeView !== 'needs_attention' ? 1 : 0),
-                    controlsId: 'exposure-filters',
-                    label: t('exposures.filter.sheetTitle', 'Exposure filters'),
-                    sheetOnly: true,
-                  }}
-                  toolbarStart={toolbarStart}
-                  toolbarBelow={chipsRow}
-                  getRowId={(e) => e.id}
-                  manualPagination
-                  rowCount={total}
-                  pagination={pagination}
-                  onPaginationChange={setPagination}
-                  paginationNoun={t('exposures.list.noun', 'exposures')}
-                  onRowClick={setDetailExposure}
-                  bulk={exposuresBulk}
-                  selectMode={phoneSelect.selectMode}
-                  resetSelectionKey={selectionEpoch}
-                  showSelectionCount={false}
-                  mobileRow={(exposure, selection) => (
-                    <ExposurePhoneCard
-                      exposure={exposure}
-                      selection={selection}
-                      onOpen={setDetailExposure}
-                      actions={<ExposureRowMenu exposure={exposure} handlers={rowHandlers} />}
-                    />
-                  )}
-                  isFiltered={hasActiveFilters}
-                  onClearFilters={clearFilters}
-                  emptyState={{
-                    nothingYet: (
-                      <EmptyState
-                        icon={Radar}
-                        title={t('exposures.list.empty', 'No exposures')}
-                        description={t(
-                          'exposures.list.emptyHint',
-                          'Your attack surface has no open exposure events.'
-                        )}
+                {/* On a phone the list comes first: the tiles follow it. */}
+                {titleRow}
+                {noAccess ? (
+                  <NoAccessState title={t('exposures.list.subject', 'the exposures list')} />
+                ) : (
+                  <DataTable
+                    columns={columns}
+                    data={exposures}
+                    error={readError}
+                    onRetry={handleRefresh}
+                    errorTitle={t('exposures.list.subject', 'the exposures list')}
+                    isLoading={exposuresLoading && exposures.length === 0}
+                    // A first run has nothing to search, filter or arrange.
+                    showToolbar={!firstRun}
+                    staleAt={readAt}
+                    refreshFailed={!!exposuresError && exposures.length > 0}
+                    onRefresh={handleRefresh}
+                    showSearch={false}
+                    search={{
+                      value: searchQuery,
+                      onChange: handleSearch,
+                      placeholder: t('exposures.search.placeholder', 'Search exposures…'),
+                      label: t('exposures.search.label', 'Search exposures'),
+                    }}
+                    // One filter entry per width: Add filter from 768, this button
+                    // (joined to the search field) on a phone, where it opens the sheet.
+                    filterToggle={{
+                      open: false,
+                      onToggle: () => setFilterSheetOpen(true),
+                      onOpenSheet: () => setFilterSheetOpen(true),
+                      activeCount: chipCount + (activeView !== 'needs_attention' ? 1 : 0),
+                      controlsId: 'exposure-filters',
+                      label: t('exposures.filter.sheetTitle', 'Exposure filters'),
+                      sheetOnly: true,
+                    }}
+                    toolbarStart={toolbarStart}
+                    toolbarBelow={chipsRow}
+                    getRowId={(e) => e.id}
+                    manualPagination
+                    rowCount={total}
+                    pagination={pagination}
+                    onPaginationChange={setPagination}
+                    paginationNoun={t('exposures.list.noun', 'exposures')}
+                    onRowClick={setDetailExposure}
+                    bulk={exposuresBulk}
+                    selectMode={phoneSelect.selectMode}
+                    resetSelectionKey={selectionEpoch}
+                    showSelectionCount={false}
+                    mobileRow={(exposure, selection) => (
+                      <ExposurePhoneCard
+                        exposure={exposure}
+                        selection={selection}
+                        onOpen={setDetailExposure}
+                        actions={<ExposureRowMenu exposure={exposure} handlers={rowHandlers} />}
                       />
-                    ),
-                    noMatch: {
-                      title: t('exposures.list.emptyFiltered', 'No exposures match these filters'),
-                      hint: t(
-                        'exposures.list.emptyFilteredHint',
-                        'Try removing a filter or clearing them all.'
+                    )}
+                    isFiltered={hasActiveFilters}
+                    onClearFilters={clearFilters}
+                    emptyState={{
+                      nothingYet: (
+                        <EmptyState
+                          icon={Radar}
+                          title={t('exposures.list.empty', 'No exposures')}
+                          description={t(
+                            'exposures.list.emptyHint',
+                            'Your attack surface has no open exposure events.'
+                          )}
+                        />
                       ),
-                    },
-                  }}
-                />
-              )}
-              {bulkParts.dialogs}
-              <FilterSheet
-                open={filterSheetOpen}
-                onOpenChange={setFilterSheetOpen}
-                title={t('exposures.filter.sheetTitle', 'Exposure filters')}
-              >
-                {facetPanel(true)}
-              </FilterSheet>
+                      noMatch: {
+                        title: t(
+                          'exposures.list.emptyFiltered',
+                          'No exposures match these filters'
+                        ),
+                        hint: t(
+                          'exposures.list.emptyFilteredHint',
+                          'Try removing a filter or clearing them all.'
+                        ),
+                      },
+                    }}
+                  />
+                )}
+                {bulkParts.dialogs}
+                <FilterSheet
+                  open={filterSheetOpen}
+                  onOpenChange={setFilterSheetOpen}
+                  title={t('exposures.filter.sheetTitle', 'Exposure filters')}
+                >
+                  {facetPanel(true)}
+                </FilterSheet>
+              </ListSettle>
             </PageStack>
           </TabsContent>
 

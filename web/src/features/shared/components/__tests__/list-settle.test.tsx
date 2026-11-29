@@ -2,6 +2,14 @@ import { describe, expect, it, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import { ListSettle, SettleSignal } from '../settle-group'
 import { MetricStrip, type MetricStripItem } from '../metric-strip'
+import type { ColumnDef } from '@tanstack/react-table'
+import { DataTable } from '../data-table/data-table'
+
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
 
 vi.mock('@/context/bootstrap-provider', () => ({
   useBootstrapPending: () => false,
@@ -98,5 +106,31 @@ describe('ListSettle', () => {
     const titles = screen.getAllByRole('heading', { level: 1, hidden: true })
     expect(titles).toHaveLength(2)
     expect(screen.getAllByRole('heading', { level: 1 })).toHaveLength(1)
+  })
+
+  it('waits for the first rows: an empty list draws no strip (Components, 2026-11-29)', () => {
+    // The strip and the toolbar of a list that turns out empty are not drawn
+    // (its empty state says it): before, they showed while the rows loaded,
+    // then went, and the title row jumped 96 px up.
+    type Row = { id: string; name: string }
+    const columns: ColumnDef<Row>[] = [
+      { accessorKey: 'name', header: 'Name', meta: { kind: 'name', label: 'Name' } },
+    ]
+    const tree = (rows: Row[] | undefined) => (
+      <ListSettle>
+        <MetricStrip
+          items={[{ key: 'a', label: 'Packages', value: 0, onClick: () => undefined }]}
+          listFirst
+          listEmpty={rows !== undefined && rows.length === 0}
+        />
+        <div data-slot="list-title-row">All components</div>
+        <DataTable columns={columns} data={rows ?? []} isLoading={rows === undefined} />
+      </ListSettle>
+    )
+    const { rerender } = render(tree(undefined))
+    expect(drawn()).toBe(false)
+    rerender(tree([]))
+    expect(drawn()).toBe(true)
+    expect(document.querySelector('[data-slot="metric-strip"]')).toBeNull()
   })
 })
