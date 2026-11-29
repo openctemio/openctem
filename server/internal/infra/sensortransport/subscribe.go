@@ -158,6 +158,12 @@ func (s *Server) Subscribe(ctx context.Context, _ *connect.Request[sensorv3.Subs
 	if !ok || hints == nil || auth == nil {
 		return connect.NewError(connect.CodeUnauthenticated, errNoIdentity)
 	}
+	// The interceptor refuses a tenant-less (shared) sensor before this
+	// runs (RFC-059 T11); the stream is keyed by tenant, so refuse it here
+	// too rather than rely on that ordering.
+	if !handler.TenantSensor(id.Sensor) {
+		return connect.NewError(connect.CodePermissionDenied, errors.New("scope denied"))
+	}
 	// The open rate first: a refused open costs no database work.
 	if !s.opens.allow(id.Sensor.ID.String()) {
 		metrics.SensorStreamOpensRefusedTotal.WithLabelValues("rate").Inc()
