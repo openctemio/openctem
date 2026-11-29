@@ -28,6 +28,9 @@ type mergeKey struct {
 	nullSafe []string
 }
 
+// mergeColUserID is the person column of the per-person keys below.
+const mergeColUserID = "user_id"
+
 // mergeRef is one column that references assets.id.
 type mergeRef struct {
 	table  string
@@ -103,7 +106,7 @@ var assetMergeRefs = []mergeRef{
 	// kept repository already has for the same person, pull request and
 	// commit is the same hold (the merged one is dropped, nothing is lost).
 	{table: "ci_reopen_holds", column: "repository_asset_id", tenantCol: "tenant_id", idCol: "ctid",
-		keys: []mergeKey{{cols: []string{"user_id", "pull_request", "commit_sha"}}}},
+		keys: []mergeKey{{cols: []string{mergeColUserID, "pull_request", "commit_sha"}}}},
 	// Detected technologies (RFC-112): the kept asset's row for a name wins.
 	{table: "asset_technologies", column: "asset_id", tenantCol: "tenant_id", idCol: "ctid",
 		keys: []mergeKey{{cols: []string{"name_key"}}}},
@@ -157,13 +160,13 @@ var assetMergeRefs = []mergeRef{
 	// asset, no key can conflict.
 	{table: "asset_group_member_history", column: "asset_id", tenantCol: "tenant_id"},
 	{table: "asset_owners", column: "asset_id", idCol: "id",
-		keys: []mergeKey{{cols: []string{"user_id"}}, {cols: []string{"group_id"}}}},
+		keys: []mergeKey{{cols: []string{mergeColUserID}}, {cols: []string{"group_id"}}}},
 	{table: "user_accessible_assets", column: "asset_id", tenantCol: "tenant_id", idCol: "ctid",
-		keys: []mergeKey{{cols: []string{"user_id"}}}},
+		keys: []mergeKey{{cols: []string{mergeColUserID}}}},
 	// Explicit data-scope grants follow the asset: whoever could see a merged
 	// asset by a grant sees the kept one.
 	{table: "asset_access_grants", column: "asset_id", tenantCol: "tenant_id", idCol: "id",
-		keys: []mergeKey{{cols: []string{"user_id"}}}},
+		keys: []mergeKey{{cols: []string{mergeColUserID}}}},
 	// Program provenance (RFC-065 §16.5) follows the asset; a program the
 	// kept asset is already linked to keeps the kept link. The program
 	// assignment pass derives system tags and program_only again.
