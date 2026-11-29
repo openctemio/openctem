@@ -20,7 +20,8 @@ import type { Page, Route } from '@playwright/test'
  *               sideways with controls out of view (owner report 2026-11-20:
  *               "Last 7 d..." faded at the edge read as hidden buttons)
  *   mixedRows   controls of different heights side by side in one row
- *               (clipped and mixedRows skip the nodes of a zoomable canvas)
+ *               (clipped and mixedRows skip the nodes of a zoomable canvas;
+ *               a link-styled button, `data-variant=link`, is text)
  *   untranslated English catalog strings left on a Vietnamese page (text in an
  *               element whose lang differs from the page's is content)
  *   emptyLabels a label shown with no value beside it
@@ -509,10 +510,13 @@ export async function findBreaks(
             c.r.bottom <= f.r.bottom + 1
         )
       // A multi-line field (textarea) is not a one-line control; a button drawn
-      // inside a field (Show password, Clear) is part of the field.
+      // inside a field (Show password, Clear) is part of the field. A
+      // link-styled button (`data-variant=link`, an inline text trigger) is
+      // text, not a control, as in probeRowMix (helpers/page-anatomy.ts).
       const rowControls = [...framed.values()].filter(
         (c) =>
           !c.el.matches('[role=switch],[role=checkbox],[type=checkbox],[type=radio],textarea') &&
+          c.el.getAttribute('data-variant') !== 'link' &&
           c.r.height <= 48 &&
           !insideField(c) &&
           !inCanvas(c.el) &&
