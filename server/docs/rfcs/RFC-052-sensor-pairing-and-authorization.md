@@ -202,7 +202,15 @@ Signature: sig1=:<base64 Ed25519 signature>:
 - The nonce is single-use per key within the window (Redis `SET NX`, a
   per-replica cache when Redis is unavailable).
 - The body is checked against `Content-Digest` after the signature verifies
-  (so an unauthenticated client cannot make the API buffer a body).
+  (so an unauthenticated client cannot make the API read a body). On the v1
+  and v2 routes the authenticator does not read it: the signature covers the
+  `Content-Digest` header, and the body is hashed as the route reads it,
+  under the route's own body limit (16 MiB for results, 32 MiB for a feed
+  relay file) rather than the global 10 MiB. The read that reaches the end
+  fails on a mismatch, so every route reads the whole body before it acts on
+  it (a JSON route reads it whole, then decodes); a body over the route's
+  limit answers `413`. The v3 binding reads the (bounded) message and checks
+  it before the call.
 - `@authority` is not covered: gateways rewrite the host and the platform
   URL is configuration on both sides. `@path` is covered as dialed, so a
   gateway must not rewrite paths (the gateway smoke test checks it).
