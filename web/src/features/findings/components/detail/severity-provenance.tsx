@@ -13,7 +13,7 @@ import { useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { HintText } from '@/components/ui/hint-text'
 import { useTranslation } from '@/context/i18n-provider'
 import { useDisplayUser } from '@/hooks/use-display-user'
 import { getErrorMessage } from '@/lib/api/error-handler'
@@ -91,20 +91,16 @@ export function SeverityProvenance({ finding, canRescore, onRestore }: SeverityP
       />
       {override && (
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-muted-foreground">
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <span className="cursor-help underline decoration-dotted underline-offset-2">
-                {t('findings.severityProvenance.analyst', 'Analyst, source: {source}', {
-                  source: sevLabel(finding.sourceSeverity),
-                })}
-              </span>
-            </TooltipTrigger>
-            <TooltipContent className="max-w-xs whitespace-pre-wrap">
-              {t('findings.severityProvenance.reason', 'Reason: {reason}', {
-                reason: override.reason,
-              })}
-            </TooltipContent>
-          </Tooltip>
+          <HintText
+            contentClassName="whitespace-pre-wrap"
+            hint={t('findings.severityProvenance.reason', 'Reason: {reason}', {
+              reason: override.reason,
+            })}
+          >
+            {t('findings.severityProvenance.analyst', 'Analyst, source: {source}', {
+              source: sevLabel(finding.sourceSeverity),
+            })}
+          </HintText>
           {canRescore && !pending && (
             <Button variant="link" size="sm" className="h-auto p-0 text-xs" onClick={onRestore}>
               {t('findings.severityProvenance.restore', 'Restore source severity')}

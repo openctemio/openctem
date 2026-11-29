@@ -62,9 +62,7 @@ describe('NotificationHistoryPage', () => {
       window.dispatchEvent(new PopStateEvent('popstate'))
     })
     expect(m.eventsFor.at(-1)).toBe(SECOND)
-    expect(screen.getByRole('combobox', { name: 'Channel' }).textContent).toContain(
-      'Second channel'
-    )
+    expect(screen.getByRole('button', { name: /^Channel: Second channel/ })).toBeInTheDocument()
   })
 
   it('ignores a link value that is not a channel id', () => {

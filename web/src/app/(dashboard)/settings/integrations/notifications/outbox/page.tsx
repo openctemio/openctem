@@ -17,13 +17,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { ActionMenu, type ActionMenuEntry } from '@/components/ui/action-menu'
 import { ConfirmDialog } from '@/components/confirm-dialog'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
+import { FilterSelect } from '@/features/shared/components/filter-select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { getErrorMessage } from '@/lib/api/error-handler'
@@ -451,31 +445,19 @@ export default function NotificationOutboxPage() {
                 />
               }
               toolbarStart={
-                <Select
+                <FilterSelect
+                  label={t('notificationChannels.outbox.col.status', 'Status')}
                   value={statusFilter}
-                  onValueChange={(value) => {
+                  allValue="all"
+                  onChange={(value) => {
                     setStatusFilter(value as OutboxStatus | 'all')
                     setPage(1)
                   }}
-                >
-                  <SelectTrigger
-                    className="w-[160px]"
-                    aria-label={t('notificationChannels.outbox.filterByStatus', 'Filter by status')}
-                  >
-                    <SelectValue
-                      placeholder={t('notificationChannels.outbox.allStatuses', 'All statuses')}
-                    />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">
-                      {t('notificationChannels.outbox.allStatuses', 'All statuses')}
-                    </SelectItem>
-                    <SelectItem value="pending">{statusLabel('pending')}</SelectItem>
-                    <SelectItem value="processing">{statusLabel('processing')}</SelectItem>
-                    <SelectItem value="failed">{statusLabel('failed')}</SelectItem>
-                    <SelectItem value="dead">{statusLabel('dead')}</SelectItem>
-                  </SelectContent>
-                </Select>
+                  options={(['pending', 'processing', 'failed', 'dead'] as const).map((v) => ({
+                    value: v,
+                    label: statusLabel(v),
+                  }))}
+                />
               }
               manualPagination
               rowCount={entriesData?.total ?? 0}

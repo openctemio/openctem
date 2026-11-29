@@ -15,15 +15,8 @@ import { Plus, Wrench, Download } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { Button } from '@/components/ui/button'
-import { Label } from '@/components/ui/label'
-import { Switch } from '@/components/ui/switch'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
+import { FilterToggle } from '@/features/shared/components/filter-toggle'
+import { FilterSelect } from '@/features/shared/components/filter-select'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { RefreshButton, TableSkeleton } from '@/components/list-page-parts'
 import { useUrlFilter } from '@/hooks/use-url-param'
@@ -273,46 +266,34 @@ export function ToolsSection() {
 
   const toolbarStart = (
     <>
-      <Select value={categoryFilter} onValueChange={setCategoryFilter}>
-        <SelectTrigger
-          className="w-[150px]"
-          aria-label={t('scans.tools.filter.category', 'Category')}
-        >
-          <SelectValue placeholder={t('scans.tools.filter.allCategories', 'All categories')} />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="all">
-            {t('scans.tools.filter.allCategories', 'All categories')}
-          </SelectItem>
-          {categoryOptions.map((cat) => (
-            <SelectItem key={cat.value} value={cat.value}>
-              {cat.label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      <Select value={typeFilter} onValueChange={setTypeFilter}>
-        <SelectTrigger className="w-[130px]" aria-label={t('scans.tools.filter.type', 'Type')}>
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="all">{t('scans.tools.filter.allTypes', 'All types')}</SelectItem>
-          <SelectItem value="builtin">{t('scans.tools.filter.builtin', 'Built-in')}</SelectItem>
-          <SelectItem value="custom">{t('scans.tools.badge.custom', 'Custom')}</SelectItem>
-        </SelectContent>
-      </Select>
-      {/* A filter, so it sits with the other filters (a strip that scrolls on a phone). */}
-      <div className="flex items-center gap-2">
-        <Switch
-          id="tools-full-catalog"
-          checked={showCatalog}
-          disabled={statusFilter != null && CATALOG_STATUSES.includes(statusFilter)}
-          onCheckedChange={(on) => setCatalogParam(on ? '1' : '')}
-        />
-        <Label htmlFor="tools-full-catalog" className="whitespace-nowrap text-sm font-normal">
-          {t('scans.tools.fullCatalog', 'Show full catalog')}
-        </Label>
-      </div>
+      <FilterSelect
+        label={t('scans.tools.filter.category', 'Category')}
+        value={categoryFilter}
+        allValue="all"
+        onChange={setCategoryFilter}
+        options={categoryOptions.map((cat) => ({ value: cat.value, label: cat.label }))}
+      />
+      <FilterSelect
+        label={t('scans.tools.filter.type', 'Type')}
+        value={typeFilter}
+        allValue="all"
+        onChange={setTypeFilter}
+        options={[
+          { value: 'builtin', label: t('scans.tools.filter.builtin', 'Built-in') },
+          { value: 'custom', label: t('scans.tools.badge.custom', 'Custom') },
+        ]}
+      />
+      {/* An on/off filter token: a phone holds it in the Filters sheet. */}
+      <FilterToggle
+        label={t('scans.tools.fullCatalog', 'Show full catalog')}
+        pressed={showCatalog}
+        onPressedChange={(on) => setCatalogParam(on ? '1' : '')}
+        disabledReason={
+          statusFilter != null && CATALOG_STATUSES.includes(statusFilter)
+            ? t('scans.tools.fullCatalogByStatus', 'The status you chose lists the whole catalog')
+            : undefined
+        }
+      />
     </>
   )
 

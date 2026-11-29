@@ -117,6 +117,21 @@ describe('SettingsRow and SettingsSwitchRow', () => {
     const box = screen.getByRole('switch').parentElement as HTMLElement
     expect(box.className).toContain('shrink-0')
     expect(box.className).toContain('max-w-full')
+    // From 45rem too the switch stays level with its label's first line (a
+    // 20px line box), never centred on a long hint below it.
+    expect(box.className).toContain('@[45rem]:has-[>[data-slot=switch]]:self-start')
+    expect(box.className).toContain('has-[>[data-slot=switch]]:min-h-5')
+  })
+
+  it('centres a button control on its row from 45rem', () => {
+    render(
+      <SettingsRow label="Logo" hint="PNG">
+        <button>Upload</button>
+      </SettingsRow>
+    )
+    // The switch rule keys on a switch child, so a button row is untouched.
+    const box = screen.getByRole('button').parentElement as HTMLElement
+    expect(box.querySelector(':scope > [data-slot=switch]')).toBeNull()
   })
 
   it('puts a wide control under the text on a phone', () => {

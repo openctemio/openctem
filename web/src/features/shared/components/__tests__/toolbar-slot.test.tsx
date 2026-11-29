@@ -43,8 +43,10 @@ describe('FilterSelect width', () => {
         onChange={() => {}}
       />
     )
-    const trigger = screen.getByRole('button', { name: 'Practice: Vulnerabilities' })
-    const hidden = trigger.querySelectorAll('[data-slot="toolbar-slot"] > [aria-hidden="true"]')
+    expect(screen.getByRole('button', { name: 'Practice: Vulnerabilities' })).toBeInTheDocument()
+    const hidden = document.querySelectorAll(
+      '[data-slot="filter-select-place"] [data-slot="toolbar-slot"] > [aria-hidden="true"]'
+    )
     expect([...hidden].map((h) => h.getAttribute('data-label'))).toEqual([
       'Vulnerabilities',
       'Compliance',
@@ -64,14 +66,16 @@ describe('FilterSelect width', () => {
         onChange={() => {}}
       />
     )
-    const trigger = screen.getByRole('button', { name: 'Status: All' })
-    const hidden = trigger.querySelectorAll('[data-slot="toolbar-slot"] > [aria-hidden="true"]')
+    expect(screen.getByRole('button', { name: 'Status: All' })).toBeInTheDocument()
+    const hidden = document.querySelectorAll(
+      '[data-slot="filter-select-place"] [data-slot="toolbar-slot"] > [aria-hidden="true"]'
+    )
     expect([...hidden].map((h) => h.getAttribute('data-label'))).toEqual(['All', 'Open', 'Closed'])
   })
 })
 
 describe('FilterSelect long value', () => {
-  it('caps what the other values reserve, and lets the value shown size the token whole', () => {
+  it('reserves at most 7rem of value, and shows a longer value whole up to 15rem', () => {
     render(
       <FilterSelect
         label="Status"
@@ -84,17 +88,19 @@ describe('FilterSelect long value', () => {
       />
     )
     const trigger = screen.getByRole('button', { name: 'Status: Awaiting approval' })
-    const slot = trigger.querySelector('[data-slot="toolbar-slot"]') as HTMLElement
-    // The slot may grow to 15rem; the hidden options reserve at most 7rem.
-    expect(slot).toHaveClass('max-w-60')
-    for (const h of slot.querySelectorAll('[aria-hidden="true"]')) expect(h).toHaveClass('max-w-28')
-    const value = slot.lastElementChild as HTMLElement
-    expect(value).not.toHaveClass('w-0')
-    expect(value).toHaveClass('truncate')
+    const reserve = document.querySelector(
+      '[data-slot="filter-select-place"] [data-slot="toolbar-slot"]'
+    ) as HTMLElement
+    // The others reserve at most 7rem; the value shown sizes the place whole up to 15rem.
+    expect(reserve).toHaveClass('max-w-60')
+    for (const h of reserve.querySelectorAll('[aria-hidden="true"]'))
+      expect(h).toHaveClass('max-w-28')
+    const value = trigger.querySelector('[data-slot="filter-select-value"]') as HTMLElement
+    expect(value).toHaveClass('max-w-60', 'truncate', 'min-w-0')
     expect(value).toHaveAttribute('title', 'Awaiting approval')
   })
 
-  it('holdWidth keeps one width: the value never sizes the token and is cut instead', () => {
+  it('holdWidth cuts the value to the reserve, so even a long one never widens the place', () => {
     render(
       <FilterSelect
         label="State"
@@ -110,11 +116,15 @@ describe('FilterSelect long value', () => {
       />
     )
     const trigger = screen.getByRole('button', { name: 'State: Set by the view' })
-    const slot = trigger.querySelector('[data-slot="toolbar-slot"]') as HTMLElement
-    expect(slot).toHaveClass('max-w-28')
-    expect(slot).not.toHaveClass('max-w-60')
-    const value = slot.lastElementChild as HTMLElement
-    expect(value).toHaveClass('w-0', 'min-w-full', 'truncate')
+    // The place is sized by the values only: "Set by the view" takes no width there.
+    const reserve = document.querySelector(
+      '[data-slot="filter-select-place"] [data-slot="toolbar-slot"]'
+    ) as HTMLElement
+    expect(reserve).toHaveClass('max-w-28')
+    expect(reserve.lastElementChild).toHaveClass('w-0', 'min-w-full')
+    const value = trigger.querySelector('[data-slot="filter-select-value"]') as HTMLElement
+    expect(value).toHaveClass('max-w-28', 'truncate')
+    expect(value).not.toHaveClass('max-w-60')
     expect(value).toHaveAttribute('title', 'Set by the view')
   })
 })

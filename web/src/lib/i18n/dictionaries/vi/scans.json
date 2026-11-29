@@ -3247,6 +3247,7 @@
   "scans.tools.form.versionCommand": "Lệnh kiểm tra phiên bản",
   "scans.tools.form.versionRegex": "Regex phiên bản",
   "scans.tools.fullCatalog": "Hiện toàn bộ danh mục",
+  "scans.tools.fullCatalogByStatus": "Trạng thái bạn đã chọn liệt kê toàn bộ danh mục",
   "scans.tools.metric.updates": "Có bản cập nhật",
   "scans.tools.search.label": "Tìm công cụ",
   "scans.tools.search.placeholder": "Tìm công cụ…",
