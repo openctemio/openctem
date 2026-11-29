@@ -8,6 +8,41 @@ with images, checksums and upgrade commands, are on
 
 Unreleased changes are kept one file per change in [`changelog.d/`](changelog.d/README.md) and folded in here at release.
 
+## v0.27.0 (2026-11-29)
+
+### Added: layout matrix detectors for page anatomy, content surfaces and filter tokens
+
+- Eleven new layout matrix kinds (`web/e2e/helpers/layout-matrix.ts`), each with a self-test that flags the defect and stays quiet for the right layout: `headerTextAction` (a text button among a phone page header's actions), `tileAtRest` (a metric tile highlighted with no filter in the address), `zeroCaption` (a tile reading 0 over a caption naming a failure), `rawValue` and `barePronoun` ("true" or a bare "You" printed as a fact), `dottedLink` (a dotted underline used as a hint), `titleCutByBadge` (a card title cut beside its state badge), `switchLabelGap` (a switch not level with its label), `tokenDeadRoom` (a filter token's clear mark far after its chevron), `sheetToken` (a Filters sheet token narrower than the sheet) and `tokenTwice` (a filter shown in the open sheet and in the toolbar behind it).
+- `deadSpace` treats a filter token in the Filters sheet as a full-width field: its chevron pinned to the field's end is the intended layout, not empty room. A stretched clear button whose mark floats is still flagged.
+- `mixedRows` (`web/e2e/helpers/text-breaks.ts`) leaves out a link-styled button (`data-variant=link`), as the page-rhythm row probe already did: an inline text trigger is text, not a control.
+- Docs: web/docs/ui-style-contract.md
+
+### Changed: icons inside buttons no longer carry a side margin class that did nothing
+
+- The shared Button already cancels the side margin of an icon placed directly in it, so the `me-2`, `mr-2`, `ms-2` and `ml-2` classes on those icons had no effect. They are removed; nothing changes on screen.
+- Docs: none (code cleanup with no visible or behavioural change)
+
+### Changed: the health tiles on Settings, Proxies filter the pool cards
+
+- Healthy, Probation and Quarantined are now buttons: pressing one keeps the pool cards that have a proxy in that state, and pressing it again shows every pool. "Proxies in use" is the resting view (pressed, never filled) and also clears the filter. While a filter is on, a line says how many pools are shown.
+- The default pool section stays visible, because it holds the on/off switch.
+- Docs: none (presentation of an existing settings page; no setting, request or API behaviour changes)
+
+### Fixed: every page header action keeps an icon, so it is an icon square on a phone
+
+- Three page header buttons with only text (CI runs "CI/CD settings", dashboard editor "Save", the console's "Review" emergency session) now carry an icon, and shrink to an icon square below 640 px with the label as the accessible name. A new guard test (`page-header-actions-icon.test.ts`) fails when a text-only button is added to a page header's actions.
+- Docs: none (visual fix; the rule is in web/docs/ui-style-contract.md)
+
+### Fixed: list headers no longer move when their data arrive
+
+- Sensors: on first load the title row, toolbar and list moved down 44 px when the "Review them" hint line and the Zone coverage tile arrived after the rest of the header.
+- Attack surface exposures: the by-type tiles reordered and moved when a category without a producer turned out to have exposures.
+- Emerging threats: the feed's "Data as of" date wrapped the page description to a second line after the list was shown.
+- Approval requests: the tab counts widened the tabs after they were shown.
+- Components, credential leaks, attack surface technologies and exposures: with an empty list, the metric strip and the toolbar showed while the list loaded, then went, and the title row jumped up.
+- A list section whose header depends on its data (a tile or hint shown only when it applies) now shows as a skeleton until that data is known, then appears once in its final layout; it also waits for the list's first answer, since an empty list draws a smaller header. It waits at most 3 seconds.
+- Docs: none (presentation of existing pages; no API, permission or wording change)
+
 ## v0.26.1 (2026-11-29)
 
 ### Fixed: list filters on a phone show once and fill the Filters sheet
