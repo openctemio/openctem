@@ -125,6 +125,9 @@ func (s *Service) ConfirmTargets(ctx context.Context, tenantID, actor, id shared
 	if err != nil {
 		return nil, nil, err
 	}
+	if err := pv.RefuseNotPublic(); err != nil {
+		return nil, nil, err
+	}
 	if err := s.replaceAwaitingAcceptance(ctx, p, pub, items, pv); err != nil {
 		return nil, nil, err
 	}
