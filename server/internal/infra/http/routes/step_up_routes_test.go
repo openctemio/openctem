@@ -83,8 +83,8 @@ func (stubCISettings) GetSettings(context.Context, shared.ID) (cirunapp.Settings
 	return cirunapp.Settings{}, nil
 }
 
-func (stubCISettings) UpdateSettings(_ context.Context, _ shared.ID, in cirunapp.Settings, _ cirunapp.Actor) (cirunapp.Settings, error) {
-	return in, nil
+func (stubCISettings) UpdateSettings(_ context.Context, _ shared.ID, _ cirunapp.SettingsUpdate, _ cirunapp.Actor) (cirunapp.Settings, error) {
+	return cirunapp.Settings{}, nil
 }
 
 // stubApprovalSettings wires the finding approval settings routes so that

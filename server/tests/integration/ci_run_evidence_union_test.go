@@ -16,10 +16,12 @@ import (
 
 // A pipeline run is the unit of evidence: retrying or re-running only the
 // gate job used to open a new, empty run that judged nothing and passed, and
-// the commit check took that latest verdict. Retries now re-open the run
-// that holds every earlier report; the verdict is computed over the union
-// with today's decisions; scanner failures of the earlier verdict count
-// until a later attempt uploads; a run nothing was uploaded to fails.
+// the commit check took that latest verdict. A retried job now joins the
+// run that holds every earlier report. A retry of only the gate job gets
+// the run's latest verdict revision; a later attempt that uploads (a
+// retried scan job) re-opens the run, judged over the union with today's
+// decisions; scanner failures of the earlier verdict count until a later
+// attempt uploads; a run nothing was uploaded to fails.
 func TestCIRunEvidenceUnion_GateRetryCannotPassOnNothing(t *testing.T) {
 	r := newCIRig(t)
 	ctx := context.Background()
@@ -61,8 +63,8 @@ func TestCIRunEvidenceUnion_GateRetryCannotPassOnNothing(t *testing.T) {
 	if v := gate(run, g["token"].(string), 0); v["verdict"] != "fail" {
 		t.Fatalf("first gate: %v", v)
 	}
-	// Retrying only the gate job joins the same run (re-opened), and it is
-	// judged on the scan job's report: still failing.
+	// Retrying only the gate job joins the same run and gets its verdict:
+	// still failing.
 	retry := join("2001", "3")
 	if retry["run_id"] != run {
 		t.Fatalf("the gate retry opened another run: %v", retry)
@@ -75,15 +77,23 @@ func TestCIRunEvidenceUnion_GateRetryCannotPassOnNothing(t *testing.T) {
 		r.tenant.String(), sha).Scan(&runs); err != nil || runs != 1 {
 		t.Fatalf("runs of the pipeline run: %d %v", runs, err)
 	}
-	// A decision made since (the finding is a false positive) turns the
-	// re-run green without a new commit.
+	// A decision made since (the finding is a false positive): a retry of
+	// only the gate job still gets the stored verdict (the platform's
+	// re-judge appends the revision that opens it, docs/architecture/
+	// ci-gate-rejudge.md), and a retried scan job is a fresh attempt judged
+	// with the decision: green without a new commit.
 	if _, err := r.db.ExecContext(ctx, `UPDATE findings SET status = 'false_positive', resolution = 'false_positive'
 		WHERE tenant_id = $1 AND rule_id = 'go.sqli'`, r.tenant.String()); err != nil {
 		t.Fatal(err)
 	}
 	again := join("2001", "4")
-	if v := gate(run, again["token"].(string), 0); v["verdict"] != "pass" {
-		t.Fatalf("re-run after the decision: %v", v)
+	if v := gate(run, again["token"].(string), 0); v["verdict"] != "fail" {
+		t.Fatalf("a gate-only retry judged the run again: %v", v)
+	}
+	rescanned := join("2001", "5")
+	upload(run, rescanned["token"].(string), high)
+	if v := gate(run, rescanned["token"].(string), 0); v["verdict"] != "pass" {
+		t.Fatalf("re-run of the scan after the decision: %v", v)
 	}
 
 	// Pipeline run 2002: a scanner failed. A gate-only retry that reports no
@@ -175,9 +185,13 @@ func TestCIRunEvidenceUnion_ReopenKeepsTheVerdict(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// A retry of one of P1's scan jobs re-opens P1.
-	if retry := join(".gitlab-ci.yml", "3001", "2"); retry["run_id"] != run1 {
-		t.Fatalf("retry did not re-open P1: %v", retry)
+	// A retry of one of P1's scan jobs joins P1; its upload re-opens it.
+	retry := join(".gitlab-ci.yml", "3001", "2")
+	if retry["run_id"] != run1 {
+		t.Fatalf("retry did not join P1: %v", retry)
+	}
+	if resp, out := r.upload(run1, retry["token"].(string), ciReport(repoName)); resp.StatusCode != http.StatusAccepted {
+		t.Fatalf("retry upload: %d %v", resp.StatusCode, out)
 	}
 	var status string
 	_ = r.db.QueryRowContext(ctx, `SELECT status FROM ci_runs WHERE id = $1`, run1).Scan(&status)

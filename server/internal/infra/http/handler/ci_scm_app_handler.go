@@ -307,7 +307,7 @@ func (h *SCMAppHandler) RemoveGitLab(w http.ResponseWriter, r *http.Request) {
 
 // GitHubWebhook handles POST /api/v1/hooks/github-app
 // @Summary      GitHub App webhook
-// @Description  Installation events from GitHub, verified with the app's webhook secret (X-Hub-Signature-256) before anything is read.
+// @Description  Installation, repository and check run events from GitHub, verified with the app's webhook secret (X-Hub-Signature-256) before anything is read. A re-run of the OpenCTEM gate check re-judges the pull request with the decisions made in the platform.
 // @Tags         CI
 // @Accept       json
 // @Success      204

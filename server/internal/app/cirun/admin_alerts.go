@@ -60,6 +60,14 @@ func newGroupAlert(a AdminAlert) AdminAlert {
 	return a
 }
 
+// gateReopenedAlert is a decision reopening a merge request a serious
+// finding blocked, or the circuit breaker pausing one person's reopens:
+// high severity, on the ci.gate_reopened channel event.
+func gateReopenedAlert(a AdminAlert) AdminAlert {
+	a.EventType, a.Severity = string(integration.EventTypeCIGateReopened), notificationdom.SeverityHigh
+	return a
+}
+
 // AdminAlerter sends AdminAlerts. Best effort: the action it reports already
 // happened and is audited.
 type AdminAlerter interface {
