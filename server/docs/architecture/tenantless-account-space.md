@@ -60,7 +60,9 @@ reset only by a complete sign-in. A locked account still answers
 `POST /api/v1/auth/account-token` with the refresh token (httpOnly cookie plus the CSRF pair, or
 `refresh_token` in the body). It answers:
 
-- `200 {access_token, token_type, expires_in}` and a rotated refresh cookie, for any signed-in
+- `200 {access_token, token_type, expires_in}` and a rotated refresh cookie (with the rotation
+  grace of `/auth/refresh`, see session-refresh.md, so two tabs refreshing at once keep one
+  session), for any signed-in
   account: one with no organization, and a member as well (since 2026-11-18). A member whose
   organization does not admit the session yet (two-factor authentication not set up, its own
   identity provider required, suspended) keeps a usable token for their account and the step that

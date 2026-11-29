@@ -36,13 +36,17 @@ sequenceDiagram
     end
 ```
 
-`/auth/refresh` and `/auth/token` (organization switch) have the grace, with
-the same rules: two tabs of one browser opening two organizations at the same
-moment, or a tab that missed a rotation by seconds, get the successor the first
-request issued, each with an access token for the organization it asked for.
-`/auth/token` checks the organization's rules first and rotates through
-`rotateRefreshToken` (a derived successor), so a grace request can rebuild it.
-`/auth/account-token`, `/auth/create-first-team`,
+`/auth/refresh`, `/auth/token` (organization switch) and `/auth/account-token`
+(the refresh of an account-only session) have the grace, with the same rules:
+two tabs of one browser opening two organizations at the same moment, or a tab
+that missed a rotation by seconds, get the successor the first request issued,
+each with an access token for the organization it asked for (none for
+`/auth/account-token`). `/auth/token` checks the organization's rules first;
+it and `/auth/account-token` rotate through `rotateRefreshToken` (a derived
+successor), so a grace request can rebuild it. `/auth/account-token` has the
+full `/auth/refresh` window: it is what the web server calls in the background
+for a session without an organization's token, and the web's per-process lock
+does not cover two tabs on two web servers. `/auth/create-first-team`,
 `/invitations/accept-with-refresh` and `/auth/mfa/enroll/session` spend the
 token with `spendRefreshToken` (`MarkUsedIfUnused`) and have no grace.
 
