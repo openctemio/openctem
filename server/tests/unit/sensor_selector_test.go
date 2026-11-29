@@ -73,7 +73,7 @@ func (m *sensorSelMockSensorRepo) UpdateHeartbeat(_ context.Context, _ shared.ID
 func (m *sensorSelMockSensorRepo) UpdateAPIKey(_ context.Context, _ shared.ID, _, _ string, _ *time.Time, _ bool) (bool, error) {
 	return true, nil
 }
-func (m *sensorSelMockSensorRepo) Delete(_ context.Context, _ shared.ID) error { return nil }
+func (m *sensorSelMockSensorRepo) Delete(_ context.Context, _, _ shared.ID) error { return nil }
 func (m *sensorSelMockSensorRepo) UpdateLastSeen(_ context.Context, _ shared.ID) error {
 	return nil
 }

@@ -37,6 +37,9 @@ func (c *ProgramSyncController) Name() string { return "program-sync" }
 // Interval implements Controller.
 func (c *ProgramSyncController) Interval() time.Duration { return 15 * time.Minute }
 
+// Exclusive runs it on one replica at a time: it fetches program sources and narrows scope once per tick.
+func (c *ProgramSyncController) Exclusive() bool { return true }
+
 // Reconcile implements Controller: the number of programs synced.
 func (c *ProgramSyncController) Reconcile(ctx context.Context) (int, error) {
 	if c.programs == nil {

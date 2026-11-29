@@ -195,6 +195,12 @@ type Service struct {
 	vex       VEXApplier
 	kev       KEVChecker
 	mappings  MappingResolver
+	// heads and ruleReader serve re-judging after a decision (rejudge.go).
+	heads        HeadChecker
+	ruleReader   SuppressionRuleReader
+	rejudgeQueue *RejudgeQueue
+	// checkInstalls tells a verdict whether the GitHub App check decides it.
+	checkInstalls InstallationFinder
 
 	renameMu   sync.Mutex
 	renameSeen map[string]time.Time
@@ -258,6 +264,8 @@ type Actor struct {
 	// its entries follow the organization's approval rules as that caller.
 	ScopeWrite   bool
 	ScopeApprove bool
+	// Owner: the caller is an owner of the organization.
+	Owner bool
 }
 
 func (s *Service) logAudit(ctx context.Context, tenantID shared.ID, a Actor, ev auditapp.AuditEvent) {

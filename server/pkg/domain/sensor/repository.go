@@ -197,8 +197,9 @@ type Repository interface {
 	// revoke. Returns false (no error) when no row matched.
 	UpdateAPIKey(ctx context.Context, id shared.ID, hash, prefix string, expiresAt *time.Time, requireActive bool) (bool, error)
 
-	// Delete deletes a sensor.
-	Delete(ctx context.Context, id shared.ID) error
+	// Delete deletes tenantID's sensor id; another tenant's sensor (or a
+	// shared one) is shared.ErrNotFound.
+	Delete(ctx context.Context, tenantID, id shared.ID) error
 
 	// UpdateLastSeen updates the last seen timestamp for a sensor.
 	UpdateLastSeen(ctx context.Context, id shared.ID) error

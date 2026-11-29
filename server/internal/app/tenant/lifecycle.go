@@ -23,6 +23,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/openctemio/openctem/server/pkg/weblink"
+
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
@@ -514,6 +516,6 @@ func (s *TenantService) SSODomainVerificationLost(ctx context.Context, tenantID 
 		code = "sso.domain_verification_lost_enforced"
 	}
 	s.notifyAdminsAboutMsg(ctx, tenantID, adminNotice{
-		Type: notificationdom.TypeSystemAlert, ResourceType: "verified_domain", URL: "/settings/domains",
+		Type: notificationdom.TypeSystemAlert, ResourceType: "verified_domain", URL: weblink.SignInVerifiedDomains,
 	}, notificationdom.Msg(code, "domain", domain), "A verified domain failed its DNS check", body, notificationdom.SeverityHigh)
 }

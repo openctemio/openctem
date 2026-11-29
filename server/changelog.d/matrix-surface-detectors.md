@@ -1,6 +1,0 @@
-### Added: layout matrix detectors for page anatomy, content surfaces and filter tokens
-
-- Eleven new layout matrix kinds (`web/e2e/helpers/layout-matrix.ts`), each with a self-test that flags the defect and stays quiet for the right layout: `headerTextAction` (a text button among a phone page header's actions), `tileAtRest` (a metric tile highlighted with no filter in the address), `zeroCaption` (a tile reading 0 over a caption naming a failure), `rawValue` and `barePronoun` ("true" or a bare "You" printed as a fact), `dottedLink` (a dotted underline used as a hint), `titleCutByBadge` (a card title cut beside its state badge), `switchLabelGap` (a switch not level with its label), `tokenDeadRoom` (a filter token's clear mark far after its chevron), `sheetToken` (a Filters sheet token narrower than the sheet) and `tokenTwice` (a filter shown in the open sheet and in the toolbar behind it).
-- `deadSpace` treats a filter token in the Filters sheet as a full-width field: its chevron pinned to the field's end is the intended layout, not empty room. A stretched clear button whose mark floats is still flagged.
-- `mixedRows` (`web/e2e/helpers/text-breaks.ts`) leaves out a link-styled button (`data-variant=link`), as the page-rhythm row probe already did: an inline text trigger is text, not a control.
-- Docs: web/docs/ui-style-contract.md

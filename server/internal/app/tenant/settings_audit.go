@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/openctemio/openctem/server/pkg/weblink"
+
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
@@ -142,7 +144,7 @@ func loosenedNotice(before, after tenantdom.SecuritySettings) (title, url string
 	if len(signIn) == 0 && len(sensorJobs) > 0 {
 		return "Sensor job safety was loosened", "/settings/scanning/sensor-safety"
 	}
-	return "Sign-in security was loosened", "/settings/authentication"
+	return "Sign-in security was loosened", weblink.SignIn
 }
 
 // loosenedMessage is the language-neutral form of the notice for a weakening

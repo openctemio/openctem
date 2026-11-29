@@ -6,9 +6,9 @@ package handler
 // scope-denied on both, whatever it reports.
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 	"strconv"
 	"time"
@@ -81,7 +81,16 @@ func (h *LookupJobHandler) Done(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var res lookupjob.Result
-	dec := json.NewDecoder(io.LimitReader(r.Body, LookupJobResultLimit))
+	raw, err := readWholeBody(r, LookupJobResultLimit)
+	if errors.Is(err, errBodyTooLarge) {
+		protov2.NewProblem(protov2.ProblemContentTooLarge).WithLimit(LookupJobResultLimit).Write(w)
+		return
+	}
+	if err != nil {
+		protov2.NewProblem(protov2.ProblemInvalidRequest).Write(w)
+		return
+	}
+	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&res); err != nil {
 		protov2.NewProblem(protov2.ProblemInvalidJSON).Write(w)

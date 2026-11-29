@@ -573,7 +573,10 @@ log "approval requests and closes waiting for a person (queue pages)"
 # who watches above asks for false positives) and one of the owner's own;
 # /findings/ready-to-close needs pending close proposals. Findings from the
 # middle of the list, so the first rows (My work, the detail checks) and the
-# last ones (spec 45 takes them from the end) stay free.
+# last ones (spec 45 takes them from the end) stay free. Never an "E2E triage"
+# finding: the triage spec (36) decides those, and a request already waiting on
+# one makes its false positive request answer 409. The list's order mixes them
+# with the others, so taking rows by position alone made spec 36 flaky.
 ACCESS_TOKEN=
 JAR="$WORK/watcher-again-cookies"
 XFF=198.18.250.30
@@ -582,7 +585,8 @@ call POST /api/v1/auth/token "{\"tenant_id\":\"$TENANT_ID\"}"
 ACCESS_TOKEN=$(jq -r .access_token <<<"$BODY")
 XFF=
 call GET "/api/v1/findings?per_page=50"
-QIDS=$(jq -c '[.data[]?.id]' <<<"$BODY")
+QIDS=$(jq -c '[.data[]? | select((.title // "") | startswith("E2E triage") | not) | .id]' <<<"$BODY")
+[[ $(jq length <<<"$QIDS") -ge 19 ]] || { log "approval seed: only $(jq length <<<"$QIDS") findings to take"; exit 1; }
 n=0
 for fid in $(jq -r '.[8:13][]' <<<"$QIDS"); do
   n=$((n + 1))

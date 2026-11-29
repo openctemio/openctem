@@ -6,11 +6,11 @@ package handler
 // and the setting (mode, relay sensor).
 
 import (
+	"bytes"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"io"
 	"net/http"
 	"sort"
 	"strconv"
@@ -136,8 +136,16 @@ func (h *FeedRelayHandler) Done(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var rep dom.Report
-	dec := json.NewDecoder(io.LimitReader(r.Body, 1<<20))
-	if err := dec.Decode(&rep); err != nil {
+	raw, err := readWholeBody(r, 1<<20)
+	if errors.Is(err, errBodyTooLarge) {
+		protov2.NewProblem(protov2.ProblemContentTooLarge).WithLimit(1 << 20).Write(w)
+		return
+	}
+	if err != nil {
+		protov2.NewProblem(protov2.ProblemInvalidRequest).Write(w)
+		return
+	}
+	if err := json.NewDecoder(bytes.NewReader(raw)).Decode(&rep); err != nil {
 		protov2.NewProblem(protov2.ProblemInvalidJSON).Write(w)
 		return
 	}
