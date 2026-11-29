@@ -234,6 +234,15 @@ func (j *DecorationJob) githubRunIsCurrent(ctx context.Context, installationID i
 	return j.mergeOfHead(ctx, installationID, owner, repo, run.CommitSHA, pr.Head.SHA)
 }
 
+// pullRequestNumber is the pull request's number, 0 when it is none.
+func pullRequestNumber(s string) int {
+	n, err := strconv.Atoi(s)
+	if err != nil || n < 0 {
+		return 0
+	}
+	return n
+}
+
 // HeadIsCurrent (HeadChecker) reports whether a pull or merge request run
 // still judges the request as it stands on the code host: the request is
 // open and the run's verified commit is its head, by the same comparison
@@ -245,8 +254,8 @@ func (j *DecorationJob) HeadIsCurrent(ctx context.Context, run *cirun.Run) (bool
 	if run == nil || run.PullRequest == "" || run.Fork || !run.CommitVerified || run.CommitSHA == "" {
 		return false, nil
 	}
-	n, err := strconv.Atoi(run.PullRequest)
-	if err != nil || n <= 0 {
+	n := pullRequestNumber(run.PullRequest)
+	if n <= 0 {
 		return false, nil
 	}
 	if owner, repo, ok := GitHubRepository(run.Repository); ok {
