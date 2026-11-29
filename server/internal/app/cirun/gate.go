@@ -13,6 +13,7 @@ import (
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/cirun"
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
+	"github.com/openctemio/openctem/server/pkg/domain/scmapp"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/weblink"
@@ -48,6 +49,39 @@ type Verdict struct {
 	// Revision says which verdict revision this is when a decision made in
 	// the platform re-judged the run (absent for the first verdict).
 	Revision *cirun.RevisionView `json:"revision,omitempty"`
+	// DecidedBy is "github_check" when the platform posts this verdict as
+	// the OpenCTEM gate check with the organization's GitHub App: a runner
+	// in managed mode then exits 0 after a successful upload and the check
+	// decides the merge (a later re-judge turns it green without a job
+	// re-run). Empty otherwise, and the job's own exit decides (fail
+	// closed). Computed when answering, never stored.
+	DecidedBy string `json:"decided_by,omitempty"`
+}
+
+// DecidedByGitHubCheck is Verdict.DecidedBy when the App check decides.
+const DecidedByGitHubCheck = "github_check"
+
+// SetCheckInstallations lets a verdict say that the GitHub App check
+// decides it (Verdict.DecidedBy). Wire it only when the deployment has a
+// GitHub App: without it no verdict says so.
+func (s *Service) SetCheckInstallations(f InstallationFinder) { s.checkInstalls = f }
+
+// decidedBy is Verdict.DecidedBy for the run: a GitHub run on a verified
+// commit (not a fork event on the base commit) of an account with an active
+// installation of the App. Any doubt, a lookup error included, is "".
+func (s *Service) decidedBy(ctx context.Context, run *cirun.Run) string {
+	if s.checkInstalls == nil || run == nil || !run.CommitVerified || (run.Fork && run.PullRequest == "") {
+		return ""
+	}
+	owner, _, ok := GitHubRepository(run.Repository)
+	if !ok {
+		return ""
+	}
+	inst, err := s.checkInstalls.ActiveForAccount(ctx, run.TenantID, scmapp.ProviderGitHub, owner)
+	if err != nil || inst == nil {
+		return ""
+	}
+	return DecidedByGitHubCheck
 }
 
 // VerdictLinks point to the run and its findings in the web console.
@@ -78,8 +112,18 @@ func (s *Service) ResolveRepositoryPolicy(ctx context.Context, tenantID, assetID
 	return cirun.Resolve(ps, s.now().UTC()), nil
 }
 
-// Evaluate judges the run against the policy and stores the verdict.
+// Evaluate judges the run against the policy and stores the verdict. A run
+// already judged answers its latest revision: a retried gate job cannot
+// change it, and gets a pass a decision made since (verdict revisions).
 func (s *Service) Evaluate(ctx context.Context, run *cirun.Run, in EvaluateInput) (*Verdict, error) {
+	v, err := s.evaluate(ctx, run, in)
+	if err == nil && v != nil {
+		v.DecidedBy = s.decidedBy(ctx, run)
+	}
+	return v, err
+}
+
+func (s *Service) evaluate(ctx context.Context, run *cirun.Run, in EvaluateInput) (*Verdict, error) {
 	if in.ScanFailures < 0 {
 		in.ScanFailures = 0
 	}

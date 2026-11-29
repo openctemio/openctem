@@ -108,6 +108,9 @@ func (a *App) SetClock(now func() time.Time) { a.now = now }
 // Slug is the app's URL name.
 func (a *App) Slug() string { return a.cfg.Slug }
 
+// AppID is the app's numeric id (the app.id of the checks it creates).
+func (a *App) AppID() int64 { return a.cfg.AppID }
+
 // InstallURL is where a person installs the app; state comes back on the
 // setup redirect.
 func (a *App) InstallURL(state string) string {

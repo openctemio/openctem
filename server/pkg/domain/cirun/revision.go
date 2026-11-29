@@ -43,11 +43,13 @@ const MaxSnapshotNewFingerprints = 10_000
 // RejudgeWindow is how long after its verdict a run may be re-judged.
 const RejudgeWindow = 14 * 24 * time.Hour
 
-// MaxRejudgeRuns bounds the runs one decision re-judges.
-const MaxRejudgeRuns = 500
+// MaxRejudgeCommits bounds the pull request heads one decision re-judges.
+const MaxRejudgeCommits = 500
 
-// DefaultReopenLimit is how many blocked merge requests one person's
-// decisions may reopen in an hour before the circuit breaker pauses them.
+// DefaultReopenLimit is how many blocked merge requests with a serious
+// blocking reason (a secret, a known-exploited or a critical finding) one
+// person's decisions may reopen in an hour; past it the circuit breaker
+// pauses the person and holds their reopens for an owner.
 const DefaultReopenLimit = 20
 
 // SnapshotPolicy is the part of the gate policy Evaluate reads, as it was
@@ -198,8 +200,10 @@ type VerdictRevision struct {
 	Cause       string
 	DecisionIDs []shared.ID
 	ActorIDs    []shared.ID
-	// Reopened: a decision turned a failing verdict into a passing one.
+	// Reopened: the re-judge it belongs to turned the commit's check from
+	// failing to passing; Serious: a serious finding blocked it.
 	Reopened  bool
+	Serious   bool
 	CreatedAt time.Time
 }
 
@@ -220,44 +224,132 @@ type VerdictRecord struct {
 	GateJobID string
 }
 
-// RejudgeFilter selects the runs a decision may reopen.
+// RejudgeFilter selects the pull request heads a decision may reopen.
+// Exactly one of FindingID, AssetID, AnyRepository or RunID is used.
 type RejudgeFilter struct {
-	// FindingID: runs that recorded this finding (on its asset).
+	// FindingID: heads where a failing run recorded this finding (on its
+	// asset).
 	FindingID *shared.ID
-	// AssetID: runs of this repository (a suppression rule bound to it).
+	// AssetID: heads of this repository (a suppression rule bound to it).
 	AssetID *shared.ID
-	// AnyRepository: every repository of the tenant (a rule bound to none).
+	// AnyRepository: heads of every repository of the tenant (a rule bound
+	// to none).
 	AnyRepository bool
-	// Since: evaluated or revised after this time.
+	// RunID: the head of this run's pull request, when the run is on it (a
+	// re-run of the check, a released hold).
+	RunID *shared.ID
+	// Since: runs created, and verdicts given or revised, after this time.
 	Since time.Time
 	Limit int
 }
 
-// ErrReopenPaused: the person's decisions no longer reopen merge requests
-// (circuit breaker); PausedNow says this decision tripped it.
-type ErrReopenPaused struct{ PausedNow bool }
-
-func (e *ErrReopenPaused) Error() string {
-	return "the decisions of this person no longer reopen merge requests until an owner resumes them"
+// CommitKey is one pull or merge request head: the unit a re-judge decides,
+// since the check of a commit is the strictest of every pipeline on it.
+type CommitKey struct {
+	RepositoryAssetID shared.ID
+	PullRequest       string
+	CommitSHA         string
 }
 
-// RevisionAppend is one re-judge under the run's row lock.
-type RevisionAppend struct {
-	// Build computes the revision from the locked run; nil means nothing to
-	// append (the run moved on, or the verdict did not change).
-	Build func(locked *Run) (*VerdictRevision, error)
-	// ActorID is the person whose decision this is; with ReopenLimit > 0 a
-	// revision that reopens the run is refused (ErrReopenPaused) when that
-	// person is paused or reached the limit in the last hour.
-	ActorID     *shared.ID
+// LatestPerPipeline keeps, of runs on one commit, the latest verdict of each
+// pipeline (a run without a pipeline is its own), the choice the decoration
+// makes when it judges the commit (CommitVerdicts).
+func LatestPerPipeline(runs []Run) []Run {
+	idx := map[string]int{}
+	out := make([]Run, 0, len(runs))
+	for _, r := range runs {
+		if r.Verdict == "" {
+			continue
+		}
+		key := r.ID.String()
+		if r.PipelineID != nil {
+			key = r.PipelineID.String()
+		}
+		i, ok := idx[key]
+		if !ok {
+			idx[key] = len(out)
+			out = append(out, r)
+			continue
+		}
+		if laterVerdict(r, out[i]) {
+			out[i] = r
+		}
+	}
+	return out
+}
+
+func laterVerdict(a, b Run) bool {
+	switch {
+	case a.EvaluatedAt == nil:
+		return false
+	case b.EvaluatedAt == nil:
+		return true
+	}
+	return a.EvaluatedAt.After(*b.EvaluatedAt)
+}
+
+// CommitFails reports whether the commit's check fails with the runs'
+// verdicts, each replaced by its new revision when revised.
+func CommitFails(runs []Run, revised map[shared.ID]string) bool {
+	for _, r := range runs {
+		v := r.Verdict
+		if nv, ok := revised[r.ID]; ok {
+			v = nv
+		}
+		if v == VerdictFail {
+			return true
+		}
+	}
+	return false
+}
+
+// CommitRevisions is what a re-judge of one commit appends.
+type CommitRevisions struct {
+	// Revisions are the new revisions, one per revised run (RunID set).
+	Revisions []VerdictRevision
+	// Serious: a finding the decisions unblock is a secret, a
+	// known-exploited or a critical one.
+	Serious bool
+}
+
+// CommitRejudge is one re-judge of a commit under the row locks of its runs.
+type CommitRejudge struct {
+	// Build computes the revisions from the locked latest run of each
+	// pipeline on the commit; nil or empty: nothing to append.
+	Build func(locked []Run) (*CommitRevisions, error)
+	// ActorID is the person whose decision this is (nil: none; the breaker
+	// does not count it, holds still apply).
+	ActorID *shared.ID
+	// ReopenLimit is the serious reopens per person and hour (0: no limit).
 	ReopenLimit int
+	// Released: an owner released the actor's held reopen; the breaker is
+	// not counted again for it.
+	Released bool
 }
 
-// ReopenPause is a person whose decisions no longer reopen merge requests.
+// CommitOutcome is what a commit re-judge did.
+type CommitOutcome struct {
+	Revisions []VerdictRevision
+	// Reopened: the commit's check went from failing to passing.
+	Reopened bool
+	Serious  bool
+	// Held: the reopen waits for an owner (the actor is paused, this reopen
+	// tripped the breaker, or the commit already has a hold); nothing was
+	// appended. PausedNow: this reopen tripped the breaker.
+	Held      bool
+	PausedNow bool
+	// Busy: a run on the commit is being judged again (a fresh attempt):
+	// nothing was appended, the attempt decides.
+	Busy bool
+}
+
+// ReopenPause is a person whose reopens are held.
 type ReopenPause struct {
 	UserID   shared.ID `json:"user_id"`
 	PausedAt time.Time `json:"paused_at"`
 	Reopens  int       `json:"reopens"`
+	// Held counts the merge requests waiting for an owner.
+	Held int `json:"held"`
 }
 
 // RevisionRepository stores verdict revisions. Every method is
@@ -269,14 +361,17 @@ type RevisionRepository interface {
 	SaveVerdictRecord(ctx context.Context, rec VerdictRecord) error
 	// RunSnapshot returns the run's JudgeSnapshot JSON (nil: none).
 	RunSnapshot(ctx context.Context, tenantID, runID shared.ID) ([]byte, error)
-	// RejudgeCandidates returns the latest run of each pull request and
-	// pipeline whose verdict is fail, that is not a fork, whose commit is
-	// verified, on GitHub or GitLab, judged or revised since f.Since, that
-	// recorded f.FindingID (or is on f.AssetID), at most f.Limit.
-	RejudgeCandidates(ctx context.Context, tenantID shared.ID, f RejudgeFilter) ([]Run, error)
-	// AppendVerdictRevision locks the run row, builds the revision and
-	// stores it as the run's current verdict, queuing its decoration.
-	AppendVerdictRevision(ctx context.Context, tenantID, runID shared.ID, a RevisionAppend) (*VerdictRevision, error)
+	// RejudgeCommits returns the pull request heads a decision may reopen:
+	// the commit of the latest run of each pull request, on GitHub or
+	// GitLab, where a failing, verified, non-fork run with a snapshot
+	// matches f, at most f.Limit.
+	RejudgeCommits(ctx context.Context, tenantID shared.ID, f RejudgeFilter) ([]CommitKey, error)
+	// CommitRuns returns the latest run of each pipeline on the commit.
+	CommitRuns(ctx context.Context, tenantID shared.ID, key CommitKey) ([]Run, error)
+	// AppendCommitRevisions locks the commit's runs, builds the revisions
+	// and, unless the circuit breaker holds the reopen, stores each as its
+	// run's current verdict and queues its decoration.
+	AppendCommitRevisions(ctx context.Context, tenantID shared.ID, key CommitKey, a CommitRejudge) (CommitOutcome, error)
 	// ListVerdictRevisions returns the run's revisions, oldest first.
 	ListVerdictRevisions(ctx context.Context, tenantID, runID shared.ID) ([]VerdictRevision, error)
 	// MarkGateJobRetried records that the platform retried the run's gate
@@ -286,10 +381,19 @@ type RevisionRepository interface {
 	// switch.
 	ReopenOnDecision(ctx context.Context, tenantID shared.ID) (bool, error)
 	SetReopenOnDecision(ctx context.Context, tenantID shared.ID, on bool) error
-	// ReopenPauses lists the paused people; ResumeReopen removes one pause
-	// (false when there was none).
+	// ReopenPauses lists the paused people with their held reopens.
 	ReopenPauses(ctx context.Context, tenantID shared.ID) ([]ReopenPause, error)
-	ResumeReopen(ctx context.Context, tenantID, userID shared.ID) (bool, error)
+	// ResumeReopen ends a person's pause and, in the same transaction,
+	// queues one re-judge job per held reopen with payload; resumed false
+	// when the person was not paused.
+	ResumeReopen(ctx context.Context, tenantID, userID, ownerID shared.ID, payload string) (resumed bool, released int, err error)
+	// ReopenForAttempt opens an evaluated aggregate run again for the
+	// reports of a later attempt, only for an upload token issued after the
+	// verdict; false: the token is not a later attempt's.
+	ReopenForAttempt(ctx context.Context, tenantID, runID shared.ID, tokenHash []byte) (bool, error)
+	// LatestPullRequestRun returns the latest run with a verdict of a pull
+	// request of the repository (by its asset name).
+	LatestPullRequestRun(ctx context.Context, tenantID shared.ID, repository, pullRequest string) (*Run, error)
 }
 
 // DecidedByDecision counts, by decision, the findings that blocked prev and
