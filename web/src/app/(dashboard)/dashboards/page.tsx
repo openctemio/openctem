@@ -10,6 +10,7 @@ import {
   MoreHorizontal,
   Pencil,
   Plus,
+  Save,
   Star,
   Trash2,
 } from 'lucide-react'
@@ -551,6 +552,7 @@ function DashboardEditForm({
               {t('dashboards.manage.saveOpen', 'Save and open')}
             </Button>
             <Button disabled={saving} onClick={() => submit(false)}>
+              <Save className="me-2 h-4 w-4" aria-hidden />
               {saving
                 ? t('dashboards.manage.saving', 'Saving')
                 : t('dashboards.editor.save', 'Save')}

@@ -17,6 +17,7 @@ import {
   GitPullRequest,
   Plug,
   ShieldAlert,
+  Settings,
   ShieldCheck,
   Workflow,
 } from 'lucide-react'
@@ -266,6 +267,7 @@ export function CIRunsView({ embedded = false, toolbarStart }: CIRunsViewProps) 
         >
           <Button asChild variant="outline" size="sm">
             <Link href="/ci-cd?tab=connections">
+              <Settings aria-hidden />
               {t('scans.ci.trustAndGateLink', 'CI/CD settings')}
             </Link>
           </Button>
