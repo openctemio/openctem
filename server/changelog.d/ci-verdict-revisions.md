@@ -1,4 +1,10 @@
-### Added: CI verdict revisions (groundwork, not active yet)
+### Added: decisions in the platform reopen blocked merge requests
 
-- Migration `20261125095958_ci_run_verdict_revisions` (additive): every CI gate verdict is also recorded as revision 1 in the append-only `ci_run_verdicts`, with what it was computed with (`ci_runs.policy_snapshot`) and the job that asked for it (`ci_runs.gate_job_id`), so a later decision can re-judge the stored run without a rescan. Re-judging itself is not wired yet.
-- Docs: none (groundwork; the RFC-077 amendment comes with the wiring)
+- A final decision the CI gate honors (a finding marked false positive or duplicate, a risk accepted with an end date, a suppression rule fully approved) re-judges the blocked pull and merge requests and reopens them without a push or a rescan. Every failing run on the request's head commit is judged again with the decisions of now and everything else as its first verdict saw it (the policy as applied, the baseline comparison, its own scan failures, which are never cleared); the check reopens when no pipeline on the commit fails. Only the open request's current head is re-judged, never a fork or an unverified commit, and nothing older than 14 days.
+- Every verdict is kept as an append-only revision (`ci_run_verdicts`); the CI job can never change one. A retried gate-only job gets the latest revision; a retried scan job that uploads is a fresh attempt judged with the decisions of now.
+- On GitHub, "Re-run" on the OpenCTEM gate check re-judges the pull request (the App needs the `check_run` webhook event). A verdict says `decided_by: "github_check"` when the App check decides it, so a managed runner can exit 0 after its upload.
+- Circuit breaker: more than 20 reopens with a serious blocking reason (secret, known-exploited, critical) by one person in an hour pauses that person; their reopens are held, not dropped, until an owner resumes them in the CI settings. Owners and administrators are told about every serious reopen and every pause.
+- CI settings: `reopen_on_decision` (on by default) and the paused people on `GET /api/v1/ci/settings`; `PUT` takes `reopen_on_decision` and, owners only, `resume_reopen_user_ids`. `require_oidc` is no longer required in a `PUT` (fields left out keep their value).
+- Migration `20261129064253_ci_run_verdict_revisions` (additive: new columns with defaults, three new tables, the `ci_rejudge` durable job kind). Runs judged before it are never re-judged.
+- **Upgrade note:** to let developers re-run the gate check, subscribe the GitHub App to the "Check run" event.
+- Docs: server/docs/architecture/ci-gate-rejudge.md, server/docs/rfcs/RFC-077-ci-enforced-gate-and-pr-feedback.md (section 9), server/docs/how-to/github-app.md
