@@ -43,6 +43,9 @@ func (c *ProgramAssignmentController) Name() string { return "program-assignment
 // Interval implements Controller.
 func (c *ProgramAssignmentController) Interval() time.Duration { return c.interval }
 
+// Exclusive runs it on one replica at a time: it rewrites program links once per tick.
+func (c *ProgramAssignmentController) Exclusive() bool { return true }
+
 // Reconcile implements Controller: the number of assignments changed.
 func (c *ProgramAssignmentController) Reconcile(ctx context.Context) (int, error) {
 	if c.programs == nil {
