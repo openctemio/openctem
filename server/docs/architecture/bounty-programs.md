@@ -50,6 +50,8 @@ for program-only targets, and command delivery attaches the program rules
 ```
 paste / CSV ──► bountyprogram.ParseScope ──► items (in / out / not scannable)
                                    │
+        public internet only (bp.PublicTarget: no private, CGNAT, loopback,
+        link-local, ULA or reserved range, no internal-only name)
                     RFC-054 guardrails (PSL, deny list, CIDR caps)
                                    │
        preview ──► terms_sha256 ◄── import / re-import / reactivate (step-up + attestation)
@@ -63,6 +65,20 @@ paste / CSV ──► bountyprogram.ParseScope ──► items (in / out / not s
 ```
 
 ## Rules of the model
+
+- **A program covers the public internet only.** Its entries take effect on
+  the importer's attestation alone, so an entry may not reach the
+  organization's own network: `bountyprogram.PublicTarget` refuses every
+  in-scope item that is, or overlaps, a private (RFC 1918), carrier-grade NAT
+  (`100.64.0.0/10`), loopback, link-local, unique-local (`fc00::/7`),
+  multicast or reserved block, and internal-only names (`localhost`,
+  `.local`, `.internal`, `.lan`, `.corp`, `.home.arpa`, single labels). The
+  check runs in the shared preview (`previewItems`), so every path sees it:
+  preview, import, re-import, accepting synced terms and confirming feed
+  suggestions answer 400 `PROGRAM_TARGET_NOT_PUBLIC` naming the items and
+  create nothing; a program feed change marks such an entry `refused` and
+  does not create it. Program exclusions are not checked (they only take
+  targets out).
 
 - **The authority check does not change.** A program entry is an ordinary
   entry: it covers a target while it is active. Suspend and end deactivate the
