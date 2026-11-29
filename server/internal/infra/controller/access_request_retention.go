@@ -32,6 +32,10 @@ func NewAccessRequestRetentionController(p AccessRequestPurger, log *logger.Logg
 // Name returns the controller name.
 func (c *AccessRequestRetentionController) Name() string { return "access-request-retention" }
 
+// Exclusive: the sweep deletes rows of every tenant; with several API
+// replicas exactly one runs it each tick.
+func (c *AccessRequestRetentionController) Exclusive() bool { return true }
+
 // Interval returns the reconciliation interval.
 func (c *AccessRequestRetentionController) Interval() time.Duration { return c.interval }
 

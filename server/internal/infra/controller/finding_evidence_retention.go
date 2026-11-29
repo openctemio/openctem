@@ -36,6 +36,10 @@ func NewEvidenceRetentionController(s EvidenceSweeper, interval time.Duration, l
 // Name returns the controller name.
 func (c *EvidenceRetentionController) Name() string { return "finding-evidence-retention" }
 
+// Exclusive: the sweep deletes rows of every tenant; with several API
+// replicas exactly one runs it each tick.
+func (c *EvidenceRetentionController) Exclusive() bool { return true }
+
 // Interval returns the reconciliation interval.
 func (c *EvidenceRetentionController) Interval() time.Duration { return c.interval }
 

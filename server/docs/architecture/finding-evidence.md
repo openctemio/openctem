@@ -188,7 +188,8 @@ A secret finding keeps no evidence (its evidence is the leaked value itself).
 
 The `finding-evidence-retention` controller (hourly) deletes expired secret
 values (the item stays, no longer revealable) and items past 365 days,
-except recorded (manual) items.
+except recorded (manual) items. It holds the controller lease, so with several API
+replicas one replica runs each sweep.
 Deleting a finding or a tenant deletes its evidence and secrets (foreign
 keys); a finding merge moves the loser's evidence to the survivor.
 
