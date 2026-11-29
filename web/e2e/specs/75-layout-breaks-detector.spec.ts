@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test'
 import { englishOnlyStrings, findBreaks } from '../helpers/text-breaks'
+import { probeRowMix } from '../helpers/page-anatomy'
 
 /**
  * The layout-break detector (helpers/text-breaks.ts) must catch a labelled
@@ -166,5 +167,33 @@ test.describe('layout-break detector: zoomable canvas', { tag: ['@shell'] }, () 
     expect((await findBreaks(p)).clipped).toEqual([])
     await p.setContent(canvas('react-flow', 8))
     expect((await findBreaks(p)).mixedRows).toEqual([])
+  })
+})
+
+// A link-styled button (the kit Button's `link` variant: an inline text
+// trigger such as "Show all") is text, not a control: mixedRows and
+// probeRowMix (helpers/page-anatomy.ts) both leave it out, so the two
+// detectors agree on one row.
+test.describe('layout-break detector: a link-styled button is text', { tag: ['@shell'] }, () => {
+  const row = (
+    variant: string
+  ) => `<!doctype html><html><body style="margin:0;font:14px sans-serif">
+  <main style="width:900px;padding:8px">
+    <div data-slot="list-toolbar" style="display:flex;align-items:center;gap:8px">
+      <button data-slot="button" data-variant="outline" style="height:32px">Export</button>
+      <button data-slot="button" data-variant="${variant}" style="height:20px;padding:0;border:0;background:none">Show all</button>
+    </div>
+  </main></body></html>`
+
+  test('flags a control of another height in both detectors', async ({ page: p }) => {
+    await p.setContent(row('outline'))
+    expect((await findBreaks(p)).mixedRows.join('\n')).toMatch(/Show all 20/)
+    expect((await probeRowMix(p)).length).toBe(1)
+  })
+
+  test('is quiet in both detectors for a link-styled button', async ({ page: p }) => {
+    await p.setContent(row('link'))
+    expect((await findBreaks(p)).mixedRows).toEqual([])
+    expect(await probeRowMix(p)).toEqual([])
   })
 })
