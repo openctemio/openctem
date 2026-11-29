@@ -3,7 +3,12 @@ export { ExposureSeverityBreakdown, ExposureStateBreakdown } from './exposure-st
 
 export { ExposureStateBadge } from './exposure-state-badge'
 
-export { getExposureColumns, EXPOSURE_EVENT_TYPE_LABELS } from './exposure-table'
+export {
+  getExposureColumns,
+  ExposureRowMenu,
+  EXPOSURE_EVENT_TYPE_LABELS,
+  exposureEventTypeLabel,
+} from './exposure-table'
 
 export {
   ExposureThreatPills,
@@ -18,6 +23,7 @@ export {
   ExposureActionDialog,
   ExposureQuickActions,
   ExposureBulkActions,
+  useExposureBulkActions,
   APPROVE_REQUIRED_REASON,
   useCanApproveExposures,
   type ExposureActionType,
@@ -34,6 +40,8 @@ export {
   OverviewSkeleton,
   OVERVIEW_STATS_GRID,
   OVERVIEW_CHARTS_GRID,
+  OVERVIEW_CHARTS_WITH_TREND_GRID,
+  OVERVIEW_TREND_CELL,
   CATEGORY_CHART_COLORS,
   RankedBarList,
   SeverityBars,

@@ -304,8 +304,14 @@ designated sensor seen for 10 min), `signer_refused`, `sensor_refused`,
 `verify_failed`, `rollback_refused`, `plan_failed`, `import_failed`,
 `round_expired`, `spool_full`. It also lists the platform's shared sensors
 that may be designated (`candidates`: eligible when active and reporting
-`feed.relay@1`, else reason `inactive` or `no_capability`; never an
-organization's sensor) and the open alerts.
+`feed.relay@1`, else a reason read from the sensor's own report:
+`inactive`, `version_too_old` with `min_version` (v0.36.0, the first release
+with the relay), `no_signing_key` (its signed-job posture is off),
+`relay_off` (a recent sensor with a pinned key that does not relay:
+`SENSOR_FEED_RELAY=0` on its host) or `no_capability` (it reports too little
+to tell); the reason only explains and never makes a sensor eligible; never
+an organization's sensor; a designated sensor that cannot relay carries the
+same `reason`) and the open alerts.
 
 **Alerts** (RFC-142 §2.5): in relay mode the controller tells the platform
 administrators (e-mail and the alert webhook, as the system checks) when no
@@ -367,9 +373,14 @@ intelligence > Vulnerability feed address, next to Feed delivery):
   a v1 release) from each address with the guarded feed client, verifies the
   key set against the pinned root and the accepted key set version and the
   pointer against that key set, and answers per address: verified (sequence,
-  and whether it is older than the applied one) or a code
-  (`blocked_address`, `unreachable`, `not_found`, `http_error`,
-  `root_mismatch`, `pointer_invalid`). Nothing is imported or stored. In
+  and whether it is older than the applied one) or one of three codes:
+  `blocked_address` (the guard refuses the address), `not_verified` (no
+  verified feed there: unreachable, no files, an error status or files that do
+  not verify all answer the same, so the test tells nobody which hosts answer)
+  or `not_configured`. The precise cause (and an HTTP status) goes to the
+  server log only. Every test, refused or not, writes a high admin audit row
+  `platform.vulnfeed_sources_tested` with the addresses asked for and the
+  outcome per address (no notice: it changes nothing). Nothing is imported or stored. In
   relay mode or with a bundle directory the platform makes no outbound request,
   so the test answers 409 `FEED_TEST_UNAVAILABLE`.
 

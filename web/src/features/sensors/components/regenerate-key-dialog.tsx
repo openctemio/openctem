@@ -162,7 +162,7 @@ export function RegenerateKeyDialog({
           <div className="space-y-2">
             <Label htmlFor={typedId} className="block font-normal">
               {typeBefore}
-              <span className="font-semibold break-all">{expected}</span>
+              <span className="font-semibold break-words">{expected}</span>
               {typeAfter}
             </Label>
             <Input
@@ -184,7 +184,7 @@ export function RegenerateKeyDialog({
             onClick={handleRegenerate}
             disabled={isMutating || !typedTextMatches(typed, expected)}
           >
-            {isMutating && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
+            {isMutating && <Loader2 className="h-4 w-4 animate-spin" />}
             {t('sensors.regenerate.rotate')}
           </Button>
         </DialogFooter>

@@ -237,7 +237,7 @@ export function ScopeReplacePattern({ entry, onReplaced, disabled }: ScopeReplac
             {pending
               ? t(
                   'scope.replace.needsApproval',
-                  'Needs approval: the new entry waits for {n} approval(s), and this entry stays in effect until it is approved.',
+                  'Needs approval: the new entry waits for {n, plural, one {# approval} other {# approvals}}, and this entry stays in effect until it is approved.',
                   { n: preview.new?.approvals_required ?? 1 }
                 )
               : t(
@@ -289,7 +289,7 @@ export function ScopeReplacePattern({ entry, onReplaced, disabled }: ScopeReplac
             <p>
               {t(
                 'scope.replace.zonesHidden',
-                '{n} scan zone(s) name the old range. Ask someone who manages scan zones to update them.',
+                '{n, plural, one {# scan zone names} other {# scan zones name}} the old range. Ask someone who manages scan zones to update them.',
                 { n: hiddenZones }
               )}
             </p>
@@ -304,7 +304,7 @@ export function ScopeReplacePattern({ entry, onReplaced, disabled }: ScopeReplac
           onClick={() => void showChange()}
           disabled={!ready || busy !== null || disabled}
         >
-          {busy === 'preview' && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
+          {busy === 'preview' && <Loader2 className="h-4 w-4 animate-spin" />}
           {t('scope.replace.check', 'Show the change')}
         </Button>
         <Button
@@ -312,7 +312,7 @@ export function ScopeReplacePattern({ entry, onReplaced, disabled }: ScopeReplac
           onClick={() => void replace()}
           disabled={!preview || !ready || busy !== null || disabled}
         >
-          {busy === 'replace' && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
+          {busy === 'replace' && <Loader2 className="h-4 w-4 animate-spin" />}
           {t('scope.replace.confirm', 'Replace pattern')}
         </Button>
       </div>

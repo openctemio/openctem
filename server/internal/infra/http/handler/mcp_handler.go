@@ -15,6 +15,7 @@ import (
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	appcompliance "github.com/openctemio/openctem/server/internal/app/compliance"
 	"github.com/openctemio/openctem/server/internal/app/finding"
+	mcpoauthapp "github.com/openctemio/openctem/server/internal/app/mcpoauth"
 	"github.com/openctemio/openctem/server/internal/app/scopeauth"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
@@ -148,7 +149,7 @@ type mcpTool struct {
 	// confirmed the exact action (mcp_write_tools.go).
 	Write bool
 	// prepare checks a write action and describes it for the person.
-	prepare func(ctx context.Context, tenantID string, args json.RawMessage) (string, error)
+	prepare func(ctx context.Context, tenantID string, args json.RawMessage) (string, *mcpoauthapp.SummaryMessage, error)
 	// Propose marks a tool whose result is a pending request another person
 	// decides (mcp_propose_tools.go): it runs only for a connection a person
 	// made, never for an oct_ key.
@@ -433,8 +434,10 @@ func (h *MCPHandler) handleToolsCall(w http.ResponseWriter, r *http.Request, req
 		return
 	}
 
+	callArgs := p.Arguments
 	if tool.Write {
-		if res, done := h.runWriteTool(r, tool, tenantID, p.Arguments); done {
+		res, canonical, done := h.runWriteTool(r, tool, tenantID, p.Arguments)
+		if done {
 			isErr, _ := res["isError"].(bool)
 			outcome := auditdom.ResultSuccess
 			if isErr {
@@ -444,15 +447,18 @@ func (h *MCPHandler) handleToolsCall(w http.ResponseWriter, r *http.Request, req
 			h.writeResult(w, req.ID, res)
 			return
 		}
+		// Run exactly the arguments the person confirmed (the audit entry
+		// still records what the client sent).
+		callArgs = canonical
 	}
 
-	result, err := tool.call(ctx, tenantID, p.Arguments)
+	result, err := tool.call(ctx, tenantID, callArgs)
 	if err != nil {
 		// MCP convention: tool execution failures are a normal result with
 		// isError=true, not a JSON-RPC protocol error. The error is typed
 		// (classifyMCPError): absent and inaccessible items share one answer,
 		// and internal detail is never returned (logged in full here).
-		h.logger.Warn("mcp tool error", "tool", tool.Name, "error", err.Error())
+		h.logger.Warn("mcp tool error", "tool", tool.Name, "error", logger.SanitizeError(err))
 		h.auditToolCall(r, tenantID, tool.Name, p.Arguments, auditdom.ResultFailure, true, 0)
 		h.writeResult(w, req.ID, toolErrorResult(classifyMCPError(err)))
 		return

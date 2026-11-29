@@ -10,7 +10,8 @@ import { useFindingTypeStats } from '@/features/exposures/hooks'
 import {
   ChartCard,
   OverviewSkeleton,
-  OVERVIEW_CHARTS_GRID,
+  OVERVIEW_CHARTS_WITH_TREND_GRID,
+  OVERVIEW_TREND_CELL,
   SeverityDonut,
   SeverityTrend,
   StatusBars,
@@ -23,7 +24,9 @@ import { useUrlFilter } from '@/hooks/use-url-param'
 import { Bug, LayoutGrid, List } from 'lucide-react'
 import { VulnerabilityCatalogTab } from '@/features/vulnerabilities'
 import { usePermissions, Permission } from '@/lib/permissions'
+import { cn } from '@/lib/utils'
 import { VULNERABILITY_SOURCES } from '@/features/exposures/lib/type-sources'
+import { formatNumber } from '@/lib/app-locale'
 
 const TABS = ['overview', 'catalog'] as const
 
@@ -49,7 +52,7 @@ function OverviewTab() {
       />
     )
 
-  if (dashboardLoading || typeLoading) return <OverviewSkeleton />
+  if (dashboardLoading || typeLoading) return <OverviewSkeleton stats={false} trend />
 
   if (typeStats.total === 0)
     return (
@@ -78,13 +81,13 @@ function OverviewTab() {
 
   return (
     <PageStack>
-      <div className={OVERVIEW_CHARTS_GRID}>
+      <div className={OVERVIEW_CHARTS_WITH_TREND_GRID}>
         <ChartCard
           title={t('exposures.type.severityDistribution', 'Severity distribution')}
           description={t(
             'exposures.vulnerabilities.severityDescription',
             '{count} vulnerabilities by severity',
-            { count: typeStats.total.toLocaleString() }
+            { count: formatNumber(typeStats.total) }
           )}
         >
           <SeverityDonut bySeverity={typeStats.bySeverity} />
@@ -98,24 +101,25 @@ function OverviewTab() {
         >
           <StatusBars byStatus={typeStats.byStatus} />
         </ChartCard>
-      </div>
 
-      <ChartCard
-        title={t('exposures.type.findingTrend', 'Finding trend')}
-        description={t(
-          'exposures.type.trendDescription',
-          'Severity over time across all findings (a per-type trend is not available yet)'
-        )}
-      >
-        <SeverityTrend
-          data={stats.findingTrend}
-          height={350}
-          emptyDescription={t(
-            'exposures.vulnerabilities.trendEmpty',
-            'Run scans to start tracking vulnerability trends.'
+        <ChartCard
+          className={OVERVIEW_TREND_CELL}
+          title={t('exposures.type.findingTrend', 'Finding trend')}
+          description={t(
+            'exposures.type.trendDescription',
+            'Severity over time across all findings (a per-type trend is not available yet)'
           )}
-        />
-      </ChartCard>
+        >
+          <SeverityTrend
+            data={stats.findingTrend}
+            height={350}
+            emptyDescription={t(
+              'exposures.vulnerabilities.trendEmpty',
+              'Run scans to start tracking vulnerability trends.'
+            )}
+          />
+        </ChartCard>
+      </div>
     </PageStack>
   )
 }
@@ -146,7 +150,7 @@ export default function VulnerabilitiesPage() {
     <Main>
       <PageStack>
         <PageHeader
-          title={t('exposures.vulnerabilities.title', 'Vulnerabilities')}
+          title={t('exposures.page.title', 'Exposures')}
           description={t(
             'exposures.vulnerabilities.description',
             'Vulnerability findings across your assets, the CVEs behind them, and the CVE catalog.'
@@ -172,10 +176,18 @@ export default function VulnerabilitiesPage() {
             ) : undefined
           }
         >
-          <div className="flex flex-wrap items-center gap-2">
+          {/* On a phone the catalog list comes first: these links to the
+              findings stay in the Summary view. */}
+          <div
+            className={cn(
+              'flex flex-wrap items-center gap-2',
+              tab === 'catalog' && 'max-md:hidden'
+            )}
+          >
             {canOpenList && (
               <Button asChild variant="outline" size="sm">
                 <Link href="/vulnerabilities">
+                  <Bug aria-hidden />
                   {t('exposures.vulnerabilities.openList', 'Vulnerabilities on my assets')}
                 </Link>
               </Button>

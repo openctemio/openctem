@@ -285,7 +285,6 @@ function Palette({
         onChange={(e) => setQuery(e.target.value)}
         placeholder={t('automations.canvas.findStep', 'Find a step')}
         aria-label={t('automations.canvas.findStep', 'Find a step')}
-        className="h-8"
       />
       {loading && (
         <p className="text-xs text-muted-foreground">
@@ -484,7 +483,7 @@ export function AutomationCanvas({
               aria-expanded={paletteOpen}
               onClick={() => setPaletteOpen((o) => !o)}
             >
-              <Plus className="me-2 h-4 w-4" />
+              <Plus className="h-4 w-4" />
               {t('automations.canvas.addStep', 'Add a step')}
             </Button>
             <div

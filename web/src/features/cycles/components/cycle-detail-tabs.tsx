@@ -103,7 +103,7 @@ export function CycleCharterTab({ cycle, onEdit }: { cycle: CtemCycle; onEdit: (
           )}
         </p>
         <Button size="sm" variant="outline" onClick={onEdit}>
-          <ScrollText className="me-2 h-4 w-4" />
+          <ScrollText className="h-4 w-4" />
           {planning
             ? t('scoping.cycleTabs.editCharter', 'Edit charter')
             : t('scoping.cycleTabs.openCharter', 'Open charter')}
@@ -380,7 +380,7 @@ export function CycleProfilesTab({ cycle }: { cycle: CtemCycle }) {
               setEditing(true)
             }}
           >
-            <Swords className="me-2 h-4 w-4" />
+            <Swords className="h-4 w-4" />
             {t('scoping.cycleTabs.chooseProfiles', 'Choose profiles')}
           </Button>
         )}
@@ -510,7 +510,7 @@ export function CycleOutcomeTab({ cycle, onSaved }: { cycle: CtemCycle; onSaved:
                   setEditing(true)
                 }}
               >
-                <NotebookPen className="me-2 h-4 w-4" />
+                <NotebookPen className="h-4 w-4" />
                 {saved
                   ? t('scoping.cycleTabs.editNotes', 'Edit notes')
                   : t('scoping.cycleTabs.addNotes', 'Add notes')}

@@ -102,9 +102,9 @@ export function SetupLinkDialog({ target, onOpenChange, issue }: SetupLinkDialog
               </Button>
               <Button onClick={run} disabled={busy || !target}>
                 {busy ? (
-                  <Loader2 className="me-2 h-4 w-4 animate-spin" />
+                  <Loader2 className="h-4 w-4 animate-spin" />
                 ) : (
-                  <KeyRound className="me-2 h-4 w-4" />
+                  <KeyRound className="h-4 w-4" />
                 )}
                 {t('org.setupLink.issue', 'Issue setup link')}
               </Button>

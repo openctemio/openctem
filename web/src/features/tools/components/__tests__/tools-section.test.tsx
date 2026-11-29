@@ -141,9 +141,9 @@ describe('ToolsSection', () => {
     expect(within(table).queryByText('Install')).not.toBeInTheDocument()
   })
 
-  it('shows the full catalog behind the switch', async () => {
+  it('shows the full catalog behind its filter token', async () => {
     render(<ToolsSection />)
-    await userEvent.click(screen.getByLabelText('Show full catalog'))
+    await userEvent.click(screen.getByRole('button', { name: 'Show full catalog' }))
     expect(within(screen.getByRole('table')).getByText('Checkov')).toBeInTheDocument()
   })
 

@@ -385,7 +385,7 @@ export function McpPolicyCard({ policy, canEdit }: McpPolicyCardProps) {
             onClick={() => (widened.length > 0 ? setConfirming(true) : void save())}
             disabled={saving || readCount === 0}
           >
-            {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />}
+            {saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
             {t('mcp.policy.save', 'Save policy')}
           </Button>
         </CardFooter>

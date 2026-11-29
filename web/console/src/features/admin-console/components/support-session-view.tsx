@@ -9,18 +9,13 @@
  * says the access ended (SUPPORT_GRANT_REQUIRED) the view closes.
  */
 
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { useEffect, useState } from 'react'
 import { Loader2, ShieldAlert } from 'lucide-react'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
+import { FilterSelect } from '@/features/shared/components/filter-select'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
   Table,
@@ -203,51 +198,32 @@ function FindingsTab({ session, onEnded }: { session: SupportSessionState; onEnd
         }}
         start={
           <>
-            <Select
+            <FilterSelect
+              label={t('admin.support.severity', 'Severity')}
               value={severity}
-              onValueChange={(v) => {
+              allValue={ALL}
+              onChange={(v) => {
                 setSeverity(v)
                 setPage(1)
               }}
-            >
-              <SelectTrigger
-                className="w-full sm:w-40"
-                aria-label={t('admin.support.severity', 'Severity')}
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value={ALL}>
-                  {t('admin.support.allSeverities', 'All severities')}
-                </SelectItem>
-                {SEVERITIES.map((s) => (
-                  <SelectItem key={s} value={s}>
-                    {t(`admin.support.severity.${s}`, s)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Select
+              options={SEVERITIES.map((s) => ({
+                value: s,
+                label: t(`admin.support.severity.${s}`, s),
+              }))}
+            />
+            <FilterSelect
+              label={t('admin.support.status', 'Status')}
               value={status}
-              onValueChange={(v) => {
+              allValue={ALL}
+              onChange={(v) => {
                 setStatus(v)
                 setPage(1)
               }}
-            >
-              <SelectTrigger
-                className="w-full sm:w-44"
-                aria-label={t('admin.support.status', 'Status')}
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {FINDING_STATUSES.map((s) => (
-                  <SelectItem key={s} value={s}>
-                    {t(`admin.support.findingStatus.${s}`, s)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              options={FINDING_STATUSES.filter((s) => s !== ALL).map((s) => ({
+                value: s,
+                label: t(`admin.support.findingStatus.${s}`, s),
+              }))}
+            />
           </>
         }
       />
@@ -295,7 +271,9 @@ function FindingsTab({ session, onEnded }: { session: SupportSessionState; onEnd
                     <SeverityBadge severity={asSeverity(f.severity)} />
                   </TableCell>
                   <TableCell className="whitespace-nowrap">{f.status}</TableCell>
-                  <TableCell className="max-w-48 truncate">{f.asset_name || '—'}</TableCell>
+                  <TableCell className="max-w-48 truncate">
+                    {f.asset_name || <EmptyCell title={t('admin.support.noAsset', 'No asset')} />}
+                  </TableCell>
                   <TableCell className="whitespace-nowrap">
                     {formatSupportTime(f.last_seen_at, locale)}
                   </TableCell>
@@ -350,29 +328,37 @@ function FindingDetail({
         <Skeleton className="h-48 w-full" />
       ) : (
         <DetailFieldGrid>
-          <DetailField label={t('admin.support.source', 'Source')}>
-            {data.source || '—'}
-          </DetailField>
-          <DetailField label={t('admin.support.rule', 'Rule')}>
-            <code className="text-xs break-all">{data.rule_id || '—'}</code>
-          </DetailField>
-          <DetailField label={t('admin.support.cve', 'CVE')}>{data.cve_id || '—'}</DetailField>
-          <DetailField label={t('admin.support.cwe', 'CWE')}>
-            {(data.cwe_ids ?? []).join(', ') || '—'}
-          </DetailField>
-          <DetailField label={t('admin.support.asset', 'Asset')}>
-            {data.asset_name
-              ? `${data.asset_name}${data.asset_type ? ` (${data.asset_type})` : ''}`
-              : '—'}
-          </DetailField>
-          <DetailField label={t('admin.support.sla', 'SLA')}>{data.sla_status || '—'}</DetailField>
-          <DetailField label={t('admin.support.location', 'Location')} full>
-            <code className="text-xs break-all">
-              {data.file_path
-                ? `${data.file_path}${data.start_line ? `:${data.start_line}` : ''}`
-                : '—'}
-            </code>
-          </DetailField>
+          {data.source && (
+            <DetailField label={t('admin.support.source', 'Source')}>{data.source}</DetailField>
+          )}
+          {data.rule_id && (
+            <DetailField label={t('admin.support.rule', 'Rule')}>
+              <code className="text-code break-all">{data.rule_id}</code>
+            </DetailField>
+          )}
+          {data.cve_id && (
+            <DetailField label={t('admin.support.cve', 'CVE')}>{data.cve_id}</DetailField>
+          )}
+          {(data.cwe_ids ?? []).length > 0 && (
+            <DetailField label={t('admin.support.cwe', 'CWE')}>
+              {(data.cwe_ids ?? []).join(', ')}
+            </DetailField>
+          )}
+          {data.asset_name && (
+            <DetailField label={t('admin.support.asset', 'Asset')}>
+              {`${data.asset_name}${data.asset_type ? ` (${data.asset_type})` : ''}`}
+            </DetailField>
+          )}
+          {data.sla_status && (
+            <DetailField label={t('admin.support.sla', 'SLA')}>{data.sla_status}</DetailField>
+          )}
+          {data.file_path && (
+            <DetailField label={t('admin.support.location', 'Location')} full>
+              <code className="text-code break-all">
+                {`${data.file_path}${data.start_line ? `:${data.start_line}` : ''}`}
+              </code>
+            </DetailField>
+          )}
           <DetailField label={t('admin.support.firstSeen', 'First seen')}>
             {formatSupportTime(data.first_detected_at, locale)}
           </DetailField>
@@ -413,27 +399,19 @@ function AssetsTab({ session, onEnded }: { session: SupportSessionState; onEnded
         }}
         start={
           <>
-            <Select
+            <FilterSelect
+              label={t('admin.support.status', 'Status')}
               value={status}
-              onValueChange={(v) => {
+              allValue={ALL}
+              onChange={(v) => {
                 setStatus(v)
                 setPage(1)
               }}
-            >
-              <SelectTrigger
-                className="w-full sm:w-44"
-                aria-label={t('admin.support.status', 'Status')}
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {ASSET_STATUSES.map((s) => (
-                  <SelectItem key={s} value={s}>
-                    {t(`admin.support.assetStatus.${s}`, s)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              options={ASSET_STATUSES.filter((s) => s !== ALL).map((s) => ({
+                value: s,
+                label: t(`admin.support.assetStatus.${s}`, s),
+              }))}
+            />
           </>
         }
       />
@@ -481,7 +459,11 @@ function AssetsTab({ session, onEnded }: { session: SupportSessionState; onEnded
                     </button>
                   </TableCell>
                   <TableCell className="whitespace-nowrap">{a.type}</TableCell>
-                  <TableCell className="whitespace-nowrap">{a.criticality || '—'}</TableCell>
+                  <TableCell className="whitespace-nowrap">
+                    {a.criticality || (
+                      <EmptyCell title={t('admin.support.noCriticality', 'No criticality set')} />
+                    )}
+                  </TableCell>
                   <TableCell className="text-end tabular-nums">{a.risk_score ?? 0}</TableCell>
                   <TableCell className="text-end tabular-nums">{a.finding_count ?? 0}</TableCell>
                   <TableCell className="whitespace-nowrap">
@@ -537,12 +519,16 @@ function AssetDetail({
         <Skeleton className="h-48 w-full" />
       ) : (
         <DetailFieldGrid>
-          <DetailField label={t('admin.support.criticality', 'Criticality')}>
-            {data.criticality || '—'}
-          </DetailField>
-          <DetailField label={t('admin.support.exposure', 'Exposure')}>
-            {data.exposure || '—'}
-          </DetailField>
+          {data.criticality && (
+            <DetailField label={t('admin.support.criticality', 'Criticality')}>
+              {data.criticality}
+            </DetailField>
+          )}
+          {data.exposure && (
+            <DetailField label={t('admin.support.exposure', 'Exposure')}>
+              {data.exposure}
+            </DetailField>
+          )}
           <DetailField label={t('admin.support.risk', 'Risk')}>
             <span className="tabular-nums">{data.risk_score ?? 0}</span>
           </DetailField>

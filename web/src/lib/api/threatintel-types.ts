@@ -16,7 +16,8 @@
 export interface EPSSScore {
   cve_id: string
   score: number // 0.0 - 1.0
-  percentile: number // 0.0 - 100.0
+  /** 0.0 - 100.0; absent when the feed has no rank for the score. */
+  percentile?: number
   model_version: string
   score_date: string
   created_at: string
@@ -239,6 +240,8 @@ export const KEV_STATUS_CONFIG = {
 export interface FeedFreshness {
   stale: boolean
   reasons: string[]
+  /** The feeds whose data is missing or out of date: vulnfeed, kev, epss. */
+  sources?: string[]
   stale_since?: string
   data_as_of?: string
   checked_at?: string

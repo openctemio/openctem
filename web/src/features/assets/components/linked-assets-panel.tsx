@@ -93,7 +93,7 @@ export function LinkedAssetsPanel({
 
   const linkButton = canEdit ? (
     <Button size="sm" variant="outline" onClick={() => setPickerOpen(true)}>
-      <Link2 className="me-2 h-4 w-4" />
+      <Link2 className="h-4 w-4" />
       {t('assets.linkedPanel.link', 'Link assets')}
     </Button>
   ) : null
@@ -157,7 +157,7 @@ export function LinkedAssetsPanel({
                 <Button
                   variant="ghost"
                   size="icon"
-                  className="h-8 w-8 shrink-0"
+                  className="shrink-0"
                   aria-label={t('confirm.linkedAsset.unlinkLabel', 'Unlink {name}', {
                     name: item.name,
                   })}

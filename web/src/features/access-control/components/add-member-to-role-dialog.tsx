@@ -138,9 +138,13 @@ export function AddMemberToRoleDialog({
         }
         if (failed_count > 0) {
           toast.error(
-            t('org.roleAddMember.failedSome', 'Failed to add {count} member(s)', {
-              count: failed_count,
-            })
+            t(
+              'org.roleAddMember.failedSome',
+              'Failed to add {count, plural, one {# member} other {# members}}',
+              {
+                count: failed_count,
+              }
+            )
           )
         }
 
@@ -307,9 +311,9 @@ export function AddMemberToRoleDialog({
             disabled={isAssigning || selectedUserIds.size === 0}
           >
             {isAssigning ? (
-              <Loader2 className="me-2 h-4 w-4 animate-spin" />
+              <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
-              <UserPlus className="me-2 h-4 w-4" />
+              <UserPlus className="h-4 w-4" />
             )}
             {selectedUserIds.size === 0
               ? t('org.roleAddMember.add', 'Add members')

@@ -43,6 +43,7 @@ import {
   type ExecTopRisk,
 } from '@/features/dashboard/hooks/use-ctem-dashboard'
 import { formatHours } from '@/features/dashboard/lib/format-hours'
+import { MetricRowList } from '@/features/dashboard/components/metric-row-list'
 import {
   PERIOD_OPTIONS,
   formatPct,
@@ -72,17 +73,21 @@ function useTopRiskColumns(): ColumnDef<TopRiskRow>[] {
         accessorKey: 'title',
         enableSorting: false,
         header: t('insights.executive.colTitle', 'Title'),
+        // The row's name: as wide as the room left, cut by CSS with the full
+        // title in its tooltip, never at a fixed width.
+        meta: { kind: 'name', label: t('insights.executive.colTitle', 'Title') },
         // A top risk opens its finding.
         cell: ({ row }) =>
           row.original.finding_id ? (
             <Link
               href={`/findings/${encodeURIComponent(row.original.finding_id)}`}
-              className="block max-w-md truncate text-sm font-medium hover:underline focus-visible:underline"
+              title={row.original.title}
+              className="block truncate text-sm font-medium hover:underline focus-visible:underline"
             >
               {row.original.title}
             </Link>
           ) : (
-            <span className="block max-w-md truncate text-sm font-medium">
+            <span title={row.original.title} className="block truncate text-sm font-medium">
               {row.original.title}
             </span>
           ),
@@ -105,8 +110,14 @@ function useTopRiskColumns(): ColumnDef<TopRiskRow>[] {
         accessorKey: 'asset_name',
         enableSorting: false,
         header: t('insights.executive.colAsset', 'Asset'),
+        // Leaves a narrow table rather than run past its edge (Vietnamese).
+        meta: { hideBelow: 760 },
         cell: ({ row }) => (
-          <span className="block max-w-xs truncate text-sm text-muted-foreground">
+          <span
+            data-cut-tooltip=""
+            title={row.original.asset_name}
+            className="block max-w-xs truncate text-sm text-muted-foreground"
+          >
             {row.original.asset_name}
           </span>
         ),
@@ -114,7 +125,9 @@ function useTopRiskColumns(): ColumnDef<TopRiskRow>[] {
       {
         accessorKey: 'epss_score',
         enableSorting: false,
-        header: t('insights.executive.colEpss', 'EPSS'),
+        header: t('insights.executive.colEpss', 'Exploit likelihood (EPSS)'),
+        // Likelihood and known-exploited give way first on a narrow frame.
+        meta: { hideBelow: 1000 },
         cell: ({ row }) => (
           <span className="text-sm tabular-nums">
             {formatEpssScore(row.original.epss_score, 2, t('insights.executive.na', 'N/A'))}
@@ -124,7 +137,8 @@ function useTopRiskColumns(): ColumnDef<TopRiskRow>[] {
       {
         accessorKey: 'is_in_kev',
         enableSorting: false,
-        header: t('insights.executive.colKev', 'KEV'),
+        header: t('insights.executive.colKev', 'Known exploited (KEV)'),
+        meta: { hideBelow: 800 },
         cell: ({ row }) =>
           row.original.is_in_kev ? (
             <KevBadge />
@@ -176,6 +190,7 @@ export default function ExecutiveSummaryPage() {
   )
 
   const window90 = t('insights.executive.last90', 'Last {days} days', { days: MTTR_WINDOW_DAYS })
+  const notMeasuredLabel = t('insights.status.pending', 'Not measured')
   const riskChange = summary?.risk_score_change ?? 0
   const headline = summary
     ? [
@@ -202,7 +217,7 @@ export default function ExecutiveSummaryPage() {
         },
         {
           key: 'p0',
-          label: t('insights.executive.p0', 'P0 open'),
+          label: t('insights.executive.p0', 'Highest priority open (P0)'),
           value: summary.p0_open,
           tone: 'danger' as const,
           hint: t('insights.executive.resolvedThisPeriod', '{count} resolved this period', {
@@ -212,7 +227,7 @@ export default function ExecutiveSummaryPage() {
         },
         {
           key: 'p1',
-          label: t('insights.executive.p1', 'P1 open'),
+          label: t('insights.executive.p1', 'High priority open (P1)'),
           value: summary.p1_open,
           hint: t('insights.executive.resolvedThisPeriod', '{count} resolved this period', {
             count: formatCount(summary.p1_resolved_period ?? 0, locale),
@@ -241,10 +256,7 @@ export default function ExecutiveSummaryPage() {
           )}
         >
           <Select value={period} onValueChange={(v) => setPeriod(v as Period)}>
-            <SelectTrigger
-              className="h-9 w-[150px]"
-              aria-label={t('insights.period.label', 'Period')}
-            >
+            <SelectTrigger aria-label={t('insights.period.label', 'Period')}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -272,17 +284,11 @@ export default function ExecutiveSummaryPage() {
 
         {/* Top risks */}
         <section className="space-y-3">
-          <div>
-            <h2 className="text-base font-semibold">
-              {t('insights.executive.topRisks', 'Top risks')}
-            </h2>
-            <p className="text-sm text-muted-foreground">
-              {t(
-                'insights.executive.topRisksHint',
-                'Highest-priority findings that need executive attention.'
-              )}
-            </p>
-          </div>
+          {/* The heading alone: its hint is the table's caption, so no row of
+              text stands between the heading and the rows. */}
+          <h2 className="text-base font-semibold">
+            {t('insights.executive.topRisks', 'Top risks')}
+          </h2>
           {summaryLoading ? (
             <div className="space-y-px overflow-hidden rounded-lg border">
               {[1, 2, 3, 4, 5].map((i) => (
@@ -296,6 +302,12 @@ export default function ExecutiveSummaryPage() {
               error={summaryError}
               onRetry={() => void retrySummary()}
               errorTitle={t('insights.executive.topRisksTitle', 'top risks')}
+              caption={t(
+                'insights.executive.topRisksHint',
+                'Highest-priority findings that need executive attention.'
+              )}
+              // Top five, nothing to search or arrange: no toolbar row.
+              showToolbar={false}
               showSearch={false}
               showColumnToggle={false}
               showPagination={false}
@@ -314,7 +326,9 @@ export default function ExecutiveSummaryPage() {
         <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
           <Card>
             <CardHeader>
-              <CardTitle>{t('insights.executive.mttrSeverity', 'MTTR by severity')}</CardTitle>
+              <CardTitle>
+                {t('insights.executive.mttrSeverity', 'Average time to fix by severity')}
+              </CardTitle>
               <CardDescription>
                 {t('insights.executive.mttrSeverityHint', 'Average remediation time, {window}', {
                   window: window90.toLowerCase(),
@@ -328,26 +342,25 @@ export default function ExecutiveSummaryPage() {
               ) : !mttr && mttrError ? (
                 <WidgetError onRetry={() => void retryMttr()} className="h-40" />
               ) : mttr && Object.keys(mttr.by_severity).length > 0 ? (
-                <div className="divide-y">
-                  {Object.entries(mttr.by_severity)
-                    .sort(([a], [b]) => compareSeverity(a, b))
-                    .map(([severity, hours]) => (
-                      <div key={severity} className="flex items-center justify-between py-2.5">
-                        <SeverityBadge severity={severity.toLowerCase() as Severity} />
-                        <span className="text-sm font-medium tabular-nums">
-                          {formatHours(hours)}
-                        </span>
-                      </div>
-                    ))}
-                  <div className="flex items-center justify-between py-2.5">
-                    <span className="text-sm font-medium">
-                      {t('insights.executive.overall', 'Overall')}
-                    </span>
-                    <span className="text-sm font-semibold tabular-nums">
-                      {formatHours(mttr.overall_hours)}
-                    </span>
-                  </div>
-                </div>
+                <MetricRowList
+                  framed={false}
+                  rows={[
+                    ...Object.entries(mttr.by_severity)
+                      .sort(([a], [b]) => compareSeverity(a, b))
+                      .map(([severity, hours]) => ({
+                        key: severity,
+                        label: <SeverityBadge severity={severity.toLowerCase() as Severity} />,
+                        value: formatHours(hours),
+                        notMeasuredLabel,
+                      })),
+                    {
+                      key: 'overall',
+                      label: t('insights.executive.overall', 'Overall'),
+                      value: formatHours(mttr.overall_hours),
+                      notMeasuredLabel,
+                    },
+                  ]}
+                />
               ) : (
                 <EmptyState
                   card={false}
@@ -356,7 +369,7 @@ export default function ExecutiveSummaryPage() {
                   title={t('insights.executive.mttrEmptyTitle', 'Not enough data yet')}
                   description={t(
                     'insights.executive.mttrEmptyDescription',
-                    'MTTR appears once enough findings have been resolved.'
+                    'The average time to fix appears once enough findings are resolved.'
                   )}
                 />
               )}
@@ -366,12 +379,12 @@ export default function ExecutiveSummaryPage() {
           <Card>
             <CardHeader>
               <CardTitle>
-                {t('insights.executive.mttrPriority', 'MTTR by priority class')}
+                {t('insights.executive.mttrPriority', 'Average time to fix by priority')}
               </CardTitle>
               <CardDescription>
                 {t(
                   'insights.executive.mttrPriorityHint',
-                  'Average remediation time per priority class (P0 to P3), {window}',
+                  'Average time to fix per priority (P0 to P3), {window}',
                   { window: window90.toLowerCase() }
                 )}
               </CardDescription>
@@ -382,24 +395,27 @@ export default function ExecutiveSummaryPage() {
               ) : !mttr && mttrError ? (
                 <WidgetError onRetry={() => void retryMttr()} className="h-40" />
               ) : mttr && Object.keys(mttr.by_priority_class).length > 0 ? (
-                <div className="divide-y">
-                  {Object.entries(mttr.by_priority_class)
+                <MetricRowList
+                  framed={false}
+                  rows={Object.entries(mttr.by_priority_class)
                     .sort(([a], [b]) => PRIORITY_CLASSES.indexOf(a) - PRIORITY_CLASSES.indexOf(b))
-                    .map(([priority, hours]) => (
-                      <div key={priority} className="flex items-center justify-between py-2.5">
-                        <PriorityChip value={priority} />
-                        <span className="text-sm font-medium tabular-nums">
-                          {formatHours(hours)}
-                        </span>
-                      </div>
-                    ))}
-                </div>
+                    .map(([priority, hours]) => ({
+                      key: priority,
+                      label: <PriorityChip value={priority} />,
+                      value: formatHours(hours),
+                      notMeasuredLabel,
+                    }))}
+                />
               ) : (
                 <EmptyState
                   card={false}
                   className="py-8"
                   icon={Timer}
-                  title={t('insights.executive.priorityEmpty', 'No priority class data yet')}
+                  title={t('insights.executive.mttrEmptyTitle', 'Not enough data yet')}
+                  description={t(
+                    'insights.executive.priorityEmptyDescription',
+                    'Times per priority class appear once enough prioritized findings have been resolved.'
+                  )}
                 />
               )}
             </CardContent>
@@ -421,59 +437,54 @@ export default function ExecutiveSummaryPage() {
               onRetry={() => void retryProcess()}
             />
           ) : processMetrics ? (
-            <Card>
-              <CardContent className="py-0">
-                <dl className="divide-y">
-                  {[
-                    {
-                      key: 'approval',
-                      label: t('insights.executive.approvalAvg', 'Approval avg time'),
-                      value:
-                        processMetrics.approval_count > 0
-                          ? formatHours(processMetrics.approval_avg_hours)
-                          : '—',
-                      hint:
-                        processMetrics.approval_count > 0
-                          ? t('insights.executive.approvalsTracked', '{count} approvals tracked', {
-                              count: formatCount(processMetrics.approval_count, locale),
-                            })
-                          : t('dashboardMetrics.executive.noApprovals', 'No approvals decided yet'),
-                    },
-                    {
-                      key: 'stale',
-                      label: t('insights.executive.stale', 'Stale assets'),
-                      value: formatCount(processMetrics.stale_assets, locale),
-                      hint: t('insights.executive.ofInventory', '{pct} of inventory', {
-                        pct: formatPct(processMetrics.stale_assets_pct, { locale }),
-                      }),
-                    },
-                    {
-                      key: 'no-owner',
-                      label: t('insights.executive.noOwner', 'Findings without owner'),
-                      value: formatCount(processMetrics.findings_without_owner, locale),
-                      hint: t('insights.executive.needTriage', 'Need triage assignment'),
-                    },
-                    {
-                      key: 'assign',
-                      label: t('insights.executive.timeToAssign', 'Avg time to assign'),
-                      value: formatHours(processMetrics.avg_time_to_assign_hours),
-                      hint: t(
-                        'insights.executive.timeToAssignHint',
-                        'From finding creation to owner assignment'
-                      ),
-                    },
-                  ].map((row) => (
-                    <div key={row.key} className="flex items-baseline justify-between gap-4 py-2.5">
-                      <div className="min-w-0">
-                        <dt className="text-sm font-medium">{row.label}</dt>
-                        <dd className="text-xs text-muted-foreground">{row.hint}</dd>
-                      </div>
-                      <span className="text-sm font-semibold tabular-nums">{row.value}</span>
-                    </div>
-                  ))}
-                </dl>
-              </CardContent>
-            </Card>
+            <MetricRowList
+              rows={[
+                {
+                  key: 'approval',
+                  notMeasuredLabel,
+                  label: t('insights.executive.approvalAvg', 'Average approval time'),
+                  value:
+                    processMetrics.approval_count > 0
+                      ? formatHours(processMetrics.approval_avg_hours)
+                      : null,
+                  caption:
+                    processMetrics.approval_count > 0
+                      ? t('insights.executive.approvalsTracked', '{count} approvals tracked', {
+                          count: formatCount(processMetrics.approval_count, locale),
+                        })
+                      : t('dashboardMetrics.executive.noApprovals', 'No approvals decided yet'),
+                },
+                {
+                  key: 'stale',
+                  notMeasuredLabel,
+                  label: t('insights.executive.stale', 'Stale assets'),
+                  value: formatCount(processMetrics.stale_assets, locale),
+                  caption: t('insights.executive.ofInventory', '{pct} of inventory', {
+                    pct: formatPct(processMetrics.stale_assets_pct, { locale }),
+                  }),
+                },
+                {
+                  key: 'no-owner',
+                  notMeasuredLabel,
+                  label: t('insights.executive.noOwner', 'Unassigned open findings'),
+                  value: formatCount(processMetrics.findings_without_owner, locale),
+                  caption: t(
+                    'insights.executive.needTriage',
+                    'Opened in the last 90 days, nobody assigned'
+                  ),
+                },
+                {
+                  key: 'assign',
+                  notMeasuredLabel,
+                  label: t('insights.executive.timeToAssign', 'Average time to assign'),
+                  value: formatHours(processMetrics.avg_time_to_assign_hours),
+                  caption: t(
+                    'insights.executive.timeToAssignHint',
+                    'From finding creation to owner assignment'
+                  ),
+                },
+              ]}
+            />
           ) : (
             <EmptyState
               icon={Users}

@@ -99,16 +99,20 @@ export function AccessRequestsCard({ canEdit }: AccessRequestsCardProps) {
                 <div className="min-w-0 space-y-1">
                   <div className="flex flex-wrap items-baseline gap-x-2">
                     <span className="font-medium break-words">{r.client_name}</span>
-                    <span className="text-muted-foreground text-xs break-all">
+                    <span className="text-muted-foreground text-xs break-words">
                       {t('mcp.client.publishedBy', 'Published by {host}', { host: r.client_host })}
                     </span>
                   </div>
                   <p className="text-muted-foreground text-xs">
-                    {t('mcp.requests.meta', 'Requested by {name}, {count} request(s), {when}', {
-                      name: r.requester_name || t('mcp.requests.formerMember', 'a former member'),
-                      count: r.request_count,
-                      when: formatRelative(r.updated_at),
-                    })}
+                    {t(
+                      'mcp.requests.meta',
+                      'Requested by {name}, {count, plural, one {# request} other {# requests}}, {when}',
+                      {
+                        name: r.requester_name || t('mcp.requests.formerMember', 'a former member'),
+                        count: r.request_count,
+                        when: formatRelative(r.updated_at),
+                      }
+                    )}
                   </p>
                   {r.scopes.length > 0 && (
                     <div className="flex flex-wrap items-center gap-1">
@@ -130,11 +134,11 @@ export function AccessRequestsCard({ canEdit }: AccessRequestsCardProps) {
                       size="sm"
                       onClick={() => setPending({ req: r, approve: false })}
                     >
-                      <X className="mr-2 h-4 w-4" aria-hidden />
+                      <X className="h-4 w-4" aria-hidden />
                       {t('mcp.requests.deny', 'Decline')}
                     </Button>
                     <Button size="sm" onClick={() => setPending({ req: r, approve: true })}>
-                      <Check className="mr-2 h-4 w-4" aria-hidden />
+                      <Check className="h-4 w-4" aria-hidden />
                       {t('mcp.requests.approve', 'Approve')}
                     </Button>
                   </div>

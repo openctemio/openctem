@@ -74,7 +74,7 @@ function ModuleDisabledState() {
       action={
         <Button variant="outline" size="sm" asChild>
           <Link href="/">
-            <ArrowLeft className="me-2 h-4 w-4" />
+            <ArrowLeft className="h-4 w-4" />
             {t('insights.backToDashboard', 'Back to dashboard')}
           </Link>
         </Button>
@@ -109,7 +109,7 @@ export default function CTEMMaturityPage() {
           <AlertDescription className="flex flex-wrap items-center gap-3">
             <span>{t('insights.maturity.loadFailedHint', 'Try again in a moment.')}</span>
             <Button variant="outline" size="sm" onClick={() => mutate()}>
-              <RefreshCw className="me-2 h-4 w-4" />
+              <RefreshCw className="h-4 w-4" />
               {t('common.retry', 'Retry')}
             </Button>
           </AlertDescription>
@@ -127,6 +127,11 @@ export default function CTEMMaturityPage() {
             'insights.maturity.empty',
             'Maturity is measured from closed CTEM cycles. Close a cycle to see it here.'
           )}
+          action={
+            <Button variant="outline" size="sm" asChild>
+              <Link href="/cycles">{t('insights.maturity.openCycles', 'Open cycles')}</Link>
+            </Button>
+          }
         />
       )
     }

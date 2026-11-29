@@ -21,6 +21,10 @@ web console renders the title and explanation from its dictionaries by check id
 (`securityOverview.check.<id>.title` and `.desc`), so every language shows the
 same overview.
 
+The links name the settings pages the API has always stored. In the web console `/settings/authentication`
+and `/settings/domains` redirect permanently to Settings › Sign-in, which opens the tab that holds the
+linked setting.
+
 | Check id | Rule | Link |
 | --- | --- | --- |
 | `sign_in.mfa_admins_required` | two-factor required for everyone or for owners and administrators: pass, else risk | `/settings/authentication#two-factor` |
@@ -97,6 +101,13 @@ bulk delete records one entry per item it deleted.
 | Pentest finding template | `pentest_template.deleted` | `pentest_template` | medium |
 | Asset relationship (name is "source -> type -> target") | `asset_relationship.deleted` | `asset_relationship` | low |
 | Duplicate-asset merge approval, per merged asset (metadata: kept asset, review) | `asset.duplicate_merged` | `asset` | high |
+
+Relationship writes are recorded too, because attack paths and exposure
+chains are computed from these edges: `asset_relationship.created` (one entry
+per relationship, the single and the batch create, name "source -> type ->
+target"), `asset_relationship.updated`, and `asset_relationship.approved` (one
+entry per approval of relationship suggestions, with the number of
+relationships it created), all low severity, after the write succeeded.
 
 Template sources, finding comments and the other objects listed in the audit
 action catalog (`pkg/domain/audit`) were already audited. Bulk asset-group

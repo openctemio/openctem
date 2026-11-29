@@ -6,7 +6,7 @@
  * each, so whoever sets up a pipeline sees why it does not report.
  */
 
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { ArrowRight, ShieldX } from 'lucide-react'
 import Link from '@/components/link'
 import { ErrorState, RelativeTime } from '@/features/shared'
@@ -16,6 +16,8 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useTranslation } from '@/context/i18n-provider'
 import { useTrustRefusals } from '../api/use-ci'
 import { PROVIDER_LABEL, isKnownRefusal } from '../lib/ci'
+import { refusalFixes, type RefusalFix } from '../lib/connect'
+import { groupRefusals, REFUSAL_GROUPS_PAGE } from '../lib/refusal-groups'
 import type { CITokenRefusal } from '../types'
 
 type TFn = ReturnType<typeof useTranslation>['t']
@@ -29,42 +31,81 @@ export function refusalText(code: string, t: TFn): { reason: string; fix: string
   }
 }
 
-/** The reasons of one refusal as chips with the fix in the title. */
+/** The reasons of one refusal in plain words, one line each (they wrap on a phone). */
 export function RefusalReasons({ reasons }: { reasons?: string[] }) {
   const { t } = useTranslation()
   return (
-    <div className="flex flex-wrap gap-1">
-      {(reasons ?? []).map((code) => {
-        const { reason, fix } = refusalText(code, t)
-        return (
-          <Badge key={code} variant="outline" title={fix || undefined}>
-            {reason}
-          </Badge>
-        )
-      })}
-    </div>
+    <ul className="space-y-0.5" data-testid="ci-refusal-reasons">
+      {(reasons ?? []).map((code) => (
+        <li key={code} className="flex items-start gap-1.5 font-medium">
+          <ShieldX className="mt-0.5 size-4 shrink-0 text-warning" aria-hidden />
+          <span className="min-w-0 break-words">{refusalText(code, t).reason}</span>
+        </li>
+      ))}
+    </ul>
   )
 }
 
-/** One refusal: where it came from, when, and why with the fix. */
-export function RefusalDetail({ refusal }: { refusal: CITokenRefusal }) {
+/** The button text of a one-click fix. */
+export function fixLabel(fix: RefusalFix, t: TFn): string {
+  switch (fix.kind) {
+    case 'allowBranch':
+      return t('scans.ci.fix.allowBranch', 'Allow branch {value}', { value: fix.value })
+    case 'allowRepository':
+      return t('scans.ci.fix.allowRepository', 'Allow project {value}', { value: fix.value })
+    case 'addDefinition':
+      return t('scans.ci.fix.addDefinition', 'Add this pipeline file')
+    case 'openDefinitions':
+      return t('scans.ci.fix.openDefinitions', 'Open pipeline files')
+    case 'protectedBranch':
+      return t('scans.ci.fix.protectedBranch', 'Change the branch rule')
+  }
+}
+
+/**
+ * One refusal: where it came from, when, and why with the fix. With
+ * `onFix`, each fix that changes a configuration is a button; the change is
+ * shown in the configuration's editor and saved only from there.
+ */
+export function RefusalDetail({
+  refusal,
+  onFix,
+  count = 1,
+}: {
+  refusal: CITokenRefusal
+  onFix?: (fix: RefusalFix) => void
+  /** How many identical jobs this refusal stands for (a group). */
+  count?: number
+}) {
   const { t } = useTranslation()
+  const fixButtons = onFix ? refusalFixes(refusal) : []
+  const definition = fixButtons.find((f) => f.kind === 'addDefinition')
   const fixes = (refusal.reasons ?? [])
     .map((code) => refusalText(code, t).fix)
     .filter((f): f is string => !!f)
   return (
     <div className="space-y-1 text-sm">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="break-all font-medium">
+        <span className="break-words font-medium">
           {refusal.repository || t('scans.ci.refusals.unknownRepository', 'Unknown repository')}
         </span>
         {refusal.provider && (
           <Badge variant="secondary">{PROVIDER_LABEL[refusal.provider] ?? refusal.provider}</Badge>
         )}
-        {refusal.at && <RelativeTime date={refusal.at} className="text-muted-foreground" />}
+        {count > 1 && (
+          <Badge variant="outline" data-testid="ci-refusal-count">
+            {t('scans.ci.refusals.times', '{count} jobs', { count })}
+          </Badge>
+        )}
+        {refusal.at && (
+          <span className="text-muted-foreground">
+            {count > 1 && `${t('scans.ci.refusals.lastSeen', 'last')} `}
+            <RelativeTime date={refusal.at} />
+          </span>
+        )}
       </div>
       {(refusal.ref || refusal.event) && (
-        <div className="break-all text-muted-foreground">
+        <div className="break-words text-muted-foreground">
           {[refusal.event, refusal.ref].filter(Boolean).join(', ')}
         </div>
       )}
@@ -76,11 +117,93 @@ export function RefusalDetail({ refusal }: { refusal: CITokenRefusal }) {
           ))}
         </ul>
       )}
+      {definition?.kind === 'addDefinition' && (
+        <p
+          className="break-words text-xs text-muted-foreground"
+          data-testid="ci-refusal-definition"
+        >
+          {t('scans.ci.fix.tokenSays', 'The job names: {value}', { value: definition.value })}
+        </p>
+      )}
+      {fixButtons.length > 0 && (
+        <div className="flex flex-wrap gap-2 pt-1">
+          {fixButtons.map((f) => (
+            <Button
+              key={f.kind}
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => onFix?.(f)}
+            >
+              {fixLabel(f, t)}
+            </Button>
+          ))}
+        </div>
+      )}
     </div>
   )
 }
 
-/** How many refusals the Trusted pipelines section shows before "Show all". */
+/**
+ * Refused jobs, identical ones (same repository, ref, rule and fix) folded
+ * into one row with their count and the last time seen. The first `page`
+ * groups show; "Show more" adds a page at a time, so a pipeline refused on
+ * every push never becomes an endless list.
+ */
+export function RefusalGroupList({
+  refusals,
+  onFix,
+  canFix,
+  page = REFUSAL_GROUPS_PAGE,
+  testId,
+}: {
+  refusals: CITokenRefusal[]
+  onFix?: (refusal: CITokenRefusal, fix: RefusalFix) => void
+  /** Whether a configuration exists for the fix to edit (all, when left out). */
+  canFix?: (refusal: CITokenRefusal) => boolean
+  page?: number
+  testId?: string
+}) {
+  const { t } = useTranslation()
+  const groups = useMemo(() => groupRefusals(refusals), [refusals])
+  const [limit, setLimit] = useState(page)
+  const shown = groups.slice(0, limit)
+  const rest = groups.length - shown.length
+  return (
+    <>
+      <ul className="divide-y rounded-lg border" data-testid={testId}>
+        {shown.map((g) => (
+          <li key={g.key} className="p-3" data-testid="ci-refusal">
+            <RefusalDetail
+              refusal={g.refusal}
+              count={g.count}
+              onFix={
+                onFix && (!canFix || canFix(g.refusal)) ? (f) => onFix(g.refusal, f) : undefined
+              }
+            />
+          </li>
+        ))}
+      </ul>
+      {(rest > 0 || limit > page) && (
+        <div className="flex justify-end">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setLimit((l) => (rest > 0 ? l + page : page))}
+          >
+            {rest > 0
+              ? t('scans.ci.refusals.showMore', 'Show {count} more', {
+                  count: Math.min(rest, page),
+                })
+              : t('scans.ci.refusals.showFewer', 'Show fewer')}
+          </Button>
+        </div>
+      )}
+    </>
+  )
+}
+
+/** How many refusal groups the Trusted pipelines section shows before "Show more". */
 export const REFUSALS_SHOWN = 3
 
 /** The heading id of the refused pipelines block, the target of the Pipelines tab's notice. */
@@ -128,7 +251,7 @@ export function CIRefusalNotice({ canWrite }: { canWrite: boolean }) {
         )}
       </span>
       <Link
-        href="/ci-cd?tab=setup&section=refused"
+        href="/ci-cd?tab=connections&refused=1"
         className="inline-flex items-center gap-1 rounded-sm font-medium text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       >
         {t('scans.ci.refusals.noticeLink', 'See why')}
@@ -142,16 +265,27 @@ export function CIRefusalNotice({ canWrite }: { canWrite: boolean }) {
  * Recent refused pipelines under Trusted pipelines (CI write only): the
  * latest few, newest first, each with why and how to fix it.
  */
-export function CITrustRefusals({ canWrite }: { canWrite: boolean }) {
+export function CITrustRefusals({
+  canWrite,
+  onFix,
+  canFix,
+  bare = false,
+}: {
+  canWrite: boolean
+  /** Without its heading (inside a sheet that names it). */
+  bare?: boolean
+  /** Open the configuration a refusal's fix edits. */
+  onFix?: (refusal: CITokenRefusal, fix: RefusalFix) => void
+  /** Whether a configuration exists for the fix to edit. */
+  canFix?: (refusal: CITokenRefusal) => boolean
+}) {
   const { t } = useTranslation()
-  const [all, setAll] = useState(false)
   const { data, error, isLoading, mutate } = useTrustRefusals({ enabled: canWrite })
   if (!canWrite) return null
   const list = data?.data ?? []
-  const shown = all ? list : list.slice(0, REFUSALS_SHOWN)
   return (
     <section aria-labelledby={REFUSALS_ID} className="space-y-2" data-testid="ci-refusals">
-      <div>
+      <div className={bare ? 'sr-only' : undefined}>
         <h3 id={REFUSALS_ID} className="flex items-center gap-2 text-sm font-medium">
           <ShieldX className="size-4 text-muted-foreground" aria-hidden />
           {t('scans.ci.refusals.title', 'Recent refused pipelines')}
@@ -176,22 +310,12 @@ export function CITrustRefusals({ canWrite }: { canWrite: boolean }) {
           {t('scans.ci.refusals.none', 'No pipeline has been refused recently.')}
         </p>
       ) : (
-        <>
-          <ul className="divide-y rounded-lg border">
-            {shown.map((r, i) => (
-              <li key={`${r.at}-${i}`} className="p-3" data-testid="ci-refusal">
-                <RefusalDetail refusal={r} />
-              </li>
-            ))}
-          </ul>
-          {list.length > REFUSALS_SHOWN && (
-            <Button variant="ghost" size="sm" onClick={() => setAll((v) => !v)}>
-              {all
-                ? t('scans.ci.refusals.showFewer', 'Show fewer')
-                : t('scans.ci.refusals.showAll', 'Show all {count}', { count: list.length })}
-            </Button>
-          )}
-        </>
+        <RefusalGroupList
+          refusals={list}
+          onFix={onFix}
+          canFix={canFix ?? (() => false)}
+          page={bare ? REFUSAL_GROUPS_PAGE : REFUSALS_SHOWN}
+        />
       )}
     </section>
   )

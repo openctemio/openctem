@@ -103,7 +103,7 @@ export function RoleTemplateUpdate({
         <p className="text-xs text-muted-foreground">{t('org.roleTemplate.keepsEdits')}</p>
         <Can permission={Permission.RolesWrite} mode="disable">
           <Button size="sm" onClick={() => setConfirming(true)} disabled={busy}>
-            {busy && <Loader2 className="me-2 size-4 animate-spin" />}
+            {busy && <Loader2 className="size-4 animate-spin" />}
             {t('org.roleTemplate.apply')}
           </Button>
         </Can>

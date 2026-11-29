@@ -237,6 +237,7 @@ export function AttackPathCanvas({
             state,
             weight: target?.weight ?? undefined,
             danger: target?.finding?.kev === true,
+            via: e.via,
             // A step with no open finding has no label: the score card and
             // the node say "assumed".
             label:
@@ -274,6 +275,7 @@ export function AttackPathCanvas({
       help={labels.canvasHelp}
       onActiveChange={(id) => onFocusChange(id ? { kind: 'node', key: id } : null)}
       onOpen={onOpenNode}
+      onNodeClick={onOpenNode}
       onClear={() => onFocusChange(null)}
       onKey={onKey}
     />

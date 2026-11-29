@@ -16,8 +16,11 @@ vi.mock('@/lib/api/client', () => ({
 
 let role: 'owner' | 'admin' | 'member' = 'member'
 let hasTeamRead = true
-vi.mock('@/lib/permissions', () => ({
+vi.mock('@/lib/permissions/constants', async (orig) => ({
+  ...(await orig<typeof import('@/lib/permissions/constants')>()),
   Permission: { TeamRead: 'team:read' },
+}))
+vi.mock('@/lib/permissions/hooks', () => ({
   usePermissions: () => ({
     can: (p: string) => (p === 'team:read' ? hasTeamRead : true),
     isAtLeast: (r: string) =>
@@ -247,6 +250,8 @@ describe('SupportAccessBanner', () => {
       'Platform support (Hana Support) can view your findings and assets'
     )
     expect(banner).toHaveTextContent('(case CASE-42)')
+    // The case reference never breaks at its hyphen (SUP-|2026-0042).
+    expect(within(banner).getByTestId('support-case-ref')).toHaveClass('whitespace-nowrap')
     expect(within(banner).queryByRole('link')).not.toBeInTheDocument()
   })
 

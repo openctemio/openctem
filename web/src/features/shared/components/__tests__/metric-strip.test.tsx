@@ -75,6 +75,32 @@ describe('MetricStrip', () => {
     expect(screen.queryByRole('button', { name: /total/i })).not.toBeInTheDocument()
   })
 
+  it('never fills the default tile at rest: pressed, but no highlight with no meaning', () => {
+    const items = (filtered: boolean) => [
+      {
+        key: 'all',
+        label: 'Repositories',
+        value: 2,
+        onClick: vi.fn(),
+        active: !filtered,
+        isDefault: true,
+      },
+      { key: 'failing', label: 'Failing', value: 0, onClick: vi.fn(), active: filtered },
+    ]
+    const { rerender } = render(<MetricStrip items={items(false)} />)
+    const all = screen.getByRole('button', { name: /repositories/i })
+    expect(all).toHaveAttribute('aria-pressed', 'true')
+    expect(all.classList.contains('bg-accent')).toBe(false)
+    // A tile that narrows the list is filled while it applies.
+    rerender(<MetricStrip items={items(true)} />)
+    const failing = screen.getByRole('button', { name: /failing/i })
+    expect(failing).toHaveAttribute('aria-pressed', 'true')
+    expect(failing.classList.contains('bg-accent')).toBe(true)
+    expect(
+      screen.getByRole('button', { name: /repositories/i }).classList.contains('bg-accent')
+    ).toBe(false)
+  })
+
   it('balances the tablet grid so no metric is left alone on a row', () => {
     const cols = [1, 2, 3, 4, 5, 6, 7, 8].map(smColumns)
     expect(cols).toEqual([1, 2, 3, 4, 3, 3, 4, 4])
@@ -189,6 +215,26 @@ describe('MetricStrip', () => {
     expect(details[0]).toHaveClass('h-4')
     expect(screen.queryByText('4 new this week')).not.toBeInTheDocument()
   })
+
+  it('holds a taller detail with its own loading shape, then shows the detail', () => {
+    const item = {
+      key: 't',
+      label: 'Total',
+      value: 93,
+      detail: <span data-testid="bar">bar and legend</span>,
+      detailLoading: <span data-testid="bar-skeleton" />,
+    }
+    const { container, rerender } = render(<MetricStrip loading items={[item]} />)
+    const detail = container.querySelector('[data-slot="metric-detail"]')
+    // The page's placeholder, not the one-line skeleton.
+    expect(detail).not.toHaveClass('h-4')
+    expect(detail).toHaveAttribute('aria-hidden')
+    expect(screen.getByTestId('bar-skeleton')).toBeInTheDocument()
+    expect(screen.queryByTestId('bar')).not.toBeInTheDocument()
+    rerender(<MetricStrip items={[item]} />)
+    expect(screen.getByTestId('bar')).toBeInTheDocument()
+    expect(screen.queryByTestId('bar-skeleton')).not.toBeInTheDocument()
+  })
 })
 
 describe('MetricStrip warning tone and detail', () => {
@@ -250,5 +296,82 @@ describe('MetricStrip delta and spark', () => {
     rerender(<MetricStrip items={[item]} error="boom" />)
     expect(container.querySelector('[data-slot="delta"]')).toBeNull()
     expect(screen.queryByRole('img')).toBeNull()
+  })
+})
+
+describe('MetricStrip over a list', () => {
+  const zeros = [
+    { key: 'a', label: 'Crown jewels', value: 0 },
+    { key: 'b', label: 'Internet-exposed', value: 0 },
+  ]
+  it('is not drawn when every tile counts zero (the empty state says it)', () => {
+    const { container } = render(<MetricStrip items={zeros} listFirst />)
+    expect(container.querySelector('[data-slot="metric-strip"]')).toBeNull()
+  })
+  it('keeps an all-zero strip whose tile is the filter in use (the way back)', () => {
+    const { container } = render(
+      <MetricStrip items={[{ ...zeros[0], active: true, onClick: () => {} }, zeros[1]]} listFirst />
+    )
+    expect(container.querySelector('[data-slot="metric-strip"]')).not.toBeNull()
+  })
+  it('keeps zeros away from a list (a dashboard strip of zeros stays)', () => {
+    const { container } = render(<MetricStrip items={zeros} />)
+    expect(container.querySelector('[data-slot="metric-strip"]')).not.toBeNull()
+  })
+  it('keeps its place while loading', () => {
+    const { container } = render(<MetricStrip items={zeros} listFirst loading />)
+    expect(container.querySelector('[data-slot="metric-strip"]')).not.toBeNull()
+  })
+  it('is not drawn over an empty list, whatever it counts elsewhere', () => {
+    const { container } = render(
+      <MetricStrip items={[{ key: 'f', label: 'Frameworks', value: 8 }]} listFirst listEmpty />
+    )
+    expect(container.querySelector('[data-slot="metric-strip"]')).toBeNull()
+  })
+  it('a long label wraps on two lines and never puts the strip in phone thirds', () => {
+    const { container } = render(
+      <MetricStrip
+        items={[
+          { key: 'a', label: 'Hành động quản trị bị từ chối (24 giờ)', value: 1 },
+          { key: 'b', label: 'B', value: 2 },
+          { key: 'c', label: 'C', value: 3 },
+        ]}
+      />
+    )
+    const tiles = container.querySelectorAll('[data-slot="metric-tile"]')
+    expect(tiles[0].className).toContain('col-span-6')
+    const label = container.querySelector('[data-slot="metric-label"]') as HTMLElement
+    expect(label.className).not.toContain('sm:truncate')
+    expect(label.className).toContain('min-h-8')
+  })
+  it('never cuts a label by an ellipsis or a line clamp, at any width', () => {
+    const { container } = render(
+      <MetricStrip
+        items={[
+          { key: 'a', label: 'Mất kết nối, SDK, heartbeat cũ', value: 4 },
+          { key: 'b', label: 'Online', value: 2 },
+        ]}
+      />
+    )
+    for (const label of Array.from(container.querySelectorAll('[data-slot="metric-label"]'))) {
+      expect(label.className).not.toMatch(/truncate|line-clamp|text-ellipsis/)
+      expect(label.className).toContain('break-words')
+    }
+  })
+})
+
+describe('MetricStrip on a wide screen', () => {
+  it('stops each tile at 28rem from a 96rem strip, so two numbers do not stretch over 2,000 px', () => {
+    const { container } = render(
+      <MetricStrip
+        items={[
+          { key: 'a', label: 'A', value: 1 },
+          { key: 'b', label: 'B', value: 2 },
+        ]}
+      />
+    )
+    const strip = container.querySelector('[data-slot="metric-strip"]') as HTMLElement
+    expect(strip.className).toContain('@min-[96rem]:max-w-[calc(var(--metric-cols)*28rem)]')
+    expect(strip.style.getPropertyValue('--metric-cols')).toBe('2')
   })
 })

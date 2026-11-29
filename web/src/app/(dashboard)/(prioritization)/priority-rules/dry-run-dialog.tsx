@@ -35,22 +35,7 @@ import { SEVERITY_BADGE_SOFT, type SeverityLevel } from '@/lib/severity-colors'
 import { AlertTriangle, ArrowRight, FlaskConical, ListChecks } from 'lucide-react'
 import type { PriorityClass } from '@/features/findings/types/finding.types'
 import { useTranslation } from '@/context/i18n-provider'
-
-type FieldKey =
-  | 'is_in_kev'
-  | 'is_reachable'
-  | 'asset_is_crown_jewel'
-  | 'epss_score'
-  | 'severity'
-  | 'asset_criticality'
-
-type Operator = 'eq' | 'neq' | 'gte' | 'lte' | 'in'
-
-interface Condition {
-  field: FieldKey
-  operator: Operator
-  value: unknown
-}
+import type { Condition } from '@/features/priority-rules/lib/conditions'
 
 // A conservative subset of the main PriorityRule: the dialog is
 // intentionally decoupled from the full rule entity so an in-progress
@@ -152,7 +137,7 @@ export function DryRunDialog({ open, onOpenChange, rule }: DryRunDialogProps) {
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <FlaskConical className="size-5" />
-            {t('prioritization.dryRun.title', 'Dry run: {name}', {
+            {t('prioritization.dryRun.title', 'Test run: {name}', {
               name: rule.name || t('prioritization.dryRun.unsaved', '(unsaved rule)'),
             })}
           </DialogTitle>
@@ -260,7 +245,7 @@ function ResultView({ result, targetClass }: { result: DryRunResult; targetClass
           {t('prioritization.dryRun.impact', 'Impact')}
         </div>
         <div className="flex items-baseline gap-2">
-          <span className="text-2xl font-bold tabular-nums">{matched}</span>
+          <span className="text-figure tabular-nums">{matched}</span>
           <span className="text-muted-foreground text-sm">
             {t(
               'prioritization.dryRun.matchedOf',

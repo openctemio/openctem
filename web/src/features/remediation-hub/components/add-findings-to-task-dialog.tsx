@@ -8,7 +8,7 @@
  * where allowed, move with a reason (server/docs/rfcs/RFC-098-remediation-tasks.md).
  */
 
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import useSWR from 'swr'
 import { toast } from 'sonner'
@@ -105,7 +105,9 @@ export function AddFindingsToTaskDialog({
   const [reason, setReason] = useState('')
 
   const n = findings.length
-  useEffect(() => {
+  // Before the first paint: the dialog is visible with its defaults already set,
+  // so a title typed right away is not overwritten by them.
+  useLayoutEffect(() => {
     if (!open) return
     setMode('new')
     setTitle(
@@ -423,7 +425,7 @@ export function AddFindingsToTaskDialog({
                 {t('remediationClaim.actions.cancel')}
               </Button>
               <Button onClick={() => void submit()} disabled={busy || !canSubmit}>
-                {busy && <Loader2 className="me-2 size-4 animate-spin" aria-hidden />}
+                {busy && <Loader2 className="size-4 animate-spin" aria-hidden />}
                 {mode === 'new'
                   ? t('remediationClaim.add.create')
                   : t('remediationClaim.add.addToTask')}

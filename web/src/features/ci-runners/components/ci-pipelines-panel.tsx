@@ -14,8 +14,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Workflow } from 'lucide-react'
 import type { ColumnDef } from '@tanstack/react-table'
-import { Label } from '@/components/ui/label'
-import { Switch } from '@/components/ui/switch'
 import {
   DataTable,
   EmptyState,
@@ -26,6 +24,7 @@ import {
   StackedCell,
   type MetricStripItem,
 } from '@/features/shared'
+import { FilterToggle } from '@/features/shared/components/filter-toggle'
 import { ProviderIcon } from '@/features/scm-connections'
 import { useUrlFilter, useUrlFilterList } from '@/hooks/use-url-param'
 import { useListParams } from '@/hooks/use-list-params'
@@ -45,7 +44,6 @@ import { GateLabel, PipelineStatusBadge } from './ci-pipeline-cells'
 import { CIPipelineSheet } from './ci-pipeline-sheet'
 import { CICoverageView } from './ci-coverage-view'
 import { CIRunsView } from './ci-runs-view'
-import { CISetupEntry } from './ci-setup-wizard'
 import { CIRefusalNotice } from './ci-refusals'
 import { Permission, usePermissions } from '@/lib/permissions'
 import { useTranslation } from '@/context/i18n-provider'
@@ -134,7 +132,7 @@ export function CIPipelinesPanel() {
   const [overridesParam, setOverridesParam] = useUrlFilter('overrides', '')
   const hasOverrides = overridesParam === '1'
   const [openId, setOpenId] = useUrlFilter('pipeline', '')
-  const { pagination, setPagination, setPage } = useListParams({ defaultPageSize: 20 })
+  const { pagination, setPagination, setPage } = useListParams()
 
   useEffect(() => {
     if (debouncedSearch !== q) {
@@ -189,6 +187,7 @@ export function CIPipelinesPanel() {
       hint: t('scans.ci.metric.active', 'active'),
       onClick: clearFilters,
       active: statuses.length === 0 && !includeInactive && !hasOverrides,
+      isDefault: true,
     },
     {
       key: 'fresh',
@@ -207,7 +206,11 @@ export function CIPipelinesPanel() {
       label: t('scans.ci.metric.failing', 'Failing gate'),
       value: n('failing'),
       tone: 'danger',
-      detail: t('scans.ci.metric.failingDetail', 'last default-branch run failed'),
+      detail: t(
+        'scans.ci.metric.failingDetail',
+        '{count, plural, =0 {no default-branch run failing} other {last default-branch run failed}}',
+        { count: n('failing') }
+      ),
       onClick: () => toggleStatuses(QUICK.failing),
       active: sameSet(statuses, QUICK.failing),
     },
@@ -264,7 +267,8 @@ export function CIPipelinesPanel() {
                     'A pipeline appears after its first run, and you see the pipelines of repositories you have access to. Ask an administrator to connect a pipeline or to give you access to a repository.'
                   )
             }
-            action={canWrite ? <CISetupEntry canWrite /> : undefined}
+            // No action here: "Connect a CI provider" is the page header's one
+            // main action.
           />
         </>
       ) : (
@@ -301,36 +305,30 @@ export function CIPipelinesPanel() {
             placeholder: t('scans.ci.searchPipelines', 'Search repository or workflow…'),
             label: t('scans.ci.searchPipelinesLabel', 'Search CI pipelines'),
           }}
-          toolbarEnd={
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-              <div className="flex items-center gap-2">
-                <Switch
-                  id="pipelines-overrides"
-                  checked={hasOverrides}
-                  onCheckedChange={(on) => {
-                    setOverridesParam(on ? '1' : '')
-                    setPage(1)
-                  }}
-                />
-                <Label htmlFor="pipelines-overrides" className="text-sm font-normal">
-                  {t('scans.ci.hasOverrides', 'Has overrides')}
-                </Label>
-              </div>
-              <div className="flex items-center gap-2">
-                <Switch
-                  id="pipelines-inactive"
-                  checked={includeInactive}
-                  onCheckedChange={setInactive}
-                />
-                <Label htmlFor="pipelines-inactive" className="text-sm font-normal">
-                  {inactive > 0
+          // On/off filters are filter tokens after the search (a phone holds
+          // them in the Filters sheet), never switches beside the search.
+          toolbarStart={
+            <>
+              <FilterToggle
+                label={t('scans.ci.hasOverrides', 'Has overrides')}
+                pressed={hasOverrides}
+                onPressedChange={(on) => {
+                  setOverridesParam(on ? '1' : '')
+                  setPage(1)
+                }}
+              />
+              <FilterToggle
+                label={
+                  inactive > 0
                     ? t('scans.ci.showInactiveCount', 'Show inactive ({count})', {
                         count: inactive,
                       })
-                    : t('scans.ci.showInactive', 'Show inactive')}
-                </Label>
-              </div>
-            </div>
+                    : t('scans.ci.showInactive', 'Show inactive')
+                }
+                pressed={includeInactive}
+                onPressedChange={setInactive}
+              />
+            </>
           }
         />
       )}

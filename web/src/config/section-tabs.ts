@@ -40,7 +40,7 @@ import {
 } from 'lucide-react'
 import type { ElementType } from 'react'
 import type { SectionTab } from '@/features/shared/components/section-tabs'
-import { Permission } from '@/lib/permissions'
+import { Permission } from '@/lib/permissions/constants'
 
 /**
  * Exposures: the attack-surface exposure events (Overview) and four views of
@@ -176,7 +176,7 @@ export const THREAT_MODEL_SECTION_TABS: readonly SectionTab[] = [
     href: '/threat-model',
     icon: Crosshair,
     module: 'threat_model',
-    permission: Permission.AssetsRead,
+    permission: Permission.AttackPathsRead,
   },
   {
     label: 'Attacker profiles',

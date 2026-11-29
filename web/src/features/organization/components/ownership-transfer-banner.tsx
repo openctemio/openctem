@@ -18,11 +18,12 @@ import {
   type OwnershipTransfer,
 } from '../api/use-ownership-transfer'
 import { transferErrorKey } from '../lib/ownership-transfer'
+import { formatDateTime } from '@/lib/app-locale'
 
-function formatDate(iso: string, locale: string): string {
+function formatDate(iso: string, _locale: string): string {
   const d = new Date(iso)
   if (Number.isNaN(d.getTime())) return iso
-  return d.toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' })
+  return formatDateTime(d, { dateStyle: 'medium', timeStyle: 'short' })
 }
 
 /**
@@ -128,7 +129,7 @@ export function OwnershipTransferBanner({
             {isNewOwner ? (
               <>
                 <Button size="sm" onClick={() => setConfirm('accept')} disabled={!!busy}>
-                  {busy === 'accept' && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
+                  {busy === 'accept' && <Loader2 className="h-4 w-4 animate-spin" />}
                   {t('org.ownership.banner.accept', 'Accept ownership')}
                 </Button>
                 <Button

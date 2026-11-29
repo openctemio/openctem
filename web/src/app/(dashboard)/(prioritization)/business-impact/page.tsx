@@ -4,6 +4,8 @@ import { useMemo } from 'react'
 import { useTranslation } from '@/context/i18n-provider'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Main } from '@/components/layout'
+import Link from '@/components/link'
+import { Button } from '@/components/ui/button'
 import { ErrorState } from '@/features/shared/components/error-state'
 import {
   PageHeader,
@@ -21,6 +23,7 @@ import { Building2, Crown } from 'lucide-react'
 import { useTenant } from '@/context/tenant-provider'
 import { useDashboardStats } from '@/features/dashboard/hooks/use-dashboard-stats'
 import { useAssetStats } from '@/features/assets/hooks/use-assets'
+import { DEFAULT_ATTRIBUTION } from '@/features/assets/lib/inventory-url'
 import {
   useBusinessUnits,
   type BusinessUnit,
@@ -102,9 +105,16 @@ function buildColumns(t: TFn): ColumnDef<BusinessUnit>[] {
           title={t('prioritization.businessImpact.col.risk', 'Avg risk')}
         />
       ),
-      cell: ({ row }) => (
-        <RiskScoreBadge score={Number((row.original.avg_risk_score || 0).toFixed(1))} size="sm" />
-      ),
+      // A unit nobody assigned an asset to has no risk to show, not "no open
+      // risk": say what is missing.
+      cell: ({ row }) =>
+        row.original.asset_count === 0 ? (
+          <span className="text-sm text-muted-foreground">
+            {t('prioritization.businessImpact.noAssets', 'No assets assigned')}
+          </span>
+        ) : (
+          <RiskScoreBadge score={Number((row.original.avg_risk_score || 0).toFixed(1))} size="sm" />
+        ),
     },
   ]
 }
@@ -124,7 +134,7 @@ export default function BusinessImpactPage() {
     isLoading: assetStatsLoading,
     error: assetStatsError,
     mutate: retryAssetStats,
-  } = useAssetStats()
+  } = useAssetStats({ attribution: DEFAULT_ATTRIBUTION })
   const { data: buData, isLoading: buLoading, error: buError, mutate: retryBu } = useBusinessUnits()
   const {
     data: crownData,
@@ -323,8 +333,15 @@ export default function BusinessImpactPage() {
                   title={t('prioritization.businessImpact.crown.emptyTitle', 'No crown jewels yet')}
                   description={t(
                     'prioritization.businessImpact.crown.emptyDescription',
-                    'Mark assets as crown jewels from the Crown jewels page.'
+                    'Mark the assets your business depends on most as crown jewels.'
                   )}
+                  action={
+                    <Button variant="outline" size="sm" asChild>
+                      <Link href="/crown-jewels">
+                        {t('prioritization.businessImpact.crown.open', 'Open crown jewels')}
+                      </Link>
+                    </Button>
+                  }
                   card={false}
                 />
               ) : (
@@ -381,8 +398,15 @@ export default function BusinessImpactPage() {
               title={t('prioritization.businessImpact.units.emptyTitle', 'No business units yet')}
               description={t(
                 'prioritization.businessImpact.units.emptyDescription',
-                'Create business units from the Scoping section.'
+                'Group assets by the part of the business that owns them.'
               )}
+              action={
+                <Button variant="outline" size="sm" asChild>
+                  <Link href="/business-units">
+                    {t('prioritization.businessImpact.units.open', 'Open business units')}
+                  </Link>
+                </Button>
+              }
             />
           ) : (
             <DataTable

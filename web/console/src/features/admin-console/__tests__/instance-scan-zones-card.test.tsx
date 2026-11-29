@@ -37,9 +37,17 @@ describe('InstanceScanZonesCard', () => {
     render(<InstanceScanZonesCard zones={[zone]} canEdit={false} onChanged={vi.fn()} />)
     expect(screen.getByText('HQ')).toBeInTheDocument()
     expect(screen.getByText('10.20.0.0/16')).toBeInTheDocument()
-    expect(screen.getByText('2 organization(s)')).toBeInTheDocument()
+    expect(screen.getByText('2 organizations')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Add zone' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument()
+  })
+
+  it('keeps Add zone secondary: the page has one filled main button', () => {
+    render(<InstanceScanZonesCard zones={[]} canEdit onChanged={vi.fn()} />)
+    expect(screen.getByRole('button', { name: 'Add zone' })).toHaveAttribute(
+      'data-variant',
+      'outline'
+    )
   })
 
   it('says shared sensors scan public targets only when there is no zone', () => {

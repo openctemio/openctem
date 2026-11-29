@@ -116,7 +116,7 @@ export function ApprovedPublishersCard({ policy, canEdit }: ApprovedPublishersCa
         </div>
         {canEdit && (
           <Button size="sm" className="shrink-0" onClick={() => setOpen(true)} disabled={full}>
-            <Plus className="mr-2 h-4 w-4" aria-hidden />
+            <Plus className="h-4 w-4" aria-hidden />
             {t('mcp.publishers.add', 'Add publisher')}
           </Button>
         )}
@@ -141,6 +141,7 @@ export function ApprovedPublishersCard({ policy, canEdit }: ApprovedPublishersCa
                 </div>
                 {canEdit && (
                   <Button
+                    iconOnlyBelow="sm"
                     variant="ghost"
                     size="sm"
                     className="shrink-0"
@@ -227,7 +228,7 @@ export function ApprovedPublishersCard({ policy, canEdit }: ApprovedPublishersCa
               {t('mcp.common.cancel', 'Cancel')}
             </Button>
             <Button onClick={askToAdd} disabled={saving || !value.trim()}>
-              {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />}
+              {saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
               {t('mcp.publishers.approve', 'Approve')}
             </Button>
           </DialogFooter>

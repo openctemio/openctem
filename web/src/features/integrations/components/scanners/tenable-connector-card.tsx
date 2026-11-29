@@ -142,11 +142,11 @@ export function TenableConnectorCard({
           <Can permission={Permission.IntegrationsManage} mode="hide">
             <div className="flex flex-wrap gap-2">
               <Button size="sm" onClick={handleSync} disabled={syncing || running}>
-                <RefreshCw className="me-2 h-4 w-4" />
+                <RefreshCw className="h-4 w-4" />
                 {t('tenableSc.card.syncNow', 'Sync now')}
               </Button>
               <Button
-                size="sm"
+                size="icon-sm"
                 variant="outline"
                 onClick={onEdit}
                 aria-label={t('tenableSc.card.edit', 'Edit connector')}
@@ -160,7 +160,7 @@ export function TenableConnectorCard({
                 onRetired={onChanged}
               />
               <Button
-                size="sm"
+                size="icon-sm"
                 variant="outline"
                 className="ms-3 text-destructive hover:text-destructive"
                 onClick={() => setConfirmRemove(true)}

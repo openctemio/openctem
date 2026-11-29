@@ -1,5 +1,6 @@
 'use client'
 
+import { formatPercent } from '@/lib/format-metric'
 import { Main } from '@/components/layout'
 import { ErrorState } from '@/features/shared/components/error-state'
 import { ExternalLink } from 'lucide-react'
@@ -97,20 +98,25 @@ export default function ValidationOverviewPage() {
         total: r.total,
       })
     )
-  const dash = (n: number | undefined) => (n === undefined ? '–' : n)
+  const dash = (n: number | undefined) => (n === undefined ? '—' : n)
   const metrics: MetricStripItem[] = [
     {
       key: 'coverage',
-      label: t('validation.overview.coverage.label', 'P0/P1 validation coverage'),
-      value: coverageError || covTotal === 0 ? '–' : `${share(covValidated, covTotal)}%`,
+      label: t('validation.overview.coverage.label', 'Validated top-priority fixes'),
+      // Nothing to measure yet is said in words, not a bare dash as the headline.
+      value: coverageError
+        ? '—'
+        : covTotal === 0
+          ? t('validation.overview.coverage.noneValue', 'None yet')
+          : formatPercent(share(covValidated, covTotal)),
       detail: coverageError
         ? undefined
         : covTotal === 0
-          ? t('validation.overview.coverage.none', 'No P0 or P1 finding closed yet')
+          ? t('validation.overview.coverage.none', 'No highest or high priority finding closed yet')
           : formatList(classes),
       description: t(
         'validation.overview.coverage.description',
-        'Closed P0 and P1 findings with validation evidence (pentest, scripted or sensor).'
+        'Closed findings of the two highest priorities (P0, P1) with validation evidence (pentest, scripted or sensor).'
       ),
       href: findingsHref(CLOSED_P0_P1),
     },

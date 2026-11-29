@@ -216,20 +216,20 @@ export default function AttackerProfilesPage() {
           const items: string[] = []
           if (caps.network_access)
             items.push(
-              t('attackerProfiles.cap.net', 'net: {value}', {
+              t('attackerProfiles.cap.net', 'Network: {value}', {
                 value: t(`attackerProfiles.network.${caps.network_access}`, caps.network_access),
               })
             )
           if (caps.credential_level)
             items.push(
-              t('attackerProfiles.cap.cred', 'cred: {value}', {
+              t('attackerProfiles.cap.cred', 'Credentials: {value}', {
                 value: t(
                   `attackerProfiles.credential.${caps.credential_level}`,
                   caps.credential_level
                 ),
               })
             )
-          if (caps.persistence) items.push(t('attackerProfiles.cap.persistent', 'persistent'))
+          if (caps.persistence) items.push(t('attackerProfiles.cap.persistent', 'Keeps access'))
           if (Array.isArray(caps.tools)) {
             items.push(...caps.tools.slice(0, 2))
           }
@@ -276,6 +276,10 @@ export default function AttackerProfilesPage() {
           if (profile.is_default) return null
           return (
             <DataTableRowActions
+              title={profile.name}
+              label={t('common.rowActions.actionsFor', 'Actions for {name}', {
+                name: profile.name,
+              })}
               actions={[
                 {
                   label: t('confirm.delete', 'Delete'),
@@ -298,7 +302,7 @@ export default function AttackerProfilesPage() {
       <Main>
         <PageStack>
           <PageHeader
-            title={t('attackerProfiles.title', 'Attacker profiles')}
+            title={t('threatModel.title', 'Threat model')}
             description={t(
               'attackerProfiles.description',
               'Threat actor profiles that exposure assessment and threat models reason about.'
@@ -306,7 +310,7 @@ export default function AttackerProfilesPage() {
           >
             <Can permission={Permission.AttackerProfilesWrite}>
               <Button size="sm" onClick={() => setIsCreateOpen(true)}>
-                <Plus className="me-2 h-4 w-4" />
+                <Plus className="h-4 w-4" />
                 {t('attackerProfiles.new', 'New profile')}
               </Button>
             </Can>

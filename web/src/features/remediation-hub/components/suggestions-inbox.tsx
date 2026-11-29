@@ -18,17 +18,12 @@ import { useTranslation } from '@/context/i18n-provider'
 import { usePermissions } from '@/context/permission-provider'
 import { Permission } from '@/lib/permissions'
 import { Button } from '@/components/ui/button'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
+import { FilterSelect } from '@/features/shared/components/filter-select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { EmptyState } from '@/features/shared/components/empty-state'
 import { ErrorState } from '@/features/shared/components/error-state'
 import { ListToolbar } from '@/features/shared/components/list-toolbar'
+import { ToolbarAction } from '@/features/shared/components/toolbar-action'
 import { ApiClientError } from '@/lib/api/error-handler'
 import type {
   DismissReason,
@@ -51,6 +46,7 @@ import { SuggestionPanel } from './suggestion-panel'
 import { ConfirmDialog, ConfirmSample } from '@/components/confirm-dialog'
 import { AcceptDialog, DismissDialog, SnoozeDialog } from './suggestion-dialogs'
 import { useSearchQuery } from '@/hooks/use-search-query'
+import { formatDate } from '@/lib/app-locale'
 
 const PER_PAGE = 25
 
@@ -62,7 +58,7 @@ export function apiMessage(err: unknown, fallback: string): string {
 }
 
 export function SuggestionsInbox() {
-  const { t, locale } = useTranslation()
+  const { t } = useTranslation()
   const { hasPermission } = usePermissions()
   const router = useRouter()
   const params = useSearchParams()
@@ -209,7 +205,7 @@ export function SuggestionsInbox() {
         await done()
         toast.success(
           t('remediationHub.toast.snoozedUntil', undefined, {
-            date: new Date(until).toLocaleDateString(locale, { dateStyle: 'medium' }),
+            date: formatDate(new Date(until), { dateStyle: 'medium' }),
           }),
           {
             action: {
@@ -230,7 +226,7 @@ export function SuggestionsInbox() {
         setBusy(false)
       }
     },
-    [done, t, locale, openId, setOpenId]
+    [done, t, openId, setOpenId]
   )
 
   const bulkAccept = useCallback(async () => {
@@ -368,50 +364,32 @@ export function SuggestionsInbox() {
         }}
         start={
           <>
-            <Select
+            <FilterSelect
+              label={t('remediationHub.suggestions.kindFilter')}
               value={kind}
-              onValueChange={(v) => {
+              allValue="all"
+              onChange={(v) => {
                 setKind(v as SuggestionKind | 'all')
                 setPage(1)
               }}
-            >
-              <SelectTrigger
-                className="h-9 w-auto min-w-36"
-                aria-label={t('remediationHub.suggestions.kindFilter')}
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">{t('remediationHub.suggestions.allKinds')}</SelectItem>
-                {(['new_group', 'join', 'task_route'] as const).map((k) => (
-                  <SelectItem key={k} value={k}>
-                    {t(`remediationHub.kind.${k}`)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Select
+              options={(['new_group', 'join', 'task_route'] as const).map((k) => ({
+                value: k,
+                label: t(`remediationHub.kind.${k}`),
+              }))}
+            />
+            <FilterSelect
+              label={t('remediationHub.suggestions.keyKindFilter')}
               value={keyKind}
-              onValueChange={(v) => {
+              allValue="all"
+              onChange={(v) => {
                 setKeyKind(v)
                 setPage(1)
               }}
-            >
-              <SelectTrigger
-                className="h-9 w-auto min-w-36"
-                aria-label={t('remediationHub.suggestions.keyKindFilter')}
-              >
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">{t('remediationHub.suggestions.allFixes')}</SelectItem>
-                {['upgrade', 'rotate', 'sol', 'control'].map((k) => (
-                  <SelectItem key={k} value={k}>
-                    {t(`remediationHub.keyKind.${k}`)}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              options={['upgrade', 'rotate', 'sol', 'control'].map((k) => ({
+                value: k,
+                label: t(`remediationHub.keyKind.${k}`),
+              }))}
+            />
           </>
         }
         end={
@@ -422,10 +400,13 @@ export function SuggestionsInbox() {
               </Button>
             )}
             {canWrite && (
-              <Button variant="outline" onClick={runNow}>
-                <RefreshCw className="size-4" aria-hidden />
-                {t('remediationHub.suggestions.runNow')}
-              </Button>
+              // Icon-only on a phone, so the search keeps its room (it was
+              // pressed against the button at 360 px).
+              <ToolbarAction
+                icon={RefreshCw}
+                label={t('remediationHub.suggestions.runNow')}
+                onClick={() => void runNow()}
+              />
             )}
           </>
         }
