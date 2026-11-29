@@ -511,7 +511,7 @@ export function DashboardHome() {
                   onClick={() => setCustomizing(true)}
                   disabled={customizing}
                 >
-                  <SlidersHorizontal className="me-2 h-4 w-4" aria-hidden />
+                  <SlidersHorizontal className="h-4 w-4" aria-hidden />
                   {t('dashboards.actions.customize', 'Customize')}
                 </Button>
               )}

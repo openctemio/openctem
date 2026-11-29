@@ -518,7 +518,7 @@ export function GroupExceptionDialog({
             {t('findings.approvalDialog.cancel', 'Cancel')}
           </Button>
           <Button onClick={() => void submit()} disabled={submitting}>
-            {submitting && <Loader2 className="me-2 h-4 w-4 animate-spin" aria-hidden />}
+            {submitting && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
             {needsConfirm
               ? t('findingApprovals.group.submitConfirmed', 'Confirm and request')
               : t('findingApprovals.group.submit', 'Request exception')}

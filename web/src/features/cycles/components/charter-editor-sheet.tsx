@@ -554,7 +554,7 @@ export function CharterEditorSheet({
             {isPlanning && (
               <Can permission={Permission.CTEMCyclesWrite} mode="disable">
                 <Button type="submit" disabled={isSubmitting}>
-                  {isSubmitting && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
+                  {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
                   {t('scoping.charter.save', 'Save charter')}
                 </Button>
               </Can>

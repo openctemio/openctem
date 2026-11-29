@@ -108,7 +108,7 @@ export function TenableConnectorView() {
           </Can>
           <Can permission={Permission.IntegrationsManage} mode="hide">
             <Button size="sm" onClick={openCreate}>
-              <Plus className="me-2 h-4 w-4" />
+              <Plus className="h-4 w-4" />
               {t('tenableSc.view.connect', 'Connect Tenable.sc')}
             </Button>
           </Can>

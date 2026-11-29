@@ -100,7 +100,7 @@ export function ErrorState({ title, error, onRetry }: ErrorStateProps) {
         <div className="mt-2 flex flex-wrap items-center gap-2 text-foreground">
           {onRetry && (
             <Button variant="outline" size="sm" onClick={onRetry}>
-              <RefreshCw className="me-2 h-4 w-4" />
+              <RefreshCw className="h-4 w-4" />
               {t('common.retry', 'Retry')}
             </Button>
           )}

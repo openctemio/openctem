@@ -535,7 +535,7 @@ function ConfigureTicketingDialog({
                   setStatusInbound((rows) => [...rows, { jira: '', finding: 'confirmed' }])
                 }
               >
-                <Plus className="me-2 h-4 w-4" />
+                <Plus className="h-4 w-4" />
                 {t('ticketingIntegration.configure.addMapping', 'Add mapping')}
               </Button>
             </div>
@@ -1338,7 +1338,7 @@ export default function TicketingIntegrationPage() {
   const connectButton = (
     <Can route="POST /api/v1/integrations">
       <Button size="sm" onClick={() => setDialogOpen(true)}>
-        <Plus className="me-2 h-4 w-4" />
+        <Plus className="h-4 w-4" />
         {t('ticketingIntegration.connect.title', 'Connect Jira')}
       </Button>
     </Can>

@@ -799,7 +799,7 @@ export function AddToolDialog({ open, onOpenChange, onSuccess, tool }: AddToolDi
                 {t('common.cancel', 'Cancel')}
               </Button>
               <Button type="submit" disabled={isMutating}>
-                {isMutating && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
+                {isMutating && <Loader2 className="h-4 w-4 animate-spin" />}
                 {isEditMode
                   ? t('scans.tools.form.update', 'Update tool')
                   : t('scans.tools.form.create', 'Create tool')}

@@ -170,7 +170,7 @@ export function MyWorkPage() {
           {t('myWork.next.dueSoon', 'Next: review {count} findings due in 72 hours', {
             count: dueSoonCount ?? 0,
           })}
-          <ArrowRight className="ms-2 size-4" aria-hidden="true" />
+          <ArrowRight className="size-4" aria-hidden="true" />
         </Button>
       )
     }
@@ -180,7 +180,7 @@ export function MyWorkPage() {
           {t('myWork.next.triage', 'Next: triage {count} new findings', {
             count: triageView.count,
           })}
-          <ArrowRight className="ms-2 size-4" aria-hidden="true" />
+          <ArrowRight className="size-4" aria-hidden="true" />
         </Button>
       )
     }
@@ -190,7 +190,7 @@ export function MyWorkPage() {
           {t('myWork.next.assigned', 'Next: work your {count} findings', {
             count: counts.assigned ?? 0,
           })}
-          <ArrowRight className="ms-2 size-4" aria-hidden="true" />
+          <ArrowRight className="size-4" aria-hidden="true" />
         </Button>
       )
     }
@@ -245,7 +245,7 @@ export function MyWorkPage() {
                 aria-pressed={dueSoon}
                 onClick={() => setQuery({ tab: 'assigned', due: !dueSoon })}
               >
-                <Timer className="me-2 size-4" aria-hidden="true" />
+                <Timer className="size-4" aria-hidden="true" />
                 {t('myWork.chip.dueSoon', 'SLA due in 72 hours')}
                 <span className="ms-2 tabular-nums">{dueSoonCount}</span>
               </Button>

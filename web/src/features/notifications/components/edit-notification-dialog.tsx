@@ -680,7 +680,7 @@ export function EditNotificationDialog({
               {t('common.cancel', 'Cancel')}
             </Button>
             <Button type="submit" disabled={isSubmitting}>
-              {isSubmitting && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
+              {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
               {t('notifications.dialog.save', 'Save changes')}
             </Button>
           </DialogFooter>

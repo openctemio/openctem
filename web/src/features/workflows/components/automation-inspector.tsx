@@ -492,7 +492,7 @@ export function AutomationInspector({
 
       {!readOnly && (
         <Button variant="outline" size="sm" className="text-destructive" onClick={onDelete}>
-          <Trash2 className="me-2 h-4 w-4" />
+          <Trash2 className="h-4 w-4" />
           {t('automations.inspector.removeNode', 'Remove node')}
         </Button>
       )}

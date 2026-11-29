@@ -280,20 +280,20 @@ function AccessDenied({
           actions={
             <>
               <Button variant="outline" size="sm" onClick={handleGoBack}>
-                <ArrowLeft className="me-2 h-4 w-4" aria-hidden />
+                <ArrowLeft className="h-4 w-4" aria-hidden />
                 {t('common.goBack', 'Go back')}
               </Button>
               {canTurnOn ? (
                 <Button size="sm" asChild>
                   <Link href="/settings/modules">
-                    <Settings className="me-2 h-4 w-4" aria-hidden />
+                    <Settings className="h-4 w-4" aria-hidden />
                     {t('common.access.manageModules', 'Manage modules')}
                   </Link>
                 </Button>
               ) : (
                 <Button size="sm" variant="outline" asChild>
                   <Link href="/">
-                    <Home className="me-2 h-4 w-4" aria-hidden />
+                    <Home className="h-4 w-4" aria-hidden />
                     {t('common.access.toDashboard', 'Go to the dashboard')}
                   </Link>
                 </Button>

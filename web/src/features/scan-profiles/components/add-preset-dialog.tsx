@@ -175,7 +175,7 @@ export function AddPresetDialog({ open, onOpenChange }: AddPresetDialogProps) {
               onClick={handleCreate}
               disabled={!selectedPreset || isMutating || isDuplicateName}
             >
-              {isMutating && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
+              {isMutating && <Loader2 className="h-4 w-4 animate-spin" />}
               {t('scans.profiles.create')}
             </Button>
           </div>

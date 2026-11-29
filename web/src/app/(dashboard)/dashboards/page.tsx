@@ -522,7 +522,7 @@ function DashboardEditForm({
       <Main>
         <PageStack>
           <Button variant="ghost" onClick={onBack} className="self-start">
-            <ArrowLeft className="me-2 h-4 w-4" aria-hidden /> {t('dashboards.manage.back', 'Back')}
+            <ArrowLeft className="h-4 w-4" aria-hidden /> {t('dashboards.manage.back', 'Back')}
           </Button>
           <div className="rounded-lg border border-dashed py-10 text-center text-sm text-muted-foreground">
             {t('dashboards.manage.notFound', 'Dashboard not found.')}
@@ -544,11 +544,10 @@ function DashboardEditForm({
         >
           <div className="flex gap-2">
             <Button variant="ghost" onClick={onBack}>
-              <ArrowLeft className="me-2 h-4 w-4" aria-hidden />{' '}
-              {t('dashboards.manage.back', 'Back')}
+              <ArrowLeft className="h-4 w-4" aria-hidden /> {t('dashboards.manage.back', 'Back')}
             </Button>
             <Button variant="outline" disabled={saving} onClick={() => submit(true)}>
-              <ExternalLink className="me-2 h-4 w-4" aria-hidden />{' '}
+              <ExternalLink className="h-4 w-4" aria-hidden />{' '}
               {t('dashboards.manage.saveOpen', 'Save and open')}
             </Button>
             <Button disabled={saving} onClick={() => submit(false)}>

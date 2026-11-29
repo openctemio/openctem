@@ -338,13 +338,13 @@ export default function SCMConnectionsPage() {
               size="sm"
               onClick={() => router.push('/assets?types=repository')}
             >
-              <GitBranch className="me-2 h-4 w-4" />
+              <GitBranch className="h-4 w-4" />
               {t('scmIntegration.page.repositories', 'Repositories')}
             </Button>
             {/* The create button stays in the header; the empty state only explains. */}
             <Can route="POST /api/v1/integrations">
               <Button size="sm" onClick={() => setAddDialogOpen(true)}>
-                <Plus className="me-2 h-4 w-4" />
+                <Plus className="h-4 w-4" />
                 {t('scmIntegration.page.addConnection', 'Add connection')}
               </Button>
             </Can>

@@ -188,7 +188,7 @@ function ParentUnitSelect({
           <span className={selected ? '' : 'text-muted-foreground'}>
             {selected ? selected.name : t('businessContext.units.parent.none', 'None (top-level)')}
           </span>
-          <ChevronsUpDown className="ms-2 h-4 w-4 shrink-0 opacity-50" />
+          <ChevronsUpDown className="h-4 w-4 shrink-0 opacity-50" />
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-[var(--radix-popover-trigger-width)] p-0">
@@ -785,7 +785,7 @@ export default function BusinessUnitsPage() {
                 onClick={() => setIsCreateOpen(true)}
                 aria-label={t('businessContext.units.new', 'New business unit')}
               >
-                <Plus className="me-2 h-4 w-4" />
+                <Plus className="h-4 w-4" />
                 <span className="sm:hidden">{t('businessContext.units.newShort', 'New unit')}</span>
                 <span className="max-sm:hidden">
                   {t('businessContext.units.new', 'New business unit')}

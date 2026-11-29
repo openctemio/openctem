@@ -120,7 +120,7 @@ export function OrgClientsCard({ canEdit }: OrgClientsCardProps) {
         </div>
         {canEdit && (
           <Button size="sm" onClick={() => setOpen(true)}>
-            <Plus className="mr-2 h-4 w-4" aria-hidden />
+            <Plus className="h-4 w-4" aria-hidden />
             {t('mcp.orgClients.register', 'Register')}
           </Button>
         )}
@@ -153,7 +153,7 @@ export function OrgClientsCard({ canEdit }: OrgClientsCardProps) {
                     onClick={() => setPendingDelete(c)}
                     className="shrink-0"
                   >
-                    <Trash2 className="mr-2 h-4 w-4" aria-hidden />
+                    <Trash2 className="h-4 w-4" aria-hidden />
                     {t('mcp.orgClients.delete', 'Delete')}
                   </Button>
                 )}
@@ -205,7 +205,7 @@ export function OrgClientsCard({ canEdit }: OrgClientsCardProps) {
               {t('mcp.common.cancel', 'Cancel')}
             </Button>
             <Button onClick={() => void create()} disabled={saving || !name.trim() || !uris.trim()}>
-              {saving && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />}
+              {saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
               {t('mcp.orgClients.register', 'Register')}
             </Button>
           </DialogFooter>

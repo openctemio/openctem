@@ -256,7 +256,7 @@ export function CampaignFormDialog({
             {t('remediationCampaigns.actions.cancel')}
           </Button>
           <Button onClick={() => void submit()} disabled={busy || !name.trim()}>
-            {busy && <Loader2 className="me-2 size-4 animate-spin" aria-hidden />}
+            {busy && <Loader2 className="size-4 animate-spin" aria-hidden />}
             {editing
               ? t('remediationCampaigns.actions.save')
               : t('remediationCampaigns.actions.create')}

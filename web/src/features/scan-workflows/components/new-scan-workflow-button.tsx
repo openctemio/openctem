@@ -36,7 +36,7 @@ export function NewScanWorkflowButton({
         </Button>
       ) : (
         <Button size="sm" variant={variant} onClick={onClick}>
-          <Plus className="me-2 h-4 w-4" />
+          <Plus className="h-4 w-4" />
           {label}
         </Button>
       )}

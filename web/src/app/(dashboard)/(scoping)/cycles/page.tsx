@@ -223,7 +223,7 @@ export default function CtemCyclesPage() {
           >
             <Can permission={Permission.CTEMCyclesWrite}>
               <Button size="sm" onClick={() => setIsCreateOpen(true)}>
-                <Plus className="me-2 h-4 w-4" />
+                <Plus className="h-4 w-4" />
                 {t('scoping.cycles.new', 'New cycle')}
               </Button>
             </Can>

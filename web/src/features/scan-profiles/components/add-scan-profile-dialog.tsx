@@ -184,7 +184,7 @@ export function AddScanProfileDialog({ open, onOpenChange, onSuccess }: AddScanP
                 {t('common.cancel')}
               </Button>
               <Button type="submit" disabled={isMutating}>
-                {isMutating && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
+                {isMutating && <Loader2 className="h-4 w-4 animate-spin" />}
                 {t('scans.profiles.create')}
               </Button>
             </DialogFooter>

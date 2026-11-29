@@ -236,7 +236,7 @@ export function TaskQueryPanel({
               onClick={confirmRerun}
               disabled={!rerun || rerun.new === 0 || rerun.room === 0 || busy !== null}
             >
-              {busy === 'add' && <Loader2 className="mr-2 size-4 animate-spin" aria-hidden />}
+              {busy === 'add' && <Loader2 className="size-4 animate-spin" aria-hidden />}
               {t('remediationQuery.task.addConfirm', undefined, {
                 count: Math.min(rerun?.new ?? 0, rerun?.room ?? 0),
               })}

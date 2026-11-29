@@ -526,7 +526,7 @@ export function SyncRepositoriesDialog({
                       : t('scmConnections.sync.loadFailed', 'Failed to load repositories')}
                   </p>
                   <Button variant="outline" size="sm" onClick={() => refetch()} className="mt-4">
-                    <RefreshCw className="h-4 w-4 me-2" />
+                    <RefreshCw className="h-4 w-4" />
                     {t('common.retry', 'Retry')}
                   </Button>
                 </div>
@@ -589,7 +589,7 @@ export function SyncRepositoriesDialog({
             {t('common.cancel', 'Cancel')}
           </Button>
           <Button onClick={handleImport} disabled={isImporting || selectedRepos.size === 0}>
-            {isImporting ? <Loader2 className="me-2 h-4 w-4 animate-spin" /> : null}
+            {isImporting ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
             {selectedRepos.size > 0
               ? t(
                   'scmConnections.sync.importCount',

@@ -408,11 +408,7 @@ export function InviteUserDialog({
                 {t('org.invite.cancel')}
               </Button>
               <Button type="submit" disabled={busy || !tenantSlug || !trimmed || refused}>
-                {busy ? (
-                  <Loader2 className="me-2 h-4 w-4 animate-spin" />
-                ) : (
-                  <Send className="me-2 h-4 w-4" />
-                )}
+                {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
                 {t('org.invite.send')}
               </Button>
             </DialogFooter>

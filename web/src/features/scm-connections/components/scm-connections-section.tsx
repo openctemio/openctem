@@ -55,7 +55,7 @@ export function SCMConnectionsSection({
             t('scmConnections.section.unexpectedError', 'An unexpected error occurred')}
         </p>
         <Button variant="outline" size="sm" className="mt-2" onClick={handleRefresh}>
-          <RefreshCw className="me-2 h-4 w-4" />
+          <RefreshCw className="h-4 w-4" />
           {t('common.retry', 'Retry')}
         </Button>
       </div>
@@ -109,7 +109,7 @@ export function SCMConnectionsSection({
               )}
             </Button>
             <Button size="sm" onClick={() => setAddDialogOpen(true)}>
-              <Plus className="me-2 h-4 w-4" />
+              <Plus className="h-4 w-4" />
               {t('scmIntegration.page.addConnection', 'Add connection')}
             </Button>
           </div>

@@ -444,7 +444,7 @@ export function ConsentView({ requestId }: ConsentViewProps) {
                   </p>
                 ) : (
                   <Button size="sm" variant="outline" onClick={() => void ask()} disabled={asking}>
-                    {asking && <Loader2 className="mr-2 h-4 w-4 animate-spin" aria-hidden />}
+                    {asking && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
                     {t('mcp.consent.requestAccess', 'Request access')}
                   </Button>
                 ))}
