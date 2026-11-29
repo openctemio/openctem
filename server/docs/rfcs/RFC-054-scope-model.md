@@ -372,16 +372,23 @@ expired while pending.
 `reason`, `expires_at`, `expires_in_days`, `clear_expiry` (bool), `max_tier`.
 A **widening** change (a later or removed expiry, a higher tier) needs
 `scope:approve` and **step-up**, and sends the entry back to `pending` when
-`approvals_required` > 0 (as an exclusion's extended window does). A narrowing
-change (earlier expiry, lower tier) applies at once.
+`approvals_required` > 0. A narrowing change (earlier expiry, lower tier)
+applies at once. Exclusions are the other way round: a scope entry
+authorizes scanning, an exclusion stops it, so for an exclusion a later end
+only adds protection. Extending an exclusion in effect keeps it in effect
+with no new review; the change is audited with the window before and after
+and the exclusion approvers (and administrators) are told. Shortening,
+deactivating or deleting an exclusion in effect is the reduction and keeps
+its gate (`Exclusion.AuthorizeReduction`, step-up).
 
 **`POST /targets/{id}/activate`**: widening. It needs `scope:approve`
 (`403 WIDENING_NEEDS_APPROVER` otherwise) and step-up, then the entry is
 `active` or `pending` as for create. An expired entry is renewed with a new
 expiry through `PUT` instead (`409 ENTRY_EXPIRED`).
 
-While a widened entry is `pending` it authorizes nothing (as an exclusion
-whose window was extended); the UI says so before the change.
+While a widened entry is `pending` it authorizes nothing; the UI says so
+before the change. No change that only adds protection may put a protecting
+rule back to `pending`, because a pending exclusion protects nothing.
 
 Errors carry their code: `ONE_OFF_TOO_LONG`, `ONE_OFF_DISABLED`,
 `REQUEST_NOT_ALLOWED` (403), `REQUEST_MUST_BE_ONE_OFF`,

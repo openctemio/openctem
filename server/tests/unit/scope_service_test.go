@@ -936,9 +936,9 @@ func TestScopeServiceExclusion_RejectedNeverApplies(t *testing.T) {
 	}
 }
 
-// An approval covers the window that was approved: extending it with
-// scope:write alone sends the exclusion back for review.
-func TestScopeServiceExclusion_ExtendingAnApprovedWindowNeedsReapproval(t *testing.T) {
+// A later end only adds protection: extending an approved exclusion with
+// scope:write alone keeps it approved and in effect (no new review).
+func TestScopeServiceExclusion_ExtendingAnApprovedWindowStaysInEffect(t *testing.T) {
 	ctx := context.Background()
 	svc, _, er, _ := newTestScopeService()
 	tenantID := shared.NewID()
@@ -961,8 +961,8 @@ func TestScopeServiceExclusion_ExtendingAnApprovedWindowNeedsReapproval(t *testi
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.IsActive() || got.IsApproved() || got.Status() != scopedom.StatusPending {
-		t.Fatalf("extended window: status %s approved %v, want pending and unapproved", got.Status(), got.IsApproved())
+	if !got.IsActive() || !got.InEffect() || got.ApprovedBy() != "admin1" || got.Status() != scopedom.StatusActive {
+		t.Fatalf("extended window: status %s approved by %q, want still in effect", got.Status(), got.ApprovedBy())
 	}
 }
 
