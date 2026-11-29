@@ -14,7 +14,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 
-import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
+import { EntryBanner } from '@/components/entry'
 import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/context/i18n-provider'
 
@@ -24,6 +24,7 @@ import {
   type LoginResult,
   type MfaPurpose,
 } from '../actions/local-auth-actions'
+import { authErrorText } from '../lib/auth-error-codes'
 import { MfaStep } from './mfa-step'
 
 interface MfaSessionStepProps {
@@ -38,6 +39,12 @@ interface MfaSessionStepProps {
    * caller sends the person to the password sign-in, which offers enrollment.
    */
   onReauthRequired: () => void
+  /**
+   * The challenge is known: "enroll" (no second factor yet) or "verify" (one
+   * is on and only needs a code). The page heading says which, so a person
+   * with 2FA on is not told to "set it up" and then asked only for a code.
+   */
+  onPurpose?: (purpose: MfaPurpose) => void
 }
 
 type Phase =
@@ -52,14 +59,17 @@ export function MfaSessionStep({
   onComplete,
   onSessionExpired,
   onReauthRequired,
+  onPurpose,
 }: MfaSessionStepProps) {
   const { t } = useTranslation()
   const [phase, setPhase] = useState<Phase>({ kind: 'starting' })
   const [attempt, setAttempt] = useState(0)
   const expiredRef = useRef(onSessionExpired)
+  const purposeRef = useRef(onPurpose)
   useEffect(() => {
     expiredRef.current = onSessionExpired
-  }, [onSessionExpired])
+    purposeRef.current = onPurpose
+  }, [onSessionExpired, onPurpose])
 
   // One challenge per attempt (React StrictMode runs effects twice in
   // development; a second start would replace the first challenge).
@@ -77,14 +87,19 @@ export function MfaSessionStep({
         return
       }
       if (res.success && res.purpose) {
+        purposeRef.current?.(res.purpose)
         setPhase({ kind: 'step', purpose: res.purpose, orgs: res.orgs })
         return
       }
       setPhase({
         kind: 'error',
-        message:
+        // A known code gets the console's words (en/vi), not the API's English.
+        message: authErrorText(
+          res.code,
+          t,
           res.error ||
-          t('auth.mfaSession.startFailed', 'Could not start two-factor setup. Try again.'),
+            t('auth.mfaSession.startFailed', 'Could not start two-factor setup. Try again.')
+        ),
       })
     })
     // t only changes with the locale.
@@ -129,8 +144,8 @@ export function MfaSessionStep({
 
   if (phase.kind === 'starting' || phase.kind === 'opening') {
     return (
-      <div className="flex items-center gap-2 text-sm text-muted-foreground" role="status">
-        <Loader2 className="h-4 w-4 animate-spin" />
+      <div className="text-body text-muted-foreground flex items-center gap-2" role="status">
+        <Loader2 aria-hidden className="size-4 animate-spin" />
         {phase.kind === 'starting'
           ? t('auth.mfaSession.starting', 'Preparing two-factor setup')
           : t('auth.mfaSession.opening', 'Opening your organization')}
@@ -140,42 +155,34 @@ export function MfaSessionStep({
 
   if (phase.kind === 'reauth') {
     return (
-      <Alert>
-        <AlertTitle>{t('auth.mfaSession.reauthTitle', 'Sign in again')}</AlertTitle>
-        <AlertDescription className="grid gap-3">
-          <span>
-            {t(
-              'auth.mfaSession.reauthBody',
-              'For your security, sign in again to set up two-factor authentication.'
-            )}
-          </span>
-          <Button type="button" size="sm" className="justify-self-start" onClick={onReauthRequired}>
-            {t('auth.mfaSession.reauthAction', 'Sign in')}
-          </Button>
-        </AlertDescription>
-      </Alert>
+      <div className="flex flex-col gap-3.5">
+        <EntryBanner tone="info" title={t('auth.mfaSession.reauthTitle', 'Sign in again')}>
+          {t(
+            'auth.mfaSession.reauthBody',
+            'For your security, sign in again to set up two-factor authentication.'
+          )}
+        </EntryBanner>
+        <Button type="button" variant="signal" onClick={onReauthRequired}>
+          {t('auth.mfaSession.reauthAction', 'Sign in')}
+        </Button>
+      </div>
     )
   }
 
   if (phase.kind === 'error') {
     return (
-      <Alert variant="destructive">
-        <AlertTitle>
-          {t('auth.mfaSession.errorTitle', 'Two-factor setup did not finish')}
-        </AlertTitle>
-        <AlertDescription className="grid gap-3">
-          <span>{phase.message}</span>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            className="justify-self-start"
-            onClick={retry}
-          >
-            {t('auth.mfaSession.retry', 'Try again')}
-          </Button>
-        </AlertDescription>
-      </Alert>
+      <div className="flex flex-col gap-3.5">
+        <EntryBanner
+          tone="danger"
+          role="alert"
+          title={t('auth.mfaSession.errorTitle', 'Two-factor setup did not finish')}
+        >
+          {phase.message}
+        </EntryBanner>
+        <Button type="button" variant="outline" onClick={retry}>
+          {t('auth.mfaSession.retry', 'Try again')}
+        </Button>
+      </div>
     )
   }
 
@@ -184,6 +191,7 @@ export function MfaSessionStep({
       purpose={phase.purpose}
       orgs={phase.orgs}
       backLabel={t('auth.mfaSession.cancel', 'Cancel')}
+      pageTitled
       onDone={(result) => void finish(result)}
       onCancel={(message) =>
         setPhase({

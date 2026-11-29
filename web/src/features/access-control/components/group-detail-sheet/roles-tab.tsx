@@ -158,7 +158,7 @@ export function RolesTab({
             {t('org.teamOutside.grantDirect', 'Give the role to a person')}
           </Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start">
+        <DropdownMenuContent>
           {fullDataCandidates.map((r) => (
             <DropdownMenuItem key={r.id} onSelect={() => setGrantRole(r)}>
               {r.name}
@@ -220,11 +220,7 @@ export function RolesTab({
             </SelectContent>
           </Select>
           <Button size="sm" onClick={() => setConfirmBind(true)} disabled={busy || !selected}>
-            {busy ? (
-              <Loader2 className="me-2 h-4 w-4 animate-spin" />
-            ) : (
-              <Plus className="me-2 h-4 w-4" />
-            )}
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
             {t('org.teamRoles.addButton', 'Add role')}
           </Button>
         </div>

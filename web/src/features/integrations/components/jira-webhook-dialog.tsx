@@ -54,7 +54,7 @@ function CopyField({ value, label }: { value: string; label: string }) {
         type="button"
         variant="outline"
         size="icon"
-        className="h-8 w-8 shrink-0"
+        className="shrink-0"
         aria-label={label}
         onClick={async () => {
           try {
@@ -200,7 +200,7 @@ export function JiraWebhookDialog({
                   onClick={() => (data.has_secret ? setAskReplace('rotate') : void handleRotate())}
                   disabled={rotating}
                 >
-                  <KeyRound className="me-2 h-3.5 w-3.5" />
+                  <KeyRound className="h-3.5 w-3.5" />
                   {data.has_secret
                     ? t('settings.jiraWebhook.rotate', 'Generate a new secret')
                     : t('settings.jiraWebhook.generate', 'Generate a secret')}

@@ -33,7 +33,7 @@ import {
   type LucideIcon,
 } from 'lucide-react'
 import { Main } from '@/components/layout'
-import { EmptyState, PageHeader, PageStack } from '@/features/shared'
+import { CARD_GRID, EmptyState, PageHeader, PageStack } from '@/features/shared'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -44,6 +44,7 @@ import { useDedupReviews } from '../../api/use-asset-dedup'
 import { useInventoryOverview } from '../../api/use-inventory-overview'
 import { buildOverview, type OverviewLens } from '../../lib/inventory-overview'
 import { useTranslation } from '@/context/i18n-provider'
+import { formatNumber } from '@/lib/app-locale'
 
 /** Icons of the registry's lenses; an unknown lens gets the generic one. */
 const LENS_ICONS: Record<string, LucideIcon> = {
@@ -120,7 +121,7 @@ function AttentionChip({
         tone === 'danger' ? 'border-destructive/40 text-destructive' : 'text-muted-foreground'
       )}
     >
-      {count.toLocaleString()} {label}
+      {formatNumber(count)} {label}
     </Link>
   )
 }
@@ -150,7 +151,7 @@ function LensCard({ lens }: { lens: OverviewLens }) {
               {lens.description && <CardDescription>{lens.description}</CardDescription>}
             </div>
           </div>
-          <span className="text-lg font-semibold tabular-nums">{lens.total.toLocaleString()}</span>
+          <span className="text-lg font-semibold tabular-nums">{formatNumber(lens.total)}</span>
         </div>
       </CardHeader>
       <CardContent className="space-y-3 pt-0">
@@ -203,7 +204,7 @@ function LensCard({ lens }: { lens: OverviewLens }) {
                     <span className="text-sm">{type.label}</span>
                     <span className="flex items-center gap-2">
                       <span className="text-sm tabular-nums text-muted-foreground">
-                        {type.count.toLocaleString()}
+                        {formatNumber(type.count)}
                       </span>
                       <ArrowRight className="h-3 w-3 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100" />
                     </span>
@@ -267,7 +268,7 @@ export function AssetCategoriesView({ viewSwitcher }: { viewSwitcher?: ReactNode
               <Button variant="outline" size="sm" asChild>
                 <Link href="/assets/duplicates">
                   {t('assets.overview.review', 'Review')}
-                  <ArrowRight className="ms-2 h-4 w-4" />
+                  <ArrowRight className="h-4 w-4" />
                 </Link>
               </Button>
             </AlertDescription>
@@ -279,13 +280,13 @@ export function AssetCategoriesView({ viewSwitcher }: { viewSwitcher?: ReactNode
             <AlertTitle>{t('assets.overview.loadError', 'The overview did not load')}</AlertTitle>
             <AlertDescription>
               <Button variant="outline" size="sm" className="mt-2" onClick={() => void mutate()}>
-                <RefreshCw className="me-2 h-4 w-4" />
+                <RefreshCw className="h-4 w-4" />
                 {t('assets.overview.retry', 'Retry')}
               </Button>
             </AlertDescription>
           </Alert>
         ) : loading ? (
-          <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-3">
+          <div className={`${CARD_GRID} gap-4`}>
             {Array.from({ length: 6 }).map((_, i) => (
               <Skeleton key={i} className="h-44 w-full rounded-xl" />
             ))}
@@ -317,7 +318,7 @@ export function AssetCategoriesView({ viewSwitcher }: { viewSwitcher?: ReactNode
                 }
               />
             )}
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 xl:grid-cols-3">
+            <div className={`${CARD_GRID} gap-4`}>
               {ordered.map((l) => (
                 <LensCard key={l.id || 'other'} lens={l} />
               ))}

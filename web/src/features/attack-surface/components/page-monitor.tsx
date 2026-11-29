@@ -47,6 +47,11 @@ import {
   SeverityBadge,
 } from '@/features/shared'
 import { StatusChip } from '@/features/shared/components/status-chip'
+import {
+  FieldError,
+  fieldErrorProps,
+  focusFirstInvalid,
+} from '@/features/shared/components/forms/field-error'
 import { useUrlFilter } from '@/hooks/use-url-param'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { toSeverity } from './easm-overview'
@@ -86,19 +91,31 @@ function useSummaryParts() {
     const out: string[] = []
     if (s.new_third_party_hosts > 0)
       out.push(
-        t('pageMonitor.summary.newHosts', '{count} new third-party host(s)', {
-          count: s.new_third_party_hosts,
-        })
+        t(
+          'pageMonitor.summary.newHosts',
+          '{count, plural, one {# new third-party host} other {# new third-party hosts}}',
+          {
+            count: s.new_third_party_hosts,
+          }
+        )
       )
     if (s.scripts_added > 0)
       out.push(
-        t('pageMonitor.summary.scriptsAdded', '{count} script(s) added', { count: s.scripts_added })
+        t(
+          'pageMonitor.summary.scriptsAdded',
+          '{count, plural, one {# script} other {# scripts}} added',
+          { count: s.scripts_added }
+        )
       )
     if (s.scripts_removed > 0)
       out.push(
-        t('pageMonitor.summary.scriptsRemoved', '{count} script(s) removed', {
-          count: s.scripts_removed,
-        })
+        t(
+          'pageMonitor.summary.scriptsRemoved',
+          '{count, plural, one {# script} other {# scripts}} removed',
+          {
+            count: s.scripts_removed,
+          }
+        )
       )
     if (s.content_changed) out.push(t('pageMonitor.summary.content', 'Content changed'))
     if (s.urls_added > 0)
@@ -109,10 +126,14 @@ function useSummaryParts() {
       )
     if (s.lines_added + s.lines_removed > 0)
       out.push(
-        t('pageMonitor.summary.lines', '{added} line(s) added, {removed} removed', {
-          added: s.lines_added,
-          removed: s.lines_removed,
-        })
+        t(
+          'pageMonitor.summary.lines',
+          '{added, plural, one {# line} other {# lines}} added, {removed} removed',
+          {
+            added: s.lines_added,
+            removed: s.lines_removed,
+          }
+        )
       )
     return out
   }
@@ -152,11 +173,10 @@ function ChangesSection({ onOpen }: { onOpen: (id: string) => void }) {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>{t('pageMonitor.changes.title', 'Changes')}</CardTitle>
         <CardDescription>
           {t(
             'pageMonitor.changes.description',
-            'What changed on your watched pages and scripts, newest first. A script from a new third-party host is also raised as an exposure.'
+            'Newest first. A script from a new third-party host is also raised as an exposure.'
           )}
         </CardDescription>
       </CardHeader>
@@ -397,7 +417,7 @@ function WatchRow({
           )}
           {canWrite && (
             <Button
-              size="sm"
+              size="icon-sm"
               variant="ghost"
               aria-label={t('pageMonitor.edit', 'Settings of {url}', { url: watch.url })}
               aria-expanded={editing}
@@ -408,7 +428,7 @@ function WatchRow({
           )}
           {canWrite && (
             <Button
-              size="sm"
+              size="icon-sm"
               variant="ghost"
               aria-label={t('pageMonitor.remove', 'Stop watching {url}', { url: watch.url })}
               onClick={() => onRemove(watch)}
@@ -448,7 +468,11 @@ function WatchRow({
             t('pageMonitor.notChecked', 'Not checked yet')
           )}
         </span>
-        <span>{t('pageMonitor.changeCount', '{count} change(s)', { count: watch.changes })}</span>
+        <span>
+          {t('pageMonitor.changeCount', '{count, plural, one {# change} other {# changes}}', {
+            count: watch.changes,
+          })}
+        </span>
         {watch.state !== 'ok' && watch.last_error && <span>{watch.last_error}</span>}
       </div>
       {scripts.length > 0 && (
@@ -465,9 +489,13 @@ function WatchRow({
             ) : (
               <ChevronRight className="me-1 h-3 w-3" aria-hidden />
             )}
-            {t('pageMonitor.scriptsWatched', '{count} script(s) of this page watched with it', {
-              count: scripts.length,
-            })}
+            {t(
+              'pageMonitor.scriptsWatched',
+              '{count, plural, one {# script} other {# scripts}} of this page watched with it',
+              {
+                count: scripts.length,
+              }
+            )}
           </Button>
           {showScripts && (
             <ul className="ms-6 space-y-1" data-testid="page-watch-scripts">
@@ -500,6 +528,8 @@ function AddWatch({ onAdded }: { onAdded: () => void }) {
   const [url, setUrl] = useState('')
   const [mode, setMode] = useState<PageWatchMode>('js')
   const [busy, setBusy] = useState(false)
+  const [urlError, setUrlError] = useState<string | null>(null)
+  const urlField = fieldErrorProps('page-watch-url', urlError)
   const add = async () => {
     setBusy(true)
     try {
@@ -518,7 +548,12 @@ function AddWatch({ onAdded }: { onAdded: () => void }) {
       className="flex flex-col gap-2 sm:flex-row sm:items-end"
       onSubmit={(e) => {
         e.preventDefault()
-        if (url.trim()) void add()
+        if (!url.trim()) {
+          setUrlError(t('pageMonitor.urlRequired', 'Enter the address of the page to watch.'))
+          focusFirstInvalid(e.currentTarget)
+          return
+        }
+        void add()
       }}
     >
       <div className="min-w-0 flex-1 space-y-1">
@@ -531,10 +566,15 @@ function AddWatch({ onAdded }: { onAdded: () => void }) {
           inputMode="url"
           placeholder="https://app.example.com/login"
           value={url}
-          onChange={(e) => setUrl(e.target.value)}
+          onChange={(e) => {
+            setUrl(e.target.value)
+            setUrlError(null)
+          }}
+          {...urlField.control}
         />
+        <FieldError {...urlField.message} />
       </div>
-      <div className="space-y-1">
+      <div className="flex flex-col gap-1">
         <Label htmlFor="page-watch-mode">{t('pageMonitor.mode.label', 'What to follow')}</Label>
         <Select value={mode} onValueChange={(v) => setMode(v as PageWatchMode)}>
           <SelectTrigger id="page-watch-mode" className="w-full sm:w-40">
@@ -546,7 +586,7 @@ function AddWatch({ onAdded }: { onAdded: () => void }) {
           </SelectContent>
         </Select>
       </div>
-      <Button type="submit" disabled={busy || !url.trim()}>
+      <Button type="submit" disabled={busy}>
         {busy ? (
           <Loader2 className="me-1.5 h-4 w-4 animate-spin" aria-hidden />
         ) : (

@@ -4,24 +4,16 @@ import { useMemo } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
 import type { ContentPackageListItem } from '@/lib/api/generated'
 import { Badge } from '@/components/ui/badge'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
+import { FilterSelect } from '@/features/shared/components/filter-select'
 import { DataTable, ErrorState, StackedCell } from '@/features/shared'
 import { useTranslation } from '@/context/i18n-provider'
 import { useListParams } from '@/hooks/use-list-params'
 import { useContentPackages } from '../api'
 import { CONTENT_TYPES } from '../lib'
 
-const ANY = 'any'
-
 export function CatalogTab({ onOpen }: { onOpen: (packageId: string) => void }) {
   const { t } = useTranslation()
-  const list = useListParams({ defaultPageSize: 20, filters: { type: '', installed: '' } })
+  const list = useListParams({ filters: { type: '', installed: '' } })
   const q = list.searchTerm
   const type = (CONTENT_TYPES as readonly string[]).includes(list.filters.type)
     ? list.filters.type
@@ -140,42 +132,24 @@ export function CatalogTab({ onOpen }: { onOpen: (packageId: string) => void }) 
       }}
       toolbarStart={
         <>
-          <Select
-            value={type || ANY}
-            onValueChange={(v) => list.setFilter('type', v === ANY ? '' : v)}
-          >
-            <SelectTrigger className="sm:w-48" aria-label={t('contentCatalog.col.type', 'Type')}>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ANY}>{t('contentCatalog.anyType', 'Any type')}</SelectItem>
-              {CONTENT_TYPES.map((k) => (
-                <SelectItem key={k} value={k}>
-                  {t(`contentCatalog.type.${k}`, k)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-          <Select
-            value={installed || ANY}
-            onValueChange={(v) => list.setFilter('installed', v === ANY ? '' : v)}
-          >
-            <SelectTrigger
-              className="sm:w-44"
-              aria-label={t('contentCatalog.col.installed', 'Installed')}
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={ANY}>{t('contentCatalog.filter.all', 'All packages')}</SelectItem>
-              <SelectItem value="true">
-                {t('contentCatalog.filter.installed', 'Installed')}
-              </SelectItem>
-              <SelectItem value="false">
-                {t('contentCatalog.filter.notInstalled', 'Not installed')}
-              </SelectItem>
-            </SelectContent>
-          </Select>
+          <FilterSelect
+            label={t('contentCatalog.col.type', 'Type')}
+            value={type || ''}
+            onChange={(v) => list.setFilter('type', v)}
+            options={CONTENT_TYPES.map((k) => ({
+              value: k,
+              label: t(`contentCatalog.type.${k}`, k),
+            }))}
+          />
+          <FilterSelect
+            label={t('contentCatalog.col.installed', 'Installed')}
+            value={installed || ''}
+            onChange={(v) => list.setFilter('installed', v)}
+            options={[
+              { value: 'true', label: t('contentCatalog.filter.installed', 'Installed') },
+              { value: 'false', label: t('contentCatalog.filter.notInstalled', 'Not installed') },
+            ]}
+          />
         </>
       }
     />

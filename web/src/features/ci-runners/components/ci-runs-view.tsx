@@ -17,11 +17,13 @@ import {
   GitPullRequest,
   Plug,
   ShieldAlert,
+  Settings,
   ShieldCheck,
   Workflow,
 } from 'lucide-react'
 import {
   DataTable,
+  DETAIL_SHEET_WIDTH,
   EmptyState,
   ErrorState,
   FilterSelect,
@@ -29,9 +31,11 @@ import {
   PageStack,
   RelativeTime,
   StackedCell,
+  TruncatedText,
 } from '@/features/shared'
+import { SeverityBadge } from '@/components/ui/severity-badge'
+import { cn } from '@/lib/utils'
 import { ProviderIcon } from '@/features/scm-connections'
-import { dateFnsLocaleFor } from '@/lib/format-date'
 import { useListParams } from '@/hooks/use-list-params'
 import { useUrlFilter } from '@/hooks/use-url-param'
 import { Permission, usePermissions } from '@/lib/permissions'
@@ -55,9 +59,11 @@ import { baselineCounts, missingCodeHost, runAttempts } from '../lib/gate-settin
 import { INFO_REASON_CODES, PROVIDER_LABEL, REASON_LABEL, shortSHA } from '../lib/ci'
 import { repositoryPath } from '../lib/pipeline'
 import type { CIGateReason, CIRun, CIVerdictFilter } from '../types'
+import { CIOverrides } from './ci-overrides'
 import { useTranslation } from '@/context/i18n-provider'
 import { CIOverrideDialog } from './ci-override-dialog'
 import { CISetupEntry } from './ci-setup-wizard'
+import { formatDate } from '@/lib/app-locale'
 
 /** Whether a load error is a 404: the run is missing or out of the caller's data scope. */
 function isNotFound(error: unknown): boolean {
@@ -84,7 +90,7 @@ export function VerdictBadge({
       </Badge>
     )
   if (verdict === 'pass')
-    return <Badge variant="default">{t('scans.ci.verdict.pass', 'Pass')}</Badge>
+    return <Badge variant="outline">{t('scans.ci.verdict.pass', 'Pass')}</Badge>
   if (status === 'running')
     return <Badge variant="secondary">{t('scans.ci.verdict.running', 'Running')}</Badge>
   return <Badge variant="secondary">{t('scans.ci.verdict.none', 'No verdict')}</Badge>
@@ -260,7 +266,10 @@ export function CIRunsView({ embedded = false, toolbarStart }: CIRunsViewProps) 
           )}
         >
           <Button asChild variant="outline" size="sm">
-            <Link href="/ci-cd?tab=setup">{t('scans.ci.trustAndGateLink', 'CI/CD settings')}</Link>
+            <Link href="/ci-cd?tab=connections">
+              <Settings aria-hidden />
+              {t('scans.ci.trustAndGateLink', 'CI/CD settings')}
+            </Link>
           </Button>
         </PageHeader>
       )}
@@ -274,7 +283,8 @@ export function CIRunsView({ embedded = false, toolbarStart }: CIRunsViewProps) 
               'scans.ci.noRuns',
               'Add a CI trust configuration, then add the {product} CI scan to a pipeline.'
             )}
-            action={<CISetupEntry canWrite />}
+            // Embedded, the page header already holds "Connect a CI provider".
+            action={embedded ? undefined : <CISetupEntry canWrite />}
           />
         ) : (
           <EmptyState
@@ -333,6 +343,7 @@ export function CIRunsView({ embedded = false, toolbarStart }: CIRunsViewProps) 
         />
       )}
 
+      <CIOverrides canOverride={can(Permission.CIOverride)} />
       <CIRunSheet id={selected} onClose={() => setSelected(null)} />
     </PageStack>
   )
@@ -346,43 +357,112 @@ const DECORATION_LABEL: Record<string, string> = {
   failed: 'Failed',
 }
 
-function ReasonList({ reasons, label }: { reasons: CIGateReason[]; label: string }) {
+/** Rows a reason group shows before "Show more", and how many each press adds. */
+export const REASONS_PAGE = 10
+
+/** Reasons grouped by their type, in the order each type first appears. */
+export function groupReasons(reasons: CIGateReason[]): { code: string; items: CIGateReason[] }[] {
+  const groups = new Map<string, CIGateReason[]>()
+  for (const r of reasons) {
+    const code = r.code ?? ''
+    const g = groups.get(code)
+    if (g) g.push(r)
+    else groups.set(code, [r])
+  }
+  return [...groups.entries()].map(([code, items]) => ({ code, items }))
+}
+
+function reasonLabel(code: string, t: ReturnType<typeof useTranslation>['t']): string {
+  return REASON_LABEL[code] ? t(`scans.ci.reason.${code}`, REASON_LABEL[code]) : code
+}
+
+/**
+ * One type of reason: its name and count, then one compact row per finding
+ * (severity, title with the explanation in its tooltip, file:line, Open). A
+ * run with hundreds of findings shows the first rows of each type, and "Show
+ * more" adds a page at a time.
+ */
+function ReasonGroup({ code, items }: { code: string; items: CIGateReason[] }) {
   const { t } = useTranslation()
+  const [limit, setLimit] = useState(REASONS_PAGE)
+  const shown = items.slice(0, limit)
+  const rest = items.length - shown.length
+  const label = reasonLabel(code, t)
   return (
-    <ul className="space-y-2" aria-label={label}>
-      {reasons.map((r, i) => (
-        <li key={`${r.code}-${r.fingerprint ?? i}`} className="rounded-md border p-2">
-          <div className="flex flex-wrap items-center gap-2">
-            <Badge variant="outline">
-              {REASON_LABEL[r.code ?? '']
-                ? t(`scans.ci.reason.${r.code}`, REASON_LABEL[r.code ?? ''])
-                : r.code}
-            </Badge>
-            {r.severity && (
-              <span className="text-muted-foreground">
-                {t(`severity.${r.severity}`, r.severity)}
-              </span>
-            )}
-          </div>
-          <p className="mt-1 break-words">{r.title || r.message}</p>
-          {r.title && <p className="break-words text-muted-foreground">{r.message}</p>}
-          {r.file && (
-            <p className="break-all font-mono text-xs text-muted-foreground">
-              {r.file}
-              {r.line ? `:${r.line}` : ''}
-            </p>
-          )}
-          {r.finding_id && (
-            <Link
-              href={`/findings/${r.finding_id}`}
-              className="text-xs text-primary hover:underline"
+    <div className="space-y-1.5" data-testid="ci-reason-group">
+      <h4 className="flex items-baseline gap-2 text-sm font-medium">
+        <span className="min-w-0 break-words">{label}</span>
+        <span className="text-muted-foreground tabular-nums">{items.length}</span>
+      </h4>
+      <ul className="divide-y rounded-md border" aria-label={label}>
+        {shown.map((r, i) => {
+          const location = r.file ? `${r.file}${r.line ? `:${r.line}` : ''}` : ''
+          return (
+            <li
+              key={`${r.code}-${r.fingerprint ?? i}`}
+              className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-0.5 px-3 py-2 sm:grid-cols-[5.5rem_minmax(0,1fr)_minmax(0,16rem)_auto]"
+              data-testid="ci-reason"
             >
-              {t('scans.ci.openFinding', 'Open finding')}
-            </Link>
-          )}
-        </li>
+              <span className="col-span-2 sm:col-span-1">
+                {r.severity ? <SeverityBadge severity={r.severity} /> : null}
+              </span>
+              <TruncatedText
+                value={r.title || r.message}
+                detail={r.title ? r.message : undefined}
+                className="block"
+              />
+              {location ? (
+                <TruncatedText
+                  value={location}
+                  middle={48}
+                  label={t('scans.ci.runDetail.location', 'Location')}
+                  className="order-last col-span-2 block font-mono text-xs text-muted-foreground sm:order-none sm:col-span-1"
+                />
+              ) : (
+                <span className="hidden sm:block" />
+              )}
+              {r.finding_id ? (
+                <Link
+                  href={`/findings/${r.finding_id}`}
+                  className="text-xs text-primary hover:underline"
+                  aria-label={t('scans.ci.openFinding', 'Open finding')}
+                >
+                  {t('scans.ci.runDetail.open', 'Open')}
+                </Link>
+              ) : (
+                <span />
+              )}
+            </li>
+          )
+        })}
+      </ul>
+      {(rest > 0 || limit > REASONS_PAGE) && (
+        <div className="flex justify-end">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => setLimit((l) => (rest > 0 ? l + REASONS_PAGE : REASONS_PAGE))}
+          >
+            {rest > 0
+              ? t('scans.ci.runDetail.showMore', 'Show {count} more', {
+                  count: Math.min(rest, REASONS_PAGE),
+                })
+              : t('scans.ci.runDetail.showFewer', 'Show fewer')}
+          </Button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function ReasonList({ reasons, label }: { reasons: CIGateReason[]; label: string }) {
+  const groups = useMemo(() => groupReasons(reasons), [reasons])
+  return (
+    <div className="space-y-4" role="group" aria-label={label}>
+      {groups.map((g) => (
+        <ReasonGroup key={g.code} code={g.code} items={g.items} />
       ))}
-    </ul>
+    </div>
   )
 }
 
@@ -396,7 +476,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 }
 
 export function CIRunSheet({ id, onClose }: { id: string | null; onClose: () => void }) {
-  const { t, locale } = useTranslation()
+  const { t } = useTranslation()
   const { can } = usePermissions()
   const canOverride = can(Permission.CIOverride)
   // Code-host connections are managed with scans:ci:write (Pull request feedback).
@@ -404,7 +484,6 @@ export function CIRunSheet({ id, onClose }: { id: string | null; onClose: () => 
   const [overrideOpen, setOverrideOpen] = useState(false)
   const { data: run, error, mutate } = useCIRun(id)
   const v = run?.verdict_detail
-  const dfLocale = dateFnsLocaleFor(locale)
   const reasons = v?.reasons ?? []
   const isInfo = (r: CIGateReason) => INFO_REASON_CODES.includes(r.code ?? '')
   const blocking = reasons.filter((r) => r.mode !== 'comment' && !isInfo(r))
@@ -424,7 +503,7 @@ export function CIRunSheet({ id, onClose }: { id: string | null; onClose: () => 
     .join(', ')
   return (
     <Sheet open={!!id} onOpenChange={(o) => !o && onClose()}>
-      <SheetContent className="w-full sm:max-w-xl">
+      <SheetContent className={cn('w-full', DETAIL_SHEET_WIDTH.wide)}>
         <SheetHeader>
           <SheetTitle className="break-words">
             {run?.repository ?? t('scans.ci.run', 'CI run')}
@@ -575,7 +654,7 @@ export function CIRunSheet({ id, onClose }: { id: string | null; onClose: () => 
                   {v?.baseline?.due_at && (
                     <span className="ms-1 font-normal text-muted-foreground">
                       {t('scans.ci.runDetail.baselineDue', ', baseline blocks again from {date}', {
-                        date: new Date(v.baseline.due_at).toLocaleDateString(),
+                        date: formatDate(new Date(v.baseline.due_at)),
                       })}
                     </span>
                   )}
@@ -696,7 +775,7 @@ export function CIRunSheet({ id, onClose }: { id: string | null; onClose: () => 
                             className="mt-1.5 flex w-fit"
                             data-testid="ci-run-connect-host"
                           >
-                            <Link href="/ci-cd?tab=setup&section=feedback">
+                            <Link href="/ci-cd?tab=feedback">
                               <Plug className="size-3.5" aria-hidden />
                               {codeHost === 'gitlab'
                                 ? t('scans.ci.runDetail.connectGitLab', 'Connect GitLab')

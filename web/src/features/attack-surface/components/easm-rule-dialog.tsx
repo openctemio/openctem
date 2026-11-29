@@ -332,7 +332,7 @@ export function EASMRuleDialog({
             onClick={() => void submit()}
             disabled={saving || !reason.trim() || !!refusal || !preview}
           >
-            {saving && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
+            {saving && <Loader2 className="h-4 w-4 animate-spin" />}
             {accept
               ? t('easmReview.rule.accept', 'Accept as rule')
               : t('easmReview.rule.reject', 'Reject as rule')}

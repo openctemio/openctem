@@ -23,6 +23,7 @@ import { usePlatformScanning } from '@/lib/api/platform-hooks'
 import type { PlatformEgress, PlatformScanningStatus } from '@/lib/api/platform-types'
 import { usePermissions } from '@/lib/permissions'
 import { cn } from '@/lib/utils'
+import { useSettleSignal } from '@/features/shared/components/settle-group'
 
 /** Where the owner's opt-out switch lives (organization settings). */
 export const SHARED_SENSORS_OPT_OUT_HREF = '/settings/scanning/sensor-safety#shared-sensors'
@@ -73,8 +74,8 @@ function EgressList({ egress }: { egress: PlatformEgress[] }) {
                 <Button
                   type="button"
                   variant="ghost"
-                  size="sm"
-                  className="h-7 px-2"
+                  size="icon-sm"
+                  className="px-2"
                   onClick={() => copy(e.addresses)}
                   aria-label={t('sensors.shared.egress.copyAria', undefined, { region })}
                 >
@@ -99,8 +100,11 @@ function EgressList({ egress }: { egress: PlatformEgress[] }) {
 export function PlatformScanningCard({ className }: { className?: string }) {
   const { t } = useTranslation()
   const { isAdmin } = usePermissions()
-  const { data, offered } = usePlatformScanning()
-  const { data: scope } = useScopeSettingsApi(offered)
+  const { data, offered, isLoading } = usePlatformScanning()
+  const { data: scope, isLoading: scopeLoading } = useScopeSettingsApi(offered)
+  // Shown only when the organization may use it: a list section under it
+  // waits for the answer (ListSettle).
+  useSettleSignal(isLoading || (offered && scopeLoading))
   if (!offered || !data) return null
 
   const status = data.status ?? 'unavailable'

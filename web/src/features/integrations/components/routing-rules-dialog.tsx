@@ -171,7 +171,7 @@ export function RoutingRulesDialog({
                   <Button
                     type="button"
                     variant="ghost"
-                    size="sm"
+                    size="icon-sm"
                     onClick={() => removeRule(i)}
                     aria-label={`Remove rule ${i + 1}`}
                   >
@@ -242,7 +242,7 @@ export function RoutingRulesDialog({
             ))}
 
             <Button type="button" variant="outline" size="sm" onClick={addRule}>
-              <Plus className="me-2 h-4 w-4" />
+              <Plus className="h-4 w-4" />
               Add rule
             </Button>
           </div>

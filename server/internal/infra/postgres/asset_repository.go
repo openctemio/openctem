@@ -517,7 +517,7 @@ func (r *AssetRepository) selectQuery(ctx context.Context) string {
 			   a.impact_confidentiality, a.impact_integrity, a.impact_availability,
 			   a.is_crown_jewel,
 			   a.risk_scored_at,
-			   EXISTS (SELECT 1 FROM asset_risk_queue q WHERE q.asset_id = a.id AND q.enqueued_at <= now()) AS risk_score_pending
+			   EXISTS (SELECT 1 FROM asset_risk_queue q WHERE q.asset_id = a.id AND q.tenant_id = a.tenant_id AND q.enqueued_at <= now()) AS risk_score_pending
 		FROM assets a
 		-- LATERAL correlates the finding aggregate to each selected asset (and its
 		-- tenant), so it runs indexed per-row via idx_findings_tenant_asset_status
@@ -2553,7 +2553,7 @@ func attributionCond(af *attribution.StateFilter, argIndex int) (string, []any) 
 		args = append(args, pq.Array(states))
 	}
 	if af.Unrecorded {
-		parts = append(parts, "NOT EXISTS (SELECT 1 FROM asset_attributions aat WHERE aat.asset_id = a.id)")
+		parts = append(parts, "NOT EXISTS (SELECT 1 FROM asset_attributions aat WHERE aat.asset_id = a.id AND aat.tenant_id = a.tenant_id)")
 	}
 	if af.ProviderAddresses {
 		parts = append(parts, "EXISTS (SELECT 1 FROM asset_attributions apa WHERE apa.asset_id = a.id AND apa.tenant_id = a.tenant_id AND "+
@@ -2638,7 +2638,7 @@ func (r *AssetRepository) GetAverageRiskScore(ctx context.Context, tenantID shar
 // types, lenses, tags, sub-type and the caller's data scope (the same predicate as
 // List, so a scoped user's totals and breakdowns count only the assets they
 // can list).
-func aggregateStatsWhere(tenantID shared.ID, access asset.AccessScope, types, lenses, tags []string, subType string) (string, []any) {
+func aggregateStatsWhere(tenantID shared.ID, access asset.AccessScope, types, lenses, tags []string, subType string, attributionValues []string) (string, []any, error) {
 	filterClause := " WHERE a.deleted_at IS NULL AND a.tenant_id = $1"
 	args := []any{tenantID.String()}
 	idx := 2
@@ -2662,11 +2662,22 @@ func aggregateStatsWhere(tenantID shared.ID, access asset.AccessScope, types, le
 		args = append(args, subType)
 		idx++
 	}
+	// The list's own attribution field (assetlist.AttributionInSQL), so
+	// "All assets" in the sidebar counts the assets the list shows.
+	cond, states, ok, err := assetlist.AttributionInSQL(attributionValues, idx)
+	if err != nil {
+		return "", nil, fmt.Errorf("%w: unknown attribution filter", shared.ErrValidation)
+	}
+	if ok {
+		filterClause += " AND " + cond
+		args = append(args, pq.Array(states))
+		idx++
+	}
 	if cond, scopeArgs := dataScopeCondition(access, tenantID.String(), idx); cond != "" {
 		filterClause += " AND " + cond
 		args = append(args, scopeArgs...)
 	}
-	return filterClause, args
+	return filterClause, args, nil
 }
 
 // GetAggregateStats computes all asset statistics in a SINGLE round-trip.
@@ -2676,7 +2687,7 @@ func aggregateStatsWhere(tenantID shared.ID, access asset.AccessScope, types, le
 // This version collapses everything into one query using a CTE + UNION ALL,
 // trading slightly more complex SQL for an 83% reduction in DB round-trips.
 // PostgreSQL plans a single scan of the filtered CTE for all aggregates.
-func (r *AssetRepository) GetAggregateStats(ctx context.Context, tenantID shared.ID, access asset.AccessScope, types, lenses, tags []string, subType string, countByFields ...string) (*asset.AggregateStats, error) {
+func (r *AssetRepository) GetAggregateStats(ctx context.Context, tenantID shared.ID, access asset.AccessScope, types, lenses, tags []string, subType string, attributionValues []string, countByFields ...string) (*asset.AggregateStats, error) {
 	stats := &asset.AggregateStats{
 		ByType:               make(map[string]int),
 		BySubType:            make(map[string]int),
@@ -2696,7 +2707,10 @@ func (r *AssetRepository) GetAggregateStats(ctx context.Context, tenantID shared
 	}
 
 	// Build the WHERE clause once.
-	filterClause, args := aggregateStatsWhere(tenantID, access, types, lenses, tags, subType)
+	filterClause, args, err := aggregateStatsWhere(tenantID, access, types, lenses, tags, subType, attributionValues)
+	if err != nil {
+		return nil, err
+	}
 
 	// One query, three columns:
 	//   category — which aggregate this row belongs to
@@ -2719,7 +2733,7 @@ finding_counts AS (
   -- and the findings total agree with the list.
   SELECT f.asset_id, COUNT(*)::bigint AS cnt
   FROM findings f
-  WHERE f.asset_id IN (SELECT id FROM filtered) AND NOT f.branch_only
+  WHERE f.tenant_id = $1 AND f.asset_id IN (SELECT id FROM filtered) AND NOT f.branch_only
     AND `+vulnerability.OpenStatusSQL("f.status")+` AND `+vulnerability.NotHeldSQL("f.verification_state")+`
   GROUP BY f.asset_id
 )

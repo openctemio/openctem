@@ -8,6 +8,409 @@ with images, checksums and upgrade commands, are on
 
 Unreleased changes are kept one file per change in [`changelog.d/`](changelog.d/README.md) and folded in here at release.
 
+## v0.26.1 (2026-11-29)
+
+### Fixed: list filters on a phone show once and fill the Filters sheet
+
+- In the Filters sheet a status or kind filter is now a full-width field: its
+  name and value at the start, the arrow and the clear button at the end. The
+  clear button no longer floats in the middle of the field.
+- While the Filters sheet is open, the filters under the Filters button are no
+  longer drawn a second time behind it; nothing in the list header moves when
+  the sheet opens or closes.
+- On/off filters (CI pipelines: Has overrides and Show inactive; tools: Show
+  full catalog; web surface: Sensitive only) are filter buttons after the
+  search instead of switches beside it, so a phone keeps them in the Filters
+  sheet and counts them on the Filters button. Selects in list toolbars are
+  filter tokens too, so they are counted and stay visible while they filter.
+- Docs: web/docs/ui-style-contract.md
+
+### Fixed: calmer filled buttons in dark, hints with an info icon, approval cards that say what each line is
+
+- Buttons: the filled button in the dark theme is a toned paper instead of a glaring white slab (the page's main action and a full-width sheet action such as "Show results"); light is unchanged. An icon in any button sits the same distance from its label (an extra margin on the icon no longer doubles the gap).
+- Hints: text that explains itself ("Your request", "Changed", a sensor's transport reason, a finding's analyst severity, a suggestion's risk points) shows a small info icon and opens its explanation on hover, focus or a tap; no text is dotted-underlined any more, which read as a broken link.
+- Approval requests on a phone: the requester's note is quoted, the requester line reads "Requested by you" or "Requested by {name}" instead of a bare "You", and a long finding title takes the card's full width with its status under it instead of being cut beside it.
+- Settings: a setting's switch stays level with its name on wide screens instead of floating in the middle of a long description.
+- Error notices: Report this problem and Copy diagnostics are the same size as Retry beside them.
+- Docs: web/docs/ui-style-contract.md (Sizes, Queues, Settings pages, Colour)
+
+## v0.26.0 (2026-11-28)
+
+### Upgrade notes
+
+#### Before you upgrade
+
+- **Changed: the scope ledger divergence warning says how to resolve it**: an installation upgraded with scope already in effect that still runs `SIGNER_LEDGER=audit` should run the bootstrap before switching to `enforce`; otherwise jobs for that scope are refused.
+
+### Security: AI settings loosenings never skip the recent sign-in
+
+- Widening automatic AI triage, loosening an AI use case (auto-apply on, a higher data ceiling) and raising the AI autonomy limits ask the signed-in person for a recent re-authentication. A server built without the re-authentication check now refuses these changes (403 `STEP_UP_UNAVAILABLE`) instead of making them without it. Tightening still never prompts.
+- Docs: server/docs/architecture/step-up-reauth.md
+
+### Security: address range filters are bounded; asset child reads pinned to the tenant
+
+- An address range filter (assets `ip` / `in_cidr`, findings `asset_ip`, query language `asset.ip`, saved views, smart group rules `filter.in_cidr`) is at most a /8 of IPv4 or a /32 of IPv6. `0.0.0.0/0`, `::/0` and other wider ranges are refused with 400 and the bound named. A smart group rule stored with such a range keeps evaluating; saving or previewing it again needs a narrower range. A saved view holding one is refused when applied until it is edited.
+- One filter binds at most 50 addresses or ranges over all its address conditions (each is one index range scan in the query). A filter document with more is refused with 400 naming the limit, instead of running hundreds of range scans.
+- Defense in depth: three asset reads of child tables keyed by asset id are now also pinned to the asset's tenant: the "rescore pending" mark (`asset_risk_queue`), the "no attribution record" filter (`asset_attributions`) and the open findings counted by asset statistics (`findings`). Plans measured: the first two keep their primary-key probe; the statistics read now uses the tenant index instead of scanning every organization's findings.
+- Docs: server/docs/architecture/asset-addresses.md
+
+### Security: pentest checklist CSV export escapes whitespace-led formulas
+
+- The checklist template CSV export used its own formula escaping, which a cell starting with a space (" =HYPERLINK(...)") passed through; spreadsheet programs trim the space and run the formula. It now uses the shared sanitiser every CSV export uses (`safetext.CSVCell`), and an exported file still imports back unchanged.
+- Docs: none (security fix; the export's documented behaviour, formula cells prefixed with an apostrophe, is unchanged)
+
+### Security: notification e-mails no longer autolink untrusted URLs; MCP error logs cleaned
+
+- Notification e-mails (plain-text and HTML parts) defang URLs and `mailto:` in the untrusted text (titles, bodies, field values, card text such as AI summaries or scanned page titles), so a mail client does not turn them into links. The notification's own link and the card's action stay clickable.
+- MCP tool, prompt, write-tool, scope and campaign failures are logged through the shared error sanitiser (CR/LF removed, URL credentials and query strings redacted, length bounded) instead of the raw error text.
+- Docs: none (no behaviour a user configures changes; chat notifications already defang the same text)
+
+### Security: outbound calls never reach the platform's own services
+
+- A private range opened on the server or in the console (System > Private networks) applies to every organization's webhooks and integrations. The platform's own services inside such a range (database, cache, web, gateway, the admin console and the API itself) are now refused like loopback and cloud metadata: the server resolves their hosts at start-up and every minute, and no opened range unlocks them. More hosts can be listed in `OPENCTEM_HTTPSEC_PLATFORM_HOSTS` (compose sets the admin console). The private-destination check in the console names the reason ("one of the platform's own services").
+- The platform AI "allow private" switch goes through the same guard: it still reaches an ordinary private address (a self-hosted model server), never a platform service, loopback or a metadata address.
+- A single-host install that runs a self-hosted service on the API's own address can no longer reach it from outbound calls; move it to another address.
+- Docs: server/docs/architecture/outbound-requests.md
+
+### Security: the refresh-token rotation grace needs the browser's client binding
+
+- A rotated refresh token re-presented inside the rotation grace now gets the successor only when the request carries the same user agent **and** the browser's client binding: a random per-browser secret the web server keeps in its own HttpOnly cookie (`refresh_bind`) and forwards as `X-Refresh-Client-Binding`. A copied refresh token with a guessed user agent now ends the session as any other reuse.
+- Requests without a binding (API clients posting the token in the body) get no grace.
+- `/auth/token` (open or switch an organization) uses a window of at most 5 seconds; `/auth/refresh` keeps `AUTH_REFRESH_REUSE_GRACE`.
+- Docs: server/docs/architecture/session-refresh.md
+
+### Security: threat model generation shares the heavy-read cap; scoped members see scoped totals
+
+- `POST /api/v1/threat-models/generate` reads the organization's whole exposure graph, edges and findings. It now shares the per-organization cap of the other heavy reads (dashboard metrics, attack paths, exports): at most 4 run at once, the rest wait and get 503 `BUSY` if they give up. One member can no longer start generations in a loop and take the database connections.
+- A member limited to some assets used to see a tenant-wide model's stored counters (`threats_total`, `threats_open`, `threats_mitigated`, `threats_covered`, `coverage_pct`), counted over threats on assets outside their scope. The model list, the model, its coverage view and the generate answer now count only the threats in their scope. Admins and unrestricted members still get the stored organization totals.
+- Docs: server/docs/architecture/authorization-matrix.md
+
+### Security: the vulnerability feed address test is audited and answers less
+
+- `POST /api/v1/admin/settings/vulnfeed-sources/test` now writes a high admin audit row (`platform.vulnfeed_sources_tested`) for every test, refused or not, with the administrator, the addresses asked for and the outcome per address.
+- Each address answers verified or one of `blocked_address`, `not_verified`, `not_configured`; `not_found`, `http_error`, `root_mismatch`, `pointer_invalid`, `unreachable` and `http_status` are no longer returned, so the test no longer tells which public hosts answer and with what status. The precise cause goes to the server log.
+- Docs: server/docs/architecture/feed-transfer.md
+
+### Changed: pull requests run the DB tests they change
+
+- API CI now runs, on a pull request, the DB-backed tests of the `*_db_test.go`
+  files it adds or changes and of the ones named after a Go file it changes,
+  against Postgres and Redis (`DB tests (changed files)`). A broken DB test now
+  fails on its pull request instead of evicting a merge-queue group. Skipped
+  when no such file changed; the merge queue still runs the whole suite.
+- Docs: server/docs/development/ci-cd.md
+
+### Changed: the scope ledger divergence warning says how to resolve it
+
+- The API's periodic ledger sync warning ("scope in effect that the job signer's ledger does not hold") now names both ways out: the ledger bootstrap (export, review, import with `-replace`) for scope that was in effect before the ledger existed, and taking an entry out of effect and approving it again for anything else. Saving an entry unchanged never sent it to the ledger, so the old advice ("until the scope is approved again") did not clear the warning on an upgraded installation.
+- The job signing guide explains when the warning appears on an upgraded installation, that an organization with nothing in the ledger is not synced (no warning), and that the bootstrap of a ledger which recorded changes in `audit` needs `-replace`.
+- **Upgrade note:** an installation upgraded with scope already in effect that still runs `SIGNER_LEDGER=audit` should run the bootstrap before switching to `enforce`; otherwise jobs for that scope are refused.
+- Docs: server/docs/architecture/job-signing.md#bootstrap-and-restore-the-ceremony
+
+### Changed: list columns are as wide as what they hold (Findings, Assets, Vulnerabilities)
+
+- The shared table measures the header and the rows on screen and sizes each column from its content, within its kind's floor and cap, instead of fixed widths per page. Spare room goes to the title first; when room is short the optional columns drop and the title gives way last; a chip, a date, a number or an id is never cut.
+- Widths stay put while paging, sorting and refreshing; they settle again when the filters or the language change. Header and rows stay aligned and frozen columns keep their place.
+- Findings, Assets and Vulnerabilities use it: at 1440 px the asset list shows 8 columns instead of 5, wide screens show the optional columns and fuller titles, and a long location or version is shown whole when there is room. Other lists keep their widths until they move over.
+- Docs: web/docs/ui-style-contract.md, "Lists and tables", column sizing by content.
+
+### Fixed: "not found" replies say it once
+
+- About 70 API replies read "Attachment not found not found", "credential not found not found" or "No risk change request is waiting for this asset not found": the shared 404 helper appended " not found" to text that was already a whole sentence. A resource name still gets the suffix ("Asset not found"); a sentence is used as it is.
+- Docs: none (reply wording only; the error code NOT_FOUND is unchanged)
+
+### Fixed: a new asset is first seen when its source saw it
+
+- An asset created from a sensor report stored the arrival time as first seen and the report's own (earlier) observation time as last seen, so the asset said it was first seen one or two seconds after it was last seen. A new asset is now first seen at the observation time, and first seen is never later than last seen. Stored assets keep their first seen; the store never rewrites it.
+- Docs: none (timestamps only, no behaviour a reader configures)
+
+### Fixed: attack surface lists fold the same issue into one row
+
+- Attack surface › Overview, Fix first: the same issue on many assets (for example "Redis reachable from the internet without authentication" on ten addresses) is one row with the latest asset and a "+9 more" link to the exposure list narrowed to that issue, instead of ten rows that differ only by address. `GET /api/v1/easm/summary` `top_risks` rows now carry `count` and `assets`.
+- Attack surface › Changes: the changes of one kind on one asset (a lookalike of one domain registered hundreds of times) are one row with "Show all N changes", which opens every one of them over the page, newest first, paged. The groups page like the changes did. `GET /api/v1/easm/changes` takes `grouped=true` (rows in `groups`) and `group_kind`, `group_detail`, `group_asset` (one group's changes).
+- Attack surface › Posture, Fix plan: one category heading per run of steps, the score and grade only on the step that changes them (no more "53 F" on every row), each row keeping its asset and issue count; a long plan shows its first 8 steps and the rest with "Show more".
+- Docs: server/docs/rfcs/RFC-080-attack-surface-changes-and-digest.md
+
+### Fixed: exposure chains as one list, attack-path edges clear of nodes, distinct chart colours, review cards fit a phone
+
+- Exposure chains: the ranked chains are rows of one bordered list (rank, the chain, KEV and critical counts, score, Open attack paths on one line from a tablet up) instead of a 170 px card per chain, most of which held a single node.
+- Attack paths: an edge that skips a column (the internet straight to a target that is also reached through an entry point) bends through an empty slot reserved in each column it crosses, so it no longer runs through the entry card, and its label (CVE, likelihood) sits on that slot instead of over other text. The shared flow edge takes waypoints for this.
+- Exposures › Misconfigurations, Assets by type: every slice has its own colour (the tail past the five series colours folds into a neutral "Other" that keeps the total), the legend text is in the muted ink with the swatch carrying the colour, and type names come from the asset type catalog ("IP address", translated on Vietnamese pages).
+- Attack surface › Review, Suggested rules: the cards use the shared card tracks and wrap long names, so on a phone the first card no longer runs past the screen; Accept as rule is an outline button and Reject a quiet one, so nine cards no longer show nine filled primary buttons.
+- Docs: web/docs/ui-style-contract.md
+
+### Fixed: an audit event is stored even when its request runs out of time
+
+- The audit write used the request's context. When a request's deadline passed (or its client went away) after the change was made, the audit row was lost with "failed to persist audit log: context deadline exceeded", for example an integration that was created while its slow channel test made the request answer 504. The write now keeps the request's values but has its own 10 second deadline, so a change that happened is recorded.
+- Docs: none (no setting or screen changes)
+
+### Fixed: the console's owner and sensor counts no longer contradict each other
+
+- Roles: the Holders column counted the emergency access (break-glass) account as a platform owner while the warning above it did not, so "Platform owner: 2" sat under "Fewer than two platform owners". Both now read one count (`platformrole.Holders`): named holders in the column, an emergency account said apart ("+ 1 emergency"), and the warning says "Fewer than two named platform owners". `GET /admin/platform-roles` adds `emergency_holders` per role; `holders` counts named administrators only.
+- Sensors: three readouts count three populations and now say which. The Overview tile counts platform sensors and says "None enrolled" when there is none (as the Platform sensors page does); the attention item and the Health page count the sensors of every organization and of the platform ("No sensor of any organization or the platform is online", "Sensors online (organizations and platform)").
+- Docs: none (the API reference is generated from the handler annotations and no guide quotes these labels)
+
+### Fixed: control testing shows each framework once, says "Not tested yet", and keeps Record result in the table
+
+- A framework is stored and shown under one standard name: "cis", "CIS" and "CIS Controls" were three cards and three filters ("ISO27001" and "iso27001", raw "nist_csf" and "owasp_asvs" too). New control tests take the standard name; a migration renames existing rows; the framework cards group names that differ only in case, and the framework filter matches any spelling. An unknown framework keeps its name as written.
+- A framework card with no test result yet says "Not tested yet" instead of a big "—" headline.
+- The row's "Record result" button sits in a column as wide as the button; it was cut 44 to 89 px past the table's edge in the 48 px icon column.
+- Docs: none (the control testing guide names frameworks by their standard names already)
+
+### Fixed: a correlated duplicate is closed and counted like any duplicate
+
+- When finding correlation linked two detections of one issue, the duplicate got no closing time and its primary's duplicate count stayed 0. Closed-finding and time-to-fix figures left these duplicates out, and the primary did not show them among its duplicates. The link now sets the closing time and counts the duplicate on its primary; a release (by a person, or because the primary was not seen again) clears the closing time and lowers the count.
+- Existing correlated duplicates keep their values until they are linked or released again; no data is rewritten.
+- Docs: none (no setting or screen changes)
+
+### Fixed: a run no sensor picked up because its sensor is full says so
+
+- A scan run (automatic coverage included) that no sensor took within its limit ended with "check that a sensor with this scanner is online" even when the organization's sensor was online, had the scanner and had stopped taking new work because its disk or local storage was full. The run's error now names that cause and points at the sensor host's free space; the sensor page already shows the "stopped claiming" health reason.
+- The platform administrators' coverage alert and its log line say "platform or sensor side" instead of "platform side", and the alert states that every check runs on a sensor, never on the platform itself.
+- Docs: server/docs/architecture/placement.md, server/docs/architecture/asset-coverage.md
+
+### Fixed: pages no longer state malformed or meaningless values as facts
+
+- Attack surface review: an address range item is suggested as a range rule (its own range, or its /24 or /48), never as a domain wildcard ("*.0.113.0/24" for 203.0.113.0/24); a name that is not a host name (an app id with its platform, an address with a mask) gives no domain wildcard ("*.20.1.0", "*.example.holdings.shop (android)").
+- EPSS: when the feed has no percentile for a score, the percentile is unknown, not 0. Findings, exposures and the threat intel lookup no longer say "97.6%, 0th percentile"; the next priority pass clears the stored 0. The threat intel EPSS answer omits `percentile` when it is unknown.
+- Compliance: a framework with no control assessed says "Not assessed yet" instead of "0% compliant"; the card's labels are translated.
+- Validation overview: "Validated top-priority fixes" says "None yet" when no top-priority finding is closed, instead of a bare dash.
+- Exploration: the version check question reads "Is the version that matched a critical vulnerability really running?".
+- Metric strips: a status inside a figure tile keeps normal letter spacing, so its words no longer run together ("Allanswering", "Noneconnected" on the console overview).
+- Docs: server/docs/architecture/exploration.md (version check question).
+
+### Fixed: the "CVEs published" volume alert no longer fires on weekends and public holidays
+
+- The check compared the last 24 hours with a flat 30-day average, so a quiet Saturday or US Thanksgiving (91 CVEs against 386) e-mailed the administrators although the catalog was complete. It now compares each of the last two 24-hour windows with the median of the same weekday over the 8 weeks before, and alerts only when both are under 30% of it (a real gap, such as no new CVEs for 48 hours, still alerts, and so does `newest_record_old` after 12 hours).
+- The "resolved" message now says what holds now ("Back to normal: N CVEs in the last 24 hours (it was 91 against a usual 386)") instead of repeating the alarm text.
+- Docs: server/docs/architecture/intelligence-feeds.md (Freshness), server/docs/operations/monitoring.md (FeedFreshness)
+
+### Fixed: the CVE volume alert's log line says what is low
+
+- The "feed freshness alert" log line of `volume_low` carried an empty `source=""`: the condition is about the whole CVE corpus, not one feed. It now logs `scope=corpus` with the CVEs published in the last 24 hours and the usual count for that weekday (`observed_24h`, `expected_24h`); per-feed alerts keep their `source`.
+- Docs: server/docs/operations/monitoring.md
+
+### Fixed: approving a fix in the verification queue says why nothing was verified
+
+- Approve and Reject on a CVE group of "Fixes awaiting verification" (`POST /findings/actions/verify` and `/reject-fix` by filter) dropped every finding the lifecycle refused without a word, so approving a group whose finding was critical, with no confirmed retest and no verification checklist completed by another person, showed a green "0 findings verified" and changed nothing. The rule stays; the response now reports every finding left alone with a refusal code (`refused`, `reasons`, `rows`), the by-id form answers the same shape (it used to send capitalised field names the web could not read), and the web shows "Nothing was verified: <reason>" as an error, or "1 of 3 verified" with the reasons as a warning.
+- No bulk action shows a success for nothing done any more: the shared bulk result (status change, assign, approval decisions), Mark fixed and Assign to asset owners warn when nothing changed.
+- On a phone the queue has its title row again ("Fixes awaiting verification", All findings, Refresh); its name and the way back used to fold into the Filters sheet.
+- Docs: server/docs/architecture/finding-status-lifecycle.md ("The paths that use the engine")
+
+### Fixed: material-change check uses the shared internet-facing definition
+- The standing-decision material-change job now decides "internet exposed" with the same rule as the asset list, dashboard and approval policy (public exposure or reachable from the internet), so an accepted risk on a publicly exposed asset is re-checked like any other.
+- Docs: none (internal consistency fix; no setting or screen changes)
+
+### Fixed: CTEM maturity details and turned-off connections are worded in the reader's language
+
+- `GET /api/v1/ctem-cycles/metrics/trend` maturity components carry a stable `detail_code` next to the English `detail` (`validation_share`, `no_remediation`, `resolution_ratio`, `no_prior_cycle`, `mttr_direction`, `no_findings_opened`, `priority_churn`, `scope_reported_only`). The web words it in the reader's language; the English sentences are plain words now (no metric keys such as `findings_resolved / findings_opened`, no formulas), and the page subtitle explains the score without a Σ formula.
+- Turning a connection off stores the status code `INTEGRATION_DISABLED_BY_USER` with the English message "Disabled by user at <time, UTC>", so the web shows "Turned off on <local date>" in the reader's language.
+- The maturity score no longer breaks "100 / 100" over two lines.
+- Docs: none (wording of existing pages; the new field is additive)
+
+### Fixed: the same count says the same number on every page
+
+- Assets: "All assets" in the sidebar and the Assets tile on Business impact counted every name, including those still waiting for review, while the asset list leaves them out (814 against 615). `GET /assets/stats` now takes the list's `attribution` filter through the list's own field, and both pass the list's default, so each count is the list's total.
+- Active findings: the sidebar's findings views counted compliance checks that the list (Vulnerabilities, its default view) and every dashboard leave out (9,368 against 9,359). `GET /findings/quick-views` now counts under a practice view, `?practice=` (default: vulnerabilities; or `all`, or one practice).
+- Business units: their asset, finding and critical counts were stored numbers refreshed only when an asset joined or left a unit, so findings opened later never showed. Every reader now gets counts computed when the unit is read, over the dashboard's findings (open, not held, no compliance check, no program-only asset). A unit without assets says "No assets assigned" instead of "No open risk".
+- Crown jewels: the tile counts the register's total instead of the rows loaded, and the "Showing the first N of M" notice links to the asset list for the rest.
+- Labels where two numbers count different things: "All exposures, any state" on Exposures; "Open external exposures" on Attack surface, whose "All exposures" button no longer shows the external count next to a list of every exposure; "External assets measured" on the posture strip; "Unassigned open findings" (opened in the last 90 days) on the executive summary; "All findings, any status" on Data quality, whose link now opens every state.
+- Docs: none (the API reference is generated from the handler annotations, where the new `attribution` and `practice` parameters are documented, and no guide describes these counts)
+
+### Fixed: pentest campaign progress, target labels and the finding save bar
+
+- Campaign progress is a whole percent rounded down (100 only when every finding is closed); the list showed "28.57142857142857%", cut. The list, the campaign sheet and the progress tag format it the same way.
+- A campaign target that is not a built-in type (a host, URL, ARN or range) is shown exactly as written; it was title-cased ("Https://B2b.Example.Com", "Arn:Aws:Iam::…"). A slug still reads as words.
+- Finding editor: the save bar always shows its main action ("Save changes" is disabled while nothing changed, instead of missing). The right rail scrolls on its own and ends above the save bar, so its last fields (Assignee) are reachable and never under the bar.
+- Docs: none (behaviour the pentest guide describes is unchanged)
+
+### Fixed: a refused "Run now" no longer creates a blocked run
+
+- `POST /scans/{id}/trigger` that is refused (for example `NO_RUNNABLE_STEPS`, 400, "nothing was started") now creates no run at all: the refusal is the answer, and it is written to the audit log with its code. Before, the same request also added a blocked run to the scan.
+- Refusals of automatic triggers (schedule, retry, automation) are still recorded as blocked runs, so a scheduled run that could not start still shows on the scan.
+- Docs: server/docs/architecture/tool-availability.md, server/docs/architecture/scan-stages.md, server/docs/rfcs/RFC-046-scans-redesign.md
+
+### Fixed: page header, tabs and headline numbers read right on every screen
+
+- Page tabs keep the open tab in view on a phone: when the browser scrolls a tab row by itself (restoring or re-snapping it after the page changes), the row comes back to the open tab instead of showing the last tabs with the open one hidden behind the fade. A row the user swipes stays where it was put.
+- Every page header action carries an icon, so on a phone it is a square icon button beside the title and a title such as "CI/CD integration" keeps one line ("Connect a CI provider", "Vulnerabilities on my assets").
+- Headline numbers no longer highlight a tile with no meaning: the tile of the view a list opens on (its total) is pressed but not filled at rest, a tile is filled only while the filter it applies is on, and tiles that open a tab of the page leave the marking to the tab row (Compliance, Retests, Asset group, CTEM cycle, AI settings).
+- A caption agrees with its count: CI/CD "Failing gate 0" now reads "no default-branch run failing" instead of "last default-branch run failed". The CTEM cycle Timeline tile opens the Charter tab that holds the dates, and the Compliance tiles are translated.
+- Docs: web/docs/ui-style-contract.md
+
+### Fixed: list rows, filter tokens, selects and the sidebar keep one clean shape
+
+- Validation overview, "Waiting for you": each row reads as one list item, count, text and the row's action at its end (under the text on a phone). Every row action is an outline button: no queue row is the page's main action.
+- A focus ring shows only for keyboard use. After a click or a tap no control draws the keyboard ring, even when the focus is moved by script (the sidebar opened over the page at 768 to 1023 px no longer outlines the current page's row at rest; a select or menu that gives the focus back to its trigger draws no ring). Text fields keep their ring, and the first key press brings every ring back.
+- The sidebar's page list fades at its top and bottom edge while more rows are hidden that way, so a row cut under the organization switcher reads as "more above"; the sidebar opened over the page centres the current page's row.
+- Selects are one line, as high as the controls beside them: a long value ends in an ellipsis with its full text on hover (the notification history's channel picker no longer grows three lines tall; its provider shows in the list).
+- The repository Findings filters use the standard control size beside the search.
+- Table rows keep 4 px above and below their content (compact rows excepted), so a cell of two lines no longer touches the row's lines.
+- One text size per row: the top bar's search uses the size of the buttons beside it; a toolbar select shown as an icon is a square again at tablet width (the sensors list's grouping select stood 144 px tall); the ticketing field mapper drops its small text and ends each row's frame at its last button on a wide screen.
+- Notices stop at 56rem on a wide screen, so their sentences are not one 1500 px line.
+- Long values that end in an ellipsis show their full text on hover (the executive summary's top risks, the classification pickers' hint); narrow tables leave a column instead of running past their edge in Vietnamese (emerging threats, executive summary).
+- Docs: web/docs/ui-style-contract.md
+
+### Fixed: counts read "1 finding" and "3 findings", not "finding(s)"
+
+- 54 English texts that wrote a count as "word(s)" (approvals, findings in a group exception, targets of a quick scan, shared sensors and organizations of a platform scan zone, templates, scripts, hours...) now use the singular or plural form for the number, with the verb agreeing ("1 more target is not shown", "3 findings wait for one decision"). "Version(s)" is "Versions". Vietnamese has no plural form and is unchanged.
+- Docs: none (wording only)
+
+### Fixed: detail properties always show their value, beside their label
+
+- Finding detail: the ID row shows the ID (its first eight characters in mono, the whole ID in the tooltip) with a small copy button, instead of a lone "Copy ID" text button where the value should be.
+- Property rows on finding, asset, scan and remediation task details keep the label and the value side by side from 768 px: a long value or several values (tags, an e-mail, a list of owners) wrap inside the value column instead of dropping under the label, so every value starts at the same place. Phones keep one line per row.
+- Finding detail: the Asset row also shows where on the asset the finding is (the port and protocol, the URL path or file:line), masked like the Findings list.
+- Docs: none (layout fix, no behaviour change)
+
+### Fixed: settings show people as people, whole web-address names and filled-in text
+
+- Settings > Members lists people only. Service accounts used to appear there as members with a synthetic `svc-…@service-accounts.invalid` address and no roles; they are listed under Settings > Service accounts, and the member figures above the list count people only. The member list API takes `account=person|service` (both when left out) and marks each service account with `service_account`; pickers that list both can mark them.
+- Settings > General: "Name in the web address" takes a whole row and keeps room for the name; the site address in front of it gives way first and ends in an ellipsis. The organization sign-up form uses the same field.
+- An import mapping's page says "Imports choose it as format <name>." instead of showing an unfilled `{format}`. A test now fails on any `t()` call that leaves a placeholder of its English or Vietnamese string unfilled.
+- Docs: none (the pages behave as their help already describes; the API field is listed in the generated API reference)
+
+### Fixed: settings lists fit phones and their action columns
+
+- Settings > Scanning > Sensor products and Scope > Letters use the shared list: on a phone each row is a card instead of a table that scrolls sideways (names broken over three lines, the delete button or Status cut off). The letter's file hash moved behind Columns.
+- Proxy pools, Control testing: the actions column is as wide as its controls, so "Reset health" no longer sits over the enable switch and "Record result" is not cut. The static check of action columns now also catches an icon-sized button that shows a label, two controls in a menu-sized column and a row component of the same file.
+- Source control, notification, SIEM and ticketing connections keep their status on the phone card; source rows in Settings > Asset sources have the same layout in every row on a phone (name and last seen, then the controls).
+- Docs: none (layout only)
+
+### Fixed: the two-factor page says "Confirm" when two-factor is already on
+
+- When an organization's two-factor rule holds a session back and the person already has an authenticator, the page said "Set up two-factor authentication" and then asked only for a code, with no QR code. It now says "Confirm two-factor authentication" and shows one heading; "Set up" is shown only when the person has no second factor yet, with the QR code. The same applies to the step after accepting an invitation.
+- Docs: none (the user guide describes the setup and the code step, which are unchanged)
+
+### Fixed: Vietnamese pages no longer show English or code for rule conditions, connection errors, run reasons and capabilities
+
+- Priority rules read their conditions as plain sentences in the reader's language ("Listed in KEV", "EPSS score is at least 50%", "Asset exposure is Private") instead of `is_in_kev = true`; the editor names its operators in words and now supports the asset exposure field the API already evaluates. One shared formatter serves the list, the editor and the dry run.
+- Connection lists (integrations overview, notifications, SIEM, source control) word a failed connection from its code in the reader's language and show when a member turned one off as a local date, never "Disabled by user at 2026-11-27T08:59:36Z".
+- Scan run reasons (scan detail, runs list, run sheet, last-run hover) word a known refusal code from the catalog; the server's English sentence is shown only to an English reader or when there is no known code.
+- Capability names come from one catalog everywhere (discovery stages, workflow nodes, capability badges, server messages), with the missing capabilities added; attacker profile capabilities read "Network: …", "Credentials: …", "Keeps access".
+- The platform console says "chưa tới một ngày" instead of "0 ngày" for an access request waiting less than a day.
+- The support access banner keeps its case reference on one line, and on a phone the announcement and support banners take less height (the manage link follows the sentence).
+- Docs: none (wording and layout of existing pages, no new behaviour)
+
+### Fixed: wide screens use their width on the settings overview, and notices no longer cover the page
+
+- Organization settings overview: on a wide screen the groups sit two side by side and each group shows its links in as many columns as fit (at least 14rem each), instead of three narrow columns in about 60 % of the width with an empty band beside them. The search results keep their reading width. Phones are unchanged.
+- The shell's notices (platform announcement, vulnerability data status, support access, ownership invitation) are now part of the page: they take their own room above the page and scroll away with it, instead of staying pinned above the scrolling page so that headings slid out right under them.
+- Docs: web/docs/ui-style-contract.md, "Index pages" and "Responsiveness" (wide screens, notices).
+
+## v0.24.2 (2026-11-26)
+
+### Upgrade notes
+
+#### Before you upgrade
+
+- **Security: attack paths need their own read permission**: right after the upgrade, a signed-in member may get 403 on the attack-path pages until their cached permissions refresh (at the latest when the permission cache expires, a few minutes, or at the next sign-in).
+- **Security: creating a SAML address is an audited write**: before upgrading, check whether an organization that uses SAML gave up its slug and another organization took it since the identity provider was configured. Such an identity provider still posts to the old slug address, which the upgrade freezes to the organization that holds that slug when the migration runs. Fix such a case by recreating the affected SAML configuration and registering its new address at the identity provider.
+- **Security: SAML addresses are keyed by connection, not by the organization's name**: nothing to change at existing identity providers. To move a legacy connection to a permanent address, delete and recreate the configuration, then upload its new metadata to the identity provider.
+
+### Security: attack paths need their own read permission
+
+- Attack-path scores and detail, exposure chains, threat models and the MCP `get_exposure_chains` tool now need the new permission `attack_surface:paths:read` (generating a threat model needs it with `assets:write`). Before, `assets:read` was enough, so any role that could list assets also got the computed routes to compromise them. Asset lists, relationships and the neighbourhood still need only `assets:read`.
+- Migration `20261126022931_attack_paths_read_permission` adds the permission and gives it to the owner, administrator and member roles and to every custom role that holds `assets:read`, so nobody who reads attack paths today loses them. The viewer role does not get it. API keys and MCP grants are not widened: an API key that should read attack paths must add the new scope, and an MCP application asks for the new read scope `mcp:paths.read` (the exposure chains tool), which `mcp:assets.read` no longer covers. Role templates that work with attack paths include it (new template versions).
+- The dashboard widget "attack paths to crown jewels" needs the new permission too, on personal and organization dashboards; without it the widget shows no rows. The yes/no signals derived from attack paths (`on_attack_path` on exposures, the attack-path reason in a finding's priority explanation) stay under their existing permissions: they name no route.
+- **Upgrade note:** right after the upgrade, a signed-in member may get 403 on the attack-path pages until their cached permissions refresh (at the latest when the permission cache expires, a few minutes, or at the next sign-in).
+- Creating, editing and approving asset relationships is now audited (`asset_relationship.created`, `asset_relationship.updated`, `asset_relationship.approved`), like deleting one.
+- Docs: server/docs/architecture/authorization-matrix.md
+
+### Security: gorilla/websocket updated for GO-2026-6278
+
+- The WebSocket library is updated to a release that generates masking keys with a cryptographically secure random source, which fixes the Go vulnerability GO-2026-6278 reported by the dependency scan.
+- Docs: none (dependency update only, no behaviour change)
+
+### Security: list reads refuse a non-administrator caller without a resolved scope
+
+- The list compiler used by the asset list, its IP contexts and network counts, the exposure items, certificates, technologies, web endpoints, the posture views and the assistant's asset search read a caller who was neither an administrator nor tied to a user as unrestricted. Such a caller is now refused, a user-less API key reads an empty scope, and a missing data-scope enforcer or a scope that does not resolve is an error. The data-scope resolver now tells "sees the whole organization by right" (owner, administrator, a role with full data access) apart from "nothing resolved", so members holding a full-data role keep their lists. Members and administrators see what they saw before.
+- Custom queries and search suggestions no longer refuse a member who holds a full-data role (they answered "data scope did not resolve").
+- Docs: server/docs/architecture/authorization-matrix.md
+
+### Security: every path that grants a role needs a recent sign-in
+
+- Binding a role to a team, changing a team's access or upgrading its preset, sending an invitation, creating a user, and changing a member's team role now need step-up (critical tier), like the role routes. Before, these needed it only when they granted an administrator or a privileged role. Outside the window the API answers `403 STEP_UP_REQUIRED`, and the web console asks the person to confirm their identity, then retries.
+- Docs: server/docs/architecture/step-up-reauth.md
+
+### Security: role changes need a recent sign-in
+
+- Creating, editing or deleting a role, applying a template update to a role, and granting roles (to one user, a replaced role set, or many users at once) now need step-up, the same critical rule as API keys, SCIM tokens and the other organization-control changes: outside the window the API answers `403 STEP_UP_REQUIRED` and the web console asks the person to confirm their identity, then retries. Taking a role away from a user stays one click. Every one of these writes is audited.
+- Docs: server/docs/architecture/step-up-reauth.md
+
+### Security: creating a SAML address is an audited write
+
+- Reading an organization's SAML SP metadata in the admin console (`GET /api/v1/admin/tenants/{tenantId}/sso/saml/sp-metadata`) no longer reserves a connection id: it only reads, and answers `has_address: false` while the organization has neither a configuration nor an address. The address is created with the new console write `POST /api/v1/admin/tenants/{tenantId}/sso/saml/address` (SSO step-up, audited as `organization.saml_address_create`); the console shows a "Create the SAML address" button. Saving or validating a configuration never reserves one either.
+- Deleting a SAML configuration removes it and its address in one transaction.
+- **Upgrade note:** before upgrading, check whether an organization that uses SAML gave up its slug and another organization took it since the identity provider was configured. Such an identity provider still posts to the old slug address, which the upgrade freezes to the organization that holds that slug when the migration runs. Fix such a case by recreating the affected SAML configuration and registering its new address at the identity provider.
+- Docs: server/docs/architecture/saml-sso.md
+
+### Security: SAML addresses are keyed by connection, not by the organization's name
+
+- The SAML sign-in addresses and the SP entity ID (`/api/v1/auth/saml/<key>/{metadata,login,acs}`) were built on the organization's current slug. After a rename, another organization could take the old slug and be addressed by the first organization's identity provider. They are now keyed by the SAML connection's random id, and the organization's current slug never addresses a connection. Renaming an organization no longer changes its SAML addresses.
+- Configurations that exist when you upgrade keep their current address, frozen: migration `20261126024604_saml_connection_addresses` stores each one's slug at that moment as its legacy key, and only that configuration answers on it, also after a rename. This legacy address is deprecated: each sign-in through it logs a warning. New configurations get only the connection-id address.
+- The admin console shows the addresses returned by the API (`GET /api/v1/admin/tenants/{tenantId}/sso/saml/sp-metadata` now returns `entity_id`, `acs_url`, `login_url`, `connection_key` and `legacy`). They exist before the first save, which takes the same id. Deleting the configuration retires its address.
+- The AuthnRequest no longer sends a RelayState.
+- **Upgrade note:** nothing to change at existing identity providers. To move a legacy connection to a permanent address, delete and recreate the configuration, then upload its new metadata to the identity provider.
+- Docs: server/docs/architecture/saml-sso.md
+
+### Security: accounts signed in by an organization's single sign-on get no password by email
+
+- A password-less account that an organization's single sign-on signed in can no longer set a password through forgot-password or a set-password link. Such a password would be a way in that the organization's identity provider does not control. Forgot-password gives the same answer as for any address and stores and sends nothing. A link that still reaches such an account answers "invalid or expired".
+- Every organization sign-on (OIDC or SAML, with or without a stable identifier) records the first time and the organization on the account (migration `20261126054521`, new columns `users.sso_signed_in_at` and `users.sso_tenant_id`; backfilled from existing single sign-on identities). In the same statement it voids an outstanding set-password or reset link, such as the 24-hour link sent when an administrator created the user.
+- Password accounts are unaffected. Break-glass: an active owner of the organization whose single sign-on manages the account keeps forgot-password while that organization is active, and so does an active platform administrator. Owning another organization does not count.
+- Docs: server/docs/architecture/sso-authentication.md (No password for accounts the organization's SSO manages)
+
+### Fixed: Docker Compose passes the vulnerability feed settings, and the installer lists the override file and names the feed mode
+
+- The `api` service now passes `VULNFEED_BASE_URL`, `VULNFEED_MIRRORS`, `VULNFEED_BUNDLE_DIR`, `VULNFEED_ROOT_KEY_ID`, `OPENCTEM_HTTPSEC_FEED_PROXY`, `OPENCTEM_HTTPSEC_FEED_NO_PROXY` and `OPENCTEM_HTTPSEC_ALLOW_PRIVATE_CIDRS` from `.env` (empty by default, so nothing changes when they are unset). Before, a value set in `.env` never reached the API. `VULNFEED_BUNDLE_DIR` still needs a read-only volume in an extra compose file.
+- `install.sh` adds `docker-compose.override.yml` to the end of `COMPOSE_FILE` when the file exists next to it (new install and rerun); Compose ignores that file once `COMPOSE_FILE` is set. A missing file is never listed.
+- The installer summary prints the vulnerability feed mode and the outbound access it needs, and says when the bundled sensor was left out because the host is an IP address.
+- Docs: https://docs.openctem.io/operations/vulnerability-feed-setup/
+
+### Fixed: the vulnerability feed says which feed failed and why
+
+- Platform console: the freshness banner names each feed whose data is missing or out of date,
+  why (the feed's last error, in the reader's language) and the fix, with a link to System >
+  Threat intelligence. `GET /api/v1/admin/threat-intel/freshness` conditions carry
+  `limit_seconds`, `error_code`, `error_params` and `failing_since`.
+- Web app: the banner every user sees also says which data is affected (the vulnerability
+  catalog, the known exploited list, the exploit likelihood scores). `GET
+  /api/v1/threat-intel/freshness` adds `sources` (feed names only, no error detail).
+- New feed error codes instead of `unreachable`: `blocked_address` (the host is on a private
+  address that is not allowed), `proxy_refused` (the feed proxy answered the CONNECT with a
+  refusal, param `status`), `proxy_unreachable` (the feed proxy cannot be reached) and
+  `config_invalid`.
+- A `VULNFEED_BASE_URL` the API refuses at start-up (a blocked private address, or not an https
+  URL) is now a feed status error on the vulnerability bundle card (`blocked_address` or
+  `config_invalid`, with the setting and host) and alerts the administrators at the next check,
+  instead of one log line.
+- Feed delivery: a platform sensor that cannot relay says why: `inactive`, `version_too_old`
+  (with `min_version`, v0.36.0), `no_signing_key`, `relay_off` (`SENSOR_FEED_RELAY=0` on its
+  host) or `no_capability` (the sensor reports too little to tell). The reason is read from the
+  sensor's own report and only explains; it never makes a sensor eligible.
+- Docs: https://docs.openctem.io/operations/vulnerability-feed-setup/
+
+### Fixed: the vulnerability data banner no longer comes and goes between releases, and offline sites can set the limit
+
+- **Behaviour change: the default KEV limit moved from 6 to 12 hours.** KEV arrives inside the
+  signed vulnerability release (published every 2 to 6 hours), so its fixed 6-hour limit made the
+  banner flap between releases. KEV now takes the bundle's limit (12 hours by default) and is
+  judged by the date the release carries; EPSS takes the bundle limit plus a day (at least 36
+  hours, never more than the 7 days a release is valid). The newest-record check follows a raised
+  bundle limit.
+- New console setting, System > Threat intelligence > "How old the data may be": the bundle (and
+  KEV) limit, 6 to 168 hours, for a site that copies releases to `VULNFEED_BUNDLE_DIR` by hand.
+  Raising it does not only quiet the banner: it also loosens which KEV and EPSS side data of a
+  release counts as current (an older copy is no longer refused as `source_stale`).
+  `GET`/`PUT /api/v1/admin/settings/feed-freshness` (any admin reads; a super admin changes it
+  with a fresh step-up and a reason; a critical audit entry `platform.feed_freshness_limits_changed`,
+  every administrator is told). A setting that cannot be read gives the strictest limit (6 hours).
+  A release older than 7 days is still refused.
+- The KEV and EPSS cards show the bundle import's next run (every 20 minutes), not an hourly or
+  daily one.
+- Docs: https://docs.openctem.io/operations/vulnerability-feed-setup/
+
 ## v0.23.0 (2026-11-15)
 
 ### Upgrade notes

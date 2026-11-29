@@ -140,11 +140,12 @@ describe('CIPipelinesPanel', () => {
     lastPipelineFilters = undefined
   })
 
-  it('offers to connect a pipeline when there is none', () => {
+  it('leaves connecting to the page header when there is no pipeline', () => {
     perms = ['scans:ci:write']
     render(<CIPipelinesPanel />)
     expect(screen.getByText('No CI pipelines yet')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /connect a pipeline/i })).toBeInTheDocument()
+    // One main action per screen: "Connect a CI provider" is the page header's.
+    expect(screen.queryByRole('button', { name: /connect a ci provider/i })).not.toBeInTheDocument()
     // One way to start: the wizard (its advanced settings stay on the Trust tab).
     expect(screen.queryByRole('link', { name: /set up ci trust/i })).not.toBeInTheDocument()
     perms = []
@@ -153,7 +154,7 @@ describe('CIPipelinesPanel', () => {
   it('tells readers to ask an administrator when there is no pipeline', () => {
     perms = []
     render(<CIPipelinesPanel />)
-    expect(screen.queryByRole('button', { name: /connect a pipeline/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /connect a ci provider/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /set up ci trust/i })).not.toBeInTheDocument()
     expect(screen.getByText(/ask an administrator/i)).toBeInTheDocument()
   })
@@ -171,10 +172,13 @@ describe('CIPipelinesPanel', () => {
       .getByText('CI pipelines')
       .closest('[data-slot="metric-strip"]') as HTMLElement
     expect(within(strip).getByText('5')).toBeInTheDocument()
-    // Inactive pipelines are hidden by default; the switch carries their count
+    // Inactive pipelines are hidden by default; the Show inactive filter token carries their count
     // (no metric tile repeats it).
     expect(within(strip).queryByText('Inactive')).not.toBeInTheDocument()
-    expect(screen.getByRole('switch', { name: 'Show inactive (2)' })).not.toBeChecked()
+    expect(screen.getByRole('button', { name: 'Show inactive (2)' })).toHaveAttribute(
+      'aria-pressed',
+      'false'
+    )
     expect(lastPipelineFilters?.includeInactive).toBe(false)
   })
 
@@ -182,7 +186,7 @@ describe('CIPipelinesPanel', () => {
     pipelines = [failing]
     counts = { failing: 1 }
     render(<CIPipelinesPanel />)
-    await userEvent.click(screen.getByRole('switch', { name: 'Show inactive' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Show inactive' }))
     expect(lastPipelineFilters?.includeInactive).toBe(true)
     await userEvent.click(screen.getByRole('button', { name: /failing gate/i }))
     expect(lastPipelineFilters?.status).toEqual(['failing'])
@@ -193,7 +197,7 @@ describe('CIPipelinesPanel', () => {
     counts = { failing: 1 }
     render(<CIPipelinesPanel />)
     expect(lastPipelineFilters?.hasPolicyOverride).toBe(false)
-    await userEvent.click(screen.getByRole('switch', { name: 'Has overrides' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Has overrides' }))
     expect(lastPipelineFilters?.hasPolicyOverride).toBe(true)
     expect(window.location.search).toContain('overrides=1')
   })
@@ -202,7 +206,10 @@ describe('CIPipelinesPanel', () => {
     window.history.replaceState(null, '', '/ci-cd?overrides=1')
     render(<CIPipelinesPanel />)
     expect(lastPipelineFilters?.hasPolicyOverride).toBe(true)
-    expect(screen.getByRole('switch', { name: 'Has overrides' })).toBeChecked()
+    expect(screen.getByRole('button', { name: 'Has overrides' })).toHaveAttribute(
+      'aria-pressed',
+      'true'
+    )
   })
 
   it('turning Inactive on drops the status filter so the toggle changes the list', async () => {
@@ -211,7 +218,7 @@ describe('CIPipelinesPanel', () => {
     counts = { failing: 1, archived: 2 }
     render(<CIPipelinesPanel />)
     expect(lastPipelineFilters?.status).toEqual(['failing'])
-    await userEvent.click(screen.getByRole('switch', { name: /show inactive/i }))
+    await userEvent.click(screen.getByRole('button', { name: /show inactive/i }))
     expect(lastPipelineFilters?.includeInactive).toBe(true)
     expect(lastPipelineFilters?.status).toEqual([])
   })

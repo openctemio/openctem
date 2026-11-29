@@ -41,6 +41,7 @@ import { PageStack } from '@/features/shared/components/page-stack'
 import { activeSettingsItem } from '@/config/settings-nav'
 import { MainRegion } from '@/components/layout/main'
 import { takeSwitchLanding } from '@/components/layout/tenant-epoch-boundary'
+import { formatDate as localeFormatDate } from '@/lib/app-locale'
 
 interface RouteGuardProps {
   children: React.ReactNode
@@ -190,7 +191,7 @@ function formatDate(value: string): string {
   const d = new Date(value)
   return Number.isNaN(d.getTime())
     ? value
-    : d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' })
+    : localeFormatDate(d, { year: 'numeric', month: 'short', day: 'numeric' })
 }
 
 /**
@@ -279,20 +280,20 @@ function AccessDenied({
           actions={
             <>
               <Button variant="outline" size="sm" onClick={handleGoBack}>
-                <ArrowLeft className="me-2 h-4 w-4" aria-hidden />
+                <ArrowLeft className="h-4 w-4" aria-hidden />
                 {t('common.goBack', 'Go back')}
               </Button>
               {canTurnOn ? (
                 <Button size="sm" asChild>
                   <Link href="/settings/modules">
-                    <Settings className="me-2 h-4 w-4" aria-hidden />
+                    <Settings className="h-4 w-4" aria-hidden />
                     {t('common.access.manageModules', 'Manage modules')}
                   </Link>
                 </Button>
               ) : (
                 <Button size="sm" variant="outline" asChild>
                   <Link href="/">
-                    <Home className="me-2 h-4 w-4" aria-hidden />
+                    <Home className="h-4 w-4" aria-hidden />
                     {t('common.access.toDashboard', 'Go to the dashboard')}
                   </Link>
                 </Button>

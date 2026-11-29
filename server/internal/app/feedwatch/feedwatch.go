@@ -7,9 +7,10 @@
 //     whether its imports fail (a refused bundle at once, other failures
 //     after two runs);
 //   - the corpus itself: the age of the newest published CVE record, and the
-//     number of CVEs published in the last 24 hours against the daily
-//     average of the 30 days before, which catches an import that "succeeds"
-//     on old data.
+//     number of CVEs published in each of the last two 24-hour windows
+//     against the median of the same weekday over the 8 weeks before (both
+//     must fall short, so a weekend or a holiday does not alert), which
+//     catches an import that "succeeds" on partial or old data.
 //
 // What holds is stored in one platform setting (StateKey), so a restart or a
 // lease move does not alert twice. The platform administrators get one
@@ -52,16 +53,23 @@ const CheckEvery = 10 * time.Minute
 // Limits.
 const (
 	// NewestRecordStaleAfter: the newest published CVE record may be this
-	// old. About 280 CVEs are published a day, so a gap this long means the
+	// old (or as old as the bundle may be, when that limit is higher). About 280 CVEs are published a day, so a gap this long means the
 	// corpus stopped moving even if every import "succeeds".
 	NewestRecordStaleAfter = 12 * time.Hour
-	// VolumeFloor: the CVEs published in the last 24 hours may not fall
-	// under this share of the daily average of the 30 days before.
+	// VolumeFloor: the CVEs published in a 24-hour window may not fall under
+	// this share of the same weekday's usual count (the median of that
+	// window 1 to 8 weeks earlier). The check alerts only when the last two
+	// windows both fall under it: one quiet day (a weekend, a public
+	// holiday) is not a gap.
 	VolumeFloor = 0.3
-	// VolumeMinBaseline: the volume check runs only on a corpus that holds at
-	// least this many CVEs a day on average (a partial or test corpus does
-	// not alert).
+	// VolumeMinBaseline: the usual count of a window must be at least this
+	// many CVEs for the volume check to judge it (a partial or test corpus
+	// does not alert).
 	VolumeMinBaseline = 50.0
+	// volumeMinSamples: the same-weekday median needs at least this many of
+	// the 8 earlier weeks.
+	volumeMinSamples = 4
+	volumeWeeks      = 8
 	// NeverLoadedGrace: a feed that never held data alerts once the watch
 	// has run this long (the first import of a new install).
 	NeverLoadedGrace = 2 * time.Hour
@@ -101,6 +109,21 @@ type Condition struct {
 	// Detail is a plain sentence for the administrators (never shown to
 	// organization users).
 	Detail string `json:"detail"`
+	// LimitSeconds is the age limit a data_stale or newest_record_old
+	// condition was judged by.
+	LimitSeconds int64 `json:"limit_seconds,omitempty"`
+	// ErrorCode and ErrorParams are the feed's error code (feedstatus.Code*)
+	// for an import_failing or import_refused condition, so the console can
+	// say why in the reader's language.
+	ErrorCode   string            `json:"error_code,omitempty"`
+	ErrorParams map[string]string `json:"error_params,omitempty"`
+	// FailingSince is when the imports started failing.
+	FailingSince *time.Time `json:"failing_since,omitempty"`
+	// Observed and Expected are the CVE counts a volume_low condition was
+	// judged by (the last 24 hours, and the usual count for them); the
+	// "back to normal" message quotes them.
+	Observed int `json:"observed,omitempty"`
+	Expected int `json:"expected,omitempty"`
 }
 
 // State is what the watch stores.
@@ -117,10 +140,10 @@ type CorpusStats struct {
 	// NewestPublished is the newest publication date in the corpus that is
 	// not in the future (nil: empty corpus).
 	NewestPublished *time.Time
-	// Published24h is the number of CVEs published in the 24 hours before
-	// now; PublishedPrior30d in the 30 days before those.
-	Published24h      int
-	PublishedPrior30d int
+	// Daily[k] is the number of CVEs published in the 24-hour window that
+	// ended k days before now (Daily[0]: the last 24 hours). The volume
+	// check needs 2+7*8 windows; a shorter slice skips the check.
+	Daily []int
 }
 
 // Feeds lists the feed views (*threat.IntelService).
@@ -243,12 +266,12 @@ func (s *Service) Check(ctx context.Context) (int, error) {
 		return len(next.Open), fmt.Errorf("feed freshness: store state: %w", err)
 	}
 	for _, c := range opened {
-		s.logger.Warn("feed freshness alert", "alert", c.Key, "code", c.Code, "source", c.Source)
+		s.logger.Warn("feed freshness alert", alertLogArgs(c)...)
 	}
 	for _, c := range resolved {
 		s.logger.Info("feed freshness alert resolved", "alert", c.Key)
 	}
-	s.send(ctx, opened, resolved, next.Open)
+	s.send(ctx, opened, resolved, next.Open, stats, now)
 	return len(next.Open), nil
 }
 
@@ -261,34 +284,42 @@ func Evaluate(views []feedstatus.View, stats *CorpusStats, first, now time.Time)
 		if !v.Enabled {
 			continue // switched off by an administrator: nothing to expect
 		}
-		limit := feedstatus.StaleAfter(v.Source)
+		// The limit in force (the view carries it: the console setting, or
+		// the default).
+		limit := v.StaleAfter
+		if limit == 0 {
+			limit = feedstatus.StaleAfter(v.Source)
+		}
 		if limit == 0 {
 			continue
 		}
+		// The bundle and KEV are judged by the date the release carries,
+		// EPSS by its last successful check.
 		ref := v.LastSuccessAt
-		if v.Source == feedstatus.SourceVulnfeed {
+		if v.Source == feedstatus.SourceVulnfeed || v.Source == feedstatus.SourceKEV && v.DataAsOf != nil {
 			ref = v.DataAsOf
 		}
 		switch {
 		case ref == nil && now.Sub(first) >= NeverLoadedGrace:
 			out = append(out, Condition{Key: CodeDataStale + ":" + v.Source, Code: CodeDataStale, Source: v.Source,
-				Banner: true, Since: now,
+				Banner: true, Since: now, LimitSeconds: int64(limit / time.Second),
 				Detail: fmt.Sprintf("%s: no data has been loaded yet (limit %s).", feedName(v.Source), hours(limit))})
 		case ref != nil && now.Sub(*ref) > limit:
 			at := *ref
 			out = append(out, Condition{Key: CodeDataStale + ":" + v.Source, Code: CodeDataStale, Source: v.Source,
-				Banner: true, AsOf: &at, Since: now,
+				Banner: true, AsOf: &at, Since: now, LimitSeconds: int64(limit / time.Second),
 				Detail: fmt.Sprintf("%s: the data is %s old (limit %s).", feedName(v.Source), hours(now.Sub(at)), hours(limit))})
 		}
 		switch {
 		case v.State == feedstatus.StateRefused:
 			out = append(out, Condition{Key: CodeImportRefused + ":" + v.Source, Code: CodeImportRefused, Source: v.Source,
-				Since: now, Detail: fmt.Sprintf("%s: the last import was refused (%s). Nothing was applied; the platform keeps the data it has.",
+				Since: now, ErrorCode: codeOr(v.ErrorCode), ErrorParams: v.ErrorParams, Detail: fmt.Sprintf("%s: the last import was refused (%s). Nothing was applied; the platform keeps the data it has.",
 					feedName(v.Source), codeOr(v.ErrorCode))})
 		case v.State == feedstatus.StateFailing || v.State == feedstatus.StateStale && v.LastSyncStatus == threatintel.SyncStateFailed.String():
 			if v.FailingSince != nil && now.Sub(*v.FailingSince) >= failingAfter(v) {
+				fs := *v.FailingSince
 				out = append(out, Condition{Key: CodeImportFailing + ":" + v.Source, Code: CodeImportFailing, Source: v.Source,
-					Since: now, Detail: fmt.Sprintf("%s: imports have failed since %s (%s).",
+					Since: now, ErrorCode: codeOr(v.ErrorCode), ErrorParams: v.ErrorParams, FailingSince: &fs, Detail: fmt.Sprintf("%s: imports have failed since %s (%s).",
 						feedName(v.Source), v.FailingSince.UTC().Format(time.RFC3339), codeOr(v.ErrorCode))})
 			}
 		}
@@ -296,23 +327,71 @@ func Evaluate(views []feedstatus.View, stats *CorpusStats, first, now time.Time)
 	if stats == nil {
 		return out
 	}
-	if stats.NewestPublished != nil && now.Sub(*stats.NewestPublished) > NewestRecordStaleAfter {
-		at := *stats.NewestPublished
-		out = append(out, Condition{Key: CodeNewestRecordOld, Code: CodeNewestRecordOld, Banner: true, AsOf: &at, Since: now,
-			Detail: fmt.Sprintf("The newest CVE record in the corpus was published %s ago (limit %s): new vulnerabilities are not arriving.",
-				hours(now.Sub(at)), hours(NewestRecordStaleAfter))})
+	newestLimit := NewestRecordStaleAfter
+	if v, ok := findView(views, feedstatus.SourceVulnfeed); ok {
+		// A site whose bundle may be older (a raised limit) is not told
+		// its newest record is old before its bundle is.
+		newestLimit = max(newestLimit, v.StaleAfter)
 	}
-	baseline := float64(stats.PublishedPrior30d) / 30
-	if baseline >= VolumeMinBaseline && float64(stats.Published24h) < VolumeFloor*baseline {
-		out = append(out, Condition{Key: CodeVolumeLow, Code: CodeVolumeLow, Since: now,
-			Detail: fmt.Sprintf("Only %d CVEs were published in the last 24 hours against a daily average of %.0f over the 30 days before: the corpus may be missing records.",
-				stats.Published24h, baseline)})
+	if stats.NewestPublished != nil && now.Sub(*stats.NewestPublished) > newestLimit {
+		at := *stats.NewestPublished
+		out = append(out, Condition{Key: CodeNewestRecordOld, Code: CodeNewestRecordOld, Source: feedstatus.SourceVulnfeed,
+			Banner: true, AsOf: &at, Since: now, LimitSeconds: int64(newestLimit / time.Second),
+			Detail: fmt.Sprintf("The newest CVE record in the corpus was published %s ago (limit %s): new vulnerabilities are not arriving.",
+				hours(now.Sub(at)), hours(newestLimit))})
+	}
+	if obs, exp, low := volumeLow(stats.Daily); low {
+		out = append(out, Condition{Key: CodeVolumeLow, Code: CodeVolumeLow, Since: now, Observed: obs, Expected: exp,
+			Detail: fmt.Sprintf("Only %d CVEs were published in the last 24 hours against a usual %d for this day of the week, and the 24 hours before were also under the usual: the corpus may be missing records.",
+				obs, exp)})
 	}
 	return out
 }
 
-// failingAfter: two runs of the feed, at least minFailingAfter.
+// volumeLow judges the last two 24-hour windows. Each is compared with the
+// median of the same window 1 to 8 weeks earlier, so the weekly rhythm
+// (quiet weekends, public holidays) is the baseline and not a fault. It
+// holds only when both windows are under VolumeFloor of their usual count,
+// and each usual count is at least VolumeMinBaseline. It returns the last
+// window's count and usual count.
+func volumeLow(daily []int) (observed, expected int, low bool) {
+	for k := range 2 {
+		var same []int
+		for w := 1; w <= volumeWeeks; w++ {
+			if i := k + 7*w; i < len(daily) {
+				same = append(same, daily[i])
+			}
+		}
+		if len(same) < volumeMinSamples || k >= len(daily) {
+			return 0, 0, false
+		}
+		usual := median(same)
+		if usual < VolumeMinBaseline || float64(daily[k]) >= VolumeFloor*usual {
+			return 0, 0, false
+		}
+		if k == 0 {
+			observed, expected = daily[0], int(usual+0.5)
+		}
+	}
+	return observed, expected, true
+}
+
+func median(v []int) float64 {
+	s := slices.Clone(v)
+	slices.Sort(s)
+	if n := len(s); n%2 == 1 {
+		return float64(s[n/2])
+	}
+	n := len(s)
+	return float64(s[n/2-1]+s[n/2]) / 2
+}
+
+// failingAfter: two runs of the feed, at least minFailingAfter. A server
+// setting refused at start-up alerts at once: no later run can fix it.
 func failingAfter(v feedstatus.View) time.Duration {
+	if v.ErrorCode == feedstatus.CodeConfigInvalid || v.ErrorParams["setting"] != "" {
+		return 0
+	}
 	return max(2*v.Interval, minFailingAfter)
 }
 
@@ -339,6 +418,9 @@ type Banner struct {
 	Stale bool
 	// Codes are the banner conditions that hold (stable codes, sorted).
 	Codes []string
+	// Sources are the feeds behind the banner conditions (feedstatus
+	// Source* names, sorted): which data is missing or out of date.
+	Sources []string
 	// StaleSince is the oldest data date among the banner conditions (nil:
 	// never loaded, or unknown).
 	StaleSince *time.Time
@@ -361,12 +443,15 @@ func (s *Service) Banner(ctx context.Context) (Banner, error) {
 	}
 	checked := st.CheckedAt
 	b := Banner{DataAsOf: st.DataAsOf, CheckedAt: &checked}
-	codes := map[string]bool{}
+	codes, sources := map[string]bool{}, map[string]bool{}
 	for _, c := range st.Open {
 		if !c.Banner {
 			continue
 		}
 		codes[c.Code] = true
+		if c.Source != "" {
+			sources[c.Source] = true
+		}
 		if c.AsOf != nil && (b.StaleSince == nil || c.AsOf.Before(*b.StaleSince)) {
 			at := *c.AsOf
 			b.StaleSince = &at
@@ -379,6 +464,10 @@ func (s *Service) Banner(ctx context.Context) (Banner, error) {
 		b.Codes = append(b.Codes, c)
 	}
 	slices.Sort(b.Codes)
+	for src := range sources {
+		b.Sources = append(b.Sources, src)
+	}
+	slices.Sort(b.Sources)
 	b.Stale = len(b.Codes) > 0
 	return b, nil
 }
@@ -393,8 +482,23 @@ func (s *Service) Open(ctx context.Context) ([]Condition, error) {
 	return st.Open, nil
 }
 
+// alertLogArgs are the log fields of an alert that opened. A per-feed
+// condition names its feed; a corpus condition (newest_record_old,
+// volume_low) is about the whole CVE corpus and carries no empty source
+// field: volume_low logs the counts it was judged by instead.
+func alertLogArgs(c Condition) []any {
+	args := []any{"alert", c.Key, "code", c.Code}
+	if c.Code == CodeVolumeLow {
+		return append(args, "scope", "corpus", "observed_24h", c.Observed, "expected_24h", c.Expected)
+	}
+	if c.Source != "" {
+		args = append(args, "source", c.Source)
+	}
+	return args
+}
+
 // send writes one message for what opened and one for what cleared.
-func (s *Service) send(ctx context.Context, opened, resolved, open []Condition) {
+func (s *Service) send(ctx context.Context, opened, resolved, open []Condition, stats *CorpusStats, now time.Time) {
 	if s.notifier == nil || (len(opened) == 0 && len(resolved) == 0) {
 		return
 	}
@@ -423,13 +527,40 @@ func (s *Service) send(ctx context.Context, opened, resolved, open []Condition) 
 	}
 	if len(resolved) > 0 {
 		var b strings.Builder
-		b.WriteString("<p>Cleared:</p><ul>")
+		b.WriteString("<p>Back to normal:</p><ul>")
 		for _, c := range resolved {
-			b.WriteString("<li>" + html.EscapeString(c.Detail) + "</li>")
+			b.WriteString("<li>" + html.EscapeString(backToNormal(c, stats, now)) + "</li>")
 		}
 		b.WriteString("</ul>" + consoleHint)
 		s.deliver(ctx, "Threat intelligence feeds: resolved", b.String())
 	}
+}
+
+// backToNormal says what holds now for a condition that cleared, never the
+// condition that opened it: the reader must not take a clearing message for
+// a repeat of the alarm.
+func backToNormal(c Condition, stats *CorpusStats, now time.Time) string {
+	switch c.Code {
+	case CodeVolumeLow:
+		if stats != nil && len(stats.Daily) > 0 {
+			return fmt.Sprintf("Back to normal: %d CVEs in the last 24 hours (it was %d against a usual %d).",
+				stats.Daily[0], c.Observed, c.Expected)
+		}
+		return "Back to normal: CVEs are being published at the usual rate again."
+	case CodeNewestRecordOld:
+		if stats != nil && stats.NewestPublished != nil {
+			return fmt.Sprintf("Back to normal: new CVE records are arriving again (the newest was published %s ago).",
+				hours(now.Sub(*stats.NewestPublished)))
+		}
+		return "Back to normal: new CVE records are arriving again."
+	case CodeDataStale:
+		return fmt.Sprintf("Back to normal: %s data is current again.", feedName(c.Source))
+	case CodeImportFailing:
+		return fmt.Sprintf("Back to normal: %s imports succeed again.", feedName(c.Source))
+	case CodeImportRefused:
+		return fmt.Sprintf("Back to normal: %s imports are accepted again.", feedName(c.Source))
+	}
+	return "Back to normal: " + c.Detail
 }
 
 const consoleHint = "<p>Open System &gt; Threat intelligence in the platform console for the full status.</p>"

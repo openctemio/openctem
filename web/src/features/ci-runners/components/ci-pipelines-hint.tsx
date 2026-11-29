@@ -12,6 +12,7 @@ import Link from '@/components/link'
 import { ArrowRight, Workflow } from 'lucide-react'
 import { useTranslation } from '@/context/i18n-provider'
 import { cn } from '@/lib/utils'
+import { useSettleSignal } from '@/features/shared/components/settle-group'
 
 import { useCIPipelines } from '../api/use-ci'
 import { INACTIVE_PIPELINE_STATUSES } from '../lib/pipeline'
@@ -41,7 +42,10 @@ export function CIPipelinesHint({
 }) {
   const { t } = useTranslation()
   // One row is enough: the counts cover every pipeline the caller may see.
-  const { data } = useCIPipelines({ perPage: 1 }, { enabled })
+  const { data, error } = useCIPipelines({ perPage: 1 }, { enabled })
+  // A line that shows only when pipelines run: a list section above which
+  // it sits waits for the answer (ListSettle).
+  useSettleSignal(enabled && !data && !error)
   if (!enabled || !data) return null
   const { active, failing } = pipelineHintCounts(data.counts)
   if (active === 0) return null

@@ -104,13 +104,18 @@ function FrameworkCard({ stats }: { stats: FrameworkStats }) {
     <Card>
       <CardHeader className="pb-2">
         <CardDescription>{stats.framework}</CardDescription>
-        <CardTitle
-          className="text-2xl font-semibold tabular-nums" // anatomy-ok: existing figure; only its text is translated
-        >
-          {noneTested
-            ? '—'
-            : t('validation.controlTesting.passing', '{pct}% passing', { pct: passRate })}
-        </CardTitle>
+        {noneTested ? (
+          // Nothing tested yet: say so in words, never a big dash as the headline.
+          <CardTitle className="text-base font-medium text-muted-foreground">
+            {t('validation.controlTesting.notTestedYet', 'Not tested yet')}
+          </CardTitle>
+        ) : (
+          <CardTitle
+            className="text-2xl font-semibold tabular-nums" // anatomy-ok: existing figure; only its text is translated
+          >
+            {t('validation.controlTesting.passing', '{pct}% passing', { pct: passRate })}
+          </CardTitle>
+        )}
       </CardHeader>
       <CardContent>
         <Progress value={passRate} className="mb-2 h-2" />
@@ -242,6 +247,7 @@ function RecordResultAction({ ct }: { ct: ControlTest }) {
   return (
     <Can permission={Permission.PentestWrite}>
       <Button
+        iconOnlyBelow="sm"
         variant="ghost"
         size="sm"
         onClick={() => setRecordOpen(true)}
@@ -346,6 +352,9 @@ function getControlColumns(t: TFn): ColumnDef<ControlTest>[] {
     },
     {
       id: 'actions',
+      // A labelled button: the column is as wide as it ("Record result" was
+      // cut past the table's edge in the 48 px icon column).
+      meta: { kind: 'decisions' },
       enableSorting: false,
       enableHiding: false,
       cell: ({ row }) => <RecordResultAction ct={row.original} />,
@@ -593,7 +602,7 @@ function CreateControlTestDialog({ open, onOpenChange, onSuccess }: CreateContro
 
         <DialogForm onSubmit={handleSubmit}>
           <DialogBody className="space-y-4">
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="col-span-2 space-y-2">
                 <Label htmlFor="ct-name">
                   {t('validation.controlTesting.field.name', 'Name *')}
@@ -615,7 +624,7 @@ function CreateControlTestDialog({ open, onOpenChange, onSuccess }: CreateContro
                   {t('validation.controlTesting.field.framework', 'Framework *')}
                 </Label>
                 <Select value={framework} onValueChange={setFramework} required>
-                  <SelectTrigger id="ct-framework">
+                  <SelectTrigger id="ct-framework" className="w-full">
                     <SelectValue
                       placeholder={t(
                         'validation.controlTesting.field.frameworkPlaceholder',
@@ -640,7 +649,7 @@ function CreateControlTestDialog({ open, onOpenChange, onSuccess }: CreateContro
                   {t('validation.controlTesting.field.risk', 'Risk level')}
                 </Label>
                 <Select value={riskLevel} onValueChange={setRiskLevel}>
-                  <SelectTrigger id="ct-risk">
+                  <SelectTrigger id="ct-risk" className="w-full">
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
@@ -673,7 +682,7 @@ function CreateControlTestDialog({ open, onOpenChange, onSuccess }: CreateContro
                   {t('validation.controlTesting.field.category', 'Category')}
                 </Label>
                 <Select value={category} onValueChange={setCategory}>
-                  <SelectTrigger id="ct-category">
+                  <SelectTrigger id="ct-category" className="w-full">
                     <SelectValue
                       placeholder={t(
                         'validation.controlTesting.field.categoryPlaceholder',
@@ -874,6 +883,7 @@ export default function ControlTestingPage() {
       value: summaryStats.total,
       onClick: () => setStatusParam('all'),
       active: statusFilter === 'all',
+      isDefault: true,
     },
     {
       key: 'passed',
@@ -909,7 +919,7 @@ export default function ControlTestingPage() {
             'Track whether your security controls pass their tests, framework by framework.'
           )}
         >
-          <Button size="sm" onClick={() => setDialogOpen(true)}>
+          <Button iconOnlyBelow="sm" size="sm" onClick={() => setDialogOpen(true)}>
             <Plus className="h-4 w-4 sm:me-2" />
             <span className="sr-only sm:not-sr-only">
               {t('validation.controlTesting.add', 'Add control test')}
@@ -917,7 +927,7 @@ export default function ControlTestingPage() {
           </Button>
         </PageHeader>
 
-        <MetricStrip items={metrics} />
+        <MetricStrip items={metrics} listFirst />
 
         {/* Validation coverage KPI: how much exposure has been re-checked. */}
         <ValidationCoverageCard />
@@ -967,12 +977,6 @@ export default function ControlTestingPage() {
                 'validation.controlTesting.emptyDesc',
                 'Add control tests to track security control effectiveness across frameworks.'
               )}
-              action={
-                <Button size="sm" onClick={() => setDialogOpen(true)}>
-                  <Plus className="me-2 h-4 w-4" />
-                  {t('validation.controlTesting.add', 'Add control test')}
-                </Button>
-              }
             />
           ) : (
             <DataTable

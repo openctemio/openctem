@@ -1,10 +1,12 @@
 package handler
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"unicode/utf8"
@@ -17,6 +19,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
+	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/safetext"
 )
 
@@ -30,7 +33,7 @@ import (
 // mcpConfirmer stores and consumes write-action confirmations
 // (*mcpoauthapp.Service).
 type mcpConfirmer interface {
-	RequestConfirmation(ctx context.Context, p *mcpoauthapp.Principal, tool, digest, summary string, actor mcpoauthapp.Actor) (*mcpoauthapp.PendingConfirmation, error)
+	RequestConfirmationWith(ctx context.Context, p *mcpoauthapp.Principal, tool, digest, summary string, msg *mcpoauthapp.SummaryMessage, actor mcpoauthapp.Actor) (*mcpoauthapp.PendingConfirmation, error)
 	UseConfirmation(ctx context.Context, p *mcpoauthapp.Principal, id, tool, digest string) error
 }
 
@@ -58,6 +61,15 @@ func (h *MCPHandler) writeToolsUsable(ctx context.Context) bool {
 }
 
 const maxMCPCommentLen = 4000
+
+// summaryParamContent names the AI-written text in a confirmation summary's values.
+const summaryParamContent = "content"
+
+// summaryParamFinding names the finding title in a confirmation summary's values.
+const summaryParamFinding = "finding"
+
+// summaryParamSeverity names the finding severity in a confirmation summary's values.
+const summaryParamSeverity = "severity"
 
 func (h *MCPHandler) buildWriteTools() []mcpTool {
 	return []mcpTool{{
@@ -119,34 +131,42 @@ func parseAddCommentArgs(raw json.RawMessage) (addCommentArgs, error) {
 // comment. The visibility is one of the confirmed arguments (the digest
 // covers every argument), so a confirmation for a team comment cannot be
 // replayed as a client one.
-func (h *MCPHandler) prepareAddFindingComment(ctx context.Context, tenantID string, raw json.RawMessage) (string, error) {
+func (h *MCPHandler) prepareAddFindingComment(ctx context.Context, tenantID string, raw json.RawMessage) (string, *mcpoauthapp.SummaryMessage, error) {
 	a, err := parseAddCommentArgs(raw)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	f, err := h.findings.GetFindingWithScope(ctx, tenantID, a.FindingID, actingUser(ctx), false)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	if err := h.checkFindingAI(ctx, tenantID, f); err != nil {
-		return "", err
+		return "", nil, err
 	}
 	pentestFinding, vis, err := h.comments.CommentVisibilityFor(ctx, tenantID, a.FindingID, actingUser(ctx), false, a.Visibility)
 	if err != nil {
 		if errors.Is(err, shared.ErrForbidden) || errors.Is(err, shared.ErrValidation) {
-			return "", toolInputError{commentVisibilityRefusal(err)}
+			return "", nil, toolInputError{commentVisibilityRefusal(err)}
 		}
-		return "", err
+		return "", nil, err
 	}
-	summary := fmt.Sprintf("Add an internal comment to the finding %q (%s severity):\n\n%s", safetext.SingleLine(f.Title(), safetext.MaxTitleRunes), f.Severity(), a.Content)
+	title := safetext.SingleLine(f.Title(), safetext.MaxTitleRunes)
+	summary := fmt.Sprintf("Add an internal comment to the finding %q (%s severity):\n\n%s", title, f.Severity(), a.Content)
+	// The same action as a code and values: the web shows the AI-written
+	// content and the client visibility as separate fields, so a comment that
+	// imitates the visibility line cannot pass for it.
+	msg := &mcpoauthapp.SummaryMessage{Code: "mcp.add_finding_comment", Params: map[string]any{
+		summaryParamFinding: title, summaryParamSeverity: f.Severity().String(), summaryParamContent: a.Content,
+	}}
 	if pentestFinding {
+		msg.Params["client_visible"] = vis == vulnerability.CommentVisibilityClient
 		visibleToClient := "no (campaign team only)"
 		if vis == vulnerability.CommentVisibilityClient {
 			visibleToClient = "yes"
 		}
 		summary += "\n\nVisible to the campaign's client: " + visibleToClient
 	}
-	return summary, nil
+	return summary, msg, nil
 }
 
 // commentVisibilityRefusal is the reason an AI client reads when the
@@ -190,41 +210,45 @@ func (h *MCPHandler) toolAddFindingComment(ctx context.Context, tenantID string,
 
 // runWriteTool is the confirmation step in front of a write tool's
 // executor. It returns the result to send, or nil when the tool should run.
-func (h *MCPHandler) runWriteTool(r *http.Request, tool *mcpTool, tenantID string, raw json.RawMessage) (map[string]any, bool) {
+//
+// It also returns the canonical arguments the tool must run with: the
+// digest, the summary the person confirms and the executed action all come
+// from these same bytes, so no spelling of the arguments (a duplicate key,
+// or a key differing only in case, which encoding/json folds onto one
+// struct field) can show the person one action and run another.
+func (h *MCPHandler) runWriteTool(r *http.Request, tool *mcpTool, tenantID string, raw json.RawMessage) (map[string]any, json.RawMessage, bool) {
 	ctx := r.Context()
 	p := middleware.GetMCPPrincipal(ctx)
 	if p == nil || h.confirmer == nil {
-		return toolErrorResult(mcpError{Code: mcpErrPermissionDenied, Message: "this tool needs a connection a person approved; API keys cannot change data." + mcpPolicyDecision()}), true
+		return toolErrorResult(mcpError{Code: mcpErrPermissionDenied, Message: "this tool needs a connection a person approved; API keys cannot change data." + mcpPolicyDecision()}), nil, true
 	}
-	var args map[string]any
-	if len(raw) > 0 {
-		if err := json.Unmarshal(raw, &args); err != nil {
-			return toolErrorResult(mcpError{Code: mcpErrInvalidArgument, Message: "invalid arguments: malformed JSON"}), true
-		}
+	args, canonical, err := canonicalWriteArgs(tool.InputSchema, raw)
+	if err != nil {
+		return toolErrorResult(mcpError{Code: mcpErrInvalidArgument, Message: err.Error()}), nil, true
 	}
 	digest := mcpoauthapp.ArgsDigest(tool.Name, args)
 	if id, _ := args["confirmation_id"].(string); id != "" {
 		if err := h.confirmer.UseConfirmation(ctx, p, id, tool.Name, digest); err != nil {
 			if errors.Is(err, mcpoauth.ErrConfirmationRequired) {
 				return toolErrorResult(mcpError{Code: "not_confirmed", Message: "the confirmation is missing, refused, expired, already used, or for " +
-					"other arguments. Call again without confirmation_id to get a new confirmation link."}), true
+					"other arguments. Call again without confirmation_id to get a new confirmation link."}), nil, true
 			}
-			h.logger.Warn("mcp confirmation use failed", "error", err.Error())
-			return toolErrorResult(classifyMCPError(err)), true
+			h.logger.Warn("mcp confirmation use failed", "error", logger.SanitizeError(err))
+			return toolErrorResult(classifyMCPError(err)), nil, true
 		}
-		return nil, false
+		return nil, canonical, false
 	}
-	summary, err := tool.prepare(ctx, tenantID, raw)
+	summary, msg, err := tool.prepare(ctx, tenantID, canonical)
 	if err != nil {
-		h.logger.Warn("mcp write tool prepare failed", "tool", tool.Name, "error", err.Error())
-		return toolErrorResult(classifyMCPError(err)), true
+		h.logger.Warn("mcp write tool prepare failed", "tool", tool.Name, "error", logger.SanitizeError(err))
+		return toolErrorResult(classifyMCPError(err)), nil, true
 	}
-	pending, err := h.confirmer.RequestConfirmation(ctx, p, tool.Name, digest, summary, mcpoauthapp.Actor{
+	pending, err := h.confirmer.RequestConfirmationWith(ctx, p, tool.Name, digest, summary, msg, mcpoauthapp.Actor{
 		IP: auditClientIP(r), UserAgent: r.UserAgent(), RequestID: middleware.GetRequestID(r.Context()),
 	})
 	if err != nil {
-		h.logger.Warn("mcp confirmation request failed", "error", err.Error())
-		return toolErrorResult(classifyMCPError(err)), true
+		h.logger.Warn("mcp confirmation request failed", "error", logger.SanitizeError(err))
+		return toolErrorResult(classifyMCPError(err)), nil, true
 	}
 	text, _ := json.Marshal(map[string]any{
 		"status":             "confirmation_required",
@@ -234,5 +258,61 @@ func (h *MCPHandler) runWriteTool(r *http.Request, tool *mcpTool, tenantID strin
 		"next": "Ask the user to open confirmation_url and confirm. Then call " + tool.Name +
 			" again with the same arguments and confirmation_id. Nothing has changed yet.",
 	})
-	return toolResult(string(text), false), true
+	return toolResult(string(text), false), nil, true
+}
+
+// canonicalWriteArgs decodes a write tool's arguments strictly: a JSON
+// object whose keys are exactly the property names of the tool's input
+// schema (case-sensitive), each at most once. It returns the decoded map
+// (for the digest) and its canonical encoding (for the summary and the
+// executor). Anything else is refused, never folded or dropped.
+func canonicalWriteArgs(schema, raw json.RawMessage) (map[string]any, json.RawMessage, error) {
+	var s struct {
+		Properties map[string]json.RawMessage `json:"properties"`
+	}
+	if err := json.Unmarshal(schema, &s); err != nil {
+		return nil, nil, errors.New("invalid arguments: the tool has no readable input schema")
+	}
+	args := map[string]any{}
+	if len(bytes.TrimSpace(raw)) == 0 {
+		return args, json.RawMessage("{}"), nil
+	}
+	malformed := errors.New("invalid arguments: malformed JSON")
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	dec.UseNumber()
+	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
+		return nil, nil, errors.New("invalid arguments: expected a JSON object")
+	}
+	for dec.More() {
+		tok, err := dec.Token()
+		if err != nil {
+			return nil, nil, malformed
+		}
+		key, ok := tok.(string)
+		if !ok {
+			return nil, nil, malformed
+		}
+		if _, known := s.Properties[key]; !known {
+			return nil, nil, fmt.Errorf("invalid arguments: unknown argument %q (argument names are case-sensitive)", key)
+		}
+		if _, dup := args[key]; dup {
+			return nil, nil, fmt.Errorf("invalid arguments: argument %q given more than once", key)
+		}
+		var v any
+		if err := dec.Decode(&v); err != nil {
+			return nil, nil, malformed
+		}
+		args[key] = v
+	}
+	if tok, err := dec.Token(); err != nil || tok != json.Delim('}') {
+		return nil, nil, malformed
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return nil, nil, malformed
+	}
+	canonical, err := json.Marshal(args)
+	if err != nil {
+		return nil, nil, malformed
+	}
+	return args, canonical, nil
 }

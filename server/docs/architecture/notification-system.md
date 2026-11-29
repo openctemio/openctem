@@ -719,6 +719,47 @@ disguised links), Telegram HTML, Teams markdown links, and `html/template`
 for e-mail (see "Channel messages"). The
 generic webhook sends JSON. See RFC-040 §5.4.
 
+### Message codes
+
+An in-app notification carries its text twice: the English `title` and `body`,
+and the same text as a stable message code with typed values
+(`message_code`, `message_params`; migration `20261126054042_notification_message_code`).
+The redesigned web console (the `next` branch, `web/src/lib/server-text.ts`)
+renders the code from its `serverText` catalog in the reader's language; the
+current console, e-mail, chat and webhook deliveries keep reading the English
+text.
+
+- **Shape.** `notification.Message{Code, Params}` (`pkg/domain/notification/message.go`).
+  A code is dotted lower case (`coverage.gap`, `team.added`); one code is one
+  title and body pair (`serverText.<code>.title` / `.body` in the catalog).
+  Values are counts, names, RFC 3339 times (a name ending `_at`), the
+  well-known enums `capability`, `severity`, `role` and `finding_status`, or a
+  nested message (a reason or an action, `serverText.<code>`). A digest sends
+  `lines`, one message per line (`notification.Lines`).
+- **Fallback.** A notice stored before the code (the column is NULL), a code
+  or a nested code the web catalog does not know, or values that do not decode
+  show the stored English title and body; title and body always come from the
+  same source. Old coverage notices whose stored text has one of the fixed
+  sentence shapes are read back to their code by the redesigned console
+  (`web/src/features/notifications/lib/legacy-message.ts` on `next`); anything
+  else is left as stored, never rewritten.
+- **Limits and safety.** `Notify` checks the message (`Message.Validate`: the
+  code pattern, values that encode as a JSON object of at most 12 KiB;
+  NUL characters are removed from every value, since PostgreSQL refuses them
+  in jsonb); a
+  message that fails is dropped and the notice is still sent with its English
+  text. The table checks the same pattern and size. Values are display text
+  only: the web inserts them after the catalog string is resolved (a value
+  that looks like a placeholder or a plural block stays literal), with bidi
+  and control characters made visible and each value capped. Values never
+  carry anything the English text does not already show to the same
+  recipients; the row keeps its tenant and audience, so the code adds no new
+  reader.
+- **Adding a notice.** Set `Message` on `NotificationParams` next to `Title`
+  and `Body`, test the code and values, and add the `serverText` entries in
+  English and Vietnamese (the web test fails on keys or placeholders that
+  differ between the two).
+
 ### Channel messages
 
 Every delivery of an event is built as one card (`pkg/notifymsg.Card`,
@@ -921,6 +962,19 @@ tenant. Tests: `internal/app/outbox/group_test.go`,
 `internal/infra/postgres/notification_group_db_test.go` (window, item limit,
 burst, urgent budget, folding, KEV, tenant isolation, the link, a 5,000-event
 burst), `internal/infra/notifier/group_render_test.go` (provider limits).
+
+### Connection test on create and update
+
+Creating or updating a channel tests it at once and saves the result on the
+channel (`status`, `status_code`, `status_message`); the request answers 201
+or 200 with that state whether the test passed or not. One test is bounded to
+15 seconds (`notificationTestTimeout` in `internal/app/integration/service.go`,
+below the request timeout), so a relay or webhook that never answers is saved
+as `error` with `INTEGRATION_UNREACHABLE` instead of the request ending in 504
+with the channel saved and its state unknown. E-mail credentials must be the
+JSON object of the relay settings (`smtp_host`, `smtp_port`, `from_email`,
+`to_emails`, and `username`/`password` for an authenticated relay); anything
+else is 400 `BAD_REQUEST` naming those fields.
 
 ### Rate Limiting
 

@@ -690,23 +690,28 @@ export async function fetchAllAssets(
  * Hook to fetch paginated assets list
  * Only fetches if user has assets:read permission
  */
+/** The request (and cache key) `useAssets` sends for these filters. */
+export function assetListKey(filters?: AssetSearchFilters): string {
+  const queryParams = buildAssetQueryParams(filters)
+  const queryString =
+    Object.keys(queryParams).length > 0 ? '?' + new URLSearchParams(queryParams).toString() : ''
+  return `/api/v1/assets${queryString}`
+}
+
 export function useAssets(filters?: AssetSearchFilters) {
   const { currentTenant } = useTenant()
   const { can } = usePermissions()
   const canReadAssets = can(Permission.AssetsRead)
 
-  // Build query string from filters
-  const queryParams = buildAssetQueryParams(filters)
-  const queryString =
-    Object.keys(queryParams).length > 0 ? '?' + new URLSearchParams(queryParams).toString() : ''
+  const key = assetListKey(filters)
 
   // Only fetch if user has permission, tenant context, and not skipped
   const shouldFetch = currentTenant && canReadAssets && !filters?.skip
 
   // Use stable string key (queryString) instead of object reference to prevent cache bloat
   const { data, error, isLoading, mutate } = useSWR<BackendListResponse<BackendAsset>>(
-    shouldFetch ? `/api/v1/assets${queryString}` : null,
-    () => fetchAssetPage(`/api/v1/assets${queryString}`),
+    shouldFetch ? key : null,
+    () => fetchAssetPage(key),
     {
       revalidateOnFocus: false,
       dedupingInterval: 10000,
@@ -1013,6 +1018,9 @@ export async function bulkDeleteAssets(assetIds: string[]): Promise<void> {
  * mirror the List endpoint semantics so the stats card always reflects
  * whatever the user has filtered to in the table (e.g. type=host AND
  * tag=production). `countBy` names property keys to count the values of.
+ * `attribution` takes the list's ?attribution= values (the server applies the
+ * list's own field), so a count equals the total of the list it opens; pass
+ * INVENTORY_ATTRIBUTION for "the inventory" as the asset list shows it.
  */
 export interface AssetStatsQuery {
   types?: string[]
@@ -1020,9 +1028,17 @@ export interface AssetStatsQuery {
   tags?: string[]
   subType?: string
   countBy?: string[]
+  attribution?: string[]
 }
 
-export function useAssetStats({ types, lenses, tags, subType, countBy }: AssetStatsQuery = {}) {
+export function useAssetStats({
+  types,
+  lenses,
+  tags,
+  subType,
+  countBy,
+  attribution,
+}: AssetStatsQuery = {}) {
   const { currentTenant } = useTenant()
   const { can } = usePermissions()
   const canReadAssets = can(Permission.AssetsRead)
@@ -1036,6 +1052,7 @@ export function useAssetStats({ types, lenses, tags, subType, countBy }: AssetSt
   if (tags && tags.length > 0) params.set('tags', tags.join(','))
   if (subType) params.set('sub_type', subType)
   if (countBy && countBy.length > 0) params.set('count_by', countBy.join(','))
+  if (attribution && attribution.length > 0) params.set('attribution', attribution.join(','))
   const queryString = params.toString()
   const querySuffix = queryString ? `?${queryString}` : ''
   // Keyed by the endpoint URL (shared with every reader, and the dashboard

@@ -24,6 +24,7 @@ import { usePermissions, Permission } from '@/lib/permissions'
 import { invalidateGroupMembership, pasteIntoGroup } from '../../api/use-group-rule-api'
 import { countPasteLines, MAX_PASTE_LINES } from '../../lib/group-paste'
 import { ImpactNotice } from './impact-notice'
+import { formatNumber } from '@/lib/app-locale'
 
 interface PasteEditorProps {
   text: string
@@ -111,11 +112,11 @@ export function PasteEditor({
         >
           {tooLong
             ? t('assetGroups.members.paste.tooLong', 'A list has at most {max} lines.', {
-                max: MAX_PASTE_LINES.toLocaleString(),
+                max: formatNumber(MAX_PASTE_LINES),
               })
             : t('assetGroups.members.paste.lines', '{count} lines, at most {max}', {
-                count: lines.toLocaleString(),
-                max: MAX_PASTE_LINES.toLocaleString(),
+                count: formatNumber(lines),
+                max: formatNumber(MAX_PASTE_LINES),
               })}
         </p>
       </div>
@@ -214,7 +215,7 @@ export function PasteEditor({
             onClick={apply}
             disabled={applying || tooLong || !text.trim()}
           >
-            {applying ? <Loader2 className="me-2 h-4 w-4 animate-spin" aria-hidden /> : null}
+            {applying ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
             {t('assetGroups.members.paste.apply', 'Add to group')}
           </Button>
         </div>

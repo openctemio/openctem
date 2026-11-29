@@ -1,5 +1,6 @@
 'use client'
 
+import { formatPercent } from '@/lib/format-metric'
 import { useState, useMemo } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Main } from '@/components/layout'
@@ -21,6 +22,7 @@ import {
   DetailSheet,
   DetailStat,
   DetailStatGrid,
+  FilterSelect,
 } from '@/features/shared'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -74,6 +76,7 @@ import {
 } from '@/components/ui/status-glyphs'
 import type { StatusTone } from '@/lib/status-colors'
 import { useTranslation } from '@/context/i18n-provider'
+import { formatDate } from '@/lib/app-locale'
 
 // ── Local view types ──────────────────────────────────────────────────────────
 
@@ -171,24 +174,38 @@ function FrameworkCard({
   fw: ComplianceFrameworkApi
   onOpen: (id: string) => void
 }) {
+  const { t } = useTranslation()
   const fwStats = fw.stats
   const total = fwStats?.TotalControls ?? fw.total_controls
   const implemented = fwStats?.Implemented ?? 0
   const partial = fwStats?.Partial ?? 0
   const notImpl = fwStats?.NotImplemented ?? 0
   const notApplicable = fwStats?.NotApplicable ?? 0
-  const score = total > 0 ? Math.round(((implemented + partial * 0.5) / total) * 100) : 0
+  // Nothing assessed yet: no score. "0% compliant" with 0 of 103 controls
+  // assessed read as a failed audit.
+  const assessed = implemented + partial + notImpl + notApplicable
+  const score =
+    assessed > 0 && total > 0 ? Math.round(((implemented + partial * 0.5) / total) * 100) : null
   const counts = [
-    { label: 'Implemented', value: implemented },
-    { label: 'Partial', value: partial },
-    { label: 'Missing', value: notImpl, danger: true },
-    { label: 'N/A', value: notApplicable },
+    {
+      key: 'implemented',
+      label: t('scoping.compliance.card.implemented', 'Implemented'),
+      value: implemented,
+    },
+    { key: 'partial', label: t('scoping.compliance.card.partial', 'Partial'), value: partial },
+    {
+      key: 'missing',
+      label: t('scoping.compliance.card.missing', 'Missing'),
+      value: notImpl,
+      danger: true,
+    },
+    { key: 'na', label: t('scoping.compliance.card.notApplicable', 'N/A'), value: notApplicable },
   ]
   return (
     <Card
       role="button"
       tabIndex={0}
-      aria-label={`Open ${fw.name} controls`}
+      aria-label={t('scoping.compliance.card.open', 'Open {name} controls', { name: fw.name })}
       className="cursor-pointer transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
       onClick={() => onOpen(fw.id)}
       onKeyDown={(e) => {
@@ -201,18 +218,32 @@ function FrameworkCard({
       <CardHeader className="flex flex-row items-start justify-between gap-4 space-y-0">
         <div className="min-w-0 space-y-1.5">
           <CardTitle>{fw.name}</CardTitle>
-          <CardDescription className="line-clamp-2">{fw.description}</CardDescription>
+          <CardDescription>{fw.description}</CardDescription>
         </div>
         <div className="shrink-0 text-end">
-          <div className="text-2xl font-semibold tabular-nums">{score}%</div>
-          <p className="text-xs text-muted-foreground">compliant</p>
+          {score === null ? (
+            <p className="text-sm font-medium text-muted-foreground">
+              {t('scoping.compliance.card.notAssessed', 'Not assessed yet')}
+            </p>
+          ) : (
+            <>
+              <div
+                className="text-2xl font-semibold tabular-nums" // anatomy-ok: existing framework score; only its number format changes
+              >
+                {formatPercent(score)}
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {t('scoping.compliance.card.compliant', 'compliant')}
+              </p>
+            </>
+          )}
         </div>
       </CardHeader>
       <CardContent>
-        <Progress value={score} className="mb-4" />
+        <Progress value={score ?? 0} className="mb-4" />
         <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
           {counts.map((c) => (
-            <span key={c.label}>
+            <span key={c.key}>
               <span
                 className={`font-medium tabular-nums ${c.danger && c.value > 0 ? 'text-destructive' : 'text-foreground'}`}
               >
@@ -400,19 +431,22 @@ export default function CompliancePage() {
   const metrics: MetricStripItem[] = [
     {
       key: 'frameworks',
-      label: 'Frameworks',
+      label: t('scoping.compliance.metric.frameworks', 'Frameworks'),
       value: stats.totalFrameworks,
       href: '/compliance?tab=frameworks',
-      active: activeTab === 'frameworks',
     },
     {
       key: 'controls',
-      label: 'Controls',
+      label: t('scoping.compliance.metric.controls', 'Controls'),
       value: apiStats?.total_controls ?? stats.totalControls,
       // Counted from the selected framework's controls, loaded on the Controls tab.
-      hint: activeTab === 'controls' ? `${stats.byStatus.implemented} implemented` : undefined,
+      hint:
+        activeTab === 'controls'
+          ? t('scoping.compliance.metric.implemented', '{count} implemented', {
+              count: stats.byStatus.implemented,
+            })
+          : undefined,
       href: '/compliance?tab=controls',
-      active: activeTab === 'controls',
     },
   ]
 
@@ -460,9 +494,21 @@ export default function CompliancePage() {
       enableHiding: false,
       cell: ({ row }) => (
         <DataTableRowActions
+          title={row.original.title}
+          label={t('common.rowActions.actionsFor', 'Actions for {name}', {
+            name: row.original.title,
+          })}
           actions={[
-            { label: 'View details', icon: Eye, onClick: () => setViewRequirement(row.original) },
-            { label: 'Update status', icon: Pencil, onClick: () => openEdit(row.original) },
+            {
+              label: t('scoping.compliance.action.viewDetails', 'View details'),
+              icon: Eye,
+              onClick: () => setViewRequirement(row.original),
+            },
+            {
+              label: t('scoping.compliance.action.updateStatus', 'Update status'),
+              icon: Pencil,
+              onClick: () => openEdit(row.original),
+            },
           ]}
         />
       ),
@@ -472,31 +518,30 @@ export default function CompliancePage() {
   // Two filter dimensions: dropdowns in the table toolbar.
   const filterSelects = (
     <>
-      <Select value={selectedFrameworkId} onValueChange={setSelectedFrameworkId}>
-        <SelectTrigger className="h-9 w-44" aria-label="Framework">
-          <SelectValue placeholder="Framework" />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="all">First framework</SelectItem>
-          {frameworks.map((fw) => (
-            <SelectItem key={fw.id} value={fw.id}>
-              {fw.name}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
-      <Select value={selectedStatus} onValueChange={setSelectedStatus}>
-        <SelectTrigger className="h-9 w-40" aria-label="Status">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value="all">All statuses</SelectItem>
-          <SelectItem value="implemented">Implemented</SelectItem>
-          <SelectItem value="partial">Partial</SelectItem>
-          <SelectItem value="not_implemented">Not implemented</SelectItem>
-          <SelectItem value="not_applicable">N/A</SelectItem>
-        </SelectContent>
-      </Select>
+      <FilterSelect
+        label={t('scoping.compliance.filter.framework', 'Framework')}
+        value={selectedFrameworkId}
+        allValue="all"
+        allLabel={t('scoping.compliance.filter.firstFramework', 'First framework')}
+        options={frameworks.map((fw) => ({ value: fw.id, label: fw.name }))}
+        onChange={(v) => setSelectedFrameworkId(v || 'all')}
+      />
+      <FilterSelect
+        label={t('scoping.compliance.filter.status', 'Status')}
+        value={selectedStatus}
+        allValue="all"
+        allLabel={t('scoping.compliance.filter.allStatuses', 'All statuses')}
+        options={[
+          { value: 'implemented', label: t('scoping.compliance.card.implemented', 'Implemented') },
+          { value: 'partial', label: t('scoping.compliance.card.partial', 'Partial') },
+          {
+            value: 'not_implemented',
+            label: t('scoping.compliance.filter.notImplemented', 'Not implemented'),
+          },
+          { value: 'not_applicable', label: t('scoping.compliance.card.notApplicable', 'N/A') },
+        ]}
+        onChange={(v) => setSelectedStatus(v || 'all')}
+      />
     </>
   )
 
@@ -505,10 +550,13 @@ export default function CompliancePage() {
       <Main>
         <PageStack>
           <PageHeader
-            title="Compliance"
-            description="How far each compliance framework's controls are implemented."
+            title={t('scoping.compliance.title', 'Compliance')}
+            description={t(
+              'scoping.compliance.description',
+              "How far each compliance framework's controls are implemented."
+            )}
           >
-            <Button variant="outline" size="sm" onClick={handleExport}>
+            <Button iconOnlyBelow="sm" variant="outline" size="sm" onClick={handleExport}>
               <Download className="h-4 w-4 sm:me-2" />
               <span className="sr-only sm:not-sr-only">Export</span>
             </Button>
@@ -530,7 +578,11 @@ export default function CompliancePage() {
                 onRetry={() => void retryStats()}
               />
             ) : (
-              <MetricStrip items={metrics} />
+              <MetricStrip
+                items={metrics}
+                listFirst
+                listEmpty={!loadingFrameworks && !frameworksError && frameworks.length === 0}
+              />
             )}
 
             <TabsContent value="frameworks">
@@ -647,12 +699,12 @@ export default function CompliancePage() {
                   <DetailField label="Owner">{viewRequirement.owner || '—'}</DetailField>
                   {viewRequirement.dueDate && (
                     <DetailField label="Due date">
-                      {new Date(viewRequirement.dueDate).toLocaleDateString()}
+                      {formatDate(new Date(viewRequirement.dueDate))}
                     </DetailField>
                   )}
                   {viewRequirement.lastAssessed && (
                     <DetailField label="Last assessed">
-                      {new Date(viewRequirement.lastAssessed).toLocaleDateString()}
+                      {formatDate(new Date(viewRequirement.lastAssessed))}
                     </DetailField>
                   )}
                 </DetailFieldGrid>

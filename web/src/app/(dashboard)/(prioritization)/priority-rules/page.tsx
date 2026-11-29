@@ -18,6 +18,8 @@ import {
 } from '@/features/shared'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { cn } from '@/lib/utils'
+import { FieldError, fieldErrorProps } from '@/features/shared/components/forms/field-error'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
@@ -49,27 +51,19 @@ import { Can, Permission } from '@/lib/permissions'
 import { PriorityClassBadge } from '@/features/findings/components/priority-class-badge'
 import type { PriorityClass } from '@/features/findings/types/finding.types'
 import { DryRunDialog, type DryRunRule } from './dry-run-dialog'
-import { SEVERITY_LABELS, SEVERITY_LEVELS } from '@/lib/severity'
-import { ASSET_CRITICALITY_LEVELS, CRITICALITY_LABELS } from '@/lib/criticality'
 import { useTranslation } from '@/context/i18n-provider'
-
-type FieldKey =
-  | 'is_in_kev'
-  | 'is_reachable'
-  | 'asset_is_crown_jewel'
-  | 'epss_score'
-  | 'severity'
-  | 'asset_criticality'
-
-type FieldType = 'bool' | 'float' | 'string'
-
-type Operator = 'eq' | 'neq' | 'gte' | 'lte' | 'in'
-
-interface Condition {
-  field: FieldKey
-  operator: Operator
-  value: unknown
-}
+import {
+  FIELD_CONFIG,
+  describeCondition,
+  emptyConditionFor,
+  fieldLabel,
+  operatorLabel,
+  operatorsFor,
+  optionLabel,
+  type Condition,
+  type FieldKey,
+  type Operator,
+} from '@/features/priority-rules/lib/conditions'
 
 interface PriorityRule {
   id: string
@@ -87,70 +81,7 @@ interface ListResponse {
   data?: PriorityRule[]
 }
 
-const FIELD_CONFIG: Record<
-  FieldKey,
-  { label: string; type: FieldType; options?: string[]; optionKeyPrefix?: string }
-> = {
-  is_in_kev: { label: 'Is in KEV catalog', type: 'bool' },
-  is_reachable: { label: 'Is reachable', type: 'bool' },
-  asset_is_crown_jewel: { label: 'Asset is crown jewel', type: 'bool' },
-  epss_score: { label: 'EPSS score', type: 'float' },
-  severity: {
-    label: 'Severity',
-    type: 'string',
-    options: [...SEVERITY_LEVELS],
-    optionKeyPrefix: 'severity',
-  },
-  asset_criticality: {
-    label: 'Asset criticality',
-    type: 'string',
-    options: [...ASSET_CRITICALITY_LEVELS],
-    optionKeyPrefix: 'criticality',
-  },
-}
-
-const OPERATOR_LABEL: Record<Operator, string> = {
-  eq: '=',
-  neq: '!=',
-  gte: '>=',
-  lte: '<=',
-  in: 'in',
-}
-
 const PRIORITY_CLASSES: PriorityClass[] = ['P0', 'P1', 'P2', 'P3']
-
-function optionFallback(prefix: string, opt: string): string {
-  if (prefix === 'severity') return SEVERITY_LABELS[opt as keyof typeof SEVERITY_LABELS] ?? opt
-  return CRITICALITY_LABELS[opt as keyof typeof CRITICALITY_LABELS] ?? opt
-}
-
-function operatorsFor(type: FieldType): Operator[] {
-  switch (type) {
-    case 'bool':
-      return ['eq', 'neq']
-    case 'float':
-      return ['eq', 'gte', 'lte']
-    case 'string':
-      return ['eq', 'neq', 'in']
-  }
-}
-
-function emptyConditionFor(field: FieldKey): Condition {
-  const type = FIELD_CONFIG[field]?.type ?? 'string'
-  const ops = operatorsFor(type)
-  let value: unknown = ''
-  if (type === 'bool') value = true
-  else if (type === 'float') value = 0
-  return { field, operator: ops[0], value }
-}
-
-function formatConditionValue(c: Condition): string {
-  const type = FIELD_CONFIG[c.field]?.type
-  if (type === 'bool') return String(Boolean(c.value))
-  if (c.operator === 'in' && Array.isArray(c.value)) return `[${c.value.join(', ')}]`
-  if (typeof c.value === 'string' || typeof c.value === 'number') return String(c.value)
-  return JSON.stringify(c.value)
-}
 
 interface FormState {
   name: string
@@ -171,7 +102,7 @@ const emptyForm: FormState = {
 }
 
 export default function PriorityRulesPage() {
-  const { t } = useTranslation()
+  const { t, locale } = useTranslation()
   const mayRiskScoring = useHasPermission(Permission.TeamUpdate)
   // Risk scoring is always on: only the permission decides.
   const canSeeRiskScoring = mayRiskScoring
@@ -191,12 +122,14 @@ export default function PriorityRulesPage() {
   // Switching a rule on reprioritizes findings across the organization: ask first.
   const [activatingRule, setActivatingRule] = useState<PriorityRule | null>(null)
   const [form, setForm] = useState<FormState>(emptyForm)
+  const [attempted, setAttempted] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const [dryRunRule, setDryRunRule] = useState<DryRunRule | null>(null)
 
   function openCreate() {
     setEditingRule(null)
     setForm(emptyForm)
+    setAttempted(false)
     setIsDialogOpen(true)
   }
 
@@ -210,6 +143,7 @@ export default function PriorityRulesPage() {
       is_active: rule.is_active,
       conditions: (rule.conditions ?? []).map((c) => ({ ...c })),
     })
+    setAttempted(false)
     setIsDialogOpen(true)
   }
 
@@ -283,21 +217,22 @@ export default function PriorityRulesPage() {
   )
 
   async function handleSave() {
-    if (!form.name.trim()) {
-      toast.error(t('prioritization.rules.toast.nameRequired', 'Name is required'))
+    // The button stays enabled: the missing field says so, under itself.
+    const nameMissing = !form.name.trim()
+    const conditionsMissing = form.conditions.length === 0
+    setAttempted(true)
+    if (nameMissing || conditionsMissing) {
+      requestAnimationFrame(() =>
+        document
+          .querySelector<HTMLElement>('[aria-invalid="true"], [data-conditions-missing="true"]')
+          ?.focus()
+      )
       return
     }
 
     const orderNum = Number(form.evaluation_order)
     if (!Number.isFinite(orderNum)) {
-      toast.error(t('prioritization.rules.toast.orderNumber', 'Evaluation order must be a number'))
-      return
-    }
-
-    // The API refuses a rule without conditions: it would re-class every
-    // finding in the organization.
-    if (form.conditions.length === 0) {
-      toast.error(t('prioritization.rules.toast.needCondition', 'Add at least one condition'))
+      toast.error(t('prioritization.rules.toast.orderNumber', 'Rule order must be a number'))
       return
     }
 
@@ -324,7 +259,7 @@ export default function PriorityRulesPage() {
         if (!Number.isFinite(n)) {
           toast.error(
             t('prioritization.rules.toast.invalidNumber', 'Invalid number for {field}', {
-              field: c.field,
+              field: fieldLabel(c.field, t),
             })
           )
           return
@@ -434,13 +369,8 @@ export default function PriorityRulesPage() {
                 </span>
               ) : (
                 conditions.map((c, i) => (
-                  <Badge
-                    key={i}
-                    variant="outline"
-                    className="text-xs font-mono"
-                    title={`${c.field} ${OPERATOR_LABEL[c.operator]} ${formatConditionValue(c)}`}
-                  >
-                    {c.field} {OPERATOR_LABEL[c.operator]} {formatConditionValue(c)}
+                  <Badge key={i} variant="outline">
+                    {describeCondition(c, t, locale)}
                   </Badge>
                 ))
               )}
@@ -453,7 +383,7 @@ export default function PriorityRulesPage() {
         header: ({ column }) => (
           <DataTableColumnHeader
             column={column}
-            title={t('prioritization.rules.col.order', 'Evaluation order')}
+            title={t('prioritization.rules.col.order', 'Rule order')}
           />
         ),
         cell: ({ row }) => <span className="tabular-nums">{row.original.evaluation_order}</span>,
@@ -484,6 +414,8 @@ export default function PriorityRulesPage() {
           return (
             <Can permission={Permission.PriorityRulesWrite}>
               <DataTableRowActions
+                title={rule.name}
+                label={t('common.rowActions.actionsFor', 'Actions for {name}', { name: rule.name })}
                 actions={[
                   {
                     label: t('prioritization.rules.action.edit', 'Edit'),
@@ -491,7 +423,7 @@ export default function PriorityRulesPage() {
                     onClick: () => openEdit(rule),
                   },
                   {
-                    label: t('prioritization.rules.action.dryRun', 'Dry run'),
+                    label: t('prioritization.rules.action.dryRun', 'Test run'),
                     icon: FlaskConical,
                     onClick: () =>
                       setDryRunRule({
@@ -514,7 +446,7 @@ export default function PriorityRulesPage() {
         },
       },
     ],
-    [toggleActive, t]
+    [toggleActive, t, locale]
   )
 
   function renderValueInput(c: Condition, idx: number) {
@@ -561,7 +493,7 @@ export default function PriorityRulesPage() {
         <Input
           value={arr}
           onChange={(e) => updateCondition(idx, { value: e.target.value })}
-          placeholder="critical, high"
+          placeholder={t('prioritization.rules.valuePlaceholder', 'critical, high')}
           aria-label={valueAria}
         />
       )
@@ -579,9 +511,7 @@ export default function PriorityRulesPage() {
           <SelectContent>
             {cfg.options.map((opt) => (
               <SelectItem key={opt} value={opt}>
-                {cfg.optionKeyPrefix
-                  ? t(`${cfg.optionKeyPrefix}.${opt}`, optionFallback(cfg.optionKeyPrefix, opt))
-                  : opt}
+                {optionLabel(c.field, opt, t)}
               </SelectItem>
             ))}
           </SelectContent>
@@ -625,17 +555,6 @@ export default function PriorityRulesPage() {
           </Can>
         </PageHeader>
 
-        <Alert>
-          <Info className="h-4 w-4" />
-          <AlertTitle>{t('prioritization.rules.how.title', 'How evaluation works')}</AlertTitle>
-          <AlertDescription>
-            {t(
-              'prioritization.rules.how.body',
-              "Rules are evaluated from the highest evaluation order down (higher wins). The first active rule whose conditions all match sets the finding's priority class. Inactive rules are skipped."
-            )}
-          </AlertDescription>
-        </Alert>
-
         {isLoading ? (
           <div className="space-y-2">
             <Skeleton className="h-9 w-full max-w-sm" />
@@ -656,6 +575,18 @@ export default function PriorityRulesPage() {
             )}
           />
         )}
+
+        {/* How evaluation works: after the rules, so they come first. */}
+        <Alert>
+          <Info className="h-4 w-4" />
+          <AlertTitle>{t('prioritization.rules.how.title', 'How evaluation works')}</AlertTitle>
+          <AlertDescription>
+            {t(
+              'prioritization.rules.how.body',
+              "Rules run from the highest order number down. The first active rule whose conditions all match sets the finding's priority. Inactive rules are skipped."
+            )}
+          </AlertDescription>
+        </Alert>
       </PageStack>
 
       <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
@@ -684,8 +615,22 @@ export default function PriorityRulesPage() {
                   onChange={(e) => setForm({ ...form, name: e.target.value })}
                   placeholder={t(
                     'prioritization.rules.form.namePlaceholder',
-                    'e.g. KEV on crown jewel → P0'
+                    'e.g., Known exploited on a crown jewel: highest priority'
                   )}
+                  {...fieldErrorProps(
+                    'name',
+                    attempted && !form.name.trim()
+                      ? t('prioritization.rules.toast.nameRequired', 'Name is required')
+                      : null
+                  ).control}
+                />
+                <FieldError
+                  id="name-error"
+                  error={
+                    attempted && !form.name.trim()
+                      ? t('prioritization.rules.toast.nameRequired', 'Name is required')
+                      : null
+                  }
                 />
               </div>
 
@@ -708,7 +653,7 @@ export default function PriorityRulesPage() {
               <div className="grid gap-4 sm:grid-cols-3">
                 <div className="grid gap-2">
                   <Label htmlFor="priority_class">
-                    {t('prioritization.rules.form.target', 'Target priority class')}
+                    {t('prioritization.rules.form.target', 'Set priority to')}
                   </Label>
                   <Select
                     value={form.priority_class}
@@ -731,7 +676,7 @@ export default function PriorityRulesPage() {
 
                 <div className="grid gap-2">
                   <Label htmlFor="evaluation_order">
-                    {t('prioritization.rules.form.order', 'Evaluation order')}
+                    {t('prioritization.rules.form.order', 'Rule order')}
                   </Label>
                   <Input
                     id="evaluation_order"
@@ -767,7 +712,15 @@ export default function PriorityRulesPage() {
                   </Button>
                 </div>
                 {form.conditions.length === 0 ? (
-                  <p className="text-xs text-muted-foreground">
+                  <p
+                    className={cn(
+                      'text-xs',
+                      attempted ? 'font-medium text-destructive' : 'text-muted-foreground'
+                    )}
+                    role={attempted ? 'alert' : undefined}
+                    data-conditions-missing={attempted ? 'true' : undefined}
+                    tabIndex={attempted ? -1 : undefined}
+                  >
                     {t(
                       'prioritization.rules.form.conditionsHelp',
                       'Add at least one condition. A rule applies only to findings that match all of its conditions.'
@@ -798,7 +751,7 @@ export default function PriorityRulesPage() {
                               type="button"
                               variant="ghost"
                               size="icon"
-                              className="h-9 w-9"
+
                               aria-label={t(
                                 'prioritization.rules.cond.removeUnknown',
                                 'Remove unknown condition'
@@ -829,7 +782,7 @@ export default function PriorityRulesPage() {
                             <SelectContent>
                               {(Object.keys(FIELD_CONFIG) as FieldKey[]).map((k) => (
                                 <SelectItem key={k} value={k}>
-                                  {t(`prioritization.rules.field.${k}`, FIELD_CONFIG[k].label)}
+                                  {fieldLabel(k, t)}
                                 </SelectItem>
                               ))}
                             </SelectContent>
@@ -846,7 +799,7 @@ export default function PriorityRulesPage() {
                             <SelectContent>
                               {ops.map((op) => (
                                 <SelectItem key={op} value={op}>
-                                  {OPERATOR_LABEL[op]}
+                                  {operatorLabel(op, t)}
                                 </SelectItem>
                               ))}
                             </SelectContent>
@@ -856,7 +809,7 @@ export default function PriorityRulesPage() {
                             type="button"
                             variant="ghost"
                             size="icon"
-                            className="h-9 w-9"
+
                             aria-label={t('prioritization.rules.cond.remove', 'Remove condition')}
                             onClick={() => removeCondition(idx)}
                           >
@@ -875,21 +828,22 @@ export default function PriorityRulesPage() {
             <Button variant="outline" onClick={() => setIsDialogOpen(false)}>
               {t('common.cancel', 'Cancel')}
             </Button>
-            <Button
-              variant="outline"
-              disabled={form.conditions.length === 0}
-              onClick={() =>
-                setDryRunRule({
-                  name: form.name,
-                  priority_class: form.priority_class,
-                  conditions: form.conditions,
-                })
-              }
-            >
-              <FlaskConical className="me-1 h-4 w-4" />
-              {t('prioritization.rules.action.dryRun', 'Dry run')}
-            </Button>
-            <Button onClick={handleSave} disabled={isSaving || form.conditions.length === 0}>
+            {form.conditions.length > 0 && (
+              <Button
+                variant="outline"
+                onClick={() =>
+                  setDryRunRule({
+                    name: form.name,
+                    priority_class: form.priority_class,
+                    conditions: form.conditions,
+                  })
+                }
+              >
+                <FlaskConical className="me-1 h-4 w-4" />
+                {t('prioritization.rules.action.dryRun', 'Test run')}
+              </Button>
+            )}
+            <Button onClick={handleSave} disabled={isSaving}>
               {isSaving && <Loader2 className="h-4 w-4 animate-spin" />}
               {editingRule
                 ? t('prioritization.rules.form.update', 'Update')

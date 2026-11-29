@@ -29,6 +29,7 @@ import { ChevronRight, Copy } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
 import { copyToClipboard } from '@/lib/clipboard'
+import { useTranslation } from '@/context/i18n-provider'
 import { cn } from '@/lib/utils'
 import { Meter } from './meter'
 
@@ -131,10 +132,11 @@ export function DetailSection({
       {/* The row wraps: in a narrow column the actions drop to their own line
           (end-aligned) instead of squeezing the title to nothing or running
           past the section. The title keeps its natural width and truncates
-          only when it alone is wider than the row. */}
+          only when it alone is wider than the row. The row stops at 40rem, so
+          on a wide page the actions stay near the title they belong to. */}
       <div
         data-slot="detail-section-head"
-        className="flex min-h-7 flex-wrap items-center justify-between gap-x-2 gap-y-1"
+        className="flex min-h-7 max-w-[40rem] flex-wrap items-center justify-between gap-x-2 gap-y-1"
       >
         <h3
           id={headingId}
@@ -198,30 +200,46 @@ export function DetailField({ label, children, full, className }: DetailFieldPro
 // ============================================================================
 
 /**
- * A row of compact numbers under a detail view's header: one bordered strip
- * split into cells (not a card per number), two per row on phones and one
- * row from `sm`. Give it 2–4 `DetailStat`s and leave out a number the data
- * does not have rather than showing a dash.
+ * The compact numbers under a detail view's header: one bordered strip split
+ * into cells (not a card per number). Give it 2–4 `DetailStat`s and leave out
+ * a number the data does not have rather than showing a dash.
+ *
+ * The columns follow the width the strip has, not the viewport (a container
+ * query on a wrapper): two per row, and all in one row only where each cell
+ * gets about 10rem. A drawer about 36rem wide on a wide screen keeps two per
+ * row instead of four squeezed cells that cut their captions.
  */
+const ONE_ROW: Record<number, string> = {
+  1: 'grid-cols-1',
+  2: 'grid-cols-2',
+  3: '@min-[30rem]:grid-cols-3 @min-[30rem]:[&>*:last-child:nth-child(odd)]:col-span-1',
+  4: '@min-[40rem]:grid-cols-4',
+}
+const ONE_ROW_MANY =
+  '@min-[50rem]:grid-cols-[repeat(var(--detail-stat-cols),minmax(0,1fr))] @min-[50rem]:[&>*:last-child:nth-child(odd)]:col-span-1'
+
 export function DetailStatGrid({ className, children, ...props }: React.ComponentProps<'dl'>) {
   const count = React.Children.toArray(children).filter(Boolean).length
   if (count === 0) return null
   return (
-    <dl
-      data-slot="detail-stat-grid"
-      className={cn(
-        'grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border',
-        // An odd count on phones: the last cell takes the whole row instead
-        // of leaving an empty, border-coloured cell beside it.
-        '[&>*:last-child:nth-child(odd)]:col-span-2 sm:[&>*:last-child:nth-child(odd)]:col-span-1',
-        'sm:grid-cols-[repeat(var(--detail-stat-cols),minmax(0,1fr))]',
-        className
-      )}
-      style={{ '--detail-stat-cols': count } as React.CSSProperties}
-      {...props}
-    >
-      {children}
-    </dl>
+    // The wrapper is the container the columns measure; a caller's classes
+    // (a width cap) go on it so the cap counts.
+    <div data-slot="detail-stat-frame" className={cn('@container min-w-0', className)}>
+      <dl
+        data-slot="detail-stat-grid"
+        className={cn(
+          'grid grid-cols-2 gap-px overflow-hidden rounded-lg border bg-border',
+          // An odd count over two columns: the last cell takes the whole row
+          // instead of leaving an empty, border-coloured cell beside it.
+          '[&>*:last-child:nth-child(odd)]:col-span-2',
+          ONE_ROW[count] ?? ONE_ROW_MANY
+        )}
+        style={{ '--detail-stat-cols': count } as React.CSSProperties}
+        {...props}
+      >
+        {children}
+      </dl>
+    </div>
   )
 }
 
@@ -241,10 +259,8 @@ export interface DetailStatProps {
   value: React.ReactNode
   /** Smaller text right after the value ("/ 5"). */
   unit?: React.ReactNode
-  /** One short muted line under the value. */
+  /** One short muted line under the value; it wraps rather than being cut. */
   caption?: React.ReactNode
-  /** Let the caption wrap onto several lines instead of truncating it. */
-  wrapCaption?: boolean
   /** A thin bar under the value (value / max), e.g. slots in use. */
   meter?: { value: number; max: number; label: string }
   /** Colour the value: only for a problem (style contract: never a zero). */
@@ -262,12 +278,11 @@ export function DetailStat({
   meter,
   tone = 'default',
   title,
-  wrapCaption,
   className,
 }: DetailStatProps) {
   return (
     <div className={cn('min-w-0 bg-card px-3 py-2.5', className)} data-slot="detail-stat">
-      <dt className="truncate text-xs text-muted-foreground">{label}</dt>
+      <dt className="text-xs break-words text-muted-foreground">{label}</dt>
       <dd className="mt-0.5 flex min-w-0 items-baseline gap-1" title={title}>
         <span
           className={cn(
@@ -287,12 +302,7 @@ export function DetailStat({
         </dd>
       )}
       {caption && (
-        <dd
-          className={cn(
-            'mt-1 text-xs text-muted-foreground tabular-nums',
-            wrapCaption ? 'min-w-0 break-words' : 'truncate'
-          )}
-        >
+        <dd className="mt-1 min-w-0 text-xs break-words text-muted-foreground tabular-nums">
           {caption}
         </dd>
       )}
@@ -409,22 +419,31 @@ export function DetailCopyId({
   copiedMessage,
   className,
 }: DetailCopyIdProps) {
+  const { t } = useTranslation()
+  const lowerLabel = `${label.charAt(0).toLowerCase()}${label.slice(1)}`
   return (
     <button
       type="button"
       // The name contains the visible ID (WCAG 2.5.3, label in name), so a
       // speech user can say what they see.
-      aria-label={`${ariaLabel ?? `Copy ${label.charAt(0).toLowerCase()}${label.slice(1)}`} ${id}`}
+      title={id}
+      aria-label={`${ariaLabel ?? t('components.shared.detail.copy', 'Copy {label}', { label: lowerLabel })} ${id}`}
       className={cn(
         'inline-flex max-w-full items-center gap-1.5 rounded-sm font-mono text-xs text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none',
         className
       )}
       onClick={() => {
         copyToClipboard(id)
-        toast.success(copiedMessage ?? `${label} copied`)
+        toast.success(
+          copiedMessage ?? t('components.shared.detail.copied', '{label} copied', { label })
+        )
       }}
     >
-      <span className="truncate">{id}</span>
+      {/* An ID is copied, not read: it may end in an ellipsis, whole in the
+          title, the accessible name and the clipboard. */}
+      <span className="truncate" data-cut-tooltip="">
+        {id}
+      </span>
       <Copy className="h-3 w-3 shrink-0" aria-hidden />
     </button>
   )
@@ -460,13 +479,48 @@ export interface DetailChipListProps {
   /** What to show when there are none. */
   empty?: React.ReactNode
   className?: string
+  /** Chips shown before "Show N more" (default `DETAIL_CHIP_LIMIT`). */
+  limit?: number
 }
 
-export function DetailChipList({ chips, label, empty = 'none', className }: DetailChipListProps) {
+/**
+ * Chips shown before "Show N more": a member in 40 access groups or 200
+ * schedules must not turn the sheet into a wall of chips.
+ */
+export const DETAIL_CHIP_LIMIT = 12
+
+export function DetailChipList({
+  chips,
+  label,
+  empty = 'none',
+  className,
+  limit = DETAIL_CHIP_LIMIT,
+}: DetailChipListProps) {
+  const { t } = useTranslation()
+  const [expanded, setExpanded] = React.useState(false)
   if (chips.length === 0) return <span className="text-sm text-muted-foreground">{empty}</span>
+  // Hiding a single chip behind a button saves nothing: show it.
+  const capped = chips.length > limit + 1 && !expanded
+  const shown = capped ? chips.slice(0, limit) : chips
+  const toggle = chips.length > limit + 1 && (
+    <li className="inline-flex">
+      <button
+        type="button"
+        data-slot="detail-chip-toggle"
+        aria-expanded={expanded}
+        onClick={() => setExpanded((v) => !v)}
+        // 28 px like a chip; the hit area reaches 36 px for a finger.
+        className="relative inline-flex h-7 items-center rounded-md px-2 text-sm text-muted-foreground underline-offset-3 after:absolute after:-inset-1 hover:text-foreground hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      >
+        {expanded
+          ? t('common.showFewer', 'Show fewer')
+          : t('common.table.showMore', 'Show {count} more', { count: chips.length - limit })}
+      </button>
+    </li>
+  )
   return (
     <ul className={cn('flex flex-wrap gap-1.5', className)} aria-label={label}>
-      {chips.map((c) => {
+      {shown.map((c) => {
         const Icon = c.icon
         const data = Object.fromEntries(
           Object.entries(c.data ?? {}).map(([k, v]) => [`data-${k}`, v])
@@ -475,7 +529,7 @@ export function DetailChipList({ chips, label, empty = 'none', className }: Deta
           <li
             key={c.key}
             {...data}
-            className="inline-flex h-7 items-center gap-1.5 rounded-md border bg-card px-2 text-sm"
+            className="inline-flex h-7 max-w-full items-center gap-1.5 rounded-md border bg-card px-2 text-sm"
           >
             {Icon && (
               <Icon
@@ -483,12 +537,28 @@ export function DetailChipList({ chips, label, empty = 'none', className }: Deta
                 aria-label={c.iconLabel}
               />
             )}
-            <span className={cn(c.muted && 'text-muted-foreground')}>{c.label}</span>
-            {c.meta}
+            {/* A chip holds a name (a tool, a role): one line, whole in its title. */}
+            <span
+              className={cn('min-w-0 truncate', c.muted && 'text-muted-foreground')}
+              title={typeof c.label === 'string' ? c.label : undefined}
+              data-cut-tooltip=""
+            >
+              {c.label}
+            </span>
+            {/* Muted, so "Empty Team owner" reads as a name and its role. */}
+            {c.meta != null && c.meta !== false && (
+              <span
+                data-slot="detail-chip-meta"
+                className="inline-flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground"
+              >
+                {c.meta}
+              </span>
+            )}
             {c.tag}
           </li>
         )
       })}
+      {toggle}
     </ul>
   )
 }

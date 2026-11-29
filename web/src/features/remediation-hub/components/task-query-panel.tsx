@@ -24,9 +24,10 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { useOwnerNames } from '../api/use-owner-names'
+import { useOwnerLabels } from '../api/use-owner-names'
 import { taskQueryApi, useTaskQuery, type QueryRerunPreview } from '../api/use-task-query'
 import { apiMessage } from './suggestions-inbox'
+import { formatDateTime } from '@/lib/app-locale'
 
 export function TaskQueryPanel({
   taskId,
@@ -41,8 +42,8 @@ export function TaskQueryPanel({
   onChanged?: () => void
 }) {
   const { t } = useTranslation()
-  const owners = useOwnerNames()
   const { data: q, mutate } = useTaskQuery(taskId)
+  const owners = useOwnerLabels([q?.owner_user_id ?? undefined], [])
   const [rerun, setRerun] = useState<QueryRerunPreview | null>(null)
   const [rerunOpen, setRerunOpen] = useState(false)
   const [resumeOpen, setResumeOpen] = useState(false)
@@ -98,7 +99,7 @@ export function TaskQueryPanel({
 
   if (!q) return null
   const isAuto = q.mode === 'auto'
-  const lastRun = q.last_run_at ? new Date(q.last_run_at).toLocaleString() : null
+  const lastRun = q.last_run_at ? formatDateTime(new Date(q.last_run_at)) : null
   const owner = owners.user(q.owner_user_id ?? undefined) ?? t('remediationQuery.task.ownerGone')
 
   return (
@@ -235,7 +236,7 @@ export function TaskQueryPanel({
               onClick={confirmRerun}
               disabled={!rerun || rerun.new === 0 || rerun.room === 0 || busy !== null}
             >
-              {busy === 'add' && <Loader2 className="mr-2 size-4 animate-spin" aria-hidden />}
+              {busy === 'add' && <Loader2 className="size-4 animate-spin" aria-hidden />}
               {t('remediationQuery.task.addConfirm', undefined, {
                 count: Math.min(rerun?.new ?? 0, rerun?.room ?? 0),
               })}

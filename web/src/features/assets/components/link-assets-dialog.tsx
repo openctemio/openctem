@@ -273,9 +273,9 @@ export function LinkAssetsDialog({
           </Button>
           <Button onClick={handleLink} disabled={isSubmitting || selected.size === 0}>
             {isSubmitting ? (
-              <Loader2 className="me-2 h-4 w-4 animate-spin" />
+              <Loader2 className="h-4 w-4 animate-spin" />
             ) : (
-              <Link2 className="me-2 h-4 w-4" />
+              <Link2 className="h-4 w-4" />
             )}
             {isSubmitting
               ? t('assets.link.linking', 'Linking...')

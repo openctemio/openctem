@@ -3,6 +3,7 @@
 import { useCallback } from 'react'
 
 import { useTranslation } from '@/context/i18n-provider'
+import { usePermissionLabel } from '@/lib/use-permission-label'
 
 import type { ClientKind, ConsentBlocked } from '../api/consent'
 
@@ -44,6 +45,7 @@ export const MCP_PENTEST_DRAFT_SCOPE = 'mcp:pentest.draft'
  */
 export function useMcpLabels() {
   const { t } = useTranslation()
+  const permissionLabel = usePermissionLabel()
 
   /** Short name for a chip ("Findings"). */
   const scopeShort = useCallback(
@@ -53,6 +55,8 @@ export function useMcpLabels() {
           return t('mcp.scope.findings.short', 'Findings')
         case 'mcp:assets.read':
           return t('mcp.scope.assets.short', 'Assets')
+        case 'mcp:paths.read':
+          return t('mcp.scope.paths.short', 'Attack paths')
         case 'mcp:compliance.read':
           return t('mcp.scope.compliance.short', 'Compliance')
         case 'mcp:pentest.read':
@@ -66,10 +70,10 @@ export function useMcpLabels() {
         case MCP_PENTEST_DRAFT_SCOPE:
           return t('mcp.scope.pentestDraft.short', 'Pentest drafts')
         default:
-          return scope
+          return permissionLabel(scope)
       }
     },
-    [t]
+    [t, permissionLabel]
   )
 
   /** What the scope lets an application do, in a sentence. */
@@ -82,7 +86,9 @@ export function useMcpLabels() {
             'Read findings, vulnerabilities, priorities and remediation groups'
           )
         case 'mcp:assets.read':
-          return t('mcp.scope.assets.title', 'Read assets and attack paths')
+          return t('mcp.scope.assets.title', 'Read assets')
+        case 'mcp:paths.read':
+          return t('mcp.scope.paths.title', 'Read attack paths and exposure chains')
         case 'mcp:compliance.read':
           return t('mcp.scope.compliance.title', 'Read compliance posture')
         case 'mcp:pentest.read':

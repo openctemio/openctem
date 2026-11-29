@@ -193,7 +193,7 @@ export function LifecycleCreateDialog({
             {t('common.cancel', 'Cancel')}
           </Button>
           <Button onClick={submit} disabled={!canSave}>
-            {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+            {busy && <Loader2 className="h-4 w-4 animate-spin" />}
             {t('findingLifecycle.scheme.create', 'Create lifecycle')}
           </Button>
         </DialogFooter>

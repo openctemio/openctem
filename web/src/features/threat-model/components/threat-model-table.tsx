@@ -6,13 +6,7 @@ import type { ColumnDef } from '@tanstack/react-table'
 import { useTranslation } from '@/context/i18n-provider'
 import { DataTable, DataTableColumnHeader } from '@/features/shared'
 import { Badge } from '@/components/ui/badge'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
+import { FilterSelect } from '@/features/shared/components/filter-select'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { ExternalLink, FileWarning, Info } from 'lucide-react'
@@ -255,86 +249,45 @@ export function ThreatModelTable({
   // The filters sit in the table toolbar rather than a row of their own above it.
   const toolbarStart = (
     <div className="flex min-w-0 flex-wrap items-center gap-2">
-      <Select
+      <FilterSelect
+        label={t('threatModel.table.status', 'Status')}
         value={filters.status}
-        onValueChange={(v) => setFilter({ status: v as ThreatFilters['status'] })}
-      >
-        <SelectTrigger
-          className="h-9 w-auto max-w-52"
-          aria-label={t('threatModel.filter.byStatus', 'Filter by status')}
-        >
-          <SelectValue placeholder={t('threatModel.table.status', 'Status')} />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value={ALL}>{t('threatModel.filter.allStatuses', 'All statuses')}</SelectItem>
-          {statuses.map((s) => (
-            <SelectItem key={s} value={s}>
-              {t(getThreatStatusStyle(s as Threat['status']).labelKey, s)}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+        allValue={ALL}
+        onChange={(v) => setFilter({ status: v as ThreatFilters['status'] })}
+        options={statuses.map((s) => ({
+          value: s,
+          label: t(getThreatStatusStyle(s as Threat['status']).labelKey, s),
+        }))}
+      />
 
-      <Select value={filters.tactic} onValueChange={(v) => setFilter({ tactic: v })}>
-        <SelectTrigger
-          className="h-9 w-auto max-w-52"
-          aria-label={t('threatModel.filter.byTactic', 'Filter by tactic')}
-        >
-          <SelectValue placeholder={t('threatModel.table.tactic', 'Tactic')} />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value={ALL}>{t('threatModel.filter.allTactics', 'All tactics')}</SelectItem>
-          {tactics.map((tactic) => (
-            <SelectItem key={tactic} value={tactic}>
-              {tactic}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      <FilterSelect
+        label={t('threatModel.table.tactic', 'Tactic')}
+        value={filters.tactic}
+        allValue={ALL}
+        onChange={(v) => setFilter({ tactic: v })}
+        options={tactics.map((tactic) => ({ value: tactic, label: tactic }))}
+      />
 
-      <Select value={filters.attacker} onValueChange={(v) => setFilter({ attacker: v })}>
-        <SelectTrigger
-          className="h-9 w-auto max-w-52"
-          aria-label={t('threatModel.filter.byAttacker', 'Filter by attacker')}
-        >
-          <SelectValue placeholder={t('threatModel.table.attacker', 'Attacker')} />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value={ALL}>
-            {t('threatModel.filter.allAttackers', 'All attackers')}
-          </SelectItem>
-          {attackers.map(([id, name]) => (
-            <SelectItem key={id} value={id}>
-              {name}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      <FilterSelect
+        label={t('threatModel.table.attacker', 'Attacker')}
+        value={filters.attacker}
+        allValue={ALL}
+        onChange={(v) => setFilter({ attacker: v })}
+        options={attackers.map(([id, name]) => ({ value: id, label: name }))}
+      />
 
-      <Select value={filters.technique} onValueChange={(v) => setFilter({ technique: v })}>
-        <SelectTrigger
-          className="h-9 w-auto max-w-52"
-          aria-label={t('threatModel.filter.byTechnique', 'Filter by technique')}
-        >
-          <SelectValue placeholder={t('threatModel.table.technique', 'Technique')} />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem value={ALL}>
-            {t('threatModel.filter.allTechniques', 'All techniques')}
-          </SelectItem>
-          {techniques.map(([id, label]) => (
-            <SelectItem key={id} value={id}>
-              {label}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      <FilterSelect
+        label={t('threatModel.table.technique', 'Technique')}
+        value={filters.technique}
+        allValue={ALL}
+        onChange={(v) => setFilter({ technique: v })}
+        options={techniques.map(([id, label]) => ({ value: id, label }))}
+      />
 
       {filtersOn && (
         <Button
           variant="ghost"
           size="sm"
-          className="h-9"
           onClick={() =>
             onFiltersChange({ status: ALL, tactic: ALL, attacker: ALL, technique: ALL })
           }

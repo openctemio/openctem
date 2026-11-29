@@ -66,7 +66,7 @@ export function LivenessHint({ config, onChanged }: { config: ScanConfig; onChan
       </div>
       <Can permission={Permission.ScansWrite} mode="disable">
         <Button size="sm" variant="outline" onClick={() => void switchMode()} disabled={busy}>
-          {busy && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
+          {busy && <Loader2 className="h-4 w-4 animate-spin" />}
           {t('scans.liveness.switch')}
         </Button>
       </Can>

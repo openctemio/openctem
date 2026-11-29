@@ -25,7 +25,8 @@ import { useFitCount } from '@/hooks/use-fit-count'
 import { cellsForType, type SurfaceCell } from './cells-for-type'
 import { ChipMono, ChipRow, FactChip } from './fact-chip'
 import { HttpStatusChip } from './http-status-chip'
-import { EmptyCell, NotCollectedNote } from './not-collected'
+import { EmptyCell } from '@/features/shared/components/empty-cell'
+import { NotCollectedNote } from './not-collected'
 import { MoreChip } from './more-chip'
 import { OverflowChips } from './overflow-chips'
 import { TechChips } from './tech-chips'
@@ -393,7 +394,9 @@ function FittedFacts({ asset, atoms, max }: { asset: Asset; atoms: FactAtom[]; m
   const capped = atoms.slice(0, max)
   const { rowRef, fit } = useFitCount<HTMLDivElement>(
     capped.map((a) => a.key),
-    { gap: FACT_GAP, more: MORE_WIDTH }
+    // Facts beyond the cap always fold into "+N": its room is kept even when
+    // every capped fact fits.
+    { gap: FACT_GAP, more: MORE_WIDTH, alwaysMore: atoms.length > capped.length }
   )
   const shown = capped.slice(0, fit)
   const rest = atoms.length - shown.length
@@ -425,7 +428,6 @@ function FittedFacts({ asset, atoms, max }: { asset: Asset; atoms: FactAtom[]; m
             </button>
           </PopoverTrigger>
           <PopoverContent
-            align="start"
             className="w-[min(380px,calc(100vw-32px))] p-3"
             aria-labelledby={titleId}
             onClick={(e) => e.stopPropagation()}

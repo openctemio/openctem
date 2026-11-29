@@ -363,7 +363,7 @@ export function CharterEditorSheet({
                             type="button"
                             variant="ghost"
                             size="icon"
-                            className="h-8 w-8 shrink-0"
+                            className="shrink-0"
                             onClick={() => successCriteria.remove(index)}
                             aria-label={t(
                               'scoping.charter.removeCriterion',
@@ -554,7 +554,7 @@ export function CharterEditorSheet({
             {isPlanning && (
               <Can permission={Permission.CTEMCyclesWrite} mode="disable">
                 <Button type="submit" disabled={isSubmitting}>
-                  {isSubmitting && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
+                  {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
                   {t('scoping.charter.save', 'Save charter')}
                 </Button>
               </Can>
@@ -600,7 +600,7 @@ function LegacyThreatScenarios({
                       type="button"
                       variant="ghost"
                       size="icon"
-                      className="h-6 w-6"
+
                       aria-label={t('scoping.charter.removeItem', 'Remove {item}', { item })}
                       onClick={() => field.onChange(field.value.filter((v) => v !== item))}
                     >

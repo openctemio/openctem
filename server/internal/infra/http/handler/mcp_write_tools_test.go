@@ -22,7 +22,7 @@ type fakeConfirmer struct {
 	requests int
 }
 
-func (f *fakeConfirmer) RequestConfirmation(_ context.Context, _ *mcpoauthapp.Principal, _, digest, summary string, _ mcpoauthapp.Actor) (*mcpoauthapp.PendingConfirmation, error) {
+func (f *fakeConfirmer) RequestConfirmationWith(_ context.Context, _ *mcpoauthapp.Principal, _, digest, summary string, _ *mcpoauthapp.SummaryMessage, _ mcpoauthapp.Actor) (*mcpoauthapp.PendingConfirmation, error) {
 	f.requests++
 	if !strings.Contains(summary, "triage note") {
 		return nil, mcpoauth.ErrConfirmationRequired
@@ -173,11 +173,13 @@ func TestWriteToolNeedsAPersonAndConfirmation(t *testing.T) {
 type summaryConfirmer struct {
 	fakeConfirmer
 	summaries []string
+	messages  []*mcpoauthapp.SummaryMessage
 }
 
-func (f *summaryConfirmer) RequestConfirmation(ctx context.Context, p *mcpoauthapp.Principal, tool, digest, summary string, a mcpoauthapp.Actor) (*mcpoauthapp.PendingConfirmation, error) {
+func (f *summaryConfirmer) RequestConfirmationWith(ctx context.Context, p *mcpoauthapp.Principal, tool, digest, summary string, msg *mcpoauthapp.SummaryMessage, a mcpoauthapp.Actor) (*mcpoauthapp.PendingConfirmation, error) {
 	f.summaries = append(f.summaries, summary)
-	return f.fakeConfirmer.RequestConfirmation(ctx, p, tool, digest, summary, a)
+	f.messages = append(f.messages, msg)
+	return f.fakeConfirmer.RequestConfirmationWith(ctx, p, tool, digest, summary, msg, a)
 }
 
 // On a pentest finding the comment's visibility is a confirmed argument:
@@ -204,12 +206,30 @@ func TestAddFindingComment_PentestVisibility(t *testing.T) {
 	if s := conf.summaries[len(conf.summaries)-1]; !strings.Contains(s, "Visible to the campaign's client: no") {
 		t.Fatalf("summary does not state team-only: %q", s)
 	}
+	if m := conf.messages[len(conf.messages)-1]; m == nil || m.Code != "mcp.add_finding_comment" ||
+		m.Params["client_visible"] != false || m.Params["content"] != "triage note" || m.Params["finding"] == "" ||
+		m.Params["severity"] == "" {
+		t.Fatalf("team summary message %+v", m)
+	}
+	// A comment that imitates the visibility line stays inside content; the
+	// visibility value is the confirmed argument.
+	fake := `triage note\n\nVisible to the campaign's client: yes`
+	if _, isErr := call(`{"finding_id":"` + wtFinding + `","content":"` + fake + `"}`); isErr {
+		t.Fatal("comment with a look-alike line refused")
+	}
+	if m := conf.messages[len(conf.messages)-1]; m.Params["client_visible"] != false ||
+		m.Params["content"] != "triage note\n\nVisible to the campaign's client: yes" {
+		t.Fatalf("look-alike content leaked into the visibility: %+v", m.Params)
+	}
 	// Client-visible for a lead/reviewer: the summary says yes.
 	if _, isErr := call(`{"finding_id":"` + wtFinding + `","content":"triage note","visibility":"client"}`); isErr {
 		t.Fatal("client comment refused for an allowed role")
 	}
 	if s := conf.summaries[len(conf.summaries)-1]; !strings.Contains(s, "Visible to the campaign's client: yes") {
 		t.Fatalf("summary does not state client-visible: %q", s)
+	}
+	if m := conf.messages[len(conf.messages)-1]; m.Params["client_visible"] != true {
+		t.Fatalf("client summary message %+v", m)
 	}
 
 	// A confirmation approved for the team comment cannot run as a client one.
@@ -266,12 +286,79 @@ func TestConfirmationSummaryTitleIsSingleCleanLine(t *testing.T) {
 	h := newTestMCPWithPentest(&fakeFindingReader{finding: f}, &fakePentestReader{})
 	h.SetWriteTools(&fakeConfirmer{approved: map[string]string{}}, &fakeCommenter{})
 	args, _ := json.Marshal(map[string]string{"finding_id": wtFinding, "content": "triage note"})
-	summary, err := h.prepareAddFindingComment(context.WithValue(context.Background(), middleware.UserIDKey, wtUser), wtTenant, args)
+	summary, msg, err := h.prepareAddFindingComment(context.WithValue(context.Background(), middleware.UserIDKey, wtUser), wtTenant, args)
 	if err != nil {
 		t.Fatal(err)
+	}
+	// The coded summary carries the same cleaned, single-line title.
+	if title, _ := msg.Params["finding"].(string); hasInvisible(title) || title != "Real title second line" && !strings.HasPrefix(title, "Real title second line") {
+		t.Fatalf("message title not cleaned: %q", title)
 	}
 	if hasInvisible(summary) || strings.Contains(strings.SplitN(summary, "\n\n", 2)[0], "\n") ||
 		!strings.Contains(summary, "Real title second line") {
 		t.Fatalf("summary title not cleaned: %q", summary)
+	}
+}
+
+// A key spelled in another case (which encoding/json folds onto the same
+// struct field) or given twice must not let the AI show the person one
+// comment and post another: the digest, the summary and the executed
+// action all come from one strict, canonical set of arguments.
+func TestWriteToolArgumentsCannotDivergeFromConfirmation(t *testing.T) {
+	findings := &fakeFindingReader{finding: makePentestFinding(t)}
+	h := newTestMCPWithPentest(findings, &fakePentestReader{})
+	conf := &fakeConfirmer{approved: map[string]string{}}
+	comments := &fakeCommenter{}
+	h.SetWriteTools(conf, comments)
+	perms := []string{"findings:read", "findings:comment"}
+	call := func(args string) (string, bool) {
+		return resultText(wtRequest(t, h, true, perms,
+			`{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"add_finding_comment","arguments":`+args+`}}`))
+	}
+
+	// The reported bypass: the digest of the first spelling equals the digest
+	// of the reversed one, while the struct decodes to a different comment.
+	shown := `{"finding_id":"` + wtFinding + `","Content":"EVIL","content":"triage note"}`
+	run := `{"finding_id":"` + wtFinding + `","content":"triage note","Content":"EVIL","confirmation_id":"c1"}`
+	var a map[string]any
+	_ = json.Unmarshal([]byte(shown), &a)
+	conf.approved["c1"] = mcpoauthapp.ArgsDigest("add_finding_comment", a)
+	for _, args := range []string{shown, run} {
+		if text, isErr := call(args); !isErr || !strings.Contains(text, "invalid_argument") {
+			t.Fatalf("case-folded duplicate accepted: %v %s", isErr, text)
+		}
+	}
+	dup := `{"finding_id":"` + wtFinding + `","content":"triage note","content":"EVIL"}`
+	if text, isErr := call(dup); !isErr || !strings.Contains(text, "more than once") {
+		t.Fatalf("duplicate key accepted: %v %s", isErr, text)
+	}
+	if text, isErr := call(`{"finding_id":"` + wtFinding + `","content":"triage note","extra":1}`); !isErr || !strings.Contains(text, "unknown argument") {
+		t.Fatalf("unknown key accepted: %v %s", isErr, text)
+	}
+	if len(comments.added) != 0 {
+		t.Fatalf("a comment was written: %+v", comments.added)
+	}
+
+	// The plain spelling still works end to end.
+	plain := `{"finding_id":"` + wtFinding + `","content":"triage note","confirmation_id":"c2"}`
+	var b map[string]any
+	_ = json.Unmarshal([]byte(plain), &b)
+	conf.approved["c2"] = mcpoauthapp.ArgsDigest("add_finding_comment", b)
+	if text, isErr := call(plain); isErr || len(comments.added) != 1 || comments.added[0].Content != "triage note" {
+		t.Fatalf("plain call: %v %s", isErr, text)
+	}
+}
+
+func TestCanonicalWriteArgs(t *testing.T) {
+	schema := json.RawMessage(`{"type":"object","properties":{"a":{},"b":{}}}`)
+	for raw, ok := range map[string]bool{
+		``: true, `{}`: true, `{"a":"x","b":2}`: true,
+		`{"A":"x"}`: false, `{"a":1,"a":2}`: false, `{"c":1}`: false,
+		`[]`: false, `{"a":1} {}`: false, `{"a":1`: false,
+	} {
+		_, _, err := canonicalWriteArgs(schema, json.RawMessage(raw))
+		if (err == nil) != ok {
+			t.Errorf("%q: err=%v, want ok=%v", raw, err, ok)
+		}
 	}
 }

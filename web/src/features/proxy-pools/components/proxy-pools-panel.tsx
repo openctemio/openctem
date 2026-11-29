@@ -1,12 +1,14 @@
 'use client'
 
+import { useState } from 'react'
+
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTranslation } from '@/context/i18n-provider'
 import { ErrorState, MetricStrip, PageStack } from '@/features/shared'
 import { Permission, usePermissions } from '@/lib/permissions'
 
 import { PROXY_HEALTH_REFRESH_MS, useProxyPools } from '../api/use-proxy-pools'
-import { summarizePools } from '../lib/health-summary'
+import { poolHasHealth, summarizePools, type HealthFilter } from '../lib/health-summary'
 import { DefaultPoolSection } from './default-pool-section'
 import { MorePoolsSection } from './more-pools-section'
 import { ScannerAddressesCard } from './scanner-addresses-card'
@@ -24,6 +26,7 @@ export function ProxyPoolsPanel() {
   const canDelete = can(Permission.SensorEgressDelete)
   const { data, error, isLoading, mutate } = useProxyPools(canRead, PROXY_HEALTH_REFRESH_MS)
   const pools = data?.items ?? []
+  const [health, setHealth] = useState<HealthFilter | null>(null)
 
   if (error) {
     return (
@@ -37,6 +40,9 @@ export function ProxyPoolsPanel() {
   if (isLoading) return <Skeleton className="h-48 w-full" />
 
   const s = summarizePools(pools)
+  const toggle = (state: HealthFilter) => setHealth((cur) => (cur === state ? null : state))
+  const others = pools.filter((p) => !p.is_default)
+  const shown = health ? others.filter((p) => poolHasHealth(p, health)) : others
   return (
     <PageStack data-testid="proxy-pools-panel">
       {s.total > 0 && (
@@ -46,26 +52,40 @@ export function ProxyPoolsPanel() {
               key: 'proxies',
               label: t('proxyPools.strip.proxies', 'Proxies in use'),
               value: s.total - s.disabled,
+              active: health === null,
+              isDefault: true,
+              onClick: () => setHealth(null),
             },
-            { key: 'healthy', label: t('proxyPools.state.healthy', 'Healthy'), value: s.healthy },
+            {
+              key: 'healthy',
+              label: t('proxyPools.state.healthy', 'Healthy'),
+              value: s.healthy,
+              active: health === 'healthy',
+              onClick: () => toggle('healthy'),
+            },
             {
               key: 'probation',
               label: t('proxyPools.state.probation', 'Probation'),
               value: s.probation,
               tone: 'warning',
+              active: health === 'probation',
+              onClick: () => toggle('probation'),
             },
             {
               key: 'quarantined',
               label: t('proxyPools.state.quarantined', 'Quarantined'),
               value: s.quarantined,
               tone: 'danger',
+              active: health === 'quarantined',
+              onClick: () => toggle('quarantined'),
             },
           ]}
         />
       )}
       <DefaultPoolSection pool={pools.find((p) => p.is_default)} canWrite={canWrite} />
       <MorePoolsSection
-        pools={pools.filter((p) => !p.is_default)}
+        pools={shown}
+        filter={health ? { state: health, total: others.length } : undefined}
         canWrite={canWrite}
         canDelete={canDelete}
       />

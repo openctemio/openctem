@@ -195,9 +195,13 @@ export function AssignmentRuleDetailSheet({
       )
       if (result) {
         toast.success(
-          t('org.assignmentRules.testMatched', 'Rule matched {count} finding(s)', {
-            count: result.matching_findings,
-          })
+          t(
+            'org.assignmentRules.testMatched',
+            'Rule matched {count, plural, one {# finding} other {# findings}}',
+            {
+              count: result.matching_findings,
+            }
+          )
         )
       }
     } catch (error) {
@@ -268,7 +272,7 @@ export function AssignmentRuleDetailSheet({
                   aria-label={t('org.ruleDetail.ruleName', 'Rule name')}
                   value={editForm.name}
                   onChange={(e) => setEditForm({ ...editForm, name: e.target.value })}
-                  className="h-8 text-base font-semibold"
+                  className="text-base font-semibold"
                 />
               ) : (
                 (rule?.name ?? t('org.ruleDetail.fallbackTitle', 'Assignment rule'))

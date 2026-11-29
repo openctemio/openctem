@@ -27,6 +27,7 @@ import { useTranslation } from '@/context/i18n-provider'
 import { ApiClientError } from '@/lib/api/error-handler'
 import type { Program, ProgramScopeSource } from '../api/programs-api.types'
 import { setProgramSource, syncProgram } from '../api/use-programs'
+import { formatDateTime } from '@/lib/app-locale'
 
 export const SCOPE_SOURCE_LABEL: Record<ProgramScopeSource, string> = {
   paste: 'Pasted by hand',
@@ -128,9 +129,9 @@ export function ProgramSource({ program: p, canWrite, onChanged }: ProgramSource
                 disabled={busy}
               >
                 {busy ? (
-                  <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                  <Loader2 className="h-4 w-4 animate-spin" />
                 ) : (
-                  <RefreshCw className="mr-2 h-4 w-4" />
+                  <RefreshCw className="h-4 w-4" />
                 )}
                 {t('programs.source.syncNow', 'Sync now')}
               </Button>
@@ -179,7 +180,7 @@ export function ProgramSource({ program: p, canWrite, onChanged }: ProgramSource
             <dt className="text-muted-foreground">{t('programs.source.lastSync', 'Last sync')}</dt>
             <dd>
               {p.sync?.last_synced_at
-                ? new Date(p.sync.last_synced_at).toLocaleString()
+                ? formatDateTime(new Date(p.sync.last_synced_at))
                 : t('programs.source.never', 'Never')}
             </dd>
           </>
@@ -275,7 +276,7 @@ export function ProgramSource({ program: p, canWrite, onChanged }: ProgramSource
           )}
           <div className="flex gap-2 sm:col-span-2">
             <Button onClick={save} disabled={busy}>
-              {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {busy && <Loader2 className="h-4 w-4 animate-spin" />}
               {t('programs.source.save', 'Save source')}
             </Button>
             <Button variant="ghost" onClick={() => setEditing(false)} disabled={busy}>

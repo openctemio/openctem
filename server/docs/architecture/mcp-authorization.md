@@ -82,6 +82,7 @@ and is neither the public origin nor one of `CORS_ALLOWED_ORIGINS`
 |---|---|
 | `mcp:findings.read` | `findings:read` |
 | `mcp:assets.read` | `assets:read` |
+| `mcp:paths.read` | `attack_surface:paths:read` (the exposure chains tool); a grant made before this scope existed does not include it |
 | `mcp:compliance.read` | `compliance:frameworks:read` |
 | `mcp:pentest.read` | `pentest:campaigns:read`, `pentest:findings:read`, `pentest:retests:read`, `pentest:templates:read` |
 | `mcp:scope.read` | `attack_surface:scope:read` |
@@ -364,6 +365,18 @@ Sender-constrained tokens (RFC 9449), `pkg/dpop` and `mcpoauth/dpop.go`:
 | Store | `mcp_action_confirmations` (migration `001487`): connection, user, tool, SHA-256 of the canonical arguments (without `confirmation_id`), server-written summary, status, 5-minute expiry |
 | Web | `/mcp/confirm/<id>` (signed-in session; same user and organization; summary shown as text) |
 | API | `GET /api/v1/mcp-access/confirmations/{id}`, `POST …/approve`, `POST …/deny` (API keys refused) |
+
+The summary is also stored as a stable message: `summary_code` (for
+example `mcp.add_finding_comment`) and `summary_params`, a JSON object of
+typed values (`finding`, `severity`, `content`, and `client_visible` on a
+pentest finding; migration `mcp_confirmation_summary_code`). The web
+translates the code and shows the AI-written `content` and the client
+visibility as separate fields, so a comment that imitates a "Visible to the
+campaign's client" line cannot pass for the real one. The English `summary`
+stays as the fallback, for audit and older consoles. A code that does not
+match `^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*$` or values over 12 KiB are not stored
+(the request still succeeds with the English summary alone). Both fields are
+omitted from `GET /api/v1/mcp-access/confirmations/{id}` when empty.
 
 Flow: `tools/list` shows a write tool only to an OAuth connection holding
 its permission. First call: arguments validated, data scope checked, a

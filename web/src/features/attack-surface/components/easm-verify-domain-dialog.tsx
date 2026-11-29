@@ -42,7 +42,7 @@ function CopyValue({ label, value }: { label: string; value: string }) {
           type="button"
           variant="ghost"
           size="icon"
-          className="h-7 w-7 shrink-0"
+          className="shrink-0"
           aria-label={`Copy ${label.toLowerCase()}`}
           onClick={async () => {
             try {
@@ -176,7 +176,7 @@ export function VerifyDomainDialog({
           )}
           {current && !current.managed && !verified && (
             <Button onClick={() => void check()} disabled={busy}>
-              <RefreshCw className="me-2 h-4 w-4" aria-hidden />
+              <RefreshCw className="h-4 w-4" aria-hidden />
               Check now
             </Button>
           )}

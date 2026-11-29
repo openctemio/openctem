@@ -21,6 +21,7 @@ import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTranslation } from '@/context/i18n-provider'
 import { ErrorState } from '@/features/shared'
+import { BreakText } from '@/features/shared/components/break-text'
 import { SettingsSaveBar } from '@/features/shared/components/settings-save-bar'
 import { TonePill } from '@/features/shared/components/tone-pill'
 import { AdminApiError } from '@console/lib/admin-api/client'
@@ -49,7 +50,7 @@ interface Row {
   url: string
 }
 
-/** The plain words of a test fetch outcome code. */
+/** The plain words of a test fetch outcome code (blocked_address, not_verified, not_configured). */
 export function probeErrorText(r: FeedProbeResult, t: TFn): string {
   switch (r.error) {
     case 'blocked_address':
@@ -57,29 +58,19 @@ export function probeErrorText(r: FeedProbeResult, t: TFn): string {
         'admin.feedSources.probe.blocked',
         'The address points to an internal network, which the platform never reaches.'
       )
-    case 'not_found':
-      return t('admin.feedSources.probe.notFound', 'No feed files were found at this address.')
-    case 'http_error':
-      return t('admin.feedSources.probe.http', 'The server answered with status {status}.', {
-        status: r.http_status ?? 0,
-      })
-    case 'root_mismatch':
-      return t(
-        'admin.feedSources.probe.root',
-        'The files are not signed by the root this server trusts. Nothing would be imported from here.'
-      )
-    case 'pointer_invalid':
-      return t(
-        'admin.feedSources.probe.pointer',
-        'The newest release there does not check out (bad signature or expired).'
-      )
     case 'not_configured':
       return t(
         'admin.feedSources.probe.notConfigured',
         'The vulnerability feed import is not available on this server.'
       )
     default:
-      return t('admin.feedSources.probe.unreachable', 'The address could not be reached.')
+      // not_verified: unreachable, no feed files, an error status or files
+      // that do not verify all answer the same, so the test is no probe of
+      // which hosts answer (the server log names the cause).
+      return t(
+        'admin.feedSources.probe.notVerified',
+        'No verified feed was found at this address. The server log names the cause.'
+      )
   }
 }
 
@@ -178,7 +169,7 @@ function SourcesForm({
 
   return (
     <>
-      <CardContent className="space-y-5 text-sm">
+      <CardContent className="space-y-5 text-body">
         {settings.locked_by_environment && (
           <LockedByEnvironment envVar={settings.env_vars.join(', ')} />
         )}
@@ -205,7 +196,7 @@ function SourcesForm({
             className="font-mono"
             placeholder="https://"
           />
-          <p className="text-xs text-muted-foreground">
+          <p className="text-cap text-muted-foreground">
             {relay
               ? t(
                   'admin.feedSources.baseHintRelay',
@@ -222,7 +213,7 @@ function SourcesForm({
           <h3 id={`${id}-mirrors`} className="font-medium">
             {t('admin.feedSources.mirrorsTitle', 'Mirrors')}
           </h3>
-          <p className="text-xs text-muted-foreground" data-relay={relay ? 'on' : 'off'}>
+          <p className="text-cap text-muted-foreground" data-relay={relay ? 'on' : 'off'}>
             {relay
               ? t(
                   'admin.feedSources.mirrorsRelay',
@@ -279,7 +270,7 @@ function SourcesForm({
           )}
         </section>
 
-        <p className="text-xs text-muted-foreground">{sourceText}</p>
+        <p className="text-cap text-muted-foreground">{sourceText}</p>
 
         <section className="space-y-2" aria-labelledby={`${id}-trust`}>
           <h3 id={`${id}-trust`} className="font-medium">
@@ -294,7 +285,7 @@ function SourcesForm({
                 ? t('admin.feedSources.rootOfficial', 'Official root')
                 : t('admin.feedSources.rootCustom', 'Custom root (set on the server)')}
               {settings.root_key_id && (
-                <span className="block break-all font-mono text-xs text-muted-foreground">
+                <span className="block break-all font-mono text-code text-muted-foreground">
                   {settings.root_key_id}
                 </span>
               )}
@@ -308,7 +299,7 @@ function SourcesForm({
                 : t('admin.feedSources.bundleDirNo', 'Set on the server: no')}
             </dd>
           </dl>
-          <p className="text-xs text-muted-foreground">
+          <p className="text-cap text-muted-foreground">
             {t(
               'admin.feedSources.trustHint',
               'These two are changed only on the server. Every downloaded file is checked against the signing root, so a wrong address can stop the feed but never change what is imported.'
@@ -332,7 +323,7 @@ function SourcesForm({
                 {t('admin.feedSources.testButton', 'Test fetch')}
               </Button>
             </div>
-            <p className="text-xs text-muted-foreground">
+            <p className="text-cap text-muted-foreground">
               {relay
                 ? t(
                     'admin.feedSources.testRelay',
@@ -362,7 +353,9 @@ function SourcesForm({
                             : t('admin.feedSources.probe.failed', 'Failed')
                         }
                       />
-                      <span className="min-w-0 break-all font-mono text-xs">{r.origin}</span>
+                      <span className="min-w-0 break-words text-code">
+                        <BreakText>{r.origin}</BreakText>
+                      </span>
                     </div>
                     <p className="text-muted-foreground">
                       {r.ok

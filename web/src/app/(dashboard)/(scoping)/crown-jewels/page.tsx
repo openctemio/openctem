@@ -59,13 +59,7 @@ import {
   DialogTitle,
   DialogBody,
 } from '@/components/ui/dialog'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
+import { FilterSelect } from '@/features/shared/components/filter-select'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { toast } from 'sonner'
 import {
@@ -278,13 +272,16 @@ export default function CrownJewelsPage() {
     tags: '',
   })
 
+  // The register's total is the server's count, not the rows loaded: past the
+  // row cap the tile still says how many crown jewels the organization has.
+  const registerTotal = apiCrownJewels?.total
   const stats = useMemo(() => {
     const jewels = crownJewels
     return {
-      total: jewels.length,
+      total: Math.max(registerTotal ?? 0, jewels.length),
       exposed: jewels.filter(isExposed).length,
     }
-  }, [crownJewels])
+  }, [crownJewels, registerTotal])
 
   const assetTypes = useMemo(
     () => [...new Set(crownJewels.map((j) => j.assetType).filter(Boolean) as string[])].sort(),
@@ -316,6 +313,7 @@ export default function CrownJewelsPage() {
         setFilterType('all')
       },
       active: filterExposure === 'all' && filterType === 'all',
+      isDefault: true,
     },
     {
       key: 'exposed',
@@ -551,6 +549,8 @@ export default function CrownJewelsPage() {
         const jewel = row.original
         return (
           <DataTableRowActions
+            title={jewel.name}
+            label={t('common.rowActions.actionsFor', 'Actions for {name}', { name: jewel.name })}
             actions={[
               {
                 label: t('crownJewels.viewDetails', 'View details'),
@@ -583,7 +583,7 @@ export default function CrownJewelsPage() {
       <Main>
         <PageStack>
           <PageHeader
-            title={t('crownJewels.title', 'Crown jewels')}
+            title={t('nav.item.business-context', 'Business context')}
             description={t(
               'crownJewels.description',
               'The assets whose compromise would hurt the business most.'
@@ -591,7 +591,7 @@ export default function CrownJewelsPage() {
           >
             <Can permission={Permission.AssetsWrite}>
               <Button size="sm" onClick={() => setIsCreateOpen(true)}>
-                <Plus className="me-2 h-4 w-4" />
+                <Plus className="h-4 w-4" />
                 {t('crownJewels.designate', 'Designate crown jewel')}
               </Button>
             </Can>
@@ -601,7 +601,7 @@ export default function CrownJewelsPage() {
             label={t('businessContext.sectionsLabel', 'Business context sections')}
           />
 
-          <MetricStrip loading={isLoading} items={metrics} />
+          <MetricStrip loading={isLoading} items={metrics} listFirst />
 
           <div>
             <DataTable
@@ -626,52 +626,36 @@ export default function CrownJewelsPage() {
               }
               toolbarStart={
                 <>
-                  <Select value={filterExposure} onValueChange={setFilterExposure}>
-                    <SelectTrigger
-                      className="h-9 w-auto min-w-36"
-                      aria-label={t('crownJewels.filter.exposure.aria', 'Filter by exposure')}
-                    >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">
-                        {t('crownJewels.filter.exposure.any', 'Any exposure')}
-                      </SelectItem>
-                      <SelectItem value="exposed">
-                        {t('crownJewels.exposed', 'Internet-exposed')}
-                      </SelectItem>
-                      <SelectItem value="not_exposed">
-                        {t('crownJewels.notExposed', 'Not exposed')}
-                      </SelectItem>
-                    </SelectContent>
-                  </Select>
+                  <FilterSelect
+                    label={t('crownJewels.col.exposure', 'Exposure')}
+                    value={filterExposure}
+                    allValue="all"
+                    onChange={setFilterExposure}
+                    options={[
+                      { value: 'exposed', label: t('crownJewels.exposed', 'Internet-exposed') },
+                      { value: 'not_exposed', label: t('crownJewels.notExposed', 'Not exposed') },
+                    ]}
+                  />
                   {assetTypes.length > 1 && (
-                    <Select value={filterType} onValueChange={setFilterType}>
-                      <SelectTrigger
-                        className="h-9 w-auto min-w-32"
-                        aria-label={t('crownJewels.filter.type.aria', 'Filter by asset type')}
-                      >
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="all">
-                          {t('crownJewels.filter.type.all', 'All types')}
-                        </SelectItem>
-                        {assetTypes.map((type) => (
-                          <SelectItem key={type} value={type}>
-                            {assetTypeLabel(type)}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    <FilterSelect
+                      label={t('crownJewels.sheet.type', 'Type')}
+                      value={filterType}
+                      allValue="all"
+                      onChange={setFilterType}
+                      options={assetTypes.map((type) => ({
+                        value: type,
+                        label: assetTypeLabel(type),
+                      }))}
+                    />
                   )}
                 </>
               }
               toolbarEnd={
                 <Button
+                  iconOnlyBelow="md"
                   variant="outline"
                   size="sm"
-                  className="h-9"
+
                   onClick={handleExport}
                   disabled={crownJewels.length === 0}
                 >
@@ -698,6 +682,7 @@ export default function CrownJewelsPage() {
           <CappedNotice
             loaded={(apiCrownJewels?.data ?? []).length}
             total={apiCrownJewels?.total ?? 0}
+            allHref="/assets?is_crown_jewel=true"
           />
         </PageStack>
       </Main>
@@ -1061,7 +1046,7 @@ export default function CrownJewelsPage() {
                   {viewJewel.owner || t('crownJewels.unassigned', 'Unassigned')}
                 </p>
                 {viewJewel.ownerEmail ? (
-                  <p className="flex items-center gap-1 text-sm break-all text-muted-foreground">
+                  <p className="flex items-center gap-1 text-sm break-words text-muted-foreground">
                     <Mail className="h-3 w-3 shrink-0" />
                     {viewJewel.ownerEmail}
                   </p>

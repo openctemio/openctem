@@ -47,14 +47,17 @@ describe('EpssBar', () => {
 })
 
 describe('ExploitSignals cell variant', () => {
-  it('always shows the EPSS bar first, then KEV and Ransomware', () => {
+  it('always shows the EPSS bar first, then KEV, then Ransomware folded into "+1"', () => {
     const { container } = render(
       <ExploitSignals variant="cell" isInKev kevRansomware epssScore={0.05} />
     )
     const slots = [...container.querySelectorAll('[data-slot]')]
       .map((e) => e.getAttribute('data-slot'))
-      .filter((s) => s === 'epss-bar' || s === 'kev-badge' || s === 'ransomware-chip')
-    expect(slots).toEqual(['epss-bar', 'kev-badge', 'ransomware-chip'])
+      .filter(
+        (s) =>
+          s === 'epss-bar' || s === 'kev-badge' || s === 'ransomware-chip' || s === 'signals-more'
+      )
+    expect(slots).toEqual(['epss-bar', 'kev-badge', 'signals-more'])
     // No EPSS chip next to the bar.
     expect(container.querySelector('[data-slot="epss-chip"]')).toBeNull()
   })
@@ -128,12 +131,22 @@ const base = {
 } as unknown as Finding
 
 describe('FindingAssetCell', () => {
-  it('shows the asset with its markers and the place below', () => {
-    render(<FindingAssetCell finding={base} />)
-    expect(screen.getByText('proxy-edge-01')).toBeTruthy()
+  it('shows the asset with its markers on one line, the place in its name', () => {
+    const { container } = render(<FindingAssetCell finding={base} />)
+    const name = screen.getByText('proxy-edge-01')
     expect(screen.getByRole('img', { name: 'Internet-facing' })).toBeTruthy()
     expect(screen.getByRole('img', { name: 'Crown jewel' })).toBeTruthy()
-    expect(screen.getByText('/preview')).toBeTruthy()
+    // One line: the place is not drawn, it is read with the asset.
+    expect(screen.queryByText('/preview')).toBeNull()
+    expect(name.getAttribute('aria-label')).toContain('/preview')
+    const cell = container.querySelector('[data-slot="finding-asset-cell"]') as HTMLElement
+    expect(cell.className).not.toContain('flex-col')
+  })
+
+  it('shows the place as the line when the finding has no asset name', () => {
+    const f = { ...base, location: { detail: 'src/app/login.ts' } } as unknown as Finding
+    render(<FindingAssetCell finding={f} />)
+    expect(screen.getByText('src/app/login.ts')).toBeTruthy()
   })
 })
 

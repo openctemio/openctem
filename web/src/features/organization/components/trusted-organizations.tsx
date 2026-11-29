@@ -18,7 +18,6 @@ import { toast } from 'sonner'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
   Dialog,
@@ -58,7 +57,7 @@ import { MAX_EXTERNAL_ACCESS_DAYS, formatShortDate } from '../lib/external-acces
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { confirmName } from '@/lib/confirm-name'
 import { useTranslation } from '@/context/i18n-provider'
-import { PageStack } from '@/features/shared'
+import { PageStack, SettingsSection } from '@/features/shared'
 
 const DEFAULT_SETTINGS: OrgTrustSettingsInput = {
   max_role: 'member',
@@ -152,7 +151,7 @@ function TrustSettingsFields({
       <div className="flex items-start justify-between gap-4">
         <div>
           <Label htmlFor="trust-mfa-evidence">
-            {t('settings.trust.mfaEvidence', 'Require proof of MFA')}
+            {t('settings.trust.mfaEvidence', 'Require proof of two-factor sign-in')}
           </Label>
           <p className="text-xs text-muted-foreground">
             {t(
@@ -288,7 +287,7 @@ function CreateTrustDialog({
               {t('common.cancel', 'Cancel')}
             </Button>
             <Button type="submit" disabled={busy || !domain.trim()}>
-              {busy && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
+              {busy && <Loader2 className="h-4 w-4 animate-spin" />}
               {t('settings.trust.create.submit', 'Request trust')}
             </Button>
           </DialogFooter>
@@ -401,7 +400,7 @@ function EditTrustDialog({
             onClick={() => (weakened.length > 0 ? setConfirmWeaker(true) : void save())}
             disabled={busy}
           >
-            {busy && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
+            {busy && <Loader2 className="h-4 w-4 animate-spin" />}
             {t('common.save', 'Save')}
           </Button>
         </DialogFooter>
@@ -514,11 +513,7 @@ function ApproveTrustDialog({
             {t('common.cancel', 'Cancel')}
           </Button>
           <Button onClick={approve} disabled={busy}>
-            {busy ? (
-              <Loader2 className="me-2 h-4 w-4 animate-spin" />
-            ) : (
-              <Check className="me-2 h-4 w-4" />
-            )}
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Check className="h-4 w-4" />}
             {t('settings.trust.approve.submit', 'Approve')}
           </Button>
         </DialogFooter>
@@ -548,8 +543,10 @@ function TrustRow({
     trust.accept_home_sso
       ? t('settings.trust.fact.ssoAccepted', 'their SSO accepted')
       : t('settings.trust.fact.ssoNotAccepted', 'their SSO not accepted'),
-    trust.require_mfa_evidence ? t('settings.trust.fact.mfaRequired', 'MFA proof required') : null,
-    trust.home_attests_mfa ? t('settings.trust.fact.mfaAttested', 'MFA attested') : null,
+    trust.require_mfa_evidence
+      ? t('settings.trust.fact.mfaRequired', 'two-factor proof required')
+      : null,
+    trust.home_attests_mfa ? t('settings.trust.fact.mfaAttested', 'two-factor confirmed') : null,
     trust.allow_api_keys ? t('settings.trust.fact.apiKeys', 'API keys allowed') : null,
   ].filter(Boolean)
   return (
@@ -669,7 +666,7 @@ export function TrustedOrganizations({ canRead, isOwner }: { canRead: boolean; i
     )
 
   return (
-    <div className="space-y-5">
+    <>
       {error && (
         <Alert variant="destructive">
           <AlertCircle className="h-4 w-4" />
@@ -689,47 +686,37 @@ export function TrustedOrganizations({ canRead, isOwner }: { canRead: boolean; i
         </Alert>
       )}
 
-      <Card>
-        <CardHeader className="flex flex-row items-start justify-between gap-4 space-y-0">
-          <div>
-            <CardTitle className="text-base">
-              {t('settings.trust.outgoing.title', 'Organizations you trust')}
-            </CardTitle>
-            <CardDescription>
-              {t(
-                'settings.trust.outgoing.description',
-                "People from these organizations can be invited here and sign in with their own company's SSO."
-              )}
-            </CardDescription>
-          </div>
-          {isOwner && (
-            <Button size="sm" onClick={() => setCreateOpen(true)} className="shrink-0">
-              <Plus className="me-2 size-4" />
+      <SettingsSection
+        framed
+        id="trusted-organizations"
+        title={t('settings.trust.outgoing.title', 'Organizations you trust')}
+        description={t(
+          'settings.trust.outgoing.description',
+          "People from these organizations can be invited here and sign in with their own company's SSO."
+        )}
+        actions={
+          isOwner && (
+            <Button size="sm" variant="outline" onClick={() => setCreateOpen(true)}>
+              <Plus aria-hidden />
               {t('settings.trust.create.title', 'Trust an organization')}
             </Button>
-          )}
-        </CardHeader>
-        <CardContent>
-          {list(outgoing, t('settings.trust.outgoing.empty', 'You trust no organization yet.'))}
-        </CardContent>
-      </Card>
+          )
+        }
+      >
+        {list(outgoing, t('settings.trust.outgoing.empty', 'You trust no organization yet.'))}
+      </SettingsSection>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">
-            {t('settings.trust.incoming.title', 'Organizations that trust you')}
-          </CardTitle>
-          <CardDescription>
-            {t(
-              'settings.trust.incoming.description',
-              'Your people work in these organizations. When someone leaves your organization, their access there ends too.'
-            )}
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {list(incoming, t('settings.trust.incoming.empty', 'No organization trusts yours.'))}
-        </CardContent>
-      </Card>
+      <SettingsSection
+        framed
+        id="trusted-by"
+        title={t('settings.trust.incoming.title', 'Organizations that trust you')}
+        description={t(
+          'settings.trust.incoming.description',
+          'Your people work in these organizations. When someone leaves your organization, their access there ends too.'
+        )}
+      >
+        {list(incoming, t('settings.trust.incoming.empty', 'No organization trusts yours.'))}
+      </SettingsSection>
 
       <CreateTrustDialog open={createOpen} onOpenChange={setCreateOpen} onCreated={refresh} />
       <EditTrustDialog
@@ -772,6 +759,6 @@ export function TrustedOrganizations({ canRead, isOwner }: { canRead: boolean; i
         typeToConfirm={ending ? confirmName(ending.organization, ending.id) : undefined}
         handleConfirm={() => end()}
       />
-    </div>
+    </>
   )
 }

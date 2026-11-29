@@ -4,6 +4,7 @@
  */
 
 import type { SetupLinkOutcome } from '@/features/shared/components/one-time-setup-link'
+import { roleNameParts } from './lib/role-name'
 
 export type AdminRole = 'super_admin' | 'ops_admin' | 'readonly'
 
@@ -253,13 +254,6 @@ export interface AdminCreatedOrganizationUser extends SetupLinkOutcome {
   role: string
 }
 
-/** English names of the console roles (i18n keys admin.role.<role>). */
-export const ADMIN_ROLE_LABELS: Record<AdminRole, string> = {
-  super_admin: 'Super admin',
-  ops_admin: 'Operations admin',
-  readonly: 'Read-only admin',
-}
-
 /**
  * The base tier that held each platform permission before platform roles. Only
  * used for an identity that carries no permission list; the API always sends
@@ -348,14 +342,14 @@ export function elevationChoices(admin: AdminIdentity): string[] {
  */
 export function actingRoleLabel(admin: AdminIdentity): { key: string; fallback: string } {
   if (admin.elevated_as) {
-    return { key: `admin.platformRole.${admin.elevated_as}`, fallback: admin.elevated_as }
+    return roleNameParts(admin.elevated_as)
   }
   if (adminCanElevate(admin)) {
     return { key: 'admin.shell.actingReadOnly', fallback: 'Read-only until you elevate' }
   }
   const held = PLATFORM_ROLE_KEYS.find((k) => admin.roles?.includes(k))
-  if (held) return { key: `admin.platformRole.${held}`, fallback: held }
-  return { key: `admin.role.${admin.role}`, fallback: ADMIN_ROLE_LABELS[admin.role] }
+  if (held) return roleNameParts(held)
+  return roleNameParts(admin.role)
 }
 
 /** super_admin > ops_admin > readonly. */
@@ -1056,9 +1050,8 @@ export interface FeedProbeResult {
   keyset_version?: number
   /** the newest release there is older than the one applied */
   behind?: boolean
-  /** blocked_address, unreachable, not_found, http_error, root_mismatch, pointer_invalid, not_configured */
+  /** blocked_address, not_verified or not_configured (the cause is only in the server log) */
   error?: string
-  http_status?: number
 }
 
 export interface PrivateDestinationsSettings extends SettingChange {
@@ -1157,6 +1150,19 @@ export interface StorageQuotaSettings extends SettingChange {
   version: number
 }
 
+/** System > Threat intelligence: how old the vulnerability data may be. */
+export interface FeedFreshnessLimits extends SettingChange {
+  /** The limit of the vulnerability bundle and of CISA KEV, which rides it. */
+  bundle_hours: number
+  /** EPSS follows: a day more, at least 36 hours. */
+  epss_hours: number
+  source: 'default' | 'console'
+  default_hours: number
+  min_hours: number
+  max_hours: number
+  version: number
+}
+
 /** Settings > Alerts: the alert webhook; address and secret never returned. */
 export interface AlertWebhookSettings extends SettingChange {
   enabled: boolean
@@ -1191,7 +1197,10 @@ export interface PlatformRoleInfo {
   base: boolean
   tier: AdminRole
   permissions: string[]
+  /** Named administrators holding it (active, not emergency access). */
   holders: number
+  /** Emergency access (break-glass) accounts holding it, counted apart. */
+  emergency_holders?: number
 }
 
 /** The platform permission catalog and built-in roles. */
