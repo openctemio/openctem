@@ -9,6 +9,7 @@ import (
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/cirun"
+	"github.com/openctemio/openctem/server/pkg/domain/durablejob"
 	"github.com/openctemio/openctem/server/pkg/domain/sensor"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -120,17 +121,26 @@ func (s *Service) UpdateSettings(ctx context.Context, tenantID shared.ID, in Set
 				WithMetadata("previous_reopen_on_decision", cur.ReopenOnDecision))
 	}
 	for _, uid := range in.ResumeReopenUserIDs {
-		payload := RejudgeJobPayload(RejudgeCauseRelease, uid.String(), true)
-		resumed, released, err := s.repo.ResumeReopen(ctx, tenantID, uid, owner, payload)
+		person := uid
+		resumed, released, err := s.repo.ResumeReopen(ctx, tenantID, uid, owner, func(runID shared.ID) durablejob.Job {
+			return RejudgeJob(tenantID, RejudgeCauseRelease, runID, person.String(), true)
+		})
 		if err != nil {
 			return Settings{}, err
 		}
 		if !resumed {
 			continue
 		}
+		// An owner resuming themselves is allowed (the route needs a recent
+		// sign-in; a sole owner has nobody else) and audited as critical.
+		severity := auditdom.SeverityHigh
+		if uid == owner {
+			severity = auditdom.SeverityCritical
+		}
 		s.logAudit(ctx, tenantID, a,
 			auditapp.NewSuccessEvent(auditdom.ActionCIReopenResumed, auditdom.ResourceTypeCISettings, uid.String()).
-				WithSeverity(auditdom.SeverityHigh).
+				WithSeverity(severity).
+				WithMetadata("self", uid == owner).
 				WithMessage(fmt.Sprintf("An owner resumed reopening merge requests for one person: %d held merge request(s) are judged again", released)).
 				WithMetadata("user_id", uid.String()).
 				WithMetadata("released", released))

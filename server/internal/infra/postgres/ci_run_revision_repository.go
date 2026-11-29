@@ -124,10 +124,11 @@ func (r *CIRunRepository) RejudgeCommits(ctx context.Context, tenantID shared.ID
 // forUpdate locks the rows a read returns.
 const forUpdate = ` FOR UPDATE`
 
-// commitRunsSQL reads every run with a verdict on one commit of a
-// repository (idx_ci_runs_tenant_asset).
+// commitRunsSQL reads every run on one commit of a repository with a
+// verdict, or being judged (idx_ci_runs_tenant_asset).
 const commitRunsSQL = `SELECT ` + ciRunColumns + ` FROM ci_runs
-	WHERE tenant_id = $1 AND repository_asset_id = $2 AND lower(commit_sha) = $3 AND verdict IS NOT NULL
+	WHERE tenant_id = $1 AND repository_asset_id = $2 AND lower(commit_sha) = $3
+	  AND (verdict IS NOT NULL OR status = 'running')
 	ORDER BY id`
 
 type ciQueryer interface {
@@ -155,7 +156,20 @@ func commitRuns(ctx context.Context, q ciQueryer, tenantID shared.ID, key cirun.
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-	return cirun.LatestPerPipeline(all), nil
+	// The latest verdict of each pipeline, and every run being judged (a
+	// new scan on the commit not judged yet): the caller sees it running and
+	// waits for it, so the commit never goes green while a scan is in flight.
+	out := cirun.LatestPerPipeline(all)
+	seen := make(map[shared.ID]bool, len(out))
+	for _, r := range out {
+		seen[r.ID] = true
+	}
+	for _, r := range all {
+		if r.Status == cirun.StatusRunning && !seen[r.ID] {
+			out = append(out, r)
+		}
+	}
+	return out, nil
 }
 
 // CommitRuns (see cirun.RevisionRepository).
@@ -243,14 +257,16 @@ func (r *CIRunRepository) AppendCommitRevisions(ctx context.Context, tenantID sh
 func reopenGateTx(ctx context.Context, tx *sql.Tx, tenantID shared.ID, key cirun.CommitKey, runID shared.ID,
 	a cirun.CommitRejudge, serious bool) (held, pausedNow bool, err error) {
 	if a.ActorID != nil {
-		if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('ci_reopen:' || $1 || ':' || $2, 0))`,
-			tenantID.String(), a.ActorID.String()); err != nil {
+		if err := lockReopenActorTx(ctx, tx, tenantID, *a.ActorID); err != nil {
 			return false, false, err
 		}
 	}
+	// Only the hold of a person still paused blocks: a hold left after its
+	// person was resumed (orphan) blocks nothing and is listed to owners.
 	var holds bool
-	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM ci_reopen_holds
-		WHERE tenant_id = $1 AND repository_asset_id = $2 AND commit_sha = $3)`,
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM ci_reopen_holds h
+		JOIN ci_reopen_pauses p ON p.tenant_id = h.tenant_id AND p.user_id = h.user_id AND p.resumed_at IS NULL
+		WHERE h.tenant_id = $1 AND h.repository_asset_id = $2 AND h.commit_sha = $3)`,
 		tenantID.String(), key.RepositoryAssetID.String(), strings.ToLower(key.CommitSHA)).Scan(&holds); err != nil {
 		return false, false, err
 	}
@@ -368,12 +384,15 @@ func (r *CIRunRepository) SetReopenOnDecision(ctx context.Context, tenantID shar
 }
 
 // ReopenPauses lists the tenant's paused people, oldest pause first, with
-// the merge requests each one's held reopens wait on.
+// the merge requests each one's held reopens wait on, and the people an
+// owner resumed whose holds were left (orphan holds, Paused false).
 func (r *CIRunRepository) ReopenPauses(ctx context.Context, tenantID shared.ID) ([]cirun.ReopenPause, error) {
-	rows, err := r.db.QueryContext(ctx, `SELECT p.user_id, p.paused_at, p.reopens,
+	rows, err := r.db.QueryContext(ctx, `SELECT p.user_id, p.paused_at, p.reopens, p.resumed_at IS NULL,
 			(SELECT count(*) FROM ci_reopen_holds h WHERE h.tenant_id = p.tenant_id AND h.user_id = p.user_id)
 		FROM ci_reopen_pauses p
-		WHERE p.tenant_id = $1 AND p.resumed_at IS NULL ORDER BY p.paused_at LIMIT 200`, tenantID.String())
+		WHERE p.tenant_id = $1 AND (p.resumed_at IS NULL OR EXISTS (SELECT 1 FROM ci_reopen_holds h
+		      WHERE h.tenant_id = p.tenant_id AND h.user_id = p.user_id))
+		ORDER BY p.paused_at LIMIT 200`, tenantID.String())
 	if err != nil {
 		return nil, err
 	}
@@ -382,7 +401,7 @@ func (r *CIRunRepository) ReopenPauses(ctx context.Context, tenantID shared.ID) 
 	for rows.Next() {
 		var p cirun.ReopenPause
 		var uid string
-		if err := rows.Scan(&uid, &p.PausedAt, &p.Reopens, &p.Held); err != nil {
+		if err := rows.Scan(&uid, &p.PausedAt, &p.Reopens, &p.Paused, &p.Held); err != nil {
 			return nil, err
 		}
 		p.UserID, _ = shared.IDFromString(uid)
@@ -391,32 +410,55 @@ func (r *CIRunRepository) ReopenPauses(ctx context.Context, tenantID shared.ID) 
 	return out, rows.Err()
 }
 
-// ResumeReopen (see cirun.RevisionRepository). The pause ends, the person's
-// holds are removed and one re-judge job per held commit is queued, all in
-// one transaction: a hold is released or kept, never lost.
-func (r *CIRunRepository) ResumeReopen(ctx context.Context, tenantID, userID, ownerID shared.ID, payload string) (bool, int, error) {
+// ResumeReopen (see cirun.RevisionRepository). It takes the person's
+// advisory lock, the one a reopen takes before it reads the pause and holds
+// a reopen: a reopen racing the resume either holds before it (the hold is
+// released here) or runs after it (the person is no longer paused), so no
+// hold is left behind. The pause ends, the holds are removed and one
+// re-judge job per held commit is queued, all in one transaction: a hold is
+// released or kept, never lost.
+func (r *CIRunRepository) ResumeReopen(ctx context.Context, tenantID, userID, ownerID shared.ID, release func(runID shared.ID) durablejob.Job) (bool, int, error) {
 	resumed, released := false, 0
 	err := r.db.Transaction(ctx, func(tx *sql.Tx) error {
+		if err := lockReopenActorTx(ctx, tx, tenantID, userID); err != nil {
+			return err
+		}
 		res, err := tx.ExecContext(ctx, `UPDATE ci_reopen_pauses SET resumed_at = NOW(), resumed_by = $3
 			WHERE tenant_id = $1 AND user_id = $2 AND resumed_at IS NULL`, tenantID.String(), userID.String(), ownerID.String())
 		if err != nil {
 			return err
 		}
-		if n, err := res.RowsAffected(); err != nil || n == 0 {
-			return err
-		}
-		resumed = true
-		jobs, err := releaseHoldsTx(ctx, tx, tenantID, userID, payload)
+		n, err := res.RowsAffected()
 		if err != nil {
 			return err
 		}
-		released = len(jobs)
+		runs, err := releaseHoldsTx(ctx, tx, tenantID, userID)
+		if err != nil {
+			return err
+		}
+		resumed, released = n > 0 || len(runs) > 0, len(runs)
+		jobs := make([]durablejob.Job, 0, len(runs))
+		for _, id := range runs {
+			j := release(id)
+			if j.TenantID != tenantID {
+				return fmt.Errorf("%w: a release job of another tenant", shared.ErrValidation)
+			}
+			jobs = append(jobs, j)
+		}
 		return insertDurableJobsTx(ctx, tx, jobs)
 	})
 	if err != nil {
 		return false, 0, err
 	}
 	return resumed, released, nil
+}
+
+// lockReopenActorTx serializes one person's reopens and resumes (advisory
+// lock on tenant and person, held to the end of the transaction).
+func lockReopenActorTx(ctx context.Context, tx *sql.Tx, tenantID, userID shared.ID) error {
+	_, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('ci_reopen:' || $1 || ':' || $2, 0))`,
+		tenantID.String(), userID.String())
+	return err
 }
 
 // ReopenForAttempt (see cirun.RevisionRepository). Only a token of this run
@@ -502,16 +544,15 @@ func appendRevisionsTx(ctx context.Context, tx *sql.Tx, tenantID shared.ID, byID
 	return revs, nil
 }
 
-// releaseHoldsTx removes a person's holds and returns one re-judge job per
-// held commit.
-func releaseHoldsTx(ctx context.Context, tx *sql.Tx, tenantID, userID shared.ID, payload string) ([]durablejob.Job, error) {
+// releaseHoldsTx removes a person's holds and returns the held runs.
+func releaseHoldsTx(ctx context.Context, tx *sql.Tx, tenantID, userID shared.ID) ([]shared.ID, error) {
 	rows, err := tx.QueryContext(ctx, `DELETE FROM ci_reopen_holds WHERE tenant_id = $1 AND user_id = $2 RETURNING run_id`,
 		tenantID.String(), userID.String())
 	if err != nil {
 		return nil, err
 	}
 	defer func() { _ = rows.Close() }()
-	var jobs []durablejob.Job
+	var runs []shared.ID
 	for rows.Next() {
 		var id string
 		if err := rows.Scan(&id); err != nil {
@@ -521,7 +562,7 @@ func releaseHoldsTx(ctx context.Context, tx *sql.Tx, tenantID, userID shared.ID,
 		if err != nil {
 			return nil, err
 		}
-		jobs = append(jobs, durablejob.Job{Kind: durablejob.KindCIRejudge, TenantID: tenantID, SubjectID: runID, Payload: payload})
+		runs = append(runs, runID)
 	}
-	return jobs, rows.Err()
+	return runs, rows.Err()
 }

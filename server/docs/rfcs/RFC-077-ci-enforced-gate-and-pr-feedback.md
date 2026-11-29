@@ -222,7 +222,10 @@ latest revision. Only the platform appends revisions:
   findings, with the decisions as they are now and everything else from the
   first verdict's snapshot (the policy as applied, the baseline comparison,
   the run's own failures). A policy change is not a decision: it applies to
-  the next run. Infrastructure reasons are never cleared.
+  the next run. Infrastructure reasons are never cleared, and the judged
+  findings' facts (severity, KEV, EPSS, fix) are frozen in the snapshot:
+  only status, an accepted risk's end date and suppression are read now,
+  and a revision needs at least one blocking finding with a final decision.
 - a fresh attempt of a scan job (cause `evaluate`): a later attempt that
   joins an evaluated aggregate run and uploads opens it again and is judged
   with the decisions and policy of now. A later attempt that only asks for
@@ -247,7 +250,9 @@ coalesced for 20 seconds per subject; the tenant is the job row's.
 **Circuit breaker.** Serious reopens (a secret, a known-exploited or a
 critical finding unblocked) are counted per person and pull request per
 hour. Past 20 the person is paused and their reopens are held, never
-dropped; while a commit has a hold no re-judge reopens it. Owners and
+dropped; while a commit has a hold no re-judge reopens it. Re-judges no
+person asked for are counted under one no-person id. A person's reopens
+and resumes are serialized by an advisory lock. Owners and
 administrators are told; an owner resumes the person in the CI settings,
 which releases the held reopens as re-judge jobs. Every reopen of a serious
 finding is announced to owners and administrators.

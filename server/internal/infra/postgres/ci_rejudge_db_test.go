@@ -56,9 +56,17 @@ func newRejudgeFix(t *testing.T) *rjFix {
 	return f
 }
 
+// release builds the release jobs a resume queues (the settings service's).
+func (f *rjFix) release(tenant, person shared.ID) func(shared.ID) durablejob.Job {
+	return func(run shared.ID) durablejob.Job {
+		return cirunapp.RejudgeJob(tenant, cirunapp.RejudgeCauseRelease, run, person.String(), true)
+	}
+}
+
 func (f *rjFix) service(repo cirun.Repository) *cirunapp.Service {
 	svc := cirunapp.NewService(cirunapp.Deps{Repo: repo}, cirunapp.Config{WebBaseURL: "https://console.example"}, logger.NewNop())
 	svc.SetHeadChecker(f.heads)
+	svc.SetRejudgeQueue(cirunapp.NewRejudgeQueue(NewDurableJobRepository(&DB{DB: f.db}), nil))
 	return svc
 }
 
@@ -399,19 +407,19 @@ func TestCIRejudge_CircuitBreakerHolds(t *testing.T) {
 		t.Fatalf("pauses: %+v %v", pauses, err)
 	}
 	other := seedTestTenant(f.ctx, t, f.db)
-	if ok, _, err := f.repo.ResumeReopen(f.ctx, other, person, shared.NewID(), "{}"); err != nil || ok {
+	if ok, _, err := f.repo.ResumeReopen(f.ctx, other, person, shared.NewID(), f.release(other, person)); err != nil || ok {
 		t.Fatalf("another tenant resumed the person: %t %v", ok, err)
 	}
 	owner := shared.NewID()
-	payload := cirunapp.RejudgeJobPayload(cirunapp.RejudgeCauseRelease, person.String(), true)
-	ok, released, err := f.repo.ResumeReopen(f.ctx, f.tenant, person, owner, payload)
+	ok, released, err := f.repo.ResumeReopen(f.ctx, f.tenant, person, owner, f.release(f.tenant, person))
 	if err != nil || !ok || released != 2 {
 		t.Fatalf("resume: %t %d %v", ok, released, err)
 	}
 	var jobs int
 	if err := f.db.QueryRowContext(f.ctx, `SELECT count(*) FROM durable_jobs WHERE tenant_id = $1 AND kind = 'ci_rejudge'
-		AND subject_id = ANY($2::uuid[]) AND payload = $3`, f.tenant.String(),
-		"{"+prs[1].run.String()+","+prs[2].run.String()+"}", payload).Scan(&jobs); err != nil || jobs != 2 {
+		AND payload::jsonb->>'cause' = 'release' AND (payload::jsonb->>'released')::boolean
+		AND payload::jsonb->>'subject' = ANY($2::text[])`, f.tenant.String(),
+		"{"+prs[1].run.String()+","+prs[2].run.String()+"}").Scan(&jobs); err != nil || jobs != 2 {
 		t.Fatalf("release jobs: %d %v", jobs, err)
 	}
 	if p, _ := f.repo.ReopenPauses(f.ctx, f.tenant); len(p) != 0 {
@@ -420,7 +428,7 @@ func TestCIRejudge_CircuitBreakerHolds(t *testing.T) {
 	if out := reopen(prs[1], &person, true); !out.Reopened {
 		t.Fatalf("released reopen: %+v", out)
 	}
-	if ok, _, _ := f.repo.ResumeReopen(f.ctx, f.tenant, person, owner, payload); ok {
+	if ok, _, _ := f.repo.ResumeReopen(f.ctx, f.tenant, person, owner, f.release(f.tenant, person)); ok {
 		t.Fatal("resumed a person who was not paused")
 	}
 }
