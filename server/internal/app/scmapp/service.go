@@ -82,6 +82,9 @@ type Service struct {
 	gitlabFactory GitLabFactory
 	// lifecycle applies repository events (nil: ignored).
 	lifecycle RepositoryLifecycle
+	// rerequest re-judges a pull request on a re-run of the gate check
+	// (nil: ignored).
+	rerequest CheckRerequester
 }
 
 // NewService creates the service. stateSecret signs install states (a
@@ -281,6 +284,9 @@ func (s *Service) HandleGitHubWebhook(ctx context.Context, event, signature stri
 	}
 	if event == "repository" {
 		return s.handleRepositoryEvent(ctx, body)
+	}
+	if event == "check_run" {
+		return s.handleCheckRunEvent(ctx, body)
 	}
 	if event != "installation" {
 		return nil

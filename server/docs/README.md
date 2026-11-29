@@ -66,7 +66,7 @@ or use OpenCTEM, see [docs.openctem.io](https://docs.openctem.io)
 - [Rule sources](architecture/content-sources.md): git repositories the platform syncs rules from, snapshots, promotion and rollback
 - [Rule sources](architecture/rule-sources.md): a scan runs the platform's rules, the organization's templates, or both in one run
 - [Platform contracts](architecture/platform-contracts.md): the platform depends on contracts only, never on a sensor or the SDK
-- [CI runner identity and gate](architecture/ci-runner-identity.md), [shift-left CI scanning](architecture/shift-left-ci-scanning.md), [branch-only findings](architecture/branch-only-findings.md)
+- [CI runner identity and gate](architecture/ci-runner-identity.md), [shift-left CI scanning](architecture/shift-left-ci-scanning.md), [branch-only findings](architecture/branch-only-findings.md), [CI gate re-judge after a decision](architecture/ci-gate-rejudge.md)
 - [Scan coverage (Tenable)](architecture/scan-coverage.md), [Tenable.sc connector](architecture/tenable-sc-connector.md)
 - [Connector framework and run modes](architecture/connector-framework.md): sensor-run pull, platform request/response and push-in connectors, the shared kit, matching and precedence, signed connector packs
 
