@@ -67,3 +67,19 @@ the expiry.
 A refused entry says: "Government and military domains are blocked on this
 installation. Your platform administrator can grant an exception." Nothing
 else about the policy or other organizations is shown.
+
+## Bug bounty programs cover the public internet only
+
+A bug bounty program's in-scope targets must be on the public internet. An
+import, a re-import, accepting a program's changed scope or confirming a
+suggested target is refused (`PROGRAM_TARGET_NOT_PUBLIC`) when an in-scope
+item is a private network (`10.0.0.0/8`, `172.16.0.0/12`,
+`192.168.0.0/16`), carrier-grade NAT (`100.64.0.0/10`), loopback,
+link-local, unique-local IPv6 (`fc00::/7`), multicast or another reserved
+range, any range that overlaps one of them, or a name that exists only inside
+a network (`localhost`, `*.local`, `*.internal`, `*.lan`, `*.corp`,
+`*.home.arpa`, a single-label name). The message names the items. Remove
+them from the program's scope; an organization adds its own internal networks
+to its scope directly, where its own approval rules apply. Out-of-scope items
+of any kind are kept as program exclusions. This is not a setting: no
+exception lifts it.
