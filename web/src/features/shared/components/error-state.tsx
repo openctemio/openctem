@@ -115,11 +115,12 @@ export function ErrorState({ title, error, onRetry }: ErrorStateProps) {
                 toast.success(t('common.requestIdCopied', 'Request ID copied'))
               }}
             >
-              <Copy className="me-2 h-4 w-4" />
+              <Copy aria-hidden />
               {t('common.copyRequestId', 'Copy request ID')}
             </Button>
           )}
-          <ReportProblem error={error} />
+          {/* One size for every action in the row (Retry and Copy are sm). */}
+          <ReportProblem error={error} size="sm" />
         </div>
       </AlertDescription>
     </Alert>

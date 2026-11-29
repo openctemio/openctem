@@ -59,13 +59,7 @@ import {
   DialogTitle,
   DialogBody,
 } from '@/components/ui/dialog'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
+import { FilterSelect } from '@/features/shared/components/filter-select'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { toast } from 'sonner'
 import {
@@ -632,44 +626,27 @@ export default function CrownJewelsPage() {
               }
               toolbarStart={
                 <>
-                  <Select value={filterExposure} onValueChange={setFilterExposure}>
-                    <SelectTrigger
-                      className="w-auto min-w-36"
-                      aria-label={t('crownJewels.filter.exposure.aria', 'Filter by exposure')}
-                    >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="all">
-                        {t('crownJewels.filter.exposure.any', 'Any exposure')}
-                      </SelectItem>
-                      <SelectItem value="exposed">
-                        {t('crownJewels.exposed', 'Internet-exposed')}
-                      </SelectItem>
-                      <SelectItem value="not_exposed">
-                        {t('crownJewels.notExposed', 'Not exposed')}
-                      </SelectItem>
-                    </SelectContent>
-                  </Select>
+                  <FilterSelect
+                    label={t('crownJewels.col.exposure', 'Exposure')}
+                    value={filterExposure}
+                    allValue="all"
+                    onChange={setFilterExposure}
+                    options={[
+                      { value: 'exposed', label: t('crownJewels.exposed', 'Internet-exposed') },
+                      { value: 'not_exposed', label: t('crownJewels.notExposed', 'Not exposed') },
+                    ]}
+                  />
                   {assetTypes.length > 1 && (
-                    <Select value={filterType} onValueChange={setFilterType}>
-                      <SelectTrigger
-                        className="w-auto min-w-32"
-                        aria-label={t('crownJewels.filter.type.aria', 'Filter by asset type')}
-                      >
-                        <SelectValue />
-                      </SelectTrigger>
-                      <SelectContent>
-                        <SelectItem value="all">
-                          {t('crownJewels.filter.type.all', 'All types')}
-                        </SelectItem>
-                        {assetTypes.map((type) => (
-                          <SelectItem key={type} value={type}>
-                            {assetTypeLabel(type)}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
+                    <FilterSelect
+                      label={t('crownJewels.sheet.type', 'Type')}
+                      value={filterType}
+                      allValue="all"
+                      onChange={setFilterType}
+                      options={assetTypes.map((type) => ({
+                        value: type,
+                        label: assetTypeLabel(type),
+                      }))}
+                    />
                   )}
                 </>
               }

@@ -4,6 +4,7 @@ import { useId } from 'react'
 import { Check, Loader2, Lock, MoreHorizontal, X } from 'lucide-react'
 import { ActionMenu, type ActionMenuEntry } from '@/components/ui/action-menu'
 import { Button } from '@/components/ui/button'
+import { HintText } from '@/components/ui/hint-text'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslation } from '@/context/i18n-provider'
 import { cn } from '@/lib/utils'
@@ -15,7 +16,7 @@ import { cn } from '@/lib/utils'
  * - `canDecide` false (the user lacks the permission): no decision controls.
  * - `own` (the four-eyes rule: nobody decides a request they made): the
  *   decision controls are absent and "Your request" stands in their place,
- *   with the reason on hover and focus in a table row and written out on a
+ *   with an info icon and the reason in its tooltip (hover, focus or a tap) in a table row and written out on a
  *   card (`layout="card"`).
  * - `menu`: only the items the user may use; with none, no More.
  * - `busy`: the row's own request is in flight; every control is inert and
@@ -156,19 +157,16 @@ export function QueueDecisionActions({
               <span className="font-medium text-foreground">{yours}</span> {why}
             </p>
           ) : (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <span
-                  data-slot="queue-own-request"
-                  tabIndex={0}
-                  className="rounded-sm text-xs whitespace-nowrap text-muted-foreground underline decoration-dotted underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-                >
-                  {yours}
-                  <span className="sr-only"> {why}</span>
-                </span>
-              </TooltipTrigger>
-              <TooltipContent className="max-w-xs text-xs">{why}</TooltipContent>
-            </Tooltip>
+            // It stands in for the decision buttons: their height, so the row
+            // of controls keeps one height (28, 36 below 768).
+            <HintText
+              data-slot="queue-own-request"
+              hint={why}
+              srHint={why}
+              className="h-control-dense text-cap whitespace-nowrap text-muted-foreground max-md:h-control-touch-dense"
+            >
+              {yours}
+            </HintText>
           )
         ) : (
           <>
