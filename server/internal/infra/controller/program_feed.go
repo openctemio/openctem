@@ -34,6 +34,9 @@ func (c *ProgramFeedController) Name() string { return c.name }
 // Interval implements Controller.
 func (c *ProgramFeedController) Interval() time.Duration { return time.Hour }
 
+// Exclusive runs it on one replica at a time: it fetches the public program feeds once per tick.
+func (c *ProgramFeedController) Exclusive() bool { return true }
+
 // Reconcile implements Controller: the number of subscribed programs
 // updated.
 func (c *ProgramFeedController) Reconcile(ctx context.Context) (int, error) {
