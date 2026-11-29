@@ -1245,17 +1245,11 @@ func (s *AuthService) IdentifyRefreshSession(ctx context.Context, refreshToken s
 	return &RefreshSessionIdentity{User: u, AuthMethod: sess.AuthMethod(), SessionID: sess.ID()}, nil
 }
 
-// refreshForMint checks a refresh token before an access token is minted from
-// it (signature, stored and unused with family replay detection, active
-// session, active account that may use the main site) and returns the stored
-// token, its session and the account. The caller spends the token.
-func (s *AuthService) refreshForMint(ctx context.Context, refreshToken string, flow string) (*sessiondom.RefreshToken, *sessiondom.Session, *userdom.User, error) {
-	stored, _, sess, u, err := s.refreshForMintWithGrace(ctx, refreshToken, flow, refreshClient{}, false)
-	return stored, sess, u, err
-}
-
-// refreshForMintWithGrace is refreshForMint with the rotation grace of
-// RefreshToken: when allowGrace is set, a token already rotated is accepted
+// refreshForMintWithGrace checks a refresh token before an access token is
+// minted from it (signature, stored and unused with family replay detection,
+// active session, active account that may use the main site) and returns the
+// stored token, its session and the account; the caller spends the token. It
+// applies the rotation grace of RefreshToken: when allowGrace is set, a token already rotated is accepted
 // only as the immediately previous token of its session, re-presented by the
 // same client (fingerprint) within the client's grace window while its successor is
 // still unused; the successor is returned and the caller hands it out again

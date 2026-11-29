@@ -364,6 +364,8 @@ type AuthRateLimiter struct {
 	tokenExchangeLimiter *authBucket // Moderate: 20 per minute per IP (tenant switch)
 	mfaLimiter           *authBucket // Second login step: 10 per minute per challenge
 	mfaIPLimiter         *authBucket // Second login step: 30 per minute per IP
+	federatedLimiter     *authBucket // Federated sign-in steps: 60 per minute per IP and route
+	backchannelLimiter   *authBucket // IdP back-channel logout: 120 per minute per IP
 	log                  *logger.Logger
 }
 
@@ -391,6 +393,19 @@ type AuthRateLimitConfig struct {
 	// MFAIPRatePerMin is the max second-factor attempts per minute per IP,
 	// across challenges. Default: 30.
 	MFAIPRatePerMin int
+	// FederatedRatePerMin is the max requests per minute per IP to each
+	// step of a federated sign-in (OAuth, OIDC and SAML: the provider list,
+	// authorize, the callback, SAML login and ACS), each step counted on its
+	// own. No step takes a password: a callback is decided by the
+	// single-use state and the IdP's signed answer, so the budget is sized
+	// for many people signing in from one address (an office behind NAT),
+	// not for guessing. Default: 60.
+	FederatedRatePerMin int
+	// BackchannelRatePerMin is the max IdP back-channel logouts per minute
+	// per IP. An IdP sends them from a few addresses for every
+	// organization, and each one ends a disabled person's sessions, so the
+	// budget is wide. Default: 120.
+	BackchannelRatePerMin int
 	// CleanupInterval for visitor entries.
 	// Default: 1 minute
 	CleanupInterval time.Duration
@@ -405,6 +420,8 @@ func DefaultAuthRateLimitConfig() AuthRateLimitConfig {
 		TokenExchangeRatePerMin: 20,
 		MFARatePerMin:           10,
 		MFAIPRatePerMin:         30,
+		FederatedRatePerMin:     60,
+		BackchannelRatePerMin:   120,
 		CleanupInterval:         time.Minute,
 	}
 }
@@ -444,6 +461,12 @@ func NewDistributedAuthRateLimiter(cfg AuthRateLimitConfig, log *logger.Logger, 
 	if cfg.MFAIPRatePerMin == 0 {
 		cfg.MFAIPRatePerMin = 30
 	}
+	if cfg.FederatedRatePerMin == 0 {
+		cfg.FederatedRatePerMin = 60
+	}
+	if cfg.BackchannelRatePerMin == 0 {
+		cfg.BackchannelRatePerMin = 120
+	}
 	if scope == "" {
 		scope = "auth"
 	}
@@ -458,6 +481,8 @@ func NewDistributedAuthRateLimiter(cfg AuthRateLimitConfig, log *logger.Logger, 
 		tokenExchangeLimiter: bucket("token", cfg.TokenExchangeRatePerMin),
 		mfaLimiter:           bucket("mfa", cfg.MFARatePerMin),
 		mfaIPLimiter:         bucket("mfa-ip", cfg.MFAIPRatePerMin),
+		federatedLimiter:     bucket("federated", cfg.FederatedRatePerMin),
+		backchannelLimiter:   bucket("backchannel", cfg.BackchannelRatePerMin),
 		log:                  log,
 	}
 }
@@ -470,12 +495,30 @@ func (a *AuthRateLimiter) Stop() {
 	a.tokenExchangeLimiter.local.Stop()
 	a.mfaLimiter.local.Stop()
 	a.mfaIPLimiter.local.Stop()
+	a.federatedLimiter.local.Stop()
+	a.backchannelLimiter.local.Stop()
 }
 
 // LoginMiddleware returns middleware for login endpoints.
 // Applies strict rate limiting to prevent brute-force attacks.
 func (a *AuthRateLimiter) LoginMiddleware() func(http.Handler) http.Handler {
 	return a.loginLimiter.middleware(getClientIP)
+}
+
+// FederatedMiddleware returns middleware for one step of a federated
+// sign-in (step names it: "sso-callback", "saml-acs", ...). Each step has
+// its own count per address, apart from the password sign-in budget, so
+// one person's SSO sign-in costs one request of each step's budget and
+// never spends the password limit.
+func (a *AuthRateLimiter) FederatedMiddleware(step string) func(http.Handler) http.Handler {
+	return a.federatedLimiter.middleware(func(r *http.Request) string { return step + ":" + getClientIP(r) })
+}
+
+// BackchannelLogoutMiddleware returns middleware for the IdP's back-channel
+// logout, apart from every sign-in budget: a refused logout leaves a
+// disabled person signed in.
+func (a *AuthRateLimiter) BackchannelLogoutMiddleware() func(http.Handler) http.Handler {
+	return a.backchannelLimiter.middleware(getClientIP)
 }
 
 // MFAMiddleware returns middleware for the second login step

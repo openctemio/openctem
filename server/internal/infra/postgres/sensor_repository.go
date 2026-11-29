@@ -310,10 +310,12 @@ func (r *SensorRepository) Update(ctx context.Context, a *sensor.Sensor) error {
 	return nil
 }
 
-// Delete deletes a sensor.
-func (r *SensorRepository) Delete(ctx context.Context, id shared.ID) error {
-	query := "DELETE FROM sensors WHERE id = $1"
-	result, err := r.db.ExecContext(ctx, query, id.String())
+// Delete deletes tenantID's sensor id. The tenant is in the statement itself,
+// not only in the caller's earlier lookup, so the delete can never reach
+// another tenant's sensor or a shared one (tenant_id NULL).
+func (r *SensorRepository) Delete(ctx context.Context, tenantID, id shared.ID) error {
+	query := "DELETE FROM sensors WHERE tenant_id = $1 AND id = $2"
+	result, err := r.db.ExecContext(ctx, query, tenantID.String(), id.String())
 	if err != nil {
 		return fmt.Errorf("failed to delete sensor: %w", err)
 	}

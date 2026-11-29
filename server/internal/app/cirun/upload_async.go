@@ -203,6 +203,9 @@ func (s *Service) AcceptUpload(ctx context.Context, run *cirun.Run, body []byte,
 	if run == nil {
 		return nil, cirun.ErrRunNotFound
 	}
+	if err := s.reopenForAttempt(ctx, run); err != nil {
+		return nil, err
+	}
 	// A tool export is converted by the worker; a gate waits on it.
 	lane := ingestjob.LaneInteractive
 	if pin != nil {
@@ -574,4 +577,26 @@ func addOutput(t, o *ingest.Output) {
 	t.CVEsCreated += o.CVEsCreated
 	t.CVEsUpdated += o.CVEsUpdated
 	t.Errors = append(t.Errors, o.Errors...)
+}
+
+// reopenForAttempt opens an evaluated aggregate run again when a job of a
+// later attempt (a retried scan job) uploads to it: that attempt is judged
+// fresh, with the decisions as they are now. A job of the attempt that only
+// asks for the verdict (a retried gate job) never gets here and is answered
+// with the run's latest revision. A token of the judged attempt does not
+// open the run (the repository checks the token is newer than the verdict);
+// its upload is then refused as before (cirun.ErrRunEvaluated).
+func (s *Service) reopenForAttempt(ctx context.Context, run *cirun.Run) error {
+	if run.Status != cirun.StatusEvaluated || !run.Aggregate || len(run.AuthTokenHash) == 0 {
+		return nil
+	}
+	opened, err := s.repo.ReopenForAttempt(ctx, run.TenantID, run.ID, run.AuthTokenHash)
+	if err != nil {
+		return fmt.Errorf("open the run for a later attempt: %w", err)
+	}
+	if opened {
+		run.Status = cirun.StatusRunning
+		s.refreshPipeline(ctx, run.TenantID, run.PipelineID)
+	}
+	return nil
 }

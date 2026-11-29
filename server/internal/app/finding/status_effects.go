@@ -79,6 +79,28 @@ func (s *VulnerabilityService) ticketSyncCtx(ctx context.Context, tenantID share
 	return durablejob.WithEnqueue(ctx, jobs...)
 }
 
+// CIRejudgeQueue queues a re-judge of the blocked CI runs that recorded the
+// findings (cirun.RejudgeQueue).
+type CIRejudgeQueue interface {
+	FindingsDecided(ctx context.Context, tenantID shared.ID, actorID string, findingIDs []shared.ID)
+}
+
+// SetCIRejudgeQueue makes a final decision the CI gate honors (false
+// positive, duplicate, accepted) re-judge the merge requests it blocked
+// (docs/architecture/ci-gate-rejudge.md).
+func (s *VulnerabilityService) SetCIRejudgeQueue(q CIRejudgeQueue) { s.ciRejudge = q }
+
+// gateDecision reports whether a move to status is a decision the CI gate
+// honors. An accepted risk opens the gate only with an end date; the gate
+// reads that itself, so every accepted move asks for a re-judge.
+func gateDecision(status vulnerability.FindingStatus) bool {
+	switch status {
+	case vulnerability.FindingStatusFalsePositive, vulnerability.FindingStatusDuplicate, vulnerability.FindingStatusAccepted:
+		return true
+	}
+	return false
+}
+
 // statusChange is one applied move (old to new) with the finding it moved.
 type statusChange struct {
 	f        *vulnerability.Finding
@@ -125,6 +147,7 @@ func (s *VulnerabilityService) AfterStatusMoves(ctx context.Context, tenantID sh
 func (s *VulnerabilityService) afterStatusChange(ctx context.Context, tenantID shared.ID, actorID string, changes []statusChange) int {
 	s.auditStatusChanges(ctx, tenantID, actorID, changes)
 	fixClaims := make([]shared.ID, 0)
+	var decided []shared.ID
 	for _, c := range changes {
 		newStatus := c.new
 		if c.old == newStatus {
@@ -162,6 +185,14 @@ func (s *VulnerabilityService) afterStatusChange(ctx context.Context, tenantID s
 		if newStatus == vulnerability.FindingStatusFixApplied {
 			fixClaims = append(fixClaims, c.f.ID())
 		}
+		if gateDecision(newStatus) {
+			decided = append(decided, c.f.ID())
+		}
+	}
+	// Only applied moves get here (a pending request moves nothing), so
+	// only final decisions re-judge the CI runs they blocked.
+	if len(decided) > 0 && s.ciRejudge != nil {
+		s.ciRejudge.FindingsDecided(ctx, tenantID, actorID, decided)
 	}
 	if len(changes) > 1 {
 		s.notifyStatusBatch(ctx, actorID, changes)

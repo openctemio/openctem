@@ -19,7 +19,7 @@ func TestAccountToken_NoOrganization(t *testing.T) {
 	h.seedUser(t, "solo@it.test")
 	res := h.login(t, "solo@it.test")
 
-	got, err := h.svc.AccountToken(ctx, res.RefreshToken)
+	got, err := h.svc.AccountToken(ctx, auth.AccountTokenInput{RefreshToken: res.RefreshToken})
 	if err != nil {
 		t.Fatalf("account token: %v", err)
 	}
@@ -35,10 +35,10 @@ func TestAccountToken_NoOrganization(t *testing.T) {
 		t.Fatal("refresh token was not rotated")
 	}
 	// The spent token is refused (and ends the family); the rotated one is too.
-	if _, err := h.svc.AccountToken(ctx, res.RefreshToken); err == nil {
+	if _, err := h.svc.AccountToken(ctx, auth.AccountTokenInput{RefreshToken: res.RefreshToken}); err == nil {
 		t.Fatal("spent refresh token minted a second account token")
 	}
-	if _, err := h.svc.AccountToken(ctx, got.RefreshToken); err == nil {
+	if _, err := h.svc.AccountToken(ctx, auth.AccountTokenInput{RefreshToken: got.RefreshToken}); err == nil {
 		t.Fatal("refresh family survived the replay of a spent token")
 	}
 }
@@ -61,7 +61,7 @@ func TestAccountToken_MemberGetsOneAndTheOrganizationRuleStillApplies(t *testing
 	st.Security.MFARequired = true
 	_ = acme.UpdateSettings(st)
 
-	got, err := h.svc.AccountToken(ctx, res.RefreshToken)
+	got, err := h.svc.AccountToken(ctx, auth.AccountTokenInput{RefreshToken: res.RefreshToken})
 	if err != nil {
 		t.Fatalf("member of an organization: %v, want an account token", err)
 	}

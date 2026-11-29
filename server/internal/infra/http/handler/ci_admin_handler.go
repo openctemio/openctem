@@ -532,7 +532,8 @@ func (h *CIAdminHandler) actor(r *http.Request) cirunapp.Actor {
 	return cirunapp.Actor{UserID: middleware.GetUserID(ctx), Email: auditActorEmail(ctx), IP: getClientIP(r),
 		UserAgent: r.UserAgent(), RequestID: middleware.GetRequestID(r.Context()),
 		ScopeWrite:   middleware.HasPermission(ctx, permission.ScopeWrite.String()),
-		ScopeApprove: middleware.HasPermission(ctx, permission.ScopeApprove.String())}
+		ScopeApprove: middleware.HasPermission(ctx, permission.ScopeApprove.String()),
+		Owner:        middleware.IsOwner(ctx)}
 }
 
 func pathID(w http.ResponseWriter, r *http.Request, what string) (shared.ID, bool) {

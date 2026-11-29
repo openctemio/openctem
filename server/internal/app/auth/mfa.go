@@ -355,6 +355,19 @@ func (s *AuthService) recordSecondFactorFailure(ctx context.Context, c *mfa.Chal
 			WithMessage("Two-factor verification failed"))
 }
 
+// recordAccountCodeFailure counts a wrong authenticator or recovery code typed
+// on a signed-in account route (turn 2FA off, new recovery codes, move 2FA to
+// a new authenticator) against the account lockout and audits it, as a wrong
+// code at sign-in is. Without it these routes were bounded only by the per-IP
+// limit, so a session could keep guessing codes from many addresses.
+func (s *AuthService) recordAccountCodeFailure(ctx context.Context, actx auditapp.AuditContext, u *userdom.User, purpose string) {
+	s.recordPasswordFailure(ctx, u)
+	s.audit(ctx, actx, auditapp.NewFailureEvent(auditdom.ActionAuthMFAFailed, auditdom.ResourceTypeUser, u.ID().String(), nil).
+		WithResourceName(u.Email()).
+		WithMessage("Two-factor code refused on an account security change").
+		WithMetadata("purpose", purpose))
+}
+
 // VerifyMFALogin completes a login that needed a second factor. On success it
 // returns the same result a password-only login would have.
 func (s *AuthService) VerifyMFALogin(ctx context.Context, input VerifyMFAInput) (*LoginResult, error) {
@@ -608,6 +621,7 @@ func (s *AuthService) DisableMFA(ctx context.Context, actx auditapp.AuditContext
 		return err
 	}
 	if !ok {
+		s.recordAccountCodeFailure(ctx, actx, u, "disable")
 		return ErrMFACodeInvalid
 	}
 	if err := s.mfaRepo.Disable(ctx, u.ID()); err != nil {
@@ -640,6 +654,9 @@ func (s *AuthService) RegenerateRecoveryCodes(ctx context.Context, actx auditapp
 	if !s.mfaEnabled() {
 		return nil, ErrMFAUnavailable
 	}
+	if u.IsLocked() {
+		return nil, ErrAccountLocked
+	}
 	f, err := s.mfaRepo.GetFactor(ctx, u.ID())
 	if err != nil || !f.Enabled {
 		return nil, ErrMFANotEnabled
@@ -649,6 +666,7 @@ func (s *AuthService) RegenerateRecoveryCodes(ctx context.Context, actx auditapp
 		return nil, err
 	}
 	if !ok {
+		s.recordAccountCodeFailure(ctx, actx, u, "recovery_codes")
 		return nil, ErrMFACodeInvalid
 	}
 	codes, hashes, err := s.newRecoveryCodes()
