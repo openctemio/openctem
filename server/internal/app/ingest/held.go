@@ -141,7 +141,7 @@ func (s *Service) holdRunFindings(ctx context.Context, tenantID, commandID share
 	}
 	s.logger.Info("held findings of a throttled run", keyCommandID, commandID.String(),
 		"held_findings", len(held), "hosts", len(hosts))
-	s.noticeHeldCritical(ctx, tenantID, commandID, held)
+	s.noticeHeldCritical(ctx, tenantID, commandID, held, vulnerability.HoldTargetThrottled)
 	return held
 }
 
@@ -151,7 +151,7 @@ func (s *Service) holdRunFindings(ctx context.Context, tenantID, commandID share
 // both ends): the notice is keyed on the command (aggregate scan, id the
 // command), and written under the command's notice lock only when the
 // command has none yet.
-func (s *Service) noticeHeldCritical(ctx context.Context, tenantID, commandID shared.ID, held []vulnerability.HeldFinding) {
+func (s *Service) noticeHeldCritical(ctx context.Context, tenantID, commandID shared.ID, held []vulnerability.HeldFinding, reason string) {
 	n := 0
 	for _, h := range held {
 		if h.Severity == vulnerability.SeverityCritical.String() {
@@ -162,9 +162,13 @@ func (s *Service) noticeHeldCritical(ctx context.Context, tenantID, commandID sh
 	if n == 0 || s.heldOutbox == nil || !ok {
 		return
 	}
-	title := "Critical finding held: the target throttled the scan"
+	why, body := "the target throttled the scan", "The match came while the target was throttling or blocking the scan, so it may be the target's limit page. It is kept, held out of scores, SLA and tickets until it is checked."
+	if reason != vulnerability.HoldTargetThrottled {
+		why, body = "the target's answer may be a block or challenge page", "The matched answer looks like an edge protection's challenge or block page, a throttled answer or a timing check, so the match may be the target's answer, not the application. It is kept, held out of scores, SLA and tickets until it is checked."
+	}
+	title := "Critical finding held: " + why
 	if n > 1 {
-		title = fmt.Sprintf("%d critical findings held: the target throttled the scan", n)
+		title = fmt.Sprintf("%d critical findings held: %s", n, why)
 	}
 	aggregate, perr := uuid.Parse(commandID.String())
 	if perr != nil {
@@ -175,9 +179,9 @@ func (s *Service) noticeHeldCritical(ctx context.Context, tenantID, commandID sh
 		return s.heldOutbox.EnqueueInTx(ctx, tx, outbox.EnqueueParams{
 			TenantID: tenantID, EventType: eventType, AggregateType: heldNoticeAggregate, AggregateID: &aggregate,
 			Title:    title,
-			Body:     "The match came while the target was throttling or blocking the scan, so it may be the target's limit page. It is kept, held out of scores, SLA and tickets until it is checked.",
+			Body:     body,
 			Severity: vulnerability.SeverityCritical.String(), URL: "/findings?verification_state=held",
-			Metadata: map[string]any{"held_critical": n, "held_findings": len(held), keyCommandID: commandID.String(), "reason": vulnerability.HoldTargetThrottled},
+			Metadata: map[string]any{"held_critical": n, "held_findings": len(held), keyCommandID: commandID.String(), "reason": reason},
 		})
 	})
 	if err != nil {
@@ -237,6 +241,9 @@ func (s *Service) withRunHold(ctx context.Context, commandID shared.ID) context.
 		return ctx
 	}
 	reportID := reportIDOf(ctx)
+	ctx = context.WithValue(ctx, screenNoticeKey{}, screenNotice(func(ctx context.Context, tenantID shared.ID, held []vulnerability.HeldFinding) {
+		s.noticeHeldCritical(ctx, tenantID, commandID, held, screenNoticeReason)
+	}))
 	return context.WithValue(ctx, runHoldKey{}, runHold(func(ctx context.Context, tenantID shared.ID) []vulnerability.HeldFinding {
 		cmd, err := s.commands.GetByTenantAndID(ctx, tenantID, commandID)
 		if err != nil || cmd == nil {
