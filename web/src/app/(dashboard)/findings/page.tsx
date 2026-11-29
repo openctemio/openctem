@@ -2168,7 +2168,7 @@ function FindingsContent() {
           title={t('findings.bulkDismiss.barHint', 'Dismiss: false positive or accepted risk (D)')}
           data-testid="bulk-dismiss"
         >
-          <CircleSlash className="h-4 w-4 me-2" aria-hidden />
+          <CircleSlash className="h-4 w-4" aria-hidden />
           {t('findings.bulkDismiss.action', 'Dismiss')}
         </Button>
       )}
@@ -2569,9 +2569,9 @@ function FindingsContent() {
       <DropdownMenuTrigger asChild>
         <Button variant="outline" size="sm" disabled={exporting}>
           {exporting ? (
-            <Loader2 className="me-2 h-4 w-4 animate-spin" aria-hidden />
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
           ) : (
-            <Download className="me-2 h-4 w-4" aria-hidden />
+            <Download className="h-4 w-4" aria-hidden />
           )}
           {t('findings.toolbar.export', 'Export')}
         </Button>
@@ -3296,7 +3296,7 @@ function FindingsContent() {
                 onClick={openTriage}
                 aria-keyshortcuts="t"
               >
-                <ListChecks className="h-4 w-4 me-2" aria-hidden />
+                <ListChecks className="h-4 w-4" aria-hidden />
                 {t('findings.header.triage', 'Triage')}
                 <DecorativeText
                   as="kbd"

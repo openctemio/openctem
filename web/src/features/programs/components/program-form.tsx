@@ -643,7 +643,7 @@ export function ProgramForm({
                 busy || badHeaders.length > 0 || badWindows.length > 0 || uaInvalid || fileMissing
               }
             >
-              {busy && !preview && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+              {busy && !preview && <Loader2 className="h-4 w-4 animate-spin" />}
               {t('programs.form.preview', 'Preview')}
             </Button>
           </div>
@@ -662,7 +662,7 @@ export function ProgramForm({
                 </span>
               </label>
               <Button onClick={submit} disabled={busy || !accepted}>
-                {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                {busy && <Loader2 className="h-4 w-4 animate-spin" />}
                 {submitLabel}
               </Button>
             </section>

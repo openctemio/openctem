@@ -131,7 +131,7 @@ export default function ThreatModelPage() {
             }
           >
             <Button variant="outline" size="sm" onClick={() => setSelectedModelId(null)}>
-              <ArrowLeft className="me-2 h-4 w-4" />
+              <ArrowLeft className="h-4 w-4" />
               {t('threatModel.detail.allModels', 'All models')}
             </Button>
             <Can
@@ -144,9 +144,9 @@ export default function ThreatModelPage() {
             >
               <Button size="sm" onClick={handleRefresh} disabled={isGenerating || !model}>
                 {isGenerating ? (
-                  <Loader2 className="me-2 h-4 w-4 animate-spin" />
+                  <Loader2 className="h-4 w-4 animate-spin" />
                 ) : (
-                  <RefreshCw className="me-2 h-4 w-4" />
+                  <RefreshCw className="h-4 w-4" />
                 )}
                 {t('threatModel.detail.refresh', 'Refresh')}
               </Button>

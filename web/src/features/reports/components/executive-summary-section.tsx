@@ -74,7 +74,7 @@ export function ExecutiveSummarySection() {
           {/* The export route is gated on the same grant as the summary itself. */}
           <Can permission={Permission.DashboardRead}>
             <Button variant="outline" size="sm" onClick={handleDownload} disabled={downloading}>
-              <Download className="me-2 h-4 w-4" />
+              <Download className="h-4 w-4" />
               {downloading
                 ? t('reports.executive.preparing', 'Preparing…')
                 : t('reports.executive.download', 'Download CSV')}

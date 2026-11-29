@@ -22,7 +22,7 @@ export function ImportMappingListView() {
     <Can permission={Permission.IntegrationsManage}>
       <Button asChild>
         <Link href="/settings/integrations/import-mappings/new">
-          <Plus className="me-2 h-4 w-4" aria-hidden />
+          <Plus className="h-4 w-4" aria-hidden />
           {t('importMappings.list.new', 'New mapping')}
         </Link>
       </Button>

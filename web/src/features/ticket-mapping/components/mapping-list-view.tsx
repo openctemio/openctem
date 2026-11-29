@@ -53,7 +53,7 @@ export function MappingListView() {
   const newButton = (
     <Can permission={Permission.IntegrationsManage}>
       <Button onClick={() => setCreateOpen(true)}>
-        <Plus className="me-2 h-4 w-4" aria-hidden />
+        <Plus className="h-4 w-4" aria-hidden />
         {t('ticketMapping.list.new', 'New mapping')}
       </Button>
     </Can>

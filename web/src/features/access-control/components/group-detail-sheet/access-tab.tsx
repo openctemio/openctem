@@ -174,7 +174,7 @@ export function AccessTab({
               disabled={busy || (p.privileged && !owner)}
               onClick={() => void handleUpgrade(p.template_id, p.current_version)}
             >
-              <RefreshCw className="me-2 h-4 w-4" />
+              <RefreshCw className="h-4 w-4" />
               {t('org.teamAccess.applyUpdate', 'Apply update')}
             </Button>
           )}
@@ -218,7 +218,7 @@ export function AccessTab({
             disabled={!dirty || busy}
             onClick={() => (ownerOnly ? setConfirming(true) : void handleSave())}
           >
-            {busy && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
+            {busy && <Loader2 className="h-4 w-4 animate-spin" />}
             {t('org.teamAccess.save', 'Save access')}
           </Button>
           {dirty && (

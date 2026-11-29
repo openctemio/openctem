@@ -192,7 +192,7 @@ export function ManualEvidenceNotesSection({ findingId }: ManualEvidenceNotesSec
         </h3>
         {canWrite && !showForm && (
           <Button size="sm" variant="outline" onClick={() => setShowForm(true)}>
-            <Plus className="me-2 h-4 w-4" />
+            <Plus className="h-4 w-4" />
             {t('findings.manualEvidence.addEvidence', 'Add Evidence')}
           </Button>
         )}

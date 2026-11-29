@@ -532,7 +532,7 @@ export default function WorkflowBuilderPage({ params }: PageProps) {
           )}
           <Button variant="outline" asChild className="self-center">
             <Link href="/scans/workflows">
-              <ArrowLeft className="me-2 h-4 w-4" />
+              <ArrowLeft className="h-4 w-4" />
               {t('workflowStages.builder.back')}
             </Link>
           </Button>
@@ -592,9 +592,9 @@ export default function WorkflowBuilderPage({ params }: PageProps) {
                   title={t('workflowStages.builder.cloneHint')}
                 >
                   {isCloning ? (
-                    <Loader2 className="me-2 h-4 w-4 animate-spin" />
+                    <Loader2 className="h-4 w-4 animate-spin" />
                   ) : (
-                    <Copy className="me-2 h-4 w-4" />
+                    <Copy className="h-4 w-4" />
                   )}
                   {t('workflowStages.builder.clone')}
                 </Button>
@@ -635,7 +635,7 @@ export default function WorkflowBuilderPage({ params }: PageProps) {
                   onClick={() => setAskDiscardDraft(true)}
                   title={t('workflowStages.builder.discardDraftTitle')}
                 >
-                  <Undo2 className="me-2 h-4 w-4" />
+                  <Undo2 className="h-4 w-4" />
                   {t('workflowStages.builder.discardDraft')}
                 </Button>
               )}
@@ -670,9 +670,9 @@ export default function WorkflowBuilderPage({ params }: PageProps) {
                   }
                 >
                   {isPublishing ? (
-                    <Loader2 className="me-2 h-4 w-4 animate-spin" />
+                    <Loader2 className="h-4 w-4 animate-spin" />
                   ) : (
-                    <Upload className="me-2 h-4 w-4" />
+                    <Upload className="h-4 w-4" />
                   )}
                   {t('workflowStages.builder.publish')}
                 </Button>

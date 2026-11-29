@@ -871,7 +871,7 @@ export function ScopeEntryDialog({
               </Button>
               {!blocked && (
                 <Button type="submit" form={formId} disabled={saving || settingsLoading}>
-                  {saving && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
+                  {saving && <Loader2 className="h-4 w-4 animate-spin" />}
                   {multi
                     ? isRequest
                       ? t('scope.list.sendRequests', 'Send {count} requests', {

@@ -296,7 +296,7 @@ export function EditCapabilityDialog({
             onClick={form.handleSubmit(handleSubmit)}
             className="w-full sm:w-auto"
           >
-            {isSubmitting && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
+            {isSubmitting && <Loader2 className="h-4 w-4 animate-spin" />}
             {t('scans.capabilities.dialog.saveChanges', 'Save changes')}
           </Button>
         </DialogFooter>

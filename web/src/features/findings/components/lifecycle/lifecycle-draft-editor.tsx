@@ -157,7 +157,7 @@ export function LifecycleDraftEditor({
             }
           }}
         >
-          {busy === 'draft' && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+          {busy === 'draft' && <Loader2 className="h-4 w-4 animate-spin" />}
           {t('findingLifecycle.draft.start', 'Start a draft')}
         </Button>
       )}
@@ -458,7 +458,7 @@ export function LifecycleDraftEditor({
                   disabled={busy !== null || !dirty}
                   onClick={() => void save()}
                 >
-                  {busy === 'save' && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                  {busy === 'save' && <Loader2 className="h-4 w-4 animate-spin" />}
                   {t('findingLifecycle.draft.save', 'Save draft')}
                 </Button>
                 <Button
@@ -468,7 +468,7 @@ export function LifecycleDraftEditor({
                   onClick={() => void check()}
                 >
                   {busy === 'test' ? (
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    <Loader2 className="h-4 w-4 animate-spin" />
                   ) : (
                     <ShieldCheck className="mr-1 size-3.5" />
                   )}

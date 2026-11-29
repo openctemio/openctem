@@ -93,7 +93,7 @@ export function LinkedAssetsPanel({
 
   const linkButton = canEdit ? (
     <Button size="sm" variant="outline" onClick={() => setPickerOpen(true)}>
-      <Link2 className="me-2 h-4 w-4" />
+      <Link2 className="h-4 w-4" />
       {t('assets.linkedPanel.link', 'Link assets')}
     </Button>
   ) : null

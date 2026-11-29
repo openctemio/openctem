@@ -554,7 +554,7 @@ function AssetGroupDetailContent({ params }: PageProps) {
           className="-ms-2 self-start"
           onClick={() => router.push('/assets/groups')}
         >
-          <ArrowLeft className="me-2 h-4 w-4" />
+          <ArrowLeft className="h-4 w-4" />
           {t('assetGroups.detail.back', 'Back to asset groups')}
         </Button>
         <ErrorState
@@ -583,7 +583,7 @@ function AssetGroupDetailContent({ params }: PageProps) {
               )}
             </p>
             <Button onClick={() => router.push('/assets/groups')}>
-              <ArrowLeft className="me-2 h-4 w-4" />
+              <ArrowLeft className="h-4 w-4" />
               {t('assetGroups.detail.backToGroups', 'Back to groups')}
             </Button>
           </div>
@@ -732,7 +732,7 @@ function AssetGroupDetailContent({ params }: PageProps) {
             className="-ms-2 self-start"
             onClick={() => router.push('/assets/groups')}
           >
-            <ArrowLeft className="me-2 h-4 w-4" />
+            <ArrowLeft className="h-4 w-4" />
             {t('assetGroups.detail.back', 'Back to asset groups')}
           </Button>
           <PageHeader
@@ -752,7 +752,7 @@ function AssetGroupDetailContent({ params }: PageProps) {
           >
             <Can permission={Permission.AssetGroupsWrite}>
               <Button variant="outline" size="sm" onClick={handleEdit}>
-                <Pencil className="me-2 h-4 w-4" />
+                <Pencil className="h-4 w-4" />
                 {t('assetGroups.detail.edit', 'Edit')}
               </Button>
             </Can>
@@ -1086,14 +1086,14 @@ function AssetGroupDetailContent({ params }: PageProps) {
                         size="sm"
                         onClick={() => setRemoveAssetsDialogOpen(true)}
                       >
-                        <X className="me-2 h-4 w-4" />
+                        <X className="h-4 w-4" />
                         {t('assetGroups.detail.removeSelected', 'Remove {count} from group', {
                           count: selectedAssets.length,
                         })}
                       </Button>
                     )}
                     <Button size="sm" onClick={() => setAddAssetsDialogOpen(true)}>
-                      <Plus className="me-2 h-4 w-4" />
+                      <Plus className="h-4 w-4" />
                       {t('assetGroups.detail.addAssets', 'Add assets')}
                     </Button>
                   </>

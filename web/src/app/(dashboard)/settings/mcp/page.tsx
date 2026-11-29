@@ -94,7 +94,7 @@ export default function MCPSettingsPage() {
         >
           <Can route="POST /api/v1/api-keys">
             <Button size="sm" variant="outline" onClick={() => setKeyDialogOpen(true)}>
-              <KeyRound className="me-2 h-4 w-4" aria-hidden />
+              <KeyRound className="h-4 w-4" aria-hidden />
               {t('mcp.key.generate', 'Generate key')}
             </Button>
           </Can>

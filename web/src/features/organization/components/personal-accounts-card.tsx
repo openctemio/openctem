@@ -263,7 +263,7 @@ export function PersonalAccountsCard({
                   onClick={add}
                   disabled={!userId || !reason.trim() || !until}
                 >
-                  <Plus className="me-2 size-4" aria-hidden />
+                  <Plus className="size-4" aria-hidden />
                   {t('org.personal.add', 'Add exception')}
                 </Button>
               </div>

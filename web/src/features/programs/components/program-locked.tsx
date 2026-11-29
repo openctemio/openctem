@@ -82,7 +82,7 @@ export function ProgramLocked({ program: p, onAccepted }: ProgramLockedProps) {
         </span>
       </label>
       <Button onClick={accept} disabled={busy || !accepted}>
-        {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+        {busy && <Loader2 className="h-4 w-4 animate-spin" />}
         {t('programs.locked.accept', 'Accept and open')}
       </Button>
     </section>

@@ -314,15 +314,15 @@ export function ImportResultsDialog({
                   onClick={() => run(false)}
                 >
                   {busy === 'import' ? (
-                    <Loader2 className="me-2 h-4 w-4 animate-spin" />
+                    <Loader2 className="h-4 w-4 animate-spin" />
                   ) : (
-                    <FileUp className="me-2 h-4 w-4" />
+                    <FileUp className="h-4 w-4" />
                   )}
                   {t('findings.importResults.import', 'Import')}
                 </Button>
               ) : (
                 <Button type="button" disabled={busy !== null} onClick={() => run(true)}>
-                  {busy === 'preview' && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
+                  {busy === 'preview' && <Loader2 className="h-4 w-4 animate-spin" />}
                   {t('findings.importResults.preview', 'Preview')}
                 </Button>
               )}

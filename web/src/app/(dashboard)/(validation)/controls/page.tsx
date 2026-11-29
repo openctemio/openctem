@@ -393,7 +393,7 @@ export default function CompensatingControlsPage() {
           >
             <Can permission={Permission.CompensatingControlsWrite}>
               <Button size="sm" onClick={() => setIsCreateOpen(true)}>
-                <Plus className="me-2 h-4 w-4" />
+                <Plus className="h-4 w-4" />
                 {t('validation.controls.new', 'New control')}
               </Button>
             </Can>

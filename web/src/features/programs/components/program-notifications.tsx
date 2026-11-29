@@ -204,7 +204,7 @@ export function ProgramNotifications({
                 </SelectContent>
               </Select>
               <Button onClick={attach} disabled={busy || !selected}>
-                {busy && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                {busy && <Loader2 className="h-4 w-4 animate-spin" />}
                 {t('programs.notify.attach', 'Attach channel')}
               </Button>
               {options && available.length === 0 && (

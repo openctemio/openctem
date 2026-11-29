@@ -119,9 +119,9 @@ export function SbomExportDialog({
           </Button>
           <Button onClick={download} disabled={busy || (scope === 'asset' && !asset)}>
             {busy ? (
-              <Loader2 className="me-2 h-4 w-4 animate-spin" aria-hidden />
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
             ) : (
-              <Download className="me-2 h-4 w-4" aria-hidden />
+              <Download className="h-4 w-4" aria-hidden />
             )}
             {t('components.export.download', 'Download')}
           </Button>

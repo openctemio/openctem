@@ -135,7 +135,7 @@ export default function ProgramsPage() {
           {canWrite && (
             <Button asChild size="sm">
               <Link href="/programs/new">
-                <Plus className="me-2 h-4 w-4" />
+                <Plus className="h-4 w-4" />
                 {t('programs.import', 'Import program')}
               </Link>
             </Button>

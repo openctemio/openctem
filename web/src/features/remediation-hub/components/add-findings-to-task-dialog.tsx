@@ -425,7 +425,7 @@ export function AddFindingsToTaskDialog({
                 {t('remediationClaim.actions.cancel')}
               </Button>
               <Button onClick={() => void submit()} disabled={busy || !canSubmit}>
-                {busy && <Loader2 className="me-2 size-4 animate-spin" aria-hidden />}
+                {busy && <Loader2 className="size-4 animate-spin" aria-hidden />}
                 {mode === 'new'
                   ? t('remediationClaim.add.create')
                   : t('remediationClaim.add.addToTask')}
