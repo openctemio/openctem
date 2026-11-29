@@ -5,7 +5,7 @@ import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { useMemo, useState } from 'react'
 import Link from '@/components/link'
 import type { ColumnDef } from '@tanstack/react-table'
-import { MonitorSmartphone, Siren } from 'lucide-react'
+import { MonitorSmartphone, ScanSearch, Siren } from 'lucide-react'
 import { toast } from 'sonner'
 import { Main } from '@/components/layout'
 import { Badge } from '@/components/ui/badge'
@@ -226,6 +226,7 @@ export default function AdminSessionsPage() {
                 href={adminActivityHref(breakGlass.admin_email)}
                 title={t('admin.sessions.reviewTitle', 'Review the emergency session')}
               >
+                <ScanSearch aria-hidden />
                 {t('admin.sessions.review', 'Review')}
               </Link>
             </Button>
