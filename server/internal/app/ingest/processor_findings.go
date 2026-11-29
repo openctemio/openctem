@@ -1409,6 +1409,10 @@ func (p *FindingProcessor) buildFinding(
 		f.SetTags(ctisFinding.Tags)
 	}
 
+	// A match on an edge challenge, a throttled answer or a timing check is
+	// kept and held until it is checked (match_screen.go).
+	p.applyMatchScreen(f, report, ctisFinding)
+
 	// Set SARIF 2.1.0 fields
 	p.setFindingSARIFFields(f, ctisFinding)
 
@@ -2825,9 +2829,11 @@ func (p *FindingProcessor) afterCreate(
 	// created findings. A branch-only finding is not exposure yet: its
 	// workflows run when a counting branch sees it (promoteBranchOnly).
 	//
-	// The findings of a throttled run are held first (held.go): a held
-	// finding sends no created event until it is checked.
+	// The findings of a throttled run are held first (held.go), and the
+	// match screen held some at build (match_screen.go): a held finding
+	// sends no created event until it is checked.
 	applyRunHold(ctx, tenantID, created)
+	noticeScreenHeld(ctx, tenantID, created)
 	if p.findingCreatedCallback != nil || p.sideEffects != nil {
 		if counting := p.withoutReported(ctx, tenantID, p.withoutBranchOnly(ctx, tenantID, withoutHeld(withoutDecided(withoutOutsideTargets(created, output))))); len(counting) > 0 {
 			switch {

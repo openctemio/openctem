@@ -16,8 +16,9 @@ notifications and tickets until it is checked. Design: [RFC-158](../rfcs/RFC-158
 | `not_reproduced` | checks did not reproduce it; kept, never an automatic false positive (planned) |
 
 `findings.hold_reasons` holds the codes behind a hold, from a fixed set (database CHECK): `edge_block_page`,
-`throttled_response`, `soft_404`, `target_throttled`, `timing_based`, `oob_weak`. Only `target_throttled` is
-set today; the others come with the sensor's per-finding screen (planned).
+`throttled_response`, `soft_404`, `target_throttled`, `timing_based`, `oob_weak`. `target_throttled` comes from
+a throttled run (below); `edge_block_page`, `throttled_response` and `timing_based` from the match screen at
+ingest; any reason the producer's own screen sent is kept.
 
 The API returns `verification_state` and `hold_reasons` on a finding. The findings list and the query language
 filter on `verification_state` (`?verification_state=held`); the partial index `idx_findings_tenant_held` serves
@@ -45,6 +46,32 @@ on a gap host, still `unchecked`, are held. A finding that was there before keep
 never held. The update returns the rows it changed, so a second call holds nothing and announces nothing.
 
 A held sighting of a finding that was not held changes nothing (`finding_verification_columns.go`).
+
+## Held from the matched response
+
+`internal/app/ingest/match_screen.go`, called when a reported finding is built (`buildFinding`), so a held
+finding is written held and never announced. A scanner reports every match, and a check that decides on status
+codes alone (for example HEAD answers 200 while GET answers 403 on a fixed path) matches an edge protection that
+challenges or blocks the GET: the stored answer is the edge's page, not the application. Two inputs, both only
+add a hold:
+
+- **The producer's screen.** A sensor's CTIS verification hold
+  (`extensions["io.openctem"].verification_hold`, ctis `Finding.VerificationHold`) adds its reasons. A hold
+  outside the schema is ignored with a warning; the platform's screen still runs.
+- **The platform's screen of the evidence.** Every HTTP answer in the finding's evidence is classified with the
+  edge-protection signatures the sensors use (contract `edgeprotect`): a challenge or block page holds
+  `edge_block_page`, a rate-limit page, a 429, a 503 or a `Retry-After` holds `throttled_response`; a check tagged
+  `time-based`, `timing` or `time-delay` holds `timing_based`. It does not depend on the sensor's version, so a
+  sensor without its own screen and a connector importing another scanner's results are screened alike.
+
+Not screened: a finding reported by a person (CTIS channel `manual`: pentest, bug bounty, manual entry), and
+the edge rules for a check whose subject is the edge itself (tags `waf`, `cdn`). Nothing is dropped and the
+evidence is kept as received. A critical finding held this way sends the one `finding_held_critical` notice of
+its command (reason `matched_response`).
+
+An origin's own error page served through the edge is not an edge page and is not held by this screen: a check
+that matches on status codes alone there needs a comparison with a random path of the same shape (`soft_404`,
+sensor side).
 
 ## When a hold is released
 
