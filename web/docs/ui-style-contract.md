@@ -1812,8 +1812,8 @@ user taps the field. With a mouse or trackpad the field gets focus on open.
   filled). A tile that reads 0 does not caption a failure without saying so
   ("0" over "Failed scans"; write "No failed scans"): `zeroCaption`.
 - A fact is printed in words. A whole text that is `true`, `false`, `null`,
-  `undefined`, `NaN` or `[object Object]` (`rawValue`), or a bare "You" /
-  "Bạn" with nothing else in its block (`barePronoun`: "Assigned to you"),
+  `undefined`, `NaN` or `[object Object]` (`rawValue`), or a bare "You" (or its
+  translation) with nothing else in its block (`barePronoun`: "Assigned to you"),
   is reported outside code, fields and `data-raw-text`.
 - A card's title is never cut to leave room for its state badge: the badge
   moves under the title (`titleCutByBadge`, queue and phone cards).
