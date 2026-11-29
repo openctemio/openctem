@@ -19,7 +19,9 @@ func TestMemberRoutes_MembershipOfAnotherOrganizationIsNotFound(t *testing.T) {
 	f := newLifecycleFixture(t)
 	ctx := context.Background()
 	foreignOwner := createTestUser(t, f.db, "xt-owner-"+shared.NewID().String()+"@example.com", "XT owner")
-	t.Cleanup(func() { _, _ = f.db.Exec(`DELETE FROM users WHERE id = $1`, foreignOwner.String()) })
+	t.Cleanup(func() {
+		_, _ = f.db.ExecContext(context.Background(), `DELETE FROM users WHERE id = $1`, foreignOwner.String())
+	})
 	createTestMembership(t, f.db, f.otherTID, foreignOwner, "owner")
 	other := audit.AuditContext{TenantID: f.otherTID.String(), ActorID: foreignOwner.String(), ActorEmail: "xt-owner@example.com"}
 	id := f.mshipID.String()
