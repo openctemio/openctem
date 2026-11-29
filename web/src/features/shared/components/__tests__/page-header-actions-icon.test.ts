@@ -112,7 +112,7 @@ describe('PageHeader actions', () => {
       encoding: 'utf8',
     })
       .split('\n')
-      .filter((f) => f && !/__tests__|\.test\.tsx$/.test(f))
+      .filter((f) => f && !f.includes('/__tests__/') && !f.endsWith('.test.tsx'))
     const report: string[] = []
     for (const f of files) {
       const src = readFileSync(path.join(WEB, f), 'utf8')
