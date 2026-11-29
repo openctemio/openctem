@@ -271,9 +271,11 @@ func readAndVerify(r *http.Request, digests protov2.Digests) (encoded []byte, ca
 	if err != nil || n != r.ContentLength {
 		return nil, "", false
 	}
-	// More bytes than declared means the framing lied; never trust it.
+	// More bytes than declared means the framing lied; never trust it. The
+	// read at the end also reports a signed body whose Content-Digest does
+	// not match (sensorsig.VerifyingBody).
 	var one [1]byte
-	if extra, _ := r.Body.Read(one[:]); extra > 0 {
+	if extra, err := r.Body.Read(one[:]); extra > 0 || (err != nil && !errors.Is(err, io.EOF)) {
 		return nil, "", false
 	}
 

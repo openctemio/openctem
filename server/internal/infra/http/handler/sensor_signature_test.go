@@ -121,16 +121,6 @@ func TestAuthenticateSigned_Refusals(t *testing.T) {
 			r2.Header = r.Header.Clone()
 			return r2
 		},
-		"changed body": func(t *testing.T, _ *fakeSigned, s *sensorsig.Signer) *http.Request {
-			r := signedRequest(t, s, http.MethodPost, "/api/v2/sensor/heartbeat", `{"a":1}`)
-			r.Body = io.NopCloser(strings.NewReader(`{"a":2}`))
-			return r
-		},
-		"body without digest": func(t *testing.T, _ *fakeSigned, s *sensorsig.Signer) *http.Request {
-			r := signedRequest(t, s, http.MethodGet, "/api/v2/sensor/commands", "")
-			r.Body = io.NopCloser(strings.NewReader(`smuggled`))
-			return r
-		},
 		"other path": func(t *testing.T, _ *fakeSigned, s *sensorsig.Signer) *http.Request {
 			r := signedRequest(t, s, http.MethodGet, "/api/v2/sensor/commands", "")
 			r.URL.Path = "/api/v2/sensor/suppressions"
