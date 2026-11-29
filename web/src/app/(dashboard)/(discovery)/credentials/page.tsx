@@ -115,6 +115,7 @@ import { toDisplayText } from '@/lib/untrusted-text'
 import { cn } from '@/lib/utils'
 import { Permission, usePermissions } from '@/lib/permissions'
 import { formatDate as localeFormatDate, formatNumber } from '@/lib/app-locale'
+import { ListSettle } from '@/features/shared/components/settle-group'
 
 const PAGE_SIZES = [...DEFAULT_PAGE_SIZES]
 const SORT_FIELDS = ['severity', 'first_seen_at'] as const
@@ -894,71 +895,75 @@ export default function CredentialsPage() {
             )}
           />
 
-          <MetricStrip
-            loading={statsLoading && !credentialStats}
-            items={metrics}
-            listFirst
-            listEmpty={!listLoading && total === 0 && !narrowed}
-          />
-          {titleRow}
+          {/* With no leaks yet the strip is not drawn: the section shows once
+              the list has answered. */}
+          <ListSettle>
+            <MetricStrip
+              loading={statsLoading && !credentialStats}
+              items={metrics}
+              listFirst
+              listEmpty={!listLoading && total === 0 && !narrowed}
+            />
+            {titleRow}
 
-          {noAccess ? (
-            <NoAccessState title={t('credentials.error.list', 'credential leaks')} />
-          ) : identityView ? (
-            <CredentialIdentityGroups
-              identities={identities}
-              isLoading={identitiesLoading && !identitiesResponse}
-              columns={columns}
-              onRowClick={(c) => setSelectedCredential(c)}
-              resetKey={`${searchTerm}|${list.filters.status}`}
-              search={search}
-              emptyMessage={t('credentials.identity.emptyTitle', 'No identities found')}
-              error={identitiesError && !identitiesResponse ? identitiesError : undefined}
-              onRetry={() => void mutateIdentities()}
-              errorTitle={t('credentials.error.identities', 'credential identities')}
-              tableProps={{
-                ...tableProps,
-                emptyState: {
-                  ...tableProps.emptyState,
-                  nothingYet: (
-                    <EmptyState
-                      icon={KeyRound}
-                      title={t('credentials.identity.emptyTitle', 'No identities found')}
-                      description={t(
-                        'credentials.identity.emptyNone',
-                        'Identities appear here once leaked credentials are imported.'
-                      )}
-                    />
-                  ),
-                },
-              }}
-            />
-          ) : (
-            <DataTable
-              columns={columns}
-              data={credentials}
-              {...tableProps}
-              // The toolbar's search box reads the server; the table's own box stays off.
-              showSearch={false}
-              error={listError && !apiResponse ? listError : undefined}
-              onRetry={() => void mutate()}
-              errorTitle={t('credentials.error.list', 'credential leaks')}
-              getRowId={(c) => c.id}
-              manualPagination
-              rowCount={total}
-              pagination={list.pagination}
-              onPaginationChange={list.setPagination}
-              pageSize={list.perPage}
-              pageSizeOptions={PAGE_SIZES}
-              sorting={list.sorting}
-              onSortingChange={list.setSorting}
-              isLoading={isLoading && !apiResponse}
-              isRefreshing={activeValidating}
-              refreshingLabel={t('credentials.list.refreshing', 'Refreshing credential leaks')}
-              refreshFailed={!!listError && !!apiResponse}
-              paginationNoun={t('credentials.list.noun', 'leaks')}
-            />
-          )}
+            {noAccess ? (
+              <NoAccessState title={t('credentials.error.list', 'credential leaks')} />
+            ) : identityView ? (
+              <CredentialIdentityGroups
+                identities={identities}
+                isLoading={identitiesLoading && !identitiesResponse}
+                columns={columns}
+                onRowClick={(c) => setSelectedCredential(c)}
+                resetKey={`${searchTerm}|${list.filters.status}`}
+                search={search}
+                emptyMessage={t('credentials.identity.emptyTitle', 'No identities found')}
+                error={identitiesError && !identitiesResponse ? identitiesError : undefined}
+                onRetry={() => void mutateIdentities()}
+                errorTitle={t('credentials.error.identities', 'credential identities')}
+                tableProps={{
+                  ...tableProps,
+                  emptyState: {
+                    ...tableProps.emptyState,
+                    nothingYet: (
+                      <EmptyState
+                        icon={KeyRound}
+                        title={t('credentials.identity.emptyTitle', 'No identities found')}
+                        description={t(
+                          'credentials.identity.emptyNone',
+                          'Identities appear here once leaked credentials are imported.'
+                        )}
+                      />
+                    ),
+                  },
+                }}
+              />
+            ) : (
+              <DataTable
+                columns={columns}
+                data={credentials}
+                {...tableProps}
+                // The toolbar's search box reads the server; the table's own box stays off.
+                showSearch={false}
+                error={listError && !apiResponse ? listError : undefined}
+                onRetry={() => void mutate()}
+                errorTitle={t('credentials.error.list', 'credential leaks')}
+                getRowId={(c) => c.id}
+                manualPagination
+                rowCount={total}
+                pagination={list.pagination}
+                onPaginationChange={list.setPagination}
+                pageSize={list.perPage}
+                pageSizeOptions={PAGE_SIZES}
+                sorting={list.sorting}
+                onSortingChange={list.setSorting}
+                isLoading={isLoading && !apiResponse}
+                isRefreshing={activeValidating}
+                refreshingLabel={t('credentials.list.refreshing', 'Refreshing credential leaks')}
+                refreshFailed={!!listError && !!apiResponse}
+                paginationNoun={t('credentials.list.noun', 'leaks')}
+              />
+            )}
+          </ListSettle>
 
           <FilterSheet
             open={sheetOpen}

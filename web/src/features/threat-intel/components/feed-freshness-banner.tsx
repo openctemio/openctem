@@ -4,6 +4,7 @@ import { TriangleAlert } from 'lucide-react'
 import { useTranslation } from '@/context/i18n-provider'
 import { useBootstrapPending } from '@/context/bootstrap-provider'
 import { formatLocalized, formatRelative } from '@/lib/format-date'
+import { useSettleSignal } from '@/features/shared/components/settle-group'
 import { useFeedFreshness } from '../hooks/use-feed-freshness'
 
 /**
@@ -100,7 +101,9 @@ function dataName(
  */
 export function FeedDataAsOf({ className }: { className?: string }) {
   const { t, locale } = useTranslation()
-  const { freshness } = useFeedFreshness()
+  const { freshness, isLoading } = useFeedFreshness()
+  // A page header that carries it inside a ListSettle shows once, with it.
+  useSettleSignal(isLoading)
   if (!freshness?.data_as_of) return null
   const when = formatLocalized(freshness.data_as_of, locale, { time: true })
   return (

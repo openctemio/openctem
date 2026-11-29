@@ -1353,3 +1353,99 @@ export function benchmarksNeverMoveTheHeader() {
     })
   }
 }
+
+type HeaderFrame = { title: string | null; toolbar: string | null; buttons: string[] }
+
+/**
+ * The list header as drawn now: the title row's and the toolbar's boxes and
+ * every button above them (strip tiles, tabs, hint lines, the title row's
+ * buttons), each as "name@x,y,w,h" (digits dropped from the name: a count
+ * arrives after its label). Nothing that is not drawn counts.
+ */
+async function headerFrame(page: Page): Promise<HeaderFrame> {
+  return page.evaluate(() => {
+    const main = document.querySelector('main')
+    const shown = (el: Element | null): el is HTMLElement =>
+      !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden'
+    const box = (el: Element) => {
+      const r = el.getBoundingClientRect()
+      return [r.x, r.y, r.width, r.height].map(Math.round).join(',')
+    }
+    const title = main?.querySelector('[data-slot="list-title-row"]') ?? null
+    const toolbar =
+      main?.querySelector('[data-slot="list-toolbar-region"], [data-slot="list-toolbar"]') ?? null
+    const edges = [title, toolbar].filter(shown).map((el) => el.getBoundingClientRect().bottom)
+    const bottom = edges.length > 0 ? Math.max(...edges) : -1
+    const buttons = Array.from(main?.querySelectorAll('button') ?? [])
+      .filter(
+        (b) =>
+          shown(b) &&
+          b.getBoundingClientRect().bottom <= bottom &&
+          !b.closest('nav, header, [role="dialog"]')
+      )
+      .map((b) => {
+        const name = (
+          b.querySelector('[data-slot="metric-label"]')?.textContent ||
+          b.getAttribute('aria-label') ||
+          b.textContent ||
+          ''
+        )
+          .replace(/\d[\d,.]*\+?/g, ' ')
+          .replace(/\s+/g, ' ')
+          .trim()
+        return `${name}@${box(b)}`
+      })
+    return {
+      title: shown(title) ? box(title) : null,
+      toolbar: shown(toolbar) ? box(toolbar) : null,
+      buttons,
+    }
+  })
+}
+
+/**
+ * The first load of a list page with a title row (the lists without the full
+ * header sequence above): with every API answer held back the way a slow
+ * network does, what the header first draws is what it shows once the data
+ * have arrived. A strip tile, a hint line, a tab count or a page description
+ * that comes late moves the rest; a header block shaped by data waits in the
+ * page's `ListSettle` instead. Buttons may appear (a tile that turns into a
+ * filter once it has something to filter); none that was drawn moves, resizes
+ * or goes.
+ */
+export function firstLoadHoldsStill(route: string, opts: { optional?: boolean } = {}) {
+  for (const width of [1440, 390]) {
+    test(`${route} header holds still on first load at ${width}px`, async ({ page }) => {
+      test.setTimeout(120_000)
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await page.setViewportSize({ width, height: width < 768 ? 844 : 900 })
+      const release = await holdBack(page, /^\/api\/v1\//)
+      await page.goto(route)
+      const head = page
+        .locator('main [data-slot="list-title-row"], main [data-slot="list-toolbar-region"]')
+        .first()
+      const drawn = await head.waitFor({ state: 'visible', timeout: 45_000 }).then(
+        () => true,
+        () => false
+      )
+      const painted = drawn ? await headerFrame(page) : null
+      await release()
+      await settle(page)
+      test.skip(!!opts.optional && !drawn, NO_LIST)
+      expect(drawn, 'the list header shows').toBe(true)
+      const after = await headerFrame(page)
+      const problems: string[] = []
+      if (painted!.title && painted!.title !== after.title)
+        problems.push(`the title row moved: ${painted!.title} -> ${after.title}`)
+      if (painted!.toolbar && painted!.toolbar !== after.toolbar)
+        problems.push(`the toolbar moved: ${painted!.toolbar} -> ${after.toolbar}`)
+      const now = new Set(after.buttons)
+      for (const b of painted!.buttons)
+        if (!now.has(b)) problems.push(`${b} moved, resized or went`)
+      expect(
+        problems,
+        `${route} ${width}: first load ${JSON.stringify({ painted, after })}`
+      ).toEqual([])
+    })
+  }
+}
