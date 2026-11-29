@@ -10,6 +10,7 @@ import { EmptyState, GatedButton, SettingsSection } from '@/features/shared'
 
 import { deleteProxyPool, invalidateProxyPools } from '../api/use-proxy-pools'
 import { describeProxyError } from '../lib/errors'
+import type { HealthFilter } from '../lib/health-summary'
 import type { ProxyPool } from '../types'
 import { PoolCard } from './pool-card'
 import { PoolDialog } from './pool-dialog'
@@ -19,10 +20,12 @@ interface MorePoolsSectionProps {
   pools: ProxyPool[]
   canWrite: boolean
   canDelete: boolean
+  /** A health tile is pressed: `pools` is already narrowed, `total` is the unfiltered count. */
+  filter?: { state: HealthFilter; total: number }
 }
 
 /** The pools other than the organization default; sensors pick them on their own pages. */
-export function MorePoolsSection({ pools, canWrite, canDelete }: MorePoolsSectionProps) {
+export function MorePoolsSection({ pools, canWrite, canDelete, filter }: MorePoolsSectionProps) {
   const { t } = useTranslation()
   const [editing, setEditing] = useState<ProxyPool | 'new' | null>(null)
   const [deleting, setDeleting] = useState<ProxyPool | null>(null)
@@ -63,7 +66,25 @@ export function MorePoolsSection({ pools, canWrite, canDelete }: MorePoolsSectio
       }
     >
       <div className="space-y-3" data-testid="more-pools">
-        {pools.length === 0 ? (
+        {filter && (
+          <p className="text-sm text-muted-foreground" role="status" data-testid="more-pools-shown">
+            {t('proxyPools.more.shown', 'Pools shown: {shown} of {total}', {
+              shown: pools.length,
+              total: filter.total,
+            })}
+          </p>
+        )}
+        {pools.length === 0 && filter && filter.total > 0 ? (
+          <EmptyState
+            card
+            icon={Waypoints}
+            title={t('proxyPools.more.noMatchTitle', 'No pool has a proxy in this state')}
+            description={t(
+              'proxyPools.more.noMatchDescription',
+              'Press the tile again to show every pool.'
+            )}
+          />
+        ) : pools.length === 0 ? (
           <EmptyState
             card
             icon={Waypoints}

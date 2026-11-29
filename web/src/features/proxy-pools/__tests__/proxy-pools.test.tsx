@@ -406,6 +406,53 @@ describe('Proxies page', () => {
   })
 })
 
+describe('Health tiles filter the pool cards', () => {
+  const proxy = (id: string, state: 'healthy' | 'probation' | 'quarantined') => ({
+    ...pool().endpoints[1],
+    id,
+    health: { ...pool().endpoints[1].health, state },
+  })
+  const other = (id: string, name: string, state: 'healthy' | 'probation' | 'quarantined') =>
+    pool({ id, name, is_default: false, endpoints: [proxy(`${id}-e`, state)] })
+  const tile = (name: RegExp) => screen.getByRole('button', { name })
+
+  it('a pressed tile keeps only the pools with a proxy in that state, and pressing again clears it', () => {
+    pools = [
+      pool(),
+      other('p2', 'Zone A', 'healthy'),
+      other('p3', 'Zone B', 'quarantined'),
+      other('p4', 'Zone C', 'quarantined'),
+    ]
+    renderPanel()
+    expect(screen.getAllByTestId('pool-row')).toHaveLength(3)
+    expect(tile(/Proxies in use/)).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.queryByTestId('more-pools-shown')).toBeNull()
+
+    fireEvent.click(tile(/Quarantined/))
+    expect(tile(/Quarantined/)).toHaveAttribute('aria-pressed', 'true')
+    expect(tile(/Proxies in use/)).toHaveAttribute('aria-pressed', 'false')
+    expect(screen.getAllByTestId('pool-row')).toHaveLength(2)
+    expect(screen.queryByText('Zone A')).toBeNull()
+    expect(screen.getByTestId('more-pools-shown')).toHaveTextContent('Pools shown: 2 of 3')
+    expect(screen.getByTestId('default-pool-card')).toBeInTheDocument()
+
+    fireEvent.click(tile(/Quarantined/))
+    expect(screen.getAllByTestId('pool-row')).toHaveLength(3)
+    expect(tile(/Proxies in use/)).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.queryByTestId('more-pools-shown')).toBeNull()
+  })
+
+  it('the default tile clears the filter, and a state with no pool says so', () => {
+    pools = [pool(), other('p2', 'Zone A', 'healthy')]
+    renderPanel()
+    fireEvent.click(tile(/Probation/))
+    expect(screen.queryAllByTestId('pool-row')).toHaveLength(0)
+    expect(screen.getByText('No pool has a proxy in this state')).toBeInTheDocument()
+    fireEvent.click(tile(/Proxies in use/))
+    expect(screen.getAllByTestId('pool-row')).toHaveLength(1)
+  })
+})
+
 describe('New pool dialog', () => {
   function openNew() {
     renderPanel()
