@@ -160,7 +160,7 @@ func (m *mockSensorRepo) UpdateAPIKey(_ context.Context, id shared.ID, hash, pre
 	return true, nil
 }
 
-func (m *mockSensorRepo) Delete(_ context.Context, id shared.ID) error {
+func (m *mockSensorRepo) Delete(_ context.Context, _, id shared.ID) error {
 	if m.deleteErr != nil {
 		return m.deleteErr
 	}
