@@ -1,0 +1,3 @@
+### Fixed: the nightly authorization matrix runs again
+- The matrix's scratch stack stopped at seeding since the end of October: creating a credential now needs an enrolled second factor, the ingest fixture used a CTIS asset type v2 no longer accepts, and the fixture's owner sends more invitations than one inviter may send in an hour. The stack now runs with the platform two-factor floor off (the organization's own rule was already off; both have their own tests), the fixture sends `domain_name`, and the owner's earlier invitations are aged before each fixture invite. No product change.
+- Docs: none (test harness only; server/tests/authzmatrix)
