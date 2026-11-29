@@ -331,3 +331,95 @@ test.describe('layout matrix detector: content crowding its row edge', { tag: ['
     expect(found.cellCrowd).toEqual([])
   })
 })
+
+/**
+ * Filter tokens (filters audit 2026-11-28). The token markup mirrors the kit
+ * FilterSelect: a slot sized by the token, the token (trigger with its
+ * chevron, then the clear button), and on a phone the Filters sheet that lays
+ * the toolbar's tokens out as full-width fields.
+ */
+const ftoken = (tokenStyle: string, clearStyle: string) =>
+  `<span data-slot="filter-select-slot" style="display:inline-flex">
+    <div data-slot="filter-select" style="display:inline-flex;align-items:center;height:32px;border:1px solid #ccc;${tokenStyle}">
+      <button aria-label="Status: Open" style="display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 8px 0 12px;border:0;background:none;flex:1 1 auto">
+        <span>Status:</span><span data-slot="filter-select-value">Open</span><svg width="16" height="16" style="flex:none;margin-inline-start:auto"></svg>
+      </button>
+      <button data-slot="filter-select-clear" aria-label="Clear Status" style="display:inline-flex;align-items:center;height:32px;border:0;background:none;margin-right:4px;flex:none;${clearStyle}">
+        <svg width="16" height="16"></svg>
+      </button>
+    </div></span>`
+const square = 'width:32px;justify-content:center'
+const sheet = (token: string, slotStyle = 'display:flex;width:100%') =>
+  `<div role="dialog" data-slot="filter-sheet" style="width:390px;padding:16px;box-sizing:border-box">
+    <div data-slot="filter-sheet-tokens" style="display:flex;flex-direction:column;align-items:stretch">
+      ${token.replace('style="display:inline-flex"', `style="${slotStyle}"`)}
+    </div></div>`
+
+test.describe('layout matrix detector: filter tokens', { tag: ['@shell'] }, () => {
+  test('flags a clear mark standing far after the chevron', async ({ page }) => {
+    const found = await at(
+      page,
+      1440,
+      `<main style="width:900px"><div style="display:flex;gap:8px">${ftoken('', 'width:96px;justify-content:flex-end')}</div></main>`
+    )
+    expect(found.tokenDeadRoom.join('\n')).toMatch(
+      /\d+px between the chevron and the clear mark of "Status: Open"/
+    )
+  })
+
+  test('is quiet for a square clear button beside the chevron', async ({ page }) => {
+    const found = await at(
+      page,
+      1440,
+      `<main style="width:900px"><div style="display:flex;gap:8px">${ftoken('', square)}</div></main>`
+    )
+    expect(found.tokenDeadRoom).toEqual([])
+    expect(found.deadSpace).toEqual([])
+  })
+
+  test('flags a sheet token that stops short of the sheet column', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.setContent(doc(sheet(ftoken('', square))))
+    const found = await findMatrixBreaks(page, { scope: '[role=dialog]' })
+    expect(found.sheetToken.join('\n')).toMatch(
+      /token "Status: Open" \d+px wide in a \d+px sheet column/
+    )
+  })
+
+  test('flags a stretched sheet token whose clear mark floats (deadSpace)', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.setContent(
+      doc(sheet(ftoken('display:flex;width:100%', 'flex:1 1 auto;justify-content:center')))
+    )
+    const found = await findMatrixBreaks(page, { scope: '[role=dialog]' })
+    expect(found.deadSpace.join('\n')).toMatch(/trailing icon \d+px from the end of "Status: ?Open/)
+  })
+
+  test('is quiet for a full-width sheet field with its marks at its end', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.setContent(doc(sheet(ftoken('display:flex;width:100%', square))))
+    const found = await findMatrixBreaks(page, { scope: '[role=dialog]' })
+    expect(found.sheetToken).toEqual([])
+    expect(found.deadSpace).toEqual([])
+  })
+
+  const behind = (toolbarStyle: string) =>
+    `<main aria-hidden="true"><div data-slot="list-toolbar" style="display:flex;${toolbarStyle}">${ftoken('', square)}</div></main>
+    ${sheet(ftoken('display:flex;width:100%', square))}`
+
+  test('flags a filter shown in the open sheet and in the toolbar behind it', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.setContent(doc(behind('')))
+    const found = await findMatrixBreaks(page, { scope: '[role=dialog]' })
+    expect(found.tokenTwice.join('\n')).toMatch(
+      /"Status: Open" in the Filters sheet and in the toolbar/
+    )
+  })
+
+  test('is quiet when the toolbar hides the tokens the sheet shows', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 })
+    await page.setContent(doc(behind('display:none')))
+    const found = await findMatrixBreaks(page, { scope: '[role=dialog]' })
+    expect(found.tokenTwice).toEqual([])
+  })
+})
