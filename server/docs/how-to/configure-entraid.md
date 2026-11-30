@@ -21,6 +21,8 @@ into one organization; neither can open the platform admin console.
 
 ### Setup: who does what, where (SAML)
 
+The SP metadata's `validUntil` is the document's freshness (it is regenerated on each download), not an expiry of the integration: Entra copies the entity ID and ACS URL once. The date to watch is the Entra signing certificate, which OpenCTEM warns about.
+
 ```mermaid
 sequenceDiagram
     autonumber
