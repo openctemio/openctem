@@ -52,6 +52,39 @@ describe('WidgetView empty state next step', () => {
     )
   })
 
+  it('each kind of figure offers the step that brings it in', () => {
+    const notYet = (reason: string): WidgetValue => ({
+      id: 'w',
+      index: 0,
+      widget_type: 'metric',
+      state: 'not_measured',
+      reason,
+    })
+    granted = new Set(['scans:write', 'sensors:write', 'findings:remediation:write', ...IMPORT])
+    const cases: Array<[string, string, string, string]> = [
+      ['intel.emerging_threats', 'no_threat_alerts', 'Set up a scan', '/scans?new=scan'],
+      ['surface.posture', 'no_surface', 'Set up a scan', '/scans?new=scan'],
+      ['compliance.benchmarks', 'no_benchmarks', 'Set up a scan', '/scans?new=scan'],
+      ['sensors.state', 'no_sensors', 'Add a sensor', '/sensors'],
+      [
+        'remediation.campaign_progress',
+        'no_active_campaigns',
+        'Start a campaign',
+        '/remediation/campaigns',
+      ],
+      ['findings.closure_quality', 'no_closures', 'Import results', '/findings?new=import'],
+    ]
+    for (const [metric, reason, label, href] of cases) {
+      const { unmount } = render(<WidgetView widget={widget(metric)} value={notYet(reason)} />)
+      expect(screen.getByRole('link', { name: label }).getAttribute('href'), metric).toBe(href)
+      unmount()
+    }
+    // Without sensors:write the fleet widget offers nothing.
+    granted = new Set(['scans:write'])
+    render(<WidgetView widget={widget('sensors.state')} value={notYet('no_sensors')} />)
+    expect(screen.queryByRole('link')).toBeNull()
+  })
+
   it('offers nothing without the permission, and nothing while the figures are still building', () => {
     granted = new Set()
     const { unmount } = render(<WidgetView widget={widget('fix.next')} value={emptyItems} />)
