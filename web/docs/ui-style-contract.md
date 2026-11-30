@@ -846,7 +846,7 @@ reference.
   | `asset`                | 128            | 360      | 2      | ellipsis + title  |
   | `text`                 | 96             | 320      | 1      | ellipsis + title  |
   | `tags`                 | 112            | 280      | 1      | folds to "+N"     |
-  | `owner`                | 112            | 240      | 0      | wraps             |
+  | `owner`                | 112            | 240      | 0      | ellipsis + title  |
   | `status`               | 88             | 260      | 0      | never             |
   | `status-edit`          | 120            | 240      | 0      | never             |
   | `id`                   | 72             | 240      | 0      | never             |
@@ -894,10 +894,9 @@ reference.
      choice under Columns still wins over dropping.
   6. A cut cell carries its whole value in `title`. The phone card is not
      affected.
-  7. Every body cell is one line (no wrapping text or flex rows); an owner
-     wraps between words by its kind. A flex row in an end-aligned cell sits
-     at the end, under its header.
-
+  7. Every body cell is one line (no wrapping text or flex rows), an owner
+     too. A flex row in an end-aligned cell sits at the end, under its
+     header.
   8. A cell that draws a row of marks and a figure (the scans list's Recent
      runs: run glyphs, then the success rate) keeps the figure's room and
      drops whole marks from the old end when the cell is narrow
@@ -913,7 +912,7 @@ reference.
   table sideways. A column the viewer turns on or off under Columns keeps
   that choice.
 - **Cells are never cut bare**: a cell whose content runs past its edge ends
-  in an ellipsis (text), folds (chips, marks) or wraps (an owner); nothing is
+  in an ellipsis (text) or folds (chips, marks); nothing is
   clipped mid-glyph. A cell truncates only while the table is short of room:
   no column may cut its value while another column of the table leaves the
   missing width unused. A number column's header sits on the same side as

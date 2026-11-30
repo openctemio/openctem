@@ -81,11 +81,13 @@ describe('DataTable cut cells', () => {
     expect(seen.className).toContain('whitespace-nowrap')
   })
 
-  it('lets an owner wrap ("Chưa có chủ sở hữu") instead of ending in an ellipsis', () => {
+  it('keeps an owner on one line, ending in an ellipsis when cut (every row one line)', () => {
     renderTable()
     const owner = screen.getAllByText('Sam')[0].closest('td')!
     expect(owner).toHaveAttribute('data-column-kind', 'owner')
-    expect(owner.className).toContain('whitespace-normal')
+    expect(owner.className).not.toContain('whitespace-normal')
+    expect(owner.className).toContain('whitespace-nowrap')
+    expect(owner.className).toContain('text-ellipsis')
   })
 
   it('leaves a pinned cell unclipped so its edge shadow stays visible', () => {
