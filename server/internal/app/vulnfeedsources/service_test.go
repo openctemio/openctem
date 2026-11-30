@@ -239,7 +239,7 @@ func TestTestFetchAudited(t *testing.T) {
 		}
 	}
 	// Look for the leak in what the service recorded (the request body), not
-	// in the whole marshalled entry: its generated ids and timestamp hold
+	// in the whole encoded entry: its generated ids and timestamp hold
 	// random digits that sometimes spell "502".
 	var recorded strings.Builder
 	for _, e := range audit.Entries {
