@@ -197,6 +197,18 @@ export function measureColumns(
     const first = firstOf.get(id)!
     const pad = Math.max(first.body?.pad ?? 0, first.head?.pad ?? 0)
     const w = stack.getBoundingClientRect().width
+    // DIAG: the widest line of the stack and what it holds.
+    let best = 0
+    let bestText = ''
+    for (const line of Array.from(stack.children)) {
+      const lw = line.getBoundingClientRect().width
+      if (lw > best) {
+        best = lw
+        bestText = `${Math.round(lw)}:${(line.textContent ?? '').replace(/\s+/g, ' ').slice(0, 40)}:${(line as HTMLElement).className.slice(0, 60)}`
+      }
+    }
+    const th = root.querySelector<HTMLElement>(`thead th[data-column-id="${CSS.escape(id)}"]`)
+    if (th) th.dataset.naturalFrom = `${bestText} fonts=${document.fonts?.status}`
     if (w > 0) any = true
     widths.set(id, Math.ceil(w + pad + MEASURE_SLACK))
   }

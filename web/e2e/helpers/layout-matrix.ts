@@ -2493,7 +2493,7 @@ export async function findMatrixBreaks(
                       (g.head[i] as HTMLElement | undefined)?.getAttribute('data-natural-width') ??
                       '?'
                     const cutW = Math.round(cell.getBoundingClientRect().width)
-                    return ` [DIAG donor kind=${kind} width=${cw} natural=${nat} head=${th ? ext(th) : 0} headLines=${th ? lines(th) : 0} cellMax=${cellMax}; cut width=${cutW} natural=${cutNat} frame=${Math.round(g.el.getBoundingClientRect().width)}]`
+                    return ` [from=${th?.getAttribute('data-natural-from') ?? ''}] [DIAG donor kind=${kind} width=${cw} natural=${nat} head=${th ? ext(th) : 0} headLines=${th ? lines(th) : 0} cellMax=${cellMax}; cut width=${cutW} natural=${cutNat} frame=${Math.round(g.el.getBoundingClientRect().width)}]`
                   })()
               )
               break
