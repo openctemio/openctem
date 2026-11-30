@@ -86,4 +86,12 @@ type Repository interface {
 	// UpdatePasswordHash sets the password hash and clears the failed-sign-in
 	// count and lock.
 	UpdatePasswordHash(ctx context.Context, id shared.ID, hash string) error
+
+	// UpdateProfile writes the person-edited profile fields (name, phone,
+	// avatar URL) only, and UpdatePreferences writes the preferences only.
+	// A profile or preferences save from an older snapshot must not put back
+	// the reset or verification token, the verified flag, the sign-in
+	// provider or the e-mail that another request changed meanwhile.
+	UpdateProfile(ctx context.Context, u *User) error
+	UpdatePreferences(ctx context.Context, u *User) error
 }

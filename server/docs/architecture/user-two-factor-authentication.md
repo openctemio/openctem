@@ -81,7 +81,10 @@ codes are sent with `Cache-Control: no-store`. Failed-attempt counters and the
 password hash are written by targeted atomic updates (`RecordFailedLogin`,
 `RecordSuccessfulLogin`, `UpdatePasswordHash`); the whole-row user update never
 writes them, so parallel failures all count and a profile save cannot restore
-an old password hash. Federated accounts get
+an old password hash. A profile or preferences save from the account page writes
+its own columns only (`UpdateProfile`, `UpdatePreferences`), so a save that read the
+row before a reset link was used, or before the address was verified, cannot put the
+used link back or undo the verification. Federated accounts get
 `supported:false`, and the mutating calls return 400.
 
 ## Organization policy ("Require MFA")
