@@ -5,4 +5,4 @@
 - The manual IdP fields are folded under "Enter details by hand". The OIDC form lists the redirect URI and the `xms_edov` and `auth_time` claims with copy buttons.
 - An administrator without the SSO permission sees the same steps, the saved values as text ("Not set" when empty) and, in place of each action, the role that can do it (or Elevate when their roles allow it), instead of empty disabled fields.
 - No API change: the same endpoints, permission (`platform.tenants.sso.write`), step-up, audit and owner approval as before. Choosing a provider creates nothing.
-- Docs: `server/docs/how-to/configure-entraid.md` (SAML step by step, OIDC checklist).
+- Docs: https://docs.openctem.io/identity/sso-entra-id/ (also server/docs/how-to/configure-entraid.md)
