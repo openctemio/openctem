@@ -71,6 +71,9 @@ export const KIND_SIZING: Record<ColumnKind, KindSizing> = {
   decisions: { min: 0, max: 400, weight: 0, shrink: false },
 }
 
+/** The width a title column reaches before spare room goes to the row's end (px). */
+export const TITLE_COMFORT = 240
+
 /** The name floor on a narrow viewport: min(12rem, 36vw), as before. */
 export function nameFloor(viewport: number): number {
   return viewport > 0 ? Math.min(192, Math.round(viewport * 0.36)) : 192
@@ -144,6 +147,18 @@ export function distribute(
 }
 
 /**
+ * The floor of a column: the page's `minWidth` (room it keeps for what its
+ * cell folds, e.g. the status, the port and "+N" of service facts) or the
+ * kind's. A page floor never holds a column wider than its measured content:
+ * a list whose rows hold less leaves no blank column (owner 2026-11-30).
+ */
+function pageFloor(c: SizingColumn, kindMin: number): number {
+  if (c.min === undefined) return Math.round(kindMin)
+  if (c.natural === undefined || c.fixed !== undefined) return Math.round(c.min)
+  return Math.round(Math.max(kindMin, Math.min(c.min, Math.ceil(c.natural))))
+}
+
+/**
  * One width (px) per column for a frame `frame` px wide, or `null` while the
  * frame or the columns are not measured yet (the table then keeps its kind
  * defaults). The widths sum to the frame when everything fits, to more when
@@ -163,7 +178,7 @@ export function allocateColumnWidths(
       return { id: c.id, natural: w, desired: w, floor: w, weight: 0, shrink: false, fixed: true }
     }
     const kindMin = c.kind === 'name' ? nameFloor(viewport) : kind.min
-    const min = Math.round(c.min ?? kindMin)
+    const min = pageFloor(c, kindMin)
     const max = Math.max(min, Math.round(c.max ?? kind.max))
     const natural = Math.ceil(c.natural ?? min)
     const desired = Math.min(max, Math.max(min, natural))
@@ -194,6 +209,15 @@ export function allocateColumnWidths(
     // between columns (owner 2026-11-30, /assets). What the frame has over
     // goes to the row's end: the row menu column (its button sits at the
     // end), else the last column.
+    // The title first reaches a readable width (TITLE_COMFORT), so a list of
+    // short names still gives its title column room to read at a glance.
+    if (gap > 0) {
+      const titles = cols
+        .filter((c) => !c.fixed && c.weight >= 4 && widths.get(c.id)! < TITLE_COMFORT)
+        .map((c) => ({ id: c.id, weight: 1, room: TITLE_COMFORT - widths.get(c.id)! }))
+      for (const [id, add] of distribute(gap, titles)) widths.set(id, widths.get(id)! + add)
+      gap = Math.floor(frame) - sum()
+    }
     if (gap > 0) {
       const end = cols.find((c) => c.id === 'actions') ?? cols[cols.length - 1]
       widths.set(end.id, widths.get(end.id)! + gap)
@@ -269,7 +293,7 @@ export const NAME_COMFORT = 320
 export function columnFloor(c: SizingColumn, viewport = 0): number {
   if (c.fixed !== undefined) return Math.round(c.fixed)
   const kind = KIND_SIZING[c.kind]
-  const min = Math.round(c.min ?? (c.kind === 'name' ? nameFloor(viewport) : kind.min))
+  const min = pageFloor(c, c.kind === 'name' ? nameFloor(viewport) : kind.min)
   if (kind.shrink) return min
   const max = Math.max(min, Math.round(c.max ?? kind.max))
   return Math.min(max, Math.max(min, Math.ceil(c.natural ?? min)))

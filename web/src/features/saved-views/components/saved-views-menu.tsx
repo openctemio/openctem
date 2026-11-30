@@ -408,8 +408,7 @@ export function SavedViewsMenu({
         <DropdownMenuTrigger asChild>
           <Button
             iconOnlyBelow="@5xl/toolbar"
-            // A view or starter view is on: the pressed look, as Group by.
-            variant={active || builtInOn.length > 0 ? 'secondary' : 'outline'}
+            variant="outline"
             size="sm"
             title={triggerName}
             data-testid="saved-views-trigger"
