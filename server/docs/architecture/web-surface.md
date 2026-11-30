@@ -136,8 +136,11 @@ origin's endpoints folded by path segment, one level per request.
   by content type or extension; scripts and source maps stay, they are attack
   surface), `hide_4xx`, `with_findings`, `include_gone` (gone rows are hidden
   by default), `scope=in|out`, `method` (comma list) and `q` (the template
-  contains it, any case). The query is strict: an unknown or repeated
-  parameter is 400.
+  contains it, any case). `sort` orders the endpoints by `path` (default),
+  `method`, `status`, `findings`, `content_type`, `first_seen` or `last_seen`,
+  `-` first for descending, with path and method breaking ties so pages never
+  shuffle. The query is strict: an unknown or repeated parameter, or an
+  unknown sort key, is 400.
 - **Findings per path.** The origin asset's open findings are grouped by
   `location_key` and by the endpoint they are linked to
   ([Findings on a path](#findings-on-a-path)). A finding **linked to an
@@ -150,8 +153,14 @@ origin's endpoints folded by path segment, one level per request.
   records keeps a node of its own (`unrecorded_findings`; a scanner can hit a
   path a crawl never listed). A finding with no URL, or with a URL of another
   origin, counts as `origin_findings` at the root. A finding stored on another
-  asset (a host) is not part of this origin's tree. A node's own findings
-  (`findings=true`) carry the `method` of their endpoint when linked.
+  asset (a host) is not part of this origin's tree. `findings=true` lists a
+  node's findings (at most 50, most severe first, `node_finding_total` counts
+  them all): with `here`, those at the node's own template; without, every
+  finding the level counts under the node after the filters, so the list
+  always matches `totals.findings` (the tree's count). They carry the
+  `method` of their endpoint when linked, and follow the same visibility
+  rules as the counts (none without `findings:read`; a member's pentest
+  embargo applies).
 - **Cost.** One request reads the origin's rows (at most 20,000, the active
   cap with room for gone and ignored rows; `totals.capped` says when more
   exist) on `idx_web_endpoints_origin` and the open findings on
@@ -265,14 +274,26 @@ A web origin's own page (`/assets/{id}`) has two tabs for it:
 - **Web:** the security header posture, parameters and changes of the origin.
 - **Paths** (`?tab=paths&path=<node>`): the origin's endpoints as a tree of path
   segments, read one level at a time from `GET /assets/{id}/web-paths` (see
-  "Path tree"). From 1024 px the tree sits beside the endpoints of the selected
-  path (everything below it, in the shared table); below 1024 px each level is a
-  list with a breadcrumb, a path drills in and an endpoint opens the sheet. The
-  filters (static files hidden by default, 4xx, with findings, scope, method,
-  gone) are toolbar tokens over both; what they hide is counted on the status
-  line with Show all. A never-crawled origin shows "Crawl this site" to people
-  the scan gate lets scan it, preselecting a scanner with a crawl capability.
-  The endpoint sheet lists the open findings at the endpoint's path.
+  "Path tree"). From 1024 px the tree sits beside the selected node, split by a
+  handle the viewer drags (or moves with the arrow keys); the width is kept per
+  viewer in the browser. The tree's header names its two count columns,
+  Endpoints and Findings, and the findings count is coloured by the worst
+  finding. A node with no child path is drawn as a file. The node pane shows the
+  node's full address (with Copy), its counts, the endpoints under it in the
+  shared table (sorted on the server) and the open findings under it, the same
+  ones its count holds. An origin a scanner hit but no crawl recorded shows its
+  findings there, with a sentence saying no crawl recorded an endpoint, never an
+  empty table. Below 1024 px each level is a list with a breadcrumb, a path
+  drills in, an endpoint opens the sheet and the findings at the path follow.
+  Filters (static files hidden by default, 4xx, with findings, gone, scope,
+  method) sit behind one Filters button; every filter in force, the default
+  included, is a named chip under the toolbar with Clear filters. When the
+  filters hide everything at a node the pane names them, with Clear filters and
+  Show all paths. Export writes the endpoints under the selected node with the
+  filters and order on screen. A never-crawled origin with no finding shows
+  "Crawl this site" to people the scan gate lets scan it, preselecting a scanner
+  with a crawl capability. The endpoint sheet lists the open findings at the
+  endpoint's path.
 
 
 Posture, labels, verification of sensitive paths and change alerts are in

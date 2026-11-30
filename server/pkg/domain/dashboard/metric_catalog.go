@@ -291,6 +291,15 @@ var catalog = []Metric{
 	// (immediate, digest, listed): the alert list's own summary.
 	{ID: "intel.emerging_threats", Group: "threat_intel", Kind: MetricKindBreakdown, Polarity: PolarityLowerBetter,
 		Module: module.ModuleThreatIntel},
+	// The organization's sensors by operational state (online, degraded,
+	// late, stale, offline, idle, never connected, disabled, revoked): the
+	// fleet summary of the sensors page, computed the same way.
+	{ID: "sensors.state", Group: "operations", Kind: MetricKindBreakdown, Polarity: PolarityNeutral,
+		Module: module.ModuleSensors},
+	// Compliance benchmarks over the reader's assets, failing first: the
+	// pass rate (passed / (passed + failed)) of each, from the precomputed
+	// posture rows the compliance view of the findings list reads.
+	{ID: "compliance.benchmarks", Group: "compliance", Kind: MetricKindBreakdown, Polarity: PolarityHigherBetter},
 }
 
 var catalogByID = func() map[string]Metric {

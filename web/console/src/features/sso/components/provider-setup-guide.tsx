@@ -1,6 +1,6 @@
 'use client'
 
-import { CopyableUrl } from './copyable-url'
+import { CopyableValue } from './copyable-value'
 import { useTranslation } from '@/context/i18n-provider'
 import type { SSOProviderType } from '@/features/sso/types/sso.types'
 
@@ -34,9 +34,9 @@ export function ProviderSetupGuide({
       </p>
       {appUrl ? (
         <div className="space-y-3">
-          <CopyableUrl
+          <CopyableValue
             label={t('admin.ssoSetupGuide.redirectUri', 'Redirect URI (type: Web)')}
-            url={ssoRedirectUri(appUrl, provider)}
+            value={ssoRedirectUri(appUrl, provider)}
           />
           <p className="text-muted-foreground text-xs">
             {t('admin.ssoSetupGuide.redirectHint', 'This uses the address in APP_URL.')}
@@ -58,19 +58,32 @@ export function ProviderSetupGuide({
               'Token configuration: add these optional ID token claims'
             )}
           </p>
-          <ul className="text-muted-foreground list-disc space-y-0.5 ps-5 text-xs">
-            <li>
-              <code>xms_edov</code>{' '}
-              {t(
-                'admin.ssoSetupGuide.claimEdov',
-                '(required) proves the email address is verified; sign-in is refused without it.'
-              )}
-            </li>
-            <li>
-              <code>auth_time</code>{' '}
-              {t('admin.ssoSetupGuide.claimAuthTime', '(needed for step-up re-authentication).')}
-            </li>
-          </ul>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1">
+              <CopyableValue
+                label={t('admin.ssoSetupGuide.claimEdovLabel', 'ID token claim (required)')}
+                value="xms_edov"
+              />
+              <p className="text-muted-foreground text-xs">
+                {t(
+                  'admin.ssoSetupGuide.claimEdovHint',
+                  'Proves the email address is verified; sign-in is refused without it.'
+                )}
+              </p>
+            </div>
+            <div className="space-y-1">
+              <CopyableValue
+                label={t('admin.ssoSetupGuide.claimAuthTimeLabel', 'ID token claim')}
+                value="auth_time"
+              />
+              <p className="text-muted-foreground text-xs">
+                {t(
+                  'admin.ssoSetupGuide.claimAuthTimeHint',
+                  'Needed for step-up re-authentication.'
+                )}
+              </p>
+            </div>
+          </div>
           <p className="text-muted-foreground text-xs">
             {t(
               'admin.ssoSetupGuide.entraRevocation',

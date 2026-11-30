@@ -17,6 +17,9 @@
 #     as the owner); an emerging-threat alert, a Jira ticket mapping draft and
 #     a pending AI-application confirmation (SQL: no API writes them)
 #   - one Findings row with a long title, EPSS, KEV and ransomware use
+#   - ten earlier runs of the seeded "E2E scan" (eight completed, one failed,
+#     one partial), so the scans list draws its Recent runs cell full: ten
+#     run marks and the success rate
 #   - the legal pages turned on (platform setting "legal": they answer 404
 #     while it is off)
 # The invitation link (/invitations/[token]) and the account of two
@@ -103,6 +106,17 @@ ON CONFLICT DO NOTHING;
 INSERT INTO scan_zones (tenant_id, name, description, ranges, created_by)
 SELECT :'tid', 'Branch office', 'Private ranges of the branch office (no sensor yet)', '{10.0.0.0/8}', :'uid'
 WHERE NOT EXISTS (SELECT 1 FROM scan_zones WHERE tenant_id = :'tid' AND name = 'Branch office');
+
+-- Ten earlier runs of the seeded scan (seed.sh "E2E scan", whose own run
+-- stays the newest and in progress): the scans list's Recent runs cell
+-- full, ten run marks then the success rate.
+INSERT INTO scan_runs (tenant_id, scan_id, status, trigger_type, kind, created_at)
+SELECT :'tid', s.id,
+       CASE n WHEN 3 THEN 'failed' WHEN 6 THEN 'partial' ELSE 'completed' END,
+       'schedule', 'system', now() - make_interval(days => n)
+FROM scans s, generate_series(1, 10) AS n
+WHERE s.tenant_id = :'tid' AND s.name = 'E2E scan';
+UPDATE scans SET total_runs = total_runs + 10 WHERE tenant_id = :'tid' AND name = 'E2E scan';
 SQL
 
 # Detail rows through the API, as the owner (one session; bearer token).

@@ -3,7 +3,6 @@
 import { use } from 'react'
 import { useRouter } from 'next/navigation'
 import { Main, useBreadcrumbTitle } from '@/components/layout'
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { ErrorState, PageHeader, PageStack } from '@/features/shared'
@@ -31,59 +30,8 @@ import { OrganizationLimitsPanel } from '@console/features/admin-console/compone
 import { OrganizationModulesPanel } from '@console/features/admin-console/components/organization-modules-panel'
 import { OrganizationScanPolicyPanel } from '@console/features/admin-console/components/organization-scan-policy-panel'
 import { OrganizationUsersSection } from '@console/features/admin-console/components/organization-users-section'
-import { SSOEnforcementCard } from '@console/features/admin-console/components/sso-enforcement-card'
 import { adminHas } from '@console/features/admin-console/types'
-import { SamlConfigForm } from '@console/features/saml/components/saml-config-form'
-import { IdentityProvidersPanel } from '@console/features/sso/components/identity-providers-panel'
-import { PendingSSOChangesNotice } from '@console/features/sso-approvals/components/pending-sso-changes-notice'
-import {
-  AddDomainDialog,
-  VerifiedDomainsList,
-  useVerifiedDomains,
-} from '@console/features/verified-domains'
-
-function VerifiedDomainsSection({ tenantId, canManage }: { tenantId: string; canManage: boolean }) {
-  const { t } = useTranslation()
-
-  const { data, error, isLoading, mutate } = useVerifiedDomains(tenantId)
-  const refresh = () => void mutate()
-  return (
-    <Card>
-      <CardHeader className="flex flex-row items-start justify-between gap-4 space-y-0">
-        <div className="space-y-1.5">
-          <CardTitle>
-            {t('admin.organizationsDetailPage.verifiedDomains', 'Verified domains')}
-          </CardTitle>
-          <p className="text-sm text-muted-foreground">
-            {t(
-              'admin.organizationsDetailPage.ssoAutoJoinOnlyAdmits',
-              'SSO auto-join only admits people whose email is at a domain the organization has proven it owns (DNS TXT record).'
-            )}
-          </p>
-        </div>
-        {canManage && <AddDomainDialog tenantId={tenantId} onAdded={refresh} />}
-      </CardHeader>
-      <CardContent>
-        {error ? (
-          <ErrorState
-            title={t('admin.organizationsDetailPage.verifiedDomains2', 'verified domains')}
-            error={error}
-            onRetry={refresh}
-          />
-        ) : isLoading ? (
-          <Skeleton className="h-24 w-full" />
-        ) : (
-          <VerifiedDomainsList
-            tenantId={tenantId}
-            domains={data ?? []}
-            onChanged={refresh}
-            canManage={canManage}
-          />
-        )}
-      </CardContent>
-    </Card>
-  )
-}
+import { SSOGuidedSetup } from '@console/features/sso-setup/components/sso-guided-setup'
 
 /** Every administrator action on this organization (admin audit by resource). */
 function OrganizationActivity({ tenantId }: { tenantId: string }) {
@@ -222,39 +170,7 @@ export default function AdminOrganizationPage({
 
               <TabsContent value="sso">
                 <PageStack>
-                  {!canManageSSO && (
-                    <p className="text-sm text-muted-foreground">
-                      {t(
-                        'admin.organizationsDetailPage.youCanViewThisOrganization',
-                        "You can view this organization's SSO setup. Changing it requires a super admin."
-                      )}
-                    </p>
-                  )}
-                  <SSOEnforcementCard org={org} canManage={canManageSSO} onChanged={refresh} />
-                  <PendingSSOChangesNotice tenantId={org.id} />
-                  {/* A section, not a Card: the SAML form is built from its own cards. */}
-                  <section className="space-y-1">
-                    <h2 className="text-base font-semibold">SAML 2.0</h2>
-                    <p className="text-sm text-muted-foreground">
-                      {t(
-                        'admin.organizationsDetailPage.federateSignInThroughA',
-                        'Federate sign-in through a SAML identity provider (Okta, Entra ID, ADFS).'
-                      )}
-                    </p>
-                    <SamlConfigForm
-                      tenantId={org.id}
-                      tenantSlug={org.slug}
-                      canManage={canManageSSO}
-                      onChanged={refresh}
-                    />
-                  </section>
-                  <IdentityProvidersPanel
-                    tenantId={org.id}
-                    tenantSlug={org.slug}
-                    canManage={canManageSSO}
-                    onChanged={refresh}
-                  />
-                  <VerifiedDomainsSection tenantId={org.id} canManage={canManageSSO} />
+                  <SSOGuidedSetup org={org} canManage={canManageSSO} onChanged={refresh} />
                 </PageStack>
               </TabsContent>
 

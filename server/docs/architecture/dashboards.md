@@ -774,6 +774,45 @@ we act on now". It is computed into the snapshot like every widget. Code:
   level equals the alert list it opens; module off on a stored snapshot, the
   catalog and the list).
 
+### Sensor fleet and compliance benchmarks
+
+Two breakdown metrics answer "can our sensors do their work" and "where do we
+fail our benchmarks". Both are computed into the snapshot like every widget,
+and each is read through the code of the page it opens, so a row equals its
+list for the same reader. Code: `internal/app/dashboard/widgets/operations.go`.
+
+| Metric | Rows | A row opens | Not measured |
+|---|---|---|---|
+| `sensors.state` (current, polarity neutral, group `operations`, module `sensors`) | the organization's sensors by operational state, in ladder order (online, degraded, late, stale, offline, idle, never connected, disabled, revoked); a state with no sensor is left out | `/sensors?state=<state>` | `no_sensors`: the organization has no sensor, never "all healthy" |
+| `compliance.benchmarks` (current, polarity higher better, unit percent, group `compliance`) | per benchmark over the read's assets: passed / (passed + failed), `n` = passed + failed; the list's order (most failures first), at most 8; a benchmark with nothing passed or failed has no rate and is left out; `total` = the rate over the rows shown; the label is the benchmark name and version | `/findings?practice=compliance` (the compliance view of the findings list, same rates over the same assets) | `no_benchmarks`: no benchmark checked on an asset in the scope |
+
+- **Same computation as the page.** `sensors.state` calls
+  `SensorHandler.FleetStateCounts`, which counts the sensors `GET /sensors/stats`
+  counts with the same health policy and clock (`by_state` and the widget share
+  `fleetStateCounts`). `compliance.benchmarks` calls
+  `ComplianceCheckRepository.ListBenchmarks`, the statement of
+  `GET /findings/compliance/benchmarks`, with the read's tenant and asset scope.
+- **Scope.** Sensors are an organization resource, not assets: the sensors page
+  shows the whole fleet to every holder of `sensors:read`, so the figure is the
+  same on a personal and an organization dashboard. The benchmarks follow the
+  read's data scope (`dataScopeCond` on the posture row's asset): a scoped
+  member counts only the assets they can see.
+- **Permissions** on a personal read: `sensors:read` for `sensors.state`,
+  `findings:read` for `compliance.benchmarks` (the routes' own); without it
+  `unsupported` / `forbidden` with no figure, also from a stored snapshot.
+- Threat model: cross-tenant (the fleet is listed for the read's tenant only;
+  the posture statement starts `p.tenant_id = $1`); counting oracle (benchmark
+  rates and the not-measured decision follow the read's scope; the fleet holds
+  no asset); stored snapshot replay after a permission loss or with the
+  sensors module off (masked on the way out); injection (the spec carries only
+  the metric id; scope values are bound parameters; state keys are a closed
+  list). Rows carry state keys, benchmark keys and names (shown as plain text),
+  never a sensor host, an asset or a finding.
+- Tests: `widgets/operations_test.go` (order, links, bounds, not measured,
+  read scope and tenant, permission masking, module off),
+  `handler/sensor_fleet_health_db_test.go` (the widget counts equal
+  `/sensors/stats` `by_state`; another organization counts none).
+
 ### Module awareness
 
 A catalog metric may name the tenant module it reads (`Metric.Module`). While

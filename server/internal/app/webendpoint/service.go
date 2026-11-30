@@ -160,7 +160,11 @@ func (s *Service) Paths(ctx context.Context, tenantID, assetID shared.ID, q webe
 		if err != nil {
 			return nil, err
 		}
-		lvl.NodeFindings, lvl.NodeFindingTotal = webendpoint.NodeFindings(rows, name, q.Path)
+		if q.Here {
+			lvl.NodeFindings, lvl.NodeFindingTotal = webendpoint.NodeFindings(rows, name, q.Path)
+		} else {
+			lvl.NodeFindings, lvl.NodeFindingTotal = lvl.FindingsUnder(rows, name)
+		}
 	}
 	return &lvl, nil
 }
