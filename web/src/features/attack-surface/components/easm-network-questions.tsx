@@ -38,6 +38,7 @@ import { DataTable, type DataTableBulk } from '@/features/shared/components/data
 import { ListCount, ListToolbarTitle } from '@/features/shared/components/list-title-row'
 import { TruncatedText } from '@/features/shared/components/truncated-text'
 import { QueueCard, QueueDecisionActions } from '@/features/shared/components/queue'
+import { useEASMSuggestions } from '../hooks/use-easm-suggestions'
 
 type TFn = ReturnType<typeof useTranslation>['t']
 
@@ -84,6 +85,8 @@ export function NetworkQuestionTable({
 }) {
   const { t } = useTranslation()
   const [chosen, setChosen] = useState<EASMSuggestionGroup[]>([])
+  // The same read as the panel (one SWR key): its error and Retry.
+  const { error, mutate } = useEASMSuggestions()
   const heading = t(`${K}.askedHeading`, 'Is this network yours?')
 
   const { canAdd, canDecide, onOurs, onNotOurs, onAddOnly, onRejectOnly } = act
@@ -228,7 +231,11 @@ export function NetworkQuestionTable({
         getRowId={(g) => g.key ?? networkLabel(g)}
         caption={heading}
         columnSizing="content"
-        sizingKey={groups.map((g) => g.key).join('|')}
+        sizingKey={groups.length}
+        // A failed refresh keeps the rows on screen and says so, with Retry.
+        error={error}
+        onRetry={() => void mutate()}
+        errorTitle={t('attackSurface.decide.errorTitle', 'the suggestions')}
         showSearch={false}
         showColumnToggle={false}
         showSelectionCount={false}
