@@ -2,6 +2,7 @@ package vulnfeedsources
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"slices"
 	"strings"
@@ -237,9 +238,20 @@ func TestTestFetchAudited(t *testing.T) {
 			t.Errorf("audit lacks %s: %s", want, js)
 		}
 	}
+	// Look for the leak in what the service recorded (the request body), not
+	// in the whole marshalled entry: its generated ids and timestamp hold
+	// random digits that sometimes spell "502".
+	var recorded strings.Builder
+	for _, e := range audit.Entries {
+		raw, err := json.Marshal(e.RequestBody)
+		if err != nil {
+			t.Fatal(err)
+		}
+		recorded.Write(raw)
+	}
 	for _, leak := range []string{"http_error", "502"} {
-		if strings.Contains(js, leak) {
-			t.Errorf("audit leaks %s", leak)
+		if strings.Contains(recorded.String(), leak) {
+			t.Errorf("audit leaks %s: %s", leak, recorded.String())
 		}
 	}
 	if len(notifier.Subjects) != 0 {
