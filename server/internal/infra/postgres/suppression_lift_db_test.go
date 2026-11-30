@@ -191,7 +191,7 @@ func TestSuppressionApprovers_CountAndOwner_DB(t *testing.T) {
 }
 
 // The "deleted" audit row is written in the delete's transaction and must
-// outlive the rule: it records who deleted it.
+// stay with the kept rule: it records who deleted it.
 func TestSuppressionDelete_AuditRowSurvivesTheRule_DB(t *testing.T) {
 	ctx := context.Background()
 	db := openGroupsDB(t)
@@ -220,7 +220,7 @@ func TestSuppressionDelete_AuditRowSurvivesTheRule_DB(t *testing.T) {
 		FROM suppression_rule_audit WHERE action = 'deleted' AND details->>'rule_id' = $1`, rule.String()).Scan(&actor, &ruleCol, &name); err != nil {
 		t.Fatalf("deleted audit row gone with the rule: %v", err)
 	}
-	if actor.String != user.String() || name != "r1" || ruleCol.Valid {
-		t.Fatalf("audit row actor=%q name=%q rule_col=%v, want actor %s, name r1, NULL rule", actor.String, name, ruleCol, user)
+	if actor.String != user.String() || name != "r1" || ruleCol.String != rule.String() {
+		t.Fatalf("audit row actor=%q name=%q rule_col=%v, want actor %s, name r1, rule %s (the rule is kept)", actor.String, name, ruleCol, user, rule)
 	}
 }
