@@ -4,7 +4,7 @@
  * and no changes without scope:write.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { SWRConfig } from 'swr'
 import type { ReactNode } from 'react'
@@ -93,16 +93,33 @@ describe('EASMNetworkSeedsPanel', () => {
     expect(screen.getByText(/belongs to a cloud or CDN provider/)).toBeInTheDocument()
   })
 
+  it('says what is missing in the add surface', async () => {
+    wrap(<EASMNetworkSeedsPanel />)
+    await screen.findByText('AS3333')
+    await userEvent.click(screen.getByRole('button', { name: 'Add starting point' }))
+    const surface = await screen.findByRole('dialog')
+    await userEvent.click(within(surface).getByRole('button', { name: 'Add starting point' }))
+    expect(
+      await within(surface).findByText('Enter an AS number or an organization name.')
+    ).toBeInTheDocument()
+    expect(api.post).not.toHaveBeenCalled()
+  })
+
   it('adds an AS seed, and an AS found for an organization', async () => {
     wrap(<EASMNetworkSeedsPanel />)
     await screen.findByText('AS3333')
-    await userEvent.type(screen.getByLabelText('Value'), 'AS15169')
+    // No add field on the page: the add action opens the add surface.
+    expect(screen.queryByRole('textbox')).toBeNull()
     await userEvent.click(screen.getByRole('button', { name: 'Add starting point' }))
+    const surface = await screen.findByRole('dialog')
+    await userEvent.type(within(surface).getByLabelText('AS number'), 'AS15169')
+    await userEvent.click(within(surface).getByRole('button', { name: 'Add starting point' }))
     expect(api.post).toHaveBeenCalledWith('/api/v1/easm/network-seeds', {
       kind: 'asn',
       value: 'AS15169',
       label: undefined,
     })
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
     await userEvent.click(screen.getByRole('button', { name: 'Add as AS number' }))
     expect(api.post).toHaveBeenLastCalledWith('/api/v1/easm/network-seeds', {
       kind: 'asn',
@@ -116,6 +133,7 @@ describe('EASMNetworkSeedsPanel', () => {
     wrap(<EASMNetworkSeedsPanel />)
     await screen.findByText('AS3333')
     expect(screen.queryByRole('button', { name: 'Add starting point' })).toBeNull()
+    expect(screen.queryByRole('textbox')).toBeNull()
     expect(screen.queryByRole('button', { name: /^add / })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Remove AS3333' })).toBeNull()
   })

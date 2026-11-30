@@ -12,7 +12,7 @@
   "letters.form.file": "Thư đã ký",
   "letters.form.from": "Có hiệu lực từ",
   "letters.form.issuer": "Người ký thư",
-  "letters.form.reference": "Tham chiếu (hợp đồng hoặc đợt kiểm thử, tùy chọn)",
+  "letters.form.referenceLabel": "Tham chiếu (hợp đồng hoặc đợt kiểm thử)",
   "letters.form.title": "Tiêu đề",
   "letters.form.until": "Có hiệu lực đến",
   "letters.revoke": "Thu hồi",
