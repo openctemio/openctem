@@ -333,6 +333,25 @@ test.describe('layout matrix detector: table cells', { tag: ['@shell'] }, () => 
     expect(found.needlessTruncation).toEqual([])
   })
 
+  test('cellClip flags a line clamp kept on one line (it cuts bare)', async ({ page }) => {
+    const clamp = (text: string) =>
+      `<span style="display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;white-space:nowrap">${text}</span>`
+    const found = await at(
+      page,
+      table(
+        [
+          { id: 'name', head: 'Name', width: 200, kind: 'name' },
+          { id: 'scopes', head: 'Scopes', width: 120 },
+        ],
+        [
+          ['cmdb', clamp('Read assets, Change assets, Read scans')],
+          ['ci', clamp('Read findings')],
+        ]
+      )
+    )
+    expect(found.cellClip.join('\n')).toMatch(/Scopes of "cmdb": "Read assets, Change assets/)
+  })
+
   test('the detectors read role=table lists too', async ({ page }) => {
     const row = (name: string, cell: string) =>
       `<div role="row" style="display:grid;grid-template-columns:200px 120px;height:40px;align-items:center"><div role="cell">${name}</div><div role="cell" style="overflow:hidden;white-space:nowrap">${cell}</div></div>`

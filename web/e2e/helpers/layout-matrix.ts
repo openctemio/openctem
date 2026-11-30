@@ -2289,7 +2289,12 @@ export async function findMatrixBreaks(
       while (a && a !== cell && inlineLevel(a)) a = a.parentElement
       if (!a) return null
       const cs = getComputedStyle(a)
-      const clamp = /\d/.test(cs.webkitLineClamp) && /-webkit-(inline-)?box/.test(cs.display)
+      // A clamp ends in its ellipsis only where its text wraps: on one line
+      // (white-space nowrap) it cuts bare.
+      const clamp =
+        /\d/.test(cs.webkitLineClamp) &&
+        /-webkit-(inline-)?box/.test(cs.display) &&
+        !/nowrap|pre$/.test(cs.whiteSpace)
       const ell =
         cs.textOverflow === 'ellipsis' &&
         !/flex|grid/.test(cs.display) &&
