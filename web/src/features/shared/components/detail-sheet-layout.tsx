@@ -616,7 +616,7 @@ export function DetailTabs<T extends string>({
       {/* The "More" menu button sits beside the tab list, not in it: a
           tablist holds only tabs. The row carries the strip's underline. */}
       <div ref={stripRef} className="flex h-10 w-full max-w-full items-stretch gap-6 border-b">
-        <TabsList className="h-auto w-auto min-w-0 flex-1 border-b-0">
+        <TabsList className="h-auto w-auto min-w-0 border-b-0" frameClassName="min-w-0 flex-1">
           {shown.map((tab) => (
             <TabsTrigger
               key={tab.value}

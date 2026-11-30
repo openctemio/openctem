@@ -194,7 +194,12 @@ import { submitSignIn } from './auth'
  *                    its end is deadSpace's)
  *   tokenTwice       with the Filters sheet open, a filter shown both in the
  *                    sheet and in the toolbar behind it
- * The last eleven are reported only for now (MATRIX_REPORT_ONLY).
+ *   stripNoCue       on a mouse or trackpad, a tab strip that hides tabs past
+ *                    an edge without a scroll button at that edge (the fade
+ *                    alone reads as a cut label on a desktop)
+ *   bareCounts       rows of a tree or list holding two or more bare numbers
+ *                    with no column header naming them
+ * The last thirteen are reported only for now (MATRIX_REPORT_ONLY).
  */
 
 export type MatrixBreaks = {
@@ -235,6 +240,8 @@ export type MatrixBreaks = {
   tokenDeadRoom: string[]
   sheetToken: string[]
   tokenTwice: string[]
+  stripNoCue: string[]
+  bareCounts: string[]
 }
 
 export const MATRIX_KINDS: (keyof MatrixBreaks)[] = [
@@ -283,6 +290,8 @@ export const MATRIX_REPORT_ONLY: (keyof MatrixBreaks)[] = [
   'tokenDeadRoom',
   'sheetToken',
   'tokenTwice',
+  'stripNoCue',
+  'bareCounts',
 ]
 
 /** Widths of the v2 matrix with the height of their device class. */
@@ -857,6 +866,8 @@ export async function findMatrixBreaks(
       tokenDeadRoom: [] as string[],
       sheetToken: [] as string[],
       tokenTwice: [] as string[],
+      stripNoCue: [] as string[],
+      bareCounts: [] as string[],
     }
     const roots = Array.from(document.querySelectorAll(scope))
     if (!roots.length) return out
@@ -2789,6 +2800,97 @@ export async function findMatrixBreaks(
       )
       for (const n of inside)
         if (outside.has(n)) out.tokenTwice.push(`"${n}" in the Filters sheet and in the toolbar`)
+    }
+
+    // ---- stripNoCue: a tab strip that scrolls hides tabs past an edge. On a
+    // mouse or trackpad the edge fade alone reads as a cut label ("rview"), so
+    // a cut edge needs the strip frame's scroll button there, drawn.
+    if (matchMedia('(pointer: fine)').matches) {
+      for (const root of roots) {
+        for (const strip of Array.from(root.querySelectorAll<HTMLElement>('[data-tab-strip]'))) {
+          const sr = strip.getBoundingClientRect()
+          if (sr.width < 1 || strip.scrollWidth <= strip.clientWidth + 1) continue
+          const x = Math.abs(strip.scrollLeft)
+          const max = strip.scrollWidth - strip.clientWidth
+          const frame = strip.closest('[data-slot="tab-strip-frame"]')
+          const cue = (side: 'start' | 'end') => {
+            const b = frame?.querySelector<HTMLElement>(`[data-strip-scroll="${side}"]`)
+            if (!b) return false
+            const r = b.getBoundingClientRect()
+            return r.width > 0 && r.height > 0 && getComputedStyle(b).visibility !== 'hidden'
+          }
+          const tabs = Array.from(strip.children)
+            .map((c) => short(c.textContent, 24))
+            .filter(Boolean)
+          const label = `${tabs.slice(0, 3).join(' | ')}${tabs.length > 3 ? ' | ...' : ''}`
+          if (x > 1 && !cue('start'))
+            out.stripNoCue.push(
+              `tab strip "${label}" hides tabs at its start with no scroll button`
+            )
+          if (max - x > 1 && !cue('end'))
+            out.stripNoCue.push(`tab strip "${label}" hides tabs at its end with no scroll button`)
+        }
+      }
+    }
+
+    // ---- bareCounts: a tree or list whose rows end in two or more bare
+    // numbers ("0 1") with nothing saying what they count: no column header
+    // in the list's frame and no name on the numbers themselves.
+    {
+      const BARE = /^[0-9][0-9.,]*$/
+      // A number is named when a word is drawn beside it ("3 endpoints"):
+      // its element or that element's parent shows a letter. A hover title
+      // or screen-reader text names it for some readers only.
+      const LETTER = /\p{L}/u
+      const drawnText = (el: Element) => {
+        let t = ''
+        const tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+        for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+          const h = n.parentElement
+          if (h && !h.closest('.sr-only') && !hidden(h)) t += n.textContent ?? ''
+        }
+        return t
+      }
+      const named = (el: Element, row: Element) =>
+        LETTER.test(drawnText(el)) ||
+        (el.parentElement !== null &&
+          el.parentElement !== row &&
+          LETTER.test(drawnText(el.parentElement)))
+      for (const root of roots) {
+        const lists = Array.from(root.querySelectorAll('[role=tree],[role=treegrid],ul,ol'))
+        for (const list of lists) {
+          if (!shown(list)) continue
+          // The header belongs to the outermost list (a tree's nested groups
+          // share their tree's header), within three levels around it.
+          let outer: Element = list
+          for (let a = list.parentElement; a && a !== root; a = a.parentElement)
+            if (a.matches('ul,ol,[role=tree],[role=treegrid]')) outer = a
+          let headed = false
+          for (let a = outer.parentElement, i = 0; a && i < 3; a = a.parentElement, i++)
+            if (a.querySelector('[role=columnheader],[data-slot="tree-columns"],thead'))
+              headed = true
+          if (headed) continue
+          const rows = Array.from(list.querySelectorAll(':scope > li, :scope > [role=treeitem]'))
+          let bare = 0
+          for (const row of rows.slice(0, 20)) {
+            const nums: Element[] = []
+            const w = document.createTreeWalker(row, NodeFilter.SHOW_TEXT)
+            for (let n = w.nextNode(); n; n = w.nextNode()) {
+              const host = n.parentElement
+              const text = (n.textContent ?? '').trim()
+              if (!host || !BARE.test(text) || hidden(host) || host.closest('.sr-only')) continue
+              // A nested list's rows are checked as their own list.
+              if (host.closest('li,[role=treeitem]') !== row) continue
+              if (!named(host, row)) nums.push(host)
+            }
+            if (nums.length >= 2) bare++
+          }
+          if (bare > 0)
+            out.bareCounts.push(
+              `${bare} row(s) of "${short(list.getAttribute('aria-label') ?? list.textContent, 30)}" end in bare numbers with no column header`
+            )
+        }
+      }
     }
 
     // ---- underPinned: a notice that stays while the page scrolls, or text

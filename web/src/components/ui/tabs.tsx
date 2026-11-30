@@ -8,11 +8,20 @@ import {
   EDGE_FADE_X_CLASS,
   TAB_CLASS,
   TAB_STRIP_CLASS,
+  TabStripFrame,
   TabsCount,
+  useStripIconFold,
   useTabStripScroll,
 } from './tab-strip'
 
-export { EDGE_FADE_X_CLASS, TAB_CLASS, TAB_STRIP_CLASS, useTabStripScroll }
+export {
+  EDGE_FADE_X_CLASS,
+  TAB_CLASS,
+  TAB_STRIP_CLASS,
+  TabStripFrame,
+  useStripIconFold,
+  useTabStripScroll,
+}
 
 function Tabs({ className, ...props }: React.ComponentProps<typeof TabsPrimitive.Root>) {
   return (
@@ -37,12 +46,21 @@ const TabsVariantContext = React.createContext<TabsVariant>('line')
 
 function TabsList({
   className,
+  frameClassName,
   variant = 'line',
   ref,
   ...props
-}: React.ComponentProps<typeof TabsPrimitive.List> & { variant?: TabsVariant }) {
+}: React.ComponentProps<typeof TabsPrimitive.List> & {
+  variant?: TabsVariant
+  /**
+   * Classes of the line strip's frame (the box that also holds its scroll
+   * buttons): its place in a flex row ("min-w-0 flex-1").
+   */
+  frameClassName?: string
+}) {
   const localRef = React.useRef<HTMLDivElement>(null)
   useTabStripScroll(localRef)
+  useStripIconFold(localRef)
   const setRef = React.useCallback(
     (node: HTMLDivElement | null) => {
       localRef.current = node
@@ -51,20 +69,23 @@ function TabsList({
     },
     [ref]
   )
+  const list = (
+    <TabsPrimitive.List
+      ref={setRef}
+      data-slot="tabs-list"
+      data-variant={variant}
+      className={cn(
+        variant === 'line'
+          ? TAB_STRIP_CLASS
+          : 'inline-flex h-control items-center justify-start rounded-md bg-muted p-[3px] text-muted-foreground overflow-x-auto no-scrollbar max-w-full',
+        className
+      )}
+      {...props}
+    />
+  )
   return (
     <TabsVariantContext.Provider value={variant}>
-      <TabsPrimitive.List
-        ref={setRef}
-        data-slot="tabs-list"
-        data-variant={variant}
-        className={cn(
-          variant === 'line'
-            ? TAB_STRIP_CLASS
-            : 'inline-flex h-control items-center justify-start rounded-md bg-muted p-[3px] text-muted-foreground overflow-x-auto no-scrollbar max-w-full',
-          className
-        )}
-        {...props}
-      />
+      {variant === 'line' ? <TabStripFrame className={frameClassName}>{list}</TabStripFrame> : list}
     </TabsVariantContext.Provider>
   )
 }
