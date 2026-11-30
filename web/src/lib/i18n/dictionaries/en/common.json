@@ -221,6 +221,7 @@
   "common.pageNotFound.title": "Page not found",
   "common.rateLimited": "Too many requests in a short time. Wait a few seconds, then retry.",
   "common.requestIdCopied": "Request ID copied",
+  "common.resizePanes": "Resize panes",
   "common.retry": "Retry",
   "common.rowActions.actionsFor": "Actions for {name}",
   "common.rowActions.open": "Open row actions",

@@ -45,6 +45,8 @@ export interface WebNodeFinding {
   severity: string
   status: string
   path: string
+  /** The method of the endpoint the finding is linked to, when it is. */
+  method?: string
 }
 
 export interface WebPathLevel {

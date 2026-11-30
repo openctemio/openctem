@@ -221,6 +221,7 @@
   "common.pageNotFound.title": "Không tìm thấy trang",
   "common.rateLimited": "Quá nhiều yêu cầu trong thời gian ngắn. Đợi vài giây rồi thử lại.",
   "common.requestIdCopied": "Đã sao chép mã yêu cầu",
+  "common.resizePanes": "Đổi độ rộng khung",
   "common.retry": "Thử lại",
   "common.rowActions.actionsFor": "Thao tác cho {name}",
   "common.rowActions.open": "Mở thao tác của dòng",
