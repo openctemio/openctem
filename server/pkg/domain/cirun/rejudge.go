@@ -74,10 +74,10 @@ func (rc RefusedClaims) claims() Claims {
 		RepositoryID: rc.RepositoryID, OrgID: rc.OrgID, Ref: rc.Ref, RefType: rc.RefType,
 		RefProtected: rc.RefProtected, Branch: rc.Branch, PullRequest: rc.PullRequest, SSHRerun: rc.SSHRerun,
 		Event: rc.Event, Environment: rc.Environment, Workflow: rc.Workflow, JobWorkflowRef: rc.JobWorkflowRef,
-		JTI: "stored",
+		JTI: storedValue,
 	}
 	if rc.HasSHA {
-		c.SHA = "stored"
+		c.SHA = storedValue
 	}
 	return c
 }
@@ -90,7 +90,7 @@ func (rc RefusedClaims) claims() Claims {
 // admission of these claims is an admission of the real job; a refusal of
 // them proves nothing (the caller treats it as unknown).
 func LegacyRefusalClaims(t TokenRefusal) (Claims, bool) {
-	m := map[string]any{"iss": t.Issuer, "ref": t.Ref, "environment": t.Environment, "sha": "stored", "jti": "stored"}
+	m := map[string]any{"iss": t.Issuer, "ref": t.Ref, "environment": t.Environment, "sha": storedValue, "jti": storedValue}
 	switch Provider(t.Provider) {
 	case ProviderGitHub:
 		m["repository"], m["event_name"], m["job_workflow_ref"] = t.Repository, t.Event, t.WorkflowDefinition
@@ -104,6 +104,22 @@ func LegacyRefusalClaims(t TokenRefusal) (Claims, bool) {
 	}
 	return ParseClaims(Provider(t.Provider), m), true
 }
+
+// storedValue stands for a claim the record does not keep but the token had.
+const storedValue = "stored"
+
+// Rule names AdmittingRule returns (the trust configuration's rule fields).
+const (
+	ruleRefs                  = "refs"
+	ruleRepositories          = "repositories"
+	ruleOwners                = "owners"
+	ruleAllRepositories       = "all_repositories"
+	ruleEnvironments          = "environments"
+	ruleEvents                = "events"
+	ruleWorkflowRefs          = "workflow_refs"
+	ruleAllowForkPullRequests = "allow_fork_pull_requests"
+	ruleRequireProtectedRef   = "require_protected_ref"
+)
 
 // Rejudge states.
 const (
@@ -219,45 +235,45 @@ func (r Rules) AdmittingRule(code string, c Claims) (rule, value string) {
 	case RefuseRef:
 		for _, p := range r.Refs {
 			if refMatch(p, c.Ref) || refMatch(p, c.RefName()) {
-				return "refs", p
+				return ruleRefs, p
 			}
 		}
-		return "refs", ""
+		return ruleRefs, ""
 	case RefuseOwner, RefuseRepository:
 		if r.AllRepositories {
-			return "all_repositories", ""
+			return ruleAllRepositories, ""
 		}
 		for _, p := range r.Repositories {
 			if repoMatch(p, c.Repository) {
-				return "repositories", p
+				return ruleRepositories, p
 			}
 		}
 		if slices.Contains(r.Owners, c.Owner()) {
-			return "owners", c.Owner()
+			return ruleOwners, c.Owner()
 		}
-		return "repositories", ""
+		return ruleRepositories, ""
 	case RefuseEnvironment:
 		if slices.Contains(r.Environments, c.Environment) {
-			return "environments", c.Environment
+			return ruleEnvironments, c.Environment
 		}
-		return "environments", ""
+		return ruleEnvironments, ""
 	case RefuseEvent:
 		if slices.Contains(r.Events, c.Event) {
-			return "events", c.Event
+			return ruleEvents, c.Event
 		}
-		return "events", ""
+		return ruleEvents, ""
 	case RefuseWorkflow:
 		def := c.WorkflowDefinition()
 		for _, p := range r.WorkflowRefs {
 			if workflowRefMatch(p, def) {
-				return "workflow_refs", p
+				return ruleWorkflowRefs, p
 			}
 		}
-		return "workflow_refs", ""
+		return ruleWorkflowRefs, ""
 	case RefuseForkPullRequest:
-		return "allow_fork_pull_requests", ""
+		return ruleAllowForkPullRequests, ""
 	case RefuseRefNotProtected:
-		return "require_protected_ref", ""
+		return ruleRequireProtectedRef, ""
 	}
 	return "", ""
 }
