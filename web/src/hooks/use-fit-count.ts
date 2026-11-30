@@ -25,7 +25,7 @@ export function useFitCount<T extends HTMLElement>(
     more: number
     alwaysMore?: boolean
     /** Room always kept at the row's end for a control after the items (px, its gap included). */
-    reserve?: number
+    reserve?: number | (() => number)
   }
 ): { rowRef: React.RefObject<T | null>; fit: number } {
   const rowRef = React.useRef<T>(null)
@@ -69,13 +69,16 @@ export function useFitCount<T extends HTMLElement>(
       const w = el.offsetWidth
       if (key && w > 0) widths.current.set(key, w)
     })
+    // A function reads the room from the page as it is laid out (a figure
+    // after the items, measured in the same pass): no first pass without it.
+    const kept = typeof reserve === 'function' ? reserve() : reserve
     const total = row.clientWidth
     const unmeasured = list.some((k) => !widths.current.has(k))
     const next =
       total === 0 || unmeasured
         ? list.length
         : foldToFit(
-            Math.max(0, total - reserve),
+            Math.max(0, total - kept),
             list.map((k) => widths.current.get(k) ?? 0),
             gap,
             more,
@@ -89,7 +92,7 @@ export function useFitCount<T extends HTMLElement>(
         list.reduce((s, k) => s + (widths.current.get(k) ?? 0), 0) +
         gap * Math.max(0, list.length - 1) +
         (alwaysMore ? gap + more : 0) +
-        reserve
+        kept
       row.dataset.fitNatural = String(Math.ceil(all))
     } else delete row.dataset.fitNatural
     if (next !== fit) setFit(next)
