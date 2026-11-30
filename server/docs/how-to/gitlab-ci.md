@@ -25,8 +25,8 @@ the shared concepts: [Connect CI pipelines](connect-ci-pipelines.md).
 
 ## 1. Trust the GitLab project in OpenCTEM
 
-**Discovery > CI/CD > Settings > Trusted pipelines > Add trust**, or **Connect a
-pipeline** in the CI/CD page header:
+**Discovery > CI/CD > Connections > Connect a CI provider** (the wizard; its
+link to every rule opens the full trust form):
 
 | Field | What to enter |
 |---|---|
@@ -89,7 +89,7 @@ run the scan, write GitLab security reports and ask OpenCTEM for the verdict.
 
 ```yaml
 include:
-  - remote: https://raw.githubusercontent.com/openctemio/ci/v0.3.0/gitlab/templates/all.yml
+  - remote: https://raw.githubusercontent.com/openctemio/ci/v0.5.0/gitlab/templates/all.yml
 ```
 
 `all.yml` runs `openctem-sast` (opengrep), `openctem-sca` (trivy),
@@ -103,7 +103,7 @@ runs in your pipeline with your project's identity.
 Optional variables: `OPENCTEM_FAIL_ON` (local gate threshold when the platform
 cannot decide), `OPENCTEM_SCAN_ARGS` (extra `openctem-ci scan` flags, e.g.
 `--target services/api`), `OPENCTEM_DISABLED` (`"true"` turns every job off).
-Full reference: [openctemio/ci docs/gitlab.md](https://github.com/openctemio/ci/blob/v0.3.0/docs/gitlab.md).
+Full reference: [openctemio/ci docs/gitlab.md](https://github.com/openctemio/ci/blob/v0.5.0/docs/gitlab.md).
 
 What the jobs do: run the scanners on the checkout, convert the output to CTIS
 on the runner, exchange `OPENCTEM_ID_TOKEN` for a run token, upload the
@@ -123,8 +123,7 @@ capability, so findings appear in the merge request security widget.
   ```
   Remove it to **enforce** the gate, then turn on **Settings > Merge requests >
   Pipelines must succeed**.
-- What fails is set in OpenCTEM under **Discovery > CI/CD > Settings >
-  Gate policy** (organization, business unit or repository; `scans:ci:policy`):
+- What fails is set in OpenCTEM under **Discovery > CI/CD > Gate** (organization, business unit or repository; `scans:ci:policy`):
   severity threshold, KEV, EPSS, and whether only **new** findings count
   (default: compared with the default branch). Committed secrets always fail;
   false positives and approved suppressions never do, and accepted risks do
@@ -235,7 +234,7 @@ its rows.
   pipeline, and count until approved.
 - **Pinned, verified images.** The templates run the per-tool images of the
   pinned `openctemio/ci` release; images are cosign-signed with SBOMs (see
-  [openctemio/ci docs/images.md](https://github.com/openctemio/ci/blob/v0.3.0/docs/images.md)).
+  [openctemio/ci docs/images.md](https://github.com/openctemio/ci/blob/v0.5.0/docs/images.md)).
 - **Minimum runner version.** A release older than the platform's minimum
   supported version is refused (`403 RUNNER_OUTDATED`): update the pinned tag.
 - **Enforce the gate.** If you started with `allow_failure: exit_codes: [1]`,
@@ -248,12 +247,12 @@ its rows.
 
 | Symptom | Cause and fix |
 |---|---|
-| `CI_TOKEN_NOT_TRUSTED` (`The CI token was not accepted. Check that ...`) | No trust configuration admits the project or branch, the `aud` is not `openctem:tenant:<OPENCTEM_TENANT_ID>`, the tenant id is wrong, or the token expired. **Settings > Trusted pipelines > Recent refused pipelines** shows the rule and the fix; the audit log has it too (`ci_run.token_refused`), except for tokens that did not verify, which are listed per issuer under Tokens refused before verification. A rule refusal quotes the job's own value, such as its `ci_config_ref_uri`, so a pipeline file missing from Pipeline definitions is visible in the job log |
+| `CI_TOKEN_NOT_TRUSTED` (`The CI token was not accepted. Check that ...`) | No trust configuration admits the project or branch, the `aud` is not `openctem:tenant:<OPENCTEM_TENANT_ID>`, the tenant id is wrong, or the token expired. **Discovery > CI/CD > Connections** ("N jobs refused: see why" opens Recent refused pipelines; each configuration's Health lists its own) shows the rule and the fix; the audit log has it too (`ci_run.token_refused`), except for tokens that did not verify, which are listed per issuer under Tokens refused before verification. A rule refusal quotes the job's own value, such as its `ci_config_ref_uri`, so a pipeline file missing from Pipeline definitions is visible in the job log |
 | `CI_TOKEN_REPLAY_LIMIT`, `CI_TOKEN_REPLAY_RUN_CLOSED` | The job's ID token was already exchanged five times, or its run already has its verdict: rerun the job for a new token |
 | `CI_TOKEN_REPLAY` | A different token under an ID token id already used, or a token presented to another organization: refused and audited at high severity |
 | `the gitlab OIDC token was already exchanged` (openctem-ci v0.3.0 and older) | The first exchange of the job failed and the CLI hid why; update the pinned `openctemio/ci` release, which prints the real cause |
 | `id_tokens` is ignored / `OPENCTEM_ID_TOKEN` is empty | GitLab older than 15.7, or the variable name differs from the one under `id_tokens` |
-| `403 RUNNER_OUTDATED` on the exchange | The pinned `openctemio/ci` release is older than the platform's minimum CI runner release (`CI_RUNNER_MIN_VERSION`, v0.3.0 by default): change the `include` to the line the message names |
+| `403 RUNNER_OUTDATED` on the exchange | The pinned `openctemio/ci` release is older than the platform's minimum CI runner release (`CI_RUNNER_MIN_VERSION`, versions.yaml `ci.min`, v0.4.0 by default): change the `include` to the line the message names |
 | `401` on upload after a long scan | The 15-minute run token expired: keep the token exchange and the verdict within 15 minutes of each other (the parallel per-capability jobs of `all.yml` help) |
 | `REPORT_OUT_OF_SCOPE` | The report names an asset other than this project's repository |
 | Every finding is "new" | The default branch was never scanned: see step 5 |
