@@ -509,10 +509,10 @@ func TestAssetOwners_CrossTenantIs404AndUnchanged(t *testing.T) {
 
 	other := shared.NewID()
 	h.exec(`INSERT INTO tenants (id, name, slug) VALUES ($1, $2, $2)`, other.String(), "ao-"+other.String())
-	t.Cleanup(func() { _, _ = h.db.Exec(`DELETE FROM tenants WHERE id = $1`, other.String()) })
+	t.Cleanup(func() { _, _ = h.db.ExecContext(context.Background(), `DELETE FROM tenants WHERE id = $1`, other.String()) })
 	stranger := shared.NewID()
 	h.exec(`INSERT INTO users (id, email, name) VALUES ($1, $2, 'stranger')`, stranger.String(), stranger.String()+"@ao.test")
-	t.Cleanup(func() { _, _ = h.db.Exec(`DELETE FROM users WHERE id = $1`, stranger.String()) })
+	t.Cleanup(func() { _, _ = h.db.ExecContext(context.Background(), `DELETE FROM users WHERE id = $1`, stranger.String()) })
 	h.exec(`INSERT INTO tenant_members (user_id, tenant_id, role) VALUES ($1, $2, 'member')`, stranger.String(), other.String())
 	foreign := shared.NewID()
 	h.exec(`INSERT INTO assets (id, tenant_id, name, asset_type) VALUES ($1, $2, $3, 'host')`,
@@ -551,17 +551,17 @@ func TestAssetOwners_CrossTenantIs404AndUnchanged(t *testing.T) {
 	}
 
 	var ownershipType string
-	if err := h.db.QueryRow(`SELECT ownership_type FROM asset_owners WHERE id = $1`, foreignOwner.String()).Scan(&ownershipType); err != nil {
+	if err := h.db.QueryRowContext(context.Background(), `SELECT ownership_type FROM asset_owners WHERE id = $1`, foreignOwner.String()).Scan(&ownershipType); err != nil {
 		t.Fatalf("the other tenant's owner row is gone: %v", err)
 	}
 	if ownershipType != "stakeholder" {
 		t.Fatalf("the other tenant's owner was re-typed to %q", ownershipType)
 	}
 	var owners, grants int
-	if err := h.db.QueryRow(`SELECT COUNT(*) FROM asset_owners WHERE asset_id = $1`, foreign.String()).Scan(&owners); err != nil {
+	if err := h.db.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM asset_owners WHERE asset_id = $1`, foreign.String()).Scan(&owners); err != nil {
 		t.Fatal(err)
 	}
-	if err := h.db.QueryRow(`SELECT COUNT(*) FROM asset_access_grants WHERE asset_id = $1`, foreign.String()).Scan(&grants); err != nil {
+	if err := h.db.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM asset_access_grants WHERE asset_id = $1`, foreign.String()).Scan(&grants); err != nil {
 		t.Fatal(err)
 	}
 	if owners != 1 || grants != 1 {
