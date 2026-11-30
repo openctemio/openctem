@@ -35,6 +35,11 @@ func (f *prefsUserRepo) Update(_ context.Context, u *user.User) error {
 	return nil
 }
 
+func (f *prefsUserRepo) UpdatePreferences(_ context.Context, u *user.User) error {
+	f.u = u
+	return nil
+}
+
 // TestUpdatePreferences_ReturnsPreferencesObject pins the PUT response to the
 // same shape as GET /users/me/preferences. It used to return the whole user
 // object; the web cached it under the preferences key, read theme/language as
