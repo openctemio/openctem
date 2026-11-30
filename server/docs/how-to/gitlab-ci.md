@@ -51,6 +51,25 @@ curl -X POST "$OPENCTEM_API_URL/api/v1/ci/trust-configs" \
        "rules":{"owners":["acme"],"refs":["main","release/*"]}}'
 ```
 
+### Branch and tag patterns
+
+**Branches and tags** is a list; each entry is a pattern, and an empty list admits every branch and tag. `*` stands for any text within one part of a name (parts are separated by `/`) and `**` for any number of whole parts. The match is on the whole name, so `main` never admits `main2` or `evil/main`.
+
+| You want | Write |
+|---|---|
+| One branch | `main` |
+| A family of branches | `release/*`, `feature/*` |
+| Ticket-key branches | `feature/SDLCLAB-*` |
+| Nested branches, any depth | `feature/**` (admits `feature/a` and `feature/team/x`, not `feature` itself) |
+| A pattern in the middle | `feature/SDLCLAB-*/**`, `team/*/feature/**`, `**/hotfix-*` |
+| Every branch and tag | leave empty, or `**` |
+| Every branch, no tags | `refs/heads/**` |
+| Every tag | `refs/tags/**` |
+| Tags of one shape | `refs/tags/v*` |
+| Only protected branches | the **Protected branches and tags only** switch (on GitHub it needs **Environments**) |
+
+An entry is tried against both the full ref (`refs/heads/main`, `refs/tags/v1.0`) and the short name (`main`, `v1.0`). A GitLab merge request pipeline whose token carries the source branch as its `ref` is matched on that branch; a detached merge request pipeline carries `refs/merge-requests/<number>/head` and is matched as `merge-requests/<number>` (write `merge-requests/*`). The form's **Check a branch** box shows which entry admits a name you type.
+
 ## 2. Add two CI/CD variables in GitLab
 
 **Project (or group) > Settings > CI/CD > Variables**:
