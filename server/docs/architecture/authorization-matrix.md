@@ -191,6 +191,13 @@ Request
 Handler
 ```
 
+On a URL-tenant route a caller who is not in the organization (never a
+member, or offboarded) gets **404 "Tenant not found"**, the exact answer of
+an unknown slug or id, so a signed-in account cannot learn which
+organizations exist. A suspended member is still in the organization and gets
+403. The token-tenant chain (`RequireActiveMembershipFromJWT`) keeps 403: its
+organization comes from the caller's own token.
+
 ### Organization suspension
 
 Every credential that reaches an organization asks one access gate
