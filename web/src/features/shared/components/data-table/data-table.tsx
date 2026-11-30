@@ -613,8 +613,10 @@ const ONE_LINE_CELL_CLASS = cn(
   '[&_wbr]:hidden',
   // A stacked cell (a name over its note) holds the row's height: its two
   // lines sit together, no gap between them (SLA policies, scan profiles:
-  // 45 px rows among 40 px).
-  '[&_[class*=space-y-]>*]:my-0 [&_.flex-col]:gap-y-0',
+  // 45 px rows among 40 px), and a column of marks (two badges one over the
+  // other) is one row of them.
+  '[&_[class*=space-y-]>*]:my-0',
+  '[&_.flex-col]:flex-row [&_.flex-col]:items-center [&_.flex-col]:gap-x-1.5 [&_.flex-col]:gap-y-0',
   // An e-mail's two parts are inline here, so the cell's ellipsis reaches
   // them (globals.css draws them as wrapping blocks elsewhere).
   '[&_[data-email-part]]:inline',
