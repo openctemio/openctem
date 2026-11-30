@@ -147,7 +147,8 @@ import { submitSignIn } from './auth'
  *                    content use under 40 % of its width on every row, with
  *                    64 px or more left over (250 px blank after Service
  *                    facts); the checkbox, row menu and decision columns are
- *                    left out: the room a frame has over is the row menu's
+ *                    left out (the room a frame has over is the row menu's),
+ *                    and so is a title column at its floor (200 px or less)
  *   cellClip         in any table (a DataTable, the ui/table primitives, a raw
  *                    table, a role=table or role=grid list), what a cell
  *                    draws (text, an icon, an image) cut by a box of the
@@ -2119,6 +2120,7 @@ export async function findMatrixBreaks(
       return right > left ? [left, right] : null
     }
     const clips = (el: Element) => /hidden|clip/.test(getComputedStyle(el).overflowX)
+    const TITLE_FLOOR = 200
     for (const root of roots) {
       const tables = Array.from(
         root.querySelectorAll('[data-slot="table-container"] table')
@@ -2212,6 +2214,9 @@ export async function findMatrixBreaks(
               parseFloat(cs.paddingInlineStart) -
               parseFloat(cs.paddingInlineEnd)
             if (inner < 64) continue
+            // The row's title keeps its floor (192 px for a name, 176 for an
+            // asset: the page anatomy wants 160 and more) whatever its names.
+            if ((kind === 'name' || kind === 'asset') && inner <= TITLE_FLOOR) continue
             let used = 0
             for (const cell of [
               th,
