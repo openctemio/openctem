@@ -105,9 +105,25 @@ export function measureColumns(
 
   // Reads: font and padding per column, once from the header and once from
   // the first body cell (the header has its own type role).
+  // The font as longhands: the `font` shorthand reads as "" when a longhand
+  // it cannot express is set (font-feature-settings, a numeric variant), and
+  // the copy then took the page's font, 20 % wider than the table's
+  // (layout-matrix diagnostics 2026-11-30: an 86 px date measured 107 px).
   const sample = (el: HTMLElement) => {
     const cs = getComputedStyle(el)
-    return { font: cs.font, letter: cs.letterSpacing, pad: padding(cs) }
+    return {
+      font: {
+        fontFamily: cs.fontFamily,
+        fontSize: cs.fontSize,
+        fontWeight: cs.fontWeight,
+        fontStyle: cs.fontStyle,
+        fontStretch: cs.fontStretch,
+        fontVariantNumeric: cs.fontVariantNumeric,
+        fontFeatureSettings: cs.fontFeatureSettings,
+        letterSpacing: cs.letterSpacing,
+      },
+      pad: padding(cs),
+    }
   }
   const firstOf = new Map<
     string,
@@ -140,7 +156,8 @@ export function measureColumns(
       const s = (cell.tagName === 'TH' ? first.head : first.body) ?? first.body ?? first.head
       if (!s) continue
       const line = document.createElement('div')
-      line.style.cssText = `display:flow-root;width:max-content;font:${s.font};letter-spacing:${s.letter}`
+      line.style.cssText = 'display:flow-root;width:max-content'
+      Object.assign(line.style, s.font)
       line.className = cell.className
         .split(/\s+/)
         .filter((c) => c && !DROP_CLASS.test(c))
