@@ -62,8 +62,7 @@ const wrap = () =>
 describe('scope approvals confirmation', () => {
   it('a single Approve names the pattern and sends nothing until confirmed', async () => {
     wrap()
-    const buttons = await screen.findAllByRole('button', { name: 'Approve' })
-    await userEvent.click(buttons[0])
+    await userEvent.click(await screen.findByRole('button', { name: 'Approve a.example.com' }))
     const dialog = await screen.findByRole('alertdialog')
     expect(dialog).toHaveTextContent('Approve the change to a.example.com?')
     expect(api.post).not.toHaveBeenCalled()
@@ -73,8 +72,10 @@ describe('scope approvals confirmation', () => {
 
   it('Approve selected counts the changes and lists them', async () => {
     wrap()
-    await userEvent.click(await screen.findByRole('checkbox', { name: /select every change/i }))
-    await userEvent.click(screen.getByRole('button', { name: 'Approve selected (2)' }))
+    await userEvent.click(
+      await screen.findByRole('checkbox', { name: 'Select all rows on this page' })
+    )
+    await userEvent.click(screen.getByRole('button', { name: 'Approve' }))
     const dialog = await screen.findByRole('alertdialog')
     expect(dialog).toHaveTextContent('Approve 2 scope changes?')
     expect(within(dialog).getByText('a.example.com')).toBeInTheDocument()
@@ -82,5 +83,29 @@ describe('scope approvals confirmation', () => {
     expect(api.post).not.toHaveBeenCalled()
     await userEvent.click(within(dialog).getByRole('button', { name: 'Approve 2 changes' }))
     await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2))
+  })
+
+  it('Reject on a selection asks once, lists the changes and sends one call each', async () => {
+    wrap()
+    await userEvent.click(await screen.findByRole('checkbox', { name: 'Select a.example.com' }))
+    await userEvent.click(screen.getByRole('checkbox', { name: 'Select b.example.com' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Reject' }))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent('Reject 2 scope changes?')
+    expect(within(dialog).getByText('a.example.com')).toBeInTheDocument()
+    expect(api.post).not.toHaveBeenCalled()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Reject 2 changes' }))
+    await waitFor(() => expect(api.post).toHaveBeenCalledTimes(2))
+    expect(api.post).toHaveBeenCalledWith(
+      expect.stringContaining('/scope/targets/e1/'),
+      expect.anything()
+    )
+  })
+
+  it('shows one row per change in the shared table, not a card list', async () => {
+    wrap()
+    const table = await screen.findByRole('table', { name: 'Changes waiting for approval' })
+    expect(within(table).getAllByRole('row')).toHaveLength(3) // header + 2
+    expect(screen.queryByRole('listitem')).toBeNull()
   })
 })
