@@ -44,7 +44,12 @@ export function StackedCell({
       ? {
           title: plainText(value),
           'data-cut-tooltip': plainText(value) !== undefined ? '' : undefined,
-          className: lines === 1 ? 'truncate' : 'line-clamp-2 break-words',
+          // A link or button as the line ends in its own ellipsis: the
+          // control's label is cut on purpose, never by the cell's edge.
+          className:
+            lines === 1
+              ? 'truncate [&>*]:block [&>*]:max-w-full [&>*]:truncate'
+              : 'line-clamp-2 break-words',
         }
       : { className: undefined }
   const top = clamp(primary, hasSecondary ? 1 : 2)

@@ -173,7 +173,13 @@ describe('mergeNatural', () => {
   const kinds = new Map<string, ColumnKind>([
     ['title', 'name'],
     ['status', 'status'],
+    ['seen', 'text'],
   ])
+  it('grows a text column whose value got longer (a relative time), never shrinks it', () => {
+    const kept = new Map([['seen', 100]])
+    expect(mergeNatural(kept, new Map([['seen', 170]]), kinds, true).get('seen')).toBe(170)
+    expect(mergeNatural(kept, new Map([['seen', 90]]), kinds, true)).toBe(kept)
+  })
   it('takes a first measurement', () => {
     const out = mergeNatural(new Map(), new Map([['title', 300]]), kinds, true)
     expect(out.get('title')).toBe(300)
