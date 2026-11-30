@@ -63,9 +63,9 @@ curl -X POST "$OPENCTEM_API_URL/api/v1/ci/trust-configs" \
 |---|---|
 | One branch | `main` |
 | A family of branches | `release/*`, `feature/*` |
-| Ticket-key branches | `feature/SDLCLAB-*` |
+| Ticket-key branches | `feature/PROJ-*` |
 | Nested branches, any depth | `feature/**` (admits `feature/a` and `feature/team/x`, not `feature` itself) |
-| A pattern in the middle | `feature/SDLCLAB-*/**`, `team/*/feature/**`, `**/hotfix-*` |
+| A pattern in the middle | `feature/PROJ-*/**`, `team/*/feature/**`, `**/hotfix-*` |
 | Every branch and tag | leave empty, or `**` |
 | Every branch, no tags | `refs/heads/**` |
 | Every tag | `refs/tags/**` |
