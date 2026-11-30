@@ -2054,7 +2054,8 @@ export async function findMatrixBreaks(
     //                   columns are left out
     const CELL_CHIP =
       '[data-slot="tag"], [data-slot="fact-chip"], [data-slot="badge"], [data-slot="signal-chip"], [data-slot="status-lozenge"], [data-slot="severity-badge"]'
-    const CELL_BOX = `svg, img, input, select, textarea, ${CELL_CHIP}`
+    // A progress bar is drawn content too: a progress cell fills its column.
+    const CELL_BOX = `svg, img, input, select, textarea, [role="progressbar"], [role="meter"], ${CELL_CHIP}`
     const wrapRange = document.createRange()
     /** The inline extent [left, right] of what a cell draws, or null when empty. */
     const drawnExtent = (cell: Element): [number, number] | null => {
@@ -2219,8 +2220,6 @@ export async function findMatrixBreaks(
       const r = el.getBoundingClientRect()
       return r.width >= 1 && r.height >= 1 && !unseen(el)
     }
-    // A bar is drawn content too: a progress cell's bar fills its column.
-    const DRAWN_BOX = `${CELL_BOX}, [role="progressbar"], [role="meter"]`
     /** The inline extent [left, right] of what a cell draws (decoration included). */
     const seenExtent = (cell: Element): [number, number] | null => {
       let left = Infinity
@@ -2236,7 +2235,7 @@ export async function findMatrixBreaks(
           right = Math.max(right, b.right)
         }
       }
-      for (const el of Array.from(cell.querySelectorAll(DRAWN_BOX))) {
+      for (const el of Array.from(cell.querySelectorAll(CELL_BOX))) {
         if (!seen(el)) continue
         const r = el.getBoundingClientRect()
         left = Math.min(left, r.left)
