@@ -12,6 +12,8 @@ var (
 	ErrRuleNotFound      = errors.New("suppression rule not found")
 	ErrRuleAlreadyExists = errors.New("suppression rule already exists")
 	ErrRuleNotPending    = errors.New("suppression rule is not pending")
+	// ErrRuleDeleted: the rule was removed and can no longer change.
+	ErrRuleDeleted       = fmt.Errorf("%w: the suppression rule was deleted", shared.ErrConflict)
 	ErrRuleExpired       = errors.New("suppression rule has expired")
 	ErrInvalidCriteria   = errors.New("invalid suppression criteria")
 	ErrSuppressionExists = errors.New("finding already suppressed by this rule")

@@ -137,11 +137,13 @@ func (r *SuppressionRepository) FindByID(ctx context.Context, tenantID, id share
 	return r.scanRule(row)
 }
 
-// Delete removes a suppression rule and lifts its suppressions in the same
-// transaction (finding_suppressions rows cascade with the rule, so the lift
-// must run first). The "deleted" audit row is written in the same transaction,
-// so a rule is never deleted without the row that says who deleted it, and the
-// row survives the delete (its rule id is set to NULL; details keep the id).
+// Delete marks a suppression rule deleted and lifts its suppressions in the
+// same transaction. The rule row stays with every criterion (status
+// deleted, deleted_at, deleted_by), so it never matches a finding again but
+// its content is not lost; its finding_suppressions rows stay as the record
+// of what it hid. The "deleted" audit row is written in the same
+// transaction, so a rule is never deleted without the row that says who did
+// it. A rule that is already deleted answers ErrRuleDeleted.
 func (r *SuppressionRepository) Delete(ctx context.Context, tenantID, id, deletedBy shared.ID, details map[string]any) error {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -149,21 +151,25 @@ func (r *SuppressionRepository) Delete(ctx context.Context, tenantID, id, delete
 	}
 	defer func() { _ = tx.Rollback() }()
 
+	// Lock the rule (this tenant's) so two deletes cannot both lift.
+	var status string
+	err = tx.QueryRowContext(ctx,
+		`SELECT status FROM suppression_rules WHERE tenant_id = $1 AND id = $2 FOR UPDATE`,
+		tenantID.String(), id.String()).Scan(&status)
+	if errors.Is(err, sql.ErrNoRows) {
+		return suppression.ErrRuleNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("failed to look up suppression rule: %w", err)
+	}
+	if status == string(suppression.RuleStatusDeleted) {
+		return suppression.ErrRuleDeleted
+	}
+
 	if _, err := r.liftSuppressionsInTx(ctx, tx, tenantID, id, "suppression rule deleted"); err != nil {
 		return err
 	}
 
-	// The rule must be this tenant's: the audit row has no tenant column, so
-	// check before writing it.
-	var owned bool
-	if err := tx.QueryRowContext(ctx,
-		`SELECT EXISTS (SELECT 1 FROM suppression_rules WHERE tenant_id = $1 AND id = $2)`,
-		tenantID.String(), id.String()).Scan(&owned); err != nil {
-		return fmt.Errorf("failed to look up suppression rule: %w", err)
-	}
-	if !owned {
-		return suppression.ErrRuleNotFound
-	}
 	auditDetails := map[string]any{"rule_id": id.String()}
 	for k, v := range details {
 		auditDetails[k] = v
@@ -172,12 +178,14 @@ func (r *SuppressionRepository) Delete(ctx context.Context, tenantID, id, delete
 		return fmt.Errorf("record suppression rule deletion: %w", err)
 	}
 
-	query := `DELETE FROM suppression_rules WHERE tenant_id = $1 AND id = $2`
-	result, err := tx.ExecContext(ctx, query, tenantID.String(), id.String())
+	result, err := tx.ExecContext(ctx, `
+		UPDATE suppression_rules
+		   SET status = 'deleted', deleted_at = NOW(), deleted_by = $3, updated_at = NOW()
+		 WHERE tenant_id = $1 AND id = $2 AND status <> 'deleted'`,
+		tenantID.String(), id.String(), deletedBy.String())
 	if err != nil {
 		return fmt.Errorf("failed to delete suppression rule: %w", err)
 	}
-
 	rows, err := result.RowsAffected()
 	if err != nil {
 		return fmt.Errorf("failed to get rows affected: %w", err)
@@ -354,6 +362,9 @@ func (r *SuppressionRepository) FindByTenant(ctx context.Context, tenantID share
 		query += fmt.Sprintf(" AND sr.status = $%d", argIdx)
 		args = append(args, string(*filter.Status))
 		argIdx++
+	} else {
+		// Deleted rules show only when asked for with status=deleted.
+		query += " AND sr.status <> 'deleted'"
 	}
 
 	if filter.SuppressionType != nil {
@@ -727,7 +738,8 @@ func (r *SuppressionRepository) selectQuery() string {
 			COALESCE(sr.reason_code, ''), COALESCE(sr.tier, ''), COALESCE(sr.required_approvals, -1),
 			(SELECT COUNT(*) FROM approval_signoffs so
 			 WHERE so.tenant_id = sr.tenant_id AND so.subject_type = 'suppression_rule' AND so.subject_id = sr.id
-			   AND (sr.status <> 'pending' OR so.created_at >= sr.updated_at))
+			   AND (sr.status <> 'pending' OR so.created_at >= sr.updated_at)),
+			sr.deleted_at, sr.deleted_by
 		FROM suppression_rules sr
 	`
 }
@@ -769,6 +781,7 @@ func (r *SuppressionRepository) scanRule(row *sql.Row) (*suppression.Rule, error
 		&createdAt, &updatedAt, &requestedByActor,
 		&reviewFlaggedAt, &reviewReason,
 		&pol.reasonCode, &pol.tier, &pol.required, &pol.collected,
+		&pol.deletedAt, &pol.deletedBy,
 	)
 
 	if errors.Is(err, sql.ErrNoRows) {
@@ -828,6 +841,7 @@ func (r *SuppressionRepository) scanRules(rows *sql.Rows) ([]*suppression.Rule, 
 			&createdAt, &updatedAt, &requestedByActor,
 			&reviewFlaggedAt, &reviewReason,
 			&pol.reasonCode, &pol.tier, &pol.required, &pol.collected,
+			&pol.deletedAt, &pol.deletedBy,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("failed to scan suppression rule: %w", err)
@@ -946,6 +960,8 @@ type rulePolicyColumns struct {
 	reasonCode, tier string
 	required         int
 	collected        int
+	deletedAt        sql.NullTime
+	deletedBy        sql.NullString
 }
 
 func (c rulePolicyColumns) apply(rule *suppression.Rule) *suppression.Rule {
@@ -957,6 +973,16 @@ func (c rulePolicyColumns) apply(rule *suppression.Rule) *suppression.Rule {
 		required = 1 // a rule made before the policy needs one other person
 	}
 	rule.SetPolicyInfo(c.reasonCode, c.tier, required, c.collected)
+	if c.deletedAt.Valid {
+		at := c.deletedAt.Time
+		var by *shared.ID
+		if c.deletedBy.Valid {
+			if id, err := shared.IDFromString(c.deletedBy.String); err == nil {
+				by = &id
+			}
+		}
+		rule.SetDeleted(at, by)
+	}
 	return rule
 }
 
