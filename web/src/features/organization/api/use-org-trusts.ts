@@ -18,7 +18,13 @@ export interface OrgTrust {
   id: string
   /** outgoing: we trust them (we host); incoming: they trust us (our people work there). */
   direction: OrgTrustDirection
+  /**
+   * The other organization's name. Empty on an outgoing trust until the other
+   * organization accepts: until then only the domain we asked for is shown.
+   */
   organization: string
+  /** The domain we asked for (outgoing only). */
+  domain?: string
   status: OrgTrustStatus
   max_role: OrgTrustMaxRole
   accept_home_sso: boolean
@@ -41,6 +47,11 @@ export interface OrgTrustSettingsInput {
 export interface CreateOrgTrustInput extends OrgTrustSettingsInput {
   /** An email domain the other organization verified for SSO. */
   home_domain: string
+}
+
+/** What a trust row is called: the other organization, or the domain we asked for. */
+export function orgTrustLabel(trust: Pick<OrgTrust, 'organization' | 'domain'>): string {
+  return trust.organization || trust.domain || ''
 }
 
 export function useOrgTrusts(enabled: boolean) {
