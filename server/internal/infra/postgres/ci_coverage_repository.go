@@ -272,20 +272,26 @@ const tokenRefusalColumns = `id, logged_at, COALESCE(resource_name, ''), COALESC
 	COALESCE(metadata->'reasons', '[]'::jsonb), COALESCE(message, ''),
 	COALESCE(metadata->>'issuer', ''), COALESCE(metadata->>'owner', ''),
 	COALESCE(metadata->>'environment', ''), COALESCE(metadata->>'workflow_definition', ''),
-	COALESCE(metadata->'configs', '[]'::jsonb)`
+	COALESCE(metadata->'configs', '[]'::jsonb), COALESCE(metadata->'claims', 'null'::jsonb)`
 
 func scanTokenRefusal(sc interface{ Scan(...any) error }) (cirun.TokenRefusal, error) {
 	var (
 		t       cirun.TokenRefusal
 		reasons []byte
 		configs []byte
+		claims  []byte
 	)
 	if err := sc.Scan(&t.ID, &t.At, &t.Repository, &t.Provider, &t.Ref, &t.Event, &reasons, &t.Message,
-		&t.Issuer, &t.Owner, &t.Environment, &t.WorkflowDefinition, &configs); err != nil {
+		&t.Issuer, &t.Owner, &t.Environment, &t.WorkflowDefinition, &configs, &claims); err != nil {
 		return t, err
 	}
 	_ = json.Unmarshal(reasons, &t.Reasons)
 	_ = json.Unmarshal(configs, &t.Configs)
+	// A record that does not decode is judged as an old one (unknown).
+	var kept cirun.RefusedClaims
+	if json.Unmarshal(claims, &kept) == nil && kept.V > 0 {
+		t.Claims = &kept
+	}
 	return t, nil
 }
 
