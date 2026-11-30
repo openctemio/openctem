@@ -3,6 +3,7 @@ package cirun
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
@@ -224,6 +225,25 @@ func (s *Service) RetirePipeline(ctx context.Context, tenantID, id shared.ID, re
 // RecentRefusals lists the latest refused CI token exchanges of the tenant
 // (the rule codes say why), so an administrator setting up a pipeline sees
 // why it was refused.
+// Each one is judged again with the tenant's current configurations
+// (display only: nothing is admitted or re-run), so a refusal whose cause a
+// later rule change removed no longer reads as an open problem.
 func (s *Service) RecentRefusals(ctx context.Context, tenantID shared.ID, limit int) ([]cirun.TokenRefusal, error) {
-	return s.repo.RecentTokenRefusals(ctx, tenantID, limit)
+	list, err := s.repo.RecentTokenRefusals(ctx, tenantID, limit)
+	if err != nil || len(list) == 0 {
+		return list, err
+	}
+	configs, err := s.repo.ListTrustConfigs(ctx, tenantID)
+	if err != nil {
+		return nil, fmt.Errorf("load trust configurations: %w", err)
+	}
+	// In the exchange's order, so the configuration named is the one that
+	// would admit the job.
+	slices.SortStableFunc(configs, func(a, b cirun.TrustConfig) int { return a.CreatedAt.Compare(b.CreatedAt) })
+	now := s.now()
+	for i := range list {
+		j := cirun.RejudgeRefusal(list[i], configs, now)
+		list[i].Now = &j
+	}
+	return list, nil
 }
