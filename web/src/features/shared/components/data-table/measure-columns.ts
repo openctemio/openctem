@@ -15,10 +15,44 @@ export interface ColumnMeasurement {
   widths: Map<string, number>
   /** At least one data row was measured (not only headers). */
   rows: boolean
+  /**
+   * Columns with a body cell that cannot end in an ellipsis where its text
+   * sits (a chip, a time in an inline-flex row, a count beside marks): below
+   * its content such a cell is cut bare, so the column keeps its content
+   * width (column-sizing.ts `whole`).
+   */
+  uncut: Set<string>
 }
 
 /** Classes whose effect would hide the content's real width in the copy. */
 const DROP_CLASS = /(^|:)\[?contain|(^|:)sticky$|truncate$|line-clamp|^max-w-|^w-/
+
+/**
+ * Whether every text of a body cell can end in an ellipsis (or a line
+ * clamp) where it sits: the first box around the text that is not inline
+ * must clip with an ellipsis. Text in a flex item, an inline-flex chip or an
+ * inline-block without one is cut bare when its column gets narrower than
+ * it. A cell with no text (an icon) has nothing to cut and keeps its width.
+ */
+export function cellCuts(cell: HTMLElement): boolean {
+  const tw = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT)
+  let any = false
+  for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+    let box = n.parentElement
+    if (!box || !(n.textContent ?? '').trim() || box.closest('.sr-only')) continue
+    any = true
+    while (box && box !== cell && /^(inline|contents)$/.test(getComputedStyle(box).display))
+      box = box.parentElement
+    if (!box) return false
+    const cs = getComputedStyle(box)
+    const ellipsis =
+      cs.textOverflow === 'ellipsis' &&
+      /hidden|clip/.test(cs.overflowX || cs.overflow) &&
+      !/flex|grid/.test(cs.display)
+    if (!ellipsis && !/\d/.test(cs.webkitLineClamp ?? '')) return false
+  }
+  return any
+}
 
 function padding(cs: CSSStyleDeclaration): number {
   return (parseFloat(cs.paddingInlineStart) || 0) + (parseFloat(cs.paddingInlineEnd) || 0)
@@ -29,7 +63,7 @@ function padding(cs: CSSStyleDeclaration): number {
  * ids to measure (others are skipped, e.g. the fixed checkbox column).
  */
 export function measureColumns(root: HTMLElement, ids: readonly string[]): ColumnMeasurement {
-  const empty: ColumnMeasurement = { widths: new Map(), rows: false }
+  const empty: ColumnMeasurement = { widths: new Map(), rows: false, uncut: new Set() }
   const table = root.querySelector('table')
   if (!table) return empty
   const want = new Set(ids)
@@ -62,6 +96,12 @@ export function measureColumns(root: HTMLElement, ids: readonly string[]): Colum
     const head = cells.find((c) => c.tagName === 'TH')
     const body = cells.find((c) => c.tagName === 'TD')
     firstOf.set(id, { head: head && sample(head), body: body && sample(body) })
+  }
+
+  // Reads: which columns hold a cell that cannot end in an ellipsis.
+  const uncut = new Set<string>()
+  for (const [id, cells] of byColumn) {
+    if (cells.some((c) => c.tagName === 'TD' && !cellCuts(c))) uncut.add(id)
   }
 
   // Writes: one hidden box, one stack per column.
@@ -100,6 +140,12 @@ export function measureColumns(root: HTMLElement, ids: readonly string[]): Colum
         el.style.containerType = 'normal'
         el.style.contain = 'none'
         if (el.style.maxWidth) el.style.maxWidth = 'none'
+        // A box given no width of its own (`w-0 min-w-full`, filled to its
+        // cell) is as wide as what it holds.
+        if (el.classList.contains('w-0')) {
+          el.style.width = 'max-content'
+          el.style.minWidth = '0'
+        }
         // A row that folds its items into "+N" (useFitCount) is as wide as
         // all of them, not as the folded row it shows.
         const all = Number(el.dataset.fitNatural)
@@ -135,5 +181,5 @@ export function measureColumns(root: HTMLElement, ids: readonly string[]): Colum
   }
   box.remove()
   if (!any) return empty
-  return { widths, rows: rows.length > 0 }
+  return { widths, rows: rows.length > 0, uncut }
 }

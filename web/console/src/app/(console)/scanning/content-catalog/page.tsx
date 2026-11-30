@@ -140,7 +140,6 @@ export default function ContentCatalogPage() {
         meta: {
           kind: 'name',
           pin: 'start',
-          minWidth: 240,
           label: t('admin.catalog.col.package', 'Package'),
         },
         cell: ({ row }) => (
@@ -160,7 +159,7 @@ export default function ContentCatalogPage() {
       {
         id: 'type',
         header: t('admin.catalog.col.type', 'Type'),
-        meta: { kind: 'text', width: 160, label: t('admin.catalog.col.type', 'Type') },
+        meta: { kind: 'text', label: t('admin.catalog.col.type', 'Type') },
         cell: ({ row }) => (
           <Badge variant="outline">
             {t(`contentCatalog.type.${row.original.latest.type}`, row.original.latest.type)}
@@ -172,8 +171,7 @@ export default function ContentCatalogPage() {
         header: t('admin.catalog.col.origin', 'Source'),
         meta: {
           kind: 'text',
-          width: 168,
-          hideBelow: 800,
+          dropOrder: 1,
           label: t('admin.catalog.col.origin', 'Source'),
         },
         cell: ({ row }) => (
@@ -187,7 +185,7 @@ export default function ContentCatalogPage() {
       {
         id: 'latest',
         header: t('admin.catalog.col.latest', 'Latest'),
-        meta: { kind: 'text', width: 176, label: t('admin.catalog.col.latest', 'Latest') },
+        meta: { kind: 'text', label: t('admin.catalog.col.latest', 'Latest') },
         cell: ({ row }) => (
           <span className="flex min-w-0 items-center gap-1.5">
             <span className="truncate font-mono">{row.original.latest.version}</span>
@@ -200,7 +198,7 @@ export default function ContentCatalogPage() {
       {
         id: 'versions',
         header: t('admin.catalog.col.versions', 'Versions'),
-        meta: { kind: 'number', width: 104, label: t('admin.catalog.col.versions', 'Versions') },
+        meta: { kind: 'number', label: t('admin.catalog.col.versions', 'Versions') },
         cell: ({ row }) => <span className="tabular-nums">{row.original.versions}</span>,
       },
     ],
