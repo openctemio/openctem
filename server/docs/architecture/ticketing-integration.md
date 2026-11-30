@@ -468,11 +468,13 @@ target `project_key` (+ optional `issue_type`):
   they are **AND**'d; an omitted condition is a wildcard.
 - **Order matters** — the first matching rule wins; put the most specific rules
   first. A rule with no `project_key` is dropped (it could never route).
-- **Asset attributes** (`scope`/`criticality`) come from the finding's asset via
-  `AssetRouteResolver` (`internal/infra/jira/asset_route_resolver.go`). The
-  `asset_group` dimension is parsed and matchable but **not yet populated** by
-  the resolver (group-membership wiring is a follow-up) — use `scope`/
-  `criticality`/`severity`/`tag` today.
+- **Asset attributes** (`scope`/`criticality`/`asset_group`) come from the
+  finding's asset via `AssetRouteResolver`
+  (`internal/infra/jira/asset_route_resolver.go`). An `asset_group` value
+  matches a group the asset belongs to by its **id** or its **name**
+  (case-insensitive), read from the tenant's own asset groups
+  (`AssetRouteGroupReader`). A failed asset or group read matches on the
+  finding's own fields only (logged).
 
 ### Issue types
 
@@ -611,7 +613,7 @@ nothing to remove; erasure on a tracker-side signal comes with OAuth.
 | 2 | Configurable mapping (`status_outbound`/`status_inbound`/`sync_enabled`) backend + UI editor | **Done** (#168 backend; UI in openctemio/ui#193) |
 | 2b | Wire mapping into **create** (project/issue-type/priority) + default project + project picker | **Done** (#207, openctemio/ui#184) |
 | 3 | Outbound status sync (durable job + echo-guard, opt-in) | **Done** (#167, #171) |
-| 4a | Routing rules (severity/tag/asset scope/criticality → project_key) | **Done** (#209; UI in openctemio/ui#189; asset_group dimension deferred) |
+| 4a | Routing rules (severity/tag/asset scope/criticality/asset group → project_key) | **Done** (#209; UI in openctemio/ui#189; asset groups filled since RFC-159) |
 | 4b | 2nd provider (GitHub Issues) + typed `ticket_links` table | **Done** (GitHub Issues: create, inbound, close/reopen push; ServiceNow not built) |
 
 ### UI surfaces (shipped)
