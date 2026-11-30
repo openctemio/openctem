@@ -41,6 +41,11 @@ var (
 	ErrNotFound = fmt.Errorf("%w: trust not found", shared.ErrNotFound)
 	// ErrExists: the host already trusts (or asked to trust) that home.
 	ErrExists = fmt.Errorf("%w: this organization is already trusted or asked", shared.ErrConflict)
+	// ErrStale: the trust changed since it was read (another request accepted,
+	// edited or revoked it); the caller reloads and tries again.
+	ErrStale = fmt.Errorf("%w: the trust changed since you opened it", shared.ErrConflict)
+	// ErrNotRequested: the trust is no longer waiting for acceptance.
+	ErrNotRequested = fmt.Errorf("%w: the trust is not waiting for acceptance", shared.ErrValidation)
 	// ErrSelf: an organization cannot trust itself.
 	ErrSelf = fmt.Errorf("%w: an organization cannot trust itself", shared.ErrValidation)
 )
@@ -110,7 +115,7 @@ func (t *Trust) IsActive() bool { return t != nil && t.Status == StatusActive }
 // statement that its identity provider enforces MFA for everyone.
 func (t *Trust) Accept(by shared.ID, attestsMFA bool, now time.Time) error {
 	if t.Status != StatusRequested {
-		return fmt.Errorf("%w: the trust is not waiting for acceptance", shared.ErrValidation)
+		return ErrNotRequested
 	}
 	t.Status = StatusActive
 	t.AcceptedBy = &by
@@ -124,7 +129,16 @@ func (t *Trust) Accept(by shared.ID, attestsMFA bool, now time.Time) error {
 // or home); a trust is visible only to its two organizations.
 type Repository interface {
 	Create(ctx context.Context, t *Trust) error
-	Update(ctx context.Context, t *Trust) error
+	// Accept stores an acceptance (status, who and when, the home's MFA
+	// statement) only if the trust is still requested: a compare-and-set, so
+	// a concurrent settings edit or a second accept cannot overwrite it.
+	// ErrNotRequested when it no longer is; ErrNotFound when it is gone.
+	Accept(ctx context.Context, t *Trust) error
+	// UpdateSettings writes only the settings columns, and only if the trust
+	// still carries expectedUpdatedAt (the version the caller read): ErrStale
+	// otherwise, ErrNotFound when it is gone. Status and acceptance are never
+	// written by it.
+	UpdateSettings(ctx context.Context, t *Trust, expectedUpdatedAt time.Time) error
 	// GetForTenant returns the trust when tenantID is its host or its home.
 	GetForTenant(ctx context.Context, tenantID, id shared.ID) (*Trust, error)
 	// GetPair returns host → home, or ErrNotFound.
