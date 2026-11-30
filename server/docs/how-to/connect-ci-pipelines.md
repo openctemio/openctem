@@ -82,7 +82,9 @@ its snippet. The fields:
   whose deployment branch rules admit only protected branches and tags, and
   run the scan job in one of them.
 - **Admit fork pull requests**: leave off. Events such as
-  `pull_request_target` run fork code with your repository's identity.
+  `pull_request_target`, `workflow_run` and `issue_comment` can run fork code
+  with your repository's identity (a comment job that checks out the
+  commented pull request), so they are refused while this is off.
 - **Default branch**: the baseline used until the platform learns the
   repository's default branch.
 - **Audience**: default `openctem:tenant:<organization id>`. Every provider
