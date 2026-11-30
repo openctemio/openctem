@@ -134,8 +134,10 @@ import { submitSignIn } from './auth'
  *                    wide and at most 200 px tall: a list drawn as boxes,
  *                    where one bordered list holds the same (audit D3)
  *   rowWrap          in a list table (the shared DataTable), a cell whose
- *                    chips sit on more than one line, or a row more than 4 px
- *                    taller than the table's usual (median) row: every row is
+ *                    chips sit on more than one line, a row more than 4 px
+ *                    taller than the table's usual (median) row, or a table
+ *                    whose usual row is more than 4 px taller than its
+ *                    density's row height (--row-h): every row is
  *                    one line at the table's density (owner 2026-11-30, the
  *                    asset list's Labels cell four chips tall)
  *   chipCut          a chip in a table cell drawn past the edge of a box that
@@ -2183,6 +2185,18 @@ export async function findMatrixBreaks(
               `row "${rowName(tr)}" is ${Math.round(h)}px tall, the table's rows ${Math.round(usual)}px`
             )
         }
+        // (c) every row taller than the table's density row (--row-h): a
+        // cell of two lines on every row (SLA policies' remediation windows)
+        // is no outlier, but the rows are not one line either.
+        const probe = document.createElement('div')
+        probe.style.cssText = 'position:absolute;visibility:hidden;height:var(--row-h)'
+        table.parentElement?.appendChild(probe)
+        const rowH = probe.getBoundingClientRect().height
+        probe.remove()
+        if (rowH > 0 && usual > rowH + 4)
+          out.rowWrap.push(
+            `rows are ${Math.round(usual)}px tall, the table's row height ${Math.round(rowH)}px ("${rowName(rows[0])}")`
+          )
         // (columnDeadRoom) content-sized tables only.
         if (table.closest('[data-column-sizing="content"]') && rows.length >= 2) {
           const ids = Array.from(table.querySelectorAll('thead th[data-column-id]'))

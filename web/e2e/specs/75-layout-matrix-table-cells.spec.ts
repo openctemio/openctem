@@ -372,6 +372,26 @@ test.describe('layout matrix detector: table cells', { tag: ['@shell'] }, () => 
     expect(found.needlessTruncation).toEqual([])
   })
 
+  test('rowWrap flags a table whose every row is taller than its density row', async ({ page }) => {
+    const twoLines = (rowH: number, cell: string) =>
+      `<div data-slot="table-container" style="--row-h:${rowH}px"><table style="border-collapse:collapse;width:600px"><thead><tr><th data-column-id="name" data-column-kind="name">Policy</th><th data-column-id="windows">Remediation windows</th></tr></thead><tbody>${[
+        'Standard',
+        'Strict',
+        'Lab',
+      ]
+        .map(
+          (n, i) =>
+            `<tr data-row-id="r${i}"><td data-column-id="name" data-column-kind="name" style="height:var(--row-h)">${n}</td><td data-column-id="windows" style="height:var(--row-h)">${cell}</td></tr>`
+        )
+        .join('')}</tbody></table></div>`
+    const stacked =
+      '<div>Critical 7d, High 30d</div><div>Medium 60d, Low 90d</div><div>Info 180d</div>'
+    const tall = await at(page, twoLines(40, stacked))
+    expect(tall.rowWrap.join('\n')).toMatch(/rows are \d+px tall, the table's row height 40px/)
+    const fits = await at(page, twoLines(40, 'Critical 7d, High 30d'))
+    expect(fits.rowWrap).toEqual([])
+  })
+
   test('the detectors read role=table lists too', async ({ page }) => {
     const row = (name: string, cell: string) =>
       `<div role="row" style="display:grid;grid-template-columns:200px 120px;height:40px;align-items:center"><div role="cell">${name}</div><div role="cell" style="overflow:hidden;white-space:nowrap">${cell}</div></div>`
