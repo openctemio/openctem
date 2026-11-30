@@ -1466,3 +1466,8 @@ func (m *findingActUserRepo) RecordSuccessfulLogin(_ context.Context, _ shared.I
 func (m *findingActUserRepo) UpdatePasswordHash(_ context.Context, _ shared.ID, _ string) error {
 	return nil
 }
+
+// UpdateProfile and UpdatePreferences store like Update in this fake.
+func (m *findingActUserRepo) UpdateProfile(ctx context.Context, u *user.User) error { return m.Update(ctx, u) }
+
+func (m *findingActUserRepo) UpdatePreferences(ctx context.Context, u *user.User) error { return m.Update(ctx, u) }
