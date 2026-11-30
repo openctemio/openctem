@@ -3140,3 +3140,7 @@ func TestAuthService_Register_InvitationFromDomainHolderStillVerifies(t *testing
 		t.Fatal("an organization that holds the domain may vouch for the address")
 	}
 }
+
+func (m *mockAuthTenantRepo) CreateWithOwnerGuarded(ctx context.Context, t *tenant.Tenant, membership *tenant.Membership, _ tenant.CreationGuard) error {
+	return m.CreateWithOwner(ctx, t, membership)
+}
