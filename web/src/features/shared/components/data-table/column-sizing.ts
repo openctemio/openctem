@@ -333,7 +333,14 @@ export function columnFloor(c: SizingColumn, viewport = 0): number {
   if (c.fixed !== undefined) return Math.round(c.fixed)
   const kind = KIND_SIZING[c.kind]
   const min = pageFloor(c, c.kind === 'name' ? nameFloor(viewport) : kind.min)
-  if (TITLE_KINDS.has(c.kind)) return min
+  // A title that cannot end in an ellipsis holds its content, as in
+  // allocateColumnWidths: the drops count the room it really takes.
+  if (TITLE_KINDS.has(c.kind) && (!c.whole || c.natural === undefined)) return min
+  if (TITLE_KINDS.has(c.kind))
+    return Math.min(
+      Math.max(min, Math.round(c.max ?? kind.max)),
+      Math.max(min, Math.ceil(c.natural!))
+    )
   if (kind.shrink && !c.whole)
     return c.natural === undefined ? min : Math.min(min, Math.ceil(c.natural))
   const max = Math.max(min, Math.round(c.max ?? kind.max))

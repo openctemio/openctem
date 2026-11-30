@@ -940,7 +940,14 @@ reference.
   its values (the `number` kind aligns both at the end).
 - **A chip is never cut by an ellipsis**: a column holding a chip is as wide
   as the chip's longest standard text in English and Vietnamese, or the chip
-  has a defined short form (the Due / SLA chip counts to "999+").
+  has a defined short form (the Due / SLA chip counts to "999+"). In a flex
+  row of a one-line cell a status (a lozenge, a health mark) gives way last:
+  the text beside it ends in its ellipsis first. Only when the frame has no
+  room left after the drops does the status label end in its own ellipsis,
+  its whole text in the cell's title; it is never cut bare.
+- **A link in a one-line cell** that sits inside a box that truncates (a
+  clamped line, a `truncate` box) ends in its own ellipsis; a link that is
+  the cell's own line keeps its block box.
 - **One-line chip rows fold, never cut**: chips in a row that must stay on
   one line are whole or folded into a "+N" popover that lists them all.
   Fold by measured width with `useFitCount` (`foldToFit` is the shared rule,
