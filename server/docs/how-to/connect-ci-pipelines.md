@@ -71,8 +71,9 @@ its snippet. The fields:
 - **Owners** and/or **Repositories**: at least one. `acme` admits every
   repository of the `acme` organization or group; `acme/api, acme/web` only
   those; `acme/*` one level, `acme/**` any depth.
-- **Branches and tags** (optional): for example `main, release/*`. A pull
-  request is matched on its source branch.
+- **Branches and tags** (optional): for example `main, feature/*, feature/**`;
+  see Branch and tag patterns below. A GitHub pull request is matched as
+  `pull/<number>`.
 - **Environments**, **Events** (optional): require a deployment environment or
   limit trigger events.
 - **Protected branches and tags only**: admits only jobs on a protected ref.
@@ -115,6 +116,25 @@ jq -n --arg keys "$KEYS" '{name:"acme on GitLab", provider:"gitlab", issuer:"htt
 curl -X POST "$API/api/v1/ci/trust-configs" -H "Authorization: Bearer $SESSION" \
   -H 'Content-Type: application/json' -d @-
 ```
+
+### Branch and tag patterns
+
+**Branches and tags** is a list; each entry is a pattern, and an empty list admits every branch and tag. `*` stands for any text within one part of a name (parts are separated by `/`) and `**` for any number of whole parts. The match is on the whole name, so `main` never admits `main2` or `evil/main`.
+
+| You want | Write |
+|---|---|
+| One branch | `main` |
+| A family of branches | `release/*`, `feature/*` |
+| Ticket-key branches | `feature/SDLCLAB-*` |
+| Nested branches, any depth | `feature/**` (admits `feature/a` and `feature/team/x`, not `feature` itself) |
+| A pattern in the middle | `feature/SDLCLAB-*/**`, `team/*/feature/**`, `**/hotfix-*` |
+| Every branch and tag | leave empty, or `**` |
+| Every branch, no tags | `refs/heads/**` |
+| Every tag | `refs/tags/**` |
+| Tags of one shape | `refs/tags/v*` |
+| Only protected branches | the **Protected branches and tags only** switch (on GitHub it needs **Environments**) |
+
+An entry is tried against both the full ref (`refs/heads/main`, `refs/tags/v1.0`) and the short name (`main`, `v1.0`). A GitHub pull request is matched as `pull/<number>` (write `pull/*`), not on its source branch, which the author chooses. The form's **Check a branch** box shows which entry admits a name you type.
 
 ## 2. Run the scan in CI
 

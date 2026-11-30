@@ -1,0 +1,441 @@
+{
+ "admit": [
+  {
+   "case": "empty list admits every ref",
+   "refs": [],
+   "ref": "refs/heads/anything",
+   "admitted": true,
+   "entry": ""
+  },
+  {
+   "case": "exact name",
+   "refs": [
+    "main"
+   ],
+   "ref": "refs/heads/main",
+   "admitted": true,
+   "entry": "main"
+  },
+  {
+   "case": "exact name, full ref entry",
+   "refs": [
+    "refs/heads/main"
+   ],
+   "ref": "refs/heads/main",
+   "admitted": true,
+   "entry": "refs/heads/main"
+  },
+  {
+   "case": "full ref entry is not a short name",
+   "refs": [
+    "refs/heads/main"
+   ],
+   "ref": "refs/tags/main",
+   "admitted": false,
+   "entry": ""
+  },
+  {
+   "case": "exact name refuses a longer name",
+   "refs": [
+    "main"
+   ],
+   "ref": "refs/heads/main2",
+   "admitted": false,
+   "entry": ""
+  },
+  {
+   "case": "exact name refuses a nested name",
+   "refs": [
+    "main"
+   ],
+   "ref": "refs/heads/a/main",
+   "admitted": false,
+   "entry": ""
+  },
+  {
+   "case": "exact name refuses evil/main",
+   "refs": [
+    "main"
+   ],
+   "ref": "refs/heads/evil/main",
+   "admitted": false,
+   "entry": ""
+  },
+  {
+   "case": "exact name refuses evil-main",
+   "refs": [
+    "main"
+   ],
+   "ref": "refs/heads/evil-main",
+   "admitted": false,
+   "entry": ""
+  },
+  {
+   "case": "several entries, second matches",
+   "refs": [
+    "main",
+    "feature/*"
+   ],
+   "ref": "refs/heads/feature/SDLCLAB-7-template-mr",
+   "admitted": true,
+   "entry": "feature/*"
+  },
+  {
+   "case": "family one level",
+   "refs": [
+    "feature/*"
+   ],
+   "ref": "refs/heads/feature/SDLCLAB-7-template-mr",
+   "admitted": true,
+   "entry": "feature/*"
+  },
+  {
+   "case": "family stops at a slash",
+   "refs": [
+    "feature/*"
+   ],
+   "ref": "refs/heads/feature/a/b",
+   "admitted": false,
+   "entry": ""
+  },
+  {
+   "case": "family needs the prefix",
+   "refs": [
+    "feature/*"
+   ],
+   "ref": "refs/heads/hotfix/a",
+   "admitted": false,
+   "entry": ""
+  },
+  {
+   "case": "ticket key",
+   "refs": [
+    "feature/SDLCLAB-*"
+   ],
+   "ref": "refs/heads/feature/SDLCLAB-7-template-mr",
+   "admitted": true,
+   "entry": "feature/SDLCLAB-*"
+  },
+  {
+   "case": "ticket key, other project",
+   "refs": [
+    "feature/SDLCLAB-*"
+   ],
+   "ref": "refs/heads/feature/OTHER-7-x",
+   "admitted": false,
+   "entry": ""
+  },
+  {
+   "case": "partial part",
+   "refs": [
+    "feature/SDLC*"
+   ],
+   "ref": "refs/heads/feature/SDLCLAB-7",
+   "admitted": true,
+   "entry": "feature/SDLC*"
+  },
+  {
+   "case": "nested, one level",
+   "refs": [
+    "feature/**"
+   ],
+   "ref": "refs/heads/feature/a",
+   "admitted": true,
+   "entry": "feature/**"
+  },
+  {
+   "case": "nested, two levels",
+   "refs": [
+    "feature/**"
+   ],
+   "ref": "refs/heads/feature/team/x",
+   "admitted": true,
+   "entry": "feature/**"
+  },
+  {
+   "case": "nested, four levels",
+   "refs": [
+    "feature/**"
+   ],
+   "ref": "refs/heads/feature/a/b/c/d",
+   "admitted": true,
+   "entry": "feature/**"
+  },
+  {
+   "case": "nested refuses the bare prefix",
+   "refs": [
+    "feature/**"
+   ],
+   "ref": "refs/heads/feature",
+   "admitted": false,
+   "entry": ""
+  },
+  {
+   "case": "nested refuses a longer first part",
+   "refs": [
+    "feature/**"
+   ],
+   "ref": "refs/heads/featureX/a",
+   "admitted": false,
+   "entry": ""
+  },
+  {
+   "case": "wildcard part then nested",
+   "refs": [
+    "feature/SDLCLAB-*/**"
+   ],
+   "ref": "refs/heads/feature/SDLCLAB-7/x/y",
+   "admitted": true,
+   "entry": "feature/SDLCLAB-*/**"
+  },
+  {
+   "case": "wildcard part then nested refuses another key",
+   "refs": [
+    "feature/SDLCLAB-*/**"
+   ],
+   "ref": "refs/heads/feature/OTHER-1/x",
+   "admitted": false,
+   "entry": ""
+  },
+  {
+   "case": "wildcard in the middle, nested at the end",
+   "refs": [
+    "team/*/feature/**"
+   ],
+   "ref": "refs/heads/team/core/feature/a/b",
+   "admitted": true,
+   "entry": "team/*/feature/**"
+  },
+  {
+   "case": "wildcard in the middle refuses a deeper team",
+   "refs": [
+    "team/*/feature/**"
+   ],
+   "ref": "refs/heads/team/core/x/feature/a",
+   "admitted": false,
+   "entry": ""
+  },
+  {
+   "case": "leading nested, zero parts",
+   "refs": [
+    "**/hotfix-*"
+   ],
+   "ref": "refs/heads/hotfix-1",
+   "admitted": true,
+   "entry": "**/hotfix-*"
+  },
+  {
+   "case": "leading nested, two parts",
+   "refs": [
+    "**/hotfix-*"
+   ],
+   "ref": "refs/heads/a/b/hotfix-2",
+   "admitted": true,
+   "entry": "**/hotfix-*"
+  },
+  {
+   "case": "leading nested refuses a middle part",
+   "refs": [
+    "**/hotfix-*"
+   ],
+   "ref": "refs/heads/a/hotfix/x",
+   "admitted": false,
+   "entry": ""
+  },
+  {
+   "case": "nested in the middle, zero parts",
+   "refs": [
+    "a/**/z"
+   ],
+   "ref": "refs/heads/a/z",
+   "admitted": true,
+   "entry": "a/**/z"
+  },
+  {
+   "case": "nested in the middle, two parts",
+   "refs": [
+    "a/**/z"
+   ],
+   "ref": "refs/heads/a/b/c/z",
+   "admitted": true,
+   "entry": "a/**/z"
+  },
+  {
+   "case": "two nested parts",
+   "refs": [
+    "**/release/**"
+   ],
+   "ref": "refs/heads/x/y/release/1/2",
+   "admitted": true,
+   "entry": "**/release/**"
+  },
+  {
+   "case": "two nested parts refuse no release",
+   "refs": [
+    "**/release/**"
+   ],
+   "ref": "refs/heads/x/y/z",
+   "admitted": false,
+   "entry": ""
+  },
+  {
+   "case": "every branch and tag",
+   "refs": [
+    "**"
+   ],
+   "ref": "refs/heads/a/b/c",
+   "admitted": true,
+   "entry": "**"
+  },
+  {
+   "case": "every branch and tag, a tag",
+   "refs": [
+    "**"
+   ],
+   "ref": "refs/tags/v1",
+   "admitted": true,
+   "entry": "**"
+  },
+  {
+   "case": "every branch, a branch",
+   "refs": [
+    "refs/heads/**"
+   ],
+   "ref": "refs/heads/main",
+   "admitted": true,
+   "entry": "refs/heads/**"
+  },
+  {
+   "case": "every branch, a nested branch",
+   "refs": [
+    "refs/heads/**"
+   ],
+   "ref": "refs/heads/feature/a/b",
+   "admitted": true,
+   "entry": "refs/heads/**"
+  },
+  {
+   "case": "every branch, not a tag",
+   "refs": [
+    "refs/heads/**"
+   ],
+   "ref": "refs/tags/v1.0",
+   "admitted": false,
+   "entry": ""
+  },
+  {
+   "case": "every tag, a tag",
+   "refs": [
+    "refs/tags/**"
+   ],
+   "ref": "refs/tags/v1.2.3",
+   "admitted": true,
+   "entry": "refs/tags/**"
+  },
+  {
+   "case": "every tag, a nested tag",
+   "refs": [
+    "refs/tags/**"
+   ],
+   "ref": "refs/tags/rel/1.0",
+   "admitted": true,
+   "entry": "refs/tags/**"
+  },
+  {
+   "case": "every tag, not a branch",
+   "refs": [
+    "refs/tags/**"
+   ],
+   "ref": "refs/heads/v1.2.3",
+   "admitted": false,
+   "entry": ""
+  },
+  {
+   "case": "tag by full ref",
+   "refs": [
+    "refs/tags/v*"
+   ],
+   "ref": "refs/tags/v1.2.3",
+   "admitted": true,
+   "entry": "refs/tags/v*"
+  },
+  {
+   "case": "tag pattern is not a branch",
+   "refs": [
+    "refs/tags/v*"
+   ],
+   "ref": "refs/heads/v1.2.3",
+   "admitted": false,
+   "entry": ""
+  },
+  {
+   "case": "tag by short name",
+   "refs": [
+    "v*"
+   ],
+   "ref": "refs/tags/v1.2.3",
+   "admitted": true,
+   "entry": "v*"
+  },
+  {
+   "case": "pull request is pull/<number>",
+   "refs": [
+    "pull/*"
+   ],
+   "ref": "refs/pull/12/merge",
+   "admitted": true,
+   "entry": "pull/*",
+   "branch": "pull/12"
+  },
+  {
+   "case": "pull request by full ref",
+   "refs": [
+    "refs/pull/*/merge"
+   ],
+   "ref": "refs/pull/12/merge",
+   "admitted": true,
+   "entry": "refs/pull/*/merge",
+   "branch": "pull/12"
+  },
+  {
+   "case": "pull request is not its head branch",
+   "refs": [
+    "feature/*"
+   ],
+   "ref": "refs/pull/12/merge",
+   "admitted": false,
+   "entry": "",
+   "branch": "pull/12"
+  },
+  {
+   "case": "pull request not listed",
+   "refs": [
+    "main"
+   ],
+   "ref": "refs/pull/12/merge",
+   "admitted": false,
+   "entry": "",
+   "branch": "pull/12"
+  },
+  {
+   "case": "merge request is merge-requests/<number>",
+   "refs": [
+    "merge-requests/*"
+   ],
+   "ref": "refs/merge-requests/3/head",
+   "admitted": true,
+   "entry": "merge-requests/*",
+   "branch": "merge-requests/3"
+  },
+  {
+   "case": "merge request is not a feature branch",
+   "refs": [
+    "feature/**"
+   ],
+   "ref": "refs/merge-requests/3/head",
+   "admitted": false,
+   "entry": "",
+   "branch": "merge-requests/3"
+  }
+ ]
+}
