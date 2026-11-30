@@ -8,6 +8,181 @@ with images, checksums and upgrade commands, are on
 
 Unreleased changes are kept one file per change in [`changelog.d/`](changelog.d/README.md) and folded in here at release.
 
+## v0.29.0 (2026-11-30)
+
+### Upgrade notes
+
+#### Before you upgrade
+
+- **Fixed: parallel requests can no longer create more than one first team**: none. A first-team call that fails after the token was spent asks the person to sign in again.
+
+#### Behaviour changes, removals and deprecations
+
+- Behaviour change: organization trust requests answer the same way for every domain and show the other organization once it accepts (`org-trust-uniform-answer.md`)
+- Behaviour change: deleting a suppression rule keeps it, marked deleted (`suppression-rules-soft-delete.md`)
+
+### Security: deleting your account also ends your connected applications
+
+- Asking to delete your account ended your sessions and API keys, but not the applications you had connected over MCP. Your account and memberships stay active during the 14-day grace period, so those applications kept working until the erasure. The request now ends them in every organization, the same way a sign-out everywhere does, along with any linked console sessions. Like API keys, they do not come back if you cancel; connect them again.
+- Docs: server/docs/architecture/user-onboarding.md
+
+### Security: credentials in quoted code are masked at ingest
+
+- Every non-secret finding's quoted code (snippet, context, related locations, data flow steps) has credentials masked on receipt (`ctis.RedactCodeSecrets`), whatever the producer. The SAST key does not move: when masking changes a snippet, the hash of the code as received is kept as `snippetHash/v1`, and a producer's `snippetHash/v1` now wins over the hash of the snippet it sends.
+- Docs: server/docs/architecture/code-scanning.md
+
+### Security: console credential actions on an account take a fresh step-up
+
+- Copying a password-reset link, marking an email verified and resetting two-factor on a platform user (Console > Users, owner only) now take a fresh step-up: a new authenticator code or a security-key confirmation spent by that action. Before, they rode the five-minute step-up window another action had opened, although the API reference already described them as fresh.
+- Docs: server/docs/architecture/platform-console.md (Accounts on a server that cannot send email), server/docs/architecture/authorization-matrix.md
+
+### Security: console second-factor failures count atomically and never rewrite the administrator
+
+- A refused authenticator code, security-key assertion or recovery code on the platform console (sign-in and step-up) is now counted in the database in one statement. Before, the count was read, increased in memory and written back, so failures sent at the same time counted once and the lockout after ten failures could be stayed under.
+- The failure and the completed sign-in now write only the lockout columns. Before, they wrote back the whole administrator row read at the start of the request (role, active state, name, email), which could undo a role or active-state change another administrator made during that request.
+- No migration, no configuration change.
+- Docs: server/docs/architecture/platform-console.md (Security controls, "Second-factor lockout")
+
+### Security: an organization you are not in answers like one that does not exist
+
+- On every `/api/v1/tenants/{tenant}/...` route, a signed-in person who is not a member of the named organization, or who left it, got 403 "You are not a member of this tenant". An unknown organization got 404. The difference told any account which organization URLs exist. Both cases now get the same 404 "Tenant not found". A suspended member still gets 403.
+- Docs: server/docs/architecture/authorization-matrix.md
+
+### Behaviour change: organization trust requests answer the same way for every domain and show the other organization once it accepts
+
+- `POST /api/v1/organization/trusts` now answers `202 Accepted` with a pending request for every valid domain, whether or not an organization manages it. The answer carries the new `domain` field (the domain asked for), and `organization` stays empty until the other organization accepts.
+- The trusts list, a settings change and the asking organization's audit log show the domain asked for, and the other organization's name only after it accepts. Settings > Trusted organizations shows a sent request as "Request sent" under its domain.
+- When the other organization declines, the request stays pending on the asking side. Withdrawing a request that is still pending no longer sends a notice.
+- An organization can send at most 10 trust requests in 24 hours, withdrawn ones included (`429` above that). The other organization is told about requests from one organization at most once in 7 days.
+- Migration `20261130092933_trust_request_answers` adds `tenant_trusts.home_domain`, lets `home_tenant_id` be empty for a request no other organization sees, and adds `tenant_trust_request_log`.
+- **API note:** clients that expected `201`, or `404` for a domain no organization manages, now get `202` for both.
+- Docs: server/docs/architecture/trusted-organizations.md
+
+### Behaviour change: deleting a suppression rule keeps it, marked deleted
+
+- `DELETE /api/v1/suppressions/{id}` no longer removes the rule. It sets status `deleted` with `deleted_at` and `deleted_by` and keeps every criterion; the rule stops matching findings at once. What the rule hid is lifted exactly as before (findings reopen unless another active rule covers them), and the `deleted` audit row is written as before.
+- The default list hides deleted rules; `?status=deleted` shows them and `GET /suppressions/{id}` still returns one, read only. A second delete, or an edit or review clear of a deleted rule, answers 409.
+- Migration `suppression_rules_soft_delete` adds the nullable columns `deleted_at` and `deleted_by` and the `deleted` status value; no row is rewritten. Its down migration removes the deleted rules.
+- Docs: server/docs/architecture/suppression-rules.md
+
+### Added: SAST findings and data flow steps keep the code around them
+
+- A data flow step stores the lines around it and the line they start at (`finding_flow_locations.context_snippet`, `context_start_line`; CTIS data flow location `context_snippet`, `context_start_line`). `GET /api/v1/findings/{id}` returns them on each `data_flow` location. Producers with the source (openctem-ci, the sensor, after their releases) fill them, and a finding's own `snippet`, `context_snippet` and `context_start_line`, from the scanned tree; semgrep findings, which semgrep without a login sends with the placeholder `requires login`, then show their code. Steps and findings stored before keep what they had until their next scan.
+- Docs: server/docs/architecture/code-scanning.md
+
+### Added: SAST findings show the code around them, and data flow steps explain themselves
+
+- The finding detail shows the flagged lines with the lines around them, with real line numbers, whether the scanner sent the surrounding lines or only the flagged snippet. Long lines scroll inside the block; on a phone the block shows the flagged lines plus two either side, with Show more.
+- Data flow: each step shows its full code line with the token marked and a one-line caption in plain words (source, propagation, sanitizer, sink and what the sink reaches, from the finding CWE). Steps close together in one file share one code block with a numbered marker per step.
+- Works with or without the new data flow fields (context_snippet, context_start_line); older findings keep the single-line view.
+- Docs: none (display of existing finding data; no setting, request or install change)
+
+### Changed: sign-offs stay when the person who gave them is erased
+
+- Erasing an account no longer removes the sign-offs it gave on approval requests. The sign-off stays as a record of a former member, and the number of sign-offs on a request does not change. Migration `approval_signoffs_keep_after_erasure` makes `approval_signoffs.user_id` nullable and changes its key from delete-with-the-user to clear-the-user; no row is rewritten. A former member cannot be checked for eligibility again, so a request still waiting for a further sign-off does not count that sign-off toward eligibility, as before.
+- Docs: none (internal record keeping; no screen shows who signed)
+
+### Changed: a CI configuration's Health judges refused jobs by the current rules
+
+- `GET /api/v1/ci/trust-refusals` returns `now` for each refused job: whether the current trust configurations would admit it (`admitted`, with the configuration, rule and entry, such as refs `feature/*`), still refuse it (`refused`, with the reasons it would get now) or cannot judge it again (`unknown`). Display only: nothing is admitted or re-run.
+- New refusal records keep the normalized claims the rules read (`metadata.claims`); records written before are judged again for GitHub and GitLab only, and only an admission is trusted.
+- Health opens with the state in plain words ("Healthy: no job refused since the rules changed", "2 kinds of job refused in the last 7 days"); the last accepted job is the second line. Jobs the rules now admit fold into "Allowed by the current rules" without a fix, and no longer count as refused on the connection row, the status line or the Pipelines notice.
+- Identical refused jobs show how many and when the first and last came; a refused branch in a folder also offers its family (`Allow feature/*`) next to the exact branch.
+- Docs: server/docs/how-to/connect-ci-pipelines.md (A configuration's Health), server/docs/architecture/ci-runner-identity.md (trust-refusals `now`).
+
+### Changed: branch and tag patterns in a CI trust configuration reach any depth
+
+- In the **Branches and tags** rule, `**` now works in any part of an entry and any number of times, so `feature/SDLCLAB-*/**`, `team/*/feature/**` and `**/hotfix-*` admit what they say; `feature/**` admits everything below `feature/` (not `feature` itself). Before, `**` worked only alone or at the end after a name without wildcards. Repositories and the ref part of pipeline definitions use the same matcher.
+- An entry is limited to 200 characters and 32 parts, and `**` must be a whole part (`a**b` is refused when saved, naming the entry).
+- The trust form explains the patterns (every branch `refs/heads/**`, every tag `refs/tags/**`, pull request `pull/*`, GitLab merge request `merge-requests/*`) and has a "Check a branch" box that says which entry admits a name; it uses the server's matcher, tested against one shared fixture.
+- Docs: server/docs/how-to/connect-ci-pipelines.md, server/docs/how-to/gitlab-ci.md
+
+### Changed: findings behind a Vercel challenge or firewall page are held as edge block pages
+- The shared contract module is pinned to the version that recognises Vercel's firewall challenge, deny response and security checkpoint page. A finding whose stored HTTP response is one of those pages is now held with the reason edge_block_page, like the other edge challenges, instead of being reported as an application finding.
+- Docs: none (the hold reason already exists; only more edge pages match it)
+
+### Changed: hidden provider addresses and names use the filter token
+
+- Assets: the provider addresses note is now the same solid token the active filters use, not a dashed box. It sits first in the row under the search, at the filter row's height. It reads "Provider addresses hidden (65)" with Show. Once shown, it reads "Provider addresses shown" with Hide, and no second chip repeats that filter.
+- The "N names hidden" note beside it uses the same token, with Show and Review.
+- The explanation is on the token's lock mark: a tooltip, and its accessible name.
+- Docs: none (wording and look of an existing control).
+
+### Fixed: approving AI knowledge decides only the versions the approver was shown
+
+- An approval now applies to the pending versions the approver saw when the four-eyes check ran. A version added while the approval was running, including one written by the approver, stays pending and needs its own decision. Adding a version takes the same source lock as a decision. No migration.
+- Docs: none (no setting or screen changed)
+
+### Fixed: every approval path applies the organization's finding lifecycle
+
+- A group exception (its request and its approval) and the sole member's own approval of a request or a
+  group now decide the move with the organization's lifecycle, as a second person's approval of one
+  request already did. A move the lifecycle no longer allows, or whose guard (for example a required
+  permission) the person does not meet, is refused: the request stays pending, a group member stays
+  undecided. Organizations without a lifecycle scheme see no change.
+- Docs: server/docs/architecture/finding-lifecycles.md
+
+### Fixed: deleting an asset group no longer deletes the scans that use it
+
+- Deleting an asset group that a scan uses (as its main group or one of its groups) is now refused with 409 `ASSET_GROUP_IN_USE`, for a single delete and in bulk. Before, the delete also removed every scan whose main group it was, with its schedule and approval history and with no audit entry of its own, and left scans that listed the group pointing at a group that no longer existed. Remove the group from those scans, or delete them, then delete the group.
+- Docs: server/docs/architecture/scan-targets.md
+
+### Fixed: the asset lifecycle and liveness passes run on one replica at a time
+
+- With several API replicas, the daily asset lifecycle pass and the 15-minute liveness pass each ran on every replica at once: a stale asset got two "disappeared" history rows, the liveness summary audit row and the administrator notice were written twice, and two replicas reading the same daily "gone" budget could together mark more assets gone than it allows. Both now hold the controller lease, so one replica runs each tick.
+- Docs: server/docs/architecture/asset-liveness.md
+
+### Fixed: a scanner match on an edge challenge page is held, not reported as a finding
+
+- A nuclei check that decides on status codes alone (for example "JBoss JMX/Web Console - Authentication Bypass via HTTP Verb Tampering", CVE-2010-0738: HEAD answers 200, GET answers 401 or 403) matched every site whose edge protection challenges the GET, and each match became a critical finding. Ingest now screens the HTTP evidence of every scanner finding with the sensors' edge-protection signatures: a challenge or block page, a 429, a 503 or a `Retry-After` answer, and time-based checks, hold the finding (kept with its evidence, out of risk scores, SLA escalation, notifications and tickets until it is checked). This works whatever the sensor's version.
+- The verification hold a sensor puts on a finding (`extensions["io.openctem"].verification_hold`) is now read at ingest; it was ignored before.
+- A finding reported by a person is never screened. No migration; findings already stored keep their state.
+- Docs: server/docs/architecture/held-findings.md
+
+### Fixed: verifying a finding is audited, keeps its first verifier and needs a second person
+
+- `POST /api/v1/findings/{id}/verify` now saves the verifier. Until now the call answered 200 with the verifier set but never wrote `verified_by` and `verified_at` to the finding.
+- It works only on a `resolved` finding (409 otherwise, so a false positive or an accepted risk is no longer stamped) and keeps the first verifier (409 if already verified).
+- **Behaviour change:** the person who resolved a finding can no longer verify it while another person who can verify it (an owner, an admin or a holder of `findings:verify` with the finding in their data scope) exists: 403 `VERIFIER_IS_RESOLVER`. In an organization where nobody else can, the resolver may verify and it is recorded as self-verified.
+- Every verify writes a `finding.verified` audit row and a timeline entry.
+- Docs: server/docs/architecture/finding-status-lifecycle.md
+
+### Fixed: parallel requests can no longer create more than one first team
+
+- Creating the first team and `POST /tenants` now take a per-person lock and count the person's teams (and, for `POST /tenants`, owned organizations against `orgs_per_user`) inside the creation transaction, so parallel calls create exactly one first team. The first-team call also checks `orgs_per_user` and spends its refresh token before it writes, instead of after. The `orgs_per_user` default is unchanged.
+- **Upgrade note:** none. A first-team call that fails after the token was spent asks the person to sign in again.
+- Docs: none (no user-visible setting changed)
+
+### Fixed: a canceled organization deletion can no longer be purged anyway
+
+- The purge worker now claims an organization (new status `purging`) in one atomic update before it erases anything, and a cancel is refused with 409 once the grace period ended or the purge was claimed. Before, a cancel arriving while the worker was already running could report success while the data was deleted.
+- A claim that did not finish is claimed again after 30 minutes. Migration `20261130025903_organization_purging_status` widens the status and due-date checks (added NOT VALID, then validated); rolling it back returns `purging` organizations to `pending_deletion`.
+- Docs: server/docs/architecture/organization-deletion.md
+
+### Fixed: a trust acceptance and a settings edit no longer overwrite each other
+
+- Accepting a trust is now a compare-and-set on the status `requested`, and a settings edit writes only the settings columns behind a version check. An edit made from an out-of-date copy answers 409 ("The trust changed since you opened it") instead of silently undoing an acceptance or another edit. No migration.
+- Docs: none (no setting or screen changed)
+
+### Fixed: list tables keep one row height, with no blank room between columns
+
+- Assets, Labels column: the labels stay on one line. As many whole chips as the column holds, then "+N", which lists the rest. A long label ends in an ellipsis, with its full text in the tooltip and the accessible name. "Add label" is now a small icon button after the chips: it shows on row hover or keyboard focus, and always on a touch screen.
+- Asset address lists, Names and Open ports columns: the same one-line fold.
+- Two-line table cells (a name over its type, as on the external attack surface): the first line is one line with an ellipsis, so every row keeps the table's row height.
+- Content-sized tables: a short title gets up to 240 px, and no other column grows wider than its content. The room left over goes to the end of the row, after the row menu, so the columns sit side by side with even gaps. A chip column asks for the width of all its chips, up to its cap.
+- Toolbar: the Views button is as wide as its label, like Display. The open view's name is in the title row.
+- Layout checks: new detectors fail a table cell whose chips wrap, a row taller than its table's usual row, a chip cut at its cell's edge, and a content-sized column whose content uses under 40 % of its width.
+- Docs: web/docs/ui-style-contract.md (column sizing, one-line chip rows).
+
+### Fixed: an account profile or preferences save no longer undoes a concurrent sign-in change
+
+- Saving your name, phone, picture or preferences wrote back the whole account row read at the start of the request. A save that overlapped a password reset could put the used reset link back in force until it expired, and one that overlapped an e-mail verification could mark the address unverified again. The two saves now write only their own columns.
+- Docs: server/docs/architecture/user-two-factor-authentication.md
+
+### Fixed: flaky test of the vulnerability feed test-fetch audit
+- The test looked for a leaked "502" in the whole marshalled audit entry, whose generated ids and timestamp sometimes contain those digits (about 2 failures in 100 runs). It now checks only what the service recorded. No product change.
+- Docs: none (tests only)
+
 ## v0.28.0 (2026-11-30)
 
 ### Upgrade notes
