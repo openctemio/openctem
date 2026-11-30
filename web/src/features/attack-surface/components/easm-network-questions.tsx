@@ -37,6 +37,7 @@ import type { EASMSuggestionAddress, EASMSuggestionGroup } from '@/lib/api/gener
 import { DataTable, type DataTableBulk } from '@/features/shared/components/data-table'
 import { ListCount, ListToolbarTitle } from '@/features/shared/components/list-title-row'
 import { TruncatedText } from '@/features/shared/components/truncated-text'
+import { BreakText } from '@/features/shared/components/break-text'
 import { QueueCard, QueueDecisionActions } from '@/features/shared/components/queue'
 import { useEASMSuggestions } from '../hooks/use-easm-suggestions'
 
@@ -345,9 +346,9 @@ function AddressesCell({
           {addrs.map((a) => {
             const ports = byAddress.get(a)?.ports ?? []
             return (
-              <li key={a} className="text-meta break-all">
+              <li key={a} className="text-meta break-words">
                 <code className="font-mono" data-testid="decide-address">
-                  {a}
+                  <BreakText>{a}</BreakText>
                 </code>
                 {ports.length > 0 && (
                   <span className="ms-2">
