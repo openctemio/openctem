@@ -935,13 +935,33 @@ func (h *SensorHandler) statsResponse(ctx context.Context, tenantID string, sens
 	return &resp, nil
 }
 
+// FleetStateCounts counts the organization's sensors by operational state,
+// as the fleet summary of GET /sensors/stats counts them (the same sensors,
+// health policy and clock), for the sensor fleet dashboard widget.
+func (h *SensorHandler) FleetStateCounts(ctx context.Context, tenantID shared.ID) (map[string]int, error) {
+	sensors, err := h.service.ListAllSensors(ctx, tenantID.String())
+	if err != nil {
+		return nil, err
+	}
+	return fleetStateCounts(sensors, h.policyFor(ctx, tenantID.String()), h.now()), nil
+}
+
+// fleetStateCounts is the per-state count of the fleet summary.
+func fleetStateCounts(sensors []*sensor.Sensor, p sensor.HealthPolicy, now time.Time) map[string]int {
+	out := make(map[string]int, len(sensor.AllStates()))
+	for _, st := range sensor.AllStates() {
+		out[string(st)] = 0
+	}
+	for _, a := range sensors {
+		out[string(a.AssessHealth(now, p).State)]++
+	}
+	return out
+}
+
 // addFleetSummary fills the per-sensor breakdowns of the stats response.
 func (h *SensorHandler) addFleetSummary(resp *SensorStatsResponse, sensors []*sensor.Sensor, p sensor.HealthPolicy) {
 	now := h.now()
-	resp.ByState = make(map[string]int, len(sensor.AllStates()))
-	for _, st := range sensor.AllStates() {
-		resp.ByState[string(st)] = 0
-	}
+	resp.ByState = fleetStateCounts(sensors, p, now)
 	resp.ByVersionStatus = map[string]int{
 		string(sensor.VersionLatest): 0, string(sensor.VersionUpdateAvailable): 0,
 		string(sensor.VersionUnsupported): 0, string(sensor.VersionUnknown): 0,
@@ -953,7 +973,6 @@ func (h *SensorHandler) addFleetSummary(resp *SensorStatsResponse, sensors []*se
 	}
 	for _, a := range sensors {
 		hl := a.AssessHealth(now, p)
-		resp.ByState[string(hl.State)]++
 		resp.ByVersionStatus[string(hl.VersionStatus)]++
 		resp.BySDKStatus[string(hl.SDKStatus)]++
 		sdkKey := a.Build.SDKVersion
