@@ -424,7 +424,7 @@ test.describe('layout matrix detector: filter tokens', { tag: ['@shell'] }, () =
   })
 })
 
-test.describe('tab strip cue and bare counts (report only)', () => {
+test.describe('tab strip cue and bare counts (report only)', { tag: ['@shell'] }, () => {
   const tabs = Array.from(
     { length: 9 },
     (_, i) => `<a style="flex:none;padding:0 12px">Tab number ${i}</a>`
