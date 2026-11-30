@@ -315,7 +315,7 @@ export function EmergingThreatsList() {
       {
         id: 'ets',
         header: t('emergingThreats.col.ets'),
-        meta: { hideBelow: 860 },
+        meta: { dropOrder: 2 },
         cell: ({ row }) => (
           <ScoreCell ets={row.original.ets} breakdown={row.original.ets_breakdown} />
         ),
@@ -325,7 +325,7 @@ export function EmergingThreatsList() {
         header: t('emergingThreats.col.exploit'),
         // The widths below are measured in Vietnamese, the longer headers:
         // a column that would be cut by the table's edge leaves instead.
-        meta: { hideBelow: 700 },
+        meta: { dropOrder: 4 },
         cell: ({ row }) => (
           <ExploitBadges
             inKev={row.original.in_kev}
@@ -352,13 +352,13 @@ export function EmergingThreatsList() {
         header: t('emergingThreats.col.state'),
         // A 768 screen (frame about 650) keeps the threat, level, exploit
         // and hosts; the state is in the row menu and on the threat's page.
-        meta: { hideBelow: 780 },
+        meta: { dropOrder: 3 },
         cell: ({ row }) => <StateBadge state={row.original.state} />,
       },
       {
         id: 'event',
         header: t('emergingThreats.col.lastEvent'),
-        meta: { hideBelow: 1160 },
+        meta: { dropOrder: 1 },
         cell: ({ row }) => (
           <LastChangeCell kind={row.original.last_event_kind} at={row.original.event_at} />
         ),

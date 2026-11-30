@@ -95,16 +95,19 @@ function isSourceKind(v: unknown): v is ReceiptSourceKind {
   return typeof v === 'string' && (RECEIPT_SOURCE_KINDS as readonly string[]).includes(v)
 }
 
-/** Table frame widths (px) under which a column folds away; the source and the change stay. */
-export const RECEIPT_HIDE_BELOW = {
-  started: 520,
-  received: 640,
-  created: 720,
-  closed: 800,
-  notStored: 880,
-  updated: 1040,
-  reactivated: 1120,
-  suppressed: 1200,
+/**
+ * The order the count columns leave a frame too narrow for all of them (1
+ * first; Display > Columns brings any back); the source and the change stay.
+ */
+export const RECEIPT_DROP_ORDER = {
+  started: 8,
+  received: 7,
+  created: 6,
+  closed: 5,
+  notStored: 4,
+  updated: 3,
+  reactivated: 2,
+  suppressed: 1,
 } as const
 
 /**
@@ -298,11 +301,11 @@ export function ReceiptHistory() {
       id: string,
       label: string,
       value: (c: ImportChange) => number,
-      hideBelow: number
+      dropOrder: number
     ): ColumnDef<ImportRow> => ({
       id,
       header: label,
-      meta: { kind: 'number', label, hideBelow },
+      meta: { kind: 'number', label, dropOrder },
       cell: ({ row }) => {
         const o = row.original
         return (
@@ -321,7 +324,6 @@ export function ReceiptHistory() {
           label: t('findings.receiptHistory.col.source', 'Source'),
           // Its floor, so the change column cannot grow into the room of
           // the tool name and push the last columns past the frame.
-          minWidth: 180,
         },
         cell: ({ row }) => (
           <span className="block min-w-0">
@@ -345,9 +347,6 @@ export function ReceiptHistory() {
           label: t('findings.receiptHistory.col.change', 'What changed'),
           // Narrows before the table scrolls sideways and grows into spare
           // width; a longer summary ends in an ellipsis (whole in its title).
-          width: 320,
-          minWidth: 200,
-          maxWidth: 560,
         },
         cell: ({ row }) => changeCell(row.original),
       },
@@ -355,43 +354,43 @@ export function ReceiptHistory() {
         'received',
         t('findings.receiptHistory.col.received', 'Received'),
         (c) => c.received,
-        RECEIPT_HIDE_BELOW.received
+        RECEIPT_DROP_ORDER.received
       ),
       count(
         'created',
         t('findings.receiptHistory.col.new', 'New'),
         (c) => c.created,
-        RECEIPT_HIDE_BELOW.created
+        RECEIPT_DROP_ORDER.created
       ),
       count(
         'closed',
         t('findings.receiptHistory.col.closed', 'Resolved'),
         (c) => c.closed,
-        RECEIPT_HIDE_BELOW.closed
+        RECEIPT_DROP_ORDER.closed
       ),
       count(
         'not_stored',
         t('findings.receiptHistory.col.notStored', 'Not stored'),
         (c) => c.notStored,
-        RECEIPT_HIDE_BELOW.notStored
+        RECEIPT_DROP_ORDER.notStored
       ),
       count(
         'updated',
         t('findings.receiptHistory.col.still', 'Still detected'),
         (c) => c.updated,
-        RECEIPT_HIDE_BELOW.updated
+        RECEIPT_DROP_ORDER.updated
       ),
       count(
         'reactivated',
         t('findings.receiptHistory.col.reopened', 'Reopened'),
         (c) => c.reactivated,
-        RECEIPT_HIDE_BELOW.reactivated
+        RECEIPT_DROP_ORDER.reactivated
       ),
       count(
         'suppressed',
         t('findings.receiptHistory.col.suppressed', 'Suppressed'),
         (c) => c.suppressed,
-        RECEIPT_HIDE_BELOW.suppressed
+        RECEIPT_DROP_ORDER.suppressed
       ),
       {
         id: 'started',
@@ -399,7 +398,7 @@ export function ReceiptHistory() {
         meta: {
           kind: 'datetime-recent',
           label: t('findings.receiptHistory.col.started', 'Started'),
-          hideBelow: RECEIPT_HIDE_BELOW.started,
+          dropOrder: 1,
         },
         cell: ({ row }) => (
           <span title={formatAbsoluteTime(row.original.receipt.started_at, locale)}>
