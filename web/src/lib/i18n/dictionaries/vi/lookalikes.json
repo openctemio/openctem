@@ -2,6 +2,7 @@
   "lookalikes.accept": "Của chúng tôi hoặc vô hại",
   "lookalikes.accepted": "Đã đánh dấu là của chúng tôi hoặc vô hại",
   "lookalikes.add": "Theo dõi",
+  "lookalikes.addDescription": "Một tên miền gốc của bạn: một mục phạm vi tên miền cố định hoặc một tên miền đã xác minh.",
   "lookalikes.addFailed": "Không theo dõi được tên miền",
   "lookalikes.addLabel": "Theo dõi một tên miền",
   "lookalikes.added": "Đang theo dõi {domain}",

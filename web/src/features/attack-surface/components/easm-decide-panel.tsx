@@ -86,6 +86,18 @@ export function cardFingerprint(c: EASMSuggestionCard): string {
   return [...addrs, ...assets, ...prefixes].sort().join(';')
 }
 
+/**
+ * The open "Is this network yours?" questions on the addresses card: networks
+ * another organization announces, asked once each. They wait for a person
+ * even when no address does.
+ */
+export function openNetworkQuestions(cards: EASMSuggestionCard[]): number {
+  return cards
+    .filter((c) => c.kind === 'addresses_behind_names')
+    .flatMap((c) => c.groups ?? [])
+    .filter((g) => g.kind === 'other_network' && g.ask_network).length
+}
+
 function snoozed(tenantId: string | undefined, c: EASMSuggestionCard): boolean {
   try {
     const raw = window.localStorage.getItem(snoozeKey(tenantId, c.kind ?? ''))
@@ -146,22 +158,40 @@ export function EASMDecidePanel({ compact = false }: { compact?: boolean }) {
   // The name-rule cards only the Review tab lists: when they are all that
   // waits, the overview says so in one line.
   const ruleCount = cards?.name_rules ?? 0
+  const networkCount = openNetworkQuestions(all)
+  // "Nothing to decide" only when no decision of any kind waits: a network
+  // question waits even when no address does.
+  const nothingWaits = (cards?.total ?? 0) === 0 && networkCount === 0
   if (compact && shown.length === 0) {
-    if (ruleCount === 0) return null
+    const lines = [
+      ruleCount > 0 && {
+        id: 'rules',
+        text: plural(
+          t,
+          'attackSurface.decide.rulesWaiting',
+          ruleCount,
+          '1 name rule waiting',
+          '{count} name rules waiting'
+        ),
+      },
+      networkCount > 0 && {
+        id: 'networks',
+        text: plural(
+          t,
+          'attackSurface.decide.networksWaiting',
+          networkCount,
+          '1 network to confirm',
+          '{count, plural, one {# network} other {# networks}} to confirm'
+        ),
+      },
+    ].filter((l): l is { id: string; text: string } => !!l)
+    if (lines.length === 0) return null
     return (
       <p
         className="flex items-center justify-between gap-2 text-sm"
         data-testid="decide-rules-line"
       >
-        <span>
-          {plural(
-            t,
-            'attackSurface.decide.rulesWaiting',
-            ruleCount,
-            '1 name rule waiting',
-            '{count} name rules waiting'
-          )}
-        </span>
+        <span>{lines.map((l) => l.text).join(', ')}</span>
         <Link href={EASM_SUGGESTIONS_HREF} className="text-primary hover:underline">
           {t('attackSurface.decide.review', 'Review')}
         </Link>
@@ -181,7 +211,7 @@ export function EASMDecidePanel({ compact = false }: { compact?: boolean }) {
           </Link>
         </div>
       )}
-      {!compact && (cards?.total ?? 0) === 0 && (
+      {!compact && nothingWaits && (
         <EmptyState
           icon={Crosshair}
           title={t('attackSurface.decide.emptyTitle', 'Nothing to decide')}

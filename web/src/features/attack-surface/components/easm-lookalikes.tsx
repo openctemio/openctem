@@ -10,14 +10,21 @@
  * (resolve).
  */
 
-import { useRef, useState } from 'react'
+import { useState } from 'react'
 import { Copy, Loader2, Plus, Settings2, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -51,11 +58,7 @@ import {
 } from '../hooks/use-easm-lookalikes'
 import { confirmName } from '@/lib/confirm-name'
 import { BreakText } from '@/features/shared/components/break-text'
-import {
-  FieldError,
-  fieldErrorProps,
-  focusFirstInvalid,
-} from '@/features/shared/components/forms/field-error'
+import { FormDialog, FormField, FormStack } from '@/features/shared/components/forms'
 
 /** Candidates one watch may check (the API's range). */
 const MAX_CANDIDATES_MIN = 10
@@ -514,21 +517,28 @@ export function EASMLookalikes() {
   const [saving, setSaving] = useState(false)
   const [removing, setRemoving] = useState<LookalikeWatch | null>(null)
 
-  const addRef = useRef<HTMLDivElement>(null)
+  const [adding, setAdding] = useState(false)
   const [domainError, setDomainError] = useState<string | null>(null)
-  const domainField = fieldErrorProps('lookalike-domain', domainError)
+  const [addError, setAddError] = useState<string | null>(null)
+  const openAdd = (open: boolean) => {
+    setAdding(open)
+    if (open) {
+      setDomain('')
+      setSelected([])
+      setMaxN(300)
+      setDomainError(null)
+      setAddError(null)
+    }
+  }
 
   const add = async () => {
     if (!domain.trim()) {
       setDomainError(t('lookalikes.domainRequired', 'Enter the root domain to watch.'))
-      focusFirstInvalid(addRef.current)
       return
     }
-    if (!maxValid(maxN)) {
-      focusFirstInvalid(addRef.current)
-      return
-    }
+    if (!maxValid(maxN)) return
     setSaving(true)
+    setAddError(null)
     try {
       await createLookalikeWatch({
         domain: domain.trim(),
@@ -536,10 +546,10 @@ export function EASMLookalikes() {
         max_candidates: maxN,
       })
       toast.success(t('lookalikes.added', 'Watching {domain}', { domain: domain.trim() }))
-      setDomain('')
+      setAdding(false)
       void mutate()
     } catch (e) {
-      toast.error(getErrorMessage(e, t('lookalikes.addFailed', 'Could not watch the domain')))
+      setAddError(getErrorMessage(e, t('lookalikes.addFailed', 'Could not watch the domain')))
     } finally {
       setSaving(false)
     }
@@ -576,6 +586,17 @@ export function EASMLookalikes() {
           <CardTitle className="text-base">
             {t('lookalikes.watchesTitle', 'Watched domains')}
           </CardTitle>
+          {/* The add action opens the add surface (owner 2026-11-30): the
+              domain and its settings under their labels, never a field
+              drawn above the list. */}
+          {canWrite && (
+            <CardAction>
+              <Button size="sm" disabled={watches.length >= max} onClick={() => setAdding(true)}>
+                <Plus aria-hidden />
+                {t('lookalikes.addLabel', 'Watch a domain')}
+              </Button>
+            </CardAction>
+          )}
           <CardDescription>
             {t(
               'lookalikes.watchesDescription',
@@ -584,50 +605,6 @@ export function EASMLookalikes() {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          {canWrite && watches.length < max && (
-            <div
-              ref={addRef}
-              className="space-y-3 rounded-md border p-3"
-              role="group"
-              aria-label={t('lookalikes.addLabel', 'Watch a domain')}
-            >
-              <div className="flex flex-wrap items-end gap-2">
-                <div className="min-w-56 flex-1 space-y-1">
-                  <Label htmlFor="lookalike-domain">{t('lookalikes.domain', 'Root domain')}</Label>
-                  <Input
-                    id="lookalike-domain"
-                    value={domain}
-                    maxLength={253}
-                    placeholder={t('lookalikes.domainPlaceholder', 'example.com')}
-                    onChange={(e) => {
-                      setDomain(e.target.value)
-                      setDomainError(null)
-                    }}
-                    {...domainField.control}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault()
-                        void add()
-                      }
-                    }}
-                  />
-                  <FieldError {...domainField.message} />
-                </div>
-                <Button type="button" disabled={saving} onClick={() => void add()}>
-                  <Plus className="me-1 h-4 w-4" aria-hidden />
-                  {t('lookalikes.add', 'Watch')}
-                </Button>
-              </div>
-              <WatchSettings
-                techniques={techniques}
-                selected={selected}
-                onChange={setSelected}
-                max={maxN}
-                onMax={setMaxN}
-                idPrefix="new-watch"
-              />
-            </div>
-          )}
           {isLoading ? (
             <RowsSkeleton />
           ) : watches.length === 0 ? (
@@ -658,6 +635,44 @@ export function EASMLookalikes() {
         </CardContent>
       </Card>
       <ReviewSection />
+      <FormDialog
+        open={adding}
+        onOpenChange={openAdd}
+        size="lg"
+        title={t('lookalikes.addLabel', 'Watch a domain')}
+        description={t(
+          'lookalikes.addDescription',
+          'One of your root domains: a permanent domain scope entry or a verified domain.'
+        )}
+        submitLabel={t('lookalikes.add', 'Watch')}
+        onSubmit={() => void add()}
+        submitting={saving}
+        error={addError}
+        dirty={domain.trim() !== ''}
+      >
+        <FormStack>
+          <FormField label={t('lookalikes.domain', 'Root domain')} error={domainError}>
+            <Input
+              value={domain}
+              maxLength={253}
+              autoComplete="off"
+              placeholder={t('lookalikes.domainPlaceholder', 'example.com')}
+              onChange={(e) => {
+                setDomain(e.target.value)
+                setDomainError(null)
+              }}
+            />
+          </FormField>
+          <WatchSettings
+            techniques={techniques}
+            selected={selected}
+            onChange={setSelected}
+            max={maxN}
+            onMax={setMaxN}
+            idPrefix="new-watch"
+          />
+        </FormStack>
+      </FormDialog>
       <ConfirmDialog
         open={!!removing}
         onOpenChange={(open) => !open && setRemoving(null)}

@@ -79,6 +79,13 @@ interface NoResultsStateProps {
   hint?: ReactNode
   /** Adds the "Clear filters" button. */
   onClearFilters?: () => void
+  /**
+   * The one next step in place of Clear filters: the list's add action for
+   * what was searched ("Prove example.com" when no proved domain matches a
+   * typed domain). It opens the same add surface as the toolbar's add
+   * action, prefilled.
+   */
+  action?: ReactNode
   card?: boolean
   className?: string
 }
@@ -88,6 +95,7 @@ export function NoResultsState({
   title,
   hint,
   onClearFilters,
+  action,
   card = true,
   className,
 }: NoResultsStateProps) {
@@ -101,11 +109,12 @@ export function NoResultsState({
         hint ?? t('common.empty.noResultsHint', 'Nothing matches the search or filters.')
       }
       action={
-        onClearFilters ? (
+        action ??
+        (onClearFilters ? (
           <Button variant="outline" size="sm" onClick={onClearFilters}>
             {t('common.table.clearFilters', 'Clear filters')}
           </Button>
-        ) : undefined
+        ) : undefined)
       }
       card={card}
       className={className}

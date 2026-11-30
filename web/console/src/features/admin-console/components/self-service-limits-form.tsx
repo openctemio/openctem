@@ -127,7 +127,7 @@ export function SelfServiceLimitsForm({ defaults, canEdit, onSaved }: SelfServic
         }
       >
         {LIMIT_KEYS.map((k) => (
-          <SettingsRow key={k} label={keyLabel(k)}>
+          <SettingsRow key={k} label={keyLabel(k)} labelId={`limit-${k}-label`}>
             <Input
               value={values[k]}
               onChange={(e) => setValues((v) => ({ ...v, [k]: e.target.value }))}
@@ -135,7 +135,7 @@ export function SelfServiceLimitsForm({ defaults, canEdit, onSaved }: SelfServic
               inputMode="numeric"
               className="w-28"
               disabled={!canEdit}
-              aria-label={keyLabel(k)}
+              aria-labelledby={`limit-${k}-label`}
               aria-invalid={parseLimit(values[k]) === null}
             />
           </SettingsRow>
