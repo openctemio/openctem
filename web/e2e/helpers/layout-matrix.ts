@@ -199,7 +199,19 @@ import { submitSignIn } from './auth'
  *                    alone reads as a cut label on a desktop)
  *   bareCounts       rows of a tree or list holding two or more bare numbers
  *                    with no column header naming them
- * The last thirteen are reported only for now (MATRIX_REPORT_ONLY).
+ *   toolbarFields    a list toolbar holding more than one text field: a list
+ *                    has one search; an add field goes into the add surface
+ *                    (a FormDialog opened by the toolbar's add action)
+ *   unlabelledField  a text field (input or textarea) with no visible label
+ *                    (`label[for]`, a wrapping label or `aria-labelledby`
+ *                    text on screen), unless it is a search box: a field
+ *                    with an accessible name and a search icon drawn inside
+ *                    it (the list search, a command palette, a picker). A
+ *                    field named only by its placeholder or an aria-label
+ *                    reads as a filter: "example.com" above "Search
+ *                    domains" on /scope/domain-proof
+ * The thirteen from unfilledPlaceholder to bareCounts are reported only for
+ * now (MATRIX_REPORT_ONLY).
  */
 
 export type MatrixBreaks = {
@@ -242,6 +254,8 @@ export type MatrixBreaks = {
   tokenTwice: string[]
   stripNoCue: string[]
   bareCounts: string[]
+  toolbarFields: string[]
+  unlabelledField: string[]
 }
 
 export const MATRIX_KINDS: (keyof MatrixBreaks)[] = [
@@ -269,6 +283,8 @@ export const MATRIX_KINDS: (keyof MatrixBreaks)[] = [
   'cellClip',
   'needlessTruncation',
   'headerAlign',
+  'toolbarFields',
+  'unlabelledField',
 ]
 
 /**
@@ -868,6 +884,8 @@ export async function findMatrixBreaks(
       tokenTwice: [] as string[],
       stripNoCue: [] as string[],
       bareCounts: [] as string[],
+      toolbarFields: [] as string[],
+      unlabelledField: [] as string[],
     }
     const roots = Array.from(document.querySelectorAll(scope))
     if (!roots.length) return out
@@ -3114,6 +3132,69 @@ export async function findMatrixBreaks(
             }
           }
         }
+      }
+    }
+
+    // ---- toolbarFields / unlabelledField (owner report 2026-11-30: on
+    // /scope/domain-proof an unlabelled "example.com" add field sat on its
+    // own row above "Search domains", two look-alike boxes, one adds and one
+    // filters). A text field is an input that takes typed text, or a textarea;
+    // read-only and disabled fields show a value and are left out.
+    const TEXT_TYPES = new Set(['', 'text', 'search', 'email', 'url', 'tel', 'password', 'number'])
+    const isTextField = (el: Element) => {
+      if (el instanceof HTMLTextAreaElement) return !el.readOnly && !el.disabled
+      if (!(el instanceof HTMLInputElement)) return false
+      return TEXT_TYPES.has(el.type) && !el.readOnly && !el.disabled
+    }
+    const hasText = (el: Element | null) => !!el && shown(el) && !!short(el.textContent)
+    // A search box: the list search, a type=search field or a command
+    // palette input, named for assistive technology, with a search icon
+    // drawn beside it (within its wrapper).
+    // A search box: a field named for assistive technology (aria-label or
+    // aria-labelledby) with a search icon drawn inside its box, the mark
+    // that tells a sighted person it filters (the list search, a command
+    // palette, a picker's search). The icon is decorative (aria-hidden), so
+    // it is found by its box, not by `shown` (which leaves aria-hidden
+    // content out).
+    const isSearchBox = (el: HTMLInputElement | HTMLTextAreaElement) => {
+      const named = !!(el.getAttribute('aria-label') || el.getAttribute('aria-labelledby'))
+      if (!named || el instanceof HTMLTextAreaElement) return false
+      const f = el.getBoundingClientRect()
+      const inside = (g: Element) => {
+        const r = g.getBoundingClientRect()
+        const cs = getComputedStyle(g)
+        if (r.width < 8 || r.height < 8 || cs.visibility === 'hidden' || cs.display === 'none')
+          return false
+        const cx = (r.left + r.right) / 2
+        const cy = (r.top + r.bottom) / 2
+        return cx >= f.left && cx <= f.right && cy >= f.top && cy <= f.bottom
+      }
+      for (let a = el.parentElement, i = 0; a && i < 3; a = a.parentElement, i++)
+        if (Array.from(a.querySelectorAll('svg')).some(inside)) return true
+      return false
+    }
+    const visiblyLabelled = (el: HTMLInputElement | HTMLTextAreaElement) => {
+      if (Array.from(el.labels ?? []).some(hasText)) return true
+      const ids = (el.getAttribute('aria-labelledby') ?? '').split(/\s+/).filter(Boolean)
+      return ids.some((id) => hasText(document.getElementById(id)))
+    }
+    for (const root of roots) {
+      for (const bar of Array.from(root.querySelectorAll('[data-slot="list-toolbar"]'))) {
+        const fields = Array.from(bar.querySelectorAll('input, textarea')).filter(
+          (f) => isTextField(f) && shown(f)
+        )
+        if (fields.length > 1)
+          out.toolbarFields.push(
+            `${fields.length} text fields in one list toolbar (${fields.map((f) => `"${nameOf(f)}"`).join(', ')}) at ${selectorOf(bar)}`
+          )
+      }
+      for (const f of Array.from(root.querySelectorAll('input, textarea'))) {
+        if (!isTextField(f) || !shown(f)) continue
+        const field = f as HTMLInputElement | HTMLTextAreaElement
+        if (visiblyLabelled(field) || isSearchBox(field)) continue
+        out.unlabelledField.push(
+          `field "${nameOf(field) || '(no name)'}" has no visible label at ${selectorOf(field)}`
+        )
       }
     }
 
