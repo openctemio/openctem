@@ -28,6 +28,12 @@ func TestAccountDeletionAndLeave(t *testing.T) {
 	pdb := &postgres.DB{DB: db}
 	repo := postgres.NewTenantRepository(pdb)
 	sessions := auth.NewSessionService(postgres.NewSessionRepository(db), postgres.NewRefreshTokenRepository(db), logger.NewNop())
+	// The sessions-revoked hooks carry the connected-application revoke in
+	// production; record which accounts they ran for.
+	var hookRan []shared.ID
+	hooks := &auth.SessionsRevokedHooks{}
+	hooks.Add(func(_ context.Context, uid shared.ID) { hookRan = append(hookRan, uid) })
+	sessions.SetSessionsRevokedHooks(hooks)
 	tsvc := tenant.NewTenantService(repo, logger.NewNop())
 	tsvc.SetLifecycleRepository(postgres.NewMemberLifecycleRepository(pdb))
 	tsvc.SetSessionService(sessions)
@@ -102,6 +108,11 @@ func TestAccountDeletionAndLeave(t *testing.T) {
 	_ = db.QueryRow(`SELECT status FROM api_keys WHERE id = $1`, keyID).Scan(&keyStatus)
 	if active != 0 || keyStatus != "revoked" {
 		t.Fatalf("sessions and keys end at the request: %d active sessions, key %s", active, keyStatus)
+	}
+	// Connected applications end too: the account and its memberships stay
+	// active through the grace period, so nothing else would stop them.
+	if len(hookRan) != 1 || hookRan[0] != member {
+		t.Fatalf("the request must run the sessions-revoked hooks for the member only, ran for %v", hookRan)
 	}
 
 	// Signing in again cancels it.
@@ -214,6 +225,6 @@ func (failingOffboarder) DeprovisionMemberForAccountErasure(context.Context, str
 
 type failingSessions struct{}
 
-func (failingSessions) RevokeAllSessions(context.Context, string, string) error {
+func (failingSessions) EndAccountAccess(context.Context, string) error {
 	return errors.New("session store down")
 }
