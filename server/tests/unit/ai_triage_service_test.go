@@ -2101,3 +2101,7 @@ func TestAITriage_Exploitability_IsValid(t *testing.T) {
 		t.Error("expected 'unknown' to be invalid exploitability")
 	}
 }
+
+func (m *mockAITriageTenantRepo) CreateWithOwnerGuarded(ctx context.Context, t *tenant.Tenant, membership *tenant.Membership, _ tenant.CreationGuard) error {
+	return m.CreateWithOwner(ctx, t, membership)
+}
