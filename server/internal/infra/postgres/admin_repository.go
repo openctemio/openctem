@@ -215,6 +215,48 @@ func (r *AdminRepository) RecordUsage(ctx context.Context, id shared.ID, ip stri
 	return nil
 }
 
+// RecordFailedLogin counts one failed sign-in factor atomically and locks the
+// administrator once the count reaches admin.MaxFailedLoginAttempts. Only the
+// lockout columns are written: the role, active state, name and email are
+// never taken from a copy read earlier in the request.
+func (r *AdminRepository) RecordFailedLogin(ctx context.Context, id shared.ID, ip string, at time.Time) (*time.Time, error) {
+	var lockedUntil sql.NullTime
+	err := r.db.QueryRowContext(ctx, `
+		UPDATE admin_users
+		SET failed_login_count = failed_login_count + 1,
+		    last_failed_login_at = $2, last_failed_login_ip = $3,
+		    locked_until = CASE WHEN failed_login_count + 1 >= $4
+		                        THEN $2::timestamptz + make_interval(secs => $5)
+		                        ELSE locked_until END,
+		    updated_at = $2
+		WHERE id = $1
+		RETURNING locked_until`,
+		id.String(), at, nullString(ip), admin.MaxFailedLoginAttempts, admin.LockoutDuration.Seconds(),
+	).Scan(&lockedUntil)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, admin.ErrAdminNotFound
+	}
+	if err != nil {
+		return nil, fmt.Errorf("record admin failed login: %w", err)
+	}
+	if !lockedUntil.Valid {
+		return nil, nil
+	}
+	t := lockedUntil.Time
+	return &t, nil
+}
+
+// ResetFailedLogins clears the failed sign-in count and the lockout, writing
+// only those columns.
+func (r *AdminRepository) ResetFailedLogins(ctx context.Context, id shared.ID) error {
+	if _, err := r.db.ExecContext(ctx, `
+		UPDATE admin_users SET failed_login_count = 0, locked_until = NULL, updated_at = NOW()
+		WHERE id = $1 AND (failed_login_count <> 0 OR locked_until IS NOT NULL)`, id.String()); err != nil {
+		return fmt.Errorf("reset admin failed logins: %w", err)
+	}
+	return nil
+}
+
 // =============================================================================
 // Statistics
 // =============================================================================
