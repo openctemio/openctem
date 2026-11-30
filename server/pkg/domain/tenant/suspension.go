@@ -30,6 +30,22 @@ const (
 	// worker deletes it, or an owner cancels
 	// (docs/architecture/organization-deletion.md).
 	OrganizationPendingDeletion OrganizationStatus = "pending_deletion"
+	// OrganizationPurging: the purge worker claimed the organization and is
+	// erasing it. Refused like a suspended organization; a deletion in this
+	// state can no longer be canceled.
+	OrganizationPurging OrganizationStatus = "purging"
+)
+
+// CancelOutcome is the result of canceling a scheduled organization deletion.
+type CancelOutcome int
+
+const (
+	// Canceled: the organization is active again.
+	Canceled CancelOutcome = iota
+	// CancelNotPending: no deletion was scheduled.
+	CancelNotPending
+	// CancelPurgeStarted: the grace ended or the purge was claimed.
+	CancelPurgeStarted
 )
 
 // DeletionGrace is how long a requested organization deletion waits.

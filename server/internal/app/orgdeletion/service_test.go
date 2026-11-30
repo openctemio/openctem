@@ -40,18 +40,25 @@ func (f *fakeStore) Schedule(_ context.Context, id, _ shared.ID, _, due time.Tim
 	f.status[id], f.due[id] = tenantdom.OrganizationPendingDeletion, due
 	return true, nil
 }
-func (f *fakeStore) Cancel(_ context.Context, id shared.ID) (bool, error) {
-	if f.status[id] != tenantdom.OrganizationPendingDeletion {
-		return false, nil
+func (f *fakeStore) Cancel(_ context.Context, id shared.ID, now time.Time) (tenantdom.CancelOutcome, error) {
+	switch f.status[id] {
+	case tenantdom.OrganizationPendingDeletion:
+		if !f.due[id].After(now) {
+			return tenantdom.CancelPurgeStarted, nil
+		}
+		f.status[id] = tenantdom.OrganizationActive
+		delete(f.due, id)
+		return tenantdom.Canceled, nil
+	case tenantdom.OrganizationPurging:
+		return tenantdom.CancelPurgeStarted, nil
 	}
-	f.status[id] = tenantdom.OrganizationActive
-	delete(f.due, id)
-	return true, nil
+	return tenantdom.CancelNotPending, nil
 }
-func (f *fakeStore) ListDue(_ context.Context, now time.Time, _ int) ([]shared.ID, error) {
+func (f *fakeStore) ClaimDue(_ context.Context, now, _ time.Time, _ int) ([]shared.ID, error) {
 	var out []shared.ID
 	for id, d := range f.due {
-		if !d.After(now) {
+		if f.status[id] == tenantdom.OrganizationPendingDeletion && !d.After(now) {
+			f.status[id] = tenantdom.OrganizationPurging
 			out = append(out, id)
 		}
 	}
