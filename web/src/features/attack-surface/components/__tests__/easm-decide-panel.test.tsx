@@ -198,12 +198,18 @@ describe('EASMDecidePanel', () => {
     expect(groups[1]).toHaveTextContent('New, first seen less than a day ago')
     // Another organization's network: asked once, never in a bulk add.
     const asked = screen.getByTestId('decide-asked-groups')
-    expect(asked).toHaveTextContent('Is AS7552 Other Telecom your network?')
+    expect(within(asked).getByRole('table', { name: 'Is this network yours?' })).toHaveTextContent(
+      'AS7552Other Telecom'
+    )
     // Shared: no decision needed, no group add button.
     const shared = screen.getByTestId('decide-shared-groups')
     expect(shared).toHaveTextContent('Cloudflare')
     expect(within(shared).queryByRole('button', { name: /^Add (all|\d)/ })).not.toBeInTheDocument()
-    expect(shared).toHaveTextContent('third party: never scanned as yours')
+    // The third-party note is said once for the list, not on every row.
+    expect(shared).not.toHaveTextContent('third party')
+    expect(screen.getByTestId('decide-third-party-note')).toHaveTextContent(
+      'Third-party addresses are never scanned as yours'
+    )
     expect(screen.getByText('1 asset you confirmed is not in scope')).toBeInTheDocument()
     expect(api.post).not.toHaveBeenCalled()
   })
@@ -344,7 +350,12 @@ describe('EASMDecidePanel', () => {
     wrap(<EASMDecidePanel />)
     await screen.findByText(TITLE)
     const boxes = screen.getAllByRole('checkbox', { name: /Select the addresses of/ })
-    expect(boxes).toHaveLength(4) // every group is selectable, shared ones too
+    // Every address group is selectable, shared ones too; the network
+    // question rows are selected in their own table.
+    expect(boxes).toHaveLength(3)
+    expect(
+      screen.getByRole('checkbox', { name: 'Select AS7552 Other Telecom' })
+    ).toBeInTheDocument()
     await user.click(boxes[0])
     await user.click(boxes[1])
     expect(screen.getByText('2 selected')).toBeInTheDocument()
@@ -370,7 +381,7 @@ describe('EASMDecidePanel', () => {
     wrap(<EASMDecidePanel />)
     await screen.findByText(TITLE)
     const shared = screen.getByTestId('decide-shared-groups')
-    await user.click(within(shared).getByRole('button', { name: 'Add anyway' }))
+    await user.click(within(shared).getByRole('button', { name: 'Add to scope anyway' }))
     const dialog = await screen.findByRole('alertdialog')
     expect(dialog).toHaveTextContent('Other organizations use it too')
     const confirm = within(dialog).getByRole('button', { name: 'Add to scope' })
@@ -406,11 +417,11 @@ describe('EASMDecidePanel', () => {
     const user = userEvent.setup()
     wrap(<EASMDecidePanel />)
     await screen.findByText(TITLE)
-    const q = screen.getByTestId('decide-network-question')
-    await user.click(within(q).getByRole('button', { name: 'Yes, it is ours' }))
+    const q = screen.getByTestId('decide-asked-groups')
+    await user.click(within(q).getByRole('button', { name: 'AS7552 Other Telecom is ours' }))
     let dialog = await screen.findByRole('alertdialog')
     expect(dialog).toHaveTextContent('Record AS7552 Other Telecom as your network?')
-    await user.click(within(dialog).getByRole('button', { name: 'Yes, it is ours' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Ours' }))
     await waitFor(() =>
       expect(api.post).toHaveBeenCalledWith('/api/v1/easm/suggestions/networks/ours', {
         key: 'other_network:AS7552',
@@ -423,12 +434,12 @@ describe('EASMDecidePanel', () => {
       rejected: { asset_ids: ['a9'] },
     })
     await user.click(
-      within(screen.getByTestId('decide-network-question')).getByRole('button', {
-        name: 'No, not ours',
+      within(screen.getByTestId('decide-asked-groups')).getByRole('button', {
+        name: 'AS7552 Other Telecom is not ours',
       })
     )
     dialog = await screen.findByRole('alertdialog')
-    await user.click(within(dialog).getByRole('button', { name: 'No, not ours' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Not ours' }))
     await waitFor(() =>
       expect(api.post).toHaveBeenCalledWith('/api/v1/easm/suggestions/networks/not-ours', {
         key: 'other_network:AS7552',
@@ -441,7 +452,7 @@ describe('EASMDecidePanel', () => {
     wrap(<EASMDecidePanel />)
     await screen.findByText(TITLE)
     expect(screen.queryByRole('button', { name: /^Add (all|range|\d)/ })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Yes, it is ours' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /is ours$/ })).not.toBeInTheDocument()
     expect(screen.getByText('Adding to scope needs permission to edit scope.')).toBeInTheDocument()
   })
 
@@ -475,7 +486,8 @@ describe('EASMDecidePanel', () => {
           ...addr,
           count: 0,
           addresses: [],
-          groups: addr.groups!.filter((g) => g.shared),
+          // Shared only, no open network question (a question is a decision).
+          groups: addr.groups!.filter((g) => g.shared && !g.ask_network),
         },
       ],
     }
@@ -494,7 +506,10 @@ describe('EASMDecidePanel', () => {
         can_add: true,
         total: 0,
         name_rules: 0,
-        cards: [{ ...addr, count: 0, addresses: [] }],
+        // No address waits and no network question is open.
+        cards: [
+          { ...addr, count: 0, addresses: [], groups: addr.groups!.filter((g) => !g.ask_network) },
+        ],
       })
     )
     const { container } = wrap(<EASMDecidePanel compact />)

@@ -337,6 +337,7 @@ export function BasicInfoStep({ data, onChange }: BasicInfoStepProps) {
                   {t('assetGroups.detail.info.businessUnit', 'Business unit')}
                 </Label>
                 <BusinessUnitField
+                  id="businessUnit"
                   value={data.businessUnit}
                   onChange={(businessUnit) => onChange({ businessUnit })}
                   max={6}
@@ -377,7 +378,7 @@ export function BasicInfoStep({ data, onChange }: BasicInfoStepProps) {
 
               {/* Tags */}
               <div className="space-y-2">
-                <Label className="text-sm flex items-center gap-2">
+                <Label htmlFor="groupTags" className="text-sm flex items-center gap-2">
                   <Tags className="h-3.5 w-3.5 text-muted-foreground" />
                   {t('assetGroups.detail.tags', 'Tags')}
                 </Label>
@@ -398,6 +399,7 @@ export function BasicInfoStep({ data, onChange }: BasicInfoStepProps) {
                   </div>
                 )}
                 <Input
+                  id="groupTags"
                   placeholder={t(
                     'assetGroups.basic.tagPlaceholder',
                     'Type a tag and press Enter...'

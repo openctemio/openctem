@@ -64,7 +64,7 @@ describe('Admin activity page', () => {
     expect(within(toolbar).getByRole('button', { name: /Which events/ })).toBeInTheDocument()
     expect(within(toolbar).getByRole('button', { name: /result/i })).toBeInTheDocument()
     // Action, administrator and the dates are not toolbar fields any more.
-    expect(screen.queryByRole('textbox', { name: 'Filter by action' })).toBeNull()
+    expect(screen.queryByRole('searchbox', { name: 'Filter by action' })).toBeNull()
     expect(screen.queryByLabelText('From date')).toBeNull()
   })
 
@@ -103,8 +103,8 @@ describe('Admin activity page', () => {
   it('sets a filter from the Add filter panel into the URL', async () => {
     renderPage()
     await userEvent.click(screen.getByRole('button', { name: /add filter/i }))
-    const field = await screen.findByRole('textbox', { name: 'Filter by administrator' })
-    expect(screen.getByRole('textbox', { name: 'Filter by action' })).toBeInTheDocument()
+    const field = await screen.findByRole('searchbox', { name: 'Filter by administrator' })
+    expect(screen.getByRole('searchbox', { name: 'Filter by action' })).toBeInTheDocument()
     expect(screen.getByLabelText('From date')).toBeInTheDocument()
     expect(screen.getByLabelText('To date')).toBeInTheDocument()
     await userEvent.type(field, 'bob')

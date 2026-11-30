@@ -12,7 +12,7 @@
   "letters.form.file": "Signed letter",
   "letters.form.from": "Valid from",
   "letters.form.issuer": "Issued by (who signed it)",
-  "letters.form.reference": "Reference (contract or engagement, optional)",
+  "letters.form.referenceLabel": "Reference (contract or engagement)",
   "letters.form.title": "Title",
   "letters.form.until": "Valid until",
   "letters.revoke": "Revoke",

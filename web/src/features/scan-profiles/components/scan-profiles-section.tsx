@@ -225,7 +225,7 @@ export function ScanProfilesSection() {
               </div>
               {profile.description && (
                 <p
-                  className="max-w-sm truncate text-sm text-muted-foreground"
+                  className="max-w-sm truncate text-cap text-muted-foreground"
                   title={profile.description}
                 >
                   {profile.description}
