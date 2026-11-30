@@ -27,7 +27,8 @@ stateDiagram-v2
     [*] --> active
     active --> pending_deletion: DELETE /api/v1/tenants/{tenant} - owner, team delete, step-up, audit tenant.deletion_scheduled
     pending_deletion --> active: POST /api/v1/auth/organization-deletion/cancel - active owner, audit tenant.deletion_canceled
-    pending_deletion --> deleted: organization-delete worker PurgeDue when deletion_due_at passed (14 d), DeleteTenant
+    pending_deletion --> purging: organization-delete worker claims the row (atomic UPDATE) when deletion_due_at passed (14 d)
+    purging --> deleted: DeleteTenant; a claim older than 30 minutes is claimed again
     pending_deletion --> deleted: console purge - fresh code, reason, four-eyes, purge_requested audited first
     active --> deleted: console purge (any status)
     suspended --> deleted: console purge
@@ -43,6 +44,14 @@ owner's sign-in lists the organization under `suspended_tenants` with
 files first, and retries failures on the next run; accounts are kept.
 
 ## Cancelling
+
+The worker claims an organization (`status = 'purging'`, one atomic UPDATE
+guarded by `status = 'pending_deletion' AND deletion_due_at <= now`) before it
+erases anything, and only a claimed organization is purged. A cancel updates
+only a `pending_deletion` row whose due time is still ahead, so a cancel and
+the purge cannot both win: a cancel after the due time, or once the row is
+`purging`, answers 409 "The deletion has started and can no longer be
+canceled." A `purging` organization is refused like a pending one.
 
 A pending organization is refused to tenant tokens, so an owner cancels from
 the sign-in page: the sign-in response lists the organization among the
