@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { SSOEnforcementCard } from '../components/sso-enforcement-card'
+import { SSOEnforcementControl } from '../components/sso-enforcement-control'
 import { PlatformIdPForm } from '../components/platform-idp-form'
 import { TypedAdminConfirmDialog } from '../components/type-to-confirm-field'
 import { setSSOEnforcement, useSSOEnforcement } from '../api/use-admin-organizations'
@@ -56,7 +56,7 @@ const org = (enforced: boolean) =>
 describe('SSO enforcement switch', () => {
   it('turning enforcement off asks first and calls the API only after confirming', async () => {
     const user = userEvent.setup()
-    render(<SSOEnforcementCard org={org(true)} canManage onChanged={vi.fn()} />)
+    render(<SSOEnforcementControl org={org(true)} canManage onChanged={vi.fn()} />)
     await user.click(screen.getByRole('switch'))
     expect(setSSOEnforcement).not.toHaveBeenCalled()
     expect(screen.getByText('Allow password sign-in for Acme?')).toBeInTheDocument()
@@ -66,7 +66,7 @@ describe('SSO enforcement switch', () => {
 
   it('turning enforcement on revokes existing keys and connections by default', async () => {
     const user = userEvent.setup()
-    render(<SSOEnforcementCard org={org(false)} canManage onChanged={vi.fn()} />)
+    render(<SSOEnforcementControl org={org(false)} canManage onChanged={vi.fn()} />)
     expect(screen.getByText(/Revoke the 3 API keys and 2 AI connections/)).toBeInTheDocument()
     await user.click(screen.getByRole('switch'))
     await waitFor(() => expect(setSSOEnforcement).toHaveBeenCalledWith('o1', true, true))
@@ -74,7 +74,7 @@ describe('SSO enforcement switch', () => {
 
   it('unticking the box keeps them', async () => {
     const user = userEvent.setup()
-    render(<SSOEnforcementCard org={org(false)} canManage onChanged={vi.fn()} />)
+    render(<SSOEnforcementControl org={org(false)} canManage onChanged={vi.fn()} />)
     await user.click(screen.getByRole('checkbox'))
     await user.click(screen.getByRole('switch'))
     await waitFor(() => expect(setSSOEnforcement).toHaveBeenCalledWith('o1', true, false))
@@ -85,7 +85,7 @@ describe('SSO enforcement switch', () => {
     ['no owner has two-factor authentication', { owner_second_factor: false }],
   ])('the switch stays off while %s', async (_n, over) => {
     mockReadiness(readiness(over))
-    render(<SSOEnforcementCard org={org(false)} canManage onChanged={vi.fn()} />)
+    render(<SSOEnforcementControl org={org(false)} canManage onChanged={vi.fn()} />)
     expect(screen.getByRole('switch')).toBeDisabled()
   })
 })
