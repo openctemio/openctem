@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"time"
 
+	cirunapp "github.com/openctemio/openctem/server/internal/app/cirun"
 	"github.com/openctemio/openctem/server/internal/app/feedlimits"
 	"github.com/openctemio/openctem/server/internal/app/feedrelay"
 	"github.com/openctemio/openctem/server/internal/app/feedwatch"
@@ -866,6 +867,9 @@ type Services struct {
 
 	// Suppressions
 	Suppression *suppression.Service
+	// CIRejudge queues a re-judge of blocked CI runs after a final decision
+	// (docs/architecture/ci-gate-rejudge.md).
+	CIRejudge *cirunapp.RejudgeQueue
 
 	// Sensor Selection
 	SensorSelector *sensorapp.SensorSelector
@@ -3328,6 +3332,14 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// The approval preview lists only findings of assets the caller sees.
 	s.Suppression.SetScopeFilter(s.DataScope.FilterForCaller)
 	s.Suppression.SetScopeResolver(s.DataScope.Resolve) // organization-wide rules need full data access
+
+	// A final decision the CI gate honors (a finding marked false positive,
+	// duplicate or accepted, a suppression rule fully approved) re-judges
+	// the blocked merge requests, queued as a durable job after the
+	// decision commits.
+	s.CIRejudge = cirunapp.NewRejudgeQueue(postgres.NewDurableJobRepository(&postgres.DB{DB: deps.DB}), log)
+	s.Vulnerability.SetCIRejudgeQueue(s.CIRejudge)
+	s.Suppression.SetApprovedHook(s.CIRejudge)
 
 	// Enforce approved suppression rules during ingest: a new finding matching an
 	// active (approved, non-expired) rule lands resolved+suppressed (out of the

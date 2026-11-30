@@ -116,6 +116,22 @@ its SSO speak for the domain. The lookup runs the same queries whether or not
 the domain is claimed. The domain owner comes from
 `domainverify.Service.OwnerOfDomain`.
 
+### Rate limits of the sign-in routes
+
+Each public sign-in surface has its own budget per client address, so one
+surface never spends another's:
+
+| Routes | Budget | Why |
+|---|---|---|
+| `POST /auth/login` (password) | 5 a minute | guesses a password; with the lockout and the CAPTCHA |
+| `POST /auth/discover` | 20 a minute (the token budget) | runs before every sign-in |
+| each federated step, counted on its own: `GET /auth/sso/providers`, `GET /auth/sso/{provider}/authorize`, `POST /auth/sso/{provider}/callback`, `POST /auth/oauth/{provider}/callback`, `GET /auth/saml/{connection}/login`, `POST /auth/saml/{connection}/acs` | 60 a minute | no step takes a password: a callback is decided by the single-use state and the IdP's signed answer, so the budget is sized for an office signing in from one address |
+| `POST /auth/backchannel-logout` | 120 a minute | an IdP sends logouts for every organization from a few addresses; a refused logout leaves a disabled person signed in |
+| `GET /auth/saml/{connection}/metadata` | the general API limit | the IdP fetches it; it is not a sign-in |
+
+The budgets are shared by every API replica (Redis), with a per-replica
+fallback when Redis is down.
+
 ### Domain claims are exclusive
 
 A DNS-verified SSO domain is what lets an organization's IdP speak for the

@@ -319,6 +319,9 @@ func (s *Service) Accept(ctx context.Context, tenantID, actor, id shared.ID, acc
 	if err != nil {
 		return nil, nil, err
 	}
+	if err := pv.RefuseNotPublic(); err != nil {
+		return nil, nil, err
+	}
 	if pv.TermsSHA256 != p.Pending.TermsSHA256 {
 		return nil, nil, bp.ErrTermsChanged
 	}

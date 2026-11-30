@@ -369,3 +369,54 @@ func TestSCIMGroups_AdminMappingOwnerOnly_RealDB(t *testing.T) {
 		t.Errorf("role change audit = %s %s, want high with the SCIM token", severity, meta)
 	}
 }
+
+// TestSCIMGroups_ListPage_RealDB: the displayName / externalId lookup an
+// identity provider makes before it creates a group, and paging, against
+// real Postgres; another organization's groups never appear.
+func TestSCIMGroups_ListPage_RealDB(t *testing.T) {
+	sqlDB := setupTestDB(t)
+	db := &postgres.DB{DB: sqlDB}
+	ctx := context.Background()
+
+	tenantID := createTestTenant(t, sqlDB, "scimgrp-page")
+	otherID := createTestTenant(t, sqlDB, "scimgrp-page-other")
+	t.Cleanup(func() {
+		cleanupTestData(sqlDB, tenantID)
+		cleanupTestData(sqlDB, otherID)
+	})
+	repo := postgres.NewScimGroupRepository(db)
+	for i := range 5 {
+		g := scimgroup.New(shared.NewID(), tenantID, fmt.Sprintf("Team %d", i), fmt.Sprintf("ext-%d", i), nil)
+		if err := repo.Create(ctx, g); err != nil {
+			t.Fatalf("create: %v", err)
+		}
+		time.Sleep(2 * time.Millisecond) // created_at order
+	}
+	if err := repo.Create(ctx, scimgroup.New(shared.NewID(), otherID, "Team 1", "ext-1", nil)); err != nil {
+		t.Fatalf("create other: %v", err)
+	}
+
+	page, total, err := repo.ListPage(ctx, tenantID, scimgroup.ListFilter{}, 1, 2)
+	if err != nil || total != 5 || len(page) != 2 || page[0].DisplayName() != "Team 1" || page[1].DisplayName() != "Team 2" {
+		t.Fatalf("page: total=%d len=%d err=%v", total, len(page), err)
+	}
+	page, total, _ = repo.ListPage(ctx, tenantID, scimgroup.ListFilter{DisplayName: "team 3"}, 0, 100)
+	if total != 1 || len(page) != 1 || page[0].DisplayName() != "Team 3" {
+		t.Fatalf("displayName (case-insensitive): total=%d len=%d", total, len(page))
+	}
+	page, total, _ = repo.ListPage(ctx, tenantID, scimgroup.ListFilter{ExternalID: "EXT-4"}, 0, 100)
+	if total != 0 || len(page) != 0 {
+		t.Fatalf("externalId is exact: total=%d", total)
+	}
+	page, total, _ = repo.ListPage(ctx, otherID, scimgroup.ListFilter{DisplayName: "Team 1"}, 0, 100)
+	if total != 1 || len(page) != 1 || page[0].TenantID() != otherID {
+		t.Fatalf("other tenant: total=%d", total)
+	}
+	page, total, _ = repo.ListPage(ctx, tenantID, scimgroup.ListFilter{}, 10, 100)
+	if total != 5 || len(page) != 0 {
+		t.Fatalf("past the end: total=%d len=%d", total, len(page))
+	}
+	if _, total, _ = repo.ListPage(ctx, tenantID, scimgroup.ListFilter{}, 0, 0); total != 5 {
+		t.Fatalf("count only: %d", total)
+	}
+}

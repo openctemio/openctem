@@ -211,7 +211,11 @@ replaces the second approver for program entries (B2).
 
 A program the caller may not see answers 404. Errors: `PROGRAM_SCOPE_EMPTY`,
 `PROGRAM_SCOPE_TOO_LARGE`, `PROGRAM_TERMS_CHANGED`, `PROGRAM_NAME_TAKEN`,
-`PROGRAM_NOT_ACTIVE`, `PROGRAM_ENDED`, plus the RFC-054 codes.
+`PROGRAM_NOT_ACTIVE`, `PROGRAM_ENDED`, `PROGRAM_TARGET_NOT_PUBLIC` (400: an
+in-scope item is, or overlaps, a private, carrier-grade NAT, loopback,
+link-local, unique-local or reserved range, or is an internal-only name; a
+program covers the public internet only, because its entries take effect on
+the attestation alone), plus the RFC-054 codes.
 
 ## 7. Researcher role and data scope
 
@@ -488,6 +492,7 @@ program records `scope_source = file_import`.
 | Member reads changed terms without re-accepting | acceptance bound to `terms_sha256`; changed terms lock the program again |
 | Scope reader enumerates a private program's targets | private program entries filtered from the scope views |
 | Hostile file widens scope (`.*`, `*.com`, a /8) | exact-only Burp translation; guardrails refuse public suffixes, deny list, CIDR caps; preview before commit |
+| Program entry reaches the organization's own network (private, carrier-grade NAT, unique-local range, internal name) | refused for every program path (`PROGRAM_TARGET_NOT_PUBLIC`, `bountyprogram.PublicTarget`); internal targets go to scope directly under the organization's own approval rules |
 | Oversized or malformed file | 256 KiB / 2 000 items, strict format errors (`PROGRAM_FILE_INVALID`) |
 | Another tenant | every query tenant-scoped; attestation insert joins the program in the caller's tenant |
 

@@ -277,7 +277,7 @@ func (m *sensorSvcMockRepo) UpdateAPIKey(_ context.Context, id shared.ID, hash, 
 	return true, nil
 }
 
-func (m *sensorSvcMockRepo) Delete(_ context.Context, id shared.ID) error {
+func (m *sensorSvcMockRepo) Delete(_ context.Context, _, id shared.ID) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.deleteCalls++

@@ -89,8 +89,11 @@ ci_gate_overrides
 ci_gate_policies
 ci_oidc_replay
 ci_pipelines
+ci_reopen_holds
+ci_reopen_pauses
 ci_run_findings
 ci_run_tokens
+ci_run_verdicts
 ci_runs
 ci_trust_configs
 ci_trust_new_repositories

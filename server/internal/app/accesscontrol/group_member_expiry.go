@@ -49,8 +49,9 @@ type SetGroupMemberAccessInput struct {
 
 // UpdateMemberAccess sets, moves or clears the end date of a team membership.
 // Extending someone's membership keeps their access, so it has the same cap
-// as adding them: the caller cannot change their own membership and needs
-// every asset of the team in their own scope (D13).
+// as adding them: the caller cannot change their own membership, needs
+// every asset of the team in their own scope (D13) and, on the security pool
+// group, a recent re-authentication.
 func (s *GroupService) UpdateMemberAccess(ctx context.Context, input SetGroupMemberAccessInput, actx auditapp.AuditContext) (*groupdom.Member, error) {
 	groupID, err := shared.IDFromString(input.GroupID)
 	if err != nil {
@@ -61,6 +62,12 @@ func (s *GroupService) UpdateMemberAccess(ctx context.Context, input SetGroupMem
 		return nil, err
 	}
 	if err := s.checkMembershipDelegation(ctx, g, input.UserID, actx.ActorID); err != nil {
+		return nil, err
+	}
+	// Moving or clearing the end date keeps a member of the security pool
+	// able to sign off decisions: the same recent re-authentication as
+	// adding them.
+	if err := s.requireSecurityPoolStepUp(ctx, g, actx.ActorID); err != nil {
 		return nil, err
 	}
 	// Moving the end date keeps (or ends) the team's roles: a grant.

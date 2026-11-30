@@ -103,6 +103,12 @@ func (f *fakeGroupRepo) ListByTenant(_ context.Context, _ shared.ID) ([]*scimgro
 	}
 	return out, nil
 }
+func (f *fakeGroupRepo) ListPage(ctx context.Context, tenantID shared.ID, _ scimgroup.ListFilter, offset, limit int) ([]*scimgroup.ScimGroup, int, error) {
+	all, _ := f.ListByTenant(ctx, tenantID)
+	lo := min(offset, len(all))
+	return all[lo:min(lo+limit, len(all))], len(all), nil
+}
+
 func (f *fakeGroupRepo) UpdateDisplayName(_ context.Context, _, id shared.ID, n string) error {
 	f.groups[id].SetDisplayName(n)
 	return nil

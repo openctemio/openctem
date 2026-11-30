@@ -71,6 +71,16 @@ test(
       (waiting.body?.total ?? 0) < 10,
       'the triage findings were decided by an earlier attempt'
     )
+    // No request may wait on them before the session starts: one would make the
+    // spec's own false positive request answer 409 and leave its dialog open.
+    // The seed (web/e2e/ci/seed.sh) keeps its approval requests off them.
+    const free = await apiGet<ListBody>(
+      page,
+      `/api/v1/findings?${QUEUE}&pending_approval=false&per_page=25`
+    )
+    expect(free.body?.total ?? 0, 'triage findings with no request waiting').toBe(
+      waiting.body?.total ?? 0
+    )
 
     // Into triage from the list: Exit must come back to this list.
     await page.evaluate((q) => {
