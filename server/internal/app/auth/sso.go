@@ -476,7 +476,7 @@ func (s *SSOService) resolveProvider(ctx context.Context, tenantID, orgSlug stri
 			clientID:         ip.ClientID(),
 			clientSecret:     secret,
 			tenantIdentifier: ip.TenantIdentifier(),
-			scopes:           withOpenIDScope(ip.Scopes()),
+			scopes:           withOpenIDScope(identityproviderdom.RequestScopes(ip.Provider(), ip.Scopes())),
 			allowedDomains:   ip.AllowedDomains(),
 			autoProvision:    ip.AutoProvision(),
 			defaultRole:      ip.DefaultRole(),
