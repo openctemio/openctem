@@ -52,7 +52,13 @@ import type { CITokenRefusal, CITrustConfig } from '../types'
 import { CIRequireOIDC } from './ci-require-oidc'
 import { CITrustScopeEntries, manageScopeSupported } from './ci-trust-scope'
 import { CITrustSigningKeysSummary } from './ci-trust-signing-keys'
-import { CITrustRefusals, RefusalGroupList, recentRefusals } from './ci-refusals'
+import {
+  CITrustRefusals,
+  REFUSAL_NOTICE_DAYS,
+  RefusalGroupList,
+  recentRefusals,
+} from './ci-refusals'
+import { groupRefusals, splitRefusals } from '../lib/refusal-groups'
 import { SnippetPanel, TrustConfigForm } from './ci-trust-form'
 
 type TFn = ReturnType<typeof useTranslation>['t']
@@ -223,17 +229,10 @@ function ConnectionsStatus({
   const working = configs.filter(isWorking).length
   const last = lastAccepted(configs)
   const ok = working > 0 && refused === 0
-  const Icon = ok ? CheckCircle2 : AlertTriangle
   // One sentence that wraps like text on a phone: the icon, then the parts.
   return (
     <p className="text-sm" data-testid="ci-connections-status">
-      <Icon
-        className={cn(
-          'mr-1.5 inline size-4 -translate-y-px align-middle',
-          ok ? 'text-success' : 'text-warning'
-        )}
-        aria-hidden
-      />
+      <StatusIcon ok={ok} />
       <span className="font-medium">
         {working === 0
           ? t('scans.ci.status.noneWorking', 'No connection has let a job in yet')
@@ -267,6 +266,20 @@ function ConnectionsStatus({
         </>
       )}
     </p>
+  )
+}
+
+/** The icon of a status sentence, inline so the sentence wraps like text. */
+function StatusIcon({ ok }: { ok: boolean }) {
+  const Icon = ok ? CheckCircle2 : AlertTriangle
+  return (
+    <Icon
+      className={cn(
+        'mr-1.5 inline size-4 -translate-y-px align-middle',
+        ok ? 'text-success' : 'text-warning'
+      )}
+      aria-hidden
+    />
   )
 }
 
@@ -506,7 +519,55 @@ function TrustSheet({
   )
 }
 
-/** Last accepted job, the legacy-audience note, and refused jobs with their fixes. */
+/**
+ * The health of a configuration in plain words, judged on what the current
+ * rules still refuse (the server judges every refused job again): kinds of
+ * job refused lately, else healthy. The last accepted job is the second fact.
+ */
+export function healthHeadline(
+  config: CITrustConfig,
+  refusals: CITokenRefusal[],
+  now: number,
+  t: TFn
+): { ok: boolean; text: string } {
+  const { refused, allowed } = splitRefusals(refusals)
+  const kinds = groupRefusals(recentRefusals(refused, now)).length
+  if (kinds > 0)
+    return {
+      ok: false,
+      text: t(
+        kinds === 1 ? 'scans.ci.health.kindsRefused.one' : 'scans.ci.health.kindsRefused.other',
+        kinds === 1
+          ? '1 kind of job refused in the last {days, plural, one {# day} other {# days}}'
+          : '{count, plural, one {# kind} other {# kinds}} of job refused in the last {days, plural, one {# day} other {# days}}',
+        { count: kinds, days: REFUSAL_NOTICE_DAYS }
+      ),
+    }
+  if (refused.length > 0)
+    return {
+      ok: true,
+      text: t(
+        'scans.ci.health.noneRecent',
+        'No job refused in the last {days, plural, one {# day} other {# days}}',
+        {
+          days: REFUSAL_NOTICE_DAYS,
+        }
+      ),
+    }
+  if (allowed.length > 0)
+    return {
+      ok: true,
+      text: t(
+        'scans.ci.health.healthyRulesChanged',
+        'Healthy: no job refused since the rules changed'
+      ),
+    }
+  if (config.last_used_at)
+    return { ok: true, text: t('scans.ci.health.healthy', 'Healthy: no job refused recently') }
+  return { ok: false, text: t('scans.ci.health.noneAccepted', 'No job accepted yet') }
+}
+
+/** The health in plain words, the last accepted job, the legacy-audience note, and refused jobs with their fixes. */
 function HealthPanel({
   config,
   refusals,
@@ -517,18 +578,23 @@ function HealthPanel({
   onFix?: (fix: RefusalFix) => void
 }) {
   const { t, locale } = useTranslation()
+  // The clock is read once per mount; a render must not change the answer.
+  const [now] = useState(() => Date.now())
+  const headline = healthHeadline(config, refusals, now, t)
   return (
     <div className="space-y-4">
-      <p className="text-sm" data-testid="ci-sheet-last-accepted">
-        {config.last_used_at ? (
-          <>
+      <div className="space-y-1">
+        <p className="text-sm font-medium" data-testid="ci-sheet-health">
+          <StatusIcon ok={headline.ok} />
+          {headline.text}
+        </p>
+        {config.last_used_at && (
+          <p className="text-sm text-muted-foreground" data-testid="ci-sheet-last-accepted">
             {t('scans.ci.health.lastAccepted', 'Last accepted job')}{' '}
             <RelativeTime date={config.last_used_at} />
-          </>
-        ) : (
-          t('scans.ci.health.noneAccepted', 'No job accepted yet')
+          </p>
         )}
-      </p>
+      </div>
       <CITrustSigningKeysSummary config={config} />
       {config.legacy_audience && config.legacy_audience_until && (
         <p className="break-words text-sm text-warning" data-testid="ci-legacy-audience">
@@ -548,11 +614,13 @@ function HealthPanel({
         </p>
       ) : (
         <div className="space-y-2">
-          <h3 className="text-sm font-medium">{t('scans.ci.sheet.refusedJobs', 'Refused jobs')}</h3>
+          <h3 className="text-sm font-medium">
+            {t('scans.ci.sheet.stillRefused', 'Still refused')}
+          </h3>
           <p className="text-sm text-muted-foreground">
             {t(
-              'scans.ci.health.description',
-              'Refused jobs with the rule that refused them; identical jobs are counted on one row. A fix opens the configuration with the change filled in; nothing changes until you save.'
+              'scans.ci.health.descriptionJudged',
+              'Each refused job is checked again against the rules as they are now; identical jobs are counted on one row. A fix opens the configuration with the change filled in; nothing changes until you save.'
             )}
           </p>
           <RefusalGroupList
