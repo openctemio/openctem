@@ -65,10 +65,28 @@ type PathQuery struct {
 	Here bool
 	// Page is 1-based; PerPage 0 returns the folders without endpoints.
 	Page, PerPage int
-	// Findings also lists the open findings at the node's own template
-	// (with Here only).
+	// Findings also lists open findings of the node: with Here, those at
+	// the node's own template; without Here, every finding the level counts
+	// under the node (the same filters, so the list and the counts agree).
 	Findings bool
+	// Sort orders the endpoints: one of PathSorts, "-" first for descending
+	// ("" is the path, ascending).
+	Sort string
 }
+
+// PathSorts are the sort keys of a level's endpoints.
+var PathSorts = []string{sortPath, sortMethod, sortStatus, sortFindings, sortContentType, sortFirstSeen, sortLastSeen}
+
+// The sort keys of PathSorts.
+const (
+	sortPath        = "path"
+	sortMethod      = "method"
+	sortStatus      = "status"
+	sortFindings    = "findings"
+	sortContentType = "content_type"
+	sortFirstSeen   = "first_seen"
+	sortLastSeen    = "last_seen"
+)
 
 // Validate normalises the query and refuses a malformed one.
 func (q *PathQuery) Validate() error {
@@ -98,7 +116,10 @@ func (q *PathQuery) Validate() error {
 	if q.Page < 1 {
 		q.Page = 1
 	}
-	if q.PerPage < 0 || q.PerPage > MaxPathPerPage || (q.Findings && !q.Here) {
+	if q.PerPage < 0 || q.PerPage > MaxPathPerPage {
+		return ErrInvalidPathQuery
+	}
+	if q.Sort != "" && !slices.Contains(PathSorts, strings.TrimPrefix(q.Sort, "-")) {
 		return ErrInvalidPathQuery
 	}
 	return nil
@@ -249,6 +270,9 @@ type PathLevel struct {
 	// template, when the query asked for them.
 	NodeFindings     []NodeFinding
 	NodeFindingTotal int
+	// counted holds the templates whose findings the level counts (under
+	// the node, after the filters): FindingsUnder lists exactly those.
+	counted map[string]bool
 }
 
 // Finding severities, worst first.
@@ -495,6 +519,7 @@ func BuildPathLevel(eps []*Endpoint, fs []PathFinding, originURL string, capped 
 		}
 		addFindings(tmpl, acc)
 	}
+	lvl.counted = counted
 	lvl.Folders = make([]PathFolder, 0, len(folders))
 	for _, f := range folders {
 		lvl.Folders = append(lvl.Folders, f.PathFolder)
@@ -511,12 +536,7 @@ func BuildPathLevel(eps []*Endpoint, fs []PathFinding, originURL string, capped 
 	if len(lvl.Folders) > MaxPathFolders {
 		lvl.Folders, lvl.FoldersTruncated = lvl.Folders[:MaxPathFolders], true
 	}
-	slices.SortFunc(shown, func(a, b PathEndpoint) int {
-		if c := strings.Compare(a.Endpoint.PathTemplate, b.Endpoint.PathTemplate); c != 0 {
-			return c
-		}
-		return strings.Compare(a.Endpoint.Method, b.Endpoint.Method)
-	})
+	sortEndpoints(shown, q.Sort)
 	lvl.EndpointTotal = len(shown)
 	if q.PerPage > 0 {
 		from := min((q.Page-1)*q.PerPage, len(shown))
@@ -524,4 +544,90 @@ func BuildPathLevel(eps []*Endpoint, fs []PathFinding, originURL string, capped 
 		lvl.Endpoints = shown[from:to]
 	}
 	return lvl
+}
+
+// sortEndpoints orders a level's endpoints by key ("-" first: descending),
+// then by path and method, so a page never shuffles between requests.
+func sortEndpoints(shown []PathEndpoint, key string) {
+	desc := strings.HasPrefix(key, "-")
+	key = strings.TrimPrefix(key, "-")
+	byPath := func(a, b PathEndpoint) int {
+		if c := strings.Compare(a.Endpoint.PathTemplate, b.Endpoint.PathTemplate); c != 0 {
+			return c
+		}
+		return strings.Compare(a.Endpoint.Method, b.Endpoint.Method)
+	}
+	primary := func(a, b PathEndpoint) int {
+		switch key {
+		case sortMethod:
+			return strings.Compare(a.Endpoint.Method, b.Endpoint.Method)
+		case sortStatus:
+			return a.Endpoint.LastStatus - b.Endpoint.LastStatus
+		case sortFindings:
+			if c := a.Findings - b.Findings; c != 0 {
+				return c
+			}
+			return severityRank[a.TopSeverity] - severityRank[b.TopSeverity]
+		case sortContentType:
+			return strings.Compare(a.Endpoint.ContentType, b.Endpoint.ContentType)
+		case sortFirstSeen:
+			return a.Endpoint.FirstSeenAt.Compare(b.Endpoint.FirstSeenAt)
+		case sortLastSeen:
+			return a.Endpoint.LastSeenAt.Compare(b.Endpoint.LastSeenAt)
+		}
+		return byPath(a, b)
+	}
+	slices.SortStableFunc(shown, func(a, b PathEndpoint) int {
+		c := primary(a, b)
+		if desc {
+			c = -c
+		}
+		if c != 0 {
+			return c
+		}
+		return byPath(a, b)
+	})
+}
+
+// FindingsUnder lists the open findings the level counts under its node:
+// those at a template whose findings are in the level's counts (a shown
+// endpoint's template, or a path no endpoint records), so the list matches
+// the node's count whatever the filters. Most severe first, at most
+// MaxNodeFindings, and the total. rows are the origin's open findings with a
+// URL or an endpoint link, as the caller may read them.
+func (l PathLevel) FindingsUnder(rows []FindingRow, originURL string) ([]NodeFinding, int) {
+	want := ""
+	if o, err := weburl.Parse(originURL); err == nil {
+		want = o.Origin()
+	}
+	out := make([]NodeFinding, 0, 16)
+	for _, r := range rows {
+		if r.Template != "" { // linked to an endpoint: its template
+			if l.counted[r.Template] {
+				out = append(out, NodeFinding{ID: r.ID, Title: r.Title, Severity: r.Severity, Status: r.Status,
+					Path: linkedPath(r), Method: r.Method})
+			}
+			continue
+		}
+		raw, ok := strings.CutPrefix(r.LocationKey, "url:")
+		if !ok {
+			continue
+		}
+		u, err := weburl.Parse(raw)
+		if err != nil || !l.counted[u.Template()] || (want != "" && u.Origin() != want) {
+			continue
+		}
+		out = append(out, NodeFinding{ID: r.ID, Title: r.Title, Severity: r.Severity, Status: r.Status, Path: MaskPath(u.Path)})
+	}
+	slices.SortStableFunc(out, func(a, b NodeFinding) int {
+		if c := severityRank[b.Severity] - severityRank[a.Severity]; c != 0 {
+			return c
+		}
+		return strings.Compare(a.Path, b.Path)
+	})
+	total := len(out)
+	if total > MaxNodeFindings {
+		out = out[:MaxNodeFindings]
+	}
+	return out, total
 }

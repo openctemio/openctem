@@ -1500,6 +1500,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.DashboardWidgets.SetAttackPaths(s.AttackSurface)
 	s.Posture = postureapp.NewService(repos.EASMPosture, s.DataScope, log.With("service", "easm-posture"))
 	s.DashboardWidgets.SetPosture(s.Posture)
+	s.DashboardWidgets.SetComplianceBenchmarks(repos.ComplianceChecks)
 	// Saved list views (D15): one page config per page that has views.
 	s.SavedView = savedviewapp.NewService(repos.SavedView, map[string]savedviewapp.PageConfig{
 		savedview.PageFindings: {

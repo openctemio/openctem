@@ -15,10 +15,9 @@ import { useId } from 'react'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
+import { OptionCards } from '@/components/ui/option-cards'
 import { useTranslation } from '@/context/i18n-provider'
 import type { InstallIntent, InstallPurpose } from '@/lib/api/sensor-pairing-hooks'
-import { cn } from '@/lib/utils'
 
 export const INSTALL_PURPOSES: InstallPurpose[] = ['internet', 'internal', 'both']
 
@@ -57,51 +56,6 @@ export function installIntentOf(d: InstallPurposeDraft): InstallIntent {
     return { purpose: d.purpose, allowed_ranges: ranges }
   }
   return { purpose: d.purpose }
-}
-
-/**
- * A radio group drawn as option cards: one card per choice, the selected
- * one outlined. Shared by the Add sensor questions.
- */
-export function OptionCards<V extends string>({
-  value,
-  onChange,
-  options,
-  labelledBy,
-  className,
-}: {
-  value: V
-  onChange: (v: V) => void
-  options: { key: V; label: string; hint?: string }[]
-  labelledBy: string
-  className?: string
-}) {
-  const id = useId()
-  return (
-    <RadioGroup
-      value={value}
-      onValueChange={(v) => onChange(v as V)}
-      aria-labelledby={labelledBy}
-      className={cn('grid gap-2', className)}
-    >
-      {options.map((o) => (
-        <label
-          key={o.key}
-          htmlFor={`${id}-${o.key}`}
-          className={cn(
-            'flex min-h-11 cursor-pointer items-start gap-2 rounded-lg border px-3 py-2 text-sm transition-colors',
-            value === o.key ? 'border-primary bg-primary/5' : 'hover:bg-muted/40'
-          )}
-        >
-          <RadioGroupItem id={`${id}-${o.key}`} value={o.key} className="mt-0.5" />
-          <span className="min-w-0">
-            <span className="block font-medium">{o.label}</span>
-            {o.hint && <span className="block text-xs text-muted-foreground">{o.hint}</span>}
-          </span>
-        </label>
-      ))}
-    </RadioGroup>
-  )
 }
 
 export function InstallPurposeStep({

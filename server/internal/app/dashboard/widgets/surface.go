@@ -54,6 +54,10 @@ func (s *Service) breakdown(ctx context.Context, v *WidgetValue, m dashboard.Met
 		return s.fpRateByTool(ctx, v, win, scope)
 	case metricEmergingThreats:
 		return s.emergingThreats(ctx, v, scope)
+	case metricSensorState:
+		return s.sensorStates(ctx, v, scope)
+	case metricComplianceBenchmarks:
+		return s.complianceBenchmarks(ctx, v, scope)
 	}
 	return errUnknownBreakdown
 }

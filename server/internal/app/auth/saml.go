@@ -198,6 +198,9 @@ func samlAddresses(key, baseURL string, legacy bool) SAMLAddresses {
 	return SAMLAddresses{Key: key, EntityID: base + "/metadata", ACSURL: base + "/acs", LoginURL: base + "/login", Legacy: legacy}
 }
 
+// samlMetadataValidDuration is the validity period stamped on the SP metadata.
+const samlMetadataValidDuration = 365 * 24 * time.Hour
+
 // baseServiceProvider builds the SP with the deployment-derived URLs. The IdP
 // metadata (certificate, SSO endpoint) is layered on for the login/ACS flow (9e).
 func (s *SAMLService) baseServiceProvider(key, baseURL string) *saml.ServiceProvider {
@@ -209,6 +212,10 @@ func (s *SAMLService) baseServiceProvider(key, baseURL string) *saml.ServiceProv
 		AcsURL:            *acs,
 		MetadataURL:       *meta,
 		AuthnNameIDFormat: saml.EmailAddressNameIDFormat,
+		// validUntil of the published SP metadata: the library default is 48
+		// hours, which reads as an expiry of the integration. The document is
+		// regenerated on every download, so a long period only states freshness.
+		MetadataValidDuration: samlMetadataValidDuration,
 	}
 }
 
