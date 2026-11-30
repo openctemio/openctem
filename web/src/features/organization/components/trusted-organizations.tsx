@@ -47,6 +47,7 @@ import {
   approveOrgTrust,
   createOrgTrust,
   deleteOrgTrust,
+  orgTrustLabel,
   updateOrgTrust,
   useOrgTrusts,
   type OrgTrust,
@@ -88,7 +89,7 @@ function StatusBadge({ trust }: { trust: OrgTrust }) {
   return (
     <Badge variant="outline" className="border-warning/40 text-warning">
       {trust.direction === 'outgoing'
-        ? t('settings.trust.status.waitingTheirs', 'Waiting for their owner')
+        ? t('settings.trust.status.waitingTheirs', 'Request sent')
         : t('settings.trust.status.waitingYours', 'Waiting for your approval')}
     </Badge>
   )
@@ -237,7 +238,12 @@ function CreateTrustDialog({
     setError(null)
     try {
       await createOrgTrust({ home_domain: domain.trim().toLowerCase(), ...settings })
-      toast.success(t('settings.trust.requested', 'Trust requested. Their owner must approve it.'))
+      toast.success(
+        t(
+          'settings.trust.requested',
+          'Request sent. It applies once the organization that manages this domain approves it.'
+        )
+      )
       onCreated()
       close()
     } catch (err) {
@@ -320,7 +326,7 @@ function EditTrustDialog({
   const weakened: string[] = []
   if (trust) {
     const was = settingsOf(trust)
-    const org = trust.organization
+    const org = orgTrustLabel(trust)
     if (settings.max_role === 'member' && was.max_role === 'viewer')
       weakened.push(
         t('confirm.orgTrust.maxRole', 'People from {org} can now be members, not only viewers.', {
@@ -377,7 +383,7 @@ function EditTrustDialog({
         <DialogHeader>
           <DialogTitle>
             {t('settings.trust.edit.title', 'Trust settings: {org}', {
-              org: trust?.organization ?? '',
+              org: trust ? orgTrustLabel(trust) : '',
             })}
           </DialogTitle>
           <DialogDescription>
@@ -409,7 +415,7 @@ function EditTrustDialog({
         open={confirmWeaker}
         onOpenChange={setConfirmWeaker}
         title={t('confirm.orgTrust.weakerTitle', 'Loosen the trust with {org}?', {
-          org: trust?.organization ?? '',
+          org: trust ? orgTrustLabel(trust) : '',
         })}
         desc={
           <div className="space-y-2">
@@ -454,7 +460,7 @@ function ApproveTrustDialog({
       await approveOrgTrust(trust.id, attest)
       toast.success(
         t('settings.trust.approved', '{org} now trusts your organization', {
-          org: trust.organization,
+          org: orgTrustLabel(trust),
         })
       )
       onApproved()
@@ -475,7 +481,7 @@ function ApproveTrustDialog({
         <DialogHeader>
           <DialogTitle>
             {t('settings.trust.approve.title', 'Approve trust from {org}', {
-              org: trust?.organization ?? '',
+              org: trust ? orgTrustLabel(trust) : '',
             })}
           </DialogTitle>
           <DialogDescription>
@@ -483,12 +489,12 @@ function ApproveTrustDialog({
               ? t(
                   'settings.trust.approve.descriptionViewer',
                   "Your people can then be invited to {org} as viewers and sign in there with this organization's SSO. When someone leaves your organization, their access there ends too.",
-                  { org: trust?.organization ?? '' }
+                  { org: trust ? orgTrustLabel(trust) : '' }
                 )
               : t(
                   'settings.trust.approve.descriptionMember',
                   "Your people can then be invited to {org} as members at most and sign in there with this organization's SSO. When someone leaves your organization, their access there ends too.",
-                  { org: trust?.organization ?? '' }
+                  { org: trust ? orgTrustLabel(trust) : '' }
                 )}
           </DialogDescription>
         </DialogHeader>
@@ -558,7 +564,7 @@ function TrustRow({
         <Building2 className="mt-0.5 size-5 shrink-0 text-muted-foreground" aria-hidden />
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <p className="truncate font-medium">{trust.organization}</p>
+            <p className="truncate font-medium">{orgTrustLabel(trust)}</p>
             <StatusBadge trust={trust} />
           </div>
           <p className="text-xs text-muted-foreground">
@@ -589,7 +595,7 @@ function TrustRow({
             className="text-destructive hover:text-destructive"
             onClick={() => onEnd(trust)}
             aria-label={t('settings.trust.endLabel', 'End trust with {org}', {
-              org: trust.organization,
+              org: orgTrustLabel(trust),
             })}
           >
             <Trash2 className="me-1.5 size-4" />
@@ -621,7 +627,7 @@ export function TrustedOrganizations({ canRead, isOwner }: { canRead: boolean; i
     try {
       await deleteOrgTrust(ending.id)
       toast.success(
-        t('settings.trust.ended', 'Trust with {org} ended', { org: ending.organization })
+        t('settings.trust.ended', 'Trust with {org} ended', { org: orgTrustLabel(ending) })
       )
       setEnding(null)
       refresh()
@@ -734,19 +740,19 @@ export function TrustedOrganizations({ canRead, isOwner }: { canRead: boolean; i
         onOpenChange={(o) => !o && !endBusy && setEnding(null)}
         destructive
         title={t('confirm.orgTrust.endTitle', 'End trust with {org}?', {
-          org: ending?.organization ?? '',
+          org: ending ? orgTrustLabel(ending) : '',
         })}
         desc={
           ending?.direction === 'outgoing'
             ? t(
                 'confirm.orgTrust.endOutgoingDesc',
                 'Members from {org} are disabled here at once. Nothing is deleted: an owner can enable them again.',
-                { org: ending?.organization ?? '' }
+                { org: ending ? orgTrustLabel(ending) : '' }
               )
             : t(
                 'confirm.orgTrust.endIncomingDesc',
                 'Your people are disabled in {org} at once. Nothing is deleted.',
-                { org: ending?.organization ?? '' }
+                { org: ending ? orgTrustLabel(ending) : '' }
               )
         }
         confirmText={
@@ -756,7 +762,7 @@ export function TrustedOrganizations({ canRead, isOwner }: { canRead: boolean; i
           </>
         }
         isLoading={endBusy}
-        typeToConfirm={ending ? confirmName(ending.organization, ending.id) : undefined}
+        typeToConfirm={ending ? confirmName(orgTrustLabel(ending), ending.id) : undefined}
         handleConfirm={() => end()}
       />
     </>
