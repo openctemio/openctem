@@ -1267,24 +1267,55 @@ widget kit's frame, with its own error boundary.
 - **Templates** are typed widget configs in
   `web/src/features/dashboards/templates.json`, in reading order (the grid
   places widgets in that order without back-filling, so the order is the
-  layout). There is one template per persona:
-  - CTEM (first-visit default, the program lead): key figures; exposure flow
-    (the five CTEM stages); levers; fix next; attack paths to crown jewels
-    beside open exposure by priority (90 days); new vs fixed beside open by
-    age; new on the attack surface (7 days) beside certificate expiry.
-  - Executive (leadership): key figures; open exposure by priority over 12
-    months; weekly brief; attack paths beside new vs fixed (12 months); time
-    to fix by priority beside accepted risks ending; new on the attack
-    surface (30 days) beside remediation campaign progress.
-  - Attack surface: discovery coverage, crown jewels exposed, KEV open and
-    P0-P1 open; posture beside attack paths; fix next; new on the attack
-    surface (30 days) beside certificate expiry.
-  - Vulnerability program (VM lead): within SLA, P0-P1 open, KEV open and
-    time to fix; SLA at risk; new vs fixed beside open by age; time to fix by
-    priority beside accepted risks ending.
+  layout). There is one template per persona; each answers its persona's
+  weekly questions top to bottom (status figures, then the trend, then what
+  to act on, then breakdowns). The picker lists them in this order:
+  - CTEM (first-visit default, everyone): key figures; the five
+    CTEM stages; fix next beside new vs fixed (90 days); levers; attack paths
+    beside open exposure by priority (90 days); new on the attack surface
+    (7 days) beside emerging threats affecting you.
+  - Executive (leadership): key figures; the posture grade beside open
+    exposure by priority over 12 months; weekly brief; attack paths beside
+    new vs fixed (12 months); time to fix by priority beside emerging
+    threats; remediation campaign progress beside accepted risks ending.
+  - Security program (program lead): within SLA, P0-P1 open, KEV open and
+    time to fix; SLA at risk; new vs fixed beside open by age; closure
+    quality (30 days) beside accepted risks ending.
+  - Remediation (remediation owner, engineering lead): within SLA, open past
+    SLA, P0-P1 open and KEV open; SLA at risk beside fix next; new vs fixed
+    beside time to fix by priority; campaign progress beside accepted risks
+    ending.
   - Triage (analyst): P0-P1 open, KEV open, open findings and within SLA;
     fix next; new vs fixed per day beside open by age; open findings by
-    severity beside open findings by SLA state.
+    source beside closure quality (7 days, with the Ready to close backlog).
+  - Code security (AppSec; sources `sast`, `sca`, `secret`, `iac`,
+    `container`): open code findings, exposed secrets, KEV in dependencies
+    and code findings within SLA; code findings by scan type beside their
+    age; by severity beside by SLA state.
+  - Attack surface: discovery coverage, crown jewels exposed, open external
+    findings (`easm`, `dast`) and KEV open; posture beside attack paths; fix
+    next; new on the attack surface (30 days) beside certificate expiry.
+  - Threat intel: KEV open, KEV and reachable, crown jewels exposed and
+    P0-P1 open; attack paths beside fix next; emerging threats beside KEV
+    by priority; KEV by SLA state beside KEV by source.
+  - Platform operations: key figures; the exposure flow (30 days: what each
+    source sent and what became of it); sensors by state beside false
+    positives by tool; open findings by source beside new on the attack
+    surface (7 days).
+  - Compliance and audit: within SLA, open past SLA, time to fix and P0-P1
+    open; new vs fixed over 12 months; SLA at risk; compliance benchmarks
+    beside accepted risks ending; closure quality (90 days) beside open
+    findings by SLA state.
+  A widget whose filter narrows its metric (code findings, past SLA,
+  external, KEV and reachable) has its own title (`title_key` in the
+  template, `dashboards.template.<key>.widget.<title_key>`), stored in the
+  reader's language when the template is copied. The picker counts the
+  widgets the organization can show: a metric the widget catalog leaves out
+  (its module is off) is hidden on the dashboard, so the card says "N widgets
+  (M hidden: their module is off)", and a template with nothing to show is
+  not offered. Known gaps (no metric yet): a code findings trend and a code
+  fix list (the daily and rank facts have no source), CI gate verdicts, scan
+  run outcomes and retest outcomes.
 - **Template layout rules** (`web/src/features/dashboards/template-rules.ts`,
   checked for every template by `__tests__/template-layouts.test.ts`):
   - Four columns; each visualization has a fixed set of sizes: single
@@ -1306,7 +1337,8 @@ widget kit's frame, with its own error boundary.
     it carries, the brief and the levers, the flow and intake or the loop).
   - The phone shows the template order; single figures pair up.
   - Module-gated widgets go only in a template whose persona needs the
-    module (posture in Attack surface).
+    module (posture, emerging threats, the sensor fleet), and they are at
+    most half of a template's widgets (`templates_test.go`).
   - A full-width widget with no figure yet takes one row; a narrower one
     keeps its row height with its message centred, so no hole opens beside
     a taller neighbour.
@@ -1324,7 +1356,8 @@ widget kit's frame, with its own error boundary.
   The default CTEM template opens on the key figures strip and the stage
   row (`ctem.loop`), then Fix next at half width beside new versus fixed;
   the exposure flow is not in it (the stage row carries the stages), and a
-  copy of the earlier default is offered the new layout (hint version 8).
+  copy of the earlier default is offered the new layout (hint version 9:
+  emerging threats replaced certificate expiry in CTEM).
   Names and descriptions are in the `dashboards` i18n namespace.
 - **Widget titles**: a widget without a title of its own shows the metric's
   name, followed by "by <dimension>" when it groups by something other than
@@ -1402,7 +1435,10 @@ widget kit's frame, with its own error boundary.
   Vietnamese shows no English message.
 - `server/pkg/domain/dashboard/templates_test.go`: every catalog metric has a
   name and definition in both web dictionaries; every template widget passes
-  the server's spec validation.
+  the server's spec validation; every persona has a template, every catalog
+  metric is on a template (`ingest.intake` through the exposure flow), no
+  template reads optional modules for more than half its widgets, and every
+  template and widget title is named in both languages.
 - `web/src/features/dashboards/__tests__/a11y.test.tsx`: axe-core on a
   dashboard with every result shape, on the editor and on the gallery
   (colour contrast is left to the browser suite).
