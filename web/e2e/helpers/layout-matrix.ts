@@ -2434,7 +2434,35 @@ export async function findMatrixBreaks(
               if (donor < 0) continue
               truncSeen.add(i)
               out.needlessTruncation.push(
-                `${cellName(g, cell, i)} of "${rowLabel(cells)}" cut by ${missing}px while ${cellName(g, colCells(donor)[0], donor)} has ${spare[donor]}px unused`
+                `${cellName(g, cell, i)} of "${rowLabel(cells)}" cut by ${missing}px while ${cellName(g, colCells(donor)[0], donor)} has ${spare[donor]}px unused` +
+                  ((): string => {
+                    // DIAG: what the donor column holds and how it was measured.
+                    const th = g.head[donor] as HTMLElement | undefined
+                    const tdx = g.rows.map((r) => r[donor]).filter(Boolean) as HTMLElement[]
+                    const ext = (el: Element) => {
+                      const e = seenExtent(el)
+                      return e ? Math.round(e[1] - e[0]) : 0
+                    }
+                    const lines = (el: Element) => {
+                      const tops = new Set<number>()
+                      const tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+                      for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+                        wrapRange.selectNodeContents(n)
+                        for (const b of Array.from(wrapRange.getClientRects()))
+                          if (b.width > 1) tops.add(Math.round(b.top))
+                      }
+                      return tops.size
+                    }
+                    const cw = th ? Math.round(th.getBoundingClientRect().width) : 0
+                    const kind = th?.getAttribute('data-column-kind') ?? ''
+                    const nat = th?.getAttribute('data-natural-width') ?? '?'
+                    const cellMax = Math.max(0, ...tdx.map(ext))
+                    const cutNat =
+                      (g.head[i] as HTMLElement | undefined)?.getAttribute('data-natural-width') ??
+                      '?'
+                    const cutW = Math.round(cell.getBoundingClientRect().width)
+                    return ` [DIAG donor kind=${kind} width=${cw} natural=${nat} head=${th ? ext(th) : 0} headLines=${th ? lines(th) : 0} cellMax=${cellMax}; cut width=${cutW} natural=${cutNat} frame=${Math.round(g.el.getBoundingClientRect().width)}]`
+                  })()
               )
               break
             }
