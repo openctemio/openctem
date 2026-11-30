@@ -1,7 +1,9 @@
 {
   "networkSeeds.add": "Add starting point",
   "networkSeeds.addAsn": "Add as AS number",
+  "networkSeeds.addDescription": "It is looked up in public routing data (RIPEstat; the value is sent there).",
   "networkSeeds.addFailed": "Could not add it",
+  "networkSeeds.addTitle": "Add a network starting point",
   "networkSeeds.added": "Seed added; looking it up",
   "networkSeeds.asnPlaceholder": "AS64500",
   "networkSeeds.asnsTitle": "AS numbers registered to this name",
@@ -15,12 +17,14 @@
   "networkSeeds.kindOrg": "Organization",
   "networkSeeds.lastLookup": "Looked up",
   "networkSeeds.limitReached": "You have reached the limit of {max, plural, one {# starting point} other {# starting points}}. Remove one to add another.",
+  "networkSeeds.listTitle": "Network starting points",
   "networkSeeds.lookupFailed": "The last lookup failed; it is retried later.",
   "networkSeeds.lookups.description": "Your AS numbers and organization names are sent to a public routing service to find your address ranges. Turn this off to keep them private; network starting points are then not looked up.",
   "networkSeeds.lookups.title": "Network lookups",
   "networkSeeds.lookupsOff": "Lookups in public routing data are turned off for your organization (Attack surface › Monitoring). Seeds are kept but not looked up.",
   "networkSeeds.noAsns": "No AS number is registered to this name.",
   "networkSeeds.orgPlaceholder": "Example Corporation",
+  "networkSeeds.orgValue": "Organization name",
   "networkSeeds.prefixesTitle": "{count} announced prefixes",
   "networkSeeds.refresh": "Look up again",
   "networkSeeds.refreshFailed": "Could not refresh it",
@@ -36,6 +40,5 @@
   "networkSeeds.showFewer": "Show fewer",
   "networkSeeds.tab": "Networks",
   "networkSeeds.tooLarge": "Larger than the platform allows",
-  "networkSeeds.value": "Value",
   "networkSeeds.valueRequired": "Enter an AS number or an organization name."
 }

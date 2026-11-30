@@ -1,6 +1,7 @@
 {
   "pageMonitor.add": "Watch",
   "pageMonitor.addFailed": "Could not watch the URL",
+  "pageMonitor.addTitle": "Watch a page",
   "pageMonitor.added": "Watching the URL",
   "pageMonitor.cadence": "Check every (hours, 6 to 168)",
   "pageMonitor.changeCount": "{count, plural, one {# change} other {# changes}}",
