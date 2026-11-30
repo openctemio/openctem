@@ -2394,6 +2394,11 @@ func mapCTISDataFlowLocationToStep(loc ctis.DataFlowLocation, locationType strin
 			StartColumn: loc.Column,
 			EndColumn:   loc.EndColumn,
 			Snippet:     loc.Content,
+			// The lines around the step, read by the producer from the
+			// scanned tree (ctis codesnippet); NormalizeDataFlow bounded
+			// and masked them.
+			ContextSnippet:   loc.ContextSnippet,
+			ContextStartLine: loc.ContextStartLine,
 		},
 		Label:          loc.Label,
 		Message:        loc.Notes,
