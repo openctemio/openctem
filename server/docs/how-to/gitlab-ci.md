@@ -193,7 +193,7 @@ run the pipeline on `main` first (push, or **Build > Pipelines > Run pipeline**)
   external URL there, not an internal one.
 - By default OpenCTEM fetches your GitLab's signing keys over HTTPS through
   its outbound-request guard. A GitLab on a private address needs its subnet
-  opened: a platform administrator adds it under console System > Private
+  opened: a platform administrator adds it under console Settings > General > Private
   networks (for example `10.20.0.0/24`, note "GitLab"; applied without a
   restart), or the operator sets `OPENCTEM_HTTPSEC_ALLOW_PRIVATE_CIDRS` on the
   API. "Test a destination" on that page resolves the GitLab host name and

@@ -171,7 +171,7 @@ export default function AISettingsPage() {
                   <AlertDescription>
                     {t(
                       'settings.ai.platformMissing',
-                      'A platform administrator sets up the AI provider in the console (System > AI provider). You can turn AI triage on now; it works once a provider is set up.'
+                      'A platform administrator sets up the AI provider in the console (Settings > AI > AI provider). You can turn AI triage on now; it works once a provider is set up.'
                     )}
                   </AlertDescription>
                 </Alert>

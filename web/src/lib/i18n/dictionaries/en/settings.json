@@ -281,7 +281,7 @@
   "settings.ai.masking.termsFull": "The list is full ({max, plural, one {# term} other {# terms}}).",
   "settings.ai.masking.title": "Data masking",
   "settings.ai.off": "Off: no finding content is sent to an AI provider.",
-  "settings.ai.platformMissing": "A platform administrator sets up the AI provider in the console (System > AI provider). You can turn AI triage on now; it works once a provider is set up.",
+  "settings.ai.platformMissing": "A platform administrator sets up the AI provider in the console (Settings > AI > AI provider). You can turn AI triage on now; it works once a provider is set up.",
   "settings.ai.platformMissingTitle": "No AI provider is set up yet",
   "settings.ai.provider": "Provider: {provider}, model {model}.",
   "settings.ai.readOnly": "Only owners and administrators can change this setting.",
