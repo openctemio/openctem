@@ -1,32 +1,57 @@
 'use client'
 
 import { useTranslation } from '@/context/i18n-provider'
-import { LockedChip } from '@/features/shared/components/filter-chips-row'
+import { LockedChipAction } from '@/features/shared/components/filter-chips-row'
+import { RemovableFilterChip } from '@/features/shared/components/removable-filter-chip'
 
 /**
- * Provider addresses the default inventory leaves out (research/531):
- * addresses inside ranges a provider shares with many organizations, kept
- * with their history but not the organization's assets. "Show" lists only
- * them (attribution=provider_address). Renders only when the count is above 0.
+ * Provider addresses (research/531): addresses inside ranges a provider
+ * shares with many organizations, kept with their history but not the
+ * organization's assets. The default inventory leaves them out.
+ *
+ * Drawn as the shared filter token the active filters use, first in the
+ * chips row under the search:
+ * - hidden (the default): "Provider addresses hidden (65)" with Show, which
+ *   lists only them (attribution=provider_address); rendered only when the
+ *   count is above 0;
+ * - shown: "Provider addresses shown" with Hide, which goes back to the
+ *   default list. The list then shows no other chip for that filter.
  */
-export function InventoryProviderChip({ count, onShow }: { count?: number; onShow: () => void }) {
+export function InventoryProviderChip({
+  count,
+  shown = false,
+  onShow,
+  onHide,
+}: {
+  count?: number
+  /** The list shows only provider addresses now. */
+  shown?: boolean
+  onShow: () => void
+  onHide?: () => void
+}) {
   const { t } = useTranslation()
-  if (count === undefined || count <= 0) return null
+  if (!shown && (count === undefined || count <= 0)) return null
+  const hint = t(
+    'assets.providerAddresses.hint',
+    'Addresses inside ranges a provider shares with many organizations. They are third-party infrastructure: kept with their history, left out of this list and of your totals.'
+  )
+  const text = shown
+    ? t('assets.providerAddresses.chipShown', 'Provider addresses shown')
+    : t('assets.providerAddresses.chipHidden', 'Provider addresses hidden ({count})', {
+        count: count ?? 0,
+      })
   return (
-    <LockedChip
-      data-testid="inventory-provider-chip"
-      hint={t(
-        'assets.providerAddresses.hint',
-        'Addresses inside ranges a provider shares with many organizations. They are third-party infrastructure: kept with their history, left out of this list and of your totals.'
+    // The hint is on the token's lock mark (a tooltip, and its accessible name).
+    <RemovableFilterChip data-testid="inventory-provider-chip" text={text} locked lockedHint={hint}>
+      {shown ? (
+        <LockedChipAction onClick={onHide}>
+          {t('assets.providerAddresses.hide', 'Hide')}
+        </LockedChipAction>
+      ) : (
+        <LockedChipAction onClick={onShow}>
+          {t('assets.providerAddresses.show', 'Show')}
+        </LockedChipAction>
       )}
-      actionLabel={t('assets.providerAddresses.show', 'Show')}
-      onAction={onShow}
-    >
-      {t(
-        'assets.providerAddresses.chip',
-        '{count, plural, one {Provider addresses (#)} other {Provider addresses (#)}}',
-        { count }
-      )}
-    </LockedChip>
+    </RemovableFilterChip>
   )
 }
