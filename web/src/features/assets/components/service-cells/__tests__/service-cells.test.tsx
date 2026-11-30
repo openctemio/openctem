@@ -211,10 +211,11 @@ describe('TlsSummary', () => {
 })
 
 describe('LabelChips', () => {
-  it('shows labels with "+N" and no add button without write access', () => {
+  it('shows labels and no add button without write access', () => {
+    // No layout here: every label shows (the fold is in label-chips-fit.test).
     render(<LabelChips labels={['prod', 'online-store', 'pci']} />)
     expect(screen.getByText('prod')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: '1 more labels: pci' })).toBeInTheDocument()
+    expect(screen.getByText('pci')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /add label/i })).toBeNull()
   })
 
@@ -222,7 +223,7 @@ describe('LabelChips', () => {
     const onSave = vi.fn().mockResolvedValue(undefined)
     render(<LabelChips labels={['prod']} onSave={onSave} />)
     fireEvent.click(screen.getByRole('button', { name: /add label/i }))
-    fireEvent.change(await screen.findByLabelText('Add label'), {
+    fireEvent.change(await screen.findByRole('textbox', { name: 'Add label' }), {
       target: { value: '  marketing-site ' },
     })
     fireEvent.click(screen.getByRole('button', { name: 'Add' }))

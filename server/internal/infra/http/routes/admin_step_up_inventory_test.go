@@ -307,6 +307,11 @@ func TestFactorRoutesDemandFreshStepUp(t *testing.T) {
 		{"POST", "/api/v1/admin/approvals/" + shared.NewID().String() + "/approve", "approval.approve"},
 		{"POST", "/api/v1/admin/tenants/" + shared.NewID().String() + "/users", "organization.owner_create"},
 		{"POST", "/api/v1/admin/tenants/" + shared.NewID().String() + "/purge", "organization.purge"},
+		// Account credentials: a reset link handed to the administrator, an
+		// email marked verified without the person, a second factor removed.
+		{"POST", "/api/v1/admin/platform-users/" + shared.NewID().String() + "/reset-link", "platform_user.reset_link"},
+		{"POST", "/api/v1/admin/platform-users/" + shared.NewID().String() + "/mark-verified", "platform_user.mark_verified"},
+		{"POST", "/api/v1/admin/platform-users/" + shared.NewID().String() + "/mfa/reset", "platform_user.mfa_reset"},
 	} {
 		req := httptest.NewRequest(c.method, c.path, strings.NewReader(`{}`))
 		req.AddCookie(&http.Cookie{Name: middleware.AdminSessionCookie, Value: "s"})

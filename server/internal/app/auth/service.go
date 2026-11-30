@@ -2482,6 +2482,21 @@ func (s *AuthService) CreateFirstTeam(ctx context.Context, input CreateFirstTeam
 		return nil, ErrTeamURLNotAvailable
 	}
 
+	// The instance's per-person organization cap (orgs_per_user), checked
+	// before anything is spent or written and again inside the creation
+	// transaction.
+	var maxOwned *int
+	if s.selfServiceLimits != nil {
+		if err := s.selfServiceLimits.CheckOrgsPerUser(ctx, u.ID()); err != nil {
+			return nil, err
+		}
+		if d, _, derr := s.selfServiceLimits.SelfServiceDefaults(ctx); derr == nil {
+			if c := d.Get(limits.OrgsPerUser); c != limits.Unlimited {
+				maxOwned = &c
+			}
+		}
+	}
+
 	// Create tenant
 	newTenant, err := tenantdom.NewTenant(input.TeamName, input.TeamSlug, u.ID().String())
 	if err != nil {
@@ -2504,7 +2519,15 @@ func (s *AuthService) CreateFirstTeam(ctx context.Context, input CreateFirstTeam
 	if err != nil {
 		return nil, fmt.Errorf("failed to create membership: %w", err)
 	}
-	if err := s.tenantRepo.CreateWithOwner(ctx, newTenant, membership); err != nil {
+	// Spend the refresh token before the write: of parallel calls with one
+	// token only one passes, and the guard below (a lock per person, the
+	// memberships counted inside the transaction) still allows exactly one
+	// first team when different tokens of one person race.
+	if err := s.spendRefreshToken(ctx, storedToken); err != nil {
+		return nil, err
+	}
+	if err := s.tenantRepo.CreateWithOwnerGuarded(ctx, newTenant, membership,
+		tenantdom.CreationGuard{RequireNoTeams: true, MaxOwned: maxOwned}); err != nil {
 		return nil, fmt.Errorf("failed to create team: %w", err)
 	}
 
@@ -2533,10 +2556,7 @@ func (s *AuthService) CreateFirstTeam(ctx context.Context, input CreateFirstTeam
 		return nil, err
 	}
 
-	// Mark old refresh token as used (token rotation)
-	if err := s.spendRefreshToken(ctx, storedToken); err != nil {
-		return nil, err
-	}
+	// (The old refresh token was spent before the organization was written.)
 
 	// Generate new refresh token
 	newRefreshTokenStr, _, err := s.tokenGenerator.GenerateGlobalRefreshToken(

@@ -100,7 +100,8 @@ network. The settle path keeps gone while its evidence holds and ends it on any 
 
 ## Findings
 
-The pass runs every 15 minutes per organization with rows to decide (`AssetLivenessController`):
+The pass runs every 15 minutes per organization with rows to decide (`AssetLivenessController`). It holds the
+controller lease, so with several API replicas one runs it per tick (the asset lifecycle pass does the same):
 
 1. Re-decide the rows that are not plainly alive, names before services, with the guards. Every change writes an
    `asset_state_history` row (`field = liveness`, the open finding count in its metadata).

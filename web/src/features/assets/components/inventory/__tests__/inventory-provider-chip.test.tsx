@@ -19,13 +19,36 @@ describe('InventoryProviderChip', () => {
     expect(screen.queryByTestId('inventory-provider-chip')).toBeNull()
   })
 
-  it('names the count and Show lists them', async () => {
+  it('names the count in plain words and Show lists them', async () => {
     const onShow = vi.fn()
     renderChip(565, onShow)
-    expect(screen.getByTestId('inventory-provider-chip')).toHaveTextContent(
-      'Provider addresses (565)'
-    )
-    await userEvent.click(screen.getByRole('button', { name: /show/i }))
+    const chip = screen.getByTestId('inventory-provider-chip')
+    expect(chip).toHaveTextContent('Provider addresses hidden (565)')
+    await userEvent.click(screen.getByRole('button', { name: 'Show' }))
     expect(onShow).toHaveBeenCalledTimes(1)
+  })
+
+  it('is the shared solid filter token, not a dashed box, with its hint on the lock mark', () => {
+    renderChip(65)
+    const chip = screen.getByTestId('inventory-provider-chip')
+    expect(chip.className).toContain('rounded-full')
+    expect(chip.className).toContain('bg-muted/50')
+    expect(chip.className).not.toContain('border-dashed')
+    expect(chip).toHaveAttribute('data-locked', 'true')
+    expect(screen.getByRole('img', { name: /shares with many organizations/ })).toBeInTheDocument()
+  })
+
+  it('once shown, says so and Hide goes back to the default list', async () => {
+    const onHide = vi.fn()
+    render(
+      <TooltipProvider>
+        <InventoryProviderChip shown onShow={() => {}} onHide={onHide} />
+      </TooltipProvider>
+    )
+    const chip = screen.getByTestId('inventory-provider-chip')
+    expect(chip).toHaveTextContent('Provider addresses shown')
+    expect(screen.queryByRole('button', { name: 'Show' })).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Hide' }))
+    expect(onHide).toHaveBeenCalledTimes(1)
   })
 })

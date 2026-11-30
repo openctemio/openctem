@@ -1,3 +1,0 @@
-### Changed: cross-tenant negative tests for access control, keys, support access and the audit log
-- New database tests prove that another organization reads nothing and changes nothing through the audit log reads (by id, resource, actor, list, count, search), the team scope rules (get, list, count, preview, update, delete), API keys (get, revoke, delete), service-account keys (another account's key, another organization), support-access grants (list, banner, revoke) and the member routes that take a membership id (access report, role change, suspend, reactivate, offboard, erase). No product change.
-- Docs: none (tests only)

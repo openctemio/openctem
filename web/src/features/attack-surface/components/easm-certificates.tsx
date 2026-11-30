@@ -90,7 +90,17 @@ export function CopyableFingerprint({ value }: { value: string }) {
 }
 
 /** The status of one certificate: tone icon plus text, never colour alone. */
-export function CertificateStatusPill({ row }: { row: CertificateRow }) {
+export function CertificateStatusPill({
+  row,
+  compact = false,
+}: {
+  row: CertificateRow
+  /**
+   * A table row: the status only, its "in N days" / "N days ago" in the
+   * tooltip, so the cell keeps the row height (two lines with the date).
+   */
+  compact?: boolean
+}) {
   const { t } = useTranslation()
   const days = row.days_to_expiry
   let detail: string | undefined
@@ -99,13 +109,20 @@ export function CertificateStatusPill({ row }: { row: CertificateRow }) {
   } else if (row.status === 'expired' && days !== undefined) {
     detail = t('attackSurface.certificates.daysAgo', '{count} days ago', { count: Math.abs(days) })
   }
-  return (
+  const pill = (
     <TonePill
       tone={STATUS_TONE[row.status]}
       state={row.status}
       label={t(`attackSurface.certificates.status.${row.status}`, STATUS_LABEL[row.status])}
-      detail={detail}
+      detail={compact ? undefined : detail}
     />
+  )
+  if (!compact || !detail) return pill
+  return (
+    <span title={detail} className="inline-flex">
+      {pill}
+      <span className="sr-only">{detail}</span>
+    </span>
   )
 }
 
@@ -145,10 +162,11 @@ export function CertificatePhoneCard({ row }: { row: CertificateRow }) {
 }
 
 /**
- * Table frame widths (px) under which a column folds away, so the table fits
- * its frame (about 700 px at 1024 px: Issued to, Issuer and Expires on stay).
+ * The order columns drop in when the frame cannot hold every column (the
+ * table is content-sized: 1 drops first). Issued to, Issuer and Expires on
+ * always stay.
  */
-export const CERTIFICATE_HIDE_BELOW = { issuedOn: 780, fingerprint: 900, detected: 1100 } as const
+export const CERTIFICATE_DROP_ORDER = { detected: 1, fingerprint: 2, issuedOn: 3 } as const
 
 function useColumns(): ColumnDef<CertificateRow>[] {
   const { t } = useTranslation()
@@ -162,7 +180,6 @@ function useColumns(): ColumnDef<CertificateRow>[] {
         cell: ({ row }) => (
           <StackedCell
             truncate
-            className="max-w-[320px]"
             primary={
               <AssetPeekLink assetId={row.original.asset_id} className="font-medium">
                 {row.original.subject_cn || row.original.name}
@@ -180,7 +197,7 @@ function useColumns(): ColumnDef<CertificateRow>[] {
       },
       {
         id: 'fingerprint',
-        meta: { kind: 'id', width: 184, hideBelow: CERTIFICATE_HIDE_BELOW.fingerprint },
+        meta: { kind: 'id', dropOrder: CERTIFICATE_DROP_ORDER.fingerprint },
         header: t('attackSurface.certificates.col.fingerprint', 'Fingerprint (SHA-256)'),
         enableSorting: false,
         cell: ({ row }) => <CopyableFingerprint value={row.original.fingerprint_sha256} />,
@@ -193,7 +210,6 @@ function useColumns(): ColumnDef<CertificateRow>[] {
         cell: ({ row }) => (
           <StackedCell
             truncate
-            className="max-w-[260px]"
             primary={row.original.issuer_cn || '-'}
             secondary={row.original.issuer_org || undefined}
           />
@@ -201,26 +217,26 @@ function useColumns(): ColumnDef<CertificateRow>[] {
       },
       {
         id: 'not_before',
-        meta: { kind: 'date', width: 144, hideBelow: CERTIFICATE_HIDE_BELOW.issuedOn },
+        meta: { kind: 'date', dropOrder: CERTIFICATE_DROP_ORDER.issuedOn },
         header: t('attackSurface.certificates.col.issuedOn', 'Issued on'),
         enableSorting: false,
         cell: ({ row }) => formatDateSafe(row.original.not_before),
       },
       {
         id: 'not_after',
-        meta: { kind: 'date', width: 160 },
+        meta: { kind: 'date' },
         header: t('attackSurface.certificates.col.expiresOn', 'Expires on'),
         enableSorting: false,
         cell: ({ row }) => (
-          <div className="flex flex-col items-end gap-1">
+          <div className="flex flex-col items-end gap-0.5">
             <span>{formatDateSafe(row.original.not_after)}</span>
-            <CertificateStatusPill row={row.original} />
+            <CertificateStatusPill row={row.original} compact />
           </div>
         ),
       },
       {
         id: 'first_seen',
-        meta: { kind: 'datetime-recent', hideBelow: CERTIFICATE_HIDE_BELOW.detected },
+        meta: { kind: 'datetime-recent', dropOrder: CERTIFICATE_DROP_ORDER.detected },
         header: t('attackSurface.certificates.col.detected', 'Detected'),
         enableSorting: false,
         cell: ({ row }) => <RelativeTime date={row.original.first_seen} />,
@@ -374,6 +390,9 @@ export function EASMCertificates() {
       />
       <DataTable
         columns={columns}
+        // Widths follow the header and the rows on screen (column-sizing.ts):
+        // one row height, no column wider than what it holds.
+        columnSizing="content"
         data={list.rows}
         getRowId={(c) => c.asset_id}
         showSearch={false}

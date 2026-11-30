@@ -191,6 +191,13 @@ Request
 Handler
 ```
 
+On a URL-tenant route a caller who is not in the organization (never a
+member, or offboarded) gets **404 "Tenant not found"**, the exact answer of
+an unknown slug or id, so a signed-in account cannot learn which
+organizations exist. A suspended member is still in the organization and gets
+403. The token-tenant chain (`RequireActiveMembershipFromJWT`) keeps 403: its
+organization comes from the caller's own token.
+
 ### Organization suspension
 
 Every credential that reaches an organization asks one access gate
@@ -1160,8 +1167,9 @@ identity: the password-reset link (`POST /api/v1/admin/platform-users/{user_id}/
 marking an e-mail verified (`.../mark-verified`) and the two-factor reset
 (`.../mfa/reset`). They need `platform.users.credentials`, which only the owner
 role holds (account support and `platform_admin` hold `platform.users.support`,
-not this); step-up, a reason and the audit row are unchanged, and the
-two-factor reset still needs a second administrator's approval.
+not this); each takes a fresh step-up (never the session's step-up
+window), a reason and the audit row, and the two-factor reset still needs a
+second administrator's approval.
 
 Without email, a new organization owner's set-password link
 (`POST /api/v1/admin/platform-users/{user_id}/setup-link`, body
@@ -2067,7 +2075,8 @@ a personal address, or be a work domain nobody has verified.
 - **Trusted organizations** (`/api/v1/organization/trusts`):
   - reading needs owner/admin plus `members:read`; every change needs an owner with step-up;
   - the service checks the caller's side: the host asks and changes settings, the home accepts, either ends;
-  - a third organization gets 404.
+  - a third organization gets 404;
+  - a request answers the same for every domain and the host sees the home's name only after it accepts; 10 requests a day per host (`docs/architecture/trusted-organizations.md`).
 - **Home-realm sign-in:** an active trust lets a home organization's identity provider sign its people in to the host, within the trust's role ceiling (viewer or member). This is never weaker than the host's SSO and 2FA policy.
 - **Ending a trust** suspends the host's external members homed there.
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { groupRefusals } from '../refusal-groups'
+import { currentRefusal, groupRefusals, splitRefusals } from '../refusal-groups'
 import type { CITokenRefusal } from '../../types'
 
 const refusal = (over: Partial<CITokenRefusal>): CITokenRefusal =>
@@ -71,5 +71,51 @@ describe('groupRefusals', () => {
       refusal({ id: 'new', ref: 'refs/heads/new', at: '2026-11-25T00:00:00Z' }),
     ])
     expect(groups.map((g) => g.refusal.id)).toEqual(['new', 'old'])
+  })
+})
+
+describe('refusals judged again by the current rules', () => {
+  const allowed = (over: Partial<CITokenRefusal> = {}) =>
+    refusal({
+      now: { state: 'admitted', rule: 'refs', value: 'feature/*', config_id: 'c1' },
+      ...over,
+    } as Partial<CITokenRefusal>)
+
+  it('splits the jobs the current rules admit from those still refused', () => {
+    const { refused, allowed: ok } = splitRefusals([
+      allowed({ id: 'a' }),
+      refusal({ id: 'b' }),
+      refusal({ id: 'c', now: { state: 'unknown' } } as Partial<CITokenRefusal>),
+      refusal({
+        id: 'd',
+        now: { state: 'refused', reasons: ['event_not_allowed'] },
+      } as Partial<CITokenRefusal>),
+    ])
+    expect(ok.map((r) => r.id)).toEqual(['a'])
+    // Unknown (cannot be judged again) and no judgement at all stay refused.
+    expect(refused.map((r) => r.id)).toEqual(['b', 'c', 'd'])
+  })
+
+  it('shows the cause the current rules refuse for', () => {
+    const r = refusal({
+      now: { state: 'refused', reasons: ['event_not_allowed'] },
+    } as Partial<CITokenRefusal>)
+    expect(currentRefusal(r).reasons).toEqual(['event_not_allowed'])
+    const unknown = refusal({ now: { state: 'unknown' } } as Partial<CITokenRefusal>)
+    expect(currentRefusal(unknown).reasons).toEqual(['ref_not_allowed'])
+  })
+
+  it('groups the same job with its first and last time, apart from an allowed one', () => {
+    const groups = groupRefusals([
+      refusal({ id: 'a', at: '2026-11-19T10:00:00Z' }),
+      refusal({ id: 'b', at: '2026-11-21T10:00:00Z' }),
+      refusal({ id: 'c', at: '2026-11-20T10:00:00Z' }),
+      allowed({ id: 'd' }),
+    ])
+    expect(groups).toHaveLength(2)
+    const still = groups.find((g) => g.refusal.id === 'b')
+    expect(still?.count).toBe(3)
+    expect(still?.firstAt).toBe('2026-11-19T10:00:00Z')
+    expect(still?.lastAt).toBe('2026-11-21T10:00:00Z')
   })
 })

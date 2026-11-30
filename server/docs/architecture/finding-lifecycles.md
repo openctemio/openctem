@@ -66,6 +66,7 @@ finding (`findinglifecycle.EvaluateMove`, `internal/app/finding/lifecycle_moves.
 | `POST /findings/bulk/status`, remediation group and campaign resolves, Jira inbound | each finding decided on its own, landing on the target's default sub-status |
 | `/actions/fix-applied`, `/actions/verify`, `/actions/reject-fix` and the by-filter forms | the same narrowing; action routes take no fields, so a move that requires them is refused there |
 | Approval requests (false positive, accepted) | the request itself is narrowed (permission, note length, actor kind); a request that would need fields is refused until requests carry them |
+| Approval decisions (a second person's approval, a group exception's request and approval, the sole member's own approval of one request or a group) | decided again from where the finding is now, with the person who requests or decides as the actor (`approvalMoveError`): a move the lifecycle no longer allows, or whose guard that person does not meet, leaves the request pending, or the group member undecided |
 | GitHub issue webhook | decided as the ticket actor |
 | Assign to owners | starts work (confirmed → in_progress) only when the lifecycle lets it; the assignment happens either way |
 | `GET /findings/{id}/transitions`, `POST /findings/transitions/preview` | list the moves with the sub-status each lands on, the transition, the longer note and the fields it needs, and the organization's reasons for a refusal |

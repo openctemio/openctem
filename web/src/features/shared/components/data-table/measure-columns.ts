@@ -100,6 +100,13 @@ export function measureColumns(root: HTMLElement, ids: readonly string[]): Colum
         el.style.containerType = 'normal'
         el.style.contain = 'none'
         if (el.style.maxWidth) el.style.maxWidth = 'none'
+        // A row that folds its items into "+N" (useFitCount) is as wide as
+        // all of them, not as the folded row it shows.
+        const all = Number(el.dataset.fitNatural)
+        if (all > 0) {
+          el.style.width = `${all}px`
+          el.style.flex = 'none'
+        }
       })
       line
         .querySelectorAll<HTMLElement>('.truncate, [class*="line-clamp"], [class*="max-w-"]')

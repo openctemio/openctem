@@ -30,7 +30,9 @@ sequenceDiagram
     participant API as OpenCTEM API
     participant ENTRA as Microsoft Entra ID
 
-    PA->>API: Organization > Single sign-on > SAML > Download SP metadata (XML)
+    PA->>API: Elevate as Platform owner (reason + authenticator code)
+    PA->>API: Organization > Single sign-on > SAML > Create the SAML address
+    PA->>API: Service provider details > Download SP metadata (XML)
     API-->>PA: SP metadata (entity ID, ACS URL, built on APP_URL)
     PA->>EA: hand over the SP metadata file
     EA->>ENTRA: Enterprise applications > New > Create your own (non-gallery)<br/>Single sign-on > SAML > Upload metadata file
@@ -44,15 +46,15 @@ sequenceDiagram
     PA->>API: Enable SAML login + Save
     alt organization has an owner
         API-->>OO: pending change (in-app + email)
-        OO->>API: Settings > Sign-in and oversight > Sign-in > SSO approvals > Approve (step-up)
+        OO->>API: Settings > Sign-in and oversight > Sign-in > Joining > SSO changes > Approve (step-up)
     end
     PA->>API: Verified domains: add domain, publish TXT, Verify now
     API->>API: DNS TXT lookup (_openctem-verify.domain)
-    PA->>API: test: https://app/login?org=slug signs in through Entra
+    PA->>API: test: open the Login URL (SP-initiated); ?org=slug lists OIDC providers only
     PA->>API: optional: Require single sign-on (preconditions checked)
 ```
 
-The OIDC variant replaces steps 1 to 9: the Entra admin registers an app
+The OIDC variant replaces the SAML steps: the Entra admin registers an app
 (App registrations), adds the redirect URI `https://<app>/auth/sso/callback/entra_id`
 and the optional ID token claims `xms_edov` (required) and `auth_time`, creates
 a client secret, and hands over the client ID, the **Directory (tenant) ID
@@ -172,11 +174,17 @@ In OpenCTEM:
 2. The frontend origin is trusted: set `SSO_ALLOWED_REDIRECT_URIS`, or make sure
    `APP_URL` (which seeds CORS, `SMTP_BASE_URL` and the allow-list) is correct.
 3. Platform admin console, Organizations, the organization, **Single sign-on**
-   tab: open **Microsoft Entra ID**. The "Set up in Microsoft Entra ID" block
+   tab. Changing it needs the **Platform owner** role (`platform.tenants.sso.write`),
+   acting as it: with the default `ADMIN_ELEVATION=required`, click **Elevate**,
+   choose **Platform owner**, give a reason and an authenticator code. Until then
+   the tab says "Changing it requires a super admin." and is read-only. Each change
+   asks for step-up (**Confirm it is you**) at most every five minutes. Open
+   **Microsoft Entra ID** under **Single sign-on (SSO)**. The "Set up in Microsoft Entra ID" block
    lists the redirect URI and the claims with copy buttons. Enter the display
    name, Directory (tenant) ID, Client ID and the secret, then save.
 4. If the organization already has an owner, the save waits: an owner approves
-   it under **Settings, SSO approvals** in the organization's own app (§3).
+   it in the organization's own app under **Settings > Sign-in and oversight >
+   Sign-in**, tab **Joining**, **SSO changes** (§3).
 5. Same tab, **Verified domains**: add the email domain, publish the DNS TXT
    record, choose Verify now.
 6. Test: open `FRONTEND/login`, type an email at that domain; the page offers
@@ -233,7 +241,7 @@ dev, `http://localhost:3000`).
    | Path | Redirect (reply) URI to register in Azure |
    |------|--------------------------------------------|
    | **Path B** — per-tenant Entra SSO | `FRONTEND/auth/sso/callback/entra_id` |
-   | **Path A** — social Microsoft | `FRONTEND/auth/callback` |
+   | **Path A** — social Microsoft | `FRONTEND/auth/callback/microsoft` |
 
    Example (prod): `https://app.example.com/auth/sso/callback/entra_id`.
    These must match **exactly** (scheme, host, port, path). A mismatch causes
@@ -303,7 +311,9 @@ routes `/api/v1/settings/identity-providers` and `/api/v1/settings/verified-doma
 were removed). Open **Organizations**, choose the organization, then the
 **Single sign-on** tab. The provider is backed by
 `POST /api/v1/admin/tenants/{tenantId}/sso/identity-providers` and stored encrypted
-in `tenant_identity_providers`. Writes need a super-admin session with step-up.
+in `tenant_identity_providers`. Writes need `platform.tenants.sso.write` (the
+Platform owner role, acting as it after **Elevate** when `ADMIN_ELEVATION=required`)
+and step-up.
 
 The **Microsoft Entra ID** entry opens with a read-only "Set up in Microsoft
 Entra ID" block: the redirect URI (`APP_URL` origin plus
@@ -329,7 +339,8 @@ an organization that already has an owner. Creating or updating an identity
 provider (and saving a SAML config) is then stored as a pending change (HTTP 202,
 `sso_pending_changes`), every active owner is notified (in-app, plus email when
 SMTP is configured), and nothing is applied until an owner approves it under
-**Settings, SSO approvals** in the organization's own app. Changes expire after 7
+**Settings > Sign-in and oversight > Sign-in**, tab **Joining**, **SSO changes**, in
+the organization's own app. Changes expire after 7
 days and a newer submission replaces an older one. An organization with no owner
 yet (first-time setup) is applied directly, and so are deletes, SSO enforcement
 and verified domains. Code: `internal/app/auth/sso_change.go`.
@@ -348,7 +359,7 @@ SSO_ENTRA_CLIENT_ID=<application-client-id>
 SSO_ENTRA_CLIENT_SECRET=<client-secret-value>     # plaintext; env is the trust boundary
 SSO_ENTRA_TENANT_ID=<directory-guid>              # default "common"
 SSO_ENTRA_ALLOWED_DOMAINS=example.com,acme.com    # CSV; REQUIRED when TENANT_ID is common/organizations/consumers
-SSO_ENTRA_DEFAULT_ROLE=member                     # default member
+SSO_ENTRA_DEFAULT_ROLE=member                     # default viewer
 SSO_ENTRA_AUTO_PROVISION=true                     # default true
 SSO_ENTRA_DISPLAY_NAME=Microsoft Entra ID
 
@@ -418,8 +429,8 @@ Auto-provisioning decision (`jitProvisioningAllowed`), all branches fail-closed:
 - The organization's email-domain security setting must allow the address.
 
 If JIT isn't permitted, the login is refused with "not a member of this
-organization": the user must be **invited** first (Settings, Team,
-Invitations, in the organization's app). Also: with the sign-up policy at
+organization": the user must be **invited** first (Settings > People and
+access > Members, in the organization's app). Also: with the sign-up policy at
 `admin_only`, a federated login can only bind to an existing/pre-invited
 account; it will never create a brand-new user.
 
@@ -465,7 +476,12 @@ the answer says nothing about whether the email has an account. Code:
 `internal/app/auth/discovery.go`, web hook `use-email-discovery`.
 
 **By slug.** `https://app.example.com/login?org=<slug>` works without a verified
-domain. The organization's SSO page and the console show this URL.
+domain. The console shows this URL (**SSO login URL**) once an OIDC provider is active.
+
+Both list the organization's **OIDC** providers only. A SAML connection is not
+offered there: people start at its **Login URL (SP-initiated)**
+(`/api/v1/auth/saml/<connection-id>/login`), or at the Entra application's tile
+when its **Sign on URL** is set to that address.
 
 From there:
 
@@ -498,10 +514,12 @@ always sign in with a password (break-glass).
 
 This is the #1 symptom and almost always means **the provider isn't configured
 for that path/org**. `ErrSSOProviderNotFound` → HTTP 404 *"SSO provider not
-configured"*; `ErrSSOTenantNotFound` → 404 *"Organization not found"*. Checklist:
+configured"*; an unknown organization (`ErrSSOTenantNotFound`) answers the same
+404 *"SSO provider not configured"* (`SSO_NOT_CONFIGURED`), so nothing says
+whether the organization exists. Checklist:
 
-1. **Org slug** — is `?org=<slug>` present and correct? A wrong/missing slug →
-   404 "Organization not found."
+1. **Org slug** — is `?org=<slug>` present and correct? A wrong slug answers
+   the same 404; a missing one is a 400 "org parameter is required"
 2. **Path B, tenant config** — does the tenant have an **active** `entra_id`
    provider in the admin console (organization, Single sign-on tab)? Inactive/absent + no env fallback
    ⇒ 404.
@@ -543,8 +561,8 @@ list). It must match the URL the UI sends: `FRONTEND/auth/sso/callback/entra_id`
 
 JIT provisioning was refused (§4). Either **verify the email domain** (admin
 console, organization, Single sign-on, Verified domains) with `auto_provision=true`
-and the domain's JIT switch on, or **invite** the user (Settings, Team,
-Invitations). Confirm the email's domain matches a verified/allowed domain.
+and the domain's JIT switch on, or **invite** the user (Settings > People and
+access > Members). Confirm the email's domain matches a verified/allowed domain.
 
 ### "SSO provider not configured" although the organization has an Entra provider
 
@@ -572,8 +590,8 @@ the application with Conditional Access and sign in again.
 The assertion was refused; the API log has the reason. Usual causes: the
 signing certificate in OpenCTEM is not Entra's current one (import the
 metadata again after a rollover), the Identifier (entity ID) or Reply URL in
-Entra does not match the SP metadata (upload it again after changing `APP_URL`
-or the organization slug), a SHA-1 signature (set SHA-256 in Entra), clock
+Entra does not match the SP metadata (upload it again after changing `APP_URL`;
+renaming the organization does not change it), a SHA-1 signature (set SHA-256 in Entra), clock
 skew, or a replayed or IdP-initiated response (start from OpenCTEM's sign-in
 page). An assertion without an email address is refused too (keep the
 `emailaddress` claim).
@@ -709,13 +727,17 @@ SAML is an alternative to Path B (OIDC) for organization SSO. Setup is an
 exchange of two metadata files; nothing is typed by hand.
 
 1. **Download our metadata.** Admin console > Customers > Organizations > the
-   organization > Single sign-on > SAML > **Download SP metadata (XML)**. The
-   file is built on `APP_URL` (set it on the API first).
+   organization > Single sign-on (elevated as **Platform owner**, see the
+   checklist above) > SAML 2.0 > Service provider details: **Create the SAML
+   address** the first time, then **Download SP metadata (XML)**. The file is
+   built on `APP_URL` (set it on the API first).
 2. **Create the Entra application.** Microsoft Entra admin center > Enterprise
    applications > New application > Create your own application > "Integrate
    any other application you don't find in the gallery (Non-gallery)". Open it >
    Single sign-on > SAML > **Upload metadata file**, pick the file from step 1,
-   and save (Entra fills Identifier and Reply URL). Under Users and groups,
+   and save (Entra fills Identifier and Reply URL). Set **Sign on URL** to the
+   **Login URL (SP-initiated)** so the My Apps tile starts the sign-in at
+   OpenCTEM (IdP-initiated responses are refused). Under Users and groups,
    assign who may sign in.
 3. **Claims.** Attributes & Claims > Unique User Identifier (Name ID): source
    attribute `user.objectid`, name identifier format **Persistent**. Keep the
@@ -728,10 +750,11 @@ exchange of two metadata files; nothing is typed by hand.
    then sends the `multipleauthn` authentication context.
 4. **Import Entra's metadata.** In the Entra application, SAML Certificates >
    copy **App Federation Metadata Url**. In the OpenCTEM SAML form > Import from
-   metadata, paste it and select **Import** (or upload the Federation Metadata
-   XML file). The entity ID, sign-in URL and signing certificate(s) are filled
+   metadata, paste it and select **Import** (or **Upload file** with the
+   Federation Metadata XML). The entity ID, sign-in URL and signing certificate(s) are filled
    in; when Entra holds a current and a next certificate, both are trusted, so a
-   rollover does not stop sign-in. Turn on **Enable SAML login** and save. An
+   rollover does not stop sign-in. Turn on **Enable SAML login** and click
+   **Save changes**. An
    organization with an owner gets a pending change that an owner approves.
 5. **Verify the domain and test.** Under Verified domains, publish the TXT
    record and verify the organization's email domain (JIT and the claim of

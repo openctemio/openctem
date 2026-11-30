@@ -1,6 +1,7 @@
 {
   "errors.APPROVAL_REQUIRED": "Thay đổi này cần người phê duyệt. Hãy gửi yêu cầu phê duyệt.",
   "errors.APP_UPDATED_RELOADING": "{product} vừa được cập nhật. Đang tải lại phiên bản mới nhất.",
+  "errors.ASSET_GROUP_IN_USE": "Có lượt quét đang dùng nhóm tài sản này. Hãy bỏ nhóm khỏi các lượt quét đó, hoặc xóa các lượt quét, rồi xóa nhóm.",
   "errors.BAD_REQUEST": "Yêu cầu không hợp lệ. Kiểm tra các giá trị rồi thử lại.",
   "errors.BULK_DISMISS_TOO_LARGE": "Mỗi lần chỉ đánh dấu “Không cần sửa” được tối đa 500 phát hiện. Hãy thu hẹp lựa chọn, hoặc tạo quy tắc cho mẫu lặp lại.",
   "errors.BULK_NOT_ALLOWED": "Không thể thay đổi hàng loạt. Thay đổi từng mục.",

@@ -75,7 +75,7 @@ func runHomeRealm(t *testing.T, c homeRealmCase) {
 		settings := orgtrust.DefaultSettings()
 		settings.AcceptHomeSSO = c.acceptSSO
 		settings.RequireMFAEvidence = c.requireMFA
-		trust, _ = orgtrust.New(a.ID(), b.ID(), settings, shared.NewID())
+		trust, _ = orgtrust.New(a.ID(), b.ID(), "home.example", settings, shared.NewID())
 		if c.trustActive {
 			_ = trust.Accept(shared.NewID(), false, time.Now())
 		}
@@ -186,7 +186,7 @@ func TestHomeRealm_MFARequiredHost(t *testing.T) {
 			home := b.ID()
 			_ = m.Classify(tenant.Classification{Kind: tenant.MemberKindExternal, HomeTenantID: &home, Domain: "partner.example"}, tenant.ExternalAccess{}, time.Now())
 			h.tenants.membershipByTenant = map[string]*tenant.Membership{a.ID().String(): m}
-			trust, _ := orgtrust.New(a.ID(), b.ID(), orgtrust.DefaultSettings(), shared.NewID())
+			trust, _ := orgtrust.New(a.ID(), b.ID(), "home.example", orgtrust.DefaultSettings(), shared.NewID())
 			_ = trust.Accept(shared.NewID(), tc.attests, time.Now())
 			h.svc.SetHomeRealm(fakeTrusts{t: trust}, fakeHomeOwners{"partner.example": b.ID()})
 

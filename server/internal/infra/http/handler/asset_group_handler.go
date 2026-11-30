@@ -232,6 +232,8 @@ func (h *AssetGroupHandler) handleServiceError(w http.ResponseWriter, err error)
 		apierror.SafeForbidden(err).WriteJSON(w)
 	case errors.Is(err, shared.ErrNotFound):
 		apierror.NotFound("Asset group").WriteJSON(w)
+	case errors.Is(err, assetgroup.ErrGroupInUse):
+		apierror.FromCode(apierror.CodeAssetGroupInUse).WriteJSON(w)
 	case errors.Is(err, shared.ErrAlreadyExists):
 		apierror.Conflict("Asset group already exists").WriteJSON(w)
 	case errors.Is(err, shared.ErrValidation):

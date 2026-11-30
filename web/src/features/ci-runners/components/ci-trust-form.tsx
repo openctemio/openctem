@@ -56,6 +56,7 @@ import { manageScopeSupported } from './ci-trust-scope'
 import { CIPipelineDefinitions } from './ci-pipeline-definitions'
 import { fixLabel } from './ci-refusals'
 import { Field, SwitchRow } from './ci-form-parts'
+import { CIRefCheck } from './ci-ref-check'
 
 /** A list with one more entry (kept once). */
 function withEntry(list: string[] | undefined, v: string): string[] {
@@ -407,17 +408,18 @@ export function TrustConfigForm({
         hint={withSeveral(
           t(
             'scans.ci.trust.refsHint',
-            'Empty admits every ref. For a pull request, its source branch.'
+            'Empty admits every branch and tag. Use * for any text within one part (main, feature/*, feature/SDLCLAB-*) and ** for any number of parts (feature/**). Every branch: refs/heads/**. Every tag: refs/tags/**. A pull request is matched as pull/<number> (pull/*), a GitLab merge request pipeline as merge-requests/<number> (merge-requests/*) or by its source branch. For protected branches only, use the switch below.'
           )
         )}
       >
         <Input
           id="ci-refs"
-          placeholder={t('scans.ci.trust.refsPlaceholder', 'main, release/*')}
+          placeholder={t('scans.ci.trust.refsPlaceholder', 'main, feature/*')}
           value={refs}
           onChange={(e) => setRefs(e.target.value)}
         />
       </Field>
+      <CIRefCheck entries={parseList(refs)} />
       {traits.protectedRef !== 'none' && (
         <SwitchRow
           id="ci-protected"
