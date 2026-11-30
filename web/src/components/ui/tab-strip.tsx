@@ -334,7 +334,7 @@ function TabStripScrollButton({ side }: { side: 'start' | 'end' }) {
           : t('common.tabStrip.more', 'Show more tabs')
       }
       className={cn(
-        'absolute top-0 bottom-px z-10 hidden w-8 cursor-pointer items-center justify-center bg-background text-muted-foreground hover:text-foreground',
+        'absolute top-1 z-10 hidden size-8 cursor-pointer items-center justify-center rounded-md bg-background text-muted-foreground hover:text-foreground',
         side === 'start'
           ? 'start-0 pointer-fine:peer-data-[fade-start=true]/strip:flex'
           : 'end-0 pointer-fine:peer-data-[fade-end=true]/strip:flex'
