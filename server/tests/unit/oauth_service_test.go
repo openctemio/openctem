@@ -1175,6 +1175,10 @@ func (m *mockOAuthUserRepo) UpdatePasswordHash(_ context.Context, _ shared.ID, _
 }
 
 // UpdateProfile and UpdatePreferences store like Update in this fake.
-func (m *mockOAuthUserRepo) UpdateProfile(ctx context.Context, u *user.User) error { return m.Update(ctx, u) }
+func (m *mockOAuthUserRepo) UpdateProfile(ctx context.Context, u *user.User) error {
+	return m.Update(ctx, u)
+}
 
-func (m *mockOAuthUserRepo) UpdatePreferences(ctx context.Context, u *user.User) error { return m.Update(ctx, u) }
+func (m *mockOAuthUserRepo) UpdatePreferences(ctx context.Context, u *user.User) error {
+	return m.Update(ctx, u)
+}

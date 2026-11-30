@@ -3142,6 +3142,10 @@ func TestAuthService_Register_InvitationFromDomainHolderStillVerifies(t *testing
 }
 
 // UpdateProfile and UpdatePreferences store like Update in this fake.
-func (m *mockAuthUserRepo) UpdateProfile(ctx context.Context, u *user.User) error { return m.Update(ctx, u) }
+func (m *mockAuthUserRepo) UpdateProfile(ctx context.Context, u *user.User) error {
+	return m.Update(ctx, u)
+}
 
-func (m *mockAuthUserRepo) UpdatePreferences(ctx context.Context, u *user.User) error { return m.Update(ctx, u) }
+func (m *mockAuthUserRepo) UpdatePreferences(ctx context.Context, u *user.User) error {
+	return m.Update(ctx, u)
+}
