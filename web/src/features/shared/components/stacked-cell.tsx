@@ -36,16 +36,19 @@ export function StackedCell({
 }: StackedCellProps) {
   const hasSecondary = secondary !== null && secondary !== undefined && secondary !== ''
   // A clamped line is cut on purpose only with its full text as the title.
-  const clamp = (value: ReactNode) =>
+  // With a second line under it the first line is one line too, so the pair
+  // holds the table's row height (owner 2026-11-30: a name on two lines over
+  // its type made a 59 px row among 40 px ones); alone it may take two.
+  const clamp = (value: ReactNode, lines: 1 | 2) =>
     truncate
       ? {
           title: plainText(value),
           'data-cut-tooltip': plainText(value) !== undefined ? '' : undefined,
-          className: 'line-clamp-2 break-words',
+          className: lines === 1 ? 'truncate' : 'line-clamp-2 break-words',
         }
       : { className: undefined }
-  const top = clamp(primary)
-  const bottom = clamp(secondary)
+  const top = clamp(primary, hasSecondary ? 1 : 2)
+  const bottom = clamp(secondary, 2)
   return (
     <div className={cn('min-w-0', className)}>
       <div {...top} className={cn('font-medium', top.className)}>

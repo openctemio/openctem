@@ -576,8 +576,10 @@ export const ROUTE_STATES: Record<string, RouteState> = {
   // editor expanded: the state a filter edit is left in.
   // The asset list with its Labels column on (off by default): the owner's
   // report of 2026-11-30 (chips stacked, cut, "Add label" on its own line).
+  // Searched to the seeded e2e assets: the long labels (seed-matrix.sh) and
+  // the web services' facts are on the first rows.
   '/assets@labels': {
-    path: '/assets',
+    path: '/assets?q=e2e',
     act: async (page) => {
       const display = page.locator('main').getByRole('button', { name: /^display/i })
       await display.first().waitFor({ state: 'visible', timeout: 20_000 })

@@ -483,12 +483,10 @@ export function InventoryTable({
           // turns it back on; the row sheet lists the facts).
           dropOrder: DROP_ORDER.service,
           // The cell folds its chips to the width it is given; the column asks
-          // for its whole facts line (`data-fit-natural`) up to 440 px, and
-          // never goes below the status, the port and "+N".
-          minWidth: 268,
+          // for its whole facts line (`data-fit-natural`) up to 440 px, so a
+          // row with two facts does not hold a 270 px column open.
           maxWidth: 440,
-          sizeReason:
-            'service facts fold into "+N": a floor for the status, the port and "+N", a cap so the facts line does not take the row',
+          sizeReason: 'service facts fold into "+N": a cap so the facts line does not take the row',
           label: t('assets.facts.title', 'Service facts'),
         },
         enableSorting: false,
