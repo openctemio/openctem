@@ -538,17 +538,21 @@ export function healthHeadline(
       text: t(
         kinds === 1 ? 'scans.ci.health.kindsRefused.one' : 'scans.ci.health.kindsRefused.other',
         kinds === 1
-          ? '1 kind of job refused in the last {days} days'
-          : '{count} kinds of job refused in the last {days} days',
+          ? '1 kind of job refused in the last {days, plural, one {# day} other {# days}}'
+          : '{count, plural, one {# kind} other {# kinds}} of job refused in the last {days, plural, one {# day} other {# days}}',
         { count: kinds, days: REFUSAL_NOTICE_DAYS }
       ),
     }
   if (refused.length > 0)
     return {
       ok: true,
-      text: t('scans.ci.health.noneRecent', 'No job refused in the last {days} days', {
-        days: REFUSAL_NOTICE_DAYS,
-      }),
+      text: t(
+        'scans.ci.health.noneRecent',
+        'No job refused in the last {days, plural, one {# day} other {# days}}',
+        {
+          days: REFUSAL_NOTICE_DAYS,
+        }
+      ),
     }
   if (allowed.length > 0)
     return {
