@@ -10,7 +10,14 @@ import type { MetricUnit } from '@/lib/format-metric'
 import type { Polarity as KitPolarity, SkeletonKind } from '@/components/dashboard-kit'
 import type { Dimension, Polarity, ResultShape, WidgetSpec } from './api/widget-spec'
 
-export type MetricGroup = 'ctem' | 'exposure' | 'attack_surface' | 'remediation' | 'threat_intel'
+export type MetricGroup =
+  | 'ctem'
+  | 'exposure'
+  | 'attack_surface'
+  | 'remediation'
+  | 'threat_intel'
+  | 'compliance'
+  | 'operations'
 
 export interface MetricMeta {
   id: string
@@ -23,6 +30,8 @@ export interface MetricMeta {
    * group-by): `<prefix>.<key>`. Unset: the keys are dimension values.
    */
   keyPrefix?: string
+  /** Appended to a breakdown key's message key: `<prefix>.<key><suffix>`. */
+  keySuffix?: string
   /** The breakdown's keys have a natural order (expiry bands): keep it. */
   ordinal?: boolean
 }
@@ -114,6 +123,24 @@ export const METRICS: readonly MetricMeta[] = [
     keyPrefix: 'emergingThreats.level',
     ordinal: true,
   },
+  // Rows are benchmarks named by the server, failing first.
+  {
+    id: 'compliance.benchmarks',
+    group: 'compliance',
+    unit: 'percent',
+    defaultGroupBy: [],
+    ordinal: true,
+  },
+  // Rows are sensor states in ladder order, named as on the sensors page.
+  {
+    id: 'sensors.state',
+    group: 'operations',
+    unit: 'count',
+    defaultGroupBy: [],
+    keyPrefix: 'sensors.state',
+    keySuffix: '.label',
+    ordinal: true,
+  },
 ]
 
 export const METRIC_GROUPS: readonly MetricGroup[] = [
@@ -122,6 +149,8 @@ export const METRIC_GROUPS: readonly MetricGroup[] = [
   'attack_surface',
   'remediation',
   'threat_intel',
+  'compliance',
+  'operations',
 ]
 
 const BY_ID = new Map(METRICS.map((m) => [m.id, m]))
@@ -242,7 +271,8 @@ export function skeletonFor(shape: ResultShape | undefined): SkeletonKind {
 export interface MetricEmptyAction {
   labelKey: string
   fallback: string
-  form: 'import' | 'scan'
+  /** The create form the link opens on its page; unset: the page itself. */
+  form?: 'import' | 'scan'
   path: string
   needs: readonly string[]
 }
@@ -261,15 +291,39 @@ const SCAN_ACTION: MetricEmptyAction = {
   path: '/scans',
   needs: ['scans:write'],
 }
-const SCAN_METRICS = new Set([
-  'coverage.discovery',
-  'attack_paths.to_crown_jewels',
-  'surface.new_assets',
-  'certificates.expiry',
-])
+const SENSOR_ACTION: MetricEmptyAction = {
+  labelKey: 'dashboards.empty.sensor',
+  fallback: 'Add a sensor',
+  path: '/sensors',
+  needs: ['sensors:write'],
+}
+const CAMPAIGN_ACTION: MetricEmptyAction = {
+  labelKey: 'dashboards.empty.campaign',
+  fallback: 'Start a campaign',
+  path: '/remediation/campaigns',
+  needs: ['findings:remediation:write'],
+}
+
+/**
+ * The step that brings in what a metric counts. Figures read from assets,
+ * scans and benchmark checks need a scan; emerging threats need the
+ * technologies a scan finds; the fleet needs a sensor; campaign progress
+ * needs a campaign. Every other metric counts findings: bring some in.
+ */
+const EMPTY_ACTIONS: Readonly<Record<string, MetricEmptyAction>> = {
+  'coverage.discovery': SCAN_ACTION,
+  'attack_paths.to_crown_jewels': SCAN_ACTION,
+  'surface.new_assets': SCAN_ACTION,
+  'certificates.expiry': SCAN_ACTION,
+  'surface.posture': SCAN_ACTION,
+  'intel.emerging_threats': SCAN_ACTION,
+  'compliance.benchmarks': SCAN_ACTION,
+  'sensors.state': SENSOR_ACTION,
+  'remediation.campaign_progress': CAMPAIGN_ACTION,
+}
 
 export function metricEmptyAction(id: string | undefined): MetricEmptyAction | undefined {
   const meta = metricMeta(id)
   if (!meta) return undefined
-  return SCAN_METRICS.has(meta.id) ? SCAN_ACTION : IMPORT_ACTION
+  return EMPTY_ACTIONS[meta.id] ?? IMPORT_ACTION
 }

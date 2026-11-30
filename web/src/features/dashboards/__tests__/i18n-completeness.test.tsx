@@ -102,6 +102,8 @@ const REASONS = [
   'no_closures',
   'no_active_campaigns',
   'too_few_closed',
+  'no_sensors',
+  'no_benchmarks',
 ]
 
 function dynamicKeys(): string[] {

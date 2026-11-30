@@ -14,6 +14,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	sensordom "github.com/openctemio/openctem/server/pkg/domain/sensor"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/httpsec"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/validator"
@@ -215,6 +216,31 @@ func TestSensorFleetHealth_ResponseFields(t *testing.T) {
 	for _, state := range sensordom.AllStates() {
 		if _, ok := st.ByState[string(state)]; !ok {
 			t.Errorf("by_state is missing %q (every state is listed, zeros included)", state)
+		}
+	}
+
+	// The sensor fleet dashboard widget counts exactly what the stats count.
+	tid, err := shared.IDFromString(f.tenantID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	widget, err := f.sh.FleetStateCounts(context.Background(), tid)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for state, n := range st.ByState {
+		if widget[state] != n {
+			t.Errorf("widget %s = %d, stats %d", state, widget[state], n)
+		}
+	}
+	// Another organization's widget counts none of these sensors.
+	other, err := f.sh.FleetStateCounts(context.Background(), shared.NewID())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for state, n := range other {
+		if n != 0 {
+			t.Errorf("another organization counts %d %s sensors", n, state)
 		}
 	}
 }

@@ -240,7 +240,10 @@ export function WidgetView({
       : undefined
   const emptyAction =
     next && next.needs.every((p) => hasPermission(p))
-      ? { label: t(next.labelKey, next.fallback), href: openFormHref(next.path, next.form) }
+      ? {
+          label: t(next.labelKey, next.fallback),
+          href: next.form ? openFormHref(next.path, next.form) : next.path,
+        }
       : undefined
   // The filters the findings table's list carries (Fix next opens open P0 to P2).
   const filters =
