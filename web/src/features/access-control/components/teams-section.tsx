@@ -171,7 +171,7 @@ export function TeamsSection({ frame }: SectionProps) {
   const columns: ColumnDef<Group>[] = [
     {
       accessorKey: 'name',
-      meta: { kind: 'name', pin: 'start', minWidth: 220, label: teamLabel },
+      meta: { kind: 'name', pin: 'start', label: teamLabel },
       enableHiding: false,
       header: ({ column }) => <DataTableColumnHeader column={column} title={teamLabel} />,
       cell: ({ row }) => {
@@ -199,7 +199,7 @@ export function TeamsSection({ frame }: SectionProps) {
     {
       id: 'kind',
       accessorFn: (g) => g.group_type ?? g.type ?? 'team',
-      meta: { kind: 'status', width: 148, label: kindColLabel },
+      meta: { kind: 'status', label: kindColLabel },
       header: ({ column }) => <DataTableColumnHeader column={column} title={kindColLabel} />,
       cell: ({ row }) => (
         <Badge variant="outline">{kindLabel(row.original.group_type ?? row.original.type)}</Badge>

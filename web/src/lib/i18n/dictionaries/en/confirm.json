@@ -558,6 +558,8 @@
   "confirm.scopeChange.approveManyTitle": "Approve {count} scope changes?",
   "confirm.scopeChange.approveTitle": "Approve the change to {pattern}?",
   "confirm.scopeChange.rejectDesc": "The requested change is not applied and leaves the approval queue. To make it later, it has to be requested again.",
+  "confirm.scopeChange.rejectManyButton": "Reject {count, plural, one {# change} other {# changes}}",
+  "confirm.scopeChange.rejectManyTitle": "Reject {count} scope changes?",
   "confirm.scopeChange.rejectTitle": "Reject the change to {pattern}?",
   "confirm.scopeEntry.removeDesc": "Scans stop reaching what only this entry covers. Assets under it and their findings and history stay, flagged as out of scope. Adding it back needs approval.",
   "confirm.scopeEntry.removeTitle": "Remove {pattern} from scope?",
