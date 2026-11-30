@@ -270,6 +270,26 @@ test.describe('layout matrix detector: table cells', { tag: ['@shell'] }, () => 
     expect(found.headerAlign).toEqual([])
   })
 
+  test('headerAlign does not read two counts side by side as one number', async ({ page }) => {
+    const badges = (a: string, b: string) =>
+      `<span style="display:flex;gap:8px"><span>${a}</span><span>${b}</span></span>`
+    const found = await at(
+      page,
+      table(
+        [
+          { id: 'name', head: 'Name', width: 200 },
+          { id: 'usage', head: 'Usage', width: 200 },
+        ],
+        [
+          ['nightly', badges('12', '840')],
+          ['weekly', badges('3', '7')],
+        ],
+        { usage: 'text-align:end' }
+      )
+    )
+    expect(found.headerAlign).toEqual([])
+  })
+
   test('the detectors read role=table lists too', async ({ page }) => {
     const row = (name: string, cell: string) =>
       `<div role="row" style="display:grid;grid-template-columns:200px 120px;height:40px;align-items:center"><div role="cell">${name}</div><div role="cell" style="overflow:hidden;white-space:nowrap">${cell}</div></div>`
