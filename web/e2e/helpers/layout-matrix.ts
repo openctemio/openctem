@@ -2201,13 +2201,54 @@ export async function findMatrixBreaks(
     //   headerAlign         a number column (kind `number`, or every value a
     //                       number) whose values sit at one side of the
     //                       column and its header at the other
+    // What a person sees: aria-hidden decoration (run glyphs, a rate drawn
+    // beside its accessible name) is drawn all the same, so these checks
+    // read it; display, visibility, opacity and sr-only boxes still hide.
+    const unseen = (el: Element): boolean => {
+      for (let a: Element | null = el; a; a = a.parentElement) {
+        const cs = getComputedStyle(a)
+        if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') return true
+        const r = a.getBoundingClientRect()
+        if ((r.width <= 1 || r.height <= 1) && /hidden|clip/.test(cs.overflowX + cs.overflowY))
+          return true
+        if (cs.clip !== 'auto' && cs.clip !== '') return true
+      }
+      return false
+    }
+    const seen = (el: Element) => {
+      const r = el.getBoundingClientRect()
+      return r.width >= 1 && r.height >= 1 && !unseen(el)
+    }
+    /** The inline extent [left, right] of what a cell draws (decoration included). */
+    const seenExtent = (cell: Element): [number, number] | null => {
+      let left = Infinity
+      let right = -Infinity
+      const tw = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT)
+      for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+        const host = n.parentElement
+        if (!host || !(n.textContent ?? '').trim() || unseen(host)) continue
+        wrapRange.selectNodeContents(n)
+        for (const b of Array.from(wrapRange.getClientRects())) {
+          if (b.width < 1 || b.height < 1) continue
+          left = Math.min(left, b.left)
+          right = Math.max(right, b.right)
+        }
+      }
+      for (const el of Array.from(cell.querySelectorAll(CELL_BOX))) {
+        if (!seen(el)) continue
+        const r = el.getBoundingClientRect()
+        left = Math.min(left, r.left)
+        right = Math.max(right, r.right)
+      }
+      return right > left ? [left, right] : null
+    }
     type Grid = { el: Element; head: Element[]; rows: Element[][] }
     const gridsOf = (root: Element): Grid[] => {
       const out: Grid[] = []
       for (const t of Array.from(root.querySelectorAll('table'))) {
-        if (!shown(t)) continue
+        if (!seen(t)) continue
         const own = (tr: Element) => tr.closest('table') === t
-        const trs = Array.from(t.querySelectorAll('tr')).filter((tr) => own(tr) && shown(tr))
+        const trs = Array.from(t.querySelectorAll('tr')).filter((tr) => own(tr) && seen(tr))
         const headTr = trs.find((tr) => tr.parentElement?.tagName === 'THEAD')
         const cellsOf = (tr: Element) =>
           Array.from(tr.children).filter((c) => c.tagName === 'TD' || c.tagName === 'TH')
@@ -2222,9 +2263,9 @@ export async function findMatrixBreaks(
         out.push({ el: t, head: headTr && plain(headTr) ? cellsOf(headTr) : [], rows })
       }
       for (const g of Array.from(root.querySelectorAll('[role="table"], [role="grid"]'))) {
-        if (g.tagName === 'TABLE' || !shown(g)) continue
+        if (g.tagName === 'TABLE' || !seen(g)) continue
         const rowEls = Array.from(g.querySelectorAll('[role="row"]')).filter(
-          (r) => r.closest('[role="table"], [role="grid"]') === g && shown(r)
+          (r) => r.closest('[role="table"], [role="grid"]') === g && seen(r)
         )
         const cellsOf = (r: Element) =>
           Array.from(
@@ -2279,12 +2320,12 @@ export async function findMatrixBreaks(
         // (cellClip) a drawn piece past a clipping box of its cell.
         for (const cells of all) {
           cells.forEach((cell, i) => {
-            if (!shown(cell)) return
+            if (!seen(cell)) return
             const pieces: { r: DOMRect; host: Element; what: string; text: boolean }[] = []
             const tw = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT)
             for (let n = tw.nextNode(); n; n = tw.nextNode()) {
               const host = n.parentElement
-              if (!host || !(n.textContent ?? '').trim() || hidden(host)) continue
+              if (!host || !(n.textContent ?? '').trim() || unseen(host)) continue
               if (host.closest(CELL_CHIP)) continue
               wrapRange.selectNodeContents(n)
               for (const b of Array.from(wrapRange.getClientRects()))
@@ -2292,7 +2333,7 @@ export async function findMatrixBreaks(
                   pieces.push({ r: b, host, what: `"${short(n.textContent, 30)}"`, text: true })
             }
             for (const el of Array.from(cell.querySelectorAll('svg, img'))) {
-              if (!shown(el) || el.closest(CELL_CHIP) || el.parentElement?.closest('svg')) continue
+              if (!seen(el) || el.closest(CELL_CHIP) || el.parentElement?.closest('svg')) continue
               pieces.push({
                 r: el.getBoundingClientRect(),
                 host: el,
@@ -2338,7 +2379,7 @@ export async function findMatrixBreaks(
         const cols = Math.max(0, ...all.map((r) => r.length))
         if (g.rows.length === 0 || cols < 2) continue
         const colCells = (i: number) =>
-          all.map((r) => r[i]).filter((c): c is Element => !!c && shown(c))
+          all.map((r) => r[i]).filter((c): c is Element => !!c && seen(c))
         const spare: number[] = []
         for (let i = 0; i < cols; i++) {
           const cs = colCells(i)
@@ -2350,7 +2391,7 @@ export async function findMatrixBreaks(
           const inner = box.right - box.left
           let used = 0
           for (const c of cs) {
-            const ext = drawnExtent(c)
+            const ext = seenExtent(c)
             if (ext) used = Math.max(used, ext[1] - ext[0])
           }
           // The checkbox column holds its box only.
@@ -2362,12 +2403,12 @@ export async function findMatrixBreaks(
         const truncSeen = new Set<number>()
         for (const cells of g.rows) {
           cells.forEach((cell, i) => {
-            if (truncSeen.has(i) || !shown(cell)) return
+            if (truncSeen.has(i) || !seen(cell)) return
             const box = innerBox(cell)
             const tw = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT)
             for (let n = tw.nextNode(); n; n = tw.nextNode()) {
               const host = n.parentElement
-              if (!host || !(n.textContent ?? '').trim() || hidden(host) || host.closest(CELL_CHIP))
+              if (!host || !(n.textContent ?? '').trim() || unseen(host) || host.closest(CELL_CHIP))
                 continue
               // Text that its ellipsis box really cuts.
               const eb = ellipsisBox(host, cell)
@@ -2395,7 +2436,7 @@ export async function findMatrixBreaks(
         }
         // (headerAlign) a number column: header and values on the same side.
         const side = (cell: Element): 'start' | 'end' | 'fill' | null => {
-          const ext = drawnExtent(cell)
+          const ext = seenExtent(cell)
           if (!ext) return null
           const b = innerBox(cell)
           const before = ext[0] - b.left
@@ -2409,8 +2450,8 @@ export async function findMatrixBreaks(
         }
         for (let i = 0; i < cols; i++) {
           const head = g.head[i]
-          if (!head || !shown(head)) continue
-          const body = g.rows.map((r) => r[i]).filter((c): c is Element => !!c && shown(c))
+          if (!head || !seen(head)) continue
+          const body = g.rows.map((r) => r[i]).filter((c): c is Element => !!c && seen(c))
           const values = body
             .map((c) => (c.textContent ?? '').replace(/\s+/g, ' ').trim())
             .filter((v) => v && v !== '-' && v !== '—')
