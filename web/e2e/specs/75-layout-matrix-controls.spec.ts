@@ -423,3 +423,55 @@ test.describe('layout matrix detector: filter tokens', { tag: ['@shell'] }, () =
     expect(found.tokenTwice).toEqual([])
   })
 })
+
+test.describe('tab strip cue and bare counts (report only)', { tag: ['@shell'] }, () => {
+  const tabs = Array.from(
+    { length: 9 },
+    (_, i) => `<a style="flex:none;padding:0 12px">Tab number ${i}</a>`
+  ).join('')
+  const strip = (buttons: boolean, scroll: number) => `
+    <main><div data-slot="tab-strip-frame" style="position:relative;width:400px">
+      <nav data-tab-strip data-scroll="${scroll}" style="display:flex;overflow-x:auto;width:400px;height:40px">${tabs}</nav>
+      ${buttons ? '<button data-strip-scroll="start" style="position:absolute;left:0;top:0;width:32px;height:40px"></button><button data-strip-scroll="end" style="position:absolute;right:0;top:0;width:32px;height:40px"></button>' : ''}
+    </div></main>
+    <script>const n=document.querySelector('nav');n.scrollLeft=Number(n.dataset.scroll)</script>`
+
+  test('flags a desktop tab strip cut at an edge with no scroll button', async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 800 })
+    await page.setContent(doc(strip(false, 200)))
+    const found = await findMatrixBreaks(page)
+    expect(found.stripNoCue.join('\n')).toMatch(/hides tabs at its start with no scroll button/)
+    expect(found.stripNoCue.join('\n')).toMatch(/hides tabs at its end with no scroll button/)
+  })
+
+  test('is quiet when the cut edges have their scroll buttons', async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 800 })
+    await page.setContent(doc(strip(true, 200)))
+    const found = await findMatrixBreaks(page)
+    expect(found.stripNoCue).toEqual([])
+  })
+
+  const row = (name: string, a: string, b: string) =>
+    `<li role="treeitem"><div style="display:flex;gap:8px"><span>${name}</span><span><span>${a}</span><span>${b}</span></span></div></li>`
+
+  test('flags tree rows that end in two bare numbers', async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 800 })
+    await page.setContent(
+      doc(
+        `<main><nav><ul role="tree" aria-label="Paths">${row('wp-admin', '0', '1')}${row('feed', '0', '2')}</ul></nav></main>`
+      )
+    )
+    const found = await findMatrixBreaks(page)
+    expect(found.bareCounts.join('\n')).toMatch(/2 row\(s\) of "Paths" end in bare numbers/)
+  })
+
+  test('is quiet when a column header names the numbers, or words do', async ({ page }) => {
+    await page.setViewportSize({ width: 1024, height: 800 })
+    await page.setContent(
+      doc(`<main><nav><div data-slot="tree-columns">Path Endpoints Findings</div><ul role="tree" aria-label="Paths">${row('feed', '0', '2')}</ul></nav>
+        <ul aria-label="Hosts">${row('web-1', '3 ports', '2 findings')}</ul></main>`)
+    )
+    const found = await findMatrixBreaks(page)
+    expect(found.bareCounts).toEqual([])
+  })
+})
