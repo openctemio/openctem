@@ -146,6 +146,21 @@ import { submitSignIn } from './auth'
  *                    64 px or more left over (250 px blank after Service
  *                    facts); the checkbox, row menu and decision columns are
  *                    left out: the room a frame has over is the row menu's
+ *   cellClip         in any table (a DataTable, the ui/table primitives, a raw
+ *                    table, a role=table or role=grid list), what a cell
+ *                    draws (text, an icon, an image) cut by a box of the
+ *                    cell that clips it, with no ellipsis or clamp to say so:
+ *                    ten run dots then "100%" cut to one stroke at the Recent
+ *                    runs column's edge (owner 2026-11-30, /scans). The
+ *                    cell's ellipsis does not reach text inside an
+ *                    inline-flex box, so the cut was bare. Chips are chipCut's
+ *   needlessTruncation  a cell whose text ends in an ellipsis at its column's
+ *                    edge while another column of the same table leaves at
+ *                    least the missing width unused ("Discover +..." beside
+ *                    a Name column with 300 px to spare)
+ *   headerAlign      a number column (kind `number`, or every value a
+ *                    number) whose values sit at one side and its header at
+ *                    the other (the run count at the end, "Runs" at the start)
  *   headerTextAction below 640 px, a text button (wider than tall) among a
  *                    page header's actions: on a phone they are icon squares,
  *                    a text button squeezes the title (a select or listbox
@@ -204,6 +219,9 @@ export type MatrixBreaks = {
   rowWrap: string[]
   chipCut: string[]
   columnDeadRoom: string[]
+  cellClip: string[]
+  needlessTruncation: string[]
+  headerAlign: string[]
   unfilledPlaceholder: string[]
   phoneTable: string[]
   headerTextAction: string[]
@@ -241,6 +259,9 @@ export const MATRIX_KINDS: (keyof MatrixBreaks)[] = [
   'rowWrap',
   'chipCut',
   'columnDeadRoom',
+  'cellClip',
+  'needlessTruncation',
+  'headerAlign',
 ]
 
 /**
@@ -820,6 +841,9 @@ export async function findMatrixBreaks(
       rowWrap: [] as string[],
       chipCut: [] as string[],
       columnDeadRoom: [] as string[],
+      cellClip: [] as string[],
+      needlessTruncation: [] as string[],
+      headerAlign: [] as string[],
       unfilledPlaceholder: [] as string[],
       phoneTable: [] as string[],
       headerTextAction: [] as string[],
@@ -2153,6 +2177,300 @@ export async function findMatrixBreaks(
                 `column "${short(th.textContent, 24) || id}" is ${Math.round(inner)}px wide, its content ${Math.round(used)}px`
               )
           }
+        }
+      }
+    }
+
+    // ---- cellClip / needlessTruncation / headerAlign: every table on the
+    // page (the shared DataTable, the ui/table primitives, a raw <table>, a
+    // role=table or role=grid list), owner report 2026-11-30 on /scans: ten
+    // run dots then the success rate cut to one stroke ("1|") at the Recent
+    // runs column's edge, the scan type cut to "Discover +..." while Name and
+    // Last run had room to spare, and the run count far from its header.
+    //   cellClip            what a cell draws (a text line, an icon, an
+    //                       image) runs past a box of the cell that clips it
+    //                       (overflow hidden or clip), and no ellipsis or
+    //                       line clamp says so: the cell's own ellipsis does
+    //                       not reach text inside an inline-flex or an
+    //                       inline-block, so it was cut bare. Chips are
+    //                       chipCut's; a scroller (auto, scroll) is not a clip
+    //   needlessTruncation  a cell whose text ends in an ellipsis at its
+    //                       column's edge while another column of the same
+    //                       table leaves at least the missing width unused on
+    //                       every row (its widest content and its header)
+    //   headerAlign         a number column (kind `number`, or every value a
+    //                       number) whose values sit at one side of the
+    //                       column and its header at the other
+    // What a person sees: aria-hidden decoration (run glyphs, a rate drawn
+    // beside its accessible name) is drawn all the same, so these checks
+    // read it; display, visibility, opacity and sr-only boxes still hide.
+    const unseen = (el: Element): boolean => {
+      for (let a: Element | null = el; a; a = a.parentElement) {
+        const cs = getComputedStyle(a)
+        if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') return true
+        const r = a.getBoundingClientRect()
+        if ((r.width <= 1 || r.height <= 1) && /hidden|clip/.test(cs.overflowX + cs.overflowY))
+          return true
+        if (cs.clip !== 'auto' && cs.clip !== '') return true
+      }
+      return false
+    }
+    const seen = (el: Element) => {
+      const r = el.getBoundingClientRect()
+      return r.width >= 1 && r.height >= 1 && !unseen(el)
+    }
+    /** The inline extent [left, right] of what a cell draws (decoration included). */
+    const seenExtent = (cell: Element): [number, number] | null => {
+      let left = Infinity
+      let right = -Infinity
+      const tw = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT)
+      for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+        const host = n.parentElement
+        if (!host || !(n.textContent ?? '').trim() || unseen(host)) continue
+        wrapRange.selectNodeContents(n)
+        for (const b of Array.from(wrapRange.getClientRects())) {
+          if (b.width < 1 || b.height < 1) continue
+          left = Math.min(left, b.left)
+          right = Math.max(right, b.right)
+        }
+      }
+      for (const el of Array.from(cell.querySelectorAll(CELL_BOX))) {
+        if (!seen(el)) continue
+        const r = el.getBoundingClientRect()
+        left = Math.min(left, r.left)
+        right = Math.max(right, r.right)
+      }
+      return right > left ? [left, right] : null
+    }
+    type Grid = { el: Element; head: Element[]; rows: Element[][] }
+    const gridsOf = (root: Element): Grid[] => {
+      const out: Grid[] = []
+      for (const t of Array.from(root.querySelectorAll('table'))) {
+        if (!seen(t)) continue
+        const own = (tr: Element) => tr.closest('table') === t
+        const trs = Array.from(t.querySelectorAll('tr')).filter((tr) => own(tr) && seen(tr))
+        const headTr = trs.find((tr) => tr.parentElement?.tagName === 'THEAD')
+        const cellsOf = (tr: Element) =>
+          Array.from(tr.children).filter((c) => c.tagName === 'TD' || c.tagName === 'TH')
+        // A row with a spanning cell (a group header, an empty state) does
+        // not line up with the columns.
+        const plain = (tr: Element) =>
+          cellsOf(tr).every((c) => (c as HTMLTableCellElement).colSpan === 1)
+        const rows = trs
+          .filter((tr) => tr !== headTr && tr.parentElement?.tagName !== 'THEAD' && plain(tr))
+          .map(cellsOf)
+          .filter((r) => r.length > 0)
+        out.push({ el: t, head: headTr && plain(headTr) ? cellsOf(headTr) : [], rows })
+      }
+      for (const g of Array.from(root.querySelectorAll('[role="table"], [role="grid"]'))) {
+        if (g.tagName === 'TABLE' || !seen(g)) continue
+        const rowEls = Array.from(g.querySelectorAll('[role="row"]')).filter(
+          (r) => r.closest('[role="table"], [role="grid"]') === g && seen(r)
+        )
+        const cellsOf = (r: Element) =>
+          Array.from(
+            r.querySelectorAll(
+              '[role="cell"], [role="gridcell"], [role="columnheader"], [role="rowheader"]'
+            )
+          ).filter((c) => c.closest('[role="row"]') === r)
+        const headRow = rowEls.find((r) => r.querySelector('[role="columnheader"]'))
+        out.push({
+          el: g,
+          head: headRow ? cellsOf(headRow) : [],
+          rows: rowEls
+            .filter((r) => r !== headRow)
+            .map(cellsOf)
+            .filter((r) => r.length > 0),
+        })
+      }
+      return out
+    }
+    const clipsX = (el: Element) => /hidden|clip/.test(getComputedStyle(el).overflowX)
+    const inlineLevel = (el: Element) => /^(inline|contents)$/.test(getComputedStyle(el).display)
+    /** The box whose ellipsis or clamp would mark text of `host` as cut, if any. */
+    const ellipsisBox = (host: Element, cell: Element): Element | null => {
+      let a: Element | null = host
+      while (a && a !== cell && inlineLevel(a)) a = a.parentElement
+      if (!a) return null
+      const cs = getComputedStyle(a)
+      const clamp = /\d/.test(cs.webkitLineClamp) && /-webkit-(inline-)?box/.test(cs.display)
+      const ell =
+        cs.textOverflow === 'ellipsis' &&
+        !/flex|grid/.test(cs.display) &&
+        /hidden|clip/.test(cs.overflowX)
+      return clamp || ell ? a : null
+    }
+    const cellName = (g: Grid, cell: Element, i: number) => {
+      const th = g.head[i]
+      return short(th?.textContent, 24) || cell.getAttribute('data-column-id') || `column ${i + 1}`
+    }
+    const rowLabel = (cells: Element[]) =>
+      short(
+        (
+          cells.find((c) => c.getAttribute('data-column-kind') === 'name') ??
+          cells.find((c) => (c.textContent ?? '').trim())
+        )?.textContent,
+        30
+      )
+    const NUMBER = /^[-+−]?\d[\d.,\s]*(%|[kKmM])?$/
+    const clipSeen = new Set<string>()
+    for (const root of roots) {
+      for (const g of gridsOf(root)) {
+        const all = [g.head, ...g.rows]
+        // (cellClip) a drawn piece past a clipping box of its cell.
+        for (const cells of all) {
+          cells.forEach((cell, i) => {
+            if (!seen(cell)) return
+            const pieces: { r: DOMRect; host: Element; what: string; text: boolean }[] = []
+            const tw = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT)
+            for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+              const host = n.parentElement
+              if (!host || !(n.textContent ?? '').trim() || unseen(host)) continue
+              if (host.closest(CELL_CHIP)) continue
+              wrapRange.selectNodeContents(n)
+              for (const b of Array.from(wrapRange.getClientRects()))
+                if (b.width >= 1 && b.height >= 1)
+                  pieces.push({ r: b, host, what: `"${short(n.textContent, 30)}"`, text: true })
+            }
+            for (const el of Array.from(cell.querySelectorAll('svg, img'))) {
+              if (!seen(el) || el.closest(CELL_CHIP) || el.parentElement?.closest('svg')) continue
+              pieces.push({
+                r: el.getBoundingClientRect(),
+                host: el,
+                what: `a ${el.tagName.toLowerCase()}`,
+                text: false,
+              })
+            }
+            let worst: { past: number; what: string } | null = null
+            for (const p of pieces) {
+              // Walk out from the piece: the first box that clips it decides.
+              // Its own ellipsis box (or clamp) marks the cut; what stays
+              // visible past that is checked against the boxes further out.
+              const ell = p.text ? ellipsisBox(p.host, cell) : null
+              let left = p.r.left
+              let right = p.r.right
+              for (
+                let a: Element | null = p.text ? p.host : p.host.parentElement;
+                a;
+                a = a.parentElement
+              ) {
+                if (clipsX(a)) {
+                  const c = a.getBoundingClientRect()
+                  const past = Math.round(Math.max(right - c.right, c.left - left))
+                  if (past > 1 && a !== ell) {
+                    if (!worst || past > worst.past) worst = { past, what: p.what }
+                    break
+                  }
+                  left = Math.max(left, c.left)
+                  right = Math.min(right, c.right)
+                }
+                if (a === cell) break
+              }
+            }
+            if (worst) {
+              const line = `${cellName(g, cell, i)} of "${rowLabel(cells)}": ${worst.what} cut ${worst.past}px at its cell's edge, no ellipsis`
+              if (!clipSeen.has(line)) out.cellClip.push(line)
+              clipSeen.add(line)
+            }
+          })
+        }
+        // Column extents: the widest drawn content of each column (header
+        // included) and its inner width.
+        const cols = Math.max(0, ...all.map((r) => r.length))
+        if (g.rows.length === 0 || cols < 2) continue
+        const colCells = (i: number) =>
+          all.map((r) => r[i]).filter((c): c is Element => !!c && seen(c))
+        const spare: number[] = []
+        for (let i = 0; i < cols; i++) {
+          const cs = colCells(i)
+          if (!cs.length) {
+            spare.push(0)
+            continue
+          }
+          const box = innerBox(cs[0])
+          const inner = box.right - box.left
+          let used = 0
+          for (const c of cs) {
+            const ext = seenExtent(c)
+            if (ext) used = Math.max(used, ext[1] - ext[0])
+          }
+          // The checkbox column holds its box only.
+          const kind = cs[0].getAttribute('data-column-kind')
+          spare.push(kind === 'select' ? 0 : Math.max(0, Math.floor(inner - used)))
+        }
+        // (needlessTruncation) an ellipsis at the column's edge while another
+        // column has the missing width unused.
+        const truncSeen = new Set<number>()
+        for (const cells of g.rows) {
+          cells.forEach((cell, i) => {
+            if (truncSeen.has(i) || !seen(cell)) return
+            const box = innerBox(cell)
+            const tw = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT)
+            for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+              const host = n.parentElement
+              if (!host || !(n.textContent ?? '').trim() || unseen(host) || host.closest(CELL_CHIP))
+                continue
+              // Text that its ellipsis box really cuts.
+              const eb = ellipsisBox(host, cell)
+              if (!eb || /line-clamp|-webkit-box/.test(getComputedStyle(eb).display)) continue
+              const er = eb.getBoundingClientRect()
+              wrapRange.selectNodeContents(n)
+              const cut = Array.from(wrapRange.getClientRects()).some(
+                (b) => b.width >= 1 && (b.right > er.right + 1 || b.left < er.left - 1)
+              )
+              if (!cut) continue
+              const missing = Math.ceil(eb.scrollWidth - eb.clientWidth)
+              if (missing < 2) continue
+              // Cut by the column, not by its own cap (a chip's 160 px).
+              const rtl = getComputedStyle(eb).direction === 'rtl'
+              if (rtl ? er.left > box.left + 2 : er.right < box.right - 2) continue
+              const donor = spare.findIndex((s, j) => j !== i && s >= missing)
+              if (donor < 0) continue
+              truncSeen.add(i)
+              out.needlessTruncation.push(
+                `${cellName(g, cell, i)} of "${rowLabel(cells)}" cut by ${missing}px while ${cellName(g, colCells(donor)[0], donor)} has ${spare[donor]}px unused`
+              )
+              break
+            }
+          })
+        }
+        // (headerAlign) a number column: header and values on the same side.
+        const side = (cell: Element): 'start' | 'end' | 'fill' | null => {
+          const ext = seenExtent(cell)
+          if (!ext) return null
+          const b = innerBox(cell)
+          const before = ext[0] - b.left
+          const after = b.right - ext[1]
+          if (before <= 3 && after <= 3) return 'fill'
+          const rtl = getComputedStyle(cell).direction === 'rtl'
+          const startGap = rtl ? after : before
+          const endGap = rtl ? before : after
+          if (Math.abs(startGap - endGap) <= 4) return 'fill'
+          return startGap < endGap ? 'start' : 'end'
+        }
+        for (let i = 0; i < cols; i++) {
+          const head = g.head[i]
+          if (!head || !seen(head)) continue
+          const body = g.rows.map((r) => r[i]).filter((c): c is Element => !!c && seen(c))
+          const values = body
+            .map((c) => (c.textContent ?? '').replace(/\s+/g, ' ').trim())
+            .filter((v) => v && v !== '-' && v !== '—')
+          const numeric =
+            head.getAttribute('data-column-kind') === 'number' ||
+            (values.length >= 2 && values.every((v) => NUMBER.test(v)))
+          if (!numeric) continue
+          const h = side(head)
+          if (h === null || h === 'fill') continue
+          const sides = body
+            .map(side)
+            .filter((s): s is 'start' | 'end' => s === 'start' || s === 'end')
+          if (!sides.length) continue
+          const ends = sides.filter((s) => s === 'end').length
+          const cellSide = ends * 2 >= sides.length ? 'end' : 'start'
+          if (cellSide !== h)
+            out.headerAlign.push(
+              `number column "${short(head.textContent, 24) || i + 1}": header at the ${h}, values at the ${cellSide}`
+            )
         }
       }
     }
