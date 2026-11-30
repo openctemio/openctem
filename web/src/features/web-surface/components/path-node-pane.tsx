@@ -19,7 +19,7 @@
 
 import { useMemo, type ReactNode } from 'react'
 import type { ColumnDef, SortingState } from '@tanstack/react-table'
-import { Bug, File, Filter, Folder, Globe, Radar, Route } from 'lucide-react'
+import { Bug, EyeOff, File, Folder, Globe, Radar, Route } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -334,7 +334,7 @@ export function PathNodePane({
       <div className="flex min-w-0 flex-col gap-3">
         {header}
         <EmptyState
-          icon={filtered ? Filter : Route}
+          icon={filtered ? EyeOff : Route}
           title={
             filtered
               ? t('attackSurface.paths.filteredOut', 'The filters hide everything here')
