@@ -62,6 +62,11 @@ func NewAssetLifecycleController(
 // Name implements controller.Controller.
 func (c *AssetLifecycleController) Name() string { return "asset-lifecycle" }
 
+// Exclusive implements controller.Exclusive: one replica runs the pass at a
+// time. Each demotion writes a state-history row and an audit row, so two
+// replicas on the same tick would record every transition twice.
+func (c *AssetLifecycleController) Exclusive() bool { return true }
+
 // Interval implements controller.Controller.
 func (c *AssetLifecycleController) Interval() time.Duration { return c.config.Interval }
 
