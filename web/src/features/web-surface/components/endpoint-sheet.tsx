@@ -15,7 +15,6 @@ import {
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { SeverityBadge } from '@/components/ui/severity-badge'
 import {
   DetailCallout,
   DetailField,
@@ -34,6 +33,7 @@ import { updateWebEndpoint, useWebEndpoint, useWebEndpointParams } from '../api/
 import { useWebPaths } from '../api/use-web-paths'
 import { DEFAULT_PATH_FILTERS, type PathFilters } from '../lib/web-paths-url'
 import { AuthPill, CatalogBadge, ExcludedBadge, MethodBadge, PathText } from './web-surface-badges'
+import { PathFindingsList } from './path-findings-list'
 
 export const RISK_LABEL: Record<string, string> = {
   ssrf_candidate: 'SSRF candidate',
@@ -104,37 +104,11 @@ function PathFindingsSection({ assetId, template }: { assetId: string; template:
           {t('attackSurface.web.sheet.noFindingsAtPath', 'No open findings at this path.')}
         </p>
       ) : (
-        <ul
-          className="divide-y rounded-md border"
-          aria-label={t('attackSurface.web.sheet.findingsAtPath', 'Findings at this path')}
-        >
-          {list.map((f) => (
-            <li key={f.id}>
-              <Link
-                href={`/findings/${encodeURIComponent(f.id)}`}
-                className="flex min-h-11 items-center gap-2 px-3 py-2 text-sm hover:bg-muted"
-              >
-                <SeverityBadge severity={f.severity} />
-                <span className="min-w-0 flex-1">
-                  <span className="line-clamp-2">{f.title}</span>
-                  <PathText path={f.path} className="text-xs text-muted-foreground" />
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-      {total > list.length && (
-        <p className="text-xs text-muted-foreground">
-          {t(
-            'attackSurface.web.sheet.findingsMore',
-            'Showing the {shown} most severe of {total}.',
-            {
-              shown: list.length,
-              total,
-            }
-          )}
-        </p>
+        <PathFindingsList
+          findings={list}
+          total={total}
+          label={t('attackSurface.web.sheet.findingsAtPath', 'Findings at this path')}
+        />
       )}
       <p className="text-xs text-muted-foreground">
         {t(
