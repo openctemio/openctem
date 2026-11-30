@@ -121,7 +121,7 @@ describe('allocateColumnWidths', () => {
   it('then the other shrinkable columns, then overflows (the frame scrolls)', () => {
     const w = allocateColumnWidths(findings(900, 300), 700, 768)!
     expect(w.get('title')).toBe(nameFloor(768))
-    expect(w.get('asset')).toBe(128)
+    expect(w.get('asset')).toBe(KIND_SIZING.asset.min)
     // A status is a whole value: it keeps its content.
     expect(w.get('status')).toBe(150)
     expect(sum(w)).toBeGreaterThan(700)
@@ -303,5 +303,29 @@ describe('content widths: no blank data column, no bare cut', () => {
     expect(w.get('note')!).toBeLessThan(300)
     expect(columnFloor({ id: 'seen', kind: 'text', natural: 230, whole: true })).toBe(230)
     expect(columnFloor({ id: 'note', kind: 'text', natural: 300 })).toBe(96)
+  })
+})
+
+describe('title columns keep their floor', () => {
+  it('holds a list of short names at the name floor (page anatomy: 160 px at 1440)', () => {
+    const cols: SizingColumn[] = [
+      { id: 'finding', kind: 'name', natural: 110 },
+      { id: 'asset', kind: 'asset', natural: 90 },
+      { id: 'status', kind: 'status', natural: 100 },
+      { id: 'actions', kind: 'actions', natural: 48 },
+    ]
+    const w = allocateColumnWidths(cols, 1100, 1440)!
+    expect(w.get('finding')).toBeGreaterThanOrEqual(192)
+    expect(w.get('asset')).toBeGreaterThanOrEqual(160)
+    expect(columnFloor(cols[0], 1440)).toBe(192)
+  })
+
+  it('drops an optional column before the title goes under its floor', () => {
+    const cols = [
+      { id: 'finding', kind: 'name' as const, natural: 110 },
+      { id: 'note', kind: 'status' as const, natural: 300, drop: 1 },
+      { id: 'status', kind: 'status' as const, natural: 100 },
+    ]
+    expect([...columnsToDrop(cols, 500, 1440)]).toEqual(['note'])
   })
 })
