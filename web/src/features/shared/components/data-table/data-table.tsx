@@ -603,22 +603,29 @@ function valueSays(el: Element | null | undefined, titleText: string): boolean {
  * than its column ends in an ellipsis; a cell whose content cannot (chips, a
  * time beside a badge) keeps its column at its content width
  * (measure-columns.ts `uncut`). A stacked cell (two lines, StackedCell)
- * keeps its two lines. Owner cells wrap between words (their kind).
+ * keeps its two lines. An owner (a person, a team, an e-mail) is one line
+ * too: a row of a list is one line (owner 2026-11-30).
  */
 const ONE_LINE_CELL_CLASS = cn(
   'whitespace-nowrap [&_*]:whitespace-nowrap [&_.flex]:flex-nowrap [&_.inline-flex]:flex-nowrap',
+  // Chrome breaks a line at a <wbr> even under nowrap (BreakText puts one
+  // after the separators of a long host or e-mail): none in a one-line cell.
+  '[&_wbr]:hidden',
   // When the column is short of room, text ends in an ellipsis where it
-  // sits, never cut bare: a block line truncates, a flex row's last part
-  // (the text after an icon, a mark or a chip) gives way, and an inline row
-  // (a chip, a count beside marks) stays inside its cell.
+  // sits, never cut bare: a block line truncates, the text parts of a flex
+  // row give way, and an inline row (a chip, a count beside marks) stays
+  // inside its cell.
   '[&_div:not(.flex):not(.inline-flex):not(.grid)]:truncate',
   // A line clamp only ends in its ellipsis where its text wraps: on one line
   // a clamped value (CellText, a reason) truncates instead.
   '[&_[class*=line-clamp]]:block [&_[class*=line-clamp]]:truncate',
   // (A flex box keeps its own width rules: `w-0 min-w-full` fills the cell.)
   '[&_.inline-flex]:max-w-full',
-  '[&_.flex>*:last-child]:min-w-0 [&_.flex>*:last-child]:truncate',
-  '[&_.inline-flex>*:last-child]:min-w-0 [&_.inline-flex>*:last-child]:truncate'
+  // In a flex row every text part may give way (a name before its marks,
+  // the text after an icon); icons keep their size.
+  '[&_.flex>:not(svg)]:min-w-0 [&_.inline-flex>:not(svg)]:min-w-0',
+  '[&_.flex>span:not(.flex):not(.inline-flex)]:truncate',
+  '[&_.flex>*:last-child]:truncate [&_.inline-flex>*:last-child]:truncate'
 )
 
 const CARD_LINE_CLASS =
@@ -1982,11 +1989,8 @@ export function DataTable<TData, TValue>({
         // relative time ("khoảng 2 giờ trước") wraps between its words in a
         // narrow column rather than being cut.
         !head && layout.kind === 'date' && 'whitespace-nowrap',
-        // An owner (a person, a team, or "No owner" / "Chưa có chủ sở hữu")
-        // wraps between its words rather than being cut.
-        !head && layout.kind === 'owner' && 'whitespace-normal',
+
         !head &&
-          layout.kind !== 'owner' &&
           layout.kind !== 'select' &&
           layout.kind !== 'actions' &&
           layout.kind !== 'decisions' &&
