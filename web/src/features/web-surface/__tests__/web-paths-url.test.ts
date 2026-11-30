@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { isWebOriginType } from '../components/origin-web-section'
 import {
   DEFAULT_PATH_FILTERS,
+  NO_PATH_FILTERS,
+  activePathFilters,
+  nodeAddress,
+  withoutPathFilter,
   isParamSegment,
   normalizeNodePath,
   parentPath,
@@ -62,6 +66,30 @@ describe('web paths url', () => {
     expect(pathUnder('/api/v1/orders/{int}/history', '/')).toBe('/api/v1/orders/{int}/history')
     expect(pathUnder('/api/v1/orders/{int}/history', '/api/v1/orders')).toBe('\u2026/{int}/history')
     expect(pathUnder('/api/v1/orders', '/api/v1/orders')).toBe('\u2026/orders')
+  })
+
+  it('asks for a known sort only', () => {
+    const q = (sort: string) =>
+      new URLSearchParams(webPathsUrl('a1', '/', DEFAULT_PATH_FILTERS, { sort }).split('?')[1])
+    expect(q('-last_seen').get('sort')).toBe('-last_seen')
+    expect(q('findings').get('sort')).toBe('findings')
+    expect(q('risk').get('sort')).toBeNull()
+  })
+
+  it('names the filters in force, the default included, and removes one at a time', () => {
+    expect(activePathFilters(DEFAULT_PATH_FILTERS)).toEqual(['hideStatic'])
+    expect(activePathFilters(NO_PATH_FILTERS)).toEqual([])
+    const f = { ...DEFAULT_PATH_FILTERS, method: 'POST', q: 'adm' }
+    expect(activePathFilters(f)).toEqual(['hideStatic', 'method', 'q'])
+    expect(withoutPathFilter(f, 'method')).toMatchObject({ method: '', hideStatic: true })
+    expect(withoutPathFilter(f, 'hideStatic')).toMatchObject({ hideStatic: false, method: 'POST' })
+  })
+
+  it('writes a node as its full address', () => {
+    expect(nodeAddress('https://shop.example.com', '/')).toBe('https://shop.example.com/')
+    expect(nodeAddress('https://shop.example.com/', '/api/v1')).toBe(
+      'https://shop.example.com/api/v1'
+    )
   })
 
   it('tells when filters differ from the defaults', () => {

@@ -23,7 +23,12 @@ func metricPermission(m dashboard.Metric) permission.Permission {
 	case m.ID == metricEmergingThreats:
 		// The emerging-threat alert list's own permission.
 		return permission.VulnerabilitiesRead
+	case m.ID == metricSensorState:
+		// The sensors page's own permission.
+		return permission.SensorsRead
 	default:
+		// Findings figures, and the compliance benchmarks (the compliance
+		// view of the findings list is read with findings:read).
 		return permission.FindingsRead
 	}
 }

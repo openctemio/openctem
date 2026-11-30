@@ -5,8 +5,8 @@ import { adminFetch, adminFetcher } from '@console/lib/admin-api/client'
 import type { PlatformRoleAssignment, PlatformRolesCatalog } from '../types'
 
 /** The platform permission catalog and built-in roles (any administrator). */
-export function usePlatformRoles() {
-  return useSWR<PlatformRolesCatalog>('/platform-roles/', adminFetcher)
+export function usePlatformRoles(enabled = true) {
+  return useSWR<PlatformRolesCatalog>(enabled ? '/platform-roles/' : null, adminFetcher)
 }
 
 /** Who holds which platform role (administrator roster readers). */
