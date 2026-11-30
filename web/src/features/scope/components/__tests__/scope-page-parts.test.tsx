@@ -111,16 +111,30 @@ function routeGets(entries: unknown[], exclusions: unknown[], entriesNeedApprova
   )
 }
 
+/**
+ * A row action: its own button when it is the row menu's only item, else an
+ * item of the row's More (the shared ActionMenu draws a lone item as a button).
+ */
+async function rowAction(user: ReturnType<typeof userEvent.setup>, pattern: string, name: RegExp) {
+  const lone = screen.queryByRole('button', { name })
+  if (lone) return user.click(lone)
+  await user.click(await screen.findByRole('button', { name: `Actions for ${pattern}` }))
+  return user.click(await screen.findByRole('menuitem', { name }))
+}
+
 describe('Approvals', () => {
   it('lists pending entries and exclusions, oldest first, and keeps the requester from approving', async () => {
     routeGets([pendingEntry, mine], [pendingExclusion])
     wrap(<ScopeApprovals />)
-    const items = await screen.findAllByRole('listitem')
-    expect(items[0]).toHaveTextContent('pay.acme.io')
-    expect(items[0]).toHaveTextContent('Puts out of scope')
-    const mineItem = screen.getByText('mine.net').closest('li')!
-    expect(within(mineItem).getByRole('button', { name: /Approve/ })).toBeDisabled()
-    expect(within(mineItem).getByText(/another approver must approve it/)).toBeInTheDocument()
+    const table = await screen.findByRole('table', { name: 'Changes waiting for approval' })
+    const rows = within(table).getAllByRole('row').slice(1)
+    expect(rows[0]).toHaveTextContent('pay.acme.io')
+    expect(rows[0]).toHaveTextContent('Puts out of scope')
+    const mineItem = screen.getByText('mine.net').closest('tr')!
+    // The four-eyes rule: no decision on your own request, and the reason.
+    expect(within(mineItem).queryByRole('button', { name: /^Approve/ })).toBeNull()
+    expect(within(mineItem).getByText('Your request')).toBeInTheDocument()
+    expect(mineItem).toHaveTextContent(/another approver must approve it/)
     expect(api.get).toHaveBeenCalledWith(
       expect.stringContaining('/api/v1/scope/targets?statuses=pending')
     )
@@ -134,8 +148,8 @@ describe('Approvals', () => {
     api.post.mockResolvedValue({ status: 'active' })
     const user = userEvent.setup()
     wrap(<ScopeApprovals />)
-    await user.click(await screen.findByLabelText('Select every change you may approve'))
-    await user.click(screen.getByRole('button', { name: /Approve selected \(2\)/ }))
+    await user.click(await screen.findByLabelText('Select all rows on this page'))
+    await user.click(screen.getByRole('button', { name: 'Approve' }))
     expect(api.post).not.toHaveBeenCalled()
     const dialog = await screen.findByRole('alertdialog')
     await user.click(within(dialog).getByRole('button', { name: 'Approve 2 changes' }))
@@ -151,7 +165,7 @@ describe('Approvals', () => {
     api.post.mockResolvedValue({ status: 'rejected' })
     const user = userEvent.setup()
     wrap(<ScopeApprovals />)
-    const item = (await screen.findByText('*.globex.io')).closest('li')!
+    const item = (await screen.findByText('*.globex.io')).closest('tr')!
     await user.click(within(item).getByRole('button', { name: /Reject/ }))
     expect(api.post).not.toHaveBeenCalled()
     const dialog = await screen.findByRole('alertdialog')
@@ -208,7 +222,8 @@ describe('Approvals', () => {
     api.post.mockResolvedValue({ reminded: 1, can_remind_at: '2026-10-09T12:00:00Z' })
     const user = userEvent.setup()
     wrap(<ScopeApprovals />)
-    await user.click(await screen.findByRole('button', { name: /Remind approvers/ }))
+    await screen.findByRole('table', { name: 'Changes waiting for approval' })
+    await rowAction(user, 'mine.net', /Remind approvers/)
     await waitFor(() =>
       expect(api.post).toHaveBeenCalledWith('/api/v1/scope/targets/e2/remind', {})
     )
@@ -229,8 +244,9 @@ describe('Approvals', () => {
     api.post.mockResolvedValue({ status: 'active' })
     const user = userEvent.setup()
     wrap(<ScopeApprovals />)
+    await screen.findByRole('table', { name: 'Changes waiting for approval' })
     expect(screen.queryByRole('button', { name: /Remind approvers/ })).not.toBeInTheDocument()
-    await user.click(await screen.findByRole('button', { name: /Approve as the only owner/ }))
+    await rowAction(user, 'mine.net', /Approve as the only owner/)
     const dialog = await screen.findByRole('dialog')
     await user.type(within(dialog).getByLabelText(/without a second person/), 'single owner')
     await user.type(within(dialog).getByLabelText(/authenticator app/), '123456')
@@ -382,7 +398,8 @@ describe('Scan approval Off: no approval wording for scope changes', () => {
     expect(await screen.findByTestId('approvals-left-over')).toHaveTextContent(
       /need no approval while scan approval is not required/
     )
-    expect(await screen.findAllByRole('listitem')).toHaveLength(2)
+    const table = await screen.findByRole('table', { name: 'Changes waiting for approval' })
+    expect(within(table).getAllByRole('row')).toHaveLength(3) // header + 2
   })
 })
 
