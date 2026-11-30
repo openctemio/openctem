@@ -410,3 +410,66 @@ func TestCIRefusal_SharedIssuerUnavailableWithholdsCause(t *testing.T) {
 		t.Fatalf("administrator record: %+v", list)
 	}
 }
+
+// A refused merge request pipeline is judged again by the current rules when
+// listed: still refused until the branch rule admits its source branch, then
+// "admitted" with the entry that admits it. Display only: the listing admits
+// nothing, and another tenant's rules never judge this tenant's refusal.
+func TestCIRefusal_JudgedAgainByCurrentRules(t *testing.T) {
+	r := newCIRig(t)
+	ctx := context.Background()
+	cfg := r.trust(r.tenant, cirun.Rules{Owners: []string{"cybersec"}, Refs: []string{"main"}})
+	raw := r.idp.token(t, cfg.Audience, "cybersec/cicd-lab", "feature/SDLCLAB-7-template-mr",
+		"7777777777777777777777777777777777777777", map[string]any{"pipeline_source": "merge_request_event"})
+	if code, _ := r.exchange(r.tenant, raw); code != http.StatusUnauthorized {
+		t.Fatalf("refused first: %d", code)
+	}
+	list, err := r.svc.RecentRefusals(ctx, r.tenant, 1)
+	if err != nil || len(list) != 1 || list[0].Now == nil {
+		t.Fatalf("refusals: %v %v", list, err)
+	}
+	got := list[0]
+	if got.Claims == nil || got.Claims.Branch != "feature/SDLCLAB-7-template-mr" || got.Event != "merge_request_event" ||
+		got.Ref != "refs/heads/feature/SDLCLAB-7-template-mr" {
+		t.Fatalf("kept claims: %+v %+v", got, got.Claims)
+	}
+	if got.Now.State != cirun.RejudgeRefused || len(got.Now.Reasons) != 1 || got.Now.Reasons[0] != cirun.RefuseRef {
+		t.Fatalf("before the rule change: %+v", got.Now)
+	}
+
+	// Another tenant with rules that would admit it changes nothing here.
+	r.trust(r.other, cirun.Rules{Owners: []string{"cybersec"}, Refs: []string{"feature/*"}})
+	if list, _ = r.svc.RecentRefusals(ctx, r.tenant, 1); list[0].Now.State != cirun.RejudgeRefused {
+		t.Fatalf("judged by another tenant's rules: %+v", list[0].Now)
+	}
+	if olist, _ := r.svc.RecentRefusals(ctx, r.other, 5); len(olist) != 0 {
+		t.Fatalf("the other tenant sees this tenant's refusal: %+v", olist)
+	}
+
+	cfg.Rules.Refs = []string{"main", "feature/*"}
+	if err := r.repo.UpdateTrustConfig(ctx, cfg); err != nil {
+		t.Fatal(err)
+	}
+	list, err = r.svc.RecentRefusals(ctx, r.tenant, 1)
+	if err != nil || len(list) != 1 {
+		t.Fatalf("refusals after the change: %v %v", list, err)
+	}
+	if n := list[0].Now; n.State != cirun.RejudgeAdmitted || n.Rule != "refs" || n.Value != "feature/*" ||
+		n.ConfigID != cfg.ID.String() {
+		t.Fatalf("after the rule change: %+v", n)
+	}
+	// Listing admitted nothing: no pipeline exists for the refused job.
+	var pipelines int
+	_ = r.db.QueryRowContext(ctx, `SELECT count(*) FROM ci_pipelines WHERE tenant_id = $1`, r.tenant.String()).Scan(&pipelines)
+	if pipelines != 0 {
+		t.Fatalf("pipelines after listing: %d", pipelines)
+	}
+	// Disabled: nothing judges it any more.
+	cfg.Enabled = false
+	if err := r.repo.UpdateTrustConfig(ctx, cfg); err != nil {
+		t.Fatal(err)
+	}
+	if list, _ = r.svc.RecentRefusals(ctx, r.tenant, 1); list[0].Now.State != cirun.RejudgeUnknown {
+		t.Fatalf("disabled configuration: %+v", list[0].Now)
+	}
+}
