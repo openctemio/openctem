@@ -2101,9 +2101,16 @@ export async function findMatrixBreaks(
           right = Math.max(right, b.right)
         }
       }
-      for (const el of Array.from(cell.querySelectorAll(CELL_BOX))) {
-        if (!seen(el)) continue
+      // A control's whole box (a row menu button, not just its icon) and a
+      // header's sort arrow, whose room is kept while it is hidden (it shows
+      // on hover; a header never moves), are part of what a cell holds.
+      for (const el of Array.from(
+        cell.querySelectorAll(`${CELL_BOX}, button, [role="button"], [data-slot="sort-arrow"]`)
+      )) {
+        const arrow = el.getAttribute('data-slot') === 'sort-arrow'
+        if (arrow ? !el.parentElement || !seen(el.parentElement) : !seen(el)) continue
         const r = el.getBoundingClientRect()
+        if (r.width < 1 || r.height < 1) continue
         left = Math.min(left, r.left)
         right = Math.max(right, r.right)
       }
