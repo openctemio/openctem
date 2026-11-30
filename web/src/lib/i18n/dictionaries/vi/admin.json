@@ -1863,7 +1863,7 @@
   "admin.palette.theme": "Giao diện",
   "admin.palette.title": "Tìm trong trang quản trị",
   "admin.pendingSsoChangesNotice.expires": "(hết hạn {date})",
-  "admin.pendingSsoChangesNotice.theseChangesDoNotTake": "Các thay đổi này chưa có hiệu lực cho đến khi chủ sở hữu tổ chức duyệt tại Cài đặt › Duyệt SSO.",
+  "admin.pendingSsoChangesNotice.theseChangesDoNotTake": "Các thay đổi này chưa có hiệu lực cho đến khi chủ sở hữu tổ chức duyệt tại Cài đặt › Đăng nhập và giám sát › Đăng nhập › Tham gia › Thay đổi SSO.",
   "admin.pendingSsoChangesNotice.waitingForAnOwnerS": "Đang chờ chủ sở hữu duyệt",
   "admin.platformDefault.notEnforced": "Chưa có hiệu lực",
   "admin.platformDefault.notEnforcedHint": "Chỉ được lưu: chưa có thành phần nào đọc thiết lập này. Sensor dùng chung chỉ quét mục tiêu công khai cho tới khi có vùng quét của phiên bản và các dải mạng đã ký.",
