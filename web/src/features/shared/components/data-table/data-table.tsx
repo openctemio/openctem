@@ -611,6 +611,10 @@ const ONE_LINE_CELL_CLASS = cn(
   // Chrome breaks a line at a <wbr> even under nowrap (BreakText puts one
   // after the separators of a long host or e-mail): none in a one-line cell.
   '[&_wbr]:hidden',
+  // A stacked cell (a name over its note) holds the row's height: its two
+  // lines sit together, no gap between them (SLA policies, scan profiles:
+  // 45 px rows among 40 px).
+  '[&_[class*=space-y-]>*]:my-0 [&_.flex-col]:gap-y-0',
   // An e-mail's two parts are inline here, so the cell's ellipsis reaches
   // them (globals.css draws them as wrapping blocks elsewhere).
   '[&_[data-email-part]]:inline',
