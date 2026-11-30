@@ -60,7 +60,7 @@ export function cellCuts(cell: HTMLElement, title = false): boolean {
       /hidden|clip/.test(cs.overflowX || cs.overflow) &&
       !/flex|grid/.test(cs.display)
     // A clamp ends in its ellipsis only where its text wraps.
-    const clamp = /\d/.test(cs.webkitLineClamp ?? '') && !/nowrap|pre$/.test(cs.whiteSpace)
+    const clamp = /\d/.test(cs.webkitLineClamp ?? '') && !/^(nowrap|pre)$/.test(cs.whiteSpace)
     const cuts = ellipsis || clamp
     if (cuts) some = true
     else if (!title) return false

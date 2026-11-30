@@ -1754,7 +1754,7 @@ export function DataTable<TData, TValue>({
     // An empty actions column measures as its padding only: no width.
     if (actionsEmpty && widths.has('actions')) widths.set('actions', 0)
     setNaturalWidths((prev) => mergeNatural(prev, widths, kinds, rows))
-    if (rows && uncut.size > 0)
+    if (uncut.size > 0)
       setUncutColumns((prev) =>
         [...uncut].every((id) => prev.has(id)) ? prev : new Set([...prev, ...uncut])
       )
