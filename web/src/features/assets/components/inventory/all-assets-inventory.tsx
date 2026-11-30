@@ -924,13 +924,22 @@ export function AllAssetsInventory({ viewSwitcher }: { viewSwitcher?: ReactNode 
   )
 
   // What the default list hides: quiet locked chips, first in the chips row.
-  const lockedChips =
-    !filters.attribution?.length && ((hiddenCount ?? 0) > 0 || (providerHidden ?? 0) > 0) ? (
-      <>
-        <InventoryHiddenChip count={hiddenCount} onShowAll={showAllAttributions} />
-        <InventoryProviderChip count={providerHidden} onShow={showProviderAddresses} />
-      </>
-    ) : undefined
+  // The list shows only provider addresses (their token's Show): the token
+  // says so with Hide, and no second chip repeats that filter.
+  const providerShown =
+    filters.attribution?.length === 1 && filters.attribution[0] === 'provider_address'
+  const lockedChips = providerShown ? (
+    <InventoryProviderChip
+      shown
+      onShow={showProviderAddresses}
+      onHide={() => setFilters({ ...filters, attribution: undefined, page: 1 })}
+    />
+  ) : !filters.attribution?.length && ((hiddenCount ?? 0) > 0 || (providerHidden ?? 0) > 0) ? (
+    <>
+      <InventoryHiddenChip count={hiddenCount} onShowAll={showAllAttributions} />
+      <InventoryProviderChip count={providerHidden} onShow={showProviderAddresses} />
+    </>
+  ) : undefined
   const titleStart = titleModified ? (
     // The shared view state: Modified, then Save view and Reset. On
     // a phone the two actions are in the row's More; the lozenge stays.
@@ -1151,7 +1160,7 @@ export function AllAssetsInventory({ viewSwitcher }: { viewSwitcher?: ReactNode 
                 toolbarBelow={
                   <InventoryFilterBar
                     locked={lockedChips}
-                    chips={chips}
+                    chips={providerShown ? chips.filter((c) => c.key !== 'attribution') : chips}
                     filters={filters}
                     onChange={setFilters}
                     onClearAll={clearAll}
