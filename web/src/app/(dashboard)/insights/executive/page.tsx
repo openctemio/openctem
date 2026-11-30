@@ -111,7 +111,7 @@ function useTopRiskColumns(): ColumnDef<TopRiskRow>[] {
         enableSorting: false,
         header: t('insights.executive.colAsset', 'Asset'),
         // Leaves a narrow table rather than run past its edge (Vietnamese).
-        meta: { hideBelow: 760 },
+        meta: { dropOrder: 3 },
         cell: ({ row }) => (
           <span
             data-cut-tooltip=""
@@ -127,7 +127,7 @@ function useTopRiskColumns(): ColumnDef<TopRiskRow>[] {
         enableSorting: false,
         header: t('insights.executive.colEpss', 'Exploit likelihood (EPSS)'),
         // Likelihood and known-exploited give way first on a narrow frame.
-        meta: { hideBelow: 1000 },
+        meta: { dropOrder: 1 },
         cell: ({ row }) => (
           <span className="text-sm tabular-nums">
             {formatEpssScore(row.original.epss_score, 2, t('insights.executive.na', 'N/A'))}
@@ -138,7 +138,7 @@ function useTopRiskColumns(): ColumnDef<TopRiskRow>[] {
         accessorKey: 'is_in_kev',
         enableSorting: false,
         header: t('insights.executive.colKev', 'Known exploited (KEV)'),
-        meta: { hideBelow: 800 },
+        meta: { dropOrder: 2 },
         cell: ({ row }) =>
           row.original.is_in_kev ? (
             <KevBadge />

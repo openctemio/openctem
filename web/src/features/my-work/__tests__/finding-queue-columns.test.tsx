@@ -33,7 +33,7 @@ function cols() {
   )
   return captured.map((c) => ({
     id: (c as { accessorKey?: string }).accessorKey ?? c.id,
-    meta: c.meta as { kind?: string; hideBelow?: number; primary?: boolean },
+    meta: c.meta as { kind?: string; dropOrder?: number; primary?: boolean },
   }))
 }
 
@@ -49,6 +49,6 @@ describe('FindingQueue columns', () => {
 
   it('drops the status column on a narrow frame instead of cutting it', () => {
     const byId = Object.fromEntries(cols().map((c) => [c.id, c.meta]))
-    expect(byId.status.hideBelow).toBe(700)
+    expect(byId.status.dropOrder).toBe(1)
   })
 })

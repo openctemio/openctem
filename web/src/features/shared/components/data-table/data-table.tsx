@@ -82,6 +82,7 @@ import {
   columnsToDrop,
   mergeNatural,
   type SizingColumn,
+  END_FILLER,
 } from './column-sizing'
 import { measureColumns } from './measure-columns'
 import {
@@ -310,11 +311,13 @@ interface DataTableProps<TData, TValue> {
    */
   resetSelectionKey?: string | number
   /**
-   * How column widths are chosen. `content`: from the header and the rows on
-   * screen, within the kind's floor and cap, the spare room to the flexible
-   * columns (the title first), the shortfall taken from them first
-   * (column-sizing.ts). `kind` (default while lists migrate): the kind's
-   * fixed defaults. A page `meta.width` is an exact override in both modes.
+   * How column widths are chosen. `content` (the default, every list): from
+   * the header and the rows on screen, within the kind's floor and cap, the
+   * spare room to the flexible columns (the title first), the shortfall
+   * taken from them first (column-sizing.ts). `kind`: the kind's fixed
+   * defaults, for a table whose rows are not on screen to measure (none
+   * today). A page `meta.width` is an exact override in both modes and needs
+   * its `sizeReason` (column-width-override.test.ts).
    */
   columnSizing?: 'kind' | 'content'
   /**
@@ -467,7 +470,9 @@ function isEmptyStates(v: unknown): v is DataTableEmptyStates {
 /** Text, number and date columns: where the content of a header and its cells sits. */
 const ALIGN_CLASS: Record<ColumnLayout['align'], string | undefined> = {
   start: undefined,
-  end: 'text-end',
+  // A flex row in an end-aligned cell (a count and its mark) sits at the
+  // end too: the header and the value line up (headerAlign).
+  end: 'text-end [&>.flex]:justify-end',
   center: 'text-center',
 }
 
@@ -592,6 +597,26 @@ function valueSays(el: Element | null | undefined, titleText: string): boolean {
 // value that wraps to two lines in the table (`CellText`) is one line, ending
 // in an ellipsis with its whole text as its title, never cut at the card's
 // edge. Shown fields wrap instead (CARD_WRAP_VALUE_CLASS).
+/**
+ * A body cell is one line at the table's density (owner 2026-11-30: every
+ * row one line): its text and flex rows do not wrap. Text that is longer
+ * than its column ends in an ellipsis; a cell whose content cannot (chips, a
+ * time beside a badge) keeps its column at its content width
+ * (measure-columns.ts `uncut`). A stacked cell (two lines, StackedCell)
+ * keeps its two lines. Owner cells wrap between words (their kind).
+ */
+const ONE_LINE_CELL_CLASS = cn(
+  'whitespace-nowrap [&_*]:whitespace-nowrap [&_.flex]:flex-nowrap [&_.inline-flex]:flex-nowrap',
+  // When the column is short of room, text ends in an ellipsis where it
+  // sits, never cut bare: a block line truncates, a flex row's last part
+  // (the text after an icon, a mark or a chip) gives way, and an inline row
+  // (a chip, a count beside marks) stays inside its cell.
+  '[&_div:not(.flex):not(.inline-flex):not(.grid)]:truncate',
+  '[&_.flex]:min-w-0 [&_.inline-flex]:min-w-0 [&_.inline-flex]:max-w-full',
+  '[&_.flex>*:last-child]:min-w-0 [&_.flex>*:last-child]:truncate',
+  '[&_.inline-flex>*:last-child]:min-w-0 [&_.inline-flex>*:last-child]:truncate'
+)
+
 const CARD_LINE_CLASS =
   'min-w-0 overflow-hidden whitespace-nowrap [&_[data-slot=cell-text]]:block [&_[data-slot=cell-text]]:truncate [&_*]:whitespace-nowrap [&_.flex]:flex-nowrap [&_.flex-col]:flex-row [&_.flex-col]:gap-x-1.5 [&_.flex-col>*:not(:last-child)]:shrink-0 [&_.flex-col>*:last-child]:min-w-0 [&_.flex-col>*:last-child]:truncate'
 
@@ -1185,7 +1210,7 @@ export function DataTable<TData, TValue>({
   stickyFirstColumn = true,
   pinActions = false,
   resetSelectionKey,
-  columnSizing = 'kind',
+  columnSizing = 'content',
   sizingKey,
   showSelectionCount = true,
   mobileRow,
@@ -1325,6 +1350,10 @@ export function DataTable<TData, TValue>({
   const [naturalWidths, setNaturalWidths] = React.useState<ReadonlyMap<string, number>>(
     () => new Map()
   )
+  // Columns with a cell that cannot end in an ellipsis (measure-columns.ts
+  // `uncut`): they keep their content width. Kept per data set like the
+  // natural widths, and only ever added to (no jump on page or sort).
+  const [uncutColumns, setUncutColumns] = React.useState<ReadonlySet<string>>(() => new Set())
   const sizingScope = `${sizingKey ?? ''}|${locale}`
   const [naturalScope, setNaturalScope] = React.useState(sizingScope)
   if (naturalScope !== sizingScope) {
@@ -1332,6 +1361,7 @@ export function DataTable<TData, TValue>({
     // during render, before the effect below reads it).
     setNaturalScope(sizingScope)
     setNaturalWidths(new Map())
+    setUncutColumns(new Set())
   }
   const [forcedOn, setForcedOn] = React.useState<ReadonlySet<string>>(() => new Set())
   const visibilityControlled = columnVisibilityProp !== undefined
@@ -1357,6 +1387,7 @@ export function DataTable<TData, TValue>({
             fixed: id === 'select' ? SELECT_COL_WIDTH : meta?.width,
             min: meta?.minWidth,
             max: meta?.maxWidth,
+            whole: uncutColumns.has(id),
             drop: chosen ? undefined : meta?.dropOrder,
           },
         ]
@@ -1383,6 +1414,7 @@ export function DataTable<TData, TValue>({
     visibilityControlled,
     contentSizing,
     naturalWidths,
+    uncutColumns,
     tableColumns,
   ])
   const effectiveVisibility = React.useMemo(() => {
@@ -1564,6 +1596,7 @@ export function DataTable<TData, TValue>({
       fixed: meta?.width,
       min: meta?.minWidth,
       max: meta?.maxWidth,
+      whole: uncutColumns.has(c.id),
     }
   })
   const allocated =
@@ -1577,6 +1610,23 @@ export function DataTable<TData, TValue>({
   const allocatedTotal = allocated
     ? [...allocated.values()].reduce((sum, w) => sum + w, 0)
     : undefined
+  // The room the frame has over when there is no row menu column: an empty
+  // end column holds it (column-sizing.ts END_FILLER), not a data column.
+  const fillerWidth = allocated?.get(END_FILLER)
+  const filler = (head: boolean) =>
+    fillerWidth ? (
+      head ? (
+        <TableHead
+          aria-hidden="true"
+          data-slot="table-filler"
+          className="p-0"
+          style={{ width: fillerWidth, minWidth: fillerWidth, maxWidth: fillerWidth }}
+        />
+      ) : (
+        <TableCell aria-hidden="true" data-slot="table-filler" className="p-0" />
+      )
+    ) : null
+  const spanAll = table.getVisibleLeafColumns().length + (fillerWidth ? 1 : 0)
   const pinned: Map<string, StartPin> = stickyFirstColumn
     ? pinStartColumns(
         visibleColumns.map((c) => {
@@ -1633,7 +1683,12 @@ export function DataTable<TData, TValue>({
         // table layout a truncating name has no minimum width, so ten other
         // columns squeezed it to a few letters ("e2..."); with the floor the
         // other columns scroll instead.
-        pin.fallback && cn(NAME_COLUMN_FLOOR, 'max-w-[min(26rem,38vw)] whitespace-normal')
+        // With content widths the name has its measured width (cut only
+        // when the frame is short), so the cap applies to kind sizing only.
+        pin.fallback &&
+          (allocated
+            ? NAME_COLUMN_FLOOR
+            : cn(NAME_COLUMN_FLOOR, 'max-w-[min(26rem,38vw)] whitespace-normal'))
       ),
       style: {
         ...width,
@@ -1663,7 +1718,7 @@ export function DataTable<TData, TValue>({
     const root = tableWrapRef.current
     if (!root) return
     const ids = visibleIdsKey.split(' ').filter((id) => id && id !== 'select')
-    const { widths, rows } = measureColumns(root, ids)
+    const { widths, rows, uncut } = measureColumns(root, ids)
     // Only real rows count: a header over skeleton rows (or no rows) would
     // settle the title at its header's width.
     if (widths.size === 0 || !rows) return
@@ -1676,6 +1731,10 @@ export function DataTable<TData, TValue>({
     // An empty actions column measures as its padding only: no width.
     if (actionsEmpty && widths.has('actions')) widths.set('actions', 0)
     setNaturalWidths((prev) => mergeNatural(prev, widths, kinds, rows))
+    if (rows && uncut.size > 0)
+      setUncutColumns((prev) =>
+        [...uncut].every((id) => prev.has(id)) ? prev : new Set([...prev, ...uncut])
+      )
     // visibleColumns follows visibleIdsKey; the rows follow data.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
@@ -1913,6 +1972,12 @@ export function DataTable<TData, TValue>({
         // An owner (a person, a team, or "No owner" / "Chưa có chủ sở hữu")
         // wraps between its words rather than being cut.
         !head && layout.kind === 'owner' && 'whitespace-normal',
+        !head &&
+          layout.kind !== 'owner' &&
+          layout.kind !== 'select' &&
+          layout.kind !== 'actions' &&
+          layout.kind !== 'decisions' &&
+          ONE_LINE_CELL_CLASS,
         // A column header is never cut: a long label wraps onto a second line.
         head &&
           layout.kind !== 'select' &&
@@ -2407,6 +2472,7 @@ export function DataTable<TData, TValue>({
                       </TableHead>
                     )
                   })}
+                  {filler(true)}
                 </TableRow>
               ))}
             </TableHeader>
@@ -2442,7 +2508,7 @@ export function DataTable<TData, TValue>({
                           row made the table 8px wider than its frame and cut the
                           last column's header. */}
                       <TableCell
-                        colSpan={table.getVisibleLeafColumns().length}
+                        colSpan={spanAll}
                         className="bg-muted/50 py-2 text-xs text-muted-foreground"
                       >
                         <div className="sticky start-2 w-[calc(var(--dt-frame,100%)-1.5rem)] max-w-full">
@@ -2508,6 +2574,7 @@ export function DataTable<TData, TValue>({
                             </TableCell>
                           )
                         })}
+                        {filler(false)}
                       </TableRow>
                     ))}
                   {loading &&
@@ -2528,14 +2595,12 @@ export function DataTable<TData, TValue>({
                             />
                           </TableCell>
                         ))}
+                        {filler(false)}
                       </TableRow>
                     ))}
                   {footer && (
                     <TableRow data-slot="row-group-footer" className="hover:bg-transparent">
-                      <TableCell
-                        colSpan={table.getVisibleLeafColumns().length}
-                        className="py-1.5 text-xs text-muted-foreground"
-                      >
+                      <TableCell colSpan={spanAll} className="py-1.5 text-xs text-muted-foreground">
                         <div className="sticky start-2 w-[calc(var(--dt-frame,100%)-1.5rem)] max-w-full">
                           {footer}
                         </div>
@@ -2557,6 +2622,7 @@ export function DataTable<TData, TValue>({
                         />
                       </TableCell>
                     ))}
+                    {filler(false)}
                   </TableRow>
                 ))
               ) : (

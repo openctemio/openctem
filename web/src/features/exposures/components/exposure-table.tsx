@@ -114,25 +114,6 @@ export interface ExposureColumnHandlers {
   canApprove?: boolean
 }
 
-/** Column widths (px) the room sums below are made of. */
-const WIDTH = { select: 40, title: 150, severity: 120, state: 148, age: 112, actions: 48 } as const
-
-/** The room of a frame showing only the always-on columns, the title at 240 px so it stays readable when a column joins. */
-const BASE_ROOM = WIDTH.select + 240 + WIDTH.severity + WIDTH.state + WIDTH.age + WIDTH.actions
-
-/**
- * The table-frame width (px) under which a column steps aside (it stays
- * under Display > Columns): the source first, then the signals, then the
- * summary. The exposure, its severity, its state and its age always show.
- * Each value is the running sum of the widths shown at it plus a margin, so
- * a frame never scrolls sideways with the row menu cut.
- */
-const EXPOSURE_HIDE_BELOW = {
-  summary: BASE_ROOM + 200 + 8,
-  signals: BASE_ROOM + 200 + 176 + 8,
-  source: BASE_ROOM + 200 + 176 + 120 + 8,
-} as const
-
 /**
  * Columns for the exposure list, rendered by the shared DataTable (the
  * checkbox column is the table's own). One line per row. The table
@@ -165,7 +146,6 @@ export function getExposureColumns(
       meta: {
         kind: 'name',
         pin: 'start',
-        minWidth: WIDTH.title,
         label: t('exposures.table.exposure', 'Exposure'),
       },
       enableSorting: false,
@@ -196,9 +176,7 @@ export function getExposureColumns(
       header: t('exposures.table.summary', 'Summary'),
       meta: {
         kind: 'text',
-        minWidth: 200,
-        maxWidth: 420,
-        hideBelow: EXPOSURE_HIDE_BELOW.summary,
+        dropOrder: 3,
         label: t('exposures.table.summary', 'Summary'),
       },
       enableSorting: false,
@@ -209,8 +187,7 @@ export function getExposureColumns(
       header: t('exposures.table.signals', 'Signals'),
       meta: {
         kind: 'signals',
-        width: 176,
-        hideBelow: EXPOSURE_HIDE_BELOW.signals,
+        dropOrder: 2,
         label: t('exposures.table.signals', 'Signals'),
       },
       enableSorting: false,
@@ -223,7 +200,6 @@ export function getExposureColumns(
       header: t('exposures.table.severity', 'Severity'),
       meta: {
         kind: 'severity',
-        width: WIDTH.severity,
         label: t('exposures.table.severity', 'Severity'),
       },
       enableSorting: false,
@@ -232,7 +208,7 @@ export function getExposureColumns(
     {
       accessorKey: 'state',
       header: t('exposures.table.state', 'State'),
-      meta: { kind: 'status', width: WIDTH.state, label: t('exposures.table.state', 'State') },
+      meta: { kind: 'status', label: t('exposures.table.state', 'State') },
       enableSorting: false,
       cell: ({ row }) => {
         return (
@@ -248,8 +224,7 @@ export function getExposureColumns(
       header: t('exposures.table.source', 'Source'),
       meta: {
         kind: 'text',
-        width: 120,
-        hideBelow: EXPOSURE_HIDE_BELOW.source,
+        dropOrder: 1,
         label: t('exposures.table.source', 'Source'),
       },
       enableSorting: false,
@@ -264,7 +239,6 @@ export function getExposureColumns(
       header: t('exposures.table.firstSeen', 'First seen'),
       meta: {
         kind: 'datetime-recent',
-        width: WIDTH.age,
         label: t('exposures.table.firstSeen', 'First seen'),
       },
       enableSorting: false,
