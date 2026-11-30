@@ -557,7 +557,7 @@ export default function ExternalSurfacePage() {
       {
         id: 'labels',
         meta: {
-          kind: 'text',
+          kind: 'tags',
           hideBelow: EXTERNAL_HIDE_BELOW.labels,
           label: t('attackSurface.external.col.labels', 'Labels'),
         },
@@ -565,7 +565,6 @@ export default function ExternalSurfacePage() {
         enableSorting: false,
         cell: ({ row }) => (
           <LabelChips
-            className="max-w-[220px]"
             labels={row.original.tags ?? []}
             onSave={
               canWriteAssets

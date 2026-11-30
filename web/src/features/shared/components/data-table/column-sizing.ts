@@ -8,9 +8,11 @@
  * those natural widths into one width per column for the frame:
  *
  * 1. Each column asks for its natural width clamped to [min, max].
- * 2. Room to spare: first the columns whose content is longer than their cap
- *    grow toward their content (nothing is cut while there is room), then the
- *    flexible columns (weight > 0: the title first) share the rest by weight.
+ * 2. Room to spare: the columns whose content is longer than their cap grow
+ *    toward their content (nothing is cut while there is room). No column
+ *    grows past its content; the rest goes to the row's end (the row menu
+ *    column, else the last column), so the columns sit side by side with
+ *    one gap between them.
  * 3. Room short: the flexible columns give way first (the heavier, the
  *    less: the title gives least), down to
  *    their floor (a title ends in an ellipsis with its full text in a
@@ -187,21 +189,14 @@ export function allocateColumnWidths(
       .map((c) => ({ id: c.id, weight: Math.max(1, c.weight), room: c.natural - c.desired }))
     for (const [id, add] of distribute(gap, cut)) widths.set(id, widths.get(id)! + add)
     gap = Math.floor(frame) - sum()
-    // (b) The rest to the flexible columns by weight; without any, to the
-    // columns sized by content (never the checkbox or the row menu).
+    // (b) No column grows past its content: a title wider than its longest
+    // name, or a chip column wider than all its chips, is blank room
+    // between columns (owner 2026-11-30, /assets). What the frame has over
+    // goes to the row's end: the row menu column (its button sits at the
+    // end), else the last column.
     if (gap > 0) {
-      const flex = cols.filter((c) => !c.fixed && c.weight > 0)
-      const takers =
-        flex.length > 0
-          ? flex.map((c) => ({ id: c.id, weight: c.weight, room: Number.MAX_SAFE_INTEGER }))
-          : cols
-              .filter((c) => !c.fixed && c.id !== 'select' && c.id !== 'actions')
-              .map((c) => ({ id: c.id, weight: 1, room: Number.MAX_SAFE_INTEGER }))
-      const fallback =
-        takers.length > 0
-          ? takers
-          : cols.slice(-1).map((c) => ({ id: c.id, weight: 1, room: Number.MAX_SAFE_INTEGER }))
-      for (const [id, add] of distribute(gap, fallback)) widths.set(id, widths.get(id)! + add)
+      const end = cols.find((c) => c.id === 'actions') ?? cols[cols.length - 1]
+      widths.set(end.id, widths.get(end.id)! + gap)
     }
     return widths
   }

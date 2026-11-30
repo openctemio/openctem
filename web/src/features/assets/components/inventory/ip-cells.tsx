@@ -4,16 +4,13 @@
 
 import { useTranslation } from '@/context/i18n-provider'
 import { toDisplayText } from '@/lib/untrusted-text'
-import {
-  IP_NAMES_SHOWN,
-  IP_PORTS_SHOWN,
-  formatPort,
-  networkFilter,
-  shownWithMore,
-} from '../../lib/ip-columns'
+import { ChipLine } from '../service-cells/chip-line'
+import { formatPort, networkFilter, shownWithMore } from '../../lib/ip-columns'
 import type { Asset } from '../../types/asset.types'
 
-const CHIP = 'inline-flex max-w-40 items-center truncate rounded border bg-muted/40 px-1.5 text-xs'
+// A fact chip (data-slot for the layout checks), capped with an ellipsis.
+const CHIP =
+  'inline-flex h-[22px] max-w-40 items-center whitespace-nowrap rounded border bg-muted/40 px-1.5 text-xs'
 
 /** The network of an address; a click filters the list to that network. */
 export function NetworkCell({
@@ -51,44 +48,51 @@ export function NetworkCell({
   )
 }
 
-/** The names that resolve to an address: up to three, then "+N". */
+/** The names that resolve to an address, on one line: as many as fit, then "+N". */
 export function NamesCell({ ip }: { ip: Asset['ip'] }) {
   const { t } = useTranslation()
   if (!ip || ip.names.length === 0) return <span className="text-muted-foreground">—</span>
-  const { shown, more } = shownWithMore(ip.names, ip.namesTotal, IP_NAMES_SHOWN)
+  const { more } = shownWithMore(ip.names, ip.namesTotal, ip.names.length)
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-1" data-testid="ip-names-cell">
-      {shown.map((n) => (
-        <span key={n} className={CHIP} title={toDisplayText(n, 253)}>
-          {toDisplayText(n, 48)}
-        </span>
-      ))}
-      {more > 0 && (
-        <span className="text-xs text-muted-foreground">
-          {t('assets.ip.more', '+{count}', { count: more })}
-        </span>
-      )}
-    </div>
+    <ChipLine
+      data-testid="ip-names-cell"
+      label={t('assets.ip.names', 'Names')}
+      extra={more}
+      items={ip.names.map((n) => ({
+        key: n,
+        text: toDisplayText(n, 253),
+        node: (
+          <span className={CHIP} title={toDisplayText(n, 253)}>
+            <span className="min-w-0 truncate">{toDisplayText(n, 48)}</span>
+          </span>
+        ),
+      }))}
+    />
   )
 }
 
-/** The open ports of an address: `443/tcp https`, up to five, then "+N". */
+/** The open ports of an address (`443/tcp https`) on one line: as many as fit, then "+N". */
 export function PortsCell({ ip }: { ip: Asset['ip'] }) {
   const { t } = useTranslation()
   if (!ip || ip.ports.length === 0) return <span className="text-muted-foreground">—</span>
-  const { shown, more } = shownWithMore(ip.ports, ip.portsTotal, IP_PORTS_SHOWN)
+  const { more } = shownWithMore(ip.ports, ip.portsTotal, ip.ports.length)
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-1" data-testid="ip-ports-cell">
-      {shown.map((p) => (
-        <span key={`${p.port}/${p.transport ?? ''}`} className={`${CHIP} font-mono`} dir="ltr">
-          {toDisplayText(formatPort(p), 48)}
-        </span>
-      ))}
-      {more > 0 && (
-        <span className="text-xs text-muted-foreground">
-          {t('assets.ip.more', '+{count}', { count: more })}
-        </span>
-      )}
-    </div>
+    <ChipLine
+      data-testid="ip-ports-cell"
+      label={t('assets.ip.ports', 'Open ports')}
+      extra={more}
+      items={ip.ports.map((p) => {
+        const text = toDisplayText(formatPort(p), 48)
+        return {
+          key: `${p.port}/${p.transport ?? ''}`,
+          text,
+          node: (
+            <span className={`${CHIP} font-mono`} dir="ltr" title={text}>
+              <span className="min-w-0 truncate">{text}</span>
+            </span>
+          ),
+        }
+      })}
+    />
   )
 }

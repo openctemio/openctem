@@ -6,7 +6,6 @@ import { Bookmark, Building2, Copy, Pin, PinOff, Trash2, Users } from 'lucide-re
 import { toast } from 'sonner'
 
 import { Button } from '@/components/ui/button'
-import { ToolbarSlot } from '@/features/shared/components/toolbar-slot'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useTranslation } from '@/context/i18n-provider'
 import {
@@ -197,13 +196,11 @@ export function SavedViewsMenu({
       : builtInOn.length > 1
         ? t('confirm.savedView.builtInCount', '{count} views', { count: builtInOn.length })
         : t('confirm.savedView.trigger', 'Views')
-  // The trigger's label box: as wide as the longest built-in name, at least
-  // 8rem, at most 10rem. A view's own name is cut there (full name in the
-  // tooltip and the accessible name), so opening a view moves nothing.
-  const slotLabels = [
-    t('confirm.savedView.trigger', 'Views'),
-    ...(builtIn ?? []).map((b) => b.label),
-  ]
+  // The trigger always reads "Views", content-wide like Display: the open
+  // view's name is the list's title (its title row), and here it is in the
+  // tooltip and the accessible name. Opening a view moves nothing, and the
+  // button holds no reserved blank room (owner 2026-11-30).
+  const triggerLabel = t('confirm.savedView.trigger', 'Views')
 
   const currentFilter = async () =>
     resolveFilter ? resolveFilter() : { query: viewQueryFromSearch(window.location.search) }
@@ -411,7 +408,8 @@ export function SavedViewsMenu({
         <DropdownMenuTrigger asChild>
           <Button
             iconOnlyBelow="@5xl/toolbar"
-            variant="outline"
+            // A view or starter view is on: the pressed look, as Group by.
+            variant={active || builtInOn.length > 0 ? 'secondary' : 'outline'}
             size="sm"
             title={triggerName}
             data-testid="saved-views-trigger"
@@ -431,10 +429,8 @@ export function SavedViewsMenu({
           >
             {/* Label by the list toolbar's width (DataTable's size container). */}
             <Bookmark className="h-4 w-4 @5xl/toolbar:me-2 group-data-[fold=true]/toolbar:me-0" />
-            <span className="hidden @5xl/toolbar:inline-grid group-data-[fold=true]/toolbar:hidden">
-              <ToolbarSlot options={slotLabels} className="min-w-32 max-w-40">
-                {triggerName}
-              </ToolbarSlot>
+            <span className="hidden @5xl/toolbar:inline group-data-[fold=true]/toolbar:hidden">
+              {triggerLabel}
             </span>
             {/* Unsaved changes: a dot on the corner, out of the layout, so the
                 icon stays centred in its square (the button's name says it too). */}

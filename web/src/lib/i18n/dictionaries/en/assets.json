@@ -676,7 +676,6 @@
   "assets.ip.filterNetwork": "Show only {network}",
   "assets.ip.groupBy": "Group by network /24",
   "assets.ip.groupDisabled": "Not available for a filter given as query text",
-  "assets.ip.more": "+{count}",
   "assets.ip.names": "Names",
   "assets.ip.network": "Network /24",
   "assets.ip.networksCapped": "Showing the {count, plural, one {# network} other {# networks}} with the most addresses. Narrow the filter to see the rest.",

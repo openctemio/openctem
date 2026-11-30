@@ -1,6 +1,6 @@
 'use client'
 
-import { Fragment, useId, useState, type FormEvent } from 'react'
+import { useId, useState, type FormEvent } from 'react'
 import { Loader2, Plus, Tag as TagIcon } from 'lucide-react'
 import { Tag } from '@/components/ui/tag'
 import { Button } from '@/components/ui/button'
@@ -10,7 +10,9 @@ import { useTranslation } from '@/context/i18n-provider'
 import { cn } from '@/lib/utils'
 import { defaultT, type TFn } from '../../lib/default-t'
 import { MoreChip } from './more-chip'
-import { FactChip, factChipBase } from './fact-chip'
+import { FactChip } from './fact-chip'
+import { EmptyCell } from '@/features/shared/components/empty-cell'
+import { useFitCount } from '@/hooks/use-fit-count'
 
 /**
  * The tag (label) limits, the same as the API's (`asset.MaxTagsPerAsset`,
@@ -38,8 +40,6 @@ export function labelError(existing: string[], raw: string, t: TFn = defaultT): 
 
 export interface LabelChipsProps {
   labels: string[]
-  /** Chips shown before "+N". */
-  max?: number
   /**
    * Saves the full new label list. When absent (no `assets:write`, or the
    * list cannot save) there is no "Add label" button.
@@ -55,58 +55,94 @@ export interface LabelChipsProps {
   activeLabels?: string[]
 }
 
+/** Space between chips (gap-1). */
+const LABEL_GAP = 4
+/** The "+N" chip, up to two digits. */
+const LABEL_MORE_WIDTH = 40
+/** The "Add label" icon button (24 px) and the gap before it. */
+const LABEL_ADD_WIDTH = 24 + LABEL_GAP
+/** The widest a label chip gets; a longer label ends in an ellipsis. */
+export const LABEL_CHIP_MAX = 'max-w-40'
+
 /**
- * Label chips with a tag icon, "+N" with the rest in a tooltip, and an
- * inline "+ Add label" popover. Labels are the asset's tags.
+ * A row's labels on ONE line at the table's row height: as many whole chips
+ * as the cell holds (measured, `useFitCount`), each at most 160 px with an
+ * ellipsis and its full text in the tooltip and the accessible name, then
+ * "+N", which opens the other labels. With write access a compact "Add
+ * label" icon button follows the chips: always shown on a touch screen, on
+ * row hover or keyboard focus elsewhere; its room is always kept, so nothing
+ * moves when it appears. Labels are the asset's tags.
  */
 export function LabelChips({
   labels,
-  max = 2,
   onSave,
   className,
   onLabelClick,
   activeLabels,
 }: LabelChipsProps) {
   const { t } = useTranslation()
-  const shown = labels.slice(0, max)
-  const rest = labels.slice(max)
+  const { rowRef, fit } = useFitCount<HTMLDivElement>(labels, {
+    gap: LABEL_GAP,
+    more: LABEL_MORE_WIDTH,
+    reserve: onSave ? LABEL_ADD_WIDTH : 0,
+  })
+  const shown = labels.slice(0, fit)
+  const rest = labels.slice(shown.length)
   return (
-    <div className={cn('flex min-w-0 flex-wrap items-center gap-1', className)}>
+    <div
+      ref={rowRef}
+      data-slot="label-chips"
+      data-folded={rest.length > 0 ? rest.length : undefined}
+      className={cn('flex w-full min-w-0 flex-nowrap items-center gap-1', className)}
+    >
+      {labels.length === 0 && !onSave && <EmptyCell />}
       {shown.map((l) => {
         const active = activeLabels?.includes(l) ?? false
         const chip = active ? (
-          <FactChip tone="info" className="max-w-[160px]">
+          <FactChip tone="info" className={LABEL_CHIP_MAX} title={l}>
             <TagIcon aria-hidden="true" />
-            <span className="truncate">{l}</span>
+            <span className="min-w-0 truncate">{l}</span>
           </FactChip>
         ) : (
-          <Tag icon={TagIcon} label={l} title={onLabelClick ? '' : l} className="max-w-[160px]" />
+          <Tag icon={TagIcon} label={l} title={onLabelClick ? '' : l} className={LABEL_CHIP_MAX} />
         )
-        if (!onLabelClick) return <Fragment key={l}>{chip}</Fragment>
+        if (!onLabelClick)
+          return (
+            <span key={l} data-fit-key={l} className={cn('inline-flex shrink-0', LABEL_CHIP_MAX)}>
+              {chip}
+            </span>
+          )
+        const name = active
+          ? t('assets.tagFilter.chipRemove', 'Remove "{tag}" from the filter', { tag: l })
+          : t('assets.tagFilter.chipAdd', 'Filter the list by "{tag}"', { tag: l })
         return (
           <button
             key={l}
             type="button"
+            data-fit-key={l}
             aria-pressed={active}
-            title={
-              active
-                ? t('assets.tagFilter.chipRemove', 'Remove "{tag}" from the filter', { tag: l })
-                : t('assets.tagFilter.chipAdd', 'Filter the list by "{tag}"', { tag: l })
-            }
+            aria-label={name}
+            title={name}
             onClick={(e) => {
               // The row opens the detail sheet on click; a chip only filters.
               e.stopPropagation()
               onLabelClick(l)
             }}
-            className="max-w-[160px] rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&>[data-slot=fact-chip]]:hover:bg-accent [&>[data-slot=tag]]:hover:bg-accent"
+            className={cn(
+              'inline-flex shrink-0 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&>[data-slot=fact-chip]]:hover:bg-accent [&>[data-slot=tag]]:hover:bg-accent',
+              LABEL_CHIP_MAX
+            )}
           >
             {chip}
           </button>
         )
       })}
-      <MoreChip label={t('assets.facts.labels', 'labels')} values={rest} mono={false} />
+      {rest.length > 0 && (
+        <span className="inline-flex shrink-0">
+          <MoreChip label={t('assets.facts.labels', 'labels')} values={rest} mono={false} />
+        </span>
+      )}
       {onSave && <AddLabelButton labels={labels} onSave={onSave} />}
-      {!onSave && labels.length === 0 && <span className="text-xs text-muted-foreground">—</span>}
     </div>
   )
 }
@@ -158,14 +194,18 @@ function AddLabelButton({
       <PopoverTrigger asChild>
         <button
           type="button"
+          data-slot="add-label"
+          aria-label={t('assets.labels.add', 'Add label')}
+          title={t('assets.labels.add', 'Add label')}
           onClick={(e) => e.stopPropagation()}
           className={cn(
-            factChipBase,
-            'border-dashed border-border bg-transparent text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring'
+            'inline-flex size-6 shrink-0 items-center justify-center rounded-md border border-dashed border-border text-muted-foreground hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            // Shown on row hover or keyboard focus, always on a touch screen
+            // and while its popover is open; its room is kept either way.
+            'opacity-0 focus-visible:opacity-100 data-[state=open]:opacity-100 pointer-coarse:opacity-100 [tr:focus-within_&]:opacity-100 [tr:hover_&]:opacity-100'
           )}
         >
-          <Plus aria-hidden="true" />
-          {t('assets.labels.add', 'Add label')}
+          <Plus aria-hidden="true" className="size-3.5" />
         </button>
       </PopoverTrigger>
       <PopoverContent

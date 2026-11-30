@@ -676,7 +676,6 @@
   "assets.ip.filterNetwork": "Chỉ hiện {network}",
   "assets.ip.groupBy": "Nhóm theo dải mạng /24",
   "assets.ip.groupDisabled": "Không dùng được với bộ lọc dạng truy vấn",
-  "assets.ip.more": "+{count}",
   "assets.ip.names": "Tên",
   "assets.ip.network": "Dải mạng /24",
   "assets.ip.networksCapped": "Đang hiện {count} dải mạng có nhiều địa chỉ nhất. Thu hẹp bộ lọc để xem phần còn lại.",
