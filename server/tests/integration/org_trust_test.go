@@ -519,6 +519,62 @@ func TestOrgTrust_RepeatNoticeSuppressed(t *testing.T) {
 	}
 }
 
+// A home declining while the host edits the request's settings changes
+// nothing the host sees: the edit read before the decline still applies (no
+// 404, no 409), and the host's list is the same as before.
+func TestOrgTrust_DeclineDuringSettingsEditIsInvisible(t *testing.T) {
+	ctx := context.Background()
+	f := newTrustFixture(t, map[string]shared.ID{})
+	host := f.org(t, "trust-decline-edit")
+	home := f.org(t, "trust-decline-edit-home")
+	domain := uniqueDomain("edit")
+	f.owners.set(domain, home)
+	owner := createTestUser(t, f.db, "owner-"+shared.NewID().String()+"@host.example", "Owner")
+	createTestMembership(t, f.db, host, owner, "owner")
+	actx := audit.AuditContext{TenantID: host.String(), ActorID: owner.String()}
+
+	v, err := f.svc.Request(ctx, host, owner, domain, orgtrust.DefaultSettings(), actx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, _ := f.svc.List(ctx, host)
+
+	// The host reads the trust, the home declines, then the host writes.
+	read, err := f.trusts.GetForTenant(ctx, host, v.Trust.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	readAt := read.UpdatedAt
+	if err := f.svc.Revoke(ctx, home, v.Trust.ID, audit.AuditContext{TenantID: home.String()}); err != nil {
+		t.Fatalf("decline: %v", err)
+	}
+	read.Settings.MaxRole = orgtrust.MaxRoleViewer
+	read.UpdatedAt = time.Now().UTC()
+	if err := f.trusts.UpdateSettings(ctx, read, readAt); err != nil {
+		t.Fatalf("an edit read before the decline must apply as if nothing happened, got %v", err)
+	}
+	// Through the service as well, after the decline.
+	if _, err := f.svc.Update(ctx, host, v.Trust.ID, orgtrust.DefaultSettings(), actx); err != nil {
+		t.Fatalf("host edit after a decline: %v", err)
+	}
+	after, _ := f.svc.List(ctx, host)
+	if len(before) != 1 || len(after) != 1 {
+		t.Fatalf("host list: before %d, after %d", len(before), len(after))
+	}
+	b, a := before[0], after[0]
+	if b.Trust.ID != a.Trust.ID || b.Trust.Status != a.Trust.Status || b.OtherName != a.OtherName || b.Domain != a.Domain || a.OtherName != "" {
+		t.Fatalf("host view changed after a decline: %+v vs %+v", b, a)
+	}
+	// A stale edit is still refused the same way whatever the home did.
+	if err := f.trusts.UpdateSettings(ctx, read, readAt); !errors.Is(err, orgtrust.ErrStale) {
+		t.Fatalf("an edit from an old version: %v, want ErrStale", err)
+	}
+	// The home cannot accept what it declined.
+	if _, err := f.svc.Accept(ctx, home, v.Trust.ID, owner, false, audit.AuditContext{TenantID: home.String()}); !orgtrustapp.IsNotFound(err) {
+		t.Fatalf("accept after decline: %v", err)
+	}
+}
+
 func TestOrgTrust_DatabaseConstraints(t *testing.T) {
 	db := setupTestDB(t)
 	t.Cleanup(func() { _ = db.Close() })

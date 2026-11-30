@@ -116,6 +116,29 @@ func (r *ScopeActorRepository) FindingApprovers(ctx context.Context, tenantID sh
 	return out, nil
 }
 
+// FindingVerifiers lists the members who may verify a resolved finding: the
+// same rule as ScopeApprovers with findings:verify, people only (a service
+// account is never a second pair of eyes). The data scope of each is checked
+// by the caller. Tenant-scoped.
+func (r *ScopeActorRepository) FindingVerifiers(ctx context.Context, tenantID shared.ID) ([]finding.FindingApprover, error) {
+	all, err := r.approversWith(ctx, tenantID, permission.FindingsVerify.String())
+	if err != nil {
+		return nil, err
+	}
+	persons, err := r.personIDs(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]finding.FindingApprover, 0, len(all))
+	for _, a := range all {
+		if !persons[a.UserID] {
+			continue
+		}
+		out = append(out, finding.FindingApprover{UserID: a.UserID, Name: a.Name, Email: a.Email, Owner: a.Owner})
+	}
+	return out, nil
+}
+
 // approversWith lists active members with an active account and an
 // unexpired membership whose effective role is owner or admin, or who hold
 // perm through a role. Owners first, then by name.

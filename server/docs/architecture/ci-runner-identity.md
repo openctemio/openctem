@@ -213,7 +213,20 @@ API for the CI/CD page (CI write, `scans:ci:write`):
 
 - `GET /api/v1/ci/trust-refusals`: verified refusals from the audit log, now
   with `id`, `issuer`, `owner`, `environment`, `workflow_definition` and
-  `configs` (`[{id, name, code}]`).
+  `configs` (`[{id, name, code}]`). Each refusal also carries `now`, the
+  refusal judged again with the tenant's current configurations (display
+  only, nothing is admitted): `{state: admitted|refused|unknown, reasons,
+  config_id, config_name, rule, value}`. The record keeps the normalized
+  claims the rules read (`metadata.claims`, version 1: ref, branch, pull
+  request, ref_protected, event, environment, pipeline definition, repository
+  id, organization, audience, issuer; no jti, no personal claims), and
+  `cirun.RejudgeRefusal` runs `Rules.Admit` on them for the configurations of
+  the token's issuer, provider and audience, in the exchange's order. Older
+  records (no `claims`) are rebuilt for GitHub and GitLab only, through the
+  provider's claim parser, with unknown values taken at the value that admits
+  less, and only an admission is trusted (a refusal reads `unknown`). Causes
+  no rule decides (replay, missing claims, approvals, caps) are always
+  `unknown`.
 - `GET /api/v1/ci/trust-refusals/unverified`: `{data: [{issuer, reason, cause,
   first_seen, last_seen, count, nearest_issuer, difference}],
   configured_issuers: [{config_id, name, provider, issuer, enabled}]}`;

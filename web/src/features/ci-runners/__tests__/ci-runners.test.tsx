@@ -762,6 +762,77 @@ describe('CIConnections (Connections tab)', () => {
     expect(within(list).getAllByTestId('ci-refusal')).toHaveLength(7)
   })
 
+  it('Health judges refused jobs by the current rules: allowed ones fold away without a fix', async () => {
+    trust = [{ ...ghTrust, rules: { owners: ['acme'], refs: ['main', 'feature/*'] } }]
+    const job = (i: number, now?: unknown) => ({
+      at: new Date(Date.now() - (10 * 86_400_000 + i * 60_000)).toISOString(),
+      repository: 'acme/web',
+      provider: 'github',
+      ref: 'refs/heads/feature/SDLCLAB-7-template-mr',
+      event: 'push',
+      reasons: ['ref_not_allowed'],
+      now,
+    })
+    const admitted = { state: 'admitted', rule: 'refs', value: 'feature/*', config_id: 'old' }
+    refusals = Array.from({ length: 4 }, (_, i) => job(i, admitted))
+    render(<CIConnections />)
+    // The row counts only what is still refused.
+    expect(screen.queryByTestId('ci-trust-refused')).not.toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /^GitHub acme/ }))
+    expect(screen.getByTestId('ci-sheet-health')).toHaveTextContent(
+      'Healthy: no job refused since the rules changed'
+    )
+    expect(screen.getByTestId('ci-sheet-last-accepted')).toHaveTextContent('Last accepted job')
+    // Nothing still refused; the four jobs are one collapsed group.
+    expect(screen.getByTestId('ci-health-refusals')).toHaveTextContent(
+      'No refused job is still refused by the current rules.'
+    )
+    const toggle = screen.getByRole('button', { name: 'Allowed by the current rules (1)' })
+    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    await userEvent.click(toggle)
+    const allowed = screen.getByTestId('ci-refusals-allowed-list')
+    const rows = within(allowed).getAllByTestId('ci-refusal')
+    expect(rows).toHaveLength(1)
+    expect(within(rows[0]).getByTestId('ci-refusal-count')).toHaveTextContent('4 jobs')
+    expect(within(rows[0]).getByTestId('ci-refusal-allowed-by')).toHaveTextContent(
+      'Now allowed by feature/*'
+    )
+    expect(within(rows[0]).queryAllByRole('button')).toHaveLength(0)
+  })
+
+  it('Health names the kinds of job still refused and offers the exact branch and its family', async () => {
+    trust = [ghTrust]
+    refusals = [
+      ...Array.from({ length: 3 }, (_, i) => ({
+        at: new Date(Date.now() - i * 60_000).toISOString(),
+        repository: 'acme/web',
+        provider: 'github',
+        ref: 'refs/heads/feature/x',
+        event: 'merge_request_event',
+        reasons: ['ref_not_allowed'],
+        now: { state: 'refused', reasons: ['ref_not_allowed'] },
+      })),
+      {
+        at: new Date().toISOString(),
+        repository: 'acme/api',
+        provider: 'github',
+        reasons: ['owner_not_allowed'],
+        now: { state: 'unknown' },
+      },
+    ]
+    render(<CIConnections />)
+    await userEvent.click(screen.getByRole('button', { name: /^GitHub acme/ }))
+    expect(screen.getByTestId('ci-sheet-health')).toHaveTextContent(
+      '2 kinds of job refused in the last 7 days'
+    )
+    const list = screen.getByTestId('ci-health-refusals')
+    expect(within(list).getAllByTestId('ci-refusal')).toHaveLength(2)
+    expect(within(list).getByRole('button', { name: 'Allow branch feature/x' })).toBeInTheDocument()
+    await userEvent.click(within(list).getByRole('button', { name: 'Allow feature/*' }))
+    expect(screen.getByRole('tab', { name: 'Rules', selected: true })).toBeInTheDocument()
+    expect(mockSaveTrust).not.toHaveBeenCalled()
+  })
+
   it('"see why" lists every recent refused job in a sheet', async () => {
     trust = [ghTrust]
     refusals = Array.from({ length: 5 }, (_, i) => ({

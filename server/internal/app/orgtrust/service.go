@@ -223,7 +223,7 @@ func (s *Service) Accept(ctx context.Context, home, id, actor shared.ID, attests
 	if err := t.Accept(actor, attestsMFA, time.Now().UTC()); err != nil {
 		return nil, err
 	}
-	if err := s.repo.Update(ctx, t); err != nil {
+	if err := s.repo.Accept(ctx, t); err != nil {
 		return nil, err
 	}
 	hostName, homeName := s.members.TenantName(ctx, t.HostTenantID), s.members.TenantName(ctx, home)
@@ -248,9 +248,10 @@ func (s *Service) Update(ctx context.Context, host, id shared.ID, settings orgtr
 	if t.HostTenantID != host {
 		return nil, ErrNotYourSide
 	}
+	readAt := t.UpdatedAt
 	t.Settings = settings
 	t.UpdatedAt = time.Now().UTC()
-	if err := s.repo.Update(ctx, t); err != nil {
+	if err := s.repo.UpdateSettings(ctx, t, readAt); err != nil {
 		return nil, err
 	}
 	s.recordSide(ctx, actx, host, t, audit.ActionSSOTrustUpdated, "Trust settings changed")

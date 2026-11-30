@@ -117,7 +117,9 @@ export const KIND_LAYOUT: Record<ColumnKind, KindLayout> = {
   tags: { align: 'start', minWidth: 160, maxWidth: 240, sortFirst: 'asc' },
   masked: { align: 'start', width: 200, sortFirst: 'asc' },
   select: { align: 'center', width: 40, sortFirst: 'asc' },
-  actions: { align: 'center', width: 48, sortFirst: 'asc' },
+  // End-aligned: on a content-sized table the room a wide frame has over is
+  // this column's, and the row menu stays at the row's end.
+  actions: { align: 'end', width: 48, sortFirst: 'asc' },
   // A queue's decision buttons (Approve, Reject, More): end-aligned, as wide
   // as the page's buttons need (`width` from the page).
   decisions: { align: 'end', sortFirst: 'asc' },

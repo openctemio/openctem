@@ -71,15 +71,32 @@ describe('allocateColumnWidths', () => {
     expect(allocateColumnWidths([{ id: 'x', kind: 'text' }], 1000)).toBeNull()
   })
 
-  it('fills the frame exactly and gives the spare room to the title', () => {
+  it('fills the frame exactly and gives the spare room to the row end, not the title', () => {
     const w = allocateColumnWidths(findings(400, 200), 1800, 1920)!
     expect(sum(w)).toBe(1800)
     // Whole values keep their content width.
     expect(w.get('severity')).toBe(104)
     expect(w.get('status')).toBe(150)
     expect(w.get('created')).toBe(112)
-    // Title (weight 4) gets more of the spare room than location (weight 2).
-    expect(w.get('title')! - 400).toBeGreaterThan(w.get('asset')! - 200)
+    // No column grows past its content (owner 2026-11-30): no blank room
+    // between columns; what is over goes to the last column.
+    expect(w.get('title')).toBe(400)
+    expect(w.get('asset')).toBe(200)
+  })
+
+  it('gives the spare room to the row menu column when there is one', () => {
+    const cols: SizingColumn[] = [
+      { id: 'name', kind: 'name', natural: 300 },
+      { id: 'labels', kind: 'tags', natural: 200 },
+      { id: 'findings', kind: 'number', natural: 80 },
+      { id: 'actions', kind: 'actions', natural: 48 },
+    ]
+    const w = allocateColumnWidths(cols, 1400, 1440)!
+    expect(sum(w)).toBe(1400)
+    expect(w.get('name')).toBe(300)
+    expect(w.get('labels')).toBe(200)
+    expect(w.get('findings')).toBe(80)
+    expect(w.get('actions')).toBe(1400 - 580)
   })
 
   it('gives a long value its content before sharing whitespace', () => {
@@ -121,7 +138,32 @@ describe('allocateColumnWidths', () => {
     expect(allocateColumnWidths(cols, 700, 768)!.get('title')).toBe(260)
   })
 
-  it('spreads the room over content columns when no column is flexible', () => {
+  it('lets a short title reach a readable width before the row end takes the rest', () => {
+    const cols: SizingColumn[] = [
+      { id: 'name', kind: 'name', natural: 150 },
+      { id: 'risk', kind: 'risk', natural: 90 },
+      { id: 'actions', kind: 'actions', natural: 48 },
+    ]
+    const w = allocateColumnWidths(cols, 1200, 1440)!
+    expect(w.get('name')).toBe(240)
+    expect(w.get('actions')).toBe(1200 - 240 - 90)
+  })
+
+  it('never holds a column open past its content with a page floor', () => {
+    // Service facts keep 268 px for status, port and "+N" when they have
+    // them; a list whose facts line is 90 px wide gets 112 (the tags floor).
+    const cols: SizingColumn[] = [
+      { id: 'name', kind: 'name', natural: 300 },
+      { id: 'service', kind: 'tags', natural: 90, min: 268, max: 440 },
+      { id: 'actions', kind: 'actions', natural: 48 },
+    ]
+    expect(allocateColumnWidths(cols, 1400, 1440)!.get('service')).toBe(112)
+    const full = cols.map((c) => (c.id === 'service' ? { ...c, natural: 520 } : c))
+    // Short room: the floor of 268 holds while the facts line is longer.
+    expect(allocateColumnWidths(full, 560, 1440)!.get('service')).toBe(268)
+  })
+
+  it('gives the room to the row menu when no column is flexible', () => {
     const cols: SizingColumn[] = [
       { id: 'a', kind: 'date', natural: 100 },
       { id: 'b', kind: 'number', natural: 60 },
@@ -129,7 +171,9 @@ describe('allocateColumnWidths', () => {
     ]
     const w = allocateColumnWidths(cols, 600)!
     expect(sum(w)).toBe(600)
-    expect(w.get('actions')).toBe(40)
+    expect(w.get('a')).toBe(100)
+    expect(w.get('b')).toBe(60)
+    expect(w.get('actions')).toBe(440)
   })
 
   it('is stable: the same inputs give the same widths', () => {
@@ -154,7 +198,13 @@ describe('mergeNatural', () => {
   const kinds = new Map<string, ColumnKind>([
     ['title', 'name'],
     ['status', 'status'],
+    ['seen', 'text'],
   ])
+  it('grows a text column whose value got longer (a relative time), never shrinks it', () => {
+    const kept = new Map([['seen', 100]])
+    expect(mergeNatural(kept, new Map([['seen', 170]]), kinds, true).get('seen')).toBe(170)
+    expect(mergeNatural(kept, new Map([['seen', 90]]), kinds, true)).toBe(kept)
+  })
   it('takes a first measurement', () => {
     const out = mergeNatural(new Map(), new Map([['title', 300]]), kinds, true)
     expect(out.get('title')).toBe(300)

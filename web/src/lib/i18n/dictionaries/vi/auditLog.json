@@ -336,6 +336,7 @@
   "auditLog.action.finding.unassigned": "Đã bỏ phân công phát hiện",
   "auditLog.action.finding.updated": "Đã cập nhật phát hiện",
   "auditLog.action.finding.verification_checklist_updated": "Đã cập nhật danh sách kiểm tra xác minh của phát hiện",
+  "auditLog.action.finding.verified": "Đã xác minh phát hiện",
   "auditLog.action.finding_approval.approval_refused": "Không cho duyệt yêu cầu về phát hiện",
   "auditLog.action.finding_approval.approved": "Đã duyệt yêu cầu về phát hiện",
   "auditLog.action.finding_approval.batch_approved": "Đã duyệt một loạt yêu cầu về phát hiện",

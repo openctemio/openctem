@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"sync"
 	"testing"
+	"time"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
@@ -37,11 +38,18 @@ func (r *msgTrusts) CreateRequest(_ context.Context, t *orgtrust.Trust, _ orgtru
 	r.m[t.ID] = t
 	return orgtrust.RequestOutcome{NotifyHome: t.HasHome()}, nil
 }
-func (r *msgTrusts) Update(_ context.Context, t *orgtrust.Trust) error {
+func (r *msgTrusts) store(t *orgtrust.Trust) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	c := *t
 	r.m[t.ID] = &c
+}
+func (r *msgTrusts) Accept(_ context.Context, t *orgtrust.Trust) error {
+	r.store(t)
+	return nil
+}
+func (r *msgTrusts) UpdateSettings(_ context.Context, t *orgtrust.Trust, _ time.Time) error {
+	r.store(t)
 	return nil
 }
 func (r *msgTrusts) Decline(_ context.Context, home, id shared.ID) error {

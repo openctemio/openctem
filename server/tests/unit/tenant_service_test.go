@@ -3081,3 +3081,7 @@ func TestTenantSvc_CreateTenant_ReportsToSignupFeed(t *testing.T) {
 		t.Fatalf("console event = %+v", e)
 	}
 }
+
+func (m *mockTenantRepo) CreateWithOwnerGuarded(ctx context.Context, t *tenant.Tenant, membership *tenant.Membership, _ tenant.CreationGuard) error {
+	return m.CreateWithOwner(ctx, t, membership)
+}

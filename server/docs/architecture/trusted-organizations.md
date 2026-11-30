@@ -47,6 +47,11 @@ organization manages the domain, nor which one:
   longer sees it, and the host keeps a pending request, exactly as for a domain
   nobody manages. The host is not told. A trust made before the domain was kept
   (`home_domain` NULL) is deleted on decline instead.
+- **Accept and settings edits.** Accepting is a compare-and-set on
+  `status = 'requested'`, and a host's settings edit writes only the settings
+  columns, matched by id, host and the `updated_at` it read (`409` on a stale
+  write). A decline leaves `updated_at` alone and the edit is not matched on
+  the home, so an edit the host started before a decline applies normally.
 - **Work for the other side after the answer.** The home's audit row and its
   administrators' notice run after the host's answer, so the answer takes the
   same path either way.

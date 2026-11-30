@@ -115,31 +115,36 @@ func (r *OrgTrustRepository) CreateRequest(ctx context.Context, t *orgtrust.Trus
 	return out, nil
 }
 
-// Update writes the mutable fields of a trust, scoped to its host and home.
-func (r *OrgTrustRepository) Update(ctx context.Context, t *orgtrust.Trust) error {
+// Accept marks a requested trust active. The status is part of the WHERE
+// clause, so it is a compare-and-set: a second accept, or an accept after a
+// revoke, changes nothing and answers ErrNotRequested (ErrNotFound when the
+// trust is gone). Only the acceptance columns are written; the host's
+// settings are never touched.
+func (r *OrgTrustRepository) Accept(ctx context.Context, t *orgtrust.Trust) error {
 	res, err := r.db.ExecContext(ctx, `
 		UPDATE tenant_trusts
-		SET status = $4, max_role = $5, accept_home_sso = $6, require_mfa_evidence = $7,
-		    home_attests_mfa = $8, allow_api_keys = $9, default_expiry_days = $10,
-		    accepted_by = $11, accepted_at = $12, updated_at = $13
-		WHERE id = $1 AND host_tenant_id = $2 AND home_tenant_id IS NOT DISTINCT FROM $3`,
-		t.ID.String(), t.HostTenantID.String(), nullIDValue(t.HomeTenantID), string(t.Status),
-		string(t.Settings.MaxRole), t.Settings.AcceptHomeSSO, t.Settings.RequireMFAEvidence,
-		t.HomeAttestsMFA, t.Settings.AllowAPIKeys, nullIntPtr(t.Settings.DefaultExpiryDays),
-		nullID(t.AcceptedBy), nullTime(t.AcceptedAt), t.UpdatedAt)
+		SET status = 'active', home_attests_mfa = $4, accepted_by = $5, accepted_at = $6, updated_at = $7
+		WHERE id = $1 AND host_tenant_id = $2 AND home_tenant_id = $3 AND status = 'requested'`,
+		t.ID.String(), t.HostTenantID.String(), t.HomeTenantID.String(),
+		t.HomeAttestsMFA, nullID(t.AcceptedBy), nullTime(t.AcceptedAt), t.UpdatedAt)
 	if err != nil {
-		return fmt.Errorf("update trust: %w", err)
+		return fmt.Errorf("accept trust: %w", err)
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
+		if r.exists(ctx, t) {
+			return orgtrust.ErrNotRequested
+		}
 		return orgtrust.ErrNotFound
 	}
 	return nil
 }
 
 // Decline detaches a requested trust from its home (see orgtrust.Repository).
+// updated_at stays as it was: the host's view of its request does not change,
+// and a settings edit the host started before the decline still applies.
 func (r *OrgTrustRepository) Decline(ctx context.Context, home, id shared.ID) error {
 	res, err := r.db.ExecContext(ctx, `
-		UPDATE tenant_trusts SET home_tenant_id = NULL, updated_at = now()
+		UPDATE tenant_trusts SET home_tenant_id = NULL
 		WHERE id = $1 AND home_tenant_id = $2 AND status = 'requested' AND home_domain IS NOT NULL`,
 		id.String(), home.String())
 	if err != nil {
@@ -159,6 +164,50 @@ func (r *OrgTrustRepository) Decline(ctx context.Context, home, id shared.ID) er
 		return orgtrust.ErrNotFound
 	}
 	return nil
+}
+
+// UpdateSettings writes the host's settings columns only, and only if the row
+// still has the updated_at the caller read; a concurrent accept (which moves
+// updated_at) or edit makes it ErrStale instead of being overwritten. Status,
+// acceptance and the home's MFA statement are never written here. The row is
+// matched by id and host only: whether the home declined meanwhile (which
+// detaches it and keeps updated_at) must not change the host's answer.
+func (r *OrgTrustRepository) UpdateSettings(ctx context.Context, t *orgtrust.Trust, expectedUpdatedAt time.Time) error {
+	res, err := r.db.ExecContext(ctx, `
+		UPDATE tenant_trusts
+		SET max_role = $3, accept_home_sso = $4, require_mfa_evidence = $5, allow_api_keys = $6,
+		    default_expiry_days = $7, updated_at = $8
+		WHERE id = $1 AND host_tenant_id = $2 AND updated_at = $9`,
+		t.ID.String(), t.HostTenantID.String(),
+		string(t.Settings.MaxRole), t.Settings.AcceptHomeSSO, t.Settings.RequireMFAEvidence,
+		t.Settings.AllowAPIKeys, nullIntPtr(t.Settings.DefaultExpiryDays), t.UpdatedAt, expectedUpdatedAt)
+	if err != nil {
+		return fmt.Errorf("update trust settings: %w", err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		if r.hostHas(ctx, t) {
+			return orgtrust.ErrStale
+		}
+		return orgtrust.ErrNotFound
+	}
+	return nil
+}
+
+// exists reports whether the trust row is still there for its host and home
+// (accept: the home is the caller).
+func (r *OrgTrustRepository) exists(ctx context.Context, t *orgtrust.Trust) bool {
+	var one int
+	err := r.db.QueryRowContext(ctx, `SELECT 1 FROM tenant_trusts WHERE id = $1 AND host_tenant_id = $2 AND home_tenant_id = $3`,
+		t.ID.String(), t.HostTenantID.String(), t.HomeTenantID.String()).Scan(&one)
+	return err == nil
+}
+
+// hostHas reports whether the host still has the trust row, whatever its home.
+func (r *OrgTrustRepository) hostHas(ctx context.Context, t *orgtrust.Trust) bool {
+	var one int
+	err := r.db.QueryRowContext(ctx, `SELECT 1 FROM tenant_trusts WHERE id = $1 AND host_tenant_id = $2`,
+		t.ID.String(), t.HostTenantID.String()).Scan(&one)
+	return err == nil
 }
 
 // GetForTenant returns the trust when tenantID is its host or home.
