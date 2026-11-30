@@ -131,11 +131,17 @@ as `new` with a `reopened` activity (`liftSuppressionsInTx`). This reverses
 what the approval and ingest applied, whichever of the two linked the finding.
 A finding someone has moved since is left alone.
 
-A delete writes the rule's `deleted` audit row (actor, rule id, name, status)
-in the same transaction as the delete, so a rule is never deleted without it.
-`suppression_rule_audit.suppression_rule_id` is `ON DELETE SET NULL` (the id is
-kept in `details.rule_id`), so the row outlives the rule. The tenant audit log
-also gets `suppression_rule.deleted`.
+A delete does not remove the rule. It sets the rule's status to `deleted` with
+`deleted_at` and `deleted_by` (the actor) and keeps every criterion, in the
+same transaction that lifts the findings and writes the rule's `deleted` audit
+row (actor, rule id, name, status), so a rule is never deleted without it.
+A deleted rule never matches a finding (matching, the active list, the CI gate
+and the sensors' list all read approved rules only), cannot be edited,
+approved, rejected or deleted again (409), and is hidden from the default list.
+`GET /suppressions?status=deleted` lists deleted rules, and
+`GET /suppressions/{id}` still returns one, read only. Its `finding_suppressions`
+rows stay as the record of what it hid. The tenant audit log also gets
+`suppression_rule.deleted`.
 
 ## Security
 

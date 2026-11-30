@@ -236,6 +236,8 @@ func wireFindingApprovers(svc *Services, repos *Repositories, dir *postgres.Scop
 		settings = svc.Tenant
 	}
 	svc.Vulnerability.SetSoloApproval(dir, totp, settings)
+	// Four-eyes on verifying a resolved finding.
+	svc.Vulnerability.SetVerifierDirectory(dir)
 }
 
 // freshTOTP is the fresh authenticator check of an owner's own approval of

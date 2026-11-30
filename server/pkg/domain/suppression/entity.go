@@ -48,12 +48,15 @@ const (
 	RuleStatusApproved RuleStatus = "approved"
 	RuleStatusRejected RuleStatus = "rejected"
 	RuleStatusExpired  RuleStatus = "expired"
+	// RuleStatusDeleted: the rule was removed by a person. It stays readable
+	// with every criterion, never matches a finding and cannot change.
+	RuleStatusDeleted RuleStatus = "deleted"
 )
 
 // IsValid checks if the rule status is valid.
 func (s RuleStatus) IsValid() bool {
 	switch s {
-	case RuleStatusPending, RuleStatusApproved, RuleStatusRejected, RuleStatusExpired:
+	case RuleStatusPending, RuleStatusApproved, RuleStatusRejected, RuleStatusExpired, RuleStatusDeleted:
 		return true
 	default:
 		return false
@@ -86,6 +89,8 @@ type Rule struct {
 	rejectedBy       *shared.ID
 	rejectedAt       *time.Time
 	rejectionReason  string
+	deletedBy        *shared.ID
+	deletedAt        *time.Time
 
 	// Expiration
 	expiresAt *time.Time
@@ -167,6 +172,8 @@ type RuleData struct {
 	RejectedBy       *shared.ID
 	RejectedAt       *time.Time
 	RejectionReason  string
+	DeletedBy        *shared.ID
+	DeletedAt        *time.Time
 	ExpiresAt        *time.Time
 	CreatedAt        time.Time
 	UpdatedAt        time.Time
@@ -195,6 +202,8 @@ func ReconstituteRule(data RuleData) *Rule {
 		rejectedBy:       data.RejectedBy,
 		rejectedAt:       data.RejectedAt,
 		rejectionReason:  data.RejectionReason,
+		deletedBy:        data.DeletedBy,
+		deletedAt:        data.DeletedAt,
 		expiresAt:        data.ExpiresAt,
 		createdAt:        data.CreatedAt,
 		updatedAt:        data.UpdatedAt,
@@ -321,6 +330,20 @@ func (r *Rule) Reject(rejectedBy shared.ID, reason string) error {
 	r.updatedAt = now
 	return nil
 }
+
+// SetDeleted restores the stored delete record (repositories only).
+func (r *Rule) SetDeleted(at time.Time, by *shared.ID) {
+	r.deletedAt, r.deletedBy = &at, by
+}
+
+// DeletedBy is who removed the rule (nil: nobody, or the account is erased).
+func (r *Rule) DeletedBy() *shared.ID { return r.deletedBy }
+
+// DeletedAt is when the rule was removed (nil: not removed).
+func (r *Rule) DeletedAt() *time.Time { return r.deletedAt }
+
+// IsDeleted reports whether the rule was removed.
+func (r *Rule) IsDeleted() bool { return r.status == RuleStatusDeleted }
 
 // Expire marks the rule as expired.
 func (r *Rule) Expire() {
