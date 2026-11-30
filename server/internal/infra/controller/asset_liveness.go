@@ -37,6 +37,11 @@ func NewAssetLivenessController(svc assetLivenessReconciler, interval time.Durat
 // Name returns the controller name.
 func (c *AssetLivenessController) Name() string { return "asset-liveness" }
 
+// Exclusive implements controller.Exclusive: one replica runs the pass at a
+// time. The pass writes a summary audit row, notifies administrators and
+// spends a per-day budget, which concurrent replicas would each spend.
+func (c *AssetLivenessController) Exclusive() bool { return true }
+
 // Interval returns how often the reconcile runs.
 func (c *AssetLivenessController) Interval() time.Duration { return c.interval }
 
