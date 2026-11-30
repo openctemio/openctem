@@ -294,8 +294,9 @@ func TestRequireMembership_NoMembership_Rejected(t *testing.T) {
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, requireMembershipRequest(u, tenantID))
 
-	if rec.Code != http.StatusForbidden {
-		t.Fatalf("expected 403, got %d", rec.Code)
+	// 404 like an unknown organization: a 403 would confirm it exists.
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("expected 404, got %d", rec.Code)
 	}
 }
 

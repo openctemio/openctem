@@ -296,6 +296,11 @@ type TokenRefusal struct {
 	WorkflowDefinition string
 	// Configs say which trust configuration refused with which code.
 	Configs []RefusalConfig
+	// Claims are the normalized claims kept for judging the refusal again
+	// (nil in records written before they were kept).
+	Claims *RefusedClaims
+	// Now is what the current rules say about it (set by the listing).
+	Now *Rejudgement
 }
 
 // RefusalConfig is one trust configuration's refusal of a token.

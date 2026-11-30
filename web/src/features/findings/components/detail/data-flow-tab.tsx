@@ -15,6 +15,7 @@ import {
   Check,
   ExternalLink,
 } from 'lucide-react'
+import * as React from 'react'
 import { useState } from 'react'
 import type { FindingDetail, DataFlowLocation, DataFlowLocationType } from '../../types'
 import { DATA_FLOW_LOCATION_CONFIG } from '../../types'
@@ -22,6 +23,9 @@ import { buildRepositoryCodeUrl } from '../../lib/repository-url'
 import { copyToClipboard } from '@/lib/clipboard'
 import { cn } from '@/lib/utils'
 import { CodeHighlighter } from './code-highlighter'
+import { CodeContext } from './code-context'
+import { groupStepBlocks, type BlockStep, type MarkKind } from '../../lib/code-context'
+import { sinkTarget, stepCaption, stepToken } from '../../lib/data-flow-caption'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { SafeExternalLink } from '@/components/safe-external-link'
@@ -97,16 +101,197 @@ function stepFileUrl(finding: FindingDetail, step: DataFlowLocation): string | n
   })
 }
 
+const MARK_KIND: Record<DataFlowLocationType, MarkKind> = {
+  source: 'source',
+  intermediate: 'propagation',
+  sanitizer: 'sanitizer',
+  sink: 'sink',
+}
+
+/** The step's context window, when it has one with a known first line. */
+function stepWindow(step: DataFlowLocation): BlockStep['window'] {
+  if (!step.contextSnippet || !step.contextStartLine || step.contextStartLine < 1) return undefined
+  return {
+    path: step.path,
+    startLine: step.contextStartLine,
+    lines: step.contextSnippet.split(/\r?\n/),
+  }
+}
+
+/** The step as a block entry: its flagged lines and the token mark inside them. */
+function blockStep(step: DataFlowLocation, position: number): BlockStep {
+  const window = stepWindow(step)
+  const line = step.line ?? step.contextStartLine ?? 1
+  const last = step.endLine && step.endLine >= line ? step.endLine : line
+  // The tool's token: the step snippet's first line when the code line holds it, else the label.
+  const lineText = window?.lines[line - window.startLine] ?? ''
+  const snippetToken = (step.content ?? '').split('\n')[0].trim()
+  const labelToken = (step.label ?? '').trim()
+  const token =
+    snippetToken && lineText.includes(snippetToken) ? snippetToken : labelToken || snippetToken
+  const oneLine = last === line
+  return {
+    window,
+    flagged: { from: line, to: last },
+    mark: {
+      line,
+      startCol: oneLine ? step.column : undefined,
+      endCol: oneLine ? step.endColumn : undefined,
+      token,
+      label: String(position + 1),
+      kind: MARK_KIND[step.type] ?? 'propagation',
+    },
+  }
+}
+
+/** One plain-words line saying what the step does, from its role and token. */
+function StepCaption({ step, cwe }: { step: DataFlowLocation; cwe?: string }) {
+  const { t } = useTranslation()
+  const target = sinkTarget(cwe)
+  const caption = stepCaption(
+    step.type,
+    toDisplayText(stepToken(step.content, step.label)),
+    t(target.key, target.fallback)
+  )
+  return (
+    <p className="text-sm text-foreground" data-testid="data-flow-caption">
+      {t(caption.key, caption.fallback, caption.params)}
+    </p>
+  )
+}
+
+/**
+ * One code block for the steps whose windows overlap or touch (one step alone
+ * is a block of one): the step captions, then the code with a marker per step.
+ */
+function DataFlowBlockCard({
+  steps,
+  positions,
+  block,
+  isLast,
+  cwe,
+  fileUrls,
+}: {
+  steps: DataFlowLocation[]
+  positions: number[]
+  block: ReturnType<typeof groupStepBlocks>['blocks'][number]
+  isLast: boolean
+  cwe?: string
+  fileUrls: Array<string | null>
+}) {
+  const { t } = useTranslation()
+  const first = steps[0]
+  const config = DATA_FLOW_LOCATION_CONFIG[first.type] ?? DATA_FLOW_LOCATION_CONFIG.intermediate
+  return (
+    <li className="relative" data-testid="data-flow-block">
+      {!isLast && (
+        <div
+          className="absolute start-6 top-14 h-[calc(100%-3.5rem)] w-0.5 bg-border"
+          aria-hidden
+        />
+      )}
+      <div className="flex gap-3">
+        <div
+          className={cn(
+            'flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-full border-2',
+            config.bgColor,
+            STEP_BORDER[first.type]
+          )}
+        >
+          <LocationIcon type={first.type} />
+        </div>
+        <div className="mb-4 min-w-0 flex-1">
+          <div className={cn('w-full space-y-3 rounded-lg border p-4', CARD_BORDER[first.type])}>
+            {block.path && (
+              <div className="flex min-w-0 items-center gap-2 text-sm">
+                <FileCode className="h-3.5 w-3.5 flex-shrink-0 text-muted-foreground" aria-hidden />
+                <span className="truncate font-mono text-primary">{toDisplayText(block.path)}</span>
+              </div>
+            )}
+            <ul className="space-y-2">
+              {steps.map((step, k) => {
+                const cfg =
+                  DATA_FLOW_LOCATION_CONFIG[step.type] ?? DATA_FLOW_LOCATION_CONFIG.intermediate
+                return (
+                  <li key={positions[k]} className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Badge className={cn('border-0 text-xs', cfg.bgColor, cfg.color)}>
+                        {t('findings.dataFlow.step', 'Step {n}: {type}', {
+                          n: positions[k] + 1,
+                          type: t(cfg.labelKey),
+                        })}
+                      </Badge>
+                      {step.line ? (
+                        <span className="font-mono text-xs text-muted-foreground">
+                          :{step.line}
+                        </span>
+                      ) : null}
+                    </div>
+                    <StepCaption step={step} cwe={cwe} />
+                    {fileUrls[k] && (
+                      <SafeExternalLink
+                        href={fileUrls[k] as string}
+                        className="inline-flex items-center gap-1 text-xs text-primary hover:underline"
+                      >
+                        {t(
+                          'findings.dataFlow.viewAtCommit',
+                          'View this line at the scanned commit'
+                        )}
+                        <ExternalLink className="h-3 w-3" aria-hidden />
+                      </SafeExternalLink>
+                    )}
+                    {(step.functionName || step.className) && (
+                      <div className="flex flex-wrap gap-3 text-xs">
+                        {step.functionName && (
+                          <div className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
+                            <span>{t('findings.dataFlow.function', 'Function')}</span>
+                            <code className={cn('break-all rounded px-1.5 py-0.5', STYLE.fn)}>
+                              {toDisplayText(step.functionName)}
+                            </code>
+                          </div>
+                        )}
+                        {step.className && (
+                          <div className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
+                            <span>{t('findings.dataFlow.class', 'Class')}</span>
+                            <code className={cn('break-all rounded px-1.5 py-0.5', STYLE.cls)}>
+                              {step.className}
+                            </code>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </li>
+                )
+              })}
+            </ul>
+            <div className="rounded-md border bg-muted/30 py-2">
+              <CodeContext
+                code={block.code}
+                startLine={block.startLine}
+                flagged={block.flagged}
+                marks={block.marks}
+                path={block.path}
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+    </li>
+  )
+}
+
 function DataFlowStepCard({
   step,
   position,
   isLast,
   fileUrl,
+  cwe,
 }: {
   step: DataFlowLocation
   position: number
   isLast: boolean
   fileUrl: string | null
+  cwe?: string
 }) {
   const { t } = useTranslation()
   const [isExpanded, setIsExpanded] = useState(true)
@@ -186,6 +371,7 @@ function DataFlowStepCard({
 
             {isExpanded && (
               <div className="space-y-3 px-4 pb-4">
+                <StepCaption step={step} cwe={cwe} />
                 {fileUrl && (
                   <SafeExternalLink
                     href={fileUrl}
@@ -339,7 +525,11 @@ function DataFlowSummary({ steps }: { steps: DataFlowLocation[] }) {
 
 export function DataFlowTab({ finding }: DataFlowTabProps) {
   const { t } = useTranslation()
-  const steps = finding.dataFlow?.steps ?? []
+  const steps = React.useMemo(() => finding.dataFlow?.steps ?? [], [finding.dataFlow?.steps])
+  const { blocks, blockOf } = React.useMemo(
+    () => groupStepBlocks(steps.map((s, i) => blockStep(s, i))),
+    [steps]
+  )
 
   if (steps.length === 0) {
     return (
@@ -375,15 +565,36 @@ export function DataFlowTab({ finding }: DataFlowTabProps) {
           {t('findings.dataFlow.path', 'Data flow path')}
         </h3>
         <ol className="space-y-0">
-          {steps.map((step, i) => (
-            <DataFlowStepCard
-              key={`${step.type}-${i}`}
-              step={step}
-              position={i}
-              isLast={i === steps.length - 1}
-              fileUrl={stepFileUrl(finding, step)}
-            />
-          ))}
+          {steps.map((step, i) => {
+            const b = blockOf[i]
+            if (b === null) {
+              return (
+                <DataFlowStepCard
+                  key={`${step.type}-${i}`}
+                  step={step}
+                  position={i}
+                  isLast={i === steps.length - 1}
+                  fileUrl={stepFileUrl(finding, step)}
+                  cwe={finding.cwe}
+                />
+              )
+            }
+            const block = blocks[b]
+            // A block shows once, at its first step.
+            if (block.stepIndexes[0] !== i) return null
+            const last = block.stepIndexes[block.stepIndexes.length - 1]
+            return (
+              <DataFlowBlockCard
+                key={`block-${i}`}
+                steps={block.stepIndexes.map((k) => steps[k])}
+                positions={block.stepIndexes}
+                block={block}
+                isLast={last === steps.length - 1}
+                cwe={finding.cwe}
+                fileUrls={block.stepIndexes.map((k) => stepFileUrl(finding, steps[k]))}
+              />
+            )
+          })}
         </ol>
       </div>
 

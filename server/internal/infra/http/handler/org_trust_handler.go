@@ -132,6 +132,8 @@ func (h *OrgTrustHandler) writeError(w http.ResponseWriter, err error) {
 		apierror.TooManyRequests("You have sent as many trust requests as allowed today. Try again tomorrow.").WriteJSON(w)
 	case orgtrustapp.IsNotFound(err):
 		apierror.NotFound("Trust").WriteJSON(w)
+	case errors.Is(err, orgtrust.ErrStale):
+		apierror.Conflict("The trust changed since you opened it. Reload it and try again.").WriteJSON(w)
 	case errors.Is(err, orgtrust.ErrExists):
 		apierror.Conflict("You already asked to trust this domain").WriteJSON(w)
 	case errors.Is(err, shared.ErrForbidden):

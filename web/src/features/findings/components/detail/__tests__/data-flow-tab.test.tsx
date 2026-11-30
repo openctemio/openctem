@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import type { FindingDetail } from '../../../types'
 import type { ApiDataFlow } from '../../../api/finding-api.types'
 import { mapDataFlow } from '../../../lib/finding-detail'
@@ -149,5 +149,109 @@ describe('DataFlowTab', () => {
     )
     expect(screen.queryAllByRole('link')).toHaveLength(0)
     expect(document.body.innerHTML).not.toContain('javascript:')
+  })
+})
+
+const ctx = (from: number, to: number) =>
+  Array.from({ length: to - from + 1 }, (_, i) => `row ${from + i} code`).join('\n')
+
+const ctxFlow: ApiDataFlow = {
+  traces: [
+    {
+      index: 0,
+      steps: [
+        {
+          index: 0,
+          location_type: 'source',
+          location: {
+            path: 'src/a.js',
+            line: 19,
+            column: 5,
+            end_column: 8,
+            snippet: 'row',
+            context_snippet: ctx(14, 24),
+            context_start_line: 14,
+          },
+        },
+        {
+          index: 1,
+          location_type: 'intermediate',
+          location: {
+            path: 'src/a.js',
+            line: 20,
+            snippet: 'code',
+            context_snippet: ctx(15, 25),
+            context_start_line: 15,
+          },
+        },
+        {
+          index: 2,
+          location_type: 'sink',
+          location: {
+            path: 'src/a.js',
+            line: 22,
+            snippet: 'db.query',
+            label: 'code',
+            context_snippet: ctx(17, 27),
+            context_start_line: 17,
+          },
+        },
+        {
+          index: 3,
+          location_type: 'sink',
+          location: {
+            path: 'src/b.js',
+            line: 3,
+            snippet: 'x',
+            context_snippet: ctx(1, 8),
+            context_start_line: 1,
+          },
+        },
+        {
+          index: 4,
+          location_type: 'sink',
+          location: { path: 'src/c.js', line: 7, snippet: 'plain' },
+        },
+      ],
+    },
+  ],
+}
+
+describe('DataFlowTab code context', () => {
+  it('merges nearby steps of one file into one block with a marker per step', () => {
+    render(<DataFlowTab finding={finding({ cwe: 'CWE-89', dataFlow: mapDataFlow(ctxFlow) })} />)
+    const blocks = screen.getAllByTestId('data-flow-block')
+    // a.js (steps 1-3), b.js (step 4); c.js has no context and keeps the plain card.
+    expect(blocks).toHaveLength(2)
+    const first = within(blocks[0])
+    expect(first.getAllByTestId('code-context-marker').map((m) => m.textContent)).toEqual([
+      '1',
+      '2',
+      '3',
+    ])
+    expect(first.getAllByTestId('code-context')).toHaveLength(1)
+    // union of windows 14..27
+    expect(blocks[0].querySelectorAll('[data-line]')).toHaveLength(14)
+    expect(within(blocks[1]).getAllByTestId('code-context-marker')).toHaveLength(1)
+  })
+
+  it('writes a plain-words caption per step, with the sink target from the CWE', () => {
+    render(<DataFlowTab finding={finding({ cwe: 'CWE-89', dataFlow: mapDataFlow(ctxFlow) })} />)
+    const captions = screen.getAllByTestId('data-flow-caption').map((c) => c.textContent)
+    expect(captions[0]).toBe('Source: untrusted input row enters here')
+    expect(captions[1]).toBe('Propagation: the value flows into code')
+    expect(captions[2]).toBe('Sink: db.query reaches the database query here')
+  })
+
+  it('marks the token by its column range', () => {
+    render(<DataFlowTab finding={finding({ dataFlow: mapDataFlow(ctxFlow) })} />)
+    // line 19 is 'row 19 code', columns 5..8 (end exclusive) = '19 '? columns are 1-based: chars 4..6
+    expect(screen.getAllByTestId('code-context-token')[0].textContent).toBe('19 ')
+  })
+
+  it('falls back to the single-step card for a step without context', () => {
+    render(<DataFlowTab finding={finding({ dataFlow: mapDataFlow(ctxFlow) })} />)
+    expect(screen.getByText('src/c.js')).toBeInTheDocument()
+    expect(screen.getAllByTestId('data-flow-block')).toHaveLength(2)
   })
 })

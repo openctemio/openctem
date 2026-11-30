@@ -157,30 +157,54 @@ func (r *OrganizationStatusRepository) Schedule(ctx context.Context, tenantID, b
 }
 
 // Cancel moves a pending organization back to active and clears the
-// deletion_* columns; false when it was not pending.
-func (r *OrganizationStatusRepository) Cancel(ctx context.Context, tenantID shared.ID) (bool, error) {
+// deletion_* columns while its grace has not ended (due after now). When
+// nothing changes it tells a missing schedule from a started purge.
+func (r *OrganizationStatusRepository) Cancel(ctx context.Context, tenantID shared.ID, now time.Time) (tenantdom.CancelOutcome, error) {
 	res, err := r.db.ExecContext(ctx, `
 		UPDATE tenants
 		SET status = 'active', deletion_requested_at = NULL, deletion_requested_by = NULL,
 		    deletion_due_at = NULL, updated_at = now()
-		WHERE id = $1 AND status = 'pending_deletion'`, tenantID.String())
+		WHERE id = $1 AND status = 'pending_deletion' AND deletion_due_at > $2`, tenantID.String(), now)
 	if err != nil {
-		return false, fmt.Errorf("cancel organization deletion: %w", err)
+		return tenantdom.CancelNotPending, fmt.Errorf("cancel organization deletion: %w", err)
 	}
-	n, err := res.RowsAffected()
-	return n == 1, err
+	if n, err := res.RowsAffected(); err != nil {
+		return tenantdom.CancelNotPending, err
+	} else if n == 1 {
+		return tenantdom.Canceled, nil
+	}
+	var status string
+	err = r.db.QueryRowContext(ctx, `SELECT status FROM tenants WHERE id = $1`, tenantID.String()).Scan(&status)
+	if errors.Is(err, sql.ErrNoRows) {
+		return tenantdom.CancelNotPending, nil
+	}
+	if err != nil {
+		return tenantdom.CancelNotPending, fmt.Errorf("read organization status: %w", err)
+	}
+	if status == "pending_deletion" || status == "purging" {
+		return tenantdom.CancelPurgeStarted, nil
+	}
+	return tenantdom.CancelNotPending, nil
 }
 
-// ListDue returns up to limit organizations whose deletion grace ended,
-// oldest due first.
-func (r *OrganizationStatusRepository) ListDue(ctx context.Context, now time.Time, limit int) ([]shared.ID, error) {
+// ClaimDue atomically moves up to limit organizations whose grace ended to
+// status purging and returns them, oldest due first. A row already purging
+// is claimed again once its claim (updated_at) is older than staleBefore, so
+// a purge that died is retried. FOR UPDATE SKIP LOCKED keeps two workers
+// from claiming the same row.
+func (r *OrganizationStatusRepository) ClaimDue(ctx context.Context, now, staleBefore time.Time, limit int) ([]shared.ID, error) {
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT id FROM tenants
-		WHERE status = 'pending_deletion' AND deletion_due_at <= $1
-		ORDER BY deletion_due_at
-		LIMIT $2`, now, limit)
+		UPDATE tenants SET status = 'purging', updated_at = $1
+		WHERE id IN (
+			SELECT id FROM tenants
+			WHERE deletion_due_at <= $1
+			  AND (status = 'pending_deletion' OR (status = 'purging' AND updated_at < $2))
+			ORDER BY deletion_due_at
+			LIMIT $3
+			FOR UPDATE SKIP LOCKED)
+		RETURNING id`, now, staleBefore, limit)
 	if err != nil {
-		return nil, fmt.Errorf("list due organization deletions: %w", err)
+		return nil, fmt.Errorf("claim due organization deletions: %w", err)
 	}
 	defer rows.Close()
 	out := make([]shared.ID, 0, 8)

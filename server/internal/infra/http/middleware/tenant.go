@@ -48,7 +48,7 @@ func TenantContext(tenantRepo tenant.Repository) func(http.Handler) http.Handler
 
 			if err != nil {
 				if errors.Is(err, shared.ErrNotFound) {
-					apierror.NotFound("Tenant not found").WriteJSON(w)
+					tenantNotFound().WriteJSON(w)
 					return
 				}
 				apierror.InternalError(fmt.Errorf("failed to get tenant")).WriteJSON(w)
@@ -100,13 +100,20 @@ func RequireMembership(reader MembershipReader) func(http.Handler) http.Handler 
 				return
 			}
 
+			// The organization is named in the URL, so a caller who is not
+			// in it gets the answer an unknown slug or id gets: a 403 here
+			// would tell any signed-in account which organizations exist.
 			membership, err := reader.GetMembership(r.Context(), userID, teamID)
 			if err != nil {
 				if errors.Is(err, shared.ErrNotFound) {
-					apierror.Forbidden("You are not a member of this tenant").WriteJSON(w)
+					tenantNotFound().WriteJSON(w)
 					return
 				}
 				apierror.InternalError(fmt.Errorf("failed to check membership")).WriteJSON(w)
+				return
+			}
+			if membership == nil || membership.IsOffboarded() {
+				tenantNotFound().WriteJSON(w)
 				return
 			}
 
@@ -190,6 +197,10 @@ func activeMembershipDenial(ctx context.Context, reader MembershipReader, userID
 // inactiveMembershipDenial is the error for a membership that is not active,
 // or nil for an active one. Positive check: any status other than active
 // (suspended, offboarded, or one added later) is refused.
+// tenantNotFound is the one answer of the URL-tenant chain for an
+// organization that does not exist and for one the caller is not in.
+func tenantNotFound() *apierror.Error { return apierror.NotFound("Tenant not found") }
+
 func inactiveMembershipDenial(membership *tenant.Membership) *apierror.Error {
 	switch {
 	case membership == nil || membership.IsOffboarded():

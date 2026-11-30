@@ -42,6 +42,16 @@ describe('CellText', () => {
 describe('StackedCell truncate', () => {
   it('holds a plain-text line to two lines with its full text as the title', () => {
     render(
+      <StackedCell truncate primary="Example Trust Services Issuing CA 2 (Extended Validation)" />
+    )
+    const top = screen.getByText('Example Trust Services Issuing CA 2 (Extended Validation)')
+    expect(top).toHaveClass('line-clamp-2')
+    expect(top).not.toHaveClass('line-clamp-1')
+    expect(top).toHaveAttribute('data-cut-tooltip', '')
+  })
+
+  it('holds the first line to one line when a second line is under it (one row height)', () => {
+    render(
       <StackedCell
         truncate
         primary="Example Trust Services Issuing CA 2 (Extended Validation)"
@@ -49,8 +59,8 @@ describe('StackedCell truncate', () => {
       />
     )
     const top = screen.getByText('Example Trust Services Issuing CA 2 (Extended Validation)')
-    expect(top).toHaveClass('line-clamp-2')
-    expect(top).not.toHaveClass('line-clamp-1')
+    expect(top).toHaveClass('truncate')
+    expect(top).not.toHaveClass('line-clamp-2')
     expect(top).toHaveAttribute('data-cut-tooltip', '')
     expect(top).toHaveAttribute(
       'title',
