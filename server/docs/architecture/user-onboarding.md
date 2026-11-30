@@ -672,7 +672,10 @@ without an administrator). Audited `member.left`; administrators notified.
   while the caller is the only active owner of an organization, and for a
   platform administrator account;
 - every session ends and the account's API keys are revoked at once (keys do
-  not come back on cancel);
+  not come back on cancel). The connected applications (MCP) in every
+  organization end too, as on a sign-out everywhere: the account and its
+  memberships stay active through the grace period, so nothing else would
+  stop them;
 - **signing in again within 14 days cancels it** (password, social or SSO
   sign-in; `account.deletion_canceled`);
 - after 14 days the `account-erase` controller offboards every membership

@@ -2585,3 +2585,16 @@ func TestSSOService_CreateProvider_AdminDefaultRoleRefused(t *testing.T) {
 		t.Fatalf("admin default role: err = %v, want ErrSSOInvalidDefaultRole", err)
 	}
 }
+
+func (m *ssoMockTenantRepo) CreateWithOwnerGuarded(ctx context.Context, t *tenant.Tenant, membership *tenant.Membership, _ tenant.CreationGuard) error {
+	return m.CreateWithOwner(ctx, t, membership)
+}
+
+// UpdateProfile and UpdatePreferences store like Update in this fake.
+func (m *ssoMockUserRepo) UpdateProfile(ctx context.Context, u *user.User) error {
+	return m.Update(ctx, u)
+}
+
+func (m *ssoMockUserRepo) UpdatePreferences(ctx context.Context, u *user.User) error {
+	return m.Update(ctx, u)
+}

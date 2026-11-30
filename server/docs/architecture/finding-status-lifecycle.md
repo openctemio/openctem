@@ -38,6 +38,25 @@ can be in progress, stale and not reproducible at once. The statuses
 `finding_status_dimensions`); the API refuses them with a 400 that names the
 filter replacing them (`observation=stale`, `validation=not_reproducible`).
 
+## Verifying a resolved finding (`POST /findings/{id}/verify`)
+
+The verify call marks the fix of a resolved finding as verified (`verified_by`,
+`verified_at`); it does not change the status. It needs `findings:verify` and:
+
+- works only on a `resolved` finding (any other status, including false
+  positive and accepted, answers 409 `FINDING_NOT_RESOLVED`);
+- keeps the first verifier: a finding that is already verified answers 409
+  `FINDING_ALREADY_VERIFIED` and nothing changes (the write is one conditional
+  statement, so two people verifying at once cannot overwrite each other);
+- refuses the person who resolved the finding while another person in the
+  organization may verify it (403 `VERIFIER_IS_RESOLVER`). "May verify" means an
+  owner, an admin or a holder of `findings:verify`, a person (not a service
+  account), with the finding in their data scope;
+- allows the resolver when nobody else may verify (a one-person organization)
+  and records it as self-verified;
+- writes a `finding.verified` audit row (verifier, resolver, `self_verified`)
+  and a `verified` timeline entry.
+
 ## Closure reason and verification
 
 Why a closed finding is closed, and how a closing claim was proven, are two
@@ -802,7 +821,9 @@ server, when it is made and again when someone approves it
   signer against the sign-offs already in, records the sign-off and, on the
   last one, applies the request with its timeline entry in the same
   transaction (`FindingApprovalRepository.SignOff`). Earlier sign-offs count
-  only while their signer still qualifies. A partial sign-off answers 200
+  only while their signer still qualifies. When an account is erased its
+  sign-offs stay with `user_id` empty (a former member); the count of
+  sign-offs is unchanged and a former member no longer qualifies. A partial sign-off answers 200
   with the request still `pending` and `approvals_collected` /
   `approvals_required`; it is on the timeline as `approval_signed` and in the
   audit log as `finding_approval.signed`. Refusals answer 403

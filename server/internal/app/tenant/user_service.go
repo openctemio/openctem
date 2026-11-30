@@ -196,7 +196,7 @@ func (s *UserService) UpdateProfile(ctx context.Context, userID string, input Up
 
 	u.UpdateProfile(name, phone, avatarURL)
 
-	if err := s.repo.Update(ctx, u); err != nil {
+	if err := s.repo.UpdateProfile(ctx, u); err != nil {
 		return nil, fmt.Errorf("failed to update profile: %w", err)
 	}
 
@@ -218,7 +218,7 @@ func (s *UserService) UpdatePreferences(ctx context.Context, userID string, pref
 
 	u.UpdatePreferences(prefs)
 
-	if err := s.repo.Update(ctx, u); err != nil {
+	if err := s.repo.UpdatePreferences(ctx, u); err != nil {
 		return nil, fmt.Errorf("failed to update preferences: %w", err)
 	}
 

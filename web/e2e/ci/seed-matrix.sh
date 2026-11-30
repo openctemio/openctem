@@ -124,6 +124,10 @@ TOKEN=$(curl -sS -c "$W/jar" -b "$W/jar" -H "X-Forwarded-For: $XFF" -H 'Content-
 [ -n "$TOKEN" ] || { echo "seed-matrix: owner sign-in failed" >&2; exit 1; }
 ASSET=$(api GET "/api/v1/assets?types=domain&per_page=50" | jq -r '[.data[] | select(.name=="e2e-web.example.com")][0].id')
 
+# A web service with long labels and many service facts: the asset list's
+# Labels and Service facts cells must stay one line (owner report 2026-11-30).
+api POST /api/v1/assets '{"name":"https://e2e-labels.example.com","type":"http_service","criticality":"medium","tags":["HSTS","Nginx","Elementor:3.2","Google Tag Manager","wordpress-marketing-site"],"properties":{"status_code":200,"port":443,"protocol":"https","scheme":"https","has_tls":true,"ip_addresses":["192.0.2.20","198.51.100.21","198.51.100.22"],"cname_target":"e2e-labels.example.com.edge.example.net"}}' >/dev/null
+
 cat >"$W/sbom.json" <<'J'
 {"bomFormat":"CycloneDX","specVersion":"1.5","version":1,
  "metadata":{"component":{"type":"application","name":"shop-frontend","version":"3.4.0"}},

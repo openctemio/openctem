@@ -89,9 +89,13 @@ type Offboarder interface {
 	DeprovisionMemberForAccountErasure(ctx context.Context, membershipID string, actx auditapp.AuditContext) error
 }
 
-// Sessions ends every session of the account.
+// Sessions ends every way into the account but its API keys: every session,
+// and what a sign-out everywhere also ends (the connected applications in
+// every organization, linked console sessions). Revoking the sessions alone
+// would leave a connected application working until the erasure, because the
+// membership and the account stay active through the grace period.
 type Sessions interface {
-	RevokeAllSessions(ctx context.Context, userID, exceptSessionID string) error
+	EndAccountAccess(ctx context.Context, userID string) error
 }
 
 // Service schedules, cancels and carries out account deletions.
@@ -143,7 +147,7 @@ func (s *Service) Request(ctx context.Context, userID shared.ID, actx auditapp.A
 		return time.Time{}, cause
 	}
 	if s.sessions != nil {
-		if err := s.sessions.RevokeAllSessions(ctx, userID.String(), ""); err != nil {
+		if err := s.sessions.EndAccountAccess(ctx, userID.String()); err != nil {
 			return undo(fmt.Errorf("end sessions: %w", err))
 		}
 	}

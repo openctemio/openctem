@@ -38,7 +38,10 @@ import (
 //	                                            high)
 //	/admin/platform-users     ops_admin+ (list  ops_admin+, reason, rate-limited,
 //	                          and view audited) audited; platform admins refused;
-//	                                            block/unblock: + step-up
+//	                                            block/unblock: + step-up; reset
+//	                                            link, mark verified, 2FA reset:
+//	                                            owner + fresh step-up (2FA reset:
+//	                                            + second owner's approval)
 //	/admin/users              super_admin       update/delete: super_admin
 //	                                            (audited); reset credentials,
 //	                                            break-glass test, IdP unbind:
@@ -777,17 +780,24 @@ func registerAdminRoutes(
 		if h.AdminSupportRateLimiter != nil {
 			supportMW = append(supportMW, h.AdminSupportRateLimiter.WriteMiddleware())
 		}
-		audited := func(action string, base []Middleware) []Middleware {
+		auditedWith := func(action string, base []Middleware, check func(string) Middleware) []Middleware {
 			out := cloneMW(base)
 			if base != nil {
 				// Account support actions change a person's sign-in state:
 				// step-up on each.
-				out = append(out, stepUp(action))
+				out = append(out, check(action))
 			}
 			if h.AdminAuditMiddleware != nil {
 				out = append(out, h.AdminAuditMiddleware.AuditLog(action, "user", "user_id"))
 			}
 			return out
+		}
+		audited := func(action string, base []Middleware) []Middleware { return auditedWith(action, base, stepUp) }
+		// The credential actions hand an administrator a password-reset link,
+		// stand in for the person's proof of their email, or remove their
+		// second factor: a fresh check for each, never the step-up window.
+		auditedFresh := func(action string, base []Middleware) []Middleware {
+			return auditedWith(action, base, freshStepUp)
 		}
 		// Finding people by email is personal data: ops_admin+ (a read-only
 		// administrator sees counts elsewhere, never accounts).
@@ -807,8 +817,8 @@ func registerAdminRoutes(
 			// reason, audited. The reset link and the copied email state are bearer or
 			// identity-proof changes, so account support does not get them; the
 			// two-factor reset also needs a second super admin's approval.
-			r.POST("/{user_id}/reset-link", h.AdminPlatformUser.IssueResetLink, audited("platform_user.reset_link", supportMW)...)
-			r.POST("/{user_id}/mark-verified", h.AdminPlatformUser.MarkVerified, audited("platform_user.mark_verified", supportMW)...)
+			r.POST("/{user_id}/reset-link", h.AdminPlatformUser.IssueResetLink, auditedFresh("platform_user.reset_link", supportMW)...)
+			r.POST("/{user_id}/mark-verified", h.AdminPlatformUser.MarkVerified, auditedFresh("platform_user.mark_verified", supportMW)...)
 			// Without email, the owner account the console created with an
 			// organization gets a new one-time set-password link that the
 			// administrator hands over: the owner-bootstrap permission (the
@@ -821,7 +831,7 @@ func registerAdminRoutes(
 				}
 				r.POST("/{user_id}/setup-link", h.AdminOrganization.IssueOwnerSetupLink, setupLinkMW...)
 			}
-			r.POST("/{user_id}/mfa/reset", h.AdminPlatformUser.ResetMFA, audited("platform_user.mfa_reset", supportMW)...)
+			r.POST("/{user_id}/mfa/reset", h.AdminPlatformUser.ResetMFA, auditedFresh("platform_user.mfa_reset", supportMW)...)
 			// Block / unblock platform-wide: ops_admin+, step-up, reason; the
 			// service writes the critical admin audit row.
 			if h.AdminSuspension != nil {

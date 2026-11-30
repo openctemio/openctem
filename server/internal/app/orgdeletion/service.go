@@ -46,6 +46,9 @@ var (
 	ErrNotActive = fmt.Errorf("%w: the organization is not active (already scheduled for deletion or suspended)", shared.ErrConflict)
 	// ErrNotPending: there is no scheduled deletion to cancel.
 	ErrNotPending = fmt.Errorf("%w: the organization is not scheduled for deletion", shared.ErrConflict)
+	// ErrPurgeStarted: the grace period ended, or the purge worker already
+	// claimed the organization; the deletion can no longer be canceled.
+	ErrPurgeStarted = fmt.Errorf("%w: the deletion has started and can no longer be canceled", shared.ErrConflict)
 	// ErrSystemOrganization: the platform's system organization is never deleted.
 	ErrSystemOrganization = fmt.Errorf("%w: the system organization cannot be deleted", shared.ErrConflict)
 	// ErrAuditUnavailable: an immediate deletion is irreversible, so it is
@@ -64,12 +67,20 @@ type Store interface {
 	// Schedule moves an active organization to pending_deletion; false when
 	// it was not active.
 	Schedule(ctx context.Context, tenantID, by shared.ID, at, due time.Time) (bool, error)
-	// Cancel moves a pending organization back to active; false when it was
-	// not pending.
-	Cancel(ctx context.Context, tenantID shared.ID) (bool, error)
-	// ListDue returns up to limit organizations whose grace ended.
-	ListDue(ctx context.Context, now time.Time, limit int) ([]shared.ID, error)
+	// Cancel moves a pending organization back to active while its grace
+	// has not ended (due after now). The outcome says why it did not when
+	// the organization was not pending, or the purge already started.
+	Cancel(ctx context.Context, tenantID shared.ID, now time.Time) (tenantdom.CancelOutcome, error)
+	// ClaimDue atomically claims up to limit organizations whose grace ended
+	// (status purging) and returns them. A claim older than staleBefore is
+	// claimed again, so a purge that failed is retried. Only a claimed
+	// organization may be purged.
+	ClaimDue(ctx context.Context, now, staleBefore time.Time, limit int) ([]shared.ID, error)
 }
+
+// purgeRetryAfter is how long a claimed purge may run before another worker
+// run claims the organization again.
+const purgeRetryAfter = 30 * time.Minute
 
 // Purger deletes an organization and everything in it
 // (tenant.TenantService.DeleteTenant: stored files, rows, platform audit).
@@ -181,12 +192,15 @@ func (s *Service) Cancel(ctx context.Context, actx auditapp.AuditContext, tenant
 	if err != nil {
 		return err
 	}
-	ok, err := s.store.Cancel(ctx, tenantID)
+	outcome, err := s.store.Cancel(ctx, tenantID, s.now().UTC())
 	if err != nil {
 		return err
 	}
-	if !ok {
+	switch outcome {
+	case tenantdom.CancelNotPending:
 		return ErrNotPending
+	case tenantdom.CancelPurgeStarted:
+		return ErrPurgeStarted
 	}
 	s.remember(ctx, tenantID, tenantdom.OrganizationActive)
 	s.logEvent(ctx, actx, tenantID, auditapp.NewSuccessEvent(auditdom.ActionTenantDeletionCancelled, auditdom.ResourceTypeTenant, tenantID.String()).
@@ -197,9 +211,12 @@ func (s *Service) Cancel(ctx context.Context, actx auditapp.AuditContext, tenant
 }
 
 // PurgeDue deletes the organizations whose grace period ended (the purge
-// worker). One failure does not stop the others; it is retried next run.
+// worker). Each organization is claimed first (status purging), so a cancel
+// cannot win after the erasing began. One failure does not stop the others;
+// the claim goes stale and it is retried.
 func (s *Service) PurgeDue(ctx context.Context) (int64, error) {
-	ids, err := s.store.ListDue(ctx, s.now().UTC(), 50)
+	now := s.now().UTC()
+	ids, err := s.store.ClaimDue(ctx, now, now.Add(-purgeRetryAfter), 50)
 	if err != nil {
 		return 0, err
 	}

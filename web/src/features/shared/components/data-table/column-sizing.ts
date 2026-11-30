@@ -8,9 +8,11 @@
  * those natural widths into one width per column for the frame:
  *
  * 1. Each column asks for its natural width clamped to [min, max].
- * 2. Room to spare: first the columns whose content is longer than their cap
- *    grow toward their content (nothing is cut while there is room), then the
- *    flexible columns (weight > 0: the title first) share the rest by weight.
+ * 2. Room to spare: the columns whose content is longer than their cap grow
+ *    toward their content (nothing is cut while there is room). No column
+ *    grows past its content; the rest goes to the row's end (the row menu
+ *    column, else the last column), so the columns sit side by side with
+ *    one gap between them.
  * 3. Room short: the flexible columns give way first (the heavier, the
  *    less: the title gives least), down to
  *    their floor (a title ends in an ellipsis with its full text in a
@@ -68,6 +70,9 @@ export const KIND_SIZING: Record<ColumnKind, KindSizing> = {
   actions: { min: 0, max: 200, weight: 0, shrink: false },
   decisions: { min: 0, max: 400, weight: 0, shrink: false },
 }
+
+/** The width a title column reaches before spare room goes to the row's end (px). */
+export const TITLE_COMFORT = 240
 
 /** The name floor on a narrow viewport: min(12rem, 36vw), as before. */
 export function nameFloor(viewport: number): number {
@@ -142,6 +147,18 @@ export function distribute(
 }
 
 /**
+ * The floor of a column: the page's `minWidth` (room it keeps for what its
+ * cell folds, e.g. the status, the port and "+N" of service facts) or the
+ * kind's. A page floor never holds a column wider than its measured content:
+ * a list whose rows hold less leaves no blank column (owner 2026-11-30).
+ */
+function pageFloor(c: SizingColumn, kindMin: number): number {
+  if (c.min === undefined) return Math.round(kindMin)
+  if (c.natural === undefined || c.fixed !== undefined) return Math.round(c.min)
+  return Math.round(Math.max(kindMin, Math.min(c.min, Math.ceil(c.natural))))
+}
+
+/**
  * One width (px) per column for a frame `frame` px wide, or `null` while the
  * frame or the columns are not measured yet (the table then keeps its kind
  * defaults). The widths sum to the frame when everything fits, to more when
@@ -161,7 +178,7 @@ export function allocateColumnWidths(
       return { id: c.id, natural: w, desired: w, floor: w, weight: 0, shrink: false, fixed: true }
     }
     const kindMin = c.kind === 'name' ? nameFloor(viewport) : kind.min
-    const min = Math.round(c.min ?? kindMin)
+    const min = pageFloor(c, kindMin)
     const max = Math.max(min, Math.round(c.max ?? kind.max))
     const natural = Math.ceil(c.natural ?? min)
     const desired = Math.min(max, Math.max(min, natural))
@@ -187,21 +204,23 @@ export function allocateColumnWidths(
       .map((c) => ({ id: c.id, weight: Math.max(1, c.weight), room: c.natural - c.desired }))
     for (const [id, add] of distribute(gap, cut)) widths.set(id, widths.get(id)! + add)
     gap = Math.floor(frame) - sum()
-    // (b) The rest to the flexible columns by weight; without any, to the
-    // columns sized by content (never the checkbox or the row menu).
+    // (b) No column grows past its content: a title wider than its longest
+    // name, or a chip column wider than all its chips, is blank room
+    // between columns (owner 2026-11-30, /assets). What the frame has over
+    // goes to the row's end: the row menu column (its button sits at the
+    // end), else the last column.
+    // The title first reaches a readable width (TITLE_COMFORT), so a list of
+    // short names still gives its title column room to read at a glance.
     if (gap > 0) {
-      const flex = cols.filter((c) => !c.fixed && c.weight > 0)
-      const takers =
-        flex.length > 0
-          ? flex.map((c) => ({ id: c.id, weight: c.weight, room: Number.MAX_SAFE_INTEGER }))
-          : cols
-              .filter((c) => !c.fixed && c.id !== 'select' && c.id !== 'actions')
-              .map((c) => ({ id: c.id, weight: 1, room: Number.MAX_SAFE_INTEGER }))
-      const fallback =
-        takers.length > 0
-          ? takers
-          : cols.slice(-1).map((c) => ({ id: c.id, weight: 1, room: Number.MAX_SAFE_INTEGER }))
-      for (const [id, add] of distribute(gap, fallback)) widths.set(id, widths.get(id)! + add)
+      const titles = cols
+        .filter((c) => !c.fixed && c.weight >= 4 && widths.get(c.id)! < TITLE_COMFORT)
+        .map((c) => ({ id: c.id, weight: 1, room: TITLE_COMFORT - widths.get(c.id)! }))
+      for (const [id, add] of distribute(gap, titles)) widths.set(id, widths.get(id)! + add)
+      gap = Math.floor(frame) - sum()
+    }
+    if (gap > 0) {
+      const end = cols.find((c) => c.id === 'actions') ?? cols[cols.length - 1]
+      widths.set(end.id, widths.get(end.id)! + gap)
     }
     return widths
   }
@@ -230,9 +249,10 @@ export function allocateColumnWidths(
  * Merges a new measurement into the kept natural widths without visible
  * jumps (hysteresis):
  * - a column measured for the first time takes its measurement;
- * - a flexible column (weight > 0) keeps its width once rows were measured:
- *   later pages, sorts and refreshes do not move the title;
- * - a column sized by content only grows, and only by more than `HYSTERESIS`
+ * - the title (a `name` or `asset` column) keeps its width once rows were
+ *   measured: later pages, sorts and refreshes do not move it;
+ * - every other column only grows (a relative time that became "less than
+ *   a minute ago", a longer chip row on page 2 is shown whole, not cut), and only by more than `HYSTERESIS`
  *   px (a longer chip on page 2 is shown whole, a 1 px wobble is ignored).
  * Returns the same map when nothing changed.
  */
@@ -252,8 +272,8 @@ export function mergeNatural(
     else if (!rowsMeasured) value = undefined
     else {
       const kind = kinds.get(id)
-      const flexible = kind ? KIND_SIZING[kind].weight > 0 : false
-      if (!flexible && w > prev + HYSTERESIS) value = w
+      const title = kind === 'name' || kind === 'asset'
+      if (!title && w > prev + HYSTERESIS) value = w
     }
     if (value !== undefined && value !== prev) {
       next ??= new Map(kept)
@@ -273,7 +293,7 @@ export const NAME_COMFORT = 320
 export function columnFloor(c: SizingColumn, viewport = 0): number {
   if (c.fixed !== undefined) return Math.round(c.fixed)
   const kind = KIND_SIZING[c.kind]
-  const min = Math.round(c.min ?? (c.kind === 'name' ? nameFloor(viewport) : kind.min))
+  const min = pageFloor(c, c.kind === 'name' ? nameFloor(viewport) : kind.min)
   if (kind.shrink) return min
   const max = Math.max(min, Math.round(c.max ?? kind.max))
   return Math.min(max, Math.max(min, Math.ceil(c.natural ?? min)))

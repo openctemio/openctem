@@ -104,7 +104,49 @@ func redactReportSecrets(report *ctis.Report) {
 		if preview != "" && f.Secret != nil {
 			f.Secret.MaskedValue = preview
 		}
+		if f.Type != ctis.FindingTypeSecret {
+			redactCodeSecrets(f)
+		}
 		f.Type = typ
+	}
+}
+
+// redactCodeSecrets masks credentials in the code a non-secret finding
+// quotes (its snippet and context, its related locations and data flow
+// steps): a SAST or IaC finding shows a line of the scanned source, and a
+// password or token on that line is not what it is about. Producers mask it
+// already (ctis importer and codesnippet); this is the receiver's half, for
+// reports from any producer.
+//
+// The finding's SAST key is the hash of its code: when masking changes the
+// snippet and the producer sent no snippetHash/v1, the hash of the snippet as
+// received is kept there first, so the key does not move.
+func redactCodeSecrets(f *ctis.Finding) {
+	if l := f.Location; l != nil {
+		if masked := ctis.RedactCodeSecrets(l.Snippet); masked != l.Snippet {
+			if h := vulnerability.SnippetHash(l.Snippet); h != "" && l.Snippet != vulnerability.SemgrepRequiresLogin && f.PartialFingerprints[partialSnippetHash] == "" {
+				if f.PartialFingerprints == nil {
+					f.PartialFingerprints = map[string]string{}
+				}
+				f.PartialFingerprints[partialSnippetHash] = h
+			}
+			l.Snippet = masked
+		}
+		l.ContextSnippet = ctis.RedactCodeSecrets(l.ContextSnippet)
+	}
+	for _, l := range f.RelatedLocations {
+		if l != nil {
+			l.Snippet = ctis.RedactCodeSecrets(l.Snippet)
+			l.ContextSnippet = ctis.RedactCodeSecrets(l.ContextSnippet)
+		}
+	}
+	if df := f.DataFlow; df != nil {
+		for _, steps := range [][]ctis.DataFlowLocation{df.Sources, df.Intermediates, df.Sanitizers, df.Sinks} {
+			for i := range steps {
+				steps[i].Content = ctis.RedactCodeSecrets(steps[i].Content)
+				steps[i].ContextSnippet = ctis.RedactCodeSecrets(steps[i].ContextSnippet)
+			}
+		}
 	}
 }
 

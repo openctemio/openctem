@@ -62,9 +62,13 @@ type SuppressionRuleResponse struct {
 	RejectedBy       *string `json:"rejected_by,omitempty"`
 	RejectedAt       *string `json:"rejected_at,omitempty"`
 	RejectionReason  string  `json:"rejection_reason,omitempty"`
-	ExpiresAt        *string `json:"expires_at,omitempty"`
-	CreatedAt        string  `json:"created_at"`
-	UpdatedAt        string  `json:"updated_at"`
+	// DeletedAt and DeletedBy are set when the rule was deleted (status
+	// deleted): it is kept read-only and never matches a finding.
+	DeletedAt *string `json:"deleted_at,omitempty"`
+	DeletedBy *string `json:"deleted_by,omitempty"`
+	ExpiresAt *string `json:"expires_at,omitempty"`
+	CreatedAt string  `json:"created_at"`
+	UpdatedAt string  `json:"updated_at"`
 	// ReviewFlaggedAt is set when the platform gave the rule an end it did
 	// not have; ReviewReason says why (no_end_date). The flag clears when a
 	// person edits the rule.
@@ -123,6 +127,14 @@ func toSuppressionRuleResponse(r *suppression.Rule) SuppressionRuleResponse {
 	if r.RejectedAt() != nil {
 		s := r.RejectedAt().Format(time.RFC3339)
 		resp.RejectedAt = &s
+	}
+	if r.DeletedAt() != nil {
+		s := r.DeletedAt().Format(time.RFC3339)
+		resp.DeletedAt = &s
+	}
+	if r.DeletedBy() != nil {
+		s := r.DeletedBy().String()
+		resp.DeletedBy = &s
 	}
 	if r.ExpiresAt() != nil {
 		s := r.ExpiresAt().Format(time.RFC3339)

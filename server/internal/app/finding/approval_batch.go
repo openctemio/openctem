@@ -157,6 +157,10 @@ func (s *VulnerabilityService) planGroupException(ctx context.Context, in GroupE
 	if err != nil {
 		return nil, nil, "", err
 	}
+	cands, err := s.lifecycleCandidates(ctx, in.TenantID)
+	if err != nil {
+		return nil, nil, "", err
+	}
 	preview := &GroupExceptionPreview{}
 	plans := make([]memberPlan, 0, len(in.FindingIDs))
 	results := make([]approvalpolicy.Result, 0, len(in.FindingIDs))
@@ -175,9 +179,8 @@ func (s *VulnerabilityService) planGroupException(ctx context.Context, in GroupE
 			return nil, nil, "", err
 		}
 		m.Title, m.Severity = f.Title(), string(f.Severity())
-		d := vulnerability.EvaluateTransition(transitionFactsOf(f), personActor(in.RequestedBy, TransitionPermissions{Write: true}), status)
 		switch {
-		case d.Mode != vulnerability.TransitionRequest || !d.Allowed:
+		case approvalMoveError(ctx, cands, f, in.RequestedBy, status) != nil:
 			m.Skipped = GroupSkipCannotMove
 		case pending[fid]:
 			m.Skipped = GroupSkipPendingRequest
@@ -426,6 +429,10 @@ func (s *VulnerabilityService) ApproveGroupException(ctx context.Context, tenant
 	for _, id := range res.EligiblePool {
 		rec.SecurityPool = rec.SecurityPool || id == approver
 	}
+	cands, err := s.lifecycleCandidates(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
 	finish := func(a *vulnerability.Approval) (*vulnerability.FindingActivity, bool, error) {
 		mn, ok := byFinding[a.FindingID]
 		if !ok {
@@ -433,8 +440,7 @@ func (s *VulnerabilityService) ApproveGroupException(ctx context.Context, tenant
 		}
 		// The finding may have moved since: it must still be able to make
 		// the move.
-		if d := vulnerability.EvaluateTransition(transitionFactsOf(mn.f), personActor(approver, TransitionPermissions{Write: true}),
-			b.RequestedStatus); d.Mode != vulnerability.TransitionRequest || !d.Allowed {
+		if approvalMoveError(ctx, cands, mn.f, approver, b.RequestedStatus) != nil {
 			return nil, false, nil
 		}
 		if kind == approvalpolicy.KindAccepted {

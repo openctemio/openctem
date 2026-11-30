@@ -58,7 +58,8 @@ func (r *DataFlowRepository) GetDataFlowsWithLocations(ctx context.Context, tena
 		SELECT fl.id, fl.data_flow_id, fl.step_index, fl.location_type,
 			fl.file_path, fl.start_line, fl.end_line, fl.start_column, fl.end_column, fl.snippet,
 			fl.function_name, fl.class_name, fl.fully_qualified_name, fl.module_name,
-			fl.label, fl.message, fl.nesting_level, fl.importance
+			fl.label, fl.message, fl.nesting_level, fl.importance,
+			fl.context_snippet, fl.context_start_line
 		FROM finding_flow_locations fl
 		JOIN finding_data_flows df ON df.id = fl.data_flow_id
 		JOIN findings f ON f.id = df.finding_id
@@ -193,17 +194,19 @@ func (r *DataFlowRepository) replaceOne(ctx context.Context, tenantID shared.ID,
 			return false, fmt.Errorf("failed to insert data flow: %w", err)
 		}
 		for _, s := range f.Steps {
-			var path, snippet string
-			var sl, el, sc, ec int
+			var path, snippet, context string
+			var sl, el, sc, ec, cl int
 			if l := s.Location; l != nil {
 				path, snippet = l.Path, l.Snippet
 				sl, el, sc, ec = l.StartLine, l.EndLine, l.StartColumn, l.EndColumn
+				context, cl = l.ContextSnippet, l.ContextStartLine
 			}
 			locs = append(locs,
 				shared.NewID().String(), flowID, s.Index, s.LocationType,
 				nullString(path), sl, el, sc, ec, nullString(snippet),
 				nullString(s.FunctionName), nullString(s.ClassName), nullString(s.FullyQualifiedName), nullString(s.ModuleName),
-				nullString(s.Label), nullString(s.Message), s.NestingLevel, s.Importance)
+				nullString(s.Label), nullString(s.Message), s.NestingLevel, s.Importance,
+				nullString(context), nullInt(cl))
 			nLocs++
 			if nLocs == flowLocationInsertBatch {
 				if err := insertFlowLocations(ctx, tx, locs, nLocs); err != nil {
@@ -227,7 +230,7 @@ func (r *DataFlowRepository) replaceOne(ctx context.Context, tenantID shared.ID,
 // flowLocationColumns is the number of values one location row takes;
 // flowLocationInsertBatch rows stay well under the 65535 parameter limit.
 const (
-	flowLocationColumns     = 18
+	flowLocationColumns     = 20
 	flowLocationInsertBatch = 1000
 )
 
@@ -237,7 +240,8 @@ func insertFlowLocations(ctx context.Context, tx *sql.Tx, args []any, n int) err
 		id, data_flow_id, step_index, location_type,
 		file_path, start_line, end_line, start_column, end_column, snippet,
 		function_name, class_name, fully_qualified_name, module_name,
-		label, message, nesting_level, importance) VALUES `)
+		label, message, nesting_level, importance,
+		context_snippet, context_start_line) VALUES `)
 	for i := 0; i < n; i++ {
 		if i > 0 {
 			b.WriteByte(',')
@@ -328,6 +332,8 @@ func (r *DataFlowRepository) scanFlowLocation(scan func(dest ...any) error) (*vu
 		message            sql.NullString
 		nestingLevel       sql.NullInt64
 		importance         sql.NullString
+		contextSnippet     sql.NullString
+		contextStartLine   sql.NullInt64
 	)
 
 	err := scan(
@@ -335,6 +341,7 @@ func (r *DataFlowRepository) scanFlowLocation(scan func(dest ...any) error) (*vu
 		&filePath, &startLine, &endLine, &startColumn, &endColumn, &snippet,
 		&functionName, &className, &fullyQualifiedName, &moduleName,
 		&label, &message, &nestingLevel, &importance,
+		&contextSnippet, &contextStartLine,
 	)
 	if err != nil {
 		return nil, err
@@ -361,6 +368,8 @@ func (r *DataFlowRepository) scanFlowLocation(scan func(dest ...any) error) (*vu
 		StartColumn:        int(startColumn.Int64),
 		EndColumn:          int(endColumn.Int64),
 		Snippet:            nullStringValue(snippet),
+		ContextSnippet:     nullStringValue(contextSnippet),
+		ContextStartLine:   int(contextStartLine.Int64),
 		FunctionName:       nullStringValue(functionName),
 		ClassName:          nullStringValue(className),
 		FullyQualifiedName: nullStringValue(fullyQualifiedName),

@@ -133,6 +133,19 @@ import { submitSignIn } from './auth'
  *                    stacked one per row, each at least 90% of its column
  *                    wide and at most 200 px tall: a list drawn as boxes,
  *                    where one bordered list holds the same (audit D3)
+ *   rowWrap          in a list table (the shared DataTable), a cell whose
+ *                    chips sit on more than one line, or a row more than 4 px
+ *                    taller than the table's usual (median) row: every row is
+ *                    one line at the table's density (owner 2026-11-30, the
+ *                    asset list's Labels cell four chips tall)
+ *   chipCut          a chip in a table cell drawn past the edge of a box that
+ *                    clips it, or with its text cut and no ellipsis ("Google
+ *                    Tag M" cut at the Labels column's edge)
+ *   columnDeadRoom   on a content-sized table, a column whose header and
+ *                    content use under 40 % of its width on every row, with
+ *                    64 px or more left over (250 px blank after Service
+ *                    facts); the checkbox, row menu and decision columns are
+ *                    left out: the room a frame has over is the row menu's
  *   headerTextAction below 640 px, a text button (wider than tall) among a
  *                    page header's actions: on a phone they are icon squares,
  *                    a text button squeezes the title (a select or listbox
@@ -188,6 +201,9 @@ export type MatrixBreaks = {
   cellCrowd: string[]
   repeatedRows: string[]
   cardPerRow: string[]
+  rowWrap: string[]
+  chipCut: string[]
+  columnDeadRoom: string[]
   unfilledPlaceholder: string[]
   phoneTable: string[]
   headerTextAction: string[]
@@ -222,6 +238,9 @@ export const MATRIX_KINDS: (keyof MatrixBreaks)[] = [
   'cellCrowd',
   'repeatedRows',
   'cardPerRow',
+  'rowWrap',
+  'chipCut',
+  'columnDeadRoom',
 ]
 
 /**
@@ -555,6 +574,21 @@ export const ROUTE_STATES: Record<string, RouteState> = {
   // A text of its own applied on top of the view (the view then reads as
   // changed: Modified and the Save view menu join the title row), then the
   // editor expanded: the state a filter edit is left in.
+  // The asset list with its Labels column on (off by default): the owner's
+  // report of 2026-11-30 (chips stacked, cut, "Add label" on its own line).
+  // Searched to the seeded e2e assets: the long labels (seed-matrix.sh) and
+  // the web services' facts are on the first rows.
+  '/assets@labels': {
+    path: '/assets?q=e2e',
+    act: async (page) => {
+      const display = page.locator('main').getByRole('button', { name: /^display/i })
+      await display.first().waitFor({ state: 'visible', timeout: 20_000 })
+      await display.first().click()
+      const item = page.getByRole('menuitemcheckbox', { name: /^(Labels|Nhãn)$/ })
+      if (await item.count()) await item.first().click()
+      await page.keyboard.press('Escape')
+    },
+  },
   '/findings@query-applied': {
     path: '/findings?mode=query',
     act: async (page) => {
@@ -783,6 +817,9 @@ export async function findMatrixBreaks(
       cellCrowd: [] as string[],
       repeatedRows: [] as string[],
       cardPerRow: [] as string[],
+      rowWrap: [] as string[],
+      chipCut: [] as string[],
+      columnDeadRoom: [] as string[],
       unfilledPlaceholder: [] as string[],
       phoneTable: [] as string[],
       headerTextAction: [] as string[],
@@ -1969,6 +2006,152 @@ export async function findMatrixBreaks(
               `${b.what} ${above < 0 ? `${-above}px past` : `${above}px from`} its row's top edge (${Math.round(rr.height)}px row)`
             )
             break
+          }
+        }
+      }
+    }
+
+    // ---- rowWrap / chipCut / columnDeadRoom: the rows of a list table
+    // (`[data-slot=table-container]`, the shared DataTable) are one line
+    // each at the table's density (owner report 2026-11-30, /assets: the
+    // Labels cell stacked its chips onto four lines and cut "Google Tag M"
+    // at the column edge, and Service facts left 250 px blank before the
+    // next column).
+    //   rowWrap         a cell whose chips sit on more than one line, or a
+    //                   row more than 4 px taller than the table's usual
+    //                   (median) row
+    //   chipCut         a chip in a cell drawn past the edge of a box that
+    //                   clips it (the cell, a chip row), or whose own text is
+    //                   cut with no ellipsis
+    //   columnDeadRoom  on a content-sized table (`data-column-sizing=
+    //                   content`), a column whose content (and header) uses
+    //                   under 40 % of its width on every row, with 64 px or
+    //                   more left over; the checkbox, row menu and decision
+    //                   columns are left out
+    const CELL_CHIP =
+      '[data-slot="tag"], [data-slot="fact-chip"], [data-slot="badge"], [data-slot="signal-chip"], [data-slot="status-lozenge"], [data-slot="severity-badge"]'
+    const CELL_BOX = `svg, img, input, select, textarea, ${CELL_CHIP}`
+    const wrapRange = document.createRange()
+    /** The inline extent [left, right] of what a cell draws, or null when empty. */
+    const drawnExtent = (cell: Element): [number, number] | null => {
+      let left = Infinity
+      let right = -Infinity
+      const tw = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT)
+      for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+        const host = n.parentElement
+        if (!host || !(n.textContent ?? '').trim() || hidden(host)) continue
+        wrapRange.selectNodeContents(n)
+        for (const b of Array.from(wrapRange.getClientRects())) {
+          if (b.width < 1 || b.height < 1) continue
+          left = Math.min(left, b.left)
+          right = Math.max(right, b.right)
+        }
+      }
+      for (const el of Array.from(cell.querySelectorAll(CELL_BOX))) {
+        if (!shown(el)) continue
+        const r = el.getBoundingClientRect()
+        left = Math.min(left, r.left)
+        right = Math.max(right, r.right)
+      }
+      return right > left ? [left, right] : null
+    }
+    const clips = (el: Element) => /hidden|clip/.test(getComputedStyle(el).overflowX)
+    for (const root of roots) {
+      const tables = Array.from(
+        root.querySelectorAll('[data-slot="table-container"] table')
+      ).filter(shown)
+      for (const table of tables) {
+        const rows = Array.from(table.querySelectorAll(':scope > tbody > tr[data-row-id]')).filter(
+          shown
+        )
+        if (rows.length === 0) continue
+        const rowName = (tr: Element) =>
+          short(
+            (tr.querySelector('[data-column-kind="name"]') ?? tr.querySelector('td'))?.textContent,
+            30
+          )
+        const colName = (td: Element) => {
+          const id = td.getAttribute('data-column-id') ?? ''
+          const th = table.querySelector(`thead th[data-column-id="${CSS.escape(id)}"]`)
+          return short(th?.textContent, 24) || id
+        }
+        // (a) chips of one cell on several lines, (b) a row taller than the usual row.
+        const heights = rows.map((tr) => tr.getBoundingClientRect().height).sort((a, b) => a - b)
+        const usual = heights[Math.floor((heights.length - 1) / 2)]
+        for (const tr of rows) {
+          for (const td of Array.from(tr.querySelectorAll(':scope > td'))) {
+            const tops: number[] = []
+            for (const chip of Array.from(td.querySelectorAll(CELL_CHIP))) {
+              if (!shown(chip) || chip.parentElement?.closest(CELL_CHIP)) continue
+              const r = chip.getBoundingClientRect()
+              if (!tops.some((t) => Math.abs(t - r.top) < r.height / 2)) tops.push(r.top)
+            }
+            if (tops.length > 1)
+              out.rowWrap.push(`${colName(td)} of "${rowName(tr)}": chips on ${tops.length} lines`)
+            // (chipCut) a chip past a clipping box of its cell, or cut inside.
+            for (const chip of Array.from(td.querySelectorAll(CELL_CHIP))) {
+              if (!shown(chip)) continue
+              const r = chip.getBoundingClientRect()
+              let cut = ''
+              for (let a: Element | null = chip.parentElement; a; a = a.parentElement) {
+                if (clips(a)) {
+                  const c = a.getBoundingClientRect()
+                  const past = Math.round(Math.max(r.right - c.right, c.left - r.left))
+                  if (past > 1) cut = `${past}px past its ${a === td ? 'cell' : 'row'}'s edge`
+                  if (cut) break
+                }
+                if (a === td) break
+              }
+              if (!cut) {
+                for (const el of [chip, ...Array.from(chip.querySelectorAll('*'))]) {
+                  if (!shown(el) || !clips(el) || el.scrollWidth <= el.clientWidth + 1) continue
+                  if (getComputedStyle(el).textOverflow === 'ellipsis') continue
+                  cut = 'its text cut with no ellipsis'
+                  break
+                }
+              }
+              if (cut)
+                out.chipCut.push(
+                  `chip "${short(chip.textContent, 30)}" in ${colName(td)} of "${rowName(tr)}": ${cut}`
+                )
+            }
+          }
+          const h = tr.getBoundingClientRect().height
+          if (h > usual + 4)
+            out.rowWrap.push(
+              `row "${rowName(tr)}" is ${Math.round(h)}px tall, the table's rows ${Math.round(usual)}px`
+            )
+        }
+        // (columnDeadRoom) content-sized tables only.
+        if (table.closest('[data-column-sizing="content"]') && rows.length >= 2) {
+          const ids = Array.from(table.querySelectorAll('thead th[data-column-id]'))
+            .filter((th) => shown(th))
+            .map((th) => th.getAttribute('data-column-id')!)
+          for (const id of ids) {
+            const th = table.querySelector(`thead th[data-column-id="${CSS.escape(id)}"]`)!
+            const kind = th.getAttribute('data-column-kind')
+            if (kind === 'select' || kind === 'actions' || kind === 'decisions') continue
+            const cs = getComputedStyle(th)
+            const inner =
+              th.getBoundingClientRect().width -
+              parseFloat(cs.paddingInlineStart) -
+              parseFloat(cs.paddingInlineEnd)
+            if (inner < 64) continue
+            let used = 0
+            for (const cell of [
+              th,
+              ...rows.map((tr) =>
+                tr.querySelector(`:scope > td[data-column-id="${CSS.escape(id)}"]`)
+              ),
+            ]) {
+              if (!cell) continue
+              const ext = drawnExtent(cell)
+              if (ext) used = Math.max(used, ext[1] - ext[0])
+            }
+            if (used / inner < 0.4 && inner - used >= 64)
+              out.columnDeadRoom.push(
+                `column "${short(th.textContent, 24) || id}" is ${Math.round(inner)}px wide, its content ${Math.round(used)}px`
+              )
           }
         }
       }

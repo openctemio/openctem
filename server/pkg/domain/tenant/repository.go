@@ -2,6 +2,7 @@ package tenant
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -34,6 +35,12 @@ type Repository interface {
 	// CreateWithOwner atomically creates a tenant and its owner membership in a
 	// single transaction (all-or-nothing — no orphan tenant if membership fails).
 	CreateWithOwner(ctx context.Context, t *Tenant, membership *Membership) error
+
+	// CreateWithOwnerGuarded is CreateWithOwner with the per-person rules
+	// checked inside the same transaction, under a per-person advisory lock,
+	// so parallel creations by one person cannot each pass a check made
+	// before the write. A zero guard behaves like CreateWithOwner.
+	CreateWithOwnerGuarded(ctx context.Context, t *Tenant, membership *Membership, guard CreationGuard) error
 
 	// Membership operations
 	CreateMembership(ctx context.Context, membership *Membership) error
@@ -268,3 +275,21 @@ type UserMembershipsByStatus struct {
 // UUID as empty, so per-tenant services reject it — background sweeps must
 // never iterate it.
 const SystemTenantID = "00000000-0000-0000-0000-000000000000"
+
+// CreationGuard is the per-person rule a self-service organization creation
+// is checked against inside its transaction (CreateWithOwnerGuarded).
+type CreationGuard struct {
+	// MaxOwned caps the organizations the person actively owns; nil means no
+	// cap. The creation is refused with *limits.ErrLimitReached (orgs_per_user).
+	MaxOwned *int
+	// RequireNoTeams refuses the creation when the person already belongs to
+	// an organization (the first-team path): ErrAlreadyHasTeams.
+	RequireNoTeams bool
+}
+
+// Active reports whether the guard checks anything.
+func (g CreationGuard) Active() bool { return g.MaxOwned != nil || g.RequireNoTeams }
+
+// ErrAlreadyHasTeams: the first-team path was used by a person who already
+// belongs to an organization.
+var ErrAlreadyHasTeams = fmt.Errorf("%w: user already has teams, use regular create team API", shared.ErrValidation)
