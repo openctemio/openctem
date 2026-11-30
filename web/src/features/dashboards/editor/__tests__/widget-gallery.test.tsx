@@ -3,6 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { CatalogMetric } from '../../api/widget-spec'
 import { PREVIEWS_PER_OPEN, WidgetGallery } from '../widget-gallery'
+import { METRIC_GROUPS } from '../../metrics'
 
 const preview = vi.hoisted(() => vi.fn())
 vi.mock('../../api/widget-data', () => ({ previewWidget: preview }))
@@ -80,7 +81,8 @@ describe('WidgetGallery', () => {
       />
     )
     const tabs = screen.getAllByRole('tab')
-    expect(tabs).toHaveLength(6)
+    // All, then one tab per metric group.
+    expect(tabs).toHaveLength(METRIC_GROUPS.length + 1)
     expect(screen.queryByRole('tab', { name: 'Advanced' })).toBeNull()
     expect(tabs.filter((t) => t.getAttribute('tabindex') !== '-1').length).toBeLessThanOrEqual(1)
     expect(screen.getByRole('tablist').className).toContain('overflow-x-auto')
