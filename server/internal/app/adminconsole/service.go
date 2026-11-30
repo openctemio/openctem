@@ -876,11 +876,15 @@ func (s *Service) createSession(ctx context.Context, sess *admin.Session, ttl ti
 
 // recordFailure counts a failed factor toward lockout and audits it.
 func (s *Service) recordFailure(ctx context.Context, a *admin.AdminUser, client ClientInfo, action, reason string) {
+	// Counted in the database, never written back from the copy this request
+	// read: concurrent failures each count, and a role or active-state change
+	// made meanwhile is kept.
 	a.RecordFailedLogin(client.IP)
-	if err := s.admins.Update(ctx, a); err != nil {
+	lockedUntil, err := s.admins.RecordFailedLogin(ctx, a.ID(), client.IP, s.now())
+	if err != nil {
 		s.log.Warn("record admin failed login", "error", err)
 	}
-	if a.IsLocked() {
+	if a.IsLocked() || (lockedUntil != nil && s.now().Before(*lockedUntil)) {
 		// A locked account keeps no live sessions.
 		if err := s.console.DeleteSessionsForAdmin(ctx, a.ID()); err != nil {
 			s.log.Warn("end sessions of locked admin", "error", err)

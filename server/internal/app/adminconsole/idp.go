@@ -570,7 +570,7 @@ func (s *Service) CompleteIdPLogin(ctx context.Context, cookieState, state, code
 		}
 		if a.FailedLoginCount() > 0 {
 			a.ResetFailedLogins()
-			if err := s.admins.Update(ctx, a); err != nil {
+			if err := s.admins.ResetFailedLogins(ctx, a.ID()); err != nil {
 				s.log.Warn("reset admin failed-login counter", "error", err)
 			}
 		}

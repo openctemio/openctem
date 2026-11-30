@@ -24,6 +24,11 @@ type fakeAdmins struct {
 	mu               sync.Mutex
 	byID             map[string]*admin.AdminUser
 	userLink         map[string]string // user id -> admin id
+	// failed counts failed factors per administrator (RecordFailedLogin);
+	// updates and resets count whole-row writes and counter resets.
+	failed  map[string]int
+	updates int
+	resets  int
 }
 
 func (f *fakeAdmins) RecordUsage(context.Context, shared.ID, string) error { return nil }
@@ -84,7 +89,31 @@ func (f *fakeAdmins) GetByID(_ context.Context, id shared.ID) (*admin.AdminUser,
 func (f *fakeAdmins) Update(_ context.Context, a *admin.AdminUser) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.updates++
 	f.byID[a.ID().String()] = a
+	return nil
+}
+
+// RecordFailedLogin counts in the store, as the repository does in SQL.
+func (f *fakeAdmins) RecordFailedLogin(_ context.Context, id shared.ID, _ string, at time.Time) (*time.Time, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.failed == nil {
+		f.failed = map[string]int{}
+	}
+	f.failed[id.String()]++
+	if f.failed[id.String()] >= admin.MaxFailedLoginAttempts {
+		until := at.Add(admin.LockoutDuration)
+		return &until, nil
+	}
+	return nil, nil
+}
+
+func (f *fakeAdmins) ResetFailedLogins(_ context.Context, id shared.ID) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.resets++
+	delete(f.failed, id.String())
 	return nil
 }
 
@@ -623,6 +652,50 @@ func TestWrongCodeCountsTowardLockout(t *testing.T) {
 	}
 	if h.admin.FailedLoginCount() != 1 {
 		t.Fatalf("failed count %d, want 1", h.admin.FailedLoginCount())
+	}
+}
+
+// A failed or completed factor writes only the lockout columns: never the
+// administrator row this request read, whose role or active state another
+// administrator may have changed meanwhile (a whole-row write would put it
+// back), and each concurrent failure counts in the store.
+func TestFactorOutcomeNeverRewritesTheAdministrator(t *testing.T) {
+	h := newHarness(t)
+	ctx := context.Background()
+	res, _ := h.svc.Start(ctx, refresh, password, client)
+	if _, _, err := h.svc.VerifyMFA(ctx, res.PendingToken, "000000", client); !errors.Is(err, admin.ErrInvalidMFACode) {
+		t.Fatalf("wrong code: %v", err)
+	}
+	if got := h.admins.failed[h.admin.ID().String()]; got != 1 {
+		t.Fatalf("store failed count %d, want 1", got)
+	}
+	code, _ := totp.Code(res.Secret, h.clock)
+	if _, _, err := h.svc.VerifyMFA(ctx, res.PendingToken, code, client); err != nil {
+		t.Fatalf("right code: %v", err)
+	}
+	if h.admins.resets != 1 {
+		t.Fatalf("counter resets %d, want 1", h.admins.resets)
+	}
+	if h.admins.updates != 0 {
+		t.Fatalf("whole administrator row written %d times by a factor outcome, want 0", h.admins.updates)
+	}
+}
+
+// The lock the store reports ends the administrator's sessions even when the
+// copy this request read was not at the limit (concurrent failures).
+func TestStoreLockEndsSessions(t *testing.T) {
+	h := newHarness(t)
+	ctx := context.Background()
+	_, tok := h.enroll(t)
+	h.admins.failed = map[string]int{h.admin.ID().String(): admin.MaxFailedLoginAttempts - 1}
+	if h.admin.IsLocked() {
+		t.Fatal("precondition: the request's copy is not locked")
+	}
+	if err := h.svc.StepUp(ctx, h.admin, "000000", "test", client); !errors.Is(err, admin.ErrInvalidMFACode) {
+		t.Fatalf("wrong step-up code: %v", err)
+	}
+	if _, err := h.svc.Authenticate(ctx, tok); err == nil {
+		t.Fatal("a lock the store reported must end the sessions")
 	}
 }
 
