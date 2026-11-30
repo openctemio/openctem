@@ -21,13 +21,16 @@ import { toDisplayText } from '@/lib/untrusted-text'
 import { cn } from '@/lib/utils'
 import { buildRepositoryCodeUrl } from '../../lib/repository-url'
 import type { FindingDetail } from '../../types'
-import { CodeHighlighter } from './code-highlighter'
+import { CodeContext } from './code-context'
+import { findingCodeView } from '../../lib/code-context'
 
 /** The fields a code location needs; FindingDetail and triage both map to it. */
 export interface CodeLocation {
   filePath?: string
   startLine?: number
   endLine?: number
+  startColumn?: number
+  endColumn?: number
   snippet?: string
   contextSnippet?: string
   contextStartLine?: number
@@ -41,6 +44,8 @@ export function codeLocationOf(finding: FindingDetail): CodeLocation {
     filePath: finding.filePath,
     startLine: finding.startLine,
     endLine: finding.endLine,
+    startColumn: finding.startColumn,
+    endColumn: finding.endColumn,
     snippet: finding.snippet,
     contextSnippet: finding.contextSnippet,
     contextStartLine: finding.contextStartLine,
@@ -82,12 +87,8 @@ export function FindingCodeLocation({ location, compact, className }: FindingCod
   const { t } = useTranslation()
   const [copied, setCopied] = React.useState(false)
   const withContext = !compact && Boolean(location.contextSnippet)
-  const code = withContext ? location.contextSnippet : location.snippet || location.contextSnippet
-  const firstLine = withContext
-    ? location.contextStartLine || 1
-    : location.snippet
-      ? location.startLine || 1
-      : location.contextStartLine || 1
+  const view = findingCodeView(location, compact)
+  const code = view?.code
   const lines =
     location.startLine && location.startLine > 0
       ? location.endLine && location.endLine !== location.startLine
@@ -155,7 +156,7 @@ export function FindingCodeLocation({ location, compact, className }: FindingCod
             )}
           </div>
         )}
-        {code && (
+        {code && view && (
           <div className="overflow-hidden rounded-lg border bg-muted/30">
             <div className="flex items-center justify-between border-b bg-muted/50 px-3 py-1.5">
               <span className="text-xs text-muted-foreground">
@@ -181,13 +182,12 @@ export function FindingCodeLocation({ location, compact, className }: FindingCod
               </button>
             </div>
             <div className={cn('overflow-auto p-3', compact ? 'max-h-64' : 'max-h-96')}>
-              <CodeHighlighter
+              <CodeContext
                 code={code}
-                filePath={location.filePath}
-                className="bg-transparent"
-                showLineNumbers
-                startLine={firstLine}
-                highlightLine={location.startLine}
+                startLine={view.startLine}
+                flagged={view.flagged}
+                marks={view.marks}
+                path={location.filePath}
               />
             </div>
           </div>

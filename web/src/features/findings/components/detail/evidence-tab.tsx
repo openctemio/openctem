@@ -35,6 +35,8 @@ import { useTenantModules } from '@/features/integrations/api/use-tenant-modules
 import type { Evidence, EvidenceType, FindingDetail } from '../../types'
 import { EVIDENCE_TYPE_CONFIG } from '../../types'
 import { CodeHighlighter } from './code-highlighter'
+import { CodeContext } from './code-context'
+import { findingCodeView } from '../../lib/code-context'
 import { SectionLoadError } from './section-load-error'
 import { ValidationEvidencePanel } from './validation-evidence-panel'
 import { FindingEvidenceItems } from './finding-evidence-items'
@@ -355,10 +357,11 @@ export function EvidenceTab({ evidence, finding, validation = true }: EvidenceTa
   })
 
   // Check if there's any content to show
-  // Only show context snippet (not vulnerable code snippet to avoid duplication)
+  // The code around the finding: its context when there is one (it holds the
+  // snippet, so the snippet is not shown again), else the snippet alone.
   const hasAffectedCode = !!finding?.filePath
-  const hasContextSnippet = !!finding?.contextSnippet
-  const hasCodeSnippets = hasContextSnippet
+  const codeView = finding ? findingCodeView(finding) : null
+  const hasCodeSnippets = codeView !== null
   const hasEvidence = evidence.length > 0
   const hasStacks = stacks.length > 0
   const hasRelatedLocations = relatedLocations.length > 0
@@ -377,9 +380,6 @@ export function EvidenceTab({ evidence, finding, validation = true }: EvidenceTa
 
   // The empty state only when every source is empty and none is still loading.
   const showEmpty = !hasAnyContent && !validationLoading && !attachmentsLoading && !attachmentsError
-
-  // Calculate line numbers for context snippet
-  const contextStartLine = finding?.contextStartLine || 1
 
   return (
     <div className="space-y-6">
@@ -484,57 +484,41 @@ export function EvidenceTab({ evidence, finding, validation = true }: EvidenceTa
         </div>
       )}
 
-      {/* Code Snippets Section - Show both context and snippet */}
-      {hasCodeSnippets && (
-        <div className="space-y-4">
+      {/* The code around the finding (lines of the finding flagged) */}
+      {codeView && finding && (
+        <div className="space-y-2">
           <h3 className="flex items-center gap-2 font-semibold">
             <Code className="h-4 w-4" />
             {t('findings.evidenceTab.codeContext', 'Code Context')}
           </h3>
-
-          {/* Context Snippet - Surrounding code (±3 lines) */}
-          {hasContextSnippet && finding?.contextSnippet && (
-            <div>
-              <p className="text-muted-foreground text-xs mb-2">
-                {t('findings.evidenceTab.contextLabel', 'Context (surrounding code)')}
-              </p>
-              <div className="bg-[#1e1e2e] rounded-lg overflow-hidden border border-slate-700/50">
-                <div className="flex items-center justify-between px-3 py-2 bg-slate-800/50 border-b border-slate-700/30">
-                  <div className="flex items-center gap-2 min-w-0 flex-1">
-                    <span className="text-xs text-slate-400 font-mono truncate">
-                      {finding?.filePath || t('findings.evidenceTab.codeFallback', 'code')}
-                      {contextStartLine &&
-                        t('findings.evidenceTab.lines', ' (lines {start}-{end})', {
-                          start: contextStartLine,
-                          end: contextStartLine + (finding.contextSnippet.split('\n').length - 1),
-                        })}
-                    </span>
-                    {/* Repository Link */}
-                    {finding?.repositoryUrl && finding?.filePath && (
-                      <RepositoryLink
-                        repositoryUrl={finding.repositoryUrl}
-                        filePath={finding.filePath}
-                        startLine={finding.startLine}
-                        endLine={finding.endLine}
-                        branch={finding.branch}
-                        commitSha={finding.commitSha}
-                      />
-                    )}
-                  </div>
-                </div>
-                <div className="p-3 overflow-x-auto">
-                  <CodeHighlighter
-                    code={finding.contextSnippet}
-                    filePath={finding?.filePath}
-                    className="bg-transparent"
-                    showLineNumbers={true}
-                    startLine={contextStartLine}
-                    highlightLine={finding?.startLine}
-                  />
-                </div>
-              </div>
-            </div>
-          )}
+          <div className="flex items-center gap-2">
+            <span className="min-w-0 truncate font-mono text-xs text-muted-foreground">
+              {finding.filePath || t('findings.evidenceTab.codeFallback', 'code')}
+              {t('findings.evidenceTab.lines', ' (lines {start}-{end})', {
+                start: codeView.startLine,
+                end: codeView.startLine + codeView.code.split(/\r?\n/).length - 1,
+              })}
+            </span>
+            {finding.repositoryUrl && finding.filePath && (
+              <RepositoryLink
+                repositoryUrl={finding.repositoryUrl}
+                filePath={finding.filePath}
+                startLine={finding.startLine}
+                endLine={finding.endLine}
+                branch={finding.branch}
+                commitSha={finding.commitSha}
+              />
+            )}
+          </div>
+          <div className="rounded-lg border bg-muted/30 py-2">
+            <CodeContext
+              code={codeView.code}
+              startLine={codeView.startLine}
+              flagged={codeView.flagged}
+              marks={codeView.marks}
+              path={finding.filePath}
+            />
+          </div>
         </div>
       )}
 

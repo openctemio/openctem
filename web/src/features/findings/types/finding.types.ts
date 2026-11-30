@@ -937,8 +937,13 @@ export interface DataFlowLocation {
   endLine?: number
   /** Column number (1-indexed) */
   column?: number
+  /** Last column (1-based, one past the last character) on the end line */
+  endColumn?: number
   /** Code at this step */
   content?: string
+  /** The lines around the step; line 1 is file line contextStartLine */
+  contextSnippet?: string
+  contextStartLine?: number
   /** Variable or expression being tracked, or the scanner's step message */
   label?: string
   /** Step index in the flow */
