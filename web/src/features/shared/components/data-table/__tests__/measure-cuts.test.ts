@@ -54,3 +54,12 @@ describe('cellCuts for a title cell', () => {
     expect(cellCuts(cell(html, ''))).toBe(false)
   })
 })
+
+describe('cellCuts and a line clamp', () => {
+  it('is false for a clamp kept on one line (it cuts bare), true where it wraps', () => {
+    const clamp = (ws: string) =>
+      `<span style="display:-webkit-box;-webkit-line-clamp:2;overflow:hidden;white-space:${ws}">Read assets, Change assets</span>`
+    expect(cellCuts(cell(clamp('nowrap'), ''))).toBe(false)
+    expect(cellCuts(cell(clamp('normal'), ''))).toBe(true)
+  })
+})

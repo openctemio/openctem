@@ -74,6 +74,9 @@ export const KIND_SIZING: Record<ColumnKind, KindSizing> = {
 /** The width a title column reaches before spare room goes to the row's end (px). */
 export const TITLE_COMFORT = 240
 
+/** The most a title column grows past its longest name to reach TITLE_COMFORT (px). */
+export const TITLE_SLACK = 48
+
 /** The name floor on a narrow viewport: min(12rem, 36vw), as before. */
 export function nameFloor(viewport: number): number {
   return viewport > 0 ? Math.min(192, Math.round(viewport * 0.36)) : 192
@@ -232,9 +235,12 @@ export function allocateColumnWidths(
     // The title first reaches a readable width (TITLE_COMFORT), so a list of
     // short names still gives its title column room to read at a glance.
     if (gap > 0) {
+      // ...but never more than TITLE_SLACK past its longest name: a title
+      // column of short names is not blank room either (columnDeadRoom).
+      const comfort = (c: Resolved) => Math.min(TITLE_COMFORT, c.natural + TITLE_SLACK)
       const titles = cols
-        .filter((c) => !c.fixed && c.weight >= 4 && widths.get(c.id)! < TITLE_COMFORT)
-        .map((c) => ({ id: c.id, weight: 1, room: TITLE_COMFORT - widths.get(c.id)! }))
+        .filter((c) => !c.fixed && c.weight >= 4 && widths.get(c.id)! < comfort(c))
+        .map((c) => ({ id: c.id, weight: 1, room: comfort(c) - widths.get(c.id)! }))
       for (const [id, add] of distribute(gap, titles)) widths.set(id, widths.get(id)! + add)
       gap = Math.floor(frame) - sum()
     }
