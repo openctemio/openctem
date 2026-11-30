@@ -1,0 +1,73 @@
+/**
+ * A desktop tab strip that hides tabs past an edge: the icons go first, then
+ * the frame's scroll buttons show at the cut edges (on a fine pointer, by the
+ * strip's fade marks). The buttons are pointer conveniences: hidden from
+ * assistive technology and out of the tab order.
+ */
+import { afterEach, describe, expect, it } from 'vitest'
+import { render } from '@testing-library/react'
+import { Tabs, TabsList, TabsTrigger } from '../tabs'
+
+const proto = HTMLElement.prototype
+// jsdom draws nothing and has no scrollBy; the strip reveals its active tab with it.
+proto.scrollBy ??= () => {}
+const saved = {
+  client: Object.getOwnPropertyDescriptor(proto, 'clientWidth'),
+  scroll: Object.getOwnPropertyDescriptor(proto, 'scrollWidth'),
+}
+
+function layout(client: number, scroll: number) {
+  Object.defineProperty(proto, 'clientWidth', { configurable: true, get: () => client })
+  Object.defineProperty(proto, 'scrollWidth', { configurable: true, get: () => scroll })
+}
+
+afterEach(() => {
+  if (saved.client) Object.defineProperty(proto, 'clientWidth', saved.client)
+  if (saved.scroll) Object.defineProperty(proto, 'scrollWidth', saved.scroll)
+})
+
+function strip() {
+  return render(
+    <Tabs defaultValue="a">
+      <TabsList>
+        {['a', 'b', 'c'].map((v) => (
+          <TabsTrigger key={v} value={v}>
+            <svg aria-hidden />
+            Tab {v}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+    </Tabs>
+  )
+}
+
+describe('tab strip on a desktop', () => {
+  it('sits in a frame with a scroll button per edge, hidden from assistive technology', () => {
+    const { container } = strip()
+    const frame = container.querySelector('[data-slot="tab-strip-frame"]')
+    expect(frame).not.toBeNull()
+    expect(frame?.firstElementChild).toHaveAttribute('data-slot', 'tabs-list')
+    for (const side of ['start', 'end']) {
+      const b = frame?.querySelector(`[data-strip-scroll="${side}"]`)
+      expect(b).toHaveAttribute('aria-hidden', 'true')
+      expect(b).toHaveAttribute('tabindex', '-1')
+      // Shown only on a fine pointer, by the strip's fade mark of that edge.
+      expect(b?.className).toContain(`pointer-fine:peer-data-[fade-${side}=true]/strip:flex`)
+    }
+  })
+
+  it('drops the icons while the tabs do not fit with them', () => {
+    layout(300, 500)
+    const { container } = strip()
+    expect(container.querySelector('[data-slot="tabs-list"]')).toHaveAttribute(
+      'data-icons',
+      'false'
+    )
+  })
+
+  it('keeps the icons when the tabs fit', () => {
+    layout(500, 500)
+    const { container } = strip()
+    expect(container.querySelector('[data-slot="tabs-list"]')).not.toHaveAttribute('data-icons')
+  })
+})
