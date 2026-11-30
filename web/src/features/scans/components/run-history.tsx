@@ -50,17 +50,18 @@ export function RunHistory({
   // the tooltip says how many runs it takes.
   const rateText = list.length === 0 || summary.rate === null ? null : `${summary.rate}%`
   const rateRef = React.useRef<HTMLSpanElement>(null)
-  const [rateWidth, setRateWidth] = React.useState(0)
-  React.useLayoutEffect(() => {
-    const w = rateRef.current?.offsetWidth ?? 0
-    setRateWidth((prev) => (prev === w ? prev : w))
-  }, [rateText])
+  // The rate's room, read as the row is laid out (no first pass without it,
+  // so the column's measured width already holds the rate).
+  const rateRoom = React.useCallback(
+    () => (rateRef.current ? rateRef.current.offsetWidth + RATE_GAP : 0),
+    []
+  )
   // Newest first: the newest runs stay, the oldest fold away.
   const keys = list.map((r) => r.id)
   const { rowRef, fit } = useFitCount<HTMLSpanElement>(keys, {
     gap: GLYPH_GAP,
     more: 0,
-    reserve: rateText === null ? 0 : rateWidth + RATE_GAP,
+    reserve: rateRoom,
   })
   if (list.length === 0) {
     return <span className="text-meta text-muted-foreground">{t('scans.history.none')}</span>
