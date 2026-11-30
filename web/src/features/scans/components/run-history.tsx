@@ -1,8 +1,10 @@
 'use client'
 
+import * as React from 'react'
 import { HealthGlyph } from '@/components/ui/health-glyphs'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslation } from '@/context/i18n-provider'
+import { useFitCount } from '@/hooks/use-fit-count'
 import { HEALTH_ICON_CLASS } from '@/lib/health-colors'
 import type { ScanRecentRun } from '@/lib/api/scan-types'
 import { cn } from '@/lib/utils'
@@ -15,13 +17,23 @@ import {
 } from '../lib/run-history'
 import type { Translate } from '../lib/translate'
 
+/** Space between two run glyphs (gap-0.5) and between the glyphs and the rate (gap-2), px. */
+const GLYPH_GAP = 2
+const RATE_GAP = 8
+
 /**
  * A scan's latest runs as a row of glyphs, oldest to newest, then the
- * success rate over the same runs ("-" while fewer than three counted). The
- * glyphs are the run-state glyphs RunStatusBadge draws, so shape and colour
- * mean the same here as everywhere else. The tooltip (and the accessible
- * name) gives the breakdown and says what the rate counts. Rules:
- * lib/run-history.ts.
+ * success rate over the same runs (no rate while fewer than three counted).
+ * The glyphs are the run-state glyphs RunStatusBadge draws, so shape and
+ * colour mean the same here as everywhere else. The tooltip (and the
+ * accessible name) gives the breakdown and says what the rate counts.
+ * Rules: lib/run-history.ts.
+ *
+ * One line that is never cut: the rate's room is always kept, and when the
+ * cell is narrower than every glyph the oldest glyphs step aside (whole
+ * glyphs only, measured with useFitCount). The row publishes its whole
+ * width (`data-fit-natural`), so a content-sized table column asks for
+ * every glyph and the rate.
  */
 export function RunHistory({
   runs,
@@ -33,14 +45,27 @@ export function RunHistory({
 }) {
   const { t } = useTranslation()
   const list = runs ?? []
+  const summary = summarizeRuns(list)
+  // Fewer runs than the rate needs: no rate at all (not a "-" placeholder);
+  // the tooltip says how many runs it takes.
+  const rateText = list.length === 0 || summary.rate === null ? null : `${summary.rate}%`
+  const rateRef = React.useRef<HTMLSpanElement>(null)
+  const [rateWidth, setRateWidth] = React.useState(0)
+  React.useLayoutEffect(() => {
+    const w = rateRef.current?.offsetWidth ?? 0
+    setRateWidth((prev) => (prev === w ? prev : w))
+  }, [rateText])
+  // Newest first: the newest runs stay, the oldest fold away.
+  const keys = list.map((r) => r.id)
+  const { rowRef, fit } = useFitCount<HTMLSpanElement>(keys, {
+    gap: GLYPH_GAP,
+    more: 0,
+    reserve: rateText === null ? 0 : rateWidth + RATE_GAP,
+  })
   if (list.length === 0) {
     return <span className="text-meta text-muted-foreground">{t('scans.history.none')}</span>
   }
-  const summary = summarizeRuns(list)
   const lines = breakdown(summary, t)
-  // Fewer runs than the rate needs: no rate at all (not a "-" placeholder);
-  // the tooltip says how many runs it takes.
-  const rateText = summary.rate === null ? null : `${summary.rate}%`
   const label = [
     t('scans.history.title', undefined, { count: list.length }),
     ...lines,
@@ -48,34 +73,37 @@ export function RunHistory({
       ? t('scans.history.noRate', undefined, { min: MIN_RUNS_FOR_RATE })
       : t('scans.history.rate', undefined, { rate: summary.rate }),
   ].join('. ')
-  const oldestFirst = [...list].reverse()
+  const shownOldestFirst = list.slice(0, Math.max(fit, 1)).reverse()
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <span
+          ref={rowRef}
           role="img"
           tabIndex={0}
           aria-label={label}
           data-slot="run-history"
           className={cn(
-            'inline-flex min-w-0 max-w-full items-center gap-2 rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            'flex w-full min-w-0 items-center gap-2 overflow-hidden whitespace-nowrap rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
             className
           )}
         >
           <span className="inline-flex shrink-0 items-center gap-0.5" aria-hidden>
-            {oldestFirst.map((r) => {
+            {shownOldestFirst.map((r) => {
               const state = RUN_OUTCOME_HEALTH[runOutcome(r.status)]
               return (
-                <HealthGlyph
-                  key={r.id}
-                  state={state}
-                  className={cn('size-2.5', HEALTH_ICON_CLASS[state])}
-                />
+                <span key={r.id} data-fit-key={r.id} className="inline-flex shrink-0">
+                  <HealthGlyph state={state} className={cn('size-2.5', HEALTH_ICON_CLASS[state])} />
+                </span>
               )
             })}
           </span>
           {rateText !== null && (
-            <span className="shrink-0 text-meta tabular-nums text-foreground" aria-hidden>
+            <span
+              ref={rateRef}
+              className="shrink-0 text-meta tabular-nums text-foreground"
+              aria-hidden
+            >
               {rateText}
             </span>
           )}

@@ -25,19 +25,6 @@ export interface ClosureRow {
 
 type Translate = ReturnType<typeof useTranslation>['t']
 
-/** Widths in px: the longest en and vi value whole, plus the cell padding. */
-export const CLOSURE_WIDTH = {
-  // Small enough that Ready to close keeps its other columns whole in a 698 px frame
-  // (1024 wide with the sidebar open).
-  findingMin: 176,
-  // "Default-branch scan" / "Quét nhánh mặc định" and the Held mark.
-  method: 200,
-  tool: 120,
-} as const
-
-/** A table frame narrower than this drops the column (Display > Columns brings it back). */
-export const CLOSURE_HIDE_BELOW = { asset: 1300, tool: 1180, scan: 1300, method: 920 } as const
-
 const meta = (m: DataTableColumnMeta) => m
 
 /** How the platform knows: the method, and Held when a mass vanish held the close. */
@@ -92,7 +79,7 @@ export function closureColumns<T extends ClosureRow>(
     methodLabel: string
     atLabel: string
     /** Drop the time column below this frame width (a list with more columns). */
-    atHideBelow?: number
+    atDropOrder?: number
   }
 ): ColumnDef<T>[] {
   const label = {
@@ -108,7 +95,6 @@ export function closureColumns<T extends ClosureRow>(
       meta: meta({
         kind: 'name',
         pin: 'start',
-        minWidth: CLOSURE_WIDTH.findingMin,
         label: label.finding,
       }),
       header: label.finding,
@@ -134,7 +120,7 @@ export function closureColumns<T extends ClosureRow>(
     },
     {
       id: 'asset',
-      meta: meta({ kind: 'asset', hideBelow: CLOSURE_HIDE_BELOW.asset, label: label.asset }),
+      meta: meta({ kind: 'asset', dropOrder: 1, label: label.asset }),
       header: label.asset,
       enableSorting: false,
       cell: ({ row }) =>
@@ -151,8 +137,7 @@ export function closureColumns<T extends ClosureRow>(
       // The phone card and Display > Columns keep it below that frame.
       meta: meta({
         kind: 'text',
-        width: CLOSURE_WIDTH.method,
-        hideBelow: CLOSURE_HIDE_BELOW.method,
+        dropOrder: 4,
         label: opts.methodLabel,
       }),
       header: opts.methodLabel,
@@ -165,8 +150,7 @@ export function closureColumns<T extends ClosureRow>(
       id: 'tool',
       meta: meta({
         kind: 'text',
-        width: CLOSURE_WIDTH.tool,
-        hideBelow: CLOSURE_HIDE_BELOW.tool,
+        dropOrder: 2,
         label: label.tool,
       }),
       header: label.tool,
@@ -182,14 +166,14 @@ export function closureColumns<T extends ClosureRow>(
     },
     {
       id: 'at',
-      meta: meta({ kind: 'datetime-recent', hideBelow: opts.atHideBelow, label: opts.atLabel }),
+      meta: meta({ kind: 'datetime-recent', dropOrder: opts.atDropOrder, label: opts.atLabel }),
       header: opts.atLabel,
       enableSorting: false,
       cell: ({ row }) => <ClosureTime value={opts.at(row.original)} />,
     },
     {
       id: 'scan',
-      meta: meta({ kind: 'id', hideBelow: CLOSURE_HIDE_BELOW.scan, label: label.scan }),
+      meta: meta({ kind: 'id', dropOrder: 1, label: label.scan }),
       header: label.scan,
       enableSorting: false,
       cell: ({ row }) => {

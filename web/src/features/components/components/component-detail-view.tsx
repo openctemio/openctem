@@ -372,7 +372,7 @@ function VersionsTable({
         id: 'lastSeen',
         // Folds first on a narrow frame (a tablet): the phone card and a
         // wider table show it.
-        meta: { kind: 'datetime-recent', hideBelow: 780 },
+        meta: { kind: 'datetime-recent', dropOrder: 1 },
         header: t('components.col.lastSeen', 'Last seen'),
         enableSorting: false,
         cell: ({ row }) => <RelativeTime date={row.original.last_seen_at} />,

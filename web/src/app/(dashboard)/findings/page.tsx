@@ -3165,7 +3165,6 @@ function FindingsContent() {
           columns={columns}
           // Widths follow the header and the rows on screen; they settle once
           // per filter set (paging and sorting keep them).
-          columnSizing="content"
           sizingKey={dataSetKey}
           // The first load keeps the real toolbar and chips row over
           // placeholder rows: nothing above the rows moves when they arrive.
