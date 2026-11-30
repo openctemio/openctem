@@ -996,12 +996,14 @@ export function AllAssetsInventory({ viewSwitcher }: { viewSwitcher?: ReactNode 
           }
           // What the default list leaves out (names hidden, provider
           // addresses) sits after the count it qualifies, not alone on a
-          // row of its own under the toolbar (owner 2026-11-30).
+          // row of its own under the toolbar (owner 2026-11-30). On a phone
+          // the title row has no room for them: they stay first in the
+          // chips row there, so the view's name is never cut.
           start={
-            titleModified || lens?.description || lockedChips ? (
+            titleModified || lens?.description || (lockedChips && !isPhone) ? (
               <>
                 {titleStart}
-                {lockedChips}
+                {!isPhone && lockedChips}
               </>
             ) : undefined
           }
@@ -1157,6 +1159,7 @@ export function AllAssetsInventory({ viewSwitcher }: { viewSwitcher?: ReactNode 
                 }
                 toolbarBelow={
                   <InventoryFilterBar
+                    locked={isPhone ? lockedChips : undefined}
                     chips={chips}
                     filters={filters}
                     onChange={setFilters}
