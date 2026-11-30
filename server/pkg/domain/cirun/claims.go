@@ -3,7 +3,6 @@ package cirun
 import (
 	"fmt"
 	"net/url"
-	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -361,31 +360,13 @@ func (r Rules) admitOrganization(c Claims) *Refusal {
 	return nil
 }
 
-// repoMatch matches "owner/name", "owner/*" (one level) and "owner/**"
-// (any depth) against a lower-case repository path.
-func repoMatch(pattern, repo string) bool {
-	if prefix, ok := strings.CutSuffix(pattern, "/**"); ok {
-		return strings.HasPrefix(repo, prefix+"/")
-	}
-	if strings.Count(pattern, "/") != strings.Count(repo, "/") {
-		return false
-	}
-	ok, err := path.Match(pattern, repo)
-	return err == nil && ok
-}
+// repoMatch matches a lower-case repository path against "owner/name",
+// "owner/*" (one level) and "owner/**" (any depth): see globMatch.
+func repoMatch(pattern, repo string) bool { return globMatch(pattern, repo) }
 
-// refMatch matches a ref or ref name against a shell pattern; "**" matches
-// anything and a trailing "/**" anything below a prefix.
-func refMatch(pattern, ref string) bool {
-	if pattern == "**" {
-		return true
-	}
-	if prefix, ok := strings.CutSuffix(pattern, "/**"); ok {
-		return strings.HasPrefix(ref, prefix+"/")
-	}
-	ok, err := path.Match(pattern, ref)
-	return err == nil && ok
-}
+// refMatch matches a ref or ref name against a glob (see globMatch); the
+// workflow_refs rule uses it for the ref part of its entries.
+func refMatch(pattern, ref string) bool { return globMatch(pattern, ref) }
 
 var pullRefRE = regexp.MustCompile(`^refs/pull/([0-9]{1,10})/(merge|head)$`)
 var mergeRequestRefRE = regexp.MustCompile(`^refs/merge-requests/([0-9]{1,10})/(head|merge|train)$`)

@@ -261,6 +261,41 @@ func (r *UserRepository) Update(ctx context.Context, u *user.User) error {
 	return nil
 }
 
+// UpdateProfile writes the profile fields a person edits (name, phone,
+// avatar URL) and nothing else, so a save from an older snapshot cannot undo
+// a concurrent change to the tokens, the verified flag or the sign-in
+// provider (see Update).
+func (r *UserRepository) UpdateProfile(ctx context.Context, u *user.User) error {
+	res, err := r.db.ExecContext(ctx,
+		`UPDATE users SET name = $2, phone = $3, avatar_url = $4, updated_at = $5 WHERE id = $1`,
+		u.ID().String(), u.Name(), nullString(u.Phone()), nullString(u.AvatarURL()), u.UpdatedAt())
+	if err != nil {
+		return fmt.Errorf("update profile: %w", err)
+	}
+	if n, err := res.RowsAffected(); err == nil && n == 0 {
+		return user.NotFoundError(u.ID())
+	}
+	return nil
+}
+
+// UpdatePreferences writes the preferences column only (see UpdateProfile).
+func (r *UserRepository) UpdatePreferences(ctx context.Context, u *user.User) error {
+	preferences, err := json.Marshal(u.Preferences())
+	if err != nil {
+		return fmt.Errorf("failed to marshal preferences: %w", err)
+	}
+	res, err := r.db.ExecContext(ctx,
+		`UPDATE users SET preferences = $2, updated_at = $3 WHERE id = $1`,
+		u.ID().String(), preferences, u.UpdatedAt())
+	if err != nil {
+		return fmt.Errorf("update preferences: %w", err)
+	}
+	if n, err := res.RowsAffected(); err == nil && n == 0 {
+		return user.NotFoundError(u.ID())
+	}
+	return nil
+}
+
 // RecordFailedLogin atomically adds one failed attempt and locks the account
 // by the backed-off rule of user.LockoutAfter: the maxAttempts-th failure
 // locks for lockout, each further run of maxAttempts failures (including

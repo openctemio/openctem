@@ -334,10 +334,15 @@ func (s *Service) Approve(ctx context.Context, a Actor, id shared.ID, ackQuarant
 	}
 	self := src.Status == kdom.SourcePending && src.CreatedBy != nil && *src.CreatedBy == a.UserID
 	quarantined, pending := 0, 0
+	// The versions the four-eyes check below looked at: the decision is
+	// limited to exactly these, so a version added after this read (even by
+	// the approver) is never approved by this call.
+	seen := make([]shared.ID, 0, len(docs))
 	for _, d := range docs {
 		if d.Status != kdom.DocumentPending {
 			continue
 		}
+		seen = append(seen, d.ID)
 		pending++
 		if d.CreatedBy != nil && *d.CreatedBy == a.UserID {
 			self = true
@@ -356,7 +361,7 @@ func (s *Service) Approve(ctx context.Context, a Actor, id shared.ID, ackQuarant
 		return nil, kdom.ErrNotPending
 	}
 	from := []kdom.SourceStatus{kdom.SourcePending, kdom.SourceApproved, kdom.SourceDisabled}
-	if err := s.repo.Decide(ctx, a.TenantID, id, from, kdom.SourceApproved, a.UserID, self, "", ackQuarantine); err != nil {
+	if err := s.repo.Decide(ctx, a.TenantID, id, from, kdom.SourceApproved, a.UserID, self, "", ackQuarantine, seen); err != nil {
 		return nil, err
 	}
 	s.log(ctx, actx, audit.ActionAIKnowledgeSourceApproved, id, src.Name, "Knowledge source approved for AI agents",
@@ -386,7 +391,7 @@ func (s *Service) Reject(ctx context.Context, a Actor, id shared.ID, reason stri
 		to = kdom.SourceApproved
 		err = s.repo.RejectPending(ctx, a.TenantID, id, a.UserID)
 	} else {
-		err = s.repo.Decide(ctx, a.TenantID, id, []kdom.SourceStatus{kdom.SourcePending}, to, a.UserID, false, reason, false)
+		err = s.repo.Decide(ctx, a.TenantID, id, []kdom.SourceStatus{kdom.SourcePending}, to, a.UserID, false, reason, false, nil)
 	}
 	if err != nil {
 		return nil, err
@@ -407,7 +412,7 @@ func (s *Service) Disable(ctx context.Context, a Actor, id shared.ID, actx audit
 		return nil, err
 	}
 	if err := s.repo.Decide(ctx, a.TenantID, id, []kdom.SourceStatus{kdom.SourceApproved, kdom.SourcePending},
-		kdom.SourceDisabled, a.UserID, false, "", false); err != nil {
+		kdom.SourceDisabled, a.UserID, false, "", false, nil); err != nil {
 		return nil, err
 	}
 	s.log(ctx, actx, audit.ActionAIKnowledgeSourceDisabled, id, src.Name, "Knowledge source disabled", nil)

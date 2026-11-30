@@ -3144,3 +3144,12 @@ func TestAuthService_Register_InvitationFromDomainHolderStillVerifies(t *testing
 func (m *mockAuthTenantRepo) CreateWithOwnerGuarded(ctx context.Context, t *tenant.Tenant, membership *tenant.Membership, _ tenant.CreationGuard) error {
 	return m.CreateWithOwner(ctx, t, membership)
 }
+
+// UpdateProfile and UpdatePreferences store like Update in this fake.
+func (m *mockAuthUserRepo) UpdateProfile(ctx context.Context, u *user.User) error {
+	return m.Update(ctx, u)
+}
+
+func (m *mockAuthUserRepo) UpdatePreferences(ctx context.Context, u *user.User) error {
+	return m.Update(ctx, u)
+}

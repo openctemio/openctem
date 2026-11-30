@@ -4,6 +4,7 @@ import (
 	"context"
 	"sync"
 	"testing"
+	"time"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
@@ -23,7 +24,8 @@ func (r *msgTrusts) Create(_ context.Context, t *orgtrust.Trust) error {
 	r.m[t.ID] = t
 	return nil
 }
-func (r *msgTrusts) Update(context.Context, *orgtrust.Trust) error { return nil }
+func (r *msgTrusts) Accept(context.Context, *orgtrust.Trust) error                    { return nil }
+func (r *msgTrusts) UpdateSettings(context.Context, *orgtrust.Trust, time.Time) error { return nil }
 func (r *msgTrusts) GetForTenant(_ context.Context, _, id shared.ID) (*orgtrust.Trust, error) {
 	return r.m[id], nil
 }
