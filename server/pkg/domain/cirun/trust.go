@@ -81,9 +81,12 @@ type Rules struct {
 	// token signs the id, never the name).
 	Repositories []string `json:"repositories,omitempty"`
 	// Refs are the branches or tags a pipeline may run on: "main",
-	// "release/*", or a full ref ("refs/tags/v*"). Shell-style patterns per
-	// path segment. Empty admits every ref. For a pull request the branch is
-	// the pull request's source branch.
+	// "release/*" ("*" within one part), "feature/**" (any number of parts
+	// below), or a full ref ("refs/tags/v*", "refs/heads/**"); see
+	// globMatch. Empty admits every ref. A pull request is matched as
+	// "pull/<number>" and a detached GitLab merge request pipeline as
+	// "merge-requests/<number>"; a GitLab merge request token that names its
+	// source branch is matched on that branch.
 	Refs []string `json:"refs,omitempty"`
 	// Environments, when set, require the job to run in one of these
 	// deployment environments (the token's environment claim).
@@ -483,8 +486,8 @@ func (r Rules) validate() error {
 		}
 	}
 	for _, ref := range r.Refs {
-		if _, err := path.Match(ref, ""); err != nil {
-			return invalid("refs: %q is not a valid pattern", ref)
+		if err := validateGlob(ref); err != nil {
+			return invalid("refs: %q %v", ref, err)
 		}
 	}
 	return nil
@@ -505,8 +508,8 @@ func validateWorkflowRef(p Provider, w string) error {
 	if strings.ContainsAny(file, "*?[") {
 		return fmt.Errorf("may use a wildcard only in the ref")
 	}
-	if _, err := path.Match(ref, ""); err != nil {
-		return fmt.Errorf("has an invalid ref pattern")
+	if err := validateGlob(ref); err != nil {
+		return fmt.Errorf("has an invalid ref pattern: it %v", err)
 	}
 	switch p {
 	case ProviderGitHub:

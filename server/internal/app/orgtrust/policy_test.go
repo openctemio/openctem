@@ -12,8 +12,9 @@ import (
 
 type memTrusts struct{ t *orgtrust.Trust }
 
-func (m memTrusts) Create(context.Context, *orgtrust.Trust) error { return nil }
-func (m memTrusts) Update(context.Context, *orgtrust.Trust) error { return nil }
+func (m memTrusts) Create(context.Context, *orgtrust.Trust) error                    { return nil }
+func (m memTrusts) Accept(context.Context, *orgtrust.Trust) error                    { return nil }
+func (m memTrusts) UpdateSettings(context.Context, *orgtrust.Trust, time.Time) error { return nil }
 func (m memTrusts) GetForTenant(context.Context, shared.ID, shared.ID) (*orgtrust.Trust, error) {
 	return m.t, nil
 }

@@ -226,8 +226,13 @@ type Repository interface {
 	// approved version it replaces superseded, in one transaction; quarantined
 	// pending versions are approved only when ackQuarantine is true (else
 	// ErrNotPending when that leaves nothing to approve on an approved source).
+	// seen lists the pending version ids the approver was shown (and whose
+	// authors the four-eyes check looked at); an approval touches only those.
+	// A version added after the approver read the source stays pending for a
+	// later decision, even one the approver wrote. seen is ignored unless
+	// the source is being approved.
 	Decide(ctx context.Context, tenantID, id shared.ID, from []SourceStatus, to SourceStatus, by shared.ID,
-		selfApproved bool, reason string, ackQuarantine bool) error
+		selfApproved bool, reason string, ackQuarantine bool, seen []shared.ID) error
 	// RejectPending rejects the pending versions of a source that stays as it
 	// is (an approved source keeps serving its approved versions).
 	RejectPending(ctx context.Context, tenantID, id, by shared.ID) error

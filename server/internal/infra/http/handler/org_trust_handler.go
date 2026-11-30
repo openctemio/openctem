@@ -126,6 +126,8 @@ func (h *OrgTrustHandler) writeError(w http.ResponseWriter, err error) {
 	switch {
 	case orgtrustapp.IsNotFound(err):
 		apierror.NotFound("Trust").WriteJSON(w)
+	case errors.Is(err, orgtrust.ErrStale):
+		apierror.Conflict("The trust changed since you opened it. Reload it and try again.").WriteJSON(w)
 	case errors.Is(err, orgtrust.ErrExists):
 		apierror.Conflict("This organization is already trusted or asked").WriteJSON(w)
 	case errors.Is(err, shared.ErrForbidden):
