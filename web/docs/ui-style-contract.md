@@ -872,8 +872,8 @@ reference.
      still missing scrolls the frame (Mode B).
   4. Stability: widths settle once per data set (`sizingKey`: the filters and
      search, not the sort or the page). Paging, sorting and refreshing keep
-     the title's width; a whole value grows only when a new row needs more
-     than 2 px more, never shrinks. A resize recomputes from the kept
+     the title's width; every other column grows only when a row needs more
+     than 2 px more (a relative time that became longer), never shrinks. A resize recomputes from the kept
      measurements without measuring again; the language or the data set
      measures again. The table uses a fixed layout with the computed widths,
      so the header and rows align and frozen columns know their offsets.

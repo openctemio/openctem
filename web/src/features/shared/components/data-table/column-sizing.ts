@@ -225,9 +225,10 @@ export function allocateColumnWidths(
  * Merges a new measurement into the kept natural widths without visible
  * jumps (hysteresis):
  * - a column measured for the first time takes its measurement;
- * - a flexible column (weight > 0) keeps its width once rows were measured:
- *   later pages, sorts and refreshes do not move the title;
- * - a column sized by content only grows, and only by more than `HYSTERESIS`
+ * - the title (a `name` or `asset` column) keeps its width once rows were
+ *   measured: later pages, sorts and refreshes do not move it;
+ * - every other column only grows (a relative time that became "less than
+ *   a minute ago", a longer chip row on page 2 is shown whole, not cut), and only by more than `HYSTERESIS`
  *   px (a longer chip on page 2 is shown whole, a 1 px wobble is ignored).
  * Returns the same map when nothing changed.
  */
@@ -247,8 +248,8 @@ export function mergeNatural(
     else if (!rowsMeasured) value = undefined
     else {
       const kind = kinds.get(id)
-      const flexible = kind ? KIND_SIZING[kind].weight > 0 : false
-      if (!flexible && w > prev + HYSTERESIS) value = w
+      const title = kind === 'name' || kind === 'asset'
+      if (!title && w > prev + HYSTERESIS) value = w
     }
     if (value !== undefined && value !== prev) {
       next ??= new Map(kept)
