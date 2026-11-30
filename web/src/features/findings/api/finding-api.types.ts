@@ -60,6 +60,9 @@ export interface ApiDataFlowLocation {
   column?: number
   end_column?: number
   snippet?: string
+  /** The lines around the step (5 either side); line 1 is file line context_start_line. */
+  context_snippet?: string
+  context_start_line?: number
   function_name?: string
   class_name?: string
   fully_qualified_name?: string
