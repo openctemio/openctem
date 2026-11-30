@@ -909,7 +909,12 @@ reference.
   shows on row hover or focus, always on a touch screen. The layout matrix
   fails a cell whose chips wrap or a row taller than its table's usual row
   (`rowWrap`), a chip cut at its cell's edge (`chipCut`), and a content-sized
-  column whose content uses under 40 % of it (`columnDeadRoom`).
+  column whose content uses under 40 % of it (`columnDeadRoom`). In every
+  table (DataTable, ui/table, a raw table, a role=table or role=grid list) it
+  fails a cell cut bare with no ellipsis (`cellClip`), an ellipsis while
+  another column has the missing width unused (`needlessTruncation`), and a
+  number column whose header and values sit at different sides
+  (`headerAlign`).
 - **Density** (D14): `compact` (32px rows) or `comfortable` (40px). Single-line
   lists (findings, scans, sensors, single-line asset lists) default to
   compact; lists with multi-line rows (service rows, grouped cards on phones)
