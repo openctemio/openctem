@@ -2068,14 +2068,32 @@ export async function findMatrixBreaks(
     // A progress bar is drawn content too: a progress cell fills its column.
     const CELL_BOX = `svg, img, input, select, textarea, [role="progressbar"], [role="meter"], ${CELL_CHIP}`
     const wrapRange = document.createRange()
-    /** The inline extent [left, right] of what a cell draws, or null when empty. */
-    const drawnExtent = (cell: Element): [number, number] | null => {
+    // What a person sees: aria-hidden decoration (run glyphs, a rate drawn
+    // beside its accessible name) is drawn all the same, so these checks
+    // read it; display, visibility, opacity and sr-only boxes still hide.
+    const unseen = (el: Element): boolean => {
+      for (let a: Element | null = el; a; a = a.parentElement) {
+        const cs = getComputedStyle(a)
+        if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') return true
+        const r = a.getBoundingClientRect()
+        if ((r.width <= 1 || r.height <= 1) && /hidden|clip/.test(cs.overflowX + cs.overflowY))
+          return true
+        if (cs.clip !== 'auto' && cs.clip !== '') return true
+      }
+      return false
+    }
+    const seen = (el: Element) => {
+      const r = el.getBoundingClientRect()
+      return r.width >= 1 && r.height >= 1 && !unseen(el)
+    }
+    /** The inline extent [left, right] of what a cell draws (decoration included). */
+    const seenExtent = (cell: Element): [number, number] | null => {
       let left = Infinity
       let right = -Infinity
       const tw = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT)
       for (let n = tw.nextNode(); n; n = tw.nextNode()) {
         const host = n.parentElement
-        if (!host || !(n.textContent ?? '').trim() || hidden(host)) continue
+        if (!host || !(n.textContent ?? '').trim() || unseen(host)) continue
         wrapRange.selectNodeContents(n)
         for (const b of Array.from(wrapRange.getClientRects())) {
           if (b.width < 1 || b.height < 1) continue
@@ -2084,7 +2102,7 @@ export async function findMatrixBreaks(
         }
       }
       for (const el of Array.from(cell.querySelectorAll(CELL_BOX))) {
-        if (!shown(el)) continue
+        if (!seen(el)) continue
         const r = el.getBoundingClientRect()
         left = Math.min(left, r.left)
         right = Math.max(right, r.right)
@@ -2181,7 +2199,7 @@ export async function findMatrixBreaks(
               ),
             ]) {
               if (!cell) continue
-              const ext = drawnExtent(cell)
+              const ext = seenExtent(cell)
               if (ext) used = Math.max(used, ext[1] - ext[0])
             }
             if (used / inner < 0.4 && inner - used >= 64)
@@ -2213,47 +2231,6 @@ export async function findMatrixBreaks(
     //   headerAlign         a number column (kind `number`, or every value a
     //                       number) whose values sit at one side of the
     //                       column and its header at the other
-    // What a person sees: aria-hidden decoration (run glyphs, a rate drawn
-    // beside its accessible name) is drawn all the same, so these checks
-    // read it; display, visibility, opacity and sr-only boxes still hide.
-    const unseen = (el: Element): boolean => {
-      for (let a: Element | null = el; a; a = a.parentElement) {
-        const cs = getComputedStyle(a)
-        if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') return true
-        const r = a.getBoundingClientRect()
-        if ((r.width <= 1 || r.height <= 1) && /hidden|clip/.test(cs.overflowX + cs.overflowY))
-          return true
-        if (cs.clip !== 'auto' && cs.clip !== '') return true
-      }
-      return false
-    }
-    const seen = (el: Element) => {
-      const r = el.getBoundingClientRect()
-      return r.width >= 1 && r.height >= 1 && !unseen(el)
-    }
-    /** The inline extent [left, right] of what a cell draws (decoration included). */
-    const seenExtent = (cell: Element): [number, number] | null => {
-      let left = Infinity
-      let right = -Infinity
-      const tw = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT)
-      for (let n = tw.nextNode(); n; n = tw.nextNode()) {
-        const host = n.parentElement
-        if (!host || !(n.textContent ?? '').trim() || unseen(host)) continue
-        wrapRange.selectNodeContents(n)
-        for (const b of Array.from(wrapRange.getClientRects())) {
-          if (b.width < 1 || b.height < 1) continue
-          left = Math.min(left, b.left)
-          right = Math.max(right, b.right)
-        }
-      }
-      for (const el of Array.from(cell.querySelectorAll(CELL_BOX))) {
-        if (!seen(el)) continue
-        const r = el.getBoundingClientRect()
-        left = Math.min(left, r.left)
-        right = Math.max(right, r.right)
-      }
-      return right > left ? [left, right] : null
-    }
     type Grid = { el: Element; head: Element[]; rows: Element[][] }
     const gridsOf = (root: Element): Grid[] => {
       const out: Grid[] = []

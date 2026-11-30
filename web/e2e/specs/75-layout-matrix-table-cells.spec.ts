@@ -290,6 +290,26 @@ test.describe('layout matrix detector: table cells', { tag: ['@shell'] }, () => 
     expect(found.headerAlign).toEqual([])
   })
 
+  test('columnDeadRoom reads aria-hidden counts as what a cell holds', async ({ page }) => {
+    // The affected-hosts cell: its counts are aria-hidden beside the cell's
+    // accessible name, but drawn.
+    const counts = `<span aria-label="12 confirmed, 3 likely" style="display:inline-flex;gap:12px;white-space:nowrap"><span aria-hidden="true">12 confirmed</span><span aria-hidden="true">3 likely</span></span>`
+    const found = await at(
+      page,
+      `<div data-column-sizing="content">${table(
+        [
+          { id: 'name', head: 'Name', width: 200, kind: 'name' },
+          { id: 'affected', head: 'Affected', width: 190, kind: 'text' },
+        ],
+        [
+          ['CVE-2099-0201', counts],
+          ['CVE-2099-0301', counts],
+        ]
+      )}</div>`
+    )
+    expect(found.columnDeadRoom).toEqual([])
+  })
+
   test('the detectors read role=table lists too', async ({ page }) => {
     const row = (name: string, cell: string) =>
       `<div role="row" style="display:grid;grid-template-columns:200px 120px;height:40px;align-items:center"><div role="cell">${name}</div><div role="cell" style="overflow:hidden;white-space:nowrap">${cell}</div></div>`
