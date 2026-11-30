@@ -39,14 +39,6 @@ import { useSearchQuery } from '@/hooks/use-search-query'
 
 type StatusFilter = CampaignStatus | 'all'
 
-/**
- * Table frame widths (px) under which a column folds away; the name, the
- * status and the due date stay. Each is the sum of the columns still shown
- * with it (name floor 192, status 128, due 208, tasks 136, owner 160,
- * progress 176) plus 40 of slack, so no column header is cut.
- */
-export const CAMPAIGN_HIDE_BELOW = { tasks: 704, owner: 864, progress: 1040 } as const
-
 export function CampaignList() {
   const { t } = useTranslation()
   const router = useRouter()
@@ -124,7 +116,7 @@ export function CampaignList() {
         meta: {
           kind: 'owner',
           label: t('remediationCampaigns.columns.owner'),
-          hideBelow: CAMPAIGN_HIDE_BELOW.owner,
+          dropOrder: 2,
         },
         cell: ({ row }) => (
           <span className="block truncate text-sm" title={ownerOf(row.original)}>
@@ -138,8 +130,7 @@ export function CampaignList() {
         meta: {
           kind: 'text',
           label: t('remediationCampaigns.columns.tasks'),
-          width: 136,
-          hideBelow: CAMPAIGN_HIDE_BELOW.tasks,
+          dropOrder: 3,
         },
         cell: ({ row }) => <CampaignTasksCell summary={row.original.summary} />,
       },
@@ -149,15 +140,14 @@ export function CampaignList() {
         meta: {
           kind: 'text',
           label: t('remediationCampaigns.columns.progress'),
-          width: 176,
-          hideBelow: CAMPAIGN_HIDE_BELOW.progress,
+          dropOrder: 1,
         },
         cell: ({ row }) => <FindingsProgress summary={row.original.summary} />,
       },
       {
         accessorKey: 'due_date',
         header: t('remediationCampaigns.columns.due'),
-        meta: { kind: 'due', label: t('remediationCampaigns.columns.due'), width: 208 },
+        meta: { kind: 'due', label: t('remediationCampaigns.columns.due') },
         cell: ({ row }) => (
           <span className="text-sm">
             <CampaignDue campaign={row.original} />

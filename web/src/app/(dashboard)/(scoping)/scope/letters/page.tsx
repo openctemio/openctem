@@ -11,13 +11,12 @@
 import { useCallback, useId, useMemo, useState } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
 import { toast } from 'sonner'
-import { Download, FileSignature, Loader2, Upload } from 'lucide-react'
+import { Download, FileSignature, Upload } from 'lucide-react'
 import { Main } from '@/components/layout'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import { useTranslation } from '@/context/i18n-provider'
 import { SCOPE_SECTION_TABS } from '@/config/section-tabs'
 import { ApiClientError } from '@/lib/api/error-handler'
@@ -42,6 +41,7 @@ import {
   useLetters,
   type AuthorizationLetter,
 } from '@/features/scope-letters'
+import { FormDialog, FormField, FormRow, FormStack } from '@/features/shared/components/forms'
 import { confirmName } from '@/lib/confirm-name'
 import { formatDate } from '@/lib/app-locale'
 
@@ -74,7 +74,19 @@ function LetterStatus({ letter }: { letter: AuthorizationLetter }) {
   )
 }
 
-function UploadForm({ onDone }: { onDone: () => void }) {
+/**
+ * The Letters add surface (a dialog, a bottom sheet on a phone): the signed
+ * file and its facts, each under its label. Remounted per opening.
+ */
+function UploadLetterDialog({
+  open,
+  onOpenChange,
+  onDone,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onDone: () => void
+}) {
   const { t } = useTranslation()
   const id = useId()
   const [file, setFile] = useState<File | null>(null)
@@ -84,8 +96,7 @@ function UploadForm({ onDone }: { onDone: () => void }) {
   const [validFrom, setValidFrom] = useState('')
   const [validUntil, setValidUntil] = useState('')
   const [busy, setBusy] = useState(false)
-  // Upload was pressed: what is missing is said under the button.
-  const [tried, setTried] = useState(false)
+  const [error, setError] = useState<string | null>(null)
 
   const problem = useMemo(
     () => letterFormProblem({ file, title, validFrom, validUntil }),
@@ -93,96 +104,68 @@ function UploadForm({ onDone }: { onDone: () => void }) {
   )
 
   const submit = async () => {
-    setTried(true)
     if (!file || problem) return
     setBusy(true)
+    setError(null)
     try {
       await uploadLetter({ file, title: title.trim(), issuer, reference, validFrom, validUntil })
       toast.success(t('letters.uploaded', 'Letter uploaded'))
       onDone()
     } catch (err) {
-      toast.error(errorText(err, t('letters.uploadFailed', 'The upload failed')))
+      setError(errorText(err, t('letters.uploadFailed', 'The upload failed')))
     } finally {
       setBusy(false)
     }
   }
 
+  const dirty = !!(file || title || issuer || reference || validFrom || validUntil)
   return (
-    <section className="grid gap-4 rounded-md border p-4 sm:grid-cols-2">
-      <div className="space-y-2 sm:col-span-2">
-        <Label htmlFor={`${id}-file`}>{t('letters.form.file', 'Signed letter')}</Label>
-        <FilePicker
-          id={`${id}-file`}
-          file={file}
-          accept={LETTER_TYPES.join(',')}
-          onFile={setFile}
-        />
-      </div>
-      <div className="space-y-2">
-        <Label htmlFor={`${id}-title`}>{t('letters.form.title', 'Title')}</Label>
-        <Input
-          id={`${id}-title`}
-          value={title}
-          maxLength={200}
-          onChange={(e) => setTitle(e.target.value)}
-        />
-      </div>
-      <div className="space-y-2">
-        <Label htmlFor={`${id}-issuer`}>
-          {t('letters.form.issuer', 'Issued by (who signed it)')}
-        </Label>
-        <Input
-          id={`${id}-issuer`}
-          value={issuer}
-          maxLength={200}
-          onChange={(e) => setIssuer(e.target.value)}
-        />
-      </div>
-      <div className="space-y-2">
-        <Label htmlFor={`${id}-from`}>{t('letters.form.from', 'Valid from')}</Label>
-        <Input
-          id={`${id}-from`}
-          type="date"
-          value={validFrom}
-          onChange={(e) => setValidFrom(e.target.value)}
-        />
-      </div>
-      <div className="space-y-2">
-        <Label htmlFor={`${id}-until`}>{t('letters.form.until', 'Valid until')}</Label>
-        <Input
-          id={`${id}-until`}
-          type="date"
-          value={validUntil}
-          onChange={(e) => setValidUntil(e.target.value)}
-        />
-      </div>
-      <div className="space-y-2 sm:col-span-2">
-        <Label htmlFor={`${id}-ref`}>
-          {t('letters.form.reference', 'Reference (contract or engagement, optional)')}
-        </Label>
-        <Input
-          id={`${id}-ref`}
-          value={reference}
-          maxLength={200}
-          onChange={(e) => setReference(e.target.value)}
-        />
-      </div>
-      <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
-        <Button onClick={submit} disabled={busy}>
-          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Upload className="h-4 w-4" />}
-          {t('letters.upload', 'Upload letter')}
-        </Button>
-        {problem && (tried || file || title || validFrom || validUntil) && (
-          <p
-            className={
-              tried ? 'text-cap font-medium text-destructive' : 'text-muted-foreground text-xs'
-            }
-          >
-            {t(`letters.problem.${problem}`, LETTER_PROBLEM_TEXT[problem])}
-          </p>
-        )}
-      </div>
-    </section>
+    <FormDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      size="lg"
+      title={t('letters.upload', 'Upload letter')}
+      submitLabel={t('letters.upload', 'Upload letter')}
+      onSubmit={() => void submit()}
+      submitting={busy}
+      canSubmit={!problem}
+      reason={problem ? t(`letters.problem.${problem}`, LETTER_PROBLEM_TEXT[problem]) : undefined}
+      error={error}
+      dirty={dirty}
+    >
+      <FormStack>
+        <FormField label={t('letters.form.file', 'Signed letter')} id={`${id}-file`}>
+          {(control) => (
+            <FilePicker
+              id={control.id}
+              file={file}
+              accept={LETTER_TYPES.join(',')}
+              onFile={setFile}
+            />
+          )}
+        </FormField>
+        <FormField label={t('letters.form.title', 'Title')}>
+          <Input value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} />
+        </FormField>
+        <FormField label={t('letters.form.issuer', 'Issued by (who signed it)')} optional>
+          <Input value={issuer} maxLength={200} onChange={(e) => setIssuer(e.target.value)} />
+        </FormField>
+        <FormRow>
+          <FormField label={t('letters.form.from', 'Valid from')}>
+            <Input type="date" value={validFrom} onChange={(e) => setValidFrom(e.target.value)} />
+          </FormField>
+          <FormField label={t('letters.form.until', 'Valid until')}>
+            <Input type="date" value={validUntil} onChange={(e) => setValidUntil(e.target.value)} />
+          </FormField>
+        </FormRow>
+        <FormField
+          label={t('letters.form.referenceLabel', 'Reference (contract or engagement)')}
+          optional
+        >
+          <Input value={reference} maxLength={200} onChange={(e) => setReference(e.target.value)} />
+        </FormField>
+      </FormStack>
+    </FormDialog>
   )
 }
 
@@ -312,7 +295,7 @@ export default function ScopeLettersPage() {
           )}
         >
           {canUpload && (
-            <Button onClick={() => setUploading((x) => !x)}>
+            <Button onClick={() => setUploading(true)}>
               <Upload className="h-4 w-4" />
               {t('letters.upload', 'Upload letter')}
             </Button>
@@ -321,8 +304,11 @@ export default function ScopeLettersPage() {
         <GatedSectionTabs tabs={SCOPE_SECTION_TABS} label={t('scope.sections', 'Scope sections')} />
 
         <>
-          {uploading && canUpload && (
-            <UploadForm
+          {canUpload && (
+            <UploadLetterDialog
+              key={uploading ? 'open' : 'closed'}
+              open={uploading}
+              onOpenChange={setUploading}
               onDone={() => {
                 setUploading(false)
                 void mutate()

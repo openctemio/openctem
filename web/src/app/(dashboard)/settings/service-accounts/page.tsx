@@ -413,7 +413,7 @@ export default function ServiceAccountsPage() {
     () => [
       {
         accessorKey: 'name',
-        meta: { kind: 'name', pin: 'start', minWidth: 220, label: nameLabel },
+        meta: { kind: 'name', pin: 'start', label: nameLabel },
         enableHiding: false,
         header: ({ column }) => <DataTableColumnHeader column={column} title={nameLabel} />,
         cell: ({ row }) => {
@@ -444,7 +444,7 @@ export default function ServiceAccountsPage() {
       },
       {
         accessorKey: 'owner_name',
-        meta: { kind: 'owner', width: 200, label: accountableLabel },
+        meta: { kind: 'owner', label: accountableLabel },
         header: ({ column }) => <DataTableColumnHeader column={column} title={accountableLabel} />,
         cell: ({ row }) =>
           row.original.owner_name ? (

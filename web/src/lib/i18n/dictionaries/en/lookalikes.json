@@ -2,6 +2,7 @@
   "lookalikes.accept": "Ours or benign",
   "lookalikes.accepted": "Marked as ours or benign",
   "lookalikes.add": "Watch",
+  "lookalikes.addDescription": "One of your root domains: a permanent domain scope entry or a verified domain.",
   "lookalikes.addFailed": "Could not watch the domain",
   "lookalikes.addLabel": "Watch a domain",
   "lookalikes.added": "Watching {domain}",
