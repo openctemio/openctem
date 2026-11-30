@@ -63,3 +63,10 @@ describe('cellCuts and a line clamp', () => {
     expect(cellCuts(cell(clamp('normal'), ''))).toBe(true)
   })
 })
+
+describe('cellCuts and a folding row', () => {
+  it('is true for a row that folds its chips into "+N"', () => {
+    const html = `<div style="display:flex"><span data-fit-key="a" style="display:inline-flex;flex:none">301</span><span data-fit-key="b" style="display:inline-flex;flex:none">443/https</span></div>`
+    expect(cellCuts(cell(html, ''))).toBe(true)
+  })
+})
