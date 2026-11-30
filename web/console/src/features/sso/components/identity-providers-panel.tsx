@@ -5,7 +5,6 @@ import { toast } from 'sonner'
 import { ChevronDown, Loader2, Save, Trash2 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -26,6 +25,8 @@ import {
   useOrgIdentityProviders,
 } from '../api/use-org-identity-providers'
 import { ProviderSetupGuide } from './provider-setup-guide'
+import { SetupValues } from '@console/features/sso-setup/components/setup-values'
+import { RoleRequiredNotice } from '@console/features/admin-console/components/role-required-notice'
 import { entraNeedsDirectoryId } from '../lib/entra-directory'
 import { usePendingSSOChanges } from '@console/features/saml/api/use-saml-config'
 import {
@@ -44,9 +45,7 @@ import { useTranslation } from '@/context/i18n-provider'
 interface IdentityProvidersPanelProps {
   /** Organization being configured. */
   tenantId: string
-  /** Organization slug, for the SSO sign-in URL. */
-  tenantSlug: string
-  /** False for a read-only administrator: the forms are shown disabled. */
+  /** False for a read-only administrator: saved values are shown as text. */
   canManage: boolean
   /** Called after a provider is saved or removed. */
   onChanged?: () => void
@@ -59,7 +58,6 @@ interface IdentityProvidersPanelProps {
  */
 export function IdentityProvidersPanel({
   tenantId,
-  tenantSlug,
   canManage,
   onChanged,
 }: IdentityProvidersPanelProps) {
@@ -246,321 +244,308 @@ export function IdentityProvidersPanel({
 
   return (
     <>
-      {/* SSO Identity Providers */}
-      <Card>
-        <CardHeader>
-          <CardTitle>
-            {t('admin.identityProvidersPanel.singleSignOnSso', 'Single sign-on (SSO)')}
-          </CardTitle>
-          <CardDescription>
-            {t(
-              'admin.identityProvidersPanel.allowMembersToSignIn',
-              "Allow members to sign in with your organization's identity provider."
-            )}
-            {identityProviders && identityProviders.some((p) => p.is_active) && (
-              <span className="mt-1 block">
-                {t('admin.identityProvidersPanel.ssoLoginUrl', 'SSO login URL:')}{' '}
-                <code className="bg-muted rounded px-1 text-xs">/login?org={tenantSlug}</code>
-              </span>
-            )}
-          </CardDescription>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          {SSO_PROVIDERS.map((providerDef) => {
-            const existing = getIdpByType(providerDef.value)
-            const isConfigured = !!existing
-            const isExpanded = ssoExpandedProvider === providerDef.value
-            const form = getSsoForm(providerDef.value)
-            const isSaving = ssoSaving === providerDef.value
+      <div className="space-y-3">
+        {SSO_PROVIDERS.map((providerDef) => {
+          const existing = getIdpByType(providerDef.value)
+          const isConfigured = !!existing
+          const isExpanded = ssoExpandedProvider === providerDef.value
+          const form = getSsoForm(providerDef.value)
+          const isSaving = ssoSaving === providerDef.value
 
-            return (
-              <Collapsible
-                key={providerDef.value}
-                open={isExpanded}
-                onOpenChange={(open) => setSsoExpandedProvider(open ? providerDef.value : null)}
-              >
-                <div className="rounded-lg border">
-                  <CollapsibleTrigger asChild>
-                    <button
-                      type="button"
-                      className="flex w-full items-center justify-between p-4 text-start hover:bg-accent/50 transition-colors"
-                    >
-                      <div className="flex items-center gap-3">
-                        <div>
-                          <p className="font-medium">{providerDef.label}</p>
-                          <p className="text-muted-foreground text-xs">{providerDef.description}</p>
-                        </div>
+          return (
+            <Collapsible
+              key={providerDef.value}
+              open={isExpanded}
+              onOpenChange={(open) => setSsoExpandedProvider(open ? providerDef.value : null)}
+            >
+              <div className="rounded-lg border">
+                <CollapsibleTrigger asChild>
+                  <button
+                    type="button"
+                    className="flex w-full items-center justify-between p-4 text-start hover:bg-accent/50 transition-colors"
+                  >
+                    <div className="flex items-center gap-3">
+                      <div>
+                        <p className="font-medium">{providerDef.label}</p>
+                        <p className="text-muted-foreground text-xs">{providerDef.description}</p>
                       </div>
-                      <div className="flex items-center gap-2">
-                        {isConfigured &&
-                        entraNeedsDirectoryId(providerDef.value, existing.tenant_identifier) ? (
-                          <Badge variant="destructive">
-                            {t(
-                              'admin.identityProvidersPanel.needsDirectoryId',
-                              'Needs directory ID'
-                            )}
-                          </Badge>
-                        ) : isConfigured ? (
-                          <Badge variant={existing.is_active ? 'default' : 'secondary'}>
-                            {existing.is_active
-                              ? t('admin.identityProvidersPanel.active', 'Active')
-                              : t('admin.identityProvidersPanel.inactive', 'Inactive')}
-                          </Badge>
-                        ) : (
-                          <Badge variant="outline" className="text-muted-foreground">
-                            {t('admin.identityProvidersPanel.notConfigured', 'Not configured')}
-                          </Badge>
-                        )}
-                        <ChevronDown
-                          className={`h-4 w-4 text-muted-foreground transition-transform ${isExpanded ? 'rotate-180' : ''}`}
-                        />
-                      </div>
-                    </button>
-                  </CollapsibleTrigger>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      {isConfigured &&
+                      entraNeedsDirectoryId(providerDef.value, existing.tenant_identifier) ? (
+                        <Badge variant="destructive">
+                          {t('admin.identityProvidersPanel.needsDirectoryId', 'Needs directory ID')}
+                        </Badge>
+                      ) : isConfigured ? (
+                        <Badge variant={existing.is_active ? 'default' : 'secondary'}>
+                          {existing.is_active
+                            ? t('admin.identityProvidersPanel.active', 'Active')
+                            : t('admin.identityProvidersPanel.inactive', 'Inactive')}
+                        </Badge>
+                      ) : (
+                        <Badge variant="outline" className="text-muted-foreground">
+                          {t('admin.identityProvidersPanel.notConfigured', 'Not configured')}
+                        </Badge>
+                      )}
+                      <ChevronDown
+                        className={`h-4 w-4 text-muted-foreground transition-transform ${isExpanded ? 'rotate-180' : ''}`}
+                      />
+                    </div>
+                  </button>
+                </CollapsibleTrigger>
 
-                  <CollapsibleContent>
-                    <div className="border-t px-4 pb-4 pt-3 space-y-4">
-                      <ProviderSetupGuide provider={providerDef.value} appUrl={appUrl} />
-                      <div className="grid gap-4 sm:grid-cols-2">
-                        <div className="space-y-2">
-                          <Label>
-                            {t('admin.identityProvidersPanel.displayName', 'Display name')}
-                          </Label>
-                          <Input
-                            value={form.display_name}
-                            onChange={(e) =>
-                              updateSsoForm(providerDef.value, 'display_name', e.target.value)
-                            }
-                            placeholder={t(
-                              'admin.identityProvidersPanel.corporateSso',
-                              'Corporate SSO'
-                            )}
-                            disabled={!canManage}
-                          />
-                        </div>
-                        <div className="space-y-2">
-                          <Label>
-                            {providerDef.value === 'entra_id'
-                              ? t(
-                                  'admin.identityProvidersPanel.directoryTenantId',
-                                  'Directory (Tenant) ID'
-                                )
-                              : providerDef.value === 'okta'
-                                ? t('admin.identityProvidersPanel.oktaOrgUrl', 'Okta Org URL')
-                                : t(
-                                    'admin.identityProvidersPanel.workspaceDomain',
-                                    'Workspace domain'
-                                  )}
-                          </Label>
-                          <Input
-                            value={form.tenant_identifier}
-                            onChange={(e) =>
-                              updateSsoForm(providerDef.value, 'tenant_identifier', e.target.value)
-                            }
-                            placeholder={
-                              providerDef.value === 'entra_id'
-                                ? 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx'
-                                : providerDef.value === 'okta'
-                                  ? 'https://dev-123456.okta.com'
-                                  : 'example.com'
-                            }
-                            disabled={!canManage}
-                          />
-                          {isConfigured &&
-                            entraNeedsDirectoryId(
-                              providerDef.value,
-                              existing.tenant_identifier
-                            ) && (
-                              <p className="text-destructive text-sm" role="alert">
-                                {t(
-                                  'admin.identityProvidersPanel.directoryIdRequiredNotice',
-                                  'Sign-in through this provider is refused: members see "SSO not configured". Enter the directory GUID (not common, organizations, consumers or a domain name) and save.'
-                                )}
-                              </p>
-                            )}
-                        </div>
-                      </div>
-
-                      <div className="grid gap-4 sm:grid-cols-2">
-                        <div className="space-y-2">
-                          <Label>{t('admin.identityProvidersPanel.clientId', 'Client ID')}</Label>
-                          <Input
-                            value={form.client_id}
-                            onChange={(e) =>
-                              updateSsoForm(providerDef.value, 'client_id', e.target.value)
-                            }
-                            placeholder={t(
-                              'admin.identityProvidersPanel.applicationClientId',
-                              'Application (client) ID'
-                            )}
-                            disabled={!canManage}
-                          />
-                        </div>
-                        <div className="space-y-2">
-                          <Label>
-                            {t('admin.identityProvidersPanel.clientSecret', 'Client secret')}
-                          </Label>
-                          <Input
-                            type="password"
-                            value={form.client_secret}
-                            onChange={(e) =>
-                              updateSsoForm(providerDef.value, 'client_secret', e.target.value)
-                            }
-                            placeholder={
-                              isConfigured
+                <CollapsibleContent>
+                  <div className="border-t px-4 pb-4 pt-3 space-y-4">
+                    <ProviderSetupGuide provider={providerDef.value} appUrl={appUrl} />
+                    {canManage ? (
+                      <>
+                        <div className="grid gap-4 sm:grid-cols-2">
+                          <div className="space-y-2">
+                            <Label>
+                              {t('admin.identityProvidersPanel.displayName', 'Display name')}
+                            </Label>
+                            <Input
+                              value={form.display_name}
+                              onChange={(e) =>
+                                updateSsoForm(providerDef.value, 'display_name', e.target.value)
+                              }
+                              placeholder={t(
+                                'admin.identityProvidersPanel.corporateSso',
+                                'Corporate SSO'
+                              )}
+                              disabled={!canManage}
+                            />
+                          </div>
+                          <div className="space-y-2">
+                            <Label>
+                              {providerDef.value === 'entra_id'
                                 ? t(
-                                    'admin.identityProvidersPanel.leaveEmptyToKeepCurrent',
-                                    'Leave empty to keep current'
+                                    'admin.identityProvidersPanel.directoryTenantId',
+                                    'Directory (Tenant) ID'
                                   )
-                                : t(
-                                    'admin.identityProvidersPanel.clientSecretValue',
-                                    'Client secret value'
-                                  )
+                                : providerDef.value === 'okta'
+                                  ? t('admin.identityProvidersPanel.oktaOrgUrl', 'Okta Org URL')
+                                  : t(
+                                      'admin.identityProvidersPanel.workspaceDomain',
+                                      'Workspace domain'
+                                    )}
+                            </Label>
+                            <Input
+                              value={form.tenant_identifier}
+                              onChange={(e) =>
+                                updateSsoForm(
+                                  providerDef.value,
+                                  'tenant_identifier',
+                                  e.target.value
+                                )
+                              }
+                              placeholder={
+                                providerDef.value === 'entra_id'
+                                  ? 'xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx'
+                                  : providerDef.value === 'okta'
+                                    ? 'https://dev-123456.okta.com'
+                                    : 'example.com'
+                              }
+                              disabled={!canManage}
+                            />
+                            {isConfigured &&
+                              entraNeedsDirectoryId(
+                                providerDef.value,
+                                existing.tenant_identifier
+                              ) && (
+                                <p className="text-destructive text-sm" role="alert">
+                                  {t(
+                                    'admin.identityProvidersPanel.directoryIdRequiredNotice',
+                                    'Sign-in through this provider is refused: members see "SSO not configured". Enter the directory GUID (not common, organizations, consumers or a domain name) and save.'
+                                  )}
+                                </p>
+                              )}
+                          </div>
+                        </div>
+
+                        <div className="grid gap-4 sm:grid-cols-2">
+                          <div className="space-y-2">
+                            <Label>{t('admin.identityProvidersPanel.clientId', 'Client ID')}</Label>
+                            <Input
+                              value={form.client_id}
+                              onChange={(e) =>
+                                updateSsoForm(providerDef.value, 'client_id', e.target.value)
+                              }
+                              placeholder={t(
+                                'admin.identityProvidersPanel.applicationClientId',
+                                'Application (client) ID'
+                              )}
+                              disabled={!canManage}
+                            />
+                          </div>
+                          <div className="space-y-2">
+                            <Label>
+                              {t('admin.identityProvidersPanel.clientSecret', 'Client secret')}
+                            </Label>
+                            <Input
+                              type="password"
+                              value={form.client_secret}
+                              onChange={(e) =>
+                                updateSsoForm(providerDef.value, 'client_secret', e.target.value)
+                              }
+                              placeholder={
+                                isConfigured
+                                  ? t(
+                                      'admin.identityProvidersPanel.leaveEmptyToKeepCurrent',
+                                      'Leave empty to keep current'
+                                    )
+                                  : t(
+                                      'admin.identityProvidersPanel.clientSecretValue',
+                                      'Client secret value'
+                                    )
+                              }
+                              disabled={!canManage}
+                            />
+                          </div>
+                        </div>
+
+                        <div className="space-y-2">
+                          <Label>
+                            {t(
+                              'admin.identityProvidersPanel.allowedEmailDomains',
+                              'Allowed email domains'
+                            )}
+                          </Label>
+                          <Input
+                            value={form.allowed_domains}
+                            onChange={(e) =>
+                              updateSsoForm(providerDef.value, 'allowed_domains', e.target.value)
                             }
+                            placeholder={t(
+                              'admin.identityProvidersPanel.exampleComCorpExampleCom',
+                              'example.com, corp.example.com'
+                            )}
                             disabled={!canManage}
                           />
-                        </div>
-                      </div>
-
-                      <div className="space-y-2">
-                        <Label>
-                          {t(
-                            'admin.identityProvidersPanel.allowedEmailDomains',
-                            'Allowed email domains'
-                          )}
-                        </Label>
-                        <Input
-                          value={form.allowed_domains}
-                          onChange={(e) =>
-                            updateSsoForm(providerDef.value, 'allowed_domains', e.target.value)
-                          }
-                          placeholder={t(
-                            'admin.identityProvidersPanel.exampleComCorpExampleCom',
-                            'example.com, corp.example.com'
-                          )}
-                          disabled={!canManage}
-                        />
-                        <p className="text-muted-foreground text-xs">
-                          {t(
-                            'admin.identityProvidersPanel.commaSeparatedLeaveEmptyTo',
-                            'Comma-separated. Leave empty to allow all domains.'
-                          )}
-                        </p>
-                      </div>
-
-                      <div className="flex items-center justify-between rounded-lg border p-3">
-                        <div>
-                          <p className="text-sm font-medium">
+                          <p className="text-muted-foreground text-xs">
                             {t(
+                              'admin.identityProvidersPanel.commaSeparatedLeaveEmptyTo',
+                              'Comma-separated. Leave empty to allow all domains.'
+                            )}
+                          </p>
+                        </div>
+
+                        <div className="flex items-center justify-between rounded-lg border p-3">
+                          <div>
+                            <p className="text-sm font-medium">
+                              {t(
+                                'admin.identityProvidersPanel.autoProvisionUsers',
+                                'Auto-provision users'
+                              )}
+                            </p>
+                            <p className="text-muted-foreground text-xs">
+                              {t(
+                                'admin.identityProvidersPanel.automaticallyAddNewSsoUsers',
+                                'Automatically add new SSO users to this team'
+                              )}
+                            </p>
+                          </div>
+                          <Switch
+                            aria-label={t(
                               'admin.identityProvidersPanel.autoProvisionUsers',
                               'Auto-provision users'
                             )}
-                          </p>
-                          <p className="text-muted-foreground text-xs">
-                            {t(
-                              'admin.identityProvidersPanel.automaticallyAddNewSsoUsers',
-                              'Automatically add new SSO users to this team'
-                            )}
-                          </p>
-                        </div>
-                        <Switch
-                          aria-label={t(
-                            'admin.identityProvidersPanel.autoProvisionUsers',
-                            'Auto-provision users'
-                          )}
-                          checked={form.auto_provision}
-                          onCheckedChange={(checked) =>
-                            updateSsoForm(providerDef.value, 'auto_provision', checked)
-                          }
-                          disabled={!canManage}
-                        />
-                      </div>
-
-                      <div className="grid gap-4 sm:grid-cols-2">
-                        <div className="space-y-2">
-                          <Label>
-                            {t('admin.identityProvidersPanel.defaultRole', 'Default role')}
-                          </Label>
-                          <Select
-                            value={form.default_role}
-                            onValueChange={(value) =>
-                              updateSsoForm(providerDef.value, 'default_role', value)
+                            checked={form.auto_provision}
+                            onCheckedChange={(checked) =>
+                              updateSsoForm(providerDef.value, 'auto_provision', checked)
                             }
                             disabled={!canManage}
-                          >
-                            <SelectTrigger>
-                              <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                              {SSO_DEFAULT_ROLES.map((role) => (
-                                <SelectItem key={role.value} value={role.value}>
-                                  {role.label}
-                                </SelectItem>
-                              ))}
-                            </SelectContent>
-                          </Select>
+                          />
                         </div>
-                        {isConfigured && (
-                          <div className="space-y-2">
-                            <Label>{t('admin.identityProvidersPanel.status', 'Status')}</Label>
-                            <div className="flex items-center gap-2 pt-1">
-                              <Switch
-                                aria-label={t('admin.identityProvidersPanel.status', 'Status')}
-                                checked={form.is_active}
-                                onCheckedChange={(checked) =>
-                                  updateSsoForm(providerDef.value, 'is_active', checked)
-                                }
-                                disabled={!canManage}
-                              />
-                              <span className="text-sm">
-                                {form.is_active
-                                  ? t('admin.identityProvidersPanel.active', 'Active')
-                                  : t('admin.identityProvidersPanel.inactive', 'Inactive')}
-                              </span>
-                            </div>
-                          </div>
-                        )}
-                      </div>
 
-                      {canManage && (
-                        <div className="flex items-center justify-between pt-2">
-                          {isConfigured ? (
-                            <Button
-                              variant="ghost"
-                              size="sm"
-                              className="text-destructive hover:text-destructive"
-                              onClick={() => setSsoDeleteTarget(existing)}
+                        <div className="grid gap-4 sm:grid-cols-2">
+                          <div className="space-y-2">
+                            <Label>
+                              {t('admin.identityProvidersPanel.defaultRole', 'Default role')}
+                            </Label>
+                            <Select
+                              value={form.default_role}
+                              onValueChange={(value) =>
+                                updateSsoForm(providerDef.value, 'default_role', value)
+                              }
+                              disabled={!canManage}
                             >
-                              <Trash2 className="me-2 h-4 w-4" />
-                              {t('admin.identityProvidersPanel.remove', 'Remove')}
-                            </Button>
-                          ) : (
-                            <div />
+                              <SelectTrigger>
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {SSO_DEFAULT_ROLES.map((role) => (
+                                  <SelectItem key={role.value} value={role.value}>
+                                    {role.label}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                          </div>
+                          {isConfigured && (
+                            <div className="space-y-2">
+                              <Label>{t('admin.identityProvidersPanel.status', 'Status')}</Label>
+                              <div className="flex items-center gap-2 pt-1">
+                                <Switch
+                                  aria-label={t('admin.identityProvidersPanel.status', 'Status')}
+                                  checked={form.is_active}
+                                  onCheckedChange={(checked) =>
+                                    updateSsoForm(providerDef.value, 'is_active', checked)
+                                  }
+                                  disabled={!canManage}
+                                />
+                                <span className="text-sm">
+                                  {form.is_active
+                                    ? t('admin.identityProvidersPanel.active', 'Active')
+                                    : t('admin.identityProvidersPanel.inactive', 'Inactive')}
+                                </span>
+                              </div>
+                            </div>
                           )}
-                          <Button
-                            size="sm"
-                            onClick={() => handleSaveSSO(providerDef.value)}
-                            disabled={isSaving}
-                          >
-                            {isSaving ? (
-                              <Loader2 className="me-2 h-4 w-4 animate-spin" />
-                            ) : (
-                              <Save className="me-2 h-4 w-4" />
-                            )}
-                            {isConfigured
-                              ? t('admin.identityProvidersPanel.saveChanges', 'Save changes')
-                              : t('admin.identityProvidersPanel.configure', 'Configure')}
-                          </Button>
                         </div>
-                      )}
-                    </div>
-                  </CollapsibleContent>
-                </div>
-              </Collapsible>
-            )
-          })}
-        </CardContent>
-      </Card>
+                      </>
+                    ) : (
+                      <ProviderValues provider={providerDef.value} existing={existing} />
+                    )}
+
+                    {canManage && (
+                      <div className="flex items-center justify-between pt-2">
+                        {isConfigured ? (
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="text-destructive hover:text-destructive"
+                            onClick={() => setSsoDeleteTarget(existing)}
+                          >
+                            <Trash2 className="me-2 h-4 w-4" />
+                            {t('admin.identityProvidersPanel.remove', 'Remove')}
+                          </Button>
+                        ) : (
+                          <div />
+                        )}
+                        <Button
+                          size="sm"
+                          onClick={() => handleSaveSSO(providerDef.value)}
+                          disabled={isSaving}
+                        >
+                          {isSaving ? (
+                            <Loader2 className="me-2 h-4 w-4 animate-spin" />
+                          ) : (
+                            <Save className="me-2 h-4 w-4" />
+                          )}
+                          {isConfigured
+                            ? t('admin.identityProvidersPanel.saveChanges', 'Save changes')
+                            : t('admin.identityProvidersPanel.configure', 'Configure')}
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                </CollapsibleContent>
+              </div>
+            </Collapsible>
+          )
+        })}
+      </div>
 
       {/* SSO Delete Confirmation */}
       <ConfirmDialog
@@ -579,5 +564,80 @@ export function IdentityProvidersPanel({
         handleConfirm={() => void handleDeleteSSO()}
       />
     </>
+  )
+}
+
+/**
+ * A provider's saved settings as text, for an administrator who cannot change
+ * them: never empty fields that look editable. The client secret is
+ * write-only in every API answer, so only whether one is stored is shown.
+ */
+function ProviderValues({
+  provider,
+  existing,
+}: {
+  provider: SSOProviderType
+  existing: IdentityProvider | undefined
+}) {
+  const { t } = useTranslation()
+  const yesNo = (v: boolean) => (v ? t('admin.ssoSetup.on', 'On') : t('admin.ssoSetup.off', 'Off'))
+  return (
+    <div className="space-y-3">
+      <SetupValues
+        values={[
+          {
+            label: t('admin.identityProvidersPanel.displayName', 'Display name'),
+            value: existing?.display_name,
+          },
+          {
+            label:
+              provider === 'entra_id'
+                ? t('admin.identityProvidersPanel.directoryTenantId', 'Directory (Tenant) ID')
+                : provider === 'okta'
+                  ? t('admin.identityProvidersPanel.oktaOrgUrl', 'Okta Org URL')
+                  : t('admin.identityProvidersPanel.workspaceDomain', 'Workspace domain'),
+            value: existing?.tenant_identifier,
+            mono: true,
+          },
+          {
+            label: t('admin.identityProvidersPanel.clientId', 'Client ID'),
+            value: existing?.client_id,
+            mono: true,
+          },
+          {
+            label: t('admin.identityProvidersPanel.clientSecret', 'Client secret'),
+            value: existing ? t('admin.ssoSetup.secretStored', 'Stored, not shown') : '',
+          },
+          {
+            label: t('admin.identityProvidersPanel.allowedEmailDomains', 'Allowed email domains'),
+            value: existing
+              ? (existing.allowed_domains ?? []).join(', ') ||
+                t('admin.ssoSetup.anyDomain', 'Any domain')
+              : '',
+          },
+          {
+            label: t('admin.identityProvidersPanel.autoProvisionUsers', 'Auto-provision users'),
+            value: existing ? yesNo(existing.auto_provision) : '',
+          },
+          {
+            label: t('admin.identityProvidersPanel.defaultRole', 'Default role'),
+            value: existing
+              ? existing.default_role === 'viewer'
+                ? t('admin.samlConfigForm.viewer', 'Viewer')
+                : t('admin.samlConfigForm.member', 'Member')
+              : '',
+          },
+          {
+            label: t('admin.identityProvidersPanel.status', 'Status'),
+            value: existing
+              ? existing.is_active
+                ? t('admin.identityProvidersPanel.active', 'Active')
+                : t('admin.identityProvidersPanel.inactive', 'Inactive')
+              : '',
+          },
+        ]}
+      />
+      <RoleRequiredNotice permission="platform.tenants.sso.write" variant="step" />
+    </div>
   )
 }

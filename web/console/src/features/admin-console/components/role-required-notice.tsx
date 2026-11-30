@@ -6,6 +6,7 @@ import { EmptyState } from '@/features/shared'
 import { useTranslation } from '@/context/i18n-provider'
 import { useAdminOrNull } from './admin-console-shell'
 import { useRequestElevation } from './elevation-request'
+import { usePlatformRoles } from '../api/use-platform-roles'
 import { adminCan, adminCanElevate, adminMayHave, type AdminRole } from '../types'
 
 interface RoleRequiredNoticeProps {
@@ -13,8 +14,12 @@ interface RoleRequiredNoticeProps {
   needed?: AdminRole
   /** The platform permission the page or action needs (RFC-134); wins over `needed`. */
   permission?: string
-  /** `page`: replaces a whole page body; `inline`: one line under a form. */
-  variant?: 'page' | 'inline'
+  /**
+   * `page`: replaces a whole page body; `inline`: one line under a form;
+   * `step`: in place of one action of a guided setup, naming the roles that
+   * include `permission` ("Needs a Platform owner").
+   */
+  variant?: 'page' | 'inline' | 'step'
 }
 
 /**
@@ -36,6 +41,8 @@ export function RoleRequiredNotice({
     !!admin &&
     (permission ? adminMayHave(admin, permission) : adminCan(admin.max_role ?? admin.role, needed))
   const canElevate = reachable && adminCanElevate(admin) && !!requestElevation
+  // Who can do it: the roles of the catalog that include the permission.
+  const { data: catalog } = usePlatformRoles(variant === 'step' && !!permission && !canElevate)
 
   // No role is named: the elevation dialog lists the roles the
   // administrator holds, and the legacy tier names are not roles any more
@@ -52,6 +59,30 @@ export function RoleRequiredNotice({
     </Button>
   ) : undefined
 
+  if (variant === 'step') {
+    const holders = (catalog?.roles ?? [])
+      .filter((r) => !!permission && r.permissions.includes(permission))
+      .map((r) => t(`admin.platformRole.${r.key}`, r.name))
+    return (
+      <div
+        className="flex flex-wrap items-center gap-3 text-body text-muted-foreground"
+        data-testid="step-needs-role"
+      >
+        <span>
+          {canElevate
+            ? t('admin.roleNotice.stepElevate', 'You are acting as read-only. Elevate to do this.')
+            : holders.length > 1
+              ? t('admin.roleNotice.stepNeedsOneOf', 'Needs one of these roles: {roles}.', {
+                  roles: holders.join(', '),
+                })
+              : t('admin.roleNotice.stepNeeds', 'Needs a {role}.', {
+                  role: holders[0] ?? t('admin.platformRole.platform_owner', 'Platform owner'),
+                })}
+        </span>
+        {action}
+      </div>
+    )
+  }
   if (variant === 'page') {
     return (
       <EmptyState
