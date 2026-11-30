@@ -605,8 +605,17 @@ function valueSays(el: Element | null | undefined, titleText: string): boolean {
  * (measure-columns.ts `uncut`). A stacked cell (two lines, StackedCell)
  * keeps its two lines. Owner cells wrap between words (their kind).
  */
-const ONE_LINE_CELL_CLASS =
-  'whitespace-nowrap [&_*]:whitespace-nowrap [&_.flex]:flex-nowrap [&_.inline-flex]:flex-nowrap'
+const ONE_LINE_CELL_CLASS = cn(
+  'whitespace-nowrap [&_*]:whitespace-nowrap [&_.flex]:flex-nowrap [&_.inline-flex]:flex-nowrap',
+  // When the column is short of room, text ends in an ellipsis where it
+  // sits, never cut bare: a block line truncates, a flex row's last part
+  // (the text after an icon, a mark or a chip) gives way, and an inline row
+  // (a chip, a count beside marks) stays inside its cell.
+  '[&_div:not(.flex):not(.inline-flex):not(.grid)]:truncate',
+  '[&_.flex]:min-w-0 [&_.inline-flex]:min-w-0 [&_.inline-flex]:max-w-full',
+  '[&_.flex>*:last-child]:min-w-0 [&_.flex>*:last-child]:truncate',
+  '[&_.inline-flex>*:last-child]:min-w-0 [&_.inline-flex>*:last-child]:truncate'
+)
 
 const CARD_LINE_CLASS =
   'min-w-0 overflow-hidden whitespace-nowrap [&_[data-slot=cell-text]]:block [&_[data-slot=cell-text]]:truncate [&_*]:whitespace-nowrap [&_.flex]:flex-nowrap [&_.flex-col]:flex-row [&_.flex-col]:gap-x-1.5 [&_.flex-col>*:not(:last-child)]:shrink-0 [&_.flex-col>*:last-child]:min-w-0 [&_.flex-col>*:last-child]:truncate'
@@ -1963,7 +1972,12 @@ export function DataTable<TData, TValue>({
         // An owner (a person, a team, or "No owner" / "Chưa có chủ sở hữu")
         // wraps between its words rather than being cut.
         !head && layout.kind === 'owner' && 'whitespace-normal',
-        !head && layout.kind !== 'owner' && ONE_LINE_CELL_CLASS,
+        !head &&
+          layout.kind !== 'owner' &&
+          layout.kind !== 'select' &&
+          layout.kind !== 'actions' &&
+          layout.kind !== 'decisions' &&
+          ONE_LINE_CELL_CLASS,
         // A column header is never cut: a long label wraps onto a second line.
         head &&
           layout.kind !== 'select' &&
