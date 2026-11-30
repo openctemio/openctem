@@ -40,10 +40,13 @@ const DROP_CLASS = /(^|:)\[?contain|(^|:)sticky$|truncate$|line-clamp|^max-w-|^w
  * must clip with an ellipsis. Text in a flex item, an inline-flex chip or an
  * inline-block without one is cut bare when its column gets narrower than
  * it. A cell with no text (an icon) has nothing to cut and keeps its width.
+ * A row that folds (useFitCount: chips into "+N", run marks) gives way.
  * `title`: a row's title cell (a name and its marks) gives way when its
  * name can end in an ellipsis, whatever marks sit beside it.
  */
 export function cellCuts(cell: HTMLElement, title = false): boolean {
+  // A row that folds its items into "+N" (useFitCount) gives way by folding.
+  if (cell.querySelector('[data-fit-key]')) return true
   const tw = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT)
   let any = false
   let some = false
