@@ -1160,8 +1160,9 @@ identity: the password-reset link (`POST /api/v1/admin/platform-users/{user_id}/
 marking an e-mail verified (`.../mark-verified`) and the two-factor reset
 (`.../mfa/reset`). They need `platform.users.credentials`, which only the owner
 role holds (account support and `platform_admin` hold `platform.users.support`,
-not this); step-up, a reason and the audit row are unchanged, and the
-two-factor reset still needs a second administrator's approval.
+not this); each takes a fresh step-up (never the session's step-up
+window), a reason and the audit row, and the two-factor reset still needs a
+second administrator's approval.
 
 Without email, a new organization owner's set-password link
 (`POST /api/v1/admin/platform-users/{user_id}/setup-link`, body
