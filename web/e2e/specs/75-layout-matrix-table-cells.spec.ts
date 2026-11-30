@@ -249,6 +249,27 @@ test.describe('layout matrix detector: table cells', { tag: ['@shell'] }, () => 
     expect((await at(page, plain('start', 'start'))).headerAlign).toEqual([])
   })
 
+  test('headerAlign reads a progress bar as drawn: a bar and its percent fill the column', async ({
+    page,
+  }) => {
+    const bar = (pct: string) =>
+      `<div style="display:flex;align-items:center;gap:8px"><div role="progressbar" style="flex:1;height:8px;background:#ddd"></div><span style="flex:none">${pct}</span></div>`
+    const found = await at(
+      page,
+      table(
+        [
+          { id: 'name', head: 'Name', width: 200 },
+          { id: 'progress', head: 'Progress', width: 200 },
+        ],
+        [
+          ['nightly', bar('40%')],
+          ['weekly', bar('100%')],
+        ]
+      )
+    )
+    expect(found.headerAlign).toEqual([])
+  })
+
   test('the detectors read role=table lists too', async ({ page }) => {
     const row = (name: string, cell: string) =>
       `<div role="row" style="display:grid;grid-template-columns:200px 120px;height:40px;align-items:center"><div role="cell">${name}</div><div role="cell" style="overflow:hidden;white-space:nowrap">${cell}</div></div>`
