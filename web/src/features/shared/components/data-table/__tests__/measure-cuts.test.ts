@@ -46,3 +46,11 @@ describe('cellCuts', () => {
     expect(cellCuts(cell('<svg width="10" height="10"></svg>'))).toBe(false)
   })
 })
+
+describe('cellCuts for a title cell', () => {
+  it('gives way when the name can end in an ellipsis beside a mark that cannot', () => {
+    const html = `<div style="display:flex"><span style="${ELLIPSIS}">Payments platform</span><span style="flex:none">This session</span></div>`
+    expect(cellCuts(cell(html, ''), true)).toBe(true)
+    expect(cellCuts(cell(html, ''))).toBe(false)
+  })
+})

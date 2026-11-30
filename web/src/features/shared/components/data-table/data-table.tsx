@@ -1718,7 +1718,16 @@ export function DataTable<TData, TValue>({
     const root = tableWrapRef.current
     if (!root) return
     const ids = visibleIdsKey.split(' ').filter((id) => id && id !== 'select')
-    const { widths, rows, uncut } = measureColumns(root, ids)
+    // A title cell (a name and its marks) gives way when its name can.
+    const titles = new Set(
+      visibleColumns
+        .filter((c) => {
+          const kind = columnKind(c.id, c.columnDef.meta as DataTableColumnMeta | undefined)
+          return kind === 'name' || kind === 'asset'
+        })
+        .map((c) => c.id)
+    )
+    const { widths, rows, uncut } = measureColumns(root, ids, titles)
     // Only real rows count: a header over skeleton rows (or no rows) would
     // settle the title at its header's width.
     if (widths.size === 0 || !rows) return
