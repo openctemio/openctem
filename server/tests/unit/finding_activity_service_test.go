@@ -1468,6 +1468,10 @@ func (m *findingActUserRepo) UpdatePasswordHash(_ context.Context, _ shared.ID, 
 }
 
 // UpdateProfile and UpdatePreferences store like Update in this fake.
-func (m *findingActUserRepo) UpdateProfile(ctx context.Context, u *user.User) error { return m.Update(ctx, u) }
+func (m *findingActUserRepo) UpdateProfile(ctx context.Context, u *user.User) error {
+	return m.Update(ctx, u)
+}
 
-func (m *findingActUserRepo) UpdatePreferences(ctx context.Context, u *user.User) error { return m.Update(ctx, u) }
+func (m *findingActUserRepo) UpdatePreferences(ctx context.Context, u *user.User) error {
+	return m.Update(ctx, u)
+}

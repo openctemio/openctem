@@ -1218,6 +1218,10 @@ func (m *mockUserRepo) RecordSuccessfulLogin(_ context.Context, _ shared.ID) err
 func (m *mockUserRepo) UpdatePasswordHash(_ context.Context, _ shared.ID, _ string) error { return nil }
 
 // UpdateProfile and UpdatePreferences store like Update in this fake.
-func (m *mockUserRepo) UpdateProfile(ctx context.Context, u *user.User) error { return m.Update(ctx, u) }
+func (m *mockUserRepo) UpdateProfile(ctx context.Context, u *user.User) error {
+	return m.Update(ctx, u)
+}
 
-func (m *mockUserRepo) UpdatePreferences(ctx context.Context, u *user.User) error { return m.Update(ctx, u) }
+func (m *mockUserRepo) UpdatePreferences(ctx context.Context, u *user.User) error {
+	return m.Update(ctx, u)
+}
