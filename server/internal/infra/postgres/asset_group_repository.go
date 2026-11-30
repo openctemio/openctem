@@ -337,7 +337,17 @@ func (r *AssetGroupRepository) Update(ctx context.Context, tenantID shared.ID, g
 // Delete deletes an asset group within the given tenant scope.
 // Security: WHERE tenant_id = ? prevents IDOR — see Update for rationale.
 func (r *AssetGroupRepository) Delete(ctx context.Context, tenantID, id shared.ID) error {
-	query := "DELETE FROM asset_groups WHERE id = $1 AND tenant_id = $2"
+	// A group that a scan of the tenant uses (as its primary group or among
+	// its groups) is kept: scans.asset_group_id cascades, so the delete
+	// would take those scans, their schedules and approval history with it.
+	// The check is part of the statement, so a scan saved meanwhile is seen.
+	const query = `
+		DELETE FROM asset_groups g
+		 WHERE g.id = $1 AND g.tenant_id = $2
+		   AND NOT EXISTS (
+		       SELECT 1 FROM scans s
+		        WHERE s.tenant_id = $2
+		          AND (s.asset_group_id = $1 OR $1 = ANY(s.asset_group_ids)))`
 	result, err := r.db.ExecContext(ctx, query, id.String(), tenantID.String())
 	if err != nil {
 		return fmt.Errorf("delete asset group: %w", err)
@@ -348,6 +358,15 @@ func (r *AssetGroupRepository) Delete(ctx context.Context, tenantID, id shared.I
 		return fmt.Errorf("rows affected: %w", rowErr)
 	}
 	if rows == 0 {
+		var exists bool
+		if err := r.db.QueryRowContext(ctx,
+			"SELECT EXISTS (SELECT 1 FROM asset_groups WHERE id = $1 AND tenant_id = $2)",
+			id.String(), tenantID.String()).Scan(&exists); err != nil {
+			return fmt.Errorf("check asset group: %w", err)
+		}
+		if exists {
+			return assetgroup.ErrGroupInUse
+		}
 		return shared.ErrNotFound
 	}
 

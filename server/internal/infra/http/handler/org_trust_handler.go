@@ -63,9 +63,13 @@ type AcceptOrgTrustRequest struct {
 
 // OrgTrustResponse is a trust seen from the caller's organization.
 type OrgTrustResponse struct {
-	ID                 string     `json:"id"`
-	Direction          string     `json:"direction"`
-	Organization       string     `json:"organization"`
+	ID        string `json:"id"`
+	Direction string `json:"direction"`
+	// Organization is the other organization's name. On an outgoing trust it
+	// is empty until the other organization accepts.
+	Organization string `json:"organization"`
+	// Domain is the domain this organization asked for (outgoing only).
+	Domain             string     `json:"domain,omitempty"`
 	Status             string     `json:"status"`
 	MaxRole            string     `json:"max_role"`
 	AcceptHomeSSO      bool       `json:"accept_home_sso"`
@@ -85,7 +89,7 @@ type OrgTrustListResponse struct {
 func toOrgTrustResponse(v orgtrustapp.View) OrgTrustResponse {
 	t := v.Trust
 	return OrgTrustResponse{
-		ID: t.ID.String(), Direction: v.Direction, Organization: v.OtherName, Status: string(t.Status),
+		ID: t.ID.String(), Direction: v.Direction, Organization: v.OtherName, Domain: v.Domain, Status: string(t.Status),
 		MaxRole: string(t.Settings.MaxRole), AcceptHomeSSO: t.Settings.AcceptHomeSSO,
 		RequireMFAEvidence: t.Settings.RequireMFAEvidence, HomeAttestsMFA: t.HomeAttestsMFA,
 		AllowAPIKeys: t.Settings.AllowAPIKeys, DefaultExpiryDays: t.Settings.DefaultExpiryDays,
@@ -124,12 +128,14 @@ func (h *OrgTrustHandler) caller(w http.ResponseWriter, r *http.Request) (tenant
 
 func (h *OrgTrustHandler) writeError(w http.ResponseWriter, err error) {
 	switch {
+	case errors.Is(err, orgtrust.ErrDailyLimit):
+		apierror.TooManyRequests("You have sent as many trust requests as allowed today. Try again tomorrow.").WriteJSON(w)
 	case orgtrustapp.IsNotFound(err):
 		apierror.NotFound("Trust").WriteJSON(w)
 	case errors.Is(err, orgtrust.ErrStale):
 		apierror.Conflict("The trust changed since you opened it. Reload it and try again.").WriteJSON(w)
 	case errors.Is(err, orgtrust.ErrExists):
-		apierror.Conflict("This organization is already trusted or asked").WriteJSON(w)
+		apierror.Conflict("You already asked to trust this domain").WriteJSON(w)
 	case errors.Is(err, shared.ErrForbidden):
 		apierror.Forbidden(err.Error()).WriteJSON(w)
 	case errors.Is(err, shared.ErrValidation):
@@ -159,7 +165,7 @@ func writeOrgTrust(w http.ResponseWriter, status int, v any) {
 
 // List handles GET /api/v1/organization/trusts
 // @Summary      List trusted organizations
-// @Description  Trusts this organization asked for (outgoing) and was asked for (incoming), with the other organization's name only.
+// @Description  Trusts this organization asked for (outgoing) and was asked for (incoming). An outgoing trust shows the domain asked for, and the other organization's name only once it accepted; an incoming trust shows the asking organization's name.
 // @Tags         Organization
 // @Produce      json
 // @Success      200  {object}  OrgTrustListResponse
@@ -185,15 +191,15 @@ func (h *OrgTrustHandler) List(w http.ResponseWriter, r *http.Request) {
 
 // Create handles POST /api/v1/organization/trusts
 // @Summary      Trust an organization
-// @Description  Owner only, with recent re-authentication. Names the other organization by a domain it verified for SSO; the trust grants nothing until that organization's owner accepts.
+// @Description  Owner only, with recent re-authentication. Names the other organization by a domain it verified for SSO. The answer is the same for every domain: a pending request that grants nothing until the organization holding the domain, if any, accepts. At most 10 requests a day.
 // @Tags         Organization
 // @Accept       json
 // @Produce      json
 // @Param        body  body      CreateOrgTrustRequest  true  "The organization to trust and the settings"
-// @Success      201   {object}  OrgTrustResponse
+// @Success      202   {object}  OrgTrustResponse
 // @Failure      400   {object}  apierror.Error
-// @Failure      404   {object}  apierror.Error
 // @Failure      409   {object}  apierror.Error
+// @Failure      429   {object}  apierror.Error
 // @Security     BearerAuth
 // @Router       /organization/trusts [post]
 func (h *OrgTrustHandler) Create(w http.ResponseWriter, r *http.Request) {
@@ -214,7 +220,7 @@ func (h *OrgTrustHandler) Create(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, err)
 		return
 	}
-	writeOrgTrust(w, http.StatusCreated, toOrgTrustResponse(*v))
+	writeOrgTrust(w, http.StatusAccepted, toOrgTrustResponse(*v))
 }
 
 // Update handles PATCH /api/v1/organization/trusts/{trust_id}
@@ -289,7 +295,7 @@ func (h *OrgTrustHandler) Accept(w http.ResponseWriter, r *http.Request) {
 
 // Delete handles DELETE /api/v1/organization/trusts/{trust_id}
 // @Summary      End a trust
-// @Description  Owner of either organization, with recent re-authentication: withdraws, declines or ends the trust. Members of the trusting organization who come from the other organization are suspended there.
+// @Description  Owner of either organization, with recent re-authentication: withdraws, declines or ends the trust. Ending an active trust suspends, in the trusting organization, its members who come from the other organization. A declined request stays pending on the asking side.
 // @Tags         Organization
 // @Param        trust_id  path  string  true  "Trust ID"
 // @Success      204

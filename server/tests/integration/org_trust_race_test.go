@@ -34,11 +34,11 @@ func TestOrgTrust_AcceptAndUpdateDoNotOverwriteEachOther(t *testing.T) {
 
 	fresh := func() *orgtrust.Trust {
 		_, _ = db.ExecContext(ctx, `DELETE FROM tenant_trusts WHERE host_tenant_id = $1`, host.String())
-		tr, err := orgtrust.New(host, home, orgtrust.DefaultSettings(), requester)
+		tr, err := orgtrust.New(host, home, "home.example", orgtrust.DefaultSettings(), requester)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := repo.Create(ctx, tr); err != nil {
+		if _, err := repo.CreateRequest(ctx, tr, orgtrust.RequestLimits{}); err != nil {
 			t.Fatal(err)
 		}
 		return tr
