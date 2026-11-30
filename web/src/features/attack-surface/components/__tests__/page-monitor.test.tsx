@@ -166,11 +166,14 @@ describe('PageMonitor', () => {
     api.post.mockResolvedValue({})
     wrap(<PageMonitor />)
     await screen.findAllByTestId('page-watch')
+    expect(screen.queryByLabelText('URL of one of your web services')).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Watch a page' }))
+    const surface = await screen.findByRole('dialog')
     await userEvent.type(
-      screen.getByLabelText('URL of one of your web services'),
+      within(surface).getByLabelText('URL of one of your web services'),
       'https://shop.example.com/cart'
     )
-    await userEvent.click(screen.getByRole('button', { name: 'Watch' }))
+    await userEvent.click(within(surface).getByRole('button', { name: 'Watch' }))
     await waitFor(() =>
       expect(api.post).toHaveBeenCalledWith('/api/v1/easm/page-monitoring/watches', {
         url: 'https://shop.example.com/cart',
@@ -184,7 +187,7 @@ describe('PageMonitor', () => {
     perms.write = false
     wrap(<PageMonitor />)
     const rows = await screen.findAllByTestId('page-watch')
-    expect(screen.queryByLabelText('URL of one of your web services')).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Watch a page' })).toBeNull()
     expect(within(rows[0]).queryByRole('switch')).toBeNull()
     expect(within(rows[0]).queryByRole('button', { name: /Stop watching/ })).toBeNull()
   })

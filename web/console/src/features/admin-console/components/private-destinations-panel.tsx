@@ -327,21 +327,33 @@ export function PrivateDestinationsPanel({
             </p>
           )}
           {rows.length > 0 && (
+            // The column names are the fields' visible labels (one per
+            // column, not one per row): every field is named on screen.
+            <div className="flex gap-2 text-cap font-medium text-muted-foreground">
+              <span id={`${id}-col-range`} className="w-40 shrink-0 sm:w-56">
+                {t('admin.privateNetworks.rangeLabel', 'Range')}
+              </span>
+              <span id={`${id}-col-note`} className="min-w-0 flex-1">
+                {t('admin.privateNetworks.noteLabel', 'Note')}
+              </span>
+            </div>
+          )}
+          {rows.length > 0 && (
             <ul className="space-y-2" data-testid="console-ranges">
               {rows.map((r) => {
                 const idx = rowIndex(r.key)
                 const error = rowError && rowError.index === idx ? rowError.text : null
                 return (
                   <li key={r.key} className="space-y-1">
-                    <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                    <div className="flex items-center gap-2">
                       <Input
                         value={r.cidr}
                         onChange={(e) => update(r.key, { cidr: e.target.value })}
                         disabled={!canEdit}
                         placeholder="192.168.10.0/24"
-                        aria-label={t('admin.privateNetworks.rangeLabel', 'Range')}
+                        aria-labelledby={`${id}-col-range`}
                         aria-invalid={!!error}
-                        className="font-mono sm:w-56"
+                        className="w-40 shrink-0 font-mono sm:w-56"
                       />
                       <Input
                         value={r.note}
@@ -352,8 +364,8 @@ export function PrivateDestinationsPanel({
                           'admin.privateNetworks.notePlaceholder',
                           'Note, such as GitLab'
                         )}
-                        aria-label={t('admin.privateNetworks.noteLabel', 'Note')}
-                        className="sm:flex-1"
+                        aria-labelledby={`${id}-col-note`}
+                        className="min-w-0 flex-1"
                       />
                       {canEdit && (
                         <Button

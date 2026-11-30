@@ -17,11 +17,19 @@ interface BusinessUnitFieldProps {
   value: string
   onChange: (value: string) => void
   disabled?: boolean
+  /** id of the typed field, for the caller's `<Label htmlFor>`. */
+  id?: string
   /** How many unit chips to show (the rest are reachable by typing). */
   max?: number
 }
 
-export function BusinessUnitField({ value, onChange, disabled, max = 8 }: BusinessUnitFieldProps) {
+export function BusinessUnitField({
+  value,
+  onChange,
+  disabled,
+  id,
+  max = 8,
+}: BusinessUnitFieldProps) {
   const { t } = useTranslation()
   const { data, isLoading, error } = useBusinessUnits()
   const units = (data?.data ?? []).map((u) => u.name)
@@ -56,6 +64,7 @@ export function BusinessUnitField({ value, onChange, disabled, max = 8 }: Busine
         </p>
       ) : null}
       <Input
+        id={id}
         placeholder={t('assets.groups.bu.custom', 'Or type a business unit…')}
         value={isUnit ? '' : value}
         onChange={(e) => onChange(e.target.value)}

@@ -17,6 +17,7 @@ import { SEVERITY_LABEL_KEYS, SEVERITY_LABELS, type SeverityLevel } from '@/lib/
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { Label } from '@/components/ui/label'
 import { useTranslation } from '@/context/i18n-provider'
 import {
   CVSS_METRICS,
@@ -79,6 +80,7 @@ interface CvssCalculatorProps {
 
 export function CvssCalculator({ vector, onScoreChange, onVectorChange }: CvssCalculatorProps) {
   const { t } = useTranslation()
+  const vectorId = React.useId()
   const parsed = React.useMemo(() => parseCvssVector(vector), [vector])
   const [version, setVersion] = React.useState<CvssVersion>(parsed?.version ?? '3.1')
   const metrics: CvssMetrics = parsed && parsed.version === version ? parsed.metrics : {}
@@ -181,7 +183,11 @@ export function CvssCalculator({ vector, onScoreChange, onVectorChange }: CvssCa
       </div>
 
       <div className="space-y-1">
+        <Label htmlFor={vectorId} className="text-cap text-muted-foreground">
+          {t('common.cvss.vector', 'CVSS vector')}
+        </Label>
         <Input
+          id={vectorId}
           value={text}
           onChange={(e) => applyText(e.target.value)}
           placeholder={t('common.cvss.pastePlaceholder', 'Paste a vector, e.g. {example}', {
@@ -190,7 +196,6 @@ export function CvssCalculator({ vector, onScoreChange, onVectorChange }: CvssCa
                 ? 'CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H'
                 : 'CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N',
           })}
-          aria-label={t('common.cvss.vector', 'CVSS vector')}
           aria-invalid={textInvalid || undefined}
           className="font-mono text-xs"
           spellCheck={false}

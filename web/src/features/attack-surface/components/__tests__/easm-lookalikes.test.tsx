@@ -4,10 +4,17 @@
  * permissions.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { SWRConfig } from 'swr'
 import type { ReactNode } from 'react'
+
+// The add surface's controls measure themselves (Radix); jsdom has no ResizeObserver.
+globalThis.ResizeObserver ??= class {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+} as unknown as typeof ResizeObserver
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn() }))
 vi.mock('@/lib/api/client', () => api)
@@ -102,11 +109,15 @@ describe('EASMLookalikes', () => {
   it('adds a watch with the chosen techniques', async () => {
     wrap(<EASMLookalikes />)
     await screen.findByText('example.com')
-    await userEvent.type(screen.getByLabelText('Root domain'), 'example.org')
+    // No add field on the page: "Watch a domain" opens the add surface.
+    expect(screen.queryByLabelText('Root domain')).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Watch a domain' }))
+    const surface = await screen.findByRole('dialog')
+    await userEvent.type(within(surface).getByLabelText('Root domain'), 'example.org')
     await userEvent.click(
-      screen.getByLabelText('Other ending (TLD)', { selector: '#new-watch-tld' })
+      within(surface).getByLabelText('Other ending (TLD)', { selector: '#new-watch-tld' })
     )
-    await userEvent.click(screen.getByRole('button', { name: 'Watch' }))
+    await userEvent.click(within(surface).getByRole('button', { name: 'Watch' }))
     expect(api.post).toHaveBeenCalledWith('/api/v1/easm/lookalikes/watches', {
       domain: 'example.org',
       techniques: ['tld'],
@@ -128,7 +139,7 @@ describe('EASMLookalikes', () => {
     perms.triage = false
     wrap(<EASMLookalikes />)
     await screen.findByText('examp1e.com')
-    expect(screen.queryByRole('button', { name: 'Watch' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Watch a domain' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Taken down' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Stop watching example.com' })).toBeNull()
   })
