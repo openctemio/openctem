@@ -200,11 +200,14 @@ func listSignoffs(ctx context.Context, q signoffQueryer, tenantID shared.ID, sub
 }
 
 // listSignoffsSince lists the sign-offs made at or after since (a sign-off
-// made before the subject last changed does not count).
+// made before the subject last changed does not count). The sign-off of an
+// erased account (user_id NULL, a former member) stays as a record but names
+// nobody who could still be checked as eligible, so it is not listed.
 func listSignoffsSince(ctx context.Context, q signoffQueryer, tenantID shared.ID, subjectType string, subjectID shared.ID, since time.Time) ([]approvalpolicy.Signoff, error) {
 	rows, err := q.QueryContext(ctx, `
 		SELECT user_id::text, security_pool FROM approval_signoffs
 		WHERE tenant_id = $1 AND subject_type = $2 AND subject_id = $3 AND created_at >= $4
+		  AND user_id IS NOT NULL
 		ORDER BY created_at`, tenantID.String(), subjectType, subjectID.String(), since)
 	if err != nil {
 		return nil, fmt.Errorf("list sign-offs: %w", err)

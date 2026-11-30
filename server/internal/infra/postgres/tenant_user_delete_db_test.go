@@ -46,6 +46,7 @@ var auditTables = map[string]bool{
 	"finding_activities":       true,
 	"suppression_rule_audit":   true,
 	"finding_status_approvals": true,
+	"approval_signoffs":        true,
 }
 
 // orphanAllowlist lists tables with a tenant_id column whose rows are meant

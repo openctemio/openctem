@@ -75,7 +75,8 @@ func (r *FindingMaterialChangeRepository) ListStandingDecisions(ctx context.Cont
 		       ARRAY(SELECT DISTINCT x FROM (
 		           SELECT s.approved_by AS x WHERE s.approved_by IS NOT NULL
 		           UNION SELECT so.user_id FROM approval_signoffs so
-		           WHERE so.tenant_id = s.tenant_id AND so.subject_type = 'finding_approval' AND so.subject_id = s.id) u)::text[]
+		           WHERE so.tenant_id = s.tenant_id AND so.subject_type = 'finding_approval' AND so.subject_id = s.id
+		           AND so.user_id IS NOT NULL) u)::text[]
 		FROM standing s
 		JOIN findings f ON f.tenant_id = s.tenant_id AND f.id = s.finding_id
 		LEFT JOIN assets a ON a.tenant_id = f.tenant_id AND a.id = f.asset_id
