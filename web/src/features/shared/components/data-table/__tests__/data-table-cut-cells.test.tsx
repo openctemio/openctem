@@ -59,7 +59,7 @@ describe('DataTable cut cells', () => {
     expect(head.className).not.toContain('whitespace-nowrap')
   })
 
-  it('keeps a date on one line but lets a relative time wrap', () => {
+  it('keeps a date and a relative time on one line (every row is one line)', () => {
     const timed: ColumnDef<Row>[] = [
       columns[0],
       { accessorKey: 'due', header: 'Created', meta: { kind: 'date', label: 'Created' } },
@@ -77,7 +77,8 @@ describe('DataTable cut cells', () => {
     const date = screen.getAllByText('Apr 29, 2026, 23 d overdue')[0].closest('td')!
     const seen = screen.getAllByText('Sam')[0].closest('td')!
     expect(date.className).toContain('whitespace-nowrap')
-    expect(seen.className).not.toContain('whitespace-nowrap')
+    // Content widths give a relative time its whole text; it no longer wraps.
+    expect(seen.className).toContain('whitespace-nowrap')
   })
 
   it('lets an owner wrap ("Chưa có chủ sở hữu") instead of ending in an ellipsis', () => {

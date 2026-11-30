@@ -11,8 +11,8 @@
  * 2. Room to spare: the columns whose content is longer than their cap grow
  *    toward their content (nothing is cut while there is room). No column
  *    grows past its content; the rest goes to the row's end (the row menu
- *    column, else the last column), so the columns sit side by side with
- *    one gap between them.
+ *    column, else an empty end column, END_FILLER), so the columns sit side
+ *    by side with one gap between them.
  * 3. Room short: the flexible columns give way first (the heavier, the
  *    less: the title gives least), down to
  *    their floor (a title ends in an ellipsis with its full text in a
@@ -89,7 +89,21 @@ export interface SizingColumn {
   /** Page overrides of the kind's floor and cap. */
   min?: number
   max?: number
+  /**
+   * Measured: a cell of the column cannot end in an ellipsis (a chip, a time
+   * beside a badge, text in an inline-flex box), so going below its content
+   * would cut it bare. The column then never shrinks below its content,
+   * whatever its kind (measure-columns.ts `uncut`).
+   */
+  whole?: boolean
 }
+
+/**
+ * The key of the room a frame has over when the table has no row menu
+ * column: the DataTable draws an empty end column that takes it, so no data
+ * column is wider than what it holds.
+ */
+export const END_FILLER = '__end'
 
 interface Resolved {
   id: string
@@ -181,15 +195,21 @@ export function allocateColumnWidths(
     const min = pageFloor(c, kindMin)
     const max = Math.max(min, Math.round(c.max ?? kind.max))
     const natural = Math.ceil(c.natural ?? min)
-    const desired = Math.min(max, Math.max(min, natural))
+    // A column is as wide as its content (header included), up to its cap:
+    // the kind's floor only bounds how far it may give way when room is
+    // short, it never widens a column past what it holds (a "Fix" column of
+    // "Yes" and "No" is not 96 px of blank).
+    const desired = Math.min(max, c.natural === undefined ? min : natural)
+    // A whole value (by kind, or a cell that cannot end in an ellipsis)
+    // never goes below its content (or its floor).
+    const shrink = kind.shrink && !c.whole
     return {
       id: c.id,
       natural,
       desired,
-      // A whole value never goes below its content (or its floor).
-      floor: kind.shrink ? min : desired,
+      floor: shrink ? Math.min(min, desired) : desired,
       weight: kind.weight,
-      shrink: kind.shrink,
+      shrink,
       fixed: false,
     }
   })
@@ -208,7 +228,7 @@ export function allocateColumnWidths(
     // name, or a chip column wider than all its chips, is blank room
     // between columns (owner 2026-11-30, /assets). What the frame has over
     // goes to the row's end: the row menu column (its button sits at the
-    // end), else the last column.
+    // end), else an empty end column.
     // The title first reaches a readable width (TITLE_COMFORT), so a list of
     // short names still gives its title column room to read at a glance.
     if (gap > 0) {
@@ -219,8 +239,11 @@ export function allocateColumnWidths(
       gap = Math.floor(frame) - sum()
     }
     if (gap > 0) {
-      const end = cols.find((c) => c.id === 'actions') ?? cols[cols.length - 1]
-      widths.set(end.id, widths.get(end.id)! + gap)
+      // The row menu column (its button sits at the row's end), else an
+      // empty end column (END_FILLER): no data column takes blank room.
+      const end = cols.find((c) => c.id === 'actions')
+      if (end) widths.set(end.id, widths.get(end.id)! + gap)
+      else widths.set(END_FILLER, gap)
     }
     return widths
   }
@@ -294,9 +317,10 @@ export function columnFloor(c: SizingColumn, viewport = 0): number {
   if (c.fixed !== undefined) return Math.round(c.fixed)
   const kind = KIND_SIZING[c.kind]
   const min = pageFloor(c, c.kind === 'name' ? nameFloor(viewport) : kind.min)
-  if (kind.shrink) return min
+  if (kind.shrink && !c.whole)
+    return c.natural === undefined ? min : Math.min(min, Math.ceil(c.natural))
   const max = Math.max(min, Math.round(c.max ?? kind.max))
-  return Math.min(max, Math.max(min, Math.ceil(c.natural ?? min)))
+  return Math.min(max, c.natural === undefined ? min : Math.ceil(c.natural))
 }
 
 /**
