@@ -91,7 +91,7 @@ func TestRequireMembership_NonMemberLooksLikeUnknownOrganization(t *testing.T) {
 		t.Error("a non-member must not reach the handler")
 	})
 	serve := func(reader MembershipReader) *httptest.ResponseRecorder {
-		req := httptest.NewRequest(http.MethodGet, "/api/v1/tenants/acme/settings/modules", nil)
+		req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/api/v1/tenants/acme/settings/modules", nil)
 		ctx := context.WithValue(req.Context(), LocalUserKey, u)
 		ctx = context.WithValue(ctx, TeamIDKey, tenantID)
 		rec := httptest.NewRecorder()
