@@ -398,11 +398,13 @@ func registerVulnerabilityRoutes(
 		// linked without being merged; unlinking is audited.
 		r.GET("/{id}/issue-links", h.GetFindingIssueLinks, middleware.Require(permission.FindingsRead))
 		r.DELETE("/{id}/issue-links/{other}", h.UnlinkFindingIssue, middleware.Require(permission.FindingsTriage))
-		// Verification is a segregation-of-duties control: moving a finding to
-		// resolved must require FindingsVerify (security/scanner), NOT the
-		// broader FindingsWrite that a developer role holds — otherwise a member
-		// could self-verify here what the sibling /actions/verify correctly
-		// gates on FindingsVerify.
+		// Verify marks the fix of a RESOLVED finding as verified (it does not
+		// move the status). It needs findings:verify, the same permission a
+		// direct resolve needs, so a developer role holding findings:write
+		// cannot sign off its own fix. The service also refuses anything that
+		// is not resolved (409), keeps the first verifier, refuses the person
+		// who resolved the finding while another person may verify it, and
+		// writes a finding.verified audit row and a timeline entry.
 		r.POST("/{id}/verify", h.VerifyFinding, middleware.Require(permission.FindingsVerify), handler.FindingIfMatch)
 
 		// The whole-asset "request verification scan" is retired (RFC-039 D4):
