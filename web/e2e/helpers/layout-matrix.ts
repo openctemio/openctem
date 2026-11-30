@@ -134,8 +134,10 @@ import { submitSignIn } from './auth'
  *                    wide and at most 200 px tall: a list drawn as boxes,
  *                    where one bordered list holds the same (audit D3)
  *   rowWrap          in a list table (the shared DataTable), a cell whose
- *                    chips sit on more than one line, or a row more than 4 px
- *                    taller than the table's usual (median) row: every row is
+ *                    chips sit on more than one line, a row more than 4 px
+ *                    taller than the table's usual (median) row, or a table
+ *                    whose usual row is more than 4 px taller than its
+ *                    density's row height (--row-h): every row is
  *                    one line at the table's density (owner 2026-11-30, the
  *                    asset list's Labels cell four chips tall)
  *   chipCut          a chip in a table cell drawn past the edge of a box that
@@ -145,7 +147,8 @@ import { submitSignIn } from './auth'
  *                    content use under 40 % of its width on every row, with
  *                    64 px or more left over (250 px blank after Service
  *                    facts); the checkbox, row menu and decision columns are
- *                    left out: the room a frame has over is the row menu's
+ *                    left out (the room a frame has over is the row menu's),
+ *                    and so is a title column at its floor (200 px or less)
  *   cellClip         in any table (a DataTable, the ui/table primitives, a raw
  *                    table, a role=table or role=grid list), what a cell
  *                    draws (text, an icon, an image) cut by a box of the
@@ -2135,6 +2138,7 @@ export async function findMatrixBreaks(
       return right > left ? [left, right] : null
     }
     const clips = (el: Element) => /hidden|clip/.test(getComputedStyle(el).overflowX)
+    const TITLE_FLOOR = 200
     for (const root of roots) {
       const tables = Array.from(
         root.querySelectorAll('[data-slot="table-container"] table')
@@ -2201,6 +2205,18 @@ export async function findMatrixBreaks(
               `row "${rowName(tr)}" is ${Math.round(h)}px tall, the table's rows ${Math.round(usual)}px`
             )
         }
+        // (c) every row taller than the table's density row (--row-h): a
+        // cell of two lines on every row (SLA policies' remediation windows)
+        // is no outlier, but the rows are not one line either.
+        const probe = document.createElement('div')
+        probe.style.cssText = 'position:absolute;visibility:hidden;height:var(--row-h)'
+        table.parentElement?.appendChild(probe)
+        const rowH = probe.getBoundingClientRect().height
+        probe.remove()
+        if (rowH > 0 && usual > rowH + 4)
+          out.rowWrap.push(
+            `rows are ${Math.round(usual)}px tall, the table's row height ${Math.round(rowH)}px ("${rowName(rows[0])}")`
+          )
         // (columnDeadRoom) content-sized tables only.
         if (table.closest('[data-column-sizing="content"]') && rows.length >= 2) {
           const ids = Array.from(table.querySelectorAll('thead th[data-column-id]'))
@@ -2216,6 +2232,9 @@ export async function findMatrixBreaks(
               parseFloat(cs.paddingInlineStart) -
               parseFloat(cs.paddingInlineEnd)
             if (inner < 64) continue
+            // The row's title keeps its floor (192 px for a name, 176 for an
+            // asset: the page anatomy wants 160 and more) whatever its names.
+            if ((kind === 'name' || kind === 'asset') && inner <= TITLE_FLOOR) continue
             let used = 0
             for (const cell of [
               th,
@@ -2253,7 +2272,8 @@ export async function findMatrixBreaks(
     //                       column's edge while another column of the same
     //                       table leaves at least the missing width, and at
     //                       least 24 px, unused on every row (its widest
-    //                       content and its header)
+    //                       content and its header); a title at its floor and
+    //                       a row that folds into "+N" have no room to give
     //   headerAlign         a number column (kind `number`, or every value a
     //                       number) whose values sit at one side of the
     //                       column and its header at the other
@@ -2415,9 +2435,16 @@ export async function findMatrixBreaks(
             const ext = seenExtent(c)
             if (ext) used = Math.max(used, ext[1] - ext[0])
           }
-          // The checkbox column holds its box only.
+          // Room that is not another column's to take: the checkbox column
+          // holds its box only; a title at its floor keeps it by design
+          // (the page anatomy); a row that folds into "+N" ends short of its
+          // edge by less than its next item.
           const kind = cs[0].getAttribute('data-column-kind')
-          spare.push(kind === 'select' ? 0 : Math.max(0, Math.floor(inner - used)))
+          const titleAtFloor = (kind === 'name' || kind === 'asset') && inner <= TITLE_FLOOR
+          const folds = cs.some((c) => c.querySelector('[data-fit-key]'))
+          spare.push(
+            kind === 'select' || titleAtFloor || folds ? 0 : Math.max(0, Math.floor(inner - used))
+          )
         }
         // (needlessTruncation) an ellipsis at the column's edge while another
         // column has the missing width unused.
