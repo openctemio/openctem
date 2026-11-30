@@ -121,6 +121,8 @@ owner yet gets it applied directly.
 admin registers with their IdP. The SP entity id / ACS URL are
 `<origin>/api/v1/auth/saml/{connection}/{metadata,acs}`.
 
+The metadata's `validUntil` (365 days ahead) is the document's freshness: it is regenerated on each download, and the IdP copies the entity ID and ACS URL once. The date to watch is the IdP signing certificate, which OpenCTEM warns about (see Certificate expiry).
+
 ### Addresses are keyed by connection, never by the organization's slug
 
 `{connection}` is the SAML configuration's random id (`saml_providers.id`).

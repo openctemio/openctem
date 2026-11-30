@@ -287,3 +287,12 @@ func TestSAMLConfig_GetAndDelete(t *testing.T) {
 		t.Error("config should be gone after delete")
 	}
 }
+
+func TestSAMLSPMetadataValidUntilIsLong(t *testing.T) {
+	svc, _ := newSAMLForTest()
+	sp := svc.baseServiceProvider(shared.NewID().String(), "https://app.example.com")
+	md := sp.Metadata()
+	if md.ValidUntil.Before(time.Now().Add(300 * 24 * time.Hour)) {
+		t.Errorf("validUntil %v should be at least 300 days ahead", md.ValidUntil)
+	}
+}

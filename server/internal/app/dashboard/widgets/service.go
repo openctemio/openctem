@@ -78,9 +78,13 @@ type Service struct {
 	limiter   *limiter
 	paths     AttackPathReader
 	posture   PostureReader
-	previews  *previewLimiter
-	logger    *logger.Logger
-	now       func() time.Time
+	// fleet and benchmarks read the sensor fleet and the compliance
+	// benchmarks (SetSensorFleet, SetComplianceBenchmarks).
+	fleet      SensorFleetReader
+	benchmarks ComplianceBenchmarkReader
+	previews   *previewLimiter
+	logger     *logger.Logger
+	now        func() time.Time
 
 	// Snapshot storage and the refresher's readers (SetSnapshots).
 	snapshots dashboard.SnapshotStore

@@ -3,9 +3,12 @@
 /**
  * The path tree of a web origin, desktop form: one row per node (a path
  * segment), children loaded when a node opens, so a 5,000-endpoint origin
- * never ships its whole list. Each row shows how many endpoints lie under the
- * node and, when findings sit there, how many with a dot in the colour of the
- * worst one. Out-of-scope nodes stay listed with a mark: a path exclusion
+ * never ships its whole list. A header names the two count columns of every
+ * row: the endpoints recorded under the node (after the filters) and the open
+ * findings there, the count coloured by the worst one. A folder made only of
+ * findings (a scanner requested a path no crawl recorded) shows 0 endpoints
+ * and its findings. A node with no child is a file or an endpoint and has a
+ * file icon. Out-of-scope nodes stay listed with a mark: a path exclusion
  * never hides a path.
  *
  * It follows the tree pattern: one tab stop (roving tabindex), arrows move,
@@ -15,38 +18,86 @@
  */
 
 import { useCallback, useRef, useState, type KeyboardEvent } from 'react'
-import { Braces, ChevronRight, CircleSlash, Folder, Globe } from 'lucide-react'
+import { Braces, ChevronRight, CircleSlash, File, Folder, Globe } from 'lucide-react'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTranslation } from '@/context/i18n-provider'
-import { SEVERITY_DOT_COLORS } from '@/lib/severity-colors'
+import { SEVERITY_LEVELS } from '@/lib/severity'
+import { SEVERITY_TEXT_COLORS, type SeverityLevel } from '@/lib/severity-colors'
 import { cn } from '@/lib/utils'
 import { useWebPaths, type WebPathFolder } from '../api/use-web-paths'
 import { pathTrail, type PathFilters } from '../lib/web-paths-url'
 
-const SEVERITY_DOT: Record<string, string> = {
-  critical: SEVERITY_DOT_COLORS.critical,
-  high: SEVERITY_DOT_COLORS.high,
-}
+/** The severity levels a findings count is coloured by. */
+const SEVERITIES = new Set<string>(SEVERITY_LEVELS)
 
-/** The severity mark of a node: a dot for a critical or high finding under it. */
-export function SeverityDot({ severity, className }: { severity?: string; className?: string }) {
+/**
+ * A count of open findings, in the colour of the worst one, with the full
+ * sentence ("31 open findings, the worst high") for hover and screen readers.
+ * The number says how many, the colour how bad; no bare dot to decode.
+ */
+export function FindingsCount({
+  count,
+  severity,
+  className,
+}: {
+  count: number
+  severity?: string
+  className?: string
+}) {
   const { t } = useTranslation()
-  const tone = severity ? SEVERITY_DOT[severity] : undefined
-  if (!tone || !severity)
-    return <span aria-hidden className={cn('inline-block size-2', className)} />
+  if (count <= 0) return null
+  const level = severity && SEVERITIES.has(severity) ? (severity as SeverityLevel) : undefined
+  const label = level
+    ? t(
+        'attackSurface.paths.findingsWorst',
+        '{count, plural, one {# open finding, {severity}} other {# open findings, the worst {severity}}}',
+        { count, severity: t(`attackSurface.paths.severity.${level}`, level) }
+      )
+    : t(
+        'attackSurface.paths.findingsCount',
+        '{count, plural, one {# open finding} other {# open findings}}',
+        { count }
+      )
   return (
     <span
-      className={cn('inline-block size-2 shrink-0 rounded-full', tone, className)}
-      role="img"
-      aria-label={t(
-        `attackSurface.paths.severityUnder.${severity}`,
-        `${severity} finding under it`
+      title={label}
+      data-severity={level}
+      className={cn(
+        'font-medium tabular-nums',
+        level ? SEVERITY_TEXT_COLORS[level] : 'text-foreground',
+        className
       )}
-    />
+    >
+      <span aria-hidden>{count}</span>
+      <span className="sr-only">{label}</span>
+    </span>
   )
 }
 
-/** The counts at a row's end, in fixed-width cells. */
+/** Width of one count column of the tree: its header and every row's cell. */
+const COUNT_COL = 'w-16 shrink-0 text-end'
+
+/**
+ * The column header of the tree: what the two numbers of every row are. It
+ * sits above the tree (outside the tree role), so each row stays one
+ * treeitem; the numbers also carry their own sentence for screen readers.
+ */
+export function PathTreeColumns() {
+  const { t } = useTranslation()
+  return (
+    <div
+      data-slot="tree-columns"
+      aria-hidden
+      className="sticky top-0 z-10 flex h-8 items-center gap-2 border-b bg-card px-2 text-xs font-medium text-muted-foreground"
+    >
+      <span className="min-w-0 flex-1 truncate">{t('attackSurface.paths.col.path', 'Path')}</span>
+      <span className={COUNT_COL}>{t('attackSurface.paths.col.endpoints', 'Endpoints')}</span>
+      <span className={COUNT_COL}>{t('attackSurface.paths.col.findings', 'Findings')}</span>
+    </div>
+  )
+}
+
+/** The counts at a row's end, in the columns of PathTreeColumns. */
 export function NodeCounts({
   endpoints,
   findings,
@@ -59,8 +110,16 @@ export function NodeCounts({
   outOfScope: number
 }) {
   const { t } = useTranslation()
+  const endpointsLabel = t(
+    'attackSurface.paths.endpointsCount',
+    '{count, plural, one {# endpoint} other {# endpoints}}',
+    { count: endpoints }
+  )
   return (
-    <span className="ms-auto flex shrink-0 items-center gap-2 text-xs text-muted-foreground tabular-nums">
+    <span
+      data-slot="node-counts"
+      className="ms-auto flex shrink-0 items-center gap-2 text-xs tabular-nums"
+    >
       {outOfScope > 0 && (
         <CircleSlash
           className="size-3.5 text-warning"
@@ -71,30 +130,37 @@ export function NodeCounts({
         />
       )}
       <span
-        className="min-w-7 text-end"
-        title={t(
-          'attackSurface.paths.endpointsCount',
-          '{count, plural, one {# endpoint} other {# endpoints}}',
-          { count: endpoints }
-        )}
+        className={cn(COUNT_COL, endpoints === 0 ? 'text-muted-foreground' : 'text-foreground')}
+        title={endpointsLabel}
       >
-        {endpoints}
+        <span aria-hidden>{endpoints}</span>
+        <span className="sr-only">{endpointsLabel}</span>
       </span>
-      <span
-        className="inline-flex min-w-9 items-center justify-end gap-1"
-        title={t(
-          'attackSurface.paths.findingsCount',
-          '{count, plural, one {# open finding} other {# open findings}}',
-          { count: findings }
-        )}
-      >
-        {findings > 0 ? (
-          <>
-            <SeverityDot severity={severity} />
-            <span className="text-foreground">{findings}</span>
-          </>
-        ) : null}
+      <span className={COUNT_COL}>
+        <FindingsCount count={findings} severity={severity} />
       </span>
+    </span>
+  )
+}
+
+/**
+ * A segment name that may be long: on a narrow pane it is cut in the middle,
+ * so both its start and its end (an extension, an id suffix) stay readable;
+ * the full name is the hover title and what a screen reader reads.
+ */
+export function SegmentName({ name, className }: { name: string; className?: string }) {
+  const tailLen = name.length > 14 ? Math.min(8, Math.floor(name.length / 3)) : 0
+  if (!tailLen) {
+    return (
+      <span className={cn('min-w-0 truncate', className)} title={name}>
+        {name}
+      </span>
+    )
+  }
+  return (
+    <span className={cn('flex min-w-0', className)} title={name}>
+      <span className="min-w-0 truncate">{name.slice(0, -tailLen)}</span>
+      <span className="shrink-0">{name.slice(-tailLen)}</span>
     </span>
   )
 }
@@ -355,7 +421,7 @@ function TreeNode({
       <NodeRow
         depth={depth}
         name={folder.name}
-        icon={folder.param ? 'param' : 'folder'}
+        icon={folder.param ? 'param' : folder.has_folders ? 'folder' : 'file'}
         expandable={folder.has_folders}
         isOpen={isOpen}
         isSelected={isSelected}
@@ -387,7 +453,7 @@ function NodeRow({
 }: {
   depth: number
   name: string
-  icon: 'root' | 'folder' | 'param'
+  icon: 'root' | 'folder' | 'param' | 'file'
   expandable: boolean
   isOpen: boolean
   isSelected: boolean
@@ -399,11 +465,12 @@ function NodeRow({
   outOfScope: number
 }) {
   const { t } = useTranslation()
-  const Icon = icon === 'root' ? Globe : icon === 'param' ? Braces : Folder
+  const Icon = icon === 'root' ? Globe : icon === 'param' ? Braces : icon === 'file' ? File : Folder
   return (
     // The row is a pointer target only; the treeitem holds focus and keys.
     <div
       onClick={onSelect}
+      data-node-kind={icon}
       className={cn(
         'flex h-8 cursor-pointer items-center gap-1.5 rounded-md pe-2 text-sm',
         'hover:bg-muted [[role=treeitem]:focus-visible>&]:ring-2 [[role=treeitem]:focus-visible>&]:ring-ring',
@@ -439,21 +506,10 @@ function NodeRow({
           icon === 'param' ? 'text-primary' : 'text-muted-foreground'
         )}
       />
-      <span
-        className={cn('min-w-0 truncate', icon !== 'root' && 'font-mono text-dense')}
-        title={name}
-      >
-        {icon === 'param' ? (
-          <>
-            <span className="sr-only">
-              {t('attackSurface.paths.paramNode', 'Variable segment')}{' '}
-            </span>
-            {name}
-          </>
-        ) : (
-          name
-        )}
-      </span>
+      {icon === 'param' && (
+        <span className="sr-only">{t('attackSurface.paths.paramNode', 'Variable segment')} </span>
+      )}
+      <SegmentName name={name} className={cn(icon !== 'root' && 'font-mono text-dense')} />
       <NodeCounts
         endpoints={endpoints}
         findings={findings}

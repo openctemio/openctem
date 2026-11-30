@@ -232,8 +232,88 @@ func TestNodeFindings(t *testing.T) {
 	if len(got) != 1 || got[0].Path != "/reset/{hex}" {
 		t.Fatalf("masked path = %+v", got)
 	}
-	q := PathQuery{Findings: true}
-	if err := q.Validate(); err == nil {
-		t.Error("findings without here accepted")
+	q := PathQuery{Findings: true, Sort: "-last_seen"}
+	if err := q.Validate(); err != nil {
+		t.Errorf("findings under a node refused: %v", err)
+	}
+	for _, bad := range []string{"risk", "--path", "path;drop"} {
+		q := PathQuery{Sort: bad}
+		if err := q.Validate(); err == nil {
+			t.Errorf("sort %q accepted", bad)
+		}
+	}
+}
+
+// The findings listed under a node are exactly those its count holds: a
+// folder made only of findings at paths no crawl recorded (a site scanned,
+// never crawled) lists them, and a filter that hides an endpoint hides the
+// findings at it from the list as it does from the count.
+func TestFindingsUnder_MatchesCounts(t *testing.T) {
+	origin := "https://blog.example.com"
+	eps := []*Endpoint{
+		ep("GET", "/wp-content/themes/a.css", func(e *Endpoint) { e.ContentType = "text/css" }),
+		ep("GET", "/wp-json/wp/v2/users"),
+	}
+	rows := []FindingRow{
+		{ID: "1", Title: "Readme", Severity: "info", Status: "new", LocationKey: "url:" + origin + "/readme.html"},
+		{ID: "2", Title: "Plugin", Severity: "high", Status: "new", LocationKey: "url:" + origin + "/wp-content/plugins/x/readme.txt"},
+		{ID: "3", Title: "Theme css", Severity: "low", Status: "new", LocationKey: "url:" + origin + "/wp-content/themes/a.css"},
+		{ID: "4", Title: "Users", Severity: "medium", Status: "new", Template: "/wp-json/wp/v2/users", Method: "GET"},
+		{ID: "5", Title: "Elsewhere", Severity: "critical", Status: "new", LocationKey: "url:https://other.example.com/wp-content/x"},
+		{ID: "6", Title: "No path", Severity: "high", Status: "new", LocationKey: "net:443/tcp"},
+	}
+	fs := make([]PathFinding, 0, len(rows))
+	for _, r := range rows {
+		fs = append(fs, PathFinding{LocationKey: r.LocationKey, Severity: r.Severity, Count: 1, Template: r.Template, Method: r.Method})
+	}
+	for _, tc := range []struct {
+		q    PathQuery
+		want []string
+	}{
+		{PathQuery{Path: "/"}, []string{"2", "4", "3", "1"}},
+		{PathQuery{Path: "/", HideStatic: true}, []string{"2", "4", "1"}},
+		{PathQuery{Path: "/wp-content"}, []string{"2", "3"}},
+		{PathQuery{Path: "/readme.html"}, []string{"1"}},
+		{PathQuery{Path: "/wp-json", Search: "nothing"}, nil},
+	} {
+		lvl := BuildPathLevel(eps, fs, origin, false, tc.q)
+		got, total := lvl.FindingsUnder(rows, origin)
+		ids := make([]string, 0, len(got))
+		for _, f := range got {
+			ids = append(ids, f.ID)
+		}
+		if total != lvl.Totals.Findings || fmt.Sprint(ids) != fmt.Sprint(append([]string{}, tc.want...)) {
+			t.Errorf("%+v: FindingsUnder = %v (%d), count %d, want %v", tc.q, ids, total, lvl.Totals.Findings, tc.want)
+		}
+	}
+	// The root of a never-crawled site: 0 endpoints, the findings in folders.
+	lvl := BuildPathLevel(nil, fs, origin, false, PathQuery{Path: "/", HideStatic: true})
+	if lvl.Totals.Endpoints != 0 || lvl.Totals.Findings != 4 || lvl.Totals.Unrecorded != 4 {
+		t.Errorf("uncrawled root totals = %+v", lvl.Totals)
+	}
+	if f := folderByName(lvl, "readme.html"); f == nil || f.HasFolders || f.Endpoints != 0 || f.Findings != 1 {
+		t.Errorf("readme.html folder = %+v", f)
+	}
+}
+
+func TestBuildPathLevel_Sort(t *testing.T) {
+	eps := treeFixture()
+	order := func(sort string) []string {
+		lvl := BuildPathLevel(eps, nil, "https://shop.example.com", false, PathQuery{Path: "/", PerPage: 100, Page: 1, Sort: sort})
+		out := make([]string, 0, len(lvl.Endpoints))
+		for _, e := range lvl.Endpoints {
+			out = append(out, e.Endpoint.Method+" "+e.Endpoint.PathTemplate)
+		}
+		return out
+	}
+	if got := order("-status"); got[0] != "GET /admin/console" {
+		t.Errorf("-status first = %v", got[0])
+	}
+	if got := order("method"); got[0] != "DELETE /api/v1/users/{int}" {
+		t.Errorf("method first = %v", got[0])
+	}
+	asc, desc := order(""), order("-path")
+	if asc[0] != desc[len(desc)-1] || asc[0] != "GET /" {
+		t.Errorf("path order = %v / %v", asc, desc)
 	}
 }

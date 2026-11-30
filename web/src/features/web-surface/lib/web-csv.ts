@@ -10,6 +10,8 @@ import { get } from '@/lib/api/client'
 import type { WebEndpointEventResponse, WebEndpointResponse } from '@/lib/api/generated'
 import { endpointsUrl, eventsUrl, type EndpointFilters, type EventFilters } from './web-surface-url'
 import type { ParamRow } from './origin-params'
+import type { WebPathEndpoint, WebPathLevel } from '../api/use-web-paths'
+import { webPathsUrl, type PathFilters } from './web-paths-url'
 
 /** Rows per request and the most requests one export makes. */
 const EXPORT_PER_PAGE = 100
@@ -90,3 +92,48 @@ export function fetchAllEvents(f: EventFilters): Promise<WebEndpointEventRespons
 }
 
 export { downloadCsv }
+
+/**
+ * The endpoints under one node of an origin's path tree, with the filters and
+ * the order on screen: what Export on the Paths tab writes. At most
+ * EXPORT_MAX_PAGES pages; `total` says how many there were.
+ */
+export async function fetchPathEndpoints(
+  assetId: string,
+  path: string,
+  filters: PathFilters,
+  sort?: string
+): Promise<{ rows: WebPathEndpoint[]; total: number }> {
+  const rows: WebPathEndpoint[] = []
+  let total = 0
+  for (let page = 1; page <= EXPORT_MAX_PAGES; page++) {
+    const res = await get<WebPathLevel>(
+      webPathsUrl(assetId, path, filters, { page, perPage: EXPORT_PER_PAGE, sort })
+    )
+    total = res.endpoint_total
+    rows.push(...res.endpoints)
+    if (res.endpoints.length < EXPORT_PER_PAGE || rows.length >= total) break
+  }
+  return { rows, total }
+}
+
+/** CSV of path endpoints: method, path, status, content type, findings, auth, params, first and last seen. */
+export function pathEndpointsCsv(
+  rows: WebPathEndpoint[],
+  headers: [string, string, string, string, string, string, string, string, string]
+): string {
+  return buildCsv(
+    headers,
+    rows.map((e) => [
+      e.method,
+      e.path_template,
+      e.last_status,
+      e.content_type,
+      e.finding_count,
+      e.auth_state,
+      e.param_count,
+      e.first_seen_at,
+      e.last_seen_at,
+    ])
+  )
+}

@@ -28,8 +28,10 @@ import Link from '@/components/link'
 
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { OptionCards } from '@/components/ui/option-cards'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTranslation } from '@/context/i18n-provider'
+import { GuidedStep } from '@/features/shared/components/guided-step'
 import { useNow } from '@/hooks/use-now'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { useSensor } from '@/lib/api/sensor-hooks'
@@ -67,7 +69,6 @@ import { SensorReadinessChecklist } from './sensor-readiness'
 import {
   DEFAULT_INSTALL_PURPOSE,
   InstallPurposeStep,
-  OptionCards,
   installIntentOf,
   parseRangeList,
   scansInternal,
@@ -117,11 +118,11 @@ export function SensorOnboardingPanel({
 
   return (
     <div className={cn('space-y-6', className)} data-testid="sensor-onboarding">
-      <PanelStep n={1} id={ids.purpose} title={t('sensors.onboard.purpose.title')}>
+      <GuidedStep n={1} id={ids.purpose} title={t('sensors.onboard.purpose.title')}>
         <InstallPurposeStep value={purpose} onChange={setPurpose} labelledBy={ids.purpose} />
-      </PanelStep>
+      </GuidedStep>
 
-      <PanelStep n={2} id={ids.where} title={t('sensors.onboard.where.title')}>
+      <GuidedStep n={2} id={ids.where} title={t('sensors.onboard.where.title')}>
         <OptionCards
           value={platform}
           onChange={setPlatform}
@@ -129,9 +130,9 @@ export function SensorOnboardingPanel({
           className="grid-cols-2 sm:grid-cols-3"
           options={ONBOARDING_PLATFORMS.map((p) => ({ key: p.key, label: t(p.labelKey) }))}
         />
-      </PanelStep>
+      </GuidedStep>
 
-      <PanelStep n={3} id={ids.run} title={runTitle}>
+      <GuidedStep n={3} id={ids.run} title={runTitle}>
         <InstallSession
           platform={platform}
           intent={intent}
@@ -143,7 +144,7 @@ export function SensorOnboardingPanel({
           onOpenSensor={onOpenSensor}
           onDone={onDone}
         />
-      </PanelStep>
+      </GuidedStep>
 
       <div className="flex flex-col gap-3 border-t pt-4 text-sm sm:flex-row sm:items-center sm:justify-between">
         <span className="text-muted-foreground">
@@ -166,35 +167,6 @@ export function SensorOnboardingPanel({
 
       <Troubleshooting />
     </div>
-  )
-}
-
-function PanelStep({
-  n,
-  id,
-  title,
-  children,
-}: {
-  n: number
-  id: string
-  title: string
-  children: React.ReactNode
-}) {
-  return (
-    <section aria-labelledby={id} className="grid grid-cols-[1.75rem_minmax(0,1fr)] gap-3">
-      <span
-        aria-hidden
-        className="grid size-7 place-items-center rounded-full border text-xs font-semibold text-muted-foreground"
-      >
-        {n}
-      </span>
-      <div className="min-w-0 space-y-3">
-        <h3 id={id} className="pt-1 text-sm font-semibold">
-          {title}
-        </h3>
-        {children}
-      </div>
-    </section>
   )
 }
 

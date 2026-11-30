@@ -213,9 +213,39 @@ func TestWebPaths_LevelsFiltersAndQuery_DB(t *testing.T) {
 		nf.NodeFindings[0].Severity != "high" || nf.NodeFindings[0].Path != "/api/users/42" {
 		t.Errorf("node findings = %d %s", st, body)
 	}
+	// Without here, the findings are every one the level counts under the
+	// node: the right pane lists what the tree's count says, most severe
+	// first, including a path no endpoint records (/.env).
+	for q, want := range map[string][]string{
+		"?findings=true&per_page=0":           {"critical", "high"},
+		"?path=/api&findings=true&per_page=0": {"high"},
+		"?path=/admin&findings=true":          {},
+	} {
+		st, body := h.do(h.memberA, false, http.MethodGet, url(q), nil)
+		var under struct {
+			Totals       struct{ Findings int }      `json:"totals"`
+			NodeFindings []struct{ Severity string } `json:"node_findings"`
+			Total        int                         `json:"node_finding_total"`
+		}
+		if err := json.Unmarshal([]byte(body), &under); st != http.StatusOK || err != nil ||
+			under.Total != len(want) || under.Totals.Findings != len(want) {
+			t.Errorf("%s = %d %s, want %v", q, st, body, want)
+			continue
+		}
+		for i, sev := range want {
+			if under.NodeFindings[i].Severity != sev {
+				t.Errorf("%s finding %d = %s, want %s", q, i, under.NodeFindings[i].Severity, sev)
+			}
+		}
+	}
+	// The endpoints sort on the server, so every page follows one order.
+	_, body = h.do(h.memberA, false, http.MethodGet, url("?sort=-status"), nil)
+	if r := decodeWP(t, body); len(r.Endpoints) == 0 || r.Endpoints[0].PathTemplate != "/admin/console" {
+		t.Errorf("sort=-status = %s", body)
+	}
 	// A malformed query is refused, never guessed at.
 	for _, q := range []string{"?path=api", "?path=/api/", "?nonsense=1", "?hide_4xx=maybe", "?per_page=500",
-		"?scope=all", "?method=GET%20X", "?page=x", "?path=/a&path=/b", "?findings=true"} {
+		"?scope=all", "?method=GET%20X", "?page=x", "?path=/a&path=/b", "?sort=risk", "?sort=--path"} {
 		if st, _ := h.do(h.memberA, false, http.MethodGet, url(q), nil); st != http.StatusBadRequest {
 			t.Errorf("%s = %d, want 400", q, st)
 		}
@@ -302,6 +332,16 @@ func TestWebPaths_FindingVisibility_DB(t *testing.T) {
 	}
 	if st, body = get(permission.AssetsRead.String(), ""); decodeWP(t, body).Totals.Findings != 0 {
 		t.Errorf("assets:read totals = %d %s", st, body)
+	}
+
+	// The findings under a node follow the same rules.
+	under := "?findings=true&per_page=0"
+	if st, body := get("", under); st != http.StatusOK || strings.Contains(body, "PENTEST-EMBARGO") {
+		t.Errorf("member findings under the root = %d, leaked the embargoed finding: %s", st, body)
+	}
+	if st, body := get(permission.AssetsRead.String(), under); st != http.StatusOK ||
+		strings.Contains(body, `"node_findings"`) || strings.Contains(body, "wp finding") {
+		t.Errorf("assets:read findings under the root = %d %s", st, body)
 	}
 
 	// On the campaign: the member sees it like any other finding.
