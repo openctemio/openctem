@@ -38,18 +38,20 @@ type WebPathsResponse struct {
 	EndpointTotal    int                       `json:"endpoint_total"`
 	Page             int                       `json:"page"`
 	PerPage          int                       `json:"per_page"`
-	// NodeFindings: with findings=true, the open findings at the node's own
-	// template, most severe first (at most 50; NodeFindingTotal counts all).
+	// NodeFindings: with findings=true, the open findings of the node, most
+	// severe first (at most 50; NodeFindingTotal counts all): with here, those
+	// at the node's own template; without, every finding the level counts
+	// under the node after the filters (totals.findings).
 	NodeFindings     []webendpoint.NodeFinding `json:"node_findings,omitempty"`
 	NodeFindingTotal int                       `json:"node_finding_total,omitempty"`
 }
 
-// webPathFindingsParam asks for the findings at the node's own template.
+// webPathFindingsParam asks for the findings of the node (see NodeFindings).
 const webPathFindingsParam = "findings"
 
 var webPathParams = map[string]bool{
 	"path": true, "q": true, "hide_static": true, "hide_4xx": true, "with_findings": true, "include_gone": true,
-	"scope": true, "method": true, "here": true, mcpParamPage: true, mcpParamPerPage: true, webPathFindingsParam: true,
+	"scope": true, "method": true, "here": true, mcpParamSort: true, mcpParamPage: true, mcpParamPerPage: true, webPathFindingsParam: true,
 }
 
 // parseWebPathQuery reads the query strictly: an unknown or repeated
@@ -82,7 +84,7 @@ func parseWebPathQuery(r *http.Request) (webendpoint.PathQuery, bool) {
 			*dst = n
 		}
 	}
-	q.Path, q.Search, q.Scope = vals.Get("path"), vals.Get("q"), vals.Get("scope")
+	q.Path, q.Search, q.Scope, q.Sort = vals.Get("path"), vals.Get("q"), vals.Get("scope"), vals.Get(mcpParamSort)
 	if m := vals.Get("method"); m != "" {
 		q.Methods = strings.Split(m, ",")
 	}
@@ -109,7 +111,8 @@ func parseWebPathQuery(r *http.Request) (webendpoint.PathQuery, bool) {
 // @Param        scope  query  string  false  "in or out (of scope)"  Enums(in, out)
 // @Param        method  query  string  false  "Methods, comma list"
 // @Param        here  query  boolean  false  "List only the endpoints of the node's own template"
-// @Param        findings  query  boolean  false  "With here: also list the open findings at the node's own template"
+// @Param        findings  query  boolean  false  "Also list the node's open findings: with here, those at its own template; without, all it counts under it"
+// @Param        sort  query  string  false  "Endpoint order, - first for descending (default path)"  Enums(path, -path, method, -method, status, -status, findings, -findings, content_type, -content_type, first_seen, -first_seen, last_seen, -last_seen)
 // @Param        page  query  int  false  "Page (1-based)"
 // @Param        per_page  query  int  false  "Endpoints per page, 0 to 100 (0: child nodes only; default 50)"
 // @Success      200  {object}  WebPathsResponse

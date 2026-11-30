@@ -129,29 +129,32 @@ describe('OriginPathsTab', () => {
     expect(within(tree).getByText('api')).toBeInTheDocument()
     // An out-of-scope folder stays listed, marked.
     expect(within(tree).getByRole('img', { name: '2 out of scope' })).toBeInTheDocument()
-    // A severity dot names the worst finding under the folder.
-    expect(within(tree).getAllByRole('img', { name: /critical finding/i }).length).toBeGreaterThan(
-      0
-    )
+    // The two numbers of a row are labelled: a column header names them, and
+    // the findings count is coloured by, and reads out, the worst finding.
+    const nav = screen.getByRole('navigation', { name: 'Paths of this site' })
+    expect(within(nav).getByText('Endpoints')).toBeInTheDocument()
+    expect(within(nav).getByText('Findings')).toBeInTheDocument()
+    expect(within(tree).getAllByText(/open findings, the worst critical/).length).toBeGreaterThan(0)
+    // The heading is the selected node, in full.
+    expect(screen.getByTestId('path-node-address')).toHaveTextContent('https://shop.example.com/')
     expect(screen.getAllByText(`/api/${XSS}`).length).toBeGreaterThan(0)
     expectInert(container)
     // Desktop: all endpoints below the node, one page; the tree loads its levels without endpoints.
     expect(state.calls.some((c) => c.path === '/' && c.options.perPage === 0)).toBe(true)
-    expect(state.calls.some((c) => c.path === '/' && c.options.here === false)).toBe(true)
+    expect(
+      state.calls.some(
+        (c) => c.path === '/' && c.options.here === false && c.options.findings === true
+      )
+    ).toBe(true)
   })
 
   it('says what filters hide and shows everything again in one step', async () => {
     render(<OriginPathsTab assetId="a1" assetName="https://shop.example.com" canCrawl={false} />)
     expect(screen.getByText(/1 hidden by filters/)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /Hide static files/ })).toHaveAttribute(
-      'aria-pressed',
-      'true'
-    )
+    // The default filter is named, never silent.
+    expect(screen.getByTestId('paths-chip-hideStatic')).toHaveTextContent('Static files hidden')
     await userEvent.click(screen.getByRole('button', { name: 'Show all' }))
-    expect(screen.getByRole('button', { name: /Hide static files/ })).toHaveAttribute(
-      'aria-pressed',
-      'false'
-    )
+    expect(screen.queryByTestId('paths-chip-hideStatic')).toBeNull()
     // Gone endpoints come back too: Show all hides nothing.
     const last = state.calls[state.calls.length - 1]
     expect(last.filters).toMatchObject({ hideStatic: false, includeGone: true, hide4xx: false })
@@ -208,5 +211,66 @@ describe('OriginPathsTab', () => {
     render(<OriginPathsTab assetId="a1" assetName="https://shop.example.com" canCrawl />)
     await userEvent.click(screen.getByRole('button', { name: 'Crawl this site' }))
     expect(screen.getByRole('dialog')).toHaveTextContent('Crawl this site')
+  })
+
+  it('shows the findings of a site a scanner hit but no crawl recorded, with files as files', () => {
+    const finding = (id: string, title: string, severity: string, path: string) => ({
+      id,
+      title,
+      severity,
+      status: 'new',
+      path,
+    })
+    state.levels = {
+      '/': level({
+        totals: { ...totals, recorded: 0, endpoints: 0, hidden: 0, findings: 3 },
+        folders: [
+          folder('wp-content', { endpoints: 0, findings: 2, top_severity: 'high' }),
+          folder('readme.html', { endpoints: 0, findings: 1, has_folders: false }),
+        ],
+        endpoints: [],
+        endpoint_total: 0,
+        node_findings: [
+          finding('f1', 'Outdated plugin', 'high', '/wp-content/plugins/x/readme.txt'),
+          finding('f2', `Theme ${XSS}`, 'medium', '/wp-content/themes/a/style.css'),
+          finding('f3', 'Readme exposed', 'info', '/readme.html'),
+        ],
+        node_finding_total: 3,
+      }),
+    }
+    const { container } = render(
+      <OriginPathsTab assetId="a1" assetName="https://shop.example.com" canCrawl />
+    )
+    // No empty table and no "nothing here": the findings, and why there are no endpoints.
+    expect(screen.queryByRole('table')).toBeNull()
+    expect(screen.getByTestId('path-node-uncrawled')).toHaveTextContent(/No crawl has recorded/)
+    const list = screen.getByRole('list', { name: 'Open findings under this path' })
+    expect(within(list).getAllByRole('link')).toHaveLength(3)
+    expect(within(list).getByText(`Theme ${XSS}`)).toBeInTheDocument()
+    expectInert(container)
+    // A leaf path (no child) is a file; a path with children a folder.
+    const tree = screen.getByRole('tree')
+    const kinds = Array.from(tree.querySelectorAll('[data-node-kind]')).map((n) =>
+      n.getAttribute('data-node-kind')
+    )
+    expect(kinds).toEqual(['root', 'folder', 'file'])
+  })
+
+  it('says which filters hide everything here, with Clear filters and Show all paths', async () => {
+    state.path = '/api'
+    state.levels['/api'] = level({
+      path: '/api',
+      totals: { ...totals, endpoints: 0, hidden: 4, findings: 0 },
+      folders: [],
+      endpoints: [],
+      endpoint_total: 0,
+    })
+    render(<OriginPathsTab assetId="a1" assetName="https://shop.example.com" canCrawl={false} />)
+    expect(screen.getByText('The filters hide everything here')).toBeInTheDocument()
+    expect(screen.getByText('Filters in force: Static files hidden.')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Show all paths' }))
+    expect(state.setPath).toHaveBeenCalledWith('/')
+    const last = state.calls[state.calls.length - 1]
+    expect(last.filters).toMatchObject({ hideStatic: false, includeGone: true })
   })
 })
