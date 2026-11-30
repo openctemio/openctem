@@ -843,7 +843,7 @@ reference.
   | Kind                   | Floor (px)     | Cap (px) | Weight | Below its content |
   | ---------------------- | -------------- | -------- | ------ | ----------------- |
   | `name`                 | min(192, 36vw) | 640      | 4      | ellipsis + title  |
-  | `asset`                | 128            | 360      | 2      | ellipsis + title  |
+  | `asset`                | 176            | 360      | 2      | ellipsis + title  |
   | `text`                 | 96             | 320      | 1      | ellipsis + title  |
   | `tags`                 | 112            | 280      | 1      | folds to "+N"     |
   | `owner`                | 112            | 240      | 0      | ellipsis + title  |
@@ -863,7 +863,10 @@ reference.
   | `actions`, `decisions` | content        | 200, 400 | 0      | never             |
   1. Each column asks for its content (widest cell or header, padding
      included), up to its cap. The floor only bounds how far it may give
-     way; it never widens a column past what it holds.
+     way; it never widens a column past what it holds, except the row's
+     title (`name`, `asset`), which keeps its floor whatever its names
+     (the page anatomy holds it at 160 px and more from 1440 px; optional
+     columns drop before it goes under).
   2. Spare room: a value longer than its cap grows to its whole length
      (never cut meaning when there is room). A short title then reaches
      240 px (`TITLE_COMFORT`), at most 48 px past its longest name. No other column grows past its content, and a

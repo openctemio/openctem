@@ -47,7 +47,7 @@ export const KIND_SIZING: Record<ColumnKind, KindSizing> = {
   // Free text (a description, a source, a path): ellipsis + title when cut.
   text: { min: 96, max: 320, weight: 1, shrink: true },
   // A target name and its address: truncates in the middle of long hosts.
-  asset: { min: 128, max: 360, weight: 2, shrink: true },
+  asset: { min: 176, max: 360, weight: 2, shrink: true },
   // Chips that fold into "+N": never cut, they fold.
   tags: { min: 112, max: 280, weight: 1, shrink: true },
   // A person or team: wraps between words when narrow.
@@ -70,6 +70,9 @@ export const KIND_SIZING: Record<ColumnKind, KindSizing> = {
   actions: { min: 0, max: 200, weight: 0, shrink: false },
   decisions: { min: 0, max: 400, weight: 0, shrink: false },
 }
+
+/** The row's title kinds: they keep their floor whatever their content. */
+export const TITLE_KINDS: ReadonlySet<ColumnKind> = new Set<ColumnKind>(['name', 'asset'])
 
 /** The width a title column reaches before spare room goes to the row's end (px). */
 export const TITLE_COMFORT = 240
@@ -202,7 +205,14 @@ export function allocateColumnWidths(
     // the kind's floor only bounds how far it may give way when room is
     // short, it never widens a column past what it holds (a "Fix" column of
     // "Yes" and "No" is not 96 px of blank).
-    const desired = Math.min(max, c.natural === undefined ? min : natural)
+    // A title (the row's name or asset) keeps its floor even when its names
+    // are short: the page anatomy holds a list's title column at 160 px and
+    // more from 1440 px, and optional columns drop before it goes under.
+    const title = TITLE_KINDS.has(c.kind)
+    const desired = Math.min(
+      max,
+      c.natural === undefined ? min : title ? Math.max(min, natural) : natural
+    )
     // A whole value (by kind, or a cell that cannot end in an ellipsis)
     // never goes below its content (or its floor).
     const shrink = kind.shrink && !c.whole
@@ -210,7 +220,7 @@ export function allocateColumnWidths(
       id: c.id,
       natural,
       desired,
-      floor: shrink ? Math.min(min, desired) : desired,
+      floor: shrink ? (title ? min : Math.min(min, desired)) : desired,
       weight: kind.weight,
       shrink,
       fixed: false,
@@ -323,6 +333,7 @@ export function columnFloor(c: SizingColumn, viewport = 0): number {
   if (c.fixed !== undefined) return Math.round(c.fixed)
   const kind = KIND_SIZING[c.kind]
   const min = pageFloor(c, c.kind === 'name' ? nameFloor(viewport) : kind.min)
+  if (TITLE_KINDS.has(c.kind)) return min
   if (kind.shrink && !c.whole)
     return c.natural === undefined ? min : Math.min(min, Math.ceil(c.natural))
   const max = Math.max(min, Math.round(c.max ?? kind.max))
