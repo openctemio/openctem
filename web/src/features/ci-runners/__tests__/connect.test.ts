@@ -166,8 +166,21 @@ describe('refusal fixes', () => {
       })
     ).toEqual([
       { kind: 'allowBranch', value: 'feature/x' },
+      { kind: 'allowBranch', value: 'feature/*', family: true },
       { kind: 'allowRepository', value: 'acme/api' },
       { kind: 'protectedBranch' },
+    ])
+  })
+  it('offers the family pattern only for a branch in a folder', () => {
+    const fixes = (ref: string) => refusalFixes({ at: '', reasons: ['ref_not_allowed'], ref })
+    expect(fixes('refs/heads/main')).toEqual([{ kind: 'allowBranch', value: 'main' }])
+    expect(fixes('refs/heads/a/b/c')).toEqual([
+      { kind: 'allowBranch', value: 'a/b/c' },
+      { kind: 'allowBranch', value: 'a/b/*', family: true },
+    ])
+    expect(fixes('refs/tags/v1/rc')).toEqual([{ kind: 'allowBranch', value: 'refs/tags/v1/rc' }])
+    expect(fixes('refs/merge-requests/7/head')).toEqual([
+      { kind: 'allowBranch', value: 'refs/merge-requests/7/head' },
     ])
   })
 })

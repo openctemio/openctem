@@ -180,7 +180,8 @@ export function verifyCause(message: string, configuredIssuer = ''): VerifyCause
 
 /** A fix a refused pipeline offers, applied by editing one configuration. */
 export type RefusalFix =
-  | { kind: 'allowBranch'; value: string }
+  /** `family`: the value is the pattern of the branch's family (`feature/*`). */
+  | { kind: 'allowBranch'; value: string; family?: boolean }
   | { kind: 'allowRepository'; value: string }
   | { kind: 'addDefinition'; value: string }
   | { kind: 'openDefinitions' }
@@ -196,16 +197,32 @@ export function branchOf(ref = ''): string {
   return ref.startsWith('refs/heads/') ? ref.slice('refs/heads/'.length) : ref
 }
 
-/** The fixes a refusal offers, at most one per reason, in reason order. */
+/**
+ * The pattern of a branch's family, its folder (`feature/x` -> `feature/*`),
+ * '' for a branch without one, a tag or another ref.
+ */
+export function branchFamily(ref = ''): string {
+  if (!ref.startsWith('refs/heads/')) return ''
+  const branch = branchOf(ref)
+  const slash = branch.lastIndexOf('/')
+  return slash > 0 ? `${branch.slice(0, slash)}/*` : ''
+}
+
+/**
+ * The fixes a refusal offers, in reason order: one per reason, and for a
+ * branch in a folder also its family (`feature/*`).
+ */
 export function refusalFixes(r: CITokenRefusal): RefusalFix[] {
   const out: RefusalFix[] = []
   for (const code of r.reasons ?? []) {
-    if (code === 'ref_not_allowed' && r.ref)
+    if (code === 'ref_not_allowed' && r.ref) {
       out.push({ kind: 'allowBranch', value: branchOf(r.ref) })
-    else if ((code === 'repository_not_allowed' || code === 'owner_not_allowed') && r.repository)
+      const family = branchFamily(r.ref)
+      if (family) out.push({ kind: 'allowBranch', value: family, family: true })
+    } else if ((code === 'repository_not_allowed' || code === 'owner_not_allowed') && r.repository)
       out.push({ kind: 'allowRepository', value: r.repository })
     else if (code === 'workflow_not_allowed') {
-      const def = refusedDefinition(r.message)
+      const def = refusedDefinition(r.message) || r.workflow_definition || ''
       out.push(def ? { kind: 'addDefinition', value: def } : { kind: 'openDefinitions' })
     } else if (code === 'ref_not_protected') out.push({ kind: 'protectedBranch' })
   }

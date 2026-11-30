@@ -189,7 +189,9 @@ type fakeRefusals struct{ limit int }
 
 func (f *fakeRefusals) RecentRefusals(_ context.Context, _ shared.ID, limit int) ([]cirun.TokenRefusal, error) {
 	f.limit = limit
-	return []cirun.TokenRefusal{{Repository: "github.com/acme/api", Reasons: []string{"fork_refused"}}, {Repository: "x"}}, nil
+	return []cirun.TokenRefusal{{Repository: "github.com/acme/api", Reasons: []string{"fork_refused"}},
+		{Repository: "x", Reasons: []string{cirun.RefuseRef}, Now: &cirun.Rejudgement{State: cirun.RejudgeAdmitted,
+			ConfigID: "c1", ConfigName: "lab", Rule: "refs", Value: "feature/*"}}}, nil
 }
 
 func TestCIListTokenRefusals(t *testing.T) {
@@ -207,7 +209,12 @@ func TestCIListTokenRefusals(t *testing.T) {
 	if w.Code != http.StatusOK || svc.limit != cirun.MaxTokenRefusals {
 		t.Fatalf("listing: %d limit %d %s", w.Code, svc.limit, w.Body.String())
 	}
-	if !strings.Contains(w.Body.String(), `"reasons":["fork_refused"]`) || !strings.Contains(w.Body.String(), `"reasons":[]`) {
+	if !strings.Contains(w.Body.String(), `"reasons":["fork_refused"]`) ||
+		!strings.Contains(w.Body.String(), `"now":{"state":"admitted","config_id":"c1","config_name":"lab","rule":"refs","value":"feature/*"}`) {
 		t.Fatalf("body: %s", w.Body.String())
+	}
+	// A refusal not judged again carries no "now".
+	if strings.Count(w.Body.String(), `"now":`) != 1 {
+		t.Fatalf("now on an unjudged refusal: %s", w.Body.String())
 	}
 }
