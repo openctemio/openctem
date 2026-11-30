@@ -18,6 +18,15 @@ A scan says **what** to scan in three ways, all resolved again at every run:
 `asset_ids` on `POST /scans` are names resolved once at create (they become
 literal targets).
 
+An asset group that a scan uses (as its primary group or among its groups) is
+not deleted: `DELETE /asset-groups/{id}` (and the bulk delete) answers 409
+`ASSET_GROUP_IN_USE` until the group is removed from those scans or the scans
+are deleted. The check is part of the delete statement
+(`AssetGroupRepository.Delete`). Before, the `scans.asset_group_id` foreign key
+(`ON DELETE CASCADE`) deleted the scans with their schedules and approval
+requests, and scans that listed the group kept the id of a group that no
+longer existed.
+
 ## Changing a saved scan's targets
 
 `PUT /scans/{id}` takes `targets`, `asset_ids` and `asset_group_ids`;

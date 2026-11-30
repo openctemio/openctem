@@ -10,6 +10,15 @@ import (
 	"github.com/openctemio/openctem/server/pkg/pagination"
 )
 
+// ErrGroupInUse refuses deleting an asset group that scans still use. The
+// scans table keeps a foreign key to a scan's primary group with ON DELETE
+// CASCADE, so deleting the group would delete those scans with their
+// schedules and approval history, and leave scans that list it among their
+// groups pointing at a group that no longer exists.
+var ErrGroupInUse = shared.NewDomainError("ASSET_GROUP_IN_USE",
+	"Scans use this asset group. Remove the group from those scans, or delete them, then delete the group.",
+	shared.ErrConflict)
+
 // Repository defines the interface for asset group persistence.
 type Repository interface {
 	// Create persists a new asset group.
@@ -29,6 +38,8 @@ type Repository interface {
 
 	// Delete removes an asset group by its ID.
 	// Security: tenantID enforces tenant scoping in SQL — same rationale as Update.
+	// A group that a scan of the tenant still uses is kept: Delete returns
+	// ErrGroupInUse (the check is part of the delete statement).
 	Delete(ctx context.Context, tenantID, id shared.ID) error
 
 	// List retrieves asset groups with filtering, sorting, and pagination.
