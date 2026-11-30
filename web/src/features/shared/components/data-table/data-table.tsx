@@ -1726,6 +1726,29 @@ export function DataTable<TData, TValue>({
       : props
   }
 
+  // Widths measured before the web fonts load are those of the fallback
+  // font, which is wider: a date column 20 px wider than its date, a title
+  // 100 px wider than its longest name, kept because the widths only grow
+  // (layout-matrix evidence 2026-11-30). When the fonts are ready the data set
+  // is measured again from scratch, once, as the page settles: no header
+  // moves later while the list is read.
+  const [fontsEpoch, setFontsEpoch] = React.useState(0)
+  const fontsMeasured = React.useRef(0)
+  React.useEffect(() => {
+    const fonts = typeof document === 'undefined' ? undefined : document.fonts
+    if (!contentSizing || !fonts) return
+    let live = true
+    const bump = () => {
+      if (live) setFontsEpoch((n) => n + 1)
+    }
+    if (fonts.status !== 'loaded') void fonts.ready.then(bump)
+    fonts.addEventListener?.('loadingdone', bump)
+    return () => {
+      live = false
+      fonts.removeEventListener?.('loadingdone', bump)
+    }
+  }, [contentSizing])
+
   // Content sizing: measure the header and the rows on screen before paint
   // and keep the natural widths (no jump on page, sort or refresh:
   // `mergeNatural`). Skeleton rows are not measured; until real rows are,
@@ -1757,8 +1780,13 @@ export function DataTable<TData, TValue>({
     )
     // An empty actions column measures as its padding only: no width.
     if (actionsEmpty && widths.has('actions')) widths.set('actions', 0)
-    setNaturalWidths((prev) => mergeNatural(prev, widths, kinds, rows))
-    if (uncut.size > 0)
+    // The first measure after the fonts loaded replaces what the fallback
+    // font gave; any other keeps the widths steady (mergeNatural).
+    const fresh = fontsMeasured.current !== fontsEpoch
+    fontsMeasured.current = fontsEpoch
+    setNaturalWidths((prev) => (fresh ? widths : mergeNatural(prev, widths, kinds, rows)))
+    if (fresh) setUncutColumns(uncut)
+    else if (uncut.size > 0)
       setUncutColumns((prev) =>
         [...uncut].every((id) => prev.has(id)) ? prev : new Set([...prev, ...uncut])
       )
@@ -1773,6 +1801,7 @@ export function DataTable<TData, TValue>({
     naturalScope,
     actionsEmpty,
     isLoading,
+    fontsEpoch,
   ])
 
   // After every render: does any row of the page draw an action? (A page's

@@ -886,7 +886,8 @@ reference.
      the title's width; every other column grows only when a row needs more
      than 2 px more (a relative time that became longer), never shrinks. A resize recomputes from the kept
      measurements without measuring again; the language or the data set
-     measures again. The table uses a fixed layout with the computed widths,
+     measures again, and so does the web fonts' loading (once, as the page settles:
+     widths measured in the fallback font were wider). The table uses a fixed layout with the computed widths,
      so the header and rows align and frozen columns know their offsets.
   5. Overrides: `width` (exact), `minWidth`, `maxWidth` in a column's meta
      only with `sizeReason: '<why>'` beside it, and `dropOrder` instead of
