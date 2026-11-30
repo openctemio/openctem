@@ -290,6 +290,88 @@ test.describe('layout matrix detector: table cells', { tag: ['@shell'] }, () => 
     expect(found.headerAlign).toEqual([])
   })
 
+  test('columnDeadRoom reads aria-hidden counts as what a cell holds', async ({ page }) => {
+    // The affected-hosts cell: its counts are aria-hidden beside the cell's
+    // accessible name, but drawn.
+    const counts = `<span aria-label="12 confirmed, 3 likely" style="display:inline-flex;gap:12px;white-space:nowrap"><span aria-hidden="true">12 confirmed</span><span aria-hidden="true">3 likely</span></span>`
+    const found = await at(
+      page,
+      `<div data-column-sizing="content">${table(
+        [
+          { id: 'name', head: 'Name', width: 200, kind: 'name' },
+          { id: 'affected', head: 'Affected', width: 190, kind: 'text' },
+        ],
+        [
+          ['CVE-2099-0201', counts],
+          ['CVE-2099-0301', counts],
+        ]
+      )}</div>`
+    )
+    expect(found.columnDeadRoom).toEqual([])
+  })
+
+  test("needlessTruncation counts a header's kept sort-arrow room and a menu button as used", async ({
+    page,
+  }) => {
+    const head = (label: string) =>
+      `<button style="display:inline-flex;gap:4px;align-items:center"><span>${label}</span><svg data-slot="sort-arrow" width="14" height="14" style="opacity:0"></svg></button>`
+    const menu = `<button style="width:32px;height:32px;display:inline-flex;align-items:center;justify-content:center"><svg width="16" height="16"></svg></button>`
+    const found = await at(
+      page,
+      table(
+        [
+          { id: 'name', head: 'Name', width: 120, kind: 'name' },
+          { id: 'when', head: head('Signals and EPSS'), width: 150 },
+          { id: 'actions', head: '', width: 44, kind: 'actions' },
+        ],
+        [
+          [`<span style="${ELLIPSIS}">Payments platform external perimeter</span>`, '7 d', menu],
+          ['weekly', '2 h', menu],
+        ]
+      )
+    )
+    expect(found.needlessTruncation).toEqual([])
+  })
+
+  test('cellClip flags a line clamp kept on one line (it cuts bare)', async ({ page }) => {
+    const clamp = (text: string) =>
+      `<span style="display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;white-space:nowrap">${text}</span>`
+    const found = await at(
+      page,
+      table(
+        [
+          { id: 'name', head: 'Name', width: 200, kind: 'name' },
+          { id: 'scopes', head: 'Scopes', width: 120 },
+        ],
+        [
+          ['cmdb', clamp('Read assets, Change assets, Read scans')],
+          ['ci', clamp('Read findings')],
+        ]
+      )
+    )
+    expect(found.cellClip.join('\n')).toMatch(/Scopes of "cmdb": "Read assets, Change assets/)
+  })
+
+  test('needlessTruncation leaves out a few px of measuring gap', async ({ page }) => {
+    // The Type column misses a few px; the Date column has 12 px over: the
+    // gap a column's measuring leaves, not room to give.
+    const found = await at(
+      page,
+      table(
+        [
+          { id: 'name', head: 'Name', width: 72, kind: 'name' },
+          { id: 'type', head: 'Type', width: 150 },
+          { id: 'date', head: 'Date', width: 112 },
+        ],
+        [
+          ['nightly', `<span style="${ELLIPSIS}">Discover + fingerprints</span>`, 'Nov 30, 2026'],
+          ['weekly', 'Ports', 'Nov 29, 2026'],
+        ]
+      )
+    )
+    expect(found.needlessTruncation).toEqual([])
+  })
+
   test('the detectors read role=table lists too', async ({ page }) => {
     const row = (name: string, cell: string) =>
       `<div role="row" style="display:grid;grid-template-columns:200px 120px;height:40px;align-items:center"><div role="cell">${name}</div><div role="cell" style="overflow:hidden;white-space:nowrap">${cell}</div></div>`

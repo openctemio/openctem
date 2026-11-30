@@ -156,7 +156,7 @@ import { submitSignIn } from './auth'
  *                    inline-flex box, so the cut was bare. Chips are chipCut's
  *   needlessTruncation  a cell whose text ends in an ellipsis at its column's
  *                    edge while another column of the same table leaves at
- *                    least the missing width unused ("Discover +..." beside
+ *                    least the missing width, and 24 px, unused ("Discover +..." beside
  *                    a Name column with 300 px to spare)
  *   headerAlign      a number column (kind `number`, or every value a
  *                    number) whose values sit at one side and its header at
@@ -2086,14 +2086,32 @@ export async function findMatrixBreaks(
     // A progress bar is drawn content too: a progress cell fills its column.
     const CELL_BOX = `svg, img, input, select, textarea, [role="progressbar"], [role="meter"], ${CELL_CHIP}`
     const wrapRange = document.createRange()
-    /** The inline extent [left, right] of what a cell draws, or null when empty. */
-    const drawnExtent = (cell: Element): [number, number] | null => {
+    // What a person sees: aria-hidden decoration (run glyphs, a rate drawn
+    // beside its accessible name) is drawn all the same, so these checks
+    // read it; display, visibility, opacity and sr-only boxes still hide.
+    const unseen = (el: Element): boolean => {
+      for (let a: Element | null = el; a; a = a.parentElement) {
+        const cs = getComputedStyle(a)
+        if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') return true
+        const r = a.getBoundingClientRect()
+        if ((r.width <= 1 || r.height <= 1) && /hidden|clip/.test(cs.overflowX + cs.overflowY))
+          return true
+        if (cs.clip !== 'auto' && cs.clip !== '') return true
+      }
+      return false
+    }
+    const seen = (el: Element) => {
+      const r = el.getBoundingClientRect()
+      return r.width >= 1 && r.height >= 1 && !unseen(el)
+    }
+    /** The inline extent [left, right] of what a cell draws (decoration included). */
+    const seenExtent = (cell: Element): [number, number] | null => {
       let left = Infinity
       let right = -Infinity
       const tw = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT)
       for (let n = tw.nextNode(); n; n = tw.nextNode()) {
         const host = n.parentElement
-        if (!host || !(n.textContent ?? '').trim() || hidden(host)) continue
+        if (!host || !(n.textContent ?? '').trim() || unseen(host)) continue
         wrapRange.selectNodeContents(n)
         for (const b of Array.from(wrapRange.getClientRects())) {
           if (b.width < 1 || b.height < 1) continue
@@ -2101,9 +2119,16 @@ export async function findMatrixBreaks(
           right = Math.max(right, b.right)
         }
       }
-      for (const el of Array.from(cell.querySelectorAll(CELL_BOX))) {
-        if (!shown(el)) continue
+      // A control's whole box (a row menu button, not just its icon) and a
+      // header's sort arrow, whose room is kept while it is hidden (it shows
+      // on hover; a header never moves), are part of what a cell holds.
+      for (const el of Array.from(
+        cell.querySelectorAll(`${CELL_BOX}, button, [role="button"], [data-slot="sort-arrow"]`)
+      )) {
+        const arrow = el.getAttribute('data-slot') === 'sort-arrow'
+        if (arrow ? !el.parentElement || !seen(el.parentElement) : !seen(el)) continue
         const r = el.getBoundingClientRect()
+        if (r.width < 1 || r.height < 1) continue
         left = Math.min(left, r.left)
         right = Math.max(right, r.right)
       }
@@ -2199,7 +2224,7 @@ export async function findMatrixBreaks(
               ),
             ]) {
               if (!cell) continue
-              const ext = drawnExtent(cell)
+              const ext = seenExtent(cell)
               if (ext) used = Math.max(used, ext[1] - ext[0])
             }
             if (used / inner < 0.4 && inner - used >= 64)
@@ -2226,52 +2251,12 @@ export async function findMatrixBreaks(
     //                       chipCut's; a scroller (auto, scroll) is not a clip
     //   needlessTruncation  a cell whose text ends in an ellipsis at its
     //                       column's edge while another column of the same
-    //                       table leaves at least the missing width unused on
-    //                       every row (its widest content and its header)
+    //                       table leaves at least the missing width, and at
+    //                       least 24 px, unused on every row (its widest
+    //                       content and its header)
     //   headerAlign         a number column (kind `number`, or every value a
     //                       number) whose values sit at one side of the
     //                       column and its header at the other
-    // What a person sees: aria-hidden decoration (run glyphs, a rate drawn
-    // beside its accessible name) is drawn all the same, so these checks
-    // read it; display, visibility, opacity and sr-only boxes still hide.
-    const unseen = (el: Element): boolean => {
-      for (let a: Element | null = el; a; a = a.parentElement) {
-        const cs = getComputedStyle(a)
-        if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') return true
-        const r = a.getBoundingClientRect()
-        if ((r.width <= 1 || r.height <= 1) && /hidden|clip/.test(cs.overflowX + cs.overflowY))
-          return true
-        if (cs.clip !== 'auto' && cs.clip !== '') return true
-      }
-      return false
-    }
-    const seen = (el: Element) => {
-      const r = el.getBoundingClientRect()
-      return r.width >= 1 && r.height >= 1 && !unseen(el)
-    }
-    /** The inline extent [left, right] of what a cell draws (decoration included). */
-    const seenExtent = (cell: Element): [number, number] | null => {
-      let left = Infinity
-      let right = -Infinity
-      const tw = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT)
-      for (let n = tw.nextNode(); n; n = tw.nextNode()) {
-        const host = n.parentElement
-        if (!host || !(n.textContent ?? '').trim() || unseen(host)) continue
-        wrapRange.selectNodeContents(n)
-        for (const b of Array.from(wrapRange.getClientRects())) {
-          if (b.width < 1 || b.height < 1) continue
-          left = Math.min(left, b.left)
-          right = Math.max(right, b.right)
-        }
-      }
-      for (const el of Array.from(cell.querySelectorAll(CELL_BOX))) {
-        if (!seen(el)) continue
-        const r = el.getBoundingClientRect()
-        left = Math.min(left, r.left)
-        right = Math.max(right, r.right)
-      }
-      return right > left ? [left, right] : null
-    }
     type Grid = { el: Element; head: Element[]; rows: Element[][] }
     const gridsOf = (root: Element): Grid[] => {
       const out: Grid[] = []
@@ -2323,7 +2308,12 @@ export async function findMatrixBreaks(
       while (a && a !== cell && inlineLevel(a)) a = a.parentElement
       if (!a) return null
       const cs = getComputedStyle(a)
-      const clamp = /\d/.test(cs.webkitLineClamp) && /-webkit-(inline-)?box/.test(cs.display)
+      // A clamp ends in its ellipsis only where its text wraps: on one line
+      // (white-space nowrap) it cuts bare.
+      const clamp =
+        /\d/.test(cs.webkitLineClamp) &&
+        /-webkit-(inline-)?box/.test(cs.display) &&
+        !/^(nowrap|pre)$/.test(cs.whiteSpace)
       const ell =
         cs.textOverflow === 'ellipsis' &&
         !/flex|grid/.test(cs.display) &&
@@ -2342,6 +2332,7 @@ export async function findMatrixBreaks(
         )?.textContent,
         30
       )
+    const DEAD_MIN = 24
     const NUMBER = /^[-+−]?\d[\d.,\s]*(%|[kKmM])?$/
     const clipSeen = new Set<string>()
     for (const root of roots) {
@@ -2454,7 +2445,10 @@ export async function findMatrixBreaks(
               // Cut by the column, not by its own cap (a chip's 160 px).
               const rtl = getComputedStyle(eb).direction === 'rtl'
               if (rtl ? er.left > box.left + 2 : er.right < box.right - 2) continue
-              const donor = spare.findIndex((s, j) => j !== i && s >= missing)
+              // Room under DEAD_MIN is the gap a column's measuring leaves
+              // (a few px of text hinting, a header's kept arrow), not room
+              // another column could use.
+              const donor = spare.findIndex((s, j) => j !== i && s >= missing && s >= DEAD_MIN)
               if (donor < 0) continue
               truncSeen.add(i)
               out.needlessTruncation.push(
