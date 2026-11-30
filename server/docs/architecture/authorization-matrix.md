@@ -2075,7 +2075,8 @@ a personal address, or be a work domain nobody has verified.
 - **Trusted organizations** (`/api/v1/organization/trusts`):
   - reading needs owner/admin plus `members:read`; every change needs an owner with step-up;
   - the service checks the caller's side: the host asks and changes settings, the home accepts, either ends;
-  - a third organization gets 404.
+  - a third organization gets 404;
+  - a request answers the same for every domain and the host sees the home's name only after it accepts; 10 requests a day per host (`docs/architecture/trusted-organizations.md`).
 - **Home-realm sign-in:** an active trust lets a home organization's identity provider sign its people in to the host, within the trust's role ceiling (viewer or member). This is never weaker than the host's SSO and 2FA policy.
 - **Ending a trust** suspends the host's external members homed there.
 
