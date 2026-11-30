@@ -571,7 +571,7 @@ jobs:
       matrix:
         name: [openctem-server, openctem-web, openctem-console, openctem, openctem-gateway, migrations, seed]
     steps:
-      - uses: oras-project/setup-oras@5e2f2482b30b0cb3e14e67f89a80c88c659a7c63 # v2.0.3
+      - uses: oras-project/setup-oras@ac735097e22fe643015b0d19645f7c9a69942128 # v2.0.4
       - uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
