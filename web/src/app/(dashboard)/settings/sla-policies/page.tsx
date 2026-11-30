@@ -258,7 +258,7 @@ export default function SlaPoliciesPage() {
         meta: { kind: 'text', label: windowsLabel },
         header: windowsLabel,
         enableSorting: false,
-        cell: ({ row }) => <SlaWindows policy={row.original} />,
+        cell: ({ row }) => <SlaWindows policy={row.original} oneLine />,
       },
       {
         accessorKey: 'warning_threshold_pct',
