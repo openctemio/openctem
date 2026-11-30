@@ -15,6 +15,11 @@ export interface MoreChipProps {
   values: string[]
   /** Values are identifiers (IPs, hosts, ports): render them in mono. */
   mono?: boolean
+  /**
+   * How many values are hidden when the row has more than it was given (a
+   * server total): the count shown; the list holds `values`.
+   */
+  count?: number
 }
 
 /**
@@ -23,10 +28,11 @@ export interface MoreChipProps {
  * all: a hover-only tooltip left the values unreachable on touch screens and
  * inside drawers. Values are scanner-supplied text, rendered as text.
  */
-export function MoreChip({ label, values, mono = true }: MoreChipProps) {
+export function MoreChip({ label, values, mono = true, count: total }: MoreChipProps) {
   const { t } = useTranslation()
   const [copied, setCopied] = React.useState(false)
-  if (values.length === 0) return null
+  const count = Math.max(total ?? 0, values.length)
+  if (count === 0) return null
   return (
     <Popover>
       <PopoverTrigger asChild>
@@ -35,14 +41,14 @@ export function MoreChip({ label, values, mono = true }: MoreChipProps) {
           // The row opens the detail sheet on click; "+N" only opens its list.
           onClick={(e) => e.stopPropagation()}
           aria-label={t('assets.facts.moreAria', '{count} more {label}: {values}', {
-            count: values.length,
+            count,
             label,
             values: values.join(', '),
           })}
           className="rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&>[data-slot=fact-chip]]:hover:bg-accent"
         >
           <FactChip tone="muted" className="tabular-nums">
-            +{values.length}
+            +{count}
           </FactChip>
         </button>
       </PopoverTrigger>
@@ -52,7 +58,7 @@ export function MoreChip({ label, values, mono = true }: MoreChipProps) {
       >
         <div className="flex items-center justify-between gap-3 border-b px-3 py-2">
           <p className="text-xs font-medium text-muted-foreground">
-            {t('assets.facts.moreTitle', '{count} more {label}', { count: values.length, label })}
+            {t('assets.facts.moreTitle', '{count} more {label}', { count, label })}
           </p>
           <button
             type="button"

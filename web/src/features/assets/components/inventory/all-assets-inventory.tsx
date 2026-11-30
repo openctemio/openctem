@@ -923,6 +923,29 @@ export function AllAssetsInventory({ viewSwitcher }: { viewSwitcher?: ReactNode 
     />
   )
 
+  // What the default list hides, as quiet locked chips after the count.
+  const lockedChips =
+    !filters.attribution?.length && ((hiddenCount ?? 0) > 0 || (providerHidden ?? 0) > 0) ? (
+      <>
+        <InventoryHiddenChip count={hiddenCount} onShowAll={showAllAttributions} />
+        <InventoryProviderChip count={providerHidden} onShow={showProviderAddresses} />
+      </>
+    ) : undefined
+  const titleStart = titleModified ? (
+    // The shared view state: Modified, then Save view and Reset. On
+    // a phone the two actions are in the row's More; the lozenge stays.
+    <ListViewChanged
+      changed
+      actionsClassName="max-md:hidden"
+      onSave={openSaveView}
+      onReset={resetView}
+    />
+  ) : lens?.description ? (
+    <span className="hidden truncate text-xs text-muted-foreground md:inline">
+      {t(`assets.lensDescription.${lens.id}`, lens.description)}
+    </span>
+  ) : undefined
+
   return (
     <Main>
       <PageStack>
@@ -971,20 +994,15 @@ export function AllAssetsInventory({ viewSwitcher }: { viewSwitcher?: ReactNode 
               }
             />
           }
+          // What the default list leaves out (names hidden, provider
+          // addresses) sits after the count it qualifies, not alone on a
+          // row of its own under the toolbar (owner 2026-11-30).
           start={
-            titleModified ? (
-              // The shared view state: Modified, then Save view and Reset. On
-              // a phone the two actions are in the row's More; the lozenge stays.
-              <ListViewChanged
-                changed
-                actionsClassName="max-md:hidden"
-                onSave={openSaveView}
-                onReset={resetView}
-              />
-            ) : lens?.description ? (
-              <span className="hidden truncate text-xs text-muted-foreground md:inline">
-                {t(`assets.lensDescription.${lens.id}`, lens.description)}
-              </span>
+            titleModified || lens?.description || lockedChips ? (
+              <>
+                {titleStart}
+                {lockedChips}
+              </>
             ) : undefined
           }
         >
@@ -1139,21 +1157,6 @@ export function AllAssetsInventory({ viewSwitcher }: { viewSwitcher?: ReactNode 
                 }
                 toolbarBelow={
                   <InventoryFilterBar
-                    locked={
-                      !filters.attribution?.length &&
-                      ((hiddenCount ?? 0) > 0 || (providerHidden ?? 0) > 0) ? (
-                        <>
-                          <InventoryHiddenChip
-                            count={hiddenCount}
-                            onShowAll={showAllAttributions}
-                          />
-                          <InventoryProviderChip
-                            count={providerHidden}
-                            onShow={showProviderAddresses}
-                          />
-                        </>
-                      ) : undefined
-                    }
                     chips={chips}
                     filters={filters}
                     onChange={setFilters}

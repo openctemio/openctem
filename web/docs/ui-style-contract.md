@@ -858,9 +858,13 @@ reference.
   | `actions`, `decisions` | content        | 200, 400 | 0      | never             |
   1. Each column asks for its content (widest cell or header, padding
      included), clamped to its floor and cap.
-  2. Spare room: first a value longer than its cap grows to its whole
-     length (never cut meaning when there is room), then the flexible columns
-     (weight above 0, the title first) share the rest by weight.
+  2. Spare room: a value longer than its cap grows to its whole length
+     (never cut meaning when there is room). No column grows past its
+     content: the room left goes to the row's end (the row menu column,
+     end-aligned, else the last column), so the columns sit side by side with
+     one gap and no blank room between them. A cell that folds its chips
+     (`useFitCount`) asks for the width of all of them (`data-fit-natural`),
+     up to its cap, not for its folded self.
   3. Short room: optional columns drop first (`meta.dropOrder`: 1 drops first),
      while the title would get less than its content or 320 px; then the
      flexible columns give way to their floor, the title least; a whole value
@@ -896,6 +900,14 @@ reference.
   one line are whole or folded into a "+N" popover that lists them all.
   Fold by measured width with `useFitCount` (`foldToFit` is the shared rule,
   used by `FilterChipsRow` too); no chip shrinks or is clipped by its cell.
+  A table cell of chips is `ChipLine` (or `LabelChips` / `SurfaceFactsLine`,
+  which fold by the same rule): one line at the row height, each chip capped
+  with an ellipsis and its whole text in its title. A control after the chips
+  (Labels' "Add label", a 24 px icon button) keeps its room (`reserve`) and
+  shows on row hover or focus, always on a touch screen. The layout matrix
+  fails a cell whose chips wrap or a row taller than its table's usual row
+  (`rowWrap`), a chip cut at its cell's edge (`chipCut`), and a content-sized
+  column whose content uses under 40 % of it (`columnDeadRoom`).
 - **Density** (D14): `compact` (32px rows) or `comfortable` (40px). Single-line
   lists (findings, scans, sensors, single-line asset lists) default to
   compact; lists with multi-line rows (service rows, grouped cards on phones)

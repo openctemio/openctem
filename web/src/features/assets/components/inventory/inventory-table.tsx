@@ -482,12 +482,13 @@ export function InventoryTable({
           // Drops last of the optional columns on a narrow frame (Columns
           // turns it back on; the row sheet lists the facts).
           dropOrder: DROP_ORDER.service,
-          // The cell folds its chips to the width it is given, so measuring it
-          // would size the column to its folded self: it keeps the room of the
-          // status, the port and "+N" (the width of its facts line).
+          // The cell folds its chips to the width it is given; the column asks
+          // for its whole facts line (`data-fit-natural`) up to 440 px, and
+          // never goes below the status, the port and "+N".
           minWidth: 268,
+          maxWidth: 440,
           sizeReason:
-            'service facts fold into "+N" to the column width, so the content cannot size it',
+            'service facts fold into "+N": a floor for the status, the port and "+N", a cap so the facts line does not take the row',
           label: t('assets.facts.title', 'Service facts'),
         },
         enableSorting: false,
@@ -645,7 +646,6 @@ export function InventoryTable({
         ),
         cell: ({ row }) => (
           <LabelChips
-            className="max-w-[240px]"
             labels={row.original.tags ?? []}
             onSave={
               canWriteAssets

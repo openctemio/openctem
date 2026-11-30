@@ -10,11 +10,23 @@ import { foldToFit } from '@/lib/fit-row'
  * items show once, then the row folds), and the row re-folds when it is
  * resized. Where nothing can be measured (jsdom, a hidden row) every item
  * shows. The fold rule is `foldToFit`: whole items in order, the rest in
- * "+N".
+ * "+N". The row carries `data-fit-natural`, the width it needs to show every
+ * item, so a content-sized table column is as wide as the whole row.
  */
 export function useFitCount<T extends HTMLElement>(
   keys: readonly string[],
-  { gap, more, alwaysMore = false }: { gap: number; more: number; alwaysMore?: boolean }
+  {
+    gap,
+    more,
+    alwaysMore = false,
+    reserve = 0,
+  }: {
+    gap: number
+    more: number
+    alwaysMore?: boolean
+    /** Room always kept at the row's end for a control after the items (px, its gap included). */
+    reserve?: number
+  }
 ): { rowRef: React.RefObject<T | null>; fit: number } {
   const rowRef = React.useRef<T>(null)
   const widths = React.useRef(new Map<string, number>())
@@ -63,16 +75,27 @@ export function useFitCount<T extends HTMLElement>(
       total === 0 || unmeasured
         ? list.length
         : foldToFit(
-            total,
+            Math.max(0, total - reserve),
             list.map((k) => widths.current.get(k) ?? 0),
             gap,
             more,
             alwaysMore
           )
+    // The row's whole width (every item, then "+N" when some always fold),
+    // for a content-sized table: its column asks for this width, not for the
+    // folded row it holds (measure-columns.ts reads `data-fit-natural`).
+    if (!unmeasured && list.length > 0) {
+      const all =
+        list.reduce((s, k) => s + (widths.current.get(k) ?? 0), 0) +
+        gap * Math.max(0, list.length - 1) +
+        (alwaysMore ? gap + more : 0) +
+        reserve
+      row.dataset.fitNatural = String(Math.ceil(all))
+    } else delete row.dataset.fitNatural
     if (next !== fit) setFit(next)
     // The fold settles: it only reads cached widths and the row's own width,
     // which folding does not change.
-  }, [list, tick, fit, gap, more, alwaysMore])
+  }, [list, tick, fit, gap, more, alwaysMore, reserve])
 
   return { rowRef, fit: Math.min(fit, keys.length) }
 }
