@@ -1699,10 +1699,12 @@ export function DataTable<TData, TValue>({
         // other columns scroll instead.
         // With content widths the name has its measured width (cut only
         // when the frame is short), so the cap applies to kind sizing only.
+        // Content widths hold the name's floor themselves (column-sizing.ts
+        // nameFloor, used only while room is short): no CSS floor that would
+        // widen a short name past its content.
         pin.fallback &&
-          (allocated
-            ? NAME_COLUMN_FLOOR
-            : cn(NAME_COLUMN_FLOOR, 'max-w-[min(26rem,38vw)] whitespace-normal'))
+          !allocated &&
+          cn(NAME_COLUMN_FLOOR, 'max-w-[min(26rem,38vw)] whitespace-normal')
       ),
       style: {
         ...width,
@@ -1719,7 +1721,9 @@ export function DataTable<TData, TValue>({
     const props = pinnedPropsBase(columnId)
     const primary = (table.getColumn(columnId)?.columnDef.meta as { primary?: boolean } | undefined)
       ?.primary
-    return primary ? { ...props, className: cn(props.className, NAME_COLUMN_FLOOR) } : props
+    return primary && !allocated
+      ? { ...props, className: cn(props.className, NAME_COLUMN_FLOOR) }
+      : props
   }
 
   // Content sizing: measure the header and the rows on screen before paint

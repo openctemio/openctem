@@ -322,8 +322,6 @@ export function ReceiptHistory() {
         meta: {
           kind: 'name',
           label: t('findings.receiptHistory.col.source', 'Source'),
-          // Its floor, so the change column cannot grow into the room of
-          // the tool name and push the last columns past the frame.
         },
         cell: ({ row }) => (
           <span className="block min-w-0">
