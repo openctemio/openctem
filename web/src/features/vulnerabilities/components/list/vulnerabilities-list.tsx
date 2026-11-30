@@ -1121,7 +1121,6 @@ function VulnerabilitiesListBody() {
           <DataTable
             columns={columns}
             // Widths follow the header and the rows on screen (column-sizing.ts).
-            columnSizing="content"
             data={rows}
             error={readError}
             onRetry={() => void mutate()}

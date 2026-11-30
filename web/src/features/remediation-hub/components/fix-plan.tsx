@@ -55,19 +55,6 @@ const STATE_VIEWS: TaskView[] = ['open', 'verifying', 'on_hold', 'closed', 'all'
 /** The orders the API can return; risk removed (the rank) is the plan's own. */
 type PlanSort = 'risk' | 'deadline'
 
-/**
- * Table frame widths (px) under which a column folds away, as a running sum
- * in the order the columns join: the ranked task, risk, state and deadline stay
- * from the narrowest table; then findings, the running share, progress and
- * the owner.
- */
-export const PLAN_HIDE_BELOW = {
-  findings: 720,
-  share: 1000,
-  progress: 960,
-  owner: 1200,
-} as const
-
 export interface PlanRow {
   task: RemediationTask
   /** 1-based place in the risk order, or undefined in another order. */
@@ -213,7 +200,7 @@ export function FixPlan() {
         meta: {
           kind: 'number',
           label: t('remediationHub.plan.columns.findings'),
-          hideBelow: PLAN_HIDE_BELOW.findings,
+          dropOrder: 4,
         },
         cell: ({ row }) => (
           <span className="font-mono text-sm tabular-nums">{row.original.task.counts.total}</span>
@@ -226,7 +213,6 @@ export function FixPlan() {
           kind: 'number',
           label: t('remediationHub.plan.columns.risk'),
           headerHint: t('remediationHub.risk.explain'),
-          width: 88,
         },
         cell: ({ row }) => (
           <span className="font-mono text-sm tabular-nums">
@@ -244,8 +230,7 @@ export function FixPlan() {
           kind: 'text',
           label: t('remediationHub.plan.columns.share'),
           headerHint: t('remediationHub.plan.shareHint'),
-          width: 104,
-          hideBelow: PLAN_HIDE_BELOW.share,
+          dropOrder: 2,
         },
         cell: ({ row }) => (
           <RunningShare
@@ -271,14 +256,14 @@ export function FixPlan() {
         meta: {
           kind: 'owner',
           label: t('remediationHub.tasks.columns.owner'),
-          hideBelow: PLAN_HIDE_BELOW.owner,
+          dropOrder: 1,
         },
         cell: ({ row }) => <CellText className="text-sm">{ownerOf(row.original.task)}</CellText>,
       },
       {
         id: 'deadline',
         header: t('remediationHub.tasks.columns.deadline'),
-        meta: { kind: 'due', label: t('remediationHub.tasks.columns.deadline'), width: 212 },
+        meta: { kind: 'due', label: t('remediationHub.tasks.columns.deadline') },
         cell: ({ row }) => <PlanDeadline task={row.original.task} />,
       },
       {
@@ -288,8 +273,7 @@ export function FixPlan() {
         meta: {
           kind: 'text',
           label: t('remediationHub.tasks.columns.progress'),
-          width: 128,
-          hideBelow: PLAN_HIDE_BELOW.progress,
+          dropOrder: 3,
         },
         cell: ({ row }) => <TaskProgressCell task={row.original.task} />,
       }

@@ -114,7 +114,7 @@ function usePathColumns(node: string): ColumnDef<WebPathEndpoint>[] {
         meta: {
           kind: 'number',
           label: t('attackSurface.paths.col.status', 'Last status'),
-          hideBelow: 600,
+          dropOrder: 4,
         },
         cell: ({ row }) => <span className="tabular-nums">{row.original.last_status || '-'}</span>,
       },
@@ -140,8 +140,7 @@ function usePathColumns(node: string): ColumnDef<WebPathEndpoint>[] {
         meta: {
           kind: 'text',
           label: t('attackSurface.paths.col.contentType', 'Content type'),
-          hideBelow: 900,
-          maxWidth: 180,
+          dropOrder: 2,
         },
         cell: ({ row }) => (
           <span className="truncate text-sm text-muted-foreground">
@@ -156,8 +155,7 @@ function usePathColumns(node: string): ColumnDef<WebPathEndpoint>[] {
         meta: {
           kind: 'datetime-recent',
           label: t('attackSurface.web.col.lastSeen', 'Last seen'),
-          width: 128,
-          hideBelow: 760,
+          dropOrder: 3,
         },
         cell: ({ row }) => (
           <RelativeTime date={row.original.last_seen_at} className="block truncate" />
@@ -167,7 +165,7 @@ function usePathColumns(node: string): ColumnDef<WebPathEndpoint>[] {
         id: 'auth',
         header: t('attackSurface.web.col.auth', 'Auth'),
         enableSorting: false,
-        meta: { kind: 'status', label: t('attackSurface.web.col.auth', 'Auth'), hideBelow: 420 },
+        meta: { kind: 'status', label: t('attackSurface.web.col.auth', 'Auth'), dropOrder: 5 },
         cell: ({ row }) => <AuthPill state={row.original.auth_state} />,
       },
       {
@@ -177,7 +175,7 @@ function usePathColumns(node: string): ColumnDef<WebPathEndpoint>[] {
         meta: {
           kind: 'number',
           label: t('attackSurface.web.col.params', 'Params'),
-          hideBelow: 960,
+          dropOrder: 1,
         },
         cell: ({ row }) => <span className="tabular-nums">{row.original.param_count ?? 0}</span>,
       },
