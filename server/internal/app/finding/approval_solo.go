@@ -200,8 +200,14 @@ func (s *VulnerabilityService) SelfApproveSolo(ctx context.Context, in SelfAppro
 	if err != nil {
 		return nil, err
 	}
-	if !f.CanTransitionTo(status) {
-		return nil, fmt.Errorf("%w: cannot transition from %s to %s", shared.ErrValidation, f.Status(), status)
+	// The same move rule as a second person's approval: the platform and the
+	// organization's lifecycle, with the sole member as the actor.
+	cands, err := s.lifecycleCandidates(ctx, tid)
+	if err != nil {
+		return nil, err
+	}
+	if err := approvalMoveError(ctx, cands, f, uid, status); err != nil {
+		return nil, err
 	}
 	if status == vulnerability.FindingStatusAccepted && a.ExpiresAt == nil {
 		// A request made before an end was required: the self-approval limit.
@@ -394,6 +400,10 @@ func (s *VulnerabilityService) SelfApproveSoloBatch(ctx context.Context, in Self
 		byFinding[f.ID()] = f
 	}
 	accepted := b.RequestedStatus == vulnerability.FindingStatusAccepted
+	cands, err := s.lifecycleCandidates(ctx, in.TenantID)
+	if err != nil {
+		return nil, err
+	}
 	shortened := 0
 	finish := func(a *vulnerability.Approval) (*vulnerability.FindingActivity, bool, error) {
 		// Every member is the requester's own request; an AI application's
@@ -405,8 +415,7 @@ func (s *VulnerabilityService) SelfApproveSoloBatch(ctx context.Context, in Self
 		if !ok {
 			return nil, false, nil
 		}
-		if d := vulnerability.EvaluateTransition(transitionFactsOf(f), personActor(in.UserID, TransitionPermissions{Write: true}),
-			b.RequestedStatus); d.Mode != vulnerability.TransitionRequest || !d.Allowed {
+		if approvalMoveError(ctx, cands, f, in.UserID, b.RequestedStatus) != nil {
 			return nil, false, nil
 		}
 		if accepted {

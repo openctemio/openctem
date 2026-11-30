@@ -63,11 +63,38 @@ func TestScreenMatch(t *testing.T) {
 			want: []string{vulnerability.HoldEdgeBlockPage},
 		},
 		{
+			name: "vercel challenge by header",
+			finding: ctis.Finding{EvidenceItems: []ctis.EvidenceItem{
+				httpEvidence(403, vercelBody, "Server", "Vercel", "X-Vercel-Id", "fra1::abcd", "X-Vercel-Mitigated", "challenge"),
+			}},
+			want: []string{vulnerability.HoldEdgeBlockPage},
+		},
+		{
+			name: "vercel checkpoint page without the header",
+			finding: ctis.Finding{EvidenceItems: []ctis.EvidenceItem{
+				httpEvidence(403, vercelBody, "Server", "Vercel"),
+			}},
+			want: []string{vulnerability.HoldEdgeBlockPage},
+		},
+		{
+			name: "vercel firewall deny",
+			finding: ctis.Finding{EvidenceItems: []ctis.EvidenceItem{
+				httpEvidence(403, "Forbidden", "Server", "Vercel", "X-Vercel-Mitigated", "deny"),
+			}},
+			want: []string{vulnerability.HoldEdgeBlockPage},
+		},
+		{
+			name: "vercel fronted real content is not held",
+			finding: ctis.Finding{EvidenceItems: []ctis.EvidenceItem{
+				httpEvidence(200, "<title>Shop</title>", "Server", "Vercel", "X-Vercel-Id", "fra1::abcd"),
+			}},
+		},
+		{
 			name: "checkpoint page with Retry-After",
 			finding: ctis.Finding{EvidenceItems: []ctis.EvidenceItem{
 				httpEvidence(403, vercelBody, "Server", "Vercel", "X-Vercel-Mitigated", "challenge", "Retry-After", "0"),
 			}},
-			want: []string{vulnerability.HoldThrottledResponse},
+			want: []string{vulnerability.HoldEdgeBlockPage, vulnerability.HoldThrottledResponse},
 		},
 		{
 			name:    "429",
