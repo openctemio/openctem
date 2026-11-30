@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { DashboardWidget } from '../api/dashboards.types'
 import { layoutHintFor, withTemplateWidgets } from '../layout-hint'
-import { templateByKey, templateLayout } from '../templates'
+import { DASHBOARD_TEMPLATES, templateByKey, templateLayout } from '../templates'
 
 const w = (id: string, metric: string): DashboardWidget => ({
   widget_type: 'metric',
@@ -14,7 +14,7 @@ const w = (id: string, metric: string): DashboardWidget => ({
 
 describe('layout hint', () => {
   it('a current copy of each offered template has nothing missing', () => {
-    for (const key of ['ctem', 'executive', 'surface', 'program', 'triage'] as const) {
+    for (const { key } of DASHBOARD_TEMPLATES) {
       const layout = templateLayout(templateByKey(key))
       expect(layoutHintFor({ layout, kind: 'personal' })).toBeNull()
     }
@@ -45,7 +45,7 @@ describe('layout hint', () => {
       'ctem.loop',
       'exposure.levers',
       'surface.new_assets',
-      'certificates.expiry',
+      'intel.emerging_threats',
     ])
     const next = withTemplateWidgets(layout, templateByKey('ctem'), hint!.missing)
     const metrics = next.map((x) => (x.config as { data: { metric: string } }).data.metric)
@@ -79,13 +79,19 @@ describe('layout hint', () => {
     ]
     const before = structuredClone(layout)
     const hint = layoutHintFor({ layout, kind: 'personal' })
-    expect(hint).toMatchObject({ template: 'ctem', missing: ['ctem.loop'], rearranged: true })
+    expect(hint).toMatchObject({
+      template: 'ctem',
+      missing: ['ctem.loop', 'intel.emerging_threats'],
+      rearranged: true,
+    })
     // Looking never edits the stored layout; only the person's choice does.
     expect(layout).toEqual(before)
     // Adding the missing widget keeps every existing one in place and size.
     const next = withTemplateWidgets(layout, templateByKey('ctem'), hint!.missing)
     expect(
-      next.filter((x) => (x.config as { id: string }).id !== 'w_ct22').map((x) => [x.w, x.h])
+      next
+        .filter((x) => !['w_ct22', 'w_ct42'].includes((x.config as { id: string }).id))
+        .map((x) => [x.w, x.h])
     ).toEqual(before.map((x) => [x.w, x.h]))
     // A copy of the new default raises no hint.
     expect(
@@ -113,7 +119,7 @@ describe('layout hint', () => {
   })
 
   it('a full copy in the earlier order or sizes is offered the new arrangement, nothing to add', () => {
-    for (const key of ['ctem', 'executive', 'surface', 'program', 'triage'] as const) {
+    for (const { key } of DASHBOARD_TEMPLATES) {
       const tpl = templateLayout(templateByKey(key))
       const moved = [tpl[2], ...tpl.slice(0, 2), ...tpl.slice(3)]
       expect(layoutHintFor({ layout: moved, kind: 'personal' })).toMatchObject({
