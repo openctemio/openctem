@@ -54,6 +54,7 @@ import {
 } from '../api/address-decisions-api'
 import { refreshEASMSuggestions } from '../hooks/use-easm-suggestions'
 import { BreakText } from '@/features/shared/components/break-text'
+import { NETWORK_BULK_MAX, NetworkQuestionTable } from './easm-network-questions'
 
 type TFn = ReturnType<typeof useTranslation>['t']
 
@@ -128,6 +129,8 @@ interface Pending {
   kind: 'add' | 'reject' | 'yes' | 'no'
   title: string
   desc: string
+  /** A second sentence after desc (what a narrower decision leaves open). */
+  note?: string
   confirm: string
   /** What changes, one line each. */
   items: string[]
@@ -163,6 +166,8 @@ export function AddressGroupsCard({
   const [allWaiting, setAllWaiting] = useState(false)
   const [pending, setPending] = useState<Pending | null>(null)
   const [includeShared, setIncludeShared] = useState(false)
+  // Bumped after every decision: clears the network table's selection.
+  const [decided, setDecided] = useState(0)
 
   const groups = useMemo(() => card.groups ?? [], [card.groups])
   const waiting = card.count ?? 0
@@ -173,7 +178,7 @@ export function AddressGroupsCard({
         .sort((a, b) => Number((b.waiting ?? 0) > 0) - Number((a.waiting ?? 0) > 0)),
     [groups]
   )
-  const asked = groups.filter((g) => g.kind === 'other_network')
+  const asked = useMemo(() => groups.filter((g) => g.kind === 'other_network'), [groups])
   const shared = groups.filter((g) => !OWN_KINDS.has(g.kind ?? '') && g.kind !== 'other_network')
   const byAddress = useMemo(() => {
     const m = new Map<string, EASMSuggestionAddress>()
@@ -212,6 +217,7 @@ export function AddressGroupsCard({
 
   const done = async () => {
     clear()
+    setDecided((n) => n + 1)
     await refreshEASMSuggestions()
   }
 
@@ -287,7 +293,7 @@ export function AddressGroupsCard({
     else toast.success(text, { duration: UNDO_TOAST_MS, action: undo })
   }
 
-  const confirmAdd = (sel: Selection, title: string, ranges: string[] = []) => {
+  const confirmAdd = (sel: Selection, title: string, ranges: string[] = [], note?: string) => {
     const plan = planOf(sel, ranges)
     const count = plan.owners.reduce((n, o) => n + o.count, 0)
     const total = sel.allWaiting ? needYou : count
@@ -309,6 +315,7 @@ export function AddressGroupsCard({
         `${K}.addDesc`,
         'Each line becomes a scope entry, so full scans may reach it on the next coverage pass. Addresses next to each other become one range, and a range holds only the addresses you chose. A name pointing at an address does not prove the address is yours. If your organization requires approval, the entries wait for your approvers. You can remove them on the Scope page.'
       ),
+      note,
       confirm: t('scope.bulk.confirm', 'Add to scope'),
       items: Array.from(new Set(items)),
       more: Math.max(total - items.length, 0),
@@ -332,7 +339,7 @@ export function AddressGroupsCard({
     })
   }
 
-  const confirmReject = (sel: Selection, title?: string) => {
+  const confirmReject = (sel: Selection, title?: string, note?: string) => {
     const groupAddrs = sel.groups.flatMap((k) => groups.find((g) => g.key === k)?.addresses ?? [])
     const listed = sel.allWaiting
       ? (card.addresses ?? []).map((a) => a.address ?? '').filter(Boolean)
@@ -353,6 +360,7 @@ export function AddressGroupsCard({
         'attackSurface.decide.notOursDesc',
         'They are never scanned or suggested again, until someone undoes it on the asset.'
       ),
+      note,
       confirm: t('attackSurface.decide.notOurs', 'Not ours'),
       items: listed,
       more: Math.max(total - listed.length, 0),
@@ -407,88 +415,143 @@ export function AddressGroupsCard({
     }
   }
 
-  const confirmNetwork = (g: EASMSuggestionGroup, ours: boolean) => {
-    const network = groupNetworkName(g)
-    const count = g.addresses?.length ?? 0
+  /** The undo of one "Ours" answer: the seed it recorded goes. */
+  const undoOurs = (seedIds: string[]) =>
+    canRemove && seedIds.length > 0
+      ? {
+          label: t('attackSurface.decide.undo', 'Undo'),
+          onClick: () =>
+            void Promise.all(seedIds.map((id) => removeNetworkSeed(id)))
+              .then(() => refreshEASMSuggestions())
+              .catch((err) =>
+                toast.error(
+                  getErrorMessage(err, t('attackSurface.decide.undoFailed', 'Undo failed'))
+                )
+              ),
+        }
+      : undefined
+
+  /** The undo of "Not ours": the networks are asked again, their addresses wait again. */
+  const undoNotOurs = (declinedIds: string[], assetIds: string[]) => ({
+    label: t('attackSurface.decide.undo', 'Undo'),
+    onClick: () =>
+      void Promise.all([
+        ...declinedIds.map((id) => undoDeclinedNetwork(id)),
+        assetIds.length ? decideAttribution(assetIds, 'automatic') : Promise.resolve(),
+      ])
+        .then(() => refreshEASMSuggestions())
+        .catch((err) =>
+          toast.error(getErrorMessage(err, t('attackSurface.decide.undoFailed', 'Undo failed')))
+        ),
+  })
+
+  /**
+   * "Is this network yours?" for one network or a selection, after a dialog
+   * that lists them. A selection sends the same one-network call per network,
+   * one after the other (the first may ask the person to confirm their
+   * sign-in; the rest reuse it), so each keeps its own checks, audit row and
+   * undo. A partial failure says how many were saved.
+   */
+  const confirmNetworks = (gs: EASMSuggestionGroup[], ours: boolean) => {
+    if (gs.length === 0) return
+    if (gs.length > NETWORK_BULK_MAX) {
+      toast.error(
+        t(`${K}.tooMany`, 'Choose at most {max} networks at once', { max: NETWORK_BULK_MAX })
+      )
+      return
+    }
+    const one = gs.length === 1 ? gs[0] : undefined
+    const network = one ? groupNetworkName(one) : ''
+    const addrCount = gs.reduce((n, g) => n + (g.addresses?.length ?? 0), 0)
     setPending({
       kind: ours ? 'yes' : 'no',
-      title: ours
-        ? t(`${K}.yesTitle`, 'Record {network} as your network?', { network })
-        : t(`${K}.noTitle`, 'Mark {network} as not yours?', { network }),
+      title: one
+        ? ours
+          ? t(`${K}.yesTitle`, 'Record {network} as your network?', { network })
+          : t(`${K}.noTitle`, 'Mark {network} as not yours?', { network })
+        : ours
+          ? t(`${K}.yesTitleMany`, 'Record {count} networks as yours?', { count: gs.length })
+          : t(`${K}.noTitleMany`, 'Mark {count} networks as not yours?', { count: gs.length }),
       desc: ours
         ? t(
             `${K}.yesDesc`,
             'Addresses in this network that your in-scope names resolve to, now and later, are added to scope automatically when the evidence is strong, through your approval rules. The others stay here with their evidence. You can remove it under Scope > Networks.'
           )
-        : plural(
-            t,
-            `${K}.noDesc`,
-            count,
-            'Its address is marked not yours, and you are not asked about this network again.',
-            'Its {count} addresses are marked not yours, and you are not asked about this network again.'
-          ),
-      confirm: ours ? t(`${K}.yes`, 'Yes, it is ours') : t(`${K}.no`, 'No, not ours'),
-      items: g.addresses ?? [],
+        : one
+          ? plural(
+              t,
+              `${K}.noDesc`,
+              addrCount,
+              'Its address is marked not yours, and you are not asked about this network again.',
+              'Its {count} addresses are marked not yours, and you are not asked about this network again.'
+            )
+          : t(
+              `${K}.noDescMany`,
+              'Their {count, plural, one {# address is} other {# addresses are}} marked not yours, and you are not asked about these networks again.',
+              { count: addrCount }
+            ),
+      confirm: ours ? t(`${K}.ours`, 'Ours') : t(`${K}.notOursNetwork`, 'Not ours'),
+      items: one ? (one.addresses ?? []) : gs.map(groupNetworkName),
       run: async () => {
-        const res = await answerNetwork(g.key ?? '', ours)
-        if (ours) {
-          const n = res.auto_added ?? 0
-          toast.success(
-            n > 0
-              ? plural(
-                  t,
-                  `${K}.yesDoneAdded`,
-                  n,
-                  'Network recorded; 1 entry added',
-                  'Network recorded; {count} entries added'
-                )
-              : t(`${K}.yesDone`, 'Network recorded as yours'),
-            {
-              duration: UNDO_TOAST_MS,
-              action:
-                canRemove && res.seed_id
-                  ? {
-                      label: t('attackSurface.decide.undo', 'Undo'),
-                      onClick: () =>
-                        void removeNetworkSeed(res.seed_id!)
-                          .then(() => refreshEASMSuggestions())
-                          .catch((err) =>
-                            toast.error(
-                              getErrorMessage(
-                                err,
-                                t('attackSurface.decide.undoFailed', 'Undo failed')
-                              )
-                            )
-                          ),
-                    }
-                  : undefined,
-            }
-          )
-          await invalidateScopeCache()
-        } else {
-          const ids = res.rejected?.asset_ids ?? []
-          toast.success(t(`${K}.noDone`, 'Network marked not yours'), {
-            duration: UNDO_TOAST_MS,
-            action: {
-              label: t('attackSurface.decide.undo', 'Undo'),
-              onClick: () =>
-                void Promise.all([
-                  res.declined_id ? undoDeclinedNetwork(res.declined_id) : Promise.resolve(),
-                  ids.length ? decideAttribution(ids, 'automatic') : Promise.resolve(),
-                ])
-                  .then(() => refreshEASMSuggestions())
-                  .catch((err) =>
-                    toast.error(
-                      getErrorMessage(err, t('attackSurface.decide.undoFailed', 'Undo failed'))
-                    )
-                  ),
-            },
-          })
+        const seedIds: string[] = []
+        const declinedIds: string[] = []
+        const assetIds: string[] = []
+        let added = 0
+        let saved = 0
+        let firstErr: unknown = null
+        for (const g of gs) {
+          try {
+            const res = await answerNetwork(g.key ?? '', ours)
+            saved++
+            added += res.auto_added ?? 0
+            if (res.seed_id) seedIds.push(res.seed_id)
+            if (res.declined_id) declinedIds.push(res.declined_id)
+            assetIds.push(...(res.rejected?.asset_ids ?? []))
+          } catch (err) {
+            firstErr ??= err
+          }
         }
+        if (saved === 0) throw firstErr
+        const undo = ours ? undoOurs(seedIds) : undoNotOurs(declinedIds, assetIds)
+        const text = ours
+          ? added > 0
+            ? plural(
+                t,
+                `${K}.yesDoneAdded`,
+                added,
+                'Network recorded; 1 entry added',
+                'Network recorded; {count} entries added'
+              )
+            : saved === 1
+              ? t(`${K}.yesDone`, 'Network recorded as yours')
+              : t(`${K}.yesDoneMany`, '{count} networks recorded as yours', { count: saved })
+          : saved === 1
+            ? t(`${K}.noDone`, 'Network marked not yours')
+            : t(`${K}.noDoneMany`, '{count} networks marked not yours', { count: saved })
+        if (saved < gs.length) {
+          toast.warning(
+            t(`${K}.partial`, '{text}. {failed} of {total} could not be saved: {reason}', {
+              text,
+              failed: gs.length - saved,
+              total: gs.length,
+              reason: getErrorMessage(
+                firstErr,
+                t('attackSurface.decide.notOursFailed', 'Not saved')
+              ),
+            }),
+            { duration: UNDO_TOAST_MS, action: undo }
+          )
+        } else {
+          toast.success(text, { duration: UNDO_TOAST_MS, action: undo })
+        }
+        if (ours) await invalidateScopeCache()
         await done()
       },
     })
   }
+
+  const onOurs = (gs: EASMSuggestionGroup[]) => confirmNetworks(gs, true)
+  const onNotOurs = (gs: EASMSuggestionGroup[]) => confirmNetworks(gs, false)
 
   const undoDecline = async (id: string) => {
     try {
@@ -502,40 +565,44 @@ export function AddressGroupsCard({
   const sel: Selection = { addresses: Array.from(selected), groups: [], allWaiting }
   const selCount = allWaiting ? needYou : selected.size
   const shownOwn = limit ? own.slice(0, limit) : own
+  const addGroup = (g: EASMSuggestionGroup, note?: string) =>
+    confirmAdd(
+      { addresses: [], groups: [g.key ?? ''], allWaiting: false },
+      g.range
+        ? t(`${K}.addRangeTitle`, 'Add {range} to scope?', { range: g.range })
+        : plural(
+            t,
+            `${K}.addGroupTitle`,
+            g.addresses?.length ?? 0,
+            'Add the address of {network}?',
+            'Add all {count} addresses of {network}?',
+            { network: groupTitle(t, g) }
+          ),
+      g.range && !g.shared ? [g.range] : [],
+      note
+    )
+  const rejectGroup = (g: EASMSuggestionGroup, note?: string) =>
+    confirmReject(
+      { addresses: [], groups: [g.key ?? ''], allWaiting: false },
+      plural(
+        t,
+        `${K}.notOursGroupTitle`,
+        g.addresses?.length ?? 0,
+        'Mark the address of {network} as not yours?',
+        'Mark all {count} addresses of {network} as not yours?',
+        { network: groupTitle(t, g) }
+      ),
+      note
+    )
   const rowProps = {
     byAddress,
     selected,
     onToggle: toggle,
     canAdd,
     canDecide,
-    onAddGroup: (g: EASMSuggestionGroup) =>
-      confirmAdd(
-        { addresses: [], groups: [g.key ?? ''], allWaiting: false },
-        g.range
-          ? t(`${K}.addRangeTitle`, 'Add {range} to scope?', { range: g.range })
-          : plural(
-              t,
-              `${K}.addGroupTitle`,
-              g.addresses?.length ?? 0,
-              'Add the address of {network}?',
-              'Add all {count} addresses of {network}?',
-              { network: groupTitle(t, g) }
-            ),
-        g.range && !g.shared ? [g.range] : []
-      ),
-    onRejectGroup: (g: EASMSuggestionGroup) =>
-      confirmReject(
-        { addresses: [], groups: [g.key ?? ''], allWaiting: false },
-        plural(
-          t,
-          `${K}.notOursGroupTitle`,
-          g.addresses?.length ?? 0,
-          'Mark the address of {network} as not yours?',
-          'Mark all {count} addresses of {network} as not yours?',
-          { network: groupTitle(t, g) }
-        )
-      ),
-    onNetwork: confirmNetwork,
+    onAddGroup: (g: EASMSuggestionGroup) => addGroup(g),
+    onRejectGroup: (g: EASMSuggestionGroup) => rejectGroup(g),
+    onNetwork: (g: EASMSuggestionGroup, ours: boolean) => confirmNetworks([g], ours),
     onRetry: retryLookup,
   }
 
@@ -588,22 +655,35 @@ export function AddressGroupsCard({
   }
 
   const askedSection = !limit && asked.length > 0 && (
-    <section className="space-y-1" aria-labelledby="decide-asked-heading">
-      <h3 id="decide-asked-heading" className="text-sm font-medium">
-        {t(`${K}.askedHeading`, 'Is this network yours?')}
-      </h3>
-      <p className="text-xs text-muted-foreground">
-        {t(
-          `${K}.askedHint`,
-          'Another organization announces these networks, so their addresses are not offered. If one is yours (your provider registers it under its name, or your organization uses another name), say so once.'
-        )}
-      </p>
-      <ul className="divide-y rounded-md border" data-testid="decide-asked-groups">
-        {asked.map((g) => (
-          <GroupRow key={g.key} group={g} {...rowProps} />
-        ))}
-      </ul>
-    </section>
+    <NetworkQuestionTable
+      groups={asked}
+      byAddress={byAddress}
+      resetKey={decided}
+      canAdd={canAdd}
+      canDecide={canDecide}
+      onOurs={onOurs}
+      onNotOurs={onNotOurs}
+      onAddOnly={(g) =>
+        addGroup(
+          g,
+          t(
+            `${K}.addOnlyNote`,
+            '{network} is not recorded as yours: addresses that join it later are asked about again.',
+            { network: groupNetworkName(g) }
+          )
+        )
+      }
+      onRejectOnly={(g) =>
+        rejectGroup(
+          g,
+          t(
+            `${K}.rejectOnlyNote`,
+            'The question about {network} stays open: addresses that join it later are asked about again.',
+            { network: groupNetworkName(g) }
+          )
+        )
+      }
+    />
   )
   const sharedSection = !limit && (shared.length > 0 || (card.checked_count ?? 0) > 0) && (
     <section
@@ -622,6 +702,14 @@ export function AddressGroupsCard({
             card.checked_count ?? 0,
             '1 address already gets low-impact checks.',
             '{count} addresses already get low-impact checks.'
+          )}
+        </p>
+      )}
+      {shared.length > 0 && (
+        <p className="text-xs text-muted-foreground" data-testid="decide-third-party-note">
+          {t(
+            `${K}.thirdPartyNote`,
+            'Third-party addresses are never scanned as yours: they get passive checks only.'
           )}
         </p>
       )}
@@ -655,6 +743,7 @@ export function AddressGroupsCard({
       desc={
         <div className="space-y-2">
           <p>{pending?.desc}</p>
+          {pending?.note && <p data-testid="decide-confirm-note">{pending.note}</p>}
           {plan && plan.owners.length > 0 && (
             <ul className="space-y-0.5 text-sm" data-testid="decide-confirm-owners">
               {plan.owners.map((o) => (
@@ -993,11 +1082,6 @@ function GroupRow({
             <span className="text-xs text-muted-foreground">
               {plural(t, `${K}.count`, count, '1 address', '{count} addresses')}
             </span>
-            {g.shared && (
-              <span className="text-xs text-muted-foreground">
-                {t(`${K}.thirdParty`, 'third party: never scanned as yours, passive checks only')}
-              </span>
-            )}
             {(g.checked ?? 0) > 0 && (g.waiting ?? 0) === 0 && (
               <span className="text-xs text-muted-foreground">
                 {t(`${K}.alreadyChecked`, 'already get low-impact checks')}
@@ -1105,12 +1189,12 @@ function GroupRow({
               </span>
               {canAdd && (
                 <Button size="sm" variant="outline" onClick={() => onNetwork(g, true)}>
-                  {t(`${K}.yes`, 'Yes, it is ours')}
+                  {t(`${K}.ours`, 'Ours')}
                 </Button>
               )}
               {canDecide && (
                 <Button size="sm" variant="outline" onClick={() => onNetwork(g, false)}>
-                  {t(`${K}.no`, 'No, not ours')}
+                  {t(`${K}.notOursNetwork`, 'Not ours')}
                 </Button>
               )}
             </div>
@@ -1134,10 +1218,13 @@ function GroupRow({
             )}
             {canAdd && g.shared && g.kind !== 'declined' && (
               <Button size="sm" variant="outline" onClick={() => onAddGroup(g)}>
-                {t(`${K}.addAnyway`, 'Add anyway')}
+                {t(`${K}.addAnyway`, 'Add to scope anyway')}
               </Button>
             )}
-            {canDecide && g.kind !== 'declined' && (
+            {/* A group that asks about its network answers "Not ours" there
+                (it also marks these addresses); the addresses alone stay
+                one tick and the selection's Not ours away. */}
+            {canDecide && g.kind !== 'declined' && !g.ask_network && (
               <Button size="sm" variant="outline" onClick={() => onRejectGroup(g)}>
                 {t('attackSurface.decide.notOurs', 'Not ours')}
               </Button>

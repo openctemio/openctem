@@ -271,10 +271,11 @@ type SuggestionCard struct {
 type SuggestionCards struct {
 	Cards []SuggestionCard `json:"cards"`
 	// Total: the decisions waiting (the Review tab and sidebar badge): one
-	// per address group with addresses waiting, one per other card that
-	// offers something (Count > 0), plus NameRules. Addresses needing no
-	// decision (shared, already checked) are returned for the page but never
-	// counted.
+	// per address group with addresses waiting or an open network question
+	// ("is this network yours?" on a network another organization
+	// announces), one per other card that offers something (Count > 0), plus
+	// NameRules. Addresses needing no decision (shared, already checked) are
+	// returned for the page but never counted.
 	Total int `json:"total"`
 	// NameRules: the review-by-rule cards about names over the names that
 	// wait for a decision (DecisionStates), as the Review tab lists them.
@@ -406,23 +407,25 @@ func (s *SuggestionService) checksUnclassified(ctx context.Context, tenantID sha
 	return err == nil && (m == unclassifiedLowImpact || m == unclassifiedFull)
 }
 
-// Finish sets NameRules and Total: one per card that offers something, plus
-// the name rules.
+// Finish sets NameRules and Total: one per card that offers something, one
+// per address group with addresses waiting or a network question open (a
+// network another organization announces, asked once), plus the name rules.
+// A network question waits for a person even when no address does, so the
+// badge never reads zero while the Review tab still asks something.
 func (c *SuggestionCards) Finish(nameRules int) {
 	c.NameRules = nameRules
 	c.Total = nameRules
 	for _, card := range c.Cards {
-		if card.Count == 0 {
-			continue
-		}
-		if card.Kind != CardAddressesBehindNames || len(card.Groups) == 0 {
-			c.Total++
-			continue
-		}
-		for _, g := range card.Groups {
-			if g.Waiting > 0 {
-				c.Total++
+		if card.Kind == CardAddressesBehindNames && len(card.Groups) > 0 {
+			for _, g := range card.Groups {
+				if g.Waiting > 0 || (g.Kind == GroupOtherNetwork && g.AskNetwork) {
+					c.Total++
+				}
 			}
+			continue
+		}
+		if card.Count > 0 {
+			c.Total++
 		}
 	}
 }
