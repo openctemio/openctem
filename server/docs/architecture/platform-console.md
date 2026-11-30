@@ -284,6 +284,15 @@ only break-glass accounts are console-only.
   unattended tab signs out after the idle timeout. A password reset or
   change, or a two-step reset, of the administrator's account ends its
   console sessions.
+- Second-factor lockout: every refused code, security-key assertion or
+  recovery code (at sign-in and at step-up) counts in the database
+  (`failed_login_count + 1` in one statement, `AdminRepository.RecordFailedLogin`);
+  the tenth locks the administrator for 30 minutes and ends their console
+  sessions. Concurrent failures each count, and the counter writes only the
+  lockout columns: a sign-in never writes back the administrator row it read,
+  so a role or active-state change made by another administrator during the
+  request is kept. A completed sign-in clears the counter the same way
+  (`ResetFailedLogins`).
 - Write-ahead audit: before any console write runs (any non-read request of
   an authenticated administrator, whatever role the session currently acts
   as: an unelevated super administrator acts as read-only, and their
