@@ -247,6 +247,19 @@ test.describe('layout matrix detector: fields on a list', { tag: ['@shell'] }, (
     expect(found.unlabelledField.join('\n')).toMatch(/field "Domain to prove" has no visible label/)
   })
 
+  test('a command palette input (borderless, its row draws the field) is a search box', async ({
+    page,
+  }) => {
+    const found = await at(
+      page,
+      1440,
+      `<main><div style="display:flex;align-items:center;gap:8px;height:36px;border-bottom:1px solid #ccc;padding:0 12px">
+        <svg width="16" height="16" aria-hidden="true"></svg>
+        <input data-slot="command-input" aria-label="Search filters" style="border:0;height:36px;flex:1"></div></main>`
+    )
+    expect(found.unlabelledField).toEqual([])
+  })
+
   test('a search field without its icon is not a search box', async ({ page }) => {
     const found = await at(
       page,
