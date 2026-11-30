@@ -118,8 +118,13 @@ func (c Claims) RefName() string {
 
 // forkEvents run code from a fork with the base repository's identity.
 var forkEvents = map[string]bool{
-	"pull_request_target":         true, // GitHub
-	"workflow_run":                true, // GitHub: triggered by another (possibly fork) workflow
+	"pull_request_target": true, // GitHub
+	"workflow_run":        true, // GitHub: triggered by another (possibly fork) workflow
+	// GitHub: a comment on an issue or pull request. Anyone who may comment
+	// starts it, it runs with the repository's identity on the default
+	// branch, and a job that checks out the commented pull request runs the
+	// fork's code.
+	"issue_comment":               true,
 	"external_pull_request_event": true, // GitLab: a pull request on an external repository
 }
 
