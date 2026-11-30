@@ -122,7 +122,9 @@ func TestAuthzPolicy_MemberEmailsAreAdminOnly_DB(t *testing.T) {
 		}
 	}
 
-	// Another tenant's owner cannot list this tenant's members.
+	// Another tenant's owner cannot list this tenant's members; a non-member
+	// gets the unknown-organization 404, so the URL does not reveal that the
+	// organization exists.
 	outsider := h.member(h.tenant(), "owner")
-	h.expect(outsider, http.MethodGet, "/api/v1/tenants/"+tid+"/members?include=user", "", http.StatusForbidden)
+	h.expect(outsider, http.MethodGet, "/api/v1/tenants/"+tid+"/members?include=user", "", http.StatusNotFound)
 }
