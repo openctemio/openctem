@@ -309,6 +309,7 @@ var optionalServiceSetters = map[string]string{
 	"PageMonitor.SetClock":                  "test seam: replaces the clock; production uses time.Now",
 	"RetestCheck.SetClock":                  "test seam: replaces the clock; production uses time.Now",
 	"OrgDeletion.SetClock":                  "test seam: replaces the clock; production uses time.Now",
+	"OrgTrust.SetSideEffectRunner":          "test seam: runs the other organization's audit row and notice inline; production runs them in the background after the answer",
 	"SignupEvents.SetClock":                 "test seam: replaces the clock; production uses time.Now",
 	"ContentSource.SetClock":                "test seam: replaces the clock; production uses time.Now",
 	"PersonalOrgs.SetRates":                 "test seam: replaces the creation rate bounds; production uses the defaults set in NewPersonalOrganizations",

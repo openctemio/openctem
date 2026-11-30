@@ -84,6 +84,9 @@ const (
 	// CodeSourceNotRestorable is a 409 for using again a source that is not
 	// retired any more.
 	CodeSourceNotRestorable Code = "SOURCE_NOT_RESTORABLE"
+	// CodeAssetGroupInUse is a 409 for deleting an asset group that scans
+	// still use: deleting it would delete or empty those scans.
+	CodeAssetGroupInUse Code = "ASSET_GROUP_IN_USE"
 	// CodeBulkTooLarge is a 400 for a bulk change by filter over its cap.
 	CodeBulkTooLarge Code = "BULK_TOO_LARGE"
 	// CodeBulkNotAllowed is a 400 for a change that is never made in bulk
