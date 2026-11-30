@@ -344,10 +344,15 @@ Every page, top to bottom:
      when active), never coloured, filled or emoji; the label is always shown.
      Route tabs take the icon from `SectionTab.icon` only; in-page tab icons
      carry no `className`. A strip that mixes icons and none draws no icons.
-   - **Tabs that do not fit** (a phone, a long section): `SectionTabs` drops
-     the icons first; then every strip (`SectionTabs` and in-page `<Tabs>`)
-     scrolls sideways with a fade on the hidden side, never a menu, a wrap or
-     a cut label. The active tab is kept in full view: a tab under an edge's
+   - **Tabs that do not fit** (a phone, a long section, a detail page beside
+     a sidebar): both `SectionTabs` and in-page `<Tabs>` (`useStripIconFold`)
+     drop the icons first; then every strip scrolls sideways with a fade on
+     the hidden side, never a menu, a wrap or a cut label. On a mouse or
+     trackpad (`pointer: fine`) the in-page strip's frame (`TabStripFrame`)
+     also shows a chevron button at each edge that hides tabs: the fade alone
+     reads as a clipped label on a desktop. The buttons scroll the strip by
+     most of its width; keyboard users move with the arrow keys. The matrix
+     reports a desktop strip cut with no button (`stripNoCue`). The active tab is kept in full view: a tab under an edge's
      2.5rem fade counts as hidden and is scrolled to the middle (at the ends,
      the strip stops at its edge), on load, when the strip gets its width, and
      after any scroll the user did not make (the browser restoring or

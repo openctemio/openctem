@@ -244,6 +244,8 @@
   "common.selectAll": "Select all",
   "common.showFewer": "Show fewer",
   "common.showingFirstOf": "Showing the first {loaded} of {total}",
+  "common.tabStrip.earlier": "Show earlier tabs",
+  "common.tabStrip.more": "Show more tabs",
   "common.table.actionsColumn": "Actions",
   "common.table.adjustSearch": "Try adjusting your search or filters",
   "common.table.allMatchingSelected": "All {count} that match are selected",
