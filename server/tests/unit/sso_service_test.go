@@ -2585,3 +2585,7 @@ func TestSSOService_CreateProvider_AdminDefaultRoleRefused(t *testing.T) {
 		t.Fatalf("admin default role: err = %v, want ErrSSOInvalidDefaultRole", err)
 	}
 }
+
+func (m *ssoMockTenantRepo) CreateWithOwnerGuarded(ctx context.Context, t *tenant.Tenant, membership *tenant.Membership, _ tenant.CreationGuard) error {
+	return m.CreateWithOwner(ctx, t, membership)
+}

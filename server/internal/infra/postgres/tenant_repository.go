@@ -416,6 +416,63 @@ func (r *TenantRepository) CreateWithOwner(ctx context.Context, t *tenant.Tenant
 	return nil
 }
 
+// CreateWithOwnerGuarded is CreateWithOwner with the person's creation rules
+// checked in the same transaction. The transaction first takes a
+// transaction-scoped advisory lock keyed by the person, so two creations by
+// the same person run one after the other and the second counts the first's
+// organization.
+func (r *TenantRepository) CreateWithOwnerGuarded(ctx context.Context, t *tenant.Tenant, m *tenant.Membership, guard tenant.CreationGuard) (err error) {
+	if !guard.Active() {
+		return r.CreateWithOwner(ctx, t, m)
+	}
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("failed to begin tx: %w", err)
+	}
+	defer func() {
+		if err != nil {
+			_ = tx.Rollback()
+		}
+	}()
+	uid := m.UserID().String()
+	if _, err = tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('org-create:' || $1::text, 0))`, uid); err != nil {
+		return fmt.Errorf("failed to lock organization creation: %w", err)
+	}
+	if guard.RequireNoTeams {
+		var n int
+		if err = tx.QueryRowContext(ctx, `SELECT count(*) FROM tenant_members WHERE user_id = $1 AND status = 'active'`, uid).Scan(&n); err != nil {
+			return fmt.Errorf("failed to count memberships: %w", err)
+		}
+		if n > 0 {
+			err = tenant.ErrAlreadyHasTeams
+			return err
+		}
+	}
+	if guard.MaxOwned != nil {
+		var n int
+		if err = tx.QueryRowContext(ctx, `
+			SELECT count(*) FROM tenant_members mm
+			JOIN v_user_effective_role ver ON ver.user_id = mm.user_id AND ver.tenant_id = mm.tenant_id
+			WHERE mm.user_id = $1 AND ver.role = 'owner' AND mm.status = 'active'`, uid).Scan(&n); err != nil {
+			return fmt.Errorf("failed to count owned organizations: %w", err)
+		}
+		if !limits.AllowAddition(*guard.MaxOwned, n, 1) {
+			err = &limits.ErrLimitReached{Key: limits.OrgsPerUser, Limit: *guard.MaxOwned, Used: n}
+			return err
+		}
+	}
+	if err = r.insertTenantTx(ctx, tx, t); err != nil {
+		return err
+	}
+	if err = insertOwnerMembershipTx(ctx, tx, m); err != nil {
+		return err
+	}
+	if err = tx.Commit(); err != nil {
+		return fmt.Errorf("failed to commit tenant creation: %w", err)
+	}
+	return nil
+}
+
 // insertTenantTx writes the tenant row and the limits, feature denies and
 // idle policy it starts with, inside tx.
 func (r *TenantRepository) insertTenantTx(ctx context.Context, tx *sql.Tx, t *tenant.Tenant) error {

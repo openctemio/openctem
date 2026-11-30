@@ -29,6 +29,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
+	"github.com/openctemio/openctem/server/pkg/domain/limits"
 	moduleTypes "github.com/openctemio/openctem/server/pkg/domain/module"
 	"github.com/openctemio/openctem/server/pkg/domain/scanident"
 	"github.com/openctemio/openctem/server/pkg/domain/scoring"
@@ -765,6 +766,11 @@ func (h *TenantHandler) Create(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		input.InitialLimits = d
+		// Enforced again inside the creation transaction, under a lock per
+		// person, so parallel requests cannot each pass the check above.
+		if capOwned := d.Get(limits.OrgsPerUser); capOwned != limits.Unlimited {
+			input.MaxOwnedOrganizations = &capOwned
+		}
 	}
 
 	actx := h.buildAuditContext(r)
