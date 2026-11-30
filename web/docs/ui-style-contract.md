@@ -859,8 +859,10 @@ reference.
   1. Each column asks for its content (widest cell or header, padding
      included), clamped to its floor and cap.
   2. Spare room: a value longer than its cap grows to its whole length
-     (never cut meaning when there is room). No column grows past its
-     content: the room left goes to the row's end (the row menu column,
+     (never cut meaning when there is room). A short title then reaches
+     240 px (`TITLE_COMFORT`). No other column grows past its content, and a
+     page's `minWidth` never holds a column wider than its content: the room
+     left goes to the row's end (the row menu column,
      end-aligned, else the last column), so the columns sit side by side with
      one gap and no blank room between them. A cell that folds its chips
      (`useFitCount`) asks for the width of all of them (`data-fit-natural`),

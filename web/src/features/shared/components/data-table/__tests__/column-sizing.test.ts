@@ -138,6 +138,31 @@ describe('allocateColumnWidths', () => {
     expect(allocateColumnWidths(cols, 700, 768)!.get('title')).toBe(260)
   })
 
+  it('lets a short title reach a readable width before the row end takes the rest', () => {
+    const cols: SizingColumn[] = [
+      { id: 'name', kind: 'name', natural: 150 },
+      { id: 'risk', kind: 'risk', natural: 90 },
+      { id: 'actions', kind: 'actions', natural: 48 },
+    ]
+    const w = allocateColumnWidths(cols, 1200, 1440)!
+    expect(w.get('name')).toBe(240)
+    expect(w.get('actions')).toBe(1200 - 240 - 90)
+  })
+
+  it('never holds a column open past its content with a page floor', () => {
+    // Service facts keep 268 px for status, port and "+N" when they have
+    // them; a list whose facts line is 90 px wide gets 112 (the tags floor).
+    const cols: SizingColumn[] = [
+      { id: 'name', kind: 'name', natural: 300 },
+      { id: 'service', kind: 'tags', natural: 90, min: 268, max: 440 },
+      { id: 'actions', kind: 'actions', natural: 48 },
+    ]
+    expect(allocateColumnWidths(cols, 1400, 1440)!.get('service')).toBe(112)
+    const full = cols.map((c) => (c.id === 'service' ? { ...c, natural: 520 } : c))
+    // Short room: the floor of 268 holds while the facts line is longer.
+    expect(allocateColumnWidths(full, 560, 1440)!.get('service')).toBe(268)
+  })
+
   it('gives the room to the row menu when no column is flexible', () => {
     const cols: SizingColumn[] = [
       { id: 'a', kind: 'date', natural: 100 },
