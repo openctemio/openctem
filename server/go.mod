@@ -140,11 +140,11 @@ require (
 	github.com/mattermost/xml-roundtrip-validator v0.1.0
 	github.com/openctemio/contract v1.6.1-0.20261129135618-a8c7985cf45a
 	github.com/openctemio/contract/transfer v1.0.1
-	github.com/openctemio/ctis/v2 v2.0.5-0.20261130070047-f20c42a89ffd
+	github.com/openctemio/ctis/v2 v2.0.5
 	github.com/openctemio/ctis/v2/interop/csaf v0.1.0
 	github.com/openctemio/ctis/v2/interop/cyclonedx v0.1.0
 	github.com/openctemio/ctis/v2/interop/openvex v0.1.0
-	github.com/openctemio/ctis/v2/interop/sarif v0.1.0
+	github.com/openctemio/ctis/v2/interop/sarif v0.2.0
 	github.com/openctemio/ctis/v2/interop/spdx v0.1.0
 	github.com/openctemio/saml v0.5.2-openctem.2
 	github.com/pires/go-proxyproto v0.16.0
