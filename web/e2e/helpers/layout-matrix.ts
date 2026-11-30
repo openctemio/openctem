@@ -2065,7 +2065,8 @@ export async function findMatrixBreaks(
     //                   columns are left out
     const CELL_CHIP =
       '[data-slot="tag"], [data-slot="fact-chip"], [data-slot="badge"], [data-slot="signal-chip"], [data-slot="status-lozenge"], [data-slot="severity-badge"]'
-    const CELL_BOX = `svg, img, input, select, textarea, ${CELL_CHIP}`
+    // A progress bar is drawn content too: a progress cell fills its column.
+    const CELL_BOX = `svg, img, input, select, textarea, [role="progressbar"], [role="meter"], ${CELL_CHIP}`
     const wrapRange = document.createRange()
     /** The inline extent [left, right] of what a cell draws, or null when empty. */
     const drawnExtent = (cell: Element): [number, number] | null => {
@@ -2463,12 +2464,23 @@ export async function findMatrixBreaks(
           const head = g.head[i]
           if (!head || !seen(head)) continue
           const body = g.rows.map((r) => r[i]).filter((c): c is Element => !!c && seen(c))
+          // A value is one text: two badges ("12" tools, "840" sensors) are
+          // not the number 12840.
+          const oneText = (c: Element) => {
+            const texts: string[] = []
+            const tw = document.createTreeWalker(c, NodeFilter.SHOW_TEXT)
+            for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+              const v = (n.textContent ?? '').trim()
+              if (v) texts.push(v)
+            }
+            return texts.length === 1 ? texts[0] : texts.length ? null : ''
+          }
           const values = body
-            .map((c) => (c.textContent ?? '').replace(/\s+/g, ' ').trim())
-            .filter((v) => v && v !== '-' && v !== '—')
+            .map(oneText)
+            .filter((v): v is string | null => v !== '' && v !== '-' && v !== '—')
           const numeric =
             head.getAttribute('data-column-kind') === 'number' ||
-            (values.length >= 2 && values.every((v) => NUMBER.test(v)))
+            (values.length >= 2 && values.every((v) => v !== null && NUMBER.test(v)))
           if (!numeric) continue
           const h = side(head)
           if (h === null || h === 'fill') continue
