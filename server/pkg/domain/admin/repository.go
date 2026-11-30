@@ -51,6 +51,18 @@ type Repository interface {
 	// RecordUsage records when and from where the administrator last opened the console.
 	RecordUsage(ctx context.Context, id shared.ID, ip string) error
 
+	// RecordFailedLogin counts one failed sign-in factor in the database
+	// (failed_login_count + 1, never a value read earlier) and locks the
+	// administrator for LockoutDuration once the count reaches
+	// MaxFailedLoginAttempts. It writes only the lockout columns, so a role
+	// or active-state change made meanwhile is kept, and concurrent failures
+	// each count. It returns the lock's end (nil when not locked).
+	RecordFailedLogin(ctx context.Context, id shared.ID, ip string, at time.Time) (*time.Time, error)
+
+	// ResetFailedLogins clears the failed sign-in count and the lockout
+	// after a completed sign-in, writing only those columns.
+	ResetFailedLogins(ctx context.Context, id shared.ID) error
+
 	// ==========================================================================
 	// Human administrators (RFC-022 rev. 2)
 	// ==========================================================================
