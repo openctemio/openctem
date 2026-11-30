@@ -185,3 +185,74 @@ test.describe('layout matrix detector: switch level with its label', { tag: ['@s
     expect(found.switchLabelGap).toEqual([])
   })
 })
+
+const icon =
+  '<svg width="16" height="16" aria-hidden="true" style="position:absolute;left:10px;top:10px"><circle cx="8" cy="8" r="6"/></svg>'
+const search = `<div data-slot="list-search" style="position:relative;display:flex;align-items:center">${icon}
+  <input data-slot="list-search-input" aria-label="Search domains" placeholder="Search domains" style="height:36px;width:240px;padding-left:32px"></div>`
+
+test.describe('layout matrix detector: fields on a list', { tag: ['@shell'] }, () => {
+  test('flags an unlabelled add field above the list search', async ({ page }) => {
+    const found = await at(
+      page,
+      1440,
+      `<main><form style="display:flex;gap:8px"><input aria-label="Domain to prove" placeholder="example.com" style="height:36px;width:400px"><button>Prove a domain</button></form>
+        <div data-slot="list-toolbar" style="display:flex;gap:8px;margin-top:8px">${search}<button>Display</button></div></main>`
+    )
+    expect(found.unlabelledField.join('\n')).toMatch(/field "Domain to prove" has no visible label/)
+    expect(found.toolbarFields).toEqual([])
+  })
+
+  test('flags a second text field in one list toolbar', async ({ page }) => {
+    const found = await at(
+      page,
+      1440,
+      `<main><div data-slot="list-toolbar" style="display:flex;gap:8px">${search}
+        <label for="add">Domain</label><input id="add" style="height:36px;width:200px"></div></main>`
+    )
+    expect(found.toolbarFields.join('\n')).toMatch(/2 text fields in one list toolbar/)
+  })
+
+  test('flags a field named only by a placeholder or a hidden label', async ({ page }) => {
+    const found = await at(
+      page,
+      1440,
+      `<main><input placeholder="Tag name" style="height:36px">
+        <label for="x" style="position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)">Name</label><input id="x" style="height:36px"></main>`
+    )
+    expect(found.unlabelledField).toHaveLength(2)
+  })
+
+  test('is quiet for the list search, labelled fields and read-only values', async ({ page }) => {
+    const found = await at(
+      page,
+      1440,
+      `<main><div data-slot="list-toolbar" style="display:flex;gap:8px">${search}<button>Display</button></div>
+        <label for="d">Domain</label><input id="d" style="height:36px">
+        <label>Notes <textarea style="height:60px"></textarea></label>
+        <span id="lbl">Host</span><input aria-labelledby="lbl" style="height:36px">
+        <input readonly value="_openctem-proof.example.com" aria-label="Host" style="height:36px">
+        <input type="checkbox" aria-label="Select row"></main>`
+    )
+    expect(found.unlabelledField).toEqual([])
+    expect(found.toolbarFields).toEqual([])
+  })
+
+  test('an icon beside a field, not inside it, does not make it a search box', async ({ page }) => {
+    const found = await at(
+      page,
+      1440,
+      `<main><div style="display:flex;gap:8px"><svg width="16" height="16" aria-hidden="true"></svg><input aria-label="Domain to prove" style="height:36px"></div></main>`
+    )
+    expect(found.unlabelledField.join('\n')).toMatch(/field "Domain to prove" has no visible label/)
+  })
+
+  test('a search field without its icon is not a search box', async ({ page }) => {
+    const found = await at(
+      page,
+      1440,
+      `<main><input type="search" aria-label="Search" style="height:36px"></main>`
+    )
+    expect(found.unlabelledField.join('\n')).toMatch(/field "Search" has no visible label/)
+  })
+})
