@@ -33,10 +33,13 @@ const DROP_CLASS = /(^|:)\[?contain|(^|:)sticky$|truncate$|line-clamp|^max-w-|^w
  * must clip with an ellipsis. Text in a flex item, an inline-flex chip or an
  * inline-block without one is cut bare when its column gets narrower than
  * it. A cell with no text (an icon) has nothing to cut and keeps its width.
+ * `title`: a row's title cell (a name and its marks) gives way when its
+ * name can end in an ellipsis, whatever marks sit beside it.
  */
-export function cellCuts(cell: HTMLElement): boolean {
+export function cellCuts(cell: HTMLElement, title = false): boolean {
   const tw = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT)
   let any = false
+  let some = false
   for (let n = tw.nextNode(); n; n = tw.nextNode()) {
     let box = n.parentElement
     if (!box || !(n.textContent ?? '').trim() || box.closest('.sr-only')) continue
@@ -49,9 +52,11 @@ export function cellCuts(cell: HTMLElement): boolean {
       cs.textOverflow === 'ellipsis' &&
       /hidden|clip/.test(cs.overflowX || cs.overflow) &&
       !/flex|grid/.test(cs.display)
-    if (!ellipsis && !/\d/.test(cs.webkitLineClamp ?? '')) return false
+    const cuts = ellipsis || /\d/.test(cs.webkitLineClamp ?? '')
+    if (cuts) some = true
+    else if (!title) return false
   }
-  return any
+  return title ? some : any
 }
 
 function padding(cs: CSSStyleDeclaration): number {
@@ -62,7 +67,11 @@ function padding(cs: CSSStyleDeclaration): number {
  * `root`: the table's frame (holds the `<table>`). `ids`: the visible column
  * ids to measure (others are skipped, e.g. the fixed checkbox column).
  */
-export function measureColumns(root: HTMLElement, ids: readonly string[]): ColumnMeasurement {
+export function measureColumns(
+  root: HTMLElement,
+  ids: readonly string[],
+  titles: ReadonlySet<string> = new Set()
+): ColumnMeasurement {
   const empty: ColumnMeasurement = { widths: new Map(), rows: false, uncut: new Set() }
   const table = root.querySelector('table')
   if (!table) return empty
@@ -101,7 +110,7 @@ export function measureColumns(root: HTMLElement, ids: readonly string[]): Colum
   // Reads: which columns hold a cell that cannot end in an ellipsis.
   const uncut = new Set<string>()
   for (const [id, cells] of byColumn) {
-    if (cells.some((c) => c.tagName === 'TD' && !cellCuts(c))) uncut.add(id)
+    if (cells.some((c) => c.tagName === 'TD' && !cellCuts(c, titles.has(id)))) uncut.add(id)
   }
 
   // Writes: one hidden box, one stack per column.
