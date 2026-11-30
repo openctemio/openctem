@@ -5,7 +5,9 @@
 // without downloading the tabs component. components/ui/tabs.tsx re-exports
 // everything here.
 import * as React from 'react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 
+import { useTranslation } from '@/context/i18n-provider'
 import { cn } from '@/lib/utils'
 import { formatNumber } from '@/lib/app-locale'
 
@@ -37,7 +39,10 @@ function edgeFadeWidth(): number {
   return (Number.isFinite(rem) && rem > 0 ? rem : 16) * 2.5
 }
 
-export const TAB_STRIP_CLASS = `flex h-10 w-full max-w-full items-stretch justify-start gap-5 overflow-x-auto sm:gap-6 overflow-y-hidden overscroll-x-contain snap-x snap-proximity border-b text-muted-foreground no-scrollbar ${EDGE_FADE_X_CLASS}`
+// `peer/strip`: the scroll buttons of a `TabStripFrame` (its next siblings)
+// show by the strip's fade marks. `data-icons=false` (useStripIconFold) hides
+// the tabs' icons when the labels alone fit.
+export const TAB_STRIP_CLASS = `peer/strip flex h-10 w-full max-w-full items-stretch justify-start gap-5 overflow-x-auto sm:gap-6 overflow-y-hidden overscroll-x-contain snap-x snap-proximity border-b text-muted-foreground no-scrollbar data-[icons=false]:[&_[data-slot=tabs-trigger]>svg]:hidden ${EDGE_FADE_X_CLASS}`
 
 /** One underline tab in a `TAB_STRIP_CLASS` strip. */
 export const TAB_CLASS =
@@ -102,6 +107,9 @@ export function useTabStripScroll(
     const byUser = () => {
       userUntil = Date.now() + 1500
     }
+    // The frame's scroll buttons sit beside the strip, not in it: a press on
+    // them is the user's too.
+    const userTarget = el.closest<HTMLElement>('[data-slot="tab-strip-frame"]') ?? el
     const onScroll = () => {
       if (Date.now() < userUntil) {
         userUntil = Date.now() + 600
@@ -112,7 +120,7 @@ export function useTabStripScroll(
       }
     }
     const userEvents = ['pointerdown', 'touchstart', 'wheel', 'keydown', 'focusin'] as const
-    for (const type of userEvents) el.addEventListener(type, byUser, { passive: true })
+    for (const type of userEvents) userTarget.addEventListener(type, byUser, { passive: true })
     el.addEventListener('scroll', onScroll, { passive: true })
     // A page shown again from the back-forward cache keeps its old scroll.
     const onPageShow = (e: PageTransitionEvent) => {
@@ -176,7 +184,7 @@ export function useTabStripScroll(
     })
     return () => {
       delete el.dataset.tabStrip
-      for (const type of userEvents) el.removeEventListener(type, byUser)
+      for (const type of userEvents) userTarget.removeEventListener(type, byUser)
       el.removeEventListener('scroll', onScroll)
       window.removeEventListener('pageshow', onPageShow)
       ro?.disconnect()
@@ -232,5 +240,107 @@ export function TabsCount({
     >
       {typeof value === 'number' ? formatNumber(value) : value}
     </span>
+  )
+}
+
+/**
+ * Drops the tabs' icons while the strip would scroll with them and fits
+ * without them, the same rule as `SectionTabs`: the labels are what matters,
+ * so a desktop strip of many tabs stays whole instead of hiding one behind
+ * its edge. The icons come back once the strip is wide enough for them.
+ * Measured before paint, so a strip that fits only without its icons never
+ * shows them for a frame.
+ */
+export function useStripIconFold(ref: React.RefObject<HTMLElement | null>) {
+  React.useLayoutEffect(() => {
+    const el = ref.current
+    if (!el) return
+    // The strip's content width with its icons, recorded when they were dropped.
+    let withIcons = 0
+    const fit = () => {
+      if (el.clientWidth === 0) return
+      if (el.dataset.icons === 'false') {
+        if (el.clientWidth >= withIcons) delete el.dataset.icons
+        return
+      }
+      if (
+        el.scrollWidth > el.clientWidth + 1 &&
+        el.querySelector('[data-slot="tabs-trigger"] > svg')
+      ) {
+        withIcons = el.scrollWidth
+        el.dataset.icons = 'false'
+      }
+    }
+    fit()
+    if (typeof ResizeObserver !== 'function') return
+    const ro = new ResizeObserver(fit)
+    ro.observe(el)
+    for (const tab of Array.from(el.children)) ro.observe(tab)
+    return () => ro.disconnect()
+  }, [ref])
+}
+
+/**
+ * The frame of a tab strip that may scroll: the strip, then two scroll
+ * buttons at its edges. On a fine pointer (a mouse or trackpad, where a
+ * sideways swipe is not obvious) an edge with hidden tabs shows a chevron
+ * button over its fade; a click scrolls the strip by most of its width. On
+ * touch the edge fade alone is the cue and the row is swiped. The buttons
+ * are pointer conveniences only (keyboard users move with the arrow keys,
+ * which keep the focused tab in view), so they are hidden from assistive
+ * technology and out of the tab order.
+ */
+export function TabStripFrame({
+  children,
+  className,
+}: {
+  /** The strip (`TAB_STRIP_CLASS`), first: the buttons read its fade marks. */
+  children: React.ReactNode
+  className?: string
+}) {
+  return (
+    <div data-slot="tab-strip-frame" className={cn('relative min-w-0 max-w-full', className)}>
+      {children}
+      <TabStripScrollButton side="start" />
+      <TabStripScrollButton side="end" />
+    </div>
+  )
+}
+
+function TabStripScrollButton({ side }: { side: 'start' | 'end' }) {
+  const { t } = useTranslation()
+  const onClick = (e: React.MouseEvent<HTMLButtonElement>) => {
+    const frame = e.currentTarget.closest('[data-slot="tab-strip-frame"]')
+    const strip = frame?.querySelector<HTMLElement>('[data-tab-strip]')
+    if (!strip) return
+    const rtl = getComputedStyle(strip).direction === 'rtl'
+    const towardEnd = side === 'end' ? 1 : -1
+    strip.scrollBy({
+      left: towardEnd * (rtl ? -1 : 1) * Math.max(strip.clientWidth * 0.7, 80),
+      behavior: 'smooth',
+    })
+  }
+  const Icon = side === 'start' ? ChevronLeft : ChevronRight
+  return (
+    <button
+      type="button"
+      tabIndex={-1}
+      aria-hidden
+      data-strip-scroll={side}
+      onClick={onClick}
+      title={
+        side === 'start'
+          ? t('common.tabStrip.earlier', 'Show earlier tabs')
+          : t('common.tabStrip.more', 'Show more tabs')
+      }
+      className={cn(
+        'absolute top-0 bottom-px z-10 hidden w-8 cursor-pointer items-center justify-center bg-background text-muted-foreground hover:text-foreground',
+        side === 'start'
+          ? 'start-0 pointer-fine:peer-data-[fade-start=true]/strip:flex'
+          : 'end-0 pointer-fine:peer-data-[fade-end=true]/strip:flex'
+      )}
+    >
+      <Icon className="size-4 rtl:rotate-180" />
+    </button>
   )
 }
