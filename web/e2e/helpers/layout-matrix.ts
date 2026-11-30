@@ -2295,7 +2295,7 @@ export async function findMatrixBreaks(
       const clamp =
         /\d/.test(cs.webkitLineClamp) &&
         /-webkit-(inline-)?box/.test(cs.display) &&
-        !/nowrap|pre$/.test(cs.whiteSpace)
+        !/^(nowrap|pre)$/.test(cs.whiteSpace)
       const ell =
         cs.textOverflow === 'ellipsis' &&
         !/flex|grid/.test(cs.display) &&
