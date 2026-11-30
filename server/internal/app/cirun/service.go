@@ -1076,7 +1076,8 @@ func (s *Service) auditRefusal(ctx context.Context, tenantID shared.ID, in Excha
 		WithMetadata("owner", c.Owner()).
 		WithMetadata("environment", c.Environment).
 		WithMetadata("workflow_definition", c.WorkflowDefinition()).
-		WithMetadata("configs", refusalConfigs(refusals))
+		WithMetadata("configs", refusalConfigs(refusals)).
+		WithMetadata("claims", cirun.NewRefusedClaims(c).Map())
 	for _, code := range codes {
 		if code == "replay" {
 			ev = ev.WithSeverity(auditdom.SeverityHigh)

@@ -381,11 +381,41 @@ type CITokenRefusalResponse struct {
 	// /ci/trust-configs/{id}/allow on that configuration, naming this
 	// refusal's id.
 	Configs []cirun.RefusalConfig `json:"configs"`
+	// Now is what the current configurations say about the job, judged
+	// again from the claims kept with the refusal (display only: nothing is
+	// admitted or re-run).
+	Now *CIRefusalNowResponse `json:"now,omitempty"`
+}
+
+// CIRefusalNowResponse is a refused job judged again by the current rules.
+type CIRefusalNowResponse struct {
+	// State: admitted (a current configuration's rules admit it), refused
+	// (they still refuse it, for Reasons) or unknown (it cannot be judged
+	// again: its cause is not a rule, its record predates kept claims, or the
+	// configurations that judged it are gone).
+	State   string   `json:"state" enums:"admitted,refused,unknown"`
+	Reasons []string `json:"reasons,omitempty"`
+	// The configuration that admits it now, the rule that no longer refuses
+	// it (refs, repositories, owners, all_repositories, environments, events,
+	// workflow_refs, allow_fork_pull_requests, require_protected_ref) and
+	// the entry that matches (empty when the rule's list was cleared).
+	ConfigID   string `json:"config_id,omitempty"`
+	ConfigName string `json:"config_name,omitempty"`
+	Rule       string `json:"rule,omitempty"`
+	Value      string `json:"value,omitempty"`
+}
+
+func refusalNow(j *cirun.Rejudgement) *CIRefusalNowResponse {
+	if j == nil {
+		return nil
+	}
+	return &CIRefusalNowResponse{State: j.State, Reasons: j.Reasons, ConfigID: j.ConfigID,
+		ConfigName: j.ConfigName, Rule: j.Rule, Value: j.Value}
 }
 
 // ListTokenRefusals handles GET /api/v1/ci/trust-refusals
 // @Summary      List refused CI pipelines
-// @Description  The latest CI token exchanges no trust configuration admitted (verified tokens only), newest first, with the rule codes that refused them: why a pipeline being set up does not report. At most 50.
+// @Description  The latest CI token exchanges no trust configuration admitted (verified tokens only), newest first, with the rule codes that refused them: why a pipeline being set up does not report. Each one is judged again with the current configurations (now): admitted, still refused, or unknown. Display only. At most 50.
 // @Tags         CI
 // @Produce      json
 // @Security     BearerAuth
@@ -422,7 +452,8 @@ func (h *CIAdminHandler) ListTokenRefusals(w http.ResponseWriter, r *http.Reques
 		}
 		data = append(data, CITokenRefusalResponse{At: t.At, Repository: t.Repository, Provider: t.Provider, Ref: t.Ref,
 			Event: t.Event, Reasons: reasons, Message: t.Message, Issuer: t.Issuer, Owner: t.Owner,
-			Environment: t.Environment, WorkflowDefinition: t.WorkflowDefinition, Configs: configs, ID: t.ID})
+			Environment: t.Environment, WorkflowDefinition: t.WorkflowDefinition, Configs: configs, ID: t.ID,
+			Now: refusalNow(t.Now)})
 	}
 	ciWriteJSON(w, http.StatusOK, map[string]any{"data": data})
 }

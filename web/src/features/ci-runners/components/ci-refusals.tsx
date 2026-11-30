@@ -7,17 +7,25 @@
  */
 
 import { useMemo, useState } from 'react'
-import { ArrowRight, ShieldX } from 'lucide-react'
+import { ArrowRight, CheckCircle2, ChevronRight, ShieldX } from 'lucide-react'
 import Link from '@/components/link'
 import { ErrorState, RelativeTime } from '@/features/shared'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTranslation } from '@/context/i18n-provider'
 import { useTrustRefusals } from '../api/use-ci'
 import { PROVIDER_LABEL, isKnownRefusal } from '../lib/ci'
 import { refusalFixes, type RefusalFix } from '../lib/connect'
-import { groupRefusals, REFUSAL_GROUPS_PAGE } from '../lib/refusal-groups'
+import {
+  allowedNow,
+  currentRefusal,
+  groupRefusals,
+  splitRefusals,
+  REFUSAL_GROUPS_PAGE,
+  type RefusalGroup,
+} from '../lib/refusal-groups'
 import type { CITokenRefusal } from '../types'
 
 type TFn = ReturnType<typeof useTranslation>['t']
@@ -50,7 +58,9 @@ export function RefusalReasons({ reasons }: { reasons?: string[] }) {
 export function fixLabel(fix: RefusalFix, t: TFn): string {
   switch (fix.kind) {
     case 'allowBranch':
-      return t('scans.ci.fix.allowBranch', 'Allow branch {value}', { value: fix.value })
+      return fix.family
+        ? t('scans.ci.fix.allowBranchFamily', 'Allow {value}', { value: fix.value })
+        : t('scans.ci.fix.allowBranch', 'Allow branch {value}', { value: fix.value })
     case 'allowRepository':
       return t('scans.ci.fix.allowRepository', 'Allow project {value}', { value: fix.value })
     case 'addDefinition':
@@ -62,27 +72,45 @@ export function fixLabel(fix: RefusalFix, t: TFn): string {
   }
 }
 
+/** What admits a refused job now: the rule's entry, else the configuration. */
+export function allowedByText(r: CITokenRefusal, t: TFn): string {
+  const value = r.now?.value || r.now?.config_name
+  return value
+    ? t('scans.ci.refusals.allowedBy', 'Now allowed by {value}', { value })
+    : t('scans.ci.refusals.allowedByRules', 'Now allowed by the current rules')
+}
+
 /**
  * One refusal: where it came from, when, and why with the fix. With
  * `onFix`, each fix that changes a configuration is a button; the change is
- * shown in the configuration's editor and saved only from there.
+ * shown in the configuration's editor and saved only from there. A job the
+ * current rules admit says what admits it and offers no fix; one they still
+ * refuse for another cause shows that cause.
  */
 export function RefusalDetail({
-  refusal,
+  refusal: recorded,
   onFix,
   count = 1,
+  firstAt,
 }: {
   refusal: CITokenRefusal
   onFix?: (fix: RefusalFix) => void
   /** How many identical jobs this refusal stands for (a group). */
   count?: number
+  /** When the oldest job of the group was refused. */
+  firstAt?: string
 }) {
   const { t } = useTranslation()
-  const fixButtons = onFix ? refusalFixes(refusal) : []
+  const allowed = allowedNow(recorded)
+  const refusal = currentRefusal(recorded)
+  const fixButtons = onFix && !allowed ? refusalFixes(refusal) : []
   const definition = fixButtons.find((f) => f.kind === 'addDefinition')
-  const fixes = (refusal.reasons ?? [])
-    .map((code) => refusalText(code, t).fix)
-    .filter((f): f is string => !!f)
+  const fixes = allowed
+    ? []
+    : (refusal.reasons ?? [])
+        .map((code) => refusalText(code, t).fix)
+        .filter((f): f is string => !!f)
+  const showFirst = count > 1 && !!firstAt && firstAt !== refusal.at
   return (
     <div className="space-y-1 text-sm">
       <div className="flex flex-wrap items-center gap-2">
@@ -99,6 +127,12 @@ export function RefusalDetail({
         )}
         {refusal.at && (
           <span className="text-muted-foreground">
+            {showFirst && (
+              <>
+                {t('scans.ci.refusals.firstSeen', 'first')} <RelativeTime date={firstAt} />
+                {', '}
+              </>
+            )}
             {count > 1 && `${t('scans.ci.refusals.lastSeen', 'last')} `}
             <RelativeTime date={refusal.at} />
           </span>
@@ -109,7 +143,14 @@ export function RefusalDetail({
           {[refusal.event, refusal.ref].filter(Boolean).join(', ')}
         </div>
       )}
-      <RefusalReasons reasons={refusal.reasons} />
+      {allowed ? (
+        <p className="flex items-start gap-1.5 font-medium" data-testid="ci-refusal-allowed-by">
+          <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success" aria-hidden />
+          <span className="min-w-0 break-words">{allowedByText(recorded, t)}</span>
+        </p>
+      ) : (
+        <RefusalReasons reasons={refusal.reasons} />
+      )}
       {fixes.length > 0 && (
         <ul className="list-disc space-y-0.5 pl-5 text-muted-foreground">
           {fixes.map((f) => (
@@ -129,7 +170,7 @@ export function RefusalDetail({
         <div className="flex flex-wrap gap-2 pt-1">
           {fixButtons.map((f) => (
             <Button
-              key={f.kind}
+              key={`${f.kind}:${'value' in f ? f.value : ''}`}
               type="button"
               variant="outline"
               size="sm"
@@ -144,28 +185,21 @@ export function RefusalDetail({
   )
 }
 
-/**
- * Refused jobs, identical ones (same repository, ref, rule and fix) folded
- * into one row with their count and the last time seen. The first `page`
- * groups show; "Show more" adds a page at a time, so a pipeline refused on
- * every push never becomes an endless list.
- */
-export function RefusalGroupList({
-  refusals,
+/** One page of refusal groups with "Show more". */
+function GroupRows({
+  groups,
   onFix,
   canFix,
-  page = REFUSAL_GROUPS_PAGE,
+  page,
   testId,
 }: {
-  refusals: CITokenRefusal[]
+  groups: RefusalGroup[]
   onFix?: (refusal: CITokenRefusal, fix: RefusalFix) => void
-  /** Whether a configuration exists for the fix to edit (all, when left out). */
   canFix?: (refusal: CITokenRefusal) => boolean
-  page?: number
+  page: number
   testId?: string
 }) {
   const { t } = useTranslation()
-  const groups = useMemo(() => groupRefusals(refusals), [refusals])
   const [limit, setLimit] = useState(page)
   const shown = groups.slice(0, limit)
   const rest = groups.length - shown.length
@@ -177,6 +211,7 @@ export function RefusalGroupList({
             <RefusalDetail
               refusal={g.refusal}
               count={g.count}
+              firstAt={g.firstAt}
               onFix={
                 onFix && (!canFix || canFix(g.refusal)) ? (f) => onFix(g.refusal, f) : undefined
               }
@@ -203,6 +238,71 @@ export function RefusalGroupList({
   )
 }
 
+/**
+ * Refused jobs, identical ones (same repository, ref, rule and fix) folded
+ * into one row with their count and when the first and last came. Jobs the
+ * current rules admit (the server judged them again) leave the list for a
+ * collapsed "Allowed by the current rules" section without fixes. The first
+ * `page` groups show; "Show more" adds a page at a time, so a pipeline
+ * refused on every push never becomes an endless list.
+ */
+export function RefusalGroupList({
+  refusals,
+  onFix,
+  canFix,
+  page = REFUSAL_GROUPS_PAGE,
+  testId,
+}: {
+  refusals: CITokenRefusal[]
+  onFix?: (refusal: CITokenRefusal, fix: RefusalFix) => void
+  /** Whether a configuration exists for the fix to edit (all, when left out). */
+  canFix?: (refusal: CITokenRefusal) => boolean
+  page?: number
+  testId?: string
+}) {
+  const { t } = useTranslation()
+  const { refused, allowed } = useMemo(() => {
+    const split = splitRefusals(refusals)
+    return { refused: groupRefusals(split.refused), allowed: groupRefusals(split.allowed) }
+  }, [refusals])
+  return (
+    <div className="space-y-2">
+      {refused.length > 0 ? (
+        <GroupRows groups={refused} onFix={onFix} canFix={canFix} page={page} testId={testId} />
+      ) : (
+        <p className="text-sm text-muted-foreground" data-testid={testId}>
+          {t(
+            'scans.ci.refusals.noneStill',
+            'No refused job is still refused by the current rules.'
+          )}
+        </p>
+      )}
+      {allowed.length > 0 && (
+        <Collapsible data-testid="ci-refusals-allowed">
+          <CollapsibleTrigger className="group flex items-center gap-1.5 rounded-sm text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <ChevronRight
+              className="size-4 shrink-0 transition-transform group-data-[state=open]:rotate-90"
+              aria-hidden
+            />
+            {t('scans.ci.refusals.allowedTitle', 'Allowed by the current rules ({count})', {
+              count: allowed.length,
+            })}
+          </CollapsibleTrigger>
+          <CollapsibleContent className="space-y-2 pt-2">
+            <p className="text-sm text-muted-foreground">
+              {t(
+                'scans.ci.refusals.allowedDescription',
+                'These jobs were refused before the rules changed. The rules as they are now would let them in; the next run is judged again.'
+              )}
+            </p>
+            <GroupRows groups={allowed} page={page} testId="ci-refusals-allowed-list" />
+          </CollapsibleContent>
+        </Collapsible>
+      )}
+    </div>
+  )
+}
+
 /** How many refusal groups the Trusted pipelines section shows before "Show more". */
 export const REFUSALS_SHOWN = 3
 
@@ -212,14 +312,17 @@ export const REFUSALS_ID = 'ci-setup-refused'
 /** The window the Pipelines tab's notice counts refusals over. */
 export const REFUSAL_NOTICE_DAYS = 7
 
-/** Refusals at or after `now - days`. */
+/**
+ * Refusals at or after `now - days` that the current rules still refuse
+ * (one they admit now is no longer a problem to count).
+ */
 export function recentRefusals(
   list: CITokenRefusal[],
   now: number,
   days = REFUSAL_NOTICE_DAYS
 ): CITokenRefusal[] {
   const since = now - days * 86_400_000
-  return list.filter((r) => !!r.at && Date.parse(r.at) >= since)
+  return list.filter((r) => !allowedNow(r) && !!r.at && Date.parse(r.at) >= since)
 }
 
 /**
