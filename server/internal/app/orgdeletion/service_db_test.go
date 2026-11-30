@@ -10,6 +10,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"sync"
 	"testing"
 	"time"
 
@@ -127,5 +128,112 @@ func TestOrganizationDeletionGrace_DB(t *testing.T) {
 	// Member accounts are kept.
 	if err := sqlDB.QueryRow(`SELECT count(*) FROM users WHERE id = $1`, owner.String()).Scan(&left); err != nil || left != 1 {
 		t.Fatalf("owner account: %d %v", left, err)
+	}
+}
+
+// A cancel that races the purge worker never leaves an organization that was
+// canceled and deleted anyway: the purge claims the row first (status
+// purging), and a cancel either wins before the claim (nothing is purged) or
+// is refused with ErrPurgeStarted.
+func TestCancelRacingPurge_DB(t *testing.T) {
+	dbURL := testdb.URL()
+	if dbURL == "" {
+		t.Skip("DATABASE_URL not set")
+	}
+	sqlDB, err := sql.Open("postgres", dbURL)
+	if err != nil {
+		t.Skip(err)
+	}
+	t.Cleanup(func() { _ = sqlDB.Close() })
+	if err := sqlDB.Ping(); err != nil {
+		t.Skipf("cannot reach DATABASE_URL: %v", err)
+	}
+	ctx := context.Background()
+	db := &postgres.DB{DB: sqlDB}
+	log := logger.NewNop()
+	store := postgres.NewOrganizationStatusRepository(db)
+	tenants := tenantapp.NewTenantService(postgres.NewTenantRepository(db), log,
+		tenantapp.WithTenantAuditService(auditapp.NewAuditService(postgres.NewAuditRepository(db), log)))
+	svc := orgdeletion.NewService(store, tenants, nil, nil, auditapp.NewAuditService(postgres.NewAuditRepository(db), log), log)
+
+	mkOrg := func() (shared.ID, shared.ID) {
+		org, owner := shared.NewID(), shared.NewID()
+		if _, err := sqlDB.ExecContext(ctx, `INSERT INTO tenants (id, name, slug) VALUES ($1, 'Race IT', $2)`, org.String(), "orace-"+org.String()[24:]); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := sqlDB.ExecContext(ctx, `INSERT INTO users (id, email, name) VALUES ($1, $2, 'Race IT')`, owner.String(), "orace-"+owner.String()[24:]+"@it.test"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := sqlDB.ExecContext(ctx, `INSERT INTO tenant_members (user_id, tenant_id, role) VALUES ($1, $2, 'owner')`, owner.String(), org.String()); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			for _, q := range []string{`DELETE FROM audit_log_chain WHERE tenant_id = $1`, `DELETE FROM audit_logs WHERE tenant_id = $1`,
+				`DELETE FROM user_roles WHERE tenant_id = $1`, `DELETE FROM tenant_members WHERE tenant_id = $1`, `DELETE FROM tenants WHERE id = $1`} {
+				_, _ = sqlDB.ExecContext(context.Background(), q, org.String())
+			}
+			_, _ = sqlDB.ExecContext(context.Background(), `DELETE FROM users WHERE id = $1`, owner.String())
+		})
+		return org, owner
+	}
+
+	base := time.Now().UTC()
+	purged, canceled := 0, 0
+	for i := 0; i < 12; i++ {
+		org, owner := mkOrg()
+		// Due for the worker; the canceling request's clock still sees the
+		// grace as running (the window the race lives in).
+		due := base.Add(time.Hour)
+		if _, err := store.Schedule(ctx, org, owner, base, due); err != nil {
+			t.Fatal(err)
+		}
+		cancelSvc := orgdeletion.NewService(store, tenants, nil, nil, nil, log)
+		cancelSvc.SetClock(func() time.Time { return base })
+		svc.SetClock(func() time.Time { return due.Add(time.Second) })
+
+		var wg sync.WaitGroup
+		var cancelErr error
+		wg.Add(2)
+		go func() { defer wg.Done(); _, _ = svc.PurgeDue(ctx) }()
+		go func() { defer wg.Done(); cancelErr = cancelSvc.Cancel(ctx, auditapp.AuditContext{}, org, owner) }()
+		wg.Wait()
+
+		var left int
+		if err := sqlDB.QueryRowContext(ctx, `SELECT count(*) FROM tenants WHERE id = $1`, org.String()).Scan(&left); err != nil {
+			t.Fatal(err)
+		}
+		switch {
+		case cancelErr == nil && left == 0:
+			t.Fatalf("round %d: the cancel succeeded and the organization was deleted anyway", i)
+		case cancelErr == nil:
+			canceled++
+		case errors.Is(cancelErr, orgdeletion.ErrPurgeStarted):
+			purged++
+		default:
+			t.Fatalf("round %d: cancel: %v", i, cancelErr)
+		}
+	}
+	t.Logf("canceled first: %d, purge first: %d", canceled, purged)
+
+	// A claimed organization refuses a late cancel and is not claimed twice
+	// inside the retry window; a stale claim (the purge died) is retried.
+	org, owner := mkOrg()
+	if _, err := store.Schedule(ctx, org, owner, base, base.Add(time.Hour)); err != nil {
+		t.Fatal(err)
+	}
+	ids, err := store.ClaimDue(ctx, base.Add(2*time.Hour), base.Add(90*time.Minute), 10)
+	if err != nil || len(ids) != 1 || ids[0] != org {
+		t.Fatalf("claim: %v %v", ids, err)
+	}
+	if out, err := store.Cancel(ctx, org, base); err != nil || out != tenantdom.CancelPurgeStarted {
+		t.Fatalf("cancel after claim: %v %v", out, err)
+	}
+	// updated_at is stamped by the database trigger (real time), so the
+	// retry window is expressed relative to the real clock.
+	if ids, _ := store.ClaimDue(ctx, base.Add(2*time.Hour), base.Add(-time.Hour), 10); len(ids) != 0 {
+		t.Fatalf("claimed twice: %v", ids)
+	}
+	if ids, _ := store.ClaimDue(ctx, base.Add(5*time.Hour), base.Add(time.Hour), 10); len(ids) != 1 {
+		t.Fatalf("stale claim not retried: %v", ids)
 	}
 }
