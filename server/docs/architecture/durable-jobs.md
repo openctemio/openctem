@@ -12,6 +12,7 @@ outage cannot drop these jobs.
 | `jira_status_sync` | a finding status change, single or bulk, of a finding linked to a ticket (`VulnerabilityService`) | `jira.SyncService.SyncFindingStatus` |
 | `github_status_sync` | the same status change (a finding links to at most one provider; the other push is a no-op) | `ticketing.GitHubTicketService.SyncFindingStatus` |
 | `invitation_email` | creating an invitation, and resending one (token rotation) | `auth.EmailService.SendTeamInvitationEmail` (tenant SMTP, then platform e-mail) |
+| `ci_rejudge` | a final decision the CI gate honors (finding status, suppression rule approved), a re-run of the GitHub gate check, an owner releasing held reopens; queued with a 20 s delay after the decision commits (`DurableJobRepository.Enqueue`), or in the resume transaction | `cirun.Service.Rejudge` (`docs/architecture/ci-gate-rejudge.md`) |
 
 ## How it works
 
@@ -44,6 +45,13 @@ durable-jobs controller (every 5 s, every replica)
   deleting the row sends it again.
 - **Kinds without a handler are not claimed**, so a replica without SMTP
   leaves invitation e-mails to one that has it.
+- **Delayed jobs.** `DurableJobRepository.Enqueue(ctx, delay, jobs...)`
+  queues outside another write, due after `delay`; a new job for the same
+  pending subject moves its due time out again (a burst of decisions runs
+  once). It is used where the change that needs the job has already
+  committed in another service (a re-judge after a decision): a failed
+  enqueue is logged and the merge request stays blocked until its next run
+  (fail closed).
 
 ## Security
 

@@ -817,8 +817,9 @@ when a scope repository is constructed or handed out at a new site.
   (`created_by`, or whoever last widened it) and its `approvals_required`;
   for an exclusion taken out of effect, the reviewer that
   `Exclusion.AuthorizeReduction` accepted, with one approval required.
-- An exclusion whose window was extended back to review stays in the ledger
-  as it was until it is approved again (the ledger keeps the stricter).
+- An exclusion waiting for its review is not in the ledger until it is
+  approved. An extension of an exclusion in effect keeps it in effect and is
+  put to the ledger as a narrowing change (the ledger keeps the stricter).
 
 Path, finding-type and scanner exclusions are not target sets and stay out
 of the ledger.

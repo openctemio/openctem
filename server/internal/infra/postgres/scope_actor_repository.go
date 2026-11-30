@@ -85,6 +85,13 @@ func (r *ScopeActorRepository) ScopeApprovers(ctx context.Context, tenantID shar
 	return r.approversWith(ctx, tenantID, scopeApprovePermission)
 }
 
+// ExclusionApprovers lists the members who may approve scope exclusions:
+// the same rule as ScopeApprovers with attack_surface:scope:exclusions:approve.
+// Tenant-scoped.
+func (r *ScopeActorRepository) ExclusionApprovers(ctx context.Context, tenantID shared.ID) ([]scope.Approver, error) {
+	return r.approversWith(ctx, tenantID, permission.ScopeExclusionsApprove.String())
+}
+
 // FindingApprovers lists the members who may approve finding false-positive
 // and accepted-risk requests: the same rule as ScopeApprovers with
 // findings:approve. The data scope of each is checked by the caller.

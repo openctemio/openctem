@@ -624,4 +624,86 @@ func TestRefreshRotationGrace_DB(t *testing.T) {
 			t.Fatalf("want ErrOrganizationSuspended, got %v", err)
 		}
 	})
+
+	// The account-only token (/auth/account-token) is the refresh of a
+	// session without an organization's token: the same grace applies.
+	accountAs := func(svc *AuthService, rt, bind string) (*AccountTokenResult, error) {
+		return svc.AccountToken(ctx, AccountTokenInput{RefreshToken: rt, UserAgent: ua, ClientBinding: bind})
+	}
+
+	t.Run("account token: parallel calls of one client share one successor", func(t *testing.T) {
+		svc := newService(30 * time.Second)
+		u, _ := newMember(t)
+		sid, rt := signIn(t, svc, u)
+
+		const n = 8
+		results := make([]*AccountTokenResult, n)
+		errs := make([]error, n)
+		var wg sync.WaitGroup
+		for i := range n {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				results[i], errs[i] = accountAs(svc, rt, binding)
+			}()
+		}
+		wg.Wait()
+		for i := range n {
+			if errs[i] != nil {
+				t.Fatalf("account token %d: %v", i, errs[i])
+			}
+			if results[i].RefreshToken != results[0].RefreshToken || results[i].AccessToken == "" {
+				t.Fatalf("account token %d: the family forked or no access token", i)
+			}
+		}
+		if got := familySize(t, sid); got != 2 {
+			t.Fatalf("want the presented token and one successor, got %d rows", got)
+		}
+		if !sessionActive(t, sid) || reuseAudits(t, sid) != 0 {
+			t.Fatal("parallel account-token calls of one client must not end the session")
+		}
+		// The chain continues from the successor.
+		next, err := accountAs(svc, results[0].RefreshToken, binding)
+		if err != nil || next.RefreshToken == results[0].RefreshToken {
+			t.Fatalf("successor: %v (rotated: %v)", err, err == nil && next.RefreshToken != results[0].RefreshToken)
+		}
+		// Two rotations old: no grace, the session ends.
+		if _, err := accountAs(svc, rt, binding); !errors.Is(err, sessiondom.ErrRefreshTokenRevoked) && !errors.Is(err, sessiondom.ErrRefreshTokenUsed) {
+			t.Fatalf("older token: want a reuse refusal, got %v", err)
+		}
+		if sessionActive(t, sid) || reuseAudits(t, sid) != 1 {
+			t.Fatal("a token two rotations old must end the session")
+		}
+	})
+
+	t.Run("account token: reuse after the grace ends the session", func(t *testing.T) {
+		svc := newService(30 * time.Second)
+		u, _ := newMember(t)
+		sid, rt := signIn(t, svc, u)
+		if _, err := accountAs(svc, rt, binding); err != nil {
+			t.Fatal(err)
+		}
+		_, _ = sqlDB.ExecContext(ctx, `UPDATE refresh_tokens SET used_at = used_at - interval '1 hour' WHERE session_id = $1 AND used_at IS NOT NULL`, sid.String())
+		if _, err := accountAs(svc, rt, binding); err == nil {
+			t.Fatal("a token re-presented after the grace minted again")
+		}
+		if sessionActive(t, sid) || reuseAudits(t, sid) != 1 {
+			t.Fatal("reuse after the grace must end the session")
+		}
+	})
+
+	t.Run("account token: another client gets no grace", func(t *testing.T) {
+		svc := newService(30 * time.Second)
+		u, _ := newMember(t)
+		sid, rt := signIn(t, svc, u)
+		if _, err := accountAs(svc, rt, binding); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := accountAs(svc, rt, ""); err == nil {
+			t.Fatal("a copy without the client binding collected the successor")
+		}
+		if sessionActive(t, sid) {
+			t.Fatal("reuse by another client must end the session")
+		}
+	})
 }

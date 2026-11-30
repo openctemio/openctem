@@ -44,7 +44,7 @@ document.getElementById("manifest").value = JSON.stringify({
   "setup_on_update": true,
   "request_oauth_on_install": true,
   "default_permissions": { "checks": "write", "pull_requests": "write", "metadata": "read", "members": "read" },
-  "default_events": ["repository"]
+  "default_events": ["repository", "check_run"]
 });
 </script>
 ```
@@ -61,6 +61,13 @@ document.getElementById("manifest").value = JSON.stringify({
   waiting for the next CI run. A name pattern in a CI trust configuration is
   never edited by a webhook: update it yourself when a repository is renamed.
   An app created without the event: add **Repository** under **Permissions &
+  events > Subscribe to events**.
+- `check_run` sends the **Re-run** a developer presses on the OpenCTEM gate
+  check. OpenCTEM then judges the pull request again with the decisions made
+  in the platform (a finding marked false positive, an approved suppression
+  rule) and posts the new check; nothing runs in CI
+  (`docs/architecture/ci-gate-rejudge.md`). Only checks this app created count.
+  An app created without the event: add **Check run** under **Permissions &
   events > Subscribe to events**.
 - `public: true` lets other GitHub organizations install it (the hosted
   service). A deployment used by one GitHub organization can set `false`.

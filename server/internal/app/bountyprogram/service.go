@@ -231,7 +231,16 @@ type Preview struct {
 	MaxTier      string             `json:"max_tier"`
 	TermsSHA256  string             `json:"terms_sha256"`
 	rules        bp.Rules
+	// notPublic refuses the entries that are not public internet targets
+	// (bp.CodeTargetNotPublic); nil when every entry is public.
+	notPublic error
 }
+
+// RefuseNotPublic answers the refusal of the entries that are not public
+// internet targets (a 400): a person's import, re-import, acceptance or
+// confirmation is refused as a whole, so nothing they attested is dropped
+// silently. A background feed change keeps the per-entry refusal instead.
+func (pv *Preview) RefuseNotPublic() error { return pv.notPublic }
 
 // Preview parses and checks an import or re-import without writing. For a
 // re-import, program is the program being replaced (its own entries are
@@ -264,7 +273,14 @@ func (s *Service) Preview(ctx context.Context, tenantID shared.ID, in Input, pro
 	if err != nil {
 		return nil, err
 	}
-	return s.previewItems(ctx, tenantID, in.ProgramURL, in.TermsText, rules, items, program)
+	pv, err := s.previewItems(ctx, tenantID, in.ProgramURL, in.TermsText, rules, items, program)
+	if err != nil {
+		return nil, err
+	}
+	if err := pv.RefuseNotPublic(); err != nil {
+		return nil, err
+	}
+	return pv, nil
 }
 
 // previewItems is Preview for items already read (a paste, or a sync).
@@ -280,10 +296,15 @@ func (s *Service) previewItems(ctx context.Context, tenantID shared.ID, programU
 	}
 	out := &Preview{Items: items, NotScannable: plan.NotScannable, MaxTier: rules.MaxTier().String(),
 		TermsSHA256: bp.NewTerms(programURL, rules, items).WithText(termsText).SHA256(), rules: rules,
-		Entries: make([]PlannedEntry, 0, len(plan.Entries)), Exclusions: make([]PlannedExclusion, 0, len(plan.Exclusions))}
+		Entries: make([]PlannedEntry, 0, len(plan.Entries)), Exclusions: make([]PlannedExclusion, 0, len(plan.Exclusions)),
+		notPublic: bp.CheckPublicTargets(plan.Entries)}
 	for _, e := range plan.Entries {
 		pe := PlannedEntry{TargetType: e.TargetType, Pattern: e.Pattern, Constraint: e.Constraint, Status: PlanCreate}
-		if err := s.guardrails.For(tenantID).CheckPattern(e.TargetType, e.Pattern); err != nil {
+		if !bp.PublicTarget(e.TargetType, e.Pattern) {
+			// A program covers the public internet only; the organization's
+			// own networks and internal names go to scope directly.
+			pe.Status, pe.Code = PlanRefused, bp.CodeTargetNotPublic
+		} else if err := s.guardrails.For(tenantID).CheckPattern(e.TargetType, e.Pattern); err != nil {
 			pe.Status, pe.Code = PlanRefused, refusalCode(err)
 		} else if t := byKey[entryKey(e.TargetType, e.Pattern, e.Constraint)]; t != nil {
 			if program != nil && t.ProgramID() != nil && t.ProgramID().Equals(program.ID) {

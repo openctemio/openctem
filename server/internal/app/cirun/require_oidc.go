@@ -8,6 +8,8 @@ import (
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
+	"github.com/openctemio/openctem/server/pkg/domain/cirun"
+	"github.com/openctemio/openctem/server/pkg/domain/durablejob"
 	"github.com/openctemio/openctem/server/pkg/domain/sensor"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -19,6 +21,15 @@ type Settings struct {
 	// prove its identity with its provider's OIDC token. On for every
 	// organization created after migration 001120; existing ones opt in.
 	RequireOIDC bool `json:"require_oidc"`
+	// ReopenOnDecision: a final decision in the platform (a finding marked
+	// false positive or duplicate, a risk accepted with an end date, a
+	// suppression rule approved) re-judges the blocked pull and merge
+	// requests and reopens them without a new push. On by default.
+	ReopenOnDecision bool `json:"reopen_on_decision"`
+	// ReopenPaused lists the people whose reopens the circuit breaker holds
+	// (too many serious reopens in an hour), with how many merge requests
+	// wait for an owner to resume them. Read-only here.
+	ReopenPaused []cirun.ReopenPause `json:"reopen_paused"`
 	// RunnerRelease is the CI runner (openctemio/ci) release the console's
 	// pipeline snippets pin: the built-in release, raised by the verified
 	// release feed, or the operator's CI_RUNNER_LATEST_VERSION. Read-only,
@@ -26,6 +37,18 @@ type Settings struct {
 	// turned it off.
 	RunnerRelease string `json:"runner_release,omitempty"`
 }
+
+// SettingsUpdate changes the CI settings; a nil field keeps its value.
+type SettingsUpdate struct {
+	RequireOIDC      *bool
+	ReopenOnDecision *bool
+	// ResumeReopenUserIDs resumes paused people and releases their held
+	// reopens. Owners only.
+	ResumeReopenUserIDs []shared.ID
+}
+
+// MaxResumeReopen bounds the people one settings change resumes.
+const MaxResumeReopen = 50
 
 // SettingsStore reads and writes the tenant's CI settings.
 type SettingsStore interface {
@@ -39,30 +62,90 @@ func (s *Service) GetSettings(ctx context.Context, tenantID shared.ID) (Settings
 	if err != nil {
 		return Settings{}, err
 	}
-	return Settings{RequireOIDC: v, RunnerRelease: s.versions().LatestVersion}, nil
+	reopen, err := s.repo.ReopenOnDecision(ctx, tenantID)
+	if err != nil {
+		return Settings{}, err
+	}
+	paused, err := s.repo.ReopenPauses(ctx, tenantID)
+	if err != nil {
+		return Settings{}, err
+	}
+	return Settings{RequireOIDC: v, ReopenOnDecision: reopen, ReopenPaused: paused,
+		RunnerRelease: s.versions().LatestVersion}, nil
 }
 
-// UpdateSettings writes the tenant's CI settings (audited).
-func (s *Service) UpdateSettings(ctx context.Context, tenantID shared.ID, in Settings, a Actor) (Settings, error) {
+// UpdateSettings writes the tenant's CI settings (audited). Resuming a
+// paused person is for owners only (shared.ErrForbidden otherwise): it
+// releases reopens the circuit breaker held because of that person.
+func (s *Service) UpdateSettings(ctx context.Context, tenantID shared.ID, in SettingsUpdate, a Actor) (Settings, error) {
+	if in.RequireOIDC == nil && in.ReopenOnDecision == nil && len(in.ResumeReopenUserIDs) == 0 {
+		return Settings{}, fmt.Errorf("%w: nothing to change", shared.ErrValidation)
+	}
+	if len(in.ResumeReopenUserIDs) > MaxResumeReopen {
+		return Settings{}, fmt.Errorf("%w: at most %d people can be resumed at once", shared.ErrValidation, MaxResumeReopen)
+	}
+	var owner shared.ID
+	if len(in.ResumeReopenUserIDs) > 0 {
+		id, err := shared.IDFromString(a.UserID)
+		if !a.Owner || err != nil {
+			return Settings{}, fmt.Errorf("%w: only an owner can resume reopening merge requests", shared.ErrForbidden)
+		}
+		owner = id
+	}
 	cur, err := s.GetSettings(ctx, tenantID)
 	if err != nil {
 		return Settings{}, err
 	}
-	if err := s.repo.SetCIRequireOIDC(ctx, tenantID, in.RequireOIDC); err != nil {
-		return Settings{}, err
-	}
-	in.RunnerRelease = cur.RunnerRelease // read-only
-	if cur.RequireOIDC != in.RequireOIDC {
+	if in.RequireOIDC != nil && *in.RequireOIDC != cur.RequireOIDC {
+		if err := s.repo.SetCIRequireOIDC(ctx, tenantID, *in.RequireOIDC); err != nil {
+			return Settings{}, err
+		}
 		ev := auditapp.NewSuccessEvent(auditdom.ActionCISettingsUpdated, auditdom.ResourceTypeCISettings, tenantID.String()).
-			WithMessage(fmt.Sprintf("CI settings: OIDC required for CI results %t -> %t", cur.RequireOIDC, in.RequireOIDC)).
-			WithMetadata("require_oidc", in.RequireOIDC).
+			WithMessage(fmt.Sprintf("CI settings: OIDC required for CI results %t -> %t", cur.RequireOIDC, *in.RequireOIDC)).
+			WithMetadata("require_oidc", *in.RequireOIDC).
 			WithMetadata("previous_require_oidc", cur.RequireOIDC)
-		if !in.RequireOIDC {
+		if !*in.RequireOIDC {
 			ev = ev.WithSeverity(auditdom.SeverityHigh)
 		}
 		s.logAudit(ctx, tenantID, a, ev)
 	}
-	return in, nil
+	if in.ReopenOnDecision != nil && *in.ReopenOnDecision != cur.ReopenOnDecision {
+		if err := s.repo.SetReopenOnDecision(ctx, tenantID, *in.ReopenOnDecision); err != nil {
+			return Settings{}, err
+		}
+		s.logAudit(ctx, tenantID, a,
+			auditapp.NewSuccessEvent(auditdom.ActionCISettingsUpdated, auditdom.ResourceTypeCISettings, tenantID.String()).
+				WithSeverity(auditdom.SeverityHigh).
+				WithMessage(fmt.Sprintf("CI settings: decisions reopen blocked merge requests %t -> %t", cur.ReopenOnDecision, *in.ReopenOnDecision)).
+				WithMetadata("reopen_on_decision", *in.ReopenOnDecision).
+				WithMetadata("previous_reopen_on_decision", cur.ReopenOnDecision))
+	}
+	for _, uid := range in.ResumeReopenUserIDs {
+		person := uid
+		resumed, released, err := s.repo.ResumeReopen(ctx, tenantID, uid, owner, func(runID shared.ID) durablejob.Job {
+			return RejudgeJob(tenantID, RejudgeCauseRelease, runID, person.String(), true)
+		})
+		if err != nil {
+			return Settings{}, err
+		}
+		if !resumed {
+			continue
+		}
+		// An owner resuming themselves is allowed (the route needs a recent
+		// sign-in; a sole owner has nobody else) and audited as critical.
+		severity := auditdom.SeverityHigh
+		if uid == owner {
+			severity = auditdom.SeverityCritical
+		}
+		s.logAudit(ctx, tenantID, a,
+			auditapp.NewSuccessEvent(auditdom.ActionCIReopenResumed, auditdom.ResourceTypeCISettings, uid.String()).
+				WithSeverity(severity).
+				WithMetadata("self", uid == owner).
+				WithMessage(fmt.Sprintf("An owner resumed reopening merge requests for one person: %d held merge request(s) are judged again", released)).
+				WithMetadata("user_id", uid.String()).
+				WithMetadata("released", released))
+	}
+	return s.GetSettings(ctx, tenantID)
 }
 
 // runnerKeyAuditEvery bounds the refusal audit to one row per sensor per

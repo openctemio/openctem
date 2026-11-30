@@ -30,7 +30,7 @@ The organization owner mints a SCIM token (shown once); the IdP presents it as
 | DELETE | `/api/v1/scim-tokens/{id}` | JWT, **owner only** | revoke a tenant's SCIM token |
 | POST | `/api/v1/scim-tokens/{id}/rotate` | JWT, **owner only**, step-up | mint a replacement (shown once); the old token stops within 24 h |
 | GET | `/scim/v2/ServiceProviderConfig`, `/ResourceTypes`, `/Schemas` | SCIM bearer | discovery |
-| GET | `/scim/v2/Users?filter=userName eq "x"` | SCIM bearer | list / filter |
+| GET | `/scim/v2/Users?filter=userName eq "x"` | SCIM bearer | list / filter (`startIndex`, `count` at most 200) |
 | POST | `/scim/v2/Users` | SCIM bearer | provision (find-or-create user + membership) |
 | GET/PUT/PATCH/DELETE | `/scim/v2/Users/{id}` | SCIM bearer | read / replace / patch-active / deprovision |
 
@@ -204,6 +204,21 @@ whose membership drives a user's **tenant role**:
   permission-cache invalidation).
 - PATCH supports both **Okta** (member value-arrays) and **Azure AD**
   (`members[value eq "id"]` path filters) styles.
+- **Rename keeps the members.** Okta renames with `replace` and no path
+  (`{"id":..,"displayName":"New"}`), Entra ID with `path: displayName`. Both
+  only rename; a replace without a path replaces the members only when its
+  value has a `members` key (`[]` empties the group). The new name can change
+  the members' role, so it is reconciled. A members replace with an id it
+  cannot read is refused (`400 invalidValue`) instead of emptying the group.
+- **Lists page with a cap.** `GET /scim/v2/Users` and `GET /scim/v2/Groups`
+  take `startIndex` (1-based) and `count` (default 100, at most 200, the
+  `filter.maxResults` of ServiceProviderConfig; a negative count is 0, RFC
+  7644 §3.4.2.4); `totalResults` is the real total.
+- **Group lookups.** `GET /scim/v2/Groups?filter=displayName eq "X"`
+  (case-insensitive) or `externalId eq "X"` (exact) returns only the match,
+  which is how an IdP finds an existing group before it creates one. Any other
+  filter is `400 invalidFilter`, so a client never mistakes the full list for
+  a match.
 
 Code: `pkg/domain/scimgroup`, `internal/app/scim/groups.go`,
 `internal/infra/postgres/scim_group_repository.go`,

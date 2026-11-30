@@ -41,8 +41,8 @@ func TestExclusion_TakeEffect(t *testing.T) {
 	}
 }
 
-// Review decides whether extending drops the approval and whether taking
-// the exclusion out of effect needs another approver.
+// An extension never drops the approval (it only adds protection); review
+// decides whether taking the exclusion out of effect needs another approver.
 func TestExclusion_ReviewByMode(t *testing.T) {
 	week := time.Now().Add(7 * 24 * time.Hour)
 	year := time.Now().Add(365 * 24 * time.Hour)
@@ -53,7 +53,7 @@ func TestExclusion_ReviewByMode(t *testing.T) {
 	if err := e.AuthorizeReduction(creator, false); err != nil {
 		t.Fatalf("without review the creator may reduce: %v", err)
 	}
-	e.UpdateExpiresAt(&year, false)
+	e.UpdateExpiresAt(&year)
 	if !e.InEffect() {
 		t.Fatal("without review an extension dropped the approval")
 	}
@@ -66,8 +66,17 @@ func TestExclusion_ReviewByMode(t *testing.T) {
 	if err := s.AuthorizeReduction(Reviewer{UserID: "creator", CanApprove: true}, true); !errors.Is(err, ErrExclusionSelfReduce) {
 		t.Fatalf("review: self reduce: %v", err)
 	}
-	s.UpdateExpiresAt(&year, true)
-	if !s.IsPending() {
-		t.Fatal("review: an extension kept the approval")
+	if s.ShortensWindow(&year) || !s.ExtendsWindow(&year) {
+		t.Fatal("a later end is an extension, not a shortening")
+	}
+	s.UpdateExpiresAt(&year)
+	if !s.InEffect() || s.IsPending() || s.ApprovedBy() != "approver" {
+		t.Fatalf("review: an extension took the exclusion out of effect (status %s)", s.Status())
+	}
+	if !s.ShortensWindow(&week) || s.ExtendsWindow(&week) {
+		t.Fatal("an earlier end is a shortening")
+	}
+	if err := s.AuthorizeReduction(creator, true); !errors.Is(err, ErrExclusionReduceNeedsApprover) {
+		t.Fatalf("review: shortening after an extension: %v", err)
 	}
 }

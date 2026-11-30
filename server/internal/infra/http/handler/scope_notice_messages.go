@@ -8,6 +8,12 @@ func exclusionReducedMessage(action, kind, pattern string) *notificationdom.Mess
 	return notificationdom.Msg("scope.exclusion_"+action, "type", kind, "pattern", pattern)
 }
 
+// exclusionExtendedMessage is the notice that an exclusion in effect got a
+// later end (from_at and until_at are times).
+func exclusionExtendedMessage(kind, pattern, from, until string) *notificationdom.Message {
+	return notificationdom.Msg("scope.exclusion_extended", "type", kind, "pattern", pattern, "from_at", from, "until_at", until)
+}
+
 // t2DurationMessage is the notice that the longest intrusive entry changed;
 // "permanent" is a nested message, the other values (7d, 30d, 90d, 365d) are
 // language-neutral and sent as they are.

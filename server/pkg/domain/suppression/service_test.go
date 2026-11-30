@@ -856,3 +856,42 @@ func TestMarkReviewed_OrgWideRuleNeedsFullScope(t *testing.T) {
 		t.Fatalf("restricted caller cleared an org-wide rule's review flag: %v", err)
 	}
 }
+
+type memApproved struct{ calls []string }
+
+func (m *memApproved) RuleApproved(_ context.Context, tenantID, ruleID, by shared.ID) {
+	m.calls = append(m.calls, tenantID.String()+"|"+ruleID.String()+"|"+by.String())
+}
+
+// A rule that became approved tells the hook once (the CI gate re-judges
+// the merge requests it blocked); a refused approval tells nothing.
+func TestService_ApproveRule_ApprovedHook(t *testing.T) {
+	ctx := context.Background()
+	tenantID, userID, approverID := shared.NewID(), shared.NewID(), shared.NewID()
+	repo := newMockRepository()
+	svc := NewService(repo, nil)
+	hook := &memApproved{}
+	svc.SetApprovedHook(hook)
+	rule, err := svc.CreateRule(ctx, CreateRuleInput{TenantID: tenantID, Name: "Hook rule",
+		SuppressionType: SuppressionTypeFalsePositive, ReasonCode: "detection_error", Description: "fixture rule used by tests",
+		RuleID: "hook-rule", RequestedBy: userID})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The requester approving their own rule is refused: no hook.
+	if _, err := svc.ApproveRule(ctx, ApproveRuleInput{TenantID: tenantID, RuleID: rule.ID(), ApprovedBy: userID,
+		ReviewedUpdatedAt: reviewedAt(rule)}); err == nil {
+		t.Fatal("a self-approval went through")
+	}
+	if len(hook.calls) != 0 {
+		t.Fatalf("a refused approval told the hook: %v", hook.calls)
+	}
+	if _, err := svc.ApproveRule(ctx, ApproveRuleInput{TenantID: tenantID, RuleID: rule.ID(), ApprovedBy: approverID,
+		ReviewedUpdatedAt: reviewedAt(rule)}); err != nil {
+		t.Fatal(err)
+	}
+	want := tenantID.String() + "|" + rule.ID().String() + "|" + approverID.String()
+	if len(hook.calls) != 1 || hook.calls[0] != want {
+		t.Fatalf("hook calls = %v, want [%s]", hook.calls, want)
+	}
+}

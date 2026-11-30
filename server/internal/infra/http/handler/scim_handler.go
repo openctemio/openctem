@@ -13,6 +13,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/scim"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/domain/limits"
+	"github.com/openctemio/openctem/server/pkg/domain/scimgroup"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -249,8 +250,7 @@ func (h *SCIMHandler) ListUsers(w http.ResponseWriter, r *http.Request) {
 		h.scimError(w, http.StatusBadRequest, "invalidFilter", perr.Error())
 		return
 	}
-	startIndex := atoiDefault(r.URL.Query().Get("startIndex"), 1)
-	count := atoiDefault(r.URL.Query().Get("count"), 100)
+	startIndex, count := scimPage(r)
 
 	users, total, err := h.provisioning.List(r.Context(), tenantID, filterEmail, startIndex, count)
 	if err != nil {
@@ -387,7 +387,7 @@ func (h *SCIMHandler) ServiceProviderConfig(w http.ResponseWriter, r *http.Reque
 		"schemas":               []string{"urn:ietf:params:scim:schemas:core:2.0:ServiceProviderConfig"},
 		"patch":                 map[string]any{"supported": true},
 		"bulk":                  map[string]any{"supported": false, "maxOperations": 0, "maxPayloadSize": 0},
-		"filter":                map[string]any{"supported": true, "maxResults": 200},
+		"filter":                map[string]any{"supported": true, "maxResults": scim.MaxPageSize},
 		"changePassword":        map[string]any{"supported": false},
 		"sort":                  map[string]any{"supported": false},
 		"etag":                  map[string]any{"supported": false},
@@ -438,6 +438,43 @@ func atoiDefault(s string, def int) int {
 
 // parseUserNameFilter parses a SCIM `userName eq "value"` filter. Empty filter →
 // no filter. Unsupported filters return an error.
+// scimPage reads startIndex and count, clamped (scim.ClampPage).
+func scimPage(r *http.Request) (startIndex, count int) {
+	return scim.ClampPage(atoiDefault(r.URL.Query().Get("startIndex"), 1),
+		atoiDefault(r.URL.Query().Get("count"), scim.DefaultPageSize))
+}
+
+// parseGroupFilter reads the Group lookups identity providers send before
+// they create a group: `displayName eq "..."` or `externalId eq "..."` (the
+// attribute name and operator are case-insensitive, the value a JSON
+// string). Any other filter is refused, so a client never takes an
+// unfiltered list for a match.
+func parseGroupFilter(filter string) (scimgroup.ListFilter, error) {
+	filter = strings.TrimSpace(filter)
+	if filter == "" {
+		return scimgroup.ListFilter{}, nil
+	}
+	attr, rest, ok := strings.Cut(filter, " ")
+	if !ok {
+		return scimgroup.ListFilter{}, errors.New(`only 'displayName eq "..."' or 'externalId eq "..."' filtering is supported`)
+	}
+	op, value, ok := strings.Cut(strings.TrimSpace(rest), " ")
+	if !ok || !strings.EqualFold(op, "eq") {
+		return scimgroup.ListFilter{}, errors.New(`only the eq operator is supported`)
+	}
+	var v string
+	if err := json.Unmarshal([]byte(strings.TrimSpace(value)), &v); err != nil || strings.TrimSpace(v) == "" {
+		return scimgroup.ListFilter{}, errors.New("the filter value must be a non-empty quoted string")
+	}
+	switch {
+	case strings.EqualFold(attr, "displayName"):
+		return scimgroup.ListFilter{DisplayName: v}, nil
+	case strings.EqualFold(attr, "externalId"):
+		return scimgroup.ListFilter{ExternalID: v}, nil
+	}
+	return scimgroup.ListFilter{}, errors.New(`only 'displayName eq "..."' or 'externalId eq "..."' filtering is supported`)
+}
+
 func parseUserNameFilter(filter string) (string, error) {
 	filter = strings.TrimSpace(filter)
 	if filter == "" {

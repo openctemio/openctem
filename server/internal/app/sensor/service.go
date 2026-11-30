@@ -1278,7 +1278,7 @@ func (s *SensorService) DeleteSensor(ctx context.Context, tenantID, sensorID str
 
 	sensorName := a.Name
 
-	if err := s.repo.Delete(ctx, aid); err != nil {
+	if err := s.repo.Delete(ctx, tid, aid); err != nil {
 		return err
 	}
 	s.notifyStatus(a)
