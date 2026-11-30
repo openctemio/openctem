@@ -8,6 +8,170 @@ with images, checksums and upgrade commands, are on
 
 Unreleased changes are kept one file per change in [`changelog.d/`](changelog.d/README.md) and folded in here at release.
 
+## v0.28.0 (2026-11-30)
+
+### Upgrade notes
+
+#### Before you upgrade
+
+- **Added: decisions in the platform reopen blocked merge requests**: to let developers re-run the gate check, subscribe the GitHub App to the "Check run" event.
+
+### Security: wrong two-factor codes on account settings count toward the lockout
+
+- A wrong authenticator or recovery code typed while turning two-factor off, getting new
+  recovery codes or moving two-factor to a new authenticator now counts toward the account
+  lockout and is audited (`auth.mfa_failed`, with the purpose), as a wrong code at sign-in
+  already did. New recovery codes are refused while the account is locked.
+- Docs: server/docs/architecture/user-two-factor-authentication.md
+
+### Security: the sensor delete names the tenant in its statement
+
+- Deleting a sensor checked the sensor's tenant in an earlier lookup, but the delete statement itself matched the
+  id only. The statement now carries `tenant_id` too, so it can never remove another organization's sensor or a
+  shared sensor, whatever the caller checked before. No behaviour change for a correct caller.
+- Docs: none (defence in depth inside the repository; the API is unchanged)
+
+### Security: changing a security-pool member's end date needs a recent sign-in
+- Moving or clearing the end date of a member of the approval policy's security pool team (`PATCH /api/v1/groups/{groupId}/members/{userId}`) now asks for the same recent re-authentication as adding or removing that member. A stale session can no longer keep a pool signer's access past its planned end. Other teams are unchanged.
+- Docs: server/docs/architecture/authorization-matrix.md
+
+### Added: decisions in the platform reopen blocked merge requests
+
+- A final decision the CI gate honors (a finding marked false positive or duplicate, a risk accepted with an end date, a suppression rule fully approved) re-judges the blocked pull and merge requests and reopens them without a push or a rescan. Every failing run on the request's head commit is judged again with the decisions of now and everything else as its first verdict saw it (the policy as applied, the baseline comparison, its own scan failures, which are never cleared); the check reopens when no pipeline on the commit fails. Only the open request's current head is re-judged, never a fork or an unverified commit, and nothing older than 14 days.
+- A re-judge reads only decisions: the judged findings' severity, KEV, EPSS and fix availability are frozen with the verdict, and a revision needs at least one blocking finding with a final decision, so a changed severity or a check re-run never opens a merge request by itself. A commit with a scan still running waits for it.
+- Every verdict is kept as an append-only revision (`ci_run_verdicts`); the CI job can never change one. A retried gate-only job gets the latest revision; a retried scan job that uploads is a fresh attempt judged with the decisions of now.
+- On GitHub, "Re-run" on the OpenCTEM gate check re-judges the pull request (the App needs the `check_run` webhook event). A verdict says `decided_by: "github_check"` when the App check decides it, so a managed runner can exit 0 after its upload.
+- Circuit breaker: more than 20 reopens with a serious blocking reason (secret, known-exploited, critical) by one person in an hour pauses that person; their reopens are held, not dropped, until an owner resumes them in the CI settings. Re-judges no person asked for (check re-runs) are limited the same way under one no-person id. Owners and administrators are told about every serious reopen and every pause.
+- CI settings: `reopen_on_decision` (on by default) and the paused people on `GET /api/v1/ci/settings`; `PUT` takes `reopen_on_decision` and, owners only, `resume_reopen_user_ids`. `require_oidc` is no longer required in a `PUT` (fields left out keep their value).
+- Migration `20261129064253_ci_run_verdict_revisions` (additive: new columns with defaults, three new tables, the `ci_rejudge` durable job kind). Runs judged before it are never re-judged.
+- **Upgrade note:** to let developers re-run the gate check, subscribe the GitHub App to the "Check run" event.
+- Docs: server/docs/architecture/ci-gate-rejudge.md, server/docs/rfcs/RFC-077-ci-enforced-gate-and-pr-feedback.md (section 9), server/docs/how-to/github-app.md
+
+### Changed: cross-tenant negative tests for access control, keys, support access and the audit log
+- New database tests prove that another organization reads nothing and changes nothing through the audit log reads (by id, resource, actor, list, count, search), the team scope rules (get, list, count, preview, update, delete), API keys (get, revoke, delete), service-account keys (another account's key, another organization), support-access grants (list, banner, revoke) and the member routes that take a membership id (access report, role change, suspend, reactivate, offboard, erase). No product change.
+- Docs: none (tests only)
+
+### Changed: a later end date keeps a scope exclusion in effect
+
+- Giving an exclusion that is in effect a later end date keeps it in effect in every scan approval mode, with no new approval. The change is audited with the old and the new end date, and the exclusion approvers and administrators get an in-app notice ("Scope exclusion extended"). An earlier end date keeps its current rules (in Strict, another exclusion approver with a recent sign-in).
+- Docs: server/docs/how-to/mark-out-of-scope.md
+
+### Changed: bug bounty program entries cover public internet targets only
+
+- A program's in-scope items must be public internet targets. Preview, import, re-import, accepting a program's changed scope and confirming a suggested target answer 400 `PROGRAM_TARGET_NOT_PUBLIC`, naming the items, when an item is or overlaps a private, carrier-grade NAT, loopback, link-local, unique-local, multicast or reserved range, or is a name that exists only inside a network (`localhost`, `*.local`, `*.internal`, ...). A program feed change does not create such an entry. Out-of-scope items are kept as program exclusions. Internal networks go to the organization's scope directly.
+- Docs: server/docs/how-to/blocked-target-names.md
+
+### Changed: route tests for cross-organization scope reviews
+
+- New route tests check that another organization's administrator or owner gets 404 from approve, reject, activate and deactivate of a scope entry and from approve, reject and activate of an exclusion, and that the rows stay unchanged.
+- Docs: none (tests only; no behaviour change)
+
+### Changed: a database test pins the scan credential store's tenant isolation
+
+- Tests only, no behaviour change. A new test runs against a migrated database and proves that another
+  organization that knows a scan credential's id or name cannot read, list, count, change, mark used or delete
+  it, and that the same credential name stays separate in each organization.
+- Docs: none (tests only, no behaviour change)
+
+### Fixed: two tabs refreshing an account-only session at once no longer sign the person out
+
+- `POST /auth/account-token` (the refresh of a session without an organization's token, such as a person with no
+  organization or one held back by an organization's two-factor or identity-provider rule) spent the refresh
+  token and then issued a successor. Two tabs, or two web servers, refreshing at the same moment looked like a
+  stolen token, and the whole session ended. A failure between the two steps left the session with no usable
+  token.
+- It now rotates atomically with the rotation grace of `/auth/refresh`. A token re-presented by the same browser
+  (user agent plus client binding) within `AUTH_REFRESH_REUSE_GRACE` gets the successor already issued, and the
+  hand-out is audited (`auth.refresh_grace`, flow `account_token`). Any other reuse still ends the session.
+- Docs: server/docs/architecture/session-refresh.md
+
+### Fixed: SSO sign-in and IdP logouts no longer spend the password sign-in limit
+
+- The password sign-in limit (5 a minute per address) was shared by the SSO, OAuth and SAML sign-in routes and
+  by the IdP's back-channel logout. One SSO sign-in spent two or three of the five, so the third person signing
+  in from an office address in the same minute got `429`. An IdP sending more than five logouts a minute had
+  them refused, and the sessions of disabled people stayed open.
+- Password sign-in keeps its own 5 a minute. Each federated sign-in step now has its own 60 a minute per address,
+  the back-channel logout has its own 120 a minute, and SAML metadata gets the general API limit.
+- Docs: server/docs/architecture/sso-authentication.md (Rate limits of the sign-in routes)
+
+### Fixed: the nightly authorization matrix runs again
+- The matrix's scratch stack stopped at seeding since the end of October: creating a credential now needs an enrolled second factor, the ingest fixture used a CTIS asset type v2 no longer accepts, and the fixture's owner sends more invitations than one inviter may send in an hour. The stack now runs with the platform two-factor floor off (the organization's own rule was already off; both have their own tests), the fixture sends `domain_name`, and the owner's earlier invitations are aged before each fixture invite. No product change.
+- Docs: none (test harness only; server/tests/authzmatrix)
+
+### Fixed: the triage mode end-to-end check no longer fails at random
+
+- The test data for the approval queues no longer puts a waiting false positive request on the findings the triage mode check decides. Such a request made the check's own request answer 409 and left its dialog open. The check now also says so plainly if that ever happens again. Test data only; no product change.
+- Docs: none (end-to-end test data only)
+
+### Fixed: retention sweeps run on one API replica at a time
+
+- The finding evidence, web evidence and access request retention sweeps now hold the controller lease, like the other retention sweeps. With several API replicas, each sweep ran on every replica at once and contended on the same rows. A test now fails for any new retention controller that does not hold the lease. No migration.
+- Docs: server/docs/architecture/finding-evidence.md
+
+### Fixed: SCIM group rename keeps its members; SCIM lists page with a cap and filter groups
+
+- Renaming a group from Okta (a `replace` with no path) emptied the group, and the members' roles were then
+  re-derived as if they had left it. The rename itself was ignored. A rename from Okta or Entra ID
+  (`path: displayName`) now renames the group, keeps its members and reconciles their roles for the new name.
+  A members replace with an unreadable id is refused instead of emptying the group.
+- `GET /scim/v2/Users` and `GET /scim/v2/Groups` now page with `startIndex` and `count`: the default is 100 and
+  the maximum 200, as ServiceProviderConfig advertises, and a negative count returns no resources.
+  `GET /scim/v2/Groups` had returned every group, and `/Users` returned every member for `count=-1` or a huge count.
+- `GET /scim/v2/Groups` supports `filter=displayName eq "..."` and `externalId eq "..."`, the lookup identity
+  providers make before they create a group. Any other filter answers `400 invalidFilter`.
+- Docs: server/docs/architecture/scim-provisioning.md
+
+### Fixed: scope entries a CI trust adds, proves or retires are audited
+
+- A scope entry created by a CI trust, put into effect by its first verified pipeline run, or retired with its trust is now recorded in the audit log as a scope entry change (`scope_target.created`, `scope_target.activated`, `scope_target.deleted`, actor `system`), with the trust, the person who saved it and the entry's status. Before, only the trust's own update event mentioned it, and the activation by a run was not recorded at all.
+- Docs: server/docs/rfcs/RFC-054-scope-model.md (section 17.2, Audit)
+
+### Fixed: domain re-check and program controllers run on one replica at a time
+
+- The domain re-check sweep and the bug bounty program sync, assignment and feed controllers now take the controller lease, so with several API replicas each tick runs once: no duplicate proof-loss alerts, source fetches or program link rewrites.
+- Docs: none (operational fix; no setting, request or API change)
+
+### Fixed: the sensor-health controller skips a suspended organization's sensors
+
+- A suspended organization's sensors are refused at authentication, so they stop sending heartbeats. The
+  sensor-health controller still moved them to late, stale and offline and wrote `sensor.disconnected` entries
+  into the suspended organization's log. It now skips them, as the organization's other scheduled work is
+  skipped, and watches them again once the suspension is lifted. Shared sensors are always watched.
+- Docs: server/docs/architecture/organization-suspension.md (Scheduled work)
+
+### Fixed: large signed sensor uploads no longer fail with 401
+
+- A signed sensor request (a key-bound sensor) between 10 MiB and its route's limit, such as a 12 MiB results
+  upload or feed relay file, was refused with `401`. The authenticator read the whole body under the global
+  10 MiB limit to check its `Content-Digest`. Now the signature is verified over the headers,
+  `Content-Digest` included, and the body is hashed as the route reads it, under the route's own limit. A body
+  that does not match its digest is refused when its end is read, before the route acts on it. A body over the
+  route's limit answers `413`. Nothing is buffered before the route's throttles run.
+- The validation evidence, lookup result and feed relay "done" routes now read their JSON body whole before
+  decoding it.
+- Docs: server/docs/rfcs/RFC-052-sensor-pairing-and-authorization.md (§4.3)
+
+### Fixed: the sensor control stream refuses a shared sensor itself
+
+- The sensor protocol v3 control stream (Subscribe) now refuses a shared sensor, which has no tenant, with
+  PermissionDenied in its own handler as well as in the identity interceptor. This hardens the code: today the
+  interceptor already refuses such a sensor first. Without the check, a change to the interceptor order would
+  turn the open into a server error.
+- Docs: none (no behaviour change; RFC-059 T11 already states that v3 refuses a tenant-less sensor)
+
+### Fixed: notices and checks link the current settings pages
+
+- The SAML certificate expiry notice, the "sign-in security was loosened" notice, the verified-domain notice,
+  the SSO change review link, the finding approvals notice and the security overview's checks linked retired
+  settings pages (`/settings/authentication`, `/settings/domains`, `/settings/sso-approvals`,
+  `/settings/finding-approvals`). They worked only through the web's redirect, which opened the Sign-in page's
+  first tab. They now link the current page and section: for example the SAML expiry notice opens
+  Settings › Sign-in at Single sign-on, and the domain notices open the Joining tab at Domains.
+- A test refuses any web settings link in the server that is a legacy redirect source. Notifications stored
+  before this change keep their old link, which still redirects.
+- Docs: none (link targets only; the pages are unchanged)
+
 ## v0.27.0 (2026-11-29)
 
 ### Added: layout matrix detectors for page anatomy, content surfaces and filter tokens
