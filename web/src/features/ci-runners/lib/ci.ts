@@ -51,7 +51,7 @@ export interface SnippetInput {
  * versions.yaml (ci.latest) by .github/scripts/release/sync-versions.sh:
  * change it there, never here.
  */
-export const CI_RELEASE_FALLBACK = 'v0.4.0'
+export const CI_RELEASE_FALLBACK = 'v0.5.1'
 
 const RELEASE_RE = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/
 

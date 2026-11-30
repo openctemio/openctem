@@ -94,5 +94,5 @@ sdk:
 # runner that speaks CTIS 2.0, a protocol floor: this platform refuses CTIS 1.x
 # runners, so it moves again only with the next protocol change.
 ci:
-  latest: v0.4.0
+  latest: v0.5.1
   min: v0.4.0
