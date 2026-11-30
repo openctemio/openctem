@@ -635,6 +635,9 @@ func (s *Service) MarkReviewed(ctx context.Context, input MarkReviewedInput) (*R
 	if err := s.assertRuleReach(ctx, rule, true); err != nil {
 		return nil, nil, "", err
 	}
+	if rule.IsDeleted() {
+		return nil, nil, "", ErrRuleDeleted
+	}
 	flaggedAt, reason := rule.ReviewFlaggedAt(), rule.ReviewReason()
 	if flaggedAt == nil {
 		return nil, nil, "", ErrRuleNotFlagged
@@ -711,7 +714,8 @@ func (s *Service) ListPendingRules(ctx context.Context, tenantID shared.ID) ([]*
 	return s.repo.FindPendingByTenant(ctx, tenantID)
 }
 
-// DeleteRule deletes a suppression rule.
+// DeleteRule deletes a suppression rule: it is kept with every criterion and
+// marked deleted, so it stops matching at once.
 func (s *Service) DeleteRule(ctx context.Context, tenantID, ruleID, deletedBy shared.ID) error {
 	rule, err := s.repo.FindByID(ctx, tenantID, ruleID)
 	if err != nil {
@@ -722,6 +726,9 @@ func (s *Service) DeleteRule(ctx context.Context, tenantID, ruleID, deletedBy sh
 	}
 	if err := s.assertRuleReach(ctx, rule, true); err != nil {
 		return err
+	}
+	if rule.IsDeleted() {
+		return ErrRuleDeleted
 	}
 
 	// Delete records the "deleted" audit row in its own transaction (fail

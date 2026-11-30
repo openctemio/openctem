@@ -159,7 +159,17 @@ func (m *mockRepository) Delete(_ context.Context, tenantID, ruleID, deletedBy s
 	if m.deleteErr != nil {
 		return m.deleteErr
 	}
-	delete(m.rules, ruleID)
+	// Like the real Delete: the rule stays, marked deleted by the actor.
+	rule, ok := m.rules[ruleID]
+	if !ok || rule.TenantID() != tenantID {
+		return ErrRuleNotFound
+	}
+	if rule.IsDeleted() {
+		return ErrRuleDeleted
+	}
+	now := time.Now().UTC()
+	rule.status = RuleStatusDeleted
+	rule.SetDeleted(now, &deletedBy)
 	return nil
 }
 
@@ -557,10 +567,43 @@ func TestService_DeleteRule(t *testing.T) {
 			t.Fatalf("DeleteRule() error = %v", err)
 		}
 
-		// Verify it's gone
-		_, err = svc.GetRule(ctx, tenantID, rule.ID())
-		if err != ErrRuleNotFound {
-			t.Errorf("GetRule() after delete should return ErrRuleNotFound")
+		// The rule is kept read-only with its criteria and who deleted it.
+		got, err := svc.GetRule(ctx, tenantID, rule.ID())
+		if err != nil {
+			t.Fatalf("GetRule() of a deleted rule = %v, want it returned", err)
+		}
+		if got.Status() != RuleStatusDeleted || got.RuleID() != "test-rule" {
+			t.Errorf("deleted rule = status %q rule_id %q, want deleted with its criteria", got.Status(), got.RuleID())
+		}
+		if got.DeletedBy() == nil || *got.DeletedBy() != userID || got.DeletedAt() == nil {
+			t.Errorf("deleted_by/deleted_at not recorded: %v %v", got.DeletedBy(), got.DeletedAt())
+		}
+		// It never matches a finding again.
+		if got.Matches(FindingMatch{RuleID: "test-rule"}) {
+			t.Error("a deleted rule must not match")
+		}
+		// A second delete, an edit and a review clear are refused.
+		if err := svc.DeleteRule(ctx, tenantID, rule.ID(), userID); !errors.Is(err, ErrRuleDeleted) {
+			t.Errorf("second DeleteRule() = %v, want ErrRuleDeleted", err)
+		}
+		if _, _, _, err := svc.MarkReviewed(ctx, MarkReviewedInput{TenantID: tenantID, RuleID: rule.ID(), By: userID}); !errors.Is(err, ErrRuleDeleted) {
+			t.Errorf("MarkReviewed() on a deleted rule = %v, want ErrRuleDeleted", err)
+		}
+	})
+
+	t.Run("another tenant cannot delete the rule", func(t *testing.T) {
+		repo := newMockRepository()
+		svc := NewService(repo, nil)
+		rule, _ := svc.CreateRule(ctx, CreateRuleInput{
+			TenantID: tenantID, Name: "Test Rule",
+			SuppressionType: SuppressionTypeFalsePositive, ReasonCode: "detection_error", Description: "fixture rule used by tests",
+			RuleID: "test-rule", RequestedBy: userID,
+		})
+		if err := svc.DeleteRule(ctx, shared.NewID(), rule.ID(), userID); !errors.Is(err, ErrRuleNotFound) {
+			t.Errorf("cross-tenant DeleteRule() = %v, want ErrRuleNotFound", err)
+		}
+		if got, _ := svc.GetRule(ctx, tenantID, rule.ID()); got == nil || got.IsDeleted() {
+			t.Error("the rule must be untouched by another tenant")
 		}
 	})
 
