@@ -171,7 +171,7 @@ func sourceStatusStrings(in []aiknowledge.SourceStatus) []string {
 // Decide moves a source to a new status and, on approval, approves its
 // pending document versions (superseding the versions they replace).
 func (r *AIKnowledgeRepository) Decide(ctx context.Context, tenantID, id shared.ID, from []aiknowledge.SourceStatus,
-	to aiknowledge.SourceStatus, by shared.ID, selfApproved bool, reason string, ackQuarantine bool,
+	to aiknowledge.SourceStatus, by shared.ID, selfApproved bool, reason string, ackQuarantine bool, seen []shared.ID,
 ) error {
 	tx, err := r.db.BeginTx(ctx, nil)
 	if err != nil {
@@ -195,7 +195,7 @@ func (r *AIKnowledgeRepository) Decide(ctx context.Context, tenantID, id shared.
 		return aiknowledge.ErrStateChanged
 	}
 	if to == aiknowledge.SourceApproved {
-		approved, err := approvePendingVersions(ctx, tx, tenantID, id, by, ackQuarantine)
+		approved, err := approvePendingVersions(ctx, tx, tenantID, id, by, ackQuarantine, seen)
 		if err != nil {
 			return err
 		}
@@ -219,32 +219,40 @@ func (r *AIKnowledgeRepository) Decide(ctx context.Context, tenantID, id shared.
 	return tx.Commit()
 }
 
-func approvePendingVersions(ctx context.Context, tx *sql.Tx, tenantID, sourceID, by shared.ID, ackQuarantine bool) (int64, error) {
+func approvePendingVersions(ctx context.Context, tx *sql.Tx, tenantID, sourceID, by shared.ID, ackQuarantine bool, seen []shared.ID) (int64, error) {
+	// Only the versions the approver saw: another version may have been added
+	// (by anyone, the approver included) after the four-eyes check read the
+	// source, and the source lock held here does not stop a row committed
+	// before it was taken.
+	seenIDs := make([]string, 0, len(seen))
+	for _, id := range seen {
+		seenIDs = append(seenIDs, id.String())
+	}
 	// The versions replaced by a pending one stop serving first (one
 	// approved version per lineage), then the pending ones are approved.
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE ai_knowledge_documents old SET status = 'superseded', updated_at = now()
 		WHERE old.tenant_id = $1 AND old.source_id = $2 AND old.status = 'approved'
 		  AND EXISTS (SELECT 1 FROM ai_knowledge_documents p WHERE p.tenant_id = old.tenant_id
-		              AND p.lineage_id = old.lineage_id AND p.status = 'pending' AND (NOT p.quarantined OR $3))`,
-		tenantID, sourceID, ackQuarantine); err != nil {
+		              AND p.lineage_id = old.lineage_id AND p.status = 'pending' AND p.id = ANY($4::uuid[]) AND (NOT p.quarantined OR $3))`,
+		tenantID, sourceID, ackQuarantine, pq.Array(seenIDs)); err != nil {
 		return 0, fmt.Errorf("supersede versions: %w", err)
 	}
 	// Two pending versions of one lineage: only the latest is approved, the
 	// older ones are superseded.
 	if _, err := tx.ExecContext(ctx, `
 		UPDATE ai_knowledge_documents p SET status = 'superseded', updated_at = now()
-		WHERE p.tenant_id = $1 AND p.source_id = $2 AND p.status = 'pending'
+		WHERE p.tenant_id = $1 AND p.source_id = $2 AND p.status = 'pending' AND p.id = ANY($4::uuid[])
 		  AND EXISTS (SELECT 1 FROM ai_knowledge_documents n WHERE n.tenant_id = p.tenant_id
 		              AND n.lineage_id = p.lineage_id AND n.status = 'pending' AND n.version > p.version
-		              AND (NOT n.quarantined OR $3))`,
-		tenantID, sourceID, ackQuarantine); err != nil {
+		              AND n.id = ANY($4::uuid[]) AND (NOT n.quarantined OR $3))`,
+		tenantID, sourceID, ackQuarantine, pq.Array(seenIDs)); err != nil {
 		return 0, fmt.Errorf("supersede older pending versions: %w", err)
 	}
 	res, err := tx.ExecContext(ctx, `
 		UPDATE ai_knowledge_documents SET status = 'approved', decided_by = $3, decided_at = now(), updated_at = now()
-		WHERE tenant_id = $1 AND source_id = $2 AND status = 'pending' AND (NOT quarantined OR $4)`,
-		tenantID, sourceID, by, ackQuarantine)
+		WHERE tenant_id = $1 AND source_id = $2 AND status = 'pending' AND id = ANY($5::uuid[]) AND (NOT quarantined OR $4)`,
+		tenantID, sourceID, by, ackQuarantine, pq.Array(seenIDs))
 	if err != nil {
 		return 0, fmt.Errorf("approve versions: %w", err)
 	}
@@ -288,6 +296,15 @@ func (r *AIKnowledgeRepository) AddDocument(ctx context.Context, in aiknowledge.
 		return fmt.Errorf("begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
+	// The same source lock Decide takes: a version is added strictly before
+	// or strictly after a decision on the source, never in between.
+	var srcID string
+	if err := tx.QueryRowContext(ctx, `SELECT id FROM ai_knowledge_sources WHERE tenant_id = $1 AND id = $2 FOR UPDATE`,
+		d.TenantID, d.SourceID).Scan(&srcID); errors.Is(err, sql.ErrNoRows) {
+		return aiknowledge.ErrSourceNotFound
+	} else if err != nil {
+		return fmt.Errorf("lock knowledge source: %w", err)
+	}
 	if d.LineageID.IsZero() {
 		d.LineageID, d.Version = d.ID, 1
 	} else {
