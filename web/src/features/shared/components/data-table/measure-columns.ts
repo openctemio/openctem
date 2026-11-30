@@ -24,6 +24,13 @@ export interface ColumnMeasurement {
   uncut: Set<string>
 }
 
+/**
+ * Px added to each measured width: the copy and the live cell can differ by
+ * a few px (subpixel text, font hinting), and a value 2 px short of its text
+ * ends in an ellipsis for nothing.
+ */
+export const MEASURE_SLACK = 4
+
 /** Classes whose effect would hide the content's real width in the copy. */
 const DROP_CLASS = /(^|:)\[?contain|(^|:)sticky$|truncate$|line-clamp|^max-w-|^w-/
 
@@ -188,7 +195,7 @@ export function measureColumns(
     const pad = Math.max(first.body?.pad ?? 0, first.head?.pad ?? 0)
     const w = stack.getBoundingClientRect().width
     if (w > 0) any = true
-    widths.set(id, Math.ceil(w + pad))
+    widths.set(id, Math.ceil(w + pad + MEASURE_SLACK))
   }
   box.remove()
   if (!any) return empty
