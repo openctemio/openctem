@@ -336,6 +336,7 @@
   "auditLog.action.finding.unassigned": "Finding unassigned",
   "auditLog.action.finding.updated": "Finding updated",
   "auditLog.action.finding.verification_checklist_updated": "Finding verification checklist updated",
+  "auditLog.action.finding.verified": "Finding verified",
   "auditLog.action.finding_approval.approval_refused": "Finding approval approval refused",
   "auditLog.action.finding_approval.approved": "Finding approval approved",
   "auditLog.action.finding_approval.batch_approved": "Finding approval batch approved",
