@@ -102,6 +102,17 @@ describe('scope approvals confirmation', () => {
     )
   })
 
+  it('a failed read says so with Retry, never "No changes wait for approval"', async () => {
+    api.get.mockImplementation((url: string) =>
+      url.includes('/scope/targets')
+        ? Promise.reject(new Error('boom'))
+        : Promise.resolve({ data: [], total: 0 })
+    )
+    wrap()
+    expect(await screen.findByRole('button', { name: /Retry/ })).toBeInTheDocument()
+    expect(screen.queryByText('No changes wait for approval')).toBeNull()
+  })
+
   it('shows one row per change in the shared table, not a card list', async () => {
     wrap()
     const table = await screen.findByRole('table', { name: 'Changes waiting for approval' })

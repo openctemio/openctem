@@ -17,6 +17,7 @@
   "scope.approvals.col.decide": "Decide",
   "scope.approvals.emptyTitle": "No changes wait for approval",
   "scope.approvals.entryLine": "Covers {what}, {kind}, {tier}, {until}",
+  "scope.approvals.errorTitle": "the changes waiting for approval",
   "scope.approvals.exclusionLine": "Scans would never touch {what}",
   "scope.approvals.exclusionLineUntil": "Scans would never touch {what}, {until}",
   "scope.approvals.immediate": "Changes that widen scope take effect at once in your organization (Scope policy).",

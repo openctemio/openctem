@@ -176,7 +176,17 @@ export function usePendingScopeChanges() {
     return out.sort((a, b) => (a.item.created_at ?? '').localeCompare(b.item.created_at ?? ''))
   }, [entries.data, exclusions.data])
   const total = (entries.data?.total ?? 0) + (exclusions.data?.total ?? 0)
-  return { changes, total, isLoading: entries.isLoading || exclusions.isLoading }
+  return {
+    changes,
+    total,
+    isLoading: entries.isLoading || exclusions.isLoading,
+    // Either read failing is the list failing: the table says so, with Retry.
+    error: entries.error ?? exclusions.error,
+    retry: () => {
+      void entries.mutate()
+      void exclusions.mutate()
+    },
+  }
 }
 
 /** The row key of a change (entries and exclusions share one list). */
@@ -195,7 +205,7 @@ export function ScopeApprovals() {
   )
   const { data: settings } = useScopeSettingsApi()
   const canWrite = useHasPermission(Permission.ScopeWrite)
-  const { changes, isLoading } = usePendingScopeChanges()
+  const { changes, isLoading, error, retry } = usePendingScopeChanges()
   const [selfApprove, setSelfApprove] = useState<ApiScopeTarget | null>(null)
   const [chosen, setChosen] = useState<PendingChange[]>([])
   const [decided, setDecided] = useState(0)
@@ -381,7 +391,7 @@ export function ScopeApprovals() {
     ]
   }, [decisions, t])
 
-  if (!isLoading && changes.length === 0) {
+  if (!isLoading && !error && changes.length === 0) {
     const n = settings?.effective_widening_approvals ?? 0
     return (
       <div className="space-y-6">
@@ -485,6 +495,9 @@ export function ScopeApprovals() {
         getRowId={changeKey}
         caption={t('scope.approvals.listLabel', 'Changes waiting for approval')}
         isLoading={isLoading && changes.length === 0}
+        error={error}
+        onRetry={retry}
+        errorTitle={t('scope.approvals.errorTitle', 'the changes waiting for approval')}
         columnSizing="content"
         sizingKey={changes.length}
         showSearch={false}
