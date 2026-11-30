@@ -76,6 +76,29 @@ func lifecycleDecision(cands []lc.Candidate, f *vulnerability.Finding, facts vul
 // ErrLifecycleMove is a move the organization's lifecycle refuses.
 var ErrLifecycleMove = fmt.Errorf("%w: the organization's finding lifecycle does not allow this move", shared.ErrValidation)
 
+// approvalMoveError decides an approval decision's move again from where f
+// is now, with person (the one who requests or decides, the caller of ctx)
+// as the actor: the platform engine and the organization's lifecycle
+// (cands; nil = the platform alone). Every approval path uses it (one
+// request, a group, the sole member's own approval), so a lifecycle that
+// stopped allowing the move, or does not let this person make it, refuses
+// it on every path alike. nil when the move may go ahead.
+func approvalMoveError(ctx context.Context, cands []lc.Candidate, f *vulnerability.Finding,
+	person shared.ID, status vulnerability.FindingStatus,
+) error {
+	d, _ := lifecycleDecision(cands, f, transitionFactsOf(f),
+		lifecycleActor(ctx, personActor(person, TransitionPermissions{Write: true})), lc.Target{Status: status})
+	for _, b := range d.Blocked {
+		if msg, ok := lifecycleBlockMessage(b); ok {
+			return fmt.Errorf("%w: %s", ErrLifecycleMove, msg)
+		}
+	}
+	if d.Mode != vulnerability.TransitionRequest || !d.Allowed {
+		return fmt.Errorf("%w: cannot transition from %s to %s", shared.ErrValidation, f.Status(), status)
+	}
+	return nil
+}
+
 // lifecycleError maps a narrowed decision to the error a path answers with:
 // first the platform's own errors (transitionError), then the
 // organization's blocks, the longer note and the required fields. It returns
