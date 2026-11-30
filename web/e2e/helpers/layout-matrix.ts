@@ -3151,7 +3151,7 @@ export async function findMatrixBreaks(
     // palette input, named for assistive technology, with a search icon
     // drawn beside it (within its wrapper).
     // A search box: a field named for assistive technology (aria-label or
-    // aria-labelledby) with a search icon drawn inside its box, the mark
+    // aria-labelledby) with a search icon drawn inside its field, the mark
     // that tells a sighted person it filters (the list search, a command
     // palette, a picker's search). The icon is decorative (aria-hidden), so
     // it is found by its box, not by `shown` (which leaves aria-hidden
@@ -3159,7 +3159,13 @@ export async function findMatrixBreaks(
     const isSearchBox = (el: HTMLInputElement | HTMLTextAreaElement) => {
       const named = !!(el.getAttribute('aria-label') || el.getAttribute('aria-labelledby'))
       if (!named || el instanceof HTMLTextAreaElement) return false
-      const f = el.getBoundingClientRect()
+      // A borderless input draws its field with its wrapper (a command
+      // palette's input row): the wrapper's box is the field then.
+      const ecs = getComputedStyle(el)
+      const borderless = ['Top', 'Right', 'Bottom', 'Left'].every(
+        (side) => parseFloat(ecs.getPropertyValue(`border-${side.toLowerCase()}-width`)) === 0
+      )
+      const f = (borderless && el.parentElement ? el.parentElement : el).getBoundingClientRect()
       const inside = (g: Element) => {
         const r = g.getBoundingClientRect()
         const cs = getComputedStyle(g)
