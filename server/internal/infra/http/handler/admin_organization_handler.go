@@ -405,7 +405,7 @@ func orgIDParam(r *http.Request) (shared.ID, bool) {
 // @Produce json
 // @Param search query string false "Match name or slug"
 // @Param owner query string false "none: no active owner; present: has one" Enums(none, present)
-// @Param status query string false "Platform status" Enums(active, suspended, pending_deletion)
+// @Param status query string false "Platform status" Enums(active, suspended, pending_deletion, purging)
 // @Param include_system query bool false "Also list the internal platform system organization (left out by default)"
 // @Param page query int false "Page (default 1)"
 // @Param per_page query int false "Page size (default 50, max 100)"
@@ -431,10 +431,10 @@ func (h *AdminOrganizationHandler) List(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	switch status := q.Get("status"); tenant.OrganizationStatus(status) {
-	case "", tenant.OrganizationActive, tenant.OrganizationSuspended, tenant.OrganizationPendingDeletion:
+	case "", tenant.OrganizationActive, tenant.OrganizationSuspended, tenant.OrganizationPendingDeletion, tenant.OrganizationPurging:
 		f.Status = status
 	default:
-		apierror.BadRequest("status must be active, suspended or pending_deletion").WriteJSON(w)
+		apierror.BadRequest("status must be active, suspended, pending_deletion or purging").WriteJSON(w)
 		return
 	}
 	switch q.Get("include_system") {

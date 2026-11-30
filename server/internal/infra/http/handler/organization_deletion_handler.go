@@ -42,6 +42,8 @@ func writeDeletionError(w http.ResponseWriter, err error, log interface {
 		apierror.Conflict("The organization is not active: it is already scheduled for deletion or suspended.").WriteJSON(w)
 	case errors.Is(err, orgdeletion.ErrNotPending):
 		apierror.Conflict("The organization is not scheduled for deletion.").WriteJSON(w)
+	case errors.Is(err, orgdeletion.ErrPurgeStarted):
+		apierror.Conflict("The deletion has started and can no longer be canceled.").WriteJSON(w)
 	case errors.Is(err, orgdeletion.ErrSystemOrganization):
 		apierror.Conflict("The system organization cannot be deleted.").WriteJSON(w)
 	case errors.Is(err, shared.ErrNotFound):
