@@ -7,6 +7,7 @@ import {
   END_FILLER,
   HYSTERESIS,
   NAME_COMFORT,
+  TITLE_SLACK,
   KIND_SIZING,
   mergeNatural,
   nameFloor,
@@ -146,8 +147,11 @@ describe('allocateColumnWidths', () => {
       { id: 'actions', kind: 'actions', natural: 48 },
     ]
     const w = allocateColumnWidths(cols, 1200, 1440)!
-    expect(w.get('name')).toBe(240)
-    expect(w.get('actions')).toBe(1200 - 240 - 90)
+    // Up to 240, but no more than TITLE_SLACK (48) past its longest name.
+    expect(w.get('name')).toBe(150 + TITLE_SLACK)
+    expect(w.get('actions')).toBe(1200 - 198 - 90)
+    const longer = cols.map((c) => (c.id === 'name' ? { ...c, natural: 210 } : c))
+    expect(allocateColumnWidths(longer, 1200, 1440)!.get('name')).toBe(240)
   })
 
   it('never holds a column open past its content with a page floor', () => {

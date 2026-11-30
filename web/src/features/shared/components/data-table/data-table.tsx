@@ -612,7 +612,11 @@ const ONE_LINE_CELL_CLASS = cn(
   // (the text after an icon, a mark or a chip) gives way, and an inline row
   // (a chip, a count beside marks) stays inside its cell.
   '[&_div:not(.flex):not(.inline-flex):not(.grid)]:truncate',
-  '[&_.flex]:min-w-0 [&_.inline-flex]:min-w-0 [&_.inline-flex]:max-w-full',
+  // A line clamp only ends in its ellipsis where its text wraps: on one line
+  // a clamped value (CellText, a reason) truncates instead.
+  '[&_[class*=line-clamp]]:block [&_[class*=line-clamp]]:truncate',
+  // (A flex box keeps its own width rules: `w-0 min-w-full` fills the cell.)
+  '[&_.inline-flex]:max-w-full',
   '[&_.flex>*:last-child]:min-w-0 [&_.flex>*:last-child]:truncate',
   '[&_.inline-flex>*:last-child]:min-w-0 [&_.inline-flex>*:last-child]:truncate'
 )

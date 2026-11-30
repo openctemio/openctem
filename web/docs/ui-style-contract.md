@@ -866,7 +866,7 @@ reference.
      way; it never widens a column past what it holds.
   2. Spare room: a value longer than its cap grows to its whole length
      (never cut meaning when there is room). A short title then reaches
-     240 px (`TITLE_COMFORT`). No other column grows past its content, and a
+     240 px (`TITLE_COMFORT`), at most 48 px past its longest name. No other column grows past its content, and a
      page's `minWidth` never holds a column wider than its content: the room
      left goes to the row's end (the row menu column, end-aligned, else an
      empty end column the table draws), so the columns sit side by side with
