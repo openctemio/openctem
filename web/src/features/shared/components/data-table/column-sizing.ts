@@ -348,7 +348,7 @@ export function columnFloor(c: SizingColumn, viewport = 0): number {
  * measured (before paint).
  */
 export function columnsToDrop(
-  columns: readonly (SizingColumn & { drop?: number })[],
+  columns: readonly (SizingColumn & { drop?: number; keep?: boolean })[],
   frame: number,
   viewport = 0
 ): Set<string> {
@@ -363,6 +363,26 @@ export function columnsToDrop(
   let need = columns.reduce((s, c) => s + room(c), 0)
   const droppable = columns.filter((c) => c.drop !== undefined).sort((a, b) => a.drop! - b.drop!)
   for (const c of droppable) {
+    if (need <= frame) break
+    out.add(c.id)
+    need -= room(c)
+  }
+  // Still no room: the other optional columns step aside too, from the
+  // row's end (they stay under Display > Columns), before the frame scrolls
+  // sideways and cuts a header at its edge. The title, the checkbox, the
+  // row menu, decision buttons and a column the viewer turned on stay.
+  const KEPT = new Set<ColumnKind>(['select', 'actions', 'decisions'])
+  const first = columns.find((c) => c.kind !== 'select')?.id
+  const rest = columns.filter(
+    (c) =>
+      c.id !== first &&
+      c.drop === undefined &&
+      !c.keep &&
+      !TITLE_KINDS.has(c.kind) &&
+      !KEPT.has(c.kind) &&
+      !out.has(c.id)
+  )
+  for (const c of [...rest].reverse()) {
     if (need <= frame) break
     out.add(c.id)
     need -= room(c)

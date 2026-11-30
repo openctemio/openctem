@@ -628,7 +628,9 @@ const ONE_LINE_CELL_CLASS = cn(
   // the text after an icon); icons keep their size.
   '[&_.flex>:not(svg)]:min-w-0 [&_.inline-flex>:not(svg)]:min-w-0',
   '[&_.flex>span:not(.flex):not(.inline-flex)]:truncate',
-  '[&_.flex>*:last-child]:truncate [&_.inline-flex>*:last-child]:truncate'
+  '[&_.flex>*:last-child]:truncate [&_.inline-flex>*:last-child]:truncate',
+  // A link ends in its own ellipsis inside its box, never cut by it.
+  '[&_a:not(.flex):not(.inline-flex)]:inline-block [&_a]:max-w-full [&_a]:truncate [&_a]:align-top'
 )
 
 const CARD_LINE_CLASS =
@@ -1403,6 +1405,7 @@ export function DataTable<TData, TValue>({
             max: meta?.maxWidth,
             whole: uncutColumns.has(id),
             drop: chosen ? undefined : meta?.dropOrder,
+            keep: chosen,
           },
         ]
       })
