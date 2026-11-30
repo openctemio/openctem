@@ -43,6 +43,10 @@ vi.mock('@/features/dashboards/api/use-dashboards-api', () => ({
   setDefaultDashboard: vi.fn(),
 }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+vi.mock('@/features/dashboards/api/widget-spec', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/features/dashboards/api/widget-spec')>()),
+  useWidgetCatalog: () => ({ data: undefined }),
+}))
 
 describe('Dashboards page', () => {
   beforeEach(() => {
@@ -72,7 +76,7 @@ describe('Dashboards page', () => {
   it('a template whose name is taken is created with a numbered name', async () => {
     render(<DashboardsPage />)
     const button = screen
-      .getAllByRole('button', { name: 'Use template' })
+      .getAllByRole('button', { name: /^Use template / })
       .find((b) => /executive/i.test(b.parentElement!.parentElement!.textContent ?? ''))!
     await userEvent.click(button)
     await waitFor(() => expect(api.create).toHaveBeenCalledTimes(1))
@@ -82,7 +86,7 @@ describe('Dashboards page', () => {
   it('a template copy carries the template description and opens on the dashboard', async () => {
     render(<DashboardsPage />)
     const button = screen
-      .getAllByRole('button', { name: 'Use template' })
+      .getAllByRole('button', { name: /^Use template / })
       .find((b) => /executive/i.test(b.parentElement!.parentElement!.textContent ?? ''))!
     await userEvent.click(button)
     await waitFor(() => expect(api.create).toHaveBeenCalled())

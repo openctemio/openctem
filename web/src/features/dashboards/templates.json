@@ -114,8 +114,7 @@
             "kind": "metric",
             "metric": "attack_paths.to_crown_jewels",
             "filter": {},
-            "time": {},
-            "limit": 5
+            "time": {}
           },
           "viz": {
             "type": "paths",
@@ -172,10 +171,10 @@
         "h": 1,
         "config": {
           "v": 2,
-          "id": "w_ct41",
+          "id": "w_ct42",
           "data": {
             "kind": "metric",
-            "metric": "certificates.expiry",
+            "metric": "intel.emerging_threats",
             "filter": {},
             "time": {}
           },
@@ -214,7 +213,26 @@
       },
       {
         "widget_type": "metric",
-        "w": 12,
+        "w": 6,
+        "h": 2,
+        "config": {
+          "v": 2,
+          "id": "w_ex52",
+          "data": {
+            "kind": "metric",
+            "metric": "surface.posture",
+            "filter": {},
+            "time": {}
+          },
+          "viz": {
+            "type": "posture",
+            "options": {}
+          }
+        }
+      },
+      {
+        "widget_type": "metric",
+        "w": 6,
         "h": 2,
         "config": {
           "v": 2,
@@ -264,8 +282,7 @@
             "kind": "metric",
             "metric": "attack_paths.to_crown_jewels",
             "filter": {},
-            "time": {},
-            "limit": 5
+            "time": {}
           },
           "viz": {
             "type": "paths",
@@ -309,9 +326,7 @@
             "time": {
               "range": "365d"
             },
-            "group_by": [
-              "priority_class"
-            ]
+            "group_by": ["priority_class"]
           },
           "viz": {
             "type": "bar",
@@ -325,34 +340,12 @@
         "h": 1,
         "config": {
           "v": 2,
-          "id": "w_ex41",
+          "id": "w_ex42",
           "data": {
             "kind": "metric",
-            "metric": "exceptions.expiring",
+            "metric": "intel.emerging_threats",
             "filter": {},
             "time": {}
-          },
-          "viz": {
-            "type": "bar",
-            "options": {}
-          }
-        }
-      },
-      {
-        "widget_type": "metric",
-        "w": 6,
-        "h": 1,
-        "config": {
-          "v": 2,
-          "id": "w_ex40",
-          "data": {
-            "kind": "metric",
-            "metric": "surface.new_assets",
-            "filter": {},
-            "time": {
-              "range": "30d",
-              "compare": "previous_period"
-            }
           },
           "viz": {
             "type": "bar",
@@ -378,150 +371,6 @@
             "options": {}
           }
         }
-      }
-    ]
-  },
-  {
-    "key": "surface",
-    "columns": 4,
-    "widgets": [
-      {
-        "widget_type": "metric",
-        "w": 3,
-        "h": 1,
-        "config": {
-          "v": 2,
-          "id": "w_as1",
-          "data": {
-            "kind": "metric",
-            "metric": "coverage.discovery",
-            "filter": {},
-            "time": {}
-          },
-          "viz": {
-            "type": "progress",
-            "options": {}
-          }
-        }
-      },
-      {
-        "widget_type": "metric",
-        "w": 3,
-        "h": 1,
-        "config": {
-          "v": 2,
-          "id": "w_as2",
-          "data": {
-            "kind": "metric",
-            "metric": "crown_jewels.exposed",
-            "filter": {},
-            "time": {}
-          },
-          "viz": {
-            "type": "stat",
-            "options": {}
-          }
-        }
-      },
-      {
-        "widget_type": "metric",
-        "w": 3,
-        "h": 1,
-        "config": {
-          "v": 2,
-          "id": "w_as3",
-          "data": {
-            "kind": "metric",
-            "metric": "intel.kev_open",
-            "filter": {},
-            "time": {
-              "compare": "previous_period"
-            }
-          },
-          "viz": {
-            "type": "stat",
-            "options": {}
-          }
-        }
-      },
-      {
-        "widget_type": "metric",
-        "w": 3,
-        "h": 1,
-        "config": {
-          "v": 2,
-          "id": "w_as4",
-          "data": {
-            "kind": "metric",
-            "metric": "exposure.priority_open",
-            "filter": {},
-            "time": {
-              "compare": "previous_period"
-            }
-          },
-          "viz": {
-            "type": "stat",
-            "options": {}
-          }
-        }
-      },
-      {
-        "widget_type": "metric",
-        "w": 6,
-        "h": 2,
-        "config": {
-          "v": 2,
-          "id": "w_as10",
-          "data": {
-            "kind": "metric",
-            "metric": "surface.posture",
-            "filter": {},
-            "time": {}
-          },
-          "viz": {
-            "type": "posture",
-            "options": {}
-          }
-        }
-      },
-      {
-        "widget_type": "metric",
-        "w": 6,
-        "h": 2,
-        "config": {
-          "v": 2,
-          "id": "w_as11",
-          "data": {
-            "kind": "metric",
-            "metric": "attack_paths.to_crown_jewels",
-            "filter": {},
-            "time": {},
-            "limit": 5
-          },
-          "viz": {
-            "type": "paths",
-            "options": {}
-          }
-        }
-      },
-      {
-        "widget_type": "metric",
-        "w": 12,
-        "h": 3,
-        "config": {
-          "v": 2,
-          "id": "w_as12",
-          "data": {
-            "kind": "metric",
-            "metric": "fix.next",
-            "filter": {},
-            "time": {}
-          },
-          "viz": {
-            "type": "list",
-            "options": {}
-          }
-        }
       },
       {
         "widget_type": "metric",
@@ -529,32 +378,10 @@
         "h": 1,
         "config": {
           "v": 2,
-          "id": "w_as20",
+          "id": "w_ex41",
           "data": {
             "kind": "metric",
-            "metric": "surface.new_assets",
-            "filter": {},
-            "time": {
-              "range": "30d",
-              "compare": "previous_period"
-            }
-          },
-          "viz": {
-            "type": "bar",
-            "options": {}
-          }
-        }
-      },
-      {
-        "widget_type": "metric",
-        "w": 6,
-        "h": 1,
-        "config": {
-          "v": 2,
-          "id": "w_as21",
-          "data": {
-            "kind": "metric",
-            "metric": "certificates.expiry",
+            "metric": "exceptions.expiring",
             "filter": {},
             "time": {}
           },
@@ -586,10 +413,6 @@
           "viz": {
             "type": "progress",
             "options": {}
-          },
-          "target": {
-            "op": ">=",
-            "value": 95
           }
         }
       },
@@ -723,17 +546,15 @@
         "h": 1,
         "config": {
           "v": 2,
-          "id": "w_pr7",
+          "id": "w_pr10",
           "data": {
             "kind": "metric",
-            "metric": "fix.time_to_fix",
+            "metric": "findings.closure_quality",
             "filter": {},
             "time": {
-              "range": "90d"
-            },
-            "group_by": [
-              "priority_class"
-            ]
+              "range": "30d",
+              "compare": "previous_period"
+            }
           },
           "viz": {
             "type": "bar",
@@ -748,6 +569,217 @@
         "config": {
           "v": 2,
           "id": "w_pg40",
+          "data": {
+            "kind": "metric",
+            "metric": "exceptions.expiring",
+            "filter": {},
+            "time": {}
+          },
+          "viz": {
+            "type": "bar",
+            "options": {}
+          }
+        }
+      }
+    ]
+  },
+  {
+    "key": "remediation",
+    "columns": 4,
+    "widgets": [
+      {
+        "widget_type": "metric",
+        "w": 3,
+        "h": 1,
+        "config": {
+          "v": 2,
+          "id": "w_rm1",
+          "data": {
+            "kind": "metric",
+            "metric": "sla.within",
+            "filter": {},
+            "time": {}
+          },
+          "viz": {
+            "type": "progress",
+            "options": {}
+          }
+        }
+      },
+      {
+        "widget_type": "metric",
+        "w": 3,
+        "h": 1,
+        "config": {
+          "v": 2,
+          "id": "w_rm2",
+          "data": {
+            "kind": "metric",
+            "metric": "findings.open",
+            "filter": {
+              "sla_state": ["breached"]
+            },
+            "time": {
+              "compare": "previous_period"
+            }
+          },
+          "viz": {
+            "type": "stat",
+            "options": {}
+          }
+        },
+        "title_key": "pastSla"
+      },
+      {
+        "widget_type": "metric",
+        "w": 3,
+        "h": 1,
+        "config": {
+          "v": 2,
+          "id": "w_rm3",
+          "data": {
+            "kind": "metric",
+            "metric": "exposure.priority_open",
+            "filter": {},
+            "time": {
+              "compare": "previous_period"
+            }
+          },
+          "viz": {
+            "type": "stat",
+            "options": {}
+          }
+        }
+      },
+      {
+        "widget_type": "metric",
+        "w": 3,
+        "h": 1,
+        "config": {
+          "v": 2,
+          "id": "w_rm4",
+          "data": {
+            "kind": "metric",
+            "metric": "intel.kev_open",
+            "filter": {},
+            "time": {
+              "compare": "previous_period"
+            }
+          },
+          "viz": {
+            "type": "stat",
+            "options": {}
+          }
+        }
+      },
+      {
+        "widget_type": "metric",
+        "w": 6,
+        "h": 2,
+        "config": {
+          "v": 2,
+          "id": "w_rm5",
+          "data": {
+            "kind": "metric",
+            "metric": "sla.at_risk",
+            "filter": {},
+            "time": {}
+          },
+          "viz": {
+            "type": "list",
+            "options": {}
+          }
+        }
+      },
+      {
+        "widget_type": "metric",
+        "w": 6,
+        "h": 2,
+        "config": {
+          "v": 2,
+          "id": "w_rm6",
+          "data": {
+            "kind": "metric",
+            "metric": "fix.next",
+            "filter": {},
+            "time": {}
+          },
+          "viz": {
+            "type": "list",
+            "options": {}
+          }
+        }
+      },
+      {
+        "widget_type": "metric",
+        "w": 6,
+        "h": 2,
+        "config": {
+          "v": 2,
+          "id": "w_rm7",
+          "data": {
+            "kind": "metric",
+            "metric": "flow.new_vs_fixed",
+            "filter": {},
+            "time": {
+              "range": "90d",
+              "bucket": "week"
+            }
+          },
+          "viz": {
+            "type": "diverging",
+            "options": {}
+          }
+        }
+      },
+      {
+        "widget_type": "metric",
+        "w": 6,
+        "h": 2,
+        "config": {
+          "v": 2,
+          "id": "w_rm8",
+          "data": {
+            "kind": "metric",
+            "metric": "fix.time_to_fix",
+            "filter": {},
+            "time": {
+              "range": "90d"
+            },
+            "group_by": ["priority_class"]
+          },
+          "viz": {
+            "type": "column",
+            "options": {}
+          }
+        }
+      },
+      {
+        "widget_type": "metric",
+        "w": 6,
+        "h": 1,
+        "config": {
+          "v": 2,
+          "id": "w_rm9",
+          "data": {
+            "kind": "metric",
+            "metric": "remediation.campaign_progress",
+            "filter": {},
+            "time": {}
+          },
+          "viz": {
+            "type": "bar",
+            "options": {}
+          }
+        }
+      },
+      {
+        "widget_type": "metric",
+        "w": 6,
+        "h": 1,
+        "config": {
+          "v": 2,
+          "id": "w_rm10",
           "data": {
             "kind": "metric",
             "metric": "exceptions.expiring",
@@ -914,7 +946,7 @@
         "h": 1,
         "config": {
           "v": 2,
-          "id": "w_tr5",
+          "id": "w_tr10",
           "data": {
             "kind": "metric",
             "metric": "findings.open",
@@ -922,9 +954,7 @@
             "time": {
               "compare": "previous_period"
             },
-            "group_by": [
-              "severity"
-            ]
+            "group_by": ["source"]
           },
           "viz": {
             "type": "bar",
@@ -938,15 +968,944 @@
         "h": 1,
         "config": {
           "v": 2,
-          "id": "w_tr4",
+          "id": "w_tr11",
+          "data": {
+            "kind": "metric",
+            "metric": "findings.closure_quality",
+            "filter": {},
+            "time": {
+              "range": "7d"
+            }
+          },
+          "viz": {
+            "type": "bar",
+            "options": {}
+          }
+        }
+      }
+    ]
+  },
+  {
+    "key": "appsec",
+    "columns": 4,
+    "widgets": [
+      {
+        "widget_type": "metric",
+        "w": 3,
+        "h": 1,
+        "config": {
+          "v": 2,
+          "id": "w_cs1",
+          "data": {
+            "kind": "metric",
+            "metric": "findings.open",
+            "filter": {
+              "source": ["sast", "sca", "secret", "iac", "container"]
+            },
+            "time": {
+              "compare": "previous_period"
+            }
+          },
+          "viz": {
+            "type": "stat",
+            "options": {}
+          }
+        },
+        "title_key": "codeOpen"
+      },
+      {
+        "widget_type": "metric",
+        "w": 3,
+        "h": 1,
+        "config": {
+          "v": 2,
+          "id": "w_cs2",
+          "data": {
+            "kind": "metric",
+            "metric": "findings.open",
+            "filter": {
+              "source": ["secret"]
+            },
+            "time": {
+              "compare": "previous_period"
+            }
+          },
+          "viz": {
+            "type": "stat",
+            "options": {}
+          }
+        },
+        "title_key": "secrets"
+      },
+      {
+        "widget_type": "metric",
+        "w": 3,
+        "h": 1,
+        "config": {
+          "v": 2,
+          "id": "w_cs3",
+          "data": {
+            "kind": "metric",
+            "metric": "intel.kev_open",
+            "filter": {
+              "source": ["sca", "container"]
+            },
+            "time": {
+              "compare": "previous_period"
+            }
+          },
+          "viz": {
+            "type": "stat",
+            "options": {}
+          }
+        },
+        "title_key": "kevDependencies"
+      },
+      {
+        "widget_type": "metric",
+        "w": 3,
+        "h": 1,
+        "config": {
+          "v": 2,
+          "id": "w_cs4",
+          "data": {
+            "kind": "metric",
+            "metric": "sla.within",
+            "filter": {
+              "source": ["sast", "sca", "secret", "iac", "container"]
+            },
+            "time": {}
+          },
+          "viz": {
+            "type": "progress",
+            "options": {}
+          }
+        },
+        "title_key": "codeSla"
+      },
+      {
+        "widget_type": "metric",
+        "w": 6,
+        "h": 2,
+        "config": {
+          "v": 2,
+          "id": "w_cs5",
+          "data": {
+            "kind": "metric",
+            "metric": "findings.open",
+            "filter": {
+              "source": ["sast", "sca", "secret", "iac", "container"]
+            },
+            "time": {},
+            "group_by": ["source"]
+          },
+          "viz": {
+            "type": "column",
+            "options": {}
+          }
+        },
+        "title_key": "codeBySource"
+      },
+      {
+        "widget_type": "metric",
+        "w": 6,
+        "h": 2,
+        "config": {
+          "v": 2,
+          "id": "w_cs6",
+          "data": {
+            "kind": "metric",
+            "metric": "findings.age_bands",
+            "filter": {
+              "source": ["sast", "sca", "secret", "iac", "container"]
+            },
+            "time": {}
+          },
+          "viz": {
+            "type": "heatmap",
+            "options": {}
+          }
+        },
+        "title_key": "codeAge"
+      },
+      {
+        "widget_type": "metric",
+        "w": 6,
+        "h": 1,
+        "config": {
+          "v": 2,
+          "id": "w_cs7",
+          "data": {
+            "kind": "metric",
+            "metric": "findings.open",
+            "filter": {
+              "source": ["sast", "sca", "secret", "iac", "container"]
+            },
+            "time": {},
+            "group_by": ["severity"]
+          },
+          "viz": {
+            "type": "bar",
+            "options": {}
+          }
+        },
+        "title_key": "codeBySeverity"
+      },
+      {
+        "widget_type": "metric",
+        "w": 6,
+        "h": 1,
+        "config": {
+          "v": 2,
+          "id": "w_cs8",
+          "data": {
+            "kind": "metric",
+            "metric": "findings.open",
+            "filter": {
+              "source": ["sast", "sca", "secret", "iac", "container"]
+            },
+            "time": {},
+            "group_by": ["sla_state"]
+          },
+          "viz": {
+            "type": "bar",
+            "options": {}
+          }
+        },
+        "title_key": "codeBySla"
+      }
+    ]
+  },
+  {
+    "key": "surface",
+    "columns": 4,
+    "widgets": [
+      {
+        "widget_type": "metric",
+        "w": 3,
+        "h": 1,
+        "config": {
+          "v": 2,
+          "id": "w_as1",
+          "data": {
+            "kind": "metric",
+            "metric": "coverage.discovery",
+            "filter": {},
+            "time": {}
+          },
+          "viz": {
+            "type": "progress",
+            "options": {}
+          }
+        }
+      },
+      {
+        "widget_type": "metric",
+        "w": 3,
+        "h": 1,
+        "config": {
+          "v": 2,
+          "id": "w_as2",
+          "data": {
+            "kind": "metric",
+            "metric": "crown_jewels.exposed",
+            "filter": {},
+            "time": {}
+          },
+          "viz": {
+            "type": "stat",
+            "options": {}
+          }
+        }
+      },
+      {
+        "widget_type": "metric",
+        "w": 3,
+        "h": 1,
+        "config": {
+          "v": 2,
+          "id": "w_as5",
+          "data": {
+            "kind": "metric",
+            "metric": "findings.open",
+            "filter": {
+              "source": ["easm", "dast"]
+            },
+            "time": {
+              "compare": "previous_period"
+            }
+          },
+          "viz": {
+            "type": "stat",
+            "options": {}
+          }
+        },
+        "title_key": "externalOpen"
+      },
+      {
+        "widget_type": "metric",
+        "w": 3,
+        "h": 1,
+        "config": {
+          "v": 2,
+          "id": "w_as3",
+          "data": {
+            "kind": "metric",
+            "metric": "intel.kev_open",
+            "filter": {},
+            "time": {
+              "compare": "previous_period"
+            }
+          },
+          "viz": {
+            "type": "stat",
+            "options": {}
+          }
+        }
+      },
+      {
+        "widget_type": "metric",
+        "w": 6,
+        "h": 2,
+        "config": {
+          "v": 2,
+          "id": "w_as10",
+          "data": {
+            "kind": "metric",
+            "metric": "surface.posture",
+            "filter": {},
+            "time": {}
+          },
+          "viz": {
+            "type": "posture",
+            "options": {}
+          }
+        }
+      },
+      {
+        "widget_type": "metric",
+        "w": 6,
+        "h": 2,
+        "config": {
+          "v": 2,
+          "id": "w_as11",
+          "data": {
+            "kind": "metric",
+            "metric": "attack_paths.to_crown_jewels",
+            "filter": {},
+            "time": {}
+          },
+          "viz": {
+            "type": "paths",
+            "options": {}
+          }
+        }
+      },
+      {
+        "widget_type": "metric",
+        "w": 12,
+        "h": 3,
+        "config": {
+          "v": 2,
+          "id": "w_as12",
+          "data": {
+            "kind": "metric",
+            "metric": "fix.next",
+            "filter": {},
+            "time": {}
+          },
+          "viz": {
+            "type": "list",
+            "options": {}
+          }
+        }
+      },
+      {
+        "widget_type": "metric",
+        "w": 6,
+        "h": 1,
+        "config": {
+          "v": 2,
+          "id": "w_as20",
+          "data": {
+            "kind": "metric",
+            "metric": "surface.new_assets",
+            "filter": {},
+            "time": {
+              "range": "30d",
+              "compare": "previous_period"
+            }
+          },
+          "viz": {
+            "type": "bar",
+            "options": {}
+          }
+        }
+      },
+      {
+        "widget_type": "metric",
+        "w": 6,
+        "h": 1,
+        "config": {
+          "v": 2,
+          "id": "w_as21",
+          "data": {
+            "kind": "metric",
+            "metric": "certificates.expiry",
+            "filter": {},
+            "time": {}
+          },
+          "viz": {
+            "type": "bar",
+            "options": {}
+          }
+        }
+      }
+    ]
+  },
+  {
+    "key": "intel",
+    "columns": 4,
+    "widgets": [
+      {
+        "widget_type": "metric",
+        "w": 3,
+        "h": 1,
+        "config": {
+          "v": 2,
+          "id": "w_ti1",
+          "data": {
+            "kind": "metric",
+            "metric": "intel.kev_open",
+            "filter": {},
+            "time": {
+              "compare": "previous_period"
+            }
+          },
+          "viz": {
+            "type": "stat",
+            "options": {}
+          }
+        }
+      },
+      {
+        "widget_type": "metric",
+        "w": 3,
+        "h": 1,
+        "config": {
+          "v": 2,
+          "id": "w_ti2",
+          "data": {
+            "kind": "metric",
+            "metric": "findings.open",
+            "filter": {
+              "kev": true,
+              "reachable": true
+            },
+            "time": {
+              "compare": "previous_period"
+            }
+          },
+          "viz": {
+            "type": "stat",
+            "options": {}
+          }
+        },
+        "title_key": "kevReachable"
+      },
+      {
+        "widget_type": "metric",
+        "w": 3,
+        "h": 1,
+        "config": {
+          "v": 2,
+          "id": "w_ti3",
+          "data": {
+            "kind": "metric",
+            "metric": "crown_jewels.exposed",
+            "filter": {},
+            "time": {}
+          },
+          "viz": {
+            "type": "stat",
+            "options": {}
+          }
+        }
+      },
+      {
+        "widget_type": "metric",
+        "w": 3,
+        "h": 1,
+        "config": {
+          "v": 2,
+          "id": "w_ti4",
+          "data": {
+            "kind": "metric",
+            "metric": "exposure.priority_open",
+            "filter": {},
+            "time": {
+              "compare": "previous_period"
+            }
+          },
+          "viz": {
+            "type": "stat",
+            "options": {}
+          }
+        }
+      },
+      {
+        "widget_type": "metric",
+        "w": 6,
+        "h": 2,
+        "config": {
+          "v": 2,
+          "id": "w_ti5",
+          "data": {
+            "kind": "metric",
+            "metric": "attack_paths.to_crown_jewels",
+            "filter": {},
+            "time": {}
+          },
+          "viz": {
+            "type": "paths",
+            "options": {}
+          }
+        }
+      },
+      {
+        "widget_type": "metric",
+        "w": 6,
+        "h": 2,
+        "config": {
+          "v": 2,
+          "id": "w_ti6",
+          "data": {
+            "kind": "metric",
+            "metric": "fix.next",
+            "filter": {},
+            "time": {}
+          },
+          "viz": {
+            "type": "list",
+            "options": {}
+          }
+        }
+      },
+      {
+        "widget_type": "metric",
+        "w": 6,
+        "h": 1,
+        "config": {
+          "v": 2,
+          "id": "w_ti7",
+          "data": {
+            "kind": "metric",
+            "metric": "intel.emerging_threats",
+            "filter": {},
+            "time": {}
+          },
+          "viz": {
+            "type": "bar",
+            "options": {}
+          }
+        }
+      },
+      {
+        "widget_type": "metric",
+        "w": 6,
+        "h": 1,
+        "config": {
+          "v": 2,
+          "id": "w_ti8",
+          "data": {
+            "kind": "metric",
+            "metric": "intel.kev_open",
+            "filter": {},
+            "time": {},
+            "group_by": ["priority_class"]
+          },
+          "viz": {
+            "type": "bar",
+            "options": {}
+          }
+        }
+      },
+      {
+        "widget_type": "metric",
+        "w": 6,
+        "h": 1,
+        "config": {
+          "v": 2,
+          "id": "w_ti9",
+          "data": {
+            "kind": "metric",
+            "metric": "intel.kev_open",
+            "filter": {},
+            "time": {},
+            "group_by": ["sla_state"]
+          },
+          "viz": {
+            "type": "bar",
+            "options": {}
+          }
+        }
+      },
+      {
+        "widget_type": "metric",
+        "w": 6,
+        "h": 1,
+        "config": {
+          "v": 2,
+          "id": "w_ti10",
+          "data": {
+            "kind": "metric",
+            "metric": "intel.kev_open",
+            "filter": {},
+            "time": {},
+            "group_by": ["source"]
+          },
+          "viz": {
+            "type": "bar",
+            "options": {}
+          }
+        }
+      }
+    ]
+  },
+  {
+    "key": "operations",
+    "columns": 4,
+    "widgets": [
+      {
+        "widget_type": "metric",
+        "w": 12,
+        "h": 1,
+        "config": {
+          "v": 2,
+          "id": "w_op1",
+          "data": {
+            "kind": "metric",
+            "metric": "exposure.kpis",
+            "filter": {},
+            "time": {
+              "compare": "previous_period"
+            }
+          },
+          "viz": {
+            "type": "kpi",
+            "options": {}
+          }
+        }
+      },
+      {
+        "widget_type": "metric",
+        "w": 12,
+        "h": 4,
+        "config": {
+          "v": 2,
+          "id": "w_op2",
+          "data": {
+            "kind": "metric",
+            "metric": "exposure.flow",
+            "filter": {},
+            "time": {
+              "range": "30d"
+            }
+          },
+          "viz": {
+            "type": "flow",
+            "options": {}
+          }
+        }
+      },
+      {
+        "widget_type": "metric",
+        "w": 6,
+        "h": 1,
+        "config": {
+          "v": 2,
+          "id": "w_op3",
+          "data": {
+            "kind": "metric",
+            "metric": "sensors.state",
+            "filter": {},
+            "time": {}
+          },
+          "viz": {
+            "type": "bar",
+            "options": {}
+          }
+        }
+      },
+      {
+        "widget_type": "metric",
+        "w": 6,
+        "h": 1,
+        "config": {
+          "v": 2,
+          "id": "w_op4",
+          "data": {
+            "kind": "metric",
+            "metric": "detection.fp_rate_by_tool",
+            "filter": {},
+            "time": {
+              "range": "30d"
+            }
+          },
+          "viz": {
+            "type": "bar",
+            "options": {}
+          }
+        }
+      },
+      {
+        "widget_type": "metric",
+        "w": 6,
+        "h": 1,
+        "config": {
+          "v": 2,
+          "id": "w_op5",
           "data": {
             "kind": "metric",
             "metric": "findings.open",
             "filter": {},
             "time": {},
-            "group_by": [
-              "sla_state"
-            ]
+            "group_by": ["source"]
+          },
+          "viz": {
+            "type": "bar",
+            "options": {}
+          }
+        }
+      },
+      {
+        "widget_type": "metric",
+        "w": 6,
+        "h": 1,
+        "config": {
+          "v": 2,
+          "id": "w_op6",
+          "data": {
+            "kind": "metric",
+            "metric": "surface.new_assets",
+            "filter": {},
+            "time": {
+              "range": "7d",
+              "compare": "previous_period"
+            }
+          },
+          "viz": {
+            "type": "bar",
+            "options": {}
+          }
+        }
+      }
+    ]
+  },
+  {
+    "key": "compliance",
+    "columns": 4,
+    "widgets": [
+      {
+        "widget_type": "metric",
+        "w": 3,
+        "h": 1,
+        "config": {
+          "v": 2,
+          "id": "w_co1",
+          "data": {
+            "kind": "metric",
+            "metric": "sla.within",
+            "filter": {},
+            "time": {}
+          },
+          "viz": {
+            "type": "progress",
+            "options": {}
+          }
+        }
+      },
+      {
+        "widget_type": "metric",
+        "w": 3,
+        "h": 1,
+        "config": {
+          "v": 2,
+          "id": "w_co2",
+          "data": {
+            "kind": "metric",
+            "metric": "findings.open",
+            "filter": {
+              "sla_state": ["breached"]
+            },
+            "time": {
+              "compare": "previous_period"
+            }
+          },
+          "viz": {
+            "type": "stat",
+            "options": {}
+          }
+        },
+        "title_key": "pastSla"
+      },
+      {
+        "widget_type": "metric",
+        "w": 3,
+        "h": 1,
+        "config": {
+          "v": 2,
+          "id": "w_co3",
+          "data": {
+            "kind": "metric",
+            "metric": "fix.time_to_fix",
+            "filter": {},
+            "time": {
+              "range": "90d",
+              "compare": "previous_period"
+            }
+          },
+          "viz": {
+            "type": "stat",
+            "options": {}
+          }
+        }
+      },
+      {
+        "widget_type": "metric",
+        "w": 3,
+        "h": 1,
+        "config": {
+          "v": 2,
+          "id": "w_co4",
+          "data": {
+            "kind": "metric",
+            "metric": "exposure.priority_open",
+            "filter": {},
+            "time": {
+              "compare": "previous_period"
+            }
+          },
+          "viz": {
+            "type": "stat",
+            "options": {}
+          }
+        }
+      },
+      {
+        "widget_type": "metric",
+        "w": 12,
+        "h": 2,
+        "config": {
+          "v": 2,
+          "id": "w_co5",
+          "data": {
+            "kind": "metric",
+            "metric": "flow.new_vs_fixed",
+            "filter": {},
+            "time": {
+              "range": "365d",
+              "bucket": "month"
+            }
+          },
+          "viz": {
+            "type": "diverging",
+            "options": {}
+          }
+        }
+      },
+      {
+        "widget_type": "metric",
+        "w": 12,
+        "h": 3,
+        "config": {
+          "v": 2,
+          "id": "w_co6",
+          "data": {
+            "kind": "metric",
+            "metric": "sla.at_risk",
+            "filter": {},
+            "time": {}
+          },
+          "viz": {
+            "type": "list",
+            "options": {}
+          }
+        }
+      },
+      {
+        "widget_type": "metric",
+        "w": 6,
+        "h": 1,
+        "config": {
+          "v": 2,
+          "id": "w_co7",
+          "data": {
+            "kind": "metric",
+            "metric": "compliance.benchmarks",
+            "filter": {},
+            "time": {}
+          },
+          "viz": {
+            "type": "bar",
+            "options": {}
+          }
+        }
+      },
+      {
+        "widget_type": "metric",
+        "w": 6,
+        "h": 1,
+        "config": {
+          "v": 2,
+          "id": "w_co8",
+          "data": {
+            "kind": "metric",
+            "metric": "exceptions.expiring",
+            "filter": {},
+            "time": {}
+          },
+          "viz": {
+            "type": "bar",
+            "options": {}
+          }
+        }
+      },
+      {
+        "widget_type": "metric",
+        "w": 6,
+        "h": 1,
+        "config": {
+          "v": 2,
+          "id": "w_co9",
+          "data": {
+            "kind": "metric",
+            "metric": "findings.closure_quality",
+            "filter": {},
+            "time": {
+              "range": "90d",
+              "compare": "previous_period"
+            }
+          },
+          "viz": {
+            "type": "bar",
+            "options": {}
+          }
+        }
+      },
+      {
+        "widget_type": "metric",
+        "w": 6,
+        "h": 1,
+        "config": {
+          "v": 2,
+          "id": "w_co10",
+          "data": {
+            "kind": "metric",
+            "metric": "findings.open",
+            "filter": {},
+            "time": {},
+            "group_by": ["sla_state"]
           },
           "viz": {
             "type": "bar",
