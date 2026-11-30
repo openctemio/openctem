@@ -47,9 +47,6 @@ const policyHref = (id: string) => `/settings/sla-policies?policy=${encodeURICom
 /** Whether findings follow this policy: the default, or an asset's override. */
 const applies = (p: SlaPolicy) => p.is_default || !!p.asset_id
 
-/** Table frame widths (px) under which a column folds away; the policy, its windows and the actions stay. */
-const SLA_HIDE_BELOW = { notify: 820, warning: 700 } as const
-
 export default function SlaPoliciesPage() {
   const { t } = useTranslation()
   const { data, error, isLoading, mutate } = useSlaPoliciesApi()
@@ -229,7 +226,7 @@ export default function SlaPoliciesPage() {
     () => [
       {
         accessorKey: 'name',
-        meta: { kind: 'name', pin: 'start', minWidth: 240, label: policyLabel },
+        meta: { kind: 'name', pin: 'start', label: policyLabel },
         enableHiding: false,
         header: ({ column }) => <DataTableColumnHeader column={column} title={policyLabel} />,
         cell: ({ row }) => {
@@ -258,14 +255,14 @@ export default function SlaPoliciesPage() {
       },
       {
         id: 'windows',
-        meta: { kind: 'text', minWidth: 260, label: windowsLabel },
+        meta: { kind: 'text', label: windowsLabel },
         header: windowsLabel,
         enableSorting: false,
-        cell: ({ row }) => <SlaWindows policy={row.original} />,
+        cell: ({ row }) => <SlaWindows policy={row.original} oneLine />,
       },
       {
         accessorKey: 'warning_threshold_pct',
-        meta: { kind: 'number', label: warningLabel, hideBelow: SLA_HIDE_BELOW.warning },
+        meta: { kind: 'number', label: warningLabel, dropOrder: 2 },
         header: ({ column }) => <DataTableColumnHeader column={column} title={warningLabel} />,
         cell: ({ row }) => (
           <span className="tabular-nums">{row.original.warning_threshold_pct}%</span>
@@ -273,7 +270,7 @@ export default function SlaPoliciesPage() {
       },
       {
         accessorKey: 'escalation_enabled',
-        meta: { kind: 'status', label: notifyLabel, hideBelow: SLA_HIDE_BELOW.notify },
+        meta: { kind: 'status', label: notifyLabel, dropOrder: 1 },
         header: notifyLabel,
         enableSorting: false,
         cell: ({ row }) =>
