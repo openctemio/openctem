@@ -243,6 +243,15 @@ func (s *SessionService) SignOutEverywhere(ctx context.Context, userID, exceptSe
 	return res, nil
 }
 
+// EndAccountAccess ends every session of the user and runs the
+// sessions-revoked hooks (connected applications, linked console sessions),
+// as a sign-out everywhere with no session kept. API keys are left to the
+// caller. Account deletion uses it.
+func (s *SessionService) EndAccountAccess(ctx context.Context, userID string) error {
+	_, err := s.SignOutEverywhere(ctx, userID, "", false)
+	return err
+}
+
 // RevokeAllSessions revokes all sessions for a user except the current one.
 func (s *SessionService) RevokeAllSessions(ctx context.Context, userID, exceptSessionID string) error {
 	uid, err := shared.IDFromString(userID)
