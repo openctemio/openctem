@@ -611,6 +611,9 @@ const ONE_LINE_CELL_CLASS = cn(
   // Chrome breaks a line at a <wbr> even under nowrap (BreakText puts one
   // after the separators of a long host or e-mail): none in a one-line cell.
   '[&_wbr]:hidden',
+  // An e-mail's two parts are inline here, so the cell's ellipsis reaches
+  // them (globals.css draws them as wrapping blocks elsewhere).
+  '[&_[data-email-part]]:inline',
   // When the column is short of room, text ends in an ellipsis where it
   // sits, never cut bare: a block line truncates, the text parts of a flex
   // row give way, and an inline row (a chip, a count beside marks) stays
