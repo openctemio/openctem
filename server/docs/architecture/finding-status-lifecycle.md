@@ -802,7 +802,9 @@ server, when it is made and again when someone approves it
   signer against the sign-offs already in, records the sign-off and, on the
   last one, applies the request with its timeline entry in the same
   transaction (`FindingApprovalRepository.SignOff`). Earlier sign-offs count
-  only while their signer still qualifies. A partial sign-off answers 200
+  only while their signer still qualifies. When an account is erased its
+  sign-offs stay with `user_id` empty (a former member); the count of
+  sign-offs is unchanged and a former member no longer qualifies. A partial sign-off answers 200
   with the request still `pending` and `approvals_collected` /
   `approvals_required`; it is on the timeline as `approval_signed` and in the
   audit log as `finding_approval.signed`. Refusals answer 403
