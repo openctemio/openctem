@@ -486,6 +486,10 @@ type CreateTenantInput struct {
 	// self-service defaults for an organization a person creates). Empty:
 	// no limits.
 	InitialLimits limits.Limits `json:"-"`
+	// MaxOwnedOrganizations, when set, is the per-person cap (orgs_per_user)
+	// checked inside the creation transaction under a per-person lock; nil
+	// means no cap.
+	MaxOwnedOrganizations *int `json:"-"`
 	// Provisioned, when set, replaces InitialLimits: what the control plane
 	// provisions with the organization (its limits, denies and idle policy).
 	Provisioned *ProvisionedEntitlements `json:"-"`
@@ -513,6 +517,12 @@ func (s *TenantService) CreateTenant(ctx context.Context, input CreateTenantInpu
 			return fmt.Errorf("failed to create owner membership: %w", err)
 		}
 		// Create tenant + owner membership atomically (no orphan tenant on failure).
+		if input.MaxOwnedOrganizations != nil {
+			if err := s.repo.CreateWithOwnerGuarded(ctx, t, membership, tenantdom.CreationGuard{MaxOwned: input.MaxOwnedOrganizations}); err != nil {
+				return fmt.Errorf("failed to create tenant: %w", err)
+			}
+			return nil
+		}
 		if err := s.repo.CreateWithOwner(ctx, t, membership); err != nil {
 			return fmt.Errorf("failed to create tenant: %w", err)
 		}
