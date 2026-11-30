@@ -12,7 +12,10 @@ import (
 
 type memTrusts struct{ t *orgtrust.Trust }
 
-func (m memTrusts) Create(context.Context, *orgtrust.Trust) error                    { return nil }
+func (m memTrusts) CreateRequest(context.Context, *orgtrust.Trust, orgtrust.RequestLimits) (orgtrust.RequestOutcome, error) {
+	return orgtrust.RequestOutcome{}, nil
+}
+func (m memTrusts) Decline(context.Context, shared.ID, shared.ID) error              { return nil }
 func (m memTrusts) Accept(context.Context, *orgtrust.Trust) error                    { return nil }
 func (m memTrusts) UpdateSettings(context.Context, *orgtrust.Trust, time.Time) error { return nil }
 func (m memTrusts) GetForTenant(context.Context, shared.ID, shared.ID) (*orgtrust.Trust, error) {
@@ -53,7 +56,7 @@ func TestPolicy_APIKeyAllowance(t *testing.T) {
 	ext := externalMember(t, host, home, &until)
 
 	settings := orgtrust.DefaultSettings()
-	tr, _ := orgtrust.New(host, home, settings, shared.NewID())
+	tr, _ := orgtrust.New(host, home, "home.example", settings, shared.NewID())
 
 	// Requested (not accepted) trust: no trust in force, so keys follow the
 	// member, bounded by the end of access.
@@ -91,7 +94,7 @@ func TestPolicy_MaxRoleAndDefaultExpiry(t *testing.T) {
 	s := orgtrust.DefaultSettings()
 	s.MaxRole = orgtrust.MaxRoleViewer
 	s.DefaultExpiryDays = &days
-	tr, _ := orgtrust.New(host, home, s, shared.NewID())
+	tr, _ := orgtrust.New(host, home, "home.example", s, shared.NewID())
 	p := NewPolicy(memTrusts{tr}, oneMember{})
 
 	// Not accepted: no ceiling (the host decides per person), no proposed expiry.
@@ -121,11 +124,11 @@ func TestSettingsValidate(t *testing.T) {
 			t.Errorf("%+v must be refused", s)
 		}
 	}
-	if _, err := orgtrust.New(shared.NewID(), shared.NewID(), orgtrust.DefaultSettings(), shared.NewID()); err != nil {
+	if _, err := orgtrust.New(shared.NewID(), shared.NewID(), "home.example", orgtrust.DefaultSettings(), shared.NewID()); err != nil {
 		t.Fatal(err)
 	}
 	same := shared.NewID()
-	if _, err := orgtrust.New(same, same, orgtrust.DefaultSettings(), shared.NewID()); err == nil {
+	if _, err := orgtrust.New(same, same, "home.example", orgtrust.DefaultSettings(), shared.NewID()); err == nil {
 		t.Fatal("an organization cannot trust itself")
 	}
 }

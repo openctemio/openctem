@@ -5,8 +5,10 @@ pushed to Jira as issues/epics, with optional **bidirectional status sync**. Thi
 is the integration behind **Create Jira Epic** (remediation) and **Create Jira
 Ticket** (a finding). Architecture: [ticketing-integration.md](../architecture/ticketing-integration.md).
 
-> Roles: connecting/configuring an integration needs the **admin** or **owner**
-> team role (Settings → Integrations).
+> Permissions: connecting and configuring need `integrations:manage` (owners and
+> administrators), a recent sign-in, and (to store the token) two-factor
+> authentication on your account (`403 MFA_ENROLLMENT_REQUIRED` otherwise).
+> Creating a ticket from a finding needs `findings:write`.
 
 ## 1. Create an Atlassian API token
 
@@ -17,18 +19,19 @@ auth = account email + API token**.
 
 ## 2. Connect Jira in OpenCTEM
 
-**Settings → Integrations → Ticketing → Add Connection:**
+**Organization settings → Integrations → Ticketing → Connect Jira:**
 
-- **Provider:** Jira Cloud.
 - **Connection name:** e.g. "Jira Cloud".
 - **Jira base URL:** your site, e.g. `https://acme.atlassian.net`.
 - **Atlassian account email:** the token's account (required — a missing email
   makes the integration silently skip).
-- **Default project key** (optional): e.g. `SEC`.
+- **Default project key (optional)**: e.g. `SEC`.
 - **API token:** the token from step 1 (stored encrypted).
 
-Click **Connect**. (There is no separate "Test" button — a successful connect is
-the check.)
+Click **Connect**. Connecting tests the site: on failure the connection is
+saved but not connected ("... was saved but could not connect: <reason>").
+The row menu then offers **Test connection**, and **Update API token** (**Save
+and test**) to enter a new token.
 
 ## 3. Configure mapping & sync
 
@@ -36,17 +39,27 @@ Open **Configure** on the connected card:
 
 - **Default project:** picked from a live list (`GET /integrations/jira/projects`);
   falls back to a manual text field if listing fails (bad creds / non-Cloud).
-- **Ticket defaults:** issue type, default priority, and a **Severity → Jira
-  priority** grid (defaults: critical→Highest, high→High, medium→Medium, low→Low).
+- **Issue types:** one per kind, **Findings**, **Remediation tasks** and
+  **Campaigns (epic)**, chosen from the default project's types. Saving checks
+  them with Jira: the type must exist in the project, must not be a sub-task
+  type, and every required field must be filled (a type with required custom
+  fields needs a ticket field mapping).
+- **Ticket defaults & mapping:** default priority and a **Severity → Jira
+  priority** grid (defaults: critical→Highest, high→High, medium→Medium,
+  low→Low, info→Lowest).
 - **Bidirectional status sync:** a switch, **off by default** — connecting never
   writes to Jira until you turn this on. Set the outbound status names if you use
-  a custom Jira workflow (defaults: confirmed→To Do, in_progress→In Progress,
-  fix_applied/resolved/verified→Done).
-- **Inbound status mapping:** map Jira status names → finding status (done/
-  resolved/closed/verified→fix_applied; in progress→in_progress; open/to do→
-  confirmed; duplicate→duplicate).
+  a custom Jira workflow (defaults: new/confirmed→To Do, in_progress→In
+  Progress, fix_applied/resolved→Done).
+- **Inbound status mapping:** map Jira status names → finding status. A Jira
+  status may set only confirmed, in_progress or fix_applied (defaults:
+  done/resolved/closed/completed/fixed/verified→fix_applied; in progress/in
+  review/in development/reviewing→in_progress; open/to do/backlog/selected/
+  reopened→confirmed). Duplicate, false positive and accepted are never set
+  from Jira: they need a person's decision in OpenCTEM.
 
-Optionally set **Routing** rules (severity / scope / criticality / tag → project)
+Optionally set **Routing rules** from the row menu (severity / asset scope /
+asset criticality / finding tags → project, first match wins)
 to fan tickets across projects. Ticket creation is idempotent — a finding already
 ticketed in the target project is not re-created.
 
@@ -60,8 +73,8 @@ policy, and can always be created by hand after a confirmation (audited). Use
 
 ## 4. (Optional) Inbound webhook for status sync
 
-Each Jira integration has its own inbound webhook. In **Settings > Integrations >
-Ticketing**, open the integration's menu and choose **Inbound webhook**:
+Each Jira integration has its own inbound webhook. In **Organization settings >
+Integrations > Ticketing**, open the integration's menu and choose **Inbound webhook**:
 
 1. Copy the **webhook URL** (`https://<your-console>/hooks/jira-integrations/<integration-id>`).
    The URL names this one integration, so it can only ever change findings of

@@ -15,6 +15,7 @@ vi.mock('../../api/use-org-trusts', () => ({
   deleteOrgTrust: (id: string) => remove(id),
   createOrgTrust: vi.fn(),
   updateOrgTrust: (id: string, input: unknown) => update(id, input),
+  orgTrustLabel: (t: { organization: string; domain?: string }) => t.organization || t.domain || '',
 }))
 
 import { TrustedOrganizations } from '../trusted-organizations'
@@ -59,6 +60,26 @@ describe('TrustedOrganizations', () => {
     expect(within(rows[0]).getByText('Partner Co')).toBeInTheDocument()
     expect(within(rows[0]).getByText('Active')).toBeInTheDocument()
     expect(within(rows[1]).getByText('Waiting for your approval')).toBeInTheDocument()
+  })
+
+  it('shows a sent request by the domain asked for, never an organization', () => {
+    trusts = [
+      {
+        ...base,
+        id: 't3',
+        direction: 'outgoing',
+        organization: '',
+        domain: 'partner.example',
+        status: 'requested',
+      },
+    ]
+    render(<TrustedOrganizations canRead isOwner />)
+    const row = screen.getByTestId('org-trust-row')
+    expect(within(row).getByText('partner.example')).toBeInTheDocument()
+    expect(within(row).getByText('Request sent')).toBeInTheDocument()
+    expect(
+      within(row).getByRole('button', { name: /End trust with partner.example/ })
+    ).toBeInTheDocument()
   })
 
   it('lets the owner of the home approve, attesting MFA', async () => {
