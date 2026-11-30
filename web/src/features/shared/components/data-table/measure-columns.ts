@@ -54,6 +54,10 @@ export function cellCuts(cell: HTMLElement, title = false): boolean {
     let box = n.parentElement
     if (!box || !(n.textContent ?? '').trim() || box.closest('.sr-only')) continue
     any = true
+    if (box.closest(CHIP_TEXT)) {
+      if (!title) return false
+      continue
+    }
     while (box && box !== cell && /^(inline|contents)$/.test(getComputedStyle(box).display))
       box = box.parentElement
     if (!box) return false
@@ -70,6 +74,29 @@ export function cellCuts(cell: HTMLElement, title = false): boolean {
   }
   return title ? some : any
 }
+
+/** Block-level boxes by tag or class: their copy keeps its own display. */
+const BLOCK_BOX = /(^|\s)(block|flex|grid|inline-block|inline-flex|inline-grid|table)(\s|$)/
+const BLOCK_TAGS = new Set(['DIV', 'P', 'LI', 'UL', 'OL', 'SECTION', 'HEADER', 'FOOTER'])
+
+/**
+ * The display of a truncating box's copy: an inline one becomes an
+ * inline-block (its whole text on one line), anything already a box keeps
+ * its display (stacked lines stay stacked, a flex row stays a row).
+ */
+export function copyDisplay(el: HTMLElement): string {
+  if (!el.classList.contains('truncate')) return el.style.display
+  if (BLOCK_TAGS.has(el.tagName) || BLOCK_BOX.test(el.className)) return el.style.display
+  return 'inline-block'
+}
+
+/**
+ * A status chip's label (a lozenge, a badge) is never what gives way in the
+ * column's sizing: its column keeps the chip whole (ui-style-contract "A
+ * chip is never cut by an ellipsis"); the chip ends in its own ellipsis only
+ * when the frame has no room left at all.
+ */
+const CHIP_TEXT = '[data-slot=status-lozenge], [data-slot=badge]'
 
 function padding(cs: CSSStyleDeclaration): number {
   return (parseFloat(cs.paddingInlineStart) || 0) + (parseFloat(cs.paddingInlineEnd) || 0)
@@ -197,7 +224,12 @@ export function measureColumns(
         .forEach((el) => {
           el.style.maxWidth = 'none'
           el.style.overflow = 'visible'
-          el.style.display = el.classList.contains('truncate') ? 'inline-block' : el.style.display
+          // An inline truncating box (a `<span class="truncate">`) shows its
+          // whole text as an inline-block. A block one stays a block: two
+          // stacked lines (a name over its source, "3 tasks" over "1
+          // overdue") laid side by side measured as their sum, and the
+          // column took room another one then lacked.
+          el.style.display = copyDisplay(el)
           el.style.webkitLineClamp = 'unset'
         })
       stack.appendChild(line)

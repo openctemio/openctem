@@ -5,7 +5,28 @@
  * "less than a minute ago" and "89%" cut bare).
  */
 import { describe, expect, it } from 'vitest'
-import { cellCuts } from '../measure-columns'
+import { cellCuts, copyDisplay } from '../measure-columns'
+
+describe('copyDisplay (the measuring copy of a truncating box)', () => {
+  const el = (tag: string, cls: string) => {
+    const e = document.createElement(tag)
+    e.className = cls
+    return e
+  }
+  it('lays an inline truncating box out as an inline-block (its whole text)', () => {
+    expect(copyDisplay(el('span', 'truncate'))).toBe('inline-block')
+    expect(copyDisplay(el('a', 'font-medium truncate'))).toBe('inline-block')
+  })
+  it('keeps stacked lines stacked: a block box is measured at its widest line, not their sum', () => {
+    expect(copyDisplay(el('span', 'block truncate'))).toBe('')
+    expect(copyDisplay(el('p', 'truncate font-medium'))).toBe('')
+    expect(copyDisplay(el('div', 'truncate'))).toBe('')
+    expect(copyDisplay(el('span', 'flex min-w-0 truncate'))).toBe('')
+  })
+  it('leaves a box that does not truncate alone', () => {
+    expect(copyDisplay(el('span', 'max-w-xs'))).toBe('')
+  })
+})
 
 function cell(html: string, style = 'overflow:hidden;text-overflow:ellipsis') {
   const table = document.createElement('table')
@@ -65,6 +86,13 @@ describe('cellCuts and a line clamp', () => {
 })
 
 describe('cellCuts and a folding row', () => {
+  it('keeps a column holding a status chip whole, though its label could end in an ellipsis', () => {
+    const chip = `<span data-slot="status-lozenge" style="display:inline-flex"><span style="${ELLIPSIS}">Partly stored</span></span>`
+    expect(cellCuts(cell(`${chip}<span style="${ELLIPSIS}">24 new</span>`, ''))).toBe(false)
+    // A title's chip does not stop the title giving way.
+    expect(cellCuts(cell(`<span style="${ELLIPSIS}">nuclei</span>${chip}`, ''), true)).toBe(true)
+  })
+
   it('is true for a row that folds its chips into "+N"', () => {
     const html = `<div style="display:flex"><span data-fit-key="a" style="display:inline-flex;flex:none">301</span><span data-fit-key="b" style="display:inline-flex;flex:none">443/https</span></div>`
     expect(cellCuts(cell(html, ''))).toBe(true)

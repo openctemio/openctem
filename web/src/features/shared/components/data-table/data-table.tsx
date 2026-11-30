@@ -629,9 +629,23 @@ const ONE_LINE_CELL_CLASS = cn(
   '[&_.flex>:not(svg)]:min-w-0 [&_.inline-flex>:not(svg)]:min-w-0',
   '[&_.flex>span:not(.flex):not(.inline-flex)]:truncate',
   '[&_.flex>*:last-child]:truncate [&_.inline-flex>*:last-child]:truncate',
-  // A link ends in its own ellipsis inside its box, never cut by it.
-  '[&_a:not(.flex):not(.inline-flex)]:inline-block [&_a]:max-w-full [&_a]:truncate [&_a]:align-top'
+  // A link inside a box that truncates (a clamped line, a `truncate` box)
+  // ends in its own ellipsis, never cut bare by that box. A link that is the
+  // cell's own line (a row title) keeps its display: as an inline-block it
+  // shrank to its text in a table cell and left the column blank.
+  '[&_.truncate>a:not(.flex):not(.inline-flex)]:block [&_.truncate>a]:max-w-full [&_.truncate>a]:truncate',
+  '[&_[class*=line-clamp]>a:not(.flex):not(.inline-flex)]:block [&_[class*=line-clamp]>a]:max-w-full [&_[class*=line-clamp]>a]:truncate',
+  // A status (a lozenge, a health mark) in a flex row with other text gives
+  // way last: the text beside it ends in its ellipsis first, then the
+  // status label does; neither runs past the cell bare.
+  '[&_[data-slot=status-chip]]:max-w-full [&_[data-slot=status-chip]]:min-w-0 [&_[data-slot=status-chip]]:shrink-[0.01]!',
+  '[&_[data-slot=status-lozenge]]:max-w-full [&_[data-slot=status-lozenge]]:min-w-0 [&_[data-slot=status-lozenge]]:shrink-[0.01]!',
+  '[&_[data-slot=health-status]]:min-w-0 [&_[data-slot=health-status]]:shrink-[0.01]!'
 )
+
+/** A status in a cell: when its label ends in an ellipsis, the cell's title holds it whole. */
+const STATUS_IN_CELL =
+  '[data-slot=status-chip], [data-slot=status-lozenge], [data-slot=health-status]'
 
 const CARD_LINE_CLASS =
   'min-w-0 overflow-hidden whitespace-nowrap [&_[data-slot=cell-text]]:block [&_[data-slot=cell-text]]:truncate [&_*]:whitespace-nowrap [&_.flex]:flex-nowrap [&_.flex-col]:flex-row [&_.flex-col]:gap-x-1.5 [&_.flex-col>*:not(:last-child)]:shrink-0 [&_.flex-col>*:last-child]:min-w-0 [&_.flex-col>*:last-child]:truncate'
@@ -1734,6 +1748,7 @@ export function DataTable<TData, TValue>({
   // `mergeNatural`). Skeleton rows are not measured; until real rows are,
   // the kind defaults hold.
   const visibleIdsKey = visibleColumns.map((c) => c.id).join(' ')
+  const measureRetry = naturalWidths.size === 0 ? frameWidth : -1
   React.useLayoutEffect(() => {
     if (!contentSizing || phoneCards) return
     const root = tableWrapRef.current
@@ -1768,6 +1783,11 @@ export function DataTable<TData, TValue>({
     // visibleColumns follows visibleIdsKey; the rows follow data.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [
+    // A table laid out with no width (mounted hidden, or before its panel
+    // was placed) measures nothing: measure again once its frame has a
+    // width, and on each frame change until a measurement holds (an
+    // origin's Paths table kept the kind defaults and scrolled sideways).
+    measureRetry,
     contentSizing,
     phoneCards,
     data,
@@ -2039,7 +2059,8 @@ export function DataTable<TData, TValue>({
     cells?.forEach((td) => {
       const cut =
         (td.classList.contains('overflow-hidden') && td.scrollWidth > td.clientWidth + 1) ||
-        (td.dataset.columnKind === 'name' && isTextCut(td))
+        ((td.dataset.columnKind === 'name' || td.querySelector(STATUS_IN_CELL) !== null) &&
+          isTextCut(td))
       syncCutTitle(td, cut)
     })
   })

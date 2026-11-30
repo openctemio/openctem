@@ -259,6 +259,17 @@ describe('columnsToDrop', () => {
     expect([...columnsToDrop(long, all + 68, 1920)]).toEqual(['severity'])
     expect(columnsToDrop(long, all + (NAME_COMFORT - 192), 1920).size).toBe(0)
   })
+  it('counts a title that cannot be cut at its content, as the allocation holds it', () => {
+    const title = { id: 'title', kind: 'name' as const, natural: 300, whole: true }
+    expect(columnFloor(title, 1920)).toBe(300)
+    expect(columnFloor({ ...title, whole: false }, 1920)).toBe(192)
+    const set = [title, { id: 'when', kind: 'date' as const, natural: 120, drop: 1 }]
+    // Room for the title's floor and the date, not for the whole title: the
+    // date drops instead of the table scrolling sideways.
+    expect([...columnsToDrop(set, 400, 1920)]).toEqual(['when'])
+    const widths = allocateColumnWidths([title], 400, 1920)!
+    expect(widths.get('title')).toBe(300)
+  })
   it('drops ordered columns first, then the others from the row end; the title stays', () => {
     const out = [...columnsToDrop(cols(), 200, 1920)]
     expect(out.slice(0, 2)).toEqual(['severity', 'due'])
