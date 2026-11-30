@@ -352,6 +352,26 @@ test.describe('layout matrix detector: table cells', { tag: ['@shell'] }, () => 
     expect(found.cellClip.join('\n')).toMatch(/Scopes of "cmdb": "Read assets, Change assets/)
   })
 
+  test('needlessTruncation leaves out a few px of measuring gap', async ({ page }) => {
+    // The Type column misses a few px; the Date column has 12 px over: the
+    // gap a column's measuring leaves, not room to give.
+    const found = await at(
+      page,
+      table(
+        [
+          { id: 'name', head: 'Name', width: 72, kind: 'name' },
+          { id: 'type', head: 'Type', width: 150 },
+          { id: 'date', head: 'Date', width: 112 },
+        ],
+        [
+          ['nightly', `<span style="${ELLIPSIS}">Discover + fingerprints</span>`, 'Nov 30, 2026'],
+          ['weekly', 'Ports', 'Nov 29, 2026'],
+        ]
+      )
+    )
+    expect(found.needlessTruncation).toEqual([])
+  })
+
   test('the detectors read role=table lists too', async ({ page }) => {
     const row = (name: string, cell: string) =>
       `<div role="row" style="display:grid;grid-template-columns:200px 120px;height:40px;align-items:center"><div role="cell">${name}</div><div role="cell" style="overflow:hidden;white-space:nowrap">${cell}</div></div>`

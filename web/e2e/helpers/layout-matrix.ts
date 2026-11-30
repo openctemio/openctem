@@ -156,7 +156,7 @@ import { submitSignIn } from './auth'
  *                    inline-flex box, so the cut was bare. Chips are chipCut's
  *   needlessTruncation  a cell whose text ends in an ellipsis at its column's
  *                    edge while another column of the same table leaves at
- *                    least the missing width unused ("Discover +..." beside
+ *                    least the missing width, and 24 px, unused ("Discover +..." beside
  *                    a Name column with 300 px to spare)
  *   headerAlign      a number column (kind `number`, or every value a
  *                    number) whose values sit at one side and its header at
@@ -2233,8 +2233,9 @@ export async function findMatrixBreaks(
     //                       chipCut's; a scroller (auto, scroll) is not a clip
     //   needlessTruncation  a cell whose text ends in an ellipsis at its
     //                       column's edge while another column of the same
-    //                       table leaves at least the missing width unused on
-    //                       every row (its widest content and its header)
+    //                       table leaves at least the missing width, and at
+    //                       least 24 px, unused on every row (its widest
+    //                       content and its header)
     //   headerAlign         a number column (kind `number`, or every value a
     //                       number) whose values sit at one side of the
     //                       column and its header at the other
@@ -2313,6 +2314,7 @@ export async function findMatrixBreaks(
         )?.textContent,
         30
       )
+    const DEAD_MIN = 24
     const NUMBER = /^[-+−]?\d[\d.,\s]*(%|[kKmM])?$/
     const clipSeen = new Set<string>()
     for (const root of roots) {
@@ -2425,7 +2427,10 @@ export async function findMatrixBreaks(
               // Cut by the column, not by its own cap (a chip's 160 px).
               const rtl = getComputedStyle(eb).direction === 'rtl'
               if (rtl ? er.left > box.left + 2 : er.right < box.right - 2) continue
-              const donor = spare.findIndex((s, j) => j !== i && s >= missing)
+              // Room under DEAD_MIN is the gap a column's measuring leaves
+              // (a few px of text hinting, a header's kept arrow), not room
+              // another column could use.
+              const donor = spare.findIndex((s, j) => j !== i && s >= missing && s >= DEAD_MIN)
               if (donor < 0) continue
               truncSeen.add(i)
               out.needlessTruncation.push(
