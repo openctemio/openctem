@@ -2348,6 +2348,9 @@ export function DataTable<TData, TValue>({
           phoneCards && 'hidden'
         )}
         data-density={density}
+        // The layout checks hold a content-sized table to its content (no
+        // column wider than what it holds: columnDeadRoom).
+        data-column-sizing={contentSizing ? 'content' : undefined}
         data-auto-hidden={autoHidden.size ? [...autoHidden].join(' ') : undefined}
         data-scroll-mode={scrollMode}
         data-hidden-start={hiddenEdges.start}

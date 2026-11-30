@@ -5,11 +5,6 @@
  */
 import type { Asset } from '../types/asset.types'
 
-/** Names shown before "+N". */
-export const IP_NAMES_SHOWN = 3
-/** Ports shown before "+N". */
-export const IP_PORTS_SHOWN = 5
-
 type IPPort = NonNullable<Asset['ip']>['ports'][number]
 
 /** `443/tcp https`: the port, its transport and the service on it, when known. */
