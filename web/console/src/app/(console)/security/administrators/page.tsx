@@ -206,7 +206,6 @@ export default function AdministratorsPage() {
         meta: {
           kind: 'name',
           pin: 'start',
-          minWidth: 200,
           label: t('admin.securityAdministratorsPage.administrator', 'Administrator'),
         },
         // The table search matches the name and the address.
@@ -241,7 +240,6 @@ export default function AdministratorsPage() {
         header: t('admin.securityAdministratorsPage.role', 'Role'),
         meta: {
           kind: 'text',
-          width: 152,
           label: t('admin.securityAdministratorsPage.role', 'Role'),
         },
         cell: ({ row }) => (
@@ -254,8 +252,7 @@ export default function AdministratorsPage() {
         enableSorting: false,
         meta: {
           kind: 'tags',
-          width: 184,
-          hideBelow: 900,
+          dropOrder: 2,
           label: t('admin.securityAdministratorsPage.signIn', 'Sign-in'),
         },
         cell: ({ row }) => <SignInBadges a={row.original} />,
@@ -266,8 +263,7 @@ export default function AdministratorsPage() {
         enableSorting: false,
         meta: {
           kind: 'datetime-recent',
-          width: 152,
-          hideBelow: 1100,
+          dropOrder: 1,
           label: t('admin.securityAdministratorsPage.lastTested', 'Last tested'),
         },
         cell: ({ row }) => <BreakGlassTested a={row.original} />,
@@ -277,7 +273,6 @@ export default function AdministratorsPage() {
         header: t('admin.securityAdministratorsPage.status', 'Status'),
         meta: {
           kind: 'status',
-          width: 128,
           label: t('admin.securityAdministratorsPage.status', 'Status'),
         },
         cell: ({ row }) =>
@@ -296,7 +291,6 @@ export default function AdministratorsPage() {
         header: t('admin.securityAdministratorsPage.lastActive', 'Last active'),
         meta: {
           kind: 'datetime-recent',
-          width: 152,
           label: t('admin.securityAdministratorsPage.lastActive', 'Last active'),
         },
         cell: ({ row }) =>

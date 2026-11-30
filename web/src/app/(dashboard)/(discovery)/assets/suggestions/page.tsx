@@ -71,15 +71,6 @@ const SUGGESTION_TYPES = [
   'replicates_to',
 ] as const
 
-const WIDTH = {
-  // The suggested link (source, verb, target and the reason under them).
-  linkMin: 320,
-  // "Confidence" / "Độ tin cậy" whole.
-  confidence: 104,
-  // Approve + Dismiss + More in en and vi, and the cell padding.
-  decisions: 236,
-} as const
-
 type T = ReturnType<typeof useTranslation>['t']
 
 /** The verb of a relationship, read from its source ("Resolves to"). */
@@ -368,7 +359,7 @@ export default function RelationshipSuggestionsPage() {
         // four columns cut the target under the pinned actions at 1024 and
         // dropped the reason below 1200.
         id: 'link',
-        meta: { kind: 'text', pin: 'start', minWidth: WIDTH.linkMin, label: label.link },
+        meta: { kind: 'text', pin: 'start', label: label.link },
         header: label.link,
         enableSorting: false,
         enableHiding: false,
@@ -378,7 +369,6 @@ export default function RelationshipSuggestionsPage() {
         accessorKey: 'confidence',
         meta: {
           kind: 'number',
-          width: WIDTH.confidence,
           label: label.confidence,
         },
         header: label.confidence,
@@ -389,7 +379,7 @@ export default function RelationshipSuggestionsPage() {
       },
       {
         id: 'actions',
-        meta: { kind: 'actions', width: WIDTH.decisions, label: label.actions },
+        meta: { kind: 'actions', label: label.actions },
         header: () => <span className="sr-only">{label.actions}</span>,
         enableSorting: false,
         enableHiding: false,

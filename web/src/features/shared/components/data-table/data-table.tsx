@@ -310,11 +310,13 @@ interface DataTableProps<TData, TValue> {
    */
   resetSelectionKey?: string | number
   /**
-   * How column widths are chosen. `content`: from the header and the rows on
-   * screen, within the kind's floor and cap, the spare room to the flexible
-   * columns (the title first), the shortfall taken from them first
-   * (column-sizing.ts). `kind` (default while lists migrate): the kind's
-   * fixed defaults. A page `meta.width` is an exact override in both modes.
+   * How column widths are chosen. `content` (the default, every list): from
+   * the header and the rows on screen, within the kind's floor and cap, the
+   * spare room to the flexible columns (the title first), the shortfall
+   * taken from them first (column-sizing.ts). `kind`: the kind's fixed
+   * defaults, for a table whose rows are not on screen to measure (none
+   * today). A page `meta.width` is an exact override in both modes and needs
+   * its `sizeReason` (column-width-override.test.ts).
    */
   columnSizing?: 'kind' | 'content'
   /**
@@ -1185,7 +1187,7 @@ export function DataTable<TData, TValue>({
   stickyFirstColumn = true,
   pinActions = false,
   resetSelectionKey,
-  columnSizing = 'kind',
+  columnSizing = 'content',
   sizingKey,
   showSelectionCount = true,
   mobileRow,

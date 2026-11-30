@@ -53,11 +53,6 @@ const REASON_LABEL: Record<DismissReason, string> = {
   other: 'Other',
 }
 
-// Confirm close + Keep open in en and vi, and the cell padding.
-const ACTIONS_WIDTH = 236
-// "A person closes" / "Người đóng" whole as a mark.
-const REVIEW_WIDTH = 148
-
 type Pending = { kind: 'confirm' | 'dismiss'; rows: ClosureProposal[] } | null
 
 /**
@@ -181,7 +176,7 @@ export function ReadyToCloseList({
       methodLabel: t('findings.closureReview.col.why', 'Why it can close'),
       atLabel: t('findings.closureReview.col.scanned', 'Scanned'),
       // Five columns and the selection: the time goes first on a narrower frame.
-      atHideBelow: 1060,
+      atDropOrder: 3,
     })
     const reviewLabel = t('findings.closureReview.col.review', 'Review')
     const actionsLabel = t('findings.closureReview.col.actions', 'Actions')
@@ -190,7 +185,7 @@ export function ReadyToCloseList({
       {
         // Only a critical close waits for a person whatever the closing mode.
         id: 'review',
-        meta: { kind: 'status', width: REVIEW_WIDTH, label: reviewLabel },
+        meta: { kind: 'status', label: reviewLabel },
         header: reviewLabel,
         enableSorting: false,
         cell: ({ row }) =>
@@ -201,7 +196,7 @@ export function ReadyToCloseList({
     if (canDecide) {
       cols.push({
         id: 'actions',
-        meta: { kind: 'actions', width: ACTIONS_WIDTH, label: actionsLabel },
+        meta: { kind: 'actions', label: actionsLabel },
         header: () => <span className="sr-only">{actionsLabel}</span>,
         enableHiding: false,
         enableSorting: false,

@@ -220,7 +220,7 @@ export default function SCMConnectionsPage() {
         accessorKey: 'status',
         // The row's state: a phone card shows it on its title line. The cell
         // also says why a connection failed, so it keeps room for that reason.
-        meta: { kind: 'status', width: 280 },
+        meta: { kind: 'status' },
         header: ({ column }) => (
           <DataTableColumnHeader column={column} title={t('scmIntegration.col.status', 'Status')} />
         ),

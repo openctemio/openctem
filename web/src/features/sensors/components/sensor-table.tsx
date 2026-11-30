@@ -108,33 +108,6 @@ const HIDDEN_BY_DEFAULT = {
   region: false,
 }
 
-/**
- * Column widths (px) and the table-frame width under which a column steps
- * aside (it stays under Display > Columns): Host, then Tools, then Jobs, then
- * Version. Each threshold is the width the columns still shown need: with the
- * checkbox column (40), the name's floor (200) and the row menu (48) the
- * default set needs 1104 (a 1440 screen's frame, 1114); without Host 952 (a
- * 1280 screen, 954); without Tools 824; without Jobs 720 (a 1024 screen with
- * the sidebar closed); without Version 488, which fits a 768 tablet, an 820
- * tablet and a 1024 screen with the sidebar open, so the pinned row menu is
- * never cut by the scroller's edge. A phone shows the card list instead.
- */
-const SENSORS_WIDTH = {
-  host: 152,
-  status: 240,
-  version: 192,
-  jobs: 104,
-  tools: 128,
-  outbox: 152,
-  key: 152,
-  policy: 136,
-  content: 168,
-  role: 176,
-  usage: 128,
-  region: 128,
-}
-const SENSORS_HIDE_BELOW = { host: 1104, tools: 952, jobs: 824, version: 720 } as const
-
 const STATE_RANK = new Map(SENSOR_STATES.map((s, i) => [s, i]))
 
 const getSensorId = (a: Sensor) => a.id
@@ -196,7 +169,7 @@ export function SensorTable({
       {
         id: 'name',
         // The row's identity: frozen at the start while the table scrolls sideways.
-        meta: { kind: 'name', pin: 'start', minWidth: 200, label: t('sensors.table.col.sensor') },
+        meta: { kind: 'name', pin: 'start', label: t('sensors.table.col.sensor') },
         enableHiding: false,
         accessorFn: (a) => a.name,
         sortingFn: (a, b) => a.original.name.localeCompare(b.original.name),
@@ -211,8 +184,7 @@ export function SensorTable({
         id: 'host',
         meta: {
           kind: 'text',
-          width: SENSORS_WIDTH.host,
-          hideBelow: SENSORS_HIDE_BELOW.host,
+          dropOrder: 1,
           label: t('sensors.table.col.host', 'Host'),
         },
         accessorFn: (a) => a.hostname || a.ip_address || '',
@@ -223,7 +195,7 @@ export function SensorTable({
       },
       {
         id: 'status',
-        meta: { kind: 'text', width: SENSORS_WIDTH.status, label: t('sensors.table.col.status') },
+        meta: { kind: 'text', label: t('sensors.table.col.status') },
         // Sort by the ladder (online first), not alphabetically.
         accessorFn: (a) => STATE_RANK.get(sensorState(a, now, thresholds)) ?? 0,
         header: ({ column }) => (
@@ -284,8 +256,7 @@ export function SensorTable({
         id: 'version',
         meta: {
           kind: 'text',
-          width: SENSORS_WIDTH.version,
-          hideBelow: SENSORS_HIDE_BELOW.version,
+          dropOrder: 4,
           label: t('sensors.table.col.version'),
         },
         accessorFn: (a) => normalizeSensorVersion(a.version) ?? '',
@@ -298,8 +269,7 @@ export function SensorTable({
         id: 'jobs',
         meta: {
           kind: 'text',
-          width: SENSORS_WIDTH.jobs,
-          hideBelow: SENSORS_HIDE_BELOW.jobs,
+          dropOrder: 3,
           label: t('sensors.table.col.jobs'),
         },
         // current_jobs is what the API reports; it never sent active_jobs.
@@ -311,7 +281,7 @@ export function SensorTable({
       },
       {
         id: 'outbox',
-        meta: { kind: 'text', width: SENSORS_WIDTH.outbox, label: t('sensors.table.col.outbox') },
+        meta: { kind: 'text', label: t('sensors.table.col.outbox') },
         accessorFn: (a) => a.outbox?.pending_count ?? -1,
         header: ({ column }) => (
           <DataTableColumnHeader column={column} title={t('sensors.table.col.outbox')} />
@@ -320,7 +290,7 @@ export function SensorTable({
       },
       {
         id: 'key',
-        meta: { kind: 'text', width: SENSORS_WIDTH.key, label: t('sensors.table.col.key') },
+        meta: { kind: 'text', label: t('sensors.table.col.key') },
         accessorFn: (a) =>
           a.key_expires_at ? new Date(a.key_expires_at).getTime() : Number.MAX_SAFE_INTEGER,
         header: ({ column }) => (
@@ -336,8 +306,7 @@ export function SensorTable({
         id: 'tools',
         meta: {
           kind: 'text',
-          width: SENSORS_WIDTH.tools,
-          hideBelow: SENSORS_HIDE_BELOW.tools,
+          dropOrder: 2,
           label: t('sensors.table.col.tools'),
         },
         accessorFn: (a) => dispatchTools(a).join(', '),
@@ -349,7 +318,6 @@ export function SensorTable({
         id: 'policy',
         meta: {
           kind: 'status',
-          width: SENSORS_WIDTH.policy,
           label: t('sensors.table.col.localPolicy'),
         },
         accessorFn: (a) => sensorPolicyOf(a),
@@ -360,7 +328,7 @@ export function SensorTable({
       },
       {
         id: 'content',
-        meta: { kind: 'text', width: SENSORS_WIDTH.content, label: t('sensors.table.col.content') },
+        meta: { kind: 'text', label: t('sensors.table.col.content') },
         accessorFn: (a) => worstContentState(a.content) ?? '',
         enableSorting: false,
         header: t('sensors.table.col.content'),
@@ -368,7 +336,7 @@ export function SensorTable({
       },
       {
         id: 'type',
-        meta: { kind: 'text', width: SENSORS_WIDTH.role, label: t('sensors.table.col.role') },
+        meta: { kind: 'text', label: t('sensors.table.col.role') },
         accessorFn: (a) => a.type,
         header: ({ column }) => (
           <DataTableColumnHeader column={column} title={t('sensors.table.col.role')} />
@@ -387,7 +355,7 @@ export function SensorTable({
       },
       {
         id: 'cpuUsage',
-        meta: { kind: 'text', width: SENSORS_WIDTH.usage, label: t('sensors.table.col.cpu') },
+        meta: { kind: 'text', label: t('sensors.table.col.cpu') },
         accessorFn: (a) => a.cpu_percent || 0,
         header: ({ column }) => (
           <DataTableColumnHeader column={column} title={t('sensors.table.col.cpu')} />
@@ -396,7 +364,7 @@ export function SensorTable({
       },
       {
         id: 'memoryUsage',
-        meta: { kind: 'text', width: SENSORS_WIDTH.usage, label: t('sensors.table.col.memory') },
+        meta: { kind: 'text', label: t('sensors.table.col.memory') },
         accessorFn: (a) => a.memory_percent || 0,
         header: ({ column }) => (
           <DataTableColumnHeader column={column} title={t('sensors.table.col.memory')} />
@@ -405,7 +373,7 @@ export function SensorTable({
       },
       {
         id: 'region',
-        meta: { kind: 'text', width: SENSORS_WIDTH.region, label: t('sensors.table.col.region') },
+        meta: { kind: 'text', label: t('sensors.table.col.region') },
         // Only what the sensor reported; nothing invented.
         accessorFn: (a) => a.region || '',
         header: ({ column }) => (

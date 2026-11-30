@@ -829,8 +829,8 @@ reference.
   `risk` holds the risk score badge: 148 fits its longest text ("Not yet
   scored") in both languages.
 
-- **Column sizing by content** (`columnSizing="content"`, the target for
-  every list; `data-table/column-sizing.ts`, `measure-columns.ts`). A column
+- **Column sizing by content** (`columnSizing="content"`, the default of
+  every DataTable; `data-table/column-sizing.ts`, `measure-columns.ts`). A column
   declares its kind, never px. The table measures the header and the rows on
   screen (one hidden copy per column, one layout, before paint; O(columns x
   rows), only real rows, never skeletons) and sizes each column from that:
@@ -886,15 +886,26 @@ reference.
   6. A cut cell carries its whole value in `title`. The phone card is not
      affected.
 
-  Lists not yet moved keep the kind defaults below.
+  7. A cell that draws a row of marks and a figure (the scans list's Recent
+     runs: run glyphs, then the success rate) keeps the figure's room and
+     drops whole marks from the old end when the cell is narrow
+     (`RunHistory`, `useFitCount` with `reserve`); it is one line, never cut.
+
+  `columnSizing="kind"` (the kind defaults below, `hideBelow` px points) is
+  left for a table whose rows are never on screen to measure; no list uses
+  it.
 
 - **Column priority**: a column that may drop on a narrow screen sets
-  `meta: { hideBelow: <table frame width in px> }`; `DataTable` hides it below
-  that width instead of scrolling the table sideways. Set it from measured
-  widths, as a running sum in the order columns should join (the asset list's
-  `COLUMN_ROOM`), the checkbox and row actions columns included: with the
-  default columns the row menu is whole inside the frame at scroll 0. A
-  column the viewer turns on or off under Columns keeps that choice.
+  `meta: { dropOrder: <n> }` (1 drops first); `DataTable` drops it while the
+  frame cannot hold every column at its floor, instead of scrolling the
+  table sideways. A column the viewer turns on or off under Columns keeps
+  that choice.
+- **Cells are never cut bare**: a cell whose content runs past its edge ends
+  in an ellipsis (text), folds (chips, marks) or wraps (an owner); nothing is
+  clipped mid-glyph. A cell truncates only while the table is short of room:
+  no column may cut its value while another column of the table leaves the
+  missing width unused. A number column's header sits on the same side as
+  its values (the `number` kind aligns both at the end).
 - **A chip is never cut by an ellipsis**: a column holding a chip is as wide
   as the chip's longest standard text in English and Vietnamese, or the chip
   has a defined short form (the Due / SLA chip counts to "999+").

@@ -89,12 +89,15 @@ describe('Exceptions list', () => {
     expect(screen.queryByText(/u-req/)).not.toBeInTheDocument()
   })
 
-  it('gives the name column a floor so a long title never widens the table past its frame', () => {
-    render(<ExceptionsPage />)
+  it("sizes the name as the title column of a content-sized table (its floor is the table's)", () => {
+    const { container } = render(<ExceptionsPage />)
     const header = screen
       .getAllByRole('columnheader')
       .find((h) => /^Name/.test(h.textContent ?? ''))
-    expect(header?.style.minWidth).toBe('192px')
+    // The shared table gives a name column its floor (column-sizing.ts
+    // nameFloor) and cuts a long title by its ellipsis, never by px set here.
+    expect(header).toHaveAttribute('data-column-kind', 'name')
+    expect(container.querySelector('[data-column-sizing="content"]')).not.toBeNull()
   })
 
   it('keeps only the rules ending within the window of the URL', () => {

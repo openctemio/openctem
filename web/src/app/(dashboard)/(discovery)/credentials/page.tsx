@@ -128,33 +128,6 @@ const FILTER_DEFAULTS: Record<CredentialFilterName, string> = {
 const FILTER_NAMES = Object.keys(FILTER_DEFAULTS) as CredentialFilterName[]
 const PANEL_ID = 'credential-filters'
 
-/**
- * Columns that step aside while the table frame is narrower than this (px);
- * they stay under Display > Columns. Frame = screen - 326 at 1440 and 1280.
- */
-const CREDENTIAL_HIDE_BELOW = {
-  username: 1200,
-  discovered: 1030,
-  source: 890,
-  status: 740,
-} as const
-
-/**
- * Column widths (px). Every column but the credential has a fixed width, so
- * the credential takes what is left (at least `name`). Source holds
- * "Underground forum" ("Diễn đàn ngầm"); the leak date holds a date and
- * "Recent" ("Gần đây").
- */
-const CREDENTIAL_WIDTH = {
-  name: 220,
-  source: 152,
-  username: 168,
-  leakDate: 152,
-  discovered: 136,
-  status: 152,
-  severity: 152,
-} as const
-
 export default function CredentialsPage() {
   const { t } = useTranslation()
   // Page, size, sort, search and the filters are in the URL and go to the
@@ -351,7 +324,6 @@ export default function CredentialsPage() {
       meta: {
         kind: 'name',
         pin: 'start',
-        minWidth: CREDENTIAL_WIDTH.name,
         label: t('credentials.col.credential', 'Credential'),
       },
       header: t('credentials.col.credential', 'Credential'),
@@ -380,8 +352,7 @@ export default function CredentialsPage() {
       enableSorting: false,
       meta: {
         kind: 'text',
-        width: CREDENTIAL_WIDTH.source,
-        hideBelow: CREDENTIAL_HIDE_BELOW.source,
+        dropOrder: 3,
         label: t('credentials.col.source', 'Source'),
       },
       header: t('credentials.col.source', 'Source'),
@@ -401,8 +372,7 @@ export default function CredentialsPage() {
       enableSorting: false,
       meta: {
         kind: 'text',
-        width: CREDENTIAL_WIDTH.username,
-        hideBelow: CREDENTIAL_HIDE_BELOW.username,
+        dropOrder: 1,
         label: t('credentials.col.username', 'Username'),
       },
       header: t('credentials.col.username', 'Username'),
@@ -421,7 +391,6 @@ export default function CredentialsPage() {
       enableSorting: false,
       meta: {
         kind: 'date',
-        width: CREDENTIAL_WIDTH.leakDate,
         label: t('credentials.col.leakDate', 'Leak date'),
       },
       header: t('credentials.col.leakDate', 'Leak date'),
@@ -432,8 +401,7 @@ export default function CredentialsPage() {
       accessorKey: 'firstSeen',
       meta: {
         kind: 'date',
-        width: CREDENTIAL_WIDTH.discovered,
-        hideBelow: CREDENTIAL_HIDE_BELOW.discovered,
+        dropOrder: 2,
         label: t('credentials.col.discovered', 'Discovered'),
       },
       header: ({ column }) => (
@@ -455,8 +423,7 @@ export default function CredentialsPage() {
       enableSorting: false,
       meta: {
         kind: 'status',
-        width: CREDENTIAL_WIDTH.status,
-        hideBelow: CREDENTIAL_HIDE_BELOW.status,
+        dropOrder: 4,
         label: t('credentials.col.status', 'Status'),
       },
       header: t('credentials.col.status', 'Status'),
@@ -467,7 +434,6 @@ export default function CredentialsPage() {
       accessorFn: (row) => row.metadata.severity,
       meta: {
         kind: 'severity',
-        width: CREDENTIAL_WIDTH.severity,
         label: t('credentials.col.severity', 'Severity'),
       },
       header: ({ column }) => (

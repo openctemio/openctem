@@ -914,7 +914,7 @@ function useColumns(): ColumnDef<Integration>[] {
         id: 'project',
         header: t('ticketingIntegration.columns.defaultProject', 'Default project'),
         accessorFn: (i) => getProjectKey(i),
-        meta: { hideBelow: 900 },
+        meta: { dropOrder: 1 },
         cell: ({ getValue }) => <span className="text-sm">{getValue<string>()}</span>,
       },
       {
@@ -946,7 +946,7 @@ function useColumns(): ColumnDef<Integration>[] {
         id: 'last_sync',
         header: t('ticketingIntegration.columns.lastSync', 'Last sync'),
         accessorFn: (i) => i.last_sync_at ?? '',
-        meta: { hideBelow: 900 },
+        meta: { dropOrder: 1 },
         cell: ({ row }) => <RelativeTime date={row.original.last_sync_at} />,
       },
       {
