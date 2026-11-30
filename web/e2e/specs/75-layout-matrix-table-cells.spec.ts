@@ -17,9 +17,12 @@ import { findMatrixBreaks } from '../helpers/layout-matrix'
 
 const dot = `<svg width="10" height="10" viewBox="0 0 10 10" style="flex:none"><circle cx="5" cy="5" r="5" fill="#2a2"/></svg>`
 const dots = (n: number) => Array.from({ length: n }, () => dot).join('')
-/** The Recent runs cell as it was: an inline-flex row of dots, then the rate. */
+/**
+ * The Recent runs cell as it was: an inline-flex row of dots, then the rate,
+ * both aria-hidden (the row's accessible name says it all) but drawn.
+ */
 const runs = (n: number, rate = '100%') =>
-  `<span style="display:inline-flex;align-items:center;gap:8px;max-width:100%"><span style="display:inline-flex;gap:2px;flex:none">${dots(n)}</span><span style="flex:none">${rate}</span></span>`
+  `<span style="display:inline-flex;align-items:center;gap:8px;max-width:100%"><span aria-hidden="true" style="display:inline-flex;gap:2px;flex:none">${dots(n)}</span><span aria-hidden="true" style="flex:none">${rate}</span></span>`
 
 type Col = { id: string; head: string; width: number; kind?: string; headStyle?: string }
 
