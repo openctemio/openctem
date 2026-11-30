@@ -188,9 +188,7 @@ export function QueryParamFields({
   const err = queryError(value, t)
   return (
     <div className="space-y-2">
-      <Label htmlFor={`${idPrefix}-query-name`}>
-        {t('sensors.scanIdent.query.label', 'Query parameter')}
-      </Label>
+      <p className="text-sm font-medium">{t('sensors.scanIdent.query.label', 'Query parameter')}</p>
       <p className="text-sm text-muted-foreground">
         {t(
           'sensors.scanIdent.query.help',
@@ -198,27 +196,36 @@ export function QueryParamFields({
         )}
       </p>
       <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-        <Input
-          id={`${idPrefix}-query-name`}
-          aria-label={t('sensors.scanIdent.query.name', 'Parameter name')}
-          aria-invalid={err ? true : undefined}
-          className="font-mono"
-          placeholder={t('sensors.scanIdent.query.namePlaceholder', 'scan')}
-          value={value.name}
-          maxLength={MAX_QUERY_PART}
-          onChange={(e) => onChange({ ...value, name: e.target.value })}
-          disabled={disabled}
-        />
-        <Input
-          aria-label={t('sensors.scanIdent.query.value', 'Parameter value')}
-          aria-invalid={err ? true : undefined}
-          className="font-mono"
-          placeholder={t('sensors.scanIdent.query.valuePlaceholder', 'corp-1')}
-          value={value.value}
-          maxLength={MAX_QUERY_PART}
-          onChange={(e) => onChange({ ...value, value: e.target.value })}
-          disabled={disabled}
-        />
+        <div className="space-y-1">
+          <Label htmlFor={`${idPrefix}-query-name`} className="text-xs text-muted-foreground">
+            {t('sensors.scanIdent.query.name', 'Parameter name')}
+          </Label>
+          <Input
+            id={`${idPrefix}-query-name`}
+            aria-invalid={err ? true : undefined}
+            className="font-mono"
+            placeholder={t('sensors.scanIdent.query.namePlaceholder', 'scan')}
+            value={value.name}
+            maxLength={MAX_QUERY_PART}
+            onChange={(e) => onChange({ ...value, name: e.target.value })}
+            disabled={disabled}
+          />
+        </div>
+        <div className="space-y-1">
+          <Label htmlFor={`${idPrefix}-query-value`} className="text-xs text-muted-foreground">
+            {t('sensors.scanIdent.query.value', 'Parameter value')}
+          </Label>
+          <Input
+            id={`${idPrefix}-query-value`}
+            aria-invalid={err ? true : undefined}
+            className="font-mono"
+            placeholder={t('sensors.scanIdent.query.valuePlaceholder', 'corp-1')}
+            value={value.value}
+            maxLength={MAX_QUERY_PART}
+            onChange={(e) => onChange({ ...value, value: e.target.value })}
+            disabled={disabled}
+          />
+        </div>
       </div>
       {err && <p className="text-sm text-destructive">{err}</p>}
     </div>

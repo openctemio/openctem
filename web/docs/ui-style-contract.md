@@ -686,6 +686,22 @@ reference.
     included, with no exemption. A list that refreshes on its own needs no Refresh. A labelled end action (Export CSV) is `<ToolbarAction>` from
     `@/features/shared`, labelled from a 42rem toolbar and a named icon with a
     tooltip below it, so it fits beside the search.
+  - **One text field per list toolbar: the search** (owner 2026-11-30). A
+    list's add action is `<ToolbarAction primary>` at the toolbar's end, before
+    Display ("+ Prove a domain"); a list in a card puts it in the card header
+    (`CardAction`), a page-level add stays in the page header. It opens the
+    list's add surface, a `FormDialog` (a dialog on a wide screen, a bottom
+    sheet on a phone) with every field under its visible label and the
+    page's own checks. No add field is drawn above, beside or below the
+    search: two look-alike boxes, one that adds and one that filters, are
+    never on a list. A list that takes many entries at once keeps a labelled
+    "Add entries" field (one per line) inside its add surface. When a search
+    finds nothing and the text is what the list adds (a domain on Domain
+    proof), the no-match block offers "Prove <text>" (`NoResultsState`
+    `action`), which opens the same surface prefilled. The layout matrix
+    fails `toolbarFields` (two text fields in one list toolbar) and
+    `unlabelledField` (a text field with no visible label that is not a
+    search box with its icon and name).
     In Query mode the text owns the filter and the tokens are not drawn (their
     values are in the text). From a 28rem toolbar the field takes the row's
     whole free width, up to the end actions, which keep their place (no 28rem

@@ -5,6 +5,7 @@ import { Download } from 'lucide-react'
 import { Main } from '@/components/layout'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { ListSearch } from '@/features/shared/components/list-search'
 import {
   AddFilterPanel,
   FacetOption,
@@ -187,11 +188,11 @@ export default function AdminActivityPage() {
         selectedCount={action ? 1 : 0}
       >
         <div className="pe-1 pt-1">
-          <Input
-            placeholder={t('admin.activity.actionFilter', 'Search actions')}
+          <ListSearch
             value={action}
-            onChange={(e) => list.setFilter('action', e.target.value)}
-            aria-label={t('admin.activity.actionFilterLabel', 'Filter by action')}
+            onChange={(v) => list.setFilter('action', v)}
+            placeholder={t('admin.activity.actionFilter', 'Search actions')}
+            label={t('admin.activity.actionFilterLabel', 'Filter by action')}
           />
         </div>
       </FacetSection>
@@ -200,11 +201,11 @@ export default function AdminActivityPage() {
         selectedCount={adminEmail ? 1 : 0}
       >
         <div className="pe-1 pt-1">
-          <Input
-            placeholder={t('admin.activity.adminFilter', 'Administrator email')}
+          <ListSearch
             value={adminEmail}
-            onChange={(e) => list.setFilter('admin_email', e.target.value)}
-            aria-label={t('admin.activity.adminFilterLabel', 'Filter by administrator')}
+            onChange={(v) => list.setFilter('admin_email', v)}
+            placeholder={t('admin.activity.adminFilter', 'Administrator email')}
+            label={t('admin.activity.adminFilterLabel', 'Filter by administrator')}
           />
         </div>
       </FacetSection>

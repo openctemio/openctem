@@ -24,7 +24,14 @@ import { toast } from 'sonner'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
@@ -47,11 +54,7 @@ import {
   SeverityBadge,
 } from '@/features/shared'
 import { StatusChip } from '@/features/shared/components/status-chip'
-import {
-  FieldError,
-  fieldErrorProps,
-  focusFirstInvalid,
-} from '@/features/shared/components/forms/field-error'
+import { FormDialog, FormField, FormStack } from '@/features/shared/components/forms'
 import { useUrlFilter } from '@/hooks/use-url-param'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { toSeverity } from './easm-overview'
@@ -522,79 +525,82 @@ function WatchRow({
   )
 }
 
-function AddWatch({ onAdded }: { onAdded: () => void }) {
+/**
+ * The add surface of Watched pages (a dialog, a bottom sheet on a phone): the
+ * URL and what to follow, each under its label. Remounted per opening.
+ */
+function AddWatchDialog({
+  open,
+  onOpenChange,
+  onAdded,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onAdded: () => void
+}) {
   const { t } = useTranslation()
   const modeLabel = useModeLabel()
   const [url, setUrl] = useState('')
   const [mode, setMode] = useState<PageWatchMode>('js')
   const [busy, setBusy] = useState(false)
   const [urlError, setUrlError] = useState<string | null>(null)
-  const urlField = fieldErrorProps('page-watch-url', urlError)
+  const [error, setError] = useState<string | null>(null)
   const add = async () => {
+    if (!url.trim()) {
+      setUrlError(t('pageMonitor.urlRequired', 'Enter the address of the page to watch.'))
+      return
+    }
     setBusy(true)
+    setError(null)
     try {
       await createPageWatch({ url: url.trim(), mode, source: 'manual' })
       toast.success(t('pageMonitor.added', 'Watching the URL'))
-      setUrl('')
       onAdded()
+      onOpenChange(false)
     } catch (e) {
-      toast.error(getErrorMessage(e, t('pageMonitor.addFailed', 'Could not watch the URL')))
+      setError(getErrorMessage(e, t('pageMonitor.addFailed', 'Could not watch the URL')))
     } finally {
       setBusy(false)
     }
   }
   return (
-    <form
-      className="flex flex-col gap-2 sm:flex-row sm:items-end"
-      onSubmit={(e) => {
-        e.preventDefault()
-        if (!url.trim()) {
-          setUrlError(t('pageMonitor.urlRequired', 'Enter the address of the page to watch.'))
-          focusFirstInvalid(e.currentTarget)
-          return
-        }
-        void add()
-      }}
+    <FormDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={t('pageMonitor.addTitle', 'Watch a page')}
+      submitLabel={t('pageMonitor.add', 'Watch')}
+      onSubmit={() => void add()}
+      submitting={busy}
+      error={error}
+      dirty={url.trim() !== ''}
     >
-      <div className="min-w-0 flex-1 space-y-1">
-        <Label htmlFor="page-watch-url">
-          {t('pageMonitor.url', 'URL of one of your web services')}
-        </Label>
-        <Input
-          id="page-watch-url"
-          type="url"
-          inputMode="url"
-          placeholder="https://app.example.com/login"
-          value={url}
-          onChange={(e) => {
-            setUrl(e.target.value)
-            setUrlError(null)
-          }}
-          {...urlField.control}
-        />
-        <FieldError {...urlField.message} />
-      </div>
-      <div className="flex flex-col gap-1">
-        <Label htmlFor="page-watch-mode">{t('pageMonitor.mode.label', 'What to follow')}</Label>
-        <Select value={mode} onValueChange={(v) => setMode(v as PageWatchMode)}>
-          <SelectTrigger id="page-watch-mode" className="w-full sm:w-40">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="js">{modeLabel('js')}</SelectItem>
-            <SelectItem value="full">{modeLabel('full')}</SelectItem>
-          </SelectContent>
-        </Select>
-      </div>
-      <Button type="submit" disabled={busy}>
-        {busy ? (
-          <Loader2 className="me-1.5 h-4 w-4 animate-spin" aria-hidden />
-        ) : (
-          <Plus className="me-1.5 h-4 w-4" aria-hidden />
-        )}
-        {t('pageMonitor.add', 'Watch')}
-      </Button>
-    </form>
+      <FormStack>
+        <FormField label={t('pageMonitor.url', 'URL of one of your web services')} error={urlError}>
+          <Input
+            type="url"
+            inputMode="url"
+            autoComplete="off"
+            placeholder="https://app.example.com/login"
+            value={url}
+            onChange={(e) => {
+              setUrl(e.target.value)
+              setUrlError(null)
+            }}
+          />
+        </FormField>
+        <FormField label={t('pageMonitor.mode.label', 'What to follow')} required={false}>
+          <Select value={mode} onValueChange={(v) => setMode(v as PageWatchMode)}>
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="js">{modeLabel('js')}</SelectItem>
+              <SelectItem value="full">{modeLabel('full')}</SelectItem>
+            </SelectContent>
+          </Select>
+        </FormField>
+      </FormStack>
+    </FormDialog>
   )
 }
 
@@ -703,6 +709,7 @@ export function PageMonitor() {
   const { t } = useTranslation()
   const { watches, max, error, isLoading, mutate, canWrite } = usePageWatches()
   const [openChange, setOpenChange] = useState<string | null>(null)
+  const [adding, setAdding] = useState(false)
   const [removing, setRemoving] = useState<PageWatch | null>(null)
   const { pages, scriptsOf } = useMemo(() => {
     const byParent = new Map<string, PageWatch[]>()
@@ -746,6 +753,15 @@ export function PageMonitor() {
       <Card>
         <CardHeader>
           <CardTitle>{t('pageMonitor.watches.title', 'Watched pages')}</CardTitle>
+          {/* The add action opens the add surface (owner 2026-11-30). */}
+          {canWrite && (
+            <CardAction>
+              <Button size="sm" onClick={() => setAdding(true)}>
+                <Plus aria-hidden />
+                {t('pageMonitor.addTitle', 'Watch a page')}
+              </Button>
+            </CardAction>
+          )}
           <CardDescription>
             {t(
               'pageMonitor.watches.description',
@@ -754,7 +770,14 @@ export function PageMonitor() {
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
-          {canWrite && <AddWatch onAdded={() => void mutate()} />}
+          {canWrite && (
+            <AddWatchDialog
+              key={adding ? 'open' : 'closed'}
+              open={adding}
+              onOpenChange={setAdding}
+              onAdded={() => void mutate()}
+            />
+          )}
           {error ? (
             <ErrorState
               title={t('pageMonitor.watches.what', 'watched pages')}

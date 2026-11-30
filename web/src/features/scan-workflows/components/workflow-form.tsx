@@ -774,7 +774,7 @@ export function ScanWorkflowForm({
               </div>
 
               <div className="space-y-2">
-                <Label>{t('scans.workflowForm.tags')}</Label>
+                <Label htmlFor="workflow-tags">{t('scans.workflowForm.tags')}</Label>
                 <div className="flex flex-wrap gap-2 min-h-[32px]">
                   {tags.map((tag) => (
                     <Badge key={tag} variant="secondary" className="gap-1 py-1">
@@ -793,6 +793,7 @@ export function ScanWorkflowForm({
                 </div>
                 <div className="flex gap-2">
                   <Input
+                    id="workflow-tags"
                     placeholder={t('scans.workflowForm.tagPlaceholder')}
                     value={tagInput}
                     onChange={(e) => setTagInput(e.target.value)}
