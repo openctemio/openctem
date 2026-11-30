@@ -145,7 +145,7 @@ func TestCancelRacingPurge_DB(t *testing.T) {
 		t.Skip(err)
 	}
 	t.Cleanup(func() { _ = sqlDB.Close() })
-	if err := sqlDB.Ping(); err != nil {
+	if err := sqlDB.PingContext(context.Background()); err != nil {
 		t.Skipf("cannot reach DATABASE_URL: %v", err)
 	}
 	ctx := context.Background()
