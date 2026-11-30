@@ -928,8 +928,10 @@ reference.
 - **Column priority**: a column that may drop on a narrow screen sets
   `meta: { dropOrder: <n> }` (1 drops first); `DataTable` drops it while the
   frame cannot hold every column at its floor, instead of scrolling the
-  table sideways. A column the viewer turns on or off under Columns keeps
-  that choice.
+  table sideways. When that is not enough, the other optional columns step
+  aside from the row's end; the first column, the title, the checkbox, the
+  row menu and decision buttons stay. A column the viewer turns on or off
+  under Columns keeps that choice.
 - **Cells are never cut bare**: a cell whose content runs past its edge ends
   in an ellipsis (text) or folds (chips, marks); nothing is
   clipped mid-glyph. A cell truncates only while the table is short of room:

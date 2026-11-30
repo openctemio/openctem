@@ -259,8 +259,11 @@ describe('columnsToDrop', () => {
     expect([...columnsToDrop(long, all + 68, 1920)]).toEqual(['severity'])
     expect(columnsToDrop(long, all + (NAME_COMFORT - 192), 1920).size).toBe(0)
   })
-  it('never drops a column without an order (the frame scrolls instead)', () => {
-    expect([...columnsToDrop(cols(), 200, 1920)]).toEqual(['severity', 'due'])
+  it('drops ordered columns first, then the others from the row end; the title stays', () => {
+    const out = [...columnsToDrop(cols(), 200, 1920)]
+    expect(out.slice(0, 2)).toEqual(['severity', 'due'])
+    expect(out).not.toContain('title')
+    expect(out).not.toContain('actions')
   })
   it('counts a whole value at its content and a title at its floor', () => {
     expect(columnFloor({ id: 's', kind: 'severity', natural: 120 })).toBe(120)
@@ -327,5 +330,28 @@ describe('title columns keep their floor', () => {
       { id: 'status', kind: 'status' as const, natural: 100 },
     ]
     expect([...columnsToDrop(cols, 500, 1440)]).toEqual(['note'])
+  })
+})
+
+describe('columnsToDrop as a last resort', () => {
+  it('drops other optional columns from the row end before the frame scrolls', () => {
+    const cols = [
+      { id: 'name', kind: 'name' as const, natural: 300 },
+      { id: 'type', kind: 'status' as const, natural: 150 },
+      { id: 'last', kind: 'status' as const, natural: 200 },
+      { id: 'runs', kind: 'number' as const, natural: 60, drop: 1 },
+      { id: 'actions', kind: 'actions' as const, natural: 48 },
+    ]
+    // 600 px: dropping Runs is not enough; Last run goes next (from the end).
+    expect([...columnsToDrop(cols, 600, 1440)]).toEqual(['runs', 'last'])
+  })
+
+  it('never drops the first column, the title or a column the viewer turned on', () => {
+    const cols = [
+      { id: 'id', kind: 'id' as const, natural: 120 },
+      { id: 'name', kind: 'name' as const, natural: 300 },
+      { id: 'owner', kind: 'status' as const, natural: 200, keep: true },
+    ]
+    expect(columnsToDrop(cols, 300, 1440).size).toBe(0)
   })
 })
