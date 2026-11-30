@@ -15,24 +15,20 @@
 
 import { useMemo, useState } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
-import { Plus, Trash2 } from 'lucide-react'
+import { GlobeLock, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
-import { DataTable, ErrorState } from '@/features/shared'
-import {
-  FieldError,
-  fieldErrorProps,
-  focusFirstInvalid,
-} from '@/features/shared/components/forms/field-error'
+import { DataTable, EmptyState, ErrorState, NoResultsState } from '@/features/shared'
+import { ToolbarAction } from '@/features/shared/components/toolbar-action'
 import type { EASMVerifiedDomain } from '@/lib/api/generated'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { usePermissions, Permission } from '@/lib/permissions'
 import { removeVerifiedDomain, useEASMVerifiedDomains } from '../hooks/use-easm-verified-domains'
 import { VerifyDomainDialog } from './easm-verify-domain-dialog'
+import { proofDomainOf } from '../lib/proof-domain'
 import { useTranslation } from '@/context/i18n-provider'
 
 export function EASMDomainProofPanel() {
@@ -41,15 +37,14 @@ export function EASMDomainProofPanel() {
   const canWrite = can(Permission.ScopeWrite)
   const canDelete = can(Permission.ScopeDelete)
   const { domains, error, isLoading, mutate } = useEASMVerifiedDomains()
-  const [draft, setDraft] = useState('')
-  const [draftError, setDraftError] = useState<string | null>(null)
-  const draftField = fieldErrorProps('proof-domain', draftError)
   // The list's own search (a few rows, filtered in the browser).
   const [query, setQuery] = useState('')
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase()
     return q ? domains.filter((d) => (d.domain ?? '').toLowerCase().includes(q)) : domains
   }, [domains, query])
+  // The Prove-a-domain surface: null closed, '' at its Domain field, a
+  // domain prefilled (or that domain's record when the list holds it).
   const [verifying, setVerifying] = useState<string | null>(null)
   const [removing, setRemoving] = useState<EASMVerifiedDomain | null>(null)
 
@@ -150,48 +145,31 @@ export function EASMDomainProofPanel() {
     }
   }
 
+  // Searched text that is a domain the list does not hold: offer to prove it.
+  const searched = proofDomainOf(query)
+  const noMatch =
+    canWrite && searched ? (
+      <NoResultsState
+        card={false}
+        title={t('attackSurface.domainProof.noMatch', 'No proved domain matches')}
+        hint={t('attackSurface.domainProof.noMatchHint', 'Prove {domain} to add it to this list.', {
+          domain: searched,
+        })}
+        action={
+          <Button size="sm" variant="outline" onClick={() => setVerifying(searched)}>
+            <Plus aria-hidden />
+            {t('attackSurface.domainProof.proveThis', 'Prove {domain}', { domain: searched })}
+          </Button>
+        }
+      />
+    ) : undefined
+
   return (
     <div className="space-y-4">
-      {/* One row (MVP v2: no label or note on a row of its own): the domain
-          field, named for assistive technology, and its button. The page
-          header says what proof is. */}
-      {canWrite && (
-        <form
-          className="flex flex-wrap items-start gap-2"
-          onSubmit={(e) => {
-            e.preventDefault()
-            const v = draft.trim().toLowerCase()
-            if (!v) {
-              setDraftError(
-                t('attackSurface.domainProof.domainRequired', 'Enter the domain you own.')
-              )
-              focusFirstInvalid(e.currentTarget)
-              return
-            }
-            setVerifying(v)
-          }}
-        >
-          <div className="min-w-0 flex-1 space-y-1">
-            <Input
-              id="proof-domain"
-              aria-label={t('attackSurface.domainProof.domainLabel', 'Domain to prove')}
-              value={draft}
-              onChange={(e) => {
-                setDraft(e.target.value)
-                setDraftError(null)
-              }}
-              placeholder="example.com"
-              autoComplete="off"
-              {...draftField.control}
-            />
-            <FieldError {...draftField.message} />
-          </div>
-          <Button type="submit">
-            <Plus className="h-4 w-4" aria-hidden />
-            {t('attackSurface.domainProof.prove', 'Prove a domain')}
-          </Button>
-        </form>
-      )}
+      {/* One toolbar (owner 2026-11-30): the list's one search at the start,
+          "Prove a domain" and Display at the end. The domain is typed in the
+          Prove-a-domain surface, under its label, never in a second box above
+          the search. */}
       <DataTable
         columns={columns}
         data={shown}
@@ -204,21 +182,38 @@ export function EASMDomainProofPanel() {
           placeholder: t('attackSurface.domainProof.search', 'Search domains…'),
           label: t('attackSurface.domainProof.searchLabel', 'Search proved domains'),
         }}
-        emptyMessage={
-          isLoading
-            ? t('attackSurface.domainProof.loading', 'Loading…')
-            : t('attackSurface.domainProof.empty', 'No domain proved yet')
+        onClearFilters={() => setQuery('')}
+        toolbarEnd={
+          canWrite ? (
+            <ToolbarAction
+              primary
+              icon={Plus}
+              label={t('attackSurface.domainProof.prove', 'Prove a domain')}
+              onClick={() => setVerifying('')}
+            />
+          ) : undefined
         }
+        isLoading={isLoading}
+        emptyState={{
+          nothingYet: (
+            <EmptyState
+              card={false}
+              icon={GlobeLock}
+              title={t('attackSurface.domainProof.empty', 'No domain proved yet')}
+              description={t(
+                'attackSurface.domainProof.emptyHint',
+                'Prove a domain you own with a DNS TXT record to confirm names under it as yours.'
+              )}
+            />
+          ),
+          noMatch,
+        }}
       />
       <VerifyDomainDialog
-        key={verifying ?? 'closed'}
         domain={verifying}
         existing={domains.find((d) => d.domain === verifying)}
         onOpenChange={(open) => !open && setVerifying(null)}
-        onChanged={() => {
-          setDraft('')
-          void mutate()
-        }}
+        onChanged={() => void mutate()}
       />
       <ConfirmDialog
         open={!!removing}

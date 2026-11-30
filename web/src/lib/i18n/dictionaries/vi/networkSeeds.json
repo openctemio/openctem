@@ -1,7 +1,9 @@
 {
   "networkSeeds.add": "Thêm điểm khởi đầu",
   "networkSeeds.addAsn": "Thêm làm điểm khởi đầu AS",
+  "networkSeeds.addDescription": "Giá trị được tra cứu trong dữ liệu định tuyến công khai (RIPEstat; giá trị được gửi đến đó).",
   "networkSeeds.addFailed": "Không thêm được điểm khởi đầu",
+  "networkSeeds.addTitle": "Thêm điểm khởi đầu mạng",
   "networkSeeds.added": "Đã thêm điểm khởi đầu; đang tra cứu",
   "networkSeeds.asnPlaceholder": "AS64500",
   "networkSeeds.asnsTitle": "Các số AS đăng ký cho tên này",
@@ -15,12 +17,14 @@
   "networkSeeds.kindOrg": "Tổ chức",
   "networkSeeds.lastLookup": "Đã tra cứu",
   "networkSeeds.limitReached": "Bạn đã đạt giới hạn {max, plural, other {# điểm khởi đầu}}. Hãy xóa một điểm khởi đầu để thêm điểm khác.",
+  "networkSeeds.listTitle": "Điểm khởi đầu mạng",
   "networkSeeds.lookupFailed": "Lần tra cứu gần nhất thất bại; sẽ thử lại sau.",
   "networkSeeds.lookups.description": "Số AS và tên tổ chức của bạn được gửi tới RIPEstat để tìm các dải địa chỉ của bạn. Tắt tính năng này để giữ kín; khi đó điểm khởi đầu mạng sẽ không được tra cứu.",
   "networkSeeds.lookups.title": "Tra cứu điểm khởi đầu mạng",
   "networkSeeds.lookupsOff": "Tra cứu dữ liệu định tuyến công khai đang tắt cho tổ chức của bạn (Bề mặt tấn công › Giám sát). Điểm khởi đầu vẫn được giữ nhưng không được tra cứu.",
   "networkSeeds.noAsns": "Không có số AS nào đăng ký cho tên này.",
   "networkSeeds.orgPlaceholder": "Công ty Ví Dụ",
+  "networkSeeds.orgValue": "Tên tổ chức",
   "networkSeeds.prefixesTitle": "{count} prefix được công bố",
   "networkSeeds.refresh": "Tra cứu lại",
   "networkSeeds.refreshFailed": "Không làm mới được điểm khởi đầu",
@@ -36,6 +40,5 @@
   "networkSeeds.showFewer": "Hiện ít hơn",
   "networkSeeds.tab": "Mạng",
   "networkSeeds.tooLarge": "Lớn hơn mức nền tảng cho phép",
-  "networkSeeds.value": "Giá trị",
   "networkSeeds.valueRequired": "Nhập số AS hoặc tên tổ chức."
 }

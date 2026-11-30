@@ -4,8 +4,10 @@ import {
   columnFloor,
   columnsToDrop,
   distribute,
+  END_FILLER,
   HYSTERESIS,
   NAME_COMFORT,
+  TITLE_SLACK,
   KIND_SIZING,
   mergeNatural,
   nameFloor,
@@ -119,7 +121,7 @@ describe('allocateColumnWidths', () => {
   it('then the other shrinkable columns, then overflows (the frame scrolls)', () => {
     const w = allocateColumnWidths(findings(900, 300), 700, 768)!
     expect(w.get('title')).toBe(nameFloor(768))
-    expect(w.get('asset')).toBe(128)
+    expect(w.get('asset')).toBe(KIND_SIZING.asset.min)
     // A status is a whole value: it keeps its content.
     expect(w.get('status')).toBe(150)
     expect(sum(w)).toBeGreaterThan(700)
@@ -145,19 +147,23 @@ describe('allocateColumnWidths', () => {
       { id: 'actions', kind: 'actions', natural: 48 },
     ]
     const w = allocateColumnWidths(cols, 1200, 1440)!
-    expect(w.get('name')).toBe(240)
-    expect(w.get('actions')).toBe(1200 - 240 - 90)
+    // Up to 240, but no more than TITLE_SLACK (48) past its longest name.
+    expect(w.get('name')).toBe(150 + TITLE_SLACK)
+    expect(w.get('actions')).toBe(1200 - 198 - 90)
+    const longer = cols.map((c) => (c.id === 'name' ? { ...c, natural: 210 } : c))
+    expect(allocateColumnWidths(longer, 1200, 1440)!.get('name')).toBe(240)
   })
 
   it('never holds a column open past its content with a page floor', () => {
     // Service facts keep 268 px for status, port and "+N" when they have
-    // them; a list whose facts line is 90 px wide gets 112 (the tags floor).
+    // them; a list whose facts line is 90 px wide gets its 90 px (a kind's
+    // floor bounds giving way, it never widens a column past its content).
     const cols: SizingColumn[] = [
       { id: 'name', kind: 'name', natural: 300 },
       { id: 'service', kind: 'tags', natural: 90, min: 268, max: 440 },
       { id: 'actions', kind: 'actions', natural: 48 },
     ]
-    expect(allocateColumnWidths(cols, 1400, 1440)!.get('service')).toBe(112)
+    expect(allocateColumnWidths(cols, 1400, 1440)!.get('service')).toBe(90)
     const full = cols.map((c) => (c.id === 'service' ? { ...c, natural: 520 } : c))
     // Short room: the floor of 268 holds while the facts line is longer.
     expect(allocateColumnWidths(full, 560, 1440)!.get('service')).toBe(268)
@@ -248,7 +254,7 @@ describe('columnsToDrop', () => {
   })
   it('drops an optional column before cutting a long title under NAME_COMFORT', () => {
     const long = cols().map((c) => (c.id === 'title' ? { ...c, natural: 900 } : c))
-    const all = floors(new Set())
+    const all = long.reduce((s, c) => s + columnFloor(c, 1920), 0)
     // Room for every floor, but the title would get only its floor.
     expect([...columnsToDrop(long, all + 68, 1920)]).toEqual(['severity'])
     expect(columnsToDrop(long, all + (NAME_COMFORT - 192), 1920).size).toBe(0)
@@ -260,5 +266,66 @@ describe('columnsToDrop', () => {
     expect(columnFloor({ id: 's', kind: 'severity', natural: 120 })).toBe(120)
     expect(columnFloor({ id: 't', kind: 'name', natural: 900 }, 1920)).toBe(192)
     expect(columnFloor({ id: 'x', kind: 'status', fixed: 99 })).toBe(99)
+  })
+})
+
+describe('content widths: no blank data column, no bare cut', () => {
+  it('gives the room over to an empty end column when there is no row menu', () => {
+    const cols: SizingColumn[] = [
+      { id: 'name', kind: 'name', natural: 300 },
+      { id: 'when', kind: 'datetime-recent', natural: 120 },
+    ]
+    const w = allocateColumnWidths(cols, 1200, 1440)!
+    expect(w.get('name')).toBe(300)
+    expect(w.get('when')).toBe(120)
+    expect(w.get(END_FILLER)).toBe(1200 - 420)
+    expect(sum(w)).toBe(1200)
+  })
+
+  it('adds no end column when the room is all used', () => {
+    const cols: SizingColumn[] = [
+      { id: 'name', kind: 'name', natural: 900 },
+      { id: 'when', kind: 'datetime-recent', natural: 120 },
+    ]
+    expect(allocateColumnWidths(cols, 800, 1440)!.has(END_FILLER)).toBe(false)
+  })
+
+  it('keeps a column whose cells cannot end in an ellipsis at its content when room is short', () => {
+    const cols: SizingColumn[] = [
+      { id: 'name', kind: 'name', natural: 400 },
+      // A time and a badge in an inline-flex row: a text column by kind,
+      // but cut bare below its content.
+      { id: 'seen', kind: 'text', natural: 230, whole: true },
+      { id: 'note', kind: 'text', natural: 300 },
+    ]
+    const w = allocateColumnWidths(cols, 700, 1440)!
+    expect(w.get('seen')).toBe(230)
+    expect(w.get('note')!).toBeLessThan(300)
+    expect(columnFloor({ id: 'seen', kind: 'text', natural: 230, whole: true })).toBe(230)
+    expect(columnFloor({ id: 'note', kind: 'text', natural: 300 })).toBe(96)
+  })
+})
+
+describe('title columns keep their floor', () => {
+  it('holds a list of short names at the name floor (page anatomy: 160 px at 1440)', () => {
+    const cols: SizingColumn[] = [
+      { id: 'finding', kind: 'name', natural: 110 },
+      { id: 'asset', kind: 'asset', natural: 90 },
+      { id: 'status', kind: 'status', natural: 100 },
+      { id: 'actions', kind: 'actions', natural: 48 },
+    ]
+    const w = allocateColumnWidths(cols, 1100, 1440)!
+    expect(w.get('finding')).toBeGreaterThanOrEqual(192)
+    expect(w.get('asset')).toBeGreaterThanOrEqual(160)
+    expect(columnFloor(cols[0], 1440)).toBe(192)
+  })
+
+  it('drops an optional column before the title goes under its floor', () => {
+    const cols = [
+      { id: 'finding', kind: 'name' as const, natural: 110 },
+      { id: 'note', kind: 'status' as const, natural: 300, drop: 1 },
+      { id: 'status', kind: 'status' as const, natural: 100 },
+    ]
+    expect([...columnsToDrop(cols, 500, 1440)]).toEqual(['note'])
   })
 })

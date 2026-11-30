@@ -126,7 +126,7 @@ export default function ContentPacksPage() {
         accessorKey: 'tier',
         header: t('admin.cp.col.tier', 'Tier'),
         // The tier is on the pack's sheet too: it gives way on a tablet.
-        meta: { hideBelow: 900 },
+        meta: { dropOrder: 1 },
         cell: ({ row }) => <Badge variant="outline">{tierLabel(row.original.tier)}</Badge>,
       },
       {
@@ -196,7 +196,7 @@ export default function ContentPacksPage() {
         header: t('admin.cp.digest', 'Digest'),
         // The digest is on the pack's sheet too: it gives way first on a tablet.
         // "sha256:" and the digest's first 8 characters, whole.
-        meta: { kind: 'id', width: 176, hideBelow: 720 },
+        meta: { kind: 'id', dropOrder: 2 },
         cell: ({ row }) => (
           <span className="font-mono text-xs" title={row.original.digest}>
             {shortDigest(row.original.digest)}

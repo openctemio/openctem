@@ -8,6 +8,8 @@ import { SEVERITY_DOT_COLORS } from '@/lib/severity-colors'
 import { cn } from '@/lib/utils'
 import { useTranslation } from '@/context/i18n-provider'
 
+import { MoreChip } from '@/features/assets/components/service-cells/more-chip'
+
 import { useAssetSlaPolicyApi, type SlaPolicy } from '../api/use-sla-policies-api'
 import { DEFAULT_KEV_CAP_DAYS, NO_SLA } from '../schemas/sla-policy-schema'
 import {
@@ -64,13 +66,27 @@ export function formatSlaWindow(days: number): string {
 /**
  * Compact, two-row rendering of a policy's windows: the priority-class row
  * (which decides the deadline of every classified finding) first, then the
- * severity row (findings without a class).
+ * severity row (findings without a class). `oneLine` (a table row, which is
+ * one line): the priority-class row, then the severity windows in "+N",
+ * listed whole in its popover.
  */
-export function SlaWindows({ policy }: { policy: SlaWindowValues }) {
+export function SlaWindows({
+  policy,
+  oneLine = false,
+}: {
+  policy: SlaWindowValues
+  oneLine?: boolean
+}) {
   const { t } = useTranslation()
   const kevCap = policy.kev_cap_days ?? DEFAULT_KEV_CAP_DAYS
+  const severityText = (w: (typeof SEVERITY_WINDOWS)[number]) =>
+    `${t(SEVERITY_LABEL_KEYS[w.dot], w.label)} ${
+      policy[w.key] === NO_SLA
+        ? t('settings.slaPolicies.windows.noSla', 'no SLA')
+        : t('settings.slaPolicies.kevCapDays', '{days}d', { days: policy[w.key] })
+    }`
   return (
-    <div className="flex flex-col gap-1">
+    <div className={oneLine ? 'flex items-center gap-3' : 'flex flex-col gap-1'}>
       <div
         className="flex flex-wrap items-center gap-3"
         aria-label={t('settings.slaPolicies.windows.priority', 'Priority-class windows')}
@@ -101,26 +117,34 @@ export function SlaWindows({ policy }: { policy: SlaWindowValues }) {
           </span>
         </div>
       </div>
-      <div
-        className="flex flex-wrap items-center gap-3"
-        aria-label={t('settings.slaPolicies.windows.severity', 'Severity windows')}
-      >
-        {SEVERITY_WINDOWS.map((w) => (
-          <div
-            key={w.key}
-            className="flex items-center gap-1.5 text-xs tabular-nums text-muted-foreground"
-            title={t(SEVERITY_LABEL_KEYS[w.dot], w.label)}
-          >
-            <span className={cn('h-2 w-2 rounded-full', SEVERITY_DOT_COLORS[w.dot])} />
-            <span>{t(SEVERITY_LABEL_KEYS[w.dot], w.label)}</span>
-            <span>
-              {policy[w.key] === NO_SLA
-                ? t('settings.slaPolicies.windows.noSla', 'no SLA')
-                : t('settings.slaPolicies.kevCapDays', '{days}d', { days: policy[w.key] })}
-            </span>
-          </div>
-        ))}
-      </div>
+      {oneLine ? (
+        <MoreChip
+          label={t('settings.slaPolicies.windows.severity', 'Severity windows')}
+          values={SEVERITY_WINDOWS.map(severityText)}
+          mono={false}
+        />
+      ) : (
+        <div
+          className="flex flex-wrap items-center gap-3"
+          aria-label={t('settings.slaPolicies.windows.severity', 'Severity windows')}
+        >
+          {SEVERITY_WINDOWS.map((w) => (
+            <div
+              key={w.key}
+              className="flex items-center gap-1.5 text-xs tabular-nums text-muted-foreground"
+              title={t(SEVERITY_LABEL_KEYS[w.dot], w.label)}
+            >
+              <span className={cn('h-2 w-2 rounded-full', SEVERITY_DOT_COLORS[w.dot])} />
+              <span>{t(SEVERITY_LABEL_KEYS[w.dot], w.label)}</span>
+              <span>
+                {policy[w.key] === NO_SLA
+                  ? t('settings.slaPolicies.windows.noSla', 'no SLA')
+                  : t('settings.slaPolicies.kevCapDays', '{days}d', { days: policy[w.key] })}
+              </span>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   )
 }

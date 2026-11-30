@@ -417,11 +417,15 @@ export function EditGroupDialog({
                   <CardContent className="space-y-4 pt-0">
                     {/* Business Unit */}
                     <div className="space-y-2">
-                      <Label className="text-sm flex items-center gap-2">
+                      <Label
+                        htmlFor="edit-group-business-unit"
+                        className="text-sm flex items-center gap-2"
+                      >
                         <Building2 className="h-3.5 w-3.5 text-muted-foreground" />
                         {t('assetGroups.detail.info.businessUnit', 'Business unit')}
                       </Label>
                       <BusinessUnitField
+                        id="edit-group-business-unit"
                         value={formData.businessUnit}
                         onChange={(businessUnit) =>
                           setFormData((prev) => ({ ...prev, businessUnit }))
