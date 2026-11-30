@@ -2254,7 +2254,8 @@ export async function findMatrixBreaks(
     //                       column's edge while another column of the same
     //                       table leaves at least the missing width, and at
     //                       least 24 px, unused on every row (its widest
-    //                       content and its header)
+    //                       content and its header); a title at its floor and
+    //                       a row that folds into "+N" have no room to give
     //   headerAlign         a number column (kind `number`, or every value a
     //                       number) whose values sit at one side of the
     //                       column and its header at the other
@@ -2416,9 +2417,16 @@ export async function findMatrixBreaks(
             const ext = seenExtent(c)
             if (ext) used = Math.max(used, ext[1] - ext[0])
           }
-          // The checkbox column holds its box only.
+          // Room that is not another column's to take: the checkbox column
+          // holds its box only; a title at its floor keeps it by design
+          // (the page anatomy); a row that folds into "+N" ends short of its
+          // edge by less than its next item.
           const kind = cs[0].getAttribute('data-column-kind')
-          spare.push(kind === 'select' ? 0 : Math.max(0, Math.floor(inner - used)))
+          const titleAtFloor = (kind === 'name' || kind === 'asset') && inner <= TITLE_FLOOR
+          const folds = cs.some((c) => c.querySelector('[data-fit-key]'))
+          spare.push(
+            kind === 'select' || titleAtFloor || folds ? 0 : Math.max(0, Math.floor(inner - used))
+          )
         }
         // (needlessTruncation) an ellipsis at the column's edge while another
         // column has the missing width unused.

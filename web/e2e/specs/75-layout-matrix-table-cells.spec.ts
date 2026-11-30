@@ -392,6 +392,23 @@ test.describe('layout matrix detector: table cells', { tag: ['@shell'] }, () => 
     expect(fits.rowWrap).toEqual([])
   })
 
+  test('needlessTruncation takes no room from a title at its floor', async ({ page }) => {
+    const found = await at(
+      page,
+      table(
+        [
+          { id: 'name', head: 'Finding', width: 192, kind: 'name' },
+          { id: 'why', head: 'Why it can close', width: 120 },
+        ],
+        [
+          ['E2E finding 1', `<span style="${ELLIPSIS}">Reported fixed by its source</span>`],
+          ['E2E finding 2', 'Asset gone'],
+        ]
+      )
+    )
+    expect(found.needlessTruncation).toEqual([])
+  })
+
   test('the detectors read role=table lists too', async ({ page }) => {
     const row = (name: string, cell: string) =>
       `<div role="row" style="display:grid;grid-template-columns:200px 120px;height:40px;align-items:center"><div role="cell">${name}</div><div role="cell" style="overflow:hidden;white-space:nowrap">${cell}</div></div>`
