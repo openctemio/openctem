@@ -636,11 +636,16 @@ const ONE_LINE_CELL_CLASS = cn(
   '[&_.truncate>a:not(.flex):not(.inline-flex)]:block [&_.truncate>a]:max-w-full [&_.truncate>a]:truncate',
   '[&_[class*=line-clamp]>a:not(.flex):not(.inline-flex)]:block [&_[class*=line-clamp]>a]:max-w-full [&_[class*=line-clamp]>a]:truncate',
   // A status (a lozenge, a health mark) in a flex row with other text gives
-  // way last: the text beside it ends in its ellipsis first, then the
-  // status label does; neither runs past the cell bare.
-  '[&_[data-slot=status-chip]]:max-w-full [&_[data-slot=status-chip]]:min-w-0 [&_[data-slot=status-chip]]:shrink-[0.01]!',
-  '[&_[data-slot=status-lozenge]]:max-w-full [&_[data-slot=status-lozenge]]:min-w-0 [&_[data-slot=status-lozenge]]:shrink-[0.01]!',
-  '[&_[data-slot=health-status]]:min-w-0 [&_[data-slot=health-status]]:shrink-[0.01]!'
+  // way last: the text after it shrinks 1000 times faster, so it ends in its
+  // ellipsis first, then the status label does; neither runs past the cell
+  // bare. The status's own factor stays 1: once the text is at 0, a factor
+  // under 1 would give up only that fraction of what is still missing (flex
+  // factors summing under 1), and the row ran 8 px past its cell (/scans,
+  // "Waiting for a sensor").
+  '[&_[data-slot=status-chip]]:max-w-full [&_[data-slot=status-chip]]:min-w-0 [&_[data-slot=status-chip]]:shrink!',
+  '[&_[data-slot=status-lozenge]]:max-w-full [&_[data-slot=status-lozenge]]:min-w-0 [&_[data-slot=status-lozenge]]:shrink!',
+  '[&_[data-slot=health-status]]:min-w-0 [&_[data-slot=health-status]]:shrink!',
+  '[&_[data-slot=status-chip]~*]:shrink-[1000] [&_[data-slot=status-lozenge]~*]:shrink-[1000] [&_[data-slot=health-status]~*]:shrink-[1000]'
 )
 
 /** A status in a cell: when its label ends in an ellipsis, the cell's title holds it whole. */
