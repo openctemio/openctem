@@ -1,7 +1,9 @@
 /**
- * Retest section (RFC-039)
- * - "Retest now" needs findings:verify and a retestable (nuclei) finding
- * - pressing it requests a retest
+ * The Retest row of the Proof of fix block (RFC-039) and the retest history of
+ * its details sheet
+ * - "Retest now" needs findings:verify and a retestable finding (the API's can_retest)
+ * - pressing it asks first, then requests a retest
+ * - a finding that cannot be retested says why in the row, with no dead button
  * - the latest retest reads fixed / still present / regression / unknown / running
  * - nothing renders for a finding that can never be retested and has no history
  */
@@ -9,7 +11,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { FindingRetestSection, retestMeta } from '../finding-retest'
+import { FindingProofOfFix } from '../finding-proof-of-fix'
+import { RetestHistory, retestMeta } from '../finding-retest'
+import type { RetestCheck } from '../../../api/use-finding-retest-check'
 import type { FindingRetest } from '../../../api/use-finding-retests'
 
 const mockTrigger = vi.fn()
@@ -41,6 +45,18 @@ vi.mock('../../../api/use-finding-retests', async (importOriginal) => {
 
 vi.mock('swr', () => ({ useSWRConfig: () => ({ mutate: vi.fn() }) }))
 
+// No verification plan (as for a pentest finding): the block shows the Retest row alone.
+vi.mock('../../../api/use-finding-verification', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../../api/use-finding-verification')>()
+  return {
+    ...real,
+    useFindingVerificationPlan: () => ({ data: undefined, error: undefined, isLoading: false }),
+  }
+})
+
+vi.mock('../retest-check-editor-dialog', () => ({ RetestCheckEditorDialog: () => null }))
+vi.mock('../../import-results-dialog', () => ({ ImportResultsDialog: () => null }))
+
 vi.mock('@/context/permission-provider', () => ({
   usePermissions: () => ({ hasPermission: (p: string) => mockHasPermission(p) }),
 }))
@@ -59,6 +75,30 @@ const nucleiFinding = {
   status: 'confirmed',
 }
 
+type TestFinding = {
+  id: string
+  toolName?: string
+  ruleId?: string
+  status?: string
+  source?: string
+}
+
+/** The block as the finding page renders it. */
+function Section({ finding }: { finding: TestFinding }) {
+  return <FindingProofOfFix finding={finding} status={finding.status ?? 'new'} frame="block" />
+}
+
+/** The history in the details sheet, with the hooks' data. */
+function History() {
+  return (
+    <RetestHistory
+      findingId="f-1"
+      list={mockRetests}
+      check={mockCheck as unknown as RetestCheck | null}
+    />
+  )
+}
+
 function retest(over: Partial<FindingRetest>): FindingRetest {
   return {
     id: 'r-1',
@@ -73,7 +113,7 @@ function retest(over: Partial<FindingRetest>): FindingRetest {
   }
 }
 
-describe('FindingRetestSection', () => {
+describe('Proof of fix: Retest row', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mockTrigger.mockResolvedValue(retest({ status: 'pending' }))
@@ -96,7 +136,7 @@ describe('FindingRetestSection', () => {
       },
     }
     render(
-      <FindingRetestSection
+      <Section
         finding={{ id: 'f-9', toolName: 'version-match', ruleId: 'CVE-2023-44487', status: 'new' }}
       />
     )
@@ -104,7 +144,7 @@ describe('FindingRetestSection', () => {
     expect(button).toHaveAttribute('title', expect.stringMatching(/^Re-check the detected version/))
     expect(button.getAttribute('title')).toContain('nginx')
     expect(
-      screen.getByText(/runs httpx on the asset again to read the nginx version/)
+      screen.getByText(/Runs httpx on the asset again to read the nginx version/)
     ).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Active check/i })).not.toBeInTheDocument()
     await userEvent.click(button)
@@ -116,24 +156,22 @@ describe('FindingRetestSection', () => {
 
   it('names the template a template retest runs', () => {
     mockExtra = { strategy: { kind: 'template', rule: 'exposed-admin-panel', tool: 'nuclei' } }
-    render(<FindingRetestSection finding={nucleiFinding} />)
+    render(<Section finding={nucleiFinding} />)
     expect(screen.getByRole('button', { name: /Retest now/i })).toHaveAttribute(
       'title',
       'Run the check exposed-admin-panel against the target'
     )
   })
 
-  it('disables Retest with the reason for a finding a person reported', () => {
+  it('says why a finding a person reported cannot be retested, with no dead button', () => {
     mockCanRetest = false
     mockExtra = { strategy: { kind: 'none' }, reason: 'no_automatic_retest' }
-    render(
-      <FindingRetestSection
-        finding={{ id: 'f-5', toolName: 'manual', status: 'new', source: 'manual' }}
-      />
-    )
-    const button = screen.getByRole('button', { name: /Retest now/i })
-    expect(button).toBeDisabled()
-    expect(screen.getByText(/A person reported this finding/)).toBeInTheDocument()
+    render(<Section finding={{ id: 'f-5', toolName: 'manual', status: 'new', source: 'manual' }} />)
+    expect(screen.queryByRole('button', { name: /Retest now/i })).toBeNull()
+    const row = document.querySelector('[data-method="retest"]') as HTMLElement
+    expect(row).toHaveAttribute('data-state', 'unavailable')
+    expect(within(row).getByText('Not available')).toBeInTheDocument()
+    expect(within(row).getByText(/A person reported this finding/)).toBeInTheDocument()
     expect(mockTrigger).not.toHaveBeenCalled()
   })
 
@@ -143,8 +181,8 @@ describe('FindingRetestSection', () => {
       strategy: { kind: 'template', rule: 'exposed-admin-panel' },
       reason: 'no_template_sensor',
     }
-    render(<FindingRetestSection finding={nucleiFinding} />)
-    expect(screen.getByRole('button', { name: /Retest now/i })).toBeDisabled()
+    render(<Section finding={nucleiFinding} />)
+    expect(screen.queryByRole('button', { name: /Retest now/i })).toBeNull()
     expect(screen.getByText(/Update the sensor's templates/)).toBeInTheDocument()
   })
 
@@ -152,7 +190,7 @@ describe('FindingRetestSection', () => {
     mockCanRetest = false
     mockExtra = { strategy: { kind: 'template' }, reason: 'status_not_eligible' }
     const { container } = render(
-      <FindingRetestSection finding={{ ...nucleiFinding, status: 'false_positive' }} />
+      <Section finding={{ ...nucleiFinding, status: 'false_positive' }} />
     )
     expect(container).toBeEmptyDOMElement()
   })
@@ -168,7 +206,7 @@ describe('FindingRetestSection', () => {
       active_check: { template: 'CVE-2021-41773', available: true },
     }
     render(
-      <FindingRetestSection
+      <Section
         finding={{ id: 'f-9', toolName: 'version-match', ruleId: 'CVE-2021-41773', status: 'new' }}
       />
     )
@@ -183,8 +221,15 @@ describe('FindingRetestSection', () => {
   })
 
   it('offers Retest now on a nuclei finding to a user with findings:verify', async () => {
-    render(<FindingRetestSection finding={nucleiFinding} />)
-    expect(screen.getByText(/Not retested yet/i)).toBeInTheDocument()
+    render(<Section finding={nucleiFinding} />)
+    expect(
+      screen.getByText("Re-runs exposed-admin-panel against this finding's target.")
+    ).toBeInTheDocument()
+    // The one next step of the block is the primary button.
+    expect(screen.getByRole('button', { name: /Retest now/i })).toHaveAttribute(
+      'data-primary',
+      'true'
+    )
     await userEvent.click(screen.getByRole('button', { name: /Retest now/i }))
     // Traffic is sent only after the confirmation.
     expect(mockTrigger).not.toHaveBeenCalled()
@@ -196,7 +241,7 @@ describe('FindingRetestSection', () => {
 
   it('offers Retest now on any tool the API says can be re-checked', async () => {
     render(
-      <FindingRetestSection
+      <Section
         finding={{ id: 'f-3', toolName: 'trivy', ruleId: 'CVE-2026-0001', status: 'confirmed' }}
       />
     )
@@ -209,13 +254,13 @@ describe('FindingRetestSection', () => {
 
   it('hides Retest now when no sensor of the organization can re-check the finding', () => {
     mockCanRetest = false
-    render(<FindingRetestSection finding={nucleiFinding} />)
+    render(<Section finding={nucleiFinding} />)
     expect(screen.queryByRole('button', { name: /Retest now/i })).not.toBeInTheDocument()
   })
 
   it('hides Retest now without findings:verify', () => {
     mockHasPermission = (p) => p !== 'findings:verify'
-    render(<FindingRetestSection finding={nucleiFinding} />)
+    render(<Section finding={nucleiFinding} />)
     expect(screen.queryByRole('button', { name: /Retest now/i })).not.toBeInTheDocument()
   })
 
@@ -223,16 +268,16 @@ describe('FindingRetestSection', () => {
     // The API decides (can_retest false); the console no longer guesses from the tool.
     mockCanRetest = false
     const { container } = render(
-      <FindingRetestSection finding={{ id: 'f-2', toolName: 'trivy', status: 'confirmed' }} />
+      <Section finding={{ id: 'f-2', toolName: 'trivy', status: 'confirmed' }} />
     )
     expect(container).toBeEmptyDOMElement()
   })
 
   it('offers Retest now on a finding without a tool rule once a retest check is attached', async () => {
     mockCheck = { id: 'c-1', template_name: 'Reflected XSS on /search' }
-    render(<FindingRetestSection finding={{ id: 'f-3', status: 'confirmed', source: 'manual' }} />)
+    render(<Section finding={{ id: 'f-3', status: 'confirmed', source: 'manual' }} />)
     expect(mockRetestsFor).toBe('f-3')
-    expect(screen.getByText(/runs the custom check Reflected XSS on \/search/)).toBeInTheDocument()
+    expect(screen.getByText(/Runs the custom check Reflected XSS on \/search/)).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: /Retest now/i }))
     await userEvent.click(
       within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Send retest' })
@@ -249,7 +294,7 @@ describe('FindingRetestSection', () => {
         check_digest: 'sha256:abcdef1234567890',
       } as Partial<FindingRetest>),
     ]
-    render(<FindingRetestSection finding={nucleiFinding} />)
+    render(<History />)
     expect(
       screen.getByText(/Checked with custom check Reflected XSS on \/search/)
     ).toBeInTheDocument()
@@ -265,7 +310,7 @@ describe('FindingRetestSection', () => {
         result_status: 'confirmed',
       }),
     ]
-    render(<FindingRetestSection finding={nucleiFinding} />)
+    render(<History />)
     const chip = screen.getByText('Still exposed at another path')
     expect(chip.className).toMatch(/sev-medium/)
     expect(screen.getByText(/matched at \/a and \/b/)).toBeInTheDocument()
@@ -281,7 +326,7 @@ describe('FindingRetestSection', () => {
         result_status: 'confirmed',
       }),
     ]
-    render(<FindingRetestSection finding={nucleiFinding} />)
+    render(<History />)
     expect(
       screen.getByText("Inconclusive: the check did not request this finding's endpoint")
     ).toBeInTheDocument()
@@ -297,7 +342,7 @@ describe('FindingRetestSection', () => {
         result_status: 'confirmed',
       }),
     ]
-    render(<FindingRetestSection finding={nucleiFinding} />)
+    render(<History />)
     expect(screen.getByText('Inconclusive: target unreachable')).toBeInTheDocument()
     expect(screen.getByText(/connection refused/i)).toBeInTheDocument()
   })
@@ -328,7 +373,7 @@ describe('FindingRetestSection', () => {
           result_status: 'confirmed',
         }),
       ]
-      const { unmount } = render(<FindingRetestSection finding={nucleiFinding} />)
+      const { unmount } = render(<History />)
       expect(screen.getByText(label)).toBeInTheDocument()
       expect(screen.getByText(help)).toBeInTheDocument()
       unmount()
@@ -337,8 +382,9 @@ describe('FindingRetestSection', () => {
 
   it('disables Retest now while a retest is running', () => {
     mockRetests = [retest({ status: 'pending' })]
-    render(<FindingRetestSection finding={nucleiFinding} />)
-    expect(screen.getByText('Retest running')).toBeInTheDocument()
+    render(<Section finding={nucleiFinding} />)
+    const row = document.querySelector('[data-method="retest"]') as HTMLElement
+    expect(within(row).getByText('In progress')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Retest now/i })).toBeDisabled()
   })
 })
@@ -350,7 +396,7 @@ describe('retestMeta', () => {
 
   it('links the retest run to a user who can read scans', () => {
     mockRetests = [retest({ outcome: 'still_vulnerable', run_id: 'run-1' })]
-    render(<FindingRetestSection finding={nucleiFinding} />)
+    render(<History />)
     expect(screen.getByRole('link', { name: 'View run' })).toHaveAttribute(
       'href',
       '/scans/runs?run=run-1'
@@ -360,12 +406,12 @@ describe('retestMeta', () => {
   it('shows no run link without scans:read or without a run', () => {
     mockRetests = [retest({ outcome: 'still_vulnerable', run_id: 'run-1' })]
     mockHasPermission = (p) => p !== 'scans:read'
-    const { unmount } = render(<FindingRetestSection finding={nucleiFinding} />)
+    const { unmount } = render(<History />)
     expect(screen.queryByRole('link', { name: 'View run' })).not.toBeInTheDocument()
     unmount()
     mockHasPermission = () => true
     mockRetests = [retest({ outcome: 'still_vulnerable' })]
-    render(<FindingRetestSection finding={nucleiFinding} />)
+    render(<History />)
     expect(screen.queryByRole('link', { name: 'View run' })).not.toBeInTheDocument()
   })
 
@@ -415,7 +461,7 @@ describe('retestMeta', () => {
       }),
       retest({ id: 'r-1', outcome: 'still_vulnerable', reason: 'matched again' }),
     ]
-    render(<FindingRetestSection finding={nucleiFinding} />)
+    render(<History />)
     const history = document.querySelector('[data-slot="retest-history"]') as HTMLElement
     const rows = within(history).getAllByRole('listitem')
     expect(rows).toHaveLength(2)
@@ -434,7 +480,7 @@ describe('retestMeta', () => {
         reason: 'answered 403: access denied by the server',
       }),
     ]
-    render(<FindingRetestSection finding={nucleiFinding} />)
+    render(<History />)
     const help = document.querySelector('[data-slot="retest-inconclusive-help"]') as HTMLElement
     expect(help.textContent).toMatch(/One refusal is not proof of a fix/)
     expect(help.textContent).toMatch(/at least an hour later/)
@@ -451,12 +497,18 @@ describe('retestMeta', () => {
         notes: 'login fixed, API not',
       }),
     ]
-    render(
-      <FindingRetestSection finding={{ id: 'f-2', source: 'pentest', status: 'fix_applied' }} />
+    const { unmount } = render(
+      <Section finding={{ id: 'f-2', source: 'pentest', status: 'fix_applied' }} />
     )
+    const row = document.querySelector('[data-method="retest"]') as HTMLElement
+    expect(row).toHaveAttribute('data-state', 'failed')
+    expect(within(row).getByText('Tester retest: partially fixed')).toBeTruthy()
+    expect(within(row).getByText("The campaign's testers retest it.")).toBeTruthy()
+    expect(screen.queryByText('Retest now')).toBeNull()
+    unmount()
+    render(<History />)
     expect(screen.getByText('Tester retest: partially fixed')).toBeTruthy()
     expect(screen.getByText('login fixed, API not')).toBeTruthy()
     expect(screen.queryByText('View evidence')).toBeNull()
-    expect(screen.queryByText('Retest now')).toBeNull()
   })
 })
