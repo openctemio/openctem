@@ -219,8 +219,11 @@ function RowActions({
   const rest = actions.filter((a) => a !== primary)
   // A phone keeps the primary as a button and puts the rest in the shared
   // menu; a wider screen shows the first three and folds the others.
-  const inline = isPhone ? [] : rest.slice(0, primary ? 2 : 3)
-  const folded = isPhone ? rest : rest.slice(inline.length)
+  // A single action is never folded: the menu would draw it as an icon-only
+  // button, and a labelled button says what it does.
+  const keep = isPhone ? 0 : primary ? 2 : 3
+  const inline = rest.length - keep === 1 ? rest : rest.slice(0, keep)
+  const folded = rest.slice(inline.length)
   const menuLabel = t('common.proofMethods.actionsFor', 'Actions for {name}', {
     name: method.name,
   })

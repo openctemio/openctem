@@ -16,6 +16,9 @@ import {
   type ProofMethod,
 } from '../proof-methods'
 
+const mobile = vi.hoisted(() => ({ value: false }))
+vi.mock('@/hooks/use-mobile', () => ({ useIsMobile: () => mobile.value }))
+
 const retest = (over: Partial<ProofMethod> = {}): ProofMethod => ({
   key: 'retest',
   name: 'Retest',
@@ -129,5 +132,17 @@ describe('ProofMethodList', () => {
     render(<ProofMethodList label="x" methods={[retest()]} noPrimary />)
     expect(document.querySelector('[data-primary="true"]')).toBeNull()
     expect(screen.getByRole('button', { name: /Retest now/ })).toBeInTheDocument()
+  })
+
+  it('a phone shows a single other action as a labelled button, not an icon-only menu', () => {
+    mobile.value = true
+    try {
+      render(<ProofMethodList label="x" methods={[retest()]} noPrimary />)
+      const btn = screen.getByRole('button', { name: /Retest now/ })
+      expect(btn).toHaveTextContent('Retest now')
+      expect(screen.queryByRole('button', { name: 'Actions for Retest' })).toBeNull()
+    } finally {
+      mobile.value = false
+    }
   })
 })
