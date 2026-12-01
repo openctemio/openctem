@@ -27,9 +27,6 @@ import type { AutoClosedFinding } from '../types'
 import { closureColumns } from './closure-columns'
 import { ClosureEvidence } from './closure-evidence'
 
-// "Reopen: not fixed" / its vi form whole, and the cell padding.
-const ACTIONS_WIDTH = 224
-
 /**
  * Recently auto-closed: what the platform closed by itself in the last 7
  * days, with the scan behind each close and a one-click "Reopen: not fixed".
@@ -100,7 +97,7 @@ export function AutoClosedList({
     if (canReopen) {
       cols.push({
         id: 'actions',
-        meta: { kind: 'actions', width: ACTIONS_WIDTH, label: actionsLabel },
+        meta: { kind: 'actions', label: actionsLabel },
         header: () => <span className="sr-only">{actionsLabel}</span>,
         enableHiding: false,
         enableSorting: false,

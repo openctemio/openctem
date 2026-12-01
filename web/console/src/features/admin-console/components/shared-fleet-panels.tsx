@@ -125,7 +125,6 @@ export function SharedFleetPanel({ note }: { note?: ReactNode } = {}) {
         meta: {
           kind: 'name',
           pin: 'start',
-          minWidth: 180,
           label: t('admin.sharedFleet.col.sensor'),
         },
         cell: ({ row }) => {
@@ -144,7 +143,7 @@ export function SharedFleetPanel({ note }: { note?: ReactNode } = {}) {
         accessorKey: 'status',
         header: t('admin.sharedFleet.col.status'),
         // Two badges (state and health); Vietnamese needs the room.
-        meta: { kind: 'status', width: 232, label: t('admin.sharedFleet.col.status') },
+        meta: { kind: 'status', label: t('admin.sharedFleet.col.status') },
         cell: ({ row }) => (
           <div className="flex min-w-0 gap-1 overflow-hidden">
             <Badge variant={row.original.status === 'active' ? 'secondary' : 'outline'}>
@@ -163,8 +162,7 @@ export function SharedFleetPanel({ note }: { note?: ReactNode } = {}) {
         header: t('admin.sharedFleet.col.version'),
         meta: {
           kind: 'text',
-          width: 120,
-          hideBelow: 900,
+          dropOrder: 2,
           label: t('admin.sharedFleet.col.version'),
         },
         cell: ({ row }) =>
@@ -179,8 +177,7 @@ export function SharedFleetPanel({ note }: { note?: ReactNode } = {}) {
         header: t('admin.sharedFleet.col.tools'),
         meta: {
           kind: 'tags',
-          width: 240,
-          hideBelow: 1000,
+          dropOrder: 1,
           label: t('admin.sharedFleet.col.tools'),
         },
         cell: ({ row }) =>
@@ -200,8 +197,7 @@ export function SharedFleetPanel({ note }: { note?: ReactNode } = {}) {
         header: t('admin.sharedFleet.col.jobs'),
         meta: {
           kind: 'number',
-          width: 96,
-          hideBelow: 700,
+          dropOrder: 3,
           label: t('admin.sharedFleet.col.jobs'),
         },
         cell: ({ row }) => (
@@ -215,7 +211,7 @@ export function SharedFleetPanel({ note }: { note?: ReactNode } = {}) {
       {
         accessorKey: 'last_seen_at',
         header: t('admin.sharedFleet.col.lastSeen'),
-        meta: { kind: 'datetime-recent', width: 152, label: t('admin.sharedFleet.col.lastSeen') },
+        meta: { kind: 'datetime-recent', label: t('admin.sharedFleet.col.lastSeen') },
         cell: ({ row }) =>
           row.original.last_seen_at ? (
             <RelativeTime date={row.original.last_seen_at} />
@@ -463,7 +459,6 @@ export function SharedQueuePanel() {
         meta: {
           kind: 'name',
           pin: 'start',
-          minWidth: 180,
           label: t('admin.sharedFleet.col.organization'),
         },
         cell: ({ row }) => {
@@ -478,7 +473,7 @@ export function SharedQueuePanel() {
       {
         accessorKey: 'tool',
         header: t('admin.sharedFleet.col.tool'),
-        meta: { kind: 'text', width: 176, label: t('admin.sharedFleet.col.tool') },
+        meta: { kind: 'text', label: t('admin.sharedFleet.col.tool') },
         cell: ({ row }) => (
           <span className="block truncate font-mono text-code">
             {row.original.tool || row.original.type}
@@ -488,7 +483,7 @@ export function SharedQueuePanel() {
       {
         accessorKey: 'status',
         header: t('admin.sharedFleet.col.status'),
-        meta: { kind: 'status', width: 136, label: t('admin.sharedFleet.col.status') },
+        meta: { kind: 'status', label: t('admin.sharedFleet.col.status') },
         cell: ({ row }) => (
           <Badge variant="outline">
             {t(`admin.sharedFleet.jobStatus.${row.original.status}`, row.original.status)}
@@ -500,8 +495,7 @@ export function SharedQueuePanel() {
         header: t('admin.sharedFleet.col.sensor'),
         meta: {
           kind: 'text',
-          width: 176,
-          hideBelow: 900,
+          dropOrder: 2,
           label: t('admin.sharedFleet.col.sensor'),
         },
         cell: ({ row }) =>
@@ -514,7 +508,7 @@ export function SharedQueuePanel() {
       {
         accessorKey: 'created_at',
         header: t('admin.sharedFleet.col.created'),
-        meta: { kind: 'datetime-recent', width: 152, label: t('admin.sharedFleet.col.created') },
+        meta: { kind: 'datetime-recent', label: t('admin.sharedFleet.col.created') },
         cell: ({ row }) => <RelativeTime date={row.original.created_at} />,
       },
       {

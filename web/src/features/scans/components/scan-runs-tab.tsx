@@ -105,30 +105,6 @@ type RunKindFilterValue = (typeof RUN_KIND_FILTERS)[number]['value']
 
 export const RUNS_PAGE_SIZE = DEFAULT_SCAN_PAGE_SIZE
 
-/**
- * Column widths (px) and the table-frame width under which a column steps
- * aside (it stays under Display > Columns): Intensity first, then Triggered
- * by, then Tasks, then Duration (both are on the run's own sheet). A phone
- * shows `ScanRunMobileCard` instead. With the name's floor (200) the whole set
- * fits the frame of a 1440 screen (1114); without the first two, the frame of
- * a 1280 screen (954); without Tasks, a 1024 screen with the sidebar closed;
- * without Duration too, a 768 tablet and a 1024 screen with the sidebar open,
- * so the table never scrolls sideways.
- */
-const RUNS_WIDTH = {
-  status: 176,
-  intensity: 120,
-  tasks: 152,
-  findings: 88,
-  duration: 104,
-  // "Nov 25, 09:58 AM" whole at 14px, plus the cell padding.
-  started: 152,
-  // Who started it wraps (an e-mail at its separators, two lines at most):
-  // room for a whole address on a wide frame, down to 116 on a narrow one.
-  trigger: 208,
-}
-const RUNS_HIDE_BELOW = { intensity: 1100, trigger: 1000, tasks: 900, duration: 780 } as const
-
 const getRunId = (r: ScanRun) => r.id
 const NO_RUNS: ScanRun[] = []
 
@@ -292,7 +268,7 @@ function ScanRunsTable() {
         // Rows are one line. The run's scan names the row: frozen at the
         // start while the table scrolls sideways.
         id: 'scan',
-        meta: { kind: 'name', pin: 'start', minWidth: 200, label: t('scans.runs.colScan') },
+        meta: { kind: 'name', pin: 'start', label: t('scans.runs.colScan') },
         enableHiding: false,
         header: t('scans.runs.colScan'),
         enableSorting: false,
@@ -300,7 +276,7 @@ function ScanRunsTable() {
       },
       {
         accessorKey: 'status',
-        meta: { kind: 'text', width: RUNS_WIDTH.status, label: t('scans.runs.colStatus') },
+        meta: { kind: 'text', label: t('scans.runs.colStatus') },
         header: t('scans.runs.colStatus'),
         enableSorting: false,
         // The state, then why (what the targets held back, the run's
@@ -311,8 +287,7 @@ function ScanRunsTable() {
         id: 'tasks',
         meta: {
           kind: 'text',
-          width: RUNS_WIDTH.tasks,
-          hideBelow: RUNS_HIDE_BELOW.tasks,
+          dropOrder: 3,
           label: t('scans.runs.colTasks'),
         },
         header: t('scans.runs.colTasks'),
@@ -322,7 +297,7 @@ function ScanRunsTable() {
       {
         id: 'total_findings',
         accessorKey: 'total_findings',
-        meta: { kind: 'number', width: RUNS_WIDTH.findings, label: t('scans.runs.colFindings') },
+        meta: { kind: 'number', label: t('scans.runs.colFindings') },
         header: ({ column }) => (
           <DataTableColumnHeader column={column} title={t('scans.runs.colFindings')} />
         ),
@@ -337,8 +312,7 @@ function ScanRunsTable() {
         id: 'duration',
         meta: {
           kind: 'text',
-          width: RUNS_WIDTH.duration,
-          hideBelow: RUNS_HIDE_BELOW.duration,
+          dropOrder: 4,
           label: t('scans.runs.colDuration'),
         },
         header: t('scans.runs.colDuration'),
@@ -359,8 +333,7 @@ function ScanRunsTable() {
         accessorKey: 'intensity',
         meta: {
           kind: 'status',
-          width: RUNS_WIDTH.intensity,
-          hideBelow: RUNS_HIDE_BELOW.intensity,
+          dropOrder: 1,
           label: t('scans.intensity.label'),
         },
         header: t('scans.intensity.label'),
@@ -375,7 +348,7 @@ function ScanRunsTable() {
       {
         id: 'started_at',
         accessorKey: 'started_at',
-        meta: { kind: 'date', width: RUNS_WIDTH.started, label: t('scans.runs.colStarted') },
+        meta: { kind: 'date', label: t('scans.runs.colStarted') },
         header: ({ column }) => (
           <DataTableColumnHeader column={column} title={t('scans.runs.colStarted')} />
         ),
@@ -389,9 +362,7 @@ function ScanRunsTable() {
         id: 'trigger',
         meta: {
           kind: 'text',
-          width: RUNS_WIDTH.trigger,
-          minWidth: 116,
-          hideBelow: RUNS_HIDE_BELOW.trigger,
+          dropOrder: 2,
           label: t('scans.runs.colTriggeredBy'),
         },
         header: t('scans.runs.colTriggeredBy'),

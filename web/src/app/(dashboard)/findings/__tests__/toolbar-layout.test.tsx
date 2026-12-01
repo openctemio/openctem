@@ -169,7 +169,7 @@ describe('Findings toolbar layout', () => {
     expect(group.className).not.toMatch(/flex-wrap/)
     expect(group.className).toMatch(/min-w-(\[|44|48)/)
     // Group and View come after the search, in the same row.
-    const groupBy = within(toolbar).getByRole('combobox', { name: 'Group findings' })
+    const groupBy = within(toolbar).getByRole('combobox', { name: /^Group by/ })
     expect(follows(search, groupBy)).toBe(true)
     // From 768 Add filter is the first token, right after the field (outside
     // its group: the field stands alone), before the base chips.

@@ -36,7 +36,7 @@ import {
 import { NoAccessState } from '@/features/shared/components/no-access-state'
 import { RemovableFilterChip } from '@/features/shared/components/removable-filter-chip'
 import { AddFilterPanel } from '@/features/shared/components/add-filter-panel'
-import { ToolbarSlot } from '@/features/shared/components/toolbar-slot'
+import { ToolbarSelect } from '@/features/shared/components/toolbar-select'
 import {
   AssetDetailSheet,
   StatCard,
@@ -50,13 +50,6 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { ActionMenu, type ActionMenuEntry } from '@/components/ui/action-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import { toast } from 'sonner'
 import {
   KeyRound,
@@ -127,33 +120,6 @@ const FILTER_DEFAULTS: Record<CredentialFilterName, string> = {
 }
 const FILTER_NAMES = Object.keys(FILTER_DEFAULTS) as CredentialFilterName[]
 const PANEL_ID = 'credential-filters'
-
-/**
- * Columns that step aside while the table frame is narrower than this (px);
- * they stay under Display > Columns. Frame = screen - 326 at 1440 and 1280.
- */
-const CREDENTIAL_HIDE_BELOW = {
-  username: 1200,
-  discovered: 1030,
-  source: 890,
-  status: 740,
-} as const
-
-/**
- * Column widths (px). Every column but the credential has a fixed width, so
- * the credential takes what is left (at least `name`). Source holds
- * "Underground forum" ("Diễn đàn ngầm"); the leak date holds a date and
- * "Recent" ("Gần đây").
- */
-const CREDENTIAL_WIDTH = {
-  name: 220,
-  source: 152,
-  username: 168,
-  leakDate: 152,
-  discovered: 136,
-  status: 152,
-  severity: 152,
-} as const
 
 export default function CredentialsPage() {
   const { t } = useTranslation()
@@ -351,7 +317,6 @@ export default function CredentialsPage() {
       meta: {
         kind: 'name',
         pin: 'start',
-        minWidth: CREDENTIAL_WIDTH.name,
         label: t('credentials.col.credential', 'Credential'),
       },
       header: t('credentials.col.credential', 'Credential'),
@@ -380,8 +345,7 @@ export default function CredentialsPage() {
       enableSorting: false,
       meta: {
         kind: 'text',
-        width: CREDENTIAL_WIDTH.source,
-        hideBelow: CREDENTIAL_HIDE_BELOW.source,
+        dropOrder: 3,
         label: t('credentials.col.source', 'Source'),
       },
       header: t('credentials.col.source', 'Source'),
@@ -401,8 +365,7 @@ export default function CredentialsPage() {
       enableSorting: false,
       meta: {
         kind: 'text',
-        width: CREDENTIAL_WIDTH.username,
-        hideBelow: CREDENTIAL_HIDE_BELOW.username,
+        dropOrder: 1,
         label: t('credentials.col.username', 'Username'),
       },
       header: t('credentials.col.username', 'Username'),
@@ -421,7 +384,6 @@ export default function CredentialsPage() {
       enableSorting: false,
       meta: {
         kind: 'date',
-        width: CREDENTIAL_WIDTH.leakDate,
         label: t('credentials.col.leakDate', 'Leak date'),
       },
       header: t('credentials.col.leakDate', 'Leak date'),
@@ -432,8 +394,7 @@ export default function CredentialsPage() {
       accessorKey: 'firstSeen',
       meta: {
         kind: 'date',
-        width: CREDENTIAL_WIDTH.discovered,
-        hideBelow: CREDENTIAL_HIDE_BELOW.discovered,
+        dropOrder: 2,
         label: t('credentials.col.discovered', 'Discovered'),
       },
       header: ({ column }) => (
@@ -455,8 +416,7 @@ export default function CredentialsPage() {
       enableSorting: false,
       meta: {
         kind: 'status',
-        width: CREDENTIAL_WIDTH.status,
-        hideBelow: CREDENTIAL_HIDE_BELOW.status,
+        dropOrder: 4,
         label: t('credentials.col.status', 'Status'),
       },
       header: t('credentials.col.status', 'Status'),
@@ -467,7 +427,6 @@ export default function CredentialsPage() {
       accessorFn: (row) => row.metadata.severity,
       meta: {
         kind: 'severity',
-        width: CREDENTIAL_WIDTH.severity,
         label: t('credentials.col.severity', 'Severity'),
       },
       header: ({ column }) => (
@@ -674,34 +633,21 @@ export default function CredentialsPage() {
     />
   )
 
-  const groupLabels = [
-    t('credentials.group.none', 'No grouping'),
-    t('credentials.group.identity', 'Identity'),
-  ]
-  const groupText = groupLabels[identityView ? 1 : 0]
   // Group sits at the toolbar's end from 768 px; on a phone it is in the
   // Filters sheet, so the toolbar's second line holds only the chips.
   const groupSelect = (
-    <Select value={groupValue} onValueChange={(v) => setGroup(v as 'none' | 'identity')}>
-      <SelectTrigger
-        iconOnlyBelow="@5xl/toolbar"
-        className="w-auto gap-2 max-md:hidden"
-        aria-label={t('credentials.group.aria', 'Group credential leaks')}
-        title={groupText}
-      >
-        <Layers className="h-4 w-4 text-muted-foreground" aria-hidden />
-        {/* One width whatever the grouping: sized by every label. */}
-        <span className="sr-only @5xl/toolbar:not-sr-only group-data-[fold=true]/toolbar:sr-only">
-          <ToolbarSlot options={groupLabels} className="max-w-40">
-            <SelectValue />
-          </ToolbarSlot>
-        </span>
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value="none">{groupLabels[0]}</SelectItem>
-        <SelectItem value="identity">{groupLabels[1]}</SelectItem>
-      </SelectContent>
-    </Select>
+    <ToolbarSelect
+      icon={Layers}
+      label={t('credentials.group.by', 'Group by')}
+      value={groupValue}
+      options={[
+        { value: 'none', label: t('credentials.group.none', 'No grouping') },
+        { value: 'identity', label: t('credentials.group.identity', 'Identity') },
+      ]}
+      onValueChange={(v) => setGroup(v)}
+      iconOnlyBelow="@5xl/toolbar"
+      className="max-md:hidden"
+    />
   )
 
   // Title row: the view, its count once, Modified + Reset; Refresh, Export

@@ -8,7 +8,20 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/scan"
 	"github.com/openctemio/openctem/server/pkg/domain/scangov"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
+
+// GovernsRuns reports whether the organization's scan approval mode in
+// force is On or Strict: every scan run then answers to its rules, so a
+// sensor job that is not a run of a saved scan (a scan command) is refused.
+// A read error is returned; callers refuse (fail closed).
+func (s *Service) GovernsRuns(ctx context.Context, tenantID shared.ID) (bool, error) {
+	m, _, _, err := s.modes.EffectiveMode(ctx, tenantID)
+	if err != nil {
+		return false, fmt.Errorf("read scan approval mode: %w", err)
+	}
+	return m != scangov.ModeOff, nil
+}
 
 // CheckRun is the gate every run of a scan passes (manual, scheduled,
 // quick, a start after approval): it answers nil when the organization's

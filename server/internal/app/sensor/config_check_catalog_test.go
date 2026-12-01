@@ -1,6 +1,8 @@
 package sensor
 
 import (
+	"encoding/json"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -11,41 +13,46 @@ import (
 	protov2 "github.com/openctemio/openctem/server/pkg/sensorproto/v2"
 )
 
-// contractChecks is the check catalog v0 every sensor-side emitter shares
-// (research/26 §3; sdk-go pkg/sensorkit and openctemio/sensor emit these
-// ids and codes). The platform catalog must explain each one, and nothing
-// else: a new id or code is added here and in the catalog together.
-var contractChecks = map[string][]string{
-	"tool.*.binary":              {"ok", "not_installed", "broken", "check_error"},
-	"tool.*.selection":           {"not_selected", "policy_excluded"},
-	"tool.*.registration":        {"register_failed"},
-	"tools.available":            {"ok", "none"},
-	"identity.state_persistent":  {"persistent", "not_persistent", "unknown"},
-	"identity.key_renewal":       {"enabled", "disabled", "off_not_persistent", "start_failed"},
-	"storage.outbox_persistent":  {"persistent", "not_persistent", "unknown"},
-	"network.scan_proxy_inherit": {"direct", "inherit_explicit", "inherits_proxy"},
-	"runtime.oom_protect":        {"protected", "not_requested", "unsupported", "no_permission", "failed"},
-	"config.alias_deprecated":    {"legacy_name"},
-	"config.env_unknown":         {"unknown"},
-	"platform.tls":               {"ok", "ca_file_unreadable", "ca_dir_unreadable"},
-	"policy.local":               {"enforced", "absent", "required_absent"},
-	"policy.template_keys":       {"ok", "not_needed", "missing"},
-	"runtime.command_poller":     {"running", "stopped"},
-	"runtime.task_root_memory":   {"in_memory", "on_disk"},
-	"runtime.control_dns":        {"resolving", "address_literal", "via_proxy", "plain_http", "cached_address", "lookup_failed", "recovered"},
-	"network.core_addresses":     {"listed", "not_reported", "none_known"},
-	"runtime.sandbox_network":    {"confined", "userns_disabled_host", "userns_blocked", "userns_restricted", "off", "sandbox_off", "unavailable"},
-	"runtime.sandbox_unconfined": {"sandboxed", "active_refused", "acknowledged"},
-	// openctemio/sensor
-	"config.file_unknown_key":  {"unknown_key"},
-	"config.file_unset_var":    {"unset_var"},
-	"config.commands_disabled": {"daemon_without_commands"},
-	"config.tool_retired":      {"retired_name"},
+// contractChecks is every (id, code) a sensor-side emitter can report: the
+// union of the check registries of sdk-go (sensorkit.CheckRegistry) and
+// openctemio/sensor, copied into testdata/sensor_checks.json by
+// server/scripts/sync-sensor-checks.sh (the release train runs it). The
+// platform catalog must explain each one, and nothing else: a new id or code
+// is registered in its own repository and added to the catalog here.
+func contractChecks(t *testing.T) map[string][]string {
+	t.Helper()
+	raw, err := os.ReadFile("testdata/sensor_checks.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var file map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &file); err != nil {
+		t.Fatal(err)
+	}
+	out := map[string][]string{}
+	for _, src := range []string{"sdk_go", "sensor"} {
+		var s struct {
+			Checks []struct {
+				ID    string   `json:"id"`
+				Codes []string `json:"codes"`
+			} `json:"checks"`
+		}
+		if err := json.Unmarshal(file[src], &s); err != nil || len(s.Checks) == 0 {
+			t.Fatalf("testdata/sensor_checks.json: no checks for %s (%v)", src, err)
+		}
+		for _, c := range s.Checks {
+			out[c.ID] = append(out[c.ID], c.Codes...)
+		}
+	}
+	return out
 }
 
+// TestConfigCheckCatalog_CoversTheContractExactly is the class fix for "the
+// platform does not know this check yet": a check id (or code) a sensor or
+// sdk-go can report with no catalog entry fails here, with the id named.
 func TestConfigCheckCatalog_CoversTheContractExactly(t *testing.T) {
 	var want []string
-	for id, codes := range contractChecks {
+	for id, codes := range contractChecks(t) {
 		for _, c := range codes {
 			want = append(want, id+" "+c)
 		}
@@ -78,7 +85,7 @@ func fullParams() map[string]sensordom.ConfigParam {
 		"tool": {Name: "semgrep"}, "path": {Path: "/var/lib/openctem/state"}, "name": {Name: "SSL_CERT_FILE"},
 		"replacement": {Name: "SENSOR_TOOLS"}, "suggestion": {Name: "SENSOR_MAX_JOBS"}, "key": {Name: "max_job"},
 		"vars": {Names: []string{"HTTPS_PROXY", "NO_PROXY"}}, "count": {Int: &n}, "exit_code": {Int: &n},
-		"host": {Host: "platform.example.com"}, "cause": {Enum: "server_misbehaving"},
+		"host": {Host: "platform.example.com"}, "age_hours": {Int: &n}, "source": {Host: "iptoasn.com"}, "reason": {Enum: "no_echo"}, "ignored": {Names: []string{"nuclei"}}, "cause": {Enum: "server_misbehaving"},
 	}
 }
 
@@ -234,5 +241,68 @@ func TestSortConfigChecks(t *testing.T) {
 	want := []string{"platform.tls", "tool.b.binary", "runtime.command_poller", "policy.local", "identity.key_renewal", "tool.a.binary"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("order %v, want %v", got, want)
+	}
+}
+
+// loadCheckDictionary reads the console's catalog of check texts for a
+// language (web/src/lib/i18n/dictionaries/<lang>/sensorCheck.json).
+func loadCheckDictionary(t *testing.T, lang string) map[string]string {
+	t.Helper()
+	raw, err := os.ReadFile("../../../../web/src/lib/i18n/dictionaries/" + lang + "/sensorCheck.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := map[string]string{}
+	if err := json.Unmarshal(raw, &d); err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
+func placeholders(s string) []string {
+	m := whyParamRE.FindAllString(s, -1)
+	slices.Sort(m)
+	return m
+}
+
+// TestConfigCheckCatalog_EveryTextIsTranslated is the owner rule "every
+// user-facing text exists in en and vi": each catalog entry's title and why
+// has its key in both console dictionaries, the English one equals the
+// catalog's (so the two cannot drift), the Vietnamese one names the same
+// {placeholders}, and the dictionaries hold no key the catalog lacks.
+func TestConfigCheckCatalog_EveryTextIsTranslated(t *testing.T) {
+	en, vi := loadCheckDictionary(t, "en"), loadCheckDictionary(t, "vi")
+	want := map[string]bool{}
+	for _, e := range configCheckCatalog {
+		for part, english := range map[string]string{"title": e.Title, "why": e.Why} {
+			key := CheckMessageKey(e.ID, e.Code, part)
+			want[key] = true
+			if en[key] != english {
+				t.Errorf("%s: en dictionary has %q, the catalog says %q", key, en[key], english)
+			}
+			v := vi[key]
+			if strings.TrimSpace(v) == "" {
+				t.Errorf("%s: no Vietnamese text", key)
+			} else if !slices.Equal(placeholders(v), placeholders(english)) {
+				t.Errorf("%s: Vietnamese placeholders %v differ from English %v", key, placeholders(v), placeholders(english))
+			}
+		}
+	}
+	for _, d := range []map[string]string{en, vi} {
+		for key := range d {
+			if !want[key] {
+				t.Errorf("dictionary key %q has no catalog entry", key)
+			}
+		}
+	}
+}
+
+func TestExplainCheck_CarriesTranslationKeysAndParams(t *testing.T) {
+	ex := ExplainCheck(sensordom.ConfigCheck{ID: "tool.semgrep.binary", Code: "not_installed"})
+	if ex.TitleKey != "sensorCheck.tool.any.binary.not_installed.title" || ex.WhyKey != "sensorCheck.tool.any.binary.not_installed.why" || ex.Params["tool"] != "semgrep" {
+		t.Errorf("%+v", ex)
+	}
+	if u := ExplainCheck(sensordom.ConfigCheck{ID: "nope.never", Code: "x"}); u.TitleKey != "" || u.WhyKey != "" {
+		t.Errorf("an unknown check has no key: %+v", u)
 	}
 }

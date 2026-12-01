@@ -97,7 +97,7 @@ function usePathColumns(node: string): ColumnDef<WebPathEndpoint>[] {
         meta: {
           kind: 'number',
           label: t('attackSurface.paths.col.status', 'Last status'),
-          hideBelow: 520,
+          dropOrder: 5,
         },
         cell: ({ row }) => <span className="tabular-nums">{row.original.last_status || '-'}</span>,
       },
@@ -121,8 +121,7 @@ function usePathColumns(node: string): ColumnDef<WebPathEndpoint>[] {
         meta: {
           kind: 'text',
           label: t('attackSurface.paths.col.contentType', 'Content type'),
-          hideBelow: 900,
-          maxWidth: 180,
+          dropOrder: 3,
         },
         cell: ({ row }) => (
           <span className="block truncate text-sm text-muted-foreground">
@@ -137,7 +136,7 @@ function usePathColumns(node: string): ColumnDef<WebPathEndpoint>[] {
         meta: {
           kind: 'tags',
           label: t('attackSurface.paths.col.technologies', 'Technologies'),
-          hideBelow: 1080,
+          dropOrder: 2,
         },
         cell: ({ row }) => {
           const tech = row.original.technologies ?? []
@@ -160,8 +159,7 @@ function usePathColumns(node: string): ColumnDef<WebPathEndpoint>[] {
         meta: {
           kind: 'datetime-recent',
           label: t('attackSurface.paths.col.firstSeen', 'First seen'),
-          width: 128,
-          hideBelow: 1180,
+          dropOrder: 1,
         },
         cell: ({ row }) => (
           <RelativeTime date={row.original.first_seen_at} className="block truncate" />
@@ -173,8 +171,7 @@ function usePathColumns(node: string): ColumnDef<WebPathEndpoint>[] {
         meta: {
           kind: 'datetime-recent',
           label: t('attackSurface.web.col.lastSeen', 'Last seen'),
-          width: 128,
-          hideBelow: 720,
+          dropOrder: 4,
         },
         cell: ({ row }) => (
           <RelativeTime date={row.original.last_seen_at} className="block truncate" />

@@ -94,7 +94,7 @@ describe('frame width', () => {
       },
     })
     try {
-      render(<DataTable columns={columns} data={rows(1)} mobileCards={false} />)
+      render(<DataTable columns={columns} data={rows(1)} mobileCards={false} columnSizing="kind" />)
       // A 700 px frame drops the Owner column (hideBelow 800) on the first render.
       expect(screen.getAllByRole('columnheader').map((h) => h.textContent)).toEqual(['Name'])
     } finally {

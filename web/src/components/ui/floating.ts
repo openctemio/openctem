@@ -30,13 +30,13 @@ export type FloatingSide = 'top' | 'right' | 'bottom' | 'left'
 export type FloatingPadding = { top: number; right: number; bottom: number; left: number }
 
 /**
- * Width of a menu: its content's, between a floor and a ceiling. The floor is
- * the trigger's width or 128 px (160 px when its items carry icons), the
- * ceiling 360 px or the screen less both gutters. A call site sets a width of
- * its own only when the content needs one (`floating-width-guard.test.ts`).
+ * Width of a menu: its content's, at least its trigger's width, at most 360 px
+ * or the screen less both gutters. There is no fixed floor: a menu of short
+ * items is as narrow as they are, never padded out to a set width (owner
+ * report 2026-12-01; layout matrix `controlDeadRoom`). A call site sets a
+ * width of its own only when the content needs one
+ * (`floating-width-guard.test.ts`).
  */
-export const FLOATING_MENU_MIN_WIDTH = 128
-export const FLOATING_MENU_MIN_WIDTH_ICONS = 160
 export const FLOATING_MENU_MAX_WIDTH = 360
 
 /**

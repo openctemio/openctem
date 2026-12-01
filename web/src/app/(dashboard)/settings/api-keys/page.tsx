@@ -201,9 +201,6 @@ function KeyRowActions({ k, onChanged }: { k: APIKey; onChanged: () => void }) {
 const API_KEY_PAGE_SIZES = [25, 50, 100]
 const API_KEY_SORT_FIELDS = ['name', 'last_used_at', 'expires_at', 'created_at'] as const
 
-/** Table frame widths (px) under which a column folds away; the name, the status and the actions stay. */
-const API_KEY_HIDE_BELOW = { scopes: 1100, lastUsed: 980, key: 780, expires: 600 } as const
-
 export default function APIKeysPage() {
   const { t } = useTranslation()
   const permissionLabel = usePermissionLabel()
@@ -241,7 +238,7 @@ export default function APIKeysPage() {
     () => [
       {
         accessorKey: 'name',
-        meta: { kind: 'name', pin: 'start', minWidth: 200, label: nameLabel },
+        meta: { kind: 'name', pin: 'start', label: nameLabel },
         enableHiding: false,
         header: ({ column }) => <DataTableColumnHeader column={column} title={nameLabel} />,
         cell: ({ row }) => (
@@ -257,7 +254,7 @@ export default function APIKeysPage() {
       },
       {
         id: 'key',
-        meta: { kind: 'id', width: 140, label: keyLabel, hideBelow: API_KEY_HIDE_BELOW.key },
+        meta: { kind: 'id', label: keyLabel, dropOrder: 3 },
         enableSorting: false,
         header: keyLabel,
         cell: ({ row }) => (
@@ -266,7 +263,7 @@ export default function APIKeysPage() {
       },
       {
         id: 'scopes',
-        meta: { kind: 'tags', label: scopesLabel, hideBelow: API_KEY_HIDE_BELOW.scopes },
+        meta: { kind: 'tags', label: scopesLabel, dropOrder: 1 },
         enableSorting: false,
         header: scopesLabel,
         cell: ({ row }) => (
@@ -287,7 +284,7 @@ export default function APIKeysPage() {
         meta: {
           kind: 'datetime-recent',
           label: lastUsedLabel,
-          hideBelow: API_KEY_HIDE_BELOW.lastUsed,
+          dropOrder: 2,
         },
         header: ({ column }) => <DataTableColumnHeader column={column} title={lastUsedLabel} />,
         cell: ({ row }) =>
@@ -301,10 +298,8 @@ export default function APIKeysPage() {
         accessorKey: 'expires_at',
         meta: {
           kind: 'text',
-          minWidth: 120,
-          maxWidth: 220,
           label: expiresLabel,
-          hideBelow: API_KEY_HIDE_BELOW.expires,
+          dropOrder: 4,
         },
         header: ({ column }) => <DataTableColumnHeader column={column} title={expiresLabel} />,
         cell: ({ row }) => <ExpiryCell k={row.original} />,

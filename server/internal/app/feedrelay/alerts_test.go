@@ -98,7 +98,7 @@ func TestAlertBootstrapNeverEnrolled(t *testing.T) {
 	f.svc = f.newService(t, t.TempDir())
 	f.svc.SetNotifier(n)
 	f.at(t, 61*time.Minute)
-	if n.Count() != 1 || !strings.Contains(n.Bodies[0], "bundled sensor has not enrolled") {
+	if n.Count() != 1 || !strings.Contains(n.Bodies[0], "relay sensor has not enrolled yet") {
 		t.Fatalf("bootstrap alert: %v %v", n.Subjects, n.Bodies)
 	}
 }

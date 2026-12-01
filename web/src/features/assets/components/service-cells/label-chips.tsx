@@ -63,10 +63,19 @@ const LABEL_MORE_WIDTH = 40
 const LABEL_ADD_WIDTH = 24 + LABEL_GAP
 /** The widest a label chip gets; a longer label ends in an ellipsis. */
 export const LABEL_CHIP_MAX = 'max-w-40'
+/**
+ * The least of a label the first chip shows, cut, beside "+N": "+N" alone
+ * only when not even this much of one label fits.
+ */
+export const LABEL_MIN_FIRST = 48
+/** The first chip may shrink to its ellipsis (its chip shrinks with it). */
+const FIRST_SHRINKS = 'min-w-0 shrink [&>*]:min-w-0! [&>*]:shrink!'
 
 /**
  * A row's labels on ONE line at the table's row height: as many whole chips
- * as the cell holds (measured, `useFitCount`), each at most 160 px with an
+ * as the cell holds (measured, `useFitCount`; where not even one fits whole,
+ * the first label cut to its ellipsis, "+N" alone only under 48 px of it),
+ * each at most 160 px with an
  * ellipsis and its full text in the tooltip and the accessible name, then
  * "+N", which opens the other labels. With write access a compact "Add
  * label" icon button follows the chips: always shown on a touch screen, on
@@ -85,6 +94,7 @@ export function LabelChips({
     gap: LABEL_GAP,
     more: LABEL_MORE_WIDTH,
     reserve: onSave ? LABEL_ADD_WIDTH : 0,
+    minFirst: LABEL_MIN_FIRST,
   })
   const shown = labels.slice(0, fit)
   const rest = labels.slice(shown.length)
@@ -96,7 +106,12 @@ export function LabelChips({
       className={cn('flex w-full min-w-0 flex-nowrap items-center gap-1', className)}
     >
       {labels.length === 0 && !onSave && <EmptyCell />}
-      {shown.map((l) => {
+      {shown.map((l, i) => {
+        // Only a folded row (or a lone label) cuts its first chip: while every
+        // chip is drawn to be measured, a shrinking first chip collapsed to
+        // 0 px, was never measured, and the row never folded.
+        const shrink =
+          i === 0 && (rest.length > 0 || labels.length === 1) ? FIRST_SHRINKS : 'shrink-0'
         const active = activeLabels?.includes(l) ?? false
         const chip = active ? (
           <FactChip tone="info" className={LABEL_CHIP_MAX} title={l}>
@@ -108,7 +123,7 @@ export function LabelChips({
         )
         if (!onLabelClick)
           return (
-            <span key={l} data-fit-key={l} className={cn('inline-flex shrink-0', LABEL_CHIP_MAX)}>
+            <span key={l} data-fit-key={l} className={cn('inline-flex', shrink, LABEL_CHIP_MAX)}>
               {chip}
             </span>
           )
@@ -129,7 +144,8 @@ export function LabelChips({
               onLabelClick(l)
             }}
             className={cn(
-              'inline-flex shrink-0 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&>[data-slot=fact-chip]]:hover:bg-accent [&>[data-slot=tag]]:hover:bg-accent',
+              'inline-flex rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring [&>[data-slot=fact-chip]]:hover:bg-accent [&>[data-slot=tag]]:hover:bg-accent',
+              shrink,
               LABEL_CHIP_MAX
             )}
           >

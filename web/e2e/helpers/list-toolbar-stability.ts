@@ -710,7 +710,7 @@ export function headerHoldsStill(route: Route) {
           })
 
           // Group (where the list groups from its toolbar).
-          const group = page.getByRole('combobox', { name: /^(group findings|nhóm phát hiện)/i })
+          const group = page.getByRole('combobox', { name: /^(group by|nhóm theo)/i })
           if (list.group && (await group.isVisible())) {
             await step('choose a group', async () => {
               await group.click()

@@ -86,10 +86,17 @@ export function CatalogBadge({ entry }: { entry?: WebPathCatalogEntry }) {
  */
 export function ExcludedBadge({ exclusionId }: { exclusionId?: string }) {
   const { t } = useTranslation()
+  const label = t('attackSurface.originWeb.metric.untested', 'Excluded, untested')
   const badge = (
-    <Badge variant="outline" className="gap-1 border-warning/50 font-normal text-warning">
-      <ShieldOff className="h-3 w-3" aria-hidden />
-      {t('attackSurface.originWeb.metric.untested', 'Excluded, untested')}
+    <Badge
+      variant="outline"
+      className="min-w-0 max-w-full shrink gap-1 border-warning/50 font-normal text-warning"
+    >
+      <ShieldOff className="h-3 w-3 shrink-0" aria-hidden />
+      {/* A narrow cell ends the label in an ellipsis, never cuts it bare. */}
+      <span className="min-w-0 truncate" title={label}>
+        {label}
+      </span>
     </Badge>
   )
   if (!exclusionId) return badge

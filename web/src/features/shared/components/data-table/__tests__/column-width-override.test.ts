@@ -1,12 +1,13 @@
 /**
- * A content-sized table (`columnSizing="content"`, column-sizing.ts) takes
- * its widths from its content: a column declares its kind, never px. An
+ * Every DataTable is content-sized (the default `columnSizing="content"`,
+ * column-sizing.ts) and takes its widths from its content: a column declares
+ * its kind, never px. An
  * override (`width`, `minWidth`, `maxWidth` in a column's meta) is allowed
  * only with its reason beside it (`sizeReason: '...'`), and `hideBelow` (px
  * points that came from fixed widths) gives way to `dropOrder`.
  *
- * Checked in every file that renders a content-sized DataTable and defines
- * its columns there.
+ * Checked in every file that defines DataTable columns (`ColumnDef` or
+ * `DataTableColumnMeta`), unless the file opts out with `columnSizing="kind"`.
  */
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
@@ -65,11 +66,14 @@ describe('content-sized tables declare kinds, not px', () => {
     expect(overrideProblems(`meta: { kind: 'severity', dropOrder: 1 }`)).toHaveLength(0)
   })
 
-  it('every content-sized table file passes', () => {
+  it('every file that defines table columns passes', () => {
     const bad: string[] = []
-    const files = ROOTS.flatMap(sources).filter((f) =>
-      readFileSync(f, 'utf8').includes('columnSizing="content"')
-    )
+    const files = ROOTS.flatMap(sources).filter((f) => {
+      const text = readFileSync(f, 'utf8')
+      return (
+        /\bColumnDef\b|\bDataTableColumnMeta\b/.test(text) && !text.includes('columnSizing="kind"')
+      )
+    })
     expect(files.length).toBeGreaterThan(0)
     for (const f of files) {
       for (const p of overrideProblems(readFileSync(f, 'utf8')))
