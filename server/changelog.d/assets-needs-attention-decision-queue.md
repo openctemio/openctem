@@ -15,4 +15,4 @@
   again. Decisions need `assets:write` and are refused for assets outside the reader's data scope.
 - The Needs attention tab now shows how many reasons have work (it showed only the Decide monitoring count);
   the page says it in words over the list, and hovering the number says it too.
-- Docs: openctemio/docs, Assets › Needs attention guide updated.
+- Docs: https://docs.openctem.io/user-guide/04-discovery/#needs-attention (openctemio/docs#361)
