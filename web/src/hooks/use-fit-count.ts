@@ -20,16 +20,24 @@ export function useFitCount<T extends HTMLElement>(
     more,
     alwaysMore = false,
     reserve = 0,
+    minFirst = 0,
   }: {
     gap: number
     more: number
     alwaysMore?: boolean
     /** Room always kept at the row's end for a control after the items (px, its gap included). */
     reserve?: number | (() => number)
+    /**
+     * The first item can end in an ellipsis: it stays, cut, while this many
+     * px of it fit beside "+N" (`foldToFit`). Its wrapper must then shrink.
+     */
+    minFirst?: number
   }
 ): { rowRef: React.RefObject<T | null>; fit: number } {
   const rowRef = React.useRef<T>(null)
   const widths = React.useRef(new Map<string, number>())
+  // The row width the last fold was computed for.
+  const foldedAt = React.useRef(-1)
   const [fit, setFit] = React.useState(keys.length)
   const [tick, setTick] = React.useState(0)
   // A new array with the same keys (every render) is the same list: the fold
@@ -40,11 +48,13 @@ export function useFitCount<T extends HTMLElement>(
   React.useEffect(() => {
     const row = rowRef.current
     if (!row || typeof ResizeObserver === 'undefined') return
-    let width = row.clientWidth
     const ro = new ResizeObserver(() => {
-      // Only a change of the row's own width can change the fold.
-      if (row.clientWidth === width) return
-      width = row.clientWidth
+      // Only a change of the row's own width can change the fold. Compared
+      // with the width the last fold used, not the width when this observer
+      // started: a table cell that got its column width between the fold and
+      // this effect (a content-sized column measured after the first paint)
+      // left the row folded to "+N" with the room beside it empty.
+      if (row.clientWidth === foldedAt.current) return
       setTick((n) => n + 1)
     })
     ro.observe(row)
@@ -67,12 +77,15 @@ export function useFitCount<T extends HTMLElement>(
     row.querySelectorAll<HTMLElement>('[data-fit-key]').forEach((el) => {
       const key = el.dataset.fitKey
       const w = el.offsetWidth
-      if (key && w > 0) widths.current.set(key, w)
+      // A first item shown cut (`minFirst`) is narrower than itself: keep
+      // the widest width seen (the cache is cleared when the fonts load).
+      if (key && w > (widths.current.get(key) ?? 0)) widths.current.set(key, w)
     })
     // A function reads the room from the page as it is laid out (a figure
     // after the items, measured in the same pass): no first pass without it.
     const kept = typeof reserve === 'function' ? reserve() : reserve
     const total = row.clientWidth
+    foldedAt.current = total
     const unmeasured = list.some((k) => !widths.current.has(k))
     const next =
       total === 0 || unmeasured
@@ -82,7 +95,8 @@ export function useFitCount<T extends HTMLElement>(
             list.map((k) => widths.current.get(k) ?? 0),
             gap,
             more,
-            alwaysMore
+            alwaysMore,
+            minFirst
           )
     // The row's whole width (every item, then "+N" when some always fold),
     // for a content-sized table: its column asks for this width, not for the
@@ -98,7 +112,7 @@ export function useFitCount<T extends HTMLElement>(
     if (next !== fit) setFit(next)
     // The fold settles: it only reads cached widths and the row's own width,
     // which folding does not change.
-  }, [list, tick, fit, gap, more, alwaysMore, reserve])
+  }, [list, tick, fit, gap, more, alwaysMore, reserve, minFirst])
 
   return { rowRef, fit: Math.min(fit, keys.length) }
 }
