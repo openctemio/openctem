@@ -43,4 +43,19 @@ describe('foldToFit', () => {
     expect(foldToFit(147, [50, 50], 4, 40, true)).toBe(1)
     expect(foldToFit(148, [50, 50], 4, 40, true)).toBe(2)
   })
+
+  it('keeps a cut first chip beside "+N" while 48 px of it fit (minFirst)', () => {
+    // A 160 px label and 4 more in 120 px: never "+N" alone.
+    expect(foldToFit(120, [160, 90, 90, 90, 90], 4, 40)).toBe(0)
+    expect(foldToFit(120, [160, 90, 90, 90, 90], 4, 40, false, 48)).toBe(1)
+    // 40 + 4 + 48 = 92: the least that still shows a label.
+    expect(foldToFit(92, [160, 90], 4, 40, false, 48)).toBe(1)
+    expect(foldToFit(91, [160, 90], 4, 40, false, 48)).toBe(0)
+    // A label shorter than 48 px needs only itself.
+    expect(foldToFit(80, [30, 90], 4, 40, false, 48)).toBe(1)
+    // One label alone needs no "+N" beside it.
+    expect(foldToFit(60, [160], 4, 40, false, 48)).toBe(1)
+    // Whole chips still come first: the rule only lifts "+N" alone.
+    expect(foldToFit(300, [100, 100, 100, 100], 4, 40, false, 48)).toBe(2)
+  })
 })

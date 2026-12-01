@@ -13,13 +13,18 @@
  * @param more   width kept for the "+N" opener
  * @param alwaysMore the "+N" opener shows even when every item fits (more items
  *        exist than the row was given), so its room is always kept
+ * @param minFirst a row whose first item can end in an ellipsis (a label chip)
+ *        keeps that item, cut, while `minFirst` px of it fit beside "+N":
+ *        "+N" alone only when not even a cut first item fits. 0 (the
+ *        default): items are never cut (run marks).
  */
 export function foldToFit(
   avail: number,
   widths: number[],
   gap: number,
   more: number,
-  alwaysMore = false
+  alwaysMore = false,
+  minFirst = 0
 ): number {
   const n = widths.length
   const all = widths.reduce((s, w) => s + w, 0) + gap * Math.max(0, n - 1)
@@ -30,6 +35,11 @@ export function foldToFit(
     if (used + w + gap > avail) break
     used += w + gap
     fit += 1
+  }
+  if (fit === 0 && n > 0 && minFirst > 0) {
+    // Alone, the first item needs no "+N" beside it.
+    if (n === 1 && !alwaysMore) return avail >= Math.min(widths[0], minFirst) ? 1 : 0
+    if (avail - more - gap >= Math.min(widths[0], minFirst)) return 1
   }
   return fit
 }

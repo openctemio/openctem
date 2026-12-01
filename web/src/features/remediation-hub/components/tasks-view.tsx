@@ -62,9 +62,6 @@ export type { TaskView }
 
 const BOARD_COLUMNS: TaskState[] = ['open', 'in_progress', 'verifying', 'on_hold', 'done']
 
-/** Table frame widths (px) under which a column folds away; the name and the state stay. */
-export const TASK_HIDE_BELOW = { owner: 560, risk: 720, progress: 860 } as const
-
 export function TasksView({ defaultView = 'open' }: { defaultView?: TaskView }) {
   const { t } = useTranslation()
   const router = useRouter()
@@ -154,7 +151,7 @@ export function TasksView({ defaultView = 'open' }: { defaultView?: TaskView }) 
         meta: {
           kind: 'owner',
           label: t('remediationHub.tasks.columns.owner'),
-          hideBelow: TASK_HIDE_BELOW.owner,
+          dropOrder: 3,
         },
         cell: ({ row }) => (
           <span className="block truncate text-sm" title={ownerOf(row.original)}>
@@ -174,8 +171,7 @@ export function TasksView({ defaultView = 'open' }: { defaultView?: TaskView }) 
         meta: {
           kind: 'text',
           label: t('remediationHub.tasks.columns.progress'),
-          width: 160,
-          hideBelow: TASK_HIDE_BELOW.progress,
+          dropOrder: 1,
         },
         cell: ({ row }) => <TaskProgressCell task={row.original} />,
       },
@@ -186,7 +182,7 @@ export function TasksView({ defaultView = 'open' }: { defaultView?: TaskView }) 
           kind: 'number',
           label: t('remediationHub.tasks.columns.risk'),
           headerHint: t('remediationHub.risk.explain'),
-          hideBelow: TASK_HIDE_BELOW.risk,
+          dropOrder: 2,
         },
         cell: ({ row }) => (
           <span className="text-sm tabular-nums">{row.original.counts.risk_points}</span>

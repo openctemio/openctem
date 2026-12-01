@@ -86,7 +86,6 @@ function useColumns(): ColumnDef<AdminAuditEntry>[] {
       meta: {
         kind: 'name',
         pin: 'start',
-        minWidth: 168,
         label: t('admin.adminActivityTable.action', 'Action'),
       },
       cell: ({ row }) => (
@@ -101,8 +100,6 @@ function useColumns(): ColumnDef<AdminAuditEntry>[] {
       // it gives way down to its floor on a narrow frame.
       meta: {
         kind: 'text',
-        width: 240,
-        minWidth: 160,
         label: t('admin.adminActivityTable.administrator', 'Administrator'),
       },
       cell: ({ row }) => <CellText dir="auto">{toDisplayText(row.original.admin_email)}</CellText>,
@@ -110,7 +107,7 @@ function useColumns(): ColumnDef<AdminAuditEntry>[] {
     {
       accessorKey: 'success',
       header: t('admin.adminActivityTable.result', 'Result'),
-      meta: { kind: 'status', width: 128, label: t('admin.adminActivityTable.result', 'Result') },
+      meta: { kind: 'status', label: t('admin.adminActivityTable.result', 'Result') },
       cell: ({ row }) => <ResultBadge entry={row.original} />,
     },
     {
@@ -118,8 +115,7 @@ function useColumns(): ColumnDef<AdminAuditEntry>[] {
       header: t('admin.adminActivityTable.ipAddress', 'IP address'),
       meta: {
         kind: 'text',
-        width: 144,
-        hideBelow: 900,
+        dropOrder: 1,
         label: t('admin.adminActivityTable.ipAddress', 'IP address'),
       },
       cell: ({ row }) =>
@@ -141,8 +137,6 @@ function useColumns(): ColumnDef<AdminAuditEntry>[] {
         kind: 'datetime-recent',
         // "less than a minute ago" whole; on a narrow frame it wraps rather
         // than push the column, and its header, past the frame's edge.
-        width: 176,
-        minWidth: 120,
         label: t('admin.adminActivityTable.when', 'When'),
       },
       cell: ({ row }) => <RelativeTime date={row.original.created_at} />,

@@ -147,11 +147,6 @@ function UsageCell({
   )
 }
 
-// Frame widths (px) under which a column gives way, so the table fits its
-// frame instead of cutting a header: the description, the code, the type,
-// then the category (all are in the capability's details).
-const CAPABILITY_HIDE_BELOW = { description: 1080, code: 830, type: 700, category: 560 } as const
-
 export function CapabilityTable({
   capabilities,
   usageStats,
@@ -242,8 +237,7 @@ export function CapabilityTable({
         accessorKey: 'name',
         meta: {
           kind: 'text',
-          width: 160,
-          hideBelow: CAPABILITY_HIDE_BELOW.code,
+          dropOrder: 2,
           label: t('scans.capabilities.col.code', 'Code'),
         },
         header: ({ column }) => (
@@ -257,8 +251,7 @@ export function CapabilityTable({
         accessorKey: 'category',
         meta: {
           kind: 'text',
-          width: 140,
-          hideBelow: CAPABILITY_HIDE_BELOW.category,
+          dropOrder: 4,
           label: t('scans.capabilities.col.category', 'Category'),
         },
         header: ({ column }) => (
@@ -276,7 +269,7 @@ export function CapabilityTable({
         accessorKey: 'is_builtin',
         meta: {
           kind: 'status',
-          hideBelow: CAPABILITY_HIDE_BELOW.type,
+          dropOrder: 3,
           label: t('scans.capabilities.col.type', 'Type'),
         },
         header: ({ column }) => (
@@ -300,7 +293,7 @@ export function CapabilityTable({
       },
       {
         id: 'usage',
-        meta: { kind: 'text', width: 160, label: t('scans.capabilities.col.usage', 'Usage') },
+        meta: { kind: 'text', label: t('scans.capabilities.col.usage', 'Usage') },
         header: t('scans.capabilities.col.usage', 'Usage'),
         enableSorting: false,
         cell: ({ row }) => (
@@ -311,8 +304,7 @@ export function CapabilityTable({
         accessorKey: 'description',
         meta: {
           kind: 'text',
-          minWidth: 200,
-          hideBelow: CAPABILITY_HIDE_BELOW.description,
+          dropOrder: 1,
           label: t('scans.capabilities.col.description', 'Description'),
         },
         header: t('scans.capabilities.col.description', 'Description'),

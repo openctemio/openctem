@@ -27,7 +27,7 @@ export function StatusChip({
   const { t } = useTranslation()
   const entry = statusEntry(domain, value)
   return (
-    <span title={title} className="inline-flex">
+    <span title={title} data-slot="status-chip" className="inline-flex">
       <StatusLozenge
         tone={entry?.tone ?? 'triage'}
         icon={entry?.icon ?? DashedCircleGlyph}

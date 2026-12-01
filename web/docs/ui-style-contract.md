@@ -850,8 +850,8 @@ reference.
   `risk` holds the risk score badge: 148 fits its longest text ("Not yet
   scored") in both languages.
 
-- **Column sizing by content** (`columnSizing="content"`, the target for
-  every list; `data-table/column-sizing.ts`, `measure-columns.ts`). A column
+- **Column sizing by content** (`columnSizing="content"`, the default of
+  every DataTable; `data-table/column-sizing.ts`, `measure-columns.ts`). A column
   declares its kind, never px. The table measures the header and the rows on
   screen (one hidden copy per column, one layout, before paint; O(columns x
   rows), only real rows, never skeletons) and sizes each column from that:
@@ -859,10 +859,10 @@ reference.
   | Kind                   | Floor (px)     | Cap (px) | Weight | Below its content |
   | ---------------------- | -------------- | -------- | ------ | ----------------- |
   | `name`                 | min(192, 36vw) | 640      | 4      | ellipsis + title  |
-  | `asset`                | 128            | 360      | 2      | ellipsis + title  |
+  | `asset`                | 176            | 360      | 2      | ellipsis + title  |
   | `text`                 | 96             | 320      | 1      | ellipsis + title  |
   | `tags`                 | 112            | 280      | 1      | folds to "+N"     |
-  | `owner`                | 112            | 240      | 0      | wraps             |
+  | `owner`                | 112            | 240      | 0      | ellipsis + title  |
   | `status`               | 88             | 260      | 0      | never             |
   | `status-edit`          | 120            | 240      | 0      | never             |
   | `id`                   | 72             | 240      | 0      | never             |
@@ -878,20 +878,29 @@ reference.
   | `select`               | 40             | 40       | 0      | never             |
   | `actions`, `decisions` | content        | 200, 400 | 0      | never             |
   1. Each column asks for its content (widest cell or header, padding
-     included), clamped to its floor and cap.
+     included), up to its cap. The floor only bounds how far it may give
+     way; it never widens a column past what it holds, except the row's
+     title (`name`, `asset`), which keeps its floor whatever its names
+     (the page anatomy holds it at 160 px and more from 1440 px; optional
+     columns drop before it goes under).
   2. Spare room: a value longer than its cap grows to its whole length
      (never cut meaning when there is room). A short title then reaches
-     240 px (`TITLE_COMFORT`). No other column grows past its content, and a
+     240 px (`TITLE_COMFORT`), at most 48 px past its longest name. No other column grows past its content, and a
      page's `minWidth` never holds a column wider than its content: the room
-     left goes to the row's end (the row menu column,
-     end-aligned, else the last column), so the columns sit side by side with
+     left goes to the row's end (the row menu column, end-aligned, else an
+     empty end column the table draws), so the columns sit side by side with
      one gap and no blank room between them. A cell that folds its chips
      (`useFitCount`) asks for the width of all of them (`data-fit-natural`),
      up to its cap, not for its folded self.
   3. Short room: optional columns drop first (`meta.dropOrder`: 1 drops first),
      while the title would get less than its content or 320 px; then the
-     flexible columns give way to their floor, the title least; a whole value
-     (a chip, a date, a number, an id) never goes below its content. What is
+     flexible columns give way to their floor, the title only down to a
+     readable width (its names up to 240 px) until every other column is at
+     its floor, then to its own floor; a whole value
+     (a chip, a date, a number, an id) never goes below its content, and
+     neither does a column with a cell that cannot end in an ellipsis where
+     its text sits (a time beside a badge in a flex row, a count after run
+     marks), whatever its kind (measured, `measure-columns.ts` `uncut`). What is
      still missing scrolls the frame (Mode B).
   4. Stability: widths settle once per data set (`sizingKey`: the filters and
      search, not the sort or the page). Paging, sorting and refreshing keep
@@ -906,19 +915,41 @@ reference.
      choice under Columns still wins over dropping.
   6. A cut cell carries its whole value in `title`. The phone card is not
      affected.
+  7. Every body cell is one line (no wrapping text or flex rows), an owner
+     too. A flex row in an end-aligned cell sits at the end, under its
+     header.
+  8. A cell that draws a row of marks and a figure (the scans list's Recent
+     runs: run glyphs, then the success rate) keeps the figure's room and
+     drops whole marks from the old end when the cell is narrow
+     (`RunHistory`, `useFitCount` with `reserve`); it is one line, never cut.
 
-  Lists not yet moved keep the kind defaults below.
+  `columnSizing="kind"` (the kind defaults below, `hideBelow` px points) is
+  left for a table whose rows are never on screen to measure; no list uses
+  it.
 
 - **Column priority**: a column that may drop on a narrow screen sets
-  `meta: { hideBelow: <table frame width in px> }`; `DataTable` hides it below
-  that width instead of scrolling the table sideways. Set it from measured
-  widths, as a running sum in the order columns should join (the asset list's
-  `COLUMN_ROOM`), the checkbox and row actions columns included: with the
-  default columns the row menu is whole inside the frame at scroll 0. A
-  column the viewer turns on or off under Columns keeps that choice.
+  `meta: { dropOrder: <n> }` (1 drops first); `DataTable` drops it while the
+  frame cannot hold every column at its floor, instead of scrolling the
+  table sideways. When that is not enough, the other optional columns step
+  aside from the row's end; the first column, the title, the checkbox, the
+  row menu and decision buttons stay. A column the viewer turns on or off
+  under Columns keeps that choice.
+- **Cells are never cut bare**: a cell whose content runs past its edge ends
+  in an ellipsis (text) or folds (chips, marks); nothing is
+  clipped mid-glyph. A cell truncates only while the table is short of room:
+  no column may cut its value while another column of the table leaves the
+  missing width unused. A number column's header sits on the same side as
+  its values (the `number` kind aligns both at the end).
 - **A chip is never cut by an ellipsis**: a column holding a chip is as wide
   as the chip's longest standard text in English and Vietnamese, or the chip
-  has a defined short form (the Due / SLA chip counts to "999+").
+  has a defined short form (the Due / SLA chip counts to "999+"). In a flex
+  row of a one-line cell a status (a lozenge, a health mark) gives way last:
+  the text beside it ends in its ellipsis first. Only when the frame has no
+  room left after the drops does the status label end in its own ellipsis,
+  its whole text in the cell's title; it is never cut bare.
+- **A link in a one-line cell** that sits inside a box that truncates (a
+  clamped line, a `truncate` box) ends in its own ellipsis; a link that is
+  the cell's own line keeps its block box.
 - **One-line chip rows fold, never cut**: chips in a row that must stay on
   one line are whole or folded into a "+N" popover that lists them all.
   Fold by measured width with `useFitCount` (`foldToFit` is the shared rule,
