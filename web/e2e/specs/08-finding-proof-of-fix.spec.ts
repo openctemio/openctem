@@ -276,7 +276,18 @@ test.describe('Finding proof of fix', { tag: ['@findings'] }, () => {
       await expect(block).toBeVisible({ timeout: 30_000 })
       await expect(block.locator('[data-slot="proof-summary"]')).toContainText('Retest running')
       await expect(row(page, 'retest')).toHaveAttribute('data-state', 'running')
-      await expect(row(page, 'retest').getByRole('button', { name: /Retest now/ })).toBeDisabled()
+      if (phone) {
+        // The checklist is the one button; Retest now sits in the row's menu.
+        await row(page, 'retest').getByRole('button', { name: 'Actions for Retest' }).click()
+        await expect(
+          page
+            .getByRole('menuitem', { name: /Retest now/ })
+            .or(page.getByRole('dialog').getByRole('button', { name: /Retest now/ }))
+        ).toBeDisabled()
+        await page.keyboard.press('Escape')
+      } else {
+        await expect(row(page, 'retest').getByRole('button', { name: /Retest now/ })).toBeDisabled()
+      }
       // The next step is the checklist while the retest runs.
       await expect(block.locator('[data-primary="true"]')).toHaveAttribute(
         'data-action',
