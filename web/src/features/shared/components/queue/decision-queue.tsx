@@ -6,10 +6,10 @@
  * leaving the page. One component for every such page (Assets › Needs
  * attention, Attack surface › Review).
  *
- * - From 1024 px: the reasons as one bordered list at the start, the selected
+ * - From 1440 px: the reasons as one bordered list at the start, the selected
  *   reason's rows beside it (the caller's table and bulk actions). The detail
  *   takes the rest of the content width, so a wide screen has no dead room.
- * - Below 1024 px: the list is the page; a reason opens as a full view with
+ * - Below 1440 px: the list is the page; a reason opens as a full view with
  *   Back (the address holds the reason, so the browser's Back works too).
  * - Reasons with work are listed in the caller's order (by impact, fixed: a
  *   row never moves when a count changes). Reasons at 0 fold into one quiet
@@ -29,7 +29,7 @@ import Link from '@/components/link'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTranslation } from '@/context/i18n-provider'
-import { useIsMobile, useIsTablet } from '@/hooks/use-mobile'
+import { useIsSplitWide } from '@/hooks/use-mobile'
 import { formatNumber } from '@/lib/app-locale'
 import { safeHref } from '@/lib/safe-href'
 import { cn } from '@/lib/utils'
@@ -73,16 +73,20 @@ export function pickReason(
 ): DecisionQueueReason | null {
   const explicit = selectedId ? reasons.find((r) => r.id === selectedId) : undefined
   if (explicit) return explicit
-  const work = reasons.filter((r) => (r.kind ?? 'work') === 'work')
-  const withWork = work.find(hasWork)
-  if (withWork) return withWork
-  if (work.some((r) => r.count === undefined)) return null
+  // In list order: a reason is picked only once every reason before it has
+  // its count, so the pane never opens one reason and then jumps to another
+  // (nor reads the rows of each on the way).
+  for (const r of reasons) {
+    if ((r.kind ?? 'work') !== 'work') continue
+    if (r.count === undefined) return null
+    if (r.count > 0) return r
+  }
   return reasons.find((r) => r.kind === 'view') ?? reasons[0] ?? null
 }
 
 interface DetailContext {
   reason: DecisionQueueReason
-  /** Below 1024 px the detail is a full view with Back. */
+  /** Below 1440 px the detail is a full view with Back. */
   pushed: boolean
   backHref: string
   backLabel: string
@@ -90,11 +94,9 @@ interface DetailContext {
 
 const DecisionQueueContext = createContext<DetailContext | null>(null)
 
-/** Below 1024 px (phone and tablet): one pane at a time. */
+/** Below 1440 px: one pane at a time (the table needs the width). */
 function useOnePane(): boolean {
-  const phone = useIsMobile()
-  const tablet = useIsTablet()
-  return phone || tablet
+  return !useIsSplitWide()
 }
 
 export interface DecisionQueueProps {
@@ -105,7 +107,7 @@ export interface DecisionQueueProps {
   reasons: readonly DecisionQueueReason[]
   /** The reason in the address, if any. */
   selectedId?: string
-  /** Where Back goes below 1024 px: the list itself. */
+  /** Where Back goes below 1440 px: the list itself. */
   backHref: string
   backLabel: string
   /**
@@ -272,7 +274,7 @@ export function useDecisionQueueReason(): DecisionQueueReason | null {
 }
 
 /**
- * The head of the detail pane: Back (below 1024 px), the reason as the
+ * The head of the detail pane: Back (below 1440 px), the reason as the
  * heading, its count, the why line, and the reason's own actions at the end
  * (Open in the inventory, Scan, Approve all). The count is the body's live
  * total when given, else the list's.
