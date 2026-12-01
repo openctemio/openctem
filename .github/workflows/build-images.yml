@@ -11,7 +11,9 @@ name: Build images
 #            workflow + the key script.
 #   exists   ghcr.io/openctemio/ci-images/<image>:<tag> exists AND its build
 #            provenance attestation was made by THIS workflow on a trusted ref
-#            (.github/scripts/ci-image-resolve.sh). Then nothing is built.
+#            (.github/scripts/ci-image-resolve.sh) AND it was built within
+#            CI_IMAGE_MAX_AGE_HOURS (6): an older image may carry packages with
+#            a newer advisory, so it counts as missing. Then nothing is built.
 #   missing  buildx build with the registry cache (written by develop pushes
 #            only), push, attest. Two callers racing on one key take a lock
 #            (job concurrency keyed by image group + key); the second finds the
@@ -272,6 +274,11 @@ jobs:
           labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
           provenance: false
           sbom: false
+          # The OS patch stages (and the stages that upgrade packages on top of
+          # them) are never taken from the layer cache: `apk upgrade` is the same
+          # instruction on the same base every day, so a cached layer would keep
+          # the packages of the day it was built (web/Dockerfile, OS_PATCH_EPOCH).
+          no-cache-filters: alpine-patched,alpine-patched-prod,console,production
           cache-from: type=registry,ref=${{ env.REGISTRY }}/web:buildcache
           cache-to: ${{ steps.meta.outputs.cache_to == 'true' && format('type=registry,ref={0}/web:buildcache,mode=max', env.REGISTRY) || '' }}
       - name: Build console
@@ -287,6 +294,11 @@ jobs:
           labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
           provenance: false
           sbom: false
+          # The OS patch stages (and the stages that upgrade packages on top of
+          # them) are never taken from the layer cache: `apk upgrade` is the same
+          # instruction on the same base every day, so a cached layer would keep
+          # the packages of the day it was built (web/Dockerfile, OS_PATCH_EPOCH).
+          no-cache-filters: alpine-patched,alpine-patched-prod,console,production
           cache-from: type=registry,ref=${{ env.REGISTRY }}/web:buildcache
       - name: Attest api
         if: steps.api.outputs.digest != ''
