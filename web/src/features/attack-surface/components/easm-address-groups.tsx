@@ -152,12 +152,18 @@ export function AddressGroupsCard({
   canAdd,
   onSnooze,
   limit,
+  embedded = false,
 }: {
   card: EASMSuggestionCard
   canAdd: boolean
   onSnooze?: () => void
   /** The overview shows the first groups only. */
   limit?: number
+  /**
+   * Drawn in the Review page's pane, under the pane's own heading: no card
+   * frame and no title of its own.
+   */
+  embedded?: boolean
 }) {
   const { t } = useTranslation()
   const canDecide = useHasPermission(Permission.AssetsWrite)
@@ -828,20 +834,26 @@ export function AddressGroupsCard({
     )
   }
 
+  const Frame = embedded ? 'div' : Card
+  const Head = embedded ? 'div' : CardHeader
+  const Body = embedded ? 'div' : CardContent
+  const Desc = embedded ? 'p' : CardDescription
   return (
-    <Card data-testid="decide-card-addresses">
-      <CardHeader className="pb-3">
-        <CardTitle className="flex items-center gap-2 text-base">
-          <Network className="h-4 w-4 text-muted-foreground" aria-hidden />
-          {plural(
-            t,
-            'attackSurface.decide.addresses.title',
-            needYou,
-            '1 address your in-scope names resolve to',
-            '{count} addresses your in-scope names resolve to'
-          )}
-        </CardTitle>
-        <CardDescription>
+    <Frame data-testid="decide-card-addresses" className={embedded ? 'space-y-3' : undefined}>
+      <Head className={embedded ? 'space-y-1' : 'pb-3'}>
+        {!embedded && (
+          <CardTitle className="flex items-center gap-2 text-base">
+            <Network className="h-4 w-4 text-muted-foreground" aria-hidden />
+            {plural(
+              t,
+              'attackSurface.decide.addresses.title',
+              needYou,
+              '1 address your in-scope names resolve to',
+              '{count} addresses your in-scope names resolve to'
+            )}
+          </CardTitle>
+        )}
+        <Desc className={embedded ? 'text-sm text-muted-foreground' : undefined}>
           {t(
             'attackSurface.decide.addresses.value',
             'Add them to scan every port of these addresses. Today only the names are scanned, so a service that answers on the address without a name is missed.'
@@ -850,14 +862,14 @@ export function AddressGroupsCard({
             'attackSurface.decide.addresses.caution',
             'A name never makes an address yours: it may be shared, or released and now used by someone else. Add only addresses you know are yours.'
           )}
-        </CardDescription>
+        </Desc>
         {summaryParts.length > 0 && (
           <p className="text-sm" data-testid="decide-summary">
             {summaryParts.join(', ')}
           </p>
         )}
-      </CardHeader>
-      <CardContent className="space-y-3">
+      </Head>
+      <Body className="space-y-3">
         <div className="flex flex-wrap items-center gap-2" data-testid="decide-groups-toolbar">
           {ownAddrs.length > 0 && (
             <label className="flex items-center gap-2 text-sm">
@@ -976,9 +988,9 @@ export function AddressGroupsCard({
 
         {askedSection}
         {sharedSection}
-      </CardContent>
+      </Body>
       {dialog}
-    </Card>
+    </Frame>
   )
 }
 

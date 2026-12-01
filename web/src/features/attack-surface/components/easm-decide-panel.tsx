@@ -19,7 +19,8 @@
  */
 
 import { useSettleSignal } from '@/features/shared/components/settle-group'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
+import type { ColumnDef } from '@tanstack/react-table'
 import Link from '@/components/link'
 import { Crosshair, Globe } from 'lucide-react'
 import { toast } from 'sonner'
@@ -38,7 +39,9 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTranslation } from '@/context/i18n-provider'
 import { useTenant } from '@/context/tenant-provider'
-import { EmptyState, ErrorState } from '@/features/shared'
+import { DataTable, EmptyState, ErrorState } from '@/features/shared'
+import type { DataTableBulk } from '@/features/shared/components/data-table/data-table-selection'
+import { AssetPeekLink } from '@/features/assets/components/asset-peek'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import type { EASMSuggestionCard } from '@/lib/api/generated'
 import { createScopeTargetsBulk, invalidateScopeCache } from '@/features/scope/api/use-scope-api'
@@ -330,6 +333,130 @@ function ConfirmedCard({
         )}
       />
     </Card>
+  )
+}
+
+/**
+ * The Review pane of "Confirmed assets no entry covers": one row per asset,
+ * added to scope by selection (the bulk bar) or all at once (`AddAll`), each
+ * time after a dialog listing the exact entries. scope:write only.
+ */
+export function ConfirmedAssetsTable({
+  card,
+  canAdd,
+}: {
+  card: EASMSuggestionCard
+  canAdd: boolean
+}) {
+  const { t } = useTranslation()
+  const assets = useMemo(() => card.assets ?? [], [card.assets])
+  type Row = (typeof assets)[number]
+  const [selected, setSelected] = useState<Row[]>([])
+  const [confirming, setConfirming] = useState<ScopeItem[] | null>(null)
+  const toItems = (rows: Row[]): ScopeItem[] =>
+    rows.map((a) => ({ target_type: a.target_type ?? 'domain', pattern: a.name ?? '' }))
+  const columns = useMemo<ColumnDef<Row>[]>(
+    () => [
+      {
+        id: 'name',
+        meta: { kind: 'name' },
+        header: t('attackSurface.queue.col.name', 'Name'),
+        cell: ({ row }) => (
+          <AssetPeekLink assetId={row.original.asset_id} className="font-medium">
+            {row.original.name}
+          </AssetPeekLink>
+        ),
+      },
+      {
+        id: 'type',
+        meta: { kind: 'text' },
+        header: t('attackSurface.decide.confirmed.col.entry', 'Scope entry it adds'),
+        cell: ({ row }) => (
+          <code className="break-all font-mono text-xs">
+            {`${row.original.target_type ?? 'domain'}: ${row.original.name ?? ''}`}
+          </code>
+        ),
+      },
+    ],
+    [t]
+  )
+  const bulk: DataTableBulk<Row> | undefined = canAdd
+    ? {
+        rowLabel: (r) => r.name ?? '',
+        noun: (count) => t('attackSurface.queue.selectedNoun', 'names selected', { count }),
+        onSelectionChange: (sel) => setSelected(sel?.kind === 'ids' ? sel.rows : []),
+        actions: (
+          <Button size="sm" variant="ghost" onClick={() => setConfirming(toItems(selected))}>
+            {plural(
+              t,
+              'attackSurface.decide.add',
+              selected.length,
+              'Add 1 to scope',
+              'Add {count} to scope'
+            )}
+          </Button>
+        ),
+      }
+    : undefined
+  return (
+    <div className="space-y-3" data-testid="decide-confirmed-table">
+      <p className="text-sm text-muted-foreground">
+        {t(
+          'attackSurface.decide.confirmed.description',
+          'They were confirmed as yours before confirming added a scope entry, so scans skip them. Add their exact entries to scan them.'
+        )}
+      </p>
+      <DataTable
+        columns={columns}
+        data={assets}
+        getRowId={(r) => r.asset_id ?? r.name ?? ''}
+        caption={t('attackSurface.review.reason.confirmed', 'Confirmed, not in scope')}
+        bulk={bulk}
+        emptyMessage={t('attackSurface.decide.emptyTitle', 'Nothing to decide')}
+      />
+      <AcceptDialog
+        open={confirming !== null}
+        onOpenChange={(o) => !o && setConfirming(null)}
+        items={confirming ?? []}
+        reason={t(
+          'attackSurface.decide.confirmed.reason',
+          'Assets confirmed as the organization’s'
+        )}
+      />
+    </div>
+  )
+}
+
+/** "Add all N to scope" for the confirmed assets: the pane head's action. */
+export function ConfirmedAddAll({ card }: { card: EASMSuggestionCard }) {
+  const { t } = useTranslation()
+  const [open, setOpen] = useState(false)
+  const items: ScopeItem[] = (card.assets ?? []).map((a) => ({
+    target_type: a.target_type ?? 'domain',
+    pattern: a.name ?? '',
+  }))
+  if (items.length === 0) return null
+  return (
+    <>
+      <Button onClick={() => setOpen(true)}>
+        {plural(
+          t,
+          'attackSurface.decide.addAll',
+          items.length,
+          'Add 1 to scope',
+          'Add all {count} to scope'
+        )}
+      </Button>
+      <AcceptDialog
+        open={open}
+        onOpenChange={setOpen}
+        items={items}
+        reason={t(
+          'attackSurface.decide.confirmed.reason',
+          'Assets confirmed as the organization’s'
+        )}
+      />
+    </>
   )
 }
 
