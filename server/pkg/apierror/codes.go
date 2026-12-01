@@ -92,6 +92,7 @@ var registry = map[Code]Spec{
 	// Scan trigger: the scan was found, something it uses was not.
 	CodePipelineNotFound:      {http.StatusNotFound, "This scan's workflow was not found: it may have been deleted. Edit the scan and choose another workflow."},
 	CodeScanDependencyMissing: {http.StatusNotFound, "Something this scan uses was not found, for example the tool of a workflow step. Check the scan and its workflow, then run it again."},
+	CodeScanApprovalRequired:  {http.StatusConflict, "This scan needs an approval before it runs. Submit the scan for approval from Scans, or start an emergency run."},
 
 	// Retest of a finding (docs/architecture/finding-retest-strategy.md);
 	// details.reason carries the retest reason code.
@@ -178,6 +179,9 @@ const (
 	// CodeScanDependencyMissing: a reference of the scan (a workflow step's
 	// tool, ...) was not found when it was triggered.
 	CodeScanDependencyMissing Code = "SCAN_DEPENDENCY_MISSING"
+	// CodeScanApprovalRequired: the organization's scan approval rules
+	// cover what was asked, and no approval does.
+	CodeScanApprovalRequired Code = "SCAN_APPROVAL_REQUIRED"
 )
 
 // statusMessages is the fallback when a code is not registered.
