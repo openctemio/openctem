@@ -2507,7 +2507,6 @@ function FindingsContent() {
       icon={Layers}
       label={t('findings.toolbar.groupBy', 'Group by')}
       value={groupBy ?? 'none'}
-      noneValue="none"
       options={[
         { value: 'none', label: t('findings.toolbar.groupNone', 'No grouping') },
         ...GROUP_BY_DIMENSIONS.map((d) => ({
@@ -2520,7 +2519,6 @@ function FindingsContent() {
         setGroupParam(v === 'none' ? '' : v)
       }}
       iconOnlyBelow="@5xl/toolbar"
-      aria-label={t('findings.toolbar.groupLabel', 'Group findings')}
       data-testid="findings-group-by"
     />
   )
