@@ -1516,6 +1516,31 @@ can hold `packages: write` without such a guard.
 5. `collect` verifies again and returns `api`, `web`, `console`,
    `allinone` as `ghcr.io/openctemio/ci-images/<image>@sha256:...`, and `push`.
 
+**Keeping images current.** An image keyed by content can go stale without its
+content changing: the web and console images upgrade OpenSSL in the
+`alpine-patched` stages (`apk upgrade`), and an advisory that lands after the
+image was built makes image-guard fail every run that reuses it (the merge
+queue stops). Two rules prevent that:
+- The OS patch stages are never read from a layer cache. `build-images.yml`
+  passes `no-cache-filters` (`alpine-patched`, `alpine-patched-prod`, and the
+  `console` and `production` stages that upgrade zlib and add libraries on top)
+  to the web and console builds, because the registry cache would restore the
+  `apk upgrade` layer unchanged (same instruction, same base). The Dockerfile
+  also takes `ARG OS_PATCH_EPOCH` in those stages; bump the date to force a
+  refresh by hand and re-key the image. Release builds use no cache at all
+  (`check-release-no-cache.sh`). `check-os-patch-stages.sh` fails when a patch
+  stage lacks the argument or is missing from a web build's filters.
+- A reused image must be recent. `ci-image-resolve.sh` treats an image whose
+  build time (the `created` field of its image config) is older than
+  `CI_IMAGE_MAX_AGE_HOURS` (default 6, 0 turns it off) as missing, so the next
+  push or queue run rebuilds it with current packages; a develop push re-tags
+  the plain key with the fresh image, a queue run uses its own `q-` tag. An
+  advisory is therefore never blocking for longer than that window plus the
+  vulnerability database delay, and no one edits a Dockerfile for it. A pull
+  request run resolves read-only: it reuses an image only while it is recent and
+  otherwise builds locally (fresh packages), so what it proves is that a local
+  build passes image-guard, not that the shared image does.
+
 **Callers** pull the digest and tag it as the old local name (`local/openctem-server:e2e`,
 `local/openctem:ci`, ...), so everything after the build is unchanged. When
 `push` is `false` (below) they build locally exactly as before.
