@@ -64,7 +64,7 @@ func (h *AssetHandler) GetRisk(w http.ResponseWriter, r *http.Request) {
 		apierror.BadRequest("Asset ID is required").WriteJSON(w)
 		return
 	}
-	ex, err := h.service.ExplainRisk(r.Context(), tenantID, id, middleware.GetUserID(r.Context()), middleware.IsAdmin(r.Context()))
+	ex, err := h.service.ExplainRisk(r.Context(), tenantID, id)
 	if err != nil {
 		h.handleServiceError(w, err)
 		return

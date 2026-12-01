@@ -13,6 +13,7 @@ import (
 	"time"
 
 	assetapp "github.com/openctemio/openctem/server/internal/app/asset"
+	"github.com/openctemio/openctem/server/internal/app/datascope"
 	"github.com/openctemio/openctem/server/internal/app/integration"
 	"github.com/openctemio/openctem/server/internal/infra/http/handler"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
@@ -283,6 +284,11 @@ func newTestHandler() *handler.AssetHandler {
 	log := logger.NewDevelopment()
 	v := validator.New()
 	svc := assetapp.NewAssetService(repo, log)
+	// By-id reads go through the enforcer (fail closed without one); it
+	// reads the caller the way the auth middleware sets it.
+	svc.SetDataScope(datascope.New(tenantAssets{}, func(ctx context.Context) datascope.Caller {
+		return datascope.Caller{UserID: middleware.GetUserID(ctx), IsAdmin: middleware.IsAdmin(ctx)}
+	}, log))
 	return handler.NewAssetHandler(svc, v, log)
 }
 

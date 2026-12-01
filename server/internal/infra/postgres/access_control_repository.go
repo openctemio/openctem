@@ -14,6 +14,7 @@ import (
 
 	"github.com/openctemio/openctem/server/pkg/domain/accesscontrol"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/filterspec"
 )
 
 // AccessControlRepository implements accesscontrol.Repository using PostgreSQL.
@@ -839,16 +840,28 @@ func (r *AccessControlRepository) scanAssetOwner(
 // USER-ASSET ACCESS QUERIES
 // =============================================================================
 
-// ListAccessibleAssets returns all asset IDs a user can access within a tenant.
-func (r *AccessControlRepository) ListAccessibleAssets(ctx context.Context, tenantID, userID shared.ID) ([]shared.ID, error) {
-	// Use the materialized view for performance
+// ListAccessibleAssets pages the asset IDs in a user's scope rows within a
+// tenant (ordered by id), leaving out the assets of a private program the
+// user is not a member of (RFC-065 §15.3): a scope row never reveals a
+// hidden asset.
+func (r *AccessControlRepository) ListAccessibleAssets(ctx context.Context, tenantID, userID shared.ID, limit, offset int) ([]shared.ID, error) {
+	if limit <= 0 {
+		return nil, nil
+	}
+	if offset < 0 {
+		offset = 0
+	}
+	//nolint:gosec // G202: fixed SQL fragments and numbered placeholders only
 	query := `
-		SELECT DISTINCT asset_id
-		FROM user_accessible_assets
-		WHERE tenant_id = $1 AND user_id = $2
+		SELECT DISTINCT uaa.asset_id
+		FROM user_accessible_assets uaa
+		WHERE uaa.tenant_id = $1 AND uaa.user_id = $2
+		  AND ` + filterspec.NotHiddenSQL("uaa.asset_id", 2, 1) + `
+		ORDER BY uaa.asset_id
+		LIMIT $3 OFFSET $4
 	`
 
-	rows, err := r.db.QueryContext(ctx, query, tenantID.String(), userID.String())
+	rows, err := r.db.QueryContext(ctx, query, tenantID.String(), userID.String(), limit, offset)
 	if err != nil {
 		return nil, fmt.Errorf("failed to list accessible assets: %w", err)
 	}
@@ -873,26 +886,6 @@ func (r *AccessControlRepository) ListAccessibleAssets(ctx context.Context, tena
 	}
 
 	return assetIDs, nil
-}
-
-// CanAccessAsset checks if a user can access a specific asset.
-func (r *AccessControlRepository) CanAccessAsset(ctx context.Context, userID, assetID shared.ID) (bool, error) {
-	// First try materialized view (fast)
-	query := `
-		SELECT EXISTS(
-			SELECT 1 FROM user_accessible_assets uaa
-			JOIN assets a ON a.id = uaa.asset_id AND a.tenant_id = uaa.tenant_id
-			WHERE uaa.user_id = $1 AND uaa.asset_id = $2
-		)
-	`
-
-	var exists bool
-	err := r.db.QueryRowContext(ctx, query, userID.String(), assetID.String()).Scan(&exists)
-	if err != nil {
-		return false, fmt.Errorf("failed to check asset access: %w", err)
-	}
-
-	return exists, nil
 }
 
 // GetUserAssetAccess gets the user's access details for an asset.

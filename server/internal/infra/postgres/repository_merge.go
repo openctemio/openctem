@@ -8,6 +8,7 @@ import (
 
 	"github.com/lib/pq"
 
+	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/cirun"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
@@ -43,6 +44,10 @@ type RepositoryMergeGroup struct {
 const (
 	RefusedPolicyConflict     = "gate_policy_conflict"
 	RefusedPolicyIncomparable = "gate_policies_incomparable"
+	// RefusedProgramScope: the assets differ in private program
+	// confidentiality; a duplicate review was raised for a person to decide
+	// (asset_merge_program.go).
+	RefusedProgramScope = "program_scope"
 )
 
 // RepositoryMergeReport counts what a merge moved (or a dry run would).
@@ -59,8 +64,9 @@ type RepositoryMergeReport struct {
 	Expectations int                    `json:"coverage_expectations"`
 	MergeDetails []RepositoryMergeGroup `json:"merges,omitempty"`
 	FailedGroups int                    `json:"failed_groups,omitempty"`
-	// RefusedGroups were left alone: their assets carry several gate
-	// policies (see RepositoryMergeGroup.GatePolicies).
+	// RefusedGroups were left alone (RepositoryMergeGroup.Refused): their
+	// assets carry several gate policies, or differ in private program
+	// confidentiality.
 	RefusedGroups int      `json:"refused_groups,omitempty"`
 	FailureDetail []string `json:"failures,omitempty"`
 }
@@ -266,6 +272,20 @@ func (r *RepositoryMergeRepository) MergeDuplicateRepositories(ctx context.Conte
 				g.Refused = RefusedPolicyConflict
 			}
 		}
+		if g.Refused == "" {
+			differs, err := programScopeDiffers(ctx, r.db, tenantID.String(), g.KeepAssetID, g.MergeAssetIDs)
+			if err != nil {
+				return nil, err
+			}
+			if len(differs) > 0 {
+				g.Refused = RefusedProgramScope
+				if apply {
+					if err := raiseProgramScopeReview(ctx, r.db, tenantID.String(), g.KeepAssetID, g.MergeAssetIDs); err != nil {
+						return nil, err
+					}
+				}
+			}
+		}
 		if g.Refused != "" {
 			rep.RefusedGroups++
 			continue
@@ -365,7 +385,18 @@ func (r *RepositoryMergeRepository) mergeGroup(ctx context.Context, tenantID sha
 	if locked != len(g.ids()) {
 		return fmt.Errorf("the group changed since it was found")
 	}
+	// Checked again under the locks: confidentiality may have changed since
+	// the group was found.
+	if differs, err := programScopeDiffers(ctx, tx, tid, g.KeepAssetID, g.MergeAssetIDs); err != nil {
+		return err
+	} else if len(differs) > 0 {
+		return asset.ErrMergeHeldForReview
+	}
 	if err := r.keepStrictestPolicy(ctx, tx, tenantID, g); err != nil {
+		return err
+	}
+	hidden, err := mergedHiddenPrograms(ctx, tx, tid, g.MergeAssetIDs)
+	if err != nil {
 		return err
 	}
 	if err := mergeAssetReferences(ctx, tx, tid, noReview, g.KeepAssetID, g.MergeAssetIDs); err != nil {
@@ -373,10 +404,10 @@ func (r *RepositoryMergeRepository) mergeGroup(ctx context.Context, tenantID sha
 	}
 	for _, id := range g.MergeAssetIDs {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO asset_merge_log (tenant_id, kept_asset_id, kept_asset_name,
-				merged_asset_id, merged_asset_name, correlation_type, action, source, created_at)
+				merged_asset_id, merged_asset_name, correlation_type, action, source, created_at, merged_hidden_programs)
 			SELECT $1, $2, (SELECT name FROM assets WHERE tenant_id = $1 AND id = $2),
 				$3, (SELECT name FROM assets WHERE tenant_id = $1 AND id = $3),
-				'repository_identity', 'merge', 'system', NOW()`, tid, g.KeepAssetID, id); err != nil {
+				'repository_identity', 'merge', 'system', NOW(), $4::uuid[]`, tid, g.KeepAssetID, id, hiddenProgramsArg(hidden, id)); err != nil {
 			return fmt.Errorf("log merge: %w", err)
 		}
 	}

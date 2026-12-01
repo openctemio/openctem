@@ -176,22 +176,17 @@ func (r *ScopeCoverageRepository) CountVisibleAssets(ctx context.Context, tenant
 	if len(ids) == 0 {
 		return 0, nil
 	}
-	var user any
-	if scope != nil {
-		if !scope.TenantID.IsZero() && scope.TenantID != tenantID {
-			return 0, nil // a scope for another tenant admits nothing
-		}
-		if scope.Restricted() {
-			user = scope.UserID.String()
-		}
+	if scope != nil && !scope.TenantID.IsZero() && scope.TenantID != tenantID {
+		return 0, nil // a scope for another tenant admits nothing
 	}
+	// Every scope applies, also an unrestricted one: it still leaves out the
+	// assets of a private program the caller is not a member of.
+	scopeCond, args := dataScopeCond("a.id", scope, []any{tenantID.String(), pq.Array(ids)})
 	var n int
+	//nolint:gosec // G202: scopeCond is built from fixed SQL and numbered placeholders
 	err := r.db.QueryRowContext(ctx, `
 		SELECT count(*) FROM assets a
-		WHERE a.tenant_id = $1 AND a.id = ANY($2::uuid[])
-		  AND ($3::uuid IS NULL OR a.id IN (
-		       SELECT u.asset_id FROM user_accessible_assets u WHERE u.user_id = $3::uuid AND u.tenant_id = $1))`,
-		tenantID.String(), pq.Array(ids), user).Scan(&n)
+		WHERE a.tenant_id = $1 AND a.id = ANY($2::uuid[]) AND `+scopeCond, args...).Scan(&n)
 	if err != nil {
 		return 0, fmt.Errorf("count visible assets: %w", err)
 	}
