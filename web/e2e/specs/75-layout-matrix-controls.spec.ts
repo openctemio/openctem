@@ -572,6 +572,19 @@ test.describe('layout matrix detector: control dead room', { tag: ['@shell'] }, 
     expect(await findMenuDeadRoom(page)).toEqual([])
   })
 
+  test('is quiet for a menu whose hint lines wrap at its width', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.setContent(
+      doc(`<button aria-controls="m3" style="width:40px;height:32px">...</button>
+       <div id="m3" data-slot="dropdown-menu-content" role="menu" style="position:absolute;top:40px;left:0;width:360px;padding:4px;border:1px solid #ccc">
+         <div role="menuitem" style="display:flex;flex-direction:column;align-items:flex-start;padding:6px 8px">
+           <span>Ours</span><span style="font-size:12px">${'It belongs to your organization and stays in the inventory. '.repeat(3)}</span>
+         </div>
+       </div>`)
+    )
+    expect(await findMenuDeadRoom(page)).toEqual([])
+  })
+
   test('judges a list as wide as its trigger by the trigger', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.setContent(
