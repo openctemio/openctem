@@ -334,7 +334,7 @@ export default function AttackPathsPage() {
         {targets.length > 0 && (
           <Select value={targetId ?? undefined} onValueChange={(v) => setParam('target', v)}>
             <SelectTrigger
-              className="min-w-0 flex-1 sm:w-56 sm:flex-none"
+              className="min-w-0 flex-1 sm:max-w-72 sm:flex-none"
               aria-label={t('prioritization.attackPath.targetLabel', 'Target asset')}
             >
               <SelectValue

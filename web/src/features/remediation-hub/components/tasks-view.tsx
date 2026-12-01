@@ -20,7 +20,7 @@ import {
   useSensor,
   useSensors,
 } from '@dnd-kit/core'
-import { ClipboardList, LayoutGrid, SquareCode, Table2 } from 'lucide-react'
+import { ArrowUpDown, ClipboardList, LayoutGrid, SquareCode, Table2 } from 'lucide-react'
 import { toast } from 'sonner'
 import Link from '@/components/link'
 import { useTranslation } from '@/context/i18n-provider'
@@ -29,13 +29,7 @@ import { Permission } from '@/lib/permissions'
 import { useOpenForm } from '@/hooks/use-open-form'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/confirm-dialog'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
+import { ToolbarSelect } from '@/features/shared/components/toolbar-select'
 import {
   DataTable,
   FilterSelect,
@@ -67,9 +61,6 @@ import { opensSheet, useSheetListNav, useSheetParam } from '@/hooks/use-sheet-pa
 export type { TaskView }
 
 const BOARD_COLUMNS: TaskState[] = ['open', 'in_progress', 'verifying', 'on_hold', 'done']
-
-/** Table frame widths (px) under which a column folds away; the name and the state stay. */
-export const TASK_HIDE_BELOW = { owner: 560, risk: 720, progress: 860 } as const
 
 export function TasksView({ defaultView = 'open' }: { defaultView?: TaskView }) {
   const { t } = useTranslation()
@@ -160,7 +151,7 @@ export function TasksView({ defaultView = 'open' }: { defaultView?: TaskView }) 
         meta: {
           kind: 'owner',
           label: t('remediationHub.tasks.columns.owner'),
-          hideBelow: TASK_HIDE_BELOW.owner,
+          dropOrder: 3,
         },
         cell: ({ row }) => (
           <span className="block truncate text-sm" title={ownerOf(row.original)}>
@@ -180,8 +171,7 @@ export function TasksView({ defaultView = 'open' }: { defaultView?: TaskView }) 
         meta: {
           kind: 'text',
           label: t('remediationHub.tasks.columns.progress'),
-          width: 160,
-          hideBelow: TASK_HIDE_BELOW.progress,
+          dropOrder: 1,
         },
         cell: ({ row }) => <TaskProgressCell task={row.original} />,
       },
@@ -192,7 +182,7 @@ export function TasksView({ defaultView = 'open' }: { defaultView?: TaskView }) 
           kind: 'number',
           label: t('remediationHub.tasks.columns.risk'),
           headerHint: t('remediationHub.risk.explain'),
-          hideBelow: TASK_HIDE_BELOW.risk,
+          dropOrder: 2,
         },
         cell: ({ row }) => (
           <span className="text-sm tabular-nums">{row.original.counts.risk_points}</span>
@@ -281,18 +271,16 @@ export function TasksView({ defaultView = 'open' }: { defaultView?: TaskView }) 
         }))}
         onChange={(v) => setParam('view', v || defaultView)}
       />
-      <Select value={sort} onValueChange={(v) => setSort(v as TaskListFilters['sort'])}>
-        <SelectTrigger className="w-40" aria-label={t('remediationHub.tasks.sort')}>
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {(['deadline', 'risk', 'updated', 'created'] as const).map((s) => (
-            <SelectItem key={s} value={s}>
-              {t(`remediationHub.tasks.sortBy.${s}`)}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      <ToolbarSelect
+        icon={ArrowUpDown}
+        label={t('remediationHub.tasks.sortByLabel', 'Sort by')}
+        value={sort ?? 'deadline'}
+        options={(['deadline', 'risk', 'updated', 'created'] as const).map((s) => ({
+          value: s,
+          label: t(`remediationHub.tasks.sortBy.${s}`),
+        }))}
+        onValueChange={setSort}
+      />
     </>
   )
   const toolbarEnd = (

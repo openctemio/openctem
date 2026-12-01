@@ -39,6 +39,24 @@ var ConfigCheckGroups = []string{"platform", "identity", "policy", "tools", "con
 // out so scripts/check_docs_links.py can check the anchor exists.
 const configCheckDocsBase = "https://docs.openctem.io/sensors/troubleshooting/"
 
+// Ids and docs anchors the entries below repeat.
+const (
+	checkRuntimeIsolation          = "runtime.isolation"
+	checkNetworkEgress             = "network.egress"
+	checkNetworkDnsView            = "network.dns_view"
+	checkNetworkDeclaredVsDetected = "network.declared_vs_detected"
+	checkStorageStoreKey           = "storage.store_key"
+	checkStorageStoreDisk          = "storage.store_disk"
+	checkStorageStorePersistent    = "storage.store_persistent"
+	docsRuntimeIsolation           = "https://docs.openctem.io/sensors/troubleshooting/#runtime-isolation"
+	docsNetworkEgress              = "https://docs.openctem.io/sensors/troubleshooting/#network-egress"
+	docsNetworkDnsView             = "https://docs.openctem.io/sensors/troubleshooting/#network-dns-view"
+	docsNetworkDeclaredVsDetected  = "https://docs.openctem.io/sensors/troubleshooting/#network-declared-vs-detected"
+	docsStorageStoreKey            = "https://docs.openctem.io/sensors/troubleshooting/#storage-store-key"
+	docsStorageStoreDisk           = "https://docs.openctem.io/sensors/troubleshooting/#storage-store-disk"
+	docsStorageStorePersistent     = "https://docs.openctem.io/sensors/troubleshooting/#storage-store-persistent"
+)
+
 // checkCatalogEntry explains one (id, code). ID may hold one "*" segment
 // (tool.*.binary); its value is offered to the templates as the "tool"
 // parameter when the check does not carry one.
@@ -100,6 +118,14 @@ var sandboxSeccompFix = map[string]string{
 	FixFormatHelm: `sensor:
   sandbox:
     seccompProfile: openctem`,
+}
+
+// storeFix keeps the sensor's local store (and with it the keys of the
+// sealed outbox results) on a volume that survives the container.
+var storeFix = map[string]string{
+	FixFormatEnv:     "# Keep the local store on a volume that survives the container:\nexport SENSOR_STORE_DIR={{.path}}\n# docker run ... -v openctem-sensor-data:/var/lib/openctem ...",
+	FixFormatCompose: stateComposeFix,
+	FixFormatHelm:    dataHelmFix,
 }
 
 const (
@@ -443,6 +469,132 @@ docker pull ghcr.io/openctemio/sensor:latest`,
 			FixFormatCompose: "services:\n  sensor:\n    environment:\n      SENSOR_TEMPLATE_SIGNING_KEYS: \"<public key>\"",
 			FixFormatHelm:    "sensor:\n  extraEnv:\n    - name: SENSOR_TEMPLATE_SIGNING_KEYS\n      value: \"<public key>\"",
 		}},
+	{ID: checkSandboxUnconfined, Code: "settings_invalid", Group: "runtime", Title: "The sandbox settings are not valid",
+		Why:  "A sandbox setting (SENSOR_SANDBOX, SENSOR_SANDBOX_NETWORK or the shared-mode setting) holds a value the sensor does not accept, so the sandbox state cannot be judged. The sensor's message names the setting.",
+		Docs: sandboxDocs},
+	{ID: checkSandboxUnconfined, Code: "probe_failed", Group: "runtime", Title: "The sandbox could not be checked",
+		Why:  "The sensor could not probe what sandbox this host gives, so whether tools run confined is not known. The sensor's message names the reason.",
+		Docs: sandboxDocs},
+	{ID: checkSandboxUnconfined, Code: "required_unmet", Group: "runtime", Title: "The sandbox is required but this host does not enforce all of it",
+		Why:  "SENSOR_SANDBOX=required and this host does not enforce every sandbox control, so the sensor refuses to run tools. The sensor's message lists what is missing.",
+		Docs: sandboxDocs},
+
+	// --- reported by sdk-go and the sensor after the first catalog -----------
+	// Every id a sensor reports needs entries here: the contract test
+	// (testdata/sensor_checks.json) fails when one is missing.
+	{ID: "tools.adapter.*", Code: "adapter_refused", Group: "tools", Title: "The adapter for {tool} was refused",
+		Why:  "A tool adapter in the adapter directories was not loaded because its manifest did not pass the sensor's checks, so {tool} is not available through it. The sensor's message names the reason.",
+		Docs: "https://docs.openctem.io/sensors/troubleshooting/#tools-adapter"},
+	{ID: checkRuntimeIsolation, Code: "strong", Group: "runtime", Title: "Strong tool isolation is proven",
+		Why: "The sensor ran a confined task with a strong isolation backend, so jobs of tools that need strong isolation can run here.", Docs: docsRuntimeIsolation},
+	{ID: checkRuntimeIsolation, Code: "process_only", Group: "runtime", Title: "Only the process sandbox is proven",
+		Why: "The sensor proved the process sandbox but no strong isolation backend, so jobs of tools that need strong isolation wait for another sensor.", Docs: docsRuntimeIsolation},
+	{ID: checkRuntimeIsolation, Code: "none_proven", Group: "runtime", Title: "No tool isolation could be proven",
+		Why: "No isolation backend ran a confined task on this host, so tools may run without confinement. The tool output below names why each backend failed.", Docs: docsRuntimeIsolation},
+	{ID: "platform.ca_pin_host", Code: "ip_url_with_pin", Group: "platform", Title: "A pinned platform CA needs a host name",
+		Why:  "A platform CA fingerprint is set but {name} names the platform by an IP address. A pinned connection needs the host name in the platform certificate, so every platform request fails.",
+		Docs: "https://docs.openctem.io/sensors/troubleshooting/#platform-ca-pin-host",
+		Fix: map[string]string{
+			FixFormatEnv:     "# Use the platform's host name (the name in its certificate), not its IP address:\nexport {{.name}}=https://<platform host name>",
+			FixFormatCompose: "services:\n  sensor:\n    environment:\n      {{.name}}: \"https://<platform host name>\"",
+			FixFormatHelm:    "# Set the platform URL (sensor.apiUrl) to the host name in the platform certificate",
+		}},
+	{ID: checkNetworkEgress, Code: "direct", Group: "network", Title: "This sensor reaches the internet directly",
+		Why: "The sensor has direct internet egress, so it can scan internet targets itself.", Docs: docsNetworkEgress},
+	{ID: checkNetworkEgress, Code: "proxy", Group: "network", Title: "This sensor reaches the internet through a proxy",
+		Why: "The sensor reaches the internet only through a proxy, so raw-socket scans of internet targets go to other sensors.", Docs: docsNetworkEgress},
+	{ID: checkNetworkEgress, Code: "none", Group: "network", Title: "This sensor has no internet egress",
+		Why: "The sensor reports no internet egress, so internet targets go to other sensors.", Docs: docsNetworkEgress},
+	{ID: checkNetworkEgress, Code: "auto", Group: "network", Title: "Internet egress is detected automatically",
+		Why: "SENSOR_INTERNET is not declared; the sensor works out its internet egress from a check against the platform.", Docs: docsNetworkEgress},
+	{ID: checkNetworkEgress, Code: "unknown", Group: "network", Title: "Internet egress is unknown",
+		Why:  "The egress check against the platform could not tell whether this host reaches the internet (for example the platform is on a private network). Declare it so scans go to a sensor that can reach their targets.",
+		Docs: docsNetworkEgress,
+		Fix: map[string]string{
+			FixFormatEnv:     "# One of direct, proxy or none:\nexport SENSOR_INTERNET=direct",
+			FixFormatCompose: "services:\n  sensor:\n    environment:\n      SENSOR_INTERNET: \"direct\"",
+			FixFormatHelm:    "sensor:\n  extraEnv:\n    - name: SENSOR_INTERNET\n      value: \"direct\"",
+		}},
+	{ID: checkNetworkEgress, Code: "unsupported", Group: "network", Title: "Internet egress cannot be checked",
+		Why: "The platform does not offer the egress check to this sensor, so its internet egress is not known automatically.", Docs: docsNetworkEgress},
+	{ID: checkNetworkDnsView, Code: "consistent", Group: "network", Title: "DNS resolvers are consistent",
+		Why: "Tools, the local policy and the egress forwarder resolve names with the same resolvers.", Docs: docsNetworkDnsView},
+	{ID: checkNetworkDnsView, Code: "split_view", Group: "network", Title: "Tools and the local policy use different DNS resolvers",
+		Why:  "Tools resolve names with SENSOR_DNS_RESOLVERS while the local policy and the egress forwarder use the system resolvers, so the two views can disagree on what a name points to.",
+		Docs: docsNetworkDnsView},
+	{ID: checkNetworkDnsView, Code: "no_resolvers", Group: "network", Title: "No DNS resolver is configured",
+		Why: "The sensor found no DNS resolver on this host, so names cannot be resolved.", Docs: docsNetworkDnsView},
+	{ID: checkNetworkDnsView, Code: "resolv_conf_unreadable", Group: "network", Title: "The resolver file cannot be read",
+		Why: "/etc/resolv.conf cannot be read, so names resolve with the platform's defaults only.", Docs: docsNetworkDnsView},
+	{ID: checkNetworkDnsView, Code: "unknown", Group: "network", Title: "DNS resolvers are not known",
+		Why: "The sensor could not tell which DNS resolvers this host uses.", Docs: docsNetworkDnsView},
+	{ID: checkNetworkDeclaredVsDetected, Code: "routed", Group: "network", Title: "Declared networks are routed",
+		Why: "Every network declared in SENSOR_REACH has a route from this host.", Docs: docsNetworkDeclaredVsDetected},
+	{ID: checkNetworkDeclaredVsDetected, Code: "unrouted", Group: "network", Title: "Declared networks have no route",
+		Why:  "{count} network(s) declared in SENSOR_REACH have no route from this host (no default route and no route covering them), so scans of them would fail.",
+		Docs: docsNetworkDeclaredVsDetected},
+	{ID: checkNetworkDeclaredVsDetected, Code: "nothing_declared", Group: "network", Title: "No network is declared",
+		Why: "SENSOR_REACH is not set, so there is nothing to compare with the host's routes.", Docs: docsNetworkDeclaredVsDetected},
+	{ID: checkNetworkDeclaredVsDetected, Code: "routes_unknown", Group: "network", Title: "The host's routes are not known",
+		Why: "The sensor could not read this host's routes, so it cannot compare them with the declared networks.", Docs: docsNetworkDeclaredVsDetected},
+	{ID: "network.dns_search", Code: "search_domains", Group: "network", Title: "The host resolver has search domains",
+		Why:  "The host resolver has {count} search domain(s) (often from DHCP). The sensor looks target names up as written and never appends one; a tool run without confinement may still append them.",
+		Docs: "https://docs.openctem.io/sensors/troubleshooting/#network-dns-search"},
+	{ID: "storage.store_dir", Code: "private", Group: "storage", Title: "The local store directory is private",
+		Why: "The directory {path} is readable only by the sensor's user.", Docs: "https://docs.openctem.io/sensors/troubleshooting/#storage-store-dir"},
+	{ID: "storage.store_dir", Code: "not_private", Group: "storage", Title: "The local store directory is open to other users",
+		Why:  "The directory {path} holds the sensor's local store and other users on the host can read it. Restrict it to the sensor's user.",
+		Docs: "https://docs.openctem.io/sensors/troubleshooting/#storage-store-dir",
+		Fix: map[string]string{
+			FixFormatEnv: "chmod 700 {{.path}}",
+		}},
+	{ID: checkStorageStoreKey, Code: "separate_key_file", Group: "storage", Title: "The store key is kept apart from the store",
+		Why: "The store's master key {path} is in its own file.", Docs: docsStorageStoreKey},
+	{ID: checkStorageStoreKey, Code: "on_data_volume", Group: "storage", Title: "The store key sits on the data volume",
+		Why: "The store's master key {path} is on the same volume as the store, so a copy of the volume carries both. Set SENSOR_STORE_KEY_FILE to a file on a separate mount to keep them apart.", Docs: docsStorageStoreKey},
+	{ID: checkStorageStoreKey, Code: "permissive", Group: "storage", Title: "The store key file is open to other users",
+		Why:  "The store's master key {path} can be read by other users on the host. Restrict it to the sensor's user.",
+		Docs: docsStorageStoreKey,
+		Fix: map[string]string{
+			FixFormatEnv: "chmod 600 {{.path}}",
+		}},
+	{ID: checkStorageStoreDisk, Code: "ok", Group: "storage", Title: "The store volume has free space",
+		Why: "The volume of {path} has enough free space.", Docs: docsStorageStoreDisk},
+	{ID: checkStorageStoreDisk, Code: "low", Group: "storage", Title: "The store volume is running low on space",
+		Why: "The volume of {path} is running low on free space. The sensor stops claiming jobs before it runs out. Free space or move the store to a larger volume.", Docs: docsStorageStoreDisk},
+	{ID: checkStorageStoreDisk, Code: "critical", Group: "storage", Title: "The store volume is almost full",
+		Why: "The volume of {path} is almost full, so the sensor has stopped claiming jobs. Free space or move the store to a larger volume.", Docs: docsStorageStoreDisk},
+	{ID: checkStorageStoreDisk, Code: "unknown", Group: "storage", Title: "The store volume's free space is not known",
+		Why: "The sensor could not read the free space of the volume of {path}.", Docs: docsStorageStoreDisk},
+	{ID: checkStorageStorePersistent, Code: "persistent", Group: "storage", Title: "The local store is kept",
+		Why: "The store {path} is on a mounted volume.", Docs: docsStorageStorePersistent},
+	{ID: checkStorageStorePersistent, Code: "not_persistent", Group: "storage", Title: "Sealed results are lost when the container is recreated",
+		Why:  "The store {path} holds the keys of the sealed results in the outbox and is not on a mounted volume. Recreating the container loses the keys, so those results cannot be read again.",
+		Docs: docsStorageStorePersistent,
+		Fix:  storeFix},
+	{ID: checkStorageStorePersistent, Code: "unknown", Group: "storage", Title: "The local store may not be kept",
+		Why:  "The sensor could not tell whether {path} is on a mounted volume. If it is not, a recreated container loses the keys of the sealed results in the outbox.",
+		Docs: docsStorageStorePersistent,
+		Fix:  storeFix},
+	{ID: "config.tools_deprecated", Code: "narrowing_only", Group: "config", Title: "SENSOR_TOOLS is deprecated",
+		Why:  "SENSOR_TOOLS (and the -tools flag) only narrows the tools the sensor detected. Name the tools a sensor may run in the local policy (tools.allow) instead.",
+		Docs: "https://docs.openctem.io/sensors/troubleshooting/#config-tools-deprecated",
+		Fix: map[string]string{
+			FixFormatEnv:     "# Remove SENSOR_TOOLS and list the allowed tools under tools.allow in the local policy file",
+			FixFormatCompose: "# Remove SENSOR_TOOLS from services.sensor.environment and list the allowed tools under tools.allow in the local policy file",
+			FixFormatHelm:    "# Remove sensor.tools and list the allowed tools under tools.allow in the local policy",
+		}},
+	{ID: "lookup.asn_dataset", Code: "dataset_current", Group: "content", Title: "Network owner (ASN) data is current",
+		Why:  "The sensor looks up which network (ASN) an address belongs to in a routing dataset. The copy is {age_hours} hours old, loaded from {source}, and refreshes normally.",
+		Docs: "https://docs.openctem.io/sensors/troubleshooting/#lookup-asn-dataset"},
+	{ID: "lookup.asn_dataset", Code: "dataset_stale", Group: "content", Title: "Network owner (ASN) data could not be refreshed",
+		Why:  "The routing dataset the sensor uses to name the network (ASN) behind an address is {age_hours} hours old and could not be refreshed from {source}. The cached copy is still used, so lookups keep working but can be out of date. Allow outbound HTTPS from the sensor host to the source, or point the sensor at an internal mirror.",
+		Docs: "https://docs.openctem.io/sensors/troubleshooting/#lookup-asn-dataset",
+		Fix: map[string]string{
+			FixFormatEnv:     "# Allow outbound HTTPS from the sensor host to iptoasn.com, or serve ip2asn-combined.tsv.gz from an internal mirror:\nexport SENSOR_ASN_DATASET_URL=https://<internal mirror>/ip2asn-combined.tsv.gz",
+			FixFormatCompose: "services:\n  sensor:\n    environment:\n      SENSOR_ASN_DATASET_URL: \"https://<internal mirror>/ip2asn-combined.tsv.gz\"",
+			FixFormatHelm:    "sensor:\n  extraEnv:\n    - name: SENSOR_ASN_DATASET_URL\n      value: \"https://<internal mirror>/ip2asn-combined.tsv.gz\"",
+		}},
 }
 
 type compiledCheck struct {
@@ -494,6 +646,19 @@ type CheckExplanation struct {
 	Why     string
 	Fix     map[string]string
 	DocsURL string
+	// TitleKey and WhyKey name the console's translations of Title and
+	// Why (web dictionaries, namespace sensorCheck); Params are the values
+	// their {placeholders} take. The English text above stays the fallback.
+	// Fix snippets are commands and configuration, shown as written.
+	TitleKey string
+	WhyKey   string
+	Params   map[string]string
+}
+
+// CheckMessageKey is the stable translation key of one catalog text:
+// part is "title" or "why". The id's "*" segment is written "any".
+func CheckMessageKey(id, code, part string) string {
+	return "sensorCheck." + strings.ReplaceAll(id, "*", "any") + "." + code + "." + part
 }
 
 var whyParamRE = regexp.MustCompile(`\{([a-z][a-z0-9_]*)\}`)
@@ -523,7 +688,9 @@ func ExplainCheck(c sensordom.ConfigCheck) CheckExplanation {
 		})
 	}
 	out := CheckExplanation{Known: true, Group: entry.entry.Group, Title: plain(entry.entry.Title),
-		Why: plain(entry.entry.Why), Fix: map[string]string{}, DocsURL: brand.Instance().DocsLink(entry.entry.Docs)}
+		Why: plain(entry.entry.Why), Fix: map[string]string{}, DocsURL: brand.Instance().DocsLink(entry.entry.Docs),
+		TitleKey: CheckMessageKey(entry.entry.ID, entry.entry.Code, "title"),
+		WhyKey:   CheckMessageKey(entry.entry.ID, entry.entry.Code, "why"), Params: text}
 	for format, tmpl := range entry.fix {
 		if s, ok := renderFix(tmpl, format, text); ok {
 			out.Fix[format] = s

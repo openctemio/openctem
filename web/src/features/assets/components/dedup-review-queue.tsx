@@ -1,16 +1,11 @@
 'use client'
 
 import { useCallback, useMemo, useState } from 'react'
+import { useSWRConfig } from 'swr'
 import type { ColumnDef } from '@tanstack/react-table'
-import { Main } from '@/components/layout'
+import { DataTable, DataTableColumnHeader, RelativeTime } from '@/features/shared'
 import {
-  DataTable,
-  DataTableColumnHeader,
-  PageHeader,
-  RelativeTime,
-  PageStack,
-} from '@/features/shared'
-import {
+  DecisionQueueHeader,
   QueueCard,
   QueueDecisionActions,
   QueueEmpty,
@@ -31,25 +26,7 @@ import {
   type DedupReview,
 } from '../api/use-asset-dedup'
 import { dedupReasonLabel, describeEvidence } from '../lib/asset-identity'
-import { AssetsSectionTabs } from './assets-section-tabs'
-import { AttentionQueueHeader } from './attention/attention-queue-header'
-
-/** Merge + Keep separate in en (the wider) and the cell padding: measured 208. */
-const DECISIONS_WIDTH = 216
-
-/** Column floors and the frame widths below which a column is dropped. */
-const WIDTH = {
-  identityMin: 200,
-  reason: 168,
-  keepMin: 180,
-  mergeMin: 180,
-  // "less than a minute ago" / "khoảng 20 giờ trước" whole.
-  flagged: 160,
-  // 1440 screen (frame 1116): every column but Evidence; 1280 (956): no Flagged.
-  evidenceFrom: 1300,
-  flaggedFrom: 1100,
-  reasonFrom: 1000,
-} as const
+import { refreshAttentionCounts } from './attention/use-attention-count'
 
 /** "2 assets, 5 findings": what a merge moves, in words. */
 function useCountWords() {
@@ -69,12 +46,18 @@ function useCountWords() {
   )
 }
 
-// DedupReviewPage surfaces the identity/dedup flow that was previously
+// DedupReviewQueue surfaces the identity/dedup flow that was previously
 // invisible: the correlator enqueues a pending review when several assets share
 // identity, and an operator approves (merge) or rejects (keep separate). The
 // backend + hooks already existed; this is the missing operator UI.
-export function DedupReviewPage() {
+/**
+ * Needs attention › Possible duplicates: the pairs that look like one asset
+ * under two names, decided one by one (merge or keep separate). The body of
+ * the reason's pane in the Needs attention decision queue.
+ */
+export function DedupReviewQueue() {
   const { data, isLoading, error, mutate } = useDedupReviews()
+  const { mutate: globalMutate } = useSWRConfig()
   const [busyId, setBusyId] = useState<string | null>(null)
   // Merging deletes the duplicates, so it asks first; keeping them separate does not.
   const [pendingMerge, setPendingMerge] = useState<DedupReview | null>(null)
@@ -111,6 +94,8 @@ export function DedupReviewPage() {
           announce(done)
         }
         await mutate()
+        // The reason's figure (and the tab's) follows the decision.
+        refreshAttentionCounts(globalMutate)
       } catch {
         const failed =
           action === 'approve'
@@ -122,7 +107,7 @@ export function DedupReviewPage() {
         setBusyId(null)
       }
     },
-    [announce, mutate, t]
+    [announce, globalMutate, mutate, t]
   )
 
   /** The two decisions of a review: Merge (asks first) and Keep separate. */
@@ -152,7 +137,6 @@ export function DedupReviewPage() {
         meta: {
           kind: 'name',
           pin: 'start',
-          minWidth: WIDTH.identityMin,
           label: t('assets.dedup.identity', 'Identity'),
         },
         enableHiding: false,
@@ -176,8 +160,7 @@ export function DedupReviewPage() {
         accessorFn: (r) => reasonText(r.reason),
         meta: {
           kind: 'text',
-          width: WIDTH.reason,
-          hideBelow: WIDTH.reasonFrom,
+          dropOrder: 3,
           label: t('assets.dedup.reason', 'Reason'),
         },
         header: ({ column }) => (
@@ -192,9 +175,7 @@ export function DedupReviewPage() {
         accessorFn: (r) => describeEvidence(r.evidence) ?? '',
         meta: {
           kind: 'text',
-          minWidth: 160,
-          maxWidth: 280,
-          hideBelow: WIDTH.evidenceFrom,
+          dropOrder: 1,
           label: t('assets.dedup.evidence', 'Evidence'),
         },
         enableSorting: false,
@@ -212,7 +193,7 @@ export function DedupReviewPage() {
       },
       {
         accessorKey: 'keep_asset_name',
-        meta: { kind: 'asset', minWidth: WIDTH.keepMin, label: t('assets.dedup.keep', 'Keep') },
+        meta: { kind: 'asset', label: t('assets.dedup.keep', 'Keep') },
         header: ({ column }) => (
           <DataTableColumnHeader column={column} title={t('assets.dedup.keep', 'Keep')} />
         ),
@@ -231,8 +212,6 @@ export function DedupReviewPage() {
         id: 'merge',
         meta: {
           kind: 'text',
-          minWidth: WIDTH.mergeMin,
-          maxWidth: 360,
           label: t('assets.dedup.mergeInto', 'Merge into it'),
         },
         header: t('assets.dedup.mergeInto', 'Merge into it'),
@@ -258,8 +237,7 @@ export function DedupReviewPage() {
         accessorKey: 'created_at',
         meta: {
           kind: 'datetime-recent',
-          width: WIDTH.flagged,
-          hideBelow: WIDTH.flaggedFrom,
+          dropOrder: 2,
           label: t('assets.dedup.flagged', 'Flagged'),
         },
         header: ({ column }) => (
@@ -272,7 +250,6 @@ export function DedupReviewPage() {
         id: 'actions',
         meta: {
           kind: 'actions',
-          width: DECISIONS_WIDTH,
           label: t('components.col.actions', 'Actions'),
         },
         header: () => <span className="sr-only">{t('components.col.actions', 'Actions')}</span>,
@@ -287,136 +264,127 @@ export function DedupReviewPage() {
   const noAccess = !!error && accessStateOf(error) === 'no_access'
 
   return (
-    <Main>
-      <PageStack>
-        <PageHeader title={t('assets.overview.title', 'Assets')} />
-        <AssetsSectionTabs />
-        <AttentionQueueHeader
-          reason="duplicates"
-          // No count while loading or after a failed read: 0 would be a claim.
-          count={isLoading || error ? undefined : (data?.total ?? reviews.length)}
-        />
+    <>
+      <DecisionQueueHeader
+        // No count while loading or after a failed read: 0 would be a claim.
+        count={isLoading || error ? undefined : (data?.total ?? reviews.length)}
+      />
 
-        {noAccess ? (
-          <NoAccessState title={t('assets.dedup.subject', 'the duplicate reviews')} />
-        ) : (
-          // Loading, a failed read and the empty queue are states of the table.
-          <DataTable
-            columns={columns}
-            data={reviews}
-            caption={t('assets.attention.tab.duplicates', 'Possible duplicates')}
-            isLoading={isLoading && reviews.length === 0}
-            error={error && reviews.length === 0 ? error : undefined}
-            onRetry={() => void mutate()}
-            errorTitle={t('assets.dedup.errorTitle', 'duplicate reviews')}
-            getRowId={(r) => r.id}
-            searchPlaceholder={t('assets.dedup.search', 'Search reviews…')}
-            paginationNoun={t('assets.dedup.noun', 'reviews')}
-            pinActions
-            emptyState={{
-              // The API returns the reviews that wait; none waiting is the
-              // queue's done state.
-              nothingYet: (
-                <QueueEmpty
-                  kind="nothing-waiting"
-                  title={t('assets.dedup.empty', 'No duplicates to review')}
-                  hint={t(
-                    'assets.dedup.emptyHint',
-                    'No assets look like copies of each other right now.'
-                  )}
-                />
-              ),
-            }}
-            mobileRow={(review) => (
-              <QueueCard
-                data-testid="dedup-phone-card"
-                title={
-                  <span className="flex min-w-0 items-baseline gap-2">
-                    <span className="truncate font-medium" title={review.normalized_name}>
-                      {review.normalized_name}
-                    </span>
-                    <span className="shrink-0 text-xs text-muted-foreground">
-                      {review.asset_type}
-                    </span>
-                  </span>
-                }
-                state={<Badge variant="outline">{reasonText(review.reason)}</Badge>}
-                reason={
-                  <span className="grid gap-0.5 text-xs text-muted-foreground">
-                    <span className="truncate">
-                      {t('assets.dedup.card.keep', 'Keep {name} ({findings})', {
-                        name: review.keep_asset_name,
-                        findings: words.findings(review.keep_finding_count),
-                      })}
-                    </span>
-                    <span className="truncate">
-                      {t(
-                        'assets.dedup.card.merge',
-                        'Merge {names} into it ({assets}, {findings})',
-                        {
-                          names: review.merge_asset_names.join(', '),
-                          assets: words.assets(review.merge_asset_ids.length),
-                          findings: words.findings(review.merge_finding_count),
-                        }
-                      )}
-                    </span>
-                  </span>
-                }
-                meta={[
-                  <RelativeTime key="at" date={review.created_at} />,
-                  describeEvidence(review.evidence) || null,
-                ]}
-                actions={decisions(review, 'compact')}
+      {noAccess ? (
+        <NoAccessState title={t('assets.dedup.subject', 'the duplicate reviews')} />
+      ) : (
+        // Loading, a failed read and the empty queue are states of the table.
+        <DataTable
+          columns={columns}
+          data={reviews}
+          caption={t('assets.attention.tab.duplicates', 'Possible duplicates')}
+          isLoading={isLoading && reviews.length === 0}
+          error={error && reviews.length === 0 ? error : undefined}
+          onRetry={() => void mutate()}
+          errorTitle={t('assets.dedup.errorTitle', 'duplicate reviews')}
+          getRowId={(r) => r.id}
+          searchPlaceholder={t('assets.dedup.search', 'Search reviews…')}
+          paginationNoun={t('assets.dedup.noun', 'reviews')}
+          pinActions
+          emptyState={{
+            // The API returns the reviews that wait; none waiting is the
+            // queue's done state.
+            nothingYet: (
+              <QueueEmpty
+                kind="nothing-waiting"
+                title={t('assets.dedup.empty', 'No duplicates to review')}
+                hint={t(
+                  'assets.dedup.emptyHint',
+                  'No assets look like copies of each other right now.'
+                )}
               />
-            )}
-          />
-        )}
-
-        {/* It explains the Merge and Reject buttons: only while a review shows them. */}
-        {reviews.length > 0 && (
-          <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <Check className="h-3 w-3" />
-            {t(
-              'assets.dedup.footnote',
-              'Merging preserves findings from all assets on the kept asset; rejecting leaves them separate.'
-            )}
-          </p>
-        )}
-        {region}
-        <ConfirmDialog
-          open={pendingMerge !== null}
-          onOpenChange={(o) => !o && setPendingMerge(null)}
-          destructive
-          title={
-            pendingMerge?.merge_asset_ids.length === 1
-              ? t('confirm.dedup.mergeTitleOne', 'Merge 1 asset into {keep}?', {
-                  keep: pendingMerge?.keep_asset_name ?? '',
-                })
-              : t('confirm.dedup.mergeTitle', 'Merge {count} assets into {keep}?', {
-                  count: pendingMerge?.merge_asset_ids.length ?? 0,
-                  keep: pendingMerge?.keep_asset_name ?? '',
-                })
-          }
-          desc={t(
-            'confirm.dedup.mergeDesc',
-            '{names} are removed from the inventory and their findings move to {keep}. The merge cannot be reversed from the console.',
-            {
-              names: pendingMerge?.merge_asset_names.join(', ') ?? '',
-              keep: pendingMerge?.keep_asset_name ?? '',
-            }
+            ),
+          }}
+          mobileRow={(review) => (
+            <QueueCard
+              data-testid="dedup-phone-card"
+              title={
+                <span className="flex min-w-0 items-baseline gap-2">
+                  <span className="truncate font-medium" title={review.normalized_name}>
+                    {review.normalized_name}
+                  </span>
+                  <span className="shrink-0 text-xs text-muted-foreground">
+                    {review.asset_type}
+                  </span>
+                </span>
+              }
+              state={<Badge variant="outline">{reasonText(review.reason)}</Badge>}
+              reason={
+                <span className="grid gap-0.5 text-xs text-muted-foreground">
+                  <span className="truncate">
+                    {t('assets.dedup.card.keep', 'Keep {name} ({findings})', {
+                      name: review.keep_asset_name,
+                      findings: words.findings(review.keep_finding_count),
+                    })}
+                  </span>
+                  <span className="truncate">
+                    {t('assets.dedup.card.merge', 'Merge {names} into it ({assets}, {findings})', {
+                      names: review.merge_asset_names.join(', '),
+                      assets: words.assets(review.merge_asset_ids.length),
+                      findings: words.findings(review.merge_finding_count),
+                    })}
+                  </span>
+                </span>
+              }
+              meta={[
+                <RelativeTime key="at" date={review.created_at} />,
+                describeEvidence(review.evidence) || null,
+              ]}
+              actions={decisions(review, 'compact')}
+            />
           )}
-          confirmText={
-            pendingMerge?.merge_asset_ids.length === 1
-              ? t('confirm.dedup.mergeButtonOne', 'Merge 1 asset')
-              : t('confirm.dedup.mergeButton', 'Merge {count} assets', {
-                  count: pendingMerge?.merge_asset_ids.length ?? 0,
-                })
-          }
-          typeToConfirm={pendingMerge ? String(pendingMerge.merge_asset_ids.length) : undefined}
-          isLoading={busyId !== null}
-          handleConfirm={() => (pendingMerge ? act(pendingMerge.id, 'approve') : undefined)}
         />
-      </PageStack>
-    </Main>
+      )}
+
+      {/* It explains the Merge and Reject buttons: only while a review shows them. */}
+      {reviews.length > 0 && (
+        <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <Check className="h-3 w-3" />
+          {t(
+            'assets.dedup.footnote',
+            'Merging preserves findings from all assets on the kept asset; rejecting leaves them separate.'
+          )}
+        </p>
+      )}
+      {region}
+      <ConfirmDialog
+        open={pendingMerge !== null}
+        onOpenChange={(o) => !o && setPendingMerge(null)}
+        destructive
+        title={
+          pendingMerge?.merge_asset_ids.length === 1
+            ? t('confirm.dedup.mergeTitleOne', 'Merge 1 asset into {keep}?', {
+                keep: pendingMerge?.keep_asset_name ?? '',
+              })
+            : t('confirm.dedup.mergeTitle', 'Merge {count} assets into {keep}?', {
+                count: pendingMerge?.merge_asset_ids.length ?? 0,
+                keep: pendingMerge?.keep_asset_name ?? '',
+              })
+        }
+        desc={t(
+          'confirm.dedup.mergeDesc',
+          '{names} are removed from the inventory and their findings move to {keep}. The merge cannot be reversed from the console.',
+          {
+            names: pendingMerge?.merge_asset_names.join(', ') ?? '',
+            keep: pendingMerge?.keep_asset_name ?? '',
+          }
+        )}
+        confirmText={
+          pendingMerge?.merge_asset_ids.length === 1
+            ? t('confirm.dedup.mergeButtonOne', 'Merge 1 asset')
+            : t('confirm.dedup.mergeButton', 'Merge {count} assets', {
+                count: pendingMerge?.merge_asset_ids.length ?? 0,
+              })
+        }
+        typeToConfirm={pendingMerge ? String(pendingMerge.merge_asset_ids.length) : undefined}
+        isLoading={busyId !== null}
+        handleConfirm={() => (pendingMerge ? act(pendingMerge.id, 'approve') : undefined)}
+      />
+    </>
   )
 }

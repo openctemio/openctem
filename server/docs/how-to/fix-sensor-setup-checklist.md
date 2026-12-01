@@ -62,6 +62,11 @@ from the platform.
 | `network.core_addresses` | Information: the sensor's resolvers, gateways, its own address (as the platform saw it) and the platform's addresses, named only when the local policy lets the sensor scan them. A new scan whose targets cover one of them shows a warning with an "Exclude these" action; it never blocks the scan. | Nothing to fix. `not_reported` means `SENSOR_NETWORK_REPORT=off`, so scans cannot warn. |
 | `policy.local` `absent` | No local policy on the sensor host. | The network owner installs one (Helm: `sensor.localPolicy.enabled: true`). |
 | `policy.template_keys` `missing` | The local policy allows custom templates but no signing key is set, so every custom template is refused. | Set `SENSOR_TEMPLATE_SIGNING_KEYS` to the tenant's template signing public key. |
+| `lookup.asn_dataset` `dataset_stale` | The routing dataset the sensor uses to name the network (ASN) behind an address is old and could not be refreshed from its source (`iptoasn.com`); the cached copy is still used, so lookups work but can be out of date. | Allow outbound HTTPS from the sensor host to `iptoasn.com`, or set `SENSOR_ASN_DATASET_URL` to an internal mirror of `ip2asn-combined.tsv.gz`. |
+| `config.tools_deprecated` | `SENSOR_TOOLS` (or `-tools`) only narrows the detected tools. | Remove it and list the allowed tools under `tools.allow` in the local policy. |
+| `network.egress`, `network.dns_view`, `network.declared_vs_detected`, `network.dns_search` | What the sensor detected about its internet egress, DNS resolvers and routes. `network.egress` `unknown` and `network.declared_vs_detected` `unrouted` need a decision. | Declare the egress with `SENSOR_INTERNET` (`direct`, `proxy` or `none`); give the declared `SENSOR_REACH` networks a route, or correct the setting. |
+| `storage.store_dir`, `storage.store_key`, `storage.store_disk`, `storage.store_persistent` | The sensor's local store: who can read the directory and the key file, free space, and whether it is on a volume. | `chmod 700` the directory and `chmod 600` the key file; free space; mount the data volume at `/var/lib/openctem`. |
+| `runtime.isolation` `none_proven`, `platform.ca_pin_host`, `tools.adapter.<name>` | No isolation backend could confine a task; a pinned platform CA with a platform URL that is an IP address; an adapter that was refused. | Read the sensor message and tool output shown with the check. Use the platform's host name in `SENSOR_API_URL`. |
 | `config.env_unknown`, `config.file_unknown_key` | A setting the sensor does not read (often a typo). | Rename it (the check suggests the closest name) or remove it. |
 | `config.alias_deprecated`, `config.tool_retired` | An old name still works but is deprecated. | Use the new name the check gives. |
 
@@ -81,3 +86,11 @@ from the platform.
 - **Secrets.** The checklist lists the settings the sensor declares and
   whether each is set and where it came from, never a value. The platform
   drops a value even if a sensor sends one.
+
+## A check the platform does not know
+
+"The platform does not know this check yet" means a sensor reported a check id (or a code) the platform catalog has no entry for: the sensor is newer than the platform, or the catalog missed a check. The data is still shown as the sensor sent it, without an explanation or fix.
+
+To keep that from happening, the sensor and sdk-go each list every check they can report (`pkg/sensorkit/testdata/check-registry.json` in sdk-go, `testdata/check-registry.json` in the sensor; each repository's tests fail when a check is not listed). `server/scripts/sync-sensor-checks.sh` copies both lists into `server/internal/app/sensor/testdata/sensor_checks.json` (the release train runs it), and `TestConfigCheckCatalog_CoversTheContractExactly` fails until `config_check_catalog.go` explains every id and code in them. For a new check: add its entries to the catalog (title, why, fix per install type, a docs anchor on the sensor troubleshooting page), then run the script.
+
+Every title and explanation also needs its translation: the catalog gives each entry the keys `sensorCheck.<id>.<code>.title` and `.why` (the `*` of an id is written `any`), and the console shows the text from `web/src/lib/i18n/dictionaries/{en,vi}/sensorCheck.json`, falling back to the English the API sends. `TestConfigCheckCatalog_EveryTextIsTranslated` fails until both files hold every key (English equal to the catalog, Vietnamese with the same `{placeholders}`).

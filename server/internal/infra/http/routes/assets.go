@@ -53,6 +53,8 @@ func registerAssetRoutes(
 		r.GET("/", h.List, middleware.Require(permission.AssetsRead))
 		r.POST("/search", h.Search, middleware.Require(permission.AssetsRead))
 		r.GET("/networks", h.Networks, middleware.Require(permission.AssetsRead))
+		// Needs attention's counts in one read (the same filters as the lists).
+		r.GET("/attention/summary", h.AttentionSummary, middleware.Require(permission.AssetsRead))
 		r.GET("/{id}", h.Get, middleware.Require(permission.AssetsRead))
 		r.GET("/{id}/view", assetView.View, middleware.Require(permission.AssetsRead))
 		r.GET("/{id}/full", h.GetWithRepository, middleware.Require(permission.AssetsRead))

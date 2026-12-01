@@ -33,10 +33,6 @@ interface SuggestionListResponse {
   per_page: number
 }
 
-interface CountResponse {
-  count: number
-}
-
 // ============================================
 // HOOKS
 // ============================================
@@ -59,17 +55,6 @@ export function useRelationshipSuggestions(
   })
 }
 
-/** Pending suggestions. `enabled` false skips the request (module or permission off). */
-export function useSuggestionCount(enabled = true) {
-  const { currentTenant } = useTenant()
-  const key = currentTenant && enabled ? `${BASE_URL}/count` : null
-
-  return useSWR<CountResponse>(key, (url: string) => get<CountResponse>(url), {
-    revalidateOnFocus: false,
-    dedupingInterval: 60000,
-  })
-}
-
 /**
  * Invalidate all suggestion-related SWR caches (list + count).
  */
@@ -80,6 +65,8 @@ function useInvalidateSuggestions() {
     mutate((key: unknown) => typeof key === 'string' && key.startsWith(BASE_URL), undefined, {
       revalidate: true,
     })
+    // Needs attention counts the pending suggestions in its one summary.
+    void mutate('/api/v1/assets/attention/summary')
   }
 }
 
