@@ -86,14 +86,16 @@ export default async function SiteLayout({ children }: SiteLayoutProps) {
                       <ShellBannerSlot>
                         {/* The platform operator's notices (maintenance, warnings). */}
                         <PlatformAnnouncementBanner />
-                        {/* The platform's vulnerability data is out of date: every user is told. */}
-                        <LazyFeedFreshnessBanner />
                         {/* Platform support can read this organization's data now (RFC-063). */}
                         <SupportAccessBanner />
                         {/* An organization created for this account waits for it to accept ownership. */}
                         <OwnershipInvitationBanner className="mx-4 mt-2" />
                       </ShellBannerSlot>
                       {children}
+                      {/* The platform's vulnerability data is out of date: every user is
+                        told. A notice over the foot of the page that takes no room, so
+                        its late arrival moves nothing (feed-freshness-banner.tsx). */}
+                      <LazyFeedFreshnessBanner />
                     </MainRegion>
                   </RouteGuard>
                 </OrgLinkGate>
