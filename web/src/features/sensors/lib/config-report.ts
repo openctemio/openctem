@@ -214,3 +214,23 @@ export function observedLabel(name: string, t: (key: string, fallback: string) =
   const known = Object.hasOwn(OBSERVED_LABELS, name) ? OBSERVED_LABELS[name] : undefined
   return known ? t(known.key, known.label) : name
 }
+
+/**
+ * The catalog's text of a check in the page language: the translation of its
+ * key (only keys of the sensorCheck namespace, which the platform sets), or
+ * the platform's English when the page has none.
+ */
+export function catalogText(
+  t: (key: string, fallback: string, vars?: Record<string, string>) => string,
+  key: string | undefined,
+  english: string,
+  params?: Record<string, string>
+): string {
+  if (!key || !key.startsWith('sensorCheck.')) return english
+  // A sensor chooses its parameter names: never let one replace a brand variable.
+  const safe: Record<string, string> = {}
+  for (const [name, value] of Object.entries(params ?? {})) {
+    if (name !== 'product' && name !== 'productShort') safe[name] = value
+  }
+  return t(key, english, safe)
+}
