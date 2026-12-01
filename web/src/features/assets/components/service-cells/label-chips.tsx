@@ -107,7 +107,11 @@ export function LabelChips({
     >
       {labels.length === 0 && !onSave && <EmptyCell />}
       {shown.map((l, i) => {
-        const shrink = i === 0 ? FIRST_SHRINKS : 'shrink-0'
+        // Only a folded row (or a lone label) cuts its first chip: while every
+        // chip is drawn to be measured, a shrinking first chip collapsed to
+        // 0 px, was never measured, and the row never folded.
+        const shrink =
+          i === 0 && (rest.length > 0 || labels.length === 1) ? FIRST_SHRINKS : 'shrink-0'
         const active = activeLabels?.includes(l) ?? false
         const chip = active ? (
           <FactChip tone="info" className={LABEL_CHIP_MAX} title={l}>

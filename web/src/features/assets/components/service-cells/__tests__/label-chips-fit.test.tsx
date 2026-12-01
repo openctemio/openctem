@@ -95,6 +95,43 @@ describe('LabelChips on one line', () => {
     // 4 chips, 3 gaps, the add button's 28.
     expect(row).toHaveAttribute('data-fit-natural', String(4 * CHIP_W + 3 * 4 + 28))
   })
+
+  it('shows the first label cut beside "+N" rather than "+N" alone', () => {
+    // 100 px: no whole chip fits beside "+N" (40 + 4 + 60 = 104), but 56 px
+    // of the first label do (owner 2026-12-01: "+4" beside 300 px of room).
+    rowWidth = 100
+    render(<LabelChips labels={labels} />)
+    expect(screen.getByText('HSTS')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^3 more labels/ })).toHaveTextContent('+3')
+    const first = document.querySelector('[data-fit-key="HSTS"]')!
+    expect(first.className).toContain('min-w-0')
+    expect(first.className).not.toContain('shrink-0')
+  })
+
+  it('folds to "+N" alone only when not even 48 px of a label fit', () => {
+    rowWidth = 91
+    render(<LabelChips labels={labels} />)
+    expect(screen.queryByText('HSTS')).toBeNull()
+    expect(screen.getByRole('button', { name: /^4 more labels/ })).toHaveTextContent('+4')
+  })
+
+  it('measures every chip whole before it folds (a cut first chip is not its width)', () => {
+    // A chip allowed to shrink collapses to 0 px while every chip is drawn:
+    // were the first chip shrinkable then, it would never be measured and
+    // the row would never fold.
+    Object.defineProperty(HTMLElement.prototype, 'offsetWidth', {
+      configurable: true,
+      get() {
+        const el = this as HTMLElement
+        if (el.dataset.fitKey === undefined) return 0
+        return el.className.includes('shrink-0') ? CHIP_W : 0
+      },
+    })
+    render(<LabelChips labels={labels} />)
+    expect(screen.getByText('HSTS')).toBeInTheDocument()
+    expect(screen.queryByText('Nginx')).toBeNull()
+    expect(document.querySelector('[data-slot="label-chips"]')).toHaveAttribute('data-folded', '3')
+  })
 })
 
 describe('LabelChips names and caps', () => {
