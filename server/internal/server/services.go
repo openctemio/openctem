@@ -1614,6 +1614,10 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// Feed relay (RFC-142): the signed releases (vulnerability data with
 	// KEV and EPSS, release notices) through a platform relay sensor.
 	s.FeedRelay = newFeedRelayService(cfg, deps.DB, repos, s, log)
+	if s.FeedRelay != nil && repos.AdminAuditLog != nil {
+		// A relay sensor designated on enrollment is audited (critical).
+		s.FeedRelay.SetAudit(repos.AdminAuditLog)
+	}
 	s.FeedWatch = newFeedWatch(repos, s, log)
 	s.VersionCheck = versioncheck.New(postgres.NewVersionCheckRepository(&postgres.DB{DB: deps.DB}), versioncheck.Config{
 		Enabled: cfg.Worker.VersionCheckEnabled, URL: cfg.Worker.VersionCheckURL,

@@ -329,6 +329,19 @@ which replaced the relay's own 48-hour `feed_stale` alert.
 A bundle directory (`VULNFEED_BUNDLE_DIR`) or a missing job signer locks relay
 mode off.
 
+### Adding a relay sensor
+
+A relay token (`bootstrap-admin sensor-token -feed-relay`) designates its
+sensor when it enrolls and reports `feed.relay@1` (at most three relays; past
+that it is enrolled, not designated, and the console names it), with a
+critical admin audit row. On the platform host: the installer kit's
+`openctem_feed_relay_sensor: true` or the compose overlay
+`docker-compose.relay-sensor.yml`. On another host: `sudo
+openctem-relay-command` (kit) or `./openctem relay-command` (compose) prints
+one block to paste there, with a 30-minute single-use token, the platform URL
+and the job signer's public key read on the platform host, never from the
+API. Design: RFC-142 §2.6.
+
 ## Feed sources in the console
 
 Where the vulnerability feed is fetched from is the platform setting
