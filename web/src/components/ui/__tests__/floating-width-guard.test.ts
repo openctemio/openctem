@@ -1,7 +1,7 @@
 /**
  * Governance: a menu is as wide as its content (the kit's floor and ceiling in
- * components/ui/dropdown-menu.tsx: at least the trigger or 128 px, 160 px with
- * icons, at most 360 px or the screen less its gutters). A fixed width on a
+ * components/ui/dropdown-menu.tsx: at least the trigger, at most 360 px or the
+ * screen less its gutters). A fixed width on a
  * menu, popover or select list padded short lists out to 256 px or more: a
  * two-item status menu opened as a wide panel. This test fails on a width
  * class (`w-*`, `min-w-*`, `max-w-*`) on one of them unless the file and
@@ -18,8 +18,6 @@ const REVIEWED: Record<string, string> = {
   // Menus
   'app/(dashboard)/settings/pentest/report-templates/page.tsx DropdownMenuContent':
     'each item has a hint line; a fixed measure wraps the hints',
-  'features/assets/components/inventory/monitoring-state-control.tsx DropdownMenuContent':
-    'each decision has an explanation line; a fixed measure wraps them',
   'features/dashboards/components/dashboard-switcher.tsx DropdownMenuContent':
     'a picker with a search field keeps its width while the list filters',
   'components/layout/header-create-menu.tsx DropdownMenuContent': 'shell design: create menu 232',

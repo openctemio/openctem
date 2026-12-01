@@ -20,7 +20,7 @@ import {
   useSensor,
   useSensors,
 } from '@dnd-kit/core'
-import { ClipboardList, LayoutGrid, SquareCode, Table2 } from 'lucide-react'
+import { ArrowUpDown, ClipboardList, LayoutGrid, SquareCode, Table2 } from 'lucide-react'
 import { toast } from 'sonner'
 import Link from '@/components/link'
 import { useTranslation } from '@/context/i18n-provider'
@@ -29,13 +29,7 @@ import { Permission } from '@/lib/permissions'
 import { useOpenForm } from '@/hooks/use-open-form'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/confirm-dialog'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
+import { ToolbarSelect } from '@/features/shared/components/toolbar-select'
 import {
   DataTable,
   FilterSelect,
@@ -281,18 +275,16 @@ export function TasksView({ defaultView = 'open' }: { defaultView?: TaskView }) 
         }))}
         onChange={(v) => setParam('view', v || defaultView)}
       />
-      <Select value={sort} onValueChange={(v) => setSort(v as TaskListFilters['sort'])}>
-        <SelectTrigger className="w-40" aria-label={t('remediationHub.tasks.sort')}>
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {(['deadline', 'risk', 'updated', 'created'] as const).map((s) => (
-            <SelectItem key={s} value={s}>
-              {t(`remediationHub.tasks.sortBy.${s}`)}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      <ToolbarSelect
+        icon={ArrowUpDown}
+        label={t('remediationHub.tasks.sortByLabel', 'Sort by')}
+        value={sort ?? 'deadline'}
+        options={(['deadline', 'risk', 'updated', 'created'] as const).map((s) => ({
+          value: s,
+          label: t(`remediationHub.tasks.sortBy.${s}`),
+        }))}
+        onValueChange={setSort}
+      />
     </>
   )
   const toolbarEnd = (

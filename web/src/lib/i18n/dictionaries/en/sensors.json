@@ -801,7 +801,7 @@
   "sensors.list.group.noVersion": "Not reported",
   "sensors.list.group.noZone": "No zone",
   "sensors.list.group.scanners": "Scanners",
-  "sensors.list.groupBy.label": "Group sensors",
+  "sensors.list.groupBy.by": "Group by",
   "sensors.list.groupBy.none": "No grouping",
   "sensors.list.groupBy.role": "Role",
   "sensors.list.groupBy.version": "Version",
