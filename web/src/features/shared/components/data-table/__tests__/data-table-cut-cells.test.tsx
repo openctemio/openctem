@@ -38,6 +38,33 @@ function renderTable() {
 }
 
 describe('DataTable cut cells', () => {
+  it('truncates a paragraph under a name, not only the divs of a cell', () => {
+    // /scope: "Covers <host> only" under a 40-letter host was cut bare by the
+    // cell's box (a <p> is no truncating box of its own).
+    render(
+      <DataTable
+        columns={[
+          {
+            accessorKey: 'name',
+            header: 'Name',
+            meta: { kind: 'name', label: 'Name' },
+            cell: ({ row }) => (
+              <div>
+                <p data-testid="sub">Covers {row.original.name} only</p>
+              </div>
+            ),
+          },
+        ]}
+        data={rows}
+        getRowId={(r) => r.id}
+        pagination={{ pageIndex: 0, pageSize: 25 }}
+        onPaginationChange={() => {}}
+      />
+    )
+    const td = screen.getAllByTestId('sub')[0].closest('td')!
+    expect(td.className).toContain('[&_p]:truncate')
+  })
+
   it('ends a fixed-width cell in an ellipsis instead of clipping it', () => {
     renderTable()
     const cell = screen.getAllByText('Apr 29, 2026, 23 d overdue')[0].closest('td')!
