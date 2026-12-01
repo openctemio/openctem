@@ -162,16 +162,18 @@ test(
     await expect(trigger).toHaveAccessibleName('Group by: No grouping')
 
     // The trigger's width and the room left inside it: its width less the
-    // value shown (measured in its own font), the icon, the chevron, the two
-    // gaps, the padding and the border.
+    // value shown, the icon, the chevron, the two gaps, the padding and the
+    // border.
     const measure = () =>
       trigger.evaluate((el) => {
         const r = el.getBoundingClientRect()
         const cs = getComputedStyle(el)
-        const slot = el.querySelector('[data-slot="toolbar-slot"]') as HTMLElement
-        const ctx = document.createElement('canvas').getContext('2d')!
-        ctx.font = getComputedStyle(slot).font
-        const text = ctx.measureText(slot.textContent ?? '').width
+        // The value's own text box (a Range over its text, not the box that
+        // holds the widest value).
+        const value = el.querySelector('[data-slot="toolbar-slot"] > :last-child') as HTMLElement
+        const range = document.createRange()
+        range.selectNodeContents(value)
+        const text = range.getBoundingClientRect().width
         const svgs = [...el.querySelectorAll('svg')].reduce(
           (a, s) => a + s.getBoundingClientRect().width,
           0
