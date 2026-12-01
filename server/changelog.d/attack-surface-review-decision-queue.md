@@ -12,5 +12,5 @@
 - Names outside every entry are a table of suggested rules (pending names, evidence, strength, Accept or
   Reject as rule). Confirmed assets not in scope are a table: add a selection or all of them to scope after a
   dialog listing the exact entries. The addresses decision keeps its groups and "Is this network yours?".
-- Below 1024 px the list is the page and a decision opens as a full view with Back.
+- Below 1440 px the list is the page and a decision opens as a full view with Back.
 - Docs: https://docs.openctem.io/user-guide/04-discovery/#review (openctemio/docs#361)

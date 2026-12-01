@@ -31,7 +31,7 @@ vi.mock('next/link', () => ({
   ),
   useLinkStatus: () => ({ pending: false }),
 }))
-vi.mock('@/hooks/use-mobile', () => ({ useIsMobile: () => false, useIsTablet: () => false }))
+vi.mock('@/hooks/use-mobile', () => ({ useIsSplitWide: () => true }))
 vi.mock('@/lib/permissions', async (orig) => ({
   ...(await orig<typeof import('@/lib/permissions')>()),
   usePermissions: () => ({ can: () => true }),
