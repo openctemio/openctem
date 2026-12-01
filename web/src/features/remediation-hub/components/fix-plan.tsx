@@ -14,7 +14,8 @@
 
 import { useCallback, useMemo, useState } from 'react'
 import type { ColumnDef, SortingState } from '@tanstack/react-table'
-import { ListChecks } from 'lucide-react'
+import { ArrowUpDown, ListChecks } from 'lucide-react'
+import { ToolbarSelect } from '@/features/shared/components/toolbar-select'
 import { useTranslation } from '@/context/i18n-provider'
 import {
   DataTable,
@@ -27,13 +28,6 @@ import {
 } from '@/features/shared'
 import { EmptyState } from '@/features/shared/components/empty-state'
 import { MetaLine } from '@/features/shared/components/text-layout'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import { SlaDueChip } from '@/features/sla/components/sla-due-chip'
 import { useRemediationCampaigns } from '@/features/remediation/api/use-remediation-campaigns'
 import { useUrlFilter } from '@/hooks/use-url-param'
@@ -412,22 +406,19 @@ export function FixPlan() {
         />
       </div>
       {/* Cards have no column headers: the order is a choice of the Filters sheet there. */}
-      <Select value={sort} onValueChange={(v) => onSortingChange([{ id: v, desc: v === 'risk' }])}>
-        <SelectTrigger
-          className="w-44 md:hidden"
-          aria-label={t('remediationHub.tasks.sort')}
-          data-slot="plan-sort"
-        >
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          {(['risk', 'deadline'] as const).map((s) => (
-            <SelectItem key={s} value={s}>
-              {t(`remediationHub.plan.sortBy.${s}`)}
-            </SelectItem>
-          ))}
-        </SelectContent>
-      </Select>
+      <ToolbarSelect
+        icon={ArrowUpDown}
+        label={t('remediationHub.tasks.sort')}
+        value={sort}
+        options={(['risk', 'deadline'] as const).map((s) => ({
+          value: s,
+          label: t(`remediationHub.plan.sortBy.${s}`),
+        }))}
+        onValueChange={(v) => onSortingChange([{ id: v, desc: v === 'risk' }])}
+        className="md:hidden"
+        aria-label={t('remediationHub.tasks.sort')}
+        data-testid="plan-sort"
+      />
     </>
   )
 

@@ -16,9 +16,10 @@
  *   1. No switch: an on/off filter is a `FilterToggle` token in the start
  *      slot (owner report 2026-11-28: two labelled switches ran to the edge
  *      beside the search on a phone). Never in the end slot either.
- *   2. A select in a toolbar is a `FilterSelect` token. Plain `SelectTrigger`s
- *      already there are listed in `RAW_SELECT_DEBT` with their count; the
- *      list only shrinks.
+ *   2. A select in a toolbar is a `FilterSelect` token (a row filter) or a
+ *      `ToolbarSelect` (a view of the same rows: Group by, Sort). Plain
+ *      `SelectTrigger`s already there are listed in `RAW_SELECT_DEBT` with
+ *      their count; the list only shrinks.
  */
 import { describe, it, expect } from 'vitest'
 import { readFileSync, readdirSync, statSync } from 'node:fs'
@@ -98,14 +99,7 @@ const count = (blocks: string[], re: RegExp) =>
   blocks.reduce((n, b) => n + (b.match(re) ?? []).length, 0)
 
 /** Plain selects in toolbars today: file -> count. Only shrinks. */
-const RAW_SELECT_DEBT: Record<string, number> = {
-  // Order of the cards on a phone (sort), not a row filter.
-  'src/features/remediation-hub/components/fix-plan.tsx': 1,
-  // Order of the rows (sort), not a row filter.
-  'src/features/remediation-hub/components/tasks-view.tsx': 1,
-  // Group by, a view of the same rows, not a row filter.
-  'src/features/sensors/components/sensors-section.tsx': 1,
-}
+const RAW_SELECT_DEBT: Record<string, number> = {}
 
 describe('toolbar tokens governance', () => {
   it('finds the blocks of every kind of toolbar slot', () => {

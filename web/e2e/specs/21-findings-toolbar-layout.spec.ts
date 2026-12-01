@@ -141,3 +141,67 @@ for (const width of WIDTHS) {
     }
   )
 }
+
+// Owner report 2026-12-01: the Group select stood about 300 px wide for the
+// one word "Group", its list as wide. The trigger reads what is on ("Group
+// by", "Group by: Severity") and is as wide as that text; its list is as wide
+// as its options. The `group` URL value is unchanged.
+test(
+  'Findings Group select is as wide as what it says, its list as wide as its options',
+  { tag: ['@findings'] },
+  async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto('/findings')
+    await expect(page.getByTestId('findings-view-title')).toBeVisible({ timeout: 20_000 })
+    const trigger = page.getByRole('combobox', { name: 'Group findings' })
+    await expect(trigger).toBeVisible()
+    await expect(trigger).toHaveText('Group by')
+
+    // Content (icon, text, chevron) over the trigger's width: no reserved room.
+    const fill = () =>
+      trigger.evaluate((el) => {
+        const r = el.getBoundingClientRect()
+        const cs = getComputedStyle(el)
+        const inner =
+          r.width -
+          parseFloat(cs.paddingLeft) -
+          parseFloat(cs.paddingRight) -
+          parseFloat(cs.borderLeftWidth) -
+          parseFloat(cs.borderRightWidth)
+        const text = el.querySelector('[data-slot="select-text"]') as HTMLElement
+        const svgs = [...el.querySelectorAll('svg')].map((s) => s.getBoundingClientRect().width)
+        const used = text.scrollWidth + svgs.reduce((a, b) => a + b, 0)
+        return { width: r.width, inner, used }
+      })
+    const off = await fill()
+    expect(off.width, 'Group by: a short trigger').toBeLessThanOrEqual(160)
+    // Icon, text and chevron with the kit's two 8 px gaps fill the inside.
+    expect(off.inner - off.used, 'Group by: no empty room inside').toBeLessThanOrEqual(20)
+
+    await trigger.click()
+    const list = page.getByRole('listbox')
+    await expect(list).toBeVisible()
+    await expect(list.getByRole('option').first()).toHaveText('No grouping')
+    const sizes = await list.evaluate((el) => ({
+      width: el.getBoundingClientRect().width,
+      widest: Math.max(
+        // An option's own width: its text (the last span) plus the row's
+        // start padding and the check mark's room at its end.
+        ...[...el.querySelectorAll('[role="option"]')].map((o) => {
+          const cs = getComputedStyle(o)
+          const text = o.lastElementChild?.getBoundingClientRect().width ?? 0
+          return text + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight)
+        })
+      ),
+    }))
+    expect(sizes.width, 'list at most 280 px').toBeLessThanOrEqual(281)
+    expect(sizes.width, 'list at most 1.6x its widest option').toBeLessThanOrEqual(
+      sizes.widest * 1.6
+    )
+    await list.getByRole('option', { name: 'Severity' }).click()
+    await expect(page).toHaveURL(/[?&]group=severity\b/)
+    await expect(trigger).toHaveText('Group by: Severity')
+    const on = await fill()
+    expect(on.inner - on.used, 'Group by: Severity: no empty room inside').toBeLessThanOrEqual(20)
+  }
+)

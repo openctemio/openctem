@@ -17,13 +17,7 @@ import { toast } from 'sonner'
 import { ScanZonesPanel } from '@/features/scan-zones'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { Button } from '@/components/ui/button'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
+import { ToolbarSelect } from '@/features/shared/components/toolbar-select'
 import {
   ConfirmDialog,
   ConfirmSample,
@@ -852,26 +846,21 @@ export function SensorsSection({
   const toolbarStart = <AddFilterPanel>{facetPanel}</AddFilterPanel>
 
   const toolbarEnd = (
-    <Select value={groupBy} onValueChange={(v) => setGroupParam(v === 'none' ? '' : v)}>
-      <SelectTrigger
-        className="gap-2"
-        iconOnlyBelow="@2xl/toolbar"
-        aria-label={t('sensors.list.groupBy.label')}
-      >
-        <Layers className="h-4 w-4 text-muted-foreground" />
-        {/* The value shows exactly while the select is not drawn as an icon
-            (the toolbar's own width, not the window's). */}
-        <span className="sr-only @2xl/toolbar:not-sr-only">
-          <SelectValue />
-        </span>
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value="none">{t('sensors.list.groupBy.none')}</SelectItem>
-        {zones.length > 0 && <SelectItem value="zone">{t(GROUP_LABELS.zone)}</SelectItem>}
-        <SelectItem value="role">{t(GROUP_LABELS.role)}</SelectItem>
-        <SelectItem value="version">{t(GROUP_LABELS.version)}</SelectItem>
-      </SelectContent>
-    </Select>
+    <ToolbarSelect
+      icon={Layers}
+      label={t('sensors.list.groupBy.by')}
+      value={groupBy}
+      noneValue="none"
+      options={[
+        { value: 'none', label: t('sensors.list.groupBy.none') },
+        ...(zones.length > 0 ? [{ value: 'zone' as const, label: t(GROUP_LABELS.zone) }] : []),
+        { value: 'role', label: t(GROUP_LABELS.role) },
+        { value: 'version', label: t(GROUP_LABELS.version) },
+      ]}
+      onValueChange={(v) => setGroupParam(v === 'none' ? '' : v)}
+      iconOnlyBelow="@2xl/toolbar"
+      aria-label={t('sensors.list.groupBy.label')}
+    />
   )
 
   // The bulk bar: Disable direct, Delete under More. Each shows only with its

@@ -1,0 +1,7 @@
+### Fixed: toolbar selects and menus are as wide as what they show
+
+- The findings Group select no longer keeps room for its longest option: it reads "Group by" with no grouping and "Group by: Severity" once a grouping is on, as wide as that text. Its list is as wide as its options (at most 280 px). The first option reads "No grouping". The `group` URL parameter and API values are unchanged.
+- Credential leaks and Sensors use the same Group control, and the remediation task list and fix plan sorts read "Sort: Deadline".
+- Select lists and menus have no fixed minimum width any more: they are as wide as their items, at least their trigger. Long select options end in an ellipsis with the full text on hover.
+- Selects outside forms no longer set a fixed width (task sort, program health period, threat actor type, attack coverage source, notification filters, automation preview size, attack path target, asset group type filter).
+- Docs: web/docs/ui-style-contract.md (Floating surfaces, Grouped lists, controls)
