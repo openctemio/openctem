@@ -124,8 +124,13 @@ test.describe('Finding detail section headings', { tag: ['@findings'] }, () => {
       await expect(page.getByRole('heading', { level: 1 }).first()).toBeVisible({
         timeout: 30_000,
       })
+      // Proof of fix is a block with its own heading now (not a DetailSection),
+      // so a finding may show only that block, only shared section heads, or both.
       const heads = page.locator('[data-slot="detail-section-head"]')
-      await expect(heads.first()).toBeAttached({ timeout: 30_000 })
+      const proof = page.getByRole('region', { name: 'Proof of fix' })
+      await expect
+        .poll(async () => (await heads.count()) + (await proof.count()), { timeout: 30_000 })
+        .toBeGreaterThan(0)
 
       const boxes = await heads.evaluateAll((els) =>
         els.map((head) => {
@@ -155,9 +160,25 @@ test.describe('Finding detail section headings', { tag: ['@findings'] }, () => {
         }
       }
 
-      const proof = page.getByRole('region', { name: 'Proof of fix' })
       if (await proof.count()) {
         await expect(proof.getByRole('heading', { level: 2 })).toBeVisible()
+        const region = (await proof.boundingBox())!
+        const actions = await proof
+          .locator('[data-slot="proof-method-actions"]')
+          .evaluateAll((els) =>
+            els.map((el) => {
+              const r = el.getBoundingClientRect()
+              return { left: r.left, right: r.right }
+            })
+          )
+        for (const a of actions) {
+          expect(a.right, 'Proof of fix: actions inside right edge').toBeLessThanOrEqual(
+            region.x + region.width + 1
+          )
+          expect(a.left, 'Proof of fix: actions inside left edge').toBeGreaterThanOrEqual(
+            region.x - 1
+          )
+        }
       }
     })
   }
