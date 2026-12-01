@@ -21,9 +21,15 @@ func (s *stubApprovalAssets) TargetAssetFacts(_ context.Context, _ shared.ID, na
 }
 
 type stubApprovalGate struct {
-	err   error
-	facts scangov.Facts
-	def   scangov.Definition
+	err       error
+	facts     scangov.Facts
+	def       scangov.Definition
+	governed  bool
+	governErr error
+}
+
+func (g *stubApprovalGate) GovernsRuns(context.Context, shared.ID) (bool, error) {
+	return g.governed, g.governErr
 }
 
 func (g *stubApprovalGate) CheckRun(_ context.Context, _ *scan.Scan, def scangov.Definition, f scangov.Facts, _ string) error {
@@ -128,5 +134,29 @@ func TestGovernanceSubjectOf_StepParamsChangeTheDefinition(t *testing.T) {
 	}
 	if _, ok := edited.StepParams["*:vuln.templates"]; !ok {
 		t.Fatalf("definition lacks the step params: %+v", edited)
+	}
+}
+
+// A scan command is refused while the mode is On or Strict, and when the
+// mode cannot be read (fail closed); Off and an unwired gate refuse nothing.
+func TestGateCommandPayload_ScanApprovalMode(t *testing.T) {
+	ctx, tid := context.Background(), shared.NewID()
+	payload := []byte(`{"scanner":"nuclei","target":"app.example.com"}`)
+
+	s := &Service{}
+	s.SetApprovalGate(&stubApprovalGate{governed: true}, nil)
+	if _, err := s.GateCommandPayload(ctx, tid, nil, payload); !errors.Is(err, ErrCommandApprovalRequired) || !errors.Is(err, shared.ErrConflict) {
+		t.Fatalf("governed: %v, want ErrCommandApprovalRequired", err)
+	}
+	s.SetApprovalGate(&stubApprovalGate{governErr: errors.New("db down")}, nil)
+	if _, err := s.GateCommandPayload(ctx, tid, nil, payload); err == nil || errors.Is(err, ErrCommandApprovalRequired) {
+		t.Fatalf("unreadable mode: %v, want a refusal", err)
+	}
+	s.SetApprovalGate(&stubApprovalGate{}, nil)
+	if err := s.refuseGovernedCommand(ctx, tid); err != nil {
+		t.Fatalf("Off: %v", err)
+	}
+	if err := (&Service{}).refuseGovernedCommand(ctx, tid); err != nil {
+		t.Fatalf("no gate: %v", err)
 	}
 }
