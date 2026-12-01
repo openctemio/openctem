@@ -215,7 +215,10 @@ import { submitSignIn } from './auth'
  *                    chips) uses under 55 % of its width with 24 px or more
  *                    left over after its padding and the kit gaps: the
  *                    findings Group select stood about 300 px wide for the
- *                    one word "Group" (owner report 2026-12-01). Left out: a
+ *                    one word "Group" (owner report 2026-12-01). The width a
+ *                    ToolbarSlot holds for the widest text the control can
+ *                    show counts as content (the header holds still when a
+ *                    value is chosen). Left out: a
  *                    form field with a visible label (a form lines its
  *                    fields up), a control that fills its column, a grid
  *                    track or a flex row (it grows by design). Also an open
@@ -2096,7 +2099,9 @@ export async function findMatrixBreaks(
         const rg = document.createRange()
         const walk = (e: Element) => {
           if (!painted(e)) return
-          if (/^(svg|IMG)$/.test(e.tagName)) {
+          // A ToolbarSlot holds the width of the widest text the control can
+          // show (so choosing a value moves nothing): that width is content.
+          if (/^(svg|IMG)$/.test(e.tagName) || e.getAttribute('data-slot') === 'toolbar-slot') {
             const r = e.getBoundingClientRect()
             if (r.width >= 1) spans.push({ left: r.left, right: r.right })
             return
