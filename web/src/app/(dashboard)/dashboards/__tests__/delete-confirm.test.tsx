@@ -30,6 +30,10 @@ vi.mock('@/features/dashboards/api/use-dashboards-api', () => ({
   useRevalidateAllDashboards: () => vi.fn(() => Promise.resolve()),
 }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+vi.mock('@/features/dashboards/api/widget-spec', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/features/dashboards/api/widget-spec')>()),
+  useWidgetCatalog: () => ({ data: undefined }),
+}))
 
 describe('Dashboards list delete', () => {
   it('asks before deleting a dashboard and names it', async () => {
