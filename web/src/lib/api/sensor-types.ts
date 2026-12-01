@@ -1017,6 +1017,11 @@ export interface SensorConfigCheck {
   title: string
   /** Catalog explanation, params substituted as plain text; absent when unknown. */
   why?: string
+  /** Translation keys of title and why (namespace sensorCheck); absent for an unknown check. */
+  title_key?: string
+  why_key?: string
+  /** The values title and why take in their {placeholders}. */
+  message_params?: Record<string, string>
   /** "What we saw": the typed params as label/value pairs. */
   observed?: { label: string; value: string }[]
   summary?: string
