@@ -311,6 +311,7 @@
   "common.table.updated": "Cập nhật",
   "common.templateSourceSyncFailed": "Không đồng bộ được nguồn mẫu.",
   "common.theList": "danh sách",
+  "common.toolbarSelect.value": "{label}: {value}",
   "common.unexpectedError": "Đã xảy ra lỗi không mong muốn",
   "common.unsafeLink": "Liên kết không được mở: URL dùng giao thức không được phép",
   "common.viewSwitcher.label": "Chế độ xem",

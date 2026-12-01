@@ -2766,7 +2766,10 @@ deliberately.
     and the stored payload carries the checked list. Every attempt is
     audited as `command.created`: `success` with sensor, zone and targets, or
     `denied` with the reason. Without the gate wired, scan commands answer
-    500 (fail closed).
+    500 (fail closed). While the organization's scan approval mode is On or
+    Strict, every scan command is refused (409 `SCAN_APPROVAL_REQUIRED`,
+    audited `denied`): no approval covers a command, so scans run from Scans
+    or as an emergency run ([scan approval](scan-approval.md)).
 
 ### Known, deliberate gaps (do not "fix" without a decision)
 

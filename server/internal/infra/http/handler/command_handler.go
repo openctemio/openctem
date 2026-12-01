@@ -447,7 +447,9 @@ func (h *CommandHandler) Create(w http.ResponseWriter, r *http.Request) {
 	// A scan command makes a sensor scan whatever it names (RFC-040 Q5 (c)):
 	// only owners and administrators may send one, and its targets go
 	// through the checks of a scan trigger: scope exclusions, scan zones and
-	// the private-range policy.
+	// the private-range policy. While scan approval is On or Strict no scan
+	// command is accepted (409 SCAN_APPROVAL_REQUIRED): no approval covers
+	// a command, so scans go through Scans or an emergency run.
 	var targets []string
 	if req.Type == string(commanddom.CommandTypeScan) {
 		gated, ok := h.gateScanCommand(w, r, tenantID, &input)
@@ -558,6 +560,11 @@ func (h *CommandHandler) gateScanCommand(w http.ResponseWriter, r *http.Request,
 
 	gated, err := h.scanGate.GateCommandPayload(r.Context(), tid, sensorID, input.Payload)
 	if err != nil {
+		if errors.Is(err, scanapp.ErrCommandApprovalRequired) {
+			deny("scan approval is on for this organization")
+			apierror.FromCode(apierror.CodeScanApprovalRequired).WriteJSON(w)
+			return nil, false
+		}
 		if errors.Is(err, shared.ErrValidation) {
 			deny(err.Error())
 			apierror.BadRequest(err.Error()).WriteJSON(w)

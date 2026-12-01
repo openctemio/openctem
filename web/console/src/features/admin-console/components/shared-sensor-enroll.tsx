@@ -63,7 +63,8 @@ export function SharedSensorEnroll({ canEdit, onIssue }: SharedSensorEnrollProps
 
   const description = (
     <>
-      {t('admin.sharedSensorEnroll.desc')} {t('admin.sharedSensorEnroll.mintRightBefore')}
+      {t('admin.sharedSensorEnroll.desc')} {t('admin.sharedSensorEnroll.mintRightBefore')}{' '}
+      {t('admin.sharedSensorEnroll.notForRelay')}
     </>
   )
 

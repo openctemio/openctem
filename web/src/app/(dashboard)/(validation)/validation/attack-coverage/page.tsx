@@ -506,7 +506,6 @@ export default function MitreCoveragePage() {
             {simulationEnabled && (
               <Select value={source} onValueChange={setSourceParam}>
                 <SelectTrigger
-                  className="w-40"
                   aria-label={t('validation.attackCoverage.sourceAria', 'Coverage source')}
                 >
                   <SelectValue />

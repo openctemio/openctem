@@ -141,3 +141,84 @@ for (const width of WIDTHS) {
     }
   )
 }
+
+// Owner report 2026-12-01: the Group select stood about 300 px wide for the
+// one word "Group", its list as wide. The trigger shows the value only ("No
+// grouping", "Severity"); "Group by" is its name, tooltip and list heading.
+// It keeps the width of its widest value, which is about as long as the
+// others, so choosing a grouping moves nothing and little room is left at
+// any value. Its list is as wide as its options. The `group` URL value is
+// unchanged.
+test(
+  'Findings Group select shows its value in a box of its widest value, with no empty room',
+  { tag: ['@findings'] },
+  async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.goto('/findings')
+    await expect(page.getByTestId('findings-view-title')).toBeVisible({ timeout: 20_000 })
+    const trigger = page.getByRole('combobox', { name: /^Group by/ })
+    await expect(trigger).toBeVisible()
+    await expect(trigger).toHaveText('No grouping')
+    await expect(trigger).toHaveAccessibleName('Group by: No grouping')
+
+    // The trigger's width and the room left inside it: its width less the
+    // value shown, the icon, the chevron, the two gaps, the padding and the
+    // border.
+    const measure = () =>
+      trigger.evaluate((el) => {
+        const r = el.getBoundingClientRect()
+        const cs = getComputedStyle(el)
+        // The value's own text box (a Range over its text, not the box that
+        // holds the widest value).
+        const value = el.querySelector('[data-slot="toolbar-slot"] > :last-child') as HTMLElement
+        const range = document.createRange()
+        range.selectNodeContents(value)
+        const text = range.getBoundingClientRect().width
+        const svgs = [...el.querySelectorAll('svg')].reduce(
+          (a, s) => a + s.getBoundingClientRect().width,
+          0
+        )
+        const frame =
+          parseFloat(cs.paddingLeft) +
+          parseFloat(cs.paddingRight) +
+          parseFloat(cs.borderLeftWidth) +
+          parseFloat(cs.borderRightWidth) +
+          parseFloat(cs.columnGap) * 2
+        return { width: r.width, right: r.right, empty: r.width - text - svgs - frame }
+      })
+    const off = await measure()
+    expect(off.empty, 'No grouping: at most 24 px of empty room').toBeLessThanOrEqual(24)
+    expect(off.width, 'within 16rem').toBeLessThanOrEqual(256)
+
+    await trigger.click()
+    const list = page.getByRole('listbox')
+    await expect(list).toBeVisible()
+    await expect(list).toContainText('Group by')
+    await expect(list.getByRole('option').first()).toHaveText('No grouping')
+    const sizes = await list.evaluate((el) => ({
+      width: el.getBoundingClientRect().width,
+      widest: Math.max(
+        // An option's own width: its text (the last span) plus the row's
+        // start padding and the check mark's room at its end.
+        ...[...el.querySelectorAll('[role="option"]')].map((o) => {
+          const cs = getComputedStyle(o)
+          const text = o.lastElementChild?.getBoundingClientRect().width ?? 0
+          return text + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight)
+        })
+      ),
+    }))
+    expect(sizes.width, 'list at most 280 px').toBeLessThanOrEqual(281)
+    // As wide as its options, or as its trigger (its floor) when that is wider.
+    expect(sizes.width, 'list at most 1.6x its widest option or its trigger').toBeLessThanOrEqual(
+      Math.max(sizes.widest * 1.6, off.width + 1)
+    )
+    await list.getByRole('option', { name: 'Severity' }).click()
+    await expect(page).toHaveURL(/[?&]group=severity\b/)
+    await expect(trigger).toHaveText('Severity')
+    await expect(trigger).toHaveAccessibleName('Group by: Severity')
+    // Choosing a grouping moves nothing: same width, same place.
+    const on = await measure()
+    expect(on.width, 'Severity keeps the width').toBe(off.width)
+    expect(on.right, 'Severity keeps its place').toBe(off.right)
+  }
+)

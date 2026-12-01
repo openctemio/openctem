@@ -114,16 +114,6 @@ const OWNER_LABEL: Record<WorkflowOwner, [string, string]> = {
 }
 
 /**
- * Column widths (px). With the name's floor (200) the whole set fits the
- * table frame of a 1024 screen (700), so the row menu is on screen without
- * scrolling sideways.
- */
-const WORKFLOWS_WIDTH = { status: 128, steps: 88, version: 96, enabled: 96 }
-// Frame widths (px) under which a column gives way, so the actions column is
-// never cut: the version, then the step count (both are on the workflow).
-const WORKFLOWS_HIDE_BELOW = { version: 720, steps: 620 } as const
-
-/**
  * The list is read whole (the readiness of each workflow comes with it) and
  * searched, sorted and paged here. It opens by name, A to Z, and the sorted
  * column says so.
@@ -397,7 +387,7 @@ export default function ScanWorkflowsPage() {
       // Rows are one line. The name is the row's identity: frozen at the
       // start while the table scrolls sideways.
       accessorKey: 'name',
-      meta: { kind: 'name', pin: 'start', minWidth: 200, label: t('scans.workflows.colWorkflow') },
+      meta: { kind: 'name', pin: 'start', label: t('scans.workflows.colWorkflow') },
       enableHiding: false,
       header: ({ column }) => (
         <DataTableColumnHeader column={column} title={t('scans.workflows.colWorkflow')} />
@@ -433,7 +423,6 @@ export default function ScanWorkflowsPage() {
       accessorFn: workflowStatus,
       meta: {
         kind: 'status',
-        width: WORKFLOWS_WIDTH.status,
         label: t('scans.workflows.colStatus'),
       },
       header: ({ column }) => (
@@ -459,8 +448,7 @@ export default function ScanWorkflowsPage() {
       accessorFn: (p) => p.steps?.length ?? 0,
       meta: {
         kind: 'number',
-        width: WORKFLOWS_WIDTH.steps,
-        hideBelow: WORKFLOWS_HIDE_BELOW.steps,
+        dropOrder: 2,
         label: t('scans.workflows.colSteps'),
       },
       header: ({ column }) => (
@@ -472,8 +460,7 @@ export default function ScanWorkflowsPage() {
       accessorKey: 'version',
       meta: {
         kind: 'number',
-        width: WORKFLOWS_WIDTH.version,
-        hideBelow: WORKFLOWS_HIDE_BELOW.version,
+        dropOrder: 1,
         label: t('scans.workflows.colVersion'),
       },
       header: ({ column }) => (
@@ -487,7 +474,6 @@ export default function ScanWorkflowsPage() {
       id: 'enabled',
       meta: {
         kind: 'text',
-        width: WORKFLOWS_WIDTH.enabled,
         label: t('scans.workflows.colEnabled'),
       },
       enableSorting: false,

@@ -187,8 +187,18 @@ type feedSetting struct {
 	SensorIDs []string `json:"sensor_ids,omitempty"`
 	// BootstrapToken is the instance enrollment token of a new install's
 	// bundled sensor: the sensor that enrolls with it is designated once
-	// (the install chose relay mode), then the field is cleared.
+	// (the install chose relay mode), then the field is cleared. Written by
+	// earlier releases; RelayTokens replaces it.
 	BootstrapToken string `json:"bootstrap_token,omitempty"`
+	// RelayTokens are instance enrollment tokens issued for relay sensors
+	// (bootstrap-admin sensor-token -feed-relay): the sensor that enrolls
+	// with one is designated once it reports feed.relay@1, while fewer than
+	// MaxRelays are designated (relaytokens.go).
+	RelayTokens []RelayToken `json:"relay_tokens,omitempty"`
+	// OverLimit names sensors that enrolled with a relay token while
+	// MaxRelays sensors were already designated: enrolled, not designated.
+	// An administrator's next save clears it.
+	OverLimit []string `json:"over_limit,omitempty"`
 }
 
 // Config configures the service.
@@ -220,6 +230,9 @@ type Service struct {
 	logger   *logger.Logger
 	alerts   *consolesetting.Store[alertState]
 	notifier Notifier
+	// audit receives the system's own changes (a relay sensor designated
+	// on enrollment); administrators' changes go through recorder.
+	audit admin.AuditLogRepository
 	// lastWatch is when the alert conditions were last read (controller
 	// goroutine only).
 	lastWatch time.Time
@@ -287,9 +300,15 @@ type Settings struct {
 	Locked    string
 	Version   int
 	UpdatedAt time.Time
-	// Bootstrap: relay mode chosen at install; the bundled sensor is
-	// designated once it enrolls.
+	// Bootstrap: relay sensors are expected (relay tokens issued, or relay
+	// mode chosen at install); each is designated once it enrolls.
 	Bootstrap bool
+	// PendingRelays is the number of relay tokens whose sensor has not been
+	// designated (or refused) yet.
+	PendingRelays int
+	// OverLimit names relay sensors that enrolled while MaxRelays were
+	// designated: not designated.
+	OverLimit []string
 }
 
 // Get returns the setting.
@@ -306,8 +325,13 @@ func (s *Service) Get(ctx context.Context) (Settings, error) {
 	if ids == nil {
 		ids = []string{}
 	}
+	pending := len(pendingTokens(m))
+	over := m.OverLimit
+	if over == nil {
+		over = []string{}
+	}
 	return Settings{Mode: mode, SensorIDs: ids, Locked: s.cfg.Locked, Version: meta.Version, UpdatedAt: meta.UpdatedAt,
-		Bootstrap: m.BootstrapToken != ""}, nil
+		Bootstrap: pending > 0, PendingRelays: pending, OverLimit: over}, nil
 }
 
 // eligible reports whether sn may relay at all.
@@ -338,7 +362,15 @@ func (s *Service) Update(ctx context.Context, actor *admin.AdminUser, mode strin
 	if err != nil {
 		return Settings{}, err
 	}
-	if _, err := s.setting.Put(ctx, feedSetting{Mode: mode, SensorIDs: ids}, expectedVersion, actor.ID()); err != nil {
+	// Relay tokens whose sensor has not enrolled yet stay pending: an
+	// administrator's save does not cancel them. The over-limit notice is
+	// answered by this save.
+	cur, _, err := s.setting.Fresh(ctx)
+	if err != nil {
+		return Settings{}, err
+	}
+	next := feedSetting{Mode: mode, SensorIDs: ids, RelayTokens: pendingTokens(cur)}
+	if _, err := s.setting.Put(ctx, next, expectedVersion, actor.ID()); err != nil {
 		return Settings{}, err
 	}
 	if s.recorder != nil {
@@ -663,16 +695,16 @@ func (s *Service) reconcile(ctx context.Context) (int, error) {
 	if _, err := s.repo.DeleteBefore(ctx, now.Add(-retention)); err != nil {
 		s.logger.Warn("feed relay: retention", "error", err)
 	}
+	// Relay sensors are designated in either mode: on an installation in
+	// direct mode, switching to relay is then one choice in the console.
+	s.designatePending(ctx, now)
 	if !s.RelayMode(ctx) {
 		s.clearIfDirect(ctx, now)
 		return 0, nil
 	}
-	m, meta, err := s.setting.Get(ctx)
+	m, _, err := s.setting.Get(ctx)
 	if err != nil {
 		return 0, err
-	}
-	if m.BootstrapToken != "" && len(m.SensorIDs) == 0 {
-		m = s.bootstrap(ctx, m, meta)
 	}
 	if len(designated(m)) == 0 {
 		return 0, nil // relay mode without a relay: the console says so
@@ -700,31 +732,6 @@ func (s *Service) clearIfDirect(ctx context.Context, now time.Time) {
 	} else if n > 0 {
 		s.logger.Info("feed relay: spool cleared after direct mode", "files", n)
 	}
-}
-
-// bootstrap designates a new install's bundled sensor once it enrolled
-// with the token the install registered, and reports the setting as it is
-// afterwards.
-func (s *Service) bootstrap(ctx context.Context, m feedSetting, meta consolesetting.Meta) feedSetting {
-	tok, err := shared.IDFromString(m.BootstrapToken)
-	if err != nil {
-		return m
-	}
-	id, err := s.repo.BootstrapSensor(ctx, tok)
-	if err != nil || id == nil {
-		return m
-	}
-	sn, err := s.sensors.GetByID(ctx, *id)
-	if err != nil || !eligible(sn) {
-		return m // not active or not reporting feed.relay@1 yet
-	}
-	next := feedSetting{Mode: m.Mode, SensorIDs: []string{id.String()}}
-	if _, err := s.setting.Put(ctx, next, meta.Version, shared.ID{}); err != nil {
-		s.logger.Warn("feed relay: designate the bundled sensor", "error", err)
-		return m
-	}
-	s.logger.Info("feed relay: bundled sensor designated as the relay", "sensor_id", id.String())
-	return next
 }
 
 // step moves one feed forward: wait for an open round, back off after a

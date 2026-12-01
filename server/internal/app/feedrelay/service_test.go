@@ -412,6 +412,8 @@ type fixture struct {
 	feed     *fakeFeed
 	now      time.Time
 	settings *memSettings
+	// lastAudit is the audit of the last reconcileFresh.
+	lastAudit *memAudit
 }
 
 func platformSensor(t *testing.T, caps ...string) *sensor.Sensor {

@@ -236,7 +236,7 @@ export function AddAssetsStep({
               onValueChange={(v) => setTypeFilter(v as AssetType | 'all')}
               disabled={isLoadingTypes}
             >
-              <SelectTrigger className="w-[130px]">
+              <SelectTrigger>
                 <SelectValue
                   placeholder={
                     isLoadingTypes
