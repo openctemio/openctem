@@ -80,6 +80,17 @@ export const TITLE_COMFORT = 240
 /** The most a title column grows past its longest name to reach TITLE_COMFORT (px). */
 export const TITLE_SLACK = 48
 
+/**
+ * The width a title column holds while any optional column is shown: the
+ * width it reaches when room is spare (TITLE_COMFORT, but never more than
+ * TITLE_SLACK past its longest name), so a narrower frame does not give a
+ * title less than a wider one did. Whatever the data, a title is never left
+ * under this while an optional column could still drop.
+ */
+export function titleComfort(natural: number): number {
+  return Math.min(TITLE_COMFORT, Math.ceil(natural) + TITLE_SLACK)
+}
+
 /** The name floor on a narrow viewport: min(12rem, 36vw), as before. */
 export function nameFloor(viewport: number): number {
   return viewport > 0 ? Math.min(192, Math.round(viewport * 0.36)) : 192
@@ -113,6 +124,7 @@ export const END_FILLER = '__end'
 
 interface Resolved {
   id: string
+  kind: ColumnKind
   natural: number
   desired: number
   floor: number
@@ -195,7 +207,16 @@ export function allocateColumnWidths(
     const kind = KIND_SIZING[c.kind]
     if (c.fixed !== undefined) {
       const w = Math.round(c.fixed)
-      return { id: c.id, natural: w, desired: w, floor: w, weight: 0, shrink: false, fixed: true }
+      return {
+        id: c.id,
+        kind: c.kind,
+        natural: w,
+        desired: w,
+        floor: w,
+        weight: 0,
+        shrink: false,
+        fixed: true,
+      }
     }
     const kindMin = c.kind === 'name' ? nameFloor(viewport) : kind.min
     const min = pageFloor(c, kindMin)
@@ -218,6 +239,7 @@ export function allocateColumnWidths(
     const shrink = kind.shrink && !c.whole
     return {
       id: c.id,
+      kind: c.kind,
       natural,
       desired,
       floor: shrink ? (title ? min : Math.min(min, desired)) : desired,
@@ -226,7 +248,16 @@ export function allocateColumnWidths(
       fixed: false,
     }
   })
-  const widths = new Map(cols.map((c) => [c.id, c.desired]))
+  // A title that can be cut starts at its comfort (not under it): when room
+  // is short the other columns give way first (the passes below), so the
+  // title is held at titleComfort whenever the columns' floors fit, and the
+  // drops (columnsToDrop) count it at that width. Never past its cap.
+  const start = (c: Resolved, src: SizingColumn | undefined) => {
+    if (c.fixed || !c.shrink || c.weight < 4 || src?.natural === undefined) return c.desired
+    const max = Math.max(c.floor, Math.round(src.max ?? KIND_SIZING[c.kind].max))
+    return Math.max(c.desired, Math.min(max, titleComfort(c.natural)))
+  }
+  const widths = new Map(cols.map((c, i) => [c.id, start(c, columns[i])]))
   const sum = () => [...widths.values()].reduce((s, w) => s + w, 0)
   let gap = Math.floor(frame) - sum()
 
@@ -247,7 +278,7 @@ export function allocateColumnWidths(
     if (gap > 0) {
       // ...but never more than TITLE_SLACK past its longest name: a title
       // column of short names is not blank room either (columnDeadRoom).
-      const comfort = (c: Resolved) => Math.min(TITLE_COMFORT, c.natural + TITLE_SLACK)
+      const comfort = (c: Resolved) => titleComfort(c.natural)
       const titles = cols
         .filter((c) => !c.fixed && c.weight >= 4 && widths.get(c.id)! < comfort(c))
         .map((c) => ({ id: c.id, weight: 1, room: comfort(c) - widths.get(c.id)! }))
@@ -273,11 +304,17 @@ export function allocateColumnWidths(
     const titleIds = new Set(
       columns.filter((c) => TITLE_KINDS.has(c.kind) && c.fixed === undefined).map((c) => c.id)
     )
+    // A title is held at the width it gets when room is spare (titleComfort),
+    // not at its bare content: a frame short by a little must not leave a
+    // title of short names under what a wider frame gave it.
     const readable = (c: Resolved) =>
-      titleIds.has(c.id) ? Math.max(c.floor, Math.min(TITLE_COMFORT, c.natural)) : c.floor
+      titleIds.has(c.id) ? Math.max(c.floor, titleComfort(c.natural)) : c.floor
     const passes: [(c: Resolved) => boolean, (c: Resolved) => number][] = [
       [(c) => c.weight > 0, readable],
       [(c) => c.weight === 0, (c) => c.floor],
+      // The row's name is the last to give way: a second title column (the
+      // asset beside a finding's title) goes to its floor before it.
+      [(c) => titleIds.has(c.id) && c.kind !== 'name', (c) => c.floor],
       [(c) => titleIds.has(c.id), (c) => c.floor],
     ]
     for (const [pass, stop] of passes) {
@@ -379,7 +416,11 @@ export function columnsToDrop(
   // (its content up to NAME_COMFORT): fuller titles before more columns.
   const room = (c: SizingColumn) =>
     c.kind === 'name' && c.fixed === undefined
-      ? Math.max(columnFloor(c, viewport), Math.min(NAME_COMFORT, Math.ceil(c.natural ?? 0)))
+      ? Math.max(
+          columnFloor(c, viewport),
+          Math.min(NAME_COMFORT, Math.ceil(c.natural ?? 0)),
+          c.natural === undefined ? 0 : titleComfort(c.natural)
+        )
       : columnFloor(c, viewport)
   let need = columns.reduce((s, c) => s + room(c), 0)
   const droppable = columns.filter((c) => c.drop !== undefined).sort((a, b) => a.drop! - b.drop!)
