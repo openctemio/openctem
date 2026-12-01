@@ -9,6 +9,9 @@ cat > "$tmp/bin/docker" <<STUB
 #!/usr/bin/env bash
 # docker buildx imagetools inspect <ref> --format ...
 case "\$4" in *:missing*) exit 1 ;; esac
+# the build time of the image (--format '{{json .Image}}'): STUB_AGE_H hours ago (default 1), STUB_NOTIME=1 = no created field
+case "\$*" in *json*) [ "\${STUB_NOTIME:-0}" = 1 ] && { echo '{}'; exit 0; }
+  printf '{"created":"%s"}\n' "\$(date -u -d "\${STUB_AGE_H:-1} hours ago" +%Y-%m-%dT%H:%M:%S.123456789Z)"; exit 0 ;; esac
 # STUB_ONLY_TAG: only this tag exists (others are missing); unset: every tag exists
 if [ -n "\${STUB_ONLY_TAG:-}" ]; then case "\$4" in *":\$STUB_ONLY_TAG") ;; *) exit 1 ;; esac; fi
 echo "$D"
@@ -56,6 +59,19 @@ export GITHUB_REF=refs/heads/develop STUB_REF=$Q;         none "queue tag from a
 # and the SHA must be the consumer's own (another commit's q tag does not exist)
 export GITHUB_REF=$Q GITHUB_SHA=$(printf 'c%.0s' $(seq 40)) STUB_REF=$Q; none "queue tag of another commit" api k1
 unset GITHUB_REF GITHUB_SHA STUB_ONLY_TAG
+# --- age: an image older than CI_IMAGE_MAX_AGE_HOURS (default 6) counts as missing
+export STUB_REF=refs/heads/develop
+export STUB_AGE_H=5;                                      ok "5h old, inside the default 6h" api k1
+export STUB_AGE_H=7;                                      none "7h old, past the default 6h" api k1
+CI_IMAGE_MAX_AGE_HOURS=8 STUB_AGE_H=7 ok "7h old, inside 8h" api k1
+CI_IMAGE_MAX_AGE_HOURS=8 STUB_AGE_H=9 none "9h old, past 8h" api k1
+CI_IMAGE_MAX_AGE_HOURS=0 STUB_AGE_H=900 ok "age check off" api k1
+STUB_NOTIME=1 none "no build time is too old" api k1
+CI_IMAGE_MAX_AGE_HOURS=x none "bad max age" api k1
+# a stale plain key must not hide a fresh queue image of the consumer's own ref
+export GITHUB_REF=$Q GITHUB_SHA=$SHA STUB_REF=$Q STUB_ONLY_TAG=q-$SHA-k1 STUB_AGE_H=1; ok "fresh queue tag" api k1
+export STUB_AGE_H=7;                                      none "stale queue tag" api k1
+unset GITHUB_REF GITHUB_SHA STUB_ONLY_TAG STUB_AGE_H STUB_NOTIME
 run api k1 'x;y' >/dev/null 2>&1 && true
 # the attestation check refuses self-hosted runners
 grep -q -- '--deny-self-hosted-runners' "$here/ci-image-resolve.sh" || { echo "FAIL: --deny-self-hosted-runners missing"; fail=1; }
