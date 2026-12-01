@@ -1,10 +1,9 @@
 'use client'
 
 /**
- * Retest section (RFC-039), one component for the finding page rail and the
- * finding drawer, on the shared detail frame (DetailSection).
+ * Retests of a finding: how one reads, how to start one, and the history
+ * shown in the Proof of fix block's Retest details (finding-proof-of-fix.tsx).
  *
- *   Retest                                   [Retest now]
  *   ● Verified fixed, awaiting confirmation, 3 min ago   View evidence
  *     https://h/admin answered 404 and the check did not match
  *   Earlier attempts: one line each, outcome chip, reason, time
@@ -14,21 +13,17 @@
  * did not match) marks the finding not reproducible, or resolves it when the
  * organization auto-resolves; still vulnerable keeps it (or reopens a resolved
  * one); not reproduced and inconclusive change nothing. Each attempt's
- * request and response are shown under "View evidence". Needs
- * findings:verify (the API is the authority; this only hides a button the API
- * would refuse).
+ * request and response are shown under "View evidence". Starting one needs
+ * findings:verify (the API is the authority; the block only hides a button
+ * the API would refuse).
  */
 
-import { useSettleSignal } from '@/features/shared/components/settle-group'
 import { useEffect, useRef, useState } from 'react'
 import Link from '@/components/link'
 import { useSWRConfig } from 'swr'
 import { toast } from 'sonner'
-import { Loader2, RefreshCw } from 'lucide-react'
+import { Loader2 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
-import { ConfirmDialog } from '@/components/confirm-dialog'
-import { DetailSection } from '@/features/shared/components/detail-sheet'
 import { RelativeTime } from '@/features/shared/components/relative-time'
 import { SEVERITY_BADGE_SOFT } from '@/lib/severity-colors'
 import { getErrorMessage } from '@/lib/api/error-handler'
@@ -39,15 +34,14 @@ import { safeHref } from '@/lib/safe-href'
 import { usePermissions } from '@/context/permission-provider'
 import { useTranslation } from '@/context/i18n-provider'
 import {
-  RETESTABLE_STATUSES,
   useFindingRetests,
   useRequestRetest,
   type FindingRetest,
   type FindingRetestWithCheck,
+  type RetestActiveCheck,
   type RetestMode,
   type RetestStrategy,
 } from '../../api/use-finding-retests'
-import { methodReason } from './verification-panel'
 import {
   shortDigest,
   useFindingRetestCheck,
@@ -237,11 +231,6 @@ function metaFor(rt: FindingRetest, t: Translate): RetestMeta {
   return rt.kind === 'manual' ? manualRetestMeta(rt, t) : retestMeta(rt, t)
 }
 
-interface FindingRetestSectionProps {
-  finding: { id: string; toolName?: string; ruleId?: string; status?: string; source?: string }
-  className?: string
-}
-
 /** What the retest button and its tooltip say, from the server's strategy. */
 export function retestButtonText(
   t: Translate,
@@ -284,39 +273,48 @@ export function retestButtonText(
   }
 }
 
-export function FindingRetestSection({ finding, className }: FindingRetestSectionProps) {
-  const { hasPermission } = usePermissions()
+export interface RetestControl {
+  /** The server says a retest would run now (`can_retest`). */
+  retestable: boolean
+  strategy?: RetestStrategy
+  /** Why a retest cannot run (a stable code). */
+  reason?: string
+  activeCheck?: RetestActiveCheck
+  /** The retests, newest first. */
+  list: FindingRetest[]
+  latest?: FindingRetest
+  running: boolean
+  /** A request is in flight or a retest is running. */
+  busy: boolean
+  /** The finding's attached retest check, if any. */
+  check: RetestCheck | null
+  loading: boolean
+  /** Starts a retest (the caller has confirmed it) and says so in a toast. */
+  request: (mode: RetestMode | 'default') => Promise<void>
+}
+
+/**
+ * The finding's retests and how to start one. The server says how the
+ * finding is re-checked (strategy), whether a retest would run now
+ * (can_retest) and why not (reason), from what raised the finding and what
+ * the organization's sensors can run. A retest check someone attached makes
+ * any finding re-checkable, also one with no tool rule (manual, pentest, bug
+ * bounty). When a running retest settles the finding may have moved, so the
+ * finding and its activity trail are refreshed.
+ */
+export function useRetestControl(findingId: string): RetestControl {
   const { t } = useTranslation()
   const { mutate } = useSWRConfig()
-  // A retest check someone attached makes any finding re-checkable, also one
-  // with no tool rule (manual, pentest, bug bounty).
-  const { data: checkData, isLoading: checkLoading } = useFindingRetestCheck(finding.id)
+  const { data: checkData, isLoading: checkLoading } = useFindingRetestCheck(findingId)
   const check = checkData?.check ?? null
-  // The server says how the finding is re-checked (strategy), whether a
-  // retest would run now (can_retest) and why not (reason), from what raised
-  // the finding and what the organization's sensors can run.
-  const { data, isLoading: retestsLoading } = useFindingRetests(finding.id)
-  useSettleSignal(checkLoading || retestsLoading)
-  const retestable = data?.can_retest === true
-  const strategy = data?.strategy
-  const reason = data?.reason
-  const activeCheck = data?.active_check
-  const { trigger, isMutating } = useRequestRetest(finding.id)
+  const { data, isLoading: retestsLoading } = useFindingRetests(findingId)
+  const { trigger, isMutating } = useRequestRetest(findingId)
   const list = data?.data ?? []
   const latest = list[0]
   const running = latest?.status === 'pending'
-  const [confirmMode, setConfirmMode] = useState<RetestMode | 'default' | null>(null)
-  // An open finding that cannot be retested says why (a person reported it,
-  // no sensor has the template), instead of offering a retest that fails.
-  // Pentest findings are retested by their testers.
-  const explain =
-    !retestable &&
-    !!reason &&
-    finding.source !== 'pentest' &&
-    RETESTABLE_STATUSES.has(finding.status ?? '')
+  const strategy = data?.strategy
+  const activeCheck = data?.active_check
 
-  // When the running retest settles, the finding may have moved: refresh it
-  // (status, resolution) and its activity trail.
   const runningId = useRef<string | undefined>(undefined)
   useEffect(() => {
     if (running) {
@@ -325,24 +323,15 @@ export function FindingRetestSection({ finding, className }: FindingRetestSectio
     }
     if (runningId.current && latest?.id === runningId.current) {
       runningId.current = undefined
-      void mutate(`/api/v1/findings/${finding.id}`)
+      void mutate(`/api/v1/findings/${findingId}`)
       void mutate(
         (key) =>
-          typeof key === 'string' && key.startsWith(`/api/v1/findings/${finding.id}/activities`)
+          typeof key === 'string' && key.startsWith(`/api/v1/findings/${findingId}/activities`)
       )
     }
-  }, [running, latest?.id, finding.id, mutate])
+  }, [running, latest?.id, findingId, mutate])
 
-  if (!retestable && list.length === 0 && !explain) return null
-
-  const mayVerify = hasPermission('findings:verify')
-  const canRetest = retestable && mayVerify
-  const canActiveCheck = activeCheck?.available === true && mayVerify
-  const button = retestButtonText(t, strategy, check?.template_name, finding.ruleId)
-  const reasonText = methodReason(t, reason)
-
-  const retestNow = async (mode: RetestMode | 'default') => {
-    setConfirmMode(null)
+  const request = async (mode: RetestMode | 'default') => {
     try {
       await trigger(mode === 'default' ? undefined : mode)
       let description: string
@@ -376,124 +365,104 @@ export function FindingRetestSection({ finding, className }: FindingRetestSectio
     }
   }
 
-  const busy = isMutating || running
-  const actions =
-    canRetest || canActiveCheck || (explain && mayVerify) ? (
-      <div className="flex flex-wrap items-center gap-2">
-        {canActiveCheck && (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-7"
-            onClick={() => setConfirmMode('active_check')}
-            disabled={busy}
-            title={t(
-              'findings.retestPanel.activeCheckTitle',
-              'Optional: run the installed check {template} against the target',
-              { template: activeCheck?.template ?? '' }
-            )}
-            data-slot="retest-active-check"
-          >
-            {t('findings.retestPanel.activeCheck', 'Active check')}
-          </Button>
-        )}
-        {canRetest ? (
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-7"
-            onClick={() => setConfirmMode('default')}
-            disabled={busy}
-            title={button.title}
-            data-slot="retest-now"
-          >
-            {busy ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <RefreshCw className="h-3.5 w-3.5" />
-            )}
-            {button.label}
-          </Button>
-        ) : (
-          explain &&
-          mayVerify && (
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-7"
-              disabled
-              title={reasonText}
-              aria-label={`${button.label}: ${reasonText}`}
-              data-slot="retest-now"
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              {button.label}
-            </Button>
-          )
-        )}
-      </div>
-    ) : undefined
+  return {
+    retestable: data?.can_retest === true,
+    strategy,
+    reason: data?.reason,
+    activeCheck,
+    list,
+    latest,
+    running,
+    busy: isMutating || running,
+    check,
+    loading: checkLoading || retestsLoading,
+    request,
+  }
+}
 
+/** What a retest does, in one sentence, from the server's strategy. */
+export function retestWhy(
+  t: Translate,
+  strategy: RetestStrategy | undefined,
+  checkName: string | undefined,
+  fallbackRule: string | undefined
+): string {
+  if (checkName) {
+    return t(
+      'findings.proof.retestWhyCheck',
+      "Runs the custom check {name} against this finding's target.",
+      { name: checkName }
+    )
+  }
+  if (strategy?.kind === 'version_recheck') {
+    return t(
+      'findings.proof.retestWhyVersion',
+      'Runs {tool} on the asset again to read the {product} version and compares it with the affected range of {rule}.',
+      {
+        tool: strategy.tool ?? '',
+        product: strategy.product || t('findings.retestPanel.theSoftware', 'software'),
+        rule: strategy.rule ?? '',
+      }
+    )
+  }
+  const rule = strategy?.rule || fallbackRule
+  return rule
+    ? t('findings.proof.retestWhyRule', "Re-runs {rule} against this finding's target.", { rule })
+    : t('findings.verification.help.retest', 'Re-runs the check that found it against its target.')
+}
+
+/** How a retest reads as a state: passed, failed, running, or neither (inconclusive). */
+export function retestVerdict(
+  rt: FindingRetest | undefined
+): 'passed' | 'failed' | 'running' | null {
+  if (!rt) return null
+  if (rt.kind === 'manual') {
+    if (rt.manual_result === 'passed') return 'passed'
+    if (rt.manual_result === 'failed' || rt.manual_result === 'partial') return 'failed'
+    if (rt.manual_result === 'pending' || rt.manual_result === 'in_progress') return 'running'
+    return null
+  }
+  if (rt.status === 'pending') return 'running'
+  if (rt.outcome === 'confirmed_fixed') return 'passed'
+  if (rt.outcome === 'still_vulnerable' || rt.outcome === 'still_exposed_elsewhere') return 'failed'
+  return null
+}
+
+/** One line for the latest retest: its label and when. */
+export function RetestSummary({ retest }: { retest: FindingRetest }) {
+  const { t } = useTranslation()
+  const meta = metaFor(retest, t)
   return (
-    <DetailSection
-      title={t('findings.retestPanel.title', 'Retest')}
-      icon={RefreshCw}
-      className={className}
-      actions={actions}
-    >
-      <ConfirmDialog
-        open={confirmMode !== null}
-        onOpenChange={(open) => !open && setConfirmMode(null)}
-        title={
-          confirmMode === 'active_check'
-            ? t('findings.retestPanel.confirmActiveTitle', 'Run the active check now?')
-            : t('findings.retestPanel.confirmTitle', 'Retest this finding now?')
-        }
-        desc={t(
-          'findings.retestPanel.confirmDesc',
-          "This sends scan traffic to the finding's target now. The result is added to the retest history, and a verified fix can move the finding."
-        )}
-        confirmText={t('findings.retestPanel.confirmButton', 'Send retest')}
-        handleConfirm={() => retestNow(confirmMode ?? 'default')}
-      />
-      {explain && (
-        <p className="text-sm text-muted-foreground" data-slot="retest-unavailable">
-          {reasonText}
-        </p>
-      )}
-      {latest ? (
-        <RetestLine retest={latest} findingId={finding.id} check={check} />
-      ) : explain ? null : check ? (
-        <p className="text-sm text-muted-foreground">
-          {t(
-            'findings.retestPanel.notYetCheck',
-            "Not retested yet. A retest runs the custom check {name} against this finding's target.",
-            { name: toDisplayText(check.template_name, 200) }
-          )}
-        </p>
-      ) : strategy?.kind === 'version_recheck' ? (
-        <p className="text-sm text-muted-foreground">
-          {t(
-            'findings.retestPanel.notYetVersion',
-            'Not retested yet. A retest runs {tool} on the asset again to read the {product} version and compares it with the affected range of {rule}.',
-            {
-              tool: strategy.tool ?? '',
-              product: strategy.product || t('findings.retestPanel.theSoftware', 'software'),
-              rule: strategy.rule ?? '',
-            }
-          )}
-        </p>
-      ) : (
-        <p className="text-sm text-muted-foreground">
-          {t(
-            'findings.retestPanel.notYet',
-            "Not retested yet. A retest re-runs template {rule} against this finding's target.",
-            {
-              rule: strategy?.rule || finding.ruleId || '',
-            }
-          )}
-        </p>
-      )}
+    <span data-slot="retest-summary">
+      {t('findings.proof.lastResult', 'Last result:')}{' '}
+      <span className="font-medium text-foreground">{meta.label}</span>{' '}
+      <RelativeTime date={retest.completed_at ?? retest.created_at} className="text-xs" />
+    </span>
+  )
+}
+
+/** The latest retest in full (evidence, run, help) and the earlier attempts one line each. */
+export function RetestHistory({
+  findingId,
+  list,
+  check,
+}: {
+  findingId: string
+  list: FindingRetest[]
+  check: RetestCheck | null
+}) {
+  const { t } = useTranslation()
+  const latest = list[0]
+  if (!latest) {
+    return (
+      <p className="text-sm text-muted-foreground">
+        {t('findings.proof.noRetestYet', 'Not retested yet.')}
+      </p>
+    )
+  }
+  return (
+    <div className="space-y-3">
+      <RetestLine retest={latest} findingId={findingId} check={check} />
       {list.length > 1 && (
         <div className="space-y-1" data-slot="retest-history">
           <p className="text-xs font-medium text-muted-foreground">
@@ -531,7 +500,7 @@ export function FindingRetestSection({ finding, className }: FindingRetestSectio
           </ul>
         </div>
       )}
-    </DetailSection>
+    </div>
   )
 }
 

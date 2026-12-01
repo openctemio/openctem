@@ -418,7 +418,12 @@ export function FindingFixCard({
       data-kind={g.kind}
       className={cn(!flat && 'rounded-lg border bg-card p-4', className)}
     >
-      <div className="mb-2 flex max-w-[40rem] items-center justify-between gap-2">
+      {/* The plan link sits right after the title, so it reads as the
+          title's own secondary action, never adrift in the middle of a wide row. */}
+      <div
+        data-slot="finding-fix-title"
+        className="mb-2 flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1"
+      >
         {flat ? (
           <h2 className="text-section">{t('findings.fixCard.fix', 'Fix')}</h2>
         ) : (
@@ -431,6 +436,7 @@ export function FindingFixCard({
           (flat ? (
             <Button variant="link" onClick={onOpenPlan}>
               {t('findings.fixCard.remediationPlan', 'Remediation plan')}
+              <ChevronRight className="size-3.5 rtl:rotate-180" aria-hidden />
             </Button>
           ) : (
             <Button variant="link" size="sm" className="h-auto p-0 text-xs" onClick={onOpenPlan}>

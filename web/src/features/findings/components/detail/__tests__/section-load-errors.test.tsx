@@ -6,7 +6,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { ApiClientError } from '@/lib/api/error-handler'
-import { FindingRetestCheckSection } from '../finding-retest-check'
+import { RetestCheckDetails } from '../finding-retest-check'
 import { FindingTicketLinks } from '../finding-ticket-links'
 import { FindingTaskBand } from '@/features/remediation-hub/components/finding-task-band'
 
@@ -43,7 +43,7 @@ vi.mock('@/features/integrations/api/use-ticket-create-policy', () => ({
 }))
 
 const cases: Array<[string, () => React.ReactElement]> = [
-  ['retest check', () => <FindingRetestCheckSection finding={{ id: 'f-1' }} />],
+  ['retest check', () => <RetestCheckDetails finding={{ id: 'f-1' }} />],
   ['ticket links', () => <FindingTicketLinks findingId="f-1" />],
   ['task band', () => <FindingTaskBand findingId="f-1" />],
 ]

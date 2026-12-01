@@ -1,26 +1,17 @@
 'use client'
 
 /**
- * Verification panel: how this finding can be verified, from the server's
- * verification plan (GET /findings/{id}/verification), the proof recorded so
- * far, and the verification checklist editor. The transition engine stays
- * the only authority on Resolved; this panel explains it.
+ * The words of a finding's verification plan (GET /findings/{id}/verification:
+ * method names, what each does, why one is not available, what the risk tier
+ * needs) and the verification checklist editor. The Proof of fix block
+ * (finding-proof-of-fix.tsx) renders the plan; the transition engine stays
+ * the only authority on Resolved.
  */
 
-import { useSettleSignal } from '@/features/shared/components/settle-group'
 import { useState } from 'react'
 import { useSWRConfig } from 'swr'
 import { toast } from 'sonner'
-import {
-  CheckCircle2,
-  ClipboardCheck,
-  FileUp,
-  Loader2,
-  ShieldCheck,
-  Star,
-  XCircle,
-} from 'lucide-react'
-import { Badge } from '@/components/ui/badge'
+import { Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
@@ -34,22 +25,13 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog'
-import { DetailSection } from '@/features/shared/components/detail-sheet'
-import { RelativeTime } from '@/features/shared/components/relative-time'
-import { usePermissions } from '@/context/permission-provider'
 import { useTranslation } from '@/context/i18n-provider'
 import { getErrorMessage } from '@/lib/api/error-handler'
-import { cn } from '@/lib/utils'
-import { SectionLoadError, isLoadFailure } from './section-load-error'
-import { ImportResultsDialog } from '../import-results-dialog'
 import {
   findingVerificationKey,
   saveVerificationChecklist,
-  useFindingVerificationPlan,
   useVerificationChecklist,
   verificationChecklistKey,
-  type VerificationMethod,
-  type VerificationPlan,
 } from '../../api/use-finding-verification'
 import { findingTransitionsKey } from '../../api/use-finding-transitions'
 
@@ -111,15 +93,26 @@ const REASON: Record<string, string> = {
   finding_closed: 'The finding is closed',
 }
 
-const REQUIREMENT: Record<string, string> = {
+/** What a person's resolve needs at the risk tier, in plain words. */
+const NEED: Record<string, string> = {
   second_person_or_retest:
-    'Needs proof: a passing retest, or the checklist completed by another person than the one who resolves.',
-  checklist_or_retest: 'Needs proof: a passing retest or the completed checklist.',
-  note: 'A note is enough to resolve it.',
+    'needs a passing retest, or the checklist signed off by someone other than the resolver',
+  checklist_or_retest: 'needs a passing retest or the completed checklist',
+  note: 'a note is enough to resolve it',
+}
+
+const TIER: Record<string, string> = {
+  critical: 'Critical',
+  high: 'High',
+  standard: 'Standard',
 }
 
 export function methodLabel(t: Translate, kind: string): string {
   return t(`findings.verification.method.${kind}`, METHOD_LABEL[kind] ?? kind)
+}
+
+export function methodHelp(t: Translate, kind: string): string {
+  return t(`findings.verification.help.${kind}`, METHOD_HELP[kind] ?? '')
 }
 
 export function methodReason(t: Translate, reason?: string): string {
@@ -127,213 +120,14 @@ export function methodReason(t: Translate, reason?: string): string {
   return t(`findings.verification.reason.${reason}`, REASON[reason] ?? reason)
 }
 
-function MethodRow({ method, t }: { method: VerificationMethod; t: Translate }) {
-  return (
-    <li className="flex items-start gap-2 text-sm">
-      {method.available ? (
-        <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" aria-hidden />
-      ) : (
-        <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" aria-hidden />
-      )}
-      <span className="min-w-0">
-        <span className={cn('font-medium', !method.available && 'text-muted-foreground')}>
-          {methodLabel(t, method.kind)}
-        </span>
-        {method.recommended && (
-          <Badge variant="secondary" className="ms-2 text-xs">
-            <Star className="me-1 h-3 w-3" aria-hidden />
-            {t('findings.verification.recommended', 'Recommended')}
-          </Badge>
-        )}
-        <span className="block text-xs text-muted-foreground">
-          {method.available
-            ? t(`findings.verification.help.${method.kind}`, METHOD_HELP[method.kind] ?? '')
-            : methodReason(t, method.reason)}
-        </span>
-      </span>
-      <span className="sr-only">
-        {method.available
-          ? t('findings.verification.available', 'available')
-          : t('findings.verification.unavailable', 'not available')}
-      </span>
-    </li>
-  )
-}
-
-function EvidenceSummary({ plan, t }: { plan: VerificationPlan; t: Translate }) {
-  const { checklist, retest } = plan.evidence
-  return (
-    <div className="space-y-1 text-sm">
-      {retest && (
-        <p>
-          {t('findings.verification.lastRetest', 'Last retest:')}{' '}
-          <span className="font-medium">
-            {t(`findings.verification.outcome.${retest.outcome}`, retest.outcome)}
-          </span>
-          {retest.completed_at && (
-            <>
-              {', '}
-              <RelativeTime date={retest.completed_at} className="text-sm" />
-            </>
-          )}
-          {!retest.fresh && (
-            <span className="block text-xs text-muted-foreground">
-              {t(
-                'findings.verification.stale',
-                'Older than the last time the finding was seen or reopened, so it does not count.'
-              )}
-            </span>
-          )}
-        </p>
-      )}
-      <p>
-        {t('findings.verification.checklist', 'Checklist:')}{' '}
-        <span className="font-medium">
-          {t(
-            `findings.verification.checklistState.${checklist.state}`,
-            checklist.state === 'complete'
-              ? 'Complete'
-              : checklist.state === 'in_progress'
-                ? 'In progress'
-                : 'Not started'
-          )}
-        </span>
-        {checklist.completed_at && (
-          <>
-            {', '}
-            <RelativeTime date={checklist.completed_at} className="text-sm" />
-          </>
-        )}
-      </p>
-      {checklist.state === 'complete' && !checklist.fresh && (
-        <p className="text-xs text-muted-foreground">
-          {t(
-            'findings.verification.stale',
-            'Older than the last time the finding was seen or reopened, so it does not count.'
-          )}
-        </p>
-      )}
-      {checklist.completed_by_caller && plan.second_person_required && (
-        <p className="text-xs text-warning">
-          {t(
-            'findings.verification.youCompleted',
-            'You completed the checklist, so another person must resolve this finding.'
-          )}
-        </p>
-      )}
-    </div>
-  )
-}
-
-interface VerificationPanelProps {
-  findingId: string
-  className?: string
-}
-
-export function VerificationPanel({ findingId, className }: VerificationPanelProps) {
-  const { t } = useTranslation()
-  const { hasPermission } = usePermissions()
-  const { data: plan, error, mutate, isLoading } = useFindingVerificationPlan(findingId)
-  useSettleSignal(isLoading)
-  const [open, setOpen] = useState(false)
-  const [importOpen, setImportOpen] = useState(false)
-  const { mutate: mutateKey } = useSWRConfig()
-
-  // A refusal stays hidden (no oracle); a real failure must not read as "no verification".
-  if (isLoadFailure(error)) {
-    return (
-      <SectionLoadError
-        title={t('findings.verification.loadTitle', 'verification')}
-        onRetry={() => void mutate()}
-        className={className}
-      />
-    )
-  }
-  if (error || !plan || plan.external_workflow) return null
-  const isOpen = plan.methods.some((m) => m.reason !== 'finding_closed')
-  if (!isOpen) return null
-  const canEdit = hasPermission('ctem:verification_checklists:write')
-  const checklistMethod = plan.methods.find(
-    (m) => (m.kind === 'evidence_review' || m.kind === 'rotation_proof') && m.available
-  )
-  // An imported scanner report is re-checked by importing a newer report.
-  // The gate of POST /findings/imports (the API stays authoritative).
-  const canReimport =
-    plan.methods.some((m) => m.reason === 'reimport_to_verify') &&
-    hasPermission('findings:write') &&
-    hasPermission('assets:write') &&
-    hasPermission('assets:import')
-
-  return (
-    <DetailSection
-      title={t('findings.verification.title', 'Verification')}
-      icon={ShieldCheck}
-      className={className}
-      actions={
-        (canEdit && checklistMethod) || canReimport ? (
-          <>
-            {canReimport && (
-              <Button
-                variant="outline"
-                size="sm"
-                className="h-7"
-                onClick={() => setImportOpen(true)}
-              >
-                <FileUp className="h-3.5 w-3.5" aria-hidden />
-                {t('findings.verification.reimport', 'Import newer results')}
-              </Button>
-            )}
-            {canEdit && checklistMethod && (
-              <Button variant="outline" size="sm" className="h-7" onClick={() => setOpen(true)}>
-                <ClipboardCheck className="h-3.5 w-3.5" />
-                {t('findings.verification.openChecklist', 'Checklist')}
-              </Button>
-            )}
-          </>
-        ) : undefined
-      }
-    >
-      <div className="flex flex-wrap items-center gap-2 text-xs">
-        <Badge variant="outline">
-          {t(`findings.verification.tier.${plan.tier}`, `Tier: ${plan.tier}`)}
-        </Badge>
-        {plan.proof_present ? (
-          <Badge variant="secondary">
-            {t('findings.verification.proofPresent', 'Proof recorded')}
-          </Badge>
-        ) : null}
-      </div>
-      <p className="text-sm text-muted-foreground">
-        {t(`findings.verification.requirement.${plan.requirement}`, REQUIREMENT[plan.requirement])}
-      </p>
-      <ul
-        className="space-y-2"
-        aria-label={t('findings.verification.methodsAria', 'Verification methods')}
-      >
-        {plan.methods.map((m) => (
-          <MethodRow key={m.kind} method={m} t={t} />
-        ))}
-      </ul>
-      <EvidenceSummary plan={plan} t={t} />
-      {canReimport && (
-        <ImportResultsDialog
-          open={importOpen}
-          onOpenChange={setImportOpen}
-          onImported={() => {
-            void mutate()
-            void mutateKey(findingTransitionsKey(findingId))
-          }}
-        />
-      )}
-      {open && (
-        <ChecklistDialog
-          findingId={findingId}
-          secret={plan.methods.some((m) => m.kind === 'rotation_proof')}
-          onClose={() => setOpen(false)}
-        />
-      )}
-    </DetailSection>
-  )
+/** "Critical: needs a passing retest, or the checklist signed off by ...". */
+export function requirementLine(t: Translate, tier: string, requirement: string): string {
+  const need = NEED[requirement]
+  if (!need) return ''
+  return t('findings.proof.requirementLine', '{tier}: {need}.', {
+    tier: t(`findings.proof.tier.${tier}`, TIER[tier] ?? tier),
+    need: t(`findings.proof.need.${requirement}`, need),
+  })
 }
 
 const ITEMS = ['exposure_cleared', 'evidence_attached', 'register_updated'] as const
@@ -351,7 +145,7 @@ const SECRET_ITEM_LABEL: Record<Item, string> = {
   register_updated: 'Use of the credential since exposure was checked and recorded',
 }
 
-function ChecklistDialog({
+export function ChecklistDialog({
   findingId,
   secret,
   onClose,
