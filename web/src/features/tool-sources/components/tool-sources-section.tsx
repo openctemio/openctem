@@ -153,7 +153,7 @@ export function ToolSourcesSection() {
       {
         id: 'name',
         accessorFn: (s) => s.name,
-        meta: { kind: 'name', pin: 'start', minWidth: 160, label: nameLabel },
+        meta: { kind: 'name', pin: 'start', label: nameLabel },
         enableHiding: false,
         enableSorting: false,
         header: ({ column }) => <DataTableColumnHeader column={column} title={nameLabel} />,
@@ -165,14 +165,14 @@ export function ToolSourcesSection() {
       },
       {
         id: 'tools',
-        meta: { kind: 'tags', minWidth: 120, hideBelow: 660, label: toolsLabel },
+        meta: { kind: 'tags', dropOrder: 3, label: toolsLabel },
         enableSorting: false,
         header: toolsLabel,
         cell: ({ row }) => <CellText className="text-sm">{row.original.tools.join(', ')}</CellText>,
       },
       {
         id: 'key',
-        meta: { kind: 'masked', width: 160, label: keyLabel },
+        meta: { kind: 'masked', label: keyLabel },
         enableSorting: false,
         header: keyLabel,
         cell: ({ row }) => keyStatus(row.original),
@@ -180,7 +180,7 @@ export function ToolSourcesSection() {
       {
         id: 'updated',
         // Dropped first when the frame is narrow: a column is never cut or scrolled.
-        meta: { kind: 'text', minWidth: 120, maxWidth: 200, hideBelow: 1000, label: updatedLabel },
+        meta: { kind: 'text', dropOrder: 1, label: updatedLabel },
         enableSorting: false,
         header: updatedLabel,
         cell: ({ row }) => {
@@ -200,14 +200,14 @@ export function ToolSourcesSection() {
       },
       {
         id: 'lastUsed',
-        meta: { kind: 'datetime-recent', width: 120, hideBelow: 780, label: lastUsedLabel },
+        meta: { kind: 'datetime-recent', dropOrder: 2, label: lastUsedLabel },
         enableSorting: false,
         header: lastUsedLabel,
         cell: ({ row }) => lastUsed(row.original),
       },
       {
         id: 'enabled',
-        meta: { kind: 'status', width: 80, label: enabledLabel },
+        meta: { kind: 'status', label: enabledLabel },
         enableSorting: false,
         header: enabledLabel,
         cell: ({ row }) => enableSwitch(row.original),

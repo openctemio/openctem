@@ -52,11 +52,6 @@ const openExternal = (url: string) =>
 
 const STATUS_ORDER = new Map(TOOL_AVAILABILITY_STATUSES.map((s, i) => [s, i]))
 
-// Frame widths (px) under which a column gives way, so the table fits its
-// frame instead of cutting a header: the last report, the version, the
-// category, then the sensor count (all are in the tool's details).
-const TOOL_HIDE_BELOW = { lastReported: 1040, versions: 870, category: 720, sensors: 600 } as const
-
 export function ToolTable({
   items,
   categories,
@@ -138,8 +133,7 @@ export function ToolTable({
         id: 'category',
         meta: {
           kind: 'text',
-          width: 150,
-          hideBelow: TOOL_HIDE_BELOW.category,
+          dropOrder: 3,
           label: t('scans.tools.col.category', 'Category'),
         },
         accessorFn: (i) => categoryDisplayName(i),
@@ -161,7 +155,7 @@ export function ToolTable({
       },
       {
         id: 'status',
-        meta: { kind: 'text', width: 150, label: t('scans.tools.col.status', 'Status') },
+        meta: { kind: 'text', label: t('scans.tools.col.status', 'Status') },
         accessorFn: (i) => STATUS_ORDER.get(i.status) ?? 99,
         header: ({ column }) => (
           <DataTableColumnHeader column={column} title={t('scans.tools.col.status', 'Status')} />
@@ -177,7 +171,7 @@ export function ToolTable({
         id: 'sensors',
         meta: {
           kind: 'number',
-          hideBelow: TOOL_HIDE_BELOW.sensors,
+          dropOrder: 4,
           label: t('scans.tools.col.sensors', 'Sensors'),
         },
         accessorFn: (i) => i.sensors_online * 1000 + i.sensors_total,
@@ -190,8 +184,7 @@ export function ToolTable({
         id: 'versions',
         meta: {
           kind: 'text',
-          width: 120,
-          hideBelow: TOOL_HIDE_BELOW.versions,
+          dropOrder: 2,
           label: t('scans.tools.col.versions', 'Versions'),
         },
         accessorFn: (i) => versionsLabel(i),
@@ -228,7 +221,7 @@ export function ToolTable({
         id: 'last_reported',
         meta: {
           kind: 'datetime-recent',
-          hideBelow: TOOL_HIDE_BELOW.lastReported,
+          dropOrder: 1,
           label: t('scans.tools.col.lastReported', 'Last reported'),
         },
         accessorFn: (i) => i.last_reported_at ?? '',
@@ -249,7 +242,7 @@ export function ToolTable({
       },
       {
         id: 'enabled',
-        meta: { kind: 'status', width: 96, label: t('scans.tools.col.enabled', 'Enabled') },
+        meta: { kind: 'status', label: t('scans.tools.col.enabled', 'Enabled') },
         accessorFn: (i) => (i.enabled ? 1 : 0),
         header: ({ column }) => (
           <DataTableColumnHeader column={column} title={t('scans.tools.col.enabled', 'Enabled')} />

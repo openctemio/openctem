@@ -34,23 +34,6 @@ import { dedupReasonLabel, describeEvidence } from '../lib/asset-identity'
 import { AssetsSectionTabs } from './assets-section-tabs'
 import { AttentionQueueHeader } from './attention/attention-queue-header'
 
-/** Merge + Keep separate in en (the wider) and the cell padding: measured 208. */
-const DECISIONS_WIDTH = 216
-
-/** Column floors and the frame widths below which a column is dropped. */
-const WIDTH = {
-  identityMin: 200,
-  reason: 168,
-  keepMin: 180,
-  mergeMin: 180,
-  // "less than a minute ago" / "khoảng 20 giờ trước" whole.
-  flagged: 160,
-  // 1440 screen (frame 1116): every column but Evidence; 1280 (956): no Flagged.
-  evidenceFrom: 1300,
-  flaggedFrom: 1100,
-  reasonFrom: 1000,
-} as const
-
 /** "2 assets, 5 findings": what a merge moves, in words. */
 function useCountWords() {
   const { t } = useTranslation()
@@ -152,7 +135,6 @@ export function DedupReviewPage() {
         meta: {
           kind: 'name',
           pin: 'start',
-          minWidth: WIDTH.identityMin,
           label: t('assets.dedup.identity', 'Identity'),
         },
         enableHiding: false,
@@ -176,8 +158,7 @@ export function DedupReviewPage() {
         accessorFn: (r) => reasonText(r.reason),
         meta: {
           kind: 'text',
-          width: WIDTH.reason,
-          hideBelow: WIDTH.reasonFrom,
+          dropOrder: 3,
           label: t('assets.dedup.reason', 'Reason'),
         },
         header: ({ column }) => (
@@ -192,9 +173,7 @@ export function DedupReviewPage() {
         accessorFn: (r) => describeEvidence(r.evidence) ?? '',
         meta: {
           kind: 'text',
-          minWidth: 160,
-          maxWidth: 280,
-          hideBelow: WIDTH.evidenceFrom,
+          dropOrder: 1,
           label: t('assets.dedup.evidence', 'Evidence'),
         },
         enableSorting: false,
@@ -212,7 +191,7 @@ export function DedupReviewPage() {
       },
       {
         accessorKey: 'keep_asset_name',
-        meta: { kind: 'asset', minWidth: WIDTH.keepMin, label: t('assets.dedup.keep', 'Keep') },
+        meta: { kind: 'asset', label: t('assets.dedup.keep', 'Keep') },
         header: ({ column }) => (
           <DataTableColumnHeader column={column} title={t('assets.dedup.keep', 'Keep')} />
         ),
@@ -231,8 +210,6 @@ export function DedupReviewPage() {
         id: 'merge',
         meta: {
           kind: 'text',
-          minWidth: WIDTH.mergeMin,
-          maxWidth: 360,
           label: t('assets.dedup.mergeInto', 'Merge into it'),
         },
         header: t('assets.dedup.mergeInto', 'Merge into it'),
@@ -258,8 +235,7 @@ export function DedupReviewPage() {
         accessorKey: 'created_at',
         meta: {
           kind: 'datetime-recent',
-          width: WIDTH.flagged,
-          hideBelow: WIDTH.flaggedFrom,
+          dropOrder: 2,
           label: t('assets.dedup.flagged', 'Flagged'),
         },
         header: ({ column }) => (
@@ -272,7 +248,6 @@ export function DedupReviewPage() {
         id: 'actions',
         meta: {
           kind: 'actions',
-          width: DECISIONS_WIDTH,
           label: t('components.col.actions', 'Actions'),
         },
         header: () => <span className="sr-only">{t('components.col.actions', 'Actions')}</span>,

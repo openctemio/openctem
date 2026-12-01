@@ -65,7 +65,6 @@ export default function AdminOrganizationsPage() {
         meta: {
           kind: 'name',
           pin: 'start',
-          minWidth: 200,
           label: t('admin.org.col.organization', 'Organization'),
         },
         cell: ({ row }) => {
@@ -93,7 +92,7 @@ export default function AdminOrganizationsPage() {
       {
         accessorKey: 'owner_domains',
         header: t('admin.org.col.owner', 'Owner'),
-        meta: { kind: 'text', width: 160, label: t('admin.org.col.owner', 'Owner') },
+        meta: { kind: 'text', label: t('admin.org.col.owner', 'Owner') },
         cell: ({ row }) => {
           // The list carries the owners' domains, never their addresses.
           const owners = row.original.owner_domains
@@ -128,8 +127,7 @@ export default function AdminOrganizationsPage() {
         header: t('admin.org.col.limits', 'Limits'),
         meta: {
           kind: 'text',
-          width: 104,
-          hideBelow: 1040,
+          dropOrder: 2,
           label: t('admin.org.col.limits', 'Limits'),
         },
         cell: ({ row }) =>
@@ -144,7 +142,7 @@ export default function AdminOrganizationsPage() {
       {
         id: 'status',
         header: t('admin.org.col.status', 'Status'),
-        meta: { kind: 'status', width: 152, label: t('admin.org.col.status', 'Status') },
+        meta: { kind: 'status', label: t('admin.org.col.status', 'Status') },
         cell: ({ row }) => <OrganizationStatePill status={row.original.status} />,
       },
       {
@@ -152,8 +150,7 @@ export default function AdminOrganizationsPage() {
         header: t('admin.org.col.members', 'Members'),
         meta: {
           kind: 'number',
-          width: 88,
-          hideBelow: 760,
+          dropOrder: 5,
           label: t('admin.org.col.members', 'Members'),
         },
         cell: ({ row }) => <span className="tabular-nums">{row.original.active_members}</span>,
@@ -165,8 +162,7 @@ export default function AdminOrganizationsPage() {
         // the list never scrolls sideways there.
         meta: {
           kind: 'datetime-recent',
-          width: 160,
-          hideBelow: 800,
+          dropOrder: 4,
           label: t('admin.org.col.lastSignIn', 'Last member sign-in'),
         },
         cell: ({ row }) =>
@@ -183,8 +179,7 @@ export default function AdminOrganizationsPage() {
         header: t('admin.org.col.sso', 'Single sign-on'),
         meta: {
           kind: 'tags',
-          width: 184,
-          hideBelow: 900,
+          dropOrder: 3,
           label: t('admin.org.col.sso', 'Single sign-on'),
         },
         cell: ({ row }) => (
@@ -198,8 +193,7 @@ export default function AdminOrganizationsPage() {
         header: t('admin.org.col.created', 'Created'),
         meta: {
           kind: 'date',
-          width: 152,
-          hideBelow: 1560,
+          dropOrder: 1,
           label: t('admin.org.col.created', 'Created'),
         },
         cell: ({ row }) => <RelativeTime date={row.original.created_at} />,

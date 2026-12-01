@@ -78,7 +78,6 @@ export default function AdminRolesPage() {
         meta: {
           kind: 'name',
           pin: 'start',
-          minWidth: 200,
           label: t('admin.roles.col.role', 'Role'),
         },
         cell: ({ row }) => {
@@ -97,7 +96,7 @@ export default function AdminRolesPage() {
       {
         id: 'kind',
         header: t('admin.roles.col.kind', 'Type'),
-        meta: { kind: 'status', width: 128, label: t('admin.roles.col.kind', 'Type') },
+        meta: { kind: 'status', label: t('admin.roles.col.kind', 'Type') },
         cell: ({ row }) => (
           <Badge variant="outline">
             {row.original.base
@@ -111,7 +110,6 @@ export default function AdminRolesPage() {
         header: t('admin.roles.col.permissions', 'Permissions'),
         meta: {
           kind: 'number',
-          width: 96,
           label: t('admin.roles.col.permissions', 'Permissions'),
         },
         cell: ({ row }) => (
@@ -128,7 +126,7 @@ export default function AdminRolesPage() {
       {
         accessorKey: 'holders',
         header: t('admin.roles.col.holders', 'Holders'),
-        meta: { kind: 'number', width: 96, label: t('admin.roles.col.holders', 'Holders') },
+        meta: { kind: 'number', label: t('admin.roles.col.holders', 'Holders') },
         // Named holders, the count the owners warning reads; an emergency
         // access account holding the role is said apart.
         cell: ({ row }) => (
@@ -180,7 +178,6 @@ export default function AdminRolesPage() {
         meta: {
           kind: 'name',
           pin: 'start',
-          minWidth: 200,
           label: t('admin.roles.col.admin', 'Administrator'),
         },
         cell: ({ row }) => {
@@ -203,7 +200,7 @@ export default function AdminRolesPage() {
       {
         id: 'state',
         header: t('admin.roles.col.state', 'State'),
-        meta: { kind: 'tags', width: 176, label: t('admin.roles.col.state', 'State') },
+        meta: { kind: 'tags', label: t('admin.roles.col.state', 'State') },
         cell: ({ row }) =>
           row.original.break_glass || !row.original.active ? (
             <div className="flex flex-wrap gap-1 md:flex-nowrap md:*:shrink-0">
@@ -221,7 +218,7 @@ export default function AdminRolesPage() {
       {
         id: 'roles',
         header: t('admin.roles.col.roles', 'Roles'),
-        meta: { kind: 'tags', minWidth: 240, label: t('admin.roles.col.roles', 'Roles') },
+        meta: { kind: 'tags', label: t('admin.roles.col.roles', 'Roles') },
         cell: ({ row }) => (
           <div className="flex flex-wrap items-center gap-1 md:flex-nowrap md:overflow-hidden md:*:shrink-0">
             {row.original.roles.map((key) => {

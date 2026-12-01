@@ -85,7 +85,11 @@ export function LastRunCell({
       className={cn(
         'flex min-w-0',
         inline
-          ? 'items-center gap-2 whitespace-nowrap [&>:first-child]:shrink-0'
+          ? // The state gives way last: the time ends in its ellipsis first,
+            // then the state's label; nothing runs past the cell bare.
+            // (A factor under 1 on the state alone gives up only that
+            // fraction of what is missing once the time is at 0.)
+            'items-center gap-2 whitespace-nowrap [&>:first-child]:min-w-0 [&>:first-child]:shrink [&>:first-child~*]:shrink-[1000]'
           : 'flex-col items-start gap-0.5'
       )}
     >

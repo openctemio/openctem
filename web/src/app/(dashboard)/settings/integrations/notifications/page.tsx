@@ -109,9 +109,6 @@ function summarizeEventTypes(
   }))
 }
 
-/** Table frame widths (px) under which a column folds away; the channel, its status and the actions stay. */
-const CHANNEL_HIDE_BELOW = { provider: 760, lastUsed: 900, severities: 1100, events: 1240 } as const
-
 export default function NotificationIntegrationsPage() {
   const { t } = useTranslation()
   const router = useRouter()
@@ -299,7 +296,7 @@ export default function NotificationIntegrationsPage() {
     () => [
       {
         accessorKey: 'name',
-        meta: { kind: 'name', minWidth: 200 },
+        meta: { kind: 'name' },
         header: ({ column }) => (
           <DataTableColumnHeader
             column={column}
@@ -326,7 +323,7 @@ export default function NotificationIntegrationsPage() {
       },
       {
         accessorKey: 'provider',
-        meta: { hideBelow: CHANNEL_HIDE_BELOW.provider },
+        meta: { dropOrder: 4 },
         header: ({ column }) => (
           <DataTableColumnHeader
             column={column}
@@ -343,7 +340,7 @@ export default function NotificationIntegrationsPage() {
         accessorKey: 'status',
         // The row's state: a phone card shows it on its title line. The cell
         // also says why a connection failed, so it keeps room for that reason.
-        meta: { kind: 'status', width: 280 },
+        meta: { kind: 'status' },
         header: ({ column }) => (
           <DataTableColumnHeader
             column={column}
@@ -362,7 +359,7 @@ export default function NotificationIntegrationsPage() {
       },
       {
         id: 'severity_filters',
-        meta: { hideBelow: CHANNEL_HIDE_BELOW.severities },
+        meta: { dropOrder: 2 },
         header: t('notificationChannels.col.severityFilters', 'Severity filters'),
         enableSorting: false,
         cell: ({ row }) => {
@@ -445,7 +442,7 @@ export default function NotificationIntegrationsPage() {
       },
       {
         id: 'event_types',
-        meta: { hideBelow: CHANNEL_HIDE_BELOW.events },
+        meta: { dropOrder: 1 },
         header: t('notificationChannels.col.eventTypes', 'Event types'),
         enableSorting: false,
         cell: ({ row }) => {
@@ -520,7 +517,7 @@ export default function NotificationIntegrationsPage() {
       },
       {
         accessorKey: 'last_sync_at',
-        meta: { hideBelow: CHANNEL_HIDE_BELOW.lastUsed },
+        meta: { dropOrder: 3 },
         header: ({ column }) => (
           <DataTableColumnHeader
             column={column}

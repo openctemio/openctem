@@ -300,7 +300,6 @@ export default function AssetChangesPage() {
         id: 'change',
         meta: {
           kind: 'status',
-          width: 176,
           label: t('assetTimeline.activity.col.change', 'Change'),
         },
         header: t('assetTimeline.activity.col.change', 'Change'),
@@ -322,8 +321,6 @@ export default function AssetChangesPage() {
           kind: 'text',
           // Asset 200 + Change 176 + this + When 144 fit a 768 screen (frame
           // about 660): the detail wraps onto lines rather than cut When.
-          minWidth: 130,
-          maxWidth: 360,
           label: t('assetTimeline.activity.col.detail', 'Detail'),
         },
         header: t('assetTimeline.activity.col.detail', 'Detail'),
@@ -334,9 +331,8 @@ export default function AssetChangesPage() {
         id: 'exposure',
         meta: {
           kind: 'text',
-          width: 208,
           // Dropped first: the frame of a 1280 screen (956) holds the rest.
-          hideBelow: 1100,
+          dropOrder: 1,
           label: t('assetTimeline.activity.col.exposure', 'Exposure now'),
         },
         header: t('assetTimeline.activity.col.exposure', 'Exposure now'),
@@ -347,9 +343,8 @@ export default function AssetChangesPage() {
         id: 'source',
         meta: {
           kind: 'text',
-          width: 112,
           // A 1024 screen (frame 700) keeps Asset, Change, Detail and When.
-          hideBelow: 900,
+          dropOrder: 2,
           label: t('assetTimeline.activity.col.source', 'Source'),
         },
         header: t('assetTimeline.activity.col.source', 'Source'),
@@ -370,7 +365,6 @@ export default function AssetChangesPage() {
         meta: {
           kind: 'datetime-recent',
           // "khoảng 2 giờ trước" whole: the kind's 104 cuts the Vietnamese words.
-          width: 144,
           label: t('assetTimeline.activity.col.when', 'When'),
         },
         header: t('assetTimeline.activity.col.when', 'When'),

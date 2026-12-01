@@ -205,13 +205,13 @@ export function AssignmentRulesSection({ frame }: SectionProps) {
   const columns: ColumnDef<AssignmentRule>[] = [
     {
       accessorKey: 'priority',
-      meta: { kind: 'number', width: 88, label: priorityLabel },
+      meta: { kind: 'number', label: priorityLabel },
       header: ({ column }) => <DataTableColumnHeader column={column} title={priorityLabel} />,
       cell: ({ row }) => <span className="tabular-nums">{row.original.priority}</span>,
     },
     {
       accessorKey: 'name',
-      meta: { kind: 'name', minWidth: 220, label: ruleLabel, primary: true },
+      meta: { kind: 'name', label: ruleLabel, primary: true },
       enableHiding: false,
       header: ({ column }) => <DataTableColumnHeader column={column} title={ruleLabel} />,
       cell: ({ row }) => {
@@ -245,7 +245,7 @@ export function AssignmentRulesSection({ frame }: SectionProps) {
     },
     {
       id: 'conditions',
-      meta: { kind: 'text', minWidth: 200, maxWidth: 360, label: conditionsLabel },
+      meta: { kind: 'text', label: conditionsLabel },
       header: conditionsLabel,
       enableSorting: false,
       cell: ({ row }) => {

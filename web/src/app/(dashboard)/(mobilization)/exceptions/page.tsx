@@ -80,20 +80,6 @@ const TYPES: SuppressionType[] = ['false_positive', 'accepted_risk', 'wont_fix']
 const ENDS_WINDOWS = ['7', '30'] as const
 type EndsWindow = (typeof ENDS_WINDOWS)[number]
 
-/**
- * Table frame widths (px) under which a column folds away; the name and the
- * state stay. Each is the sum of the columns still shown with it (name floor
- * 192, state 128, row menu 48, type 152, expires 140, approvers 160, created
- * 140, requested by 160) plus 40 of slack, so the row menu is never cut.
- */
-const EXCEPTION_HIDE_BELOW = {
-  type: 560,
-  expires: 700,
-  approvers: 860,
-  created: 1000,
-  requestedBy: 1160,
-} as const
-
 const DAY = 24 * 60 * 60 * 1000
 
 export default function ExceptionsPage() {
@@ -356,7 +342,7 @@ export default function ExceptionsPage() {
         header: t('exceptions.page.colName', 'Name'),
         // A floor: the name gives way to the other columns, so a long title is cut by its
         // ellipsis and the table never scrolls sideways at 1440.
-        meta: { kind: 'name', minWidth: 192, label: t('exceptions.page.colName', 'Name') },
+        meta: { kind: 'name', label: t('exceptions.page.colName', 'Name') },
         cell: ({ row }) => (
           <div className="min-w-0">
             <p className="flex min-w-0 items-center gap-2">
@@ -381,8 +367,7 @@ export default function ExceptionsPage() {
         meta: {
           kind: 'text',
           label: t('exceptions.page.colType', 'Type'),
-          width: 152,
-          hideBelow: EXCEPTION_HIDE_BELOW.type,
+          dropOrder: 5,
         },
         cell: ({ row }) => <SuppressionTypeBadge type={row.original.suppression_type} />,
       },
@@ -398,7 +383,7 @@ export default function ExceptionsPage() {
         meta: {
           kind: 'due',
           label: t('exceptions.page.colExpires', 'Expires'),
-          hideBelow: EXCEPTION_HIDE_BELOW.expires,
+          dropOrder: 4,
         },
         cell: ({ row }) => (
           <CellText>
@@ -414,7 +399,7 @@ export default function ExceptionsPage() {
         meta: {
           kind: 'due',
           label: t('exceptions.page.colCreated', 'Created'),
-          hideBelow: EXCEPTION_HIDE_BELOW.created,
+          dropOrder: 2,
         },
         cell: ({ row }) => <CellText>{relative(row.original.created_at, locale)}</CellText>,
       },
@@ -424,7 +409,7 @@ export default function ExceptionsPage() {
         meta: {
           kind: 'owner',
           label: t('exceptions.page.colApprovers', 'Approved by'),
-          hideBelow: EXCEPTION_HIDE_BELOW.approvers,
+          dropOrder: 3,
         },
         enableSorting: false,
         cell: ({ row }) => <CellText>{approversOf(row.original)}</CellText>,
@@ -435,7 +420,7 @@ export default function ExceptionsPage() {
         meta: {
           kind: 'owner',
           label: t('exceptions.page.colRequestedBy', 'Requested by'),
-          hideBelow: EXCEPTION_HIDE_BELOW.requestedBy,
+          dropOrder: 1,
         },
         enableSorting: false,
         cell: ({ row }) => <CellText>{requesterOf(row.original)}</CellText>,
