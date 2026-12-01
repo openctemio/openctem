@@ -56,6 +56,7 @@ import {
   defaultFixFormat,
   fixFormats,
   groupChecks,
+  observedLabel,
   safeDocsHref,
 } from '../lib/config-report'
 
@@ -158,7 +159,7 @@ function CheckBody({
             dir="ltr"
             items={observed.map((o, i) => ({
               key: `${o.label}:${i}`,
-              label: toDisplayText(o.label, 64),
+              label: toDisplayText(observedLabel(o.label, t), 64),
               value: toDisplayText(observedValueText(c.id, o.label, o.value), 512),
               token: true,
             }))}

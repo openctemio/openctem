@@ -7,6 +7,7 @@ import {
   defaultFixFormat,
   fixFormats,
   groupChecks,
+  observedLabel,
   safeDocsHref,
 } from '../config-report'
 
@@ -91,5 +92,18 @@ describe('countParts', () => {
       { status: 'warn', n: 2 },
       { status: 'pass', n: 0 },
     ])
+  })
+})
+
+describe('observedLabel', () => {
+  const t = (_key: string, fallback: string) => fallback
+  it('names the parameters of the ASN dataset check in plain words', () => {
+    expect(observedLabel('age_hours', t)).toBe('Age (hours)')
+    expect(observedLabel('source', t)).toBe('Source')
+  })
+  it('shows an unknown or hostile name as the sensor sent it, never as a lookup', () => {
+    expect(observedLabel('weird_name', t)).toBe('weird_name')
+    expect(observedLabel('constructor', t)).toBe('constructor')
+    expect(observedLabel('__proto__', t)).toBe('__proto__')
   })
 })
