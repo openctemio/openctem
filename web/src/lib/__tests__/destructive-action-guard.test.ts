@@ -108,10 +108,10 @@ const REVIEWED: Record<string, string> = {
     'Deactivating a workflow is reversible and stops work; only turning one on is confirmed.',
   'src/app/(dashboard)/settings/pentest/page.tsx':
     'Removes a row from the settings form; the save bar sends it.',
+  'src/features/assets/components/attribution-bulk-decisions.tsx':
+    'The DELETE is the Undo of adding scope entries when assets are decided as ours; Not ours is confirmed with its count.',
   'src/features/asset-groups/components/create-group/add-assets-step.tsx':
     'Removes an asset typed into the create-group wizard before it is saved.',
-  'src/features/attack-surface/components/easm-review-queue.tsx':
-    'The DELETE is the Undo of adding scope entries from the review queue.',
   'src/features/auth/components/mfa-step.tsx': 'Cancels the sign-in step, nothing is stored.',
   'src/features/auth/components/password-token-form.tsx':
     'The password reset form submit; the reset link is the confirmation.',

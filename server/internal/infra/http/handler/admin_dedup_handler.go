@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 
 	"github.com/google/uuid"
@@ -28,6 +29,7 @@ type AdminDedupHandler struct {
 // dedupReviewStore is what the handler needs of the review repository.
 type dedupReviewStore interface {
 	ListPendingReviews(ctx context.Context, tenantID string, scope *shared.DataScope) ([]postgres.AssetDedupReview, error)
+	CountPendingReviews(ctx context.Context, tenantID string, scope *shared.DataScope) (int64, bool, error)
 	ApproveAndMergeReport(ctx context.Context, tenantID, reviewID, reviewedBy string, scope *shared.DataScope) (*postgres.MergeReport, error)
 	RejectReview(ctx context.Context, tenantID, reviewID, reviewedBy string, scope *shared.DataScope) error
 	GetMergeLog(ctx context.Context, tenantID, assetID string, limit int, scope *shared.DataScope) ([]map[string]any, int, error)
@@ -56,6 +58,20 @@ func (h *AdminDedupHandler) scope(w http.ResponseWriter, r *http.Request, tenant
 		return nil, false
 	}
 	return scope, true
+}
+
+// CountPendingReviews counts the reviews ListPending lists for the caller
+// (the same data scope), capped where the list stops.
+func (h *AdminDedupHandler) CountPendingReviews(ctx context.Context, tenantID string) (int64, bool, error) {
+	tid, err := shared.IDFromString(tenantID)
+	if err != nil {
+		return 0, false, fmt.Errorf("%w: invalid tenant ID", shared.ErrValidation)
+	}
+	scope, err := resolveDataScope(ctx, h.dataScope, tid)
+	if err != nil {
+		return 0, false, fmt.Errorf("resolve data scope: %w", err)
+	}
+	return h.repo.CountPendingReviews(ctx, tenantID, scope)
 }
 
 // NewAdminDedupHandler creates a new AdminDedupHandler.

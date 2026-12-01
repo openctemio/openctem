@@ -91,3 +91,27 @@ export function useIsBelowSm() {
     () => false
   )
 }
+
+/**
+ * From here up a decision queue shows its reasons list and the selected
+ * reason's table side by side: below it the table (an inventory list with
+ * risk, scope and owner columns) has too little room beside a 360 px list,
+ * so the list and the table take the page one at a time.
+ */
+export const SPLIT_BREAKPOINT = 1440
+
+function subscribeSplit(onChange: () => void) {
+  if (typeof window.matchMedia !== 'function') return () => {}
+  const mql = window.matchMedia(`(min-width: ${SPLIT_BREAKPOINT}px)`)
+  mql.addEventListener('change', onChange)
+  return () => mql.removeEventListener('change', onChange)
+}
+
+/** Whether the viewport is at least `SPLIT_BREAKPOINT` wide. The server says `false`. */
+export function useIsSplitWide() {
+  return React.useSyncExternalStore(
+    subscribeSplit,
+    () => window.innerWidth >= SPLIT_BREAKPOINT,
+    () => false
+  )
+}
