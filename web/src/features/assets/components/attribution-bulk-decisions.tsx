@@ -15,10 +15,10 @@
  */
 
 import { useState, type ReactNode } from 'react'
-import { Ban, Check, Eye, Network } from 'lucide-react'
+import { Ban, Check, Eye, Network, type LucideIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
-import type { ActionMenuEntry } from '@/components/ui/action-menu'
+import { ActionMenu, type ActionMenuEntry } from '@/components/ui/action-menu'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useTranslation } from '@/context/i18n-provider'
 import { del } from '@/lib/api/client'
@@ -112,10 +112,11 @@ export function reportConfirmScope(
   )
 }
 
-/** The decisions a bulk bar offers, in this order; the last one is under More. */
-const INLINE: { state: AttributionDecision; icon: React.ElementType }[] = [
+/** The decisions, in menu order (Not ours last, set apart). */
+const DECISIONS: { state: AttributionDecision; icon: LucideIcon }[] = [
   { state: 'confirmed', icon: Check },
   { state: 'monitor_only', icon: Eye },
+  { state: 'dependency', icon: Network },
   { state: 'rejected', icon: Ban },
 ]
 
@@ -137,10 +138,10 @@ function merge(a: EASMDecisionResult, b: EASMDecisionResult): EASMDecisionResult
 export interface AttributionBulkDecisions {
   /** The viewer holds assets:write (else nothing is drawn). */
   available: boolean
-  /** Ours, Watch only and Not ours, for the bulk bar. */
+  /** The decisions for these assets, as menu items (a row's menu, a bar's menu). */
+  items: (ids: string[]) => ActionMenuEntry[]
+  /** The bulk bar's one direct action: "Decide" with every decision, for the selection. */
   actions: ReactNode
-  /** Ours on third-party infrastructure, for the bulk bar's More. */
-  more: ActionMenuEntry[]
   /** The Not ours confirmation: render once on the page. */
   dialogs: ReactNode
   /** Records one decision for the given assets (toasts included). */
@@ -149,8 +150,9 @@ export interface AttributionBulkDecisions {
 }
 
 /**
- * The ownership decisions for a selection. `exclude` leaves out the decision
- * the rows already carry (the Not ours list offers no Not ours).
+ * The ownership decisions for a selection (`ids`) or a row (`items([id])`).
+ * `exclude` leaves out the decision the rows already carry (the Not ours list
+ * offers no Not ours).
  */
 export function useAttributionBulkDecisions({
   ids,
@@ -166,7 +168,7 @@ export function useAttributionBulkDecisions({
   const { can } = usePermissions()
   const available = can(Permission.AssetsWrite)
   const { decide, saving } = useDecideReviewBatch()
-  const [confirmReject, setConfirmReject] = useState(false)
+  const [rejecting, setRejecting] = useState<string[] | null>(null)
 
   const apply = async (assetIds: string[], state: AttributionDecision) => {
     if (assetIds.length === 0) return
@@ -203,55 +205,50 @@ export function useAttributionBulkDecisions({
     }
   }
 
-  const pick = (state: AttributionDecision) =>
-    state === 'rejected' ? setConfirmReject(true) : void apply(ids, state)
-
-  const actions = available ? (
-    <>
-      {INLINE.filter((d) => !exclude.includes(d.state)).map((d) => {
-        const Icon = d.icon
-        const label = decisionLabel(t, d.state)
-        return (
-          <Button
-            key={d.state}
-            iconOnlyBelow="sm"
-            variant="ghost"
-            size="sm"
-            aria-label={label}
-            disabled={saving}
-            onClick={() => pick(d.state)}
-            data-testid={`bulk-decision-${d.state}`}
-          >
-            <Icon className="h-4 w-4 sm:me-2" aria-hidden />
-            <span className="sr-only sm:not-sr-only">{label}</span>
-          </Button>
-        )
-      })}
-    </>
-  ) : null
-
-  const more: ActionMenuEntry[] =
-    available && !exclude.includes('dependency')
-      ? [
-          {
-            id: 'decision-dependency',
-            section: 'decision',
-            label: decisionLabel(t, 'dependency'),
-            icon: Network,
-            onSelect: () => void apply(ids, 'dependency'),
-          },
-        ]
+  const items = (target: string[]): ActionMenuEntry[] =>
+    available
+      ? DECISIONS.filter((d) => !exclude.includes(d.state)).map((d) => ({
+          id: `decision-${d.state}`,
+          label: decisionLabel(t, d.state),
+          icon: d.icon,
+          // Not ours takes the asset out of the inventory: set apart, confirmed.
+          section: d.state === 'rejected' ? 'reject' : 'decide',
+          disabledReason: saving ? t('assets.bulk.busy', 'Another change is running') : undefined,
+          onSelect: () =>
+            d.state === 'rejected' ? setRejecting(target) : void apply(target, d.state),
+        }))
       : []
 
+  const decideLabel = t('assets.bulkDecision.decide', 'Decide')
+  const actions = available ? (
+    <ActionMenu
+      title={decideLabel}
+      label={decideLabel}
+      items={items(ids)}
+      trigger={
+        <Button
+          iconOnlyBelow="sm"
+          variant="ghost"
+          size="sm"
+          aria-label={decideLabel}
+          data-testid="bulk-decide"
+        >
+          <Check className="h-4 w-4 sm:me-2" aria-hidden />
+          <span className="sr-only sm:not-sr-only">{decideLabel}</span>
+        </Button>
+      }
+    />
+  ) : null
+
+  const count = rejecting?.length ?? 0
   const dialogs = available ? (
     <ConfirmDialog
-      open={confirmReject}
-      onOpenChange={setConfirmReject}
-      destructive
+      open={rejecting !== null}
+      onOpenChange={(o) => !o && setRejecting(null)}
       title={t(
         'assets.bulkDecision.rejectTitle',
         '{count, plural, one {Mark 1 asset as not ours?} other {Mark # assets as not ours?}}',
-        { count: ids.length }
+        { count }
       )}
       desc={t(
         'assets.bulkDecision.rejectDesc',
@@ -260,15 +257,15 @@ export function useAttributionBulkDecisions({
       confirmText={t(
         'assets.bulkDecision.rejectConfirm',
         '{count, plural, one {Mark 1 as not ours} other {Mark # as not ours}}',
-        { count: ids.length }
+        { count }
       )}
       isLoading={saving}
       handleConfirm={async () => {
-        await apply(ids, 'rejected')
-        setConfirmReject(false)
+        await apply(rejecting ?? [], 'rejected')
+        setRejecting(null)
       }}
     />
   ) : null
 
-  return { available, actions, more, dialogs, apply, saving }
+  return { available, items, actions, dialogs, apply, saving }
 }

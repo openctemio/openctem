@@ -123,6 +123,11 @@ export interface InventoryBulk {
   available: boolean
   /** The bar's two direct actions. */
   actions: ReactNode
+  /**
+   * The same two actions as menu items, for a bar whose direct action is
+   * another one (the ownership decisions lead it); empty without assets:write.
+   */
+  directItems: ActionMenuEntry[]
   /** The other actions, under the bar's More. */
   more: ActionMenuEntry[]
   /** The actions' dialogs: render once, anywhere on the page. */
@@ -170,7 +175,7 @@ export function useInventoryTableBulk({
   /** Refetch after a bulk change (the selection is cleared here). */
   onDone: () => void
   /**
-   * Lead the bar with the ownership decisions (Ours, Watch only, Not ours):
+   * Lead the bar with "Decide" (Ours, Watch only, Not ours, ...):
    * the lists where deciding is the job (Needs attention › Decide monitoring).
    */
   decisions?: boolean
@@ -212,15 +217,10 @@ export function useInventoryTableBulk({
           t('assets.inv.selectAsset', 'Select asset {name}', { name: toDisplayText(a.name, 80) }),
         noun: (count) => t('assets.bulk.selectedNoun', 'assets selected', { count }),
         onSelectionChange: setSelection,
-        actions: withDecisions ? (
-          <>
-            {decide.actions}
-            {actions.actions}
-          </>
-        ) : (
-          actions.actions
-        ),
-        more: withDecisions ? [...decide.more, ...actions.more] : actions.more,
+        // Where deciding is the job, "Decide" is the bar's direct action and
+        // Assign owner / Set criticality move under More.
+        actions: withDecisions ? decide.actions : actions.actions,
+        more: withDecisions ? [...actions.directItems, ...actions.more] : actions.more,
       }
     : undefined
   const dialogs = withDecisions ? (
@@ -1126,5 +1126,24 @@ export function useInventoryBulk({
     </>
   )
 
-  return { available: canWrite || canScope, actions, more, dialogs }
+  const directItems: ActionMenuEntry[] = canWrite
+    ? [
+        {
+          id: 'assign-owner',
+          section: 'fix',
+          label: t('assets.bulk.assignOwner', 'Assign owner'),
+          icon: UserPlus,
+          onSelect: () => setDialog('owner'),
+        },
+        {
+          id: 'set-criticality',
+          section: 'fix',
+          label: t('assets.bulk.setCriticality', 'Set criticality'),
+          icon: ShieldAlert,
+          onSelect: () => setDialog('criticality'),
+        },
+      ]
+    : []
+
+  return { available: canWrite || canScope, actions, directItems, more, dialogs }
 }
