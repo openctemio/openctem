@@ -960,7 +960,10 @@ reference.
   (Labels' "Add label", a 24 px icon button) keeps its room (`reserve`) and
   shows on row hover or focus, always on a touch screen. The layout matrix
   fails a cell whose chips wrap or a row taller than its table's usual row
-  (`rowWrap`), a chip cut at its cell's edge (`chipCut`), and a content-sized
+  (`rowWrap`), a chip cut at its cell's edge (`chipCut`), a chip list folded
+  to its "+N" alone while its cell has 64 px or more free (`chipOnlyOverflow`:
+  as many chips as fit show first, the first cut to its ellipsis if need
+  be), and a content-sized
   column whose content uses under 40 % of it (`columnDeadRoom`). In every
   table (DataTable, ui/table, a raw table, a role=table or role=grid list) it
   fails a cell cut bare with no ellipsis (`cellClip`), an ellipsis while

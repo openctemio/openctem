@@ -8,10 +8,15 @@
  */
 
 import type { Dashboard, DashboardWidget } from './api/dashboards.types'
-import { templateByKey, type DashboardTemplate, type TemplateKey } from './templates'
+import {
+  templateByKey,
+  templateLayout,
+  type DashboardTemplate,
+  type TemplateKey,
+} from './templates'
 
 /** Bump when a template offered here gains widgets, so the hint shows again. */
-export const LAYOUT_HINT_VERSION = '8'
+export const LAYOUT_HINT_VERSION = '9'
 export const LAYOUT_HINT_DISMISSED_KEY = 'openctem:layout-hint-dismissed'
 
 /** Templates whose copies are offered their new widgets, by widget id prefix. */
@@ -21,6 +26,11 @@ const OFFERED: ReadonlyArray<{ key: TemplateKey; prefix: string }> = [
   { key: 'program', prefix: 'w_pr' },
   { key: 'triage', prefix: 'w_tr' },
   { key: 'surface', prefix: 'w_as' },
+  { key: 'remediation', prefix: 'w_rm' },
+  { key: 'appsec', prefix: 'w_cs' },
+  { key: 'intel', prefix: 'w_ti' },
+  { key: 'operations', prefix: 'w_op' },
+  { key: 'compliance', prefix: 'w_co' },
 ]
 
 type Shaped = Pick<DashboardWidget, 'widget_type' | 'w' | 'h' | 'config'>
@@ -97,14 +107,18 @@ function copyWidget(w: Shaped, taken: Set<string | undefined>): DashboardWidget 
  * right after the nearest template widget before it (keeping the figure row
  * together), a larger widget right before the nearest one after it (beside
  * the same neighbour as in the template), else last. Every widget already there keeps its place, size and
- * settings.
+ * settings. With `t`, an added widget with its own title gets it in the
+ * reader's language.
  */
 export function withTemplateWidgets(
   layout: DashboardWidget[],
   tpl: DashboardTemplate,
-  missing: readonly string[]
+  missing: readonly string[],
+  t?: (key: string, fallback?: string) => string
 ): DashboardWidget[] {
   const out = [...layout]
+  // The template's widgets as a copy stores them (with their own titles).
+  const copies = templateLayout(tpl, t)
   const taken = new Set(out.map((w) => specOf(w).id))
   const order = tpl.widgets.map((w) => specOf(w).metric)
   const indexOf = (metric: string | undefined) =>
@@ -131,7 +145,7 @@ export function withTemplateWidgets(
     // template.
     let at = (tw.h ?? 1) <= 1 ? after() : before()
     if (at === -1) at = (tw.h ?? 1) <= 1 ? before() : after()
-    out.splice(at === -1 ? out.length : at, 0, copyWidget(tw, taken))
+    out.splice(at === -1 ? out.length : at, 0, copyWidget(copies[i], taken))
   })
   return out.map((w, y) => ({ ...w, y }))
 }

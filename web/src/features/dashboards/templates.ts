@@ -10,12 +10,34 @@
 import type { DashboardWidget } from './api/dashboards.types'
 import raw from './templates.json'
 
-export type TemplateKey = 'ctem' | 'executive' | 'surface' | 'program' | 'triage'
+export type TemplateKey =
+  | 'ctem'
+  | 'executive'
+  | 'program'
+  | 'remediation'
+  | 'triage'
+  | 'appsec'
+  | 'surface'
+  | 'intel'
+  | 'operations'
+  | 'compliance'
+
+/**
+ * One widget of a template. `title_key` names a widget whose filter narrows
+ * its metric (code findings, findings past SLA): the copy stores the title in
+ * the reader's language, since the metric's own name would mislead.
+ */
+export interface TemplateWidget extends Pick<
+  DashboardWidget,
+  'widget_type' | 'w' | 'h' | 'config'
+> {
+  title_key?: string
+}
 
 export interface DashboardTemplate {
   key: TemplateKey
   columns: number
-  widgets: Array<Pick<DashboardWidget, 'widget_type' | 'w' | 'h' | 'config'>>
+  widgets: TemplateWidget[]
 }
 
 export const DASHBOARD_TEMPLATES = raw as DashboardTemplate[]
@@ -38,14 +60,42 @@ export function templateDescriptionKey(key: TemplateKey): string {
   return `dashboards.template.${key}.description`
 }
 
-/** The layout to store for a copy of the template (reading order). */
-export function templateLayout(tpl: DashboardTemplate): DashboardWidget[] {
-  return tpl.widgets.map((w, i) => ({
-    widget_type: w.widget_type,
-    x: 0,
-    y: i,
-    w: w.w,
-    h: w.h,
-    config: structuredClone(w.config),
-  }))
+/** Message key of a template widget's own title. */
+export function templateWidgetTitleKey(key: TemplateKey, titleKey: string): string {
+  return `dashboards.template.${key}.widget.${titleKey}`
+}
+
+type Translate = (key: string, fallback?: string) => string
+
+/**
+ * The layout to store for a copy of the template (reading order). With `t`,
+ * a widget that has its own title gets it in the reader's language.
+ */
+export function templateLayout(tpl: DashboardTemplate, t?: Translate): DashboardWidget[] {
+  return tpl.widgets.map((w, i) => {
+    const config: Record<string, unknown> = structuredClone(w.config ?? {})
+    if (t && w.title_key) {
+      const title = t(templateWidgetTitleKey(tpl.key, w.title_key), '')
+      if (title) config.title = title
+    }
+    return { widget_type: w.widget_type, x: 0, y: i, w: w.w, h: w.h, config }
+  })
+}
+
+/**
+ * The template widgets the organization can show: a widget whose metric the
+ * widget catalog leaves out (its module is off) is hidden on the dashboard,
+ * so the picker says how many. Without a catalog yet, every widget counts.
+ */
+export function templateAvailability(
+  tpl: DashboardTemplate,
+  offered: ReadonlySet<string> | undefined
+): { shown: number; hidden: number } {
+  if (!offered) return { shown: tpl.widgets.length, hidden: 0 }
+  let hidden = 0
+  for (const w of tpl.widgets) {
+    const metric = (w.config as { data?: { metric?: string } }).data?.metric
+    if (metric && !offered.has(metric)) hidden++
+  }
+  return { shown: tpl.widgets.length - hidden, hidden }
 }
