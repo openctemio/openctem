@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+# openctem: operator commands of this Compose deployment (run from anywhere;
+# it works on the directory it lives in).
+#
+#   ./openctem relay-command [--name NAME] [--ttl 30m]
+#       Print ONE block to paste on another host to run a feed relay sensor
+#       there (docs/rfcs/RFC-142-feed-relay.md, "Adding a relay sensor").
+#       The block holds the platform URL, a fresh single-use enrollment
+#       token (30 minutes by default) and the job signer's PUBLIC key, all
+#       read on this host: the signer's key comes from the signer container,
+#       never from the API, so a compromised API cannot choose the key the
+#       relay trusts. The sensor that enrolls with the token is designated as
+#       a feed relay (at most three). Each token is audited.
+#       A relay on THIS host needs no command: add docker-compose.relay-sensor.yml
+#       to COMPOSE_FILE in .env.
+set -euo pipefail
+umask 077
+
+here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+oc_prog=openctem
+# shellcheck source=lib/common.sh
+. "$here/lib/common.sh"
+dc() { (cd "$here" && docker compose "$@"); }
+
+usage() {
+	sed -n '2,15p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+	exit "${1:-0}"
+}
+
+relay_command() {
+	local name="" ttl="" host image ver pub ca_host
+	while [[ $# -gt 0 ]]; do
+		case "$1" in
+		--name) name="${2:-}"; shift 2 ;;
+		--name=*) name="${1#--name=}"; shift ;;
+		--ttl) ttl="${2:-}"; shift 2 ;;
+		--ttl=*) ttl="${1#--ttl=}"; shift ;;
+		-h | --help) usage 0 ;;
+		*) die "unknown option: $1 (see ./openctem --help)" ;;
+		esac
+	done
+	[[ -f "$here/.env" ]] || die "no .env here: run ./setup.sh first"
+	host="$(env_get "$here/.env" OPENCTEM_HOSTNAME)"
+	valid_host "$host" || die "OPENCTEM_HOSTNAME in .env is not a host name or address"
+	ver="$(env_get "$here/.env" SENSOR_VERSION)"
+	ver="${ver:-v0.42.1}"
+	image="$(env_get "$here/.env" SENSOR_IMAGE)"
+	image="${image:-ghcr.io/openctemio/sensor}:${ver}-relay"
+
+	# The job signer's public key, from the signer itself (local, not the API).
+	pub="$(dc run --rm --no-deps -T signer pubkey 2>/dev/null | sed -n 's/^public_key:[[:space:]]*//p')"
+	[[ -n "$pub" ]] || die "could not read the job signer's public key (is the signer's key created? docker compose logs signer)"
+
+	local args=(sensor-token -feed-relay -print-run-command -api-url "https://$host" -signer-pub "$pub" -image "$image")
+	[[ -n "$name" ]] && args+=(-name "$name")
+	[[ -n "$ttl" ]] && args+=(-ttl "$ttl")
+	# A private CA (TLS mode internal): the relay pins its fingerprint.
+	ca_host="$(env_get "$here/.env" OPENCTEM_CA_EXPORT_DIR)"
+	ca_host="${ca_host:-./ca}"
+	[[ "$ca_host" = /* ]] || ca_host="$here/${ca_host#./}"
+	[[ -s "$ca_host/openctem-root-ca.crt" ]] && args+=(-ca-file /ca/openctem-root-ca.crt)
+
+	# bootstrap-admin in a one-off container of the API image with the API's
+	# settings (database, encryption key); it prints the block on stdout.
+	dc run --rm --no-deps -T --entrypoint /app/bootstrap-admin api "${args[@]}"
+}
+
+case "${1:-}" in
+relay-command) shift; relay_command "$@" ;;
+"" | -h | --help | help) usage 0 ;;
+*) die "unknown command: $1 (see ./openctem --help)" ;;
+esac
