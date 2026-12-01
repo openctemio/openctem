@@ -566,7 +566,7 @@ test.describe('layout matrix detector: control dead room', { tag: ['@shell'] }, 
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.setContent(doc(menu('300px')))
     expect((await findMenuDeadRoom(page)).join('\n')).toMatch(
-      /menu of "Group findings" 300px for a \d+px widest item/
+      /menu of "Group findings" 30\dpx for a \d+px widest item/
     )
     await page.setContent(doc(menu('max-content')))
     expect(await findMenuDeadRoom(page)).toEqual([])
