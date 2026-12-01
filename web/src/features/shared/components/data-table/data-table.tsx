@@ -619,6 +619,10 @@ const ONE_LINE_CELL_CLASS = cn(
   // row give way, and an inline row (a chip, a count beside marks) stays
   // inside its cell.
   '[&_div:not(.flex):not(.inline-flex):not(.grid)]:truncate',
+  // A paragraph under a name ("Covers this host only") is a line of the cell
+  // too: the cell's box clips what it holds, and a <p> that is not itself a
+  // truncating box was cut bare there (/scope, a 40-letter host name).
+  '[&_p]:truncate',
   // A line clamp only ends in its ellipsis where its text wraps: on one line
   // a clamped value (CellText, a reason) truncates instead.
   '[&_[class*=line-clamp]]:block [&_[class*=line-clamp]]:truncate',
