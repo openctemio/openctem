@@ -15,6 +15,7 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/app/assetcanon"
 
+	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
@@ -146,13 +147,30 @@ func (r *AssetCanonicalRepository) Merge(ctx context.Context, tenantID shared.ID
 	if locked != 2 || a.Type != keep.Type || a.SubType != keep.SubType {
 		return false, nil
 	}
+	// Never merge across private program confidentiality automatically: a
+	// person decides on a duplicate review (asset_merge_program.go).
+	differs, err := programScopeDiffers(ctx, tx, tid, keep.ID, []string{a.ID})
+	if err != nil {
+		return false, err
+	}
+	if len(differs) > 0 {
+		_ = tx.Rollback()
+		if err := raiseProgramScopeReview(ctx, r.db, tid, keep.ID, []string{a.ID}); err != nil {
+			return false, err
+		}
+		return false, asset.ErrMergeHeldForReview
+	}
+	hidden, err := mergedHiddenPrograms(ctx, tx, tid, []string{a.ID})
+	if err != nil {
+		return false, err
+	}
 	if err := mergeAssetReferences(ctx, tx, tid, noReview, keep.ID, []string{a.ID}); err != nil {
 		return false, err
 	}
 	if _, err := tx.ExecContext(ctx, `INSERT INTO asset_merge_log (tenant_id, kept_asset_id, kept_asset_name,
-			merged_asset_id, merged_asset_name, correlation_type, action, source, created_at)
-		VALUES ($1, $2, $3, $4, $5, 'ctis2_canonical', 'merge', 'system', NOW())`,
-		tid, keep.ID, keep.Name, a.ID, a.Name); err != nil {
+			merged_asset_id, merged_asset_name, correlation_type, action, source, created_at, merged_hidden_programs)
+		VALUES ($1, $2, $3, $4, $5, 'ctis2_canonical', 'merge', 'system', NOW(), $6::uuid[])`,
+		tid, keep.ID, keep.Name, a.ID, a.Name, hiddenProgramsArg(hidden, a.ID)); err != nil {
 		return false, fmt.Errorf("log merge: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM assets WHERE tenant_id = $1 AND id = $2`, tid, a.ID); err != nil {

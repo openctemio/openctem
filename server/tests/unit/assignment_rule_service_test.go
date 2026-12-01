@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/assignment"
+	"github.com/openctemio/openctem/server/internal/app/datascope"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -1256,6 +1257,7 @@ func TestTestRule_WithEngineWired_MatchesFindings(t *testing.T) {
 	engine := assignment.NewEngine(acRepo, log)
 	svc.SetAssignmentEngine(engine)
 	svc.SetFindingRepository(findingRepo)
+	svc.SetDataScope(internalDataScope())
 
 	result, err := svc.TestRule(context.Background(), tenantID.String(), rule.ID().String())
 	require.NoError(t, err)
@@ -1297,6 +1299,7 @@ func TestTestRule_WithEngineWired_NoMatches(t *testing.T) {
 	engine := assignment.NewEngine(acRepo, log)
 	svc.SetAssignmentEngine(engine)
 	svc.SetFindingRepository(findingRepo)
+	svc.SetDataScope(internalDataScope())
 
 	result, err := svc.TestRule(context.Background(), tenantID.String(), rule.ID().String())
 	require.NoError(t, err)
@@ -1328,6 +1331,7 @@ func TestTestRule_WithEngineWired_FindingRepoError(t *testing.T) {
 	engine := assignment.NewEngine(acRepo, log)
 	svc.SetAssignmentEngine(engine)
 	svc.SetFindingRepository(findingRepo)
+	svc.SetDataScope(internalDataScope())
 
 	// Should return result with 0 matches (graceful degradation), not error
 	result, err := svc.TestRule(context.Background(), tenantID.String(), rule.ID().String())
@@ -1371,6 +1375,7 @@ func TestTestRule_WithEngineWired_SampleCappedAt5(t *testing.T) {
 	engine := assignment.NewEngine(acRepo, log)
 	svc.SetAssignmentEngine(engine)
 	svc.SetFindingRepository(findingRepo)
+	svc.SetDataScope(internalDataScope())
 
 	result, err := svc.TestRule(context.Background(), tenantID.String(), rule.ID().String())
 	require.NoError(t, err)
@@ -1476,4 +1481,10 @@ func (m *mockFindingRepoForRules) FindRelatedCVEs(_ context.Context, _ shared.ID
 
 func (m *mockFindingRepoForRules) ListByStatusAndAssets(_ context.Context, _ shared.ID, _ vulnerability.FindingStatus, _ []shared.ID) ([]*vulnerability.Finding, error) {
 	return nil, nil
+}
+
+// internalDataScope is an enforcer for a context with no caller (an internal
+// call): unrestricted, so a test sees the repository's rows as they are.
+func internalDataScope() *datascope.Enforcer {
+	return datascope.New(tenantAssets{}, func(context.Context) datascope.Caller { return datascope.Caller{} }, logger.NewNop())
 }

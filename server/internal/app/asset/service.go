@@ -897,99 +897,48 @@ func (s *AssetService) checkNotDuplicate(ctx context.Context, tenantID shared.ID
 	return &DuplicateAssetError{ExistingID: existing.ID()}
 }
 
-// fullDataCaller reports whether the acting user is unrestricted through a
-// has_full_data_access role, decided by the one enforcer (false without it).
-func (s *AssetService) fullDataCaller(ctx context.Context, tenantID, actingUserID string) (bool, error) {
-	if s.dataScope == nil {
-		return false, nil
-	}
-	tid, err := shared.IDFromString(tenantID)
-	if err != nil {
-		return false, fmt.Errorf("%w: invalid tenant id format", shared.ErrValidation)
-	}
-	return s.dataScope.FullData(ctx, tid, actingUserID)
-}
-
 // SetDataScope wires the Layer 2 data-scope enforcer used on bulk-by-id
 // writes. By-id routes are guarded at the HTTP layer (DataScopeGuard).
 func (s *AssetService) SetDataScope(e *datascope.Enforcer) {
 	s.dataScope = e
 }
 
-// GetAsset retrieves an asset by ID within a tenant.
+// GetAsset retrieves an asset by ID within a tenant, with no data-scope
+// check: internal work, and paths whose asset the route guard
+// (DataScopeGuard) has already checked. A read keyed on an asset id the guard
+// does not see uses GetAssetInCallerScope.
 // Security: Requires tenantID to prevent cross-tenant data access.
 func (s *AssetService) GetAsset(ctx context.Context, tenantID, assetID string) (*assetdom.Asset, error) {
-	return s.GetAssetWithScope(ctx, tenantID, assetID, "", true)
-}
-
-// GetAssetInCallerScope is GetAsset for a path keyed on an asset that the
-// route guard does not see (another resource's URL, a query parameter): it
-// also answers shared.ErrNotFound when the request's caller may not see the
-// asset, through the data-scope enforcer.
-func (s *AssetService) GetAssetInCallerScope(ctx context.Context, tenantID, assetID string) (*assetdom.Asset, error) {
-	a, err := s.GetAsset(ctx, tenantID, assetID)
-	if err != nil {
-		return nil, err
-	}
-	if s.dataScope != nil {
-		if err := s.dataScope.AssertAsset(ctx, a.TenantID(), a.ID()); err != nil {
-			return nil, err
-		}
-	}
-	return a, nil
-}
-
-// GetAssetWithScope retrieves an asset with optional data scope enforcement.
-// Non-admin users with group assignments can only access assets in their groups.
-// Security: fail-closed — any error during scope check denies access.
-// Returns ErrNotFound (not ErrForbidden) to prevent information disclosure.
-func (s *AssetService) GetAssetWithScope(ctx context.Context, tenantID, assetID, actingUserID string, isAdmin bool) (*assetdom.Asset, error) {
 	ctx = s.findingViewer(ctx)
 	parsedTenantID, err := shared.IDFromString(tenantID)
 	if err != nil {
 		return nil, fmt.Errorf("%w: invalid tenant id format", shared.ErrValidation)
 	}
-
 	parsedID, err := shared.IDFromString(assetID)
 	if err != nil {
 		return nil, shared.ErrNotFound
 	}
+	return s.repo.GetByID(ctx, parsedTenantID, parsedID)
+}
 
-	a, err := s.repo.GetByID(ctx, parsedTenantID, parsedID)
+// GetAssetInCallerScope is GetAsset for a read on behalf of the request's
+// caller: it answers shared.ErrNotFound (never ErrForbidden, so existence is
+// not confirmed) unless the data-scope enforcer admits the asset for that
+// caller. The enforcer is the one rule for every caller: scope rows for a
+// member, and for an administrator or a full-data role every asset except
+// the assets of a private program they are not a member of. Fail closed: an
+// unwired enforcer or a failed check denies.
+func (s *AssetService) GetAssetInCallerScope(ctx context.Context, tenantID, assetID string) (*assetdom.Asset, error) {
+	if s.dataScope == nil {
+		return nil, shared.ErrNotFound
+	}
+	a, err := s.GetAsset(ctx, tenantID, assetID)
 	if err != nil {
 		return nil, err
 	}
-
-	// A role with has_full_data_access bypasses Layer 2 like an admin.
-	if !isAdmin && actingUserID != "" {
-		full, ferr := s.fullDataCaller(ctx, tenantID, actingUserID)
-		if ferr != nil {
-			s.logger.Error("failed to check full data access", "error", ferr)
-			return nil, shared.ErrNotFound // fail-closed
-		}
-		isAdmin = full
+	if err := s.dataScope.AssertAsset(ctx, a.TenantID(), a.ID()); err != nil {
+		return nil, err
 	}
-
-	// Layer 2: Data Scope check for non-admin users
-	if !isAdmin && actingUserID != "" && s.accessControlRepo != nil {
-		userID, parseErr := shared.IDFromString(actingUserID)
-		if parseErr != nil {
-			s.logger.Warn("failed to parse acting user ID for scope check", "actingUserID", actingUserID, "error", parseErr)
-			return nil, shared.ErrNotFound // fail-closed
-		}
-
-		// The asset must be in the user's scope rows; a member with none
-		// sees nothing (fail closed). 404, so existence is not confirmed.
-		canAccess, accessErr := s.accessControlRepo.CanAccessAsset(ctx, userID, parsedID)
-		if accessErr != nil {
-			s.logger.Error("failed to check asset access", "error", accessErr)
-			return nil, shared.ErrNotFound // fail-closed
-		}
-		if !canAccess {
-			return nil, shared.ErrNotFound
-		}
-	}
-
 	return a, nil
 }
 

@@ -331,13 +331,30 @@ const maxPreviewAssets = 5000
 // PreviewReconciliationPolicy reports what p would change on the tenant's
 // assets with a recorded source (at most maxPreviewAssets), or on the one
 // asset assetID when given. It writes nothing.
+//
+// The samples carry asset names and values, so the preview reads only the
+// assets in the caller's data scope (an administrator still does not see a
+// private program's assets): an asset_id outside it answers
+// shared.ErrNotFound, and the organization-wide preview leaves such assets
+// out. An unwired enforcer refuses (fail closed).
 func (s *AssetService) PreviewReconciliationPolicy(ctx context.Context, tenantID shared.ID, p assetdom.ReconciliationPolicy, assetID *shared.ID) (*assetdom.PolicyPreview, error) {
 	pv := &assetdom.PolicyPreview{}
 	if s.attrSources == nil {
 		return pv, nil
 	}
+	scope, err := s.dataScope.ResolveStrict(ctx, tenantID)
+	if err != nil {
+		return nil, fmt.Errorf("resolve data scope: %w", err)
+	}
 	now := time.Now()
 	if assetID != nil {
+		ok, err := s.dataScope.InScope(ctx, scope, *assetID)
+		if err != nil {
+			return nil, fmt.Errorf("check data scope: %w", err)
+		}
+		if !ok {
+			return nil, shared.ErrNotFound
+		}
 		snaps, err := s.attrSources.Snapshot(ctx, tenantID, []shared.ID{*assetID})
 		if err != nil {
 			return nil, err
@@ -352,7 +369,8 @@ func (s *AssetService) PreviewReconciliationPolicy(ctx context.Context, tenantID
 		return pv, nil
 	}
 	var after *shared.ID
-	for pv.ScannedAssets < maxPreviewAssets {
+	// read bounds the pages walked, also when the scope leaves most out.
+	for read := 0; read < maxPreviewAssets; {
 		ids, err := s.attrLister.AssetsWithAttributeSources(ctx, tenantID, after, reResolveBatch)
 		if err != nil {
 			return nil, err
@@ -360,11 +378,24 @@ func (s *AssetService) PreviewReconciliationPolicy(ctx context.Context, tenantID
 		if len(ids) == 0 {
 			return pv, nil
 		}
-		snaps, err := s.attrSources.Snapshot(ctx, tenantID, ids)
+		read += len(ids)
+		keep, err := s.dataScope.Filter(ctx, scope, ids)
 		if err != nil {
 			return nil, err
 		}
-		assetdom.PreviewSnapshots(pv, snaps, p, now)
+		visible := make([]shared.ID, 0, len(ids))
+		for _, id := range ids {
+			if keep(id) {
+				visible = append(visible, id)
+			}
+		}
+		if len(visible) > 0 {
+			snaps, err := s.attrSources.Snapshot(ctx, tenantID, visible)
+			if err != nil {
+				return nil, err
+			}
+			assetdom.PreviewSnapshots(pv, snaps, p, now)
+		}
 		if len(ids) < reResolveBatch {
 			return pv, nil
 		}

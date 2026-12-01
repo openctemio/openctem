@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/openctemio/openctem/server/internal/app/datascope"
 	"github.com/openctemio/openctem/server/pkg/domain/accesscontrol"
 	"github.com/openctemio/openctem/server/pkg/domain/group"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -74,6 +75,7 @@ type RuleService struct {
 	groupRepo        group.Repository
 	assignmentEngine *Engine
 	findingRepo      vulnerability.FindingRepository
+	dataScope        *datascope.Enforcer
 	logger           *logger.Logger
 }
 
@@ -94,6 +96,10 @@ func NewRuleService(
 func (s *RuleService) SetAssignmentEngine(engine *Engine) {
 	s.assignmentEngine = engine
 }
+
+// SetDataScope wires the data-scope enforcer TestRule reads findings
+// through.
+func (s *RuleService) SetDataScope(e *datascope.Enforcer) { s.dataScope = e }
 
 // SetFindingRepository sets the finding repository for TestRule evaluation.
 func (s *RuleService) SetFindingRepository(repo vulnerability.FindingRepository) {
@@ -414,7 +420,20 @@ func (s *RuleService) TestRule(ctx context.Context, tenantIDStr, ruleID string) 
 	// If engine and finding repo are available, evaluate against real findings
 	if s.assignmentEngine != nil && s.findingRepo != nil {
 		const sampleLimit = 500
-		filter := vulnerability.NewFindingFilter().WithTenantID(tenantID)
+		// The samples and the count are findings the caller may see: their
+		// data scope (an administrator still does not see a private
+		// program's findings) and the pentest campaign membership rule. An
+		// unwired enforcer refuses (fail closed).
+		scope, err := s.dataScope.ResolveStrict(ctx, tenantID)
+		if err != nil {
+			return nil, fmt.Errorf("resolve data scope: %w", err)
+		}
+		filter := vulnerability.NewFindingFilter().WithTenantID(tenantID).WithDataScope(scope)
+		if c := s.dataScope.CallerOf(ctx); !c.IsAdmin && c.UserID != "" {
+			if uid, perr := shared.IDFromString(c.UserID); perr == nil {
+				filter = filter.WithPentestMemberOrNonPentest(uid)
+			}
+		}
 		page := pagination.New(1, sampleLimit)
 		opts := vulnerability.NewFindingListOptions()
 

@@ -81,7 +81,7 @@ func (m *mockAccessControlRepo) ListAssetOwnersByGroupWithDetails(_ context.Cont
 func (m *mockAccessControlRepo) HasPrimaryOwner(_ context.Context, _ shared.ID) (bool, error) {
 	return false, nil
 }
-func (m *mockAccessControlRepo) ListAccessibleAssets(_ context.Context, _, _ shared.ID) ([]shared.ID, error) {
+func (m *mockAccessControlRepo) ListAccessibleAssets(_ context.Context, _, _ shared.ID, _, _ int) ([]shared.ID, error) {
 	return nil, nil
 }
 func (m *mockAccessControlRepo) GetUserAssetAccess(_ context.Context, _, _ shared.ID) (*accesscontrol.UserAssetAccess, error) {
@@ -285,188 +285,139 @@ func createTestAsset(t *testing.T, svc *assetapp.AssetService, tenantID string) 
 }
 
 // =============================================================================
-// AssetService.GetAssetWithScope Tests
+// AssetService.GetAssetInCallerScope Tests (the one by-id asset reader)
 // =============================================================================
 
-func TestGetAssetWithScope_AdminBypass(t *testing.T) {
+// hidingRows is scopeRowsFromMock with private program assets: hidden are
+// the assets of a private program the caller is not a member of.
+type hidingRows struct {
+	scopeRowsFromMock
+	hidden map[shared.ID]bool
+}
+
+func (h hidingRows) HasHiddenAssets(context.Context, shared.ID, shared.ID) (bool, error) {
+	return len(h.hidden) > 0, nil
+}
+
+func (h hidingRows) AssetIDsVisible(_ context.Context, _, _ shared.ID, ids []shared.ID) ([]shared.ID, error) {
+	var out []shared.ID
+	for _, id := range ids {
+		if !h.hidden[id] {
+			out = append(out, id)
+		}
+	}
+	return out, nil
+}
+
+func scopedAssetService(t *testing.T, repo datascope.Repository, caller datascope.Caller) (*assetapp.AssetService, string, string) {
+	t.Helper()
 	svc, _ := newTestService()
 	tenantID := shared.NewID().String()
 	assetID, _ := createTestAsset(t, svc, tenantID)
+	svc.SetDataScope(datascope.New(repo, func(context.Context) datascope.Caller { return caller }, logger.NewNop()))
+	return svc, tenantID, assetID
+}
 
+func TestGetAssetInCallerScope_AdminSeesOrdinaryAsset(t *testing.T) {
 	acRepo := &mockAccessControlRepo{}
-	svc.SetAccessControlRepository(acRepo)
-
-	// Admin should bypass scope checks entirely
-	a, err := svc.GetAssetWithScope(context.Background(), tenantID, assetID, shared.NewID().String(), true)
-	if err != nil {
-		t.Fatalf("admin should access asset, got error: %v", err)
+	svc, tenantID, assetID := scopedAssetService(t, scopeRowsFromMock{acRepo},
+		datascope.Caller{UserID: shared.NewID().String(), IsAdmin: true})
+	a, err := svc.GetAssetInCallerScope(context.Background(), tenantID, assetID)
+	if err != nil || a == nil {
+		t.Fatalf("admin should read the asset: %v", err)
 	}
-	if a == nil {
-		t.Fatal("expected asset, got nil")
-	}
-
-	// Verify no access control calls were made
 	if acRepo.canAccessCalls != 0 {
-		t.Errorf("expected 0 CanAccessAsset calls for admin, got %d", acRepo.canAccessCalls)
+		t.Errorf("admin read scope rows %d times", acRepo.canAccessCalls)
+	}
+}
+
+// An administrator is not a member of every private program: its assets
+// answer 404 to them like any asset outside a scope (RFC-065 §15.3).
+func TestGetAssetInCallerScope_AdminPrivateProgramAsset_NotFound(t *testing.T) {
+	svc, _ := newTestService()
+	tenantID := shared.NewID().String()
+	assetID, _ := createTestAsset(t, svc, tenantID)
+	aid, _ := shared.IDFromString(assetID)
+	svc.SetDataScope(datascope.New(hidingRows{scopeRowsFromMock{&mockAccessControlRepo{}}, map[shared.ID]bool{aid: true}},
+		func(context.Context) datascope.Caller {
+			return datascope.Caller{UserID: shared.NewID().String(), IsAdmin: true}
+		}, logger.NewNop()))
+	if _, err := svc.GetAssetInCallerScope(context.Background(), tenantID, assetID); !errors.Is(err, shared.ErrNotFound) {
+		t.Fatalf("admin read a hidden program asset: err = %v, want ErrNotFound", err)
+	}
+}
+
+// The organization owner sees private program assets.
+func TestGetAssetInCallerScope_OwnerSeesPrivateProgramAsset(t *testing.T) {
+	svc, _ := newTestService()
+	tenantID := shared.NewID().String()
+	assetID, _ := createTestAsset(t, svc, tenantID)
+	aid, _ := shared.IDFromString(assetID)
+	svc.SetDataScope(datascope.New(hidingRows{scopeRowsFromMock{&mockAccessControlRepo{}}, map[shared.ID]bool{aid: true}},
+		func(context.Context) datascope.Caller {
+			return datascope.Caller{UserID: shared.NewID().String(), IsAdmin: true, IsOwner: true}
+		}, logger.NewNop()))
+	if _, err := svc.GetAssetInCallerScope(context.Background(), tenantID, assetID); err != nil {
+		t.Fatalf("owner: %v", err)
 	}
 }
 
 // A member with no scope row sees nothing (owner decision D2, research doc
 // 15 L-04): there is no "see everything" mode, whatever the organization.
-func TestGetAssetWithScope_NonAdmin_NoScopeRow_NotFound(t *testing.T) {
-	svc, _ := newTestService()
-	tenantID := shared.NewID().String()
-	assetID, _ := createTestAsset(t, svc, tenantID)
-
-	acRepo := &mockAccessControlRepo{canAccessResult: false} // no scope row at all
-	svc.SetAccessControlRepository(acRepo)
-
-	_, err := svc.GetAssetWithScope(context.Background(), tenantID, assetID, shared.NewID().String(), false)
-	if !errors.Is(err, shared.ErrNotFound) {
+func TestGetAssetInCallerScope_Member_NoScopeRow_NotFound(t *testing.T) {
+	acRepo := &mockAccessControlRepo{canAccessResult: false}
+	svc, tenantID, assetID := scopedAssetService(t, scopeRowsFromMock{acRepo}, datascope.Caller{UserID: shared.NewID().String()})
+	if _, err := svc.GetAssetInCallerScope(context.Background(), tenantID, assetID); !errors.Is(err, shared.ErrNotFound) {
 		t.Fatalf("member without scope row: err = %v, want ErrNotFound (404, never 403)", err)
 	}
 	if acRepo.canAccessCalls != 1 {
-		t.Errorf("expected 1 CanAccessAsset call, got %d", acRepo.canAccessCalls)
+		t.Errorf("expected 1 scope check, got %d", acRepo.canAccessCalls)
 	}
 }
 
-func TestGetAssetWithScope_NonAdmin_HasScope_CanAccess(t *testing.T) {
+func TestGetAssetInCallerScope_Member_InScope(t *testing.T) {
+	acRepo := &mockAccessControlRepo{canAccessResult: true}
+	svc, tenantID, assetID := scopedAssetService(t, scopeRowsFromMock{acRepo}, datascope.Caller{UserID: shared.NewID().String()})
+	a, err := svc.GetAssetInCallerScope(context.Background(), tenantID, assetID)
+	if err != nil || a == nil {
+		t.Fatalf("member in scope: %v", err)
+	}
+}
+
+func TestGetAssetInCallerScope_Member_CheckError_FailClosed(t *testing.T) {
+	acRepo := &mockAccessControlRepo{canAccessErr: errors.New("db connection failed")}
+	svc, tenantID, assetID := scopedAssetService(t, scopeRowsFromMock{acRepo}, datascope.Caller{UserID: shared.NewID().String()})
+	if _, err := svc.GetAssetInCallerScope(context.Background(), tenantID, assetID); !errors.Is(err, shared.ErrNotFound) {
+		t.Fatalf("check error: err = %v, want ErrNotFound", err)
+	}
+}
+
+func TestGetAssetInCallerScope_InvalidUserID_FailClosed(t *testing.T) {
+	acRepo := &mockAccessControlRepo{canAccessResult: true}
+	svc, tenantID, assetID := scopedAssetService(t, scopeRowsFromMock{acRepo}, datascope.Caller{UserID: "not-a-uuid"})
+	if _, err := svc.GetAssetInCallerScope(context.Background(), tenantID, assetID); !errors.Is(err, shared.ErrNotFound) {
+		t.Fatalf("invalid user: err = %v, want ErrNotFound", err)
+	}
+}
+
+// A service without an enforcer refuses instead of reading unscoped.
+func TestGetAssetInCallerScope_NoEnforcer_FailClosed(t *testing.T) {
 	svc, _ := newTestService()
 	tenantID := shared.NewID().String()
 	assetID, _ := createTestAsset(t, svc, tenantID)
-
-	acRepo := &mockAccessControlRepo{
-		canAccessResult: true,
-	}
-	svc.SetAccessControlRepository(acRepo)
-
-	a, err := svc.GetAssetWithScope(context.Background(), tenantID, assetID, shared.NewID().String(), false)
-	if err != nil {
-		t.Fatalf("non-admin with access should see asset, got error: %v", err)
-	}
-	if a == nil {
-		t.Fatal("expected asset, got nil")
-	}
-
-	if acRepo.canAccessCalls != 1 {
-		t.Errorf("expected 1 CanAccessAsset call, got %d", acRepo.canAccessCalls)
+	if _, err := svc.GetAssetInCallerScope(context.Background(), tenantID, assetID); !errors.Is(err, shared.ErrNotFound) {
+		t.Fatalf("unwired enforcer: err = %v, want ErrNotFound", err)
 	}
 }
 
-func TestGetAssetWithScope_NonAdmin_HasScope_Denied(t *testing.T) {
-	svc, _ := newTestService()
-	tenantID := shared.NewID().String()
-	assetID, _ := createTestAsset(t, svc, tenantID)
-
-	acRepo := &mockAccessControlRepo{
-		canAccessResult: false, // access denied
-	}
-	svc.SetAccessControlRepository(acRepo)
-
-	_, err := svc.GetAssetWithScope(context.Background(), tenantID, assetID, shared.NewID().String(), false)
-	if err == nil {
-		t.Fatal("expected error for denied access")
-	}
-	// Should return ErrNotFound (not ErrForbidden) to prevent info disclosure
-	if !errors.Is(err, shared.ErrNotFound) {
-		t.Errorf("expected ErrNotFound, got %v", err)
-	}
-}
-
-func TestGetAssetWithScope_NonAdmin_CanAccessError_FailClosed(t *testing.T) {
-	svc, _ := newTestService()
-	tenantID := shared.NewID().String()
-	assetID, _ := createTestAsset(t, svc, tenantID)
-
-	acRepo := &mockAccessControlRepo{
-		canAccessErr: errors.New("db connection failed"),
-	}
-	svc.SetAccessControlRepository(acRepo)
-
-	_, err := svc.GetAssetWithScope(context.Background(), tenantID, assetID, shared.NewID().String(), false)
-	if err == nil {
-		t.Fatal("expected error when CanAccessAsset fails (fail-closed)")
-	}
-	if !errors.Is(err, shared.ErrNotFound) {
-		t.Errorf("expected ErrNotFound on access check error, got %v", err)
-	}
-}
-
-func TestGetAssetWithScope_NonAdmin_InvalidUserID_FailClosed(t *testing.T) {
-	svc, _ := newTestService()
-	tenantID := shared.NewID().String()
-	assetID, _ := createTestAsset(t, svc, tenantID)
-
-	acRepo := &mockAccessControlRepo{}
-	svc.SetAccessControlRepository(acRepo)
-
-	// Invalid (non-UUID) acting user ID
-	_, err := svc.GetAssetWithScope(context.Background(), tenantID, assetID, "not-a-uuid", false)
-	if err == nil {
-		t.Fatal("expected error for invalid user ID (fail-closed)")
-	}
-	if !errors.Is(err, shared.ErrNotFound) {
-		t.Errorf("expected ErrNotFound for invalid user ID, got %v", err)
-	}
-
-	// No access control calls should be made
-	if acRepo.canAccessCalls != 0 {
-		t.Errorf("expected 0 CanAccessAsset calls for invalid user ID, got %d", acRepo.canAccessCalls)
-	}
-}
-
-func TestGetAssetWithScope_NonAdmin_EmptyUserID_NoScopeCheck(t *testing.T) {
-	svc, _ := newTestService()
-	tenantID := shared.NewID().String()
-	assetID, _ := createTestAsset(t, svc, tenantID)
-
-	acRepo := &mockAccessControlRepo{}
-	svc.SetAccessControlRepository(acRepo)
-
-	// Empty acting user ID → no scope check (legacy behavior)
-	a, err := svc.GetAssetWithScope(context.Background(), tenantID, assetID, "", false)
-	if err != nil {
-		t.Fatalf("empty user ID should bypass scope, got error: %v", err)
-	}
-	if a == nil {
-		t.Fatal("expected asset, got nil")
-	}
-
-	if acRepo.canAccessCalls != 0 {
-		t.Errorf("expected 0 scope calls for empty user ID, got %d", acRepo.canAccessCalls)
-	}
-}
-
-func TestGetAssetWithScope_NoAccessControlRepo_NoScopeCheck(t *testing.T) {
-	svc, _ := newTestService()
-	tenantID := shared.NewID().String()
-	assetID, _ := createTestAsset(t, svc, tenantID)
-
-	// Don't set access control repo (nil)
-	a, err := svc.GetAssetWithScope(context.Background(), tenantID, assetID, shared.NewID().String(), false)
-	if err != nil {
-		t.Fatalf("nil access control repo should bypass scope, got error: %v", err)
-	}
-	if a == nil {
-		t.Fatal("expected asset, got nil")
-	}
-}
-
-func TestGetAssetWithScope_AssetNotFound(t *testing.T) {
-	svc, _ := newTestService()
-	tenantID := shared.NewID().String()
-
-	acRepo := &mockAccessControlRepo{}
-	svc.SetAccessControlRepository(acRepo)
-
-	_, err := svc.GetAssetWithScope(context.Background(), tenantID, shared.NewID().String(), shared.NewID().String(), false)
-	if err == nil {
+func TestGetAssetInCallerScope_AssetNotFound(t *testing.T) {
+	acRepo := &mockAccessControlRepo{canAccessResult: true}
+	svc, tenantID, _ := scopedAssetService(t, scopeRowsFromMock{acRepo}, datascope.Caller{UserID: shared.NewID().String()})
+	if _, err := svc.GetAssetInCallerScope(context.Background(), tenantID, shared.NewID().String()); err == nil {
 		t.Fatal("expected error for non-existent asset")
 	}
-
-	// No scope checks if asset doesn't exist
 	if acRepo.canAccessCalls != 0 {
-		t.Errorf("expected 0 scope calls for non-existent asset, got %d", acRepo.canAccessCalls)
+		t.Errorf("expected 0 scope calls for a missing asset, got %d", acRepo.canAccessCalls)
 	}
 }
 
