@@ -126,6 +126,10 @@ version_commit() {
   if [[ $REFRESH -eq 1 && "$MODE" == train ]]; then
     bash "$HERE/refresh-latest.sh" --root "$worktree" ||
       refuse_cut "refresh-latest.sh failed on the release tree"
+    # The sensor and SDK check lists the catalog contract test reads follow the
+    # same releases. A release without a registry yet keeps the current file.
+    bash "$worktree/server/scripts/sync-sensor-checks.sh" --root "$worktree" >&2 ||
+      echo "cut-release: sync-sensor-checks.sh failed; keeping the current check lists" >&2
   fi
   bash "$checker" --root "$worktree" --release "$VERSION" >&2 ||
     refuse_cut "the tree does not pass the version checks on the release branch"

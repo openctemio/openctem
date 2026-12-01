@@ -198,3 +198,39 @@ export function countParts(
     .map((status) => ({ status, n: counts?.[status] ?? 0 }))
     .filter((p) => p.n > 0 || p.status === 'pass')
 }
+
+/**
+ * Plain-word labels of the typed values a check reports (its parameter
+ * names). Only these fixed names get a label; any other name a sensor sends
+ * is shown as the sensor wrote it, as text.
+ */
+export const OBSERVED_LABELS: Record<string, { key: string; label: string }> = {
+  age_hours: { key: 'sensors.setup.param.age_hours', label: 'Age (hours)' },
+  source: { key: 'sensors.setup.param.source', label: 'Source' },
+  last_result: { key: 'sensors.setup.param.last_result', label: 'Last refresh' },
+}
+
+export function observedLabel(name: string, t: (key: string, fallback: string) => string): string {
+  const known = Object.hasOwn(OBSERVED_LABELS, name) ? OBSERVED_LABELS[name] : undefined
+  return known ? t(known.key, known.label) : name
+}
+
+/**
+ * The catalog's text of a check in the page language: the translation of its
+ * key (only keys of the sensorCheck namespace, which the platform sets), or
+ * the platform's English when the page has none.
+ */
+export function catalogText(
+  t: (key: string, fallback: string, vars?: Record<string, string>) => string,
+  key: string | undefined,
+  english: string,
+  params?: Record<string, string>
+): string {
+  if (!key || !key.startsWith('sensorCheck.')) return english
+  // A sensor chooses its parameter names: never let one replace a brand variable.
+  const safe: Record<string, string> = {}
+  for (const [name, value] of Object.entries(params ?? {})) {
+    if (name !== 'product' && name !== 'productShort') safe[name] = value
+  }
+  return t(key, english, safe)
+}
