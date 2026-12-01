@@ -14,10 +14,14 @@ import { useFeedFreshness } from '../hooks/use-feed-freshness'
  * again. The platform administrators are alerted by the server.
  *
  * It answers after the page has drawn (its own request, after the session
- * bootstrap), and nothing on a page may move once drawn: so it takes no room
- * in the page. It sits at the foot of the scrolling page area as a notice on
- * a zero-height anchor (sticky to the bottom edge, drawn over the page), so
- * its arrival moves no title, toolbar or row at any width.
+ * bootstrap), and nothing on a page may move once drawn: so it comes after
+ * the page's content, at the foot of the scrolling page area. Room added at
+ * the end moves nothing above it, so no title, toolbar or row shifts at any
+ * width. It is sticky to the bottom edge so it stays in view; as its own
+ * height is part of the page's end, the last element can always be scrolled
+ * clear above it. It sits under the pages' own sticky bottom action bars
+ * (z-index 10 to 20) and under every sheet and dialog (50), so it never
+ * covers an action.
  */
 export function FeedFreshnessBanner() {
   const { t, locale } = useTranslation()
@@ -50,12 +54,12 @@ export function FeedFreshnessBanner() {
 
   return (
     <div
-      className="pointer-events-none sticky bottom-0 z-30 h-0"
-      data-slot="shell-notice-anchor"
+      className="sticky bottom-0 z-[5] bg-background px-4 py-2"
+      data-slot="shell-notice"
       role="region"
       aria-label={t('threatIntel.freshness.banner.region', 'Vulnerability data status')}
     >
-      <div className="pointer-events-auto absolute inset-x-0 bottom-0 bg-background px-4 py-2">
+      <div>
         <div
           role="alert"
           data-testid="feed-freshness-banner"
