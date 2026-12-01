@@ -75,7 +75,7 @@ func TestRelayRunCommand(t *testing.T) {
 		if err := os.WriteFile(f, []byte(out), 0o600); err != nil {
 			t.Fatal(err)
 		}
-		if b, err := exec.Command(sh, "-n", f).CombinedOutput(); err != nil { // #nosec G204 -- test
+		if b, err := exec.CommandContext(t.Context(), sh, "-n", f).CombinedOutput(); err != nil { // #nosec G204 -- test
 			t.Fatalf("not valid shell: %v %s", err, b)
 		}
 	}

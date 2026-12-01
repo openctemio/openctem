@@ -48,7 +48,7 @@ const (
 	// platform sensor reporting feed.relay@1 is given up this long after
 	// its token expired.
 	eligibleGrace = 24 * time.Hour
-	maxReasonLen  = 256
+	maxReasonLen  = 120
 )
 
 // RelayToken is a pending relay token: the instance enrollment token's id,
