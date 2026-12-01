@@ -131,11 +131,6 @@ const actorText = (log: AuditLog, t: TFn) =>
 const resourceText = (log: AuditLog, typeLabel: (type: string) => string) =>
   toDisplayText(log.resource_name || typeLabel(log.resource_type), 200)
 
-// Frame widths (px) under which a column gives way, so the table fits its
-// frame instead of cutting a header: the severity first, then the actor, then
-// the resource (all three are on the event's detail and the phone card).
-const AUDIT_HIDE_BELOW = { severity: 1120, actor: 990, resource: 830 } as const
-
 export default function AuditLogPage() {
   const { t } = useTranslation()
   const hasAuditPermission = useHasPermission(Permission.AuditRead)
@@ -257,7 +252,7 @@ export default function AuditLogPage() {
       {
         id: 'action',
         accessorKey: 'action',
-        meta: { kind: 'name', minWidth: 200, label: actionLabel },
+        meta: { kind: 'name', label: actionLabel },
         header: ({ column }) => <DataTableColumnHeader column={column} title={actionLabel} />,
         cell: ({ row }) => (
           <span className="block truncate text-sm font-medium">
@@ -267,7 +262,7 @@ export default function AuditLogPage() {
       },
       {
         id: 'actor',
-        meta: { kind: 'owner', hideBelow: AUDIT_HIDE_BELOW.actor, label: actorLabel },
+        meta: { kind: 'owner', dropOrder: 2, label: actorLabel },
         header: actorLabel,
         enableSorting: false,
         cell: ({ row }) => <CellText className="text-sm">{actorText(row.original, t)}</CellText>,
@@ -277,9 +272,7 @@ export default function AuditLogPage() {
         accessorKey: 'resource_type',
         meta: {
           kind: 'text',
-          minWidth: 180,
-          maxWidth: 320,
-          hideBelow: AUDIT_HIDE_BELOW.resource,
+          dropOrder: 3,
           label: resourceLabel,
         },
         header: ({ column }) => <DataTableColumnHeader column={column} title={resourceLabel} />,
@@ -306,7 +299,7 @@ export default function AuditLogPage() {
       {
         id: 'severity',
         accessorKey: 'severity',
-        meta: { kind: 'severity', hideBelow: AUDIT_HIDE_BELOW.severity, label: severityLabel },
+        meta: { kind: 'severity', dropOrder: 1, label: severityLabel },
         header: ({ column }) => <DataTableColumnHeader column={column} title={severityLabel} />,
         cell: ({ row }) => <SeverityBadge severity={row.original.severity} />,
       },

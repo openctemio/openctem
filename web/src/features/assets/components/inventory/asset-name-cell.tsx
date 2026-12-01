@@ -74,9 +74,9 @@ export function AssetNameCell({
 
   return (
     // The column sets the name's floor (the table's `minWidth`), not the cell.
-    // The cell is a size container: the type label beside the name shows only
-    // when the cell has room for both (18rem), so a narrow column (1024 px, the
-    // 200 px floor) gives its width to the name instead of cutting it to a few
+    // The type label beside the name gives way first (it shrinks to its
+    // ellipsis before the name does), so a narrow column (1024 px, the 200 px
+    // floor) gives its width to the name instead of cutting it to a few
     // letters. The type is then in the tooltip, and its icon stays.
     <div
       className="group/name @container/name flex min-w-0 items-center gap-2"
@@ -104,9 +104,12 @@ export function AssetNameCell({
               </span>
             )}
             {typeLine && (
+              // The type gives way first: it ends in its ellipsis (and goes)
+              // before the name loses a letter. The column, sized by its
+              // content, asks for the room of both.
               <span
                 data-slot="asset-type-line"
-                className="hidden shrink-0 whitespace-nowrap text-xs text-muted-foreground @2xs/name:inline"
+                className="min-w-0 shrink-[999] truncate whitespace-nowrap text-xs text-muted-foreground"
               >
                 {typeLine}
               </span>

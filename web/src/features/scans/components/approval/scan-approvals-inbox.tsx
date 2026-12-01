@@ -92,29 +92,6 @@ const STATUS_LABEL: Record<ScanApprovalStatus, [string, string]> = {
   canceled: ['scans.approval.statusCanceled', 'Withdrawn'],
 }
 
-/** Widths in px: the longest en and vi value whole, plus the cell padding. */
-const WIDTH = {
-  scanMin: 192,
-  // "Awaiting approval" / "Đang chờ phê duyệt" as a lozenge.
-  status: 168,
-  requester: 140,
-  // "Overdue, 15 Nov" / "Quá hạn, 15 thg 11" whole.
-  decideBy: 148,
-  // Approve + Reject (or "Your request") + More in en and vi.
-  actions: 236,
-} as const
-/**
- * Frame widths below which a column leaves the table (Display > Columns brings
- * it back), so the table fits its frame and the page never scrolls sideways:
- * 1024 with the sidebar open leaves a 698 px frame. The scan, its status, the
- * decide-by date and the decision stay at every width; the phone card and the
- * Details dialog show every field. Run and Requested by leave first; with the
- * Status column (every lens but Pending) they leave 168 px earlier, and Decide
- * by, empty on every decided row, leaves too.
- */
-const HIDE_BELOW = { rule: 1120, requested: 1260, left: 1360, run: 920, requester: 760 } as const
-const HIDE_BELOW_WITH_STATUS = { run: 1088, requester: 928, decideBy: 760 } as const
-
 function formatValue(v: unknown): string {
   if (v === null || v === undefined || v === '') return '—'
   if (Array.isArray(v)) return v.length === 0 ? '—' : v.join(', ')
@@ -388,11 +365,10 @@ export function ScanApprovalsInbox() {
       actions: t('scans.approval.col.actions', 'Decision'),
     }
     const meta = (m: DataTableColumnMeta) => m
-    const narrow = showStatus ? HIDE_BELOW_WITH_STATUS : HIDE_BELOW
     const cols: ColumnDef<ScanApprovalRequest>[] = [
       {
         id: 'scan',
-        meta: meta({ kind: 'name', pin: 'start', minWidth: WIDTH.scanMin, label: label.scan }),
+        meta: meta({ kind: 'name', pin: 'start', label: label.scan }),
         header: label.scan,
         enableHiding: false,
         enableSorting: false,
@@ -412,7 +388,7 @@ export function ScanApprovalsInbox() {
         ? [
             {
               id: 'status',
-              meta: meta({ kind: 'status', width: WIDTH.status, label: label.status }),
+              meta: meta({ kind: 'status', label: label.status }),
               header: label.status,
               enableSorting: false,
               cell: ({ row }) => <StatusBadge status={row.original.status} />,
@@ -421,7 +397,7 @@ export function ScanApprovalsInbox() {
         : []),
       {
         id: 'run',
-        meta: meta({ kind: 'text', label: label.run, maxWidth: 220, hideBelow: narrow.run }),
+        meta: meta({ kind: 'text', label: label.run, dropOrder: 4 }),
         header: label.run,
         enableSorting: false,
         cell: ({ row }) =>
@@ -437,8 +413,7 @@ export function ScanApprovalsInbox() {
         id: 'requester',
         meta: meta({
           kind: 'owner',
-          width: WIDTH.requester,
-          hideBelow: narrow.requester,
+          dropOrder: 5,
           label: label.requester,
         }),
         header: label.requester,
@@ -453,7 +428,7 @@ export function ScanApprovalsInbox() {
       },
       {
         id: 'rule',
-        meta: meta({ kind: 'text', hideBelow: HIDE_BELOW.rule, maxWidth: 240, label: label.rule }),
+        meta: meta({ kind: 'text', dropOrder: 3, label: label.rule }),
         header: label.rule,
         enableSorting: false,
         cell: ({ row }) => (
@@ -464,7 +439,7 @@ export function ScanApprovalsInbox() {
       },
       {
         id: 'left',
-        meta: meta({ kind: 'text', hideBelow: HIDE_BELOW.left, maxWidth: 240, label: label.left }),
+        meta: meta({ kind: 'text', dropOrder: 1, label: label.left }),
         header: label.left,
         enableSorting: false,
         cell: ({ row }) =>
@@ -490,8 +465,7 @@ export function ScanApprovalsInbox() {
         id: 'decideBy',
         meta: meta({
           kind: 'due',
-          width: WIDTH.decideBy,
-          hideBelow: showStatus ? HIDE_BELOW_WITH_STATUS.decideBy : undefined,
+          dropOrder: showStatus ? 6 : undefined,
           label: label.decideBy,
         }),
         header: label.decideBy,
@@ -506,7 +480,7 @@ export function ScanApprovalsInbox() {
         id: 'requested',
         meta: meta({
           kind: 'datetime-recent',
-          hideBelow: HIDE_BELOW.requested,
+          dropOrder: 2,
           label: label.requested,
         }),
         header: label.requested,
@@ -523,7 +497,7 @@ export function ScanApprovalsInbox() {
       },
       {
         id: 'actions',
-        meta: meta({ kind: 'actions', width: WIDTH.actions, label: label.actions }),
+        meta: meta({ kind: 'actions', label: label.actions }),
         header: () => <span className="sr-only">{label.actions}</span>,
         enableHiding: false,
         enableSorting: false,

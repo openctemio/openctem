@@ -38,6 +38,33 @@ function renderTable() {
 }
 
 describe('DataTable cut cells', () => {
+  it('truncates a paragraph under a name, not only the divs of a cell', () => {
+    // /scope: "Covers <host> only" under a 40-letter host was cut bare by the
+    // cell's box (a <p> is no truncating box of its own).
+    render(
+      <DataTable
+        columns={[
+          {
+            accessorKey: 'name',
+            header: 'Name',
+            meta: { kind: 'name', label: 'Name' },
+            cell: ({ row }) => (
+              <div>
+                <p data-testid="sub">Covers {row.original.name} only</p>
+              </div>
+            ),
+          },
+        ]}
+        data={rows}
+        getRowId={(r) => r.id}
+        pagination={{ pageIndex: 0, pageSize: 25 }}
+        onPaginationChange={() => {}}
+      />
+    )
+    const td = screen.getAllByTestId('sub')[0].closest('td')!
+    expect(td.className).toContain('[&_p]:truncate')
+  })
+
   it('ends a fixed-width cell in an ellipsis instead of clipping it', () => {
     renderTable()
     const cell = screen.getAllByText('Apr 29, 2026, 23 d overdue')[0].closest('td')!
@@ -59,7 +86,7 @@ describe('DataTable cut cells', () => {
     expect(head.className).not.toContain('whitespace-nowrap')
   })
 
-  it('keeps a date on one line but lets a relative time wrap', () => {
+  it('keeps a date and a relative time on one line (every row is one line)', () => {
     const timed: ColumnDef<Row>[] = [
       columns[0],
       { accessorKey: 'due', header: 'Created', meta: { kind: 'date', label: 'Created' } },
@@ -77,14 +104,17 @@ describe('DataTable cut cells', () => {
     const date = screen.getAllByText('Apr 29, 2026, 23 d overdue')[0].closest('td')!
     const seen = screen.getAllByText('Sam')[0].closest('td')!
     expect(date.className).toContain('whitespace-nowrap')
-    expect(seen.className).not.toContain('whitespace-nowrap')
+    // Content widths give a relative time its whole text; it no longer wraps.
+    expect(seen.className).toContain('whitespace-nowrap')
   })
 
-  it('lets an owner wrap ("Chưa có chủ sở hữu") instead of ending in an ellipsis', () => {
+  it('keeps an owner on one line, ending in an ellipsis when cut (every row one line)', () => {
     renderTable()
     const owner = screen.getAllByText('Sam')[0].closest('td')!
     expect(owner).toHaveAttribute('data-column-kind', 'owner')
-    expect(owner.className).toContain('whitespace-normal')
+    expect(owner.className).not.toContain('whitespace-normal')
+    expect(owner.className).toContain('whitespace-nowrap')
+    expect(owner.className).toContain('text-ellipsis')
   })
 
   it('leaves a pinned cell unclipped so its edge shadow stays visible', () => {

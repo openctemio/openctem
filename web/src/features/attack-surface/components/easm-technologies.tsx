@@ -126,14 +126,6 @@ function ExploitCell({ row }: { row: TechnologyRow }) {
   return <EmptyCell title={t('attackSurface.technologies.noExploit', 'No known exploit')} />
 }
 
-/**
- * Frame widths (px) under which a column folds, by measured width: the name
- * (floor 192), Version 112, Category 160, Assets 96 and the row menu 48 always
- * fit a 768 screen; each next column joins once the frame holds it whole, so
- * no header is ever cut by the table's scroller. The row menu stays pinned.
- */
-const HIDE_BELOW = { cves: 790, exploit: 960, lastSeen: 1130, alerts: 1230 } as const
-
 function useColumns(canSeeVulns: boolean): ColumnDef<TechnologyRow>[] {
   const { t } = useTranslation()
   const router = useRouter()
@@ -160,7 +152,6 @@ function useColumns(canSeeVulns: boolean): ColumnDef<TechnologyRow>[] {
         id: 'version',
         meta: {
           kind: 'text',
-          width: 112,
           label: t('attackSurface.technologies.col.version', 'Version'),
         },
         header: t('attackSurface.technologies.col.version', 'Version'),
@@ -177,7 +168,6 @@ function useColumns(canSeeVulns: boolean): ColumnDef<TechnologyRow>[] {
         id: 'category',
         meta: {
           kind: 'text',
-          width: 160,
           label: t('attackSurface.technologies.col.category', 'Category'),
         },
         header: t('attackSurface.technologies.col.category', 'Category'),
@@ -208,8 +198,7 @@ function useColumns(canSeeVulns: boolean): ColumnDef<TechnologyRow>[] {
         id: 'cve_count',
         meta: {
           kind: 'text',
-          width: 168,
-          hideBelow: HIDE_BELOW.cves,
+          dropOrder: 4,
           label: t('attackSurface.technologies.col.cves', 'CVEs'),
         },
         header: t('attackSurface.technologies.col.cves', 'CVEs'),
@@ -219,8 +208,7 @@ function useColumns(canSeeVulns: boolean): ColumnDef<TechnologyRow>[] {
         id: 'exploit',
         meta: {
           kind: 'text',
-          width: 140,
-          hideBelow: HIDE_BELOW.exploit,
+          dropOrder: 3,
           label: t('attackSurface.technologies.col.exploit', 'Exploit'),
         },
         header: t('attackSurface.technologies.col.exploit', 'Exploit'),
@@ -231,7 +219,7 @@ function useColumns(canSeeVulns: boolean): ColumnDef<TechnologyRow>[] {
         id: 'active_alerts',
         meta: {
           kind: 'number',
-          hideBelow: HIDE_BELOW.alerts,
+          dropOrder: 1,
           label: t('attackSurface.technologies.col.alerts', 'Active alerts'),
         },
         header: t('attackSurface.technologies.col.alerts', 'Active alerts'),
@@ -251,7 +239,7 @@ function useColumns(canSeeVulns: boolean): ColumnDef<TechnologyRow>[] {
         id: 'last_seen',
         meta: {
           kind: 'datetime-recent',
-          hideBelow: HIDE_BELOW.lastSeen,
+          dropOrder: 2,
           label: t('attackSurface.technologies.col.lastSeen', 'Last seen'),
         },
         header: t('attackSurface.technologies.col.lastSeen', 'Last seen'),

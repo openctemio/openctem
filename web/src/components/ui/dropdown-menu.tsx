@@ -52,14 +52,15 @@ function DropdownMenuTrigger({
 }
 
 /**
- * Width of a menu and its submenus (`FLOATING_MENU_*` in floating.ts): the
- * content's own, at least the trigger's width or 128 px (160 px with icons),
- * at most 360 px or the screen less its gutters. After FLOATING_SURFACE_CLASSES.
+ * Width of a menu and its submenus (`FLOATING_MENU_MAX_WIDTH` in floating.ts):
+ * the content's own, at least the trigger's width, at most 360 px or the
+ * screen less its gutters. No fixed floor: a menu of short items is not padded
+ * out to a fixed width (owner report 2026-12-01; layout matrix
+ * `controlDeadRoom`). After FLOATING_SURFACE_CLASSES.
  */
 const MENU_WIDTH =
-  'max-w-[min(22.5rem,calc(100vw_-_var(--float-gutter-x,2rem)))] min-w-[max(8rem,var(--radix-dropdown-menu-trigger-width,0px))] has-[svg]:min-w-[max(10rem,var(--radix-dropdown-menu-trigger-width,0px))]'
-const SUBMENU_WIDTH =
-  'max-w-[min(22.5rem,calc(100vw_-_var(--float-gutter-x,2rem)))] min-w-[8rem] has-[svg]:min-w-[10rem]'
+  'max-w-[min(22.5rem,calc(100vw_-_var(--float-gutter-x,2rem)))] min-w-(--radix-dropdown-menu-trigger-width)'
+const SUBMENU_WIDTH = 'max-w-[min(22.5rem,calc(100vw_-_var(--float-gutter-x,2rem)))]'
 
 function DropdownMenuContent({
   className,

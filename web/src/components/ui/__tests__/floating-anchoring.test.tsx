@@ -16,8 +16,6 @@ import {
   floatingBounds,
   floatingPadding,
   FLOATING_MENU_MAX_WIDTH,
-  FLOATING_MENU_MIN_WIDTH,
-  FLOATING_MENU_MIN_WIDTH_ICONS,
   measureBottomObstruction,
   NO_FLOATING_ENVIRONMENT,
   useFloatingObstruction,
@@ -286,7 +284,7 @@ describe('auto alignment', () => {
 })
 
 describe('menu width', () => {
-  it('is the content width between the floor and 360 px, with no fixed width', async () => {
+  it('is the content width, at least the trigger and at most 360 px, with no fixed floor', async () => {
     render(
       <DropdownMenu>
         <DropdownMenuTrigger>Open</DropdownMenuTrigger>
@@ -298,15 +296,10 @@ describe('menu width', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Open' }))
     const cls = (await screen.findByRole('menu')).className
     expect(cls).toContain('max-w-[min(22.5rem,calc(100vw_-_var(--float-gutter-x,2rem)))]')
-    expect(cls).toContain('min-w-[max(8rem,var(--radix-dropdown-menu-trigger-width,0px))]')
-    expect(cls).toContain(
-      'has-[svg]:min-w-[max(10rem,var(--radix-dropdown-menu-trigger-width,0px))]'
-    )
-    expect([
-      FLOATING_MENU_MIN_WIDTH,
-      FLOATING_MENU_MIN_WIDTH_ICONS,
-      FLOATING_MENU_MAX_WIDTH,
-    ]).toEqual([8, 10, 22.5].map((rem) => rem * 16))
+    expect(cls).toContain('min-w-(--radix-dropdown-menu-trigger-width)')
+    // No fixed floor (8rem, 10rem with icons): short items are not padded out.
+    expect(cls).not.toMatch(/min-w-\[(max\()?\d/)
+    expect(FLOATING_MENU_MAX_WIDTH).toBe(22.5 * 16)
     expect(cls).not.toMatch(/(^|\s)w-/)
   })
 })

@@ -122,7 +122,10 @@ describe('SeverityBadge', () => {
 describe('StatusLozenge and FindingStatusBadge', () => {
   it.each(STATUS_TONES)('tone %s uses its own token set', (tone) => {
     render(<StatusLozenge tone={tone} icon={DashedCircleGlyph} label={`L-${tone}`} />)
-    const el = screen.getByText(`L-${tone}`)
+    const label = screen.getByText(`L-${tone}`)
+    // The label sits in its own box, so a squeezed lozenge ends in an ellipsis.
+    expect(label.className).toContain('truncate')
+    const el = label.closest('[data-slot="status-lozenge"]') as HTMLElement
     expect(el.getAttribute('data-tone')).toBe(tone)
     expect(el.className).toContain(`text-st-${tone}-fg`)
     expect(el.className).toContain('rounded-md')
@@ -159,7 +162,12 @@ describe('StatusLozenge and FindingStatusBadge', () => {
 
   it('renders an unknown status as a quiet lozenge with the raw value', () => {
     render(<FindingStatusBadge status={'triage_x' as never} />)
-    expect(screen.getByText('triage_x').getAttribute('data-tone')).toBe('closed')
+    expect(
+      screen
+        .getByText('triage_x')
+        .closest('[data-slot="status-lozenge"]')!
+        .getAttribute('data-tone')
+    ).toBe('closed')
   })
 })
 

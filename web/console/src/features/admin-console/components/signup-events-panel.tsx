@@ -180,7 +180,7 @@ export function SignupEventsPanel() {
         header: t('admin.signups.col.event'),
         // The event is the row's name; it stays in view while the table
         // scrolls sideways.
-        meta: { kind: 'name', pin: 'start', minWidth: 200, label: t('admin.signups.col.event') },
+        meta: { kind: 'name', pin: 'start', label: t('admin.signups.col.event') },
         cell: ({ row }) => (
           <span className="block truncate font-medium">
             {t(`admin.signups.kind.${row.original.kind}`)}
@@ -190,7 +190,7 @@ export function SignupEventsPanel() {
       {
         id: 'when',
         header: t('admin.signups.col.when'),
-        meta: { kind: 'datetime-recent', width: 152, label: t('admin.signups.col.when') },
+        meta: { kind: 'datetime-recent', label: t('admin.signups.col.when') },
         cell: ({ row }) => <RelativeTime date={row.original.occurred_at} />,
       },
       {
@@ -198,8 +198,7 @@ export function SignupEventsPanel() {
         header: t('admin.signups.col.source'),
         meta: {
           kind: 'text',
-          width: 152,
-          hideBelow: 800,
+          dropOrder: 2,
           label: t('admin.signups.col.source'),
         },
         cell: ({ row }) => (
@@ -209,7 +208,7 @@ export function SignupEventsPanel() {
       {
         id: 'domain',
         header: t('admin.signups.col.domain'),
-        meta: { kind: 'text', width: 176, label: t('admin.signups.col.domain') },
+        meta: { kind: 'text', label: t('admin.signups.col.domain') },
         cell: ({ row }) =>
           row.original.email_domain ? (
             <span className="block truncate font-mono text-code" title={row.original.email_domain}>
@@ -224,8 +223,7 @@ export function SignupEventsPanel() {
         header: t('admin.signups.col.network'),
         meta: {
           kind: 'text',
-          width: 152,
-          hideBelow: 900,
+          dropOrder: 1,
           label: t('admin.signups.col.network'),
         },
         cell: ({ row }) =>
@@ -238,7 +236,7 @@ export function SignupEventsPanel() {
       {
         id: 'organization',
         header: t('admin.signups.col.organization'),
-        meta: { kind: 'text', width: 128, label: t('admin.signups.col.organization') },
+        meta: { kind: 'text', label: t('admin.signups.col.organization') },
         cell: ({ row }) =>
           row.original.tenant_id ? (
             <Link

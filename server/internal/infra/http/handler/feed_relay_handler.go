@@ -183,9 +183,16 @@ type FeedRelayStatusResponse struct {
 	// SensorIDs are the designated relay sensors (one to three in relay
 	// mode).
 	SensorIDs []string `json:"sensor_ids"`
-	// Bootstrap: relay mode chosen at install; the bundled sensor is
-	// designated once it enrolls and reports feed.relay@1.
-	Bootstrap bool                  `json:"bootstrap,omitempty"`
+	// Bootstrap: relay sensors are expected (a relay token issued on the
+	// platform host, or relay mode chosen at install); each is designated
+	// once it enrolls and reports feed.relay@1.
+	Bootstrap bool `json:"bootstrap,omitempty"`
+	// PendingRelays is the number of relay tokens whose sensor is not
+	// designated yet.
+	PendingRelays int `json:"pending_relays"`
+	// OverLimit are relay sensors that enrolled while three were already
+	// designated: enrolled, not designated (replace one to use it).
+	OverLimit []string              `json:"over_limit"`
 	Sensors   []FeedRelaySensorView `json:"sensors"`
 	Feeds     []FeedRelayFeedStatus `json:"feeds"`
 	// NotRelayed names feeds that stay idle in relay mode (program_feed).
@@ -309,8 +316,9 @@ func (h *FeedRelayHandler) Status(w http.ResponseWriter, r *http.Request) {
 	}
 	now := time.Now()
 	out := FeedRelayStatusResponse{Mode: st.Settings.Mode, Locked: st.Settings.Locked, Version: st.Settings.Version,
-		SensorIDs: st.Settings.SensorIDs, Bootstrap: st.Settings.Bootstrap, Sensors: []FeedRelaySensorView{},
-		Feeds: []FeedRelayFeedStatus{}, NotRelayed: st.NotRelayed, Candidates: []FeedRelayCandidate{}, Alerts: []FeedRelayAlert{}}
+		SensorIDs: st.Settings.SensorIDs, Bootstrap: st.Settings.Bootstrap, PendingRelays: st.Settings.PendingRelays, OverLimit: st.Settings.OverLimit,
+		Sensors: []FeedRelaySensorView{},
+		Feeds:   []FeedRelayFeedStatus{}, NotRelayed: st.NotRelayed, Candidates: []FeedRelayCandidate{}, Alerts: []FeedRelayAlert{}}
 	cands, err := h.svc.Candidates(r.Context())
 	if err != nil {
 		h.logger.Error("feed relay candidates", "error", logger.SanitizeError(err))
