@@ -61,6 +61,7 @@
   "errors.SAML_METADATA_INVALID": "Không dùng được metadata của nhà cung cấp danh tính. Hãy kiểm tra đó là metadata liên kết SAML của ứng dụng rồi thử lại.",
   "errors.SAML_METADATA_UNREACHABLE": "Địa chỉ metadata không trả về tài liệu. Hãy kiểm tra địa chỉ, hoặc tải tệp metadata lên.",
   "errors.SAML_PUBLIC_URL_UNSET": "Chưa đặt địa chỉ công khai của ứng dụng. Hãy đặt APP_URL cho API để lấy metadata của nhà cung cấp dịch vụ.",
+  "errors.SCAN_APPROVAL_REQUIRED": "Lượt quét này cần được phê duyệt trước khi chạy. Hãy gửi lượt quét đi phê duyệt từ trang Quét, hoặc chạy khẩn cấp.",
   "errors.SCAN_DEPENDENCY_MISSING": "Không tìm thấy một thành phần mà lượt quét này sử dụng, ví dụ công cụ của một bước trong quy trình. Hãy kiểm tra lượt quét và quy trình của nó, rồi chạy lại.",
   "errors.SELECTION_CHANGED": "Lựa chọn đã thay đổi kể từ khi bạn xác nhận. Xem lại số lượng mới rồi xác nhận lại.",
   "errors.SERVICE_UNAVAILABLE": "Dịch vụ tạm thời không khả dụng. Thử lại sau một phút.",

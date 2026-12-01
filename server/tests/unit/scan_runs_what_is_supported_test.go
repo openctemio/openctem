@@ -334,6 +334,8 @@ func (notEntitled) Allowed(context.Context, shared.ID, string) (bool, error) {
 
 type refuseApproval struct{}
 
+func (refuseApproval) GovernsRuns(context.Context, shared.ID) (bool, error) { return true, nil }
+
 func (refuseApproval) CheckRun(context.Context, *scan.Scan, scangov.Definition, scangov.Facts, string) error {
 	return shared.NewDomainError("SCAN_APPROVAL_REQUIRED", "this scan needs an approval", shared.ErrForbidden)
 }
