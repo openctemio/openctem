@@ -27,10 +27,6 @@ import { test, expect } from '../fixtures/authenticated-page'
  *   page holds, and is skipped when the seed has fewer).
  *
  * Allowed, and only these:
- * - a toolbar select (`ToolbarSelect`: Group by, Sort) is as wide as its
- *   value: when the value changes it resizes with its end edge in place, the
- *   controls before it on its line move by that change and the search field
- *   gives or takes the room (owner report 2026-12-01);
  * - the table moves down once when the chips row first appears, and back up
  *   when it goes, by exactly the row's height plus its gap;
  * - in Query mode the filter tokens (Add filter, Practice, State) step aside
@@ -62,8 +58,6 @@ type Snap = {
   chipsRow: number | null
   /** Height of the query field's status row while it shows a problem. */
   statusRow: number | null
-  /** The toolbar select (`ToolbarSelect`) in the end group, by its key. */
-  sizesToValue?: string | null
 }
 
 type ListSpec = {
@@ -299,13 +293,10 @@ async function snap(page: Page): Promise<Snap> {
       .forEach((el, i) => {
         controls[`token ${i + 1}`] = box(el)
       })
-    let sizesToValue: string | null = null
     Array.from(toolbar.querySelectorAll('[data-slot="list-toolbar-end"] > *'))
       .filter(shown)
       .forEach((el, i) => {
         controls[`end ${i + 1}`] = box(el)
-        if (el.matches('[data-toolbar-select]') || el.querySelector('[data-toolbar-select]'))
-          sizesToValue = `end ${i + 1}`
       })
     // The title row: the buttons above the toolbar in the list's own header.
     const top = region.getBoundingClientRect().top
@@ -366,7 +357,6 @@ async function snap(page: Page): Promise<Snap> {
       listTop,
       chipsRow: chips ? Math.round(chips.getBoundingClientRect().height) : null,
       statusRow: shown(status) ? Math.round(status.getBoundingClientRect().height) : null,
-      sizesToValue,
     }
   })
 }
@@ -396,25 +386,6 @@ function compare(step: string, a: Snap, b: Snap, modeSwitch: false | 'phone' | '
   }
   const chipsPart = (s: Snap) => (s.chipsRow === null ? 0 : s.chipsRow + 8)
   const tokensWrap = belowField(a).length > 0 || belowField(b).length > 0
-  // A toolbar select (Group by, Sort) is as wide as what it says (owner
-  // report 2026-12-01: no room kept for a longer value it does not show).
-  // When its value changes it resizes, its end edge in place; the controls
-  // before it on its line move by exactly that, and the search field, the
-  // one control that grows, gives or takes that room. Nothing else changes.
-  const sel = a.sizesToValue && a.sizesToValue === b.sizesToValue ? a.sizesToValue : null
-  const sa = sel ? a.controls[sel] : undefined
-  const sb = sel ? b.controls[sel] : undefined
-  const d = sa && sb && sa.y === sb.y && sa.x + sa.w === sb.x + sb.w ? sb.w - sa.w : 0
-  const shifted = (k: string, v: Box, w: Box) => {
-    if (!d || !sa) return false
-    if (k === sel) return w.x === v.x - d && w.y === v.y && w.h === v.h
-    if (v.y !== sa.y || v.x >= sa.x || w.y !== v.y || w.h !== v.h) return false
-    if (k === 'search field') return w.x === v.x && w.w === v.w - d
-    // After the search field (tokens, earlier end controls): moved by d.
-    const field = a.controls['search field']
-    if (field && v.x < field.x) return w.x === v.x && w.w === v.w
-    return w.x === v.x - d && w.w === v.w
-  }
   for (const [k, v] of Object.entries(a.controls)) {
     if (stepsDown(k)) continue
     // Wrapped tokens flow: one that goes shifts the ones after it up a place.
@@ -424,7 +395,6 @@ function compare(step: string, a: Snap, b: Snap, modeSwitch: false | 'phone' | '
       problems.push(`${k} disappeared`)
       continue
     }
-    if (shifted(k, v, w)) continue
     if (v.x !== w.x || v.y !== w.y) problems.push(`${k} moved ${w.x - v.x},${w.y - v.y}`)
     if (v.w !== w.w || v.h !== w.h) problems.push(`${k} resized ${w.w - v.w}x${w.h - v.h}`)
   }
