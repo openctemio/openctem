@@ -101,6 +101,24 @@ async function answer(
 ) {
   const json = (body: unknown) => (route: Route) =>
     route.fulfill({ contentType: 'application/json', body: JSON.stringify(body) })
+  // The page reads the finding through GET /findings/{id}/view, whose parts
+  // answer the panels' own reads from memory (view-prime.ts): a primed read
+  // never reaches the network, so a mock of the panel URL would not be asked.
+  // Drop this finding's three panel parts from the real view; the panels then
+  // read their URLs, answered below.
+  await page.route(new RegExp(`/api/v1/findings/${id}/view(\\?.*)?$`), async (route) => {
+    const res = await route.fetch()
+    let body: { parts?: Record<string, unknown> } | null = null
+    try {
+      body = (await res.json()) as { parts?: Record<string, unknown> }
+    } catch {
+      return route.fulfill({ response: res })
+    }
+    for (const url of Object.keys(body?.parts ?? {})) {
+      if (/\/(verification|retests|retest-check)(\?|$)/.test(url)) delete body!.parts![url]
+    }
+    return route.fulfill({ response: res, json: body })
+  })
   await page.route(new RegExp(`/api/v1/findings/${id}/verification(\\?.*)?$`), json(plan))
   await page.route(
     new RegExp(`/api/v1/findings/${id}/retests(\\?.*)?$`),

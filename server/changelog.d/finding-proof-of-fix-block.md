@@ -5,4 +5,6 @@
 - On a phone the rows stack and a row's other actions open from its menu (a bottom sheet when it does not fit).
 - The Fix row keeps "Remediation plan" next to its title.
 - Every action keeps its permission; the API and the transition engine stay the only authority (no API change).
-- Docs: openctemio/docs user-guide/07-validation.md ("Proof of fix: how a finding can be verified"), how-it-works/results/retest.md; web/docs/finding-detail.md
+- Docs: https://docs.openctem.io/user-guide/07-validation/
+- Docs: https://docs.openctem.io/how-it-works/results/retest/
+- Docs: web/docs/finding-detail.md
