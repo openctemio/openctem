@@ -24,11 +24,8 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { DataTable, ErrorState, FilterSelect, RelativeTime } from '@/features/shared'
 import { useSearchQuery } from '@/hooks/use-search-query'
 import { useListParams } from '@/hooks/use-list-params'
-import type { EASMConfirmScopeResult, EASMReviewItem } from '@/lib/api/generated'
-import { del } from '@/lib/api/client'
+import type { EASMReviewItem } from '@/lib/api/generated'
 import { getErrorMessage } from '@/lib/api/error-handler'
-import { UNDO_TOAST_MS } from '@/lib/undo-toast'
-import { invalidateScopeCache } from '@/features/scope/api/use-scope-api'
 import { usePermissions, Permission } from '@/lib/permissions'
 import { cn } from '@/lib/utils'
 import {
@@ -43,6 +40,9 @@ import {
 } from '@/features/assets/lib/attribution'
 import { AssetPeekLink } from '@/features/assets/components/asset-peek'
 import { useDecideReviewBatch, useEASMReviewQueue } from '../hooks/use-easm-review'
+import { reportConfirmScope } from '@/features/assets/components/attribution-bulk-decisions'
+
+export { reportConfirmScope }
 import { useEASMSummary } from '../hooks/use-easm-summary'
 import { reviewReasonLabel } from '../lib/review-reasons'
 import { ScopeEntryDialog, ScopeFixButtons, type ScopeEntryDraft } from '@/features/scope'
@@ -80,82 +80,6 @@ export function childrenText(t: TFn, children: Record<string, number> | undefine
           })
     )
   return parts.length > 0 ? `+ ${parts.join(', ')}` : ''
-}
-
-/**
- * What a confirmation did to scope, as one toast; the entries it added can be
- * removed again from the toast (Undo deletes exactly those entries).
- */
-export function reportConfirmScope(
-  t: TFn,
-  scope: EASMConfirmScopeResult | undefined,
-  onUndone?: () => void,
-  /** The caller may delete scope entries (the Undo calls DELETE /scope/targets). */
-  canUndo = true
-) {
-  if (!scope) return
-  if (scope.skipped === 'needs_scope_write') {
-    toast.info(
-      t(
-        'attackSurface.queue.scopeSkipped.needs_scope_write',
-        'Recorded as yours. Adding them to scope needs permission to edit scope.'
-      )
-    )
-    return
-  }
-  const added = (scope.entries ?? []).filter((e) => e.outcome === 'added' && e.target_id)
-  const refused = (scope.entries ?? []).filter((e) => e.outcome === 'refused')
-  if (refused.length > 0) {
-    toast.warning(
-      t(
-        'attackSurface.queue.scopeRefused',
-        '{count} could not be added to scope ({first}: {code})',
-        {
-          count: refused.length,
-          first: refused[0].pattern ?? refused[0].name ?? '',
-          code: refused[0].code ?? '',
-        }
-      )
-    )
-  }
-  if (added.length === 0) return
-  const ids = added.map((e) => e.target_id as string)
-  toast.success(
-    added.length === 1
-      ? t('attackSurface.queue.scopeAdded.one', 'Added {pattern} to scope', {
-          pattern: added[0].pattern ?? '',
-        })
-      : t('attackSurface.queue.scopeAdded.other', 'Added {count} entries to scope', {
-          count: added.length,
-        }),
-    {
-      duration: UNDO_TOAST_MS,
-      action: !canUndo
-        ? undefined
-        : {
-            label: t('attackSurface.queue.undo', 'Undo'),
-            onClick: () => {
-              void (async () => {
-                try {
-                  await Promise.all(
-                    ids.map((id) => del<void>(`/api/v1/scope/targets/${encodeURIComponent(id)}`))
-                  )
-                  await invalidateScopeCache()
-                  toast.success(t('attackSurface.queue.undone', 'Removed the scope entries again'))
-                  onUndone?.()
-                } catch (e) {
-                  toast.error(
-                    getErrorMessage(
-                      e,
-                      t('attackSurface.queue.undoFailed', 'Could not remove the entries')
-                    )
-                  )
-                }
-              })()
-            },
-          },
-    }
-  )
 }
 
 const PAGE_SIZE = 50

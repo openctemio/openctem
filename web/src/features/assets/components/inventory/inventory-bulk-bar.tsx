@@ -49,6 +49,7 @@ import type { ActionMenuEntry } from '@/components/ui/action-menu'
 import { bulkDeleteAssetsSafely, reportBulkDelete } from '../../lib/safe-delete'
 import { bulkActionsFor } from '../../lib/type-actions'
 import { ScanConfirmDialog } from '../scan-confirm-dialog'
+import { useAttributionBulkDecisions } from '../attribution-bulk-decisions'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -163,10 +164,16 @@ interface MembersResponse {
 export function useInventoryTableBulk({
   canWrite,
   onDone,
+  decisions = false,
 }: {
   canWrite: boolean
   /** Refetch after a bulk change (the selection is cleared here). */
   onDone: () => void
+  /**
+   * Lead the bar with the ownership decisions (Ours, Watch only, Not ours):
+   * the lists where deciding is the job (Needs attention › Decide monitoring).
+   */
+  decisions?: boolean
 }): {
   bulk: DataTableBulk<Asset> | undefined
   dialogs: ReactNode
@@ -189,6 +196,15 @@ export function useInventoryTableBulk({
       onDone()
     },
   })
+  const selectedIds = useMemo(() => selected.map((a) => a.id), [selected])
+  const decide = useAttributionBulkDecisions({
+    ids: selectedIds,
+    onDone: () => {
+      clear()
+      onDone()
+    },
+  })
+  const withDecisions = decisions && decide.available
   const bulk: DataTableBulk<Asset> | undefined = actions.available
     ? {
         rowLabel: (a) => toDisplayText(a.name, 80),
@@ -196,11 +212,26 @@ export function useInventoryTableBulk({
           t('assets.inv.selectAsset', 'Select asset {name}', { name: toDisplayText(a.name, 80) }),
         noun: (count) => t('assets.bulk.selectedNoun', 'assets selected', { count }),
         onSelectionChange: setSelection,
-        actions: actions.actions,
-        more: actions.more,
+        actions: withDecisions ? (
+          <>
+            {decide.actions}
+            {actions.actions}
+          </>
+        ) : (
+          actions.actions
+        ),
+        more: withDecisions ? [...decide.more, ...actions.more] : actions.more,
       }
     : undefined
-  return { bulk, dialogs: actions.dialogs, resetKey, clear }
+  const dialogs = withDecisions ? (
+    <>
+      {decide.dialogs}
+      {actions.dialogs}
+    </>
+  ) : (
+    actions.dialogs
+  )
+  return { bulk, dialogs, resetKey, clear }
 }
 
 /** The same actions in a bar of its own, for a known selection. */

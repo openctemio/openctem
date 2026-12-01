@@ -1,7 +1,7 @@
 'use client'
 
-import { DedupReviewPage } from '@/features/assets/components/dedup-review-page'
+import { AttentionWorkspace } from '@/features/assets/components/attention/attention-workspace'
 
 export default function AssetDuplicatesPage() {
-  return <DedupReviewPage />
+  return <AttentionWorkspace reason="duplicates" />
 }

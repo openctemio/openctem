@@ -3,15 +3,8 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 import { approveDedupReview, rejectDedupReview } from '../../api/use-asset-dedup'
-import { DedupReviewPage } from '../dedup-review-page'
+import { DedupReviewQueue as DedupReviewPage } from '../dedup-review-queue'
 
-vi.mock('@/components/layout', () => ({
-  Main: ({ children }: { children: React.ReactNode }) => <main>{children}</main>,
-}))
-vi.mock('../assets-section-tabs', () => ({
-  AssetsSectionTabs: () => null,
-}))
-vi.mock('../attention/attention-queue-header', () => ({ AttentionQueueHeader: () => null }))
 const perm = vi.hoisted(() => ({ canDelete: true }))
 vi.mock('@/lib/permissions', async (orig) => ({
   ...(await orig<typeof import('@/lib/permissions')>()),
