@@ -179,6 +179,7 @@ export function EASMRuleSuggestions({
     const columns: ColumnDef<EASMRuleSuggestion>[] = [
       {
         id: 'rule',
+        meta: { kind: 'name' },
         header: t('easmReview.suggestions.col.rule', 'Rule'),
         cell: ({ row }) => {
           const s = row.original
@@ -200,6 +201,7 @@ export function EASMRuleSuggestions({
       },
       {
         id: 'pending',
+        meta: { kind: 'text' },
         header: t('easmReview.suggestions.col.pending', 'Names it decides'),
         cell: ({ row }) => {
           const s = row.original
@@ -218,6 +220,7 @@ export function EASMRuleSuggestions({
       },
       {
         id: 'evidence',
+        meta: { kind: 'text' },
         header: t('easmReview.suggestions.col.evidence', 'Why it may be yours'),
         cell: ({ row }) => {
           const s = row.original
@@ -241,6 +244,7 @@ export function EASMRuleSuggestions({
       },
       {
         id: 'strength',
+        meta: { kind: 'status' },
         header: t('easmReview.suggestions.col.strength', 'Strength'),
         cell: ({ row }) => {
           const strength = strengthOf(t, row.original.strength)
@@ -251,6 +255,11 @@ export function EASMRuleSuggestions({
         ? [
             {
               id: 'actions',
+              // Two labelled decisions: a decisions column is as wide as them.
+              meta: {
+                kind: 'decisions',
+                label: t('easmReview.suggestions.col.actions', 'Actions'),
+              },
               header: () => (
                 <span className="sr-only">
                   {t('easmReview.suggestions.col.actions', 'Actions')}
