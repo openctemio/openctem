@@ -175,7 +175,6 @@ export default function TargetMappingsPage() {
         meta: {
           kind: 'name',
           pin: 'start',
-          minWidth: 200,
           label: t('admin.scanningTargetMappingsPage.targetType', 'Target type'),
         },
         cell: ({ row }) => {
@@ -198,7 +197,6 @@ export default function TargetMappingsPage() {
         enableSorting: false,
         meta: {
           kind: 'text',
-          width: 184,
           label: t('admin.scanningTargetMappingsPage.assetType', 'Asset type'),
         },
         cell: ({ row }) => (
@@ -217,7 +215,6 @@ export default function TargetMappingsPage() {
         enableSorting: false,
         meta: {
           kind: 'number',
-          width: 144,
           label: t('admin.scanningTargetMappingsPage.priority', 'Priority'),
         },
         cell: ({ row }) => (
@@ -237,7 +234,6 @@ export default function TargetMappingsPage() {
         enableSorting: false,
         meta: {
           kind: 'status',
-          width: 120,
           label: t('admin.scanningTargetMappingsPage.status', 'Status'),
         },
         cell: ({ row }) =>
@@ -257,8 +253,7 @@ export default function TargetMappingsPage() {
         enableSorting: false,
         meta: {
           kind: 'text',
-          width: 240,
-          hideBelow: 1100,
+          dropOrder: 1,
           label: t('admin.scanningTargetMappingsPage.description', 'Description'),
         },
         cell: ({ row }) =>
@@ -278,8 +273,7 @@ export default function TargetMappingsPage() {
         enableSorting: false,
         meta: {
           kind: 'datetime-recent',
-          width: 152,
-          hideBelow: 900,
+          dropOrder: 2,
           label: t('admin.scanningTargetMappingsPage.updated', 'Updated'),
         },
         cell: ({ row }) => <RelativeTime date={row.original.updated_at} />,

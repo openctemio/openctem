@@ -280,10 +280,13 @@ export const ASSETS_SECTION_TABS: readonly SectionTab[] = [
 ]
 
 /**
- * A reason on Assets › Needs attention (research/249). The landing lists them
- * as a queue list and each queue page keeps its own route; this registry is
- * the one source of order, gate, label, why line and unit for both, and for
- * the switch menu. The order is fixed (by kind), never sorted by count.
+ * A reason on Assets › Needs attention (research/249): the reasons list of
+ * the page's decision queue, each reason at its own route (the selected
+ * reason's rows open beside the list). This registry is the one source of
+ * order, gate, label, why line and unit. The order is fixed, by impact:
+ * scoping decisions first (discovery and scans wait on them), then coverage,
+ * then ownership and context, then the review lists. It is never sorted by
+ * count, so a row never moves when a number changes.
  */
 export interface AttentionReasonDef {
   id:
@@ -294,11 +297,6 @@ export interface AttentionReasonDef {
     | 'unscanned'
     | 'relationships'
     | 'duplicates'
-  /**
-   * "Scoping decisions" and "Fix on the asset" reasons are filters of the
-   * inventory; "Review" ones have their own rows.
-   */
-  group: 'decide' | 'fix' | 'review'
   label: string
   labelKey: string
   whyKey: string
@@ -316,11 +314,10 @@ const ASSETS_UNIT = '{count, plural, one {asset} other {assets}}'
 
 export const ASSET_ATTENTION_REASONS: readonly AttentionReasonDef[] = [
   {
-    // Scoping decisions (research/333 D11): the organization's root domains
+    // Scoping decisions first (research/333 D11): the organization's root domains
     // whose ownership is not settled yet, then every name that waits for a
     // person to decide whether it is monitored.
     id: 'validate_primary',
-    group: 'decide',
     label: 'Validate primary assets',
     labelKey: 'assets.attention.tab.validatePrimary',
     whyKey: 'assets.attention.why.validatePrimary',
@@ -334,7 +331,6 @@ export const ASSET_ATTENTION_REASONS: readonly AttentionReasonDef[] = [
   },
   {
     id: 'decide_monitoring',
-    group: 'decide',
     label: 'Decide monitoring',
     labelKey: 'assets.attention.tab.decideMonitoring',
     whyKey: 'assets.attention.why.decideMonitoring',
@@ -347,8 +343,20 @@ export const ASSET_ATTENTION_REASONS: readonly AttentionReasonDef[] = [
     permission: Permission.AssetsRead,
   },
   {
+    id: 'unscanned',
+    label: 'Not scanned in 30 days',
+    labelKey: 'assets.attention.tab.unscanned',
+    whyKey: 'assets.attention.why.unscanned',
+    why: 'No successful scan, so new exposures on them go unseen.',
+    unitKey: 'assets.attention.unit.assets',
+    unit: ASSETS_UNIT,
+    href: '/assets/attention/unscanned',
+    icon: Radar,
+    module: 'assets',
+    permission: Permission.AssetsRead,
+  },
+  {
     id: 'no_owner',
-    group: 'fix',
     label: 'No owner',
     labelKey: 'assets.attention.tab.noOwner',
     whyKey: 'assets.attention.why.noOwner',
@@ -362,7 +370,6 @@ export const ASSET_ATTENTION_REASONS: readonly AttentionReasonDef[] = [
   },
   {
     id: 'context',
-    group: 'fix',
     label: 'Criticality not set',
     labelKey: 'assets.attention.tab.context',
     whyKey: 'assets.attention.why.context',
@@ -375,22 +382,7 @@ export const ASSET_ATTENTION_REASONS: readonly AttentionReasonDef[] = [
     permission: Permission.AssetsRead,
   },
   {
-    id: 'unscanned',
-    group: 'fix',
-    label: 'Not scanned in 30 days',
-    labelKey: 'assets.attention.tab.unscanned',
-    whyKey: 'assets.attention.why.unscanned',
-    why: 'No successful scan, so new exposures on them go unseen.',
-    unitKey: 'assets.attention.unit.assets',
-    unit: ASSETS_UNIT,
-    href: '/assets/attention/unscanned',
-    icon: Radar,
-    module: 'assets',
-    permission: Permission.AssetsRead,
-  },
-  {
     id: 'relationships',
-    group: 'review',
     label: 'Relationships',
     labelKey: 'assets.attention.tab.relationships',
     whyKey: 'assets.attention.why.relationships',
@@ -404,7 +396,6 @@ export const ASSET_ATTENTION_REASONS: readonly AttentionReasonDef[] = [
   },
   {
     id: 'duplicates',
-    group: 'review',
     label: 'Possible duplicates',
     labelKey: 'assets.attention.tab.duplicates',
     whyKey: 'assets.attention.why.duplicates',

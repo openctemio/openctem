@@ -141,6 +141,10 @@ import { submitSignIn } from './auth'
  *   chipCut          a chip in a table cell drawn past the edge of a box that
  *                    clips it, or with its text cut and no ellipsis ("Google
  *                    Tag M" cut at the Labels column's edge)
+ *   chipOnlyOverflow a table cell whose chip list shows only its "+N" opener
+ *                    while the cell has 64 px or more free: at least one chip
+ *                    (cut to its ellipsis) fits there (owner 2026-12-01, the
+ *                    asset list's Labels showing "+4" beside 300 px of room)
  *   columnDeadRoom   on a content-sized table, a column whose header and
  *                    content use under 40 % of its width on every row, with
  *                    64 px or more left over (250 px blank after Service
@@ -210,6 +214,24 @@ import { submitSignIn } from './auth'
  *                    field named only by its placeholder or an aria-label
  *                    reads as a filter: "example.com" above "Search
  *                    domains" on /scope/domain-proof
+ *   controlDeadRoom  at the default desktop size (1440 px), a button or select
+ *                    trigger (64 px and wider) whose content (text, icons,
+ *                    chips) uses under 55 % of its width with 24 px or more
+ *                    left over after its padding and the kit gaps: the
+ *                    findings Group select stood about 300 px wide for the
+ *                    one word "Group" (owner report 2026-12-01). The width a
+ *                    ToolbarSlot holds for the widest text the control can
+ *                    show counts as content (the header holds still when a
+ *                    value is chosen). Left out: a
+ *                    form field with a visible label (a form lines its
+ *                    fields up), a control that fills its column, a grid
+ *                    track or a flex row (it grows by design). Also an open
+ *                    kit menu or select list wider than 1.6 times its widest
+ *                    item (with the menu's own padding) and wider than its
+ *                    trigger: the matrix opens the page's select and menu
+ *                    triggers to measure them (`findMenuDeadRoom`). A line
+ *                    reads `"<name>" uses <n> % of its <w>px (<d>px empty)`
+ *                    or `menu of "<trigger>" <w>px for a <i>px widest item`.
  *   pageDeadRoom     from 1440 px, a page whose content (everything under the
  *                    page header and tabs that paints: text, borders, fills,
  *                    images, controls) ends before 70% of the page's width,
@@ -243,6 +265,7 @@ export type MatrixBreaks = {
   cardPerRow: string[]
   rowWrap: string[]
   chipCut: string[]
+  chipOnlyOverflow: string[]
   columnDeadRoom: string[]
   cellClip: string[]
   needlessTruncation: string[]
@@ -264,6 +287,7 @@ export type MatrixBreaks = {
   bareCounts: string[]
   toolbarFields: string[]
   unlabelledField: string[]
+  controlDeadRoom: string[]
   pageDeadRoom: string[]
 }
 
@@ -288,12 +312,14 @@ export const MATRIX_KINDS: (keyof MatrixBreaks)[] = [
   'cardPerRow',
   'rowWrap',
   'chipCut',
+  'chipOnlyOverflow',
   'columnDeadRoom',
   'cellClip',
   'needlessTruncation',
   'headerAlign',
   'toolbarFields',
   'unlabelledField',
+  'controlDeadRoom',
 ]
 
 /**
@@ -848,6 +874,164 @@ export async function findEmptyTail(page: Page, windowHeight: number): Promise<s
 }
 
 /** Runs the v2 detectors on the page (scope: `main` or an overlay selector). */
+/** The default desktop size, where `controlDeadRoom` measures controls and menus. */
+export const CONTROL_DEAD_ROOM_WIDTH = 1440
+
+/**
+ * The menu half of `controlDeadRoom`: every open kit menu or select list
+ * (`[data-slot=select-content]`, the dropdown and context menu contents)
+ * wider than 1.6 times its widest item, where an item's width is what it
+ * paints (text, icons, a shortcut) with the kit gaps and its own padding,
+ * plus the menu's padding and border. A menu as wide as its trigger (a form
+ * field's list) is judged by its trigger instead. A heading or hint line
+ * (`[data-slot$=menu-label]`) counts as an item: it may set the width.
+ */
+export async function findMenuDeadRoom(page: Page, trigger = ''): Promise<string[]> {
+  return page.evaluate((trigger) => {
+    const out: string[] = []
+    const MENUS =
+      '[data-slot="select-content"], [data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="context-menu-content"]'
+    const ITEMS =
+      '[role=menuitem], [role=menuitemcheckbox], [role=menuitemradio], [role=option], [data-slot$="menu-label"]'
+    const pad = (el: Element) => {
+      const s = getComputedStyle(el)
+      return (
+        parseFloat(s.paddingLeft) +
+        parseFloat(s.paddingRight) +
+        parseFloat(s.borderLeftWidth) +
+        parseFloat(s.borderRightWidth)
+      )
+    }
+    // An item whose text wraps fills the menu by definition: its natural
+    // width is past the menu's, so it counts as its whole box.
+    let wrapped = false
+    const pieces = (el: Element) => {
+      const spans: { left: number; right: number }[] = []
+      const rg = document.createRange()
+      const walk = (e: Element) => {
+        const s = getComputedStyle(e)
+        if (s.display === 'none' || s.visibility === 'hidden') return
+        if (/^(svg|IMG)$/.test(e.tagName)) {
+          const r = e.getBoundingClientRect()
+          if (r.width >= 1) spans.push({ left: r.left, right: r.right })
+          return
+        }
+        for (const n of Array.from(e.childNodes)) {
+          if (n.nodeType === 3 && (n.textContent ?? '').trim()) {
+            rg.selectNodeContents(n)
+            const rects = Array.from(rg.getClientRects()).filter((b) => b.width >= 1)
+            if (new Set(rects.map((b) => Math.round(b.top))).size > 1) wrapped = true
+            for (const b of rects) spans.push({ left: b.left, right: b.right })
+          } else if (n.nodeType === 1) walk(n as Element)
+        }
+      }
+      walk(el)
+      spans.sort((a, b) => a.left - b.left)
+      const merged: { left: number; right: number }[] = []
+      for (const sp of spans) {
+        const last = merged[merged.length - 1]
+        if (last && sp.left <= last.right + 0.5) last.right = Math.max(last.right, sp.right)
+        else merged.push({ ...sp })
+      }
+      return merged
+    }
+    for (const menu of Array.from(document.querySelectorAll(MENUS))) {
+      const mr = menu.getBoundingClientRect()
+      if (mr.width < 1 || mr.height < 1) continue
+      // A picker with a search field keeps its width while the list filters.
+      if (menu.querySelector('input')) continue
+      const items = Array.from(menu.querySelectorAll(ITEMS)).filter(
+        (i) => i.closest(MENUS) === menu
+      )
+      if (!items.length) continue
+      // The scroll box between the menu and its items (a select's viewport).
+      const box =
+        items[0].parentElement && items[0].parentElement !== menu ? items[0].parentElement : null
+      const frame = pad(menu) + (box ? pad(box) : 0)
+      const widest = Math.max(
+        ...items.map((i) => {
+          wrapped = false
+          const ps = pieces(i)
+          if (wrapped) return i.getBoundingClientRect().width
+          const used = ps.reduce((a, sp) => a + sp.right - sp.left, 0)
+          const gap = Math.max(8, parseFloat(getComputedStyle(i).columnGap) || 0)
+          return used + gap * Math.max(0, ps.length - 1) + pad(i)
+        })
+      )
+      const need = widest + frame
+      // A line of text that wraps anywhere in the menu (an explanation
+      // paragraph above the items, a hint under one) fills its width.
+      const tw0 = document.createTreeWalker(menu, NodeFilter.SHOW_TEXT)
+      const rg = document.createRange()
+      let fills = false
+      for (let n = tw0.nextNode(); n && !fills; n = tw0.nextNode()) {
+        if (!(n.textContent ?? '').trim()) continue
+        rg.selectNodeContents(n)
+        const tops = Array.from(rg.getClientRects())
+          .filter((b) => b.width >= 1)
+          .map((b) => Math.round(b.top))
+        if (new Set(tops).size > 1) fills = true
+      }
+      if (fills) continue
+      const id = menu.getAttribute('id')
+      const opener = id ? document.querySelector(`[aria-controls="${CSS.escape(id)}"]`) : null
+      const tw = opener?.getBoundingClientRect().width ?? 0
+      if (tw && Math.abs(mr.width - tw) <= 2) continue
+      if (mr.width > need * 1.6)
+        out.push(
+          `menu of "${trigger || (opener?.getAttribute('aria-label') ?? opener?.textContent ?? '').trim().slice(0, 30)}" ${Math.round(mr.width)}px for a ${Math.round(need)}px widest item`
+        )
+    }
+    return out
+  }, trigger)
+}
+
+/**
+ * Opens each select and menu trigger of the page's main region in turn (at
+ * most `limit`), measures the open list with `findMenuDeadRoom`, and closes
+ * it with Escape. Run on the page itself (no overlay open), at
+ * CONTROL_DEAD_ROOM_WIDTH. A trigger that does not open a kit menu is skipped.
+ */
+export async function probeMenuDeadRoom(page: Page, limit = 8): Promise<string[]> {
+  const out: string[] = []
+  const triggers = page.locator(
+    'main [data-slot="select-trigger"]:visible, main button[aria-haspopup="menu"]:visible'
+  )
+  const n = Math.min(await triggers.count().catch(() => 0), limit)
+  for (let i = 0; i < n; i++) {
+    const t = triggers.nth(i)
+    if (!(await t.isEnabled().catch(() => false))) continue
+    const name = (
+      (await t.getAttribute('aria-label').catch(() => null)) ??
+      (await t.innerText().catch(() => ''))
+    )
+      .trim()
+      .slice(0, 30)
+    const opened = await t
+      .click({ timeout: 3_000 })
+      .then(() => true)
+      .catch(() => false)
+    if (!opened) continue
+    const menu = page.locator('[data-slot="select-content"], [data-slot="dropdown-menu-content"]')
+    if (
+      await menu
+        .first()
+        .isVisible({ timeout: 2_000 })
+        .catch(() => false)
+    ) {
+      // Let the open animation (zoom-in-95) finish before measuring.
+      await page.waitForTimeout(250)
+      out.push(...(await findMenuDeadRoom(page, name)))
+    }
+    await page.keyboard.press('Escape').catch(() => {})
+    await menu
+      .first()
+      .waitFor({ state: 'hidden', timeout: 2_000 })
+      .catch(() => {})
+  }
+  return [...new Set(out)]
+}
+
 export async function findMatrixBreaks(
   page: Page,
   { scope = 'main' }: { scope?: string } = {}
@@ -875,6 +1059,7 @@ export async function findMatrixBreaks(
       cardPerRow: [] as string[],
       rowWrap: [] as string[],
       chipCut: [] as string[],
+      chipOnlyOverflow: [] as string[],
       columnDeadRoom: [] as string[],
       cellClip: [] as string[],
       needlessTruncation: [] as string[],
@@ -896,6 +1081,7 @@ export async function findMatrixBreaks(
       bareCounts: [] as string[],
       toolbarFields: [] as string[],
       unlabelledField: [] as string[],
+      controlDeadRoom: [] as string[],
       pageDeadRoom: [] as string[],
     }
     const roots = Array.from(document.querySelectorAll(scope))
@@ -1864,6 +2050,125 @@ export async function findMatrixBreaks(
       }
     }
 
+    // ---- controlDeadRoom: at the default desktop size, a button or select
+    // trigger whose content uses under 55 % of its width, with 24 px or more
+    // of it empty once its padding and the kit gaps are counted (the findings
+    // Group select: "Group" in a box sized for "Component"). The content is
+    // what the control paints (contentSpans), cut to its inner box, merged
+    // into pieces; each gap between pieces is allowed the kit's 8 px (or the
+    // control's own gap). Left out: a control under 64 px (an icon square, a
+    // short text button), a form field with a visible label, and a control
+    // that fills its column, a grid track or a flex row.
+    // The default desktop size (CONTROL_DEAD_ROOM_WIDTH, a literal here: the
+    // page script sees only its arguments).
+    if (window.innerWidth === 1440) {
+      const DEAD_ROOM_CONTROLS =
+        '[data-slot="select-trigger"], [role=combobox]:not(input), [data-slot="button"], button[aria-haspopup], [data-slot="filter-select"]'
+      const labelled = (c: Element) => {
+        const id = c.getAttribute('id')
+        const seen = (l: Element | null) => !!l && shown(l) && !!short(l.textContent)
+        if (
+          id &&
+          Array.from(document.querySelectorAll(`label[for="${CSS.escape(id)}"]`)).some(seen)
+        )
+          return true
+        if (seen(c.closest('label'))) return true
+        return (c.getAttribute('aria-labelledby') ?? '')
+          .split(/\s+/)
+          .filter(Boolean)
+          .some((ref) => seen(document.getElementById(ref)))
+      }
+      const fills = (c: Element, r: DOMRect) => {
+        const p = c.parentElement
+        if (!p) return false
+        const ps = getComputedStyle(p)
+        const cs = getComputedStyle(c)
+        if (/flex/.test(ps.display) && parseFloat(cs.flexGrow) > 0) return true
+        if (/grid/.test(ps.display)) {
+          const tracks = ps.gridTemplateColumns
+            .split(' ')
+            .map((x) => parseFloat(x))
+            .filter((x) => x > 0)
+          if (tracks.some((t) => Math.abs(t - r.width) <= 2)) return true
+        }
+        const pi = innerBox(p)
+        return r.width >= pi.right - pi.left - 2
+      }
+      // What a control paints, decorative parts included: a key cap is
+      // aria-hidden (the button names the action) yet takes its room, and a
+      // DecorativeText draws its text as generated content (its box counts).
+      const generated = (e: Element) => {
+        const c = getComputedStyle(e, '::before').content
+        return !!c && c !== 'none' && c !== 'normal' && c !== '""'
+      }
+      const paintedSpans = (box: Element) => {
+        const spans: { left: number; right: number }[] = []
+        const rg = document.createRange()
+        const walk = (e: Element) => {
+          if (!painted(e)) return
+          // A ToolbarSlot holds the width of the widest text the control can
+          // show (so choosing a value moves nothing): that width is content.
+          if (/^(svg|IMG)$/.test(e.tagName) || e.getAttribute('data-slot') === 'toolbar-slot') {
+            const r = e.getBoundingClientRect()
+            if (r.width >= 1) spans.push({ left: r.left, right: r.right })
+            return
+          }
+          const s = getComputedStyle(e)
+          if (
+            e !== box &&
+            (!clear(s.backgroundColor) || parseFloat(s.borderLeftWidth) > 0 || generated(e))
+          ) {
+            const r = e.getBoundingClientRect()
+            if (r.width >= 2 && r.height >= 2) spans.push({ left: r.left, right: r.right })
+          }
+          for (const n of Array.from(e.childNodes)) {
+            if (n.nodeType === 3 && (n.textContent ?? '').trim()) {
+              rg.selectNodeContents(n)
+              for (const b of Array.from(rg.getClientRects()))
+                if (b.width >= 1) spans.push({ left: b.left, right: b.right })
+            } else if (n.nodeType === 1) walk(n as Element)
+          }
+        }
+        walk(box)
+        return spans
+      }
+      for (const root of roots) {
+        for (const c of Array.from(root.querySelectorAll(DEAD_ROOM_CONTROLS))) {
+          if (!shown(c) || c.closest('.react-flow, [data-layout-canvas]')) continue
+          // The outer control only: a filter token's trigger is its group's.
+          const outer = c.parentElement?.closest(DEAD_ROOM_CONTROLS)
+          if (outer && root.contains(outer)) continue
+          const r = c.getBoundingClientRect()
+          if (r.width < 64 || r.height > 64) continue
+          if (c.matches('[data-slot="select-trigger"], [role=combobox]') && labelled(c)) continue
+          if (fills(c, r)) continue
+          const inner = innerBox(c)
+          const cut = paintedSpans(c)
+            .map((sp) => ({
+              left: Math.max(sp.left, inner.left),
+              right: Math.min(sp.right, inner.right),
+            }))
+            .filter((sp) => sp.right - sp.left >= 1)
+            .sort((a, b) => a.left - b.left)
+          if (!cut.length) continue
+          const pieces: { left: number; right: number }[] = []
+          for (const sp of cut) {
+            const last = pieces[pieces.length - 1]
+            if (last && sp.left <= last.right + 0.5) last.right = Math.max(last.right, sp.right)
+            else pieces.push({ ...sp })
+          }
+          const used = pieces.reduce((a, sp) => a + sp.right - sp.left, 0)
+          const gap = Math.max(8, parseFloat(getComputedStyle(c).columnGap) || 0)
+          const empty = Math.round(inner.right - inner.left - used - gap * (pieces.length - 1))
+          const share = used / r.width
+          if (share < 0.55 && empty >= 24)
+            out.controlDeadRoom.push(
+              `"${nameOf(c)}" uses ${Math.round(share * 100)} % of its ${Math.round(r.width)}px (${empty}px empty)`
+            )
+        }
+      }
+    }
+
     // ---- floatingAction: a list row's action that stands neither at the
     // row's start nor at its end: nothing of the row after it, yet more than
     // 64 px short of the row's inner end ("Validate" in the middle of a
@@ -2094,6 +2399,9 @@ export async function findMatrixBreaks(
     //                   columns are left out
     const CELL_CHIP =
       '[data-slot="tag"], [data-slot="fact-chip"], [data-slot="badge"], [data-slot="signal-chip"], [data-slot="status-lozenge"], [data-slot="severity-badge"]'
+    // A chip list's "+N" opener, and the room one cut chip needs beside it.
+    const MORE_ONLY = /^\s*\+\s?\d+\s*$/
+    const CHIP_ROOM = 64
     // A progress bar is drawn content too: a progress cell fills its column.
     const CELL_BOX = `svg, img, input, select, textarea, [role="progressbar"], [role="meter"], ${CELL_CHIP}`
     const wrapRange = document.createRange()
@@ -2203,6 +2511,24 @@ export async function findMatrixBreaks(
               if (cut)
                 out.chipCut.push(
                   `chip "${short(chip.textContent, 30)}" in ${colName(td)} of "${rowName(tr)}": ${cut}`
+                )
+            }
+            // (chipOnlyOverflow) a chip list folded to its "+N" alone while
+            // the cell has room for a chip (cut to its ellipsis) beside it.
+            const drawn = Array.from(td.querySelectorAll(CELL_CHIP)).filter(
+              (c) => shown(c) && !unseen(c) && !c.parentElement?.closest(CELL_CHIP)
+            )
+            if (drawn.length > 0 && drawn.every((c) => MORE_ONLY.test(c.textContent ?? ''))) {
+              const cs = getComputedStyle(td)
+              const inner =
+                td.getBoundingClientRect().width -
+                parseFloat(cs.paddingInlineStart) -
+                parseFloat(cs.paddingInlineEnd)
+              const ext = seenExtent(td)
+              const free = Math.floor(inner - (ext ? ext[1] - ext[0] : 0))
+              if (free >= CHIP_ROOM)
+                out.chipOnlyOverflow.push(
+                  `${colName(td)} of "${rowName(tr)}": only "${short(drawn[0].textContent, 8)}" with ${free}px free`
                 )
             }
           }

@@ -850,8 +850,8 @@ reference.
   `risk` holds the risk score badge: 148 fits its longest text ("Not yet
   scored") in both languages.
 
-- **Column sizing by content** (`columnSizing="content"`, the target for
-  every list; `data-table/column-sizing.ts`, `measure-columns.ts`). A column
+- **Column sizing by content** (`columnSizing="content"`, the default of
+  every DataTable; `data-table/column-sizing.ts`, `measure-columns.ts`). A column
   declares its kind, never px. The table measures the header and the rows on
   screen (one hidden copy per column, one layout, before paint; O(columns x
   rows), only real rows, never skeletons) and sizes each column from that:
@@ -859,10 +859,10 @@ reference.
   | Kind                   | Floor (px)     | Cap (px) | Weight | Below its content |
   | ---------------------- | -------------- | -------- | ------ | ----------------- |
   | `name`                 | min(192, 36vw) | 640      | 4      | ellipsis + title  |
-  | `asset`                | 128            | 360      | 2      | ellipsis + title  |
+  | `asset`                | 176            | 360      | 2      | ellipsis + title  |
   | `text`                 | 96             | 320      | 1      | ellipsis + title  |
   | `tags`                 | 112            | 280      | 1      | folds to "+N"     |
-  | `owner`                | 112            | 240      | 0      | wraps             |
+  | `owner`                | 112            | 240      | 0      | ellipsis + title  |
   | `status`               | 88             | 260      | 0      | never             |
   | `status-edit`          | 120            | 240      | 0      | never             |
   | `id`                   | 72             | 240      | 0      | never             |
@@ -878,20 +878,29 @@ reference.
   | `select`               | 40             | 40       | 0      | never             |
   | `actions`, `decisions` | content        | 200, 400 | 0      | never             |
   1. Each column asks for its content (widest cell or header, padding
-     included), clamped to its floor and cap.
+     included), up to its cap. The floor only bounds how far it may give
+     way; it never widens a column past what it holds, except the row's
+     title (`name`, `asset`), which keeps its floor whatever its names
+     (the page anatomy holds it at 160 px and more from 1440 px; optional
+     columns drop before it goes under).
   2. Spare room: a value longer than its cap grows to its whole length
      (never cut meaning when there is room). A short title then reaches
-     240 px (`TITLE_COMFORT`). No other column grows past its content, and a
+     240 px (`TITLE_COMFORT`), at most 48 px past its longest name. No other column grows past its content, and a
      page's `minWidth` never holds a column wider than its content: the room
-     left goes to the row's end (the row menu column,
-     end-aligned, else the last column), so the columns sit side by side with
+     left goes to the row's end (the row menu column, end-aligned, else an
+     empty end column the table draws), so the columns sit side by side with
      one gap and no blank room between them. A cell that folds its chips
      (`useFitCount`) asks for the width of all of them (`data-fit-natural`),
      up to its cap, not for its folded self.
   3. Short room: optional columns drop first (`meta.dropOrder`: 1 drops first),
      while the title would get less than its content or 320 px; then the
-     flexible columns give way to their floor, the title least; a whole value
-     (a chip, a date, a number, an id) never goes below its content. What is
+     flexible columns give way to their floor, the title only down to a
+     readable width (its names up to 240 px) until every other column is at
+     its floor, then to its own floor; a whole value
+     (a chip, a date, a number, an id) never goes below its content, and
+     neither does a column with a cell that cannot end in an ellipsis where
+     its text sits (a time beside a badge in a flex row, a count after run
+     marks), whatever its kind (measured, `measure-columns.ts` `uncut`). What is
      still missing scrolls the frame (Mode B).
   4. Stability: widths settle once per data set (`sizingKey`: the filters and
      search, not the sort or the page). Paging, sorting and refreshing keep
@@ -906,19 +915,41 @@ reference.
      choice under Columns still wins over dropping.
   6. A cut cell carries its whole value in `title`. The phone card is not
      affected.
+  7. Every body cell is one line (no wrapping text or flex rows), an owner
+     too. A flex row in an end-aligned cell sits at the end, under its
+     header.
+  8. A cell that draws a row of marks and a figure (the scans list's Recent
+     runs: run glyphs, then the success rate) keeps the figure's room and
+     drops whole marks from the old end when the cell is narrow
+     (`RunHistory`, `useFitCount` with `reserve`); it is one line, never cut.
 
-  Lists not yet moved keep the kind defaults below.
+  `columnSizing="kind"` (the kind defaults below, `hideBelow` px points) is
+  left for a table whose rows are never on screen to measure; no list uses
+  it.
 
 - **Column priority**: a column that may drop on a narrow screen sets
-  `meta: { hideBelow: <table frame width in px> }`; `DataTable` hides it below
-  that width instead of scrolling the table sideways. Set it from measured
-  widths, as a running sum in the order columns should join (the asset list's
-  `COLUMN_ROOM`), the checkbox and row actions columns included: with the
-  default columns the row menu is whole inside the frame at scroll 0. A
-  column the viewer turns on or off under Columns keeps that choice.
+  `meta: { dropOrder: <n> }` (1 drops first); `DataTable` drops it while the
+  frame cannot hold every column at its floor, instead of scrolling the
+  table sideways. When that is not enough, the other optional columns step
+  aside from the row's end; the first column, the title, the checkbox, the
+  row menu and decision buttons stay. A column the viewer turns on or off
+  under Columns keeps that choice.
+- **Cells are never cut bare**: a cell whose content runs past its edge ends
+  in an ellipsis (text) or folds (chips, marks); nothing is
+  clipped mid-glyph. A cell truncates only while the table is short of room:
+  no column may cut its value while another column of the table leaves the
+  missing width unused. A number column's header sits on the same side as
+  its values (the `number` kind aligns both at the end).
 - **A chip is never cut by an ellipsis**: a column holding a chip is as wide
   as the chip's longest standard text in English and Vietnamese, or the chip
-  has a defined short form (the Due / SLA chip counts to "999+").
+  has a defined short form (the Due / SLA chip counts to "999+"). In a flex
+  row of a one-line cell a status (a lozenge, a health mark) gives way last:
+  the text beside it ends in its ellipsis first. Only when the frame has no
+  room left after the drops does the status label end in its own ellipsis,
+  its whole text in the cell's title; it is never cut bare.
+- **A link in a one-line cell** that sits inside a box that truncates (a
+  clamped line, a `truncate` box) ends in its own ellipsis; a link that is
+  the cell's own line keeps its block box.
 - **One-line chip rows fold, never cut**: chips in a row that must stay on
   one line are whole or folded into a "+N" popover that lists them all.
   Fold by measured width with `useFitCount` (`foldToFit` is the shared rule,
@@ -929,7 +960,10 @@ reference.
   (Labels' "Add label", a 24 px icon button) keeps its room (`reserve`) and
   shows on row hover or focus, always on a touch screen. The layout matrix
   fails a cell whose chips wrap or a row taller than its table's usual row
-  (`rowWrap`), a chip cut at its cell's edge (`chipCut`), and a content-sized
+  (`rowWrap`), a chip cut at its cell's edge (`chipCut`), a chip list folded
+  to its "+N" alone while its cell has 64 px or more free (`chipOnlyOverflow`:
+  as many chips as fit show first, the first cut to its ellipsis if need
+  be), and a content-sized
   column whose content uses under 40 % of it (`columnDeadRoom`). In every
   table (DataTable, ui/table, a raw table, a role=table or role=grid list) it
   fails a cell cut bare with no ellipsis (`cellClip`), an ellipsis while
@@ -971,8 +1005,10 @@ reference implementations.
   selection, row actions, the drawer and the bulk-action bar. A card per group
   shows a summary and hides the rows; at 1440px it fits four groups and no
   findings.
-- **Group by is a toolbar select** (`Layers` icon, "No grouping" / "Group" as
-  the first option) and lives in the URL (`?group=`). Not tabs.
+- **Group by is a toolbar select** (`ToolbarSelect`, `Layers` icon, "No
+  grouping" as the first option) and lives in the URL (`?group=`). Not tabs.
+  The trigger shows the grouping ("Severity", or "No grouping"); its name and
+  tooltip say "Group by: Severity".
 - **The header row** is one cell spanning every column, laid out as one
   wrapping line of three slots, never positioned over the columns:
   - identity (`renderHeader`): the group's name first (`font-medium`,
@@ -1620,20 +1656,20 @@ Every anchored surface (menu, popover, select list, tooltip, date picker) gets
 these rules from the kit wrappers in `src/components/ui` (`floating.ts`); call
 sites pass nothing for them.
 
-| Rule        | What the kit does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Side        | Below the trigger; above it when the room below is shorter than the popup and the room above is larger. Beside the trigger (left or right) only for sidebar flyouts and submenus.                                                                                                                                                                                                                                                                                                                                               |
-| Alignment   | Measured when it opens (and when its size changes): the popup's start edge on the trigger's start edge, unless the popup would then cross the room it has: the screen less its gutter, or, when it fits there, the drawer, sheet or dialog its trigger sits in (8 px inside its edges). Then the end edge when that fits, else the edge with more room. A trigger at the end of a row ends up end-aligned by that collision, not by where it is on the screen. Logical, so a right-to-left page mirrors. Tooltips stay centred. |
-| Gutter      | 16 px from every screen edge, at least the safe area (notch, home indicator); with a fixed bottom row shown (the bulk bar of selected rows, registered with `useFloatingObstruction`), 16 px above that row. Phone top-bar sheets: 8.                                                                                                                                                                                                                                                                                           |
-| Keyboard    | Placement uses the visible viewport, so a popup stays above the on-screen keyboard.                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| Height      | At most the room on its side; more content scrolls inside, with an 8 px shade (`scroll-cue`) at the edge where there is more. Select lists keep their scroll arrows.                                                                                                                                                                                                                                                                                                                                                            |
-| Width       | A menu is as wide as its content: at least its trigger or 128 px (160 px when it shows icons), at most 360 px or the screen less both gutters (343 px at 375, 288 at 320). A call site sets a width only when its content needs one (hint lines, a search field, shell designs); `floating-width-guard.test.ts` lists those with the reason. Popovers and select lists: never wider than the screen less both gutters, never narrower than the trigger.                                                                         |
-| Trigger     | A select list opens under (or above) its trigger, never laid over it.                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| Headings    | A menu heading over exactly one item is hidden: the item says it. A label over no items (the signed-in account) stays.                                                                                                                                                                                                                                                                                                                                                                                                          |
-| Shortcuts   | Shortcut hints in menus are hidden under a coarse pointer (phones, touch tablets).                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| Tooltips    | Open after 400 ms of rest, 100 ms to the next one; never the only place information lives.                                                                                                                                                                                                                                                                                                                                                                                                                                      |
-| Motion      | No open or close animation under reduced motion.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| Fixed align | Only the shell's design-fixed menus pass `align` (`floating-align-guard.test.ts` lists them).                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| Rule        | What the kit does                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Side        | Below the trigger; above it when the room below is shorter than the popup and the room above is larger. Beside the trigger (left or right) only for sidebar flyouts and submenus.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| Alignment   | Measured when it opens (and when its size changes): the popup's start edge on the trigger's start edge, unless the popup would then cross the room it has: the screen less its gutter, or, when it fits there, the drawer, sheet or dialog its trigger sits in (8 px inside its edges). Then the end edge when that fits, else the edge with more room. A trigger at the end of a row ends up end-aligned by that collision, not by where it is on the screen. Logical, so a right-to-left page mirrors. Tooltips stay centred.                                                                                                                                        |
+| Gutter      | 16 px from every screen edge, at least the safe area (notch, home indicator); with a fixed bottom row shown (the bulk bar of selected rows, registered with `useFloatingObstruction`), 16 px above that row. Phone top-bar sheets: 8.                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Keyboard    | Placement uses the visible viewport, so a popup stays above the on-screen keyboard.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| Height      | At most the room on its side; more content scrolls inside, with an 8 px shade (`scroll-cue`) at the edge where there is more. Select lists keep their scroll arrows.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| Width       | A menu is as wide as its content: at least its trigger (no fixed floor), at most 360 px or the screen less both gutters (343 px at 375, 288 at 320). A select list likewise: its options' width, at least the trigger, at most 280 px or the trigger when that is wider; a longer option ends in an ellipsis with its title. A call site sets a width only when its content needs one (hint lines, a search field, shell designs); `floating-width-guard.test.ts` lists those with the reason. Popovers: never wider than the screen less both gutters, never narrower than the trigger. Layout matrix `controlDeadRoom` fails a menu wider than 1.6x its widest item. |
+| Trigger     | A select list opens under (or above) its trigger, never laid over it.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Headings    | A menu heading over exactly one item is hidden: the item says it. A label over no items (the signed-in account) stays.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| Shortcuts   | Shortcut hints in menus are hidden under a coarse pointer (phones, touch tablets).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| Tooltips    | Open after 400 ms of rest, 100 ms to the next one; never the only place information lives.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| Motion      | No open or close animation under reduced motion.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| Fixed align | Only the shell's design-fixed menus pass `align` (`floating-align-guard.test.ts` lists them).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 
 #### Action menus: `ActionMenu`
 
@@ -1820,6 +1856,18 @@ user taps the field. With a mouse or trackpad the field gets focus on open.
   `deadSpace` detector fails an icon more than 12 px from the inner end, or
   more than 16 px after the text of a filter token, menu button or button
   that neither fills its column nor holds its width.
+- A toolbar select (Group, Sort) is `ToolbarSelect`
+  (`features/shared/components/toolbar-select.tsx`): its icon, then the value
+  only ("No grouping", "Severity", "Deadline"), then the chevron. What it does
+  ("Group by", "Sort by") is its accessible name with the value ("Group by:
+  Severity"), its tooltip and its list heading. It keeps the width of its
+  widest value, between 6rem and 16rem: the values are of about one length,
+  so little room is left at any of them and choosing one moves nothing in the
+  header. A select that is not a form field sets no width of its own
+  (`select-trigger-width-guard.test.ts`). The layout matrix's
+  `controlDeadRoom` fails, at the default desktop size, a button or select
+  whose content uses under 55 % of its width (a `ToolbarSlot`'s reserved
+  width counts as content), and a menu wider than 1.6 times its widest item.
 - A select or filter token is one line, as high as the controls beside it: a
   long value ends in an ellipsis with the full text in its title
   (`tallControl` fails a control 1.5 times as tall as its row).

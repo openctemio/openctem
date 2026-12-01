@@ -10,3 +10,12 @@ export { QueueCard } from './queue-card'
 export { QueueEmpty, type QueueEmptyKind } from './queue-empty'
 export { useQueueAnnouncer } from './queue-announcer'
 export { decideByState, formatDecideByDate, type DecideByState } from './decide-by'
+export {
+  DecisionQueue,
+  DecisionQueueHeader,
+  hasWork,
+  pickReason,
+  useDecisionQueueReason,
+  type DecisionQueueProps,
+  type DecisionQueueReason,
+} from './decision-queue'

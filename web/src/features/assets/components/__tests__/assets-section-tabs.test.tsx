@@ -1,10 +1,11 @@
 /**
- * Assets tabs: Needs attention carries how many assets wait for a scoping
- * decision (the kit's tab count, hidden at zero and while loading), named for
- * screen readers as "Needs attention N assets waiting" (the visible text
- * first, the unit as screen-reader-only words, never an aria-label). The count is asked
- * only when the tab is visible, and sent only by the pages that send that
- * request anyway (inventory, Needs attention landing); the rest read the cache.
+ * Assets tabs: Needs attention carries how many reasons have work (the rows of
+ * that page's reasons list, never a sum of assets), hidden at zero and while
+ * loading, named for screen readers as "Needs attention N reasons need work"
+ * (the visible text first, the unit as screen-reader-only words and a hover
+ * title, never an aria-label). The counts are asked only when the tab is
+ * visible, and sent only by the pages that send those requests anyway
+ * (inventory, Needs attention and its reasons); the rest read the cache.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
@@ -13,7 +14,7 @@ const state = vi.hoisted(() => ({
   hidden: [] as string[],
   count: undefined as number | undefined,
   pathname: '/assets',
-  calls: [] as [string, boolean | undefined, { cacheOnly?: boolean } | undefined][],
+  calls: [] as [string[], boolean | undefined, { cacheOnly?: boolean } | undefined][],
 }))
 
 vi.mock('next/navigation', () => ({ usePathname: () => state.pathname }))
@@ -31,9 +32,13 @@ vi.mock('@/lib/permissions', async (orig) => ({
     rows.filter((r) => !state.hidden.includes(r.href)),
 }))
 vi.mock('../attention/use-attention-count', () => ({
-  useAttentionCount: (id: string, enabled?: boolean, opts?: { cacheOnly?: boolean }) => {
-    state.calls.push([id, enabled, opts])
-    return enabled === false ? undefined : state.count
+  useAttentionSummary: (
+    visible: ReadonlySet<string>,
+    enabled?: boolean,
+    opts?: { cacheOnly?: boolean }
+  ) => {
+    state.calls.push([[...visible], enabled, opts])
+    return { counts: {}, withWork: enabled === false ? undefined : state.count }
   },
 }))
 
@@ -47,14 +52,19 @@ beforeEach(() => {
 })
 
 describe('AssetsSectionTabs', () => {
-  it('shows the assets waiting for a decision beside Needs attention', () => {
-    state.count = 462
+  it('shows how many reasons have work beside Needs attention', () => {
+    state.count = 3
     render(<AssetsSectionTabs />)
-    const tab = screen.getByRole('link', { name: /^Needs attention\s*462\s*assets waiting$/ })
+    const tab = screen.getByRole('link', { name: /^Needs attention\s*3\s*reasons need work$/ })
     expect(tab).not.toHaveAttribute('aria-label')
     expect(tab).toHaveAttribute('href', '/assets/attention')
-    expect(tab.querySelector('[data-slot=tabs-count]')).toHaveTextContent('462')
-    expect(state.calls.every(([id]) => id === 'decide_monitoring')).toBe(true)
+    expect(tab.querySelector('[data-slot=tabs-count]')).toHaveTextContent('3')
+    // The unit is on hover too, so the bare number is never unexplained.
+    expect(tab.querySelector('[title="3 reasons need work"]')).not.toBeNull()
+    // Every reason the reader may open is counted.
+    expect(state.calls.at(-1)![0]).toEqual(
+      expect.arrayContaining(['decide_monitoring', 'no_owner', 'unscanned', 'duplicates'])
+    )
     // Only that tab has a count.
     const counted = screen
       .getAllByRole('link')
@@ -62,11 +72,11 @@ describe('AssetsSectionTabs', () => {
     expect(counted).toEqual([tab])
   })
 
-  it('says "asset" for one', () => {
+  it('says "reason" for one', () => {
     state.count = 1
     render(<AssetsSectionTabs />)
     expect(
-      screen.getByRole('link', { name: /^Needs attention\s*1\s*asset waiting$/ })
+      screen.getByRole('link', { name: /^Needs attention\s*1\s*reason needs work$/ })
     ).toBeVisible()
   })
 
@@ -83,7 +93,7 @@ describe('AssetsSectionTabs', () => {
 
   it('asks for no count when Needs attention is not shown', () => {
     state.hidden = ['/assets/attention']
-    state.count = 462
+    state.count = 3
     render(<AssetsSectionTabs />)
     expect(screen.queryByRole('link', { name: /Needs attention/ })).toBeNull()
     expect(state.calls.length).toBeGreaterThan(0)
@@ -95,10 +105,14 @@ describe('AssetsSectionTabs', () => {
     ['/assets/attention', false],
     ['/assets/groups', true],
     ['/assets/changes', true],
-    ['/assets/attention/no-owner', true],
+    ['/assets/attention/no-owner', false],
+    ['/assets/suggestions', false],
+    ['/assets/duplicates', false],
   ])('on %s the count is cache only: %s', (path, cacheOnly) => {
     state.pathname = path
     render(<AssetsSectionTabs />)
-    expect(state.calls.at(-1)).toEqual(['decide_monitoring', true, { cacheOnly }])
+    const [, enabled, opts] = state.calls.at(-1)!
+    expect(enabled).toBe(true)
+    expect(opts).toEqual({ cacheOnly })
   })
 })

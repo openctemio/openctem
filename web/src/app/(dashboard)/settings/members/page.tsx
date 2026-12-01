@@ -974,15 +974,14 @@ export default function UsersPage() {
 
   // Table columns. The select-checkbox column was removed alongside the
   // bulk-actions dropdown — there's nothing to do with selected rows now.
-  // hideBelow is the table frame width under which a column folds: the sum of the
-  // columns still shown with it (name floor 200, roles 160, status 160, row menu 48,
-  // two-factor 128, last active 112, joined 112) plus 60 of slack, so no header is cut.
+  // On a frame too narrow for every column, `dropOrder` 1 leaves first, then 2
+  // (Display > Columns brings any back); widths follow the content.
   const columns: ColumnDef<MemberWithUser>[] = [
     {
       accessorKey: 'name',
       // The floor makes the name and e-mail shrink and cut instead of pushing
       // the Two-factor and row-actions columns out of the frame.
-      meta: { kind: 'name', minWidth: 200, label: t('org.membersPage.col.user', 'User') },
+      meta: { kind: 'name', label: t('org.membersPage.col.user', 'User') },
       header: ({ column }) => (
         <DataTableColumnHeader column={column} title={t('org.membersPage.col.user', 'User')} />
       ),
@@ -1038,7 +1037,7 @@ export default function UsersPage() {
     },
     {
       accessorKey: 'joined_at',
-      meta: { kind: 'date', label: t('org.membersPage.col.joined', 'Joined'), hideBelow: 1000 },
+      meta: { kind: 'date', label: t('org.membersPage.col.joined', 'Joined'), dropOrder: 1 },
       header: ({ column }) => (
         <DataTableColumnHeader column={column} title={t('org.membersPage.col.joined', 'Joined')} />
       ),
@@ -1053,7 +1052,7 @@ export default function UsersPage() {
       meta: {
         kind: 'date',
         label: t('org.membersPage.col.lastActive', 'Last active'),
-        hideBelow: 880,
+        dropOrder: 2,
       },
       header: ({ column }) => (
         <DataTableColumnHeader
@@ -1069,7 +1068,7 @@ export default function UsersPage() {
     },
     {
       accessorKey: 'status',
-      meta: { kind: 'status', label: t('org.membersPage.col.status', 'Status'), width: 160 },
+      meta: { kind: 'status', label: t('org.membersPage.col.status', 'Status') },
       header: ({ column }) => (
         <DataTableColumnHeader column={column} title={t('org.membersPage.col.status', 'Status')} />
       ),
@@ -1097,7 +1096,7 @@ export default function UsersPage() {
             meta: {
               kind: 'status',
               label: t('org.membersPage.col.twoFactor', 'Two-factor'),
-              hideBelow: 770,
+              dropOrder: 3,
             },
             header: t('org.membersPage.col.twoFactor', 'Two-factor'),
             enableSorting: false,

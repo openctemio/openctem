@@ -49,9 +49,9 @@ describe('Discovery > Assets', () => {
     expect(ASSET_ATTENTION_REASONS.map((t) => [t.label, t.href, t.module])).toEqual([
       ['Validate primary assets', '/assets/attention/validate-primary', 'assets'],
       ['Decide monitoring', '/assets/attention/decide-monitoring', 'assets'],
+      ['Not scanned in 30 days', '/assets/attention/unscanned', 'assets'],
       ['No owner', '/assets/attention/no-owner', 'assets'],
       ['Criticality not set', '/assets/attention/context', 'assets'],
-      ['Not scanned in 30 days', '/assets/attention/unscanned', 'assets'],
       ['Relationships', '/assets/suggestions', 'relationships'],
       ['Possible duplicates', '/assets/duplicates', 'assets'],
     ])

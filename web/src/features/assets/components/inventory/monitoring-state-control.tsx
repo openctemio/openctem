@@ -99,10 +99,8 @@ export function MonitoringStateControl({
           )}
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent
-        className="w-80 max-w-[calc(100vw-2rem)]"
-        onClick={(e) => e.stopPropagation()}
-      >
+      {/* As wide as its longest hint (up to the kit's 360 px), not a fixed measure. */}
+      <DropdownMenuContent onClick={(e) => e.stopPropagation()}>
         <DropdownMenuLabel>
           {t('assets.monitoring.control.title', 'Decide monitoring')}
         </DropdownMenuLabel>

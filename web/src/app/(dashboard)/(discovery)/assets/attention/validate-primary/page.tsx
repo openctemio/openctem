@@ -1,7 +1,7 @@
 'use client'
 
-import { AttentionAssetsPage } from '@/features/assets/components/attention/attention-assets-page'
+import { AttentionWorkspace } from '@/features/assets/components/attention/attention-workspace'
 
 export default function AssetAttentionPage() {
-  return <AttentionAssetsPage reason="validate_primary" />
+  return <AttentionWorkspace reason="validate_primary" />
 }

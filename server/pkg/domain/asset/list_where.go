@@ -104,6 +104,20 @@ type WhereLister interface {
 	ListWhere(ctx context.Context, q WhereQuery) (WhereResult, error)
 }
 
+// CappedCount is a filter's count as a list's total reports it.
+type CappedCount struct {
+	// Total is exact up to CountCap, and CountCap above it.
+	Total int64
+	// Capped: more than CountCap assets match.
+	Capped bool
+}
+
+// CapCounter counts the assets each compiled filter matches, as the list's
+// total does (the postgres repository).
+type CapCounter interface {
+	CountCapped(ctx context.Context, ws []*filterspec.Where) ([]CappedCount, error)
+}
+
 // IPPort is one open port of an address, as the IP addresses tab shows it.
 type IPPort struct {
 	Port      int    `json:"port"`

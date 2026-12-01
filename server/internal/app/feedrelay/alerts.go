@@ -247,7 +247,7 @@ func offlineAlert(st Status, lastSeen time.Time) alert {
 	if len(st.Sensors) == 0 {
 		what = "No relay sensor is designated"
 		if st.Settings.Bootstrap {
-			what = "The bundled sensor has not enrolled as the relay yet"
+			what = "The relay sensor has not enrolled yet (the bundled sensor, or one added with a relay token on the platform host)"
 		}
 	}
 	return alert{key: AlertConditionOffline, critical: true,

@@ -208,6 +208,48 @@ describe('FeedRelayCard', () => {
     )
   })
 
+  it('shows how to add a relay sensor with host commands only, never a key', () => {
+    mocks.status.current = status()
+    render(<FeedRelayCard canEdit={false} />)
+    const add = screen.getByTestId('feed-relay-add')
+    for (const cmd of [
+      'openctem_feed_relay_sensor: true',
+      'docker-compose.relay-sensor.yml',
+      'sudo openctem-relay-command',
+      './openctem relay-command',
+    ]) {
+      expect(within(add).getByText(cmd)).toBeInTheDocument()
+    }
+    expect(add.textContent).not.toMatch(/SENSOR_JOB_SIGNING_KEYS|octe_|public_key/)
+  })
+
+  it('in relay mode with no relay, points to adding one', () => {
+    mocks.status.current = relaying({ sensor_ids: [], sensors: [], alerts: [] })
+    render(<FeedRelayCard canEdit />)
+    expect(screen.getByTestId('feed-relay-empty')).toHaveTextContent(/add a relay sensor/i)
+    expect(screen.queryByTestId('feed-relay-pending')).toBeNull()
+  })
+
+  it('says a relay sensor is on its way while a relay token waits for its sensor', () => {
+    mocks.status.current = relaying({
+      sensor_ids: [],
+      sensors: [],
+      alerts: [],
+      bootstrap: true,
+      pending_relays: 1,
+    })
+    render(<FeedRelayCard canEdit />)
+    expect(screen.getByTestId('feed-relay-pending')).toBeInTheDocument()
+    expect(screen.queryByTestId('feed-relay-empty')).toBeNull()
+  })
+
+  it('names a relay sensor that enrolled over the limit, and a ready relay in direct mode', () => {
+    mocks.status.current = status({ sensor_ids: ['s1'], over_limit: ['s4'] })
+    render(<FeedRelayCard canEdit />)
+    expect(screen.getByTestId('feed-relay-over-limit')).toHaveTextContent('edge-4')
+    expect(screen.getByTestId('feed-relay-ready')).toBeInTheDocument()
+  })
+
   it('says why relay mode is locked instead of offering it', () => {
     mocks.status.current = status({ locked: 'bundle_dir' })
     render(<FeedRelayCard canEdit />)
