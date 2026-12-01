@@ -186,21 +186,24 @@ func TestAssetCoverage_ReconcileFollowsPolicy(t *testing.T) {
 		t.Errorf("no longer resolving name probe.http = %q", got)
 	}
 
-	// The explanation: one entry per rule, rows the policy does not list
-	// (none here), never-planned rules shown as such.
-	v, err := g.assets.GetCoverage(ctx, a.tenant.String(), web.String())
-	if err != nil || len(v.Entries) != 1 || v.Entries[0].Capability != "probe.http" || v.Entries[0].State != coverage.StateDue {
-		t.Fatalf("explanation = %+v, %v", v, err)
-	}
-	// Another tenant, and a member outside the data scope, get not found.
-	if _, err := g.assets.GetCoverage(ctx, b.tenant.String(), web.String()); !errors.Is(err, shared.ErrNotFound) {
-		t.Fatalf("other tenant read coverage: %v", err)
-	}
+	// The explanation is read on behalf of a person: the asset service needs
+	// its data scope (an unwired one answers not found, never "unrestricted").
 	pg := &postgres.DB{DB: g.r.db}
 	g.assets.SetDataScope(datascope.New(postgres.NewDataScopeRepository(pg), func(ctx context.Context) datascope.Caller {
 		c, _ := ctx.Value(actCallerKey{}).(datascope.Caller)
 		return c
 	}, logger.NewNop()))
+	admin := asCaller(ctx, datascope.Caller{UserID: seedActUser(t, g.r.db).String(), IsAdmin: true})
+	// The explanation: one entry per rule, rows the policy does not list
+	// (none here), never-planned rules shown as such.
+	v, err := g.assets.GetCoverage(admin, a.tenant.String(), web.String())
+	if err != nil || len(v.Entries) != 1 || v.Entries[0].Capability != "probe.http" || v.Entries[0].State != coverage.StateDue {
+		t.Fatalf("explanation = %+v, %v", v, err)
+	}
+	// Another tenant, and a member outside the data scope, get not found.
+	if _, err := g.assets.GetCoverage(admin, b.tenant.String(), web.String()); !errors.Is(err, shared.ErrNotFound) {
+		t.Fatalf("other tenant read coverage: %v", err)
+	}
 	member := seedActUser(t, g.r.db)
 	if _, err := g.assets.GetCoverage(asCaller(ctx, datascope.Caller{UserID: member.String()}), a.tenant.String(), web.String()); !errors.Is(err, shared.ErrNotFound) {
 		t.Fatalf("out-of-scope member read coverage: %v", err)

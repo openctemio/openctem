@@ -16,6 +16,7 @@ import (
 	"time"
 
 	assetapp "github.com/openctemio/openctem/server/internal/app/asset"
+	"github.com/openctemio/openctem/server/internal/app/datascope"
 	tenantapp "github.com/openctemio/openctem/server/internal/app/tenant"
 	infrahttp "github.com/openctemio/openctem/server/internal/infra/http"
 	"github.com/openctemio/openctem/server/internal/infra/http/handler"
@@ -64,6 +65,10 @@ func newARSHarness(t *testing.T) *arsHarness {
 	tenantSvc := tenantapp.NewTenantService(tenantRepo, log)
 	tenantSvc.SetStepUpGate(arsStepUp{})
 	assetSvc := assetapp.NewAssetService(postgres.NewAssetRepository(pg), log)
+	// The data scope the server wires: the caller is the request's user.
+	assetSvc.SetDataScope(datascope.New(postgres.NewDataScopeRepository(pg), func(ctx context.Context) datascope.Caller {
+		return datascope.Caller{UserID: middleware.GetUserID(ctx), IsAdmin: middleware.IsAdmin(ctx), IsOwner: middleware.IsOwner(ctx)}
+	}, log))
 	assetSvc.SetAttributeSources(postgres.NewAssetAttributeSourceRepository(pg), tenantRepo)
 	changes := postgres.NewAssetChangeEventRepository(pg)
 	assetSvc.SetChangeTimeline(changes)
