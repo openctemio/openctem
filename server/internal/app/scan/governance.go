@@ -8,6 +8,7 @@ package scan
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/netip"
 	"strings"
@@ -203,9 +204,9 @@ func (s *Service) governanceTools(ctx context.Context, sc *scan.Scan) ([]string,
 	if sc.ScanWorkflowID == nil || s.stepRepo == nil {
 		return nil, nil, int(stage.TierActive), nil
 	}
-	steps, err := s.stepRepo.GetByScanWorkflowID(ctx, *sc.ScanWorkflowID)
+	steps, err := s.governanceWorkflowSteps(ctx, sc)
 	if err != nil {
-		return nil, nil, 0, fmt.Errorf("failed to get scan workflow steps: %w", err)
+		return nil, nil, 0, err
 	}
 	if len(steps) == 0 {
 		return nil, nil, int(stage.TierActive), nil
@@ -229,6 +230,34 @@ func (s *Service) governanceTools(ctx context.Context, sc *scan.Scan) ([]string,
 		}
 	}
 	return tools, defs, top, nil
+}
+
+// governanceWorkflowSteps returns the steps of sc's workflow when the
+// workflow is one sc's organization may use: its own, or a shared system
+// template. sc may be unsaved (the New Scan preview), so its workflow id comes
+// from the request: an unknown id and a workflow the organization may not use
+// both give no steps, and the answers built from them are identical.
+// Retired or inactive workflows still give their steps: a saved scan keeps
+// the definition it was approved with.
+func (s *Service) governanceWorkflowSteps(ctx context.Context, sc *scan.Scan) ([]*scanworkflow.Step, error) {
+	if s.templateRepo == nil || sc.TenantID.IsZero() {
+		return nil, nil
+	}
+	wf, err := s.templateRepo.GetByTenantAndID(ctx, sc.TenantID, *sc.ScanWorkflowID)
+	if errors.Is(err, shared.ErrNotFound) {
+		wf, err = s.templateRepo.GetSystemTemplateByID(ctx, *sc.ScanWorkflowID)
+	}
+	if errors.Is(err, shared.ErrNotFound) || (err == nil && wf == nil) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("failed to load the scan workflow: %w", err)
+	}
+	steps, err := s.stepRepo.GetByScanWorkflowID(ctx, wf.ID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to get scan workflow steps: %w", err)
+	}
+	return steps, nil
 }
 
 // stepTier is the tier a workflow step probes at: its pinned tool's, else

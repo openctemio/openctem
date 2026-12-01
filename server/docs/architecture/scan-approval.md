@@ -161,6 +161,12 @@ sequenceDiagram
   it too. Off keeps scan commands as they are (owners and administrators,
   the target checks of a trigger). A scan is run from Scans, submitted for
   approval, or as an emergency run.
+- The facts of a workflow scan come from its workflow's steps, read only
+  when the workflow is the organization's own or a shared system template
+  (`governanceWorkflowSteps`, `internal/app/scan/governance.go`). The
+  preview takes the workflow id from the request: an unknown id and another
+  organization's private workflow both count as a workflow without steps,
+  so the two answers are identical.
 - Emergency run: `POST /scans/{id}/emergency-run` (`scans:approve` +
   `scans:execute` + step-up), owner or administrator, 1 to 24 hours, audited
   critical, then `RunApproved`.
