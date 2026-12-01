@@ -48,7 +48,7 @@ for (const width of [1440, 390]) {
     await expect(notice.getByRole('alert')).toBeVisible()
     const main = page.locator('main').first()
     await main.evaluate((el) => {
-      let node: HTMLElement | null = el
+      let node: Element | null = el
       while (node && node.scrollHeight <= node.clientHeight + 1) node = node.parentElement
       ;(node ?? el).scrollTo(0, 1e7)
     })
