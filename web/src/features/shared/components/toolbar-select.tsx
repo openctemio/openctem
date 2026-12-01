@@ -2,7 +2,14 @@
 
 import * as React from 'react'
 import type { LucideIcon } from 'lucide-react'
-import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select'
+import {
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+} from '@/components/ui/select'
 import { useTranslation } from '@/context/i18n-provider'
 import { cn } from '@/lib/utils'
 import { ToolbarSlot } from './toolbar-slot'
@@ -14,16 +21,16 @@ import { ToolbarSlot } from './toolbar-slot'
  * about 300 px wide for the one word "Group", its list as wide, and "Group"
  * did not say whether grouping was on).
  *
- * - The trigger says what is chosen: its icon, then "Group by: Severity", or
- *   the label alone ("Group by") while the `noneValue` is chosen, then the
- *   chevron.
- * - Its width is that of the widest text it can show ("Group by: Component"),
- *   between 6rem and 16rem, whatever is chosen: choosing a value never moves
- *   anything in the list header (the header-stability rule). Every text is
- *   laid out invisibly in one grid cell (`ToolbarSlot`, generated content:
- *   pure CSS, right on the first paint); a text past 16rem ends in an
- *   ellipsis, the whole text its title. The layout matrix's `controlDeadRoom`
- *   counts that reserved width as content.
+ * - The trigger shows the value only, after the control's icon: "No
+ *   grouping", "Severity", "Deadline". The values of one control are words of
+ *   about one length, so the trigger keeps the width of the widest
+ *   (`ToolbarSlot`: every value laid out invisibly in one grid cell, pure CSS,
+ *   right on the first paint) with little room left at any value, and
+ *   choosing one never moves anything in the list header (the
+ *   header-stability rule). Between 6rem and 16rem; a longer value ends in an
+ *   ellipsis, its whole text the title.
+ * - What the control does ("Group by") is its accessible name with the value
+ *   ("Group by: Severity"), its tooltip, and the heading of its list.
  * - The list is the kit select list: as wide as its options (at least the
  *   trigger, at most 280 px), the kit's compact rows.
  * - Below `iconOnlyBelow` (a toolbar width) it is an icon square, like the
@@ -38,20 +45,13 @@ export interface ToolbarSelectOption<V extends string> {
 }
 
 export interface ToolbarSelectProps<V extends string> {
-  /** What the control chooses, read before the value: "Group by". */
+  /** What the control does: "Group by", "Sort by". Its name, tooltip and list heading. */
   label: string
-  /** The leading icon (Layers for Group). */
+  /** The leading icon (Layers for Group, ArrowUpDown for Sort). */
   icon: LucideIcon
   value: V
   options: readonly ToolbarSelectOption<V>[]
   onValueChange: (value: V) => void
-  /**
-   * The value that means nothing is chosen ("No grouping"): the trigger then
-   * reads the label alone ("Group by").
-   */
-  noneValue?: V
-  /** The control's name ("Group findings"). */
-  'aria-label': string
   /** Icon-only below this toolbar width (the view controls use `@5xl/toolbar`). */
   iconOnlyBelow?: '@2xl/toolbar' | '@5xl/toolbar'
   /** Placement only (`max-md:hidden`); never a width. */
@@ -71,20 +71,16 @@ export function ToolbarSelect<V extends string>({
   value,
   options,
   onValueChange,
-  noneValue,
-  'aria-label': ariaLabel,
   iconOnlyBelow,
   className,
   'data-testid': testId,
 }: ToolbarSelectProps<V>) {
   const { t } = useTranslation()
-  const say = (o: ToolbarSelectOption<V> | undefined) =>
-    !o || (noneValue !== undefined && o.value === noneValue)
-      ? label
-      : t('common.toolbarSelect.value', '{label}: {value}', { label, value: o.label })
-  const text = say(options.find((o) => o.value === value))
-  // Every text the trigger can show: the widest sets its width.
-  const texts = [label, ...options.map((o) => say(o))]
+  const shown = options.find((o) => o.value === value)?.label ?? ''
+  // "Group by: Severity": the name, the tooltip.
+  const name = shown
+    ? t('common.toolbarSelect.value', '{label}: {value}', { label, value: shown })
+    : label
   return (
     <Select value={value} onValueChange={(v) => onValueChange(v as V)}>
       <SelectTrigger
@@ -92,25 +88,28 @@ export function ToolbarSelect<V extends string>({
         data-toolbar-select=""
         data-testid={testId}
         className={cn('max-w-64 min-w-24 gap-2', className)}
-        aria-label={ariaLabel}
-        // The value, in full, as the tooltip and the accessible description.
-        title={text}
+        aria-label={name}
+        title={name}
       >
         <Icon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
         <span
           className={cn('flex min-w-0', iconOnlyBelow ? LABEL_HIDDEN[iconOnlyBelow] : undefined)}
         >
-          <ToolbarSlot options={texts} title={text} className="w-full">
-            {text}
+          {/* One width for every value: the widest sets it. */}
+          <ToolbarSlot options={options.map((o) => o.label)} title={name} className="w-full">
+            {shown}
           </ToolbarSlot>
         </span>
       </SelectTrigger>
       <SelectContent>
-        {options.map((o) => (
-          <SelectItem key={o.value} value={o.value}>
-            {o.label}
-          </SelectItem>
-        ))}
+        <SelectGroup>
+          <SelectLabel>{label}</SelectLabel>
+          {options.map((o) => (
+            <SelectItem key={o.value} value={o.value}>
+              {o.label}
+            </SelectItem>
+          ))}
+        </SelectGroup>
       </SelectContent>
     </Select>
   )

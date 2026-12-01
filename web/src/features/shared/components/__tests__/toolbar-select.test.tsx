@@ -1,5 +1,5 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Layers } from 'lucide-react'
 
@@ -18,14 +18,12 @@ function renderGroup(value: (typeof OPTIONS)[number]['value'], onValueChange = v
       icon={Layers}
       label="Group by"
       value={value}
-      noneValue="none"
       options={OPTIONS}
       onValueChange={onValueChange}
       iconOnlyBelow="@5xl/toolbar"
-      aria-label="Group findings"
     />
   )
-  return screen.getByRole('combobox', { name: 'Group findings' })
+  return screen.getByRole('combobox', { name: /^Group by/ })
 }
 
 describe('ToolbarSelect', () => {
@@ -37,49 +35,43 @@ describe('ToolbarSelect', () => {
     Element.prototype.releasePointerCapture ??= () => {}
   })
 
-  it('reads the label alone while nothing is chosen, never the "none" option as a value', () => {
+  it('shows the value only; "Group by" is in its name and tooltip', () => {
     const trigger = renderGroup('none')
-    expect(trigger).toHaveTextContent(/^Group by$/)
-    expect(trigger).toHaveAttribute('title', 'Group by')
+    expect(trigger).toHaveTextContent(/^No grouping$/)
+    expect(trigger).toHaveAccessibleName('Group by: No grouping')
+    expect(trigger).toHaveAttribute('title', 'Group by: No grouping')
   })
 
-  it('reads the chosen dimension after the label', () => {
+  it('names the chosen dimension', () => {
     const trigger = renderGroup('severity')
-    expect(trigger).toHaveTextContent(/^Group by: Severity$/)
-    expect(trigger).toHaveAttribute('title', 'Group by: Severity')
+    expect(trigger).toHaveTextContent(/^Severity$/)
+    expect(trigger).toHaveAccessibleName('Group by: Severity')
   })
 
-  it('keeps the width of its widest text, whatever is chosen', () => {
+  it('keeps the width of its widest value, whatever is chosen', () => {
     const trigger = renderGroup('none')
-    // Every text it can show, laid out invisibly in one cell: the widest sets
-    // the width, so choosing a value never moves the header.
+    // Every value laid out invisibly in one cell: the widest sets the width,
+    // so choosing a value never moves the header.
     const slot = trigger.querySelector('[data-slot="toolbar-slot"]') as HTMLElement
     expect(slot).not.toBeNull()
     expect(
       [...slot.querySelectorAll('[aria-hidden="true"][data-label]')].map((h) =>
         h.getAttribute('data-label')
       )
-    ).toEqual([
-      'Group by',
-      'Group by',
-      'Group by: CVE',
-      'Group by: Severity',
-      'Group by: Component',
-    ])
+    ).toEqual(['No grouping', 'CVE', 'Severity', 'Component'])
     // Clamped between 6rem and 16rem; no width of its own.
     expect(trigger).toHaveClass('min-w-24', 'max-w-64')
     expect(trigger.className).not.toMatch(/(^|\s)w-(\d|\[)/)
-    // The value shown takes no width of its own and ends in an ellipsis.
     const value = slot.lastElementChild as HTMLElement
     expect(value).toHaveClass('w-0', 'min-w-full', 'truncate')
-    expect(value).toHaveAttribute('title', 'Group by')
   })
 
-  it('passes the option value through unchanged and lists "No grouping"', async () => {
+  it('heads its list with "Group by" and passes the value through unchanged', async () => {
     const onValueChange = vi.fn()
     const trigger = renderGroup('none', onValueChange)
     await userEvent.click(trigger)
     const list = await screen.findByRole('listbox')
+    expect(within(list).getByText('Group by')).toBeInTheDocument()
     expect(list).toHaveTextContent('No grouping')
     // The list sizes to its options: no fixed floor, capped at 280 px.
     expect(list.className).not.toMatch(/min-w-\[8rem\]/)

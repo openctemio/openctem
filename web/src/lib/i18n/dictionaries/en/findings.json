@@ -2463,7 +2463,6 @@
   "findings.toolbar.exportJson": "Export as JSON",
   "findings.toolbar.exporting": "An export is running",
   "findings.toolbar.groupBy": "Group by",
-  "findings.toolbar.groupLabel": "Group findings",
   "findings.toolbar.groupNone": "No grouping",
   "findings.toolbar.moreActions": "More actions",
   "findings.toolbar.refresh": "Refresh",

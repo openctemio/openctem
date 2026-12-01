@@ -850,7 +850,6 @@ export function SensorsSection({
       icon={Layers}
       label={t('sensors.list.groupBy.by')}
       value={groupBy}
-      noneValue="none"
       options={[
         { value: 'none', label: t('sensors.list.groupBy.none') },
         ...(zones.length > 0 ? [{ value: 'zone' as const, label: t(GROUP_LABELS.zone) }] : []),
@@ -859,7 +858,6 @@ export function SensorsSection({
       ]}
       onValueChange={(v) => setGroupParam(v === 'none' ? '' : v)}
       iconOnlyBelow="@2xl/toolbar"
-      aria-label={t('sensors.list.groupBy.label')}
     />
   )
 

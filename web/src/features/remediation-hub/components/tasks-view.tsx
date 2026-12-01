@@ -277,14 +277,13 @@ export function TasksView({ defaultView = 'open' }: { defaultView?: TaskView }) 
       />
       <ToolbarSelect
         icon={ArrowUpDown}
-        label={t('remediationHub.tasks.sort')}
+        label={t('remediationHub.tasks.sortByLabel', 'Sort by')}
         value={sort ?? 'deadline'}
         options={(['deadline', 'risk', 'updated', 'created'] as const).map((s) => ({
           value: s,
           label: t(`remediationHub.tasks.sortBy.${s}`),
         }))}
         onValueChange={setSort}
-        aria-label={t('remediationHub.tasks.sort')}
       />
     </>
   )

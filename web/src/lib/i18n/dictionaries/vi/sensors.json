@@ -802,7 +802,6 @@
   "sensors.list.group.noZone": "Không có vùng",
   "sensors.list.group.scanners": "Trình quét",
   "sensors.list.groupBy.by": "Nhóm theo",
-  "sensors.list.groupBy.label": "Nhóm sensor",
   "sensors.list.groupBy.none": "Không nhóm",
   "sensors.list.groupBy.role": "Vai trò",
   "sensors.list.groupBy.version": "Phiên bản",

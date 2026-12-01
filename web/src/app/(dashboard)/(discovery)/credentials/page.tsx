@@ -674,7 +674,6 @@ export default function CredentialsPage() {
       icon={Layers}
       label={t('credentials.group.by', 'Group by')}
       value={groupValue}
-      noneValue="none"
       options={[
         { value: 'none', label: t('credentials.group.none', 'No grouping') },
         { value: 'identity', label: t('credentials.group.identity', 'Identity') },
@@ -682,7 +681,6 @@ export default function CredentialsPage() {
       onValueChange={(v) => setGroup(v)}
       iconOnlyBelow="@5xl/toolbar"
       className="max-md:hidden"
-      aria-label={t('credentials.group.aria', 'Group credential leaks')}
     />
   )
 

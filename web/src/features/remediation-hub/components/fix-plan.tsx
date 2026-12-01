@@ -408,7 +408,7 @@ export function FixPlan() {
       {/* Cards have no column headers: the order is a choice of the Filters sheet there. */}
       <ToolbarSelect
         icon={ArrowUpDown}
-        label={t('remediationHub.tasks.sort')}
+        label={t('remediationHub.tasks.sortByLabel', 'Sort by')}
         value={sort}
         options={(['risk', 'deadline'] as const).map((s) => ({
           value: s,
@@ -416,7 +416,6 @@ export function FixPlan() {
         }))}
         onValueChange={(v) => onSortingChange([{ id: v, desc: v === 'risk' }])}
         className="md:hidden"
-        aria-label={t('remediationHub.tasks.sort')}
         data-testid="plan-sort"
       />
     </>

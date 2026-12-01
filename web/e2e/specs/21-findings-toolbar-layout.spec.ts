@@ -143,24 +143,27 @@ for (const width of WIDTHS) {
 }
 
 // Owner report 2026-12-01: the Group select stood about 300 px wide for the
-// one word "Group", its list as wide. The trigger reads what is on ("Group
-// by", "Group by: Severity") and keeps the width of its widest text ("Group
-// by: Component"), so choosing a grouping moves nothing in the header; its
-// list is as wide as its options. The `group` URL value is unchanged.
+// one word "Group", its list as wide. The trigger shows the value only ("No
+// grouping", "Severity"); "Group by" is its name, tooltip and list heading.
+// It keeps the width of its widest value, which is about as long as the
+// others, so choosing a grouping moves nothing and little room is left at
+// any value. Its list is as wide as its options. The `group` URL value is
+// unchanged.
 test(
-  'Findings Group select keeps the width of its widest text, its list as wide as its options',
+  'Findings Group select shows its value in a box of its widest value, with no empty room',
   { tag: ['@findings'] },
   async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto('/findings')
     await expect(page.getByTestId('findings-view-title')).toBeVisible({ timeout: 20_000 })
-    const trigger = page.getByRole('combobox', { name: 'Group findings' })
+    const trigger = page.getByRole('combobox', { name: /^Group by/ })
     await expect(trigger).toBeVisible()
-    await expect(trigger).toHaveText('Group by')
+    await expect(trigger).toHaveText('No grouping')
+    await expect(trigger).toHaveAccessibleName('Group by: No grouping')
 
-    // The trigger's width, and the most it may take: the widest text it can
-    // show (measured in its own font) plus the icon, chevron, gaps, padding
-    // and border.
+    // The trigger's width and the room left inside it: its width less the
+    // value shown (measured in its own font), the icon, the chevron, the two
+    // gaps, the padding and the border.
     const measure = () =>
       trigger.evaluate((el) => {
         const r = el.getBoundingClientRect()
@@ -168,11 +171,7 @@ test(
         const slot = el.querySelector('[data-slot="toolbar-slot"]') as HTMLElement
         const ctx = document.createElement('canvas').getContext('2d')!
         ctx.font = getComputedStyle(slot).font
-        const widest = Math.max(
-          ...[...slot.querySelectorAll('[data-label]')].map(
-            (h) => ctx.measureText(h.getAttribute('data-label') ?? '').width
-          )
-        )
+        const text = ctx.measureText(slot.textContent ?? '').width
         const svgs = [...el.querySelectorAll('svg')].reduce(
           (a, s) => a + s.getBoundingClientRect().width,
           0
@@ -183,15 +182,16 @@ test(
           parseFloat(cs.borderLeftWidth) +
           parseFloat(cs.borderRightWidth) +
           parseFloat(cs.columnGap) * 2
-        return { width: r.width, right: r.right, most: widest + svgs + frame }
+        return { width: r.width, right: r.right, empty: r.width - text - svgs - frame }
       })
     const off = await measure()
-    expect(off.width, 'Group by: no wider than its widest text').toBeLessThanOrEqual(off.most + 2)
-    expect(off.width, 'Group by: within 16rem').toBeLessThanOrEqual(256)
+    expect(off.empty, 'No grouping: at most 24 px of empty room').toBeLessThanOrEqual(24)
+    expect(off.width, 'within 16rem').toBeLessThanOrEqual(256)
 
     await trigger.click()
     const list = page.getByRole('listbox')
     await expect(list).toBeVisible()
+    await expect(list).toContainText('Group by')
     await expect(list.getByRole('option').first()).toHaveText('No grouping')
     const sizes = await list.evaluate((el) => ({
       width: el.getBoundingClientRect().width,
@@ -212,10 +212,11 @@ test(
     )
     await list.getByRole('option', { name: 'Severity' }).click()
     await expect(page).toHaveURL(/[?&]group=severity\b/)
-    await expect(trigger).toHaveText('Group by: Severity')
+    await expect(trigger).toHaveText('Severity')
+    await expect(trigger).toHaveAccessibleName('Group by: Severity')
     // Choosing a grouping moves nothing: same width, same place.
     const on = await measure()
-    expect(on.width, 'Group by: Severity keeps the width').toBe(off.width)
-    expect(on.right, 'Group by: Severity keeps its place').toBe(off.right)
+    expect(on.width, 'Severity keeps the width').toBe(off.width)
+    expect(on.right, 'Severity keeps its place').toBe(off.right)
   }
 )

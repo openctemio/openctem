@@ -973,8 +973,8 @@ reference implementations.
   findings.
 - **Group by is a toolbar select** (`ToolbarSelect`, `Layers` icon, "No
   grouping" as the first option) and lives in the URL (`?group=`). Not tabs.
-  The trigger says what is on: "Group by: Severity", or "Group by" with no
-  grouping.
+  The trigger shows the grouping ("Severity", or "No grouping"); its name and
+  tooltip say "Group by: Severity".
 - **The header row** is one cell spanning every column, laid out as one
   wrapping line of three slots, never positioned over the columns:
   - identity (`renderHeader`): the group's name first (`font-medium`,
@@ -1823,16 +1823,17 @@ user taps the field. With a mouse or trackpad the field gets focus on open.
   more than 16 px after the text of a filter token, menu button or button
   that neither fills its column nor holds its width.
 - A toolbar select (Group, Sort) is `ToolbarSelect`
-  (`features/shared/components/toolbar-select.tsx`): icon, "Group by:
-  Severity" (the label alone while nothing is chosen), chevron. It keeps the
-  width of the widest text it can show ("Group by: Component"), between 6rem
-  and 16rem, so choosing a value moves nothing in the header; a longer text
-  ends in an ellipsis with its title. A select that is not a form field sets
-  no width of its own (`select-trigger-width-guard.test.ts`). The layout
-  matrix's `controlDeadRoom` fails, at the default desktop size, a button or
-  select whose content uses under 55 % of its width (a `ToolbarSlot`'s
-  reserved width counts as content), and a menu wider than 1.6 times its
-  widest item.
+  (`features/shared/components/toolbar-select.tsx`): its icon, then the value
+  only ("No grouping", "Severity", "Deadline"), then the chevron. What it does
+  ("Group by", "Sort by") is its accessible name with the value ("Group by:
+  Severity"), its tooltip and its list heading. It keeps the width of its
+  widest value, between 6rem and 16rem: the values are of about one length,
+  so little room is left at any of them and choosing one moves nothing in the
+  header. A select that is not a form field sets no width of its own
+  (`select-trigger-width-guard.test.ts`). The layout matrix's
+  `controlDeadRoom` fails, at the default desktop size, a button or select
+  whose content uses under 55 % of its width (a `ToolbarSlot`'s reserved
+  width counts as content), and a menu wider than 1.6 times its widest item.
 - A select or filter token is one line, as high as the controls beside it: a
   long value ends in an ellipsis with the full text in its title
   (`tallControl` fails a control 1.5 times as tall as its row).
