@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
-import { findMatrixBreaks } from '../helpers/layout-matrix'
+import { findMatrixBreaks, findMenuDeadRoom } from '../helpers/layout-matrix'
 import { probeRowMix } from '../helpers/page-anatomy'
 
 /**
@@ -473,6 +473,149 @@ test.describe('tab strip cue and bare counts (report only)', { tag: ['@shell'] }
     )
     const found = await findMatrixBreaks(page)
     expect(found.bareCounts).toEqual([])
+  })
+})
+
+/**
+ * controlDeadRoom (owner report 2026-12-01): the findings Group select stood
+ * about 300 px wide for the one word "Group", its list as wide. A button or
+ * select whose content uses under 55 % of it (24 px or more empty) fails at
+ * the default desktop size, and so does an open menu wider than 1.6 times its
+ * widest item.
+ */
+const groupTrigger = (style: string, text: string, extra = '') =>
+  `<main style="width:1200px"><div style="display:flex;gap:8px;justify-content:flex-end">
+    <button data-slot="select-trigger" role="combobox" aria-label="Group findings" ${extra}
+      style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 12px;height:32px;border:1px solid #ccc;background:none;${style}">
+      <svg width="16" height="16" style="flex:none"></svg><span style="flex:none">${text}</span><span style="flex:1"></span>${chevron}
+    </button>
+    <button style="height:32px">Refresh</button>
+  </div></main>`
+
+test.describe('layout matrix detector: control dead room', { tag: ['@shell'] }, () => {
+  test('flags a toolbar select sized far past its value', async ({ page }) => {
+    const found = await at(page, 1440, groupTrigger('width:300px', 'Group'))
+    expect(found.controlDeadRoom.join('\n')).toMatch(
+      /"Group findings" uses \d+ % of its 300px \(\d+px empty\)/
+    )
+  })
+
+  test('is quiet for a select sized to "Group by: Severity"', async ({ page }) => {
+    const found = await at(page, 1440, groupTrigger('width:auto', 'Group by: Severity'))
+    expect(found.controlDeadRoom).toEqual([])
+  })
+
+  test('counts the width a ToolbarSlot holds for the widest value as content', async ({ page }) => {
+    const slot = `<span data-slot="toolbar-slot" style="display:inline-grid;grid-template-columns:minmax(0,1fr)">
+        <span aria-hidden="true" style="grid-area:1/1;visibility:hidden">Group by: Component</span>
+        <span style="grid-area:1/1;width:0;min-width:100%">Group by</span></span>`
+    const found = await at(page, 1440, groupTrigger('width:auto', slot))
+    expect(found.controlDeadRoom).toEqual([])
+  })
+
+  test('measures at the default desktop size only', async ({ page }) => {
+    const found = await at(page, 1024, groupTrigger('width:300px', 'Group'))
+    expect(found.controlDeadRoom).toEqual([])
+  })
+
+  test('leaves out a short text button and an icon square', async ({ page }) => {
+    const found = await at(
+      page,
+      1440,
+      `<main style="width:900px"><div style="display:flex;gap:8px">
+        <button data-slot="button" style="height:32px;padding:0 12px;display:inline-flex;align-items:center;gap:8px">${chevron}<span>Add</span></button>
+        <button data-slot="button" aria-label="Refresh" style="height:32px;width:32px;padding:0">${chevron}</button>
+      </div></main>`
+    )
+    expect(found.controlDeadRoom).toEqual([])
+  })
+
+  test('counts a decorative key cap as content (the triage buttons)', async ({ page }) => {
+    const found = await at(
+      page,
+      1440,
+      `<main style="width:900px"><div style="display:flex;gap:8px">
+        <button data-slot="button" style="height:36px;padding:0 16px;display:inline-flex;align-items:center;gap:8px">${chevron}<span>Exit</span><kbd aria-hidden="true" style="border:1px solid #999;padding:0 4px;font-size:12px">Esc</kbd></button>
+        <button data-slot="button" style="height:36px;padding:0 16px;display:inline-flex;align-items:center;gap:8px">${chevron}<span>Triage</span><kbd aria-hidden="true" data-text="t" class="cap" style="border:1px solid #999;padding:0 4px;font-size:12px"></kbd></button>
+      </div><style>.cap::before{content:attr(data-text)}</style></main>`
+    )
+    expect(found.controlDeadRoom).toEqual([])
+  })
+
+  test('leaves out a labelled form field and a control that fills its column', async ({ page }) => {
+    const found = await at(
+      page,
+      1440,
+      `<main style="width:900px">
+        <div style="display:flex;gap:8px;align-items:center">
+          <label for="sev">Severity</label>
+          <button id="sev" data-slot="select-trigger" role="combobox" style="width:240px;height:32px;display:flex;justify-content:space-between;padding:0 12px"><span>Low</span>${chevron}</button>
+        </div>
+        <div style="width:400px"><button data-slot="button" style="width:100%;height:36px">Sign in</button></div>
+        <div style="display:grid;grid-template-columns:200px 200px;gap:8px">
+          <button data-slot="button" style="height:36px">Domain</button>
+          <button data-slot="button" style="height:36px">Address</button>
+        </div>
+        <div style="display:flex;width:600px"><button data-slot="button" style="flex:1;height:36px">Continue</button></div>
+      </main>`
+    )
+    expect(found.controlDeadRoom).toEqual([])
+  })
+
+  test('flags a menu much wider than its widest item, not one sized by it', async ({ page }) => {
+    const menu = (width: string) =>
+      `<button aria-controls="m1" aria-label="Group findings" style="width:120px;height:32px">Group by</button>
+       <div id="m1" data-slot="select-content" role="listbox" style="position:absolute;top:40px;left:0;width:${width};border:1px solid #ccc">
+         <div style="padding:4px">
+           <div role="option" style="display:flex;gap:8px;padding:6px 32px 6px 8px"><span>No grouping</span></div>
+           <div role="option" style="display:flex;gap:8px;padding:6px 32px 6px 8px"><span>CVE</span></div>
+         </div>
+       </div>`
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.setContent(doc(menu('300px')))
+    expect((await findMenuDeadRoom(page)).join('\n')).toMatch(
+      /menu of "Group findings" 30\dpx for a \d+px widest item/
+    )
+    await page.setContent(doc(menu('max-content')))
+    expect(await findMenuDeadRoom(page)).toEqual([])
+  })
+
+  test('is quiet for a menu whose hint lines wrap at its width', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.setContent(
+      doc(`<button aria-controls="m3" style="width:40px;height:32px">...</button>
+       <div id="m3" data-slot="dropdown-menu-content" role="menu" style="position:absolute;top:40px;left:0;width:360px;padding:4px;border:1px solid #ccc">
+         <div role="menuitem" style="display:flex;flex-direction:column;align-items:flex-start;padding:6px 8px">
+           <span>Ours</span><span style="font-size:12px">${'It belongs to your organization and stays in the inventory. '.repeat(3)}</span>
+         </div>
+       </div>`)
+    )
+    expect(await findMenuDeadRoom(page)).toEqual([])
+  })
+
+  test('is quiet for a menu whose explanation paragraph wraps at its width', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.setContent(
+      doc(`<button aria-controls="m4" style="width:140px;height:32px">Decide monitoring</button>
+       <div id="m4" data-slot="dropdown-menu-content" role="menu" style="position:absolute;top:40px;left:0;width:360px;padding:4px;border:1px solid #ccc">
+         <p style="font-size:12px;margin:0;padding:6px 8px">${'Discovered names waiting for a decision. '.repeat(4)}</p>
+         <div role="menuitemradio" style="display:flex;gap:8px;padding:6px 8px 6px 32px"><span>Decide monitoring</span><span>200</span></div>
+         <div role="menuitem" style="display:flex;padding:6px 8px"><span>All reasons</span></div>
+       </div>`)
+    )
+    expect(await findMenuDeadRoom(page)).toEqual([])
+  })
+
+  test('judges a list as wide as its trigger by the trigger', async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 })
+    await page.setContent(
+      doc(`<button aria-controls="m2" style="width:400px;height:32px">Low</button>
+       <div id="m2" data-slot="select-content" role="listbox" style="position:absolute;top:40px;left:0;width:400px">
+         <div role="option" style="padding:6px 32px 6px 8px">Low</div>
+         <div role="option" style="padding:6px 32px 6px 8px">High</div>
+       </div>`)
+    )
+    expect(await findMenuDeadRoom(page)).toEqual([])
   })
 })
 
