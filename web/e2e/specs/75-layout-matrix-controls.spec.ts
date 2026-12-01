@@ -505,6 +505,14 @@ test.describe('layout matrix detector: control dead room', { tag: ['@shell'] }, 
     expect(found.controlDeadRoom).toEqual([])
   })
 
+  test('counts the width a ToolbarSlot holds for the widest value as content', async ({ page }) => {
+    const slot = `<span data-slot="toolbar-slot" style="display:inline-grid;grid-template-columns:minmax(0,1fr)">
+        <span aria-hidden="true" style="grid-area:1/1;visibility:hidden">Group by: Component</span>
+        <span style="grid-area:1/1;width:0;min-width:100%">Group by</span></span>`
+    const found = await at(page, 1440, groupTrigger('width:auto', slot))
+    expect(found.controlDeadRoom).toEqual([])
+  })
+
   test('measures at the default desktop size only', async ({ page }) => {
     const found = await at(page, 1024, groupTrigger('width:300px', 'Group'))
     expect(found.controlDeadRoom).toEqual([])
