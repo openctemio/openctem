@@ -20,16 +20,36 @@
 #                     exactly: another queue entry's image is never accepted.
 # A pull request never pushes, so it has no candidate of its own.
 #
-# Environment: REGISTRY (default ghcr.io/openctemio/ci-images), REPO
+# Age. An image is only as current as the packages it was built with, and an
+# advisory can land after it was built (image-guard then fails every run that
+# reuses it). So an image whose build time (the `created` field of its image
+# config, part of the attested digest) is older than CI_IMAGE_MAX_AGE_HOURS
+# (default 6; 0 turns the check off) counts as missing: the caller rebuilds it
+# (build-images.yml builds the OS patch stages with no cache), and a develop
+# push re-tags the plain key with the fresh image. An image with no readable
+# build time is treated as too old.
+#
+# Environment: CI_IMAGE_MAX_AGE_HOURS, REGISTRY (default ghcr.io/openctemio/ci-images), REPO
 # (owner/name, default $GITHUB_REPOSITORY), GITHUB_REF and GITHUB_SHA of the
 # consumer, GH_TOKEN (for gh attestation verify).
 set -euo pipefail
 image="${1:?image}" key="${2:?key}"
 REGISTRY="${REGISTRY:-ghcr.io/openctemio/ci-images}"
 REPO="${REPO:-${GITHUB_REPOSITORY:?REPO or GITHUB_REPOSITORY}}"
+max_age_h="${CI_IMAGE_MAX_AGE_HOURS:-6}"
+[[ "$max_age_h" =~ ^[0-9]+$ ]] || { echo "ci-image-resolve: bad CI_IMAGE_MAX_AGE_HOURS" >&2; exit 2; }
 signer="${REPO}/.github/workflows/build-images.yml"
 trusted_re='^refs/heads/(develop|main)$'
 queue_re='^refs/heads/gh-readonly-queue/.+$'
+
+fresh() { # <image ref by digest>: built within the last max_age_h hours
+  [ "$max_age_h" = 0 ] && return 0
+  local created ts
+  created="$(docker buildx imagetools inspect "$1" --format '{{json .Image}}' 2>/dev/null | jq -r '.created // empty' 2>/dev/null)" || return 1
+  [ -n "$created" ] || return 1
+  ts="$(date -d "$created" +%s 2>/dev/null)" || return 1
+  [ $(( $(date +%s) - ts )) -le $(( max_age_h * 3600 )) ]
+}
 
 try() { # <tag> <source-ref regex> [<exact source ref>: when given, only this ref matches]
   local tag="$1" re="$2" exact="${3:-}" digest json
@@ -44,6 +64,7 @@ try() { # <tag> <source-ref regex> [<exact source ref>: when given, only this re
               | if $exact != "" then $r == $exact else ($r | test($re)) end)
      and all(.[]; (.verificationResult.signature.certificate.sourceRepositoryURI // "") | endswith("/" + $repo))' \
     <<<"$json" >/dev/null || return 1
+  fresh "${REGISTRY}/${image}@${digest}" || { echo "ci-image-resolve: ${image}:${tag} is older than ${max_age_h}h or has no build time" >&2; return 1; }
   echo "${REGISTRY}/${image}@${digest}"
 }
 
