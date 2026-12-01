@@ -1,6 +1,8 @@
 package sensor
 
 import (
+	"encoding/json"
+	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -11,41 +13,46 @@ import (
 	protov2 "github.com/openctemio/openctem/server/pkg/sensorproto/v2"
 )
 
-// contractChecks is the check catalog v0 every sensor-side emitter shares
-// (research/26 §3; sdk-go pkg/sensorkit and openctemio/sensor emit these
-// ids and codes). The platform catalog must explain each one, and nothing
-// else: a new id or code is added here and in the catalog together.
-var contractChecks = map[string][]string{
-	"tool.*.binary":              {"ok", "not_installed", "broken", "check_error"},
-	"tool.*.selection":           {"not_selected", "policy_excluded"},
-	"tool.*.registration":        {"register_failed"},
-	"tools.available":            {"ok", "none"},
-	"identity.state_persistent":  {"persistent", "not_persistent", "unknown"},
-	"identity.key_renewal":       {"enabled", "disabled", "off_not_persistent", "start_failed"},
-	"storage.outbox_persistent":  {"persistent", "not_persistent", "unknown"},
-	"network.scan_proxy_inherit": {"direct", "inherit_explicit", "inherits_proxy"},
-	"runtime.oom_protect":        {"protected", "not_requested", "unsupported", "no_permission", "failed"},
-	"config.alias_deprecated":    {"legacy_name"},
-	"config.env_unknown":         {"unknown"},
-	"platform.tls":               {"ok", "ca_file_unreadable", "ca_dir_unreadable"},
-	"policy.local":               {"enforced", "absent", "required_absent"},
-	"policy.template_keys":       {"ok", "not_needed", "missing"},
-	"runtime.command_poller":     {"running", "stopped"},
-	"runtime.task_root_memory":   {"in_memory", "on_disk"},
-	"runtime.control_dns":        {"resolving", "address_literal", "via_proxy", "plain_http", "cached_address", "lookup_failed", "recovered"},
-	"network.core_addresses":     {"listed", "not_reported", "none_known"},
-	"runtime.sandbox_network":    {"confined", "userns_disabled_host", "userns_blocked", "userns_restricted", "off", "sandbox_off", "unavailable"},
-	"runtime.sandbox_unconfined": {"sandboxed", "active_refused", "acknowledged"},
-	// openctemio/sensor
-	"config.file_unknown_key":  {"unknown_key"},
-	"config.file_unset_var":    {"unset_var"},
-	"config.commands_disabled": {"daemon_without_commands"},
-	"config.tool_retired":      {"retired_name"},
+// contractChecks is every (id, code) a sensor-side emitter can report: the
+// union of the check registries of sdk-go (sensorkit.CheckRegistry) and
+// openctemio/sensor, copied into testdata/sensor_checks.json by
+// server/scripts/sync-sensor-checks.sh (the release train runs it). The
+// platform catalog must explain each one, and nothing else: a new id or code
+// is registered in its own repository and added to the catalog here.
+func contractChecks(t *testing.T) map[string][]string {
+	t.Helper()
+	raw, err := os.ReadFile("testdata/sensor_checks.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var file map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &file); err != nil {
+		t.Fatal(err)
+	}
+	out := map[string][]string{}
+	for _, src := range []string{"sdk_go", "sensor"} {
+		var s struct {
+			Checks []struct {
+				ID    string   `json:"id"`
+				Codes []string `json:"codes"`
+			} `json:"checks"`
+		}
+		if err := json.Unmarshal(file[src], &s); err != nil || len(s.Checks) == 0 {
+			t.Fatalf("testdata/sensor_checks.json: no checks for %s (%v)", src, err)
+		}
+		for _, c := range s.Checks {
+			out[c.ID] = append(out[c.ID], c.Codes...)
+		}
+	}
+	return out
 }
 
+// TestConfigCheckCatalog_CoversTheContractExactly is the class fix for "the
+// platform does not know this check yet": a check id (or code) a sensor or
+// sdk-go can report with no catalog entry fails here, with the id named.
 func TestConfigCheckCatalog_CoversTheContractExactly(t *testing.T) {
 	var want []string
-	for id, codes := range contractChecks {
+	for id, codes := range contractChecks(t) {
 		for _, c := range codes {
 			want = append(want, id+" "+c)
 		}
@@ -78,7 +85,7 @@ func fullParams() map[string]sensordom.ConfigParam {
 		"tool": {Name: "semgrep"}, "path": {Path: "/var/lib/openctem/state"}, "name": {Name: "SSL_CERT_FILE"},
 		"replacement": {Name: "SENSOR_TOOLS"}, "suggestion": {Name: "SENSOR_MAX_JOBS"}, "key": {Name: "max_job"},
 		"vars": {Names: []string{"HTTPS_PROXY", "NO_PROXY"}}, "count": {Int: &n}, "exit_code": {Int: &n},
-		"host": {Host: "platform.example.com"}, "cause": {Enum: "server_misbehaving"},
+		"host": {Host: "platform.example.com"}, "age_hours": {Int: &n}, "source": {Host: "iptoasn.com"}, "reason": {Enum: "no_echo"}, "ignored": {Names: []string{"nuclei"}}, "cause": {Enum: "server_misbehaving"},
 	}
 }
 
