@@ -311,10 +311,35 @@ inventory under that one filter, with the default attribution, the same
 table and the same bulk bar (set owner, set criticality, tags); each links to
 the same filter in the inventory. Relationships (`/assets/suggestions`,
 module `relationships`) and Possible duplicates (`/assets/duplicates`) are
-the other reasons and keep their URLs. Counts and rows come from the
-data-scoped asset list, so a reader sees only their own assets. Unplaced
+the other reasons and keep their URLs. Rows come from the data-scoped asset
+list, so a reader sees only their own assets. Unplaced
 (assets in no hierarchy group) and the union view follow with the group
 hierarchy.
+
+### The counts: `GET /assets/attention/summary`
+
+One read gives every reason's count (`validate_primary`, `decide_monitoring`,
+`unscanned`, `no_owner`, `context`, `relationships`, `duplicates`, each
+`{count, capped}`), for the tab's number, the "N reasons need work" line and
+the reasons list. Same permission as the asset list (`assets:read`).
+
+- **No drift from the lists.** Each asset reason is counted with the very
+  params its queue lists with (`assetlist.AttentionReasons`, the web's
+  `ATTENTION_FILTERS`; a web test compares the two), compiled by the list's
+  own `CompileList` as the caller: tenant first, then the caller's data scope
+  and the hidden program assets. The figure is the list's `total`, exact up to
+  10,000 and capped there (`capped: true`).
+- **Relationships and duplicates** are counted over the caller's data scope
+  too (a suggestion pair or a review with an asset the caller cannot see is
+  not counted, as in its list). Duplicates stop at the 100 reviews the page
+  lists. `relationships` is left out when the relationships module is off.
+- **One connection, one count per reason.** The five asset counts run one
+  after the other in a single read transaction, each as its own statement with
+  the list's 5 s timeout (the list's `count(*) ... LIMIT 10001`). A single
+  `count(*) FILTER (WHERE ...)` over the tenant was measured and is not used:
+  it reads every row of the tenant instead of stopping at the cap, and the
+  monitoring-state predicate is evaluated once per reason per row. At 200,000
+  assets it took 7.5 s (over the timeout) against 3.8 s for the bounded counts.
 
 ## Tag filter
 

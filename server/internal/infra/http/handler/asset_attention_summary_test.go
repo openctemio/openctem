@@ -1,0 +1,130 @@
+package handler
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	assetapp "github.com/openctemio/openctem/server/internal/app/asset"
+	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
+	assetdom "github.com/openctemio/openctem/server/pkg/domain/asset"
+	"github.com/openctemio/openctem/server/pkg/domain/assetlist"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/filterspec"
+	"github.com/openctemio/openctem/server/pkg/logger"
+)
+
+// facetRepo is an asset repository that only counts.
+type facetRepo struct {
+	assetdom.Repository
+	counts []assetdom.CappedCount
+	err    error
+	wheres []*filterspec.Where
+}
+
+func (f *facetRepo) CountCapped(_ context.Context, ws []*filterspec.Where) ([]assetdom.CappedCount, error) {
+	f.wheres = ws
+	return f.counts, f.err
+}
+
+type fakeSuggestions struct {
+	n   int64
+	err error
+}
+
+func (f fakeSuggestions) CountPending(context.Context, string) (int64, error) { return f.n, f.err }
+
+type fakeDedup struct {
+	n      int64
+	capped bool
+}
+
+func (f fakeDedup) CountPendingReviews(context.Context, string) (int64, bool, error) {
+	return f.n, f.capped, nil
+}
+
+type fakeModules struct{ readable bool }
+
+func (f fakeModules) IsReadable(context.Context, string, string) bool { return f.readable }
+
+func callAttention(t *testing.T, repo *facetRepo, setup func(*AssetHandler)) (int, map[string]map[string]any) {
+	t.Helper()
+	h := NewAssetHandler(assetapp.NewAssetService(repo, logger.NewNop()), nil, logger.NewNop())
+	setup(h)
+	ctx := context.WithValue(context.Background(), middleware.TenantIDKey, shared.NewID().String())
+	ctx = context.WithValue(ctx, middleware.IsAdminKey, true)
+	req := httptest.NewRequestWithContext(ctx, http.MethodGet, "/api/v1/assets/attention/summary", nil)
+	rec := httptest.NewRecorder()
+	h.AttentionSummary(rec, req)
+	var out map[string]map[string]any
+	_ = json.Unmarshal(rec.Body.Bytes(), &out)
+	return rec.Code, out
+}
+
+func TestAttentionSummary_ReportsEveryReasonFromOneCountEach(t *testing.T) {
+	repo := &facetRepo{counts: []assetdom.CappedCount{{Total: 1}, {Total: 2}, {Total: 3}, {Total: 4}, {Total: assetdom.CountCap, Capped: true}}}
+	code, out := callAttention(t, repo, func(h *AssetHandler) {
+		h.SetAttentionSources(fakeSuggestions{n: 6}, fakeDedup{n: 100, capped: true}, fakeModules{readable: true})
+	})
+	if code != http.StatusOK {
+		t.Fatalf("status %d", code)
+	}
+	want := map[string]float64{"validate_primary": 1, "decide_monitoring": 2, "unscanned": 3, "no_owner": 4, "context": assetdom.CountCap, "relationships": 6, "duplicates": 100}
+	for id, n := range want {
+		if got, _ := out[id]["count"].(float64); got != n {
+			t.Errorf("%s = %v, want %v", id, out[id]["count"], n)
+		}
+	}
+	if out["context"]["capped"] != true || out["duplicates"]["capped"] != true || out["no_owner"]["capped"] != nil {
+		t.Errorf("capped flags wrong: %v", out)
+	}
+	// One count per reason, each a compiled filter that starts with the tenant.
+	if len(repo.wheres) != len(assetlist.AttentionReasons) {
+		t.Fatalf("wheres = %d", len(repo.wheres))
+	}
+	for i, w := range repo.wheres {
+		if !strings.HasPrefix(w.SQL, assetlist.Fields.TenantSQL+" = $") {
+			t.Errorf("reason %s: filter does not start with the tenant: %.80s", assetlist.AttentionReasons[i].ID, w.SQL)
+		}
+	}
+}
+
+func TestAttentionSummary_LeavesOutWhatIsOffOrNotWired(t *testing.T) {
+	repo := &facetRepo{counts: make([]assetdom.CappedCount, len(assetlist.AttentionReasons))}
+	_, off := callAttention(t, repo, func(h *AssetHandler) {
+		h.SetAttentionSources(fakeSuggestions{n: 9}, fakeDedup{n: 1}, fakeModules{readable: false})
+	})
+	if _, ok := off["relationships"]; ok {
+		t.Errorf("relationships listed with the module off: %v", off)
+	}
+	if off["duplicates"]["count"] != float64(1) {
+		t.Errorf("duplicates = %v", off["duplicates"])
+	}
+	_, none := callAttention(t, repo, func(*AssetHandler) {})
+	if _, ok := none["relationships"]; ok {
+		t.Errorf("unwired relationships listed: %v", none)
+	}
+	if _, ok := none["duplicates"]; ok {
+		t.Errorf("unwired duplicates listed: %v", none)
+	}
+	if _, ok := none["no_owner"]; !ok {
+		t.Errorf("asset reasons missing: %v", none)
+	}
+}
+
+func TestAttentionSummary_Errors(t *testing.T) {
+	timeout := &facetRepo{err: assetdom.ErrQueryTimeout}
+	if code, _ := callAttention(t, timeout, func(*AssetHandler) {}); code != http.StatusServiceUnavailable {
+		t.Errorf("timeout = %d, want 503", code)
+	}
+	ok := &facetRepo{counts: make([]assetdom.CappedCount, len(assetlist.AttentionReasons))}
+	if code, _ := callAttention(t, ok, func(h *AssetHandler) {
+		h.SetAttentionSources(fakeSuggestions{err: errors.New("boom")}, nil, nil)
+	}); code != http.StatusInternalServerError {
+		t.Errorf("source failure = %d, want 500", code)
+	}
+}

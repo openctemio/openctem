@@ -264,7 +264,7 @@ Planned pages that do not exist today start inside the budget.
 |  | Technologies, Certificates | `GET /api/v1/attack-surface/technologies`, `/certificates` | tab open | working | read | shipped |
 |  | Endpoints (web) | `GET /api/v1/web-endpoints` | tab open | working | read | shipped |
 |  | Review (found but unknown) | `GET /api/v1/easm/candidates`, `GET /api/v1/easm/suggestions` | tab open | working | read | shipped |
-| Assets: needs attention, categories, groups (/assets/attention, /assets/categories, /assets/groups) | Needs attention counts (Validate primary 3, Decide scope, No owner, Criticality not set, Not scanned in 30 days, Relationships, Possible duplicates; "225 to clear, 18 cleared this week") | `GET /api/v1/assets/attention` | first view | snapshot | assets read, caller scope | planned (new) |
+| Assets: needs attention, categories, groups (/assets/attention, /assets/categories, /assets/groups) | Needs attention counts (Validate primary 3, Decide scope, No owner, Criticality not set, Not scanned in 30 days, Relationships, Possible duplicates; "225 to clear, 18 cleared this week") | `GET /api/v1/assets/attention/summary` | first view | snapshot | assets read, caller scope | shipped |
 |  | Queue rows | `GET /api/v1/assets?attention=<queue>` | first view | working | assets read | shipped, change planned |
 |  | Relationship suggestions | `GET /api/v1/relationships/suggestions`, `/count` | tab open | working | read | shipped |
 |  | Possible duplicates | `GET /api/v1/assets/dedup/reviews` | tab open | working | read | shipped |

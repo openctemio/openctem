@@ -58,6 +58,10 @@ type AssetHandler struct {
 	riskGov            *appfinding.AssetRiskGovernance
 	tagGovernor        TagGovernor
 	savedViews         *savedviewapp.Service
+
+	attentionSuggestions AttentionSuggestionCounter
+	attentionDedup       AttentionDedupCounter
+	attentionModules     AttentionModuleReader
 }
 
 // SetSavedViews wires saved views, so GET /assets?view=<id> runs one.

@@ -1052,6 +1052,12 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	handlers.AssetRelationship.SetAuditService(svc.Audit)
 	handlers.RelationshipSuggestion.SetAuditService(svc.Audit)
 	handlers.AdminDedup.SetAuditService(svc.Audit)
+	// Needs attention's counts: the two reasons that are not asset filters.
+	var attentionSuggestions handler.AttentionSuggestionCounter
+	if svc.RelationshipSuggestion != nil {
+		attentionSuggestions = svc.RelationshipSuggestion
+	}
+	handlers.Asset.SetAttentionSources(attentionSuggestions, handlers.AdminDedup, svc.ModuleGate)
 
 	if svc.SSO != nil {
 		handlers.SSO = handler.NewSSOHandler(svc.SSO, log)
