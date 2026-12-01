@@ -37,6 +37,7 @@ import {
 } from '../api/use-feed-relay'
 import { formatBytes } from '../lib/system'
 import { handleSaveConflict } from './console-setting-parts'
+import { AddRelaySensor } from './feed-relay-add'
 import { stepUpErrorMessage } from './admin-confirm-dialog'
 
 /** At most this many relay sensors may be designated. */
@@ -373,6 +374,25 @@ export function FeedRelayCard({ canEdit }: { canEdit: boolean }) {
         />
       </CardHeader>
       <CardContent className="space-y-5 text-sm">
+        {(data.over_limit?.length ?? 0) > 0 && (
+          <Alert data-testid="feed-relay-over-limit">
+            <AlertDescription>
+              {t(
+                'admin.feedRelay.overLimit',
+                'Enrolled but not used, because three relay sensors are already chosen: {names}. To use one, untick another below and save.',
+                { names: (data.over_limit ?? []).map((id) => sensorName(id)).join(', ') }
+              )}
+            </AlertDescription>
+          </Alert>
+        )}
+        {data.mode === 'direct' && data.sensor_ids.length > 0 && !data.locked && (
+          <p className="text-muted-foreground" data-testid="feed-relay-ready">
+            {t(
+              'admin.feedRelay.readyInDirect',
+              'A relay sensor is ready. Choose Relay below to receive every feed through it.'
+            )}
+          </p>
+        )}
         {data.alerts.length > 0 && (
           <Alert>
             <AlertDescription>
@@ -395,14 +415,24 @@ export function FeedRelayCard({ canEdit }: { canEdit: boolean }) {
 
         {data.mode === 'relay' && (
           <>
-            {data.bootstrap && data.sensors.length === 0 && (
-              <p className="text-muted-foreground">
-                {t(
-                  'admin.feedRelay.bootstrap',
-                  'Relay mode was chosen at install. The bundled sensor is designated as soon as it enrolls and reports that it can relay.'
-                )}
-              </p>
-            )}
+            {data.sensors.length === 0 &&
+              (data.bootstrap ? (
+                <p className="text-muted-foreground" data-testid="feed-relay-pending">
+                  {t(
+                    'admin.feedRelay.bootstrap',
+                    'A relay sensor is on its way. It is used as soon as it enrolls and reports that it can relay.'
+                  )}
+                </p>
+              ) : (
+                <Alert data-testid="feed-relay-empty">
+                  <AlertDescription>
+                    {t(
+                      'admin.feedRelay.emptyRelay',
+                      'Relay mode is on but no relay sensor is set up, so no feed arrives. Add one with the steps under "Add a relay sensor" below.'
+                    )}
+                  </AlertDescription>
+                </Alert>
+              ))}
             {data.feeds.map((f) => (
               <FeedStatusRows key={f.feed} f={f} sensorName={sensorName} />
             ))}
@@ -580,6 +610,9 @@ export function FeedRelayCard({ canEdit }: { canEdit: boolean }) {
             )}
           </div>
         )}
+
+        <Separator />
+        <AddRelaySensor />
 
         {data.mode === 'relay' && (
           <p className="text-muted-foreground">
