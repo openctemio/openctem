@@ -116,8 +116,7 @@ import { Button } from '@/components/ui/button'
 import { ActionMenu, type ActionMenuEntry } from '@/components/ui/action-menu'
 import { DecorativeText } from '@/components/ui/decorative-text'
 import { Tag } from '@/components/ui/tag'
-import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select'
-import { ToolbarSlot } from '@/features/shared/components/toolbar-slot'
+import { ToolbarSelect } from '@/features/shared/components/toolbar-select'
 import {
   ListCount,
   ListTitleRow,
@@ -2503,45 +2502,25 @@ function FindingsContent() {
     query: queryMode.query,
   }
 
-  const groupByLabels = [
-    t('findings.toolbar.groupNone', 'Group'),
-    ...GROUP_BY_DIMENSIONS.map((d) => t(GROUP_BY_LABEL_KEYS[d], GROUP_BY_LABELS[d])),
-  ]
-  const groupByText = groupBy
-    ? t(GROUP_BY_LABEL_KEYS[groupBy], GROUP_BY_LABELS[groupBy])
-    : groupByLabels[0]
   const groupBySelect = (
-    <Select
+    <ToolbarSelect
+      icon={Layers}
+      label={t('findings.toolbar.groupBy', 'Group by')}
       value={groupBy ?? 'none'}
+      options={[
+        { value: 'none', label: t('findings.toolbar.groupNone', 'No grouping') },
+        ...GROUP_BY_DIMENSIONS.map((d) => ({
+          value: d,
+          label: t(GROUP_BY_LABEL_KEYS[d], GROUP_BY_LABELS[d]),
+        })),
+      ]}
       onValueChange={(v) => {
         setViewParam('')
         setGroupParam(v === 'none' ? '' : v)
       }}
-    >
-      <SelectTrigger
-        iconOnlyBelow="@5xl/toolbar"
-        className="w-auto gap-2"
-        aria-label={t('findings.toolbar.groupLabel', 'Group findings')}
-        // The value, in full, as the tooltip and the accessible description.
-        title={groupByText}
-      >
-        <Layers className="h-4 w-4 text-muted-foreground" />
-        {/* One width whatever the grouping: sized by every label. */}
-        <span className="sr-only @5xl/toolbar:not-sr-only group-data-[fold=true]/toolbar:sr-only">
-          <ToolbarSlot options={groupByLabels} className="max-w-40">
-            {groupByText}
-          </ToolbarSlot>
-        </span>
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value="none">{t('findings.toolbar.groupNone', 'Group')}</SelectItem>
-        {GROUP_BY_DIMENSIONS.map((d) => (
-          <SelectItem key={d} value={d}>
-            {t(GROUP_BY_LABEL_KEYS[d], GROUP_BY_LABELS[d])}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+      iconOnlyBelow="@5xl/toolbar"
+      data-testid="findings-group-by"
+    />
   )
 
   const refreshButton = (

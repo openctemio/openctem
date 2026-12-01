@@ -125,7 +125,7 @@ for (const width of [375, 390, 768, 1440] as const) {
       await page.keyboard.press('Escape')
       await expect(menu).toBeHidden()
 
-      const group = page.getByRole('combobox', { name: 'Group findings' })
+      const group = page.getByRole('combobox', { name: /^Group by/ })
       await expect(group).toBeVisible()
       const t = await settledRect(group)
       await group.click()
