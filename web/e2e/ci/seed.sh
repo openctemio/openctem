@@ -99,6 +99,24 @@ fi
 call POST /api/v1/auth/token "{\"tenant_id\":\"$TENANT_ID\"}"
 ACCESS_TOKEN=$(jq -r .access_token <<<"$BODY")
 
+log "vulnerability feeds off"
+# The API image imports the public vulnerability bundle (VULNFEED_BASE_URL
+# defaults to the official release) and EPSS at start-up, so what the stack
+# holds depends on the publisher's clock and on the network: once the newest
+# data is older than the freshness limit (12 hours), every page shows the
+# "Vulnerability data is out of date" banner and the first-load stability
+# specs fail at a certain hour of the day. A CI stack needs no feed data (the
+# CVE catalog rows are seeded below): switch the sources off, which the
+# freshness watch does not expect anything from, and drop what an import
+# already wrote and the watch's stored answer, so the banner is off from the
+# first page. A spec of the banner itself mocks /api/v1/threat-intel/freshness.
+docker run --rm -i --network "$NETWORK" -e PGCONNECT_TIMEOUT=10 "${PSQL_IMAGE:-postgres:17-alpine}" \
+  psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -qtA >/dev/null <<'SQL'
+UPDATE threat_intel_sync_status SET is_enabled = false;
+DELETE FROM cve_records;
+DELETE FROM platform_settings WHERE key = 'feed_freshness.state';
+SQL
+
 log "assets"
 call POST /api/v1/assets '{"name":"e2e-web.example.com","type":"domain","criticality":"high","description":"e2e asset","tags":["e2e"]}'
 call POST /api/v1/assets '{"name":"10.20.30.40","type":"ip_address","criticality":"medium"}'

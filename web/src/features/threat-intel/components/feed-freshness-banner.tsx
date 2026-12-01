@@ -12,6 +12,12 @@ import { useFeedFreshness } from '../hooks/use-feed-freshness'
  * older than its limit: new vulnerabilities may be missing from findings and
  * alerts. It cannot be dismissed; it goes away when the data is current
  * again. The platform administrators are alerted by the server.
+ *
+ * It answers after the page has drawn (its own request, after the session
+ * bootstrap), and nothing on a page may move once drawn: so it takes no room
+ * in the page. It sits at the foot of the scrolling page area as a notice on
+ * a zero-height anchor (sticky to the bottom edge, drawn over the page), so
+ * its arrival moves no title, toolbar or row at any width.
  */
 export function FeedFreshnessBanner() {
   const { t, locale } = useTranslation()
@@ -44,34 +50,37 @@ export function FeedFreshnessBanner() {
 
   return (
     <div
-      className="px-4 pt-2"
+      className="pointer-events-none sticky bottom-0 z-30 h-0"
+      data-slot="shell-notice-anchor"
       role="region"
       aria-label={t('threatIntel.freshness.banner.region', 'Vulnerability data status')}
     >
-      <div
-        role="alert"
-        data-testid="feed-freshness-banner"
-        className="flex items-start gap-3 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm"
-      >
-        <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-        <p
-          className="min-w-0 flex-1 break-words"
-          title={
-            freshness.stale_since
-              ? formatLocalized(freshness.stale_since, locale, { time: true })
-              : undefined
-          }
+      <div className="pointer-events-auto absolute inset-x-0 bottom-0 bg-background px-4 py-2">
+        <div
+          role="alert"
+          data-testid="feed-freshness-banner"
+          className="flex items-start gap-3 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sm shadow-sm"
         >
-          {what}{' '}
-          {which.length > 0 &&
-            t('threatIntel.freshness.banner.which', 'Affected: {list}.', {
-              list: which.join(', '),
-            }) + ' '}
-          {t(
-            'threatIntel.freshness.banner.impact',
-            'New vulnerabilities may not be shown. The platform administrators have been told.'
-          )}
-        </p>
+          <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+          <p
+            className="min-w-0 flex-1 break-words"
+            title={
+              freshness.stale_since
+                ? formatLocalized(freshness.stale_since, locale, { time: true })
+                : undefined
+            }
+          >
+            {what}{' '}
+            {which.length > 0 &&
+              t('threatIntel.freshness.banner.which', 'Affected: {list}.', {
+                list: which.join(', '),
+              }) + ' '}
+            {t(
+              'threatIntel.freshness.banner.impact',
+              'New vulnerabilities may not be shown. The platform administrators have been told.'
+            )}
+          </p>
+        </div>
       </div>
     </div>
   )
