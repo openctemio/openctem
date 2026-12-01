@@ -49,17 +49,30 @@ describe('ToolbarSelect', () => {
     expect(trigger).toHaveAttribute('title', 'Group by: Severity')
   })
 
-  it('sizes to its content: no reserved copies of other values, only a min and max width', () => {
+  it('keeps the width of its widest text, whatever is chosen', () => {
     const trigger = renderGroup('none')
-    // The old slot laid every option out invisibly to reserve the widest.
-    expect(trigger.querySelector('[data-slot="toolbar-slot"]')).toBeNull()
-    expect(trigger.querySelectorAll('[aria-hidden="true"][data-label]')).toHaveLength(0)
+    // Every text it can show, laid out invisibly in one cell: the widest sets
+    // the width, so choosing a value never moves the header.
+    const slot = trigger.querySelector('[data-slot="toolbar-slot"]') as HTMLElement
+    expect(slot).not.toBeNull()
+    expect(
+      [...slot.querySelectorAll('[aria-hidden="true"][data-label]')].map((h) =>
+        h.getAttribute('data-label')
+      )
+    ).toEqual([
+      'Group by',
+      'Group by',
+      'Group by: CVE',
+      'Group by: Severity',
+      'Group by: Component',
+    ])
+    // Clamped between 6rem and 16rem; no width of its own.
     expect(trigger).toHaveClass('min-w-24', 'max-w-64')
     expect(trigger.className).not.toMatch(/(^|\s)w-(\d|\[)/)
-    // A longer value ends in an ellipsis with its full text as the title.
-    const text = trigger.querySelector('[data-slot="select-text"]') as HTMLElement
-    expect(text).toHaveClass('truncate')
-    expect(text).toHaveAttribute('data-cut-tooltip')
+    // The value shown takes no width of its own and ends in an ellipsis.
+    const value = slot.lastElementChild as HTMLElement
+    expect(value).toHaveClass('w-0', 'min-w-full', 'truncate')
+    expect(value).toHaveAttribute('title', 'Group by')
   })
 
   it('passes the option value through unchanged and lists "No grouping"', async () => {
