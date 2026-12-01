@@ -36,7 +36,11 @@ func newFeedRelayService(cfg *config.Config, db *sql.DB, repos *Repositories, s 
 		fc.Signer = signerclient.NewClient(sock, cfg.SensorConfig.SignerTimeout)
 	}
 	repo := postgres.NewFeedRelayRoundRepository(&postgres.DB{DB: db})
-	return feedrelay.NewService(fc, repo, repo, repos.Sensor, repos.PlatformSetting, s.SettingRecorder, log)
+	svc := feedrelay.NewService(fc, repo, repo, repos.Sensor, repos.PlatformSetting, s.SettingRecorder, log)
+	if repos.AdminAuditLog != nil {
+		svc.SetAudit(repos.AdminAuditLog)
+	}
+	return svc
 }
 
 // registerRelayFeeds adds the feeds the relay serves: the vulnerability
