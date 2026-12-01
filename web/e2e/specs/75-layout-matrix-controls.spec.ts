@@ -475,3 +475,48 @@ test.describe('tab strip cue and bare counts (report only)', { tag: ['@shell'] }
     expect(found.bareCounts).toEqual([])
   })
 })
+
+test.describe('layout matrix detector: page dead room', { tag: ['@shell'] }, () => {
+  const page2 = (inner: string) =>
+    `<main><div data-slot="page-stack" style="width:1400px">
+      <div data-slot="page-header"><h1>Assets</h1></div>
+      ${inner}
+    </div></main>`
+  const cards = (maxWidth: string) =>
+    `<div><div style="max-width:${maxWidth};display:flex;flex-direction:column;gap:8px">
+      ${'<div style="border:1px solid #ccc;height:64px">No owner 1,401</div>'.repeat(4)}
+    </div></div>`
+
+  test('flags content capped in one corner of a wide page', async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 900 })
+    await page.setContent(doc(page2(cards('840px'))))
+    const found = await findMatrixBreaks(page)
+    expect(found.pageDeadRoom.join('\n')).toMatch(/content ends at 60% of the page/)
+  })
+
+  test('is quiet when the content uses the width, below 1440 px, or for an empty state', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1600, height: 900 })
+    await page.setContent(
+      doc(
+        page2(
+          `<div style="display:grid;grid-template-columns:360px 1fr;gap:24px">${cards('360px')}<table style="width:100%;border:1px solid #ccc"><tr><td>row</td></tr></table></div>`
+        )
+      )
+    )
+    expect((await findMatrixBreaks(page)).pageDeadRoom).toEqual([])
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await page.setContent(doc(page2(cards('840px'))))
+    expect((await findMatrixBreaks(page)).pageDeadRoom).toEqual([])
+    await page.setViewportSize({ width: 1600, height: 900 })
+    await page.setContent(
+      doc(
+        page2(
+          `<div data-slot="empty-state" style="max-width:400px;height:240px;border:1px dashed #ccc">Nothing yet</div>`
+        )
+      )
+    )
+    expect((await findMatrixBreaks(page)).pageDeadRoom).toEqual([])
+  })
+})
