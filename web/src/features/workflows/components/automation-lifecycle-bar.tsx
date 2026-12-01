@@ -380,7 +380,6 @@ export function AutomationLifecycleBar({
           <Select value={String(limit)} onValueChange={(v) => setLimit(Number(v))}>
             <SelectTrigger
               size="sm"
-              className="w-[76px]"
               aria-label={t('automations.preview.limit', 'Subjects to preview')}
             >
               <SelectValue />

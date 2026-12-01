@@ -36,7 +36,7 @@ import {
 import { NoAccessState } from '@/features/shared/components/no-access-state'
 import { RemovableFilterChip } from '@/features/shared/components/removable-filter-chip'
 import { AddFilterPanel } from '@/features/shared/components/add-filter-panel'
-import { ToolbarSlot } from '@/features/shared/components/toolbar-slot'
+import { ToolbarSelect } from '@/features/shared/components/toolbar-select'
 import {
   AssetDetailSheet,
   StatCard,
@@ -50,13 +50,6 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { ActionMenu, type ActionMenuEntry } from '@/components/ui/action-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import { toast } from 'sonner'
 import {
   KeyRound,
@@ -674,34 +667,23 @@ export default function CredentialsPage() {
     />
   )
 
-  const groupLabels = [
-    t('credentials.group.none', 'No grouping'),
-    t('credentials.group.identity', 'Identity'),
-  ]
-  const groupText = groupLabels[identityView ? 1 : 0]
   // Group sits at the toolbar's end from 768 px; on a phone it is in the
   // Filters sheet, so the toolbar's second line holds only the chips.
   const groupSelect = (
-    <Select value={groupValue} onValueChange={(v) => setGroup(v as 'none' | 'identity')}>
-      <SelectTrigger
-        iconOnlyBelow="@5xl/toolbar"
-        className="w-auto gap-2 max-md:hidden"
-        aria-label={t('credentials.group.aria', 'Group credential leaks')}
-        title={groupText}
-      >
-        <Layers className="h-4 w-4 text-muted-foreground" aria-hidden />
-        {/* One width whatever the grouping: sized by every label. */}
-        <span className="sr-only @5xl/toolbar:not-sr-only group-data-[fold=true]/toolbar:sr-only">
-          <ToolbarSlot options={groupLabels} className="max-w-40">
-            <SelectValue />
-          </ToolbarSlot>
-        </span>
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value="none">{groupLabels[0]}</SelectItem>
-        <SelectItem value="identity">{groupLabels[1]}</SelectItem>
-      </SelectContent>
-    </Select>
+    <ToolbarSelect
+      icon={Layers}
+      label={t('credentials.group.by', 'Group by')}
+      value={groupValue}
+      noneValue="none"
+      options={[
+        { value: 'none', label: t('credentials.group.none', 'No grouping') },
+        { value: 'identity', label: t('credentials.group.identity', 'Identity') },
+      ]}
+      onValueChange={(v) => setGroup(v)}
+      iconOnlyBelow="@5xl/toolbar"
+      className="max-md:hidden"
+      aria-label={t('credentials.group.aria', 'Group credential leaks')}
+    />
   )
 
   // Title row: the view, its count once, Modified + Reset; Refresh, Export

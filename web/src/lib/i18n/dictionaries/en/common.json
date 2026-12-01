@@ -310,6 +310,7 @@
   "common.table.updated": "Updated",
   "common.templateSourceSyncFailed": "Could not sync the template source.",
   "common.theList": "the list",
+  "common.toolbarSelect.value": "{label}: {value}",
   "common.unexpectedError": "An unexpected error occurred",
   "common.unsafeLink": "Link not opened: the URL uses a scheme that is not allowed",
   "common.viewSwitcher.label": "View",

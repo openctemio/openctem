@@ -1,7 +1,7 @@
 /**
  * Governance: a menu is as wide as its content (the kit's floor and ceiling in
- * components/ui/dropdown-menu.tsx: at least the trigger or 128 px, 160 px with
- * icons, at most 360 px or the screen less its gutters). A fixed width on a
+ * components/ui/dropdown-menu.tsx: at least the trigger, at most 360 px or the
+ * screen less its gutters). A fixed width on a
  * menu, popover or select list padded short lists out to 256 px or more: a
  * two-item status menu opened as a wide panel. This test fails on a width
  * class (`w-*`, `min-w-*`, `max-w-*`) on one of them unless the file and
