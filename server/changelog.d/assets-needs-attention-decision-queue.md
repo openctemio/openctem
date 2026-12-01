@@ -7,7 +7,7 @@
   days, then owner and criticality, then relationships and duplicates). Reasons at 0 fold into one "All clear"
   line instead of a card each.
 - Each reason keeps its own address (`/assets/attention/no-owner`, `/assets/suggestions`, ...), so a reason can
-  be linked to, reloaded and reached with Back. Below 1024 px the list is the page and a reason opens as a full
+  be linked to, reloaded and reached with Back. Below 1440 px the list is the page and a reason opens as a full
   view with Back.
 - Decide monitoring and Validate primary assets lead the bulk bar with "Decide": Ours, Watch only, Ours on
   third-party infrastructure, Not ours (Assign owner and Set criticality move under More). Not ours asks first

@@ -8,7 +8,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, within } from '@testing-library/react'
 
-const vp = vi.hoisted(() => ({ phone: false, tablet: false }))
+const vp = vi.hoisted(() => ({ wide: true }))
 
 vi.mock('next/link', () => ({
   default: ({ href, children, ...rest }: { href: string; children: React.ReactNode }) => (
@@ -18,10 +18,7 @@ vi.mock('next/link', () => ({
   ),
   useLinkStatus: () => ({ pending: false }),
 }))
-vi.mock('@/hooks/use-mobile', () => ({
-  useIsMobile: () => vp.phone,
-  useIsTablet: () => vp.tablet,
-}))
+vi.mock('@/hooks/use-mobile', () => ({ useIsSplitWide: () => vp.wide }))
 
 import {
   DecisionQueue,
@@ -61,8 +58,7 @@ function renderQueue(selectedId?: string, reasons = REASONS) {
 }
 
 beforeEach(() => {
-  vp.phone = false
-  vp.tablet = false
+  vp.wide = true
   body.mockClear()
 })
 
@@ -71,6 +67,12 @@ describe('pickReason', () => {
     expect(pickReason(REASONS, 'context')?.id).toBe('context')
     expect(pickReason(REASONS, undefined)?.id).toBe('decide')
     expect(pickReason(REASONS, 'unknown')?.id).toBe('decide')
+  })
+
+  it('picks in list order: waits for the counts before a reason with work', () => {
+    const early = REASONS.map((r) => (r.id === 'primary' ? { ...r, count: undefined } : r))
+    // "decide" already has work, but "primary" before it is still loading.
+    expect(pickReason(early, undefined)).toBeNull()
   })
 
   it('waits for the counts before picking, then falls back to a view', () => {
@@ -134,13 +136,9 @@ describe('DecisionQueue, wide screen', () => {
   })
 })
 
-describe('DecisionQueue, below 1024 px', () => {
-  it.each([
-    ['phone', true, false],
-    ['tablet', false, true],
-  ])('on a %s the list is the page and nothing else is read', (_, phone, tablet) => {
-    vp.phone = phone
-    vp.tablet = tablet
+describe('DecisionQueue, below 1440 px', () => {
+  it('the list is the page and nothing else is read', () => {
+    vp.wide = false
     renderQueue()
     expect(screen.getByTestId('decision-queue')).toHaveAttribute('data-layout', 'pushed')
     expect(screen.getByRole('navigation', { name: 'Reasons' })).toBeInTheDocument()
@@ -149,7 +147,7 @@ describe('DecisionQueue, below 1024 px', () => {
   })
 
   it('a reason in the address opens as a full view with Back to the list', () => {
-    vp.phone = true
+    vp.wide = false
     renderQueue('owner')
     expect(screen.queryByRole('navigation', { name: 'Reasons' })).toBeNull()
     expect(screen.getByTestId('body')).toHaveTextContent('owner')
