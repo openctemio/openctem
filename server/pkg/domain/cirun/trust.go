@@ -96,7 +96,7 @@ type Rules struct {
 	Events []string `json:"events,omitempty"`
 	// AllowForkPullRequests admits events that run code from a fork with the
 	// base repository's identity (pull_request_target, workflow_run,
-	// external_pull_request_event). Off by default.
+	// issue_comment, external_pull_request_event). Off by default.
 	AllowForkPullRequests bool `json:"allow_fork_pull_requests,omitempty"`
 	// RequireProtectedRef admits only pipelines on a protected branch or tag.
 	// GitLab: the token's ref_protected claim. GitHub tokens carry no such
