@@ -25,6 +25,9 @@ import (
 // ApprovalGate decides whether a run may start (*scangov.Service).
 type ApprovalGate interface {
 	CheckRun(ctx context.Context, sc *scan.Scan, def scangov.Definition, facts scangov.Facts, actor string) error
+	// GovernsRuns reports whether the organization's mode in force is On
+	// or Strict.
+	GovernsRuns(ctx context.Context, tenantID shared.ID) (bool, error)
 }
 
 // GovernanceAssets reads the inventory facts of a scan's targets

@@ -24,6 +24,16 @@ import (
 // answer 400.
 var ErrCommandTargetRefused = errors.New("scan command target refused")
 
+// ErrCommandApprovalRequired refuses a scan command while the
+// organization's scan approval mode is On or Strict: a command is not a run
+// of a saved scan, so no approval can cover it. The caller runs the scan
+// from Scans (submitted for approval) or as an emergency run, which asks
+// for a critical step-up and a reason, is audited critical and tells every
+// administrator.
+var ErrCommandApprovalRequired = shared.NewDomainError("SCAN_APPROVAL_REQUIRED",
+	"scan approval is on for this organization: run the scan from Scans and submit it for approval, or start an emergency run",
+	shared.ErrConflict)
+
 // GatedCommand is a scan command payload after the target checks.
 type GatedCommand struct {
 	// Payload is the input payload with `target` and `targets` rewritten
@@ -43,6 +53,8 @@ type GatedCommand struct {
 // GateCommandPayload checks a `scan` command payload created outside a scan
 // run (POST /api/v1/commands) the way a scan trigger checks its targets:
 //
+//   - while the organization's scan approval mode is On or Strict, no scan
+//     command is accepted (ErrCommandApprovalRequired);
 //   - every target passes the scan target validator, which refuses internal,
 //     loopback and link-local addresses unless a scan zone of the tenant
 //     covers them (the private-range policy of scan create);
@@ -56,6 +68,9 @@ type GatedCommand struct {
 // command is refused as a whole: the caller named those targets explicitly.
 // sensorID is the sensor the command is pinned to, or nil.
 func (s *Service) GateCommandPayload(ctx context.Context, tenantID shared.ID, sensorID *shared.ID, payload json.RawMessage) (*GatedCommand, error) {
+	if err := s.refuseGovernedCommand(ctx, tenantID); err != nil {
+		return nil, err
+	}
 	fields, targets, err := commandTargets(payload)
 	if err != nil {
 		return nil, err
@@ -121,6 +136,25 @@ func (s *Service) GateCommandPayload(ctx context.Context, tenantID shared.ID, se
 		return nil, fmt.Errorf("encode scan command payload: %w", err)
 	}
 	return &GatedCommand{Payload: out, Targets: checked, ScanZoneID: zoneID, Tier: tier}, nil
+}
+
+// refuseGovernedCommand refuses every scan command while the organization's
+// scan approval mode is On or Strict (ErrCommandApprovalRequired). A mode
+// that cannot be read refuses the command too (fail closed). Without an
+// approval gate (an installation that does not wire governance) nothing is
+// refused here.
+func (s *Service) refuseGovernedCommand(ctx context.Context, tenantID shared.ID) error {
+	if s.approvalGate == nil {
+		return nil
+	}
+	governed, err := s.approvalGate.GovernsRuns(ctx, tenantID)
+	if err != nil {
+		return fmt.Errorf("scan approval could not be checked, command refused: %w", err)
+	}
+	if governed {
+		return ErrCommandApprovalRequired
+	}
+	return nil
 }
 
 func refused(msg string) error {
