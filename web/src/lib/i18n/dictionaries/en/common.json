@@ -105,6 +105,7 @@
   "common.cvss.vector": "CVSS vector",
   "common.cvss.version": "CVSS version",
   "common.dangerZone": "Danger zone",
+  "common.decisionQueue.allClear": "All clear: {names}",
   "common.detailSheet.description": "Details",
   "common.editNamed": "Edit {name}",
   "common.empty.noResults": "No results",

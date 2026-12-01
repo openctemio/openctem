@@ -42,11 +42,10 @@ vi.mock('@/features/relationships/api/use-relationship-suggestions', () => ({
   useUpdateSuggestionType: () => trigger,
   useApproveBatchSuggestions: () => ({ trigger: perms.approveBatch, isMutating: false }),
 }))
-vi.mock('@/features/assets/components/assets-section-tabs', () => ({
-  AssetsSectionTabs: () => null,
-}))
-vi.mock('@/features/assets/components/attention/attention-queue-header', () => ({
-  AttentionQueueHeader: () => null,
+// The pane's head draws the reason's actions (Scan, Approve all).
+vi.mock('@/features/shared/components/queue', async (orig) => ({
+  ...(await orig<typeof import('@/features/shared/components/queue')>()),
+  DecisionQueueHeader: ({ actions }: { actions?: React.ReactNode }) => <div>{actions}</div>,
 }))
 vi.mock('@/hooks/use-list-params', () => ({
   useListParams: () => ({
@@ -62,7 +61,7 @@ vi.mock('@/hooks/use-list-params', () => ({
 }))
 vi.mock('@/hooks/use-mobile', () => ({ useIsMobile: () => false }))
 
-import RelationshipSuggestionsPage from '../page'
+import { RelationshipSuggestionsQueue as RelationshipSuggestionsPage } from '../relationship-suggestions-queue'
 
 describe('Relationship suggestions: approving asks first', () => {
   beforeEach(() => {

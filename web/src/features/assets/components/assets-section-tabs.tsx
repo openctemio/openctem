@@ -4,9 +4,9 @@ import { useMemo } from 'react'
 import { usePathname } from 'next/navigation'
 import { useTranslation } from '@/context/i18n-provider'
 import { GatedSectionTabs } from '@/features/shared'
-import { ASSETS_SECTION_TABS } from '@/config/section-tabs'
+import { ASSET_ATTENTION_REASONS, ASSETS_SECTION_TABS } from '@/config/section-tabs'
 import { useVisibleSectionTabs } from '@/lib/permissions'
-import { useAttentionCount } from './attention/use-attention-count'
+import { useAttentionSummary } from './attention/use-attention-count'
 
 /** The tab label's i18n key, by route (the config holds the English fallback). */
 const TAB_LABEL_KEYS: Record<string, string> = {
@@ -18,31 +18,38 @@ const TAB_LABEL_KEYS: Record<string, string> = {
 
 const ATTENTION_HREF = '/assets/attention'
 /**
- * The pages that send the count's request anyway: the inventory (its tab
- * strip is where the figure is read first) and the Needs attention landing
- * (its Decide monitoring row). Other Assets pages show it from the cache only.
+ * The pages that send the counts' requests anyway: the inventory (its tab
+ * strip is where the figure is read first) and Needs attention (its reasons
+ * list). Other Assets pages show it from the cache only.
  */
-const FETCHES_COUNT: readonly string[] = ['/assets', ATTENTION_HREF]
+const FETCHES_COUNT = (path: string) =>
+  path === '/assets' ||
+  path.startsWith(ATTENTION_HREF) ||
+  path === '/assets/suggestions' ||
+  path === '/assets/duplicates'
 
 /**
- * Inventory · Needs attention · Groups · Activity, the route
- * tabs of Discovery > Assets (research/242 D1). Placed directly under the
- * page's `PageHeader` (see docs/ui-style-contract.md); the next block carries
- * `mt-5`.
+ * Inventory, Needs attention, Groups, Activity: the route tabs of
+ * Discovery > Assets (research/242 D1), directly under the page's
+ * `PageHeader` (see docs/ui-style-contract.md).
  *
- * Needs attention shows how many assets wait for a scoping decision (the
- * "Decide monitoring" queue, which holds the root domains to validate too),
- * asked only when that tab is visible. It is the same one-row request the
- * landing's Decide monitoring row sends, so the figure is the reader's own
- * scope and the request is shared, not repeated; pages that do not send it
- * for themselves add no request (cache only). Zero shows nothing.
+ * Needs attention shows how many reasons have work (the reasons listed on
+ * that page, not a sum of assets: one asset can miss an owner and a scan at
+ * once). The page itself says it in words over its list ("3 reasons need
+ * work"); here the unit is read by assistive technology and shown on hover.
+ * Each reason's count is the one-row read its own list sends, so the figure
+ * is the reader's own data scope and the requests are shared with the page,
+ * never repeated; pages that do not send them for themselves add no request
+ * (cache only). Zero shows nothing.
  */
 export function AssetsSectionTabs() {
   const { t } = useTranslation()
   const visible = useVisibleSectionTabs(ASSETS_SECTION_TABS)
   const showsAttention = visible.some((tab) => tab.href === ATTENTION_HREF)
-  const cacheOnly = !FETCHES_COUNT.includes(usePathname() ?? '')
-  const waiting = useAttentionCount('decide_monitoring', showsAttention, { cacheOnly })
+  const cacheOnly = !FETCHES_COUNT(usePathname() ?? '')
+  const reasons = useVisibleSectionTabs(ASSET_ATTENTION_REASONS)
+  const reasonIds = useMemo(() => new Set(reasons.map((r) => r.id as string)), [reasons])
+  const { withWork: waiting } = useAttentionSummary(reasonIds, showsAttention, { cacheOnly })
   const tabs = useMemo(
     () =>
       ASSETS_SECTION_TABS.map((tab) => {
@@ -58,8 +65,8 @@ export function AssetsSectionTabs() {
       counts={{ [ATTENTION_HREF]: waiting }}
       countUnits={{
         [ATTENTION_HREF]: t(
-          'assets.tabs.attentionCountUnit',
-          '{count, plural, one {asset waiting} other {assets waiting}}',
+          'assets.tabs.attentionReasonsUnit',
+          '{count, plural, one {reason needs work} other {reasons need work}}',
           { count: waiting ?? 0 }
         ),
       }}

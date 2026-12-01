@@ -105,6 +105,7 @@
   "common.cvss.vector": "Vector CVSS",
   "common.cvss.version": "Phiên bản CVSS",
   "common.dangerZone": "Vùng nguy hiểm",
+  "common.decisionQueue.allClear": "Đã xong: {names}",
   "common.detailSheet.description": "Chi tiết",
   "common.editNamed": "Sửa {name}",
   "common.empty.noResults": "Không có kết quả",

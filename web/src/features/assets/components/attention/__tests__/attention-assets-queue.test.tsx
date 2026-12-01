@@ -1,8 +1,10 @@
 /**
- * Needs attention, asset reasons: each reason lists the inventory under one
- * fixed filter (with the default attribution, so names awaiting review stay
- * out), says how many assets it holds, links to the same filter in the
- * inventory, and shows nothing without assets:read.
+ * Needs attention, asset reasons (the reason's pane of the decision queue):
+ * each reason lists the inventory under one fixed filter (with the default
+ * attribution, so names awaiting review stay out), says how many assets it
+ * holds, links to the same filter in the inventory, leads the bulk bar with
+ * the ownership decisions only where deciding is the job, and re-reads every
+ * reason's count after a bulk change.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
@@ -21,6 +23,8 @@ const state = vi.hoisted(() => ({
   setSorting: vi.fn(),
   tableProps: {} as Record<string, unknown>,
   headerProps: {} as Record<string, unknown>,
+  bulkArgs: [] as { decisions?: boolean; onDone: () => void }[],
+  globalMutate: vi.fn(),
 }))
 
 vi.mock('next/link', () => ({
@@ -35,7 +39,8 @@ vi.mock('@/lib/permissions', () => ({
   Permission: { AssetsRead: 'assets:read', AssetsWrite: 'assets:write' },
   usePermissions: () => ({ can: (p: string) => p === 'assets:read' && state.canRead }),
 }))
-vi.mock('../../../hooks/use-assets', () => ({
+vi.mock('../../../hooks/use-assets', async (orig) => ({
+  assetListKey: (await orig<typeof import('../../../hooks/use-assets')>()).assetListKey,
   useAssets: (q: AssetSearchFilters) => {
     state.queries.push(q)
     return {
@@ -49,17 +54,17 @@ vi.mock('../../../hooks/use-assets', () => ({
   },
 }))
 vi.mock('../../assets-section-tabs', () => ({ AssetsSectionTabs: () => null }))
-vi.mock('../attention-queue-header', () => ({
-  AttentionQueueHeader: (p: {
-    reason: string
-    count?: number
-    inventoryHref?: string
-    moreItems?: unknown[]
-  }) => {
+vi.mock('swr', async (orig) => ({
+  ...(await orig<typeof import('swr')>()),
+  useSWRConfig: () => ({ mutate: state.globalMutate }),
+}))
+vi.mock('@/features/shared/components/queue', async (orig) => ({
+  ...(await orig<typeof import('@/features/shared/components/queue')>()),
+  DecisionQueueHeader: (p: { count?: number; actions?: React.ReactNode }) => {
     state.headerProps = p
     return (
-      <div data-testid="queue-header" data-reason={p.reason} data-count={p.count}>
-        <a href={p.inventoryHref}>Open in the inventory</a>
+      <div data-testid="queue-header" data-count={p.count}>
+        {p.actions}
       </div>
     )
   },
@@ -76,12 +81,20 @@ vi.mock('../../inventory/inventory-table', () => ({
   },
 }))
 vi.mock('../../inventory/inventory-bulk-bar', () => ({
-  useInventoryTableBulk: () => ({
-    bulk: state.canWrite ? { rowLabel: () => '' } : undefined,
-    dialogs: null,
-    resetKey: 0,
-    clear: () => {},
-  }),
+  useInventoryTableBulk: (a: { decisions?: boolean; onDone: () => void }) => (
+    state.bulkArgs.push(a),
+    {
+      bulk: state.canWrite ? { rowLabel: () => '' } : undefined,
+      dialogs: null,
+      resetKey: 0,
+      clear: () => {},
+    }
+  ),
+}))
+vi.mock('@/components/ui/action-menu', () => ({
+  ActionMenu: (p: { items: { id: string }[] }) => (
+    <div data-testid="more" data-items={p.items.map((i) => i.id).join(',')} />
+  ),
 }))
 vi.mock('@/hooks/use-mobile', () => ({ useIsMobile: () => state.phone }))
 vi.mock('@/hooks/use-list-params', () => ({
@@ -94,7 +107,7 @@ vi.mock('@/hooks/use-list-params', () => ({
   }),
 }))
 
-import { AttentionAssetsPage } from '../attention-assets-page'
+import { AttentionAssetsQueue as AttentionAssetsPage } from '../attention-assets-queue'
 
 beforeEach(() => {
   state.canRead = true
@@ -107,9 +120,11 @@ beforeEach(() => {
   state.canWrite = false
   state.setPagination.mockClear()
   state.setSorting.mockClear()
+  state.bulkArgs = []
+  state.globalMutate.mockClear()
 })
 
-describe('AttentionAssetsPage', () => {
+describe('AttentionAssetsQueue', () => {
   it.each([
     ['no_owner', { hasOwner: false }, 'has_owner=false'],
     ['context', { criticalities: ['none'] }, 'criticalities=none'],
@@ -122,22 +137,30 @@ describe('AttentionAssetsPage', () => {
     expect(q.attribution).not.toContain('needs_review')
     expect(q.attribution).not.toContain('rejected')
     const header = screen.getByTestId('queue-header')
-    expect(header).toHaveAttribute('data-reason', reason)
     expect(header).toHaveAttribute('data-count', '468')
     expect(screen.getByRole('link', { name: /open in the inventory/i })).toHaveAttribute(
       'href',
       `/assets?${qs}`
     )
-    // One tab row only: the reasons are no longer a second tablist.
-    expect(screen.queryByRole('navigation', { name: 'Needs attention reasons' })).toBeNull()
-    expect(screen.queryByTestId('attention-summary')).toBeNull()
   })
 
-  it('shows only the access message without assets:read, and asks for nothing it shows', () => {
-    state.canRead = false
+  it('leads the bulk bar with the ownership decisions only on the scoping reasons', () => {
+    render(<AttentionAssetsPage reason="decide_monitoring" />)
+    expect(state.bulkArgs.at(-1)?.decisions).toBe(true)
+    render(<AttentionAssetsPage reason="validate_primary" />)
+    expect(state.bulkArgs.at(-1)?.decisions).toBe(true)
     render(<AttentionAssetsPage reason="no_owner" />)
-    expect(screen.getByText('You do not have access to assets')).toBeInTheDocument()
-    expect(screen.queryByTestId('table')).toBeNull()
+    expect(state.bulkArgs.at(-1)?.decisions).toBe(false)
+  })
+
+  it('a bulk change re-reads every asset reason count, not only this list', () => {
+    render(<AttentionAssetsPage reason="no_owner" />)
+    state.bulkArgs.at(-1)!.onDone()
+    const keys = state.globalMutate.mock.calls.map((c) => String(c[0]))
+    expect(keys).toHaveLength(5)
+    expect(keys.some((k) => k.includes('has_owner=false'))).toBe(true)
+    expect(keys.some((k) => k.includes('criticality=none'))).toBe(true)
+    expect(keys.every((k) => k.includes('per_page=1'))).toBe(true)
   })
 
   it('reads page, size and riskiest-first sort from the address and writes changes there', () => {
@@ -184,14 +207,13 @@ describe('AttentionAssetsPage', () => {
     state.phone = true
     state.canWrite = true
     render(<AttentionAssetsPage reason="no_owner" />)
-    const items = state.headerProps.moreItems as { id: string }[]
-    expect(items.map((i) => i.id)).toEqual(['select'])
+    expect(screen.getByTestId('more')).toHaveAttribute('data-items', 'inventory,select')
     expect(state.tableProps.selectMode).toBeDefined()
   })
 
   it('no Select without a bulk action', () => {
     state.phone = true
     render(<AttentionAssetsPage reason="no_owner" />)
-    expect(state.headerProps.moreItems).toBeUndefined()
+    expect(screen.getByTestId('more')).toHaveAttribute('data-items', 'inventory')
   })
 })
