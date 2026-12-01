@@ -1,0 +1,110 @@
+package handler
+
+import (
+	"context"
+	"errors"
+	"net/http"
+
+	assetapp "github.com/openctemio/openctem/server/internal/app/asset"
+	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
+	"github.com/openctemio/openctem/server/pkg/apierror"
+	"github.com/openctemio/openctem/server/pkg/domain/asset"
+	moduledom "github.com/openctemio/openctem/server/pkg/domain/module"
+)
+
+// AttentionSuggestionCounter counts the caller's pending relationship
+// suggestions (*asset.RelationshipSuggestionService, data scope applied).
+type AttentionSuggestionCounter interface {
+	CountPending(ctx context.Context, tenantID string) (int64, error)
+}
+
+// AttentionDedupCounter counts the caller's pending duplicate reviews
+// (*AdminDedupHandler), capped where the review list stops.
+type AttentionDedupCounter interface {
+	CountPendingReviews(ctx context.Context, tenantID string) (int64, bool, error)
+}
+
+// AttentionModuleReader says whether a module's data may be read for the
+// tenant (*middleware.ModuleGate).
+type AttentionModuleReader interface {
+	IsReadable(ctx context.Context, tenantID, moduleID string) bool
+}
+
+// SetAttentionSources wires the two reasons that are not asset filters:
+// relationship suggestions and duplicate reviews. A nil source leaves its
+// reason out of the summary.
+func (h *AssetHandler) SetAttentionSources(s AttentionSuggestionCounter, d AttentionDedupCounter, m AttentionModuleReader) {
+	h.attentionSuggestions, h.attentionDedup, h.attentionModules = s, d, m
+}
+
+// AttentionCountResponse is one reason's figure.
+type AttentionCountResponse struct {
+	// Count is how many items wait; it stops at Cap when Capped.
+	Count int64 `json:"count"`
+	// Capped: more than Count are waiting (the list's own total stops there too).
+	Capped bool `json:"capped,omitempty"`
+}
+
+// AttentionSummaryResponse is what Needs attention counts, per reason.
+type AttentionSummaryResponse struct {
+	ValidatePrimary  AttentionCountResponse `json:"validate_primary"`
+	DecideMonitoring AttentionCountResponse `json:"decide_monitoring"`
+	Unscanned        AttentionCountResponse `json:"unscanned"`
+	NoOwner          AttentionCountResponse `json:"no_owner"`
+	Context          AttentionCountResponse `json:"context"`
+	// Relationships is left out when the relationships module is off.
+	Relationships *AttentionCountResponse `json:"relationships,omitempty"`
+	// Duplicates is the pending duplicate reviews the review page lists.
+	Duplicates *AttentionCountResponse `json:"duplicates,omitempty"`
+}
+
+// AttentionSummary handles GET /api/v1/assets/attention/summary
+// @Summary      Needs attention counts
+// @Description  How many items wait under each Needs attention reason, in one request: validate primary, decide monitoring, not scanned in 30 days, no owner, criticality not set, relationships to review and possible duplicates. Each asset figure is the total GET /assets returns for the same reason's filter (the same filter, the caller's data scope, exact up to 10,000 then capped); relationships and duplicates are counted over the caller's data scope too. Relationships is left out when the relationships module is off. Same permission as the asset list.
+// @Tags         Assets
+// @Produce      json
+// @Security     BearerAuth
+// @Success      200  {object}  AttentionSummaryResponse
+// @Failure      401  {object}  apierror.Error
+// @Failure      403  {object}  apierror.Error
+// @Failure      503  {object}  apierror.Error
+// @Router       /assets/attention/summary [get]
+func (h *AssetHandler) AttentionSummary(w http.ResponseWriter, r *http.Request) {
+	ctx := r.Context()
+	tenantID := middleware.MustGetTenantID(ctx)
+	caller := assetapp.ListCaller{TenantID: tenantID, UserID: middleware.GetUserID(ctx),
+		IsAdmin: middleware.IsAdmin(ctx), APIKey: middleware.ReadsOnOwnScope(ctx)}
+	counts, err := h.service.AttentionAssetCounts(ctx, caller, h.unclassifiedScanned(r, tenantID))
+	if err != nil {
+		if errors.Is(err, asset.ErrQueryTimeout) {
+			apierror.QueryTimeout("The assets query took too long").WriteJSON(w)
+			return
+		}
+		h.handleServiceError(w, err)
+		return
+	}
+	one := func(id string) AttentionCountResponse {
+		return AttentionCountResponse{Count: counts[id].Count, Capped: counts[id].Capped}
+	}
+	out := AttentionSummaryResponse{
+		ValidatePrimary: one("validate_primary"), DecideMonitoring: one("decide_monitoring"),
+		Unscanned: one("unscanned"), NoOwner: one("no_owner"), Context: one("context"),
+	}
+	if h.attentionSuggestions != nil && (h.attentionModules == nil || h.attentionModules.IsReadable(ctx, tenantID, moduledom.ModuleRelationships)) {
+		n, err := h.attentionSuggestions.CountPending(ctx, tenantID)
+		if err != nil {
+			h.handleServiceError(w, err)
+			return
+		}
+		out.Relationships = &AttentionCountResponse{Count: n}
+	}
+	if h.attentionDedup != nil {
+		n, capped, err := h.attentionDedup.CountPendingReviews(ctx, tenantID)
+		if err != nil {
+			h.handleServiceError(w, err)
+			return
+		}
+		out.Duplicates = &AttentionCountResponse{Count: n, Capped: capped}
+	}
+	writeJSON(w, http.StatusOK, out)
+}

@@ -10,9 +10,13 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { buildAssetQueryParams } from '../../../hooks/use-assets'
-import { ATTRIBUTION_FILTER_VALUES, DEFAULT_ATTRIBUTION } from '../../../lib/inventory-url'
+import {
+  ATTRIBUTION_FILTER_VALUES,
+  DEFAULT_ATTRIBUTION,
+  attributionQuery,
+} from '../../../lib/inventory-url'
 import { MONITORING_STATES } from '../../../lib/monitoring-state'
-import { ATTENTION_FILTERS, attentionCountQuery, type AttentionReason } from '../attention-filters'
+import { ATTENTION_FILTERS, type AttentionReason } from '../attention-filters'
 
 const SERVER = resolve(__dirname, '../../../../../../../server/pkg/domain')
 
@@ -47,6 +51,36 @@ function apiAttributionValues(): Set<string> {
 
 const REASONS = Object.keys(ATTENTION_FILTERS) as AttentionReason[]
 
+/** The params a reason's queue sends to GET /assets (page and sort aside). */
+function queueParams(reason: AttentionReason): Record<string, string> {
+  const base = ATTENTION_FILTERS[reason]
+  return buildAssetQueryParams({ ...base, attribution: attributionQuery(base) })
+}
+
+/**
+ * The params the server counts each reason with (assetlist.AttentionReasons):
+ * Go string constants joined with +, read from the source.
+ */
+function serverReasonParams(): Record<string, Record<string, string>> {
+  const src = readFileSync(resolve(SERVER, 'assetlist/attention.go'), 'utf8')
+  const consts = new Map(
+    [...src.matchAll(/^const (\w+) = (.+)$/gm)].map((m) => [m[1], m[2].trim()])
+  )
+  const evaluate = (expr: string): string =>
+    expr
+      .split('+')
+      .map((part) => {
+        const t = part.trim()
+        return t.startsWith('"') ? t.slice(1, -1) : evaluate(consts.get(t) ?? '')
+      })
+      .join('')
+  const out: Record<string, Record<string, string>> = {}
+  for (const m of src.matchAll(/\{ID: "(\w+)", Params: (.+)\},/g)) {
+    out[m[1]] = Object.fromEntries(new URLSearchParams(evaluate(m[2])))
+  }
+  return out
+}
+
 describe('attention queue filters', () => {
   const accepted = apiAttributionValues()
 
@@ -63,7 +97,7 @@ describe('attention queue filters', () => {
   })
 
   it.each(REASONS)('%s sends a query the API accepts', (reason) => {
-    const params = buildAssetQueryParams(attentionCountQuery(reason, false))
+    const params = queueParams(reason)
     for (const v of (params.attribution ?? '').split(',').filter(Boolean)) {
       expect(accepted.has(v), `${reason}: attribution=${v}`).toBe(true)
     }
@@ -74,12 +108,21 @@ describe('attention queue filters', () => {
 
   it('asks the undecided queues for every attribution, names awaiting review included', () => {
     for (const reason of ['decide_monitoring', 'validate_primary'] as const) {
-      const params = buildAssetQueryParams(attentionCountQuery(reason, false))
+      const params = queueParams(reason)
       expect(params.monitoring_state).toBe('pending_decision,unvalidated')
       expect(params.attribution?.split(',')).toContain('needs_review')
     }
-    expect(buildAssetQueryParams(attentionCountQuery('validate_primary', false)).primary).toBe(
-      'true'
-    )
+    expect(queueParams('validate_primary').primary).toBe('true')
+  })
+
+  it('is counted by the server with the params its queue lists with', () => {
+    // GET /assets/attention/summary counts these params, so a reason's number
+    // is its list's total; a filter changed on one side only fails here.
+    const server = serverReasonParams()
+    expect(Object.keys(server).sort()).toEqual([...REASONS].sort())
+    for (const reason of REASONS) {
+      const web = queueParams(reason)
+      expect(server[reason], reason).toEqual(web)
+    }
   })
 })
