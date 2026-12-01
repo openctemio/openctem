@@ -950,6 +950,20 @@ export async function findMenuDeadRoom(page: Page, trigger = ''): Promise<string
         })
       )
       const need = widest + frame
+      // A line of text that wraps anywhere in the menu (an explanation
+      // paragraph above the items, a hint under one) fills its width.
+      const tw0 = document.createTreeWalker(menu, NodeFilter.SHOW_TEXT)
+      const rg = document.createRange()
+      let fills = false
+      for (let n = tw0.nextNode(); n && !fills; n = tw0.nextNode()) {
+        if (!(n.textContent ?? '').trim()) continue
+        rg.selectNodeContents(n)
+        const tops = Array.from(rg.getClientRects())
+          .filter((b) => b.width >= 1)
+          .map((b) => Math.round(b.top))
+        if (new Set(tops).size > 1) fills = true
+      }
+      if (fills) continue
       const id = menu.getAttribute('id')
       const opener = id ? document.querySelector(`[aria-controls="${CSS.escape(id)}"]`) : null
       const tw = opener?.getBoundingClientRect().width ?? 0
