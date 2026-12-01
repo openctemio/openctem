@@ -216,6 +216,7 @@
   "assets.bulk.tagPlaceholder": "e.g. pci, external, team-payments",
   "assets.bulk.unnamedUser": "(unnamed user)",
   "assets.bulk.users": "Users",
+  "assets.bulkDecision.decide": "Decide",
   "assets.bulkDecision.rejectConfirm": "{count, plural, one {Mark 1 as not ours} other {Mark # as not ours}}",
   "assets.bulkDecision.rejectDesc": "They leave the inventory, and scans never touch them or the names below them. They stay listed under Attack surface, Review, Not ours, where you can decide again.",
   "assets.bulkDecision.rejectTitle": "{count, plural, one {Mark 1 asset as not ours?} other {Mark # assets as not ours?}}",

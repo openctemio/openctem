@@ -9,10 +9,10 @@
 - Each reason keeps its own address (`/assets/attention/no-owner`, `/assets/suggestions`, ...), so a reason can
   be linked to, reloaded and reached with Back. Below 1024 px the list is the page and a reason opens as a full
   view with Back.
-- Decide monitoring and Validate primary assets lead the bulk bar with the ownership decisions: Ours, Watch
-  only, Not ours (Ours on third-party infrastructure under More). Not ours asks first with the count; the
-  assets stay listed under Attack surface › Review, Not ours, where they can be decided again. Decisions need
-  `assets:write` and are refused for assets outside the reader's data scope.
+- Decide monitoring and Validate primary assets lead the bulk bar with "Decide": Ours, Watch only, Ours on
+  third-party infrastructure, Not ours (Assign owner and Set criticality move under More). Not ours asks first
+  with the count; the assets stay listed under Attack surface › Review, Not ours, where they can be decided
+  again. Decisions need `assets:write` and are refused for assets outside the reader's data scope.
 - The Needs attention tab now shows how many reasons have work (it showed only the Decide monitoring count);
   the page says it in words over the list, and hovering the number says it too.
 - Docs: openctemio/docs, Assets › Needs attention guide updated.

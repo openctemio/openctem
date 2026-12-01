@@ -216,6 +216,7 @@
   "assets.bulk.tagPlaceholder": "vd: pci, external, team-payments",
   "assets.bulk.unnamedUser": "(người dùng chưa đặt tên)",
   "assets.bulk.users": "Người dùng",
+  "assets.bulkDecision.decide": "Quyết định",
   "assets.bulkDecision.rejectConfirm": "{count, plural, other {Đánh dấu # là không phải của chúng tôi}}",
   "assets.bulkDecision.rejectDesc": "Chúng rời khỏi kho tài sản, và các lượt quét không bao giờ chạm tới chúng hay các tên bên dưới. Chúng vẫn được liệt kê ở Bề mặt tấn công, Xem xét, Không phải của chúng tôi, nơi bạn có thể quyết định lại.",
   "assets.bulkDecision.rejectTitle": "{count, plural, other {Đánh dấu # tài sản là không phải của chúng tôi?}}",
