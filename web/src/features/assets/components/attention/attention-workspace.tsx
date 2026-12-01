@@ -7,7 +7,7 @@
  * reason's bulk actions, so a person works through every reason without
  * leaving the page. Each reason keeps its own address
  * (`/assets/attention/no-owner`, `/assets/suggestions`, ...), so a reason is
- * linked to, reloaded and reached with Back. Below 1024 px the list is the
+ * linked to, reloaded and reached with Back. Below 1440 px the list is the
  * page and a reason opens as a full view with Back.
  *
  * Counts come from each reason's own list endpoint (one row per page), so
