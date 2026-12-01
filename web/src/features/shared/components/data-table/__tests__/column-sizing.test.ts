@@ -259,6 +259,23 @@ describe('columnsToDrop', () => {
     expect([...columnsToDrop(long, all + 68, 1920)]).toEqual(['severity'])
     expect(columnsToDrop(long, all + (NAME_COMFORT - 192), 1920).size).toBe(0)
   })
+  it('keeps the title at a readable width while another column can still give way', () => {
+    const set = [
+      { id: 'title', kind: 'name' as const, natural: 500 },
+      { id: 'summary', kind: 'text' as const, natural: 300 },
+      { id: 'when', kind: 'date' as const, natural: 120 },
+    ]
+    // 500 + 300 + 120 = 920 wanted; 600 px: the summary goes to its floor
+    // (96) before the title goes under 240.
+    const widths = allocateColumnWidths(set, 600, 1920)!
+    expect(widths.get('title')).toBeGreaterThanOrEqual(240)
+    expect(widths.get('summary')).toBeGreaterThanOrEqual(96)
+    expect([...widths.values()].reduce((s, w) => s + w, 0)).toBe(600)
+    // Shorter still: only then does the title give way, to its floor.
+    const tight = allocateColumnWidths(set, 420, 1920)!
+    expect(tight.get('summary')).toBe(96)
+    expect(tight.get('title')).toBe(204)
+  })
   it('counts a title that cannot be cut at its content, as the allocation holds it', () => {
     const title = { id: 'title', kind: 'name' as const, natural: 300, whole: true }
     expect(columnFloor(title, 1920)).toBe(300)
