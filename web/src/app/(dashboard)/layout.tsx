@@ -93,8 +93,8 @@ export default async function SiteLayout({ children }: SiteLayoutProps) {
                       </ShellBannerSlot>
                       {children}
                       {/* The platform's vulnerability data is out of date: every user is
-                        told. A notice over the foot of the page that takes no room, so
-                        its late arrival moves nothing (feed-freshness-banner.tsx). */}
+                        told. A notice after the page content (room added at the end), so
+                        its late arrival moves nothing above it (feed-freshness-banner.tsx). */}
                       <LazyFeedFreshnessBanner />
                     </MainRegion>
                   </RouteGuard>

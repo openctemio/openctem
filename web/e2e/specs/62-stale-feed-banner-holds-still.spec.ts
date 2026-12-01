@@ -41,5 +41,27 @@ for (const width of [1440, 390]) {
     expect(after!.y).toBe(before!.y)
     expect(after!.width).toBe(before!.width)
     expect(after!.height).toBe(before!.height)
+
+    // Nothing is covered: scrolled to the end, the page's last element sits
+    // fully above the notice (and the notice is announced as an alert).
+    const notice = page.locator('[data-slot="shell-notice"]')
+    await expect(notice.getByRole('alert')).toBeVisible()
+    const main = page.locator('main').first()
+    await main.evaluate((el) => {
+      let node: HTMLElement | null = el
+      while (node && node.scrollHeight <= node.clientHeight + 1) node = node.parentElement
+      ;(node ?? el).scrollTo(0, 1e7)
+    })
+    await page.waitForTimeout(500)
+    const last = await main.evaluate((el) => {
+      const items = Array.from(el.querySelectorAll<HTMLElement>('*')).filter(
+        (n) => n.getBoundingClientRect().height > 0 && !n.closest('[data-slot="shell-notice"]')
+      )
+      const bottoms = items.map((n) => n.getBoundingClientRect().bottom)
+      return Math.max(...bottoms)
+    })
+    const box = await notice.boundingBox()
+    expect(box).not.toBeNull()
+    expect(last).toBeLessThanOrEqual(box!.y + 1)
   })
 }

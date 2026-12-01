@@ -43,12 +43,12 @@ describe('FeedFreshnessBanner', () => {
     vi.mocked(get).mockResolvedValue({ stale: true, reasons: ['data_stale'] })
     renderIt(<FeedFreshnessBanner />)
     const banner = await screen.findByRole('alert')
-    // A zero-height anchor stuck to the foot of the page area; the notice is
-    // laid over it, out of the flow.
-    const anchor = banner.closest('[data-slot="shell-notice-anchor"]')
-    expect(anchor).not.toBeNull()
-    expect(anchor).toHaveClass('sticky', 'bottom-0', 'h-0')
-    expect(banner.parentElement).toHaveClass('absolute', 'bottom-0')
+    // After the content, in the flow at the end (its height is part of the
+    // page's end), sticky to the foot, under the pages' own bottom bars.
+    const notice = banner.closest('[data-slot="shell-notice"]')
+    expect(notice).not.toBeNull()
+    expect(notice).toHaveClass('sticky', 'bottom-0', 'z-[5]')
+    expect(notice).not.toHaveClass('absolute', 'fixed')
   })
 
   it('says the data was never loaded when there is no date', async () => {
