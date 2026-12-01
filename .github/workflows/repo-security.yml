@@ -356,6 +356,7 @@ jobs:
         run: |
           bash .github/scripts/image-key.test.sh
           bash .github/scripts/ci-image-resolve.test.sh
+          bash .github/scripts/check-os-patch-stages.test.sh
           bash .github/scripts/ci-images-prune.test.sh
           bash .github/scripts/pr-no-package-write.test.sh
       # Which release the upgrade test starts from, and its refusals.

@@ -233,6 +233,50 @@ describe('mergeNatural', () => {
   })
 })
 
+describe('the title floor holds whatever the data', () => {
+  // A findings list: the optional columns drop (Severity, then Signals, then
+  // Due) before the title goes under TITLE_COMFORT (240), for titles short
+  // or long and a chip or asset column as wide as it gets.
+  const list = (
+    title: number,
+    asset: number,
+    labels: number
+  ): (SizingColumn & { drop?: number })[] => [
+    { id: 'select', kind: 'select', fixed: 40 },
+    { id: 'priority', kind: 'priority', natural: 60 },
+    { id: 'title', kind: 'name', natural: title },
+    { id: 'asset', kind: 'asset', natural: asset },
+    { id: 'labels', kind: 'tags', natural: labels, whole: true, drop: 4 },
+    { id: 'severity', kind: 'severity', natural: 104, drop: 1 },
+    { id: 'signals', kind: 'signals', natural: 140, drop: 2 },
+    { id: 'due', kind: 'due', natural: 120, drop: 3 },
+    { id: 'status', kind: 'status', natural: 150 },
+    { id: 'actions', kind: 'actions', natural: 44 },
+  ]
+  const settle = (cols: SizingColumn[], frame: number) => {
+    const gone = columnsToDrop(cols, frame, 1920)
+    const shown = cols.filter((c) => !gone.has(c.id))
+    return { gone, widths: allocateColumnWidths(shown, frame, 1920)! }
+  }
+
+  it('never gives the title less than its comfort while an optional column is shown', () => {
+    for (const title of [190, 200, 213, 239, 240, 300, 600])
+      for (const asset of [180, 360, 900])
+        for (const labels of [112, 280, 700])
+          for (let frame = 900; frame <= 1700; frame += 20) {
+            const cols = list(title, asset, labels)
+            const { gone, widths } = settle(cols, frame)
+            const droppable = cols.filter((c) => c.drop !== undefined)
+            const comfort = Math.min(240, title + TITLE_SLACK)
+            if (gone.size < droppable.length)
+              expect(
+                widths.get('title'),
+                `title ${title} asset ${asset} labels ${labels} at ${frame}`
+              ).toBeGreaterThanOrEqual(comfort)
+          }
+  })
+})
+
 describe('columnsToDrop', () => {
   // A short title (under its floor): the title counts at its floor.
   const cols = () =>
