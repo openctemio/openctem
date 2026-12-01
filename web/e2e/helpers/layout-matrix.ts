@@ -143,6 +143,10 @@ import { submitSignIn } from './auth'
  *   chipCut          a chip in a table cell drawn past the edge of a box that
  *                    clips it, or with its text cut and no ellipsis ("Google
  *                    Tag M" cut at the Labels column's edge)
+ *   chipOnlyOverflow a table cell whose chip list shows only its "+N" opener
+ *                    while the cell has 64 px or more free: at least one chip
+ *                    (cut to its ellipsis) fits there (owner 2026-12-01, the
+ *                    asset list's Labels showing "+4" beside 300 px of room)
  *   columnDeadRoom   on a content-sized table, a column whose header and
  *                    content use under 40 % of its width on every row, with
  *                    64 px or more left over (250 px blank after Service
@@ -238,6 +242,7 @@ export type MatrixBreaks = {
   cardPerRow: string[]
   rowWrap: string[]
   chipCut: string[]
+  chipOnlyOverflow: string[]
   columnDeadRoom: string[]
   cellClip: string[]
   needlessTruncation: string[]
@@ -282,6 +287,7 @@ export const MATRIX_KINDS: (keyof MatrixBreaks)[] = [
   'cardPerRow',
   'rowWrap',
   'chipCut',
+  'chipOnlyOverflow',
   'columnDeadRoom',
   'cellClip',
   'needlessTruncation',
@@ -868,6 +874,7 @@ export async function findMatrixBreaks(
       cardPerRow: [] as string[],
       rowWrap: [] as string[],
       chipCut: [] as string[],
+      chipOnlyOverflow: [] as string[],
       columnDeadRoom: [] as string[],
       cellClip: [] as string[],
       needlessTruncation: [] as string[],
@@ -2086,6 +2093,9 @@ export async function findMatrixBreaks(
     //                   columns are left out
     const CELL_CHIP =
       '[data-slot="tag"], [data-slot="fact-chip"], [data-slot="badge"], [data-slot="signal-chip"], [data-slot="status-lozenge"], [data-slot="severity-badge"]'
+    // A chip list's "+N" opener, and the room one cut chip needs beside it.
+    const MORE_ONLY = /^\s*\+\s?\d+\s*$/
+    const CHIP_ROOM = 64
     // A progress bar is drawn content too: a progress cell fills its column.
     const CELL_BOX = `svg, img, input, select, textarea, [role="progressbar"], [role="meter"], ${CELL_CHIP}`
     const wrapRange = document.createRange()
@@ -2196,6 +2206,24 @@ export async function findMatrixBreaks(
               if (cut)
                 out.chipCut.push(
                   `chip "${short(chip.textContent, 30)}" in ${colName(td)} of "${rowName(tr)}": ${cut}`
+                )
+            }
+            // (chipOnlyOverflow) a chip list folded to its "+N" alone while
+            // the cell has room for a chip (cut to its ellipsis) beside it.
+            const drawn = Array.from(td.querySelectorAll(CELL_CHIP)).filter(
+              (c) => shown(c) && !unseen(c) && !c.parentElement?.closest(CELL_CHIP)
+            )
+            if (drawn.length > 0 && drawn.every((c) => MORE_ONLY.test(c.textContent ?? ''))) {
+              const cs = getComputedStyle(td)
+              const inner =
+                td.getBoundingClientRect().width -
+                parseFloat(cs.paddingInlineStart) -
+                parseFloat(cs.paddingInlineEnd)
+              const ext = seenExtent(td)
+              const free = Math.floor(inner - (ext ? ext[1] - ext[0] : 0))
+              if (free >= CHIP_ROOM)
+                out.chipOnlyOverflow.push(
+                  `${colName(td)} of "${rowName(tr)}": only "${short(drawn[0].textContent, 8)}" with ${free}px free`
                 )
             }
           }

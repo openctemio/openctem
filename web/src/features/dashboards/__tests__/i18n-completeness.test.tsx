@@ -29,6 +29,7 @@ import {
   templateDescriptionKey,
   templateLayout,
   templateNameKey,
+  templateWidgetTitleKey,
 } from '../templates'
 import type { DashboardData, WidgetValue } from '../api/widget-data'
 import type { Dimension, VizType } from '../api/widget-spec'
@@ -120,8 +121,11 @@ function dynamicKeys(): string[] {
   }
   for (const r of REASONS) keys.push(`dashboards.reason.${r}`)
   for (const f of ['opened', 'fixed']) keys.push(`dashboards.flow.${f}`)
-  for (const tpl of DASHBOARD_TEMPLATES)
+  for (const tpl of DASHBOARD_TEMPLATES) {
     keys.push(templateNameKey(tpl.key), templateDescriptionKey(tpl.key))
+    for (const w of tpl.widgets)
+      if (w.title_key) keys.push(templateWidgetTitleKey(tpl.key, w.title_key))
+  }
   return keys
 }
 

@@ -185,7 +185,7 @@ export function DashboardHome() {
       name,
       description: t(templateDescriptionKey(tpl.key), ''),
       columns: tpl.columns,
-      layout: templateLayout(tpl),
+      layout: templateLayout(tpl, t),
     })
       .then(async (d) => {
         setSeeded(name)
@@ -300,7 +300,8 @@ export function DashboardHome() {
         layout: withTemplateWidgets(
           dashboard.layout ?? [],
           templateByKey(layoutHint.template),
-          layoutHint.missing
+          layoutHint.missing,
+          t
         ),
       })
       dismissHint()
@@ -332,7 +333,7 @@ export function DashboardHome() {
         name: copyName,
         description: t(templateDescriptionKey(tpl.key), ''),
         columns: tpl.columns,
-        layout: templateLayout(tpl),
+        layout: templateLayout(tpl, t),
       })
       dismissHint()
       await revalidate()

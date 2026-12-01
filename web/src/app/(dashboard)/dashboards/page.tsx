@@ -19,7 +19,6 @@ import { Main } from '@/components/layout'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useTranslation } from '@/context/i18n-provider'
 import {
-  CARD_GRID,
   DataTable,
   ErrorState,
   PageHeader,
@@ -30,19 +29,13 @@ import {
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { ActionMenu } from '@/components/ui/action-menu'
 import { uniqueDashboardName } from '@/features/dashboards/lib/unique-name'
 import { Skeleton } from '@/components/ui/skeleton'
 import { toast } from 'sonner'
 import { cn } from '@/lib/utils'
 import { getErrorMessage } from '@/lib/api/error-handler'
-import {
-  DASHBOARD_TEMPLATES,
-  templateDescriptionKey,
-  templateLayout,
-  templateNameKey,
-} from '@/features/dashboards/templates'
+import { TemplatePicker } from '@/features/dashboards/components/template-picker'
 import { DASHBOARD_CHOICE_KEY, refKey } from '@/features/dashboards/landing'
 import {
   useMyDashboards,
@@ -387,39 +380,10 @@ function DashboardsList({ onEdit }: { onEdit: (id: string) => void }) {
             <h2 id="dashboards-templates" className="text-section">
               {t('dashboards.manage.templates', 'Start from a template')}
             </h2>
-            <div className={`${CARD_GRID} gap-4`}>
-              {DASHBOARD_TEMPLATES.map((tpl) => (
-                <Card key={tpl.key} className="flex flex-col">
-                  <CardHeader className="pb-2">
-                    <CardTitle className="text-base">
-                      {t(templateNameKey(tpl.key), tpl.key)}
-                    </CardTitle>
-                    <CardDescription>{t(templateDescriptionKey(tpl.key), '')}</CardDescription>
-                  </CardHeader>
-                  <CardContent className="mt-auto flex items-center justify-between">
-                    <span className="text-xs text-muted-foreground">
-                      {t('dashboards.manage.widgetCount', '{n} widgets', { n: tpl.widgets.length })}
-                    </span>
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      disabled={busy}
-                      onClick={() =>
-                        createFrom(
-                          t(templateNameKey(tpl.key), tpl.key),
-                          templateLayout(tpl),
-                          tpl.columns,
-                          t(templateDescriptionKey(tpl.key), '')
-                        )
-                      }
-                    >
-                      {t('dashboards.manage.useTemplate', 'Use template')}
-                    </Button>
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
+            <TemplatePicker
+              busy={busy}
+              onUse={(c) => createFrom(c.name, c.layout, c.columns, c.description)}
+            />
           </section>
         )}
         <ConfirmDialog
