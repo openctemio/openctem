@@ -2053,6 +2053,42 @@ export async function findMatrixBreaks(
         const pi = innerBox(p)
         return r.width >= pi.right - pi.left - 2
       }
+      // What a control paints, decorative parts included: a key cap is
+      // aria-hidden (the button names the action) yet takes its room, and a
+      // DecorativeText draws its text as generated content (its box counts).
+      const generated = (e: Element) => {
+        const c = getComputedStyle(e, '::before').content
+        return !!c && c !== 'none' && c !== 'normal' && c !== '""'
+      }
+      const paintedSpans = (box: Element) => {
+        const spans: { left: number; right: number }[] = []
+        const rg = document.createRange()
+        const walk = (e: Element) => {
+          if (!painted(e)) return
+          if (/^(svg|IMG)$/.test(e.tagName)) {
+            const r = e.getBoundingClientRect()
+            if (r.width >= 1) spans.push({ left: r.left, right: r.right })
+            return
+          }
+          const s = getComputedStyle(e)
+          if (
+            e !== box &&
+            (!clear(s.backgroundColor) || parseFloat(s.borderLeftWidth) > 0 || generated(e))
+          ) {
+            const r = e.getBoundingClientRect()
+            if (r.width >= 2 && r.height >= 2) spans.push({ left: r.left, right: r.right })
+          }
+          for (const n of Array.from(e.childNodes)) {
+            if (n.nodeType === 3 && (n.textContent ?? '').trim()) {
+              rg.selectNodeContents(n)
+              for (const b of Array.from(rg.getClientRects()))
+                if (b.width >= 1) spans.push({ left: b.left, right: b.right })
+            } else if (n.nodeType === 1) walk(n as Element)
+          }
+        }
+        walk(box)
+        return spans
+      }
       for (const root of roots) {
         for (const c of Array.from(root.querySelectorAll(DEAD_ROOM_CONTROLS))) {
           if (!shown(c) || c.closest('.react-flow, [data-layout-canvas]')) continue
@@ -2064,7 +2100,7 @@ export async function findMatrixBreaks(
           if (c.matches('[data-slot="select-trigger"], [role=combobox]') && labelled(c)) continue
           if (fills(c, r)) continue
           const inner = innerBox(c)
-          const cut = contentSpans(c, null)
+          const cut = paintedSpans(c)
             .map((sp) => ({
               left: Math.max(sp.left, inner.left),
               right: Math.min(sp.right, inner.right),

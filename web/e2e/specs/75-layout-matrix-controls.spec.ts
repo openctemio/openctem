@@ -522,6 +522,18 @@ test.describe('layout matrix detector: control dead room', { tag: ['@shell'] }, 
     expect(found.controlDeadRoom).toEqual([])
   })
 
+  test('counts a decorative key cap as content (the triage buttons)', async ({ page }) => {
+    const found = await at(
+      page,
+      1440,
+      `<main style="width:900px"><div style="display:flex;gap:8px">
+        <button data-slot="button" style="height:36px;padding:0 16px;display:inline-flex;align-items:center;gap:8px">${chevron}<span>Exit</span><kbd aria-hidden="true" style="border:1px solid #999;padding:0 4px;font-size:12px">Esc</kbd></button>
+        <button data-slot="button" style="height:36px;padding:0 16px;display:inline-flex;align-items:center;gap:8px">${chevron}<span>Triage</span><kbd aria-hidden="true" data-text="t" class="cap" style="border:1px solid #999;padding:0 4px;font-size:12px"></kbd></button>
+      </div><style>.cap::before{content:attr(data-text)}</style></main>`
+    )
+    expect(found.controlDeadRoom).toEqual([])
+  })
+
   test('leaves out a labelled form field and a control that fills its column', async ({ page }) => {
     const found = await at(
       page,
