@@ -109,8 +109,9 @@ test.describe('Findings list', { tag: ['@findings', '@smoke'] }, () => {
 
 test.describe('Finding detail section headings', { tag: ['@findings'] }, () => {
   // The shared DetailSection heading row wraps: the title never collapses and
-  // its actions (Verification: "Import newer results", "Checklist") never run
-  // past the section, at a phone width and at a desktop width.
+  // its actions never run past the section, at a phone width and at a
+  // desktop width. (Proof of fix keeps its actions in its method rows:
+  // 08-finding-proof-of-fix.spec.ts.)
   for (const width of [360, 1280]) {
     test(`titles stay visible and actions stay inside their section at ${width}px`, async ({
       page,
@@ -154,9 +155,9 @@ test.describe('Finding detail section headings', { tag: ['@findings'] }, () => {
         }
       }
 
-      const verification = page.getByRole('region', { name: /Verification/ })
-      if (await verification.count()) {
-        await expect(verification.getByRole('heading', { level: 3 })).toBeVisible()
+      const proof = page.getByRole('region', { name: 'Proof of fix' })
+      if (await proof.count()) {
+        await expect(proof.getByRole('heading', { level: 2 })).toBeVisible()
       }
     })
   }

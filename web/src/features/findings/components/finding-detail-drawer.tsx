@@ -75,11 +75,8 @@ import {
   showDrawerCodeLocation,
 } from './detail/finding-code-location'
 import { FindingIntelSection } from './detail/finding-intel-section'
-import { FindingRetestSection } from './detail/finding-retest'
 import { showsProofOfFix } from '../lib/closure'
-import { VerificationPanel } from './detail/verification-panel'
-import { FindingRetestCheckSection } from './detail/finding-retest-check'
-import { FindingTenableRescanSection } from './detail/finding-tenable-rescan'
+import { FindingProofOfFix } from './detail/finding-proof-of-fix'
 import { FindingActivity } from './finding-activity'
 import { ScannerText } from '@/features/shared/components/scanner-text'
 import { complianceCheckOf, complianceDescriptionText } from '../lib/compliance-check'
@@ -428,12 +425,12 @@ export function FindingDetailDrawer({
               <FindingProvenanceSection finding={detail} />
               <FindingIdentitySection findingId={detail.id} />
               {showsProofOfFix(triage.status, detail.closureReason) && (
-                <>
-                  <VerificationPanel findingId={detail.id} />
-                  <FindingRetestSection finding={{ ...detail, status: triage.status }} />
-                  <FindingRetestCheckSection finding={detail} />
-                  <FindingTenableRescanSection finding={detail} />
-                </>
+                <FindingProofOfFix
+                  finding={detail}
+                  status={triage.status}
+                  frame="section"
+                  onOpenValidation={() => openPage('validation')}
+                />
               )}
               <FindingIssueGroupSection findingId={detail.id} />
 
