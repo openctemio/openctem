@@ -893,6 +893,9 @@ export async function findMenuDeadRoom(page: Page, trigger = ''): Promise<string
         parseFloat(s.borderRightWidth)
       )
     }
+    // An item whose text wraps fills the menu by definition: its natural
+    // width is past the menu's, so it counts as its whole box.
+    let wrapped = false
     const pieces = (el: Element) => {
       const spans: { left: number; right: number }[] = []
       const rg = document.createRange()
@@ -907,8 +910,9 @@ export async function findMenuDeadRoom(page: Page, trigger = ''): Promise<string
         for (const n of Array.from(e.childNodes)) {
           if (n.nodeType === 3 && (n.textContent ?? '').trim()) {
             rg.selectNodeContents(n)
-            for (const b of Array.from(rg.getClientRects()))
-              if (b.width >= 1) spans.push({ left: b.left, right: b.right })
+            const rects = Array.from(rg.getClientRects()).filter((b) => b.width >= 1)
+            if (new Set(rects.map((b) => Math.round(b.top))).size > 1) wrapped = true
+            for (const b of rects) spans.push({ left: b.left, right: b.right })
           } else if (n.nodeType === 1) walk(n as Element)
         }
       }
@@ -937,7 +941,9 @@ export async function findMenuDeadRoom(page: Page, trigger = ''): Promise<string
       const frame = pad(menu) + (box ? pad(box) : 0)
       const widest = Math.max(
         ...items.map((i) => {
+          wrapped = false
           const ps = pieces(i)
+          if (wrapped) return i.getBoundingClientRect().width
           const used = ps.reduce((a, sp) => a + sp.right - sp.left, 0)
           const gap = Math.max(8, parseFloat(getComputedStyle(i).columnGap) || 0)
           return used + gap * Math.max(0, ps.length - 1) + pad(i)
