@@ -37,10 +37,10 @@ const FETCHES_COUNT = (path: string) =>
  * that page, not a sum of assets: one asset can miss an owner and a scan at
  * once). The page itself says it in words over its list ("3 reasons need
  * work"); here the unit is read by assistive technology and shown on hover.
- * Each reason's count is the one-row read its own list sends, so the figure
- * is the reader's own data scope and the requests are shared with the page,
- * never repeated; pages that do not send them for themselves add no request
- * (cache only). Zero shows nothing.
+ * The counts are one read (GET /assets/attention/summary), which counts each
+ * reason with its own list's filter for the reader's data scope, and is shared
+ * with the page, never repeated; pages that do not send it for themselves add
+ * no request (cache only). Zero shows nothing.
  */
 export function AssetsSectionTabs() {
   const { t } = useTranslation()

@@ -8,6 +8,7 @@ import (
 
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/assetlist"
+	"github.com/openctemio/openctem/server/pkg/filterspec"
 )
 
 // assetListTimeout bounds one list or count statement: a filter that
@@ -86,8 +87,7 @@ func (r *AssetRepository) ListWhere(ctx context.Context, q asset.WhereQuery) (as
 		next += len(propArgs)
 	}
 
-	//nolint:gosec // G202: the WHERE is compiled from registry constants; every value is bound
-	countSQL := fmt.Sprintf("SELECT count(*) FROM (SELECT 1 FROM assets a WHERE %s LIMIT %d) c", where, asset.CountCap+1)
+	countSQL := cappedCountSQL(where)
 	var total int64
 	if err := tx.QueryRowContext(ctx, countSQL, args...).Scan(&total); err != nil {
 		return asset.WhereResult{}, assetTimeout(ctx, fmt.Errorf("count assets: %w", err))
@@ -133,4 +133,40 @@ func (r *AssetRepository) ListWhere(ctx context.Context, q asset.WhereQuery) (as
 		res.NextCursor = asset.Cursor{LastSeen: last.LastSeen(), ID: last.ID()}.Encode()
 	}
 	return res, nil
+}
+
+// CountCapped counts, for each compiled filter, the live assets it matches
+// as the list's total does (an exact total up to asset.CountCap, capped
+// above it), in one read-only transaction on one connection. Each filter is
+// its own statement with the list's statement timeout, so a count here is
+// never slower or likelier to time out than the same filter's list. Every
+// filter comes from filterspec.Compile (tenant and data scope first, bound
+// values); the Needs attention summary counts its reasons with it.
+func (r *AssetRepository) CountCapped(ctx context.Context, ws []*filterspec.Where) ([]asset.CappedCount, error) {
+	for _, w := range ws {
+		if w == nil || !strings.HasPrefix(w.SQL, assetlist.Fields.TenantSQL+" = $") {
+			return nil, errUncompiledAssetFilter
+		}
+	}
+	tx, err := beginRead(ctx, r.db.DB, assetListTimeout)
+	if err != nil {
+		return nil, fmt.Errorf("begin asset counts: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	out := make([]asset.CappedCount, len(ws))
+	for i, w := range ws {
+		var total int64
+		if err := tx.QueryRowContext(ctx, cappedCountSQL(liveAssetSQL("a")+" AND "+w.SQL), w.Args...).Scan(&total); err != nil {
+			return nil, assetTimeout(ctx, fmt.Errorf("count assets: %w", err))
+		}
+		out[i] = asset.CappedCount{Total: min(total, asset.CountCap), Capped: total > asset.CountCap}
+	}
+	return out, tx.Commit()
+}
+
+// cappedCountSQL counts the assets a WHERE selects, reading at most
+// asset.CountCap+1 of them (the list's total).
+func cappedCountSQL(where string) string {
+	//nolint:gosec // G202: where is compiled from registry constants; every value is bound
+	return fmt.Sprintf("SELECT count(*) FROM (SELECT 1 FROM assets a WHERE %s LIMIT %d) c", where, asset.CountCap+1)
 }

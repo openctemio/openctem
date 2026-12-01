@@ -153,14 +153,12 @@ describe('AttentionAssetsQueue', () => {
     expect(state.bulkArgs.at(-1)?.decisions).toBe(false)
   })
 
-  it('a bulk change re-reads every asset reason count, not only this list', () => {
+  it('a bulk change re-reads the one summary every reason count comes from', () => {
     render(<AttentionAssetsPage reason="no_owner" />)
     state.bulkArgs.at(-1)!.onDone()
-    const keys = state.globalMutate.mock.calls.map((c) => String(c[0]))
-    expect(keys).toHaveLength(5)
-    expect(keys.some((k) => k.includes('has_owner=false'))).toBe(true)
-    expect(keys.some((k) => k.includes('criticality=none'))).toBe(true)
-    expect(keys.every((k) => k.includes('per_page=1'))).toBe(true)
+    expect(state.globalMutate.mock.calls.map((c) => String(c[0]))).toEqual([
+      '/api/v1/assets/attention/summary',
+    ])
   })
 
   it('reads page, size and riskiest-first sort from the address and writes changes there', () => {
