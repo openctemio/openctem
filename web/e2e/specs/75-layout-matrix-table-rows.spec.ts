@@ -131,6 +131,17 @@ test.describe('layout matrix detector: table rows', { tag: ['@shell'] }, () => {
     )
   })
 
+  test('is quiet for a title column held at its floor with short names', async ({ page }) => {
+    const p = page
+    await p.setViewportSize({ width: 1440, height: 900 })
+    await p.setContent(`<!doctype html><html><body style="margin:0;font:14px sans-serif"><main style="padding:16px"><div data-column-sizing="content"><div data-slot="table-container"><table style="table-layout:fixed;border-collapse:collapse;width:400px">
+      <thead><tr><th data-column-id="name" data-column-kind="name" style="width:192px;padding:0 6px;text-align:start">Finding</th><th data-column-id="s" data-column-kind="status" style="width:208px">Status</th></tr></thead>
+      <tbody><tr data-row-id="a" style="height:40px"><td data-column-id="name" data-column-kind="name">F 1</td><td data-column-id="s" data-column-kind="status">Open</td></tr>
+      <tr data-row-id="b" style="height:40px"><td data-column-id="name" data-column-kind="name">F 2</td><td data-column-id="s" data-column-kind="status">Open</td></tr></tbody></table></div></div></main></body></html>`)
+    const found = await findMatrixBreaks(p)
+    expect(found.columnDeadRoom.join('\n')).not.toMatch(/Finding/)
+  })
+
   test('is quiet for a column sized to its content, and for a table not sized by content', async ({
     page,
   }) => {
