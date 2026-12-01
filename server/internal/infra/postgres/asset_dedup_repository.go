@@ -65,6 +65,28 @@ func dedupReviewInScope(scope *shared.DataScope, args []any) (string, []any) {
 		append(args, scopeArgs...)
 }
 
+// DedupReviewListLimit is how many pending reviews the queue lists (and so
+// where its count stops).
+const DedupReviewListLimit = 100
+
+// CountPendingReviews counts the pending dedup reviews ListPendingReviews
+// would list (the same tenant, status and data-scope predicate), up to
+// DedupReviewListLimit: capped is true when more are waiting.
+func (r *AssetDedupRepository) CountPendingReviews(ctx context.Context, tenantID string, scope *shared.DataScope) (n int64, capped bool, err error) {
+	scopeCond, args := dedupReviewInScope(scope, []any{tenantID})
+	//nolint:gosec // G202: scopeCond is built from fixed SQL and numbered placeholders
+	query := `SELECT count(*) FROM (SELECT 1 FROM asset_dedup_review
+		WHERE tenant_id = $1 AND status = 'pending' AND ` + scopeCond + `
+		LIMIT ` + fmt.Sprint(DedupReviewListLimit+1) + `) c`
+	if err := r.db.QueryRowContext(ctx, query, args...).Scan(&n); err != nil {
+		return 0, false, fmt.Errorf("count pending reviews: %w", err)
+	}
+	if n > DedupReviewListLimit {
+		return DedupReviewListLimit, true, nil
+	}
+	return n, false, nil
+}
+
 // ListPendingReviews returns the pending dedup reviews of a tenant whose
 // assets are all in scope (nil = every review).
 func (r *AssetDedupRepository) ListPendingReviews(ctx context.Context, tenantID string, scope *shared.DataScope) ([]AssetDedupReview, error) {
@@ -79,7 +101,7 @@ func (r *AssetDedupRepository) ListPendingReviews(ctx context.Context, tenantID 
 		FROM asset_dedup_review
 		WHERE tenant_id = $1 AND status = 'pending' AND ` + scopeCond + `
 		ORDER BY merge_finding_count DESC, created_at ASC
-		LIMIT 100
+		LIMIT ` + fmt.Sprint(DedupReviewListLimit) + `
 	`
 	rows, err := r.db.QueryContext(ctx, query, args...)
 	if err != nil {
