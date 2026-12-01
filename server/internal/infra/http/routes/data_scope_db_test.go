@@ -289,6 +289,7 @@ func newDSHarness(t *testing.T) *dsHarness {
 	registerAssetRelationshipRoutes(router, handler.NewAssetRelationshipHandler(relSvc, v, log), auth, nil, passthrough)
 	registerRelationshipSuggestionRoutes(router, handler.NewRelationshipSuggestionHandler(suggSvc, log), auth, nil, passthrough)
 	registerAssetDedupRoutes(router, dedupHandler, auth, nil)
+	assetHandler.SetAttentionSources(suggSvc, dedupHandler, nil)
 	// The asset's software list (RFC-066).
 	vmSvc := vulnmatchapp.NewService(postgres.NewSoftwareMatchRepository(db),
 		vulnmatchapp.TenantPolicy(postgres.NewTenantRepository(db)), postgres.NewFindingRepository(db), log)
