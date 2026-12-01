@@ -144,10 +144,11 @@ for (const width of WIDTHS) {
 
 // Owner report 2026-12-01: the Group select stood about 300 px wide for the
 // one word "Group", its list as wide. The trigger reads what is on ("Group
-// by", "Group by: Severity") and is as wide as that text; its list is as wide
-// as its options. The `group` URL value is unchanged.
+// by", "Group by: Severity") and keeps the width of its widest text ("Group
+// by: Component"), so choosing a grouping moves nothing in the header; its
+// list is as wide as its options. The `group` URL value is unchanged.
 test(
-  'Findings Group select is as wide as what it says, its list as wide as its options',
+  'Findings Group select keeps the width of its widest text, its list as wide as its options',
   { tag: ['@findings'] },
   async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
@@ -157,26 +158,36 @@ test(
     await expect(trigger).toBeVisible()
     await expect(trigger).toHaveText('Group by')
 
-    // Content (icon, text, chevron) over the trigger's width: no reserved room.
-    const fill = () =>
+    // The trigger's width, and the most it may take: the widest text it can
+    // show (measured in its own font) plus the icon, chevron, gaps, padding
+    // and border.
+    const measure = () =>
       trigger.evaluate((el) => {
         const r = el.getBoundingClientRect()
         const cs = getComputedStyle(el)
-        const inner =
-          r.width -
-          parseFloat(cs.paddingLeft) -
-          parseFloat(cs.paddingRight) -
-          parseFloat(cs.borderLeftWidth) -
-          parseFloat(cs.borderRightWidth)
-        const text = el.querySelector('[data-slot="select-text"]') as HTMLElement
-        const svgs = [...el.querySelectorAll('svg')].map((s) => s.getBoundingClientRect().width)
-        const used = text.scrollWidth + svgs.reduce((a, b) => a + b, 0)
-        return { width: r.width, inner, used }
+        const slot = el.querySelector('[data-slot="toolbar-slot"]') as HTMLElement
+        const ctx = document.createElement('canvas').getContext('2d')!
+        ctx.font = getComputedStyle(slot).font
+        const widest = Math.max(
+          ...[...slot.querySelectorAll('[data-label]')].map(
+            (h) => ctx.measureText(h.getAttribute('data-label') ?? '').width
+          )
+        )
+        const svgs = [...el.querySelectorAll('svg')].reduce(
+          (a, s) => a + s.getBoundingClientRect().width,
+          0
+        )
+        const frame =
+          parseFloat(cs.paddingLeft) +
+          parseFloat(cs.paddingRight) +
+          parseFloat(cs.borderLeftWidth) +
+          parseFloat(cs.borderRightWidth) +
+          parseFloat(cs.columnGap) * 2
+        return { width: r.width, right: r.right, most: widest + svgs + frame }
       })
-    const off = await fill()
-    expect(off.width, 'Group by: a short trigger').toBeLessThanOrEqual(160)
-    // Icon, text and chevron with the kit's two 8 px gaps fill the inside.
-    expect(off.inner - off.used, 'Group by: no empty room inside').toBeLessThanOrEqual(20)
+    const off = await measure()
+    expect(off.width, 'Group by: no wider than its widest text').toBeLessThanOrEqual(off.most + 2)
+    expect(off.width, 'Group by: within 16rem').toBeLessThanOrEqual(256)
 
     await trigger.click()
     const list = page.getByRole('listbox')
@@ -195,13 +206,16 @@ test(
       ),
     }))
     expect(sizes.width, 'list at most 280 px').toBeLessThanOrEqual(281)
-    expect(sizes.width, 'list at most 1.6x its widest option').toBeLessThanOrEqual(
-      sizes.widest * 1.6
+    // As wide as its options, or as its trigger (its floor) when that is wider.
+    expect(sizes.width, 'list at most 1.6x its widest option or its trigger').toBeLessThanOrEqual(
+      Math.max(sizes.widest * 1.6, off.width + 1)
     )
     await list.getByRole('option', { name: 'Severity' }).click()
     await expect(page).toHaveURL(/[?&]group=severity\b/)
     await expect(trigger).toHaveText('Group by: Severity')
-    const on = await fill()
-    expect(on.inner - on.used, 'Group by: Severity: no empty room inside').toBeLessThanOrEqual(20)
+    // Choosing a grouping moves nothing: same width, same place.
+    const on = await measure()
+    expect(on.width, 'Group by: Severity keeps the width').toBe(off.width)
+    expect(on.right, 'Group by: Severity keeps its place').toBe(off.right)
   }
 )

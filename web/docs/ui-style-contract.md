@@ -1822,15 +1822,17 @@ user taps the field. With a mouse or trackpad the field gets focus on open.
   `deadSpace` detector fails an icon more than 12 px from the inner end, or
   more than 16 px after the text of a filter token, menu button or button
   that neither fills its column nor holds its width.
-- A toolbar select (Group, Sort, Period) is `ToolbarSelect`
+- A toolbar select (Group, Sort) is `ToolbarSelect`
   (`features/shared/components/toolbar-select.tsx`): icon, "Group by:
-  Severity" (the label alone while nothing is chosen), chevron; as wide as
-  that text between 6rem and 16rem, never sized for a longer value it does not
-  show. A select that is not a form field sets no width of its own
-  (`select-trigger-width-guard.test.ts`). The layout matrix's
-  `controlDeadRoom` fails, at the default desktop size, a button or select
-  whose content uses under 55 % of its width, and a menu wider than 1.6 times
-  its widest item.
+  Severity" (the label alone while nothing is chosen), chevron. It keeps the
+  width of the widest text it can show ("Group by: Component"), between 6rem
+  and 16rem, so choosing a value moves nothing in the header; a longer text
+  ends in an ellipsis with its title. A select that is not a form field sets
+  no width of its own (`select-trigger-width-guard.test.ts`). The layout
+  matrix's `controlDeadRoom` fails, at the default desktop size, a button or
+  select whose content uses under 55 % of its width (a `ToolbarSlot`'s
+  reserved width counts as content), and a menu wider than 1.6 times its
+  widest item.
 - A select or filter token is one line, as high as the controls beside it: a
   long value ends in an ellipsis with the full text in its title
   (`tallControl` fails a control 1.5 times as tall as its row).
