@@ -243,3 +243,66 @@ func TestSortConfigChecks(t *testing.T) {
 		t.Fatalf("order %v, want %v", got, want)
 	}
 }
+
+// loadCheckDictionary reads the console's catalog of check texts for a
+// language (web/src/lib/i18n/dictionaries/<lang>/sensorCheck.json).
+func loadCheckDictionary(t *testing.T, lang string) map[string]string {
+	t.Helper()
+	raw, err := os.ReadFile("../../../../web/src/lib/i18n/dictionaries/" + lang + "/sensorCheck.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := map[string]string{}
+	if err := json.Unmarshal(raw, &d); err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
+func placeholders(s string) []string {
+	m := whyParamRE.FindAllString(s, -1)
+	slices.Sort(m)
+	return m
+}
+
+// TestConfigCheckCatalog_EveryTextIsTranslated is the owner rule "every
+// user-facing text exists in en and vi": each catalog entry's title and why
+// has its key in both console dictionaries, the English one equals the
+// catalog's (so the two cannot drift), the Vietnamese one names the same
+// {placeholders}, and the dictionaries hold no key the catalog lacks.
+func TestConfigCheckCatalog_EveryTextIsTranslated(t *testing.T) {
+	en, vi := loadCheckDictionary(t, "en"), loadCheckDictionary(t, "vi")
+	want := map[string]bool{}
+	for _, e := range configCheckCatalog {
+		for part, english := range map[string]string{"title": e.Title, "why": e.Why} {
+			key := CheckMessageKey(e.ID, e.Code, part)
+			want[key] = true
+			if en[key] != english {
+				t.Errorf("%s: en dictionary has %q, the catalog says %q", key, en[key], english)
+			}
+			v := vi[key]
+			if strings.TrimSpace(v) == "" {
+				t.Errorf("%s: no Vietnamese text", key)
+			} else if !slices.Equal(placeholders(v), placeholders(english)) {
+				t.Errorf("%s: Vietnamese placeholders %v differ from English %v", key, placeholders(v), placeholders(english))
+			}
+		}
+	}
+	for _, d := range []map[string]string{en, vi} {
+		for key := range d {
+			if !want[key] {
+				t.Errorf("dictionary key %q has no catalog entry", key)
+			}
+		}
+	}
+}
+
+func TestExplainCheck_CarriesTranslationKeysAndParams(t *testing.T) {
+	ex := ExplainCheck(sensordom.ConfigCheck{ID: "tool.semgrep.binary", Code: "not_installed"})
+	if ex.TitleKey != "sensorCheck.tool.any.binary.not_installed.title" || ex.WhyKey != "sensorCheck.tool.any.binary.not_installed.why" || ex.Params["tool"] != "semgrep" {
+		t.Errorf("%+v", ex)
+	}
+	if u := ExplainCheck(sensordom.ConfigCheck{ID: "nope.never", Code: "x"}); u.TitleKey != "" || u.WhyKey != "" {
+		t.Errorf("an unknown check has no key: %+v", u)
+	}
+}

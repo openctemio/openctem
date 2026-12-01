@@ -646,6 +646,19 @@ type CheckExplanation struct {
 	Why     string
 	Fix     map[string]string
 	DocsURL string
+	// TitleKey and WhyKey name the console's translations of Title and
+	// Why (web dictionaries, namespace sensorCheck); Params are the values
+	// their {placeholders} take. The English text above stays the fallback.
+	// Fix snippets are commands and configuration, shown as written.
+	TitleKey string
+	WhyKey   string
+	Params   map[string]string
+}
+
+// CheckMessageKey is the stable translation key of one catalog text:
+// part is "title" or "why". The id's "*" segment is written "any".
+func CheckMessageKey(id, code, part string) string {
+	return "sensorCheck." + strings.ReplaceAll(id, "*", "any") + "." + code + "." + part
 }
 
 var whyParamRE = regexp.MustCompile(`\{([a-z][a-z0-9_]*)\}`)
@@ -675,7 +688,9 @@ func ExplainCheck(c sensordom.ConfigCheck) CheckExplanation {
 		})
 	}
 	out := CheckExplanation{Known: true, Group: entry.entry.Group, Title: plain(entry.entry.Title),
-		Why: plain(entry.entry.Why), Fix: map[string]string{}, DocsURL: brand.Instance().DocsLink(entry.entry.Docs)}
+		Why: plain(entry.entry.Why), Fix: map[string]string{}, DocsURL: brand.Instance().DocsLink(entry.entry.Docs),
+		TitleKey: CheckMessageKey(entry.entry.ID, entry.entry.Code, "title"),
+		WhyKey:   CheckMessageKey(entry.entry.ID, entry.entry.Code, "why"), Params: text}
 	for format, tmpl := range entry.fix {
 		if s, ok := renderFix(tmpl, format, text); ok {
 			out.Fix[format] = s

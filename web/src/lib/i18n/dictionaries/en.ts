@@ -87,6 +87,7 @@ import en_scans from './en/scans.json'
 import en_scanDetail from './en/scanDetail.json'
 import en_scope from './en/scope.json'
 import en_scoping from './en/scoping.json'
+import en_sensorCheck from './en/sensorCheck.json'
 import en_sensors from './en/sensors.json'
 import en_settings from './en/settings.json'
 import en_securityOverview from './en/securityOverview.json'
@@ -199,6 +200,7 @@ export const enNamespaces: Record<string, Dictionary> = {
   scanDetail: en_scanDetail,
   scope: en_scope,
   scoping: en_scoping,
+  sensorCheck: en_sensorCheck,
   sensors: en_sensors,
   settings: en_settings,
   securityOverview: en_securityOverview,

@@ -5,6 +5,7 @@ import type { SensorConfigCheck } from '@/lib/api/sensor-types'
 import {
   countParts,
   defaultFixFormat,
+  catalogText,
   fixFormats,
   groupChecks,
   observedLabel,
@@ -105,5 +106,24 @@ describe('observedLabel', () => {
     expect(observedLabel('weird_name', t)).toBe('weird_name')
     expect(observedLabel('constructor', t)).toBe('constructor')
     expect(observedLabel('__proto__', t)).toBe('__proto__')
+  })
+})
+
+describe('catalogText', () => {
+  const t = (key: string, fallback: string, vars?: Record<string, string>) =>
+    `${key}|${fallback}|${JSON.stringify(vars)}`
+  it('translates a sensorCheck key with its parameters', () => {
+    expect(catalogText(t, 'sensorCheck.a.b.title', 'English', { path: '/x' })).toBe(
+      'sensorCheck.a.b.title|English|{"path":"/x"}'
+    )
+  })
+  it('uses the English when there is no key or the key is not a catalog key', () => {
+    expect(catalogText(t, undefined, 'English')).toBe('English')
+    expect(catalogText(t, 'sensors.setup.fix', 'English')).toBe('English')
+  })
+  it('never lets a sensor-chosen name replace a brand variable', () => {
+    expect(catalogText(t, 'sensorCheck.a.b.why', 'E', { product: 'X', path: '/p' })).toBe(
+      'sensorCheck.a.b.why|E|{"path":"/p"}'
+    )
   })
 })
