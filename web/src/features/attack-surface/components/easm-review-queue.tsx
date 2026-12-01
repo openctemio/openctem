@@ -12,20 +12,19 @@
  * asset, and an asset the viewer may not act on comes back as not found.
  */
 
-import { useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useUrlFilter } from '@/hooks/use-url-param'
 import type { ColumnDef } from '@tanstack/react-table'
-import { Ban, Check, Eye, Loader2, Network } from 'lucide-react'
-import { toast } from 'sonner'
+import { MoreHorizontal } from 'lucide-react'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Checkbox } from '@/components/ui/checkbox'
-import { DataTable, ErrorState, FilterSelect, RelativeTime } from '@/features/shared'
+import { ActionMenu } from '@/components/ui/action-menu'
+import { DataTable, ErrorState, RelativeTime } from '@/features/shared'
+import type { DataTableBulk } from '@/features/shared/components/data-table/data-table-selection'
 import { useSearchQuery } from '@/hooks/use-search-query'
 import { useListParams } from '@/hooks/use-list-params'
 import type { EASMReviewItem } from '@/lib/api/generated'
-import { getErrorMessage } from '@/lib/api/error-handler'
 import { usePermissions, Permission } from '@/lib/permissions'
 import { cn } from '@/lib/utils'
 import {
@@ -34,35 +33,28 @@ import {
   describeEvidence,
   reviewHintText,
   reviewNetworkText,
-  type AttributionDecision,
   type AttributionEvidence,
   type AttributionState,
 } from '@/features/assets/lib/attribution'
 import { AssetPeekLink } from '@/features/assets/components/asset-peek'
-import { useDecideReviewBatch, useEASMReviewQueue } from '../hooks/use-easm-review'
-import { reportConfirmScope } from '@/features/assets/components/attribution-bulk-decisions'
-
-export { reportConfirmScope }
-import { useEASMSummary } from '../hooks/use-easm-summary'
-import { reviewReasonLabel } from '../lib/review-reasons'
+import { useEASMReviewQueue } from '../hooks/use-easm-review'
+import {
+  reportConfirmScope,
+  useAttributionBulkDecisions,
+} from '@/features/assets/components/attribution-bulk-decisions'
 import { ScopeEntryDialog, ScopeFixButtons, type ScopeEntryDraft } from '@/features/scope'
 import { useTranslation } from '@/context/i18n-provider'
 
+export { reportConfirmScope }
+
 /**
- * The queue views: what is waiting, and what was rejected (for undo). A
- * State filter at the start of the toolbar (research/249 R21), never a tab
- * row; `?tab=rejected` keeps old links working.
+ * The queue views: what is waiting, and what was rejected (for undo). Each
+ * is an entry of the Review page's reasons list; `?tab=rejected` keeps old
+ * links working.
  */
 export const REVIEW_VIEWS: { id: string; label: string; states: AttributionState[] }[] = [
   { id: 'review', label: 'Awaiting a decision', states: ['needs_review', 'candidate'] },
   { id: 'rejected', label: 'Not ours', states: ['rejected'] },
-]
-
-const DECISIONS: { state: AttributionDecision; label: string; icon: React.ElementType }[] = [
-  { state: 'confirmed', label: 'Ours: add to scope', icon: Check },
-  { state: 'rejected', label: 'Not ours', icon: Ban },
-  { state: 'dependency', label: 'Dependency', icon: Network },
-  { state: 'monitor_only', label: 'Monitor only', icon: Eye },
 ]
 
 type TFn = ReturnType<typeof useTranslation>['t']
@@ -88,33 +80,30 @@ function stateOf(item: EASMReviewItem): AttributionState {
   return (item.state ?? 'candidate') as AttributionState
 }
 
-export function EASMReviewQueue() {
+export interface EASMReviewQueueProps {
+  /** What is waiting (`review`), or the names marked not ours (`rejected`, for undo). */
+  view?: 'review' | 'rejected'
+  /** Only the names one rule queued (RFC-054 §6.6). */
+  reason?: string
+  /** The live total, for the pane's head. */
+  onTotal?: (total: number | undefined) => void
+}
+
+/**
+ * The names of one Review reason as a table: why we think each is yours
+ * (evidence, resolved from, covered by), the state, how long it waits, and
+ * the ownership decisions per row and in bulk (the shared Decide menu).
+ */
+export function EASMReviewQueue({ view = 'review', reason, onTotal }: EASMReviewQueueProps) {
   const { t } = useTranslation()
   const { can } = usePermissions()
   const canDecide = can(Permission.AssetsWrite)
   const canAddScope = can(Permission.ScopeWrite)
-  // The tab is in the URL (?tab=rejected) so a view can be linked to.
-  const [tabParam, setTabParam] = useUrlFilter('tab', REVIEW_VIEWS[0].id)
-  const view = REVIEW_VIEWS.some((v) => v.id === tabParam) ? tabParam : REVIEW_VIEWS[0].id
-  // The Review page opens this list for ?all=1, ?tab= or ?reason=: going
-  // back to the default state clears ?tab=, so the list keeps itself open.
-  const [, setAllParam] = useUrlFilter('all', '0')
-  const setView = (v: string) => {
-    setAllParam('1')
-    setTabParam(v)
-  }
   const [searchInput, setSearchInput] = useUrlFilter('q', '')
   const search = useSearchQuery(searchInput).term
   const { pagination, setPagination, setPage } = useListParams({ defaultPageSize: PAGE_SIZE })
   const [selected, setSelected] = useState<EASMReviewItem[]>([])
   const [resetKey, setResetKey] = useState(0)
-  // Filter by the rule that queued the names (RFC-054 §6.6), in the URL.
-  const [reasonParam, setReasonParam] = useUrlFilter('reason', 'all')
-  const reason = reasonParam === 'all' ? undefined : reasonParam
-  const { summary } = useEASMSummary()
-  const reasons = Object.entries(summary?.attribution?.review_by_reason ?? {}).filter(
-    ([, n]) => n > 0
-  )
   const [addDraft, setAddDraft] = useState<ScopeEntryDraft | null>(null)
 
   const states = REVIEW_VIEWS.find((v) => v.id === view)?.states ?? REVIEW_VIEWS[0].states
@@ -125,74 +114,42 @@ export function EASMReviewQueue() {
     page: pagination.pageIndex + 1,
     perPage: pagination.pageSize,
   })
-  const { decide, saving } = useDecideReviewBatch()
+  const total = page?.total
+  useEffect(() => {
+    onTotal?.(error ? undefined : total)
+  }, [onTotal, total, error])
 
-  const clearSelection = () => {
+  const clearSelection = useCallback(() => {
     setSelected([])
     setResetKey((k) => k + 1)
-  }
-
-  const apply = async (state: AttributionDecision) => {
-    const ids = selected.map((s) => s.asset_id).filter((id): id is string => !!id)
-    if (ids.length === 0) return
-    try {
-      const res = await decide(ids, state)
-      const done = res.decided?.length ?? 0
-      const missed = res.not_found?.length ?? 0
-      const label = attributionStateLabel(t, state)
-      if (done > 0)
-        toast.success(
-          done === 1
-            ? t('attackSurface.queue.decided.one', '1 asset set to {state}', { state: label })
-            : t('attackSurface.queue.decided.other', '{count} assets set to {state}', {
-                count: done,
-                state: label,
-              })
-        )
-      if (missed > 0)
-        toast.warning(
-          t('attackSurface.queue.notFound', '{count} not changed: no longer available to you', {
-            count: missed,
-          })
-        )
-      reportConfirmScope(t, res.scope, () => void mutate(), can(Permission.ScopeDelete))
+  }, [])
+  const selectedIds = useMemo(
+    () => selected.map((s) => s.asset_id).filter((id): id is string => !!id),
+    [selected]
+  )
+  // One action set with Assets › Needs attention: the row's state is never offered.
+  const decide = useAttributionBulkDecisions({
+    ids: selectedIds,
+    exclude: view === 'rejected' ? ['rejected'] : [],
+    onDone: () => {
       clearSelection()
       void mutate()
-    } catch (e) {
-      toast.error(
-        getErrorMessage(e, t('attackSurface.queue.decideFailed', 'Could not save the decision'))
-      )
-    }
-  }
+    },
+  })
+  const decideItems = decide.items
+  const bulk: DataTableBulk<EASMReviewItem> | undefined = decide.available
+    ? {
+        rowLabel: (r) => r.name ?? '',
+        checkboxLabel: (r) =>
+          t('attackSurface.queue.selectRow', 'Select {name}', { name: r.name ?? '' }),
+        noun: (count) => t('attackSurface.queue.selectedNoun', 'names selected', { count }),
+        onSelectionChange: (sel) => setSelected(sel?.kind === 'ids' ? sel.rows : []),
+        actions: decide.actions,
+      }
+    : undefined
 
   const columns = useMemo<ColumnDef<EASMReviewItem>[]>(() => {
     const cols: ColumnDef<EASMReviewItem>[] = []
-    if (canDecide) {
-      cols.push({
-        id: 'select',
-        header: ({ table }) => (
-          <Checkbox
-            checked={
-              table.getIsAllPageRowsSelected() ||
-              (table.getIsSomePageRowsSelected() && 'indeterminate')
-            }
-            onCheckedChange={(value) => table.toggleAllPageRowsSelected(!!value)}
-            aria-label={t('attackSurface.queue.selectAll', 'Select all')}
-          />
-        ),
-        cell: ({ row }) => (
-          <Checkbox
-            checked={row.getIsSelected()}
-            onCheckedChange={(value) => row.toggleSelected(!!value)}
-            aria-label={t('attackSurface.queue.selectRow', 'Select {name}', {
-              name: row.original.name ?? '',
-            })}
-          />
-        ),
-        enableSorting: false,
-        enableHiding: false,
-      })
-    }
     cols.push(
       {
         id: 'name',
@@ -323,10 +280,39 @@ export function EASMReviewQueue() {
         header: t('attackSurface.queue.col.since', 'In queue since'),
         cell: ({ row }) =>
           row.original.in_queue_since ? <RelativeTime date={row.original.in_queue_since} /> : null,
+      },
+      {
+        id: 'actions',
+        header: () => (
+          <span className="sr-only">{t('attackSurface.queue.col.actions', 'Actions')}</span>
+        ),
+        enableSorting: false,
+        enableHiding: false,
+        cell: ({ row }) => {
+          const id = row.original.asset_id
+          if (!canDecide || !id) return null
+          const name = row.original.name ?? ''
+          return (
+            <ActionMenu
+              title={name}
+              label={t('common.actionMenu.label', 'Actions for {name}', { name })}
+              items={decideItems([id])}
+              trigger={
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  aria-label={t('common.actionMenu.label', 'Actions for {name}', { name })}
+                >
+                  <MoreHorizontal className="h-4 w-4" aria-hidden />
+                </Button>
+              }
+            />
+          )
+        },
       }
     )
     return cols
-  }, [canDecide, canAddScope, setAddDraft, mutate, t])
+  }, [canDecide, canAddScope, setAddDraft, mutate, decideItems, t])
 
   if (error) {
     return (
@@ -340,48 +326,6 @@ export function EASMReviewQueue() {
 
   return (
     <div className="space-y-4">
-      {canDecide && selected.length > 0 && (
-        <div
-          role="toolbar"
-          aria-label={t('attackSurface.queue.toolbar', 'Decide selected assets')}
-          className="flex flex-wrap items-center gap-2 rounded-md border bg-muted/40 p-2"
-        >
-          <span className="text-sm">
-            {t('attackSurface.queue.selected', '{count} selected', { count: selected.length })}
-          </span>
-          {view === 'review' && selected.some((s) => !s.covered_by) && (
-            <span className="text-xs text-muted-foreground">
-              {t(
-                'attackSurface.queue.confirmHint',
-                'Confirming a domain or address as yours adds its exact scope entry, unless your organization turned this off or uses Strict scan approval.'
-              )}
-            </span>
-          )}
-          {DECISIONS.filter((d) => !states.includes(d.state as AttributionState)).map((d) => {
-            const Icon = d.icon
-            return (
-              <Button
-                key={d.state}
-                size="sm"
-                variant={d.state === 'confirmed' ? 'default' : 'outline'}
-                disabled={saving}
-                onClick={() => void apply(d.state)}
-              >
-                {saving ? (
-                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-                ) : (
-                  <Icon className="h-4 w-4" aria-hidden />
-                )}
-                {t(`attackSurface.queue.decision.${d.state}`, d.label)}
-              </Button>
-            )
-          })}
-          <Button size="sm" variant="ghost" onClick={clearSelection} disabled={saving}>
-            {t('attackSurface.queue.clear', 'Clear')}
-          </Button>
-        </div>
-      )}
-
       <DataTable
         columns={columns}
         data={page?.data ?? []}
@@ -391,7 +335,7 @@ export function EASMReviewQueue() {
         pageCount={Math.max(1, Math.ceil((page?.total ?? 0) / pagination.pageSize))}
         pagination={pagination}
         onPaginationChange={setPagination}
-        onSelectionChange={setSelected}
+        bulk={bulk}
         resetSelectionKey={`${view}:${search}:${reason}:${pagination.pageIndex}:${resetKey}`}
         showSearch={false}
         search={{
@@ -403,47 +347,6 @@ export function EASMReviewQueue() {
           placeholder: t('attackSurface.queue.search', 'Search names…'),
         }}
         isLoading={isLoading}
-        toolbarStart={
-          <>
-            <FilterSelect
-              label={t('attackSurface.queue.stateFilter', 'State')}
-              clearable={false}
-              value={view}
-              options={REVIEW_VIEWS.map((v) => ({
-                value: v.id,
-                label: t(`attackSurface.queue.view.${v.id}`, v.label),
-                count:
-                  v.id === 'review'
-                    ? summary
-                      ? (summary.attribution?.needs_review ?? 0) +
-                        (summary.attribution?.candidate ?? 0)
-                      : undefined
-                    : summary?.attribution?.rejected,
-              }))}
-              onChange={(v) => {
-                setView(v || REVIEW_VIEWS[0].id)
-                setPage(1)
-                clearSelection()
-              }}
-            />
-            {view === 'review' && reasons.length > 0 && (
-              <FilterSelect
-                label={t('attackSurface.queue.reasonLabel', 'Reason')}
-                value={reason ?? 'all'}
-                allValue="all"
-                onChange={(v) => {
-                  setReasonParam(v)
-                  setPage(1)
-                }}
-                options={reasons.map(([r, n]) => ({
-                  value: r,
-                  label: reviewReasonLabel(t, r),
-                  count: n,
-                }))}
-              />
-            )}
-          </>
-        }
         emptyMessage={
           view === 'review'
             ? t('attackSurface.queue.emptyReview', 'Nothing waits for a decision')
@@ -464,6 +367,7 @@ export function EASMReviewQueue() {
         onOpenChange={(o) => !o && setAddDraft(null)}
         onCreated={() => void mutate()}
       />
+      {decide.dialogs}
       {!canDecide && (page?.total ?? 0) > 0 && (
         <p className="text-sm text-muted-foreground">
           {t(

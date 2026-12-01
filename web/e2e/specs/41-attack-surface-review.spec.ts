@@ -1,24 +1,27 @@
 import { test, expect } from '../fixtures/authenticated-page'
 
 /**
- * Attack surface Review (research/274): the item list's state is a filter
- * (no second tab row), deep links keep working, and the page fits a phone.
+ * Attack surface Review (research/274): the waiting names and Not ours are
+ * entries of the decisions list (no second tab row), deep links keep working,
+ * and the page fits a phone.
  */
 
 const REVIEW = '/attack-surface/review'
 
 test(
-  'the item list filters by state instead of a tab row',
+  'the Not ours list is an entry of the decisions list, not a tab row',
   { tag: ['@attack-surface'] },
   async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 })
     await page.goto(`${REVIEW}?tab=rejected`)
-    const state = page.getByRole('button', { name: 'State: Not ours' })
-    await expect(state).toBeVisible({ timeout: 30_000 })
+    const notOurs = page.getByTestId('decision-reason-rejected')
+    await expect(notOurs).toHaveAttribute('aria-current', 'page', { timeout: 30_000 })
     await expect(page.getByRole('tablist')).toHaveCount(0)
-    await state.click()
-    await page.getByRole('menuitemradio', { name: /Awaiting a decision/ }).click()
-    await expect(page.getByRole('button', { name: 'State: Awaiting a decision' })).toBeVisible()
+    await page.getByTestId('decision-reason-waiting').click()
+    await expect(page.getByTestId('decision-reason-waiting')).toHaveAttribute(
+      'aria-current',
+      'page'
+    )
     await expect(page).not.toHaveURL(/tab=rejected/)
     // The crumb carries the tab's name.
     await expect(page.getByRole('navigation', { name: /breadcrumb/i })).toContainText('Review')
