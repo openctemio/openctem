@@ -49,7 +49,7 @@ func (a *fakeAuditor) LogEvent(_ context.Context, _ auditapp.AuditContext, e aud
 
 type fakeScopedAssets struct{ err error }
 
-func (f fakeScopedAssets) GetAssetWithScope(context.Context, string, string, string, bool) (*assetdom.Asset, error) {
+func (f fakeScopedAssets) GetAssetInCallerScope(context.Context, string, string) (*assetdom.Asset, error) {
 	return nil, f.err
 }
 
@@ -185,7 +185,7 @@ func TestAssetAttributionHandler_ActiveGate(t *testing.T) {
 
 type visibleAssets struct{ visible map[string]bool }
 
-func (v visibleAssets) GetAssetWithScope(_ context.Context, _, id, _ string, _ bool) (*assetdom.Asset, error) {
+func (v visibleAssets) GetAssetInCallerScope(_ context.Context, _, id string) (*assetdom.Asset, error) {
 	if v.visible[id] {
 		return nil, nil
 	}
@@ -233,7 +233,7 @@ func TestAssetAttributionHandler_CertificateStandingFollowsDataScope(t *testing.
 
 type hiddenAssets struct{ hidden string }
 
-func (v hiddenAssets) GetAssetWithScope(_ context.Context, _, id, _ string, _ bool) (*assetdom.Asset, error) {
+func (v hiddenAssets) GetAssetInCallerScope(_ context.Context, _, id string) (*assetdom.Asset, error) {
 	if id == v.hidden {
 		return nil, shared.ErrNotFound
 	}
@@ -295,7 +295,10 @@ type scopedByUser struct {
 	gotAdmin    *bool
 }
 
-func (s scopedByUser) GetAssetWithScope(_ context.Context, _, _ string, user string, isAdmin bool) (*assetdom.Asset, error) {
+// The scope check reads the caller from the request context, as the
+// enforcer does.
+func (s scopedByUser) GetAssetInCallerScope(ctx context.Context, _, _ string) (*assetdom.Asset, error) {
+	user, isAdmin := middleware.GetUserID(ctx), middleware.IsAdmin(ctx)
 	*s.gotUser, *s.gotAdmin = user, isAdmin
 	if isAdmin || user == s.allowedUser {
 		return nil, nil

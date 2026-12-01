@@ -426,15 +426,19 @@ func (s *AssetGroupService) ListAssetGroupHistory(ctx context.Context, tenantIDS
 	return s.ruleStore.ListAssetHistory(ctx, tenantID, assetID, pagination.New(pageNum, perPage))
 }
 
+// scopeHistory keeps the entries of assets the caller may see. Every scope
+// filters, also an unrestricted one: an administrator still does not see a
+// private program's assets (RFC-065 §15.3). Only a nil scope (an owner, an
+// internal call) keeps everything.
 func (s *AssetGroupService) scopeHistory(ctx context.Context, tenantID shared.ID, scope *shared.DataScope, res pagination.Result[*assetgroupdom.HistoryEntry]) (pagination.Result[*assetgroupdom.HistoryEntry], error) {
-	if !scope.Restricted() || len(res.Data) == 0 {
+	if scope == nil || len(res.Data) == 0 {
 		return res, nil
 	}
 	ids := make([]shared.ID, len(res.Data))
 	for i, e := range res.Data {
 		ids[i] = e.AssetID
 	}
-	keep, err := s.dataScope.FilterForCaller(ctx, tenantID, ids)
+	keep, err := s.dataScope.Filter(ctx, scope, ids)
 	if err != nil {
 		return res, fmt.Errorf("resolve data scope: %w", err)
 	}

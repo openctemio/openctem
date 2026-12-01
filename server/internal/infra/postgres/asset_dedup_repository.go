@@ -350,6 +350,10 @@ func (r *AssetDedupRepository) ApproveAndMergeReport(ctx context.Context, tenant
 	// (see asset_merge_plan.go for the full list and how each table is
 	// handled). Every statement runs in this transaction: a failure aborts the
 	// merge instead of deleting the assets with part of their data.
+	hidden, err := mergedHiddenPrograms(ctx, tx, rev.TenantID, mergeIDs)
+	if err != nil {
+		return nil, err
+	}
 	if err := mergeAssetReferences(ctx, tx, rev.TenantID, rev.ID, keepID, mergeIDs); err != nil {
 		return nil, err
 	}
@@ -377,13 +381,13 @@ func (r *AssetDedupRepository) ApproveAndMergeReport(ctx context.Context, tenant
 			INSERT INTO asset_merge_log (
 				tenant_id, kept_asset_id, kept_asset_name,
 				merged_asset_id, merged_asset_name,
-				correlation_type, action, source, created_at
+				correlation_type, action, source, created_at, merged_hidden_programs
 			)
 			SELECT
 				$1, $2, (SELECT name FROM assets WHERE id = $2 AND tenant_id = $1),
 				$3, (SELECT name FROM assets WHERE id = $3 AND tenant_id = $1),
-				'admin_review', 'merge', 'admin', NOW()
-		`, rev.TenantID, keepID, mergeID)
+				'admin_review', 'merge', 'admin', NOW(), $4::uuid[]
+		`, rev.TenantID, keepID, mergeID, hiddenProgramsArg(hidden, mergeID))
 		if err != nil {
 			return nil, fmt.Errorf("log merge: %w", err)
 		}
@@ -444,26 +448,37 @@ func (r *AssetDedupRepository) RejectReview(ctx context.Context, tenantID string
 
 // GetMergeLog returns recent merge events and the number of events that match.
 // A non-nil scope keeps the events whose kept asset is in it (the merged asset
-// no longer exists). A non-empty assetID narrows the events to those that kept
-// or absorbed that asset; the tenant and scope filters always apply on top, so
-// another tenant's or an out-of-scope asset id matches nothing.
+// no longer exists), and leaves out the merged asset's id and name when that
+// asset was hidden from the caller (a private program they are not a member
+// of, merged_hidden_programs). A non-empty assetID narrows the events to
+// those that kept or absorbed that asset; the tenant and scope filters always
+// apply on top, so another tenant's, an out-of-scope or a hidden asset id
+// matches nothing.
 func (r *AssetDedupRepository) GetMergeLog(ctx context.Context, tenantID, assetID string, limit int, scope *shared.DataScope) ([]map[string]any, int, error) {
 	if limit <= 0 || limit > 100 {
 		limit = 50
 	}
 	scopeCond, args := dataScopeCond("kept_asset_id", scope, []any{tenantID, limit})
+	// mergedHidden is FALSE for a caller who sees everything (nil scope).
+	mergedHidden := sqlFalse
+	if scope != nil {
+		args = append(args, scope.UserID.String())
+		mergedHidden = mergeLogHiddenSQL("l", fmt.Sprintf("$%d::uuid", len(args)))
+	}
 	assetCond := sqlTrue
 	if assetID != "" {
 		args = append(args, assetID)
-		assetCond = fmt.Sprintf("(kept_asset_id = $%d OR merged_asset_id = $%d)", len(args), len(args))
+		assetCond = fmt.Sprintf("(kept_asset_id = $%d OR (merged_asset_id = $%d AND NOT %s))", len(args), len(args), mergedHidden)
 	}
-	where := "tenant_id = $1 AND " + scopeCond + " AND " + assetCond
+	where := "l.tenant_id = $1 AND " + scopeCond + " AND " + assetCond
 	//nolint:gosec // G202: where is built from fixed SQL and numbered placeholders
 	query := `
-		SELECT id, kept_asset_id, kept_asset_name, merged_asset_id, merged_asset_name,
+		SELECT id, kept_asset_id, kept_asset_name,
+			CASE WHEN ` + mergedHidden + ` THEN NULL ELSE merged_asset_id END AS merged_asset_id,
+			CASE WHEN ` + mergedHidden + ` THEN NULL ELSE merged_asset_name END AS merged_asset_name,
 			correlation_type, correlation_value, action, old_name, new_name, source, created_at,
 			COUNT(*) OVER () AS total_count
-		FROM asset_merge_log
+		FROM asset_merge_log l
 		WHERE ` + where + `
 		ORDER BY created_at DESC
 		LIMIT $2

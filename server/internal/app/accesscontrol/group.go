@@ -20,6 +20,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/notification"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/pagination"
 )
 
 // teamsSettingsURL is the UI page that in-app notifications about team
@@ -1144,32 +1145,33 @@ func (s *GroupService) ListAssetOwners(ctx context.Context, assetID string) ([]*
 	return s.accessControlRepo.ListAssetOwners(ctx, aid)
 }
 
-// ListMyAssets lists all assets the user can access through their group memberships.
-func (s *GroupService) ListMyAssets(ctx context.Context, tenantID string, userID shared.ID) ([]shared.ID, error) {
+// MaxMyAssetsPage bounds one page of ListMyAssets.
+const MaxMyAssetsPage = 500
+
+// ListMyAssets pages the assets in the user's scope rows (group
+// memberships, grants, ownership), without the assets of a private program
+// the user is not a member of. hasMore reports a further page.
+func (s *GroupService) ListMyAssets(ctx context.Context, tenantID string, userID shared.ID, page pagination.Pagination) (ids []shared.ID, hasMore bool, err error) {
 	if s.accessControlRepo == nil {
-		return nil, fmt.Errorf("access control repository not configured")
+		return nil, false, fmt.Errorf("access control repository not configured")
 	}
 
 	tid, err := shared.IDFromString(tenantID)
 	if err != nil {
-		return nil, fmt.Errorf("%w: invalid tenant id format", shared.ErrValidation)
+		return nil, false, fmt.Errorf("%w: invalid tenant id format", shared.ErrValidation)
 	}
-
-	return s.accessControlRepo.ListAccessibleAssets(ctx, tid, userID)
-}
-
-// CanAccessAsset checks if a user can access an asset through their group memberships.
-func (s *GroupService) CanAccessAsset(ctx context.Context, userID shared.ID, assetID string) (bool, error) {
-	if s.accessControlRepo == nil {
-		return false, fmt.Errorf("access control repository not configured")
+	limit := page.Limit()
+	if limit <= 0 || limit > MaxMyAssetsPage {
+		limit = MaxMyAssetsPage
 	}
-
-	aid, err := shared.IDFromString(assetID)
+	ids, err = s.accessControlRepo.ListAccessibleAssets(ctx, tid, userID, limit+1, page.Offset())
 	if err != nil {
-		return false, fmt.Errorf("%w: invalid asset id format", shared.ErrValidation)
+		return nil, false, err
 	}
-
-	return s.accessControlRepo.CanAccessAsset(ctx, userID, aid)
+	if len(ids) > limit {
+		return ids[:limit], true, nil
+	}
+	return ids, false, nil
 }
 
 // =============================================================================

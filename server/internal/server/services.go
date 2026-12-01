@@ -3452,6 +3452,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// Wire engine and finding repo to assignment rule service for TestRule
 	s.AssignmentRule.SetAssignmentEngine(assignmentEngine)
 	s.AssignmentRule.SetFindingRepository(repos.Finding)
+	s.AssignmentRule.SetDataScope(s.DataScope)
 
 	// Initialize permission sync services
 	s.PermVersion = accesscontrol.NewPermissionVersionService(deps.RedisClient, log)
