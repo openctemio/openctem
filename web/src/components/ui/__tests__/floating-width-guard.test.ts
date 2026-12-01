@@ -18,8 +18,6 @@ const REVIEWED: Record<string, string> = {
   // Menus
   'app/(dashboard)/settings/pentest/report-templates/page.tsx DropdownMenuContent':
     'each item has a hint line; a fixed measure wraps the hints',
-  'features/assets/components/inventory/monitoring-state-control.tsx DropdownMenuContent':
-    'each decision has an explanation line; a fixed measure wraps them',
   'features/dashboards/components/dashboard-switcher.tsx DropdownMenuContent':
     'a picker with a search field keeps its width while the list filters',
   'components/layout/header-create-menu.tsx DropdownMenuContent': 'shell design: create menu 232',
