@@ -359,6 +359,7 @@ export function ConfirmedAssetsTable({
     () => [
       {
         id: 'name',
+        meta: { kind: 'name' },
         header: t('attackSurface.queue.col.name', 'Name'),
         cell: ({ row }) => (
           <AssetPeekLink assetId={row.original.asset_id} className="font-medium">
@@ -368,6 +369,7 @@ export function ConfirmedAssetsTable({
       },
       {
         id: 'type',
+        meta: { kind: 'text' },
         header: t('attackSurface.decide.confirmed.col.entry', 'Scope entry it adds'),
         cell: ({ row }) => (
           <code className="break-all font-mono text-xs">
