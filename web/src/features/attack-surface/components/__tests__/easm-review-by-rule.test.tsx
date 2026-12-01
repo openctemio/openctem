@@ -215,19 +215,12 @@ describe('review queue', () => {
               }
       )
     )
-    const user = userEvent.setup()
-    wrap(<EASMReviewQueue />)
+    // The rule is chosen in the Review reasons list; the table asks for its names.
+    wrap(<EASMReviewQueue reason="fqdn_under_asserted_root" />)
     expect(await screen.findByText('*.example.co.uk')).toBeInTheDocument()
     const promo = screen.getByText('promo.net').closest('tr')!
     expect(within(promo).getByText(/Not in scope/)).toBeInTheDocument()
     expect(within(promo).getByRole('button', { name: 'Add to scope' })).toBeInTheDocument()
-
-    await user.click(screen.getByRole('button', { name: 'Reason: All' }))
-    await user.click(
-      await screen.findByRole('menuitemradio', {
-        name: /Under a domain you listed, not verified\s*10/,
-      })
-    )
     await waitFor(() =>
       expect(
         api.get.mock.calls.some(
