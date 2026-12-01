@@ -51,11 +51,13 @@ import { ConfigHealthTag, SensorTag } from './sensor-cells'
 import {
   CHECK_STATUS_LABEL,
   FIX_FORMATS,
+  catalogText,
   checkStatusIcon,
   countParts,
   defaultFixFormat,
   fixFormats,
   groupChecks,
+  observedLabel,
   safeDocsHref,
 } from '../lib/config-report'
 
@@ -140,7 +142,9 @@ function CheckBody({
   return (
     <div className="min-w-0 space-y-2">
       {c.known && c.why && (
-        <p className="text-sm break-words text-muted-foreground">{toDisplayText(c.why)}</p>
+        <p className="text-sm break-words text-muted-foreground">
+          {toDisplayText(catalogText(t, c.why_key, c.why, c.message_params))}
+        </p>
       )}
       {!c.known && (
         <p className="text-xs text-muted-foreground">
@@ -158,7 +162,7 @@ function CheckBody({
             dir="ltr"
             items={observed.map((o, i) => ({
               key: `${o.label}:${i}`,
-              label: toDisplayText(o.label, 64),
+              label: toDisplayText(observedLabel(o.label, t), 64),
               value: toDisplayText(observedValueText(c.id, o.label, o.value), 512),
               token: true,
             }))}
@@ -217,7 +221,10 @@ function CheckRow({ check: c, runtimeKind }: { check: SensorConfigCheck; runtime
       <div className="min-w-0 flex-1 space-y-1.5">
         <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
           <span className="font-medium break-words">
-            {toDisplayText(c.known ? c.title : c.id, 200)}
+            {toDisplayText(
+              c.known ? catalogText(t, c.title_key, c.title, c.message_params) : c.id,
+              200
+            )}
           </span>
           {c.known && (
             <span className="font-mono text-meta text-muted-foreground" dir="ltr">

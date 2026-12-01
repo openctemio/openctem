@@ -33,7 +33,11 @@ export function StatusLozenge({ tone, icon: Icon, label, value, className }: Sta
       )}
     >
       {Icon && <Icon className="size-3 shrink-0" />}
-      {label}
+      {/* Its own box, so a status squeezed by a one-line table cell ends in
+          an ellipsis; the padding keeps descenders clear of the clip. */}
+      <span data-slot="status-lozenge-label" className="-my-0.5 min-w-0 truncate py-0.5">
+        {label}
+      </span>
     </span>
   )
 }

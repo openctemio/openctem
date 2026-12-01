@@ -713,6 +713,17 @@ signer publishes its public key to a volume that only the sensor mounts
 sensors take from files (`SENSOR_INSTANCE_ENROLLMENT_TOKEN_FILE`, the pins'
 `_FILE` forms) must not be group- or world-writable.
 
+**Feed relay sensors.** A token issued with `bootstrap-admin sensor-token
+-feed-relay` is a relay token: the sensor that enrolls with it is designated
+as a feed relay once it reports `feed.relay@1` (at most three; past that it
+is enrolled, not designated, and the console says so), with a critical admin
+audit row. A relay on another host is set up with one command on the platform
+host (`openctem-relay-command` in the installer kit, `./openctem
+relay-command` in compose), which prints one block for that host with a
+30-minute token, the platform URL and the job signer's public key read on the
+platform host, never from the API ([RFC-142](../rfcs/RFC-142-feed-relay.md)
+§2.6).
+
 ## Shared sensors on the tenant plane
 
 Platform sensors become **shared sensors** (instance scope) in every build;

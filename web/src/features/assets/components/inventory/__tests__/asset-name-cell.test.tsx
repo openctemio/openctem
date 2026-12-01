@@ -85,9 +85,10 @@ describe('AssetNameCell', () => {
     expect(c.textContent).toContain('<img')
   })
 
-  it('shows the type beside the name only when the cell has room for both', () => {
+  it('shows the type beside the name, giving way before the name does', () => {
     // At the 200 px floor (1024 px screens) the type label took the name's
-    // width and cut it to a few letters; the cell is now a size container.
+    // width and cut it to a few letters; it now shrinks (to its ellipsis)
+    // first. A fixed 18rem threshold hid it even when the column held both.
     render(
       <TooltipProvider>
         <AssetNameCell
@@ -102,8 +103,11 @@ describe('AssetNameCell', () => {
     expect(cellEl.className).toContain('@container/name')
     const type = cellEl.querySelector('[data-slot="asset-type-line"]')!
     expect(type.textContent).toBe('Domain')
-    expect(type.className.split(' ')).toEqual(
-      expect.arrayContaining(['hidden', '@2xs/name:inline'])
-    )
+    const classes = type.className.split(' ')
+    expect(classes).toEqual(expect.arrayContaining(['min-w-0', 'shrink-[999]', 'truncate']))
+    expect(classes).not.toContain('hidden')
+    // The name never shrinks before the type.
+    const name = cellEl.querySelector('a')!
+    expect(name.className).not.toContain('shrink-[999]')
   })
 })

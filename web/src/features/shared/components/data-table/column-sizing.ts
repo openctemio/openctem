@@ -11,8 +11,8 @@
  * 2. Room to spare: the columns whose content is longer than their cap grow
  *    toward their content (nothing is cut while there is room). No column
  *    grows past its content; the rest goes to the row's end (the row menu
- *    column, else the last column), so the columns sit side by side with
- *    one gap between them.
+ *    column, else an empty end column, END_FILLER), so the columns sit side
+ *    by side with one gap between them.
  * 3. Room short: the flexible columns give way first (the heavier, the
  *    less: the title gives least), down to
  *    their floor (a title ends in an ellipsis with its full text in a
@@ -47,7 +47,7 @@ export const KIND_SIZING: Record<ColumnKind, KindSizing> = {
   // Free text (a description, a source, a path): ellipsis + title when cut.
   text: { min: 96, max: 320, weight: 1, shrink: true },
   // A target name and its address: truncates in the middle of long hosts.
-  asset: { min: 128, max: 360, weight: 2, shrink: true },
+  asset: { min: 176, max: 360, weight: 2, shrink: true },
   // Chips that fold into "+N": never cut, they fold.
   tags: { min: 112, max: 280, weight: 1, shrink: true },
   // A person or team: wraps between words when narrow.
@@ -71,8 +71,14 @@ export const KIND_SIZING: Record<ColumnKind, KindSizing> = {
   decisions: { min: 0, max: 400, weight: 0, shrink: false },
 }
 
+/** The row's title kinds: they keep their floor whatever their content. */
+export const TITLE_KINDS: ReadonlySet<ColumnKind> = new Set<ColumnKind>(['name', 'asset'])
+
 /** The width a title column reaches before spare room goes to the row's end (px). */
 export const TITLE_COMFORT = 240
+
+/** The most a title column grows past its longest name to reach TITLE_COMFORT (px). */
+export const TITLE_SLACK = 48
 
 /** The name floor on a narrow viewport: min(12rem, 36vw), as before. */
 export function nameFloor(viewport: number): number {
@@ -89,7 +95,21 @@ export interface SizingColumn {
   /** Page overrides of the kind's floor and cap. */
   min?: number
   max?: number
+  /**
+   * Measured: a cell of the column cannot end in an ellipsis (a chip, a time
+   * beside a badge, text in an inline-flex box), so going below its content
+   * would cut it bare. The column then never shrinks below its content,
+   * whatever its kind (measure-columns.ts `uncut`).
+   */
+  whole?: boolean
 }
+
+/**
+ * The key of the room a frame has over when the table has no row menu
+ * column: the DataTable draws an empty end column that takes it, so no data
+ * column is wider than what it holds.
+ */
+export const END_FILLER = '__end'
 
 interface Resolved {
   id: string
@@ -181,15 +201,28 @@ export function allocateColumnWidths(
     const min = pageFloor(c, kindMin)
     const max = Math.max(min, Math.round(c.max ?? kind.max))
     const natural = Math.ceil(c.natural ?? min)
-    const desired = Math.min(max, Math.max(min, natural))
+    // A column is as wide as its content (header included), up to its cap:
+    // the kind's floor only bounds how far it may give way when room is
+    // short, it never widens a column past what it holds (a "Fix" column of
+    // "Yes" and "No" is not 96 px of blank).
+    // A title (the row's name or asset) keeps its floor even when its names
+    // are short: the page anatomy holds a list's title column at 160 px and
+    // more from 1440 px, and optional columns drop before it goes under.
+    const title = TITLE_KINDS.has(c.kind)
+    const desired = Math.min(
+      max,
+      c.natural === undefined ? min : title ? Math.max(min, natural) : natural
+    )
+    // A whole value (by kind, or a cell that cannot end in an ellipsis)
+    // never goes below its content (or its floor).
+    const shrink = kind.shrink && !c.whole
     return {
       id: c.id,
       natural,
       desired,
-      // A whole value never goes below its content (or its floor).
-      floor: kind.shrink ? min : desired,
+      floor: shrink ? (title ? min : Math.min(min, desired)) : desired,
       weight: kind.weight,
-      shrink: kind.shrink,
+      shrink,
       fixed: false,
     }
   })
@@ -208,26 +241,46 @@ export function allocateColumnWidths(
     // name, or a chip column wider than all its chips, is blank room
     // between columns (owner 2026-11-30, /assets). What the frame has over
     // goes to the row's end: the row menu column (its button sits at the
-    // end), else the last column.
+    // end), else an empty end column.
     // The title first reaches a readable width (TITLE_COMFORT), so a list of
     // short names still gives its title column room to read at a glance.
     if (gap > 0) {
+      // ...but never more than TITLE_SLACK past its longest name: a title
+      // column of short names is not blank room either (columnDeadRoom).
+      const comfort = (c: Resolved) => Math.min(TITLE_COMFORT, c.natural + TITLE_SLACK)
       const titles = cols
-        .filter((c) => !c.fixed && c.weight >= 4 && widths.get(c.id)! < TITLE_COMFORT)
-        .map((c) => ({ id: c.id, weight: 1, room: TITLE_COMFORT - widths.get(c.id)! }))
+        .filter((c) => !c.fixed && c.weight >= 4 && widths.get(c.id)! < comfort(c))
+        .map((c) => ({ id: c.id, weight: 1, room: comfort(c) - widths.get(c.id)! }))
       for (const [id, add] of distribute(gap, titles)) widths.set(id, widths.get(id)! + add)
       gap = Math.floor(frame) - sum()
     }
     if (gap > 0) {
-      const end = cols.find((c) => c.id === 'actions') ?? cols[cols.length - 1]
-      widths.set(end.id, widths.get(end.id)! + gap)
+      // The row menu column (its button sits at the row's end), else an
+      // empty end column (END_FILLER): no data column takes blank room.
+      const end = cols.find((c) => c.id === 'actions')
+      if (end) widths.set(end.id, widths.get(end.id)! + gap)
+      else widths.set(END_FILLER, gap)
     }
     return widths
   }
 
   if (gap < 0) {
-    // (1) Flexible columns give way by weight, (2) then the other shrinkable ones.
-    for (const pass of [(c: Resolved) => c.weight > 0, (c: Resolved) => c.weight === 0]) {
+    // (1) Flexible columns give way by weight, a title only down to a
+    // readable width (its names up to TITLE_COMFORT); (2) then the other
+    // shrinkable ones; (3) only then the title, down to its floor. Optional
+    // columns drop before (3) is reached (columnsToDrop counts the title at
+    // that readable width or more).
+    const titleIds = new Set(
+      columns.filter((c) => TITLE_KINDS.has(c.kind) && c.fixed === undefined).map((c) => c.id)
+    )
+    const readable = (c: Resolved) =>
+      titleIds.has(c.id) ? Math.max(c.floor, Math.min(TITLE_COMFORT, c.natural)) : c.floor
+    const passes: [(c: Resolved) => boolean, (c: Resolved) => number][] = [
+      [(c) => c.weight > 0, readable],
+      [(c) => c.weight === 0, (c) => c.floor],
+      [(c) => titleIds.has(c.id), (c) => c.floor],
+    ]
+    for (const [pass, stop] of passes) {
       const need = -(Math.floor(frame) - sum())
       if (need <= 0) break
       const givers = cols
@@ -236,8 +289,8 @@ export function allocateColumnWidths(
           id: c.id,
           // In proportion to what it can give, the title (the heaviest
           // weight) giving the least: it is the row's name.
-          weight: (widths.get(c.id)! - c.floor) / Math.max(1, c.weight),
-          room: widths.get(c.id)! - c.floor,
+          weight: Math.max(0, widths.get(c.id)! - stop(c)) / Math.max(1, c.weight),
+          room: Math.max(0, widths.get(c.id)! - stop(c)),
         }))
       for (const [id, take] of distribute(need, givers)) widths.set(id, widths.get(id)! - take)
     }
@@ -294,9 +347,18 @@ export function columnFloor(c: SizingColumn, viewport = 0): number {
   if (c.fixed !== undefined) return Math.round(c.fixed)
   const kind = KIND_SIZING[c.kind]
   const min = pageFloor(c, c.kind === 'name' ? nameFloor(viewport) : kind.min)
-  if (kind.shrink) return min
+  // A title that cannot end in an ellipsis holds its content, as in
+  // allocateColumnWidths: the drops count the room it really takes.
+  if (TITLE_KINDS.has(c.kind) && (!c.whole || c.natural === undefined)) return min
+  if (TITLE_KINDS.has(c.kind))
+    return Math.min(
+      Math.max(min, Math.round(c.max ?? kind.max)),
+      Math.max(min, Math.ceil(c.natural!))
+    )
+  if (kind.shrink && !c.whole)
+    return c.natural === undefined ? min : Math.min(min, Math.ceil(c.natural))
   const max = Math.max(min, Math.round(c.max ?? kind.max))
-  return Math.min(max, Math.max(min, Math.ceil(c.natural ?? min)))
+  return Math.min(max, c.natural === undefined ? min : Math.ceil(c.natural))
 }
 
 /**
@@ -307,7 +369,7 @@ export function columnFloor(c: SizingColumn, viewport = 0): number {
  * measured (before paint).
  */
 export function columnsToDrop(
-  columns: readonly (SizingColumn & { drop?: number })[],
+  columns: readonly (SizingColumn & { drop?: number; keep?: boolean })[],
   frame: number,
   viewport = 0
 ): Set<string> {
@@ -322,6 +384,26 @@ export function columnsToDrop(
   let need = columns.reduce((s, c) => s + room(c), 0)
   const droppable = columns.filter((c) => c.drop !== undefined).sort((a, b) => a.drop! - b.drop!)
   for (const c of droppable) {
+    if (need <= frame) break
+    out.add(c.id)
+    need -= room(c)
+  }
+  // Still no room: the other optional columns step aside too, from the
+  // row's end (they stay under Display > Columns), before the frame scrolls
+  // sideways and cuts a header at its edge. The title, the checkbox, the
+  // row menu, decision buttons and a column the viewer turned on stay.
+  const KEPT = new Set<ColumnKind>(['select', 'actions', 'decisions'])
+  const first = columns.find((c) => c.kind !== 'select')?.id
+  const rest = columns.filter(
+    (c) =>
+      c.id !== first &&
+      c.drop === undefined &&
+      !c.keep &&
+      !TITLE_KINDS.has(c.kind) &&
+      !KEPT.has(c.kind) &&
+      !out.has(c.id)
+  )
+  for (const c of [...rest].reverse()) {
     if (need <= frame) break
     out.add(c.id)
     need -= room(c)

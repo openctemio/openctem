@@ -185,18 +185,24 @@ describe('useScanTrigger', () => {
 
   // A refused run start said only what was wrong ("No target of scan ... is
   // authorized") and not what to do; its code now brings the fix.
+  // A code with its own error text (SCAN_APPROVAL_REQUIRED) shows that text as
+  // the title; the others keep the server's message.
   it.each([
-    ['ALL_TARGETS_UNCONFIRMED', 'Scoping'],
-    ['NO_COMPATIBLE_TARGETS', 'Pick a scanner'],
-    ['SCAN_APPROVAL_REQUIRED', 'Submit it for approval'],
-  ])('says what to do about a %s refusal', async (code, fix) => {
+    ['ALL_TARGETS_UNCONFIRMED', 'Scoping', 'refused'],
+    ['NO_COMPATIBLE_TARGETS', 'Pick a scanner', 'refused'],
+    [
+      'SCAN_APPROVAL_REQUIRED',
+      'Submit it for approval',
+      'This scan needs an approval before it runs. Submit the scan for approval from Scans, or start an emergency run.',
+    ],
+  ])('says what to do about a %s refusal', async (code, fix, title) => {
     const { toast } = await import('sonner')
     getMock.mockRejectedValue(notFound)
     postMock.mockRejectedValue(new ApiClientError('refused', code, 400))
     render(<Harness />)
     await triggerAndConfirm()
     const call = vi.mocked(toast.error).mock.calls.at(-1)
-    expect(call?.[0]).toBe('refused')
+    expect(call?.[0]).toBe(title)
     expect(String((call?.[1] as { description?: string })?.description)).toContain(fix)
   })
 

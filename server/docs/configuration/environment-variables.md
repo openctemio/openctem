@@ -494,6 +494,7 @@ Read by the command-line tools shipped with the server (`bootstrap-admin`, `reke
 | `BOOTSTRAP_SMTP_USER` | string | empty |  |  | `bootstrap-admin`: SMTP user name. |
 | `BOOTSTRAP_SMTP_PASSWORD` | string | empty |  | yes | `bootstrap-admin`: SMTP password, stored encrypted with `APP_ENCRYPTION_KEY`. |
 | `BOOTSTRAP_SMTP_FROM` | string | empty |  |  | `bootstrap-admin`: sender address. |
+| `SENSOR_RELAY_IMAGE` | string | empty |  |  | `bootstrap-admin sensor-token -feed-relay -print-run-command`: the sensor's relay image the printed block runs on the relay host (`ghcr.io/openctemio/sensor:<version>-relay`, optionally `@sha256:<digest>`); the `-image` flag overrides it. No default: the printed command needs one of the two. Set by the host wrappers (`./openctem relay-command` passes `-image`, the installer kit's `openctem-relay-command` passes its pinned digest), not by the API. |
 | `RELAY_TLS_CERT` | path | empty | yes |  | `openctem-sensor-relay`: path to the relay's server certificate (PEM) presented to sensors. The relay does not start without it. See the sensor relay architecture note. |
 | `RELAY_TLS_KEY` | path | empty | yes | yes | `openctem-sensor-relay`: path to the private key (PEM) of `RELAY_TLS_CERT`. The relay does not start without it. |
 | `CONNECTOR_RELAY_URL` | url | empty | yes |  | `openctem-sensor-relay connector`: https URL of the sensor relay the connector takes requests from. |

@@ -80,7 +80,12 @@ export interface FeedRelayStatus {
   locked?: string
   version: number
   sensor_ids: string[]
+  /** Relay sensors are expected (relay tokens issued on the platform server). */
   bootstrap?: boolean
+  /** Relay tokens whose sensor is not designated yet. */
+  pending_relays?: number
+  /** Relay sensors that enrolled while three were designated: not designated. */
+  over_limit?: string[]
   sensors: FeedRelaySensor[]
   feeds: FeedRelayFeed[]
   not_relayed: string[]

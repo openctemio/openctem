@@ -87,6 +87,7 @@ import vi_scans from './vi/scans.json'
 import vi_scanDetail from './vi/scanDetail.json'
 import vi_scope from './vi/scope.json'
 import vi_scoping from './vi/scoping.json'
+import vi_sensorCheck from './vi/sensorCheck.json'
 import vi_sensors from './vi/sensors.json'
 import vi_settings from './vi/settings.json'
 import vi_securityOverview from './vi/securityOverview.json'
@@ -199,6 +200,7 @@ export const viNamespaces: Record<string, Dictionary> = {
   scanDetail: vi_scanDetail,
   scope: vi_scope,
   scoping: vi_scoping,
+  sensorCheck: vi_sensorCheck,
   sensors: vi_sensors,
   settings: vi_settings,
   securityOverview: vi_securityOverview,

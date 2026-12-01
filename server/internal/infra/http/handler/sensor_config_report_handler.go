@@ -42,19 +42,26 @@ type SensorConfigReportResponse struct {
 // id, and why and fix are empty. summary and excerpt are the sensor's text,
 // to be shown as plain text only.
 type SensorConfigCheckResponse struct {
-	ID       string                     `json:"id"`
-	Group    string                     `json:"group" enums:"platform,identity,policy,tools,content,network,storage,runtime,config,connector"`
-	Status   string                     `json:"status" enums:"pass,warn,fail,skip,error"`
-	Severity string                     `json:"severity" enums:"info,warning,critical"`
-	Code     string                     `json:"code"`
-	Known    bool                       `json:"known"`
-	Title    string                     `json:"title"`
-	Why      string                     `json:"why"`
-	Observed []SensorConfigObservedItem `json:"observed"`
-	Summary  string                     `json:"summary"`
-	Excerpt  string                     `json:"excerpt"`
-	Keys     []string                   `json:"keys"`
-	Blocks   []string                   `json:"blocks"`
+	ID       string `json:"id"`
+	Group    string `json:"group" enums:"platform,identity,policy,tools,content,network,storage,runtime,config,connector"`
+	Status   string `json:"status" enums:"pass,warn,fail,skip,error"`
+	Severity string `json:"severity" enums:"info,warning,critical"`
+	Code     string `json:"code"`
+	Known    bool   `json:"known"`
+	Title    string `json:"title"`
+	Why      string `json:"why"`
+	// TitleKey and WhyKey are the stable translation keys of title and
+	// why (empty for an unknown check); MessageParams are the values their
+	// {placeholders} take. The console translates them and falls back to
+	// the English title and why.
+	TitleKey      string                     `json:"title_key"`
+	WhyKey        string                     `json:"why_key"`
+	MessageParams map[string]string          `json:"message_params"`
+	Observed      []SensorConfigObservedItem `json:"observed"`
+	Summary       string                     `json:"summary"`
+	Excerpt       string                     `json:"excerpt"`
+	Keys          []string                   `json:"keys"`
+	Blocks        []string                   `json:"blocks"`
 	// Fix maps a format (env, compose, helm) to a snippet from the
 	// platform catalog with the check's values escaped for that format;
 	// only the formats the catalog has, {} when none.
@@ -85,6 +92,14 @@ func toSensorConfigReportResponse(v *sensorapp.ConfigReportView) SensorConfigRep
 	return out
 }
 
+// messageParams is never nil: the API promises an object.
+func messageParams(p map[string]string) map[string]string {
+	if p == nil {
+		return map[string]string{}
+	}
+	return p
+}
+
 func toSensorConfigCheckResponse(c sensorapp.ConfigCheckView) SensorConfigCheckResponse {
 	ch, ex := c.Check, c.Explanation
 	keys := make([]string, 0, len(ch.Params))
@@ -103,6 +118,7 @@ func toSensorConfigCheckResponse(c sensorapp.ConfigCheckView) SensorConfigCheckR
 	return SensorConfigCheckResponse{
 		ID: ch.ID, Group: ex.Group, Status: ch.Status, Severity: ch.Severity, Code: ch.Code,
 		Known: ex.Known, Title: ex.Title, Why: ex.Why, Observed: observed,
+		TitleKey: ex.TitleKey, WhyKey: ex.WhyKey, MessageParams: messageParams(ex.Params),
 		Summary: ch.Summary, Excerpt: ch.Excerpt,
 		Keys: nonNilStrings(ch.Keys), Blocks: nonNilStrings(ch.Blocks),
 		Fix: fix, DocsURL: ex.DocsURL,
