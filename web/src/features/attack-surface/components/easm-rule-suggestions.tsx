@@ -11,10 +11,13 @@
 
 import { useState } from 'react'
 import { Check, Info, X } from 'lucide-react'
+import type { ColumnDef } from '@tanstack/react-table'
+import Link from '@/components/link'
+import { safeHref } from '@/lib/safe-href'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTranslation } from '@/context/i18n-provider'
-import { ErrorState, TonePill, type PillTone } from '@/features/shared'
+import { DataTable, ErrorState, TonePill, type PillTone } from '@/features/shared'
 import { useUrlFilter } from '@/hooks/use-url-param'
 import { CARD_GRID } from '@/features/shared/components/card-grid'
 import { cn } from '@/lib/utils'
@@ -99,10 +102,20 @@ function sampleNames(items: { name?: string }[]): string {
 export function EASMRuleSuggestions({
   onApplied,
   namesOnly = false,
+  embedded = false,
+  waitingHref,
 }: {
   onApplied: () => void
   /** Leave out address rules and addresses: the addresses card holds them. */
   namesOnly?: boolean
+  /**
+   * Drawn in the Review page's pane: the rules as table rows (rule, pending
+   * names, evidence, strength, Accept / Reject as rule) under the pane's own
+   * heading.
+   */
+  embedded?: boolean
+  /** Where the names that fit no rule are decided one by one (the Review entry). */
+  waitingHref?: string
 }) {
   const { t } = useTranslation()
   const { can } = usePermissions()
@@ -136,7 +149,176 @@ export function EASMRuleSuggestions({
   const individual = (suggestions?.individual ?? []).filter(
     (i) => !namesOnly || !isAddressName(i.name)
   )
-  if (list.length === 0 && individual.length === 0) return null
+  if (!embedded && list.length === 0 && individual.length === 0) return null
+
+  const dialog = (
+    <EASMRuleDialog
+      suggestion={open?.s ?? null}
+      action={open?.action ?? 'accept_rule'}
+      onOpenChange={(o) => !o && setOpen(null)}
+      onApplied={() => {
+        void mutate()
+        onApplied()
+      }}
+    />
+  )
+  const individualText =
+    individual.length === 0
+      ? ''
+      : t(
+          individual.length === 1
+            ? 'easmReview.suggestions.namesOne'
+            : 'easmReview.suggestions.namesMany',
+          individual.length === 1
+            ? '{n} name fits no rule; decide it one by one ({names}).'
+            : '{n} names fit no rule; decide them one by one ({names}).',
+          { n: individual.length, names: sampleNames(individual) }
+        )
+
+  if (embedded) {
+    const columns: ColumnDef<EASMRuleSuggestion>[] = [
+      {
+        id: 'rule',
+        meta: { kind: 'name' },
+        header: t('easmReview.suggestions.col.rule', 'Rule'),
+        cell: ({ row }) => {
+          const s = row.original
+          return (
+            <div className="min-w-0 [overflow-wrap:anywhere]">
+              <code className="text-sm font-medium">{s.pattern}</code>
+              <p className="text-xs text-muted-foreground">
+                {s.target_type === 'domain'
+                  ? t('easmReview.suggestions.covers', 'Covers {what}', {
+                      what: coversText({ pattern: s.pattern }),
+                    })
+                  : t('easmReview.suggestions.everyAddress', 'Every address in {pattern}', {
+                      pattern: s.pattern ?? '',
+                    })}
+              </p>
+            </div>
+          )
+        },
+      },
+      {
+        id: 'pending',
+        meta: { kind: 'text' },
+        header: t('easmReview.suggestions.col.pending', 'Names it decides'),
+        cell: ({ row }) => {
+          const s = row.original
+          return (
+            <div className="min-w-0 text-sm [overflow-wrap:anywhere]">
+              <span className="font-medium tabular-nums">{s.covered ?? 0}</span>
+              {(s.covered_sample ?? []).length > 0 && (
+                <p className="text-xs text-muted-foreground">
+                  {(s.covered_sample ?? []).slice(0, 3).join(', ')}
+                  {(s.covered ?? 0) > 3 ? '…' : ''}
+                </p>
+              )}
+            </div>
+          )
+        },
+      },
+      {
+        id: 'evidence',
+        meta: { kind: 'text' },
+        header: t('easmReview.suggestions.col.evidence', 'Why it may be yours'),
+        cell: ({ row }) => {
+          const s = row.original
+          return (
+            <div className="min-w-0 space-y-0.5 text-xs text-muted-foreground">
+              {(s.hints ?? []).slice(0, 3).map((h, i) => (
+                <p key={i}>{hintText(t, h)}</p>
+              ))}
+              {(s.blocked ?? 0) > 0 && (
+                <p>
+                  {t('easmReview.suggestions.stayOut', '{n} stay out:', { n: s.blocked ?? 0 })}{' '}
+                  {(s.blocked_sample ?? [])
+                    .slice(0, 2)
+                    .map((b) => `${b.name} (${scopeRefusalLabel(t, b.code)})`)
+                    .join(', ')}
+                </p>
+              )}
+            </div>
+          )
+        },
+      },
+      {
+        id: 'strength',
+        meta: { kind: 'status' },
+        header: t('easmReview.suggestions.col.strength', 'Strength'),
+        cell: ({ row }) => {
+          const strength = strengthOf(t, row.original.strength)
+          return <TonePill tone={strength.tone} label={strength.label} title={strength.hint} />
+        },
+      },
+      ...(canDecide
+        ? [
+            {
+              id: 'actions',
+              // Two labelled decisions: a decisions column is as wide as them.
+              meta: {
+                kind: 'decisions',
+                label: t('easmReview.suggestions.col.actions', 'Actions'),
+              },
+              header: () => (
+                <span className="sr-only">
+                  {t('easmReview.suggestions.col.actions', 'Actions')}
+                </span>
+              ),
+              enableSorting: false,
+              enableHiding: false,
+              cell: ({ row }: { row: { original: EASMRuleSuggestion } }) => (
+                <div className="flex justify-end gap-2">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setOpen({ s: row.original, action: 'accept_rule' })}
+                  >
+                    <Check className="h-4 w-4" aria-hidden />
+                    {t('easmReview.rule.accept', 'Accept as rule')}
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setOpen({ s: row.original, action: 'reject_rule' })}
+                  >
+                    <X className="h-4 w-4" aria-hidden />
+                    {t('easmReview.rule.reject', 'Reject as rule')}
+                  </Button>
+                </div>
+              ),
+            } satisfies ColumnDef<EASMRuleSuggestion>,
+          ]
+        : []),
+    ]
+    return (
+      <div className="space-y-3" data-testid="rule-suggestions-table">
+        <DataTable
+          columns={columns}
+          data={list}
+          getRowId={(r) => r.id ?? r.pattern ?? ''}
+          caption={t('easmReview.suggestions.title', 'Suggested rules')}
+          pinActions
+          emptyMessage={t('easmReview.suggestions.empty', 'No rule fits the names waiting')}
+        />
+        {individualText && (
+          <p className="text-sm text-muted-foreground">
+            {individualText}{' '}
+            {waitingHref && (
+              <Link
+                href={safeHref(waitingHref) ?? '#'}
+                scroll={false}
+                className="text-primary hover:underline"
+              >
+                {t('easmReview.suggestions.openWaiting', 'Open the waiting names')}
+              </Link>
+            )}
+          </p>
+        )}
+        {dialog}
+      </div>
+    )
+  }
 
   return (
     <section aria-labelledby="rule-suggestions" className="space-y-3">

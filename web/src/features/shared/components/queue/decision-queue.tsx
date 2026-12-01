@@ -259,7 +259,8 @@ function ReasonRow({ reason, selected }: { reason: DecisionQueueReason; selected
         >
           {known ? (
             `${formatNumber(reason.count as number)}${reason.capped ? '+' : ''}`
-          ) : (
+          ) : reason.kind === 'view' ? null : (
+            // A view may have no count; a work reason's count is loading.
             <Skeleton className="h-4 w-8" />
           )}
         </span>

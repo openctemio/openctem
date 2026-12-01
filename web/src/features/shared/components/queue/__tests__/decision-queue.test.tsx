@@ -108,6 +108,8 @@ describe('DecisionQueue, wide screen', () => {
       'All clear: Validate primary assets, Criticality not set'
     )
     expect(screen.getByTestId('decision-reason-all')).toBeInTheDocument()
+    // A view without a count shows no number and no loading mark.
+    expect(screen.getByTestId('decision-count-all')).toBeEmptyDOMElement()
     // Work first, views after, in the caller's order.
     const ids = screen
       .getAllByRole('link')

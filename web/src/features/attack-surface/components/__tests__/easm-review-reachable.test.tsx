@@ -1,7 +1,8 @@
 /**
  * research/22 P0-12, research/117: the item list is reachable and the count is
- * honest. The "Not ours" state is deep-linkable (?tab=rejected); the Suggestions
- * tab and the sidebar badge count suggestion cards, not rows.
+ * honest. The "Not ours" list is an entry of the Review reasons list (deep
+ * links in review-page.test); the Suggestions tab and the sidebar badge count
+ * suggestion cards, not rows.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
@@ -45,17 +46,16 @@ afterEach(() => {
 })
 
 describe('review queue reachability', () => {
-  it('opens the Not ours state from ?tab=rejected', async () => {
-    window.history.replaceState(null, '', '/attack-surface/review?tab=rejected')
-    render(<EASMReviewQueue />, { wrapper: swr })
+  it('lists the Not ours names for the Not ours entry (the undo list)', async () => {
+    render(<EASMReviewQueue view="rejected" />, { wrapper: swr })
     await waitFor(() => expect(api.get).toHaveBeenCalled())
     expect(queueCall()).toContain('states=rejected')
-    expect(screen.getByRole('button', { name: 'State: Not ours' })).toBeInTheDocument()
+    // The reasons list holds the views: no tab row and no state filter here.
     expect(screen.queryByRole('tablist')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^State/ })).not.toBeInTheDocument()
   })
 
-  it('falls back to Awaiting a decision on an unknown tab', async () => {
-    window.history.replaceState(null, '', '/attack-surface/review?tab=bogus')
+  it('lists the names awaiting a decision by default', async () => {
     render(<EASMReviewQueue />, { wrapper: swr })
     await waitFor(() => expect(api.get).toHaveBeenCalled())
     expect(queueCall()).toContain('states=needs_review%2Ccandidate')
