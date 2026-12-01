@@ -1968,6 +1968,12 @@ vars:
     group: "Administration tools"
     type: string
     description: "`bootstrap-admin`: sender address."
+  - name: SENSOR_RELAY_IMAGE
+    component: tool
+    group: "Administration tools"
+    type: string
+    example: ghcr.io/openctemio/sensor:v0.42.1-relay
+    description: "`bootstrap-admin sensor-token -feed-relay -print-run-command`: the sensor's relay image the printed block runs on the relay host (`ghcr.io/openctemio/sensor:<version>-relay`, optionally `@sha256:<digest>`); the `-image` flag overrides it. No default: the printed command needs one of the two. Set by the host wrappers (`./openctem relay-command` passes `-image`, the installer kit's `openctem-relay-command` passes its pinned digest), not by the API."
   - name: RELAY_TLS_CERT
     component: tool
     group: "Administration tools"
