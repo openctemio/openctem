@@ -49,8 +49,13 @@ test(
 test('Review fits a phone', { tag: ['@attack-surface'] }, async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await page.goto(`${REVIEW}?all=1`)
-  // A phone keeps the filters behind one Filters button (the State token is in its sheet).
-  await expect(page.getByRole('button', { name: /^Filters/ })).toBeVisible({ timeout: 30_000 })
+  // The waiting names open as a full view on a phone (the State filter is
+  // now an entry of the decisions list, so no Filters button).
+  const queue = page.getByTestId('review-queue')
+  await expect(queue).toHaveAttribute('data-layout', 'pushed', { timeout: 30_000 })
+  await expect(queue.locator('[data-slot="decision-queue-detail"]')).toBeVisible({
+    timeout: 30_000,
+  })
   const [scroll, inner] = await page.evaluate(() => [
     document.documentElement.scrollWidth,
     window.innerWidth,
