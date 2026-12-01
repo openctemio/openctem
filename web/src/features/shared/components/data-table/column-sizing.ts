@@ -265,8 +265,22 @@ export function allocateColumnWidths(
   }
 
   if (gap < 0) {
-    // (1) Flexible columns give way by weight, (2) then the other shrinkable ones.
-    for (const pass of [(c: Resolved) => c.weight > 0, (c: Resolved) => c.weight === 0]) {
+    // (1) Flexible columns give way by weight, a title only down to a
+    // readable width (its names up to TITLE_COMFORT); (2) then the other
+    // shrinkable ones; (3) only then the title, down to its floor. Optional
+    // columns drop before (3) is reached (columnsToDrop counts the title at
+    // that readable width or more).
+    const titleIds = new Set(
+      columns.filter((c) => TITLE_KINDS.has(c.kind) && c.fixed === undefined).map((c) => c.id)
+    )
+    const readable = (c: Resolved) =>
+      titleIds.has(c.id) ? Math.max(c.floor, Math.min(TITLE_COMFORT, c.natural)) : c.floor
+    const passes: [(c: Resolved) => boolean, (c: Resolved) => number][] = [
+      [(c) => c.weight > 0, readable],
+      [(c) => c.weight === 0, (c) => c.floor],
+      [(c) => titleIds.has(c.id), (c) => c.floor],
+    ]
+    for (const [pass, stop] of passes) {
       const need = -(Math.floor(frame) - sum())
       if (need <= 0) break
       const givers = cols
@@ -275,8 +289,8 @@ export function allocateColumnWidths(
           id: c.id,
           // In proportion to what it can give, the title (the heaviest
           // weight) giving the least: it is the row's name.
-          weight: (widths.get(c.id)! - c.floor) / Math.max(1, c.weight),
-          room: widths.get(c.id)! - c.floor,
+          weight: Math.max(0, widths.get(c.id)! - stop(c)) / Math.max(1, c.weight),
+          room: Math.max(0, widths.get(c.id)! - stop(c)),
         }))
       for (const [id, take] of distribute(need, givers)) widths.set(id, widths.get(id)! - take)
     }

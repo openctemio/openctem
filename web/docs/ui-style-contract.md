@@ -894,7 +894,9 @@ reference.
      up to its cap, not for its folded self.
   3. Short room: optional columns drop first (`meta.dropOrder`: 1 drops first),
      while the title would get less than its content or 320 px; then the
-     flexible columns give way to their floor, the title least; a whole value
+     flexible columns give way to their floor, the title only down to a
+     readable width (its names up to 240 px) until every other column is at
+     its floor, then to its own floor; a whole value
      (a chip, a date, a number, an id) never goes below its content, and
      neither does a column with a cell that cannot end in an ellipsis where
      its text sits (a time beside a badge in a flex row, a count after run
