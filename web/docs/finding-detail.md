@@ -123,12 +123,13 @@ Why it matters                                       Priority   P1
   P1 Urgent, fix within 30 days                      SLA due    May 12, 2026
   Exploitation   Exposure          Impact                       143 days overdue
   > How this was scored                              People
-Fix                          Remediation plan        Assignee   [Unassigned v]
+Fix  Remediation plan >                              Assignee   [Unassigned v]
   Upgrade cross-spawn 7.0.3 to 7.0.5                 Watchers   2 watching  [bell]
 Scanner output                                       ---------------------------
   > Show output                                      Asset      demo-web-storefront
 Proof of fix                                         Found by   SCA, npm-audit
-  Verification, Retest, Retest check                 First seen May 7, 2026
+  o Not proven yet  Critical: needs a passing ...    First seen May 7, 2026
+  One row per method: name, state, its own actions
                                                      Tickets, Tags, ID
                                                      [ Activity, 3 comments  > ]
 ```
@@ -166,6 +167,45 @@ Proof of fix                                         Found by   SCA, npm-audit
   SLA row gives way to its closed state with the day it closed: "Marked false positive", "Risk accepted"
   (until when, or "No end date"), "Duplicate of" (a link to the original) or "Resolved". Proof of fix shows
   only while the finding is open and once it is resolved by a fix (`showsProofOfFix`).
+- **Fix** (`FindingFixCard`): the one concrete action; "Remediation plan" is a link right after the
+  title (it opens the Remediation tab), never at the far end of the row.
+- **Proof of fix** (`FindingProofOfFix`, the same block in the finding drawer and the remediation task
+  view) is one list of the ways the fix can be proven, on the shared `ProofMethodList`
+  (`features/shared/components/proof-methods.tsx`):
+
+  ```
+  Proof of fix
+  o Not proven yet   Critical: needs a passing retest, or the checklist signed off by someone
+                     other than the resolver.
+  Covered scan       Recommended  o Available
+    Closes on its own when a full scan with the same tool covers the asset and no longer finds it.
+  Retest             o Not available       [Import newer results] [Add check]
+    Imported from a scan report: import a newer report of the same scan to re-check it, ...
+  Evidence review    o Not started                                   [Open checklist]
+  Reachability check o Not available
+    The asset has no network address
+  ```
+
+  - The first line is the risk tier's requirement in plain words and the overall state (Proven,
+    Retest running, Not proven yet), from the server's verification plan.
+  - Each row is one method: its name, a short why (or, when it is not available, the reason), and one
+    state: Available, Not available, In progress, Passed or Failed, in words with an icon. Evidence
+    review counts the checklist ("Not started", "In progress: 2 of 3", "Signed off").
+  - The recommended method comes first; methods with nothing to do and no way to enable them come last.
+  - Each method's actions sit in its row and keep their gates: Retest now and Active check
+    (`findings:verify`, the server's `can_retest`), Import newer results (`findings:write`,
+    `assets:write`, `assets:import`, for an imported scan report), Add check
+    (`findings:retest_checks:write`), Details (the retest check and every retest, in a sheet), Open
+    checklist (`ctem:verification_checklists:write`), Rescan with the Tenable.sc connector on Covered
+    scan (`scans:write`), Open validation on Reachability check.
+  - One primary button: the first action that moves the proof forward. None once the proof is recorded.
+  - A retest that is running keeps Retest now off with its reason; a result older than the last sighting
+    or reopen does not count and says so. Whoever completed the checklist is told another person must
+    resolve a critical finding (the transition engine enforces it).
+  - From 768 px up a row shows up to three actions at its end and folds the rest into "..."; on a
+    phone the row stacks, the primary stays a button and the rest open from the shared `ActionMenu`
+    (a bottom sheet when it does not fit).
+
 - **Activity** is the summary under the properties; it opens the activity panel (`?activity=open`).
 - On a phone the header starts with the way back to the list ("< Findings", or the list's name) and the
   position; the main action leads the action row.
