@@ -96,10 +96,21 @@ test.describe('Needs attention, desktop', { tag: ['@assets'] }, () => {
       }
 
       // Find the asset, select it and set its criticality from the bulk bar.
+      // The search settles (debounced) before a row is picked: a new search
+      // starts with nothing selected, so a row checked before it would be
+      // cleared again.
+      const searched = page.waitForResponse(
+        (r) =>
+          r.url().includes('/api/v1/assets?') &&
+          new URL(r.url()).searchParams.get('q') === NAME &&
+          new URL(r.url()).searchParams.get('per_page') !== '1'
+      )
       await page.getByRole('searchbox', { name: /search assets/i }).fill(NAME)
-      const assetRow = page.getByRole('row', { name: new RegExp(NAME.replace(/\./g, '\\.')) })
+      await searched
+      const assetRow = page.getByRole('row').filter({ hasText: NAME })
       await expect(assetRow).toBeVisible({ timeout: 30_000 })
       await assetRow.getByRole('checkbox').check()
+      await expect(page.getByRole('toolbar', { name: 'Actions for selected rows' })).toBeVisible()
       await page.getByRole('button', { name: 'Set criticality' }).click()
       const dialog = page.getByRole('dialog', { name: 'Set criticality' })
       await dialog.getByRole('combobox').click()
