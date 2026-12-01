@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useMemo, useState } from 'react'
+import { useSWRConfig } from 'swr'
 import type { ColumnDef } from '@tanstack/react-table'
 import { DataTable, DataTableColumnHeader, RelativeTime } from '@/features/shared'
 import {
@@ -25,6 +26,7 @@ import {
   type DedupReview,
 } from '../api/use-asset-dedup'
 import { dedupReasonLabel, describeEvidence } from '../lib/asset-identity'
+import { refreshAttentionCounts } from './attention/use-attention-count'
 
 /** Merge + Keep separate in en (the wider) and the cell padding: measured 208. */
 const DECISIONS_WIDTH = 216
@@ -72,6 +74,7 @@ function useCountWords() {
  */
 export function DedupReviewQueue() {
   const { data, isLoading, error, mutate } = useDedupReviews()
+  const { mutate: globalMutate } = useSWRConfig()
   const [busyId, setBusyId] = useState<string | null>(null)
   // Merging deletes the duplicates, so it asks first; keeping them separate does not.
   const [pendingMerge, setPendingMerge] = useState<DedupReview | null>(null)
@@ -108,6 +111,8 @@ export function DedupReviewQueue() {
           announce(done)
         }
         await mutate()
+        // The reason's figure (and the tab's) follows the decision.
+        refreshAttentionCounts(globalMutate)
       } catch {
         const failed =
           action === 'approve'
@@ -119,7 +124,7 @@ export function DedupReviewQueue() {
         setBusyId(null)
       }
     },
-    [announce, mutate, t]
+    [announce, globalMutate, mutate, t]
   )
 
   /** The two decisions of a review: Merge (asks first) and Keep separate. */
