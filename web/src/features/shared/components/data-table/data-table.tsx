@@ -1707,7 +1707,12 @@ export function DataTable<TData, TValue>({
     return {
       className: cn(
         PINNED_CELL_CLASS,
-        pin.last && PINNED_START_EDGE_CLASS,
+        // The edge shadow hangs 12 px past the cell: only a table that
+        // scrolls sideways needs it (a table its frame holds, e.g. its pinned
+        // name left alone after the drops, ran 12 px past its frame).
+        pin.last &&
+          (allocatedTotal === undefined || allocatedTotal > frameWidth) &&
+          PINNED_START_EDGE_CLASS,
         // The first data column frozen by default (the row's name) must leave
         // room for the columns that scroll: cap it and let long names wrap
         // instead of widening the pin. It also keeps a floor: in an automatic
