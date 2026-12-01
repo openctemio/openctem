@@ -225,8 +225,16 @@ import { submitSignIn } from './auth'
  *                    triggers to measure them (`findMenuDeadRoom`). A line
  *                    reads `"<name>" uses <n> % of its <w>px (<d>px empty)`
  *                    or `menu of "<trigger>" <w>px for a <i>px widest item`.
- * The thirteen from unfilledPlaceholder to bareCounts are reported only for
- * now (MATRIX_REPORT_ONLY).
+ *   pageDeadRoom     from 1440 px, a page whose content (everything under the
+ *                    page header and tabs that paints: text, borders, fills,
+ *                    images, controls) ends before 70% of the page's width,
+ *                    with nothing beside it: a column capped in one corner
+ *                    and an empty strip on the right (Assets › Needs
+ *                    attention at 2000 px, owner 2026-12-01). A page whose
+ *                    only block is an empty state is not counted. A line
+ *                    reads `content ends at N% of the page (X of Y px)`
+ * The ones from unfilledPlaceholder to bareCounts, and pageDeadRoom, are
+ * reported only for now (MATRIX_REPORT_ONLY).
  */
 
 export type MatrixBreaks = {
@@ -272,6 +280,7 @@ export type MatrixBreaks = {
   toolbarFields: string[]
   unlabelledField: string[]
   controlDeadRoom: string[]
+  pageDeadRoom: string[]
 }
 
 export const MATRIX_KINDS: (keyof MatrixBreaks)[] = [
@@ -325,6 +334,7 @@ export const MATRIX_REPORT_ONLY: (keyof MatrixBreaks)[] = [
   'tokenTwice',
   'stripNoCue',
   'bareCounts',
+  'pageDeadRoom',
 ]
 
 /** Widths of the v2 matrix with the height of their device class. */
@@ -1042,6 +1052,7 @@ export async function findMatrixBreaks(
       toolbarFields: [] as string[],
       unlabelledField: [] as string[],
       controlDeadRoom: [] as string[],
+      pageDeadRoom: [] as string[],
     }
     const roots = Array.from(document.querySelectorAll(scope))
     if (!roots.length) return out
@@ -3480,6 +3491,67 @@ export async function findMatrixBreaks(
         out.unlabelledField.push(
           `field "${nameOf(field) || '(no name)'}" has no visible label at ${selectorOf(field)}`
         )
+      }
+    }
+
+    // ---- pageDeadRoom: from 1440 px, the page's content ends in one corner.
+    if (scope === 'main' && vw >= 1440) {
+      const stack = document.querySelector('[data-slot=page-stack]')
+      if (stack && shown(stack)) {
+        const sb = stack.getBoundingClientRect()
+        const SKIP = new Set(['page-header', 'page-tabs', 'tabs'])
+        const blocks = Array.from(stack.children).filter(
+          (c) => shown(c) && !SKIP.has(c.getAttribute('data-slot') ?? '')
+        )
+        const onlyEmpty =
+          blocks.length > 0 &&
+          blocks.every(
+            (b) =>
+              b.matches('[data-slot=empty-state], [data-slot=queue-empty]') ||
+              !!b.querySelector(
+                ':scope > [data-slot=empty-state], :scope > [data-slot=queue-empty]'
+              )
+          )
+        // What paints: text, a border, a fill, media and controls.
+        const paints = (el: Element) => {
+          const cs = getComputedStyle(el)
+          if (cs.visibility === 'hidden' || Number(cs.opacity) === 0) return false
+          if (/^(IMG|SVG|CANVAS|VIDEO|INPUT|TEXTAREA|SELECT|BUTTON|TABLE)$/i.test(el.tagName))
+            return true
+          if (cs.backgroundColor !== 'rgba(0, 0, 0, 0)' && cs.backgroundColor !== 'transparent')
+            return true
+          if (
+            ['Top', 'Right', 'Bottom', 'Left'].some(
+              (side) => parseFloat(cs.getPropertyValue(`border-${side.toLowerCase()}-width`)) > 0
+            )
+          )
+            return true
+          return Array.from(el.childNodes).some(
+            (n) => n.nodeType === Node.TEXT_NODE && (n.textContent ?? '').trim() !== ''
+          )
+        }
+        if (!onlyEmpty && sb.width > 0) {
+          let right = -Infinity
+          let height = 0
+          let looked = 0
+          for (const b of blocks) {
+            const bb = b.getBoundingClientRect()
+            height += bb.height
+            const all = [b, ...Array.from(b.querySelectorAll('*'))]
+            for (const el of all) {
+              if (++looked > 6000) break
+              const r = el.getBoundingClientRect()
+              if (r.width < 1 || r.height < 1 || !paints(el)) continue
+              right = Math.max(right, Math.min(r.right, sb.right))
+            }
+          }
+          const used = (right - sb.left) / sb.width
+          if (height >= 200 && Number.isFinite(right) && used < 0.7) {
+            out.pageDeadRoom.push(
+              `content ends at ${Math.round(used * 100)}% of the page (${Math.round(right - sb.left)} of ${Math.round(sb.width)} px)`
+            )
+          }
+        }
       }
     }
 
