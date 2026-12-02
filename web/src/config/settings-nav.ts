@@ -61,6 +61,7 @@ import {
   Crosshair,
   DatabaseZap,
   FileBadge,
+  GitCompareArrows,
   FileCode2,
   FileSpreadsheet,
   FileSliders,
@@ -581,6 +582,15 @@ const coreSettingsNav: SettingsNavGroup[] = [
             keywords: ['auto close', 'auto-resolve', 'ready to close', 'review', 'critical'],
           },
         ],
+      },
+      {
+        id: 'branch-status',
+        title: 'Branch status',
+        description: "When a branch's finding state reads not scanned since.",
+        url: '/settings/branch-status',
+        icon: GitCompareArrows,
+        permission: Permission.SettingsRead,
+        keywords: ['branch', 'protected', 'release', 'not scanned', 'stale', 'backport'],
       },
       {
         id: 'leaked-credentials',
