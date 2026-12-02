@@ -1540,6 +1540,16 @@ queue stops). Two rules prevent that:
   request run resolves read-only: it reuses an image only while it is recent and
   otherwise builds locally (fresh packages), so what it proves is that a local
   build passes image-guard, not that the shared image does.
+- The age is judged once per run. `plan` records the time as its `now` output
+  and every later resolution of the same run (the build jobs' recheck inside the
+  lock, the all-in-one job, `collect`) passes it as `CI_IMAGE_NOW`, so they all
+  measure the age against the same moment. Without that, an image 5h59m old when
+  `plan` chose to reuse it was "too old" when `collect` resolved it minutes
+  later and the run failed with `no verified image` although nothing was wrong.
+  The attestation checks are unchanged and still run on every lookup; only the
+  clock is shared. An image built during the run is newer than `now` and always
+  counts as fresh. `resolve-images.yml` (pull requests) resolves once per run
+  and needs no shared time.
 
 **Callers** pull the digest and tag it as the old local name (`local/openctem-server:e2e`,
 `local/openctem:ci`, ...), so everything after the build is unchanged. When
