@@ -72,6 +72,9 @@ type webLocationStore interface {
 	StoreWebLocations(ctx context.Context, tenantID shared.ID, updates []vulnerability.WebLocationUpdate) error
 }
 
+// reasonInvalid: the URL does not parse, or the location key was bounded.
+const reasonInvalid = "invalid"
+
 // refusalReason names why a finding URL proves no endpoint.
 func refusalReason(err error) string {
 	switch {
@@ -82,7 +85,7 @@ func refusalReason(err error) string {
 	case errors.Is(err, webendpoint.ErrStatic):
 		return "static"
 	}
-	return "invalid"
+	return reasonInvalid
 }
 
 // originGroup is the endpoints one origin asset's findings prove.
@@ -157,7 +160,7 @@ func candidateObservation(c postgres.FindingEndpointCandidate) (webendpoint.Obse
 	raw, ok := strings.CutPrefix(c.LocationKey, "url:")
 	// A bounded key ends in "#<hash>": not the URL the finding was at.
 	if !ok || strings.Contains(raw, "#") {
-		return webendpoint.Observation{}, "invalid"
+		return webendpoint.Observation{}, reasonInvalid
 	}
 	obs, err := webendpoint.ObserveFinding(webendpoint.FindingURL{URL: raw, Method: c.Method,
 		StatusCode: c.StatusCode, Parameter: c.Parameter})
