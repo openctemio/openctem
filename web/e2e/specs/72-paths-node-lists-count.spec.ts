@@ -165,7 +165,7 @@ async function originWithMockedPaths(page: Page): Promise<string> {
 
 async function open(page: Page, id: string, node: string) {
   await page.goto(`/assets/${id}?tab=paths&path=${encodeURIComponent(node)}`, { timeout: 60_000 })
-  await expect(page.getByTestId('path-node-address')).toContainText(node === '/' ? 'paths-' : node)
+  await expect(page.getByTestId('path-node-address')).toContainText(node)
 }
 
 test.describe('Paths tab: every node lists what it counts', { tag: ['@attack-surface'] }, () => {
