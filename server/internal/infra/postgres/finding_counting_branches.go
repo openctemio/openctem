@@ -1,0 +1,170 @@
+package postgres
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/lib/pq"
+
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
+)
+
+// Findings across the branches that count (docs/architecture/
+// branch-only-findings.md, "Fixed on the default branch, still on a
+// protected branch"). A branch counts when it is the repository's default
+// branch or a protected one (protection comes from the code host or an
+// administrator, never from the branch name: anyone who can push can create
+// "release/x"). The canonical finding resolves only when no counting branch
+// still has it open.
+
+// openOnOtherCountingBranchSQL is true when the finding row alias (with id,
+// tenant_id and branch_id columns) has an open occurrence on a counting
+// branch other than its own. A feature branch never counts.
+func openOnOtherCountingBranchSQL(alias string) string {
+	return `EXISTS (SELECT 1 FROM finding_branch_occurrences cbo
+			JOIN repository_branches cbb ON cbb.id = cbo.branch_id
+			WHERE cbo.finding_id = ` + alias + `.id
+				AND cbo.tenant_id = ` + alias + `.tenant_id
+				AND cbo.status = 'open'
+				AND cbo.branch_id IS DISTINCT FROM ` + alias + `.branch_id
+				AND (cbb.is_default OR cbb.is_protected))`
+}
+
+// AutoFixStaleBranchOccurrences is AutoResolveStaleBranchOccurrences that
+// returns the findings whose occurrence on the branch it marked auto_fixed.
+func (r *FindingRepository) AutoFixStaleBranchOccurrences(ctx context.Context, tenantID, branchID shared.ID, toolName, scanID string) ([]shared.ID, error) {
+	// Guard: with an empty scan id the `last_seen_scan_id IS DISTINCT FROM $4`
+	// test matches occurrences last seen under any non-empty scan (and the ones
+	// this very scan just upserted as NULL via NULLIF), mass-resolving them.
+	// Resolve nothing without a scan identity.
+	if scanID == "" {
+		return nil, nil
+	}
+	// A re-fingerprint run is re-keying this tenant (RFC-043 D11): a finding
+	// whose old key this scan did not produce must not be closed as fixed.
+	if autoResolvePaused(ctx, r.db, tenantID.String()) {
+		return nil, nil
+	}
+	const query = `
+		UPDATE finding_branch_occurrences o
+		SET status = 'auto_fixed', resolved_at = NOW(), resolved_reason = 'not_seen_in_scan', updated_at = NOW()
+		FROM findings f
+		WHERE o.finding_id = f.id
+		  AND o.tenant_id = $1
+		  AND f.tenant_id = $1
+		  AND o.branch_id = $2
+		  AND o.status = 'open'
+		  AND COALESCE(f.last_seen_tool, f.tool_name) = $3
+		  AND o.last_seen_scan_id IS DISTINCT FROM $4
+		RETURNING o.finding_id::text
+	`
+	rows, err := r.db.QueryContext(ctx, query, tenantID.String(), branchID.String(), toolName, scanID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to auto-resolve stale branch occurrences: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []shared.ID
+	for rows.Next() {
+		var s string
+		if err := rows.Scan(&s); err != nil {
+			return nil, fmt.Errorf("scan auto-fixed branch occurrence: %w", err)
+		}
+		if id, err := shared.IDFromString(s); err == nil {
+			out = append(out, id)
+		}
+	}
+	return out, rows.Err()
+}
+
+// ResolveFixedOnEveryCountingBranch resolves, among findingIDs (whose
+// occurrence on branchID a full scan of that branch just marked fixed), the
+// findings no counting branch has open any more. It acts only when branchID
+// is a protected branch that is not the default (the default branch closes
+// through ResolveRepoCoverageStale), and only on findings that:
+//   - are fixed on that branch (occurrence auto_fixed);
+//   - are fixed on the default branch (its occurrence auto_fixed): the
+//     default branch's own full scan stopped reporting them;
+//   - have no open occurrence on any counting branch;
+//   - pass the guards of ResolveRepoCoverageStale (status, source, never a
+//     secret, re-key pause).
+//
+// Tenant-scoped: the branch must belong to the finding's repository.
+func (r *FindingRepository) ResolveFixedOnEveryCountingBranch(ctx context.Context, tenantID, branchID shared.ID, findingIDs []shared.ID) ([]shared.ID, error) {
+	if len(findingIDs) == 0 {
+		return nil, nil
+	}
+	if autoResolvePaused(ctx, r.db, tenantID.String()) {
+		return nil, nil
+	}
+	idStrs := make([]string, len(findingIDs))
+	for i, id := range findingIDs {
+		idStrs[i] = id.String()
+	}
+	resolved, err := r.db.queryIDsWithTransition(ctx, findingTransition{ActivityType: "auto_resolved", Source: "auto", Reason: "fixed_on_every_protected_branch", ActorType: "scanner",
+		ActorName: "system: protected-branch scan", Message: "Fixed on the default branch and on every protected branch"}, `
+		UPDATE findings f
+		SET status = 'resolved',
+			resolution = 'auto_fixed',
+			closure_reason = 'fixed', verification = 'covered_scan',
+			resolved_at = NOW(),
+			updated_at = NOW()
+		FROM repository_branches sb
+		WHERE f.tenant_id = $1
+			AND f.id = ANY($2)
+			AND sb.id = $3
+			AND sb.repository_id = f.asset_id
+			AND sb.is_protected AND NOT sb.is_default
+			AND EXISTS (SELECT 1 FROM finding_branch_occurrences so
+				WHERE so.finding_id = f.id AND so.tenant_id = f.tenant_id
+					AND so.branch_id = sb.id AND so.status = 'auto_fixed')
+			AND EXISTS (SELECT 1 FROM finding_branch_occurrences dfo
+				JOIN repository_branches dfb ON dfb.id = dfo.branch_id
+				WHERE dfo.finding_id = f.id AND dfo.tenant_id = f.tenant_id
+					AND dfb.is_default AND dfo.status = 'auto_fixed')
+			AND NOT EXISTS (SELECT 1 FROM finding_branch_occurrences oo
+				JOIN repository_branches ob ON ob.id = oo.branch_id
+				WHERE oo.finding_id = f.id AND oo.tenant_id = f.tenant_id
+					AND oo.status = 'open' AND (ob.is_default OR ob.is_protected))
+			AND f.status IN `+autoResolveFromSQL+`
+			AND f.source NOT IN `+coverageProtectedSources+`
+			AND NOT `+secretFindingSQL("f")+`
+		RETURNING f.id::text`, tenantID.String(), pq.Array(idStrs), branchID.String())
+	if err != nil {
+		return nil, fmt.Errorf("resolve findings fixed on every counting branch: %w", err)
+	}
+	return resolved, nil
+}
+
+// CountingBranchFixedFingerprints returns the fingerprints, among the given
+// ones, whose finding a scan closed as fixed (resolution auto_fixed, verified
+// by a covered scan) and that counts as exposure (not branch-only). A
+// sighting on a counting branch reopens these as a regression of that
+// branch; a finding a person closed stays closed.
+func (r *FindingRepository) CountingBranchFixedFingerprints(ctx context.Context, tenantID shared.ID, fingerprints []string) (map[string]bool, error) {
+	out := make(map[string]bool)
+	if len(fingerprints) == 0 {
+		return out, nil
+	}
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT fingerprint
+		FROM findings
+		WHERE tenant_id = $1
+			AND fingerprint = ANY($2)
+			AND status = 'resolved'
+			AND resolution = 'auto_fixed'
+			AND verification = 'covered_scan'
+			AND NOT branch_only`,
+		tenantID.String(), pq.Array(fingerprints))
+	if err != nil {
+		return nil, fmt.Errorf("failed to find scan-fixed findings: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var fp string
+		if err := rows.Scan(&fp); err != nil {
+			return nil, fmt.Errorf("failed to scan scan-fixed finding: %w", err)
+		}
+		out[fp] = true
+	}
+	return out, rows.Err()
+}

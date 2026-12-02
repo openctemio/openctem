@@ -495,7 +495,9 @@ func (s *Service) CommitV2Report(ctx context.Context, prov Provenance, header V2
 			if err != nil || br == nil {
 				continue
 			}
-			if _, err := s.findingRepo.AutoResolveStaleBranchOccurrences(ctx, tenantID, br.ID(), toolName, prov.ReportID); err != nil {
+			// An unbound report never settles a canonical finding: it only
+			// marks the branch's own occurrences.
+			if _, err := s.sweepBranchOccurrences(ctx, tenantID, br, toolName, prov.ReportID, false); err != nil {
 				s.logger.Warn("v2 commit: branch occurrence auto-resolve failed", "asset_id", assetID.String(), "error", err)
 			}
 		}

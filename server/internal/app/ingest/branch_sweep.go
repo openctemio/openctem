@@ -215,7 +215,7 @@ func (s *Service) sweepRunBranchOccurrences(ctx context.Context, tenantID, comma
 			if err != nil || br == nil {
 				continue
 			}
-			n, err := s.findingRepo.AutoResolveStaleBranchOccurrences(ctx, tenantID, br.ID(), r.tool.Name, r.reportID)
+			n, err := s.sweepBranchOccurrences(ctx, tenantID, br, r.tool.Name, r.reportID, true)
 			if err != nil {
 				s.logger.Warn("branch occurrence sweep failed", "command_id", commandID.String(), "asset_id", assetID.String(), "error", err)
 			} else if n > 0 {
