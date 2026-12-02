@@ -107,6 +107,7 @@ import {
 import { PhoneMoreFooter } from './phone-more-footer'
 import { isTextCut, syncCutTitle } from './cut-title'
 import { formatNumber } from '@/lib/app-locale'
+import { MAX_LIST_OFFSET } from '@/lib/list-reach'
 import { useSettleSignal } from '../settle-group'
 import {
   knownRowCount,
@@ -1559,9 +1560,11 @@ export function DataTable<TData, TValue>({
     globalFilterFn: 'includesString',
     manualPagination,
     // Prefer rowCount (tanstack derives pageCount); fall back to explicit pageCount.
+    // The pager counts only the rows it can reach (see pastReach): a server
+    // list answers no page whose first row is at or past MAX_LIST_OFFSET.
     ...(manualPagination
       ? rowCount != null && !countUnavailable
-        ? { rowCount }
+        ? { rowCount: Math.min(rowCount, MAX_LIST_OFFSET) }
         : { pageCount: countUnavailable ? -1 : (pageCount ?? -1) }
       : {}),
     // Only under manual pagination. Passing `onPaginationChange: undefined`
@@ -1990,6 +1993,34 @@ export function DataTable<TData, TValue>({
     ? (rowCount ?? data.length)
     : table.getFilteredRowModel().rows.length
 
+  // A server list pages only through its first MAX_LIST_OFFSET rows (the
+  // server refuses a deeper page, or reads it slowly). Past that the footer
+  // keeps the real total, the page count stops, and Last page says why.
+  const pastReach =
+    manualPagination && !countUnavailable && rowCount != null && rowCount > MAX_LIST_OFFSET
+
+  // A page past the last one (an old link, a list that shrank, a page typed in
+  // the address) shows no rows and "Showing 976 to 750": go to the last page
+  // that has rows instead.
+  const pagedIndex = pagination?.pageIndex
+  const pagedSize = pagination?.pageSize
+  React.useEffect(() => {
+    if (!manualPagination || pagedIndex == null || pagedSize == null || !onPaginationChange) return
+    if (countUnavailable || isLoading || rowCount == null || rowCount <= 0 || data.length > 0)
+      return
+    const last = Math.max(0, Math.ceil(Math.min(rowCount, MAX_LIST_OFFSET) / pagedSize) - 1)
+    if (pagedIndex > last) onPaginationChange({ pageIndex: last, pageSize: pagedSize })
+  }, [
+    manualPagination,
+    pagedIndex,
+    pagedSize,
+    onPaginationChange,
+    countUnavailable,
+    isLoading,
+    rowCount,
+    data.length,
+  ])
+
   // Column kinds: alignment and widths of a column's header and cells.
   const layoutOf = (columnId: string) =>
     columnLayout(
@@ -2104,7 +2135,7 @@ export function DataTable<TData, TValue>({
     },
     pageIndex,
     pageMessage: () =>
-      countUnavailable
+      countUnavailable || pastReach
         ? t('common.table.pageOnly', 'Page {page}', { page: pageIndex + 1 })
         : t('common.table.pageOf', 'Page {page} of {pages}', {
             page: pageIndex + 1,
@@ -2208,7 +2239,13 @@ export function DataTable<TData, TValue>({
     ? t('common.table.lastPageUnknown', 'The total is not known yet')
     : rowCountCapped
       ? t('common.table.lastPageCapped', 'More match than were counted. Narrow the list.')
-      : undefined
+      : pastReach
+        ? t(
+            'common.table.lastPagePastReach',
+            'Only the first {max} can be paged through. Narrow the list to reach the rest.',
+            { max: formatNumber(MAX_LIST_OFFSET) }
+          )
+        : undefined
 
   // The Display menu (row density and, when the table allows it, which
   // columns show). It stays in a toolbar that holds other controls, so the
@@ -2948,7 +2985,7 @@ export function DataTable<TData, TValue>({
 
               {/* Page indicator */}
               <span className="text-cap text-muted-foreground tabular-nums">
-                {countUnavailable || rowCountCapped
+                {countUnavailable || rowCountCapped || pastReach
                   ? t('common.table.pageOnly', 'Page {page}', {
                       page: table.getState().pagination.pageIndex + 1,
                     })
