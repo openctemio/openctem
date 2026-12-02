@@ -1,5 +1,6 @@
 'use client'
 
+import { MAX_LIST_OFFSET } from '@/lib/list-reach'
 import { useEffect, useMemo, useRef, type ReactElement, type ReactNode } from 'react'
 import { AlertCircle, X } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -223,6 +224,31 @@ export function InvalidFilterNotice({
 }) {
   const { t } = useTranslation()
   const names = params.map((p) => `“${toDisplayText(p, 40)}”`).join(', ')
+  // A page the server will not read that deep is no unknown filter: the list is
+  // longer than a page number can reach, and narrowing it is the way on.
+  if (params.length > 0 && params.every((p) => p === 'page' || p === 'per_page')) {
+    return (
+      <Alert variant="destructive" data-testid="invalid-filter-notice">
+        <AlertCircle />
+        <AlertTitle>
+          {t('findings.filter.pageTooDeep', 'This page is past the first {max} results', {
+            max: MAX_LIST_OFFSET.toLocaleString(),
+          })}
+        </AlertTitle>
+        <AlertDescription>
+          {t('findings.filter.pageTooDeepHint', 'Narrow the filters to reach the rest.')}
+          <Button
+            variant="outline"
+            size="sm"
+            className="mt-2 block"
+            onClick={() => onRemove(params)}
+          >
+            {t('findings.filter.firstPage', 'Go to page 1')}
+          </Button>
+        </AlertDescription>
+      </Alert>
+    )
+  }
   return (
     <Alert variant="destructive" data-testid="invalid-filter-notice">
       <AlertCircle />
