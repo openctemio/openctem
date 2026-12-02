@@ -1517,10 +1517,13 @@ can hold `packages: write` without such a guard.
    `allinone` as `ghcr.io/openctemio/ci-images/<image>@sha256:...`, and `push`.
 
 **Keeping images current.** An image keyed by content can go stale without its
-content changing: the web and console images upgrade OpenSSL in the
+content changing: the web and console images upgrade their OS packages in the
 `alpine-patched` stages (`apk upgrade`), and an advisory that lands after the
 image was built makes image-guard fail every run that reuses it (the merge
-queue stops). Two rules prevent that:
+queue stops). Three rules prevent that:
+- Every `apk upgrade` in a Dockerfile upgrades every package, never a named
+  list: a list (`libssl3 libcrypto3`) kept busybox at a version with a fixed
+  advisory. `check-os-patch-stages.sh` fails on a named list.
 - The OS patch stages are never read from a layer cache. `build-images.yml`
   passes `no-cache-filters` (`alpine-patched`, `alpine-patched-prod`, and the
   `console` and `production` stages that upgrade zlib and add libraries on top)
