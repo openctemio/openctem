@@ -275,6 +275,9 @@ var apiKeyDeniedPrefixes = []string{ //nolint:gochecknoglobals // fixed policy t
 	"/api/v1/invitations",
 	"/api/v1/oauth",
 	"/api/v1/mcp-access",
+	// Edge sensor links (RFC-159): pairing hands out keys and a code; a
+	// person in a session decides, never automation.
+	"/api/v1/integrations/edge-links",
 	// The stale-data banner of the signed-in console (no permission gate):
 	// not an integration surface.
 	"/api/v1/threat-intel/freshness",

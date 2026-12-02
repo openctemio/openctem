@@ -854,11 +854,15 @@ func findingUpsertConflictSQL() string {
 			-- An agent's severity override stands: the reported severity
 			-- then moves source_severity only.
 			` + reportedSeveritySetSQL("findings.", "EXCLUDED.severity") + `,
-			scan_id = EXCLUDED.scan_id,
+			-- An edge report (tool "edge:<adapter>", a name only edge
+			-- ingests may use) is evidence: it never takes the
+			-- scan identity of the source that owns the finding.
+			scan_id = CASE WHEN EXCLUDED.tool_name LIKE 'edge:%' THEN findings.scan_id ELSE EXCLUDED.scan_id END,
 			-- The tool of the sighting moves with scan_id (interim
 			-- auto-resolve guard); tool_name stays the first reporter.
-			last_seen_tool = COALESCE(EXCLUDED.last_seen_tool, findings.last_seen_tool),
-			sensor_id = EXCLUDED.sensor_id,
+			last_seen_tool = CASE WHEN EXCLUDED.tool_name LIKE 'edge:%' THEN findings.last_seen_tool
+				ELSE COALESCE(EXCLUDED.last_seen_tool, findings.last_seen_tool) END,
+			sensor_id = CASE WHEN EXCLUDED.tool_name LIKE 'edge:%' THEN findings.sensor_id ELSE EXCLUDED.sensor_id END,
 			-- A sighting: a stale finding is present again.
 			observation_state = 'present',
 			-- Existing keys win, new keys are added. This path is only reached
@@ -2217,7 +2221,7 @@ func (r *FindingRepository) UpdateScanIDBatchByFingerprints(ctx context.Context,
 	query := `
 		WITH ` + findingLockCTE("findings f", "f.tenant_id = $2 AND f.fingerprint = ANY($3)") + `
 		UPDATE findings f
-		SET scan_id = $1, updated_at = NOW(), last_seen_at = NOW(), observation_state = 'present',
+		SET scan_id = COALESCE(NULLIF($1, ''), f.scan_id), updated_at = NOW(), last_seen_at = NOW(), observation_state = 'present',
 			occurrence_count = f.occurrence_count + 1,
 			last_seen_tool = COALESCE(NULLIF($4, ''), f.last_seen_tool)
 		FROM locked l

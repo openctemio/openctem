@@ -105,6 +105,7 @@ var sqlProfiles = map[string]SQLProfile{
 	"EASMNetworkSeedController":           SQLBatched,
 	"EASMAddressAutoAddController":        SQLBatched,
 	"TenableSCSyncController":             SQLBatched,
+	"EdgeSyncController":                  SQLBatched,
 	"DefectDojoSyncController":            SQLBatched,
 	"SCMSyncController":                   SQLBatched,
 

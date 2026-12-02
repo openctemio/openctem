@@ -1,0 +1,556 @@
+// Package edgesync runs external attack-surface sync links
+// (docs/rfcs/RFC-159-external-asm-pull-sync.md, architecture:
+// docs/architecture/external-asm-sync.md).
+//
+// An edge sensor on the internet scans the organization's public scope and
+// writes sealed, signed result pages to a mailbox the organization owns.
+// One of the organization's relay sensors ferries those objects in a signed
+// connector_sync job (tool edge_sync); the platform itself opens every
+// object with the link's keys and verifies the edge's pinned signature. The
+// relay holds no link key, and the platform makes no outbound connection.
+//
+// Only the public scope document leaves: BuildScope leaves out internal
+// entries and the contract refuses any that slip through. Edge data is
+// evidence, never authority (ingest BindingEdge): it never widens scope,
+// never authorizes a scan, never confirms ownership alone, never overrides
+// a person, never closes another source's finding, and "gone" marks only
+// the edge's own source record stale.
+package edgesync
+
+import (
+	"context"
+	"crypto/ed25519"
+	"crypto/hmac"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/openctemio/contract/syncfeed"
+
+	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
+	"github.com/openctemio/openctem/server/internal/app/ingest"
+	"github.com/openctemio/openctem/server/internal/app/outbox"
+	"github.com/openctemio/openctem/server/pkg/crypto"
+	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
+	"github.com/openctemio/openctem/server/pkg/domain/command"
+	"github.com/openctemio/openctem/server/pkg/domain/edgelink"
+	scopedom "github.com/openctemio/openctem/server/pkg/domain/scope"
+	sensordom "github.com/openctemio/openctem/server/pkg/domain/sensor"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/logger"
+)
+
+// Fixed values of the relay job and the cadence.
+const (
+	// ToolName is the tool of the relay's connector_sync job. A relay sensor
+	// needs a grant that admits it (collector:edge_sync).
+	ToolName = "edge_sync"
+	// Provider is the payload's provider for the relay's connector.
+	Provider = "edge"
+	// SyncInterval is the pull cadence per link, with ±20 % jitter.
+	SyncInterval = 15 * time.Minute
+	// MoreDelay is the wait before the next pull when the relay stopped at
+	// its bounds with pages left.
+	MoreDelay = time.Minute
+	// CommandTTL bounds one relay job.
+	CommandTTL = 30 * time.Minute
+	// MaxPagesPerSync and MaxBytesPerSync bound what one job brings back.
+	MaxPagesPerSync = 32
+	MaxBytesPerSync = 128 << 20
+	// MaxObjectsPerCommand bounds the objects a relay may upload for one
+	// job: the pages plus the index and the hello.
+	MaxObjectsPerCommand = MaxPagesPerSync + 2
+	// ScopeTTL is the life of a scope document (owner decision D4).
+	ScopeTTL = 30 * 24 * time.Hour
+	// ScopeRefresh is how old a delivered scope document may get before a
+	// fresh one replaces it, so the edge never runs into the expiry.
+	ScopeRefresh = 7 * 24 * time.Hour
+	// MaxRevokeAttempts is how many relay jobs try to deliver the revoked
+	// scope document before the platform stops anyway.
+	MaxRevokeAttempts = 3
+	// maxReportDepth bounds the nesting of one CTIS report.
+	maxReportDepth = syncfeed.MaxDepth
+)
+
+// Error classes recorded on a link (never attacker-chosen text).
+const (
+	ErrClassSignature         = "signature"
+	ErrClassOpen              = "open_refused"
+	ErrClassReplay            = "replay"
+	ErrClassGap               = "gap"
+	ErrClassChain             = "chain"
+	ErrClassClock             = "clock"
+	ErrClassBody              = "body_refused"
+	ErrClassIngest            = "ingest_failed"
+	ErrClassHello             = "hello_refused"
+	ErrClassIndex             = "index_refused"
+	ErrClassRelay             = "relay_unavailable"
+	ErrClassCommand           = "command_failed"
+	ErrClassPairingExpired    = "pairing_expired"
+	ErrClassScope             = "scope_refused"
+	ErrClassScopeEmpty        = "scope_empty"
+	ErrClassKeys              = "keys_unavailable"
+	ErrClassRevokeUndelivered = "revoke_undelivered"
+)
+
+// Errors returned to callers.
+var (
+	ErrUnavailable  = errors.New("edgesync: secret encryption is not configured")
+	ErrRelay        = fmt.Errorf("%w: the relay sensor cannot run edge sync", shared.ErrValidation)
+	ErrNotOpen      = errors.New("edgesync: no open edge sync job for this sensor")
+	ErrObject       = errors.New("edgesync: object refused")
+	ErrObjectTooBig = errors.New("edgesync: object too large")
+)
+
+// SensorReader reads the tenant's own sensors.
+type SensorReader interface {
+	GetByTenantAndID(ctx context.Context, tenantID, id shared.ID) (*sensordom.Sensor, error)
+}
+
+// GrantReader reads a sensor's grant.
+type GrantReader interface {
+	Get(ctx context.Context, tenantID, sensorID shared.ID) (*sensordom.Grant, error)
+}
+
+// CommandStore creates and reads the tenant's commands.
+type CommandStore interface {
+	Create(ctx context.Context, cmd *command.Command) error
+	GetByTenantAndID(ctx context.Context, tenantID, id shared.ID) (*command.Command, error)
+}
+
+// Ingester is the existing ingest path.
+type Ingester interface {
+	Ingest(ctx context.Context, agt *sensordom.Sensor, input ingest.Input) (*ingest.Output, error)
+}
+
+// StaleMarker marks a link's own source records stale.
+type StaleMarker interface {
+	MarkEdgeSourceGone(ctx context.Context, tenantID shared.ID, sender string, assetNames, findingKeys []string, reason string, at time.Time) (int64, error)
+	MarkEdgeSourceNotSeenSince(ctx context.Context, tenantID shared.ID, sender string, since, at time.Time) (int64, error)
+}
+
+// ScopeSource reads the tenant's own scope.
+type ScopeSource interface {
+	ActiveTargets(ctx context.Context, tenantID shared.ID) ([]*scopedom.Target, error)
+	ActiveExclusions(ctx context.Context, tenantID shared.ID) ([]*scopedom.Exclusion, error)
+	VerifiedDomainNames(ctx context.Context, tenantID shared.ID) ([]string, error)
+}
+
+// AuditLogger records audit events.
+type AuditLogger interface {
+	LogEvent(ctx context.Context, actx auditapp.AuditContext, event auditapp.AuditEvent) error
+}
+
+// Notifier queues an organization notification (the outbox).
+type Notifier interface {
+	Enqueue(ctx context.Context, params outbox.EnqueueParams) error
+}
+
+// Service runs edge links.
+type Service struct {
+	links    edgelink.Repository
+	sensors  SensorReader
+	grants   GrantReader
+	commands CommandStore
+	ingester Ingester
+	stale    StaleMarker
+	scope    ScopeSource
+	enc      crypto.Encryptor
+	audit    AuditLogger
+	notify   Notifier
+	codeKey  []byte
+	log      *logger.Logger
+	now      func() time.Time
+	jitter   func(time.Duration) time.Duration
+	// image is the edge sensor image named in the install command.
+	image string
+}
+
+// Deps are the service's collaborators.
+type Deps struct {
+	Links    edgelink.Repository
+	Sensors  SensorReader
+	Grants   GrantReader
+	Commands CommandStore
+	Ingester Ingester
+	Stale    StaleMarker
+	Scope    ScopeSource
+	Enc      crypto.Encryptor
+	Audit    AuditLogger
+	Notify   Notifier
+	// CodePepper keys the stored hash of pairing codes.
+	CodePepper string
+	Log        *logger.Logger
+}
+
+// DefaultImage is the edge sensor image the install command names.
+const DefaultImage = "ghcr.io/openctemio/sensor:latest"
+
+// NewService creates the service.
+func NewService(d Deps) *Service {
+	return &Service{
+		links: d.Links, sensors: d.Sensors, grants: d.Grants, commands: d.Commands, ingester: d.Ingester,
+		stale: d.Stale, scope: d.Scope, enc: d.Enc, audit: d.Audit, notify: d.Notify,
+		codeKey: []byte(d.CodePepper), log: d.Log.With("service", "edgesync"),
+		now: time.Now, jitter: defaultJitter, image: DefaultImage,
+	}
+}
+
+func (s *Service) canEncrypt() bool {
+	if s.enc == nil || len(s.codeKey) == 0 {
+		return false
+	}
+	_, noop := s.enc.(*crypto.NoOpEncryptor)
+	return !noop
+}
+
+// keyBlob is a stored key: bound to its tenant, row and purpose, so a
+// ciphertext copied to another row or column does not open.
+type keyBlob struct {
+	V      int    `json:"v"`
+	Tenant string `json:"tid"`
+	Link   string `json:"lid"`
+	Kind   string `json:"kind"`
+	Value  []byte `json:"value"`
+}
+
+const (
+	keySign    = "sign"
+	keyDecrypt = "decrypt"
+)
+
+func (s *Service) sealKey(l *edgelink.Link, kind string, v []byte) (string, error) {
+	b, err := json.Marshal(keyBlob{V: 1, Tenant: l.TenantID.String(), Link: l.ID.String(), Kind: kind, Value: v})
+	if err != nil {
+		return "", err
+	}
+	return s.enc.EncryptString(string(b))
+}
+
+func (s *Service) openKey(l *edgelink.Link, kind, sealed string) ([]byte, error) {
+	if sealed == "" || !s.canEncrypt() {
+		return nil, ErrUnavailable
+	}
+	plain, err := s.enc.DecryptString(sealed)
+	if err != nil {
+		return nil, fmt.Errorf("edgesync: key does not open: %w", ErrUnavailable)
+	}
+	var k keyBlob
+	if err := json.Unmarshal([]byte(plain), &k); err != nil || k.V != 1 || k.Tenant != l.TenantID.String() ||
+		k.Link != l.ID.String() || k.Kind != kind || len(k.Value) == 0 {
+		return nil, fmt.Errorf("edgesync: key belongs elsewhere: %w", ErrUnavailable)
+	}
+	return k.Value, nil
+}
+
+// linkKeys are the platform's keys of a link.
+type linkKeys struct {
+	sign *syncfeed.Signer
+	dec  *syncfeed.DecryptionKey
+}
+
+func (s *Service) keys(l *edgelink.Link) (*linkKeys, error) {
+	seed, err := s.openKey(l, keySign, l.SignSeedEnc)
+	if err != nil {
+		return nil, err
+	}
+	if len(seed) != ed25519.SeedSize {
+		return nil, ErrUnavailable
+	}
+	signer, err := syncfeed.NewSigner(ed25519.NewKeyFromSeed(seed))
+	if err != nil {
+		return nil, err
+	}
+	raw, err := s.openKey(l, keyDecrypt, l.DecryptKeyEnc)
+	if err != nil {
+		return nil, err
+	}
+	dec, err := syncfeed.ParseDecryptionKey(raw)
+	if err != nil {
+		return nil, ErrUnavailable
+	}
+	return &linkKeys{sign: signer, dec: dec}, nil
+}
+
+// codeHash is the keyed hash a pairing code is stored under.
+func (s *Service) codeHash(code string) string {
+	n, err := syncfeed.NormalizePairingCode(code)
+	if err != nil {
+		n = code
+	}
+	m := hmac.New(sha256.New, s.codeKey)
+	m.Write([]byte("openctem/edge-pairing/code/v1\x00"))
+	m.Write([]byte(n))
+	return hex.EncodeToString(m.Sum(nil))
+}
+
+// CreateInput is a new link.
+type CreateInput struct {
+	TenantID      shared.ID
+	ActorID       *shared.ID
+	Name          string
+	Mailbox       string
+	RelaySensorID string
+}
+
+// CreateResult is a new link with its pairing code, shown once.
+type CreateResult struct {
+	Link           View   `json:"link"`
+	PairingCode    string `json:"pairing_code"`
+	InstallCommand string `json:"install_command"`
+	ExpiresAt      string `json:"expires_at"`
+}
+
+// Create makes a link: its id, the platform's keys and a pairing code. The
+// sealed offer goes out with the next relay job.
+func (s *Service) Create(ctx context.Context, in CreateInput, actx auditapp.AuditContext) (*CreateResult, error) {
+	if !s.canEncrypt() {
+		return nil, ErrUnavailable
+	}
+	name, err := edgelink.CleanName(in.Name)
+	if err != nil {
+		return nil, err
+	}
+	mailbox := strings.TrimSpace(in.Mailbox)
+	if !edgelink.ValidMailbox(mailbox) {
+		return nil, fmt.Errorf("%w: mailbox must be a short name (lower-case letters, digits, '.', '_' or '-')", edgelink.ErrInvalid)
+	}
+	relayID, err := shared.IDFromString(in.RelaySensorID)
+	if err != nil {
+		return nil, fmt.Errorf("%w: relay sensor", edgelink.ErrInvalid)
+	}
+	if err := s.checkRelay(ctx, in.TenantID, relayID); err != nil {
+		return nil, err
+	}
+	now := s.now().UTC()
+	if n, err := s.links.CountLive(ctx, in.TenantID); err != nil {
+		return nil, err
+	} else if n >= edgelink.MaxLinksPerTenant {
+		return nil, edgelink.ErrLimit
+	}
+	if n, err := s.links.CountCreatedSince(ctx, in.TenantID, now.Add(-time.Hour)); err != nil {
+		return nil, err
+	} else if n >= edgelink.MaxCreatesPerHour {
+		return nil, edgelink.ErrLimit
+	}
+
+	linkID, err := syncfeed.NewLinkID()
+	if err != nil {
+		return nil, err
+	}
+	signer, err := syncfeed.GenerateSigner()
+	if err != nil {
+		return nil, err
+	}
+	dec, err := syncfeed.GenerateDecryptionKey()
+	if err != nil {
+		return nil, err
+	}
+	code, err := syncfeed.NewPairingCode()
+	if err != nil {
+		return nil, err
+	}
+	expires := now.Add(syncfeed.PairingCodeTTL)
+	offer, err := syncfeed.SealOffer(code, signer, syncfeed.Offer{
+		Link: linkID.String(), SignKey: signer.Public(), EncKey: dec.Public().Bytes(), ExpiresAt: expires,
+	})
+	if err != nil {
+		return nil, err
+	}
+	offerName, err := syncfeed.OfferName(code)
+	if err != nil {
+		return nil, err
+	}
+	l := &edgelink.Link{
+		ID: shared.NewID(), TenantID: in.TenantID, Name: name, LinkID: linkID, Mailbox: mailbox,
+		RelaySensorID: &relayID, Status: edgelink.StatusPairing, PairingCodeHash: s.codeHash(code),
+		OfferName: offerName, OfferObject: offer, OfferExpiresAt: &expires, NextSyncAt: &now, CreatedBy: in.ActorID,
+	}
+	if l.SignSeedEnc, err = s.sealKey(l, keySign, signer.Seed()); err != nil {
+		return nil, err
+	}
+	decBytes, err := dec.Bytes()
+	if err != nil {
+		return nil, err
+	}
+	if l.DecryptKeyEnc, err = s.sealKey(l, keyDecrypt, decBytes); err != nil {
+		return nil, err
+	}
+	if err := s.links.Create(ctx, l); err != nil {
+		return nil, err
+	}
+	s.logAudit(ctx, actx, auditapp.NewSuccessEvent(auditdom.ActionEdgeLinkCreated, auditdom.ResourceTypeEdgeLink, l.ID.String()).
+		WithResourceName(l.Name).WithMessage("An edge sensor link was created; pairing started").
+		WithMetadata("relay_sensor_id", relayID.String()).WithMetadata("mailbox", l.Mailbox))
+	return &CreateResult{
+		Link: s.view(l), PairingCode: code, InstallCommand: s.installCommand(code),
+		ExpiresAt: expires.Format(time.RFC3339),
+	}, nil
+}
+
+// installCommand is the one command the edge host runs. The mailbox
+// location and its credentials are set on the edge host itself (edge.env);
+// the platform never sees them.
+func (s *Service) installCommand(code string) string {
+	return "docker run -d --name openctem-edge --restart unless-stopped --read-only --cap-drop ALL " +
+		"--security-opt no-new-privileges -v openctem-edge:/var/lib/openctem --env-file edge.env " +
+		"-e SENSOR_EDGE_PAIR_CODE=" + code + " " + s.image + " edge"
+}
+
+// checkRelay checks that the relay is one of the tenant's own active
+// sensors whose grant admits the edge_sync job and that runs the tool.
+func (s *Service) checkRelay(ctx context.Context, tenantID, relayID shared.ID) error {
+	sn, err := s.sensors.GetByTenantAndID(ctx, tenantID, relayID)
+	if err != nil || sn == nil {
+		return fmt.Errorf("%w: relay sensor not found", ErrRelay)
+	}
+	if sn.IsShared() || sn.TenantID == nil || !sn.TenantID.Equals(tenantID) || sn.Status != sensordom.SensorStatusActive {
+		return fmt.Errorf("%w: relay sensor not found", ErrRelay)
+	}
+	if s.grants == nil {
+		return fmt.Errorf("%w: no grant", ErrRelay)
+	}
+	g, err := s.grants.Get(ctx, tenantID, relayID)
+	if err != nil || g == nil {
+		return fmt.Errorf("%w: the relay sensor has no grant for edge sync", ErrRelay)
+	}
+	probe, _ := json.Marshal(map[string]any{"scanner": ToolName, "provider": Provider})
+	if r := g.Admit(string(command.CommandTypeConnectorSync), probe, nil); r != nil {
+		return fmt.Errorf("%w: the relay sensor's grant does not admit edge sync", ErrRelay)
+	}
+	if !slices.Contains(sn.EffectiveTools(), ToolName) {
+		return fmt.Errorf("%w: the relay sensor does not run edge sync", ErrRelay)
+	}
+	return nil
+}
+
+// List returns the tenant's links.
+func (s *Service) List(ctx context.Context, tenantID shared.ID) ([]View, error) {
+	links, err := s.links.List(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]View, 0, len(links))
+	for _, l := range links {
+		out = append(out, s.view(l))
+	}
+	return out, nil
+}
+
+// Get returns one of the tenant's links.
+func (s *Service) Get(ctx context.Context, tenantID, id shared.ID) (*View, error) {
+	l, err := s.links.Get(ctx, tenantID, id)
+	if err != nil {
+		return nil, err
+	}
+	v := s.view(l)
+	return &v, nil
+}
+
+// normalizeCheck keeps the digits of a typed check.
+func normalizeCheck(c string) string {
+	var b strings.Builder
+	for _, r := range c {
+		if r >= '0' && r <= '9' {
+			b.WriteRune(r)
+		}
+	}
+	return b.String()
+}
+
+// Approve pins the edge's keys after a person compared the check the edge
+// printed with the one the console shows. A wrong check is refused and
+// audited.
+func (s *Service) Approve(ctx context.Context, tenantID, id shared.ID, check string, actorID *shared.ID, actx auditapp.AuditContext) (*View, error) {
+	l, err := s.links.Get(ctx, tenantID, id)
+	if err != nil {
+		return nil, err
+	}
+	if l.Status != edgelink.StatusAwaitingApproval || l.HelloCheck == "" || len(l.HelloSignPub) == 0 {
+		return nil, edgelink.ErrState
+	}
+	want, got := normalizeCheck(l.HelloCheck), normalizeCheck(check)
+	if len(got) != 12 || subtle.ConstantTimeCompare([]byte(want), []byte(got)) != 1 {
+		s.logAudit(ctx, actx, auditapp.NewDeniedEvent(auditdom.ActionEdgeLinkApproveRefused, auditdom.ResourceTypeEdgeLink,
+			l.ID.String(), "check_mismatch").WithResourceName(l.Name))
+		return nil, edgelink.ErrCheckMismatch
+	}
+	now := s.now().UTC()
+	l.EdgeSignPub, l.EdgeEncPub = l.HelloSignPub, l.HelloEncPub
+	l.HelloSignPub, l.HelloEncPub = nil, nil
+	l.Status, l.ApprovedAt, l.ApprovedBy = edgelink.StatusActive, &now, actorID
+	l.OfferObject, l.OfferName, l.PairingCodeHash = nil, "", ""
+	l.NextSyncAt = &now
+	if err := s.refreshScope(ctx, l, true); err != nil {
+		l.SetError(ErrClassScope, now)
+	}
+	if err := s.links.Update(ctx, l); err != nil {
+		return nil, err
+	}
+	s.logAudit(ctx, actx, auditapp.NewSuccessEvent(auditdom.ActionEdgeLinkApproved, auditdom.ResourceTypeEdgeLink, l.ID.String()).
+		WithResourceName(l.Name).WithMessage("An edge sensor was approved after its check was compared").
+		WithMetadata("edge_version", l.HelloVersion).WithMetadata("edge_key", syncfeed.KeyID(l.EdgeSignPub)))
+	v := s.view(l)
+	return &v, nil
+}
+
+// Revoke ends a link. An approved edge gets a revoked scope document (it
+// stops and deletes its keys and results); the platform stops pulling once
+// that document is out or after MaxRevokeAttempts jobs, and wipes its keys.
+// Data already ingested stays.
+func (s *Service) Revoke(ctx context.Context, tenantID, id shared.ID, actx auditapp.AuditContext) (*View, error) {
+	l, err := s.links.Get(ctx, tenantID, id)
+	if err != nil {
+		return nil, err
+	}
+	if l.Status == edgelink.StatusRevoked || l.Status == edgelink.StatusFailed || l.Status == edgelink.StatusRevoking {
+		return nil, edgelink.ErrState
+	}
+	now := s.now().UTC()
+	if l.Status == edgelink.StatusActive && len(l.EdgeEncPub) > 0 {
+		if err := s.sealRevoked(l); err == nil {
+			l.Status, l.NextSyncAt = edgelink.StatusRevoking, &now
+		} else {
+			s.wipe(l, now)
+		}
+	} else {
+		s.wipe(l, now)
+	}
+	if err := s.links.Update(ctx, l); err != nil {
+		return nil, err
+	}
+	s.logAudit(ctx, actx, auditapp.NewSuccessEvent(auditdom.ActionEdgeLinkRevoked, auditdom.ResourceTypeEdgeLink, l.ID.String()).
+		WithResourceName(l.Name).WithMessage("An edge sensor link was revoked; data already ingested stays").
+		WithMetadata("status", string(l.Status)))
+	v := s.view(l)
+	return &v, nil
+}
+
+// wipe ends a link at once: keys and pending objects are forgotten and no
+// job is scheduled again.
+func (s *Service) wipe(l *edgelink.Link, now time.Time) {
+	l.WipeKeys()
+	l.Status, l.RevokedAt, l.NextSyncAt = edgelink.StatusRevoked, &now, nil
+}
+
+func (s *Service) logAudit(ctx context.Context, actx auditapp.AuditContext, e auditapp.AuditEvent) {
+	if s.audit == nil {
+		return
+	}
+	if err := s.audit.LogEvent(ctx, actx, e); err != nil {
+		s.log.Warn("edge link audit not recorded", "action", string(e.Action), "error", logger.SanitizeError(err))
+	}
+}
+
+func systemAudit(tenantID shared.ID) auditapp.AuditContext {
+	return auditapp.AuditContext{TenantID: tenantID.String(), ActorEmail: "system"}
+}
+
+// SetNotifier wires the organization alerts (refused objects).
+func (s *Service) SetNotifier(n Notifier) { s.notify = n }
