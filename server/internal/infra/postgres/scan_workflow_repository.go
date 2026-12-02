@@ -282,6 +282,21 @@ func (r *ScanWorkflowRepository) Remove(ctx context.Context, tenantID, id shared
 		return false, scanworkflow.ErrScanWorkflowRunActive
 	}
 
+	// A workflow that a scan of the tenant uses is kept, whether it would be
+	// deleted (scans.scan_workflow_id is SET NULL) or retired (a retired
+	// workflow cannot run): either way the scan's next run, scheduled ones
+	// included, would be refused. The row lock above makes a scan saved
+	// meanwhile wait for this transaction.
+	var inUse bool
+	if err := tx.QueryRowContext(ctx,
+		`SELECT EXISTS (SELECT 1 FROM scans WHERE tenant_id = $2 AND scan_workflow_id = $1)`,
+		id.String(), tenantID.String()).Scan(&inUse); err != nil {
+		return false, fmt.Errorf("failed to check scans: %w", err)
+	}
+	if inUse {
+		return false, scanworkflow.ErrScanWorkflowInUse
+	}
+
 	if hasRuns {
 		// Keep the workflow and its steps: the runs read their graph from them.
 		if _, err := tx.ExecContext(ctx,

@@ -492,12 +492,14 @@ func (h *ScanProfileHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	profileID := chi.URLParam(r, "id")
 	tenantID := middleware.GetTenantID(r.Context())
 
-	if err := h.service.DeleteScanProfile(r.Context(), tenantID, profileID); err != nil {
+	deleted, err := h.service.DeleteScanProfile(r.Context(), tenantID, profileID, middleware.IsAdmin(r.Context()))
+	if err != nil {
 		h.handleServiceError(w, err)
 		return
 	}
-	logRequestChange(h.audit, h.logger, r, auditsvc.NewSuccessEvent(audit.ActionScanProfileDeleted, audit.ResourceTypeScanProfile, profileID).
-		WithMessage("Scan profile deleted"))
+	// The audit row keeps what was deleted: the profile is gone afterwards.
+	logRequestChange(h.audit, h.logger, r, scanProfileAuditEvent(audit.ActionScanProfileDeleted, deleted, "Scan profile deleted").
+		WithChanges(auditsvc.DiffChanges(scanProfileAuditView(deleted), nil)))
 
 	w.WriteHeader(http.StatusNoContent)
 }
@@ -800,6 +802,8 @@ func (h *ScanProfileHandler) handleServiceError(w http.ResponseWriter, err error
 	switch {
 	case errors.Is(err, shared.ErrNotFound):
 		apierror.NotFound("Scan profile").WriteJSON(w)
+	case errors.Is(err, scanprofile.ErrProfileInUse):
+		apierror.FromCode(apierror.CodeScanProfileInUse).WriteJSON(w)
 	case errors.Is(err, shared.ErrAlreadyExists):
 		apierror.Conflict("Scan profile already exists").WriteJSON(w)
 	case errors.Is(err, shared.ErrValidation):
