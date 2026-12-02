@@ -78,7 +78,7 @@ export function ExposureThreatPills({ exposure, className }: ExposureThreatPills
     return null
   }
 
-  const badgeClass = 'gap-0.5 px-1.5 py-0 text-[10px]'
+  const badgeClass = 'gap-0.5 px-1.5 py-0 text-cap'
   const items: ChipListItem[] = []
   const add = (key: string, text: string, badge: ReactNode, tip: ReactNode) =>
     items.push({
