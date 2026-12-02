@@ -838,7 +838,12 @@ func (s *Service) Ingest(ctx context.Context, agt *sensor.Sensor, input Input) (
 			if err != nil || br == nil {
 				continue // not a repository asset / branch not tracked — skip
 			}
-			n, err := s.findingRepo.AutoResolveStaleBranchOccurrences(ctx, tenantID, br.ID(), toolName, scanID)
+			// Marks the branch's own occurrences only: like the default
+			// branch, the canonical finding changes only through a
+			// command-bound protocol v2 run (sweepRunBranchOccurrences).
+			// A CI run's coverage is full here only on the default branch
+			// or a protected one (cirun.ScopeReport).
+			n, err := s.sweepBranchOccurrences(ctx, tenantID, br, toolName, scanID, false)
 			if err != nil {
 				s.logger.Warn("failed to auto-resolve stale branch occurrences",
 					"asset_id", assetID.String(), "branch", branchName, "error", err)

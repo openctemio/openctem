@@ -36,13 +36,15 @@ type FindingProvenance struct {
 
 // FindingBranchResponse is one branch a finding was seen on.
 type FindingBranchResponse struct {
-	Name        string    `json:"name"`
-	IsDefault   bool      `json:"is_default"`
-	Status      string    `json:"status"`
-	FirstSeenAt time.Time `json:"first_seen_at"`
-	LastSeenAt  time.Time `json:"last_seen_at"`
-	FirstCommit string    `json:"first_commit,omitempty"`
-	LastCommit  string    `json:"last_commit,omitempty"`
+	Name        string     `json:"name"`
+	IsDefault   bool       `json:"is_default"`
+	IsProtected bool       `json:"is_protected"`
+	Status      string     `json:"status"`
+	FirstSeenAt time.Time  `json:"first_seen_at"`
+	LastSeenAt  time.Time  `json:"last_seen_at"`
+	ResolvedAt  *time.Time `json:"resolved_at,omitempty"`
+	FirstCommit string     `json:"first_commit,omitempty"`
+	LastCommit  string     `json:"last_commit,omitempty"`
 }
 
 // FindingRunResponse is one CI run that reported a finding.
@@ -96,8 +98,8 @@ func (h *VulnerabilityHandler) enrichFindingWithProvenance(ctx context.Context, 
 	}
 	for _, b := range branches {
 		p.Branches = append(p.Branches, FindingBranchResponse{
-			Name: b.Name, IsDefault: b.IsDefault, Status: b.Status, FirstSeenAt: b.FirstSeenAt,
-			LastSeenAt: b.LastSeenAt, FirstCommit: b.FirstCommit, LastCommit: b.LastCommit,
+			Name: b.Name, IsDefault: b.IsDefault, IsProtected: b.IsProtected, Status: b.Status, FirstSeenAt: b.FirstSeenAt,
+			LastSeenAt: b.LastSeenAt, ResolvedAt: b.ResolvedAt, FirstCommit: b.FirstCommit, LastCommit: b.LastCommit,
 		})
 	}
 	// CI runs are CI data: listed only for a caller who may read CI runs.

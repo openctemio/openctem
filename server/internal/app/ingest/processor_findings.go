@@ -645,14 +645,18 @@ func (p *FindingProcessor) processBatch(
 	// downgraded by validation (regressions).
 	// PERFORMANCE: Single query instead of N queries per existing finding
 	existingFingerprints = p.withoutHumanResolved(ctx, tenantID, existingFingerprints, guardedFingerprints, output)
-	// Only a default-branch run may reopen what was resolved on the default
-	// branch: a feature or pull-request sighting is recorded as a branch
-	// occurrence (step 6) and leaves the status alone.
+	// Only a run on a branch that counts (the default or a protected one)
+	// may reopen what was resolved on the default branch: a feature or
+	// pull-request sighting is recorded as a branch occurrence (step 6) and
+	// leaves the status alone. A protected branch reopens only what a scan
+	// closed as fixed (protected_branch.go).
 	branchSightings := make([]branchSighting, 0, len(validFindings))
 	for _, fm := range validFindings {
 		branchSightings = append(branchSightings, branchSighting{fingerprint: fm.fingerprint, assetID: fm.assetID, branchID: fm.branchID})
 	}
-	existingFingerprints = p.withoutDefaultBranchResolved(ctx, tenantID, existingFingerprints, p.offDefaultBranchFingerprints(ctx, report, branchSightings), output)
+	offDefault := p.offDefaultBranchFingerprints(ctx, report, branchSightings)
+	existingFingerprints = p.withoutDefaultBranchResolved(ctx, tenantID, existingFingerprints, offDefault,
+		p.protectedOffDefault(ctx, tenantID, branchSightings, offDefault), output)
 	if len(existingFingerprints) > 0 {
 		scanner := ""
 		if report.Tool != nil {
@@ -2991,10 +2995,12 @@ func (p *FindingProcessor) offDefaultBranchFingerprints(ctx context.Context, rep
 // withoutDefaultBranchResolved drops from fingerprints the ones sighted only
 // off the default branch (offDefault) whose finding is closed as fixed on the
 // default branch. A finding that exists only on branches (branch-only) still
-// reopens on its branch. When the lookup is unavailable or fails, every
+// reopens on its branch. A sighting on a protected branch (protected, a
+// subset of offDefault) reopens a finding a scan closed as fixed: the
+// release line still has it. When a lookup is unavailable or fails, every
 // off-default fingerprint is withheld: a missed reopen is repaired by the next
 // default-branch run, a wrongful one flips a person's decision.
-func (p *FindingProcessor) withoutDefaultBranchResolved(ctx context.Context, tenantID shared.ID, fingerprints []string, offDefault map[string]bool, output *Output) []string {
+func (p *FindingProcessor) withoutDefaultBranchResolved(ctx context.Context, tenantID shared.ID, fingerprints []string, offDefault, protected map[string]bool, output *Output) []string {
 	if len(offDefault) == 0 {
 		return fingerprints
 	}
@@ -3022,9 +3028,16 @@ func (p *FindingProcessor) withoutDefaultBranchResolved(ctx context.Context, ten
 			resolved[fp] = true
 		}
 	}
+	var onProtected []string
+	for _, fp := range candidates {
+		if protected[fp] && resolved[fp] {
+			onProtected = append(onProtected, fp)
+		}
+	}
+	scanFixed := p.scanFixedAmong(ctx, tenantID, onProtected)
 	kept := make([]string, 0, len(fingerprints))
 	for _, fp := range fingerprints {
-		if offDefault[fp] && resolved[fp] {
+		if offDefault[fp] && resolved[fp] && !(protected[fp] && scanFixed[fp]) {
 			output.ReopensWithheld++
 			continue
 		}

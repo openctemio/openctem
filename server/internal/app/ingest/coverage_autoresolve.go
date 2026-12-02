@@ -332,6 +332,10 @@ type CoverageOutcome struct {
 	// tier rule send to a person instead of closing (enforce only).
 	Proposed []shared.ID
 	Held     bool
+	// KeptOpenOnBranch counts the findings this run would have closed that
+	// stay open because a protected branch still has them open (fixed on
+	// the default branch, still on a release line).
+	KeptOpenOnBranch int
 }
 
 // templateDriftRepo is implemented by the postgres finding repository.
@@ -580,7 +584,7 @@ func (s *Service) EvaluateCommandCoverage(ctx context.Context, tenantID, command
 
 // repoCoverageRepo is implemented by the postgres finding repository.
 type repoCoverageRepo interface {
-	RepoCoverageStaleFindings(ctx context.Context, tenantID shared.ID, q ingestreport.CoverageQuery) (stale []shared.ID, open int, err error)
+	RepoCoverageStaleFindings(ctx context.Context, tenantID shared.ID, q ingestreport.CoverageQuery) (stale []shared.ID, open, keptOnBranch int, err error)
 	ResolveRepoCoverageStale(ctx context.Context, tenantID shared.ID, ids []shared.ID) ([]shared.ID, error)
 }
 
@@ -628,11 +632,19 @@ func (s *Service) evaluateRepoCoverage(ctx context.Context, tenantID, commandID 
 		"scanner": d.query.ToolName, "scan_id": commandID.String(), "profile_id": d.query.ProfileID,
 	})
 	d.query.CommandID = commandID
-	stale, open, err := repo.RepoCoverageStaleFindings(ctx, tenantID, d.query)
+	stale, open, kept, err := repo.RepoCoverageStaleFindings(ctx, tenantID, d.query)
 	if err != nil {
 		out.Reason = coverageCandidateError(err)
 		s.logger.Warn("repository auto-resolve: candidate query failed", "command_id", commandID.String(), "reason", out.Reason, "error", err)
 		return out
+	}
+	out.KeptOpenOnBranch = kept
+	if kept > 0 {
+		// Fixed on the default branch, still open on a protected branch:
+		// the canonical finding stays open until that branch is fixed too.
+		metrics.FindingsCoverageAutoResolve.WithLabelValues("repository", "kept_open_on_branch").Add(float64(kept))
+		s.logger.Info("repository auto-resolve: findings kept open by a protected branch",
+			"command_id", commandID.String(), "kept_open_on_branch", kept)
 	}
 	out.NotObserved = append(out.NotObserved, s.markSecretsNotObserved(ctx, tenantID, commandID, d.query, true)...)
 	s.cancelStaleProposals(ctx, tenantID)
@@ -742,7 +754,7 @@ func (s *Service) writeCoverageAudit(ctx context.Context, tenantID, commandID sh
 		"mode": string(out.Mode), "decision": decision, "held": out.Held, "tool_name": q.ToolName, "profile_id": q.ProfileID,
 		"covered_assets": len(q.AssetIDs), "open": open, "count": len(ids),
 		"template_drift": len(out.TemplateDrift), "not_observed": len(out.NotObserved), "proposed": len(out.Proposed),
-		"finding_ids": listed, "finding_ids_truncated": len(ids) > maxAuditedFindingIDs,
+		"kept_open_on_branch": out.KeptOpenOnBranch, "finding_ids": listed, "finding_ids_truncated": len(ids) > maxAuditedFindingIDs,
 	}
 	if err := s.writeIngestAuditLog(ctx, auditapp.AuditContext{TenantID: tenantID.String()}, event); err != nil {
 		s.logger.Warn("failed to write coverage auto-resolve audit log", "command_id", commandID.String(), "error", err)
