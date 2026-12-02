@@ -127,8 +127,14 @@ func clearDecisionReviews(ctx context.Context, tx *sql.Tx, in vulnerability.Keep
 	return cleared, nil
 }
 
-// keepActionKey names the keep in the timeline entry's changes.
-const keepActionKey = "action"
+// keptEntry is what the timeline entry (changes) and the audit row
+// (metadata, without the action and the note) record of a kept decision.
+type keptEntry struct {
+	Action         string   `json:"action,omitempty"`
+	DecisionStatus string   `json:"decision_status"`
+	Reasons        []string `json:"reasons"`
+	Note           string   `json:"note,omitempty"`
+}
 
 // keeperMayKeep refuses the person who asked for the standing decision when
 // it was approved by someone else: a decision two people made is kept by two
@@ -159,7 +165,7 @@ func keeperMayKeep(ctx context.Context, tx *sql.Tx, in vulnerability.KeepDecisio
 }
 
 func recordDecisionKept(ctx context.Context, tx *sql.Tx, in vulnerability.KeepDecisionInput, status string, cleared []string) error {
-	changes, err := json.Marshal(map[string]any{keepActionKey: "kept", "decision_status": status, "reasons": cleared, "note": in.Note})
+	changes, err := json.Marshal(keptEntry{Action: "kept", DecisionStatus: status, Reasons: cleared, Note: in.Note})
 	if err != nil {
 		return fmt.Errorf("marshal keep entry: %w", err)
 	}
@@ -171,7 +177,7 @@ func recordDecisionKept(ctx context.Context, tx *sql.Tx, in vulnerability.KeepDe
 		in.ActorEmail, changes, msg); err != nil {
 		return fmt.Errorf("record kept decision: %w", err)
 	}
-	meta, err := json.Marshal(map[string]any{"decision_status": status, "reasons": cleared})
+	meta, err := json.Marshal(keptEntry{DecisionStatus: status, Reasons: cleared})
 	if err != nil {
 		return fmt.Errorf("marshal audit metadata: %w", err)
 	}
