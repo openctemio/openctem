@@ -250,7 +250,7 @@ func newDSHarness(t *testing.T) *dsHarness {
 	// figures.
 	tiHandler := handler.NewThreatIntelHandler(threatapp.NewIntelService(postgres.NewThreatIntelRepository(db), log), v, log)
 	tiHandler.SetDataScope(enforcer)
-	registerThreatIntelRoutes(router, tiHandler, auth, nil)
+	registerThreatIntelRoutes(router, tiHandler, auth, nil, nil)
 	valHandler := handler.NewValidationHandler(nil, log)
 	valHandler.SetCoverageReader(postgres.NewValidationEvidenceRepository(db))
 	valHandler.SetDataScope(enforcer)

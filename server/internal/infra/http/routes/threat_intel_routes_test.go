@@ -26,7 +26,7 @@ func TestThreatIntelRoutes_TenantCannotChangeFeedSync(t *testing.T) {
 			next.ServeHTTP(w, r.WithContext(ctx))
 		})
 	}
-	registerThreatIntelRoutes(router, handler.NewThreatIntelHandler(nil, nil, logger.NewNop()), asTenantAdmin, nil)
+	registerThreatIntelRoutes(router, handler.NewThreatIntelHandler(nil, nil, logger.NewNop()), asTenantAdmin, nil, nil)
 	mux := router.(interface{ Handler() http.Handler }).Handler()
 
 	for _, tc := range []struct{ method, path, body string }{
