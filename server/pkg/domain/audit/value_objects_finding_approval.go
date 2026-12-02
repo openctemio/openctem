@@ -56,6 +56,10 @@ const (
 	ActionFindingApprovalMaterialChangeEnded   Action = "finding_approval.material_change_ended"
 	ActionFindingApprovalMaterialChangeFlagged Action = "finding_approval.material_change_flagged"
 	ActionFindingApprovalMaterialChangeRevoked Action = "finding_approval.material_change_revoked"
+	// ActionFindingApprovalProofRevoked: a false positive was withdrawn
+	// because proof contradicts it (a reproduced re-check or exploit
+	// validation, a live secret), whoever decided it.
+	ActionFindingApprovalProofRevoked Action = "finding_approval.proof_revoked"
 )
 
 var _ = registerActions("finding_approval", map[Action]Severity{
@@ -74,6 +78,7 @@ var _ = registerActions("finding_approval", map[Action]Severity{
 	ActionFindingApprovalMaterialChangeEnded:   SeverityHigh,
 	ActionFindingApprovalMaterialChangeFlagged: SeverityMedium,
 	ActionFindingApprovalMaterialChangeRevoked: SeverityHigh,
+	ActionFindingApprovalProofRevoked:          SeverityHigh,
 	ActionFindingApprovalBatchApproved:         SeverityMedium,
 	ActionFindingApprovalBatchSigned:           SeverityMedium,
 	ActionFindingApprovalBatchRejected:         SeverityMedium,

@@ -2,17 +2,20 @@ package controller
 
 // Material change of standing decisions
 // (server/docs/rfcs/RFC-111-approval-policy.md §6). Every few minutes the
-// controller takes the approved accepted risks and one-person false
-// positives whose finding facts moved up since their baseline (severity or
-// priority up, KEV added, EPSS reaching the threshold, an exploit newly
-// validated, the asset newly internet exposed or a crown jewel) and, under
-// the organization's approval policy:
+// controller takes the approved accepted risks and false positives whose
+// finding facts moved up since their baseline (severity or priority up, KEV
+// added, EPSS reaching the threshold, an exploit newly validated or a
+// re-check reproduced, the asset newly internet exposed or a crown jewel, the
+// secret newly live) and, under the organization's approval policy:
 //
 //   - ends an accepted risk when the tier it needs now is above the decided
 //     one or its cap now ends sooner (the floor), or on any change under
 //     end_on_any_change; otherwise flags it for review;
-//   - flags a one-person false positive (the floor) or withdraws it under
-//     revoke.
+//   - withdraws any false positive, two-person ones included, on proof (a
+//     validated exploit or reproduced re-check, a live secret), or flags it
+//     under on_proof flag;
+//   - otherwise flags a one-person false positive (the floor) or withdraws
+//     it under revoke, and flags a two-person one.
 //
 // Each write is one transaction with its timeline entry and audit row; the
 // requester and the approvers of the decision are told. A change below the
@@ -41,6 +44,7 @@ type MaterialChangeStore interface {
 	EndAcceptance(ctx context.Context, d vulnerability.StandingDecision, signals []approvalpolicy.Signal, newDeadline *time.Time, now time.Time) (bool, error)
 	FlagDecision(ctx context.Context, d vulnerability.StandingDecision, reason string, signals []approvalpolicy.Signal) (bool, error)
 	RevokeFalsePositive(ctx context.Context, d vulnerability.StandingDecision, signals []approvalpolicy.Signal, newDeadline *time.Time, now time.Time) (bool, error)
+	RevokeOnProof(ctx context.Context, d vulnerability.StandingDecision, signals []approvalpolicy.Signal, newDeadline *time.Time, now time.Time) (bool, error)
 }
 
 // ApprovalPolicySource answers an organization's approval policy and risk
@@ -153,7 +157,7 @@ func (c *ApprovalMaterialChangeController) apply(ctx context.Context, rules orgR
 	now := c.now().UTC()
 	ch := approvalpolicy.MaterialChange(rules.policy, approvalpolicy.Decision{
 		Kind: kind, DecidedTier: approvalpolicy.Tier(d.Tier), Baseline: *d.Baseline, End: d.ExpiresAt,
-		AcceptLevel: rules.acceptLevel,
+		AcceptLevel: rules.acceptLevel, SinglePerson: d.SinglePerson,
 	}, d.Current, now)
 
 	var (
@@ -164,13 +168,13 @@ func (c *ApprovalMaterialChangeController) apply(ctx context.Context, rules orgR
 	case approvalpolicy.ActionEnd:
 		done, err = c.store.EndAcceptance(ctx, d, ch.Signals, c.newDeadline(ctx, d, now), now)
 	case approvalpolicy.ActionRevoke:
-		done, err = c.store.RevokeFalsePositive(ctx, d, ch.Signals, c.newDeadline(ctx, d, now), now)
-	case approvalpolicy.ActionFlag:
-		reason := vulnerability.DecisionReviewMaterialChangeSinglePerson
-		if kind == approvalpolicy.KindAccepted {
-			reason = vulnerability.DecisionReviewMaterialChangeAccepted
+		if ch.Proof {
+			done, err = c.store.RevokeOnProof(ctx, d, ch.Signals, c.newDeadline(ctx, d, now), now)
+		} else {
+			done, err = c.store.RevokeFalsePositive(ctx, d, ch.Signals, c.newDeadline(ctx, d, now), now)
 		}
-		done, err = c.store.FlagDecision(ctx, d, reason, ch.Signals)
+	case approvalpolicy.ActionFlag:
+		done, err = c.store.FlagDecision(ctx, d, flagReason(kind, ch, d.SinglePerson), ch.Signals)
 	default:
 		// Nothing material (an EPSS rise below the threshold): move the
 		// baseline so the same change is not looked at again.
@@ -210,4 +214,18 @@ func (c *ApprovalMaterialChangeController) newDeadline(ctx context.Context, d vu
 		return nil
 	}
 	return &deadline
+}
+
+// flagReason is the review reason of a flagged decision.
+func flagReason(kind approvalpolicy.Kind, ch approvalpolicy.Change, singlePerson bool) string {
+	switch {
+	case kind == approvalpolicy.KindAccepted:
+		return vulnerability.DecisionReviewMaterialChangeAccepted
+	case ch.Proof:
+		return vulnerability.DecisionReviewProofContradicts
+	case singlePerson:
+		return vulnerability.DecisionReviewMaterialChangeSinglePerson
+	default:
+		return vulnerability.DecisionReviewMaterialChange
+	}
 }
