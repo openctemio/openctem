@@ -10,8 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/go-chi/chi/v5"
-
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/app/datascope"
 	"github.com/openctemio/openctem/server/internal/infra/controller"
@@ -377,7 +375,10 @@ func (h *CompensatingControlHandler) List(w http.ResponseWriter, r *http.Request
 // Get retrieves a single compensating control.
 func (h *CompensatingControlHandler) Get(w http.ResponseWriter, r *http.Request) {
 	tenantID := middleware.MustGetTenantID(r.Context())
-	id := chi.URLParam(r, "id")
+	id, ok := pathUUID(w, r, "id", "Compensating control")
+	if !ok {
+		return
+	}
 
 	c, err := scanControl(h.db.QueryRowContext(r.Context(),
 		`SELECT `+controlColumns+`
@@ -438,7 +439,10 @@ func (h *CompensatingControlHandler) Create(w http.ResponseWriter, r *http.Reque
 // Update updates an existing compensating control.
 func (h *CompensatingControlHandler) Update(w http.ResponseWriter, r *http.Request) {
 	tenantID := middleware.MustGetTenantID(r.Context())
-	id := chi.URLParam(r, "id")
+	id, ok := pathUUID(w, r, "id", "Compensating control")
+	if !ok {
+		return
+	}
 
 	var req CreateCompensatingControlRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -486,7 +490,10 @@ func (h *CompensatingControlHandler) Update(w http.ResponseWriter, r *http.Reque
 // Delete deletes a compensating control.
 func (h *CompensatingControlHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	tenantID := middleware.MustGetTenantID(r.Context())
-	id := chi.URLParam(r, "id")
+	id, ok := pathUUID(w, r, "id", "Compensating control")
+	if !ok {
+		return
+	}
 	if !h.requireActOnLinks(w, r, tenantID, id) {
 		return
 	}
@@ -583,7 +590,10 @@ func (h *CompensatingControlHandler) loadControlFindingIDs(ctx context.Context, 
 // RecordTest records a test result for a compensating control.
 func (h *CompensatingControlHandler) RecordTest(w http.ResponseWriter, r *http.Request) {
 	tenantID := middleware.MustGetTenantID(r.Context())
-	id := chi.URLParam(r, "id")
+	id, ok := pathUUID(w, r, "id", "Compensating control")
+	if !ok {
+		return
+	}
 
 	var req struct {
 		TestResult   string `json:"test_result"`
@@ -648,7 +658,10 @@ func (h *CompensatingControlHandler) RecordTest(w http.ResponseWriter, r *http.R
 // LinkAssets links assets to a compensating control.
 func (h *CompensatingControlHandler) LinkAssets(w http.ResponseWriter, r *http.Request) {
 	tenantID := middleware.MustGetTenantID(r.Context())
-	id := chi.URLParam(r, "id")
+	id, ok := pathUUID(w, r, "id", "Compensating control")
+	if !ok {
+		return
+	}
 
 	var req struct {
 		AssetIDs []string `json:"asset_ids"`
@@ -721,7 +734,10 @@ func (h *CompensatingControlHandler) LinkAssets(w http.ResponseWriter, r *http.R
 // LinkFindings links findings to a compensating control.
 func (h *CompensatingControlHandler) LinkFindings(w http.ResponseWriter, r *http.Request) {
 	tenantID := middleware.MustGetTenantID(r.Context())
-	id := chi.URLParam(r, "id")
+	id, ok := pathUUID(w, r, "id", "Compensating control")
+	if !ok {
+		return
+	}
 
 	var req struct {
 		FindingIDs []string `json:"finding_ids"`
