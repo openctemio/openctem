@@ -23,6 +23,7 @@ import {
   repositoryUrlFromName,
   safeHttpUrl,
 } from '../../lib/repository-url'
+import { backportSummary, branchRows } from '../../lib/branch-states'
 
 function Commit({ sha, repo }: { sha?: string; repo?: string }) {
   if (!sha) return null
@@ -98,6 +99,8 @@ export function FindingProvenanceSection({ finding }: { finding: FindingDetail }
       ? p.lastSeenTool
       : undefined
 
+  const summary = backportSummary(p.branches)
+
   if (!firstBranch && !lastBranch && p.branches.length === 0 && p.runs.length === 0) return null
 
   return (
@@ -134,13 +137,26 @@ export function FindingProvenanceSection({ finding }: { finding: FindingDetail }
             })}
             full
           >
+            {summary && (
+              <p className="mb-1.5 text-sm">
+                {t('findings.provenance.backport', 'Fixed on {default}, still on {branches}', {
+                  default: summary.fixedOn,
+                  branches: summary.stillOn.join(', '),
+                })}
+              </p>
+            )}
             <ul className="space-y-1">
-              {p.branches.map((b) => (
+              {branchRows(p.branches).map(({ branch: b, state, since }) => (
                 <li key={b.name} className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
                   <span className="font-medium">{b.name}</span>
                   {b.isDefault && (
                     <Badge variant="secondary" className="h-5 px-1.5 text-meta">
                       {t('findings.provenance.default', 'default')}
+                    </Badge>
+                  )}
+                  {b.isProtected && (
+                    <Badge variant="secondary" className="h-5 px-1.5 text-meta">
+                      {t('findings.provenance.protected', 'protected')}
                     </Badge>
                   )}
                   <Commit sha={b.firstCommit} repo={repo} />
@@ -152,13 +168,17 @@ export function FindingProvenanceSection({ finding }: { finding: FindingDetail }
                       <Commit sha={b.lastCommit} repo={repo} />
                     </>
                   )}
-                  {b.status !== 'open' && (
-                    <span className="text-xs text-muted-foreground">
-                      {b.status === 'auto_fixed'
-                        ? t('findings.provenance.fixedHere', 'fixed here')
-                        : t('findings.provenance.resolvedHere', 'resolved here')}
-                    </span>
-                  )}
+                  <span className="text-xs text-muted-foreground">
+                    {state === 'open'
+                      ? t('findings.provenance.stateOpen', 'Open')
+                      : state === 'fixed'
+                        ? t('findings.provenance.stateFixed', 'Fixed {date}', {
+                            date: when(since),
+                          })
+                        : t('findings.provenance.stateNotScanned', 'Not scanned since {date}', {
+                            date: when(since),
+                          })}
+                  </span>
                 </li>
               ))}
             </ul>
