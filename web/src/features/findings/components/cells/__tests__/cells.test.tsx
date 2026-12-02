@@ -47,7 +47,7 @@ describe('EpssBar', () => {
 })
 
 describe('ExploitSignals cell variant', () => {
-  it('always shows the EPSS bar first, then KEV, then Ransomware folded into "+1"', () => {
+  it('always shows the EPSS bar first, then KEV, then Ransomware, in the shared chip list', () => {
     const { container } = render(
       <ExploitSignals variant="cell" isInKev kevRansomware epssScore={0.05} />
     )
@@ -57,7 +57,8 @@ describe('ExploitSignals cell variant', () => {
         (s) =>
           s === 'epss-bar' || s === 'kev-badge' || s === 'ransomware-chip' || s === 'signals-more'
       )
-    expect(slots).toEqual(['epss-bar', 'kev-badge', 'signals-more'])
+    expect(slots).toEqual(['epss-bar', 'kev-badge', 'ransomware-chip'])
+    expect(container.querySelector('[data-slot="chip-list"]')).not.toBeNull()
     // No EPSS chip next to the bar.
     expect(container.querySelector('[data-slot="epss-chip"]')).toBeNull()
   })

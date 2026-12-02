@@ -26,15 +26,9 @@ import {
 } from '../../lib/vuln-list'
 import type { VulnListItem } from '../../types/list'
 import { formatNumber } from '@/lib/app-locale'
+import { ChipList, type ChipListItem } from '@/features/assets/components/service-cells'
 
 type Translate = ReturnType<typeof useTranslation>['t']
-
-/** Width of the Exploitation column (px), and what its chips may use of it. */
-export const SIGNALS_WIDTH = 224
-const SIGNALS_ROOM = SIGNALS_WIDTH - 12
-const MORE_WIDTH = 24
-/** Mean width of a chip's letter (12 px medium), in px. */
-const CHAR = 6.6
 
 /** The words of a row's exploitation signals, strongest first. */
 export function signalWords(item: VulnListItem, t: Translate): string[] {
@@ -98,8 +92,8 @@ export function VulnTitleCell({ item }: { item: VulnListItem }) {
 
 /**
  * KEV (with due state), emerging threat, public exploit, past SLA: text
- * chips on one line. KEV and an emerging threat always show; the rest show
- * while they fit and are counted otherwise, with their words in the tooltip.
+ * chips on one line, as many whole chips as the column holds (the shared
+ * ChipList), the rest behind "+N" with their words. A chip is never cut.
  */
 export function SignalsCell({ item }: { item: VulnListItem }) {
   const { t } = useTranslation()
@@ -113,97 +107,61 @@ export function SignalsCell({ item }: { item: VulnListItem }) {
       </span>
     )
   }
-  // What fits the column on one line, estimated from the words themselves
-  // (the column is fixed, so nothing is measured). Known exploited and an
-  // emerging threat always show (they lead the line, in that order); the
-  // next ones show while there is room, the rest are counted. When the lead
-  // chips do not fit with the count, the KEV chip gives up its qualifiers
-  // ("Ransomware" first, then "Past due"), which are counted instead.
-  const ransomwareWord = t('findings.list.kevRansomware', 'Ransomware')
-  const pastDueWord = t('findings.list.kevPastDue', 'Past due')
-  const qualifier = (word: string) => 14 + word.length * CHAR
-  let ransomware = !!(item.kev && item.kev_ransomware)
-  let showPastDue = pastDue
-  const kevWidth = () =>
-    56 + (ransomware ? qualifier(ransomwareWord) : 0) + (showPastDue ? qualifier(pastDueWord) : 0)
-  const width = (i: number) => (item.kev && i === 0 ? kevWidth() : 30 + words[i].length * CHAR)
-  const dropped = () => [
-    ...(item.kev && item.kev_ransomware && !ransomware ? [ransomwareWord] : []),
-    ...(item.kev && pastDue && !showPastDue ? [pastDueWord] : []),
-  ]
-  const lead = item.kev && item.emerging ? 2 : 1
-  const leadWidth = () => width(0) + (lead === 2 ? width(1) + 4 : 0)
-  const counted = (shown: number) => words.length - shown + dropped().length
-  while (
-    (ransomware || showPastDue) &&
-    leadWidth() + (counted(lead) > 0 ? MORE_WIDTH : 0) > SIGNALS_ROOM
-  ) {
-    if (ransomware) ransomware = false
-    else showPastDue = false
-  }
-  let used = leadWidth()
-  let shown = lead
-  while (shown < words.length) {
-    const next = width(shown) + 4
-    if (used + next + (counted(shown + 1) > 0 ? MORE_WIDTH : 0) > SIGNALS_ROOM) break
-    used += next
-    shown += 1
-  }
-  const chips = []
+  const items: ChipListItem[] = []
+  let w = 0
   if (item.kev) {
-    chips.push(
-      <KevBadge
-        key="kev"
-        className="whitespace-nowrap"
-        ransomware={ransomware}
-        pastDue={showPastDue}
-      />
-    )
+    items.push({
+      key: 'kev',
+      text: words[w++],
+      node: (
+        <KevBadge
+          className="whitespace-nowrap"
+          ransomware={!!item.kev_ransomware}
+          pastDue={pastDue}
+        />
+      ),
+    })
   }
   if (item.emerging) {
-    chips.push(
-      <SignalChip key="em" icon={Flame} tone="alert" className="whitespace-nowrap">
-        <Link
-          href={`/emerging-threats/${encodeURIComponent(item.emerging.id)}`}
-          onClick={(e) => e.stopPropagation()}
-          className="hover:underline"
-        >
-          {t('vulnPage.list.signal.emerging', 'Emerging threat')}
-        </Link>
-      </SignalChip>
-    )
+    items.push({
+      key: 'em',
+      text: words[w++],
+      node: (
+        <SignalChip icon={Flame} tone="alert" className="whitespace-nowrap">
+          <Link
+            href={`/emerging-threats/${encodeURIComponent(item.emerging.id)}`}
+            onClick={(e) => e.stopPropagation()}
+            className="hover:underline"
+          >
+            {t('vulnPage.list.signal.emerging', 'Emerging threat')}
+          </Link>
+        </SignalChip>
+      ),
+    })
   }
   if (item.exploit) {
-    chips.push(
-      <SignalChip key="ex" icon={Bug} className="whitespace-nowrap">
-        {exploitWord(item, t)}
-      </SignalChip>
-    )
+    items.push({
+      key: 'ex',
+      text: words[w++],
+      node: (
+        <SignalChip icon={Bug} className="whitespace-nowrap">
+          {exploitWord(item, t)}
+        </SignalChip>
+      ),
+    })
   }
   if (item.past_sla > 0) {
-    chips.push(
-      <SignalChip key="sla" icon={Clock} tone="alert" alertText className="whitespace-nowrap">
-        {t('vulnPage.list.signal.pastSla', '{count} past SLA', { count: item.past_sla })}
-      </SignalChip>
-    )
+    items.push({
+      key: 'sla',
+      text: words[w++],
+      node: (
+        <SignalChip icon={Clock} tone="alert" alertText className="whitespace-nowrap">
+          {t('vulnPage.list.signal.pastSla', '{count} past SLA', { count: item.past_sla })}
+        </SignalChip>
+      ),
+    })
   }
-  const hiddenWords = [...dropped(), ...words.slice(shown)]
-  return (
-    <div className="flex min-w-0 items-center gap-1 overflow-hidden whitespace-nowrap">
-      {chips.slice(0, shown)}
-      {hiddenWords.length > 0 && (
-        <span
-          className="shrink-0 text-xs tabular-nums text-muted-foreground"
-          title={hiddenWords.join(', ')}
-          aria-label={t('vulnPage.list.signal.more', 'and {signals}', {
-            signals: hiddenWords.join(', '),
-          })}
-        >
-          +{hiddenWords.length}
-        </span>
-      )}
-    </div>
-  )
+  return <ChipList items={items} label={t('vulnPage.list.signal.label', 'signals')} />
 }
 
 export function SeverityCell({ item }: { item: VulnListItem }) {

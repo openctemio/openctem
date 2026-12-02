@@ -524,6 +524,7 @@
   "org.membersPage.resendEmail": "Resend email",
   "org.membersPage.reset2fa": "Reset 2FA",
   "org.membersPage.resetMfaOwnerOnly": "Only the organization owner can reset the two-factor authentication of an owner or administrator.",
+  "org.membersPage.rolesLabel": "roles",
   "org.membersPage.rolesUpdateFailed": "Failed to update roles",
   "org.membersPage.rolesUpdated": "Roles updated",
   "org.membersPage.saveChanges": "Save changes",
