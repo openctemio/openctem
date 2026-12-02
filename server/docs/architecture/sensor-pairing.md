@@ -239,6 +239,13 @@ Rules:
   member: the sensor gets the same `401` as for a bad instance token; the
   reason is logged and, for a known token, audited in its organization
   (`sensor.enrollment_refused`).
+- **Checked again at approval.** A request already started is approved only
+  while its token still authorizes it: the approval transaction share-locks
+  the token row and refuses a token that has been revoked or has expired
+  since, and an automatic approval (made in the creator's name) whose
+  creator is no longer an active member. Such a request leaves the pending
+  list, an administrator's approval of it answers `404`, and the sensor's
+  reveal gets the uniform refusal.
 - **Tenant from the token only.** The request's tenant comes from the token
   row, never from the sensor; every user-plane query is scoped by the
   session's tenant.
