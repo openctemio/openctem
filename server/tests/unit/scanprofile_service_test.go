@@ -854,7 +854,7 @@ func TestDeleteScanProfile_Success(t *testing.T) {
 	tenantID := shared.NewID()
 	profile := makeScanProfileInRepo(repo, tenantID, "To Delete")
 
-	err := svc.DeleteScanProfile(context.Background(), tenantID.String(), profile.ID.String())
+	_, err := svc.DeleteScanProfile(context.Background(), tenantID.String(), profile.ID.String(), true)
 	if err != nil {
 		t.Fatalf("expected no error, got %v", err)
 	}
@@ -863,10 +863,47 @@ func TestDeleteScanProfile_Success(t *testing.T) {
 	}
 }
 
+// Only an owner or admin may delete the default profile, as only they may
+// change it: a member with the delete permission could otherwise remove the
+// organization's default and side-step that rule.
+func TestDeleteScanProfile_DefaultNeedsAdmin(t *testing.T) {
+	svc, repo := newTestScanProfileService()
+	tenantID := shared.NewID()
+	profile := makeScanProfileInRepo(repo, tenantID, "Default")
+	profile.IsDefault = true
+
+	_, err := svc.DeleteScanProfile(context.Background(), tenantID.String(), profile.ID.String(), false)
+	if !errors.Is(err, shared.ErrForbidden) {
+		t.Fatalf("member deleting the default profile: err = %v, want forbidden", err)
+	}
+	if len(repo.profiles) != 1 {
+		t.Fatalf("the default profile was deleted by a member")
+	}
+
+	deleted, err := svc.DeleteScanProfile(context.Background(), tenantID.String(), profile.ID.String(), true)
+	if err != nil {
+		t.Fatalf("admin deleting the default profile: %v", err)
+	}
+	if deleted == nil || deleted.Name != "Default" {
+		t.Fatalf("delete returned %+v, want the deleted profile for the audit row", deleted)
+	}
+}
+
+// A member may still delete a profile that is not the default.
+func TestDeleteScanProfile_NonDefaultByMember(t *testing.T) {
+	svc, repo := newTestScanProfileService()
+	tenantID := shared.NewID()
+	profile := makeScanProfileInRepo(repo, tenantID, "Spare")
+
+	if _, err := svc.DeleteScanProfile(context.Background(), tenantID.String(), profile.ID.String(), false); err != nil {
+		t.Fatalf("member deleting a non-default profile: %v", err)
+	}
+}
+
 func TestDeleteScanProfile_InvalidTenantID(t *testing.T) {
 	svc, _ := newTestScanProfileService()
 
-	err := svc.DeleteScanProfile(context.Background(), "bad", shared.NewID().String())
+	_, err := svc.DeleteScanProfile(context.Background(), "bad", shared.NewID().String(), true)
 	if err == nil {
 		t.Fatal("expected error for invalid tenant ID")
 	}
@@ -878,7 +915,7 @@ func TestDeleteScanProfile_InvalidTenantID(t *testing.T) {
 func TestDeleteScanProfile_NotFound(t *testing.T) {
 	svc, _ := newTestScanProfileService()
 
-	err := svc.DeleteScanProfile(context.Background(), shared.NewID().String(), shared.NewID().String())
+	_, err := svc.DeleteScanProfile(context.Background(), shared.NewID().String(), shared.NewID().String(), true)
 	if err == nil {
 		t.Fatal("expected not found error")
 	}
@@ -890,7 +927,7 @@ func TestDeleteScanProfile_SystemProfile_Forbidden(t *testing.T) {
 	sysProfile := makeSystemScanProfileInRepo(repo, "System")
 	sysProfile.TenantID = tenantID
 
-	err := svc.DeleteScanProfile(context.Background(), tenantID.String(), sysProfile.ID.String())
+	_, err := svc.DeleteScanProfile(context.Background(), tenantID.String(), sysProfile.ID.String(), true)
 	if err == nil {
 		t.Fatal("expected forbidden error for system profile")
 	}
@@ -905,7 +942,7 @@ func TestDeleteScanProfile_WrongTenant_Forbidden(t *testing.T) {
 	tenantB := shared.NewID()
 	profile := makeScanProfileInRepo(repo, tenantA, "Tenant A Profile")
 
-	err := svc.DeleteScanProfile(context.Background(), tenantB.String(), profile.ID.String())
+	_, err := svc.DeleteScanProfile(context.Background(), tenantB.String(), profile.ID.String(), true)
 	if err == nil {
 		t.Fatal("expected error for wrong tenant")
 	}
@@ -917,7 +954,7 @@ func TestDeleteScanProfile_RepoDeleteError(t *testing.T) {
 	profile := makeScanProfileInRepo(repo, tenantID, "To Delete")
 	repo.deleteErr = errors.New("db error")
 
-	err := svc.DeleteScanProfile(context.Background(), tenantID.String(), profile.ID.String())
+	_, err := svc.DeleteScanProfile(context.Background(), tenantID.String(), profile.ID.String(), true)
 	if err == nil {
 		t.Fatal("expected error from repo delete")
 	}

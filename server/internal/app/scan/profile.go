@@ -288,26 +288,35 @@ func (s *ScanProfileService) UpdateScanProfile(ctx context.Context, input Update
 	return profile, nil
 }
 
-// DeleteScanProfile deletes a scan profile.
-func (s *ScanProfileService) DeleteScanProfile(ctx context.Context, tenantID, profileID string) error {
+// DeleteScanProfile deletes a scan profile and returns it as it was, for the
+// audit row. A profile that scans use is refused (scanprofile.ErrProfileInUse),
+// and only an owner or admin may delete the default profile, as only they may
+// change it.
+func (s *ScanProfileService) DeleteScanProfile(ctx context.Context, tenantID, profileID string, callerIsAdmin bool) (*scanprofile.ScanProfile, error) {
 	s.logger.Info("deleting scan profile", "profile_id", profileID)
 
 	tid, err := shared.IDFromString(tenantID)
 	if err != nil {
-		return fmt.Errorf("%w: invalid tenant id", shared.ErrValidation)
+		return nil, fmt.Errorf("%w: invalid tenant id", shared.ErrValidation)
 	}
 
 	profile, err := s.getOwnScanProfile(ctx, tenantID, profileID)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	// Validate ownership - tenants can only delete their own profiles, not system profiles
 	if err := profile.CanManage(tid); err != nil {
-		return err
+		return nil, err
+	}
+	if profile.IsDefault && !callerIsAdmin {
+		return nil, ErrOrgScanConfigAdminOnly
 	}
 
-	return s.repo.Delete(ctx, tid, profile.ID)
+	if err := s.repo.Delete(ctx, tid, profile.ID); err != nil {
+		return nil, err
+	}
+	return profile, nil
 }
 
 // SetDefaultScanProfile sets a scan profile as the default for a tenant.
