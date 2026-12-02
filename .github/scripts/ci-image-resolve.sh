@@ -28,8 +28,14 @@
 # (build-images.yml builds the OS patch stages with no cache), and a develop
 # push re-tags the plain key with the fresh image. An image with no readable
 # build time is treated as too old.
+# The age is measured at one moment per workflow run, not at each lookup: the
+# deciding step (build-images.yml `plan`) records the time and every later
+# resolution of the same run passes it as CI_IMAGE_NOW (epoch seconds). Without
+# it, an image 5h59m old at the decision would be "too old" a few minutes later,
+# when the run collects its digests, and the run would fail on an image it had
+# rightly chosen to reuse. Unset, the current time is used.
 #
-# Environment: CI_IMAGE_MAX_AGE_HOURS, REGISTRY (default ghcr.io/openctemio/ci-images), REPO
+# Environment: CI_IMAGE_MAX_AGE_HOURS, CI_IMAGE_NOW, REGISTRY (default ghcr.io/openctemio/ci-images), REPO
 # (owner/name, default $GITHUB_REPOSITORY), GITHUB_REF and GITHUB_SHA of the
 # consumer, GH_TOKEN (for gh attestation verify).
 set -euo pipefail
@@ -38,6 +44,8 @@ REGISTRY="${REGISTRY:-ghcr.io/openctemio/ci-images}"
 REPO="${REPO:-${GITHUB_REPOSITORY:?REPO or GITHUB_REPOSITORY}}"
 max_age_h="${CI_IMAGE_MAX_AGE_HOURS:-6}"
 [[ "$max_age_h" =~ ^[0-9]+$ ]] || { echo "ci-image-resolve: bad CI_IMAGE_MAX_AGE_HOURS" >&2; exit 2; }
+now="${CI_IMAGE_NOW:-$(date +%s)}"
+[[ "$now" =~ ^[0-9]{1,12}$ ]] || { echo "ci-image-resolve: bad CI_IMAGE_NOW" >&2; exit 2; }
 signer="${REPO}/.github/workflows/build-images.yml"
 trusted_re='^refs/heads/(develop|main)$'
 queue_re='^refs/heads/gh-readonly-queue/.+$'
@@ -48,7 +56,7 @@ fresh() { # <image ref by digest>: built within the last max_age_h hours
   created="$(docker buildx imagetools inspect "$1" --format '{{json .Image}}' 2>/dev/null | jq -r '.created // empty' 2>/dev/null)" || return 1
   [ -n "$created" ] || return 1
   ts="$(date -d "$created" +%s 2>/dev/null)" || return 1
-  [ $(( $(date +%s) - ts )) -le $(( max_age_h * 3600 )) ]
+  [ $(( now - ts )) -le $(( max_age_h * 3600 )) ]
 }
 
 try() { # <tag> <source-ref regex> [<exact source ref>: when given, only this ref matches]
