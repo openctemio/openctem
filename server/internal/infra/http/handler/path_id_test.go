@@ -30,7 +30,7 @@ func TestPathUUID_NotAnIDIsNotFound(t *testing.T) {
 	}
 	for name, h := range routes {
 		for _, bad := range []string{"not-a-uuid", "1; DROP TABLE x", ""} {
-			req := httptest.NewRequest(http.MethodGet, "/x", nil)
+			req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/x", nil)
 			rctx := chi.NewRouteContext()
 			rctx.URLParams.Add("id", bad)
 			ctx := context.WithValue(req.Context(), chi.RouteCtxKey, rctx)
