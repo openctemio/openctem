@@ -12,9 +12,32 @@ export interface FlowEdgeLike {
   target: string
 }
 
-/** Verdict of a connection rule. A refusal carries a plain reason. */
+/**
+ * A message of a connection rule: an i18n key with its variables, and the
+ * English text used when the key is missing from a dictionary.
+ */
+export interface ConnectionMessage {
+  key: string
+  text: string
+  vars?: Record<string, string>
+}
+
+/**
+ * Verdict of a connection rule. A refusal carries the reason, an allowed
+ * connection may carry a warning; both are shown through
+ * {@link connectionMessageText}, never as raw text.
+ */
 export type ConnectionVerdict =
-  { ok: true; warning?: string } | { ok: false; reason: string; adapter?: string }
+  | { ok: true; warning?: ConnectionMessage }
+  | { ok: false; reason: ConnectionMessage; adapter?: string }
+
+/** The text of a connection message in the user's language. */
+export function connectionMessageText(
+  t: (key: string, fallback?: string, vars?: Record<string, string>) => string,
+  m: ConnectionMessage
+): string {
+  return t(m.key, m.text, m.vars)
+}
 
 /**
  * True when adding source → target to edges closes a cycle (target already
