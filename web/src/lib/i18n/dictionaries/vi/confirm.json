@@ -558,6 +558,8 @@
   "confirm.scopeChange.approveManyTitle": "Duyệt {count} thay đổi phạm vi?",
   "confirm.scopeChange.approveTitle": "Duyệt thay đổi đối với {pattern}?",
   "confirm.scopeChange.rejectDesc": "Thay đổi được yêu cầu không được áp dụng và rời khỏi hàng đợi phê duyệt. Muốn áp dụng sau này, cần yêu cầu lại.",
+  "confirm.scopeChange.rejectManyButton": "Từ chối {count} thay đổi",
+  "confirm.scopeChange.rejectManyTitle": "Từ chối {count} thay đổi phạm vi?",
   "confirm.scopeChange.rejectTitle": "Từ chối thay đổi đối với {pattern}?",
   "confirm.scopeEntry.removeDesc": "Các bản quét ngừng chạm tới những gì chỉ mục này bao phủ. Tài sản thuộc nó cùng phát hiện và lịch sử được giữ lại, gắn cờ ngoài phạm vi. Thêm lại cần phê duyệt.",
   "confirm.scopeEntry.removeTitle": "Gỡ {pattern} khỏi phạm vi?",

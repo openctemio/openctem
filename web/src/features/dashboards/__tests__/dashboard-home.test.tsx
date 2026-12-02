@@ -583,7 +583,7 @@ describe('DashboardHome new layout hint', () => {
       'attack_paths.to_crown_jewels',
       'exposure.open_by_priority',
       'surface.new_assets',
-      'certificates.expiry',
+      'intel.emerging_threats',
       // The person's own extra widget stays.
       'sla.at_risk',
     ])

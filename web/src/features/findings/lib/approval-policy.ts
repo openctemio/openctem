@@ -25,6 +25,8 @@ export const RISK_CLASSES: readonly RiskClass[] = ['standard', 'high', 'critical
 
 export type AcceptedChange = 'end_on_tier_rise' | 'end_on_any_change'
 export type SinglePersonFPChange = 'flag' | 'revoke'
+/** What proof that a finding marked not a real issue is real does to it. */
+export type ProofChange = 'reopen' | 'flag'
 
 /** ApprovalPolicyDTO on the wire. */
 export interface ApprovalPolicy {
@@ -42,6 +44,7 @@ export interface ApprovalPolicy {
   epss_threshold?: number
   on_material_change_accepted?: AcceptedChange
   on_material_change_single_person_fp?: SinglePersonFPChange
+  on_material_change_on_proof?: ProofChange
 }
 
 /** The evaluation of one request (GET /findings/{id}/approvals/policy). */

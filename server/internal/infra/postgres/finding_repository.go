@@ -881,7 +881,7 @@ func findingUpsertConflictSQL() string {
 			-- Re-ingest of an existing fingerprint is a re-sighting: count it.
 			-- Was EXCLUDED.occurrence_count (the new insert value, always 1), so
 			-- occurrence_count never moved past 1 despite re-sightings.
-			occurrence_count = findings.occurrence_count + 1,
+			occurrence_count = findings.occurrence_count + 1,` + decisionSightingSetSQL("findings") + `,
 			correlation_id = EXCLUDED.correlation_id,
 			partial_fingerprints = EXCLUDED.partial_fingerprints,
 			related_locations = EXCLUDED.related_locations,
@@ -1761,6 +1761,36 @@ func (r *FindingRepository) ListOpenFindingAssetIDs(ctx context.Context, tenantI
 	return ids, rows.Err()
 }
 
+// StoredFindingStates returns, for each fingerprint the tenant holds a
+// finding under, whether that finding is branch-only and whether it is
+// resolved (the SAST twin snippet guard of ingest). Tenant scoped; one
+// array parameter, served by the (tenant_id, fingerprint) unique index.
+func (r *FindingRepository) StoredFindingStates(ctx context.Context, tenantID shared.ID, fingerprints []string) (map[string]vulnerability.StoredKeyState, error) {
+	out := make(map[string]vulnerability.StoredKeyState, len(fingerprints))
+	if len(fingerprints) == 0 {
+		return out, nil
+	}
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT fingerprint, branch_only, status = 'resolved'
+		FROM findings
+		WHERE tenant_id = $1 AND fingerprint = ANY($2::text[])`, tenantID.String(), pq.Array(fingerprints))
+	if err != nil {
+		return nil, fmt.Errorf("read stored finding states: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var (
+			fp string
+			st vulnerability.StoredKeyState
+		)
+		if err := rows.Scan(&fp, &st.BranchOnly, &st.Resolved); err != nil {
+			return nil, fmt.Errorf("scan stored finding state: %w", err)
+		}
+		out[fp] = st
+	}
+	return out, rows.Err()
+}
+
 // CheckFingerprintsExist checks which fingerprints already exist in the database.
 // Returns a map of fingerprint -> exists boolean.
 func (r *FindingRepository) CheckFingerprintsExist(ctx context.Context, tenantID shared.ID, fingerprints []string) (map[string]bool, error) {
@@ -2218,7 +2248,7 @@ func (r *FindingRepository) UpdateScanIDBatchByFingerprints(ctx context.Context,
 		WITH ` + findingLockCTE("findings f", "f.tenant_id = $2 AND f.fingerprint = ANY($3)") + `
 		UPDATE findings f
 		SET scan_id = $1, updated_at = NOW(), last_seen_at = NOW(), observation_state = 'present',
-			occurrence_count = f.occurrence_count + 1,
+			occurrence_count = f.occurrence_count + 1,` + decisionSightingSetSQL("f") + `,
 			last_seen_tool = COALESCE(NULLIF($4, ''), f.last_seen_tool)
 		FROM locked l
 		WHERE f.id = l.locked_id AND f.tenant_id = $2
@@ -2409,6 +2439,7 @@ func (r *FindingRepository) selectQuery() string {
 			` + findingSeverityColumnsSQL + `,
 			branch_only, row_version, sla_kev_capped, ` + findingPracticeColumnsSQL + `,
 			` + findingVerificationColumnsSQL + `,
+			decision_seen_count, decision_last_seen_at,
 			EXISTS(SELECT 1 FROM finding_data_flows df WHERE df.finding_id = findings.id) AS has_data_flow
 		FROM findings
 	`
@@ -2590,7 +2621,10 @@ func (r *FindingRepository) doScan(scan func(dest ...any) error) (*vulnerability
 	var practiceReason sql.NullString
 	var verificationState string
 	var holdReasons pq.StringArray
-	dests = append(dests, &branchOnly, &rowVersion, &slaKEVCapped, &practice, &practiceReason, &verificationState, &holdReasons, &hasDataFlow)
+	var decisionSeenCount int
+	var decisionLastSeenAt sql.NullTime
+	dests = append(dests, &branchOnly, &rowVersion, &slaKEVCapped, &practice, &practiceReason, &verificationState, &holdReasons,
+		&decisionSeenCount, &decisionLastSeenAt, &hasDataFlow)
 	if err := scan(dests...); err != nil {
 		return nil, err
 	}
@@ -2643,6 +2677,7 @@ func (r *FindingRepository) doScan(scan func(dest ...any) error) (*vulnerability
 	f.RestorePractice(vulnerability.Practice(practice), practiceReason.String)
 	f.RestoreVerification(vulnerability.VerificationState(verificationState), holdReasons)
 	f.RestoreRowVersion(rowVersion)
+	f.RestoreDecisionSightings(decisionSeenCount, optTime(decisionLastSeenAt))
 	return f, nil
 }
 
@@ -4076,6 +4111,7 @@ func (r *FindingRepository) selectQueryForEnrichment() string {
 			` + findingSeverityColumnsSQL + `,
 			branch_only, row_version, sla_kev_capped, ` + findingPracticeColumnsSQL + `,
 			` + findingVerificationColumnsSQL + `,
+			decision_seen_count, decision_last_seen_at,
 			FALSE AS has_data_flow
 		FROM findings
 	`
@@ -4509,7 +4545,8 @@ func buildBatchEnrichQuery(rowCount int) string {
 			// Writing back the value loaded before the merge (d.occurrence_count)
 			// never moved the counter, and two concurrent ingests would each
 			// write the same stale value (RFC-043 B10).
-			sb.WriteString(" = f.occurrence_count + 1")
+			sb.WriteString(" = f.occurrence_count + 1, ")
+			sb.WriteString(decisionSightingSetSQL("f"))
 			continue
 		}
 		sb.WriteString(" = d.")

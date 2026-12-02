@@ -99,7 +99,7 @@ describe('breakdown widgets', () => {
     ])
   })
 
-  it('emerging threats without any alert, and a module that is off, have their reasons', () => {
+  it('emerging threats without any alert are "nothing yet", and a module that is off has its reason', () => {
     const m = widgetModel(
       {
         ...base,
@@ -110,7 +110,8 @@ describe('breakdown widgets', () => {
       spec('intel.emerging_threats'),
       false
     )
-    expect(m.state).toBe('not_measured')
+    // Nothing has come in yet: the compact empty state with its next step.
+    expect(m.state).toBe('no_data_yet')
     expect(m.reasonKey).toBe('dashboards.reason.no_threat_alerts')
     expect(reasonKeyOf('module_off')).toBe('dashboards.reason.module_off')
   })

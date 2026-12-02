@@ -373,6 +373,8 @@ and SBOM import write it.
 | `POST /api/v1/findings/bulk/status` | `findings:bulk_update` **and** `findings:status` (the bulk permission widens the reach of a move; it does not replace the right to make it) |
 | `POST /api/v1/findings/bulk/assign` | `findings:bulk_update` **and** `findings:assign` |
 | `POST /api/v1/findings/{id}/approvals` (false-positive or accepted-risk request) | `findings:write`, the finding in the caller's data scope; decided at once (`single_person`) only when the organization's false-positive or risk acceptance level allows it **and** the caller holds `findings:approve` and does not own the asset; bulk, group, import and automation paths never decide alone |
+| `GET /api/v1/findings/{id}/decision-reviews/` (open review flags) | `findings:read`, the finding in the caller's data scope (404 otherwise) |
+| `POST /api/v1/findings/{id}/decision-reviews/keep` (keep a decision under review) | `findings:approve`, the finding in the caller's data scope (404 otherwise); never a delegated credential or an AI agent; not the asker of a decision a second person approved |
 | `POST /api/v1/approvals/bulk/approve` and `/bulk/reject` (at most 100 requests and groups, and at most 1,000 findings counting those inside groups) | `findings:approve`; approve also step-up for the call. Each id goes through its single path (policy, four-eyes, step-up per tier, data scope per item); another organization's or an out-of-scope id is reported `skipped`/`not_found`; reject needs a reason |
 | `POST /api/v1/approvals/batches/{id}/self-approve` (sole member's own group exception) | `findings:approve`; the requester, the organization's only active person and an owner, no member removed in 7 days, a fresh authenticator code and a reason, every member in the caller's data scope; audited `finding_approval.batch_self_approved` (high) |
 | `POST /api/v1/approvals/batches/{id}/items/{finding_id}/reject` (leave one member out) | `findings:approve`, every member in the caller's data scope, never the group's requester; audited `finding_approval.batch_member_rejected` |
@@ -1658,6 +1660,30 @@ not hidden from them (`filterspec.ProgramHiddenSQL`, the one "program
 hidden" predicate). Notification pushes for a hidden asset reach only
 owners and the program's members.
 
+Every reader applies this rule whenever the scope is not `nil`, never only
+when `scope.Restricted()`: an `Unrestricted` scope still filters. The
+readers that read an asset outside the route guard follow it the same way:
+
+- One by-id asset reader, `AssetService.GetAssetInCallerScope` (the enforcer's
+  `AssertAsset`, 404 otherwise, fail closed without an enforcer): the asset
+  page, the certificate panel's endpoints on the attribution page,
+  `POST /assets/bulk/sync` and the risk explanation. The older check on scope
+  rows alone (`CanAccessAsset`) is removed.
+- Asset-group membership history, the source precedence preview
+  (`POST /organization/settings/asset-reconciliation/preview`: an `asset_id`
+  the caller may not see is 404, the organization-wide preview counts only
+  visible assets), the assignment rule test (`POST /assignment-rules/{id}/test`),
+  the scope join counts and a finding's comment reactions.
+- `GET /me/assets` lists the caller's scope rows without hidden assets, one
+  page at a time (`page`, `per_page` up to 500, `has_more`).
+- An automatic merge (canonical names, repository identity) never merges two
+  assets that differ in private program confidentiality (the program-only
+  flag, or the private programs of a program-only asset): it raises a
+  duplicate review (`reason = program_scope`) for a person. The merge log
+  records the private programs that hid a merged asset
+  (`asset_merge_log.merged_hidden_programs`) and names that asset only to
+  owners and those programs' members.
+
 **Owning an asset grants view of it** (owner decision 2026-10-19, which
 replaces O1). A user named `primary` or `secondary` owner **by a person**
 (`assignment_source = 'manual'`) has the asset, and so its findings,
@@ -2766,7 +2792,10 @@ deliberately.
     and the stored payload carries the checked list. Every attempt is
     audited as `command.created`: `success` with sensor, zone and targets, or
     `denied` with the reason. Without the gate wired, scan commands answer
-    500 (fail closed).
+    500 (fail closed). While the organization's scan approval mode is On or
+    Strict, every scan command is refused (409 `SCAN_APPROVAL_REQUIRED`,
+    audited `denied`): no approval covers a command, so scans run from Scans
+    or as an emergency run ([scan approval](scan-approval.md)).
 
 ### Known, deliberate gaps (do not "fix" without a decision)
 

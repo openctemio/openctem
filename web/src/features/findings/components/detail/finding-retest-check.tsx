@@ -1,14 +1,14 @@
 'use client'
 
 /**
- * Retest check section (design: research/221), next to the retest panel in
- * the finding drawer and on the finding page.
+ * The finding's retest check (design: research/221), shown in the Retest
+ * details sheet of the Proof of fix block.
  *
- *   Retest check                                   [Edit] [Remove]
- *   Reflected XSS on /search · HTTP assertion · sha256:abcdef123456
- *   [T1 · active] [Calibrated] [Approved]
- *   Last verdict: Still vulnerable · 2 d ago
- *   How checks work ▸
+ *   Retest check                               [Edit check] [Remove]
+ *   Reflected XSS on /search  HTTP assertion  sha256:abcdef123456
+ *   [T1 active] [Calibrated] [Approved]
+ *   Last verdict: Still vulnerable, 2 d ago
+ *   How checks work
  *
  * A finding without an automatic retest (pentest, manual, bug bounty, DAST
  * without a template) gets a check someone wrote: a nuclei template or an
@@ -19,7 +19,6 @@
  * permission checks here only hide actions it would refuse.
  */
 
-import { useSettleSignal } from '@/features/shared/components/settle-group'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import {
@@ -87,17 +86,21 @@ export function findingEndpoint(
   return null
 }
 
-interface FindingRetestCheckSectionProps {
+interface RetestCheckDetailsProps {
   finding: { id: string; metadata?: Record<string, unknown> }
-  className?: string
 }
 
-export function FindingRetestCheckSection({ finding, className }: FindingRetestCheckSectionProps) {
+/**
+ * The finding's retest check in the Retest details sheet: the saved check
+ * (name, kind, digest, tier, calibration, approval) with Edit and Remove, or
+ * the empty line with Add check; the hint to pin a check to the finding's own
+ * URL after a retest that probed other paths; and how checks work.
+ */
+export function RetestCheckDetails({ finding }: RetestCheckDetailsProps) {
   const { t } = useTranslation()
   const { hasPermission } = usePermissions()
   const canWrite = hasPermission(Permission.FindingsRetestChecksWrite)
   const { data, error, isLoading, mutate } = useFindingRetestCheck(finding.id)
-  useSettleSignal(isLoading)
   const [editing, setEditing] = useState(false)
   const [removing, setRemoving] = useState(false)
   // Opened from the hint: a new HTTP assertion pinned to the finding's URL
@@ -115,7 +118,6 @@ export function FindingRetestCheckSection({ finding, className }: FindingRetestC
       <SectionLoadError
         title={t('findings.detail.section.retestCheck', 'the retest check')}
         onRetry={() => void mutate()}
-        className={className}
       />
     ) : null
   }
@@ -138,32 +140,25 @@ export function FindingRetestCheckSection({ finding, className }: FindingRetestC
     <DetailSection
       title={t('findings.retestCheck.title', 'Retest check')}
       icon={FlaskConical}
-      className={className}
       actions={
         canWrite ? (
           check ? (
             <>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-
-                onClick={() => setEditing(true)}
-                aria-label={t('findings.retestCheck.edit', 'Edit check')}
-              >
-                <Pencil className="h-3.5 w-3.5" />
+              <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
+                <Pencil className="size-3.5" aria-hidden />
+                {t('findings.retestCheck.edit', 'Edit check')}
               </Button>
               <Button
                 variant="ghost"
                 size="icon-sm"
-
                 onClick={() => setRemoving(true)}
                 aria-label={t('findings.retestCheck.remove', 'Remove check')}
               >
-                <Trash2 className="h-3.5 w-3.5" />
+                <Trash2 className="size-3.5" aria-hidden />
               </Button>
             </>
           ) : (
-            <Button variant="outline" size="sm" className="h-7" onClick={() => setEditing(true)}>
+            <Button variant="outline" size="sm" onClick={() => setEditing(true)}>
               {t('findings.retestCheck.add', 'Add check')}
             </Button>
           )
@@ -201,7 +196,6 @@ export function FindingRetestCheckSection({ finding, className }: FindingRetestC
             <Button
               variant="outline"
               size="sm"
-              className="h-7"
               onClick={() => {
                 setPinning(true)
                 setEditing(true)

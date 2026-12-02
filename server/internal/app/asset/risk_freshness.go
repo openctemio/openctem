@@ -249,8 +249,8 @@ const riskContributorLimit = 5
 // same tenant and data-scope check as reading the asset; out of scope is
 // not found). The breakdown is computed now from the current inputs, so it
 // may already differ from a stored score whose rescore is still queued.
-func (s *AssetService) ExplainRisk(ctx context.Context, tenantID, assetID, actingUserID string, isAdmin bool) (*RiskExplanation, error) {
-	a, err := s.GetAssetWithScope(ctx, tenantID, assetID, actingUserID, isAdmin)
+func (s *AssetService) ExplainRisk(ctx context.Context, tenantID, assetID string) (*RiskExplanation, error) {
+	a, err := s.GetAssetInCallerScope(ctx, tenantID, assetID)
 	if err != nil {
 		return nil, err
 	}

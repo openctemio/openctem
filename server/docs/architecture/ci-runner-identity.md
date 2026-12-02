@@ -607,9 +607,12 @@ A decision made on the platform holds on the next run of the same repository:
   not apply.
 - **Job output.** The state of an applied CTIS upload
   (`GET /ci/runs/{id}/results/{report_id}`) carries `known`: the indexes, in that report, of the results that carry such
-  a decision, with the decision and the finding id. The job leaves them out of
-  its console summary, SARIF and merge request report and says how many it
-  hid. It learns nothing about findings it did not report, and nothing about
+  a decision, with the decision, the finding id, the finding's console link
+  (`url`) and, for a result an approved rule covers, the rule's name
+  (`rule_name`, at most 128 characters). No entry names a person. The job
+  leaves them out of its counts and merge request report, keeps them in SARIF
+  marked suppressed (justification: the decision, the rule and the link), and
+  says how many it hid. It learns nothing about findings it did not report, and nothing about
   another repository or tenant; a lookup failure returns an empty list, so
   the job shows everything. The response stays small whatever the report's
   size: `known` lists at most 10,000 results (`cirun.MaxKnownInResponse`,

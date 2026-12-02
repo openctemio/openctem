@@ -19,7 +19,11 @@ export interface PathFilters {
   q: string
 }
 
-/** Static files are hidden by default; 4xx answers stay (a 403 admin path matters). */
+/**
+ * Static files are hidden by default (named as a chip under the toolbar, so
+ * the default is never a silent filter); 4xx answers stay (a 403 admin path
+ * matters).
+ */
 export const DEFAULT_PATH_FILTERS: PathFilters = {
   hideStatic: true,
   hide4xx: false,
@@ -30,13 +34,77 @@ export const DEFAULT_PATH_FILTERS: PathFilters = {
   q: '',
 }
 
+/** No filter at all: what "Clear filters" and "Show all" set. */
+export const NO_PATH_FILTERS: PathFilters = {
+  hideStatic: false,
+  hide4xx: false,
+  withFindings: false,
+  includeGone: true,
+  scope: '',
+  method: '',
+  q: '',
+}
+
+/** A filter that narrows what the tree and the list show. */
+export type PathFilterKey =
+  'hideStatic' | 'hide4xx' | 'withFindings' | 'hideGone' | 'scope' | 'method' | 'q'
+
+/**
+ * The filters in force, in toolbar order. Leaving out gone endpoints (not seen
+ * for 30 days) is the resting state and not listed: they are history, and the
+ * filter panel shows them on request.
+ */
+export function activePathFilters(f: PathFilters): PathFilterKey[] {
+  const out: PathFilterKey[] = []
+  if (f.hideStatic) out.push('hideStatic')
+  if (f.hide4xx) out.push('hide4xx')
+  if (f.withFindings) out.push('withFindings')
+  if (f.scope) out.push('scope')
+  if (f.method) out.push('method')
+  if (f.q) out.push('q')
+  return out
+}
+
+/** The filters with one of them removed. */
+export function withoutPathFilter(f: PathFilters, key: PathFilterKey): PathFilters {
+  switch (key) {
+    case 'hideStatic':
+    case 'hide4xx':
+    case 'withFindings':
+      return { ...f, [key]: false }
+    case 'hideGone':
+      return { ...f, includeGone: true }
+    case 'scope':
+    case 'method':
+    case 'q':
+      return { ...f, [key]: '' }
+  }
+}
+
+/** Server-side endpoint orders of a level ("-" first: descending). */
+export const PATH_SORTS = [
+  'path',
+  'method',
+  'status',
+  'findings',
+  'content_type',
+  'first_seen',
+  'last_seen',
+] as const
+export type PathSort = (typeof PATH_SORTS)[number]
+
 export const PATH_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS'] as const
 
 export interface PathLevelOptions {
   /** Only the node's own template, not what lies below it. */
   here?: boolean
-  /** With here: the open findings at the node's own template. */
+  /**
+   * The node's open findings: with here, those at its own template; without,
+   * every one the level counts under the node (after the filters).
+   */
   findings?: boolean
+  /** The endpoint order: a PATH_SORTS key, "-" first for descending. */
+  sort?: string
   page?: number
   /** 0: the child nodes only. */
   perPage?: number
@@ -80,6 +148,7 @@ export function webPathsUrl(
   if (f.method) p.set('method', f.method)
   if (o.here) p.set('here', 'true')
   if (o.findings) p.set('findings', 'true')
+  if (o.sort && PATH_SORTS.includes(o.sort.replace(/^-/, '') as PathSort)) p.set('sort', o.sort)
   if (o.page && o.page > 1) p.set('page', String(o.page))
   p.set('per_page', String(o.perPage ?? 50))
   return `/api/v1/assets/${encodeURIComponent(assetId)}/web-paths?${p.toString()}`
@@ -117,4 +186,10 @@ export function pathUnder(template: string, node: string): string {
   if (node === '/' || !template.startsWith(node)) return template
   if (template === node) return `\u2026${template.slice(template.lastIndexOf('/'))}`
   return `\u2026${template.slice(node.length)}`
+}
+
+/** A node's full address on its origin: "https://shop.example.com/api/users". */
+export function nodeAddress(origin: string, path: string): string {
+  const base = origin.replace(/\/+$/, '')
+  return path === '/' ? `${base}/` : `${base}${path}`
 }

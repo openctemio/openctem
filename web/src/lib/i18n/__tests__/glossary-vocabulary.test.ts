@@ -69,6 +69,8 @@ const RULES: Rule[] = [
         key: 'admin.identityProvidersPanel.workspaceDomain',
         why: 'the Google Workspace domain field',
       },
+      { key: 'admin.ssoSetup.hint.oidc', why: 'names the Google Workspace identity provider' },
+      { key: 'admin.ssoSetup.method.google', why: 'the Google Workspace identity provider' },
       {
         key: 'scans.ci.refusal.organization_mismatchFix',
         why: 'Bitbucket calls a repository owner a workspace',

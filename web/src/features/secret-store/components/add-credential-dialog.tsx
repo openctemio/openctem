@@ -367,8 +367,8 @@ export function AddCredentialDialog({ open, onOpenChange, onSuccess }: AddCreden
                       render={({ field }) => (
                         <FormItem>
                           <FormLabel>{t('scans.credentials.field.token', 'Token')}</FormLabel>
-                          <FormControl>
-                            <div className="relative">
+                          <div className="relative">
+                            <FormControl>
                               <Input
                                 type={showSecrets.bearer_token ? 'text' : 'password'}
                                 placeholder={t(
@@ -377,21 +377,21 @@ export function AddCredentialDialog({ open, onOpenChange, onSuccess }: AddCreden
                                 )}
                                 {...field}
                               />
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon"
-                                className="absolute right-0 top-0"
-                                onClick={() => toggleShowSecret('bearer_token')}
-                              >
-                                {showSecrets.bearer_token ? (
-                                  <EyeOff className="h-4 w-4" />
-                                ) : (
-                                  <Eye className="h-4 w-4" />
-                                )}
-                              </Button>
-                            </div>
-                          </FormControl>
+                            </FormControl>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className="absolute right-0 top-0"
+                              onClick={() => toggleShowSecret('bearer_token')}
+                            >
+                              {showSecrets.bearer_token ? (
+                                <EyeOff className="h-4 w-4" />
+                              ) : (
+                                <Eye className="h-4 w-4" />
+                              )}
+                            </Button>
+                          </div>
                           <FormDescription>
                             {t(
                               'scans.credentials.field.tokenHint',
@@ -483,8 +483,8 @@ export function AddCredentialDialog({ open, onOpenChange, onSuccess }: AddCreden
                       render={({ field }) => (
                         <FormItem>
                           <FormLabel>{t('scans.credentials.field.apiKey', 'API key')}</FormLabel>
-                          <FormControl>
-                            <div className="relative">
+                          <div className="relative">
+                            <FormControl>
                               <Input
                                 type={showSecrets.api_key ? 'text' : 'password'}
                                 placeholder={t(
@@ -493,21 +493,21 @@ export function AddCredentialDialog({ open, onOpenChange, onSuccess }: AddCreden
                                 )}
                                 {...field}
                               />
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon"
-                                className="absolute right-0 top-0"
-                                onClick={() => toggleShowSecret('api_key')}
-                              >
-                                {showSecrets.api_key ? (
-                                  <EyeOff className="h-4 w-4" />
-                                ) : (
-                                  <Eye className="h-4 w-4" />
-                                )}
-                              </Button>
-                            </div>
-                          </FormControl>
+                            </FormControl>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className="absolute right-0 top-0"
+                              onClick={() => toggleShowSecret('api_key')}
+                            >
+                              {showSecrets.api_key ? (
+                                <EyeOff className="h-4 w-4" />
+                              ) : (
+                                <Eye className="h-4 w-4" />
+                              )}
+                            </Button>
+                          </div>
                           <FormMessage />
                         </FormItem>
                       )}
@@ -547,8 +547,8 @@ export function AddCredentialDialog({ open, onOpenChange, onSuccess }: AddCreden
                       render={({ field }) => (
                         <FormItem>
                           <FormLabel>{t('scans.credentials.field.password', 'Password')}</FormLabel>
-                          <FormControl>
-                            <div className="relative">
+                          <div className="relative">
+                            <FormControl>
                               <Input
                                 type={showSecrets.basic_password ? 'text' : 'password'}
                                 placeholder={t(
@@ -557,21 +557,21 @@ export function AddCredentialDialog({ open, onOpenChange, onSuccess }: AddCreden
                                 )}
                                 {...field}
                               />
-                              <Button
-                                type="button"
-                                variant="ghost"
-                                size="icon"
-                                className="absolute right-0 top-0"
-                                onClick={() => toggleShowSecret('basic_password')}
-                              >
-                                {showSecrets.basic_password ? (
-                                  <EyeOff className="h-4 w-4" />
-                                ) : (
-                                  <Eye className="h-4 w-4" />
-                                )}
-                              </Button>
-                            </div>
-                          </FormControl>
+                            </FormControl>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon"
+                              className="absolute right-0 top-0"
+                              onClick={() => toggleShowSecret('basic_password')}
+                            >
+                              {showSecrets.basic_password ? (
+                                <EyeOff className="h-4 w-4" />
+                              ) : (
+                                <Eye className="h-4 w-4" />
+                              )}
+                            </Button>
+                          </div>
                           <FormMessage />
                         </FormItem>
                       )}

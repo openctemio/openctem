@@ -14,6 +14,18 @@ package bootstrapadmin
 //	  bootstrap-admin sensor-token -from-env SENSOR_INSTANCE_ENROLLMENT_TOKEN -feed-relay
 //	# Or mint one and print it once (an operator enrolling a sensor by hand)
 //	  bootstrap-admin sensor-token -name central-01 -reason "central scanner"
+//	# A feed relay sensor on another host: print one block to paste there,
+//	# with a fresh token (30 minutes), the platform URL and the job signer's
+//	# public key read on this host (never from the API)
+//	  bootstrap-admin sensor-token -feed-relay -print-run-command \
+//	    -api-url https://ctem.example.com -signer-pub "$(signer pubkey)" \
+//	    -image ghcr.io/openctemio/sensor:v0.42.1-relay
+//
+// -feed-relay records the token as a relay token: the sensor that enrolls
+// with it is designated as a feed relay once it reports feed.relay@1, while
+// fewer than three are designated (past that it is enrolled, not
+// designated, and the console says so). A new installation (feed delivery
+// never set) starts in relay mode; an existing one keeps its mode.
 //
 // It needs DATABASE_URL (or DB_*) and the API's APP_ENCRYPTION_KEY (and
 // SENSOR_KEY_PEPPER when the API sets one): the token is stored as the keyed
@@ -29,6 +41,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/feedrelay"
@@ -47,9 +60,25 @@ func runSensorToken(args []string) int {
 	name := fs.String("name", "", "Name the shared sensor gets (default: its host name)")
 	reason := fs.String("reason", "bundled sensor of the install", "Why the token is issued (audited)")
 	ttl := fs.Duration("ttl", time.Hour, "Lifetime, 5m to 1h")
-	feedRelay := fs.Bool("feed-relay", false, "New install only: receive every feed through this sensor (relay mode); ignored once the feed delivery setting exists")
+	feedRelay := fs.Bool("feed-relay", false, "A feed relay sensor: designated as a relay when it enrolls (one to three); a new install (feed delivery never set) starts in relay mode")
+	printRun := fs.Bool("print-run-command", false, "With -feed-relay: print the command to paste on the relay host instead of the bare token")
+	apiURL := fs.String("api-url", "", "With -print-run-command: the platform URL sensors reach (default: APP_URL)")
+	signerPub := fs.String("signer-pub", "", "With -print-run-command: the job signer's public key (base64, from `openctem-signer pubkey`)")
+	signerPubFile := fs.String("signer-pub-file", "", "With -print-run-command: a file holding the job signer's public key (the signer's signer.pub)")
+	image := fs.String("image", os.Getenv("SENSOR_RELAY_IMAGE"), "With -print-run-command: the sensor's relay image (default: SENSOR_RELAY_IMAGE)")
+	caFile := fs.String("ca-file", "", "With -print-run-command: the platform's private root CA (PEM); the relay pins its SHA-256")
 	if err := fs.Parse(args); err != nil {
 		return 2
+	}
+	var run *relayRunParams
+	if *printRun {
+		p, err := relayRunInput(*feedRelay, *fromEnv, firstNonEmpty(*apiURL, os.Getenv("APP_URL")), *signerPub, *signerPubFile, *image, *caFile, *name)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "sensor-token: %v\n", err)
+			return 2
+		}
+		run = p
+		applyRelayDefaults(fs, ttl, reason)
 	}
 	key := os.Getenv("APP_ENCRYPTION_KEY")
 	if key == "" {
@@ -105,7 +134,7 @@ func runSensorToken(args []string) int {
 		fmt.Fprintf(os.Stderr, "Registered shared sensor enrollment token %s (from %s), valid until %s.\n",
 			out.ID, *fromEnv, out.ExpiresAt.Format(time.RFC3339))
 		if *feedRelay {
-			return seedFeedRelay(ctx, pdb, out.ID)
+			return registerRelay(ctx, pdb, out, *reason)
 		}
 		return 0
 	}
@@ -115,9 +144,21 @@ func runSensorToken(args []string) int {
 		return 1
 	}
 	if *feedRelay {
-		if rc := seedFeedRelay(ctx, pdb, out.ID); rc != 0 {
+		if rc := registerRelay(ctx, pdb, out, *reason); rc != 0 {
 			return rc
 		}
+	}
+	if run != nil {
+		run.Token, run.ExpiresAt = out.Token, out.ExpiresAt
+		text, err := relayRunCommand(*run)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "sensor-token: %v\n", err)
+			return 1
+		}
+		fmt.Fprintf(os.Stderr, "Feed relay sensor token %s, single use, valid until %s. Paste the block below on the relay host:\n",
+			out.ID, out.ExpiresAt.Format(time.RFC3339))
+		fmt.Print(text)
+		return 0
 	}
 	fmt.Fprintf(os.Stderr, "Shared sensor enrollment token %s, single use, valid until %s. Shown once:\n",
 		out.ID, out.ExpiresAt.Format(time.RFC3339))
@@ -125,27 +166,87 @@ func runSensorToken(args []string) int {
 	return 0
 }
 
-// seedFeedRelay stores relay mode for a new install, with the token whose
-// sensor the platform designates as the relay once it enrolls and reports
-// feed.relay@1. An installation that already has the setting (every
-// existing one: the feed relay migration records direct mode) is left alone,
-// and writes a console audit row when it changes something.
-func seedFeedRelay(ctx context.Context, pdb *postgres.DB, tokenID shared.ID) int {
-	written, err := feedrelay.SeedRelayMode(ctx, postgres.NewPlatformSettingRepository(pdb), tokenID)
+// registerRelay records the token as a relay token: its sensor is
+// designated as a feed relay when it enrolls (the API's feed relay
+// controller does it, with a critical audit row). A new installation (feed
+// delivery never set) starts in relay mode; an existing one keeps its mode.
+// Both writes are audited (actor "bootstrap").
+func registerRelay(ctx context.Context, pdb *postgres.DB, out *sensorpairing.IssuedInstanceToken, reason string) int {
+	seeded, err := feedrelay.RegisterRelayToken(ctx, postgres.NewPlatformSettingRepository(pdb),
+		feedrelay.RelayToken{ID: out.ID.String(), ExpiresAt: out.ExpiresAt, Reason: reason}, time.Now().UTC())
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "sensor-token: feed delivery: %v\n", err)
 		return 1
 	}
-	if !written {
-		fmt.Fprintln(os.Stderr, "Feed delivery is already set on this installation; unchanged.")
+	audit := postgres.NewAuditLogRepository(pdb)
+	write := func(action string, body map[string]any) {
+		entry := admin.NewAuditLogBuilder(nil, action).Resource("platform_setting", nil, feedrelay.ModeKey).
+			Request("", "", body).Response(200).High().Build()
+		entry.AdminEmail = "bootstrap"
+		if err := audit.Create(ctx, entry); err != nil {
+			fmt.Fprintf(os.Stderr, "sensor-token: feed delivery audit: %v\n", err)
+		}
+	}
+	write(feedrelay.ActionRelayTokenIssued, map[string]any{"token_id": out.ID.String(), "reason": reason,
+		"expires_at": out.ExpiresAt.UTC().Format(time.RFC3339)})
+	if seeded {
+		write(feedrelay.ActionChanged, map[string]any{"mode": feedrelay.ModeRelay, "bootstrap_token_id": out.ID.String()})
+		fmt.Fprintln(os.Stderr, "Feed delivery: relay mode (new installation); the relay sensor is designated once it enrolls.")
 		return 0
 	}
-	entry := admin.NewAuditLogBuilder(nil, feedrelay.ActionChanged).Resource("platform_setting", nil, feedrelay.ModeKey).
-		Request("", "", map[string]any{"mode": feedrelay.ModeRelay, "bootstrap_token_id": tokenID.String()}).Response(200).High().Build()
-	entry.AdminEmail = "bootstrap"
-	if err := postgres.NewAuditLogRepository(pdb).Create(ctx, entry); err != nil {
-		fmt.Fprintf(os.Stderr, "sensor-token: feed delivery audit: %v\n", err)
-	}
-	fmt.Fprintln(os.Stderr, "Feed delivery: relay mode; the bundled sensor relays every feed once it enrolls.")
+	fmt.Fprintln(os.Stderr, "Feed delivery: the relay sensor is designated once it enrolls (at most three relays); the feed delivery mode is unchanged.")
 	return 0
+}
+
+// relayRunInput checks the -print-run-command flags before anything is
+// written.
+func relayRunInput(feedRelay bool, fromEnv, apiURL, signerPub, signerPubFile, image, caFile, name string) (*relayRunParams, error) {
+	if !feedRelay {
+		return nil, errors.New("-print-run-command needs -feed-relay")
+	}
+	if fromEnv != "" {
+		return nil, errors.New("-print-run-command mints a fresh token; leave out -from-env")
+	}
+	api, err := normalizeAPIURL(apiURL)
+	if err != nil {
+		return nil, err
+	}
+	key, err := readSigningKey(signerPub, signerPubFile)
+	if err != nil {
+		return nil, err
+	}
+	ca, err := caFingerprint(caFile)
+	if err != nil {
+		return nil, err
+	}
+	p := &relayRunParams{APIURL: api, SigningKey: key, Image: strings.TrimSpace(image), Name: name, CASHA256: ca,
+		Token: "octe_" + strings.Repeat("0", 49)}
+	if err := p.validate(); err != nil {
+		return nil, err
+	}
+	p.Token = ""
+	return p, nil
+}
+
+// relayRunTTL is the default lifetime of a printed relay token: long
+// enough to reach the relay host, short enough to be useless if the block
+// leaks later.
+const relayRunTTL = 30 * time.Minute
+
+// applyRelayDefaults sets the printed command's lifetime and reason unless
+// they were given.
+func applyRelayDefaults(fs *flag.FlagSet, ttl *time.Duration, reason *string) {
+	if !flagSet(fs, "ttl") {
+		*ttl = relayRunTTL
+	}
+	if !flagSet(fs, "reason") {
+		*reason = "feed relay sensor on another host"
+	}
+}
+
+// flagSet reports whether the flag was given.
+func flagSet(fs *flag.FlagSet, name string) bool {
+	found := false
+	fs.Visit(func(f *flag.Flag) { found = found || f.Name == name })
+	return found
 }

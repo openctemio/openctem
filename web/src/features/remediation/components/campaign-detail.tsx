@@ -61,19 +61,6 @@ import { CreateJiraEpicDialog } from './create-jira-epic-dialog'
 
 const TASK_PAGE = 25
 
-/** Column widths (px) the room sums below are made of. */
-const COL = { title: 220, state: 144, due: 144, actions: 48, progress: 160, owner: 150 } as const
-const BASE_ROOM = COL.title + COL.state + COL.due + COL.actions
-/**
- * The table-frame width (px) under which a column steps aside: the progress
- * first, then the owner. The running sum of the widths shown plus a margin,
- * so the row menu is never cut by the frame's scroller.
- */
-const HIDE_BELOW = {
-  progress: BASE_ROOM + COL.progress + 8,
-  owner: BASE_ROOM + COL.progress + COL.owner + 8,
-} as const
-
 function errMessage(err: unknown, fallback: string) {
   return err instanceof ApiClientError && err.message ? err.message : fallback
 }
@@ -164,7 +151,7 @@ export function CampaignDetail({ campaignId }: { campaignId: string }) {
     id: 'actions',
     header: '',
     enableSorting: false,
-    meta: { kind: 'actions', width: COL.actions, label: t('components.col.actions', 'Actions') },
+    meta: { kind: 'actions', label: t('components.col.actions', 'Actions') },
     cell: ({ row }: { row: { original: RemediationTask } }) => (
       <ActionMenu
         title={row.original.title}
@@ -219,7 +206,7 @@ export function CampaignDetail({ campaignId }: { campaignId: string }) {
       meta: {
         kind: 'owner',
         label: t('remediationHub.tasks.columns.owner'),
-        hideBelow: HIDE_BELOW.owner,
+        dropOrder: 1,
       },
       cell: ({ row }) => (
         <span className="block truncate text-sm" title={ownerOf(row.original)}>
@@ -241,8 +228,7 @@ export function CampaignDetail({ campaignId }: { campaignId: string }) {
       meta: {
         kind: 'text',
         label: t('remediationHub.tasks.columns.progress'),
-        width: COL.progress,
-        hideBelow: HIDE_BELOW.progress,
+        dropOrder: 2,
       },
       cell: ({ row }) => <TaskProgressCell task={row.original} />,
     },

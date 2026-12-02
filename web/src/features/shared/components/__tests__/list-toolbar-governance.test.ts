@@ -104,8 +104,6 @@ const RAW_SEARCH_ALLOWED: Record<string, string> = {
   'src/features/pentest/components/finding-editor/template-picker-dialog.tsx':
     'template picker in a dialog',
   'src/features/pentest/components/mark-duplicate-dialog.tsx': 'finding picker in a dialog',
-  'src/features/pentest/components/report-template-reference.tsx':
-    'variable lookup in the report editor',
   'src/features/remediation/components/add-tasks-dialog.tsx': 'task picker in a dialog',
   'src/features/remediation-hub/components/add-findings-to-task-dialog.tsx':
     'finding picker in a dialog',

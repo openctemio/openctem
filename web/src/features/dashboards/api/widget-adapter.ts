@@ -82,6 +82,8 @@ export function reasonKeyOf(reason: string | undefined): string {
     case 'no_surface':
     case 'posture_building':
     case 'module_off':
+    case 'no_sensors':
+    case 'no_benchmarks':
       return `dashboards.reason.${reason}`
     default:
       return 'dashboards.reason.failed'
@@ -238,7 +240,7 @@ function toResult(v: WidgetValue, spec: WidgetSpec | undefined): WidgetResult | 
           label_key: r.label
             ? undefined
             : meta?.keyPrefix
-              ? `${meta.keyPrefix}.${r.key.replace(/[^a-zA-Z0-9_]/g, '_')}`
+              ? `${meta.keyPrefix}.${r.key.replace(/[^a-zA-Z0-9_]/g, '_')}${meta.keySuffix ?? ''}`
               : dimensionValueKey(dim, r.key),
           label: r.label || r.key,
           value: r.value,
@@ -453,6 +455,11 @@ export const NOTHING_YET_REASONS: ReadonlySet<string> = new Set([
   // Closure quality and campaign progress (their own pull request).
   'no_closures',
   'no_active_campaigns',
+  // Nothing has come in yet for these either: the step that brings it in.
+  'no_threat_alerts',
+  'no_surface',
+  'no_sensors',
+  'no_benchmarks',
 ])
 
 /** True when the widget's model is the compact empty state (it needs one row). */

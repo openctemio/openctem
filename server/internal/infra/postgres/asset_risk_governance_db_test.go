@@ -14,6 +14,8 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/openctemio/openctem/server/internal/app/datascope"
+
 	assetapp "github.com/openctemio/openctem/server/internal/app/asset"
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/app/finding"
@@ -79,6 +81,11 @@ func newRiskFixture(t *testing.T, level string) *riskFixture {
 	vsvc.SetApprovalNotifier(riskApprovers{fx.other, fx.third, fx.owner, fx.analyst}, nil, nil, "")
 	classifier := finding.NewPriorityClassificationService(fx.repo, assets, fakeEPSSRepo{}, fakeKEVRepo{}, fakeRuleRepo{}, fakeAuditRepo{}, log)
 	fx.asvc = assetapp.NewAssetService(assets, log)
+	// Reads on behalf of a person need the data scope wired (an unwired one
+	// answers not found); the actor here is a tenant administrator.
+	fx.asvc.SetDataScope(datascope.New(NewDataScopeRepository(pdb), func(context.Context) datascope.Caller {
+		return datascope.Caller{UserID: fx.owner.String(), IsAdmin: true}
+	}, log))
 	fx.gov = finding.NewAssetRiskGovernance(vsvc, classifier, assets, NewAssetRiskRequestRepository(pdb), fx.asvc, log)
 	fx.asvc.SetRiskGovernor(riskGovernor{fx.gov})
 	return fx

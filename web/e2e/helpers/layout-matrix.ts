@@ -141,11 +141,30 @@ import { submitSignIn } from './auth'
  *   chipCut          a chip in a table cell drawn past the edge of a box that
  *                    clips it, or with its text cut and no ellipsis ("Google
  *                    Tag M" cut at the Labels column's edge)
+ *   chipOnlyOverflow a table cell whose chip list shows only its "+N" opener
+ *                    while the cell has 64 px or more free: at least one chip
+ *                    (cut to its ellipsis) fits there (owner 2026-12-01, the
+ *                    asset list's Labels showing "+4" beside 300 px of room)
  *   columnDeadRoom   on a content-sized table, a column whose header and
  *                    content use under 40 % of its width on every row, with
  *                    64 px or more left over (250 px blank after Service
  *                    facts); the checkbox, row menu and decision columns are
  *                    left out: the room a frame has over is the row menu's
+ *   cellClip         in any table (a DataTable, the ui/table primitives, a raw
+ *                    table, a role=table or role=grid list), what a cell
+ *                    draws (text, an icon, an image) cut by a box of the
+ *                    cell that clips it, with no ellipsis or clamp to say so:
+ *                    ten run dots then "100%" cut to one stroke at the Recent
+ *                    runs column's edge (owner 2026-11-30, /scans). The
+ *                    cell's ellipsis does not reach text inside an
+ *                    inline-flex box, so the cut was bare. Chips are chipCut's
+ *   needlessTruncation  a cell whose text ends in an ellipsis at its column's
+ *                    edge while another column of the same table leaves at
+ *                    least the missing width, and 24 px, unused ("Discover +..." beside
+ *                    a Name column with 300 px to spare)
+ *   headerAlign      a number column (kind `number`, or every value a
+ *                    number) whose values sit at one side and its header at
+ *                    the other (the run count at the end, "Runs" at the start)
  *   headerTextAction below 640 px, a text button (wider than tall) among a
  *                    page header's actions: on a phone they are icon squares,
  *                    a text button squeezes the title (a select or listbox
@@ -179,7 +198,50 @@ import { submitSignIn } from './auth'
  *                    its end is deadSpace's)
  *   tokenTwice       with the Filters sheet open, a filter shown both in the
  *                    sheet and in the toolbar behind it
- * The last eleven are reported only for now (MATRIX_REPORT_ONLY).
+ *   stripNoCue       on a mouse or trackpad, a tab strip that hides tabs past
+ *                    an edge without a scroll button at that edge (the fade
+ *                    alone reads as a cut label on a desktop)
+ *   bareCounts       rows of a tree or list holding two or more bare numbers
+ *                    with no column header naming them
+ *   toolbarFields    a list toolbar holding more than one text field: a list
+ *                    has one search; an add field goes into the add surface
+ *                    (a FormDialog opened by the toolbar's add action)
+ *   unlabelledField  a text field (input or textarea) with no visible label
+ *                    (`label[for]`, a wrapping label or `aria-labelledby`
+ *                    text on screen), unless it is a search box: a field
+ *                    with an accessible name and a search icon drawn inside
+ *                    it (the list search, a command palette, a picker). A
+ *                    field named only by its placeholder or an aria-label
+ *                    reads as a filter: "example.com" above "Search
+ *                    domains" on /scope/domain-proof
+ *   controlDeadRoom  at the default desktop size (1440 px), a button or select
+ *                    trigger (64 px and wider) whose content (text, icons,
+ *                    chips) uses under 55 % of its width with 24 px or more
+ *                    left over after its padding and the kit gaps: the
+ *                    findings Group select stood about 300 px wide for the
+ *                    one word "Group" (owner report 2026-12-01). The width a
+ *                    ToolbarSlot holds for the widest text the control can
+ *                    show counts as content (the header holds still when a
+ *                    value is chosen). Left out: a
+ *                    form field with a visible label (a form lines its
+ *                    fields up), a control that fills its column, a grid
+ *                    track or a flex row (it grows by design). Also an open
+ *                    kit menu or select list wider than 1.6 times its widest
+ *                    item (with the menu's own padding) and wider than its
+ *                    trigger: the matrix opens the page's select and menu
+ *                    triggers to measure them (`findMenuDeadRoom`). A line
+ *                    reads `"<name>" uses <n> % of its <w>px (<d>px empty)`
+ *                    or `menu of "<trigger>" <w>px for a <i>px widest item`.
+ *   pageDeadRoom     from 1440 px, a page whose content (everything under the
+ *                    page header and tabs that paints: text, borders, fills,
+ *                    images, controls) ends before 70% of the page's width,
+ *                    with nothing beside it: a column capped in one corner
+ *                    and an empty strip on the right (Assets › Needs
+ *                    attention at 2000 px, owner 2026-12-01). A page whose
+ *                    only block is an empty state is not counted. A line
+ *                    reads `content ends at N% of the page (X of Y px)`
+ * The ones from unfilledPlaceholder to bareCounts, and pageDeadRoom, are
+ * reported only for now (MATRIX_REPORT_ONLY).
  */
 
 export type MatrixBreaks = {
@@ -203,7 +265,11 @@ export type MatrixBreaks = {
   cardPerRow: string[]
   rowWrap: string[]
   chipCut: string[]
+  chipOnlyOverflow: string[]
   columnDeadRoom: string[]
+  cellClip: string[]
+  needlessTruncation: string[]
+  headerAlign: string[]
   unfilledPlaceholder: string[]
   phoneTable: string[]
   headerTextAction: string[]
@@ -217,6 +283,12 @@ export type MatrixBreaks = {
   tokenDeadRoom: string[]
   sheetToken: string[]
   tokenTwice: string[]
+  stripNoCue: string[]
+  bareCounts: string[]
+  toolbarFields: string[]
+  unlabelledField: string[]
+  controlDeadRoom: string[]
+  pageDeadRoom: string[]
 }
 
 export const MATRIX_KINDS: (keyof MatrixBreaks)[] = [
@@ -240,7 +312,14 @@ export const MATRIX_KINDS: (keyof MatrixBreaks)[] = [
   'cardPerRow',
   'rowWrap',
   'chipCut',
+  'chipOnlyOverflow',
   'columnDeadRoom',
+  'cellClip',
+  'needlessTruncation',
+  'headerAlign',
+  'toolbarFields',
+  'unlabelledField',
+  'controlDeadRoom',
 ]
 
 /**
@@ -262,6 +341,9 @@ export const MATRIX_REPORT_ONLY: (keyof MatrixBreaks)[] = [
   'tokenDeadRoom',
   'sheetToken',
   'tokenTwice',
+  'stripNoCue',
+  'bareCounts',
+  'pageDeadRoom',
 ]
 
 /** Widths of the v2 matrix with the height of their device class. */
@@ -792,6 +874,164 @@ export async function findEmptyTail(page: Page, windowHeight: number): Promise<s
 }
 
 /** Runs the v2 detectors on the page (scope: `main` or an overlay selector). */
+/** The default desktop size, where `controlDeadRoom` measures controls and menus. */
+export const CONTROL_DEAD_ROOM_WIDTH = 1440
+
+/**
+ * The menu half of `controlDeadRoom`: every open kit menu or select list
+ * (`[data-slot=select-content]`, the dropdown and context menu contents)
+ * wider than 1.6 times its widest item, where an item's width is what it
+ * paints (text, icons, a shortcut) with the kit gaps and its own padding,
+ * plus the menu's padding and border. A menu as wide as its trigger (a form
+ * field's list) is judged by its trigger instead. A heading or hint line
+ * (`[data-slot$=menu-label]`) counts as an item: it may set the width.
+ */
+export async function findMenuDeadRoom(page: Page, trigger = ''): Promise<string[]> {
+  return page.evaluate((trigger) => {
+    const out: string[] = []
+    const MENUS =
+      '[data-slot="select-content"], [data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="context-menu-content"]'
+    const ITEMS =
+      '[role=menuitem], [role=menuitemcheckbox], [role=menuitemradio], [role=option], [data-slot$="menu-label"]'
+    const pad = (el: Element) => {
+      const s = getComputedStyle(el)
+      return (
+        parseFloat(s.paddingLeft) +
+        parseFloat(s.paddingRight) +
+        parseFloat(s.borderLeftWidth) +
+        parseFloat(s.borderRightWidth)
+      )
+    }
+    // An item whose text wraps fills the menu by definition: its natural
+    // width is past the menu's, so it counts as its whole box.
+    let wrapped = false
+    const pieces = (el: Element) => {
+      const spans: { left: number; right: number }[] = []
+      const rg = document.createRange()
+      const walk = (e: Element) => {
+        const s = getComputedStyle(e)
+        if (s.display === 'none' || s.visibility === 'hidden') return
+        if (/^(svg|IMG)$/.test(e.tagName)) {
+          const r = e.getBoundingClientRect()
+          if (r.width >= 1) spans.push({ left: r.left, right: r.right })
+          return
+        }
+        for (const n of Array.from(e.childNodes)) {
+          if (n.nodeType === 3 && (n.textContent ?? '').trim()) {
+            rg.selectNodeContents(n)
+            const rects = Array.from(rg.getClientRects()).filter((b) => b.width >= 1)
+            if (new Set(rects.map((b) => Math.round(b.top))).size > 1) wrapped = true
+            for (const b of rects) spans.push({ left: b.left, right: b.right })
+          } else if (n.nodeType === 1) walk(n as Element)
+        }
+      }
+      walk(el)
+      spans.sort((a, b) => a.left - b.left)
+      const merged: { left: number; right: number }[] = []
+      for (const sp of spans) {
+        const last = merged[merged.length - 1]
+        if (last && sp.left <= last.right + 0.5) last.right = Math.max(last.right, sp.right)
+        else merged.push({ ...sp })
+      }
+      return merged
+    }
+    for (const menu of Array.from(document.querySelectorAll(MENUS))) {
+      const mr = menu.getBoundingClientRect()
+      if (mr.width < 1 || mr.height < 1) continue
+      // A picker with a search field keeps its width while the list filters.
+      if (menu.querySelector('input')) continue
+      const items = Array.from(menu.querySelectorAll(ITEMS)).filter(
+        (i) => i.closest(MENUS) === menu
+      )
+      if (!items.length) continue
+      // The scroll box between the menu and its items (a select's viewport).
+      const box =
+        items[0].parentElement && items[0].parentElement !== menu ? items[0].parentElement : null
+      const frame = pad(menu) + (box ? pad(box) : 0)
+      const widest = Math.max(
+        ...items.map((i) => {
+          wrapped = false
+          const ps = pieces(i)
+          if (wrapped) return i.getBoundingClientRect().width
+          const used = ps.reduce((a, sp) => a + sp.right - sp.left, 0)
+          const gap = Math.max(8, parseFloat(getComputedStyle(i).columnGap) || 0)
+          return used + gap * Math.max(0, ps.length - 1) + pad(i)
+        })
+      )
+      const need = widest + frame
+      // A line of text that wraps anywhere in the menu (an explanation
+      // paragraph above the items, a hint under one) fills its width.
+      const tw0 = document.createTreeWalker(menu, NodeFilter.SHOW_TEXT)
+      const rg = document.createRange()
+      let fills = false
+      for (let n = tw0.nextNode(); n && !fills; n = tw0.nextNode()) {
+        if (!(n.textContent ?? '').trim()) continue
+        rg.selectNodeContents(n)
+        const tops = Array.from(rg.getClientRects())
+          .filter((b) => b.width >= 1)
+          .map((b) => Math.round(b.top))
+        if (new Set(tops).size > 1) fills = true
+      }
+      if (fills) continue
+      const id = menu.getAttribute('id')
+      const opener = id ? document.querySelector(`[aria-controls="${CSS.escape(id)}"]`) : null
+      const tw = opener?.getBoundingClientRect().width ?? 0
+      if (tw && Math.abs(mr.width - tw) <= 2) continue
+      if (mr.width > need * 1.6)
+        out.push(
+          `menu of "${trigger || (opener?.getAttribute('aria-label') ?? opener?.textContent ?? '').trim().slice(0, 30)}" ${Math.round(mr.width)}px for a ${Math.round(need)}px widest item`
+        )
+    }
+    return out
+  }, trigger)
+}
+
+/**
+ * Opens each select and menu trigger of the page's main region in turn (at
+ * most `limit`), measures the open list with `findMenuDeadRoom`, and closes
+ * it with Escape. Run on the page itself (no overlay open), at
+ * CONTROL_DEAD_ROOM_WIDTH. A trigger that does not open a kit menu is skipped.
+ */
+export async function probeMenuDeadRoom(page: Page, limit = 8): Promise<string[]> {
+  const out: string[] = []
+  const triggers = page.locator(
+    'main [data-slot="select-trigger"]:visible, main button[aria-haspopup="menu"]:visible'
+  )
+  const n = Math.min(await triggers.count().catch(() => 0), limit)
+  for (let i = 0; i < n; i++) {
+    const t = triggers.nth(i)
+    if (!(await t.isEnabled().catch(() => false))) continue
+    const name = (
+      (await t.getAttribute('aria-label').catch(() => null)) ??
+      (await t.innerText().catch(() => ''))
+    )
+      .trim()
+      .slice(0, 30)
+    const opened = await t
+      .click({ timeout: 3_000 })
+      .then(() => true)
+      .catch(() => false)
+    if (!opened) continue
+    const menu = page.locator('[data-slot="select-content"], [data-slot="dropdown-menu-content"]')
+    if (
+      await menu
+        .first()
+        .isVisible({ timeout: 2_000 })
+        .catch(() => false)
+    ) {
+      // Let the open animation (zoom-in-95) finish before measuring.
+      await page.waitForTimeout(250)
+      out.push(...(await findMenuDeadRoom(page, name)))
+    }
+    await page.keyboard.press('Escape').catch(() => {})
+    await menu
+      .first()
+      .waitFor({ state: 'hidden', timeout: 2_000 })
+      .catch(() => {})
+  }
+  return [...new Set(out)]
+}
+
 export async function findMatrixBreaks(
   page: Page,
   { scope = 'main' }: { scope?: string } = {}
@@ -819,7 +1059,11 @@ export async function findMatrixBreaks(
       cardPerRow: [] as string[],
       rowWrap: [] as string[],
       chipCut: [] as string[],
+      chipOnlyOverflow: [] as string[],
       columnDeadRoom: [] as string[],
+      cellClip: [] as string[],
+      needlessTruncation: [] as string[],
+      headerAlign: [] as string[],
       unfilledPlaceholder: [] as string[],
       phoneTable: [] as string[],
       headerTextAction: [] as string[],
@@ -833,6 +1077,12 @@ export async function findMatrixBreaks(
       tokenDeadRoom: [] as string[],
       sheetToken: [] as string[],
       tokenTwice: [] as string[],
+      stripNoCue: [] as string[],
+      bareCounts: [] as string[],
+      toolbarFields: [] as string[],
+      unlabelledField: [] as string[],
+      controlDeadRoom: [] as string[],
+      pageDeadRoom: [] as string[],
     }
     const roots = Array.from(document.querySelectorAll(scope))
     if (!roots.length) return out
@@ -1800,6 +2050,125 @@ export async function findMatrixBreaks(
       }
     }
 
+    // ---- controlDeadRoom: at the default desktop size, a button or select
+    // trigger whose content uses under 55 % of its width, with 24 px or more
+    // of it empty once its padding and the kit gaps are counted (the findings
+    // Group select: "Group" in a box sized for "Component"). The content is
+    // what the control paints (contentSpans), cut to its inner box, merged
+    // into pieces; each gap between pieces is allowed the kit's 8 px (or the
+    // control's own gap). Left out: a control under 64 px (an icon square, a
+    // short text button), a form field with a visible label, and a control
+    // that fills its column, a grid track or a flex row.
+    // The default desktop size (CONTROL_DEAD_ROOM_WIDTH, a literal here: the
+    // page script sees only its arguments).
+    if (window.innerWidth === 1440) {
+      const DEAD_ROOM_CONTROLS =
+        '[data-slot="select-trigger"], [role=combobox]:not(input), [data-slot="button"], button[aria-haspopup], [data-slot="filter-select"]'
+      const labelled = (c: Element) => {
+        const id = c.getAttribute('id')
+        const seen = (l: Element | null) => !!l && shown(l) && !!short(l.textContent)
+        if (
+          id &&
+          Array.from(document.querySelectorAll(`label[for="${CSS.escape(id)}"]`)).some(seen)
+        )
+          return true
+        if (seen(c.closest('label'))) return true
+        return (c.getAttribute('aria-labelledby') ?? '')
+          .split(/\s+/)
+          .filter(Boolean)
+          .some((ref) => seen(document.getElementById(ref)))
+      }
+      const fills = (c: Element, r: DOMRect) => {
+        const p = c.parentElement
+        if (!p) return false
+        const ps = getComputedStyle(p)
+        const cs = getComputedStyle(c)
+        if (/flex/.test(ps.display) && parseFloat(cs.flexGrow) > 0) return true
+        if (/grid/.test(ps.display)) {
+          const tracks = ps.gridTemplateColumns
+            .split(' ')
+            .map((x) => parseFloat(x))
+            .filter((x) => x > 0)
+          if (tracks.some((t) => Math.abs(t - r.width) <= 2)) return true
+        }
+        const pi = innerBox(p)
+        return r.width >= pi.right - pi.left - 2
+      }
+      // What a control paints, decorative parts included: a key cap is
+      // aria-hidden (the button names the action) yet takes its room, and a
+      // DecorativeText draws its text as generated content (its box counts).
+      const generated = (e: Element) => {
+        const c = getComputedStyle(e, '::before').content
+        return !!c && c !== 'none' && c !== 'normal' && c !== '""'
+      }
+      const paintedSpans = (box: Element) => {
+        const spans: { left: number; right: number }[] = []
+        const rg = document.createRange()
+        const walk = (e: Element) => {
+          if (!painted(e)) return
+          // A ToolbarSlot holds the width of the widest text the control can
+          // show (so choosing a value moves nothing): that width is content.
+          if (/^(svg|IMG)$/.test(e.tagName) || e.getAttribute('data-slot') === 'toolbar-slot') {
+            const r = e.getBoundingClientRect()
+            if (r.width >= 1) spans.push({ left: r.left, right: r.right })
+            return
+          }
+          const s = getComputedStyle(e)
+          if (
+            e !== box &&
+            (!clear(s.backgroundColor) || parseFloat(s.borderLeftWidth) > 0 || generated(e))
+          ) {
+            const r = e.getBoundingClientRect()
+            if (r.width >= 2 && r.height >= 2) spans.push({ left: r.left, right: r.right })
+          }
+          for (const n of Array.from(e.childNodes)) {
+            if (n.nodeType === 3 && (n.textContent ?? '').trim()) {
+              rg.selectNodeContents(n)
+              for (const b of Array.from(rg.getClientRects()))
+                if (b.width >= 1) spans.push({ left: b.left, right: b.right })
+            } else if (n.nodeType === 1) walk(n as Element)
+          }
+        }
+        walk(box)
+        return spans
+      }
+      for (const root of roots) {
+        for (const c of Array.from(root.querySelectorAll(DEAD_ROOM_CONTROLS))) {
+          if (!shown(c) || c.closest('.react-flow, [data-layout-canvas]')) continue
+          // The outer control only: a filter token's trigger is its group's.
+          const outer = c.parentElement?.closest(DEAD_ROOM_CONTROLS)
+          if (outer && root.contains(outer)) continue
+          const r = c.getBoundingClientRect()
+          if (r.width < 64 || r.height > 64) continue
+          if (c.matches('[data-slot="select-trigger"], [role=combobox]') && labelled(c)) continue
+          if (fills(c, r)) continue
+          const inner = innerBox(c)
+          const cut = paintedSpans(c)
+            .map((sp) => ({
+              left: Math.max(sp.left, inner.left),
+              right: Math.min(sp.right, inner.right),
+            }))
+            .filter((sp) => sp.right - sp.left >= 1)
+            .sort((a, b) => a.left - b.left)
+          if (!cut.length) continue
+          const pieces: { left: number; right: number }[] = []
+          for (const sp of cut) {
+            const last = pieces[pieces.length - 1]
+            if (last && sp.left <= last.right + 0.5) last.right = Math.max(last.right, sp.right)
+            else pieces.push({ ...sp })
+          }
+          const used = pieces.reduce((a, sp) => a + sp.right - sp.left, 0)
+          const gap = Math.max(8, parseFloat(getComputedStyle(c).columnGap) || 0)
+          const empty = Math.round(inner.right - inner.left - used - gap * (pieces.length - 1))
+          const share = used / r.width
+          if (share < 0.55 && empty >= 24)
+            out.controlDeadRoom.push(
+              `"${nameOf(c)}" uses ${Math.round(share * 100)} % of its ${Math.round(r.width)}px (${empty}px empty)`
+            )
+        }
+      }
+    }
+
     // ---- floatingAction: a list row's action that stands neither at the
     // row's start nor at its end: nothing of the row after it, yet more than
     // 64 px short of the row's inner end ("Validate" in the middle of a
@@ -2030,16 +2399,38 @@ export async function findMatrixBreaks(
     //                   columns are left out
     const CELL_CHIP =
       '[data-slot="tag"], [data-slot="fact-chip"], [data-slot="badge"], [data-slot="signal-chip"], [data-slot="status-lozenge"], [data-slot="severity-badge"]'
-    const CELL_BOX = `svg, img, input, select, textarea, ${CELL_CHIP}`
+    // A chip list's "+N" opener, and the room one cut chip needs beside it.
+    const MORE_ONLY = /^\s*\+\s?\d+\s*$/
+    const CHIP_ROOM = 64
+    // A progress bar is drawn content too: a progress cell fills its column.
+    const CELL_BOX = `svg, img, input, select, textarea, [role="progressbar"], [role="meter"], ${CELL_CHIP}`
     const wrapRange = document.createRange()
-    /** The inline extent [left, right] of what a cell draws, or null when empty. */
-    const drawnExtent = (cell: Element): [number, number] | null => {
+    // What a person sees: aria-hidden decoration (run glyphs, a rate drawn
+    // beside its accessible name) is drawn all the same, so these checks
+    // read it; display, visibility, opacity and sr-only boxes still hide.
+    const unseen = (el: Element): boolean => {
+      for (let a: Element | null = el; a; a = a.parentElement) {
+        const cs = getComputedStyle(a)
+        if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') return true
+        const r = a.getBoundingClientRect()
+        if ((r.width <= 1 || r.height <= 1) && /hidden|clip/.test(cs.overflowX + cs.overflowY))
+          return true
+        if (cs.clip !== 'auto' && cs.clip !== '') return true
+      }
+      return false
+    }
+    const seen = (el: Element) => {
+      const r = el.getBoundingClientRect()
+      return r.width >= 1 && r.height >= 1 && !unseen(el)
+    }
+    /** The inline extent [left, right] of what a cell draws (decoration included). */
+    const seenExtent = (cell: Element): [number, number] | null => {
       let left = Infinity
       let right = -Infinity
       const tw = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT)
       for (let n = tw.nextNode(); n; n = tw.nextNode()) {
         const host = n.parentElement
-        if (!host || !(n.textContent ?? '').trim() || hidden(host)) continue
+        if (!host || !(n.textContent ?? '').trim() || unseen(host)) continue
         wrapRange.selectNodeContents(n)
         for (const b of Array.from(wrapRange.getClientRects())) {
           if (b.width < 1 || b.height < 1) continue
@@ -2047,9 +2438,16 @@ export async function findMatrixBreaks(
           right = Math.max(right, b.right)
         }
       }
-      for (const el of Array.from(cell.querySelectorAll(CELL_BOX))) {
-        if (!shown(el)) continue
+      // A control's whole box (a row menu button, not just its icon) and a
+      // header's sort arrow, whose room is kept while it is hidden (it shows
+      // on hover; a header never moves), are part of what a cell holds.
+      for (const el of Array.from(
+        cell.querySelectorAll(`${CELL_BOX}, button, [role="button"], [data-slot="sort-arrow"]`)
+      )) {
+        const arrow = el.getAttribute('data-slot') === 'sort-arrow'
+        if (arrow ? !el.parentElement || !seen(el.parentElement) : !seen(el)) continue
         const r = el.getBoundingClientRect()
+        if (r.width < 1 || r.height < 1) continue
         left = Math.min(left, r.left)
         right = Math.max(right, r.right)
       }
@@ -2115,6 +2513,24 @@ export async function findMatrixBreaks(
                   `chip "${short(chip.textContent, 30)}" in ${colName(td)} of "${rowName(tr)}": ${cut}`
                 )
             }
+            // (chipOnlyOverflow) a chip list folded to its "+N" alone while
+            // the cell has room for a chip (cut to its ellipsis) beside it.
+            const drawn = Array.from(td.querySelectorAll(CELL_CHIP)).filter(
+              (c) => shown(c) && !unseen(c) && !c.parentElement?.closest(CELL_CHIP)
+            )
+            if (drawn.length > 0 && drawn.every((c) => MORE_ONLY.test(c.textContent ?? ''))) {
+              const cs = getComputedStyle(td)
+              const inner =
+                td.getBoundingClientRect().width -
+                parseFloat(cs.paddingInlineStart) -
+                parseFloat(cs.paddingInlineEnd)
+              const ext = seenExtent(td)
+              const free = Math.floor(inner - (ext ? ext[1] - ext[0] : 0))
+              if (free >= CHIP_ROOM)
+                out.chipOnlyOverflow.push(
+                  `${colName(td)} of "${rowName(tr)}": only "${short(drawn[0].textContent, 8)}" with ${free}px free`
+                )
+            }
           }
           const h = tr.getBoundingClientRect().height
           if (h > usual + 4)
@@ -2145,7 +2561,7 @@ export async function findMatrixBreaks(
               ),
             ]) {
               if (!cell) continue
-              const ext = drawnExtent(cell)
+              const ext = seenExtent(cell)
               if (ext) used = Math.max(used, ext[1] - ext[0])
             }
             if (used / inner < 0.4 && inner - used >= 64)
@@ -2153,6 +2569,280 @@ export async function findMatrixBreaks(
                 `column "${short(th.textContent, 24) || id}" is ${Math.round(inner)}px wide, its content ${Math.round(used)}px`
               )
           }
+        }
+      }
+    }
+
+    // ---- cellClip / needlessTruncation / headerAlign: every table on the
+    // page (the shared DataTable, the ui/table primitives, a raw <table>, a
+    // role=table or role=grid list), owner report 2026-11-30 on /scans: ten
+    // run dots then the success rate cut to one stroke ("1|") at the Recent
+    // runs column's edge, the scan type cut to "Discover +..." while Name and
+    // Last run had room to spare, and the run count far from its header.
+    //   cellClip            what a cell draws (a text line, an icon, an
+    //                       image) runs past a box of the cell that clips it
+    //                       (overflow hidden or clip), and no ellipsis or
+    //                       line clamp says so: the cell's own ellipsis does
+    //                       not reach text inside an inline-flex or an
+    //                       inline-block, so it was cut bare. Chips are
+    //                       chipCut's; a scroller (auto, scroll) is not a clip
+    //   needlessTruncation  a cell whose text ends in an ellipsis at its
+    //                       column's edge while another column of the same
+    //                       table leaves at least the missing width, and at
+    //                       least 24 px, unused on every row (its widest
+    //                       content and its header)
+    //   headerAlign         a number column (kind `number`, or every value a
+    //                       number) whose values sit at one side of the
+    //                       column and its header at the other
+    type Grid = { el: Element; head: Element[]; rows: Element[][] }
+    const gridsOf = (root: Element): Grid[] => {
+      const out: Grid[] = []
+      for (const t of Array.from(root.querySelectorAll('table'))) {
+        if (!seen(t)) continue
+        const own = (tr: Element) => tr.closest('table') === t
+        const trs = Array.from(t.querySelectorAll('tr')).filter((tr) => own(tr) && seen(tr))
+        const headTr = trs.find((tr) => tr.parentElement?.tagName === 'THEAD')
+        const cellsOf = (tr: Element) =>
+          Array.from(tr.children).filter((c) => c.tagName === 'TD' || c.tagName === 'TH')
+        // A row with a spanning cell (a group header, an empty state) does
+        // not line up with the columns.
+        const plain = (tr: Element) =>
+          cellsOf(tr).every((c) => (c as HTMLTableCellElement).colSpan === 1)
+        const rows = trs
+          .filter((tr) => tr !== headTr && tr.parentElement?.tagName !== 'THEAD' && plain(tr))
+          .map(cellsOf)
+          .filter((r) => r.length > 0)
+        out.push({ el: t, head: headTr && plain(headTr) ? cellsOf(headTr) : [], rows })
+      }
+      for (const g of Array.from(root.querySelectorAll('[role="table"], [role="grid"]'))) {
+        if (g.tagName === 'TABLE' || !seen(g)) continue
+        const rowEls = Array.from(g.querySelectorAll('[role="row"]')).filter(
+          (r) => r.closest('[role="table"], [role="grid"]') === g && seen(r)
+        )
+        const cellsOf = (r: Element) =>
+          Array.from(
+            r.querySelectorAll(
+              '[role="cell"], [role="gridcell"], [role="columnheader"], [role="rowheader"]'
+            )
+          ).filter((c) => c.closest('[role="row"]') === r)
+        const headRow = rowEls.find((r) => r.querySelector('[role="columnheader"]'))
+        out.push({
+          el: g,
+          head: headRow ? cellsOf(headRow) : [],
+          rows: rowEls
+            .filter((r) => r !== headRow)
+            .map(cellsOf)
+            .filter((r) => r.length > 0),
+        })
+      }
+      return out
+    }
+    const clipsX = (el: Element) => /hidden|clip/.test(getComputedStyle(el).overflowX)
+    const inlineLevel = (el: Element) => /^(inline|contents)$/.test(getComputedStyle(el).display)
+    /** The box whose ellipsis or clamp would mark text of `host` as cut, if any. */
+    const ellipsisBox = (host: Element, cell: Element): Element | null => {
+      let a: Element | null = host
+      while (a && a !== cell && inlineLevel(a)) a = a.parentElement
+      if (!a) return null
+      const cs = getComputedStyle(a)
+      // A clamp ends in its ellipsis only where its text wraps: on one line
+      // (white-space nowrap) it cuts bare.
+      const clamp =
+        /\d/.test(cs.webkitLineClamp) &&
+        /-webkit-(inline-)?box/.test(cs.display) &&
+        !/^(nowrap|pre)$/.test(cs.whiteSpace)
+      const ell =
+        cs.textOverflow === 'ellipsis' &&
+        !/flex|grid/.test(cs.display) &&
+        /hidden|clip/.test(cs.overflowX)
+      return clamp || ell ? a : null
+    }
+    const cellName = (g: Grid, cell: Element, i: number) => {
+      const th = g.head[i]
+      return short(th?.textContent, 24) || cell.getAttribute('data-column-id') || `column ${i + 1}`
+    }
+    const rowLabel = (cells: Element[]) =>
+      short(
+        (
+          cells.find((c) => c.getAttribute('data-column-kind') === 'name') ??
+          cells.find((c) => (c.textContent ?? '').trim())
+        )?.textContent,
+        30
+      )
+    const DEAD_MIN = 24
+    const NUMBER = /^[-+−]?\d[\d.,\s]*(%|[kKmM])?$/
+    const clipSeen = new Set<string>()
+    for (const root of roots) {
+      for (const g of gridsOf(root)) {
+        const all = [g.head, ...g.rows]
+        // (cellClip) a drawn piece past a clipping box of its cell.
+        for (const cells of all) {
+          cells.forEach((cell, i) => {
+            if (!seen(cell)) return
+            const pieces: { r: DOMRect; host: Element; what: string; text: boolean }[] = []
+            const tw = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT)
+            for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+              const host = n.parentElement
+              if (!host || !(n.textContent ?? '').trim() || unseen(host)) continue
+              if (host.closest(CELL_CHIP)) continue
+              wrapRange.selectNodeContents(n)
+              for (const b of Array.from(wrapRange.getClientRects()))
+                if (b.width >= 1 && b.height >= 1)
+                  pieces.push({ r: b, host, what: `"${short(n.textContent, 30)}"`, text: true })
+            }
+            for (const el of Array.from(cell.querySelectorAll('svg, img'))) {
+              if (!seen(el) || el.closest(CELL_CHIP) || el.parentElement?.closest('svg')) continue
+              pieces.push({
+                r: el.getBoundingClientRect(),
+                host: el,
+                what: `a ${el.tagName.toLowerCase()}`,
+                text: false,
+              })
+            }
+            let worst: { past: number; what: string } | null = null
+            for (const p of pieces) {
+              // Walk out from the piece: the first box that clips it decides.
+              // Its own ellipsis box (or clamp) marks the cut; what stays
+              // visible past that is checked against the boxes further out.
+              const ell = p.text ? ellipsisBox(p.host, cell) : null
+              let left = p.r.left
+              let right = p.r.right
+              for (
+                let a: Element | null = p.text ? p.host : p.host.parentElement;
+                a;
+                a = a.parentElement
+              ) {
+                if (clipsX(a)) {
+                  const c = a.getBoundingClientRect()
+                  const past = Math.round(Math.max(right - c.right, c.left - left))
+                  if (past > 1 && a !== ell) {
+                    if (!worst || past > worst.past) worst = { past, what: p.what }
+                    break
+                  }
+                  left = Math.max(left, c.left)
+                  right = Math.min(right, c.right)
+                }
+                if (a === cell) break
+              }
+            }
+            if (worst) {
+              const line = `${cellName(g, cell, i)} of "${rowLabel(cells)}": ${worst.what} cut ${worst.past}px at its cell's edge, no ellipsis`
+              if (!clipSeen.has(line)) out.cellClip.push(line)
+              clipSeen.add(line)
+            }
+          })
+        }
+        // Column extents: the widest drawn content of each column (header
+        // included) and its inner width.
+        const cols = Math.max(0, ...all.map((r) => r.length))
+        if (g.rows.length === 0 || cols < 2) continue
+        const colCells = (i: number) =>
+          all.map((r) => r[i]).filter((c): c is Element => !!c && seen(c))
+        const spare: number[] = []
+        for (let i = 0; i < cols; i++) {
+          const cs = colCells(i)
+          if (!cs.length) {
+            spare.push(0)
+            continue
+          }
+          const box = innerBox(cs[0])
+          const inner = box.right - box.left
+          let used = 0
+          for (const c of cs) {
+            const ext = seenExtent(c)
+            if (ext) used = Math.max(used, ext[1] - ext[0])
+          }
+          // The checkbox column holds its box only.
+          const kind = cs[0].getAttribute('data-column-kind')
+          spare.push(kind === 'select' ? 0 : Math.max(0, Math.floor(inner - used)))
+        }
+        // (needlessTruncation) an ellipsis at the column's edge while another
+        // column has the missing width unused.
+        const truncSeen = new Set<number>()
+        for (const cells of g.rows) {
+          cells.forEach((cell, i) => {
+            if (truncSeen.has(i) || !seen(cell)) return
+            const box = innerBox(cell)
+            const tw = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT)
+            for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+              const host = n.parentElement
+              if (!host || !(n.textContent ?? '').trim() || unseen(host) || host.closest(CELL_CHIP))
+                continue
+              // Text that its ellipsis box really cuts.
+              const eb = ellipsisBox(host, cell)
+              if (!eb || /line-clamp|-webkit-box/.test(getComputedStyle(eb).display)) continue
+              const er = eb.getBoundingClientRect()
+              wrapRange.selectNodeContents(n)
+              const cut = Array.from(wrapRange.getClientRects()).some(
+                (b) => b.width >= 1 && (b.right > er.right + 1 || b.left < er.left - 1)
+              )
+              if (!cut) continue
+              const missing = Math.ceil(eb.scrollWidth - eb.clientWidth)
+              if (missing < 2) continue
+              // Cut by the column, not by its own cap (a chip's 160 px).
+              const rtl = getComputedStyle(eb).direction === 'rtl'
+              if (rtl ? er.left > box.left + 2 : er.right < box.right - 2) continue
+              // Room under DEAD_MIN is the gap a column's measuring leaves
+              // (a few px of text hinting, a header's kept arrow), not room
+              // another column could use.
+              const donor = spare.findIndex((s, j) => j !== i && s >= missing && s >= DEAD_MIN)
+              if (donor < 0) continue
+              truncSeen.add(i)
+              out.needlessTruncation.push(
+                `${cellName(g, cell, i)} of "${rowLabel(cells)}" cut by ${missing}px while ${cellName(g, colCells(donor)[0], donor)} has ${spare[donor]}px unused`
+              )
+              break
+            }
+          })
+        }
+        // (headerAlign) a number column: header and values on the same side.
+        const side = (cell: Element): 'start' | 'end' | 'fill' | null => {
+          const ext = seenExtent(cell)
+          if (!ext) return null
+          const b = innerBox(cell)
+          const before = ext[0] - b.left
+          const after = b.right - ext[1]
+          if (before <= 3 && after <= 3) return 'fill'
+          const rtl = getComputedStyle(cell).direction === 'rtl'
+          const startGap = rtl ? after : before
+          const endGap = rtl ? before : after
+          if (Math.abs(startGap - endGap) <= 4) return 'fill'
+          return startGap < endGap ? 'start' : 'end'
+        }
+        for (let i = 0; i < cols; i++) {
+          const head = g.head[i]
+          if (!head || !seen(head)) continue
+          const body = g.rows.map((r) => r[i]).filter((c): c is Element => !!c && seen(c))
+          // A value is one text: two badges ("12" tools, "840" sensors) are
+          // not the number 12840.
+          const oneText = (c: Element) => {
+            const texts: string[] = []
+            const tw = document.createTreeWalker(c, NodeFilter.SHOW_TEXT)
+            for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+              const v = (n.textContent ?? '').trim()
+              if (v) texts.push(v)
+            }
+            return texts.length === 1 ? texts[0] : texts.length ? null : ''
+          }
+          const values = body
+            .map(oneText)
+            .filter((v): v is string | null => v !== '' && v !== '-' && v !== '—')
+          const numeric =
+            head.getAttribute('data-column-kind') === 'number' ||
+            (values.length >= 2 && values.every((v) => v !== null && NUMBER.test(v)))
+          if (!numeric) continue
+          const h = side(head)
+          if (h === null || h === 'fill') continue
+          const sides = body
+            .map(side)
+            .filter((s): s is 'start' | 'end' => s === 'start' || s === 'end')
+          if (!sides.length) continue
+          const ends = sides.filter((s) => s === 'end').length
+          const cellSide = ends * 2 >= sides.length ? 'end' : 'start'
+          if (cellSide !== h)
+            out.headerAlign.push(
+              `number column "${short(head.textContent, 24) || i + 1}": header at the ${h}, values at the ${cellSide}`
+            )
         }
       }
     }
@@ -2473,6 +3163,97 @@ export async function findMatrixBreaks(
         if (outside.has(n)) out.tokenTwice.push(`"${n}" in the Filters sheet and in the toolbar`)
     }
 
+    // ---- stripNoCue: a tab strip that scrolls hides tabs past an edge. On a
+    // mouse or trackpad the edge fade alone reads as a cut label ("rview"), so
+    // a cut edge needs the strip frame's scroll button there, drawn.
+    if (matchMedia('(pointer: fine)').matches) {
+      for (const root of roots) {
+        for (const strip of Array.from(root.querySelectorAll<HTMLElement>('[data-tab-strip]'))) {
+          const sr = strip.getBoundingClientRect()
+          if (sr.width < 1 || strip.scrollWidth <= strip.clientWidth + 1) continue
+          const x = Math.abs(strip.scrollLeft)
+          const max = strip.scrollWidth - strip.clientWidth
+          const frame = strip.closest('[data-slot="tab-strip-frame"]')
+          const cue = (side: 'start' | 'end') => {
+            const b = frame?.querySelector<HTMLElement>(`[data-strip-scroll="${side}"]`)
+            if (!b) return false
+            const r = b.getBoundingClientRect()
+            return r.width > 0 && r.height > 0 && getComputedStyle(b).visibility !== 'hidden'
+          }
+          const tabs = Array.from(strip.children)
+            .map((c) => short(c.textContent, 24))
+            .filter(Boolean)
+          const label = `${tabs.slice(0, 3).join(' | ')}${tabs.length > 3 ? ' | ...' : ''}`
+          if (x > 1 && !cue('start'))
+            out.stripNoCue.push(
+              `tab strip "${label}" hides tabs at its start with no scroll button`
+            )
+          if (max - x > 1 && !cue('end'))
+            out.stripNoCue.push(`tab strip "${label}" hides tabs at its end with no scroll button`)
+        }
+      }
+    }
+
+    // ---- bareCounts: a tree or list whose rows end in two or more bare
+    // numbers ("0 1") with nothing saying what they count: no column header
+    // in the list's frame and no name on the numbers themselves.
+    {
+      const BARE = /^[0-9][0-9.,]*$/
+      // A number is named when a word is drawn beside it ("3 endpoints"):
+      // its element or that element's parent shows a letter. A hover title
+      // or screen-reader text names it for some readers only.
+      const LETTER = /\p{L}/u
+      const drawnText = (el: Element) => {
+        let t = ''
+        const tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
+        for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+          const h = n.parentElement
+          if (h && !h.closest('.sr-only') && !hidden(h)) t += n.textContent ?? ''
+        }
+        return t
+      }
+      const named = (el: Element, row: Element) =>
+        LETTER.test(drawnText(el)) ||
+        (el.parentElement !== null &&
+          el.parentElement !== row &&
+          LETTER.test(drawnText(el.parentElement)))
+      for (const root of roots) {
+        const lists = Array.from(root.querySelectorAll('[role=tree],[role=treegrid],ul,ol'))
+        for (const list of lists) {
+          if (!shown(list)) continue
+          // The header belongs to the outermost list (a tree's nested groups
+          // share their tree's header), within three levels around it.
+          let outer: Element = list
+          for (let a = list.parentElement; a && a !== root; a = a.parentElement)
+            if (a.matches('ul,ol,[role=tree],[role=treegrid]')) outer = a
+          let headed = false
+          for (let a = outer.parentElement, i = 0; a && i < 3; a = a.parentElement, i++)
+            if (a.querySelector('[role=columnheader],[data-slot="tree-columns"],thead'))
+              headed = true
+          if (headed) continue
+          const rows = Array.from(list.querySelectorAll(':scope > li, :scope > [role=treeitem]'))
+          let bare = 0
+          for (const row of rows.slice(0, 20)) {
+            const nums: Element[] = []
+            const w = document.createTreeWalker(row, NodeFilter.SHOW_TEXT)
+            for (let n = w.nextNode(); n; n = w.nextNode()) {
+              const host = n.parentElement
+              const text = (n.textContent ?? '').trim()
+              if (!host || !BARE.test(text) || hidden(host) || host.closest('.sr-only')) continue
+              // A nested list's rows are checked as their own list.
+              if (host.closest('li,[role=treeitem]') !== row) continue
+              if (!named(host, row)) nums.push(host)
+            }
+            if (nums.length >= 2) bare++
+          }
+          if (bare > 0)
+            out.bareCounts.push(
+              `${bare} row(s) of "${short(list.getAttribute('aria-label') ?? list.textContent, 30)}" end in bare numbers with no column header`
+            )
+        }
+      }
+    }
+
     // ---- underPinned: a notice that stays while the page scrolls, or text
     // under a sticky or fixed layer. Last, since it scrolls the page (and puts
     // it back), and in `main` only: an overlay is measured where it opened.
@@ -2692,6 +3473,136 @@ export async function findMatrixBreaks(
               )
               break
             }
+          }
+        }
+      }
+    }
+
+    // ---- toolbarFields / unlabelledField (owner report 2026-11-30: on
+    // /scope/domain-proof an unlabelled "example.com" add field sat on its
+    // own row above "Search domains", two look-alike boxes, one adds and one
+    // filters). A text field is an input that takes typed text, or a textarea;
+    // read-only and disabled fields show a value and are left out.
+    const TEXT_TYPES = new Set(['', 'text', 'search', 'email', 'url', 'tel', 'password', 'number'])
+    const isTextField = (el: Element) => {
+      if (el instanceof HTMLTextAreaElement) return !el.readOnly && !el.disabled
+      if (!(el instanceof HTMLInputElement)) return false
+      return TEXT_TYPES.has(el.type) && !el.readOnly && !el.disabled
+    }
+    const hasText = (el: Element | null) => !!el && shown(el) && !!short(el.textContent)
+    // A search box: the list search, a type=search field or a command
+    // palette input, named for assistive technology, with a search icon
+    // drawn beside it (within its wrapper).
+    // A search box: a field named for assistive technology (aria-label or
+    // aria-labelledby) with a search icon drawn inside its field, the mark
+    // that tells a sighted person it filters (the list search, a command
+    // palette, a picker's search). The icon is decorative (aria-hidden), so
+    // it is found by its box, not by `shown` (which leaves aria-hidden
+    // content out).
+    const isSearchBox = (el: HTMLInputElement | HTMLTextAreaElement) => {
+      const named = !!(el.getAttribute('aria-label') || el.getAttribute('aria-labelledby'))
+      if (!named || el instanceof HTMLTextAreaElement) return false
+      // A borderless input draws its field with its wrapper (a command
+      // palette's input row): the wrapper's box is the field then.
+      const ecs = getComputedStyle(el)
+      const borderless = ['Top', 'Right', 'Bottom', 'Left'].every(
+        (side) => parseFloat(ecs.getPropertyValue(`border-${side.toLowerCase()}-width`)) === 0
+      )
+      const f = (borderless && el.parentElement ? el.parentElement : el).getBoundingClientRect()
+      const inside = (g: Element) => {
+        const r = g.getBoundingClientRect()
+        const cs = getComputedStyle(g)
+        if (r.width < 8 || r.height < 8 || cs.visibility === 'hidden' || cs.display === 'none')
+          return false
+        const cx = (r.left + r.right) / 2
+        const cy = (r.top + r.bottom) / 2
+        return cx >= f.left && cx <= f.right && cy >= f.top && cy <= f.bottom
+      }
+      for (let a = el.parentElement, i = 0; a && i < 3; a = a.parentElement, i++)
+        if (Array.from(a.querySelectorAll('svg')).some(inside)) return true
+      return false
+    }
+    const visiblyLabelled = (el: HTMLInputElement | HTMLTextAreaElement) => {
+      if (Array.from(el.labels ?? []).some(hasText)) return true
+      const ids = (el.getAttribute('aria-labelledby') ?? '').split(/\s+/).filter(Boolean)
+      return ids.some((id) => hasText(document.getElementById(id)))
+    }
+    for (const root of roots) {
+      for (const bar of Array.from(root.querySelectorAll('[data-slot="list-toolbar"]'))) {
+        const fields = Array.from(bar.querySelectorAll('input, textarea')).filter(
+          (f) => isTextField(f) && shown(f)
+        )
+        if (fields.length > 1)
+          out.toolbarFields.push(
+            `${fields.length} text fields in one list toolbar (${fields.map((f) => `"${nameOf(f)}"`).join(', ')}) at ${selectorOf(bar)}`
+          )
+      }
+      for (const f of Array.from(root.querySelectorAll('input, textarea'))) {
+        if (!isTextField(f) || !shown(f)) continue
+        const field = f as HTMLInputElement | HTMLTextAreaElement
+        if (visiblyLabelled(field) || isSearchBox(field)) continue
+        out.unlabelledField.push(
+          `field "${nameOf(field) || '(no name)'}" has no visible label at ${selectorOf(field)}`
+        )
+      }
+    }
+
+    // ---- pageDeadRoom: from 1440 px, the page's content ends in one corner.
+    if (scope === 'main' && vw >= 1440) {
+      const stack = document.querySelector('[data-slot=page-stack]')
+      if (stack && shown(stack)) {
+        const sb = stack.getBoundingClientRect()
+        const SKIP = new Set(['page-header', 'page-tabs', 'tabs'])
+        const blocks = Array.from(stack.children).filter(
+          (c) => shown(c) && !SKIP.has(c.getAttribute('data-slot') ?? '')
+        )
+        const onlyEmpty =
+          blocks.length > 0 &&
+          blocks.every(
+            (b) =>
+              b.matches('[data-slot=empty-state], [data-slot=queue-empty]') ||
+              !!b.querySelector(
+                ':scope > [data-slot=empty-state], :scope > [data-slot=queue-empty]'
+              )
+          )
+        // What paints: text, a border, a fill, media and controls.
+        const paints = (el: Element) => {
+          const cs = getComputedStyle(el)
+          if (cs.visibility === 'hidden' || Number(cs.opacity) === 0) return false
+          if (/^(IMG|SVG|CANVAS|VIDEO|INPUT|TEXTAREA|SELECT|BUTTON|TABLE)$/i.test(el.tagName))
+            return true
+          if (cs.backgroundColor !== 'rgba(0, 0, 0, 0)' && cs.backgroundColor !== 'transparent')
+            return true
+          if (
+            ['Top', 'Right', 'Bottom', 'Left'].some(
+              (side) => parseFloat(cs.getPropertyValue(`border-${side.toLowerCase()}-width`)) > 0
+            )
+          )
+            return true
+          return Array.from(el.childNodes).some(
+            (n) => n.nodeType === Node.TEXT_NODE && (n.textContent ?? '').trim() !== ''
+          )
+        }
+        if (!onlyEmpty && sb.width > 0) {
+          let right = -Infinity
+          let height = 0
+          let looked = 0
+          for (const b of blocks) {
+            const bb = b.getBoundingClientRect()
+            height += bb.height
+            const all = [b, ...Array.from(b.querySelectorAll('*'))]
+            for (const el of all) {
+              if (++looked > 6000) break
+              const r = el.getBoundingClientRect()
+              if (r.width < 1 || r.height < 1 || !paints(el)) continue
+              right = Math.max(right, Math.min(r.right, sb.right))
+            }
+          }
+          const used = (right - sb.left) / sb.width
+          if (height >= 200 && Number.isFinite(right) && used < 0.7) {
+            out.pageDeadRoom.push(
+              `content ends at ${Math.round(used * 100)}% of the page (${Math.round(right - sb.left)} of ${Math.round(sb.width)} px)`
+            )
           }
         }
       }

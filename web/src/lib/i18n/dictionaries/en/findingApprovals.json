@@ -174,6 +174,8 @@
   "findingApprovals.policy.material.flag": "Flag it for review",
   "findingApprovals.policy.material.revoke": "Reopen the finding",
   "findingApprovals.policy.materialDescription": "What happens to a decision when the finding later becomes riskier.",
+  "findingApprovals.policy.materialProof": "Proved real after all",
+  "findingApprovals.policy.materialProofHint": "A finding marked not a real issue, even by two people, when a re-check or an exploit test reproduces it or its secret still works.",
   "findingApprovals.policy.materialSingleFP": "False positive decided by one person",
   "findingApprovals.policy.materialTitle": "When the finding changes",
   "findingApprovals.policy.platformValue": "Use default",

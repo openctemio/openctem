@@ -3,6 +3,7 @@
 package identityprovider
 
 import (
+	"strings"
 	"time"
 )
 
@@ -83,6 +84,42 @@ func (p Provider) JWKSURL(tenantIdentifier string) string {
 	return ""
 }
 
+// DefaultScopes are the scopes asked for when none are configured. Only
+// Microsoft Entra ID gets Graph's User.Read (its user info comes from
+// graph.microsoft.com/v1.0/me); Okta and Google refuse that scope with
+// invalid_scope, so they get the standard OpenID Connect scopes only.
+func DefaultScopes(p Provider) []string {
+	if p == ProviderEntraID {
+		return []string{"openid", "email", "profile", "User.Read"}
+	}
+	return []string{"openid", "email", "profile"}
+}
+
+// RequestScopes is the scope list sent to the provider: the stored scopes
+// without Microsoft Graph scopes when the provider is not Entra ID. Providers
+// created before DefaultScopes stored User.Read for every provider, and Okta
+// and Google refuse the whole sign-in for it.
+func RequestScopes(p Provider, scopes []string) []string {
+	if p == ProviderEntraID {
+		return scopes
+	}
+	out := make([]string, 0, len(scopes))
+	for _, sc := range scopes {
+		if isGraphScope(sc) {
+			continue
+		}
+		out = append(out, sc)
+	}
+	return out
+}
+
+// isGraphScope reports a Microsoft Graph permission scope (User.Read, or the
+// full https://graph.microsoft.com/... form).
+func isGraphScope(sc string) bool {
+	l := strings.ToLower(strings.TrimSpace(sc))
+	return l == "user.read" || strings.HasPrefix(l, "https://graph.microsoft.com/")
+}
+
 // IdentityProvider represents a tenant-scoped SSO configuration.
 type IdentityProvider struct {
 	id                    string
@@ -118,7 +155,7 @@ func New(
 		displayName:           displayName,
 		clientID:              clientID,
 		clientSecretEncrypted: clientSecretEncrypted,
-		scopes:                []string{"openid", "email", "profile", "User.Read"},
+		scopes:                DefaultScopes(provider),
 		autoProvision:         true,
 		defaultRole:           "viewer", // least privilege for SSO just-in-time members
 		isActive:              true,
@@ -146,7 +183,7 @@ func Reconstruct(
 		metadata = make(map[string]any)
 	}
 	if scopes == nil {
-		scopes = []string{"openid", "email", "profile", "User.Read"}
+		scopes = DefaultScopes(provider)
 	}
 	return &IdentityProvider{
 		id:                    id,

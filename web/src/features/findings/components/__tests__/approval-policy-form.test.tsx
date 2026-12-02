@@ -82,6 +82,20 @@ describe('Approvals editors: who approves, by risk', () => {
     expect(body.policy.tiers).toEqual({ 'false_positive.critical': 'dual' })
   })
 
+  it('lets an organization flag instead of reopening when a re-check proves a decision wrong', async () => {
+    update.mockResolvedValue(settingsOf())
+    render(<FindingApprovalsForm settings={settingsOf()} canEdit />)
+    const dialog = await openEditor(user, 'False positives')
+    const proof = dialog.getByRole('combobox', { name: 'Proved real after all' })
+    expect(proof).toHaveTextContent('Reopen the finding')
+    await user.click(proof)
+    await user.click(await screen.findByRole('option', { name: 'Flag it for review' }))
+    await user.click(dialog.getByRole('button', { name: 'Save' }))
+    const body = update.mock.calls[0][0] as { policy: Record<string, unknown> }
+    expect(body.policy.on_material_change_on_proof).toBe('flag')
+    expect(body.policy.on_material_change_single_person_fp).toBe('flag')
+  })
+
   it('refuses an acceptance cap above the platform maximum', async () => {
     render(<FindingApprovalsForm settings={settingsOf()} canEdit />)
     const dialog = await openEditor(user, 'Accepted risks')

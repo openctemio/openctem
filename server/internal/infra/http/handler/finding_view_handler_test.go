@@ -350,3 +350,21 @@ func TestFindingView_CarriesSourceRecordsThroughTheirOwnEndpoint(t *testing.T) {
 		t.Fatalf("failing records broke the view: %d %+v", rec.Code, resp.Parts[part])
 	}
 }
+
+// The "Needs a second look" read is a part of the view, under the exact URL
+// the web asks for (no trailing slash: the web server would redirect it).
+func TestFindingViewParts_IncludesDecisionReviews(t *testing.T) {
+	want := "/api/v1/findings/" + fvID + "/decision-reviews"
+	found := false
+	for _, p := range FindingViewParts(fvID) {
+		if p == want {
+			found = true
+		}
+		if strings.HasSuffix(p, "/decision-reviews/") {
+			t.Fatalf("part %s has a trailing slash", p)
+		}
+	}
+	if !found {
+		t.Fatalf("part %s missing from the finding view", want)
+	}
+}

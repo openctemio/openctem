@@ -371,6 +371,9 @@ type fakeDedupStore struct {
 func (s fakeDedupStore) ListPendingReviews(context.Context, string, *shared.DataScope) ([]postgres.AssetDedupReview, error) {
 	return nil, nil
 }
+func (s fakeDedupStore) CountPendingReviews(context.Context, string, *shared.DataScope) (int64, bool, error) {
+	return 0, false, nil
+}
 func (s fakeDedupStore) ApproveAndMergeReport(context.Context, string, string, string, *shared.DataScope) (*postgres.MergeReport, error) {
 	return s.report, s.err
 }

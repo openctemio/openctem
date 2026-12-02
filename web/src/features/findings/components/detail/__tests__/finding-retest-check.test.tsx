@@ -1,5 +1,5 @@
 /**
- * Retest check section (research/221)
+ * Retest check details (research/221), in the Proof of fix block's Retest details sheet
  * - nothing renders without a check and without findings:retest_checks:write
  * - a writer sees the empty state and opens the editor
  * - Save is enabled only after a valid validation of exactly this input
@@ -12,7 +12,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { FindingRetestCheckSection } from '../finding-retest-check'
+import { RetestCheckDetails } from '../finding-retest-check'
 import { RetestCheckProvenance } from '../finding-retest'
 import type { RetestCheck, RetestCheckValidation } from '../../../api/use-finding-retest-check'
 import { ApiClientError } from '@/lib/api/error-handler'
@@ -102,7 +102,7 @@ function validation(over: Partial<RetestCheckValidation> = {}): RetestCheckValid
 
 const finding = { id: 'f-1' }
 
-describe('FindingRetestCheckSection', () => {
+describe('RetestCheckDetails (retest details sheet)', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mockCheck = null
@@ -122,7 +122,7 @@ describe('FindingRetestCheckSection', () => {
       mockPerms = new Set([WRITE])
       mockRetests = [{ reason_code: code }]
       const user = userEvent.setup()
-      render(<FindingRetestCheckSection finding={urlFinding} />)
+      render(<RetestCheckDetails finding={urlFinding} />)
       expect(
         screen.getByText(
           'This template probes several paths. Add an HTTP assertion check pinned to https://shop.example.com/admin/login?next=%2F.'
@@ -139,7 +139,7 @@ describe('FindingRetestCheckSection', () => {
     (...rows) => {
       mockPerms = new Set([WRITE])
       mockRetests = rows.flat() as Array<{ reason_code?: string }>
-      render(<FindingRetestCheckSection finding={urlFinding} />)
+      render(<RetestCheckDetails finding={urlFinding} />)
       expect(screen.queryByText(/probes several paths/)).toBeNull()
     }
   )
@@ -147,19 +147,19 @@ describe('FindingRetestCheckSection', () => {
   it('shows the hint without the button to a reader', () => {
     mockCheck = check()
     mockRetests = [{ reason_code: 'endpoint_mismatch' }]
-    render(<FindingRetestCheckSection finding={urlFinding} />)
+    render(<RetestCheckDetails finding={urlFinding} />)
     expect(screen.getByText(/probes several paths/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Add a pinned check' })).toBeNull()
   })
 
   it('renders nothing without a check and without the write permission', () => {
-    const { container } = render(<FindingRetestCheckSection finding={finding} />)
+    const { container } = render(<RetestCheckDetails finding={finding} />)
     expect(container).toBeEmptyDOMElement()
   })
 
   it('shows the empty state with Add check to a writer', () => {
     mockPerms = new Set([WRITE])
-    render(<FindingRetestCheckSection finding={finding} />)
+    render(<RetestCheckDetails finding={finding} />)
     expect(screen.getByText(/No retest check/i)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Add check' })).toBeInTheDocument()
   })
@@ -168,7 +168,7 @@ describe('FindingRetestCheckSection', () => {
     mockPerms = new Set([WRITE])
     mockValidate.mockResolvedValue(validation())
     const user = userEvent.setup()
-    render(<FindingRetestCheckSection finding={finding} />)
+    render(<RetestCheckDetails finding={finding} />)
     await user.click(screen.getByRole('button', { name: 'Add check' }))
 
     const path = screen.getByLabelText('Path')
@@ -211,7 +211,7 @@ describe('FindingRetestCheckSection', () => {
       })
     )
     const user = userEvent.setup()
-    render(<FindingRetestCheckSection finding={finding} />)
+    render(<RetestCheckDetails finding={finding} />)
     await user.click(screen.getByRole('button', { name: 'Add check' }))
     await user.click(screen.getByRole('button', { name: 'Validate' }))
     expect(await screen.findAllByText('path must start with /')).not.toHaveLength(0)
@@ -222,7 +222,7 @@ describe('FindingRetestCheckSection', () => {
   it('warns about credential headers before sending', async () => {
     mockPerms = new Set([WRITE])
     const user = userEvent.setup()
-    render(<FindingRetestCheckSection finding={finding} />)
+    render(<RetestCheckDetails finding={finding} />)
     await user.click(screen.getByRole('button', { name: 'Add check' }))
     await user.click(screen.getByRole('button', { name: 'Add header' }))
     await user.type(screen.getByLabelText('Header name'), 'Authorization')
@@ -231,7 +231,7 @@ describe('FindingRetestCheckSection', () => {
 
   it('shows the saved check with digest, tier and calibration to a reader', () => {
     mockCheck = check()
-    render(<FindingRetestCheckSection finding={finding} />)
+    render(<RetestCheckDetails finding={finding} />)
     expect(screen.getByText('Reflected XSS on /search')).toBeInTheDocument()
     expect(screen.getByText(/sha256:abcdef123456/)).toBeInTheDocument()
     expect(screen.getByText('T1, active')).toBeInTheDocument()
@@ -241,20 +241,20 @@ describe('FindingRetestCheckSection', () => {
 
   it('offers Approve only to a scope approver when approval is required and missing', () => {
     mockCheck = check({ tier: 'T2', approval: { required: true, approved: false } })
-    const { rerender } = render(<FindingRetestCheckSection finding={finding} />)
+    const { rerender } = render(<RetestCheckDetails finding={finding} />)
     expect(screen.getByText('Awaiting approval')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument()
 
     mockPerms = new Set([APPROVE])
-    rerender(<FindingRetestCheckSection finding={finding} />)
+    rerender(<RetestCheckDetails finding={finding} />)
     expect(screen.getByRole('button', { name: 'Approve' })).toBeInTheDocument()
 
     mockCheck = check({ tier: 'T2', approval: { required: true, approved: true } })
-    rerender(<FindingRetestCheckSection finding={finding} />)
+    rerender(<RetestCheckDetails finding={finding} />)
     expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument()
 
     mockCheck = check({ tier: 'T1', approval: { required: false, approved: false } })
-    rerender(<FindingRetestCheckSection finding={finding} />)
+    rerender(<RetestCheckDetails finding={finding} />)
     expect(screen.queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument()
   })
 
@@ -265,7 +265,7 @@ describe('FindingRetestCheckSection', () => {
       new ApiClientError('the author cannot approve their own check', 'CONFLICT', 409)
     )
     const user = userEvent.setup()
-    render(<FindingRetestCheckSection finding={finding} />)
+    render(<RetestCheckDetails finding={finding} />)
     await user.click(screen.getByRole('button', { name: 'Approve' }))
     expect(mockApprove).not.toHaveBeenCalled()
     await user.click(

@@ -18,7 +18,6 @@ import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { Label } from '@/components/ui/label'
 import {
   Select,
   SelectContent,
@@ -40,11 +39,10 @@ import {
 } from '../hooks/use-easm-network-seeds'
 import { useEASMSettings } from '../hooks/use-easm-settings'
 import { BreakText } from '@/features/shared/components/break-text'
-import {
-  FieldError,
-  fieldErrorProps,
-  focusFirstInvalid,
-} from '@/features/shared/components/forms/field-error'
+import { FormDialog, FormField, FormStack } from '@/features/shared/components/forms'
+import { ListToolbar } from '@/features/shared/components/list-toolbar'
+import { ListToolbarTitle } from '@/features/shared/components/list-title-row'
+import { ToolbarAction } from '@/features/shared/components/toolbar-action'
 
 type SeedKind = 'asn' | 'org_name'
 
@@ -232,6 +230,96 @@ function SeedCard({
   )
 }
 
+/**
+ * The add surface of the Networks list (a dialog, a bottom sheet on a phone):
+ * the kind and the value, each under its label.
+ */
+function AddNetworkSeedDialog({
+  open,
+  onOpenChange,
+  onAdd,
+}: {
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onAdd: (kind: SeedKind, value: string) => Promise<void>
+}) {
+  const { t } = useTranslation()
+  const [kind, setKind] = useState<SeedKind>('asn')
+  const [value, setValue] = useState('')
+  const [valueError, setValueError] = useState<string | null>(null)
+  const [saving, setSaving] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const submit = async () => {
+    if (!value.trim()) {
+      setValueError(t('networkSeeds.valueRequired', 'Enter an AS number or an organization name.'))
+      return
+    }
+    setSaving(true)
+    setError(null)
+    try {
+      await onAdd(kind, value)
+      onOpenChange(false)
+    } catch (e) {
+      setError(getErrorMessage(e, t('networkSeeds.addFailed', 'Could not add the seed')))
+    } finally {
+      setSaving(false)
+    }
+  }
+  return (
+    <FormDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={t('networkSeeds.addTitle', 'Add a network starting point')}
+      description={t(
+        'networkSeeds.addDescription',
+        'It is looked up in public routing data (RIPEstat; the value is sent there).'
+      )}
+      submitLabel={t('networkSeeds.add', 'Add seed')}
+      onSubmit={() => void submit()}
+      submitting={saving}
+      error={error}
+      dirty={value.trim() !== ''}
+    >
+      <FormStack>
+        <FormField label={t('networkSeeds.kind', 'Kind')} required={false}>
+          <Select value={kind} onValueChange={(v) => setKind(v as SeedKind)}>
+            <SelectTrigger>
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="asn">{t('networkSeeds.kindAsn', 'AS number')}</SelectItem>
+              <SelectItem value="org_name">{t('networkSeeds.kindOrg', 'Organization')}</SelectItem>
+            </SelectContent>
+          </Select>
+        </FormField>
+        <FormField
+          label={
+            kind === 'asn'
+              ? t('networkSeeds.kindAsn', 'AS number')
+              : t('networkSeeds.orgValue', 'Organization name')
+          }
+          error={valueError}
+        >
+          <Input
+            value={value}
+            maxLength={200}
+            autoComplete="off"
+            placeholder={
+              kind === 'asn'
+                ? t('networkSeeds.asnPlaceholder', 'AS64500')
+                : t('networkSeeds.orgPlaceholder', 'Example Corporation')
+            }
+            onChange={(e) => {
+              setValue(e.target.value)
+              setValueError(null)
+            }}
+          />
+        </FormField>
+      </FormStack>
+    </FormDialog>
+  )
+}
+
 export function EASMNetworkSeedsPanel() {
   const { t } = useTranslation()
   const { can } = usePermissions()
@@ -240,11 +328,7 @@ export function EASMNetworkSeedsPanel() {
   const { seeds, max, error, isLoading, mutate } = useEASMNetworkSeeds()
   const { settings } = useEASMSettings()
   const lookupsOff = settings?.network_lookups_enabled === false
-  const [kind, setKind] = useState<SeedKind>('asn')
-  const [value, setValue] = useState('')
-  const [saving, setSaving] = useState(false)
-  const [valueError, setValueError] = useState<string | null>(null)
-  const valueField = fieldErrorProps('network-seed-value', valueError)
+  const [adding, setAdding] = useState(false)
   const [removing, setRemoving] = useState<EASMNetworkSeed | null>(null)
 
   if (error) {
@@ -257,20 +341,21 @@ export function EASMNetworkSeedsPanel() {
     )
   }
 
+  // Adds a seed; a failure is thrown to the caller (the add surface shows it
+  // in place, a seed card's "Add as seed" as a toast).
+  const addSeed = async (k: SeedKind, v: string) => {
+    await addNetworkSeed(k, v.trim())
+    toast.success(t('networkSeeds.added', 'Seed added; looking it up'))
+    void mutate()
+    // The lookup runs in the background: read once more when it is likely done.
+    setTimeout(() => void mutate(), LOOKUP_SETTLE_MS)
+  }
   const add = async (k: SeedKind, v: string) => {
     if (!v.trim()) return
-    setSaving(true)
     try {
-      await addNetworkSeed(k, v.trim())
-      toast.success(t('networkSeeds.added', 'Seed added; looking it up'))
-      setValue('')
-      void mutate()
-      // The lookup runs in the background: read once more when it is likely done.
-      setTimeout(() => void mutate(), LOOKUP_SETTLE_MS)
+      await addSeed(k, v)
     } catch (e) {
       toast.error(getErrorMessage(e, t('networkSeeds.addFailed', 'Could not add the seed')))
-    } finally {
-      setSaving(false)
     }
   }
 
@@ -311,60 +396,22 @@ export function EASMNetworkSeedsPanel() {
           )}
         </p>
       )}
-      {canWrite && seeds.length < max && (
-        <form
-          className="flex flex-wrap items-end gap-2"
-          onSubmit={(e) => {
-            e.preventDefault()
-            if (!value.trim()) {
-              setValueError(
-                t('networkSeeds.valueRequired', 'Enter an AS number or an organization name.')
-              )
-              focusFirstInvalid(e.currentTarget)
-              return
-            }
-            void add(kind, value)
-          }}
-        >
-          <div className="flex flex-col gap-1">
-            <Label htmlFor="network-seed-kind">{t('networkSeeds.kind', 'Kind')}</Label>
-            <Select value={kind} onValueChange={(v) => setKind(v as SeedKind)}>
-              <SelectTrigger id="network-seed-kind" className="w-44">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="asn">{t('networkSeeds.kindAsn', 'AS number')}</SelectItem>
-                <SelectItem value="org_name">
-                  {t('networkSeeds.kindOrg', 'Organization')}
-                </SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="min-w-56 flex-1 space-y-1">
-            <Label htmlFor="network-seed-value">{t('networkSeeds.value', 'Value')}</Label>
-            <Input
-              id="network-seed-value"
-              value={value}
-              maxLength={200}
-              placeholder={
-                kind === 'asn'
-                  ? t('networkSeeds.asnPlaceholder', 'AS64500')
-                  : t('networkSeeds.orgPlaceholder', 'Example Corporation')
-              }
-              onChange={(e) => {
-                setValue(e.target.value)
-                setValueError(null)
-              }}
-              {...valueField.control}
+      {/* One toolbar (owner 2026-11-30): the list's name and its add action.
+          The seed is typed in the add surface, under its labels. */}
+      <ListToolbar
+        title={<ListToolbarTitle title={t('networkSeeds.listTitle', 'Network starting points')} />}
+        end={
+          canWrite ? (
+            <ToolbarAction
+              primary
+              icon={Plus}
+              label={t('networkSeeds.add', 'Add seed')}
+              disabled={seeds.length >= max}
+              onClick={() => setAdding(true)}
             />
-            <FieldError {...valueField.message} />
-          </div>
-          <Button type="submit" disabled={saving}>
-            <Plus className="me-1 h-4 w-4" aria-hidden />
-            {t('networkSeeds.add', 'Add seed')}
-          </Button>
-        </form>
-      )}
+          ) : undefined
+        }
+      />
       {!isLoading && seeds.length === 0 ? (
         <EmptyState
           icon={Network}
@@ -389,6 +436,12 @@ export function EASMNetworkSeedsPanel() {
           ))}
         </div>
       )}
+      <AddNetworkSeedDialog
+        key={adding ? 'open' : 'closed'}
+        open={adding}
+        onOpenChange={setAdding}
+        onAdd={addSeed}
+      />
       <ConfirmDialog
         open={!!removing}
         onOpenChange={(open) => !open && setRemoving(null)}

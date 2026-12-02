@@ -116,8 +116,7 @@ import { Button } from '@/components/ui/button'
 import { ActionMenu, type ActionMenuEntry } from '@/components/ui/action-menu'
 import { DecorativeText } from '@/components/ui/decorative-text'
 import { Tag } from '@/components/ui/tag'
-import { Select, SelectContent, SelectItem, SelectTrigger } from '@/components/ui/select'
-import { ToolbarSlot } from '@/features/shared/components/toolbar-slot'
+import { ToolbarSelect } from '@/features/shared/components/toolbar-select'
 import {
   ListCount,
   ListTitleRow,
@@ -168,6 +167,7 @@ import {
   withOwnedFields,
 } from '@/features/findings/filters/contract'
 import { NON_FILTER_PARAMS, readFilters } from '@/features/findings/filters/model'
+import { reachableRows } from '@/lib/list-reach'
 import { applyTextFilter, filterParams } from '@/features/findings/filters/filter-query-mode'
 import {
   FROM_VIEW_PARAM,
@@ -2114,6 +2114,8 @@ function FindingsContent() {
 
   // The grouped views do not load the flat page; the tab count is the same number.
   const total = findingsResponse?.total ?? 0
+  // The pager offers only pages the server answers (beyond that: narrow the filter).
+  const reachable = reachableRows(total)
 
   // Dismiss acts on the checked rows, or on every finding the filter selects
   // (with the count the user saw; the server refuses a changed one).
@@ -2503,45 +2505,25 @@ function FindingsContent() {
     query: queryMode.query,
   }
 
-  const groupByLabels = [
-    t('findings.toolbar.groupNone', 'Group'),
-    ...GROUP_BY_DIMENSIONS.map((d) => t(GROUP_BY_LABEL_KEYS[d], GROUP_BY_LABELS[d])),
-  ]
-  const groupByText = groupBy
-    ? t(GROUP_BY_LABEL_KEYS[groupBy], GROUP_BY_LABELS[groupBy])
-    : groupByLabels[0]
   const groupBySelect = (
-    <Select
+    <ToolbarSelect
+      icon={Layers}
+      label={t('findings.toolbar.groupBy', 'Group by')}
       value={groupBy ?? 'none'}
+      options={[
+        { value: 'none', label: t('findings.toolbar.groupNone', 'No grouping') },
+        ...GROUP_BY_DIMENSIONS.map((d) => ({
+          value: d,
+          label: t(GROUP_BY_LABEL_KEYS[d], GROUP_BY_LABELS[d]),
+        })),
+      ]}
       onValueChange={(v) => {
         setViewParam('')
         setGroupParam(v === 'none' ? '' : v)
       }}
-    >
-      <SelectTrigger
-        iconOnlyBelow="@5xl/toolbar"
-        className="w-auto gap-2"
-        aria-label={t('findings.toolbar.groupLabel', 'Group findings')}
-        // The value, in full, as the tooltip and the accessible description.
-        title={groupByText}
-      >
-        <Layers className="h-4 w-4 text-muted-foreground" />
-        {/* One width whatever the grouping: sized by every label. */}
-        <span className="sr-only @5xl/toolbar:not-sr-only group-data-[fold=true]/toolbar:sr-only">
-          <ToolbarSlot options={groupByLabels} className="max-w-40">
-            {groupByText}
-          </ToolbarSlot>
-        </span>
-      </SelectTrigger>
-      <SelectContent>
-        <SelectItem value="none">{t('findings.toolbar.groupNone', 'Group')}</SelectItem>
-        {GROUP_BY_DIMENSIONS.map((d) => (
-          <SelectItem key={d} value={d}>
-            {t(GROUP_BY_LABEL_KEYS[d], GROUP_BY_LABELS[d])}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+      iconOnlyBelow="@5xl/toolbar"
+      data-testid="findings-group-by"
+    />
   )
 
   const refreshButton = (
@@ -3165,7 +3147,6 @@ function FindingsContent() {
           columns={columns}
           // Widths follow the header and the rows on screen; they settle once
           // per filter set (paging and sorting keep them).
-          columnSizing="content"
           sizingKey={dataSetKey}
           // The first load keeps the real toolbar and chips row over
           // placeholder rows: nothing above the rows moves when they arrive.
@@ -3187,7 +3168,8 @@ function FindingsContent() {
           beforeRows={benchmarks}
           getRowId={(f) => f.id}
           manualPagination
-          rowCount={countUnknown ? undefined : total}
+          rowCount={countUnknown ? undefined : reachable.rows}
+          rowCountCapped={reachable.capped}
           pagination={pagination}
           onPaginationChange={setPagination}
           pageSizeOptions={PAGE_SIZES}

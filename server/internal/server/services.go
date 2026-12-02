@@ -1500,6 +1500,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.DashboardWidgets.SetAttackPaths(s.AttackSurface)
 	s.Posture = postureapp.NewService(repos.EASMPosture, s.DataScope, log.With("service", "easm-posture"))
 	s.DashboardWidgets.SetPosture(s.Posture)
+	s.DashboardWidgets.SetComplianceBenchmarks(repos.ComplianceChecks)
 	// Saved list views (D15): one page config per page that has views.
 	s.SavedView = savedviewapp.NewService(repos.SavedView, map[string]savedviewapp.PageConfig{
 		savedview.PageFindings: {
@@ -1541,6 +1542,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.Vulnerability.SetApprovalRepository(repos.FindingApproval) // Wire approval workflow
 	// An AI agent never lowers risk alone, whatever the organization's levels.
 	s.Vulnerability.SetAIAgentChecker(repos.AIAnalysis)
+	s.Vulnerability.SetDecisionKeepStore(repos.FindingDecisionKeep) // review flags and keeping a decision
 	s.Vulnerability.SetSeverityRequestRepository(repos.SeverityRequest)
 	s.Vulnerability.SetAccessControlRepository(repos.AccessControl)
 	s.Vulnerability.SetAssigneeProfileReader(repos.AccessControl) // list rows carry the assignee name
@@ -1613,6 +1615,10 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// Feed relay (RFC-142): the signed releases (vulnerability data with
 	// KEV and EPSS, release notices) through a platform relay sensor.
 	s.FeedRelay = newFeedRelayService(cfg, deps.DB, repos, s, log)
+	if s.FeedRelay != nil && repos.AdminAuditLog != nil {
+		// A relay sensor designated on enrollment is audited (critical).
+		s.FeedRelay.SetAudit(repos.AdminAuditLog)
+	}
 	s.FeedWatch = newFeedWatch(repos, s, log)
 	s.VersionCheck = versioncheck.New(postgres.NewVersionCheckRepository(&postgres.DB{DB: deps.DB}), versioncheck.Config{
 		Enabled: cfg.Worker.VersionCheckEnabled, URL: cfg.Worker.VersionCheckURL,
@@ -3451,6 +3457,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// Wire engine and finding repo to assignment rule service for TestRule
 	s.AssignmentRule.SetAssignmentEngine(assignmentEngine)
 	s.AssignmentRule.SetFindingRepository(repos.Finding)
+	s.AssignmentRule.SetDataScope(s.DataScope)
 
 	// Initialize permission sync services
 	s.PermVersion = accesscontrol.NewPermissionVersionService(deps.RedisClient, log)

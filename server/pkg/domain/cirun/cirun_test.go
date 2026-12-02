@@ -120,6 +120,8 @@ func TestRulesAdmit(t *testing.T) {
 		{"event not listed", Rules{Owners: []string{"acme"}, Events: []string{"pull_request"}}, c, RefuseEvent},
 		{"fork event refused by default", Rules{Owners: []string{"acme"}}, githubClaims(map[string]any{"event_name": "pull_request_target"}), RefuseForkPullRequest},
 		{"workflow_run refused by default", Rules{Owners: []string{"acme"}}, githubClaims(map[string]any{"event_name": "workflow_run"}), RefuseForkPullRequest},
+		{"issue_comment refused by default", Rules{Owners: []string{"acme"}}, githubClaims(map[string]any{"event_name": "issue_comment"}), RefuseForkPullRequest},
+		{"issue_comment when fork events are allowed", Rules{Owners: []string{"acme"}, AllowForkPullRequests: true}, githubClaims(map[string]any{"event_name": "issue_comment"}), ""},
 		{"fork event when allowed", Rules{Owners: []string{"acme"}, AllowForkPullRequests: true}, githubClaims(map[string]any{"event_name": "pull_request_target"}), ""},
 		{"protected ref required", Rules{Owners: []string{"acme"}, RequireProtectedRef: true}, c, RefuseRefNotProtected},
 		// GitHub: a protected deployment environment is the proof; a
@@ -418,7 +420,7 @@ func TestForkEventsAreNeverDefaultBranchRuns(t *testing.T) {
 	if IsDefaultBranchRun(push, "develop") {
 		t.Fatal("a push to main is not a run of develop")
 	}
-	for _, ev := range []string{"pull_request_target", "workflow_run"} {
+	for _, ev := range []string{"pull_request_target", "workflow_run", "issue_comment"} {
 		c := githubClaims(map[string]any{"event_name": ev})
 		if c.Branch != "main" {
 			t.Fatalf("%s: branch claim %q", ev, c.Branch)

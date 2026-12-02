@@ -140,9 +140,9 @@ export function FindingQueue({
         },
         {
           accessorKey: 'status',
-          // Whole or not at all: below a 700 px frame (a tablet) the column
-          // leaves (the finding's page and the phone card show the status).
-          meta: { kind: 'status', hideBelow: 700 },
+          // Whole or not at all: on a frame too narrow for every column it
+          // leaves first (the finding's page and the phone card show the status).
+          meta: { kind: 'status', dropOrder: 1 },
           enableSorting: false,
           header: ({ column }) => (
             <DataTableColumnHeader column={column} title={t('myWork.columns.status')} />

@@ -341,3 +341,18 @@ func TestFindingsRelatedCVEs_TakesTheListFilter(t *testing.T) {
 		t.Errorf("bad filter: %d %.200s", status, body)
 	}
 }
+
+// The list answers a page after the first: the paging params are not filters.
+func TestFindingsList_PageTwoLoads(t *testing.T) {
+	h := newGroupScopeHarness(t)
+	admin := flCaller{"owner", h.owner, true}
+	for _, q := range []string{
+		"page=1&per_page=1", "page=2&per_page=1", "page=2&per_page=1&state=open&sort=-severity&include=practice_counts",
+		"page=2&per_page=25&status_not=draft,in_review&practice_not=compliance",
+	} {
+		status, _, body := h.listFindings(t, admin, q)
+		if status != http.StatusOK {
+			t.Errorf("?%s = %d %.300s, want 200", q, status, body)
+		}
+	}
+}

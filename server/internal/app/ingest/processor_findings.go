@@ -436,18 +436,30 @@ func (p *FindingProcessor) processBatch(
 		func(fm *findingMeta, former []string) { fm.aliasFormer = former })
 
 	// Step 1a: the version-2 identity, computed on the server (RFC-043 §4.2).
-	applyIdentityV2Of(p, tenantID, candidates, func(fm *findingMeta) (shared.ID, *ctis.Finding) { return fm.assetID, &fm.finding },
-		func(fm *findingMeta, k vulnerability.IdentityKey, formers []string) {
-			fm.identity = &k
-			fm.fingerprint = k.Fingerprint()
-			fm.base = ""
-			fm.formers = formers
-			for _, a := range fm.aliasFormer {
-				if a != fm.fingerprint {
-					fm.formers = append(fm.formers, a)
-				}
+	setIdentity := func(fm *findingMeta, k vulnerability.IdentityKey, formers []string) {
+		fm.identity = &k
+		fm.fingerprint = k.Fingerprint()
+		fm.base = ""
+		fm.formers = formers
+		for _, a := range fm.aliasFormer {
+			if a != fm.fingerprint {
+				fm.formers = append(fm.formers, a)
 			}
-		})
+		}
+	}
+	applyIdentityV2Of(p, tenantID, candidates, func(fm *findingMeta) (shared.ID, *ctis.Finding) { return fm.assetID, &fm.finding },
+		setIdentity)
+
+	// Step 1a': in a report that is not a full scan, a SAST result whose
+	// occurrence among twin snippets cannot be trusted takes a key of its
+	// own, so it never lands on (and is never hidden by) a stored copy's
+	// decision (sast_twin_guard.go).
+	if n := guardSASTTwinsOf(ctx, p, tenantID, twinGuardCoverage(report), candidates,
+		func(fm *findingMeta) (shared.ID, *ctis.Finding, *vulnerability.IdentityKey) {
+			return fm.assetID, &fm.finding, fm.identity
+		}, setIdentity); n > 0 {
+		p.logger.Info("ingest: twin snippets keyed apart from their stored copies", "results", n)
+	}
 
 	// Step 1b: a network finding without a CVE used to be keyed without its
 	// port (RFC-043 P0). Hand a row stored under that old key to the first port
