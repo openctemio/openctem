@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { FilterChipsRow } from '@/features/shared/components/filter-chips-row'
 import { useTranslation } from '@/context/i18n-provider'
 import { toDisplayText } from '@/lib/untrusted-text'
+import { formatNumber } from '@/lib/app-locale'
 import { FilterChip, type FilterChipEdit } from './filter-chip'
 import { AdvancedChip, FQ_PARAM } from './filter-query-mode'
 import {
@@ -235,7 +236,7 @@ export function InvalidFilterNotice({
             'findings.filter.pageTooDeep',
             'This page goes past result {max}, the deepest a list opens',
             {
-              max: MAX_LIST_OFFSET.toLocaleString(),
+              max: formatNumber(MAX_LIST_OFFSET),
             }
           )}
         </AlertTitle>
