@@ -191,14 +191,20 @@ func (r *IOCRepository) ListByTenant(ctx context.Context, tenantID shared.ID, li
 // never surface another tenant's finding title. This is a read-only
 // projection for the "why was this reopened?" UI — not part of the
 // ioc.Repository contract.
-func (r *IOCRepository) ListMatchesByIOC(ctx context.Context, tenantID, iocID shared.ID, limit, offset int) ([]ioc.MatchDetail, error) {
+//
+// A match that reopened a finding the caller may not see (findingVisibleCond:
+// data scope and pentest campaign visibility) is left out: its finding id
+// and title are finding data. scope is the caller's data scope (nil for an
+// unrestricted caller); the pentest rule follows the finding viewer on ctx.
+func (r *IOCRepository) ListMatchesByIOC(ctx context.Context, tenantID, iocID shared.ID, limit, offset int, scope *shared.DataScope) ([]ioc.MatchDetail, error) {
 	if limit <= 0 || limit > 200 {
 		limit = 50
 	}
 	if offset < 0 {
 		offset = 0
 	}
-	const q = `
+	visible, args := findingVisibleCond(ctx, "f", "$1", scope, []any{tenantID.String(), iocID.String(), limit, offset})
+	q := `
 		SELECT m.id, m.tenant_id, m.ioc_id, m.telemetry_event_id,
 		       m.finding_id, m.reopened, m.matched_at,
 		       COALESCE(f.title, '')
@@ -206,9 +212,10 @@ func (r *IOCRepository) ListMatchesByIOC(ctx context.Context, tenantID, iocID sh
 		LEFT JOIN findings f
 		       ON f.id = m.finding_id AND f.tenant_id = m.tenant_id
 		WHERE m.tenant_id = $1 AND m.ioc_id = $2
+		  AND (m.finding_id IS NULL OR (f.id IS NOT NULL AND ` + visible + `))
 		ORDER BY m.matched_at DESC
 		LIMIT $3 OFFSET $4`
-	rows, err := r.db.QueryContext(ctx, q, tenantID.String(), iocID.String(), limit, offset)
+	rows, err := r.db.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, fmt.Errorf("list ioc matches: %w", err)
 	}
@@ -230,14 +237,17 @@ func (r *IOCRepository) ListMatchesByIOC(ctx context.Context, tenantID, iocID sh
 // This is the tenant-wide Detect/Respond feed: "which runtime detections fired
 // and what did they reopen", across all indicators — the read side of the SIEM
 // ingest loop (POST /telemetry-events → correlate → reopen).
-func (r *IOCRepository) ListMatchesByTenant(ctx context.Context, tenantID shared.ID, limit, offset int) ([]ioc.MatchDetail, error) {
+// Like ListMatchesByIOC, a match of a finding the caller may not see is left
+// out.
+func (r *IOCRepository) ListMatchesByTenant(ctx context.Context, tenantID shared.ID, limit, offset int, scope *shared.DataScope) ([]ioc.MatchDetail, error) {
 	if limit <= 0 || limit > 200 {
 		limit = 50
 	}
 	if offset < 0 {
 		offset = 0
 	}
-	const q = `
+	visible, args := findingVisibleCond(ctx, "f", "$1", scope, []any{tenantID.String(), limit, offset})
+	q := `
 		SELECT m.id, m.tenant_id, m.ioc_id, m.telemetry_event_id,
 		       m.finding_id, m.reopened, m.matched_at,
 		       COALESCE(f.title, ''),
@@ -248,9 +258,10 @@ func (r *IOCRepository) ListMatchesByTenant(ctx context.Context, tenantID shared
 		LEFT JOIN iocs i
 		       ON i.id = m.ioc_id AND i.tenant_id = m.tenant_id
 		WHERE m.tenant_id = $1
+		  AND (m.finding_id IS NULL OR (f.id IS NOT NULL AND ` + visible + `))
 		ORDER BY m.matched_at DESC
 		LIMIT $2 OFFSET $3`
-	rows, err := r.db.QueryContext(ctx, q, tenantID.String(), limit, offset)
+	rows, err := r.db.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, fmt.Errorf("list tenant ioc matches: %w", err)
 	}

@@ -641,6 +641,7 @@ func (r *FindingIssueLinkRepository) IssueGroup(ctx context.Context, tenantID, f
 		LEFT JOIN finding_issue_links l ON l.tenant_id = f.tenant_id AND l.member_id = f.id AND l.primary_id = $2::uuid AND l.state = 'active'
 		LEFT JOIN assets a ON a.id = f.asset_id AND a.tenant_id = f.tenant_id
 		WHERE f.tenant_id = $1 AND (f.id = $2::uuid OR l.id IS NOT NULL)
+		  AND `+findingViewerCond(ctx, "f", "$1", nil)+`
 		ORDER BY (f.id = $2::uuid) DESC, f.created_at, f.id
 		LIMIT $3`, tenant, primary, issuelink.MaxMembers+1)
 	if err != nil {
