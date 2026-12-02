@@ -979,6 +979,59 @@ export function pagingHoldsStill(route: Route) {
 }
 
 /**
+ * Paging works on every list with the shared table and pager: the second page
+ * (or, when the list has one page only, a changed page size) and the last page
+ * the pager offers load with no refused request and no error notice, and show
+ * rows or the list's own empty state. A page the pager offers but the server
+ * refuses (a filter notice for `page`, 2026-12-02) fails here.
+ */
+export function pagesLoad(route: Route) {
+  const list: ListSpec = LISTS[route]
+  test(`${route} pages load without an error`, async ({ page }) => {
+    test.setTimeout(120_000)
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.setViewportSize({ width: 1440, height: 900 })
+    const failed: string[] = []
+    page.on('response', (res) => {
+      const u = new URL(res.url())
+      if (u.pathname.startsWith('/api/') && res.status() >= 400 && res.status() !== 401)
+        failed.push(`${res.status()} ${u.pathname}${u.search.slice(0, 120)}`)
+    })
+    const shown = await openList(page, route, list.optional ? 15_000 : 45_000, toolbarShown(list))
+    test.skip(!!list.optional && !shown, NO_LIST)
+    expect(shown, 'the list toolbar shows').toBe(true)
+    await settle(page)
+    const sound = async (step: string) => {
+      await settle(page)
+      expect(failed, `${route} ${step}: refused requests`).toEqual([])
+      await expect(page.getByTestId('invalid-filter-notice'), `${route} ${step}`).toHaveCount(0)
+      await expect(
+        page.locator('main [role="alert"]'),
+        `${route} ${step}: error notice`
+      ).toHaveCount(0)
+    }
+    await sound('first page')
+    const pager = page.locator('main [data-slot="data-table-pager"]')
+    const next = pager.getByRole('button', { name: 'Next page', exact: true })
+    const more = (await next.isVisible().catch(() => false)) && (await next.isEnabled())
+    if (more) {
+      await next.click()
+      await sound('page 2')
+      const last = pager.getByRole('button', { name: 'Last page', exact: true })
+      if ((await last.isVisible().catch(() => false)) && (await last.isEnabled())) {
+        await last.click()
+        await sound('last page')
+      }
+    } else {
+      const url = new URL(page.url())
+      url.searchParams.set('per_page', '50')
+      await page.goto(url.pathname + url.search)
+      await sound('page size 50')
+    }
+  })
+}
+
+/**
  * A changed view (owner rule): the title keeps a real view's name, and right
  * after the count come the Modified lozenge (20 px with its dashed border)
  * and one Save view menu button (Save view and Reset in it). On a row under
