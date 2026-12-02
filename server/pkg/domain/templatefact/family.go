@@ -79,15 +79,18 @@ func (m *Map) addFamilies(families []Family) error {
 		if err := f.Validate(); err != nil {
 			return fmt.Errorf("family %s: %w", f.ID, err)
 		}
-		if ids[f.ID] {
-			return fmt.Errorf("%w: family id %s appears twice", ErrInvalid, f.ID)
+		// A family's id is its curated name (a slug of the pack), not a
+		// record id.
+		name := f.ID
+		if ids[name] {
+			return fmt.Errorf("%w: family %q appears twice", ErrInvalid, name)
 		}
-		ids[f.ID] = true
+		ids[name] = true
 		for _, t := range f.Templates {
 			if prev, dup := m.family[t]; dup {
-				return fmt.Errorf("%w: template %s is in families %s and %s", ErrInvalid, t, prev, f.ID)
+				return fmt.Errorf("%w: template %q is in families %q and %q", ErrInvalid, t, prev, name)
 			}
-			m.family[t] = f.ID
+			m.family[t] = name
 		}
 	}
 	m.nfam = len(families)
