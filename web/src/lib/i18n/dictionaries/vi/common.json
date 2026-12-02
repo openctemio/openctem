@@ -278,6 +278,7 @@
   "common.table.hideColumn": "Ẩn",
   "common.table.lastPage": "Trang cuối",
   "common.table.lastPageCapped": "Số kết quả khớp nhiều hơn số đã đếm. Hãy thu hẹp danh sách.",
+  "common.table.lastPagePastReach": "Chỉ xem theo trang được {max} mục đầu tiên. Hãy thu hẹp danh sách để xem phần còn lại.",
   "common.table.lastPageUnknown": "Chưa biết tổng số",
   "common.table.loading": "Đang tải",
   "common.table.matchingTooMany": "Tối đa {max} mục mỗi lần: hãy thu hẹp bộ lọc",
