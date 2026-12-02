@@ -3,7 +3,8 @@
 /**
  * How long a branch may go unscanned before a finding open on it reads "Not
  * scanned since <date>" on the finding page. Display only: it changes no
- * status. Reading needs settings:read, saving settings:write.
+ * status. Reading needs settings:read; saving needs settings:write and the
+ * owner or administrator role (useCanMutate reads the route gate).
  */
 
 import useSWR from 'swr'

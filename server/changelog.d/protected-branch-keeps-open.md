@@ -14,5 +14,5 @@
 
 ### Added: branch status setting
 
-- Settings, Findings and assets, Branch status: after how many days (1 to 365, default 30) an open branch occurrence reads "not scanned since <date>" on the finding page. `GET/PUT /api/v1/organization/settings/branch-state` (`settings:read` / `settings:write`), audited.
+- Settings, Findings and assets, Branch status: after how many days (1 to 365, default 30) an open branch occurrence reads "not scanned since <date>" on the finding page. `GET/PUT /api/v1/organization/settings/branch-state` (`settings:read`; changing it needs `settings:write` and the owner or administrator role), audited.
 - Docs: server/docs/architecture/branch-only-findings.md
