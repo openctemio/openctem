@@ -8,6 +8,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/openctemio/openctem/server/internal/app/datascope"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/ioc"
@@ -36,8 +37,8 @@ type FindingTenantChecker interface {
 // reason to carry. A nil lister makes GET /iocs/{id}/matches return an
 // empty page rather than panic (tests / not-yet-wired deployments).
 type IOCMatchLister interface {
-	ListMatchesByIOC(ctx context.Context, tenantID, iocID shared.ID, limit, offset int) ([]ioc.MatchDetail, error)
-	ListMatchesByTenant(ctx context.Context, tenantID shared.ID, limit, offset int) ([]ioc.MatchDetail, error)
+	ListMatchesByIOC(ctx context.Context, tenantID, iocID shared.ID, limit, offset int, scope *shared.DataScope) ([]ioc.MatchDetail, error)
+	ListMatchesByTenant(ctx context.Context, tenantID shared.ID, limit, offset int, scope *shared.DataScope) ([]ioc.MatchDetail, error)
 }
 
 // IOCHandler exposes CRUD for the tenant's indicator-of-compromise
@@ -48,7 +49,10 @@ type IOCHandler struct {
 	repo     ioc.Repository
 	findings FindingTenantChecker // optional — skip cross-tenant verify in unit tests
 	matches  IOCMatchLister       // optional — nil serves an empty match page
-	logger   *logger.Logger
+	// dataScope applies the caller's data scope and pentest campaign
+	// visibility to the findings a match names and an indicator links to.
+	dataScope *datascope.Enforcer
+	logger    *logger.Logger
 }
 
 // NewIOCHandler wires the repo.
@@ -67,6 +71,22 @@ func NewIOCHandler(repo ioc.Repository, log *logger.Logger) *IOCHandler {
 // the attacker's runtime event (cross-tenant write).
 func (h *IOCHandler) SetFindingChecker(c FindingTenantChecker) {
 	h.findings = c
+}
+
+// SetDataScope wires the data scope enforcer.
+func (h *IOCHandler) SetDataScope(e *datascope.Enforcer) { h.dataScope = e }
+
+// matchScope is the caller's data scope for a match list, with the finding
+// viewer recorded on the returned context for the pentest rule.
+func (h *IOCHandler) matchScope(ctx context.Context, tenantID shared.ID) (context.Context, *shared.DataScope, error) {
+	if h.dataScope == nil {
+		return ctx, nil, nil
+	}
+	scope, err := h.dataScope.Resolve(ctx, tenantID)
+	if err != nil {
+		return ctx, nil, err
+	}
+	return h.dataScope.WithFindingViewer(ctx), scope, nil
 }
 
 // SetMatchLister wires the read-only IOC match log lister that backs
@@ -156,7 +176,16 @@ func (h *IOCHandler) Create(w http.ResponseWriter, r *http.Request) {
 		// reported a matching runtime event. Must verify the finding
 		// actually belongs to the caller.
 		if h.findings != nil {
-			if _, err := h.findings.GetByID(r.Context(), tenantID, fid); err != nil {
+			_, err := h.findings.GetByID(r.Context(), tenantID, fid)
+			// The finding must also be one the caller may see (data scope,
+			// assignee, pentest campaign): the correlator reopens it when a
+			// runtime event matches. Out of reach answers like not found.
+			if err == nil && h.dataScope != nil {
+				if err = h.dataScope.AssertFinding(r.Context(), tenantID, fid); err == nil {
+					err = h.dataScope.AssertFindingCampaign(r.Context(), tenantID, fid)
+				}
+			}
+			if err != nil {
 				if errors.Is(err, shared.ErrNotFound) {
 					apierror.NotFound("source_finding_id not found in this tenant").WriteJSON(w)
 					return
@@ -309,7 +338,12 @@ func (h *IOCHandler) Matches(w http.ResponseWriter, r *http.Request) {
 
 	out := make([]iocMatchResponse, 0)
 	if h.matches != nil {
-		rows, err := h.matches.ListMatchesByIOC(r.Context(), tenantID, id, limit, offset)
+		ctx, scope, err := h.matchScope(r.Context(), tenantID)
+		if err != nil {
+			apierror.InternalServerError("failed to list matches").WriteJSON(w)
+			return
+		}
+		rows, err := h.matches.ListMatchesByIOC(ctx, tenantID, id, limit, offset, scope)
 		if err != nil {
 			h.logger.Error("list ioc matches failed",
 				"tenant_id", tenantID.String(),
@@ -372,7 +406,12 @@ func (h *IOCHandler) RecentMatches(w http.ResponseWriter, r *http.Request) {
 
 	out := make([]iocMatchResponse, 0)
 	if h.matches != nil {
-		rows, err := h.matches.ListMatchesByTenant(r.Context(), tenantID, limit, offset)
+		ctx, scope, err := h.matchScope(r.Context(), tenantID)
+		if err != nil {
+			apierror.InternalServerError("failed to list matches").WriteJSON(w)
+			return
+		}
+		rows, err := h.matches.ListMatchesByTenant(ctx, tenantID, limit, offset, scope)
 		if err != nil {
 			h.logger.Error("list tenant ioc matches failed",
 				"tenant_id", tenantID.String(),
