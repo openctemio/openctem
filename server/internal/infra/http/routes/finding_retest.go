@@ -86,15 +86,15 @@ func registerVulnMatchingSettingsRoutes(router Router, h *handler.TenantHandler,
 
 // registerBranchStateSettingsRoutes wires how a finding's per-branch state
 // is shown (docs/architecture/branch-only-findings.md) under the token
-// singleton /api/v1/organization. settings:read / settings:write; changes
-// are audited.
+// singleton /api/v1/organization. settings:read to read; settings:write and
+// the owner or administrator role to change; changes are audited.
 func registerBranchStateSettingsRoutes(router Router, h *handler.TenantHandler, authMiddleware, userSyncMiddleware Middleware) {
 	if h == nil {
 		return
 	}
 	router.Group("/api/v1/organization/settings/branch-state", func(r Router) {
 		r.GET("/", h.GetBranchStateSettings, middleware.Require(permission.SettingsRead))
-		r.PUT("/", h.UpdateBranchStateSettings, middleware.Require(permission.SettingsWrite))
+		r.PUT("/", h.UpdateBranchStateSettings, middleware.Require(permission.SettingsWrite), middleware.RequireAdmin())
 	}, buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware)...)
 }
 

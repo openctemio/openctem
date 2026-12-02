@@ -166,7 +166,7 @@ The finding page shows one row per branch: open, fixed (with the date), or
 than the organization's setting (Settings, Findings and assets, Branch
 status: `stale_after_days`, 1 to 365, 30 by default; `GET/PUT
 /api/v1/organization/settings/branch-state`, `settings:read` /
-`settings:write`, audited). The API computes each branch's `state` (`open`,
+`settings:write` and the owner or administrator role, audited). The API computes each branch's `state` (`open`,
 `fixed`, `not_scanned`) with that setting; it changes no status. Protected
 branches are marked, and a summary reads "Fixed on main,
 still on release/1.x". The findings filter
