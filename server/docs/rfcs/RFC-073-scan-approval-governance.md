@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Accepted (owner decision 2026-10-10); P0 in progress |
+| Status | Implemented (owner decision 2026-10-10); feature doc: [docs/architecture/scan-approval.md](../architecture/scan-approval.md) |
 | Scope | api (`pkg/domain/scangov`, `internal/app/scangov`, `internal/app/scanpolicy`, `internal/app/scope`, `internal/app/scan`, signer ledger), web (Settings > Scanning, New Scan, Approvals, admin console) |
 | Architecture | [scan-approval.md](../architecture/scan-approval.md) |
 | Related | RFC-054 (scope model; §7 and §12 approvals amended here), RFC-040 §11.5 (signer ledger; amended in §7 here), RFC-071 (scan intensity), RFC-067 (scan windows) |

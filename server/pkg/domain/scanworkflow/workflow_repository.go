@@ -46,8 +46,9 @@ type Repository interface {
 
 	// Remove deletes the tenant's workflow, or retires it when it has runs
 	// (their history is kept). It refuses with ErrScanWorkflowRunActive while
-	// a run is pending or running; a workflow outside the tenant is
-	// ErrNotFound. retired reports which of the two happened.
+	// a run is pending or running and with ErrScanWorkflowInUse while a scan
+	// of the tenant uses it; a workflow outside the tenant is ErrNotFound.
+	// retired reports which of the two happened.
 	Remove(ctx context.Context, tenantID, id shared.ID) (retired bool, err error)
 
 	// DeleteInTx deletes a template within a transaction.
@@ -120,6 +121,14 @@ var ErrScanWorkflowNotFound = shared.NewDomainError("SCAN_WORKFLOW_NOT_FOUND",
 
 var ErrScanWorkflowRetired = shared.NewDomainError("WORKFLOW_RETIRED",
 	"this scan workflow was deleted; its runs are kept for history, but it cannot be changed or run", shared.ErrConflict)
+
+// ErrScanWorkflowInUse refuses deleting a scan workflow that scans use: the
+// scans keep a foreign key to their workflow with ON DELETE SET NULL (and a
+// retired workflow cannot run), so every later run of those scans, scheduled
+// ones included, would be refused with nothing said at delete time.
+var ErrScanWorkflowInUse = shared.NewDomainError("SCAN_WORKFLOW_IN_USE",
+	"Scans use this scan workflow. Choose another workflow on those scans, or delete them, then delete the workflow.",
+	shared.ErrConflict)
 
 // ErrScanWorkflowRunActive refuses a change to a scan workflow's steps while a run of
 // the scan workflow is pending or running. A running run reads the step
