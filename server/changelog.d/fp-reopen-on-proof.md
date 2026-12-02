@@ -1,8 +1,0 @@
-### Behaviour change: proof reopens a finding marked not a real issue, even one two people approved
-
-- When a re-check or an exploit validation reproduces a finding marked false positive, or its secret turns live, the finding is open again as confirmed with a new SLA clock, whoever decided it (two approvers included). The move is on the timeline (reason `proof_contradicts`, made by the system), audited as `finding_approval.proof_revoked`, and the requester and approvers are notified.
-- An organization may choose to flag instead (`on_material_change.on_proof: flag`, Settings, Finding approvals, "Proved real after all"); choosing it waits the usual 24-hour relaxation delay.
-- A false positive two people approved now gets a review flag (`material_change`) when its finding becomes riskier (severity, priority, KEV, EPSS, exposure). Before, only one-person decisions were checked.
-- A false positive may now be re-checked (retest); the re-check records its verdict and never moves the status itself.
-- **Upgrade note:** on the first runs after the upgrade, the controller looks at every standing two-person false positive. Those whose finding already has a reproduced validation recorded after the decision reopen; those that became riskier since the decision are flagged. Decisions whose baseline was never recorded only get one. Migrations `20261202024619_decision_review_proof_reasons` (review reason CHECK, `NOT VALID`) and `20261202024620_decision_review_proof_reasons_validate`; no data change.
-- Docs: server/docs/architecture/finding-status-lifecycle.md ("Proof reopens a false positive")

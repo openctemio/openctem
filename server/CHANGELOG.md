@@ -8,6 +8,365 @@ with images, checksums and upgrade commands, are on
 
 Unreleased changes are kept one file per change in [`changelog.d/`](changelog.d/README.md) and folded in here at release.
 
+## v0.30.0 (2026-12-02)
+
+### Upgrade notes
+
+#### Before you upgrade
+
+- **Behaviour change: CI jobs started by a comment count as fork events**: a comment-triggered scan job that should keep reporting needs **Admit fork pull requests** on its trust configuration (CI/CD, Trusted pipelines); the refusal is listed under Recent refused tokens with the reason `fork_pull_request`.
+- **Behaviour change: proof reopens a finding marked not a real issue, even one two people approved**: on the first runs after the upgrade, the controller looks at every standing two-person false positive. Those whose finding already has a reproduced validation recorded after the decision reopen; those that became riskier since the decision are flagged. Decisions whose baseline was never recorded only get one. Migrations `20261202024619_decision_review_proof_reasons` (review reason CHECK, `NOT VALID`) and `20261202024620_decision_review_proof_reasons_validate`; no data change.
+- **Fixed: `backup.sh restore` works on a database with partitioned tables**: a restore needs free disk space for a second copy of the database until you drop the kept one.
+
+#### Behaviour changes, removals and deprecations
+
+- Behaviour change: CI jobs started by a comment count as fork events (`ci-trust-issue-comment-fork-event.md`)
+- Behaviour change: proof reopens a finding marked not a real issue, even one two people approved (`fp-reopen-on-proof.md`)
+- Behaviour change: scan commands follow the scan approval mode (`scan-commands-approval-mode.md`)
+
+### Security: the web build uses minimatch 11.0.10
+
+- minimatch 11.0.5 had a high-severity advisory (quadratic compile time for long wildcard patterns, CVE-2026-140008). The web lockfile now resolves 11.0.10, and the override floor for the TypeScript ESLint parser is 11.0.7. Only build and lint tooling uses it.
+- Docs: none (dependency update; no behaviour, request or API change)
+
+### Behaviour change: CI jobs started by a comment count as fork events
+
+- A GitHub Actions job started by `issue_comment` is now treated like `pull_request_target` and `workflow_run`: anyone who may comment starts it, it runs with the repository's identity on the default branch, and a job that checks out the commented pull request runs the fork's code. The CI token exchange refuses it unless the trust configuration's **Admit fork pull requests** switch is on; when admitted, its findings go to a `fork/...` branch that never counts as exposure, and no check is posted on the base commit.
+- **Upgrade note:** a comment-triggered scan job that should keep reporting needs **Admit fork pull requests** on its trust configuration (CI/CD, Trusted pipelines); the refusal is listed under Recent refused tokens with the reason `fork_pull_request`.
+- Docs: server/docs/how-to/connect-ci-pipelines.md
+
+### Behaviour change: proof reopens a finding marked not a real issue, even one two people approved
+
+- When a re-check or an exploit validation reproduces a finding marked false positive, or its secret turns live, the finding is open again as confirmed with a new SLA clock, whoever decided it (two approvers included). The move is on the timeline (reason `proof_contradicts`, made by the system), audited as `finding_approval.proof_revoked`, and the requester and approvers are notified.
+- An organization may choose to flag instead (`on_material_change.on_proof: flag`, Settings, Finding approvals, "Proved real after all"); choosing it waits the usual 24-hour relaxation delay.
+- A false positive two people approved now gets a review flag (`material_change`) when its finding becomes riskier (severity, priority, KEV, EPSS, exposure). Before, only one-person decisions were checked.
+- A false positive may now be re-checked (retest); the re-check records its verdict and never moves the status itself.
+- **Upgrade note:** on the first runs after the upgrade, the controller looks at every standing two-person false positive. Those whose finding already has a reproduced validation recorded after the decision reopen; those that became riskier since the decision are flagged. Decisions whose baseline was never recorded only get one. Migrations `20261202024619_decision_review_proof_reasons` (review reason CHECK, `NOT VALID`) and `20261202024620_decision_review_proof_reasons_validate`; no data change.
+- Docs: server/docs/architecture/finding-status-lifecycle.md ("Proof reopens a false positive")
+
+### Behaviour change: scan commands follow the scan approval mode
+
+- While an organization's scan approval mode is On or Strict, `POST /api/v1/commands` with type `scan` answers 409 `SCAN_APPROVAL_REQUIRED`. Run the scan from Scans and submit it for approval, or start an emergency run. With approval Off nothing changes.
+- Docs: server/docs/architecture/scan-approval.md
+
+### Added: Needs attention counts come from one request, GET /api/v1/assets/attention/summary
+
+- `GET /api/v1/assets/attention/summary` returns the count of every Needs attention reason in one read: validate
+  primary, decide monitoring, not scanned in 30 days, no owner, criticality not set, relationships to review and
+  possible duplicates, each as `{count, capped}`. It needs `assets:read`, like the asset list.
+- Each asset figure is the `total` GET /assets returns for the reason's own filter, for the same reader: the same
+  filter, tenant and data scope compiled by the list's own code, exact up to 10,000 and capped there. Relationships
+  and duplicates count only pairs and reviews whose assets the reader can see; `relationships` is left out while
+  the relationships module is off.
+- The Needs attention tab's number, the "N reasons need work" line and the reasons list read this one request
+  instead of seven (five asset lists, the suggestion count and the duplicate reviews), so Assets and Needs
+  attention send six requests fewer and their request budgets go back to what they were.
+- Docs: server/docs/architecture/asset-inventory-v2.md ("Needs attention", the counts)
+
+### Added: sensor fleet and compliance benchmark dashboard widgets
+
+- New dashboard metric `sensors.state`: the organization's sensors by operational state (online, needs attention, late, stale, offline, idle, never connected, disabled, revoked), counted as the Sensors page counts them; each state opens the sensors list filtered to it. Needs `sensors:read`; hidden while the sensors module is off.
+- New dashboard metric `compliance.benchmarks`: the pass rate of each compliance benchmark over the assets the reader can see, failing first, read with the compliance view's own statement. Needs `findings:read`.
+- Empty widgets now offer the step that fills them: emerging threats, attack surface posture and compliance benchmarks offer Set up a scan, the sensor fleet offers Add a sensor and campaign progress offers Start a campaign, instead of Import results for all of them.
+- Docs: server/docs/architecture/dashboards.md ("Sensor fleet and compliance benchmarks")
+
+### Added: how often a decided finding is seen again
+
+- A finding marked not a real issue, accepted or a duplicate now counts how many times scans saw it again since the decision, and when last. The finding API carries `decision_seen_count` and `decision_last_seen_at`, and the finding page shows "Seen again: 4 times since it was marked not a real issue".
+- The count starts again at 0 with every new decision. It is kept by the existing sighting statements (no extra write per ingest).
+- Migration `20261202033604_finding_decision_seen_counter`: two columns (the counter with a constant default: catalog change, no table rewrite) and a row trigger on status changes. No backfill: decided findings that exist before the upgrade start at 0.
+- Docs: server/docs/architecture/deduplication.md ("Seen again after a decision")
+
+### Added: "Add a relay sensor" on the Feed delivery card
+
+- The Feed delivery card shows how to add a relay sensor on the platform server (the installer kit switch or
+  the compose overlay) or on another host (`sudo openctem-relay-command`, `./openctem relay-command`), as text
+  to copy. The console never shows or issues the job signer's key.
+- In relay mode with no relay, the card says so and points to those steps. It also says when a relay sensor is
+  on its way, when one is ready while delivery is direct, and names a relay sensor that enrolled when three were
+  already chosen. The shared sensor token dialog no longer suits relays and says where to go instead.
+- Docs: https://docs.openctem.io/operations/vulnerability-feed-setup/#option-4-relay-through-a-sensor
+
+### Added: a feed relay sensor in one step
+
+- A relay enrollment token now designates its sensor as a feed relay when it enrolls and reports
+  `feed.relay@1`, on every installation (at most three relays; past that the sensor is enrolled, not
+  designated, and Console > System > Feed delivery names it). Each designation writes a critical admin
+  audit row with the token's reason. A new installation still starts in relay mode; an existing one keeps
+  its mode.
+- A relay on another host: `./openctem relay-command` (compose) or `bootstrap-admin sensor-token
+  -feed-relay -print-run-command` prints one block to paste on that host, with a fresh 30-minute
+  single-use token, the platform URL and the job signer's public key, all read on the platform host. The
+  signer key never comes from the API.
+- Docs: server/docs/rfcs/RFC-142-feed-relay.md (§2.6), server/docs/architecture/feed-transfer.md,
+  server/docs/deployment/docker.md
+
+### Added: keep a decision that needs a second look
+
+- A finding whose decision (not a real issue, accepted risk, duplicate) is flagged for review now shows "Needs a second look" with the reasons in plain words, on the finding page and in the drawer.
+- A person with `findings:approve` keeps the decision with a note ("Still not a real issue" or "Keep decision"): the flags clear, the decision stays, and the timeline and the audit log (`finding_approval.decision_kept`) record who and why. Before, a flag cleared only when the status changed.
+- New routes: `GET /api/v1/findings/{id}/decision-reviews/` (`findings:read`) and `POST /api/v1/findings/{id}/decision-reviews/keep` (`findings:approve`). Both check the data scope (404). A delegated credential or an AI agent cannot keep a decision, and the person who asked for a decision a second person approved cannot keep it alone.
+- No migration.
+- Docs: server/docs/architecture/finding-status-lifecycle.md ("Keep the decision")
+
+### Changed: the asset owner routes have cross-tenant tests
+
+- Reading, re-typing or removing an owner of another organization's asset, or listing its access grants, answers 404 and leaves the rows unchanged; a test now holds this for every owner route, including an owner id sent through one of the caller's own assets. No behaviour change.
+- Docs: none (tests only)
+
+### Changed: asset lists and readers apply the data scope and program visibility everywhere
+
+- The certificate panel on the attribution page, `POST /api/v1/assets/bulk/sync`, the risk explanation, asset-group membership history, the source precedence preview, the assignment rule test, the scope join counts and finding comment reactions now apply the caller's data scope in full, administrators and full-data roles included. An asset id the caller may not see answers 404.
+- Automatic asset merges (canonical names, repository identity) hold a pair of assets whose private program visibility differs and raise a duplicate review (`program_scope`) for a person to decide. The merge log records the programs involved (migration `20261130095346`) and shows a merged asset only to people who can see it.
+- `GET /api/v1/me/assets` is paged (`page`, `per_page` up to 500, `has_more`); `count` is the size of the page.
+- Docs: server/docs/architecture/authorization-matrix.md (Data scope, private program assets)
+
+### Changed: Assets › Needs attention is one work list with the reason's rows beside it
+
+- The reasons are one list at the start of the page and the selected reason's assets open beside it, in the
+  inventory table with that reason's bulk actions, so every reason is worked through without leaving the page.
+  The rows take the rest of the screen width, so a wide screen has no empty strip.
+- Reasons with work come first, in a fixed order by impact (scoping decisions, then assets not scanned in 30
+  days, then owner and criticality, then relationships and duplicates). Reasons at 0 fold into one "All clear"
+  line instead of a card each.
+- Each reason keeps its own address (`/assets/attention/no-owner`, `/assets/suggestions`, ...), so a reason can
+  be linked to, reloaded and reached with Back. Below 1440 px the list is the page and a reason opens as a full
+  view with Back.
+- Decide monitoring and Validate primary assets lead the bulk bar with "Decide": Ours, Watch only, Ours on
+  third-party infrastructure, Not ours (Assign owner and Set criticality move under More). Not ours asks first
+  with the count; the assets stay listed under Attack surface › Review, Not ours, where they can be decided
+  again. Decisions need `assets:write` and are refused for assets outside the reader's data scope.
+- The Needs attention tab now shows how many reasons have work (it showed only the Decide monitoring count);
+  the page says it in words over the list, and hovering the number says it too.
+- Docs: https://docs.openctem.io/user-guide/04-discovery/#needs-attention (openctemio/docs#361)
+
+### Changed: Attack surface › Review is one decision list with each decision's rows beside it
+
+- Review uses the same work list as Assets › Needs attention: the decisions on the left (addresses behind
+  your names, names outside every entry, confirmed assets not in scope, then the waiting names by the rule
+  that queued them), the selected one's rows beside it. Decisions at 0 fold into one "All clear" line.
+- "All waiting names" and "Not ours" (the undo list) are entries of the same list instead of a "Show all items"
+  toggle and a State filter. The old links keep working: `?all=1` opens the waiting names, `?tab=rejected`
+  opens Not ours, `?reason=<rule>` opens that rule's names.
+- Names are a table with why each may be yours, the state and how long it waits, and the ownership decisions
+  per row and in bulk from one Decide menu (Ours, Watch only, Ours on third-party infrastructure, Not ours),
+  the same menu as Needs attention. Not ours asks first with the count.
+- Names outside every entry are a table of suggested rules (pending names, evidence, strength, Accept or
+  Reject as rule). Confirmed assets not in scope are a table: add a selection or all of them to scope after a
+  dialog listing the exact entries. The addresses decision keeps its groups and "Is this network yours?".
+- Below 1440 px the list is the page and a decision opens as a full view with Back.
+- Docs: https://docs.openctem.io/user-guide/04-discovery/#review (openctemio/docs#361)
+
+### Changed: bot issues close themselves once the problem is gone
+
+- CI: the issue a red full e2e run opens (`e2e-regression`, `e2e-regression-next`) is closed by the next full run on that branch that passes, with its run link. A "Merge vX.Y.Z back into develop (conflicts)" issue is closed by the new Back-merge Issues workflow once develop contains the tag. Before, both stayed open after the fix and piled up. No product change.
+- Docs: server/docs/development/ci-cd.md
+
+### Changed: decided results in a CI upload carry their rule name and link
+
+- The `known` list of an applied CI upload now gives each decided result the console link of its finding (`url`) and, for a result an approved suppression rule covers, the rule's name (`rule_name`, at most 128 characters). The CI runner writes them into the SARIF suppression it records for a decided result and into its "Hidden by decision" summary. No entry names a person.
+- Docs: server/docs/architecture/ci-runner-identity.md ("Job output")
+
+### Changed: the pipeline snippets name CI v0.5.1
+
+- The release table lists CI v0.5.1 as the latest CI runner, so the console's pipeline snippets and the website print v0.5.1. It fixes the GitHub Action `code-snippets` input (it now reaches the scanner) and is built with Go 1.27.4. The minimum stays v0.4.0, but CI v0.5.x needs platform v0.29.0 or later because older platforms refuse data-flow context.
+- Docs: https://docs.openctem.io/scanning/ci-reference/
+
+### Changed: guided single sign-on setup in the platform console
+
+- Organizations > the organization > Single sign-on starts with "Which identity provider does the organization use?": Microsoft Entra ID (recommended, SAML, no secret to store), Okta, Google Workspace, Other SAML or OIDC (advanced). An organization with SSO opens on the provider it uses.
+- Each choice opens numbered steps with their real state: create the sign-in address, register it at the provider (metadata file, addresses and claims with copy buttons), import the provider's metadata (fills every field and shows the certificate expiry), turn on sign-in and save (shows when an owner's approval is pending), verify the email domain (the TXT record with a copy button), test sign-in (the SAML Login URL, or `/login?org=<slug>` for OIDC, which lists OIDC providers only), and optionally require single sign-on (its preconditions shown as checks).
+- The manual IdP fields are folded under "Enter details by hand". The OIDC form lists the redirect URI and the `xms_edov` and `auth_time` claims with copy buttons.
+- An administrator without the SSO permission sees the same steps, the saved values as text ("Not set" when empty) and, in place of each action, the role that can do it (or Elevate when their roles allow it), instead of empty disabled fields.
+- No API change: the same endpoints, permission (`platform.tenants.sso.write`), step-up, audit and owner approval as before. Choosing a provider creates nothing.
+- Docs: https://docs.openctem.io/identity/sso-entra-id/ (also server/docs/how-to/configure-entraid.md)
+
+### Changed: a dashboard template for every persona
+
+- "Start from a template" now offers ten templates: CTEM, Executive, Security program, Remediation, Triage, Code security, Attack surface, Threat intel, Platform operations, and Compliance and audit. Each reads top to bottom: the status figures, the trend, what to act on, then the breakdowns.
+- The existing templates lost duplicate views and gained what their readers ask about: CTEM shows the emerging threats affecting you, Executive shows the posture grade and emerging threats, Security program shows how closes held, and Triage shows findings by source and the Ready to close backlog.
+- A widget whose filter narrows its metric (code findings, findings past SLA, external findings, known exploited and reachable) gets its own title in the reader's language.
+- Each template card says how many widgets are hidden because their module is off, and a template with nothing to show is not offered. Copies of the CTEM template are offered the new widget once more.
+- Docs: server/docs/architecture/dashboards.md ("Dashboard home (web)", templates)
+
+### Changed: scan windows, scan intensity and scan approval are documented as implemented
+
+- The design documents of scan windows (RFC-067), scan intensity (RFC-071) and scan approval (RFC-073) now say they are implemented and link their feature documents, and the scan workflow architecture document describes drafts and publishing. No behaviour changes.
+- Docs: server/docs/architecture/scan-stages.md
+
+### Changed: Attack surface Review asks "Is this network yours?" in a table with bulk decisions
+
+- The networks another organization announces are one row each in the shared table: the network (AS number and the announcing organization), its addresses (opening in place), the names they were seen from, and one set of decisions: **Ours** (records the whole network as yours), **Not ours** (records it as not yours, marks its addresses and stops asking), and in More the narrower **Add only these addresses** and **Mark only these addresses not ours**, which leave the network question open. The duplicate "Yes, it is ours" / "Add anyway" / "No, not ours" / "Not ours" buttons are gone.
+- Select several networks to mark them as ours or not ours at once: one confirmation lists them, each network is still sent, checked, audited and undoable on its own, and a partial failure says how many were saved.
+- The third-party note is said once above the rows instead of on every row.
+- The Review tab badge and the sidebar badge count each open "Is this network yours?" question (`GET /api/v1/easm/suggestions` `total`), and the tab no longer says "Nothing to decide" while a network question waits. The overview says how many networks wait for confirmation.
+- Docs: https://docs.openctem.io/how-it-works/attack-surface/decisions/
+
+### Changed: a finding's Proof of fix is one list of ways to prove the fix, each with its state and its own actions
+
+- The finding page, the finding drawer and the remediation task view show one Proof of fix block instead of the Verification card, the Retest panel, the Retest check block and the Tenable.sc rescan card. Its first line says what the risk tier needs in plain words ("Critical: needs a passing retest, or the checklist signed off by someone other than the resolver") and whether the fix is proven yet.
+- One row per method (Retest, Covered scan, Evidence review or Rotation proof, Reachability check), each with a state in words (Available, Not available with the reason, In progress, Passed, Failed) and its own actions: Retest now, Import newer results, Add check and Details (the retest check and every retest, in a sheet) on Retest; Rescan with the Tenable.sc connector on Covered scan; Open checklist with its progress ("In progress: 2 of 3") on Evidence review; Open validation on Reachability check. The recommended method comes first and one button marks the next step.
+- On a phone the rows stack and a row's other actions open from its menu (a bottom sheet when it does not fit).
+- The Fix row keeps "Remediation plan" next to its title.
+- Every action keeps its permission; the API and the transition engine stay the only authority (no API change).
+- Docs: https://docs.openctem.io/user-guide/07-validation/
+- Docs: https://docs.openctem.io/how-it-works/results/retest/
+- Docs: web/docs/finding-detail.md
+
+### Changed: layout matrix fails controls and menus with empty room
+
+- `controlDeadRoom`, at the default desktop size (1440 px): a button or select trigger whose content uses under 55 % of its width with 24 px or more left empty, and an open menu or select list wider than 1.6 times its widest item. Labelled form fields, controls that fill their column, and lists as wide as their trigger are left out. The matrix opens the page's select and menu triggers to measure their lists.
+- Docs: none (test harness only; the kind is described at the top of web/e2e/helpers/layout-matrix.ts)
+
+### Changed: layout matrix checks list toolbars and field labels
+
+- `toolbarFields` fails a list toolbar that holds more than one text field: a list has one search, and an add field belongs in the list's add surface.
+- `unlabelledField` fails a text field with no visible label (a bound label, a wrapping label or `aria-labelledby` text on screen). A search box, a named field with its search icon drawn inside it, is the one exception.
+- Docs: none (test harness only; the kinds are listed at the top of web/e2e/helpers/layout-matrix.ts)
+
+### Changed: lists have one search box; adding opens a labelled add window
+
+- Scope › Domain proof: the unlabelled "example.com" box above the search is gone. "Prove a domain" sits at the end of the list toolbar and opens one window (a sheet on a phone) for the whole proof: a labelled Domain field, then the TXT record name and value with Copy, Verify now with its result in place, or Close and verify later. A search for a domain that is not in the list offers "Prove <domain>", prefilled.
+- Scope › Networks, Letters, Attack surface lookalike watches and page monitoring: the add forms drawn above their lists open in the same add window instead. Platform console private ranges name each field with a visible column label.
+- Every text field the layout matrix found without a visible label now has one: asset group business unit and tags, scan workflow tags, the CVSS vector, pentest steps, pentest target types and methodologies, scan identification query parameter, credential secrets, console limits and the console activity filters.
+- Docs: web/docs/ui-style-contract.md (list state)
+
+### Changed: Scope approvals are a table with bulk Approve and Reject
+
+- Scope › Approvals lists each pending change (entries and exclusions) as one row of the shared table: what it covers, who asked and when, the approvals so far and who can still approve, then **Approve** / **Reject** and a More menu with **Remind approvers** and **Approve as the only owner**. On a phone each change is one queue card.
+- Select several rows to **Approve** or **Reject** them at once. One dialog lists the changes. Changes you may not decide (your own requests, ones you already approved) are left out and counted. Each change is still sent, checked and audited on its own.
+- Your own request shows "Your request" with the four-eyes reason, and a change you already approved shows "You approved"; it can still be rejected from More.
+- Docs: https://docs.openctem.io/user-guide/03-scoping/#approvals
+
+### Changed: the Paths tab of a web origin shows the selected path, its endpoints and its findings
+
+- The Paths tab no longer says "0 endpoints" beside a tree that counts 31 findings: on a site a scanner hit but no
+  crawl recorded, the selected path now lists its open findings, and says that no crawl recorded an endpoint there.
+- The tree names its two count columns (Endpoints, Findings), colours the findings count by the worst finding,
+  draws a path with no child as a file, cuts long names in the middle, and can be widened (remembered per viewer).
+- The pane beside it shows the selected path's full address with Copy, the endpoints under it (method, path,
+  status, content type, technologies, findings, first and last seen, sortable) and the open findings under it.
+- Every filter in force, the default "static files hidden" included, is a named chip with Clear filters; when
+  the filters hide everything at a path the pane names them, with Clear filters and Show all paths. Export
+  follows the selected path, the filters and the order.
+- `GET /api/v1/assets/{id}/web-paths` takes `findings=true` without `here` (every finding counted under the
+  node, after the filters, so the list matches the count) and `sort` (`path`, `method`, `status`, `findings`,
+  `content_type`, `first_seen`, `last_seen`, `-` for descending). Same gates as before: `assets:read`, findings
+  only with `findings:read` and under the findings visibility rules; another organization's asset or one
+  outside the caller's data scope answers 404.
+- Docs: server/docs/architecture/web-surface.md
+
+### Fixed: the scan approval preview reads only usable workflows
+
+- The New Scan approval preview counts a workflow's steps only when the workflow is the organization's own or a shared system template. Any other workflow id counts as a workflow without steps.
+- Docs: server/docs/architecture/scan-approval.md
+
+### Fixed: `backup.sh restore` works on a database with partitioned tables
+
+- `server/deploy/backup.sh restore` ran `pg_restore --clean` over the running database, which fails on partitioned tables such as `asset_change_events` ("cannot drop inherited constraint"), so a restore of the Compose install could not complete. It now restores into a new database and swaps the names: a broken dump leaves the running database unchanged, and tables the backup does not have are gone.
+- The previous database is kept as `<DB_NAME>_pre_restore_<UTC time>`; the restore prints the command to drop it. `DB_NAME` and `DB_SUPERUSER` must be plain names (letters, digits, `_`).
+- **Upgrade note:** a restore needs free disk space for a second copy of the database until you drop the kept one.
+- Docs: server/docs/deployment/backup-and-restore.md
+
+### Fixed: CI images reused by the age rule no longer fail the run minutes later
+
+- The check that treats a CI image older than 6 hours as missing was applied again each time a run looked the image up. An image just under 6 hours old was reused at the start of a run, then judged too old when the run collected its digests, and the run failed with "no verified image". The run now measures the age against one moment, set when it decides what to build, so an image that was fresh at that point stays usable to the end of the run. Digests are still checked against their build attestation on every lookup.
+- A rebuilt image now carries its real build time in an image label. A build served wholly from the layer cache (the api image) kept the build time of the first build, so it was rejected as too old right after being rebuilt and every run failed with "no verified image" until its content changed.
+- Docs: server/docs/development/ci-cd.md
+
+### Fixed: CI images pick up new OS package fixes instead of reusing stale ones
+
+- The web and console images were rebuilt from a cached `apk upgrade` layer, and an unchanged image was reused for ever, so a new OpenSSL advisory failed the image guard on every merge-queue run. The OS patch stages are now built with no cache (`OS_PATCH_EPOCH` bumped to 2026-12-01 to refresh now), and a reused CI image older than 6 hours is rebuilt.
+- Docs: server/docs/development/ci-cd.md
+
+### Fixed: the findings asset filter e2e test runs again
+
+- `04-findings-asset-filter` picked its asset by the asset list's `finding_count`, which the asynchronous risk rescore fills after the CI seed, so the test skipped itself on every run and the assetId filter went untested. It now picks assets from the findings list and fails instead of skipping when none is found.
+- Docs: none (test change, no product behaviour change)
+
+### Fixed: the out-of-date vulnerability data notice no longer pushes the page down
+
+- The notice now arrives after the page content, sticky to the foot (under the pages' own bottom action bars), instead of taking room above it, so a list's title row, toolbar and rows no longer jump when it appears after the page has drawn (86 px on a desktop, 126 px on a phone).
+- The end-to-end stack no longer imports the public vulnerability feed, whose release time made every page show the notice after a certain hour of the day.
+- Docs: none (layout fix of an existing notice, no behaviour change)
+
+### Fixed: the finding page reads "Needs a second look" with its view
+
+- The finding page sent two extra requests on every open (`decision-reviews/` and its redirect). The open review flags now come with `GET /api/v1/findings/{id}/view`, under one URL without a trailing slash, with the same permission and data-scope checks as the route. No new route and no migration.
+- Docs: server/docs/architecture/page-views.md
+
+### Fixed: the findings pager no longer offers pages the server refuses
+
+- A list with more than 10,000 rows showed "Page 1 of 543"; Last page (or any page past row 10,000) failed with "This link has a filter we do not know: page". The pager now stops at the last page the server answers, says "10,000+" and keeps Last page off; a page that is still too deep says so and offers Go to page 1.
+- Tests: a contract test that every list on the shared filter contract takes the paging params and states the same limit as the web, and an e2e check that opens page 2 and the last page of every list with the shared table.
+- Docs: none (the 10,000-row paging limit is already in the list query contract)
+
+### Fixed: images upgrade every OS package, not only OpenSSL
+
+- The web, console, all-in-one, gateway, migrations and seed images upgraded only `libssl3` and `libcrypto3` (and `zlib`) over their pinned Alpine base, so a fixed advisory in another package (busybox, CVE-2026-140044) stayed in the image and the image guard stopped the merge queue. Every patch stage now runs `apk upgrade` over every package, and a check refuses a Dockerfile that upgrades a named list.
+- Docs: server/docs/development/ci-cd.md
+
+### Fixed: the SAML service provider metadata no longer shows a two-day validUntil
+
+- The SP metadata downloaded for an identity provider now carries a `validUntil` one year ahead instead of two days, so it no longer looks like SAML sign-in stops after two days. Entity ID, ACS URL and request settings are unchanged.
+- Docs: server/docs/how-to/configure-entraid.md
+
+### Fixed: a new copy of a decided code snippet is no longer hidden in pull request scans
+
+- A pull request scan that reports only what the change added (CTIS `coverage_type: incremental`), or any partial scan that reports fewer copies of a snippet than the default branch has, could give a new copy of a snippet the key of a stored copy. When that copy was marked a false positive, accepted or a duplicate, the new result was hidden from the job's output and left out of the gate. Such a result now gets a key of its own: it is shown, judged as new, and never touches the other copy's decision.
+- A report that claims a full scan of a branch other than the default one is read as partial for this check.
+- No migration and no backfill.
+- Docs: server/docs/architecture/deduplication.md ("Twin snippets in diff and partial scans")
+
+### Fixed: deleting a scan profile or workflow no longer detaches the scans that use it
+
+- Deleting a scan profile or a scan workflow that a scan uses is now refused with 409 `SCAN_PROFILE_IN_USE` or `SCAN_WORKFLOW_IN_USE`. Before, deleting a profile silently removed it from those scans, with their quality gate, tool settings and rule sources, and deleting or retiring a workflow left them unable to run (a scheduled scan failed at its next run). Choose another profile or workflow on those scans, or delete them, then delete it.
+- Only an owner or admin may delete the organization's default scan profile, as only they may change it. The audit entry of a deleted profile now records its name and settings as they were.
+- Docs: server/docs/architecture/scan-targets.md
+
+### Fixed: sensor setup checks the platform did not explain
+
+- The sensor's Setup & health tab showed "The platform does not know this check yet" for `lookup.asn_dataset` (the routing dataset behind network owner lookups is old and could not be refreshed). The catalog now explains it, with the fix (allow HTTPS to `iptoasn.com`, or set `SENSOR_ASN_DATASET_URL` to an internal mirror), and the same for every other check a sensor v0.42 or sdk-go can report that it missed: `config.tools_deprecated`, `network.egress`, `network.dns_view`, `network.declared_vs_detected`, `network.dns_search`, `platform.ca_pin_host`, `runtime.isolation`, `storage.store_dir`, `storage.store_key`, `storage.store_disk`, `storage.store_persistent`, `tools.adapter.*` and three more `runtime.sandbox_unconfined` codes. Values the check carries are labelled in words ("Age (hours)", "Source", "Last refresh", English and Vietnamese).
+- A contract test now fails when the sensor or sdk-go can report a check id or code the catalog lacks. The ids come from the registries the two repositories keep (`server/scripts/sync-sensor-checks.sh` copies them; the release train runs it).
+- The catalog's titles and explanations are translated: the API returns `title_key`, `why_key` and `message_params` next to the English `title` and `why`, and the console shows the English or Vietnamese text from its dictionaries (`sensorCheck.json`), falling back to the server's English. A test fails when a catalog entry has no key in both dictionaries. Fix snippets are commands and configuration and stay as written.
+- Docs: server/docs/how-to/fix-sensor-setup-checklist.md
+
+### Fixed: Okta and Google Workspace single sign-on set up from the console works
+
+- An Okta or Google Workspace identity provider created in the console asked for Microsoft Graph's `User.Read` scope, and both providers stopped the sign-in with `invalid_scope`. Each provider now has its own default scopes: `openid email profile`, and Entra ID keeps `User.Read`. Providers saved before this change are repaired at sign-in: a Microsoft Graph scope is no longer sent to Okta or Google. No configuration change is needed.
+- Docs: https://docs.openctem.io/identity/sso-oidc/ and https://docs.openctem.io/identity/sso-google/
+
+### Fixed: a desktop tab row that does not fit says so
+
+- A page's tab row that is wider than its place (an asset's nine tabs beside the sidebar) first drops its icons;
+  if it still does not fit, a mouse or trackpad shows a chevron button at each edge that hides tabs, and the
+  current tab stays in view. Before, the first tab could show as a clipped "rview" with only a faint fade.
+- On touch the row stays one swipeable line with an edge fade.
+- The layout check reports a desktop tab row cut with no button, and list or tree rows that end in two bare
+  numbers with no column header naming them (report only for now).
+- Docs: web/docs/ui-style-contract.md
+
+### Fixed: every list table sizes its columns to their content
+
+- Every list table in the app and the platform console now sizes its columns from what they hold, as the asset, findings and vulnerability lists already did. Pages no longer set column widths in pixels: a column is as wide as its longest value, a long title gets the room the other columns do not need, and the room left over goes to the end of the row, after the row menu. A value ends in an ellipsis only while the table is really short of room.
+- On a narrow screen, the optional columns of a list step aside in a fixed order (they stay under Display > Columns) instead of at pixel widths.
+- Scans, Recent runs: the run marks and the success rate are one line that is never cut. When the column is narrow, the oldest runs step aside and the rate keeps its room; the tooltip still lists every run.
+- Docs: web/docs/ui-style-contract.md (column sizing by content, column priority, cells are never cut bare).
+
+### Fixed: a list's title column no longer drops under its comfort width when the frame is short
+
+- The shared table gave a title of short names less than the width it gets in a wider frame, so the optional columns kept showing while the title was squeezed (the findings title read 213 px at 1280 px instead of 240). The title now holds the width it gets when room is spare, the other columns give way first, and the drops count the title at that width. This applies to every list that uses content sizing.
+- Docs: none (layout fix, no behaviour to document)
+
+### Fixed: toolbar selects and menus are as wide as what they show
+
+- The findings Group select shows the grouping after its icon: "No grouping", "CVE", "Severity" and so on. "Group by" is its accessible name ("Group by: Severity"), its tooltip and the heading of its list. It keeps the width of its widest value, so choosing a grouping moves nothing in the list header and little room is left at any value. Its list is as wide as its options (at most 280 px). The `group` URL parameter and API values are unchanged. In Vietnamese the Severity grouping reads "Mức độ".
+- Credential leaks and Sensors use the same Group control, and the remediation task list and fix plan sorts show their order ("Deadline") with "Sort by" as name, tooltip and list heading.
+- Select lists and menus have no fixed minimum width any more: they are as wide as their items, at least their trigger. Long select options end in an ellipsis with the full text on hover.
+- The "Decide monitoring" menu is as wide as its longest hint instead of a fixed 320 px.
+- Selects outside forms no longer set a fixed width (task sort, program health period, threat actor type, attack coverage source, notification filters, automation preview size, attack path target, asset group type filter).
+- Docs: web/docs/ui-style-contract.md (Floating surfaces, Grouped lists, controls)
+
 ## v0.29.0 (2026-11-30)
 
 ### Upgrade notes
