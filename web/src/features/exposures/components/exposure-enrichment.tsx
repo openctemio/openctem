@@ -20,6 +20,7 @@
  * finding-side KEV / EPSS / reachability signals for a coherent UX.
  */
 
+import type { ReactNode } from 'react'
 import { AlertOctagon, Globe, Route, ShieldAlert, TrendingUp } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
@@ -31,6 +32,7 @@ import { CRITICALITY_BADGE_LIGHT, type CriticalityLevel } from '@/lib/criticalit
 import { CRITICALITY_LABELS, normalizeCriticality } from '@/lib/criticality'
 import type { ExposureEvent } from '@/lib/api/exposure-types'
 import { formatDate } from '@/lib/app-locale'
+import { ChipList, type ChipListItem } from '@/features/assets/components/service-cells'
 
 /**
  * Narrow the free-form API string to a known, RATED criticality key, or null.
@@ -76,108 +78,117 @@ export function ExposureThreatPills({ exposure, className }: ExposureThreatPills
     return null
   }
 
+  const badgeClass = 'gap-0.5 px-1.5 py-0 text-[10px]'
+  const items: ChipListItem[] = []
+  const add = (key: string, text: string, badge: ReactNode, tip: ReactNode) =>
+    items.push({
+      key,
+      text,
+      node: (
+        <Tooltip>
+          <TooltipTrigger asChild>{badge}</TooltipTrigger>
+          <TooltipContent side="top" className="max-w-xs text-xs">
+            {tip}
+          </TooltipContent>
+        </Tooltip>
+      ),
+    })
+
+  if (exposure.is_in_kev) {
+    const kev = t('exposures.enrich.kev', 'KEV')
+    add(
+      'kev',
+      kev,
+      <Badge variant="destructive" className={badgeClass}>
+        <AlertOctagon className="h-2.5 w-2.5" />
+        {kev}
+      </Badge>,
+      <>
+        <p className="font-semibold">
+          {t('exposures.enrich.kevTitle', 'CISA Known Exploited Vulnerability')}
+        </p>
+        {exposure.kev_due_date && (
+          <p>
+            {t('exposures.enrich.remediateBy', 'Remediate by {date}', {
+              date: formatDate(new Date(exposure.kev_due_date)),
+            })}
+          </p>
+        )}
+      </>
+    )
+  }
+  if (showEpss) {
+    const epss = t('exposures.enrich.epssScore', 'EPSS {score}', {
+      score: formatEpssScore(exposure.epss_score),
+    })
+    add(
+      'epss',
+      epss,
+      <Badge variant="secondary" className={badgeClass}>
+        <TrendingUp className="h-2.5 w-2.5" />
+        {epss}
+      </Badge>,
+      t(
+        'exposures.enrich.epssHint',
+        'Exploit Prediction Scoring System: estimated probability of exploitation in the next 30 days'
+      )
+    )
+  }
+  if (onAttackPath) {
+    const path = t('exposures.enrich.attackPath', 'Attack path')
+    add(
+      'path',
+      path,
+      <Badge variant="outline" className={badgeClass}>
+        <Route className="h-2.5 w-2.5" />
+        {path}
+      </Badge>,
+      t(
+        'exposures.enrich.attackPathHint',
+        'On a validated attack path from a public entry point to a KEV or crown-jewel asset'
+      )
+    )
+  } else if (internetFacing) {
+    const net = t('exposures.enrich.internetFacing', 'Internet-facing')
+    add(
+      'internet',
+      net,
+      <Badge variant="outline" className={badgeClass}>
+        <Globe className="h-2.5 w-2.5" />
+        {net}
+      </Badge>,
+      t(
+        'exposures.enrich.internetFacingHint',
+        'The linked asset is reachable from the public internet'
+      )
+    )
+  }
+  if (criticality) {
+    // The asset's business importance, not the exposure's severity: the word
+    // alone ("Medium") beside a Severity of "Info" read as a contradiction.
+    const level = t(`criticality.${criticality}`, CRITICALITY_LABELS[criticality])
+    const asset = t('exposures.enrich.criticalityChip', 'Asset: {level}', { level })
+    add(
+      'criticality',
+      asset,
+      <Badge variant="outline" className={cn(badgeClass, CRITICALITY_BADGE_LIGHT[criticality])}>
+        <ShieldAlert className="h-2.5 w-2.5" />
+        {asset}
+      </Badge>,
+      t(
+        'exposures.enrich.criticalityHint',
+        'Effective business criticality: the highest of the asset, its business unit and the services it powers'
+      )
+    )
+  }
+
   return (
     <TooltipProvider>
-      <div className={cn('flex flex-wrap items-center gap-1', className)}>
-        {exposure.is_in_kev && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Badge variant="destructive" className="gap-0.5 px-1.5 py-0 text-[10px]">
-                <AlertOctagon className="h-2.5 w-2.5" />
-                {t('exposures.enrich.kev', 'KEV')}
-              </Badge>
-            </TooltipTrigger>
-            <TooltipContent side="top" className="max-w-xs text-xs">
-              <p className="font-semibold">
-                {t('exposures.enrich.kevTitle', 'CISA Known Exploited Vulnerability')}
-              </p>
-              {exposure.kev_due_date && (
-                <p>
-                  {t('exposures.enrich.remediateBy', 'Remediate by {date}', {
-                    date: formatDate(new Date(exposure.kev_due_date)),
-                  })}
-                </p>
-              )}
-            </TooltipContent>
-          </Tooltip>
-        )}
-
-        {showEpss && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Badge variant="secondary" className="gap-0.5 px-1.5 py-0 text-[10px]">
-                <TrendingUp className="h-2.5 w-2.5" />
-                {t('exposures.enrich.epssScore', 'EPSS {score}', {
-                  score: formatEpssScore(exposure.epss_score),
-                })}
-              </Badge>
-            </TooltipTrigger>
-            <TooltipContent side="top" className="max-w-xs text-xs">
-              {t(
-                'exposures.enrich.epssHint',
-                'Exploit Prediction Scoring System: estimated probability of exploitation in the next 30 days'
-              )}
-            </TooltipContent>
-          </Tooltip>
-        )}
-
-        {onAttackPath ? (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Badge variant="outline" className="gap-0.5 px-1.5 py-0 text-[10px]">
-                <Route className="h-2.5 w-2.5" />
-                {t('exposures.enrich.attackPath', 'Attack path')}
-              </Badge>
-            </TooltipTrigger>
-            <TooltipContent side="top" className="max-w-xs text-xs">
-              {t(
-                'exposures.enrich.attackPathHint',
-                'On a validated attack path from a public entry point to a KEV or crown-jewel asset'
-              )}
-            </TooltipContent>
-          </Tooltip>
-        ) : (
-          internetFacing && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Badge variant="outline" className="gap-0.5 px-1.5 py-0 text-[10px]">
-                  <Globe className="h-2.5 w-2.5" />
-                  {t('exposures.enrich.internetFacing', 'Internet-facing')}
-                </Badge>
-              </TooltipTrigger>
-              <TooltipContent side="top" className="max-w-xs text-xs">
-                {t(
-                  'exposures.enrich.internetFacingHint',
-                  'The linked asset is reachable from the public internet'
-                )}
-              </TooltipContent>
-            </Tooltip>
-          )
-        )}
-
-        {criticality && (
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Badge
-                variant="outline"
-                className={cn(
-                  'gap-0.5 px-1.5 py-0 text-[10px]',
-                  CRITICALITY_BADGE_LIGHT[criticality]
-                )}
-              >
-                <ShieldAlert className="h-2.5 w-2.5" />
-                {CRITICALITY_LABELS[criticality]}
-              </Badge>
-            </TooltipTrigger>
-            <TooltipContent side="top" className="max-w-xs text-xs">
-              {t(
-                'exposures.enrich.criticalityHint',
-                'Effective business criticality: the highest of the asset, its business unit and the services it powers'
-              )}
-            </TooltipContent>
-          </Tooltip>
-        )}
-      </div>
+      <ChipList
+        items={items}
+        label={t('exposures.enrich.signalsLabel', 'signals')}
+        className={className}
+      />
     </TooltipProvider>
   )
 }

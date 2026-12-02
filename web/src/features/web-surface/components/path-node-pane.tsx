@@ -17,6 +17,7 @@
  *   and Show all paths.
  */
 
+import { ChipList } from '@/features/assets/components/service-cells'
 import { useMemo, type ReactNode } from 'react'
 import type { ColumnDef, SortingState } from '@tanstack/react-table'
 import { Bug, EyeOff, File, Folder, Globe, Radar, Route } from 'lucide-react'
@@ -142,14 +143,18 @@ function usePathColumns(node: string): ColumnDef<WebPathEndpoint>[] {
           const tech = row.original.technologies ?? []
           if (tech.length === 0) return <span className="text-muted-foreground">-</span>
           return (
-            <span className="flex min-w-0 items-center gap-1" title={tech.join(', ')}>
-              <Badge variant="secondary" className="min-w-0 truncate">
-                {tech[0]}
-              </Badge>
-              {tech.length > 1 && (
-                <span className="shrink-0 text-xs text-muted-foreground">+{tech.length - 1}</span>
-              )}
-            </span>
+            <ChipList
+              label={t('attackSurface.paths.technologiesLabel', 'technologies')}
+              items={tech.map((name) => ({
+                key: name,
+                text: name,
+                node: (
+                  <Badge variant="secondary" className="max-w-40 truncate" title={name}>
+                    {name}
+                  </Badge>
+                ),
+              }))}
+            />
           )
         },
       },

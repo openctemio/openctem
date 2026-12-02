@@ -191,9 +191,7 @@ export function getExposureColumns(
         label: t('exposures.table.signals', 'Signals'),
       },
       enableSorting: false,
-      cell: ({ row }) => (
-        <ExposureThreatPills exposure={row.original} className="flex-nowrap overflow-hidden" />
-      ),
+      cell: ({ row }) => <ExposureThreatPills exposure={row.original} />,
     },
     {
       accessorKey: 'severity',
