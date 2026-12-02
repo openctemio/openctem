@@ -351,6 +351,7 @@
   "auditLog.action.finding_approval.material_change_ended": "Phát hiện không còn thay đổi đáng kể",
   "auditLog.action.finding_approval.material_change_flagged": "Phát hiện có thay đổi đáng kể sau khi duyệt",
   "auditLog.action.finding_approval.material_change_revoked": "Đã thu hồi duyệt vì phát hiện thay đổi đáng kể",
+  "auditLog.action.finding_approval.proof_revoked": "Đã rút lại “không phải lỗi thật”: đã chứng minh là thật",
   "auditLog.action.finding_approval.rejected": "Đã từ chối yêu cầu về phát hiện",
   "auditLog.action.finding_approval.reminded": "Đã nhắc người duyệt yêu cầu về phát hiện",
   "auditLog.action.finding_approval.requested": "Đã gửi yêu cầu duyệt về phát hiện",

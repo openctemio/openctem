@@ -597,8 +597,14 @@ func (s *VulnerabilityService) NotifyMaterialChange(ctx context.Context, d vulne
 		title, code = "Risk acceptance ended: the finding changed", "finding.material_change.ended"
 	case approvalpolicy.ActionRevoke:
 		title, code = "False positive withdrawn: the finding changed", "finding.material_change.revoked"
+		if approvalpolicy.HasProof(signals) {
+			title, code = "Not a real issue withdrawn: a re-check proved it real", "finding.material_change.proof_reopened"
+		}
 	default:
 		title, code = "A finding decision needs review: the finding changed", "finding.material_change.review"
+		if d.Status == vulnerability.FindingStatusFalsePositive && approvalpolicy.HasProof(signals) {
+			title, code = "A finding marked not a real issue was proved real: please review", "finding.material_change.proof_review"
+		}
 	}
 	parts := make([]string, 0, len(signals))
 	for _, sg := range signals {

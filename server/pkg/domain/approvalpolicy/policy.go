@@ -28,6 +28,17 @@ const (
 	SinglePersonFPRevoke = "revoke"
 )
 
+// What proof that contradicts a false positive does (a re-check or an
+// exploit validation reproduced the finding, or its secret is live). It
+// applies to every false positive, whoever decided it.
+const (
+	// ProofReopen (default): the false positive is withdrawn and the finding
+	// is open again as confirmed.
+	ProofReopen = "reopen"
+	// ProofFlag: a review flag; the decision stands until a person acts.
+	ProofFlag = "flag"
+)
+
 // PlatformDecideWithin is how long a pending request waits for a decision.
 const PlatformDecideWithin = 14 * 24 * time.Hour
 
@@ -41,6 +52,8 @@ const (
 type MaterialChangePolicy struct {
 	Accepted       string `json:"accepted,omitempty"`
 	SinglePersonFP string `json:"single_person_fp,omitempty"`
+	// OnProof is ProofReopen ("" too) or ProofFlag.
+	OnProof string `json:"on_proof,omitempty"`
 }
 
 // Policy is an organization's approval policy. The zero value is the
@@ -117,6 +130,11 @@ func (p Policy) Validate() error {
 	default:
 		return fmt.Errorf("%w: on_material_change.single_person_fp must be %s or %s", shared.ErrValidation, SinglePersonFPFlag, SinglePersonFPRevoke)
 	}
+	switch p.OnMaterialChange.OnProof {
+	case "", ProofReopen, ProofFlag:
+	default:
+		return fmt.Errorf("%w: on_material_change.on_proof must be %s or %s", shared.ErrValidation, ProofReopen, ProofFlag)
+	}
 	return nil
 }
 
@@ -159,6 +177,9 @@ func (p Policy) Normalized() Policy {
 	}
 	if out.OnMaterialChange.SinglePersonFP == SinglePersonFPFlag {
 		out.OnMaterialChange.SinglePersonFP = ""
+	}
+	if out.OnMaterialChange.OnProof == ProofReopen {
+		out.OnMaterialChange.OnProof = ""
 	}
 	out.SecurityPoolGroupID = strings.ToLower(strings.TrimSpace(out.SecurityPoolGroupID))
 	return out
@@ -295,6 +316,10 @@ func Stricter(a, b Policy) Policy {
 	}
 	if a.OnMaterialChange.SinglePersonFP == SinglePersonFPRevoke || b.OnMaterialChange.SinglePersonFP == SinglePersonFPRevoke {
 		out.OnMaterialChange.SinglePersonFP = SinglePersonFPRevoke
+	}
+	// Reopening on proof is the stricter: flag only when both flag.
+	if a.OnMaterialChange.OnProof == ProofFlag && b.OnMaterialChange.OnProof == ProofFlag {
+		out.OnMaterialChange.OnProof = ProofFlag
 	}
 	return out.Normalized()
 }
