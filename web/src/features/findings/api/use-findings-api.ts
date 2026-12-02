@@ -796,6 +796,35 @@ export function useFindingApprovals(findingId: string | undefined) {
   )
 }
 
+/** An open review flag on a decided finding ("Needs a second look"). */
+export interface DecisionReview {
+  reason: string
+  decision_status: 'false_positive' | 'accepted' | 'duplicate'
+  raised_at: string
+  /** The changes behind a material-change flag (empty for other reasons). */
+  signals: string[]
+}
+
+/** The open review flags of a finding (empty when its decision is not in question). */
+export function useFindingDecisionReviews(findingId: string | undefined) {
+  const { currentTenant } = useTenant()
+  return useSWR<{ items: DecisionReview[] }>(
+    currentTenant && findingId ? `/api/v1/findings/${findingId}/decision-reviews/` : null,
+    get,
+    defaultConfig
+  )
+}
+
+/** Keeps a finding's decision: every open review flag clears, the decision stands. */
+export function keepFindingDecision(
+  findingId: string,
+  note: string
+): Promise<{ cleared: string[] }> {
+  return post<{ cleared: string[] }>(`/api/v1/findings/${findingId}/decision-reviews/keep`, {
+    note,
+  })
+}
+
 /**
  * Cancel own approval request
  */

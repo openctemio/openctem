@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Accepted (delegated, 2026-10-09; decisions W1–W14 adopted as recommended, §11). P0 in implementation |
+| Status | Implemented (accepted 2026-10-09, delegated; decisions W1–W14 adopted as recommended, §11); feature doc: [docs/architecture/scan-windows.md](../architecture/scan-windows.md) |
 | Scope | api (`pkg/domain/scanwindow`, `internal/app/scanwindow`, command claim, scan trigger and scheduler, migrations), web (Settings › Scan windows, asset page, New Scan, run timeline) |
 | Architecture | [scan-windows.md](../architecture/scan-windows.md) |
 | Related | RFC-023 K3 (per-zone scan and blackout windows), RFC-030 (claim-time chunks, leases), RFC-046 (Scan → Run → Task), RFC-054 (scope tiers T0/T1/T2), RFC-065 §12 (program testing windows), [step-up-reauth.md](../architecture/step-up-reauth.md), [job-signing.md](../architecture/job-signing.md) |

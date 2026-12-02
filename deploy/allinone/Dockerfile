@@ -80,7 +80,7 @@ RUN printf '%s\n' 'package main' \
 # into one layer: a RUN on top of the base would keep the old OpenSSL in the
 # base layer and add the new one beside it (+12 MB per image).
 FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS alpine-patched
-RUN apk upgrade --no-cache libssl3 libcrypto3
+RUN apk upgrade --no-cache
 
 FROM scratch AS final
 COPY --from=alpine-patched / /

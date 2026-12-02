@@ -87,6 +87,12 @@ const (
 	// CodeAssetGroupInUse is a 409 for deleting an asset group that scans
 	// still use: deleting it would delete or empty those scans.
 	CodeAssetGroupInUse Code = "ASSET_GROUP_IN_USE"
+	// CodeScanProfileInUse is a 409 for deleting a scan profile that scans
+	// still use: deleting it would silently detach them from it.
+	CodeScanProfileInUse Code = "SCAN_PROFILE_IN_USE"
+	// CodeScanWorkflowInUse is a 409 for deleting a scan workflow that scans
+	// still use: those scans could not run any more.
+	CodeScanWorkflowInUse Code = "SCAN_WORKFLOW_IN_USE"
 	// CodeBulkTooLarge is a 400 for a bulk change by filter over its cap.
 	CodeBulkTooLarge Code = "BULK_TOO_LARGE"
 	// CodeBulkNotAllowed is a 400 for a change that is never made in bulk
