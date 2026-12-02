@@ -88,24 +88,8 @@ func (r *FindingDecisionKeepRepository) KeepDecision(ctx context.Context, in vul
 		if err := keeperMayKeep(ctx, tx, in); err != nil {
 			return err
 		}
-		rows, err := tx.QueryContext(ctx, `
-			UPDATE finding_decision_reviews SET cleared_at = NOW()
-			WHERE tenant_id = $1 AND finding_id = $2 AND cleared_at IS NULL
-			RETURNING reason`, in.TenantID.String(), in.FindingID.String())
-		if err != nil {
-			return fmt.Errorf("clear decision reviews: %w", err)
-		}
-		for rows.Next() {
-			var reason string
-			if err := rows.Scan(&reason); err != nil {
-				_ = rows.Close()
-				return fmt.Errorf("scan cleared review: %w", err)
-			}
-			cleared = append(cleared, reason)
-		}
-		_ = rows.Close()
-		if err := rows.Err(); err != nil {
-			return fmt.Errorf("clear decision reviews: %w", err)
+		if cleared, err = clearDecisionReviews(ctx, tx, in); err != nil {
+			return err
 		}
 		if len(cleared) == 0 {
 			return vulnerability.ErrNoOpenDecisionReview
@@ -117,6 +101,34 @@ func (r *FindingDecisionKeepRepository) KeepDecision(ctx context.Context, in vul
 	}
 	return cleared, nil
 }
+
+// clearDecisionReviews clears the finding's open review flags and returns
+// their reasons.
+func clearDecisionReviews(ctx context.Context, tx *sql.Tx, in vulnerability.KeepDecisionInput) ([]string, error) {
+	rows, err := tx.QueryContext(ctx, `
+		UPDATE finding_decision_reviews SET cleared_at = NOW()
+		WHERE tenant_id = $1 AND finding_id = $2 AND cleared_at IS NULL
+		RETURNING reason`, in.TenantID.String(), in.FindingID.String())
+	if err != nil {
+		return nil, fmt.Errorf("clear decision reviews: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var cleared []string
+	for rows.Next() {
+		var reason string
+		if err := rows.Scan(&reason); err != nil {
+			return nil, fmt.Errorf("scan cleared review: %w", err)
+		}
+		cleared = append(cleared, reason)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("clear decision reviews: %w", err)
+	}
+	return cleared, nil
+}
+
+// keepActionKey names the keep in the timeline entry's changes.
+const keepActionKey = "action"
 
 // keeperMayKeep refuses the person who asked for the standing decision when
 // it was approved by someone else: a decision two people made is kept by two
@@ -147,7 +159,7 @@ func keeperMayKeep(ctx context.Context, tx *sql.Tx, in vulnerability.KeepDecisio
 }
 
 func recordDecisionKept(ctx context.Context, tx *sql.Tx, in vulnerability.KeepDecisionInput, status string, cleared []string) error {
-	changes, err := json.Marshal(map[string]any{"action": "kept", "decision_status": status, "reasons": cleared, "note": in.Note})
+	changes, err := json.Marshal(map[string]any{keepActionKey: "kept", "decision_status": status, "reasons": cleared, "note": in.Note})
 	if err != nil {
 		return fmt.Errorf("marshal keep entry: %w", err)
 	}
