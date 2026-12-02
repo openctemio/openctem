@@ -1,0 +1,148 @@
+package ingest
+
+// CI runs that close findings (docs/architecture/branch-only-findings.md,
+// "CI runs that close findings"). The CI service calls this once a run is
+// judged, only for a run it found clean and trusted: OIDC-verified, a push
+// on the default or a protected branch, every report an explicitly full
+// scan that dropped nothing, no scan failure and every upload applied
+// (cirun.Service.closeCoveredFindings). Here the same proof as a
+// command-bound default-branch close applies per finding: the same tool and
+// the same pipeline (the CI scan profile) as its last sighting, not
+// reported by this run, the blinding guard, and the organization's closing
+// mode.
+
+import (
+	"context"
+	"time"
+
+	"github.com/openctemio/openctem/server/internal/metrics"
+	"github.com/openctemio/openctem/server/pkg/domain/branch"
+	"github.com/openctemio/openctem/server/pkg/domain/ingestreport"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
+)
+
+// CIRunCoverage is a judged CI run the CI service trusts to close findings.
+type CIRunCoverage struct {
+	TenantID     shared.ID
+	RunID        shared.ID
+	PipelineID   shared.ID
+	RepositoryID shared.ID
+	// Branch is the stored branch the run scanned: default or protected.
+	Branch *branch.Branch
+	// Tools are the tools the run's reports declared.
+	Tools []string
+}
+
+// ciCoverageRepo is implemented by the postgres finding repository.
+type ciCoverageRepo interface {
+	AutoFixBranchOccurrencesNotInRun(ctx context.Context, tenantID, branchID shared.ID, toolName string, runID shared.ID) ([]shared.ID, error)
+	CIRunCoverageStaleFindings(ctx context.Context, tenantID shared.ID, q ingestreport.CIRunCoverageQuery) (stale []shared.ID, open, keptOnBranch int, err error)
+	ResolveRepoCoverageStale(ctx context.Context, tenantID shared.ID, ids []shared.ID) ([]shared.ID, error)
+	ResolveFixedOnEveryCountingBranch(ctx context.Context, tenantID, branchID shared.ID, findingIDs []shared.ID) ([]shared.ID, error)
+}
+
+// EvaluateCIRunCoverage marks the run's branch occurrences it no longer
+// reported fixed, then closes what that proves: on a protected branch, the
+// findings no counting branch has open any more; on the default branch, the
+// findings whose last sighting was this pipeline (behind the blinding
+// guard: a held run closes nothing and proposes every candidate to a
+// person). One outcome per run, summed over its tools.
+func (s *Service) EvaluateCIRunCoverage(ctx context.Context, in CIRunCoverage) CoverageOutcome {
+	out := CoverageOutcome{Mode: CoverageAutoResolveEnforce, Reason: coverageEligible}
+	repo, ok := s.findingRepo.(ciCoverageRepo)
+	if !ok || in.Branch == nil || (!in.Branch.IsDefault() && !in.Branch.IsProtected()) || in.PipelineID.IsZero() {
+		out.Reason = "disabled"
+		return out
+	}
+	br := in.Branch
+	for _, tool := range in.Tools {
+		evCtx := vulnerability.WithTransitionEvidence(ctx, map[string]any{
+			"scanner": tool, "ci_run_id": in.RunID.String(), "pipeline_id": in.PipelineID.String(), "branch": br.Name(),
+		})
+		fixed, err := repo.AutoFixBranchOccurrencesNotInRun(ctx, in.TenantID, br.ID(), tool, in.RunID)
+		if err != nil {
+			s.logger.Warn("ci run coverage: branch sweep failed", "run_id", in.RunID.String(), "error", err)
+			continue
+		}
+		if !br.IsDefault() {
+			s.settleProtectedBranch(evCtx, in, repo, fixed, &out)
+			continue
+		}
+		s.closeCIDefaultBranch(evCtx, in, repo, tool, &out)
+	}
+	s.logger.Info("ci run coverage evaluated", "run_id", in.RunID.String(), "branch_default", br.IsDefault(),
+		"resolved", len(out.Resolved), "proposed", len(out.Proposed), "held", out.Held, "kept_open_on_branch", out.KeptOpenOnBranch)
+	return out
+}
+
+// settleProtectedBranch resolves, among the findings whose occurrence on a
+// protected branch the run just marked fixed, those no counting branch has
+// open; the closing mode decides per finding.
+func (s *Service) settleProtectedBranch(ctx context.Context, in CIRunCoverage, repo ciCoverageRepo, fixed []shared.ID, out *CoverageOutcome) {
+	if len(fixed) == 0 {
+		return
+	}
+	closeIDs, _, _ := s.splitByClosureDecision(ctx, in.TenantID, fixed, vulnerability.ClosureMethodCIDefaultBranch)
+	resolved, err := repo.ResolveFixedOnEveryCountingBranch(ctx, in.TenantID, in.Branch.ID(), closeIDs)
+	if err != nil {
+		s.logger.Warn("ci run coverage: protected branch resolve failed", "run_id", in.RunID.String(), "error", err)
+		return
+	}
+	out.Resolved = append(out.Resolved, resolved...)
+	if len(resolved) > 0 {
+		metrics.FindingsCoverageAutoResolve.WithLabelValues("ci", "resolved_on_protected_branch").Add(float64(len(resolved)))
+		metrics.FindingsAutoResolved.WithLabelValues().Add(float64(len(resolved)))
+	}
+}
+
+// closeCIDefaultBranch closes the default-branch findings of one tool the
+// run proved fixed, behind the blinding guard and the closing mode.
+func (s *Service) closeCIDefaultBranch(ctx context.Context, in CIRunCoverage, repo ciCoverageRepo, tool string, out *CoverageOutcome) {
+	stale, open, kept, err := repo.CIRunCoverageStaleFindings(ctx, in.TenantID, ingestreport.CIRunCoverageQuery{
+		RepositoryID: in.RepositoryID, ToolName: tool, RunID: in.RunID, PipelineID: in.PipelineID,
+	})
+	if err != nil {
+		s.logger.Warn("ci run coverage: candidate query failed", "run_id", in.RunID.String(), "error", err)
+		return
+	}
+	out.KeptOpenOnBranch += kept
+	if len(stale) == 0 {
+		return
+	}
+	out.WouldResolve = append(out.WouldResolve, stale...)
+	held := s.coverageGuard.Holds(len(stale), open)
+	closeIDs, proposed, _ := s.splitByClosureDecision(ctx, in.TenantID, stale, vulnerability.ClosureMethodCIDefaultBranch)
+	if held {
+		// A held run closes nothing; a person decides in Ready to close.
+		out.Held = true
+		proposed = append(proposed, closeIDs...)
+		closeIDs = nil
+		metrics.FindingsCoverageAutoResolve.WithLabelValues("ci", "held").Add(float64(len(stale)))
+		s.logger.Warn("ci run coverage held for review (blinding guard)", "run_id", in.RunID.String(),
+			"tool_name", sanitizeIngestLogField(tool), "would_resolve", len(stale), "open", open)
+	}
+	if len(proposed) > 0 {
+		recs := make([]vulnerability.ClosureProposalRecord, len(proposed))
+		ev := map[string]any{"ci_run_id": in.RunID.String(), "pipeline_id": in.PipelineID.String(), "tool": tool,
+			"branch": in.Branch.Name(), "held": held}
+		at := time.Now().UTC()
+		ev["observed_at"] = at.Format(time.RFC3339)
+		for i, id := range proposed {
+			recs[i] = vulnerability.ClosureProposalRecord{FindingID: id, Method: vulnerability.ClosureMethodCIDefaultBranch, Evidence: ev, EvidenceAt: at}
+		}
+		s.closureDecider().Record(ctx, in.TenantID, recs)
+		out.Proposed = append(out.Proposed, proposed...)
+	}
+	if len(closeIDs) == 0 {
+		return
+	}
+	resolved, err := repo.ResolveRepoCoverageStale(ctx, in.TenantID, closeIDs)
+	if err != nil {
+		s.logger.Warn("ci run coverage: resolve failed", "run_id", in.RunID.String(), "error", err)
+		return
+	}
+	out.Resolved = append(out.Resolved, resolved...)
+	metrics.FindingsCoverageAutoResolve.WithLabelValues("ci", "resolved").Add(float64(len(resolved)))
+	metrics.FindingsAutoResolved.WithLabelValues().Add(float64(len(resolved)))
+}

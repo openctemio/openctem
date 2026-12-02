@@ -114,20 +114,61 @@ repository with no known default.
 |---|---|---|
 | A full default-branch run no longer reports a finding that is still `open` on another counting branch | the finding stays open (not a candidate, not proposed); the run counts it as `kept_open_on_branch` (metric, log, audit metadata) | `RepoCoverageStaleFindings`, re-checked in the `ResolveRepoCoverageStale` UPDATE |
 | A whole-repository scan of a protected branch no longer reports it | that branch's occurrence becomes `auto_fixed` | `AutoFixStaleBranchOccurrences` |
-| ... and the scan is a clean command-bound protocol v2 run, the default branch's occurrence is `auto_fixed` and no counting branch has it open | the canonical finding resolves (`auto_resolved`, reason `fixed_on_every_protected_branch`, same status, source, secret and re-key guards as the default-branch close); the organization's closing mode still decides, and a finding it would propose stays open until the next default-branch evaluation | `ResolveFixedOnEveryCountingBranch` from `Service.sweepBranchOccurrences` |
+| ... and the scan is a clean command-bound protocol v2 run or a judged CI run that qualifies (below), the default branch's occurrence is `auto_fixed` and no counting branch has it open | the canonical finding resolves (`auto_resolved`, reason `fixed_on_every_protected_branch`, same status, source, secret and re-key guards as the default-branch close); the organization's closing mode still decides, and a finding it would propose stays open until the next default-branch evaluation | `ResolveFixedOnEveryCountingBranch` from `Service.sweepBranchOccurrences` and `Service.EvaluateCIRunCoverage` |
 | The release fix lands first | the next default-branch close finds no open counting occurrence and resolves | `ResolveRepoCoverageStale` |
 | A protected branch sights a finding a scan closed as fixed (`resolution = auto_fixed`, `verification = covered_scan`) | reopened as a regression | `withoutDefaultBranchResolved` + `CountingBranchFixedFingerprints` |
 | A protected branch sights a finding a person closed, or a feature branch sights anything the default branch resolved | withheld (`reopens_withheld`) | same |
 
-A feature branch never keeps a finding open and never reopens one. A CI
-upload marks only occurrences: like on the default branch, the canonical
-status changes only through a command-bound run (decision O11). How a CI
-upload's `coverage_type` is trusted per branch is in
+A feature branch never keeps a finding open and never reopens one. A
+finding seen only on a protected branch (never on the default branch) is
+not closed automatically: its per-branch row shows the branch state, and a
+person closes it with a reason.
+
+Marking a branch fixed needs the same proof as the default-branch close: a
+command-bound run that completed by itself, or a judged CI run that
+qualifies. An unbound report (warn mode) marks nothing fixed, whatever
+coverage it claims, and a CI upload marks nothing until its run is judged.
+
+### CI runs that close findings
+
+When a CI run's first verdict is stored (`cirun.Service.closeCoveredFindings`)
+it closes what it proved fixed, only when all of these hold:
+
+- the run is OIDC-verified (it exchanged a token a trust configuration
+  admitted) and belongs to a pipeline;
+- it is a push, not a pull or merge request and not a fork, on a branch the
+  repository stores as its default or as protected;
+- every report it applied claimed explicitly full coverage and dropped no
+  item (`ci_runs.coverage_gaps` counts the reports that did not; any gap
+  stops the run, migration `20261202045211_ci_runs_coverage_gaps`), every
+  upload was applied, no scanner or capability failed and every sighting was
+  recorded (not over the run's findings cap).
+
+Then, per tool the run declared (`ingest.Service.EvaluateCIRunCoverage`):
+
+- the branch's open occurrences the run did not report become `auto_fixed`;
+- on a protected branch, the findings no counting branch has open resolve as
+  above;
+- on the default branch, a finding closes when the run did not report it,
+  its last sighting was an evaluated CI run of the same pipeline (the CI
+  scan profile: one repository workflow) and nothing saw it after, it passes
+  the guards of the default-branch close and no counting branch has it open.
+  The blinding guard (more than 100 findings and more than half of the
+  tool's open findings) holds a mass close: nothing closes and every
+  candidate goes to Ready to close for an administrator. The organization's
+  closing mode decides per finding (`ci_default_branch`).
+
+How a CI upload's `coverage_type` is trusted per branch is in
 `shift-left-ci-scanning.md`.
 
 The finding page shows one row per branch: open, fixed (with the date), or
-"not scanned since <date>" when an open occurrence was last seen more than 30
-days ago; protected branches are marked, and a summary reads "Fixed on main,
+"not scanned since <date>" when an open occurrence was last seen longer ago
+than the organization's setting (Settings, Findings and assets, Branch
+status: `stale_after_days`, 1 to 365, 30 by default; `GET/PUT
+/api/v1/organization/settings/branch-state`, `settings:read` /
+`settings:write`, audited). The API computes each branch's `state` (`open`,
+`fixed`, `not_scanned`) with that setting; it changes no status. Protected
+branches are marked, and a summary reads "Fixed on main,
 still on release/1.x". The findings filter
 `fixed_on_default_open_on_protected=true` lists the findings fixed on the
 default branch and still open on a protected branch (the backport list); it
@@ -139,7 +180,10 @@ tenant with 50 000): every new check is a lookup on `uq_finding_branch
 (finding_id, branch_id)`. The close guard over 400 open findings of one
 repository: 3 ms. The settle UPDATE for 146 findings: 40 ms. The filter's
 count over the 50 000-finding tenant: 79 ms (parallel scan, like the other
-occurrence filters); its first page of 50: 3 ms. No index was added.
+occurrence filters); its first page of 50: 3 ms. A CI run's candidates for
+one repository and tool (500 open findings, 142 000 CI sightings): 10 ms,
+each check on `idx_ci_run_findings_tenant_fingerprint`; its branch sweep:
+12 ms. No index was added.
 
 ## Security
 

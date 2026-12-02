@@ -218,6 +218,13 @@ func (i Input) IsFullCoverage() bool {
 	return coverageType == CoverageTypeFull
 }
 
+// DroppedItems reports whether the ingest left out, held or failed any item
+// of the report: such a report proves nothing about what it did not report.
+func (o *Output) DroppedItems() bool {
+	return o.FindingsSkipped > 0 || o.FindingsHeld > 0 || o.FindingsLost > 0 || o.FindingsOverCap > 0 ||
+		o.AssetsOverCap > 0 || len(o.Errors) > 0 || o.ReceiptFailed || o.BranchOccurrencesFailed
+}
+
 // Output represents the result of ingestion.
 type Output struct {
 	ReportID string `json:"report_id"`

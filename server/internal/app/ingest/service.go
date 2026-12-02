@@ -810,19 +810,17 @@ func (s *Service) Ingest(ctx context.Context, agt *sensor.Sensor, input Input) (
 			"tool_name", sanitizeIngestLogField(report.Tool.Name), "binding", binding.String())
 	}
 
-	// Step 3b: Per-branch occurrence auto-resolve (branch-aware occurrence model).
-	// Unlike the finding-level auto-resolve above (default branch only), this runs
-	// for ANY full-coverage scan and marks occurrences on the SCANNED branch that
-	// the scan no longer reports as auto_fixed — so per-branch state reflects what
-	// is actually present on that branch. Additive: it only touches occurrence
-	// rows, never the finding's headline status. Best-effort.
-	// Skipped when this ingest could not record its occurrences: the sweep
-	// would mark the findings it did see as gone from the branch.
-	// A report bound to a command sweeps only when that command already
-	// completed by itself: a run that exited non-zero, was killed or that
-	// the sensor stopped proves nothing about what it did not report
-	// (research/467 F6), and a report that lists an unfinished target is
-	// not full.
+	// Step 3b: Per-branch occurrence auto-resolve (branch-aware occurrence
+	// model) for a report bound to a command that already completed by
+	// itself, with full coverage: it marks the occurrences on the SCANNED
+	// branch the scan no longer reports as auto_fixed. It only touches
+	// occurrence rows. A run that exited non-zero, was killed or that the
+	// sensor stopped proves nothing about what it did not report
+	// (research/467 F6), and a report that lists an unfinished target is not
+	// full. An unbound (warn mode) report marks nothing; a CI run's branch is
+	// swept when the run is judged (EvaluateCIRunCoverage). Skipped when
+	// this ingest could not record its occurrences: the sweep would mark the
+	// findings it did see as gone from the branch.
 	if !opts.DeferAutoResolve && unsolicitedMayResolve && !output.BranchOccurrencesFailed && !scope.actorRestricted() && input.IsFullCoverage() && s.findingRepo != nil && s.branchRepo != nil &&
 		report.Tool != nil &&
 		report.Metadata.Branch != nil && report.Metadata.Branch.Name != "" &&
@@ -838,11 +836,10 @@ func (s *Service) Ingest(ctx context.Context, agt *sensor.Sensor, input Input) (
 			if err != nil || br == nil {
 				continue // not a repository asset / branch not tracked — skip
 			}
-			// Marks the branch's own occurrences only: like the default
-			// branch, the canonical finding changes only through a
-			// command-bound protocol v2 run (sweepRunBranchOccurrences).
-			// A CI run's coverage is full here only on the default branch
-			// or a protected one (cirun.ScopeReport).
+			// Marks the branch's own occurrences only; the canonical
+			// finding changes through a command-bound protocol v2 run
+			// (sweepRunBranchOccurrences) or a judged CI run
+			// (EvaluateCIRunCoverage).
 			n, err := s.sweepBranchOccurrences(ctx, tenantID, br, toolName, scanID, false)
 			if err != nil {
 				s.logger.Warn("failed to auto-resolve stale branch occurrences",

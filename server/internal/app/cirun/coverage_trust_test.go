@@ -111,3 +111,73 @@ func TestProtectedPushRun(t *testing.T) {
 		t.Fatal("a failing lookup is trusted")
 	}
 }
+
+// gapRepo is a run repository that answers the coverage gap count.
+type gapRepo struct {
+	cirun.Repository
+	gaps int
+	err  error
+}
+
+func (g gapRepo) RunCoverageGaps(context.Context, shared.ID, shared.ID) (int, error) {
+	return g.gaps, g.err
+}
+
+// A judged run closes findings only when it is verified, a clean push of the
+// default or a protected branch, and every report was a trusted full scan.
+func TestCICloseDecision(t *testing.T) {
+	repoID, pipeline, trust := shared.NewID(), shared.NewID(), shared.NewID()
+	mk := func(name string, def, prot bool) *branch.Branch {
+		b, err := branch.NewBranch(repoID, name, branch.TypeOther)
+		if err != nil {
+			t.Fatal(err)
+		}
+		b.SetDefault(def)
+		b.SetProtected(prot)
+		return b
+	}
+	store := branchesByName{byName: map[string]*branch.Branch{
+		"main": mk("main", true, false), "release/1.x": mk("release/1.x", false, true), "release/2.x": mk("release/2.x", false, false),
+	}}
+	clean := func() *cirun.Run {
+		return &cirun.Run{TenantID: shared.NewID(), ID: shared.NewID(), RepositoryAssetID: repoID, TrustConfigID: &trust,
+			Issuer: cirun.GitHubIssuer, Branch: "main", Event: "push", PipelineID: &pipeline, ReportsCount: 1,
+			Tools: []cirun.ToolLabel{{Name: "semgrep"}}}
+	}
+	s := &Service{branches: store, repo: gapRepo{}}
+	ctx := context.Background()
+	if br, why := s.ciCloseDecision(ctx, clean(), runCloseInput{}); why != ciCloseEligible || !br.IsDefault() {
+		t.Fatalf("a clean default-branch push: %s", why)
+	}
+	prot := clean()
+	prot.Branch = "release/1.x"
+	if br, why := s.ciCloseDecision(ctx, prot, runCloseInput{}); why != ciCloseEligible || !br.IsProtected() {
+		t.Fatalf("a clean protected-branch push: %s", why)
+	}
+	cases := map[string]struct {
+		edit func(r *cirun.Run, in *runCloseInput, s *Service)
+		want string
+	}{
+		"unverified":          {func(r *cirun.Run, _ *runCloseInput, _ *Service) { r.TrustConfigID = nil }, ciCloseNotVerified},
+		"pull request (diff)": {func(r *cirun.Run, _ *runCloseInput, _ *Service) { r.PullRequest = "7" }, ciCloseNotPush},
+		"fork":                {func(r *cirun.Run, _ *runCloseInput, _ *Service) { r.Fork = true }, ciCloseNotPush},
+		"no pipeline":         {func(r *cirun.Run, _ *runCloseInput, _ *Service) { r.PipelineID = nil }, ciCloseNoPipeline},
+		"named release only":  {func(r *cirun.Run, _ *runCloseInput, _ *Service) { r.Branch = "release/2.x" }, ciCloseBranch},
+		"scanner failed":      {func(_ *cirun.Run, in *runCloseInput, _ *Service) { in.scanFailures = 1 }, ciCloseScanFailures},
+		"capability failed":   {func(_ *cirun.Run, in *runCloseInput, _ *Service) { in.failedCaps = 1 }, ciCloseScanFailures},
+		"upload not applied":  {func(_ *cirun.Run, in *runCloseInput, _ *Service) { in.uploadsNotApplied = 1 }, ciCloseUploads},
+		"over cap":            {func(_ *cirun.Run, in *runCloseInput, _ *Service) { in.overCap = true }, ciCloseOverCap},
+		"no reports":          {func(r *cirun.Run, _ *runCloseInput, _ *Service) { r.ReportsCount = 0 }, ciCloseNoReports},
+		"partial report":      {func(_ *cirun.Run, _ *runCloseInput, s *Service) { s.repo = gapRepo{gaps: 1} }, ciCloseCoverageGap},
+		"gap lookup fails":    {func(_ *cirun.Run, _ *runCloseInput, s *Service) { s.repo = gapRepo{err: errors.New("db down")} }, ciCloseLookupFailure},
+	}
+	for name, tc := range cases {
+		t.Run(name, func(t *testing.T) {
+			run, in, svc := clean(), runCloseInput{}, &Service{branches: store, repo: gapRepo{}}
+			tc.edit(run, &in, svc)
+			if _, why := svc.ciCloseDecision(ctx, run, in); why != tc.want {
+				t.Fatalf("reason = %s, want %s", why, tc.want)
+			}
+		})
+	}
+}

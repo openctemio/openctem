@@ -68,23 +68,16 @@ func (s *Service) commandRunClean(ctx context.Context, tenantID shared.ID, comma
 }
 
 // v1RunMaySweepBranch is the run half of the v1 per-branch sweep (Ingest):
-// the report lists no unfinished target and, when it is bound to a command,
-// that command already completed by itself. A v1 report usually arrives
-// before its command completes: it then sweeps nothing, which fails closed.
+// the report is bound to a command that already completed by itself and
+// lists no unfinished target. A v1 report usually arrives before its command
+// completes: it then sweeps nothing, which fails closed. An unbound report
+// (warn mode) never marks a branch fixed, and a CI run's branch is swept
+// when the run is evaluated (EvaluateCIRunCoverage), once it is known clean.
 func (s *Service) v1RunMaySweepBranch(ctx context.Context, tenantID shared.ID, binding Binding, md ctis.ReportMetadata) bool {
-	if !reportTargetsDone(md) {
+	if !reportTargetsDone(md) || binding.Kind != BindingCommand {
 		return false
 	}
-	return binding.Kind != BindingCommand || s.commandRunClean(ctx, tenantID, binding.CommandID)
-}
-
-// commitSweepsBranch reports whether CommitV2Report sweeps the branch a
-// report scanned: only an unbound report (it carries no exit code, only its
-// own metadata decides) that claims a full scan of a named branch with every
-// listed target done. A bound report is swept with its run
-// (sweepRunBranchOccurrences).
-func commitSweepsBranch(prov Provenance, md ctis.ReportMetadata) bool {
-	return prov.CommandID == nil && reportCoverageFull(md) && md.Branch != nil && md.Branch.Name != ""
+	return s.commandRunClean(ctx, tenantID, binding.CommandID)
 }
 
 // runCleanFor is the command half of the branch sweep decision.

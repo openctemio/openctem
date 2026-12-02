@@ -1219,6 +1219,14 @@ func (s *Service) applyReport(ctx context.Context, run *cirun.Run, report *ctis.
 	if err != nil {
 		return nil, err
 	}
+	// A report that was not a trusted full scan, or that dropped an item,
+	// keeps the whole run from closing findings (coverage_close.go). Fail
+	// closed: the upload is retried when the count cannot be written.
+	if report.Metadata.CoverageType != ctis.CoverageFull || out.DroppedItems() {
+		if err := s.repo.RecordRunCoverageGap(ctx, run.TenantID, run.ID); err != nil {
+			return nil, fmt.Errorf("record run coverage gap: %w", err)
+		}
+	}
 	if err := s.repo.RecordRunReport(ctx, run.TenantID, run.ID, out.SightedFingerprints); err != nil {
 		if errors.Is(err, cirun.ErrRunEvaluated) {
 			// Judged while this report was ingested: the verdict did not
