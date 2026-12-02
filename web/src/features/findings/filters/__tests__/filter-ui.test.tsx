@@ -536,7 +536,7 @@ describe('invalid filter notice', () => {
     const onRemove = vi.fn()
     render(<InvalidFilterNotice params={['page']} onRemove={onRemove} />)
     expect(screen.queryByText(/filter we do not know/)).not.toBeInTheDocument()
-    expect(screen.getByText(/past the first 10,000 results/)).toBeInTheDocument()
+    expect(screen.getByText(/goes past result 10,000/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Go to page 1' }))
     expect(onRemove).toHaveBeenCalledWith(['page'])
   })

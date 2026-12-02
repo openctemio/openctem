@@ -1037,7 +1037,7 @@
   "findings.filter.op.time.lt": "before",
   "findings.filter.op.time.lte": "on or before",
   "findings.filter.operator": "Condition",
-  "findings.filter.pageTooDeep": "This page is past the first {max} results",
+  "findings.filter.pageTooDeep": "This page goes past result {max}, the deepest a list opens",
   "findings.filter.pageTooDeepHint": "Narrow the filters to reach the rest.",
   "findings.filter.pickPerson": "Pick a person…",
   "findings.filter.placeholder.asset_domain": "example.com, *.example.com",

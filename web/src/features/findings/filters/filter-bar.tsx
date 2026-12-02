@@ -231,9 +231,13 @@ export function InvalidFilterNotice({
       <Alert variant="destructive" data-testid="invalid-filter-notice">
         <AlertCircle />
         <AlertTitle>
-          {t('findings.filter.pageTooDeep', 'This page is past the first {max} results', {
-            max: MAX_LIST_OFFSET.toLocaleString(),
-          })}
+          {t(
+            'findings.filter.pageTooDeep',
+            'This page goes past result {max}, the deepest a list opens',
+            {
+              max: MAX_LIST_OFFSET.toLocaleString(),
+            }
+          )}
         </AlertTitle>
         <AlertDescription>
           {t('findings.filter.pageTooDeepHint', 'Narrow the filters to reach the rest.')}
