@@ -287,6 +287,23 @@ the others. No key, fingerprint, partial fingerprint or secret material is
 returned. The finding detail shows it as "Why this is one finding"
 (`web/src/features/findings/components/detail/finding-identity-section.tsx`).
 
+### Seen again after a decision
+
+A decided finding (false positive, accepted risk, duplicate) keeps being
+sighted and is never dropped. `findings.decision_seen_count` counts those
+sightings since the decision and `findings.decision_last_seen_at` holds the
+last one (migration `finding_decision_seen_counter`). The three sighting
+statements that count `occurrence_count` (the upsert on conflict,
+`UpdateScanIDBatchByFingerprints` and the batch enrichment) add one when the
+stored status is decided (`decisionSightingSetSQL`,
+`internal/infra/postgres/finding_decision_sightings.go`); no extra statement
+runs. A trigger (`trg_findings_reset_decision_sightings`) starts the count
+again at 0 whenever the status changes into a decided one, so the count
+always belongs to the current decision. The finding's API carries
+`decision_seen_count` and `decision_last_seen_at`; the finding page shows
+"Seen again: 4 times since it was marked not a real issue, last seen 2 days
+ago". Decided findings that existed before the migration start at 0.
+
 Known limits: the SAST occurrence index is counted within one report, so twin
 snippets split across report chunks can swap; the secret HMAC is over the
 masked value the sensor sends (CTIS carries no raw value), so two secrets that

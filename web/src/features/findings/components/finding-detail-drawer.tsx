@@ -60,6 +60,7 @@ import { useCanMutate } from '@/lib/permissions'
 import { StatusSelect } from './status-select'
 import { FindingWhyItMatters } from './detail/finding-why-it-matters'
 import { FindingApprovalBand } from './detail/finding-approval-band'
+import { FindingDecisionReviewBand } from './detail/finding-decision-review-band'
 import { FindingFixCard } from './detail/finding-fix-card'
 import { FindingTaskBand } from '@/features/remediation-hub/components/finding-task-band'
 import { FindingAssetName } from './detail/finding-asset-name'
@@ -407,6 +408,7 @@ export function FindingDetailDrawer({
               </nav>
             )}
             <FindingApprovalBand findingId={detail.id} />
+            <FindingDecisionReviewBand findingId={detail.id} />
             <FindingAssetLiveness assetId={asset?.id} />
             <FindingWhyItMatters finding={detail} compact />
             {!taskNav && <FindingTaskBand findingId={detail.id} />}
