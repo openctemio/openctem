@@ -174,6 +174,8 @@
   "findingApprovals.policy.material.flag": "Gắn cờ để xem lại",
   "findingApprovals.policy.material.revoke": "Mở lại phát hiện",
   "findingApprovals.policy.materialDescription": "Điều gì xảy ra với một quyết định khi phát hiện sau đó trở nên rủi ro hơn.",
+  "findingApprovals.policy.materialProof": "Được chứng minh là lỗi thật",
+  "findingApprovals.policy.materialProofHint": "Một phát hiện đã đánh dấu không phải lỗi thật, kể cả do hai người duyệt, khi kiểm tra lại hoặc thử khai thác tái hiện được lỗi, hoặc bí mật vẫn còn dùng được.",
   "findingApprovals.policy.materialSingleFP": "Dương tính giả do một người quyết định",
   "findingApprovals.policy.materialTitle": "Khi phát hiện thay đổi",
   "findingApprovals.policy.platformValue": "Dùng mặc định",

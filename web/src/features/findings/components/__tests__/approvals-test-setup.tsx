@@ -52,6 +52,7 @@ export const basePolicy = {
   step_up_all_tiers: false,
   on_material_change_accepted: 'end_on_tier_rise' as const,
   on_material_change_single_person_fp: 'flag' as const,
+  on_material_change_on_proof: 'reopen' as const,
 }
 
 export function settingsOf(over: Partial<FindingApprovalSettings> = {}): FindingApprovalSettings {
