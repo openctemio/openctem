@@ -31,6 +31,9 @@ const (
 	auditProofRevoked          = "finding_approval.proof_revoked"
 )
 
+// provenanceSystem marks a decision change the platform made on its own.
+const provenanceSystem = "system"
+
 // FindingMaterialChangeRepository reads and writes standing decisions for the
 // material-change controller. It reads across tenants (a platform job); every
 // write names the decision's tenant.
@@ -297,7 +300,7 @@ func (r *FindingMaterialChangeRepository) RevokeOnProof(ctx context.Context, d v
 	return r.revokeFalsePositive(ctx, d, newDeadline, now, fpRevocation{
 		reason: vulnerability.ReasonProofContradicts, actor: "system: proof", audit: auditProofRevoked, message: msg,
 		extra: map[string]any{"signals": signalStrings(signals), "approval_id": d.ApprovalID.String(),
-			"provenance": "system", "decided_by_one_person": d.SinglePerson},
+			"provenance": provenanceSystem, "decided_by_one_person": d.SinglePerson},
 	})
 }
 
