@@ -233,7 +233,7 @@ func TestRemovedRoutes_TombstonesAndDeadRoutesAreGone(t *testing.T) {
 	router := infrahttp.NewChiRouter()
 	registerVulnerabilityRoutes(router, &handler.VulnerabilityHandler{}, &handler.FindingActionsHandler{},
 		&handler.JiraWebhookHandler{}, nil, auth, nil)
-	registerThreatIntelRoutes(router, &handler.ThreatIntelHandler{}, auth, nil)
+	registerThreatIntelRoutes(router, &handler.ThreatIntelHandler{}, auth, nil, nil)
 	registerTenantRoutes(router, &handler.TenantHandler{}, auth, nil, routeTenantRepo{t: tn}, routeMembers{m: m}, nil, nil)
 	mux := router.(interface{ Handler() http.Handler }).Handler()
 
