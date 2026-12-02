@@ -532,6 +532,15 @@ describe('invalid filter notice', () => {
     expect(onRemove).toHaveBeenCalledWith(['sevrity'])
   })
 
+  it('a page too deep is not an unknown filter', () => {
+    const onRemove = vi.fn()
+    render(<InvalidFilterNotice params={['page']} onRemove={onRemove} />)
+    expect(screen.queryByText(/filter we do not know/)).not.toBeInTheDocument()
+    expect(screen.getByText(/past the first 10,000 results/)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Go to page 1' }))
+    expect(onRemove).toHaveBeenCalledWith(['page'])
+  })
+
   it('several filters read in the plural', () => {
     render(<InvalidFilterNotice params={['a', 'b']} onRemove={() => {}} />)
     expect(screen.getByText(/filters we do not know: “a”, “b”/)).toBeInTheDocument()
