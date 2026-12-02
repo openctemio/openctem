@@ -124,4 +124,5 @@ SELECT l.tenant_id, l.asset_id, l.name_key, l.name, l.version, 'other', LEAST(GR
    AND (SELECT count(*) FROM asset_technologies t WHERE t.tenant_id = l.tenant_id AND t.asset_id = l.asset_id) < 100
 ON CONFLICT ON CONSTRAINT pk_asset_technologies DO NOTHING;
 
+-- expand-contract-ok: drops only the session temp table this migration created above
 DROP TABLE tmp_tech_links;
