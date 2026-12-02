@@ -43,11 +43,25 @@ sequenceDiagram
     O->>B: ./backup.sh verify - newest dump into a throwaway postgres, row counts per table, volume tars
     O->>B: ./backup.sh restore DIR --yes (BACKUP_AGE_IDENTITY for .age)
     B->>B: VERSION mismatch warning, stop gateway, web, console, api (and signer when it runs)
-    B->>PG: terminate sessions, pg_restore --clean --if-exists --no-owner --exit-on-error
+    B->>PG: pg_restore --no-owner --exit-on-error into a new database DB_NAME_restoring
+    alt pg_restore failed
+        B->>PG: drop DB_NAME_restoring, start the stack again on the unchanged database
+    else
+        B->>PG: rename the running database to DB_NAME_pre_restore_UTC, DB_NAME_restoring to DB_NAME
+    end
     B->>PG: compose up -d --no-deps db-roles
     B->>V: wipe and untar api-data, gateway-data, signer-keys, signer-state
     B->>B: compose up -d (migrate runs for an older dump)
 ```
+
+The restore never runs `pg_restore --clean` over the running database: that
+fails on partitioned tables (a partition's inherited primary key cannot be
+dropped on its own) and would keep tables the backup does not have. It restores
+into a new database and swaps the names, so a broken dump leaves the running
+database as it was. The previous database stays as
+`<DB_NAME>_pre_restore_<UTC time>`; drop it once the restored stack works (the
+restore prints the command). `DB_NAME` and `DB_SUPERUSER` must be plain names
+(letters, digits, `_`).
 
 The restore leaves `.env` alone (restore `env.tar.gz` by hand on a new host)
 and stops the `signer` container, when it runs, before its volumes are

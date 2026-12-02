@@ -21,6 +21,10 @@ type Facts struct {
 	// CrownJewel / InternetExposed describe the finding's asset.
 	CrownJewel      bool `json:"crown_jewel"`
 	InternetExposed bool `json:"internet_exposed"`
+	// SecretLive: the finding's secret is reported valid and not revoked.
+	// Nil when unknown (a baseline recorded before the fact existed): an
+	// unknown value never counts as a change.
+	SecretLive *bool `json:"secret_live,omitempty"`
 }
 
 // PlatformEPSSThreshold is the EPSS score from which a finding is in the
@@ -189,6 +193,8 @@ const (
 	SignalEPSSCrossed      Signal = "epss_crossed"
 	SignalExploitValidated Signal = "exploit_validated"
 	SignalExposureRaised   Signal = "exposure_raised"
+	// SignalSecretLive: the secret was not live at the baseline and is now.
+	SignalSecretLive Signal = "secret_live"
 )
 
 // Signals lists the material changes from before to after: severity or
@@ -217,5 +223,22 @@ func Signals(before, after Facts, epssThreshold float64) []Signal {
 	if (after.InternetExposed && !before.InternetExposed) || (after.CrownJewel && !before.CrownJewel) {
 		out = append(out, SignalExposureRaised)
 	}
+	if before.SecretLive != nil && !*before.SecretLive && after.SecretLive != nil && *after.SecretLive {
+		out = append(out, SignalSecretLive)
+	}
 	return out
+}
+
+// IsProof reports whether s is proof that the finding is real: an exploit
+// validation or a re-check reproduced it, or its secret is live.
+func (s Signal) IsProof() bool { return s == SignalExploitValidated || s == SignalSecretLive }
+
+// HasProof reports whether any of signals is proof (Signal.IsProof).
+func HasProof(signals []Signal) bool {
+	for _, s := range signals {
+		if s.IsProof() {
+			return true
+		}
+	}
+	return false
 }

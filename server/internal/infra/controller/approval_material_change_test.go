@@ -35,6 +35,9 @@ func (s *fakeMaterialStore) FlagDecision(context.Context, vulnerability.Standing
 func (s *fakeMaterialStore) RevokeFalsePositive(context.Context, vulnerability.StandingDecision, []approvalpolicy.Signal, *time.Time, time.Time) (bool, error) {
 	return false, errors.New("boom")
 }
+func (s *fakeMaterialStore) RevokeOnProof(context.Context, vulnerability.StandingDecision, []approvalpolicy.Signal, *time.Time, time.Time) (bool, error) {
+	return false, errors.New("boom")
+}
 
 type failingPolicies struct{}
 

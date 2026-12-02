@@ -51,6 +51,7 @@ import {
   type ApprovalPolicy,
   type RiskClass,
   type SinglePersonFPChange,
+  type ProofChange,
 } from '../lib/approval-policy'
 
 const NO_GROUP = '__none__'
@@ -67,6 +68,7 @@ export interface PolicyDraft {
   epss: string
   accepted: AcceptedChange
   singlePersonFP: SinglePersonFPChange
+  onProof: ProofChange
 }
 
 function stateFromPolicy(p: ApprovalPolicy | undefined): PolicyDraft {
@@ -85,6 +87,7 @@ function stateFromPolicy(p: ApprovalPolicy | undefined): PolicyDraft {
     epss: p?.epss_threshold ? String(p.epss_threshold) : '',
     accepted: p?.on_material_change_accepted ?? 'end_on_tier_rise',
     singlePersonFP: p?.on_material_change_single_person_fp ?? 'flag',
+    onProof: p?.on_material_change_on_proof ?? 'reopen',
   }
 }
 
@@ -152,6 +155,7 @@ export function buildPolicy(form: PolicyDraft, s: FindingApprovalSettings): Appr
     ...(typeof epss === 'number' ? { epss_threshold: epss } : {}),
     on_material_change_accepted: form.accepted,
     on_material_change_single_person_fp: form.singlePersonFP,
+    on_material_change_on_proof: form.onProof,
   }
 }
 
@@ -460,30 +464,28 @@ export function MaterialAcceptedField({
   )
 }
 
-/** What happens to a false positive one person decided when the finding becomes riskier. */
-export function MaterialSinglePersonFPField({
-  form,
-  onChange,
+/** A choice between flagging a decision for review and reopening its finding. */
+function FlagOrReopenField({
+  label,
+  hint,
+  value,
+  reopenValue,
+  onValueChange,
   disabled,
-}: Omit<PolicyFieldsProps, 'settings'>) {
+}: {
+  label: string
+  hint: string
+  value: string
+  reopenValue: string
+  onValueChange: (v: string) => void
+  disabled?: boolean
+}) {
   const { t } = useTranslation()
   const id = useId()
   return (
-    <FormField
-      id={`${id}-mc-fp`}
-      label={t('findingApprovals.policy.materialSingleFP', 'False positive decided by one person')}
-      required={false}
-      hint={t(
-        'findingApprovals.policy.materialDescription',
-        'What happens to a decision when the finding later becomes riskier.'
-      )}
-    >
+    <FormField id={`${id}-mc`} label={label} required={false} hint={hint}>
       {(control) => (
-        <Select
-          value={form.singlePersonFP}
-          onValueChange={(v) => onChange({ ...form, singlePersonFP: v as SinglePersonFPChange })}
-          disabled={disabled}
-        >
+        <Select value={value} onValueChange={onValueChange} disabled={disabled}>
           <SelectTrigger {...control} className="w-full">
             <SelectValue />
           </SelectTrigger>
@@ -491,13 +493,57 @@ export function MaterialSinglePersonFPField({
             <SelectItem value="flag">
               {t('findingApprovals.policy.material.flag', 'Flag it for review')}
             </SelectItem>
-            <SelectItem value="revoke">
+            <SelectItem value={reopenValue}>
               {t('findingApprovals.policy.material.revoke', 'Reopen the finding')}
             </SelectItem>
           </SelectContent>
         </Select>
       )}
     </FormField>
+  )
+}
+
+/** What happens to a false positive one person decided when the finding becomes riskier. */
+export function MaterialSinglePersonFPField({
+  form,
+  onChange,
+  disabled,
+}: Omit<PolicyFieldsProps, 'settings'>) {
+  const { t } = useTranslation()
+  return (
+    <FlagOrReopenField
+      label={t('findingApprovals.policy.materialSingleFP', 'False positive decided by one person')}
+      hint={t(
+        'findingApprovals.policy.materialDescription',
+        'What happens to a decision when the finding later becomes riskier.'
+      )}
+      value={form.singlePersonFP}
+      reopenValue="revoke"
+      onValueChange={(v) => onChange({ ...form, singlePersonFP: v as SinglePersonFPChange })}
+      disabled={disabled}
+    />
+  )
+}
+
+/** What happens to any finding marked not a real issue when a re-check proves it real. */
+export function MaterialProofField({
+  form,
+  onChange,
+  disabled,
+}: Omit<PolicyFieldsProps, 'settings'>) {
+  const { t } = useTranslation()
+  return (
+    <FlagOrReopenField
+      label={t('findingApprovals.policy.materialProof', 'Proved real after all')}
+      hint={t(
+        'findingApprovals.policy.materialProofHint',
+        'A finding marked not a real issue, even by two people, when a re-check or an exploit test reproduces it or its secret still works.'
+      )}
+      value={form.onProof}
+      reopenValue="reopen"
+      onValueChange={(v) => onChange({ ...form, onProof: v as ProofChange })}
+      disabled={disabled}
+    />
   )
 }
 
