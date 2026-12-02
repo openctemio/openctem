@@ -350,7 +350,7 @@
   "auditLog.action.finding_approval.material_change_ended": "Finding approval material change ended",
   "auditLog.action.finding_approval.material_change_flagged": "Finding approval material change flagged",
   "auditLog.action.finding_approval.material_change_revoked": "Finding approval material change revoked",
-  "auditLog.action.finding_approval.proof_revoked": "Not a real issue withdrawn: proved real",
+  "auditLog.action.finding_approval.proof_revoked": "Finding approval proof revoked",
   "auditLog.action.finding_approval.rejected": "Finding approval rejected",
   "auditLog.action.finding_approval.reminded": "Finding approval reminded",
   "auditLog.action.finding_approval.requested": "Finding approval requested",
