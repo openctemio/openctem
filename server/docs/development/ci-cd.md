@@ -1550,6 +1550,13 @@ queue stops). Two rules prevent that:
   clock is shared. An image built during the run is newer than `now` and always
   counts as fresh. `resolve-images.yml` (pull requests) resolves once per run
   and needs no shared time.
+- The build time is the image's `org.opencontainers.image.created` label, which
+  every build in `build-images.yml` sets to the run's `plan` time, and only
+  without it the config's `created` field. A build that is served entirely from
+  the layer cache (the api image, whose only upgrade is a pinned base) reuses
+  the cached config, so its `created` stays the date of the first build; judged
+  by that, a rebuilt image was rejected at once and every run failed at
+  `collect` until the key changed. The label changes the config on every build.
 
 **Callers** pull the digest and tag it as the old local name (`local/openctem-server:e2e`,
 `local/openctem:ci`, ...), so everything after the build is unchanged. When

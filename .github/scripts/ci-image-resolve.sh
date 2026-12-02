@@ -35,6 +35,13 @@
 # when the run collects its digests, and the run would fail on an image it had
 # rightly chosen to reuse. Unset, the current time is used.
 #
+# The build time is the image config's org.opencontainers.image.created label
+# when present (build-images.yml sets it on every build), else its `created`
+# field. The label is needed because a build that is fully served from the
+# layer cache reuses the cached config, `created` included: such a rebuild
+# would carry the old time and never become fresh, so every later run would
+# rebuild and then reject it.
+#
 # Environment: CI_IMAGE_MAX_AGE_HOURS, CI_IMAGE_NOW, REGISTRY (default ghcr.io/openctemio/ci-images), REPO
 # (owner/name, default $GITHUB_REPOSITORY), GITHUB_REF and GITHUB_SHA of the
 # consumer, GH_TOKEN (for gh attestation verify).
@@ -53,7 +60,7 @@ queue_re='^refs/heads/gh-readonly-queue/.+$'
 fresh() { # <image ref by digest>: built within the last max_age_h hours
   [ "$max_age_h" = 0 ] && return 0
   local created ts
-  created="$(docker buildx imagetools inspect "$1" --format '{{json .Image}}' 2>/dev/null | jq -r '.created // empty' 2>/dev/null)" || return 1
+  created="$(docker buildx imagetools inspect "$1" --format '{{json .Image}}' 2>/dev/null | jq -r '.config.Labels["org.opencontainers.image.created"] // .created // empty' 2>/dev/null)" || return 1
   [ -n "$created" ] || return 1
   ts="$(date -d "$created" +%s 2>/dev/null)" || return 1
   [ $(( now - ts )) -le $(( max_age_h * 3600 )) ]

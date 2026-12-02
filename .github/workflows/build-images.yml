@@ -78,6 +78,7 @@ jobs:
       push: ${{ steps.p.outputs.push }}
       tag_prefix: ${{ steps.p.outputs.tag_prefix }}
       now: ${{ steps.p.outputs.now }}
+      created: ${{ steps.p.outputs.created }}
       web: ${{ steps.p.outputs.web }}
       keys: ${{ steps.p.outputs.keys }}
       matrix: ${{ steps.p.outputs.matrix }}
@@ -110,7 +111,7 @@ jobs:
           # later resolution (build jobs, collect) passes it as CI_IMAGE_NOW, so
           # an image reused here is not "too old" a few minutes later.
           CI_IMAGE_NOW="$(date +%s)"; export CI_IMAGE_NOW
-          { echo "push=$push"; echo "tag_prefix=$prefix"; echo "now=$CI_IMAGE_NOW"; } >> "$GITHUB_OUTPUT"
+          { echo "push=$push"; echo "tag_prefix=$prefix"; echo "now=$CI_IMAGE_NOW"; echo "created=$(date -u -d "@$CI_IMAGE_NOW" +%Y-%m-%dT%H:%M:%SZ)"; } >> "$GITHUB_OUTPUT"
           if [ "$push" != true ]; then
             { echo "keys={}"; echo 'matrix={"include":[]}'; echo "allinone=false"; echo "web=false"; } >> "$GITHUB_OUTPUT"
             echo "no registry push for $EVENT on $REF: callers build locally"
@@ -264,7 +265,9 @@ jobs:
           target: production
           push: true
           tags: ${{ steps.meta.outputs.tag_api }}
-          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.created=${{ needs.plan.outputs.created }}
           provenance: false
           sbom: false
           cache-from: type=registry,ref=${{ env.REGISTRY }}/api:buildcache
@@ -277,7 +280,9 @@ jobs:
           context: web
           push: true
           tags: ${{ steps.meta.outputs.tag_web }}
-          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.created=${{ needs.plan.outputs.created }}
           provenance: false
           sbom: false
           # The OS patch stages (and the stages that upgrade packages on top of
@@ -297,7 +302,9 @@ jobs:
           target: console
           push: true
           tags: ${{ steps.meta.outputs.tag_console }}
-          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.created=${{ needs.plan.outputs.created }}
           provenance: false
           sbom: false
           # The OS patch stages (and the stages that upgrade packages on top of
@@ -387,7 +394,9 @@ jobs:
             CONSOLE_IMAGE=${{ steps.refs.outputs.console }}
           push: true
           tags: ${{ steps.refs.outputs.tag }}
-          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.created=${{ needs.plan.outputs.created }}
           provenance: false
           sbom: false
       - name: Attest all-in-one
