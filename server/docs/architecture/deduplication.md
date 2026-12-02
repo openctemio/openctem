@@ -424,6 +424,7 @@ and approvals.
 | `vuln_alias` | a finding still stored under its advisory key while another finding of the asset holds the CVE key the feed gives it | across assets; decided when keys change, not released on a sighting |
 | `vuln_asset` | the same canonical CVE on the same asset from different techniques (a version match, a template check, a network scanner import, a package inventory), with agreeing ports (`443/tcp` equals `443/tcp`; a host-level finding agrees with any port) | another asset, another port or CVE, two findings of one kind at one place, a pentest finding |
 | `dast_scheme` | the same DAST check (rule and method) at the same host, path template and parameter names on the same asset, over http and over https on the default ports ([RFC-043 §19](../rfcs/RFC-043-deduplication-and-identity.md#19-scheme-links-amendment-2026-10-30)); each scheme stays its own finding | an explicit port, another asset, another rule, method, path or parameter names, a pentest finding |
+| `dast_same_check` | two nuclei templates of one same-check family (see below) at the same URL template, method and parameter names on the same asset, such as `robots-txt` and `robots-txt-endpoint`, which both request `/robots.txt` | a template in no family, two families, another URL, method or parameter names, another asset or tenant, another tool's rule with the same name, a pentest finding |
 
 How it runs:
 
@@ -434,7 +435,9 @@ How it runs:
   path, CWE) with the line range per CWE, a hash of the secret's keyed
   hash, a hash of (asset, CVE) with the port or `host` as the locator, or a
   hash of (asset, rule, method, host and path, parameter names) with the
-  scheme as the locator. Keys are never returned by the API.
+  scheme as the locator, or a hash of (asset, same-check family, method,
+  URL template, parameter names) with a short hash of the template id as the
+  locator. Keys are never returned by the API.
 - **Groups.** One indexed lookup finds the other holders of the batch's keys;
   `issuelink.PlanLinks` decides the links. A group is a star around its
   primary (the earliest-created finding when it formed); a finding joins the
@@ -462,6 +465,30 @@ How it runs:
   and the finding counts on the attack path. A member that joins an open
   original raises no second "new finding" notification (a higher severity
   still does). `refingerprint -links` backfills it (dry run, then `-apply`).
+- **Same-check families.** Two templates that test the same thing (they
+  request the same path and match the same answer) gave two findings for one
+  fact, because a DAST identity includes the template. Merging them would
+  make a finding's identity depend on mutable content, so they are linked
+  instead: each finding keeps its own history and evidence, the original's
+  timeline records the other template ("Also found by the check ..."), the
+  group raises one notification and is counted once. A family is curated
+  content, never inferred: the `families` list of the template facts pack
+  ([template-facts.md](template-facts.md)), with a required reason. A
+  template is in at most one family (the linter and `Compile` refuse
+  otherwise), and the templates of one family are routed alike by the info
+  mapping (a test checks the shipped pack). Families apply to nuclei
+  findings only (the rule is a template id). Removing a template from a
+  family releases its links on the next sighting. `refingerprint -links`
+  links the pairs stored before (dry run, then `-apply`); it reads the
+  families of the embedded pack.
+- **Path tree.** The web path tree and the endpoint drawer
+  (`GET /api/v1/assets/{id}/web-paths`) show a same-check group as one item:
+  a member whose original is open on the asset is left out of the counts and
+  the list, and the original carries the group's worst severity and the
+  titles of the other checks (`also_found_by`). Both reads compute the
+  groups from the findings the reader may see, so an embargoed finding never
+  lends its title or severity, and a visible member of an embargoed original
+  is listed on its own.
 - **Reading.** `GET /api/v1/findings/{id}/issue-links` (`findings:read`)
   lists the members the caller may see, the primary first, with the rule and
   the field names it compared; a member on an asset outside the caller's
