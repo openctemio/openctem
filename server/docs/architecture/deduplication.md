@@ -292,6 +292,45 @@ snippets split across report chunks can swap; the secret HMAC is over the
 masked value the sensor sends (CTIS carries no raw value), so two secrets that
 mask alike in one file are one finding.
 
+### Twin snippets in diff and partial scans
+
+The occurrence index is only meaningful when a report holds every copy of a
+snippet. A pull request scan run against its merge base (CTIS
+`coverage_type: incremental`) reports only the results the change added, so a
+new copy of a snippet the default branch already has would get occurrence 0:
+the stored copy's key. If that copy is marked a false positive, accepted or a
+duplicate, the new result would be hidden from the job's output and left out
+of the gate, and its sighting would land on the other copy's decision.
+
+Ingest guards against it (`internal/app/ingest/sast_twin_guard.go`). For a
+report that is not a full scan of the default branch (a `full` claim on
+another branch is read as `partial`), a snippet group (asset, rule, path,
+code, logical location) is ambiguous when
+
+- the tenant holds more live copies of it than the report carries (live: not
+  resolved, and seen on a branch that counts, so a copy only a pull request
+  has seen does not count); the report saw only some copies, so its ordinals
+  may name other ones; or
+- the report is incremental and one of its keys names a live copy: a scan
+  against the merge base never reports a result the base already has, so the
+  result is a new copy.
+
+Each result of an ambiguous group takes the occurrence after the highest
+stored copy (any status) plus its own ordinal, so it never lands on a stored
+copy. It is a new finding: shown to the job, judged as new by the gate (it is
+not open on the base branch), and branch-only until a counting branch sees
+it. When the copy was added after the existing ones, the next full scan of the
+default branch computes the same key and the finding carries on with its
+triage. The lookup is one tenant-scoped read per batch on the
+`(tenant_id, fingerprint)` unique index, plus a probe of 16 further ordinals
+for each group that has a stored copy (at most 256). A lookup failure keeps
+the natural keys and is logged. A decision made on a pull request still holds
+on its next push: that copy is branch-only, so it is not live. A partial scan
+that is not marked incremental and reports the only copy cannot be told apart
+from a re-sighting; the CI runner marks its merge-base scans incremental. The
+replacement of the ordinal by a key from the code around the snippet
+(identity version 5) is planned.
+
 CTIS producer fields and identity (coordinated with the CTIS review):
 
 - **Producer fingerprints (Q8, D1):** a finding with a version-2 recipe never
