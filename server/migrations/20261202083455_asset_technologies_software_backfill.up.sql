@@ -62,7 +62,9 @@ INSERT INTO vuln_match_queue (tenant_id)
 SELECT DISTINCT tenant_id FROM ended
 ON CONFLICT (tenant_id) DO NOTHING;
 
-CREATE TEMP TABLE tmp_tech_links ON COMMIT DROP AS
+-- A session temp table (dropped at the end), so the statements below see it whether or not the
+-- file runs in one transaction.
+CREATE TEMP TABLE tmp_tech_links AS
 WITH cur AS (
     SELECT DISTINCT ON (s.tenant_id, s.asset_id, s.product_id)
            s.tenant_id, s.asset_id, s.product_id,
@@ -121,3 +123,5 @@ SELECT l.tenant_id, l.asset_id, l.name_key, l.name, l.version, 'other', LEAST(GR
                       AND (t.name_key = l.name_key OR t.product_id = l.product_id))
    AND (SELECT count(*) FROM asset_technologies t WHERE t.tenant_id = l.tenant_id AND t.asset_id = l.asset_id) < 100
 ON CONFLICT ON CONSTRAINT pk_asset_technologies DO NOTHING;
+
+DROP TABLE tmp_tech_links;
