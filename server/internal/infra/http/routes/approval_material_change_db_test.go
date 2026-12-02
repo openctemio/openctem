@@ -4,7 +4,10 @@ package routes
 // (server/docs/rfcs/RFC-111-approval-policy.md §6): accepted risks end when the
 // finding needs a higher tier, are flagged otherwise (or end under the
 // organization's end_on_any_change); one-person false positives are flagged
-// (or withdrawn under revoke); a change below the EPSS threshold only moves
+// (or withdrawn under revoke); proof (a reproduced re-check or exploit
+// validation, a live secret) withdraws every false positive, two-person ones
+// included (or flags it under on_proof flag); other changes flag a
+// two-person false positive; a change below the EPSS threshold only moves
 // the baseline; decisions without facts get a baseline first; each
 // organization's policy applies to its own decisions only.
 
@@ -178,7 +181,10 @@ func TestMaterialChange_SinglePersonFalsePositives_DB(t *testing.T) {
 			t.Fatalf("single-person false positive: %s %v", status, single)
 		}
 	}
-	h.exec(`UPDATE findings SET validation_outcome = 'reproducible' WHERE id = ANY($1::uuid[])`, "{"+f1+","+f2+"}")
+	// EPSS crossing the threshold: a material change that is not proof
+	// (proof is covered by TestMaterialChange_ProofReopensEveryFalsePositive_DB)
+	// and that the single-person trigger does not raise itself.
+	h.exec(`UPDATE findings SET epss_score = 0.9 WHERE id = ANY($1::uuid[])`, "{"+f1+","+f2+"}")
 	h.reconcile(ctl)
 
 	// The organization that chose revoke: withdrawn, on the timeline (transition), audited.

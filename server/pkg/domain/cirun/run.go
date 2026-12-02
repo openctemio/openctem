@@ -211,8 +211,11 @@ type RunFinding struct {
 	IsInKEV   bool
 	EPSSScore *float64
 	// FixAvailable: a fixed version of the vulnerable component exists.
-	FixAvailable        bool
-	Suppressed          bool
+	FixAvailable bool
+	Suppressed   bool
+	// SuppressedBy names the approved rule that covers the finding (set by
+	// the gate when an active rule matches; "" otherwise).
+	SuppressedBy        string
 	AcceptanceExpiresAt *time.Time
 	FirstDetectedAt     *time.Time
 	LastReopenedAt      *time.Time

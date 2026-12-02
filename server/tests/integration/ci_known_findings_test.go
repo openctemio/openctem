@@ -125,6 +125,30 @@ func TestCIKnownFindings_DecisionsHoldOnTheNextRun(t *testing.T) {
 	if len(known) != 2 || known[0] != cirun.DecisionFalsePositive || known[1] != cirun.DecisionSuppressed {
 		t.Fatalf("known = %v, want index 0 false_positive and 1 suppressed (the exception covers a finding that existed before it)", known)
 	}
+	// Each decided result links its finding; a rule-covered one names the
+	// rule. Nothing names a person.
+	var ruleName string
+	if err := r.db.QueryRowContext(ctx, `SELECT name FROM suppression_rules WHERE tenant_id = $1 AND rule_id = 'py.md5'`,
+		r.tenant.String()).Scan(&ruleName); err != nil {
+		t.Fatal(err)
+	}
+	for _, x := range up["known"].([]any) {
+		m := x.(map[string]any)
+		url, _ := m["url"].(string)
+		if !strings.HasPrefix(url, "https://console.example/") || !strings.Contains(url, "/findings/"+m["finding_id"].(string)) {
+			t.Fatalf("known entry without its finding link: %v", m)
+		}
+		switch m["decision"] {
+		case cirun.DecisionSuppressed:
+			if m["rule_name"] != ruleName || ruleName == "" {
+				t.Fatalf("suppressed entry names %v, want the rule %q", m["rule_name"], ruleName)
+			}
+		default:
+			if _, ok := m["rule_name"]; ok {
+				t.Fatalf("a decision without a rule names one: %v", m)
+			}
+		}
+	}
 	acc, blk := summary(v)
 	if acc != 2 || blk != 1 || blocks(v, "py.cmdi") || blocks(v, "py.md5") || !blocks(v, "py.sqli") {
 		t.Fatalf("pull request verdict: accepted %d blocking %d %v", acc, blk, v["reasons"])

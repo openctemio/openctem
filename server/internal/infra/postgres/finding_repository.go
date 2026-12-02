@@ -1761,6 +1761,36 @@ func (r *FindingRepository) ListOpenFindingAssetIDs(ctx context.Context, tenantI
 	return ids, rows.Err()
 }
 
+// StoredFindingStates returns, for each fingerprint the tenant holds a
+// finding under, whether that finding is branch-only and whether it is
+// resolved (the SAST twin snippet guard of ingest). Tenant scoped; one
+// array parameter, served by the (tenant_id, fingerprint) unique index.
+func (r *FindingRepository) StoredFindingStates(ctx context.Context, tenantID shared.ID, fingerprints []string) (map[string]vulnerability.StoredKeyState, error) {
+	out := make(map[string]vulnerability.StoredKeyState, len(fingerprints))
+	if len(fingerprints) == 0 {
+		return out, nil
+	}
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT fingerprint, branch_only, status = 'resolved'
+		FROM findings
+		WHERE tenant_id = $1 AND fingerprint = ANY($2::text[])`, tenantID.String(), pq.Array(fingerprints))
+	if err != nil {
+		return nil, fmt.Errorf("read stored finding states: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var (
+			fp string
+			st vulnerability.StoredKeyState
+		)
+		if err := rows.Scan(&fp, &st.BranchOnly, &st.Resolved); err != nil {
+			return nil, fmt.Errorf("scan stored finding state: %w", err)
+		}
+		out[fp] = st
+	}
+	return out, rows.Err()
+}
+
 // CheckFingerprintsExist checks which fingerprints already exist in the database.
 // Returns a map of fingerprint -> exists boolean.
 func (r *FindingRepository) CheckFingerprintsExist(ctx context.Context, tenantID shared.ID, fingerprints []string) (map[string]bool, error) {

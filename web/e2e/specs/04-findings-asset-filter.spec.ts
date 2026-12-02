@@ -9,7 +9,7 @@ import { test, expect } from '../fixtures/authenticated-page'
  * cards showed "9 critical" while the filtered table showed "1 critical".
  *
  * The check is:
- *   1. Pick the first asset that has at least one finding (or skip).
+ *   1. Pick an asset that has findings (from the findings list).
  *   2. Open /findings?assetId=<id>
  *   3. Read both the summary card count and the table row count.
  *   4. Assert summary count <= total table rows AND that the URL
@@ -30,26 +30,26 @@ test.describe('Findings asset-id filter', { tag: ['@findings'] }, () => {
   })
 
   test('findings filtered by assetId honour the filter', async ({ page }) => {
-    // Step 1: find an asset with findings to filter by. Asset rows open a
-    // sheet and carry no /assets/<id> link, so the id comes from the list
-    // response the page loads (scraping links picked up "/assets/changes"
-    // and skipped this test on every run).
-    type Asset = { id: string; finding_count?: number }
-    const assetsRes = page.waitForResponse(
-      (r) => new URL(r.url()).pathname === '/api/v1/assets' && r.ok(),
-      { timeout: 30_000 }
-    )
-    await page.goto('/assets')
-    const assets = ((await (await assetsRes).json()) as { data?: Asset[] }).data ?? []
-    // The asset list counts open findings at read time; other specs in the
-    // run close or resolve findings concurrently, so the first candidate can
-    // be empty by the time its list is read. Try each candidate (most
-    // findings first) and use the first whose filtered list is non-empty.
-    const candidates = assets
-      .filter((a) => (a.finding_count ?? 0) > 0)
-      .sort((x, y) => (y.finding_count ?? 0) - (x.finding_count ?? 0))
+    // Step 1: find assets with findings to filter by, from the findings list
+    // itself. The asset list's finding_count is filled by the asynchronous
+    // risk rescore, which has not run yet when this spec starts right after
+    // the seed: picking by it skipped this test on every CI run (#3754).
+    // Other specs close or resolve findings concurrently, so try each
+    // candidate (most findings first) and use the first whose filtered list
+    // is non-empty.
+    const listRes = await page.request.get('/api/v1/findings?per_page=100')
+    expect(listRes.ok()).toBeTruthy()
+    const listed = ((await listRes.json()) as { data?: Array<{ asset_id?: string }> }).data ?? []
+    const perAsset = new Map<string, number>()
+    for (const f of listed) {
+      if (f.asset_id) perAsset.set(f.asset_id, (perAsset.get(f.asset_id) ?? 0) + 1)
+    }
+    const candidates = [...perAsset.entries()]
+      .sort((x, y) => y[1] - x[1])
       .slice(0, 5)
-    test.skip(candidates.length === 0, 'No asset with findings — seed findings to enable this test')
+      .map(([id]) => ({ id }))
+    // The CI seed always has findings on assets: an empty list is a failure, not a skip.
+    expect(candidates.length, 'the findings list names no asset').toBeGreaterThan(0)
 
     // Step 2: open findings with the asset filter; the list request must
     // carry it to the API.

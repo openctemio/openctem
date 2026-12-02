@@ -3,6 +3,7 @@ package cirun
 import (
 	"context"
 	"sort"
+	"strings"
 
 	"github.com/openctemio/openctem/server/internal/app/ingest"
 	"github.com/openctemio/openctem/server/pkg/domain/cirun"
@@ -48,17 +49,26 @@ func (s *Service) applyActiveRules(ctx context.Context, tenantID shared.ID, find
 	}
 	for i := range findings {
 		f := &findings[i]
-		if f.Suppressed {
-			continue
-		}
+		// A finding the ingest already stamped suppressed is matched too,
+		// for the name of the rule that covers it.
 		m := suppression.FindingMatch{ToolName: f.ToolName, RuleID: f.RuleID, FilePath: f.FilePath, AssetID: assetID}
 		for _, r := range rules {
 			if r.Matches(m) {
 				f.Suppressed = true
+				f.SuppressedBy = r.Name()
 				break
 			}
 		}
 	}
+}
+
+// clipRuleName cuts a rule name to cirun.MaxKnownRuleName characters.
+func clipRuleName(name string) string {
+	r := []rune(strings.TrimSpace(name))
+	if len(r) > cirun.MaxKnownRuleName {
+		r = r[:cirun.MaxKnownRuleName]
+	}
+	return string(r)
 }
 
 // KnownFindings returns, for the report a run just uploaded, the results that
@@ -117,9 +127,12 @@ func (s *Service) allKnownFindings(ctx context.Context, run *cirun.Run, out *ing
 				break
 			}
 			if k == nil {
-				k = &cirun.KnownFinding{Index: idx, Decision: d, FindingID: f.ID.String()}
-				if d == cirun.DecisionAccepted {
+				k = &cirun.KnownFinding{Index: idx, Decision: d, FindingID: f.ID.String(), URL: s.findingURL(run.TenantID, f.ID)}
+				switch d {
+				case cirun.DecisionAccepted:
 					k.ExpiresAt = f.AcceptanceExpiresAt
+				case cirun.DecisionSuppressed:
+					k.RuleName = clipRuleName(f.SuppressedBy)
 				}
 			}
 		}
