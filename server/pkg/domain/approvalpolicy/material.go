@@ -34,6 +34,9 @@ type Decision struct {
 	// AcceptLevel is the organization's risk acceptance level in force
 	// ("" = all): the tier an accepted risk needs now follows it.
 	AcceptLevel string
+	// SinglePerson: a false positive one person decided (single_person or
+	// the sole member's own approval); false for one two people approved.
+	SinglePerson bool
 }
 
 // Change is the controller's verdict for one decision.
@@ -45,6 +48,9 @@ type Change struct {
 	// CapEndsSooner: the cap for the current facts ends before the decided
 	// end.
 	CapEndsSooner bool
+	// Proof: the false positive is contradicted by proof (HasProof); the
+	// action follows on_proof.
+	Proof bool
 }
 
 // MaterialChange decides what the change from d.Baseline to now does to d
@@ -54,8 +60,12 @@ type Change struct {
 //     organization's risk acceptance level) is above the decided tier, or the cap for the facts now ends before the decided end (the
 //     floor); any other signal flags it, or ends it under
 //     end_on_any_change;
-//   - false positive one person decided: any signal flags it (the floor), or
-//     withdraws it under revoke.
+//   - false positive, whoever decided it: proof (a reproduced re-check or
+//     exploit validation, a live secret) withdraws it, or flags it under
+//     on_proof flag;
+//   - false positive one person decided, other signals: flags it (the
+//     floor), or withdraws it under revoke;
+//   - false positive two people approved, other signals: flags it.
 func MaterialChange(p Policy, d Decision, now Facts, at time.Time) Change {
 	signals := Signals(d.Baseline, now, p.EPSS())
 	ch := Change{Action: ActionNone, Signals: signals}
@@ -81,6 +91,19 @@ func MaterialChange(p Policy, d Decision, now Facts, at time.Time) Change {
 		return ch
 	}
 	if len(signals) == 0 {
+		return ch
+	}
+	if HasProof(signals) {
+		ch.Proof = true
+		if p.OnMaterialChange.OnProof == ProofFlag {
+			ch.Action = ActionFlag
+		} else {
+			ch.Action = ActionRevoke
+		}
+		return ch
+	}
+	if !d.SinglePerson {
+		ch.Action = ActionFlag
 		return ch
 	}
 	if p.OnMaterialChange.SinglePersonFP == SinglePersonFPRevoke {

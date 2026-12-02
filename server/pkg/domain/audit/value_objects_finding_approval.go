@@ -59,6 +59,10 @@ const (
 	// ActionFindingApprovalDecisionKept: a person kept a decision under
 	// review ("Needs a second look"); its open review flags cleared.
 	ActionFindingApprovalDecisionKept Action = "finding_approval.decision_kept"
+	// ActionFindingApprovalProofRevoked: a false positive was withdrawn
+	// because proof contradicts it (a reproduced re-check or exploit
+	// validation, a live secret), whoever decided it.
+	ActionFindingApprovalProofRevoked Action = "finding_approval.proof_revoked"
 )
 
 var _ = registerActions("finding_approval", map[Action]Severity{
@@ -78,6 +82,7 @@ var _ = registerActions("finding_approval", map[Action]Severity{
 	ActionFindingApprovalMaterialChangeFlagged: SeverityMedium,
 	ActionFindingApprovalMaterialChangeRevoked: SeverityHigh,
 	ActionFindingApprovalDecisionKept:          SeverityMedium,
+	ActionFindingApprovalProofRevoked:          SeverityHigh,
 	ActionFindingApprovalBatchApproved:         SeverityMedium,
 	ActionFindingApprovalBatchSigned:           SeverityMedium,
 	ActionFindingApprovalBatchRejected:         SeverityMedium,

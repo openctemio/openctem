@@ -430,6 +430,11 @@ A false positive, an accepted risk or a duplicate is a person's decision
 - an IOC match still reopens a finding closed as `resolved` (the match is
   evidence it is not fixed).
 
+The one exception is **proof** against a false positive ("Proof reopens a
+false positive" below): a re-check or an exploit validation that reproduced
+the finding, or a secret that is live, contradicts "not a real issue"
+directly, so by default it reopens the finding, whoever decided it.
+
 ### Keep the decision
 
 A review flag is shown on the finding as "Needs a second look" with its
@@ -895,16 +900,21 @@ A decision is valid for the facts it was made on. The approval row keeps
 The `approval-material-change` controller (every 10 minutes, 200 per run,
 `internal/infra/controller/approval_material_change.go`,
 `internal/infra/postgres/finding_material_change.go`) takes the latest
-approved request of each accepted finding, and of each false positive one
-person decided (`single_person` or the sole member's), whose finding moved up
-since the baseline: severity or priority up, KEV added, EPSS higher, an
-exploit newly validated, the asset newly internet exposed or a crown jewel.
+approved request of each accepted finding and of each false positive (decided
+by one person or approved by two), whose finding moved up since the baseline:
+severity or priority up, KEV added, EPSS higher, an exploit newly validated
+(a validation or a re-check reproduced it), the asset newly internet exposed
+or a crown jewel, the secret newly live (`secret_live`: a secret finding
+reported valid and not revoked; a baseline recorded before this fact existed
+gets it on the next run, and an unknown value never counts as a change).
 For each, under the organization's policy (`approvalpolicy.MaterialChange`):
 
 | Decision | Floor | `on_material_change` option |
 |---|---|---|
 | accepted risk | **ends** when the tier the finding needs now is above the decided tier, or its cap now ends before the decided end; otherwise a review flag `material_change_accepted` (the decision stands) | `end_on_any_change`: any signal ends it |
-| one-person false positive | review flag `material_change_single_person` | `revoke`: withdrawn, the finding is `confirmed` again |
+| any false positive, **proof** (exploit validated, secret live) | **withdrawn**: the finding is `confirmed` again | `on_proof: flag`: review flag `proof_contradicts` instead (the decision stands) |
+| one-person false positive, other signals | review flag `material_change_single_person` | `revoke`: withdrawn, the finding is `confirmed` again |
+| two-person false positive, other signals | review flag `material_change` (the decision stands) | none |
 
 - **Ending** is the expiry path (above) with reason `material_change` and the
   signals: `confirmed`, a new SLA clock, the request `expired`, the timeline
@@ -921,6 +931,34 @@ For each, under the organization's policy (`approvalpolicy.MaterialChange`):
   run and no action.
 - The triggers of the single-person flag (severity, KEV, new evidence, above)
   stay; the controller adds the other signals and the `revoke` option.
+
+#### Proof reopens a false positive
+
+Proof is a fact the platform recorded itself: `validation_outcome =
+reproducible`, stamped by an exploit validation or by a re-check (a retest of
+a false positive is allowed and only records its verdict, it never moves the
+status: `retest.CheckableStatus`), or a secret finding that turned live. On
+proof the controller withdraws the false positive with a platform transition
+(timeline `status_changed`, reason `proof_contradicts`, actor `system:
+proof`), a new SLA clock, the request `expired`, and the audit row
+`finding_approval.proof_revoked` (severity high, metadata `provenance:
+system`, the signals and whether one person decided). The requester and every
+approver get the in-app notification "Not a real issue withdrawn: a re-check
+proved it real". This applies to two-person decisions too.
+
+An organization may choose `on_material_change.on_proof: flag` (Settings,
+Finding approvals, "Proved real after all"): proof then raises the review flag
+`proof_contradicts` and notifies the same people. Choosing `flag` relaxes the
+policy, so it waits the 24-hour relaxation delay; `reopen` applies at once.
+An accepted risk is not withdrawn by proof (its risk was known to be real): a
+proof signal ends or flags it like any other material change.
+
+Threat notes: proof comes only from columns the platform writes (validation
+and retest verdicts) or from the secret validity of a sighting; a forged
+"live" claim can only reopen a decision (made visible, audited, notified),
+never hide one. Every write names the decision's tenant, and each
+organization's policy applies to its own decisions only
+(`TestMaterialChange_ProofReopensEveryFalsePositive_DB`).
 
 ### Approval levels (false positive and risk acceptance)
 
