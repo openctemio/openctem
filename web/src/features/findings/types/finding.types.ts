@@ -808,6 +808,10 @@ export interface Finding {
   // Extended: Tracking
   workItemUris?: string[] // linked issues
   occurrenceCount?: number
+  /** Sightings since the finding was decided (not a real issue, accepted risk, duplicate). */
+  decisionSeenCount?: number
+  /** The last of those sightings (ISO time). */
+  decisionLastSeenAt?: string
   duplicateCount?: number
   /** Findings marked as duplicates of this one that the viewer can read. */
   duplicatesMarked?: number

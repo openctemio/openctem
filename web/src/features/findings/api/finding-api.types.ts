@@ -358,6 +358,10 @@ export interface ApiFinding {
   baseline_state?: string // new/existing/unchanged
   kind?: string // fail/pass/warning/note
   occurrence_count?: number // number of occurrences
+  /** Sightings since the finding was decided (false positive, accepted risk, duplicate). */
+  decision_seen_count?: number
+  /** The last of those sightings. */
+  decision_last_seen_at?: string
   duplicate_count?: number // number of duplicates
   /** Findings marked as duplicates of this one that the caller can read (list rows). */
   duplicates_marked?: number
