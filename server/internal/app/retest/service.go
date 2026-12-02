@@ -599,7 +599,7 @@ func (s *Service) eligible(ctx context.Context, tenantID, findingID shared.ID, m
 		return nil, err
 	}
 	c.f = f
-	if !retestdom.EligibleStatus(f.Status()) {
+	if !retestdom.CheckableStatus(f.Status()) {
 		return c, ineligible(ReasonStatusNotEligible, fmt.Errorf("%w: a %s finding is not retested", retestdom.ErrNotEligible, f.Status()))
 	}
 	var chk *CustomCheck

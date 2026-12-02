@@ -370,6 +370,15 @@ var eligibleStatuses = map[vulnerability.FindingStatus]bool{ //nolint:gochecknog
 // EligibleStatus reports whether a finding in status s may be retested.
 func EligibleStatus(s vulnerability.FindingStatus) bool { return eligibleStatuses[s] }
 
+// CheckableStatus reports whether a finding in status s may be re-checked:
+// the statuses a retest may move, and a false positive, whose re-check only
+// records the verdict. A reproduced re-check of a false positive is proof
+// that it is real; the approval policy's on_proof decides what follows
+// (approvalpolicy.MaterialChange), never the retest itself.
+func CheckableStatus(s vulnerability.FindingStatus) bool {
+	return EligibleStatus(s) || s == vulnerability.FindingStatusFalsePositive
+}
+
 // EligibleStatuses lists the statuses a retest may run on (for queries).
 func EligibleStatuses() []string {
 	return []string{

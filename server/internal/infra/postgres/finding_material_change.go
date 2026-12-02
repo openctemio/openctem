@@ -2,8 +2,8 @@ package postgres
 
 // Material change of standing decisions
 // (server/docs/rfcs/RFC-111-approval-policy.md §6): the approved accepted risks
-// and one-person false positives whose finding moved up since their baseline,
-// and the writes that end, flag or withdraw them. Every write is one
+// and false positives whose finding moved up since their baseline, and the
+// writes that end, flag or withdraw them. Every write is one
 // transaction scoped to the decision's tenant, with its timeline entry and
 // audit row.
 
@@ -28,6 +28,7 @@ const (
 	auditMaterialChangeEnded   = "finding_approval.material_change_ended"
 	auditMaterialChangeFlagged = "finding_approval.material_change_flagged"
 	auditMaterialChangeRevoked = "finding_approval.material_change_revoked"
+	auditProofRevoked          = "finding_approval.proof_revoked"
 )
 
 // FindingMaterialChangeRepository reads and writes standing decisions for the
@@ -50,12 +51,19 @@ var standingFactsSQL = `jsonb_build_object(
 	'severity', f.severity, 'priority_class', COALESCE(f.priority_class, ''),
 	'kev', COALESCE(f.is_in_kev, false), 'epss', f.epss_score::float8,
 	'exploit_validated', COALESCE(f.validation_outcome = 'reproducible', false),
-	'crown_jewel', COALESCE(a.is_crown_jewel, false), 'internet_exposed', COALESCE(` + asset.InternetFacingSQL("a") + `, false))`
+	'crown_jewel', COALESCE(a.is_crown_jewel, false), 'internet_exposed', COALESCE(` + asset.InternetFacingSQL("a") + `, false),
+	'secret_live', ` + secretLiveSQL + `)`
+
+// secretLiveSQL is whether a secret finding's secret is live (reported
+// valid, not revoked); NULL for a finding that is not a secret.
+const secretLiveSQL = `CASE WHEN f.finding_type = 'secret' THEN COALESCE(f.secret_valid, false) AND NOT COALESCE(f.secret_revoked, false) END`
 
 // ListStandingDecisions answers up to limit standing decisions whose finding
 // facts moved up since their baseline (or that have no baseline yet): severity
 // or priority up, KEV added, EPSS higher, an exploit newly validated, the
-// asset newly internet exposed or a crown jewel. Only the latest approved
+// asset newly internet exposed or a crown jewel, the secret newly live. A
+// secret finding whose baseline predates the secret_live fact is listed once
+// so the controller records it (an unknown value is never a change). Only the latest approved
 // request of each finding counts, and only while the finding still holds it.
 func (r *FindingMaterialChangeRepository) ListStandingDecisions(ctx context.Context, limit int) ([]vulnerability.StandingDecision, error) {
 	rows, err := r.db.QueryContext(ctx, `
@@ -63,7 +71,8 @@ func (r *FindingMaterialChangeRepository) ListStandingDecisions(ctx context.Cont
 			SELECT DISTINCT ON (a.tenant_id, a.finding_id)
 			       a.id, a.tenant_id, a.finding_id, a.requested_status, COALESCE(a.tier, '') AS tier,
 			       COALESCE(a.facts_baseline, a.decision_facts) AS baseline, a.expires_at,
-			       a.requested_by, a.approved_by, a.single_person, a.self_approved, a.last_checked_at
+			       a.requested_by, a.approved_by, COALESCE(a.single_person, false) OR COALESCE(a.self_approved, false) AS one_person,
+			       a.last_checked_at
 			FROM finding_status_approvals a
 			WHERE a.status = 'approved' AND a.requested_status IN ('accepted', 'false_positive')
 			ORDER BY a.tenant_id, a.finding_id, a.approved_at DESC NULLS LAST, a.created_at DESC
@@ -71,7 +80,7 @@ func (r *FindingMaterialChangeRepository) ListStandingDecisions(ctx context.Cont
 		SELECT s.id, s.tenant_id, s.finding_id, COALESCE(f.asset_id::text, ''), s.requested_status, s.tier,
 		       s.baseline, `+standingFactsSQL+`, s.expires_at,
 		       COALESCE(f.priority_class, ''), f.severity, f.sla_deadline, COALESCE(f.sla_status, ''),
-		       COALESCE(s.requested_by::text, ''), f.practice,
+		       COALESCE(s.requested_by::text, ''), f.practice, s.one_person,
 		       ARRAY(SELECT DISTINCT x FROM (
 		           SELECT s.approved_by AS x WHERE s.approved_by IS NOT NULL
 		           UNION SELECT so.user_id FROM approval_signoffs so
@@ -81,7 +90,6 @@ func (r *FindingMaterialChangeRepository) ListStandingDecisions(ctx context.Cont
 		JOIN findings f ON f.tenant_id = s.tenant_id AND f.id = s.finding_id
 		LEFT JOIN assets a ON a.tenant_id = f.tenant_id AND a.id = f.asset_id
 		WHERE f.status = s.requested_status
-		  AND (s.requested_status = 'accepted' OR s.single_person OR s.self_approved)
 		  AND (s.baseline IS NULL
 		       OR finding_severity_rank(f.severity) > finding_severity_rank(s.baseline->>'severity')
 		       OR (CASE upper(COALESCE(f.priority_class, '')) WHEN 'P0' THEN 4 WHEN 'P1' THEN 3 WHEN 'P2' THEN 2 WHEN 'P3' THEN 1 ELSE 0 END)
@@ -90,7 +98,9 @@ func (r *FindingMaterialChangeRepository) ListStandingDecisions(ctx context.Cont
 		       OR COALESCE(f.epss_score::float8, 0) > COALESCE((s.baseline->>'epss')::float8, 0)
 		       OR (COALESCE(f.validation_outcome = 'reproducible', false) AND NOT COALESCE((s.baseline->>'exploit_validated')::boolean, false))
 		       OR (COALESCE(a.is_crown_jewel, false) AND NOT COALESCE((s.baseline->>'crown_jewel')::boolean, false))
-		       OR (COALESCE(`+asset.InternetFacingSQL("a")+`, false) AND NOT COALESCE((s.baseline->>'internet_exposed')::boolean, false)))
+		       OR (COALESCE(`+asset.InternetFacingSQL("a")+`, false) AND NOT COALESCE((s.baseline->>'internet_exposed')::boolean, false))
+		       OR (f.finding_type = 'secret' AND NOT (s.baseline ? 'secret_live'))
+		       OR (`+secretLiveSQL+` AND (s.baseline->>'secret_live') = 'false'))
 		ORDER BY s.last_checked_at NULLS FIRST, s.tenant_id, s.finding_id
 		LIMIT $1`, limit)
 	if err != nil {
@@ -117,7 +127,7 @@ func scanStandingDecision(rows *sql.Rows) (vulnerability.StandingDecision, error
 		approvers                            pq.StringArray
 	)
 	if err := rows.Scan(&id, &tenant, &findingID, &asset, &status, &d.Tier, &baseline, &current, &d.ExpiresAt,
-		&d.PriorityClass, &d.Severity, &d.SLADeadline, &d.SLAStatus, &requester, &d.Practice, &approvers); err != nil {
+		&d.PriorityClass, &d.Severity, &d.SLADeadline, &d.SLAStatus, &requester, &d.Practice, &d.SinglePerson, &approvers); err != nil {
 		return d, fmt.Errorf("scan standing decision: %w", err)
 	}
 	d.ApprovalID, _ = shared.IDFromString(id)
@@ -261,12 +271,50 @@ func (r *FindingMaterialChangeRepository) FlagDecision(ctx context.Context, d vu
 func (r *FindingMaterialChangeRepository) RevokeFalsePositive(ctx context.Context, d vulnerability.StandingDecision, signals []approvalpolicy.Signal,
 	newDeadline *time.Time, now time.Time,
 ) (bool, error) {
-	extra := map[string]any{"signals": signalStrings(signals), "approval_id": d.ApprovalID.String()}
-	msg := "False positive withdrawn: one person decided it and the finding changed since; it is open again"
+	return r.revokeFalsePositive(ctx, d, newDeadline, now, fpRevocation{
+		reason: vulnerability.ReasonMaterialChange, actor: "system: material change", audit: auditMaterialChangeRevoked,
+		message: "False positive withdrawn: one person decided it and the finding changed since; it is open again",
+		extra:   map[string]any{"signals": signalStrings(signals), "approval_id": d.ApprovalID.String()},
+	})
+}
+
+// RevokeOnProof withdraws a false positive, whoever decided it (two
+// approvers included), that proof contradicts: a re-check or an exploit
+// validation reproduced the finding, or its secret is live. The finding is
+// open again as confirmed with a new SLA clock, the request is marked
+// expired, and the move is on the timeline and in the audit log
+// (finding_approval.proof_revoked), marked as made by the system.
+func (r *FindingMaterialChangeRepository) RevokeOnProof(ctx context.Context, d vulnerability.StandingDecision, signals []approvalpolicy.Signal,
+	newDeadline *time.Time, now time.Time,
+) (bool, error) {
+	msg := "Not a real issue withdrawn: a re-check reproduced the finding; it is open again"
+	for _, sg := range signals {
+		if sg == approvalpolicy.SignalSecretLive {
+			msg = "Not a real issue withdrawn: the secret is live; it is open again"
+			break
+		}
+	}
+	return r.revokeFalsePositive(ctx, d, newDeadline, now, fpRevocation{
+		reason: vulnerability.ReasonProofContradicts, actor: "system: proof", audit: auditProofRevoked, message: msg,
+		extra: map[string]any{"signals": signalStrings(signals), "approval_id": d.ApprovalID.String(),
+			"provenance": "system", "decided_by_one_person": d.SinglePerson},
+	})
+}
+
+// fpRevocation is how a false positive is withdrawn: the timeline reason and
+// actor, the audit action and message, and the evidence recorded with both.
+type fpRevocation struct {
+	reason, actor, audit, message string
+	extra                         map[string]any
+}
+
+func (r *FindingMaterialChangeRepository) revokeFalsePositive(ctx context.Context, d vulnerability.StandingDecision,
+	newDeadline *time.Time, now time.Time, how fpRevocation,
+) (bool, error) {
 	moved := false
 	err := r.db.withFindingTransition(ctx, vulnerability.StatusTransition{
-		Source: "approval_policy", Reason: vulnerability.ReasonMaterialChange, ActorName: "system: material change",
-		Message: msg, Changes: extra,
+		Source: "approval_policy", Reason: how.reason, ActorName: how.actor,
+		Message: how.message, Changes: how.extra,
 	}, func(tx *sql.Tx) error {
 		ok, err := lockApprovedRequest(ctx, tx, d.TenantID, d.ApprovalID.String())
 		if err != nil || !ok {
@@ -308,7 +356,7 @@ func (r *FindingMaterialChangeRepository) RevokeFalsePositive(ctx context.Contex
 			WHERE tenant_id = $1 AND id = $2 AND status = 'approved'`, d.TenantID.String(), d.ApprovalID.String()); err != nil {
 			return fmt.Errorf("expire withdrawn decision: %w", err)
 		}
-		if err := insertDecisionAudit(ctx, tx, d.TenantID, d.FindingID, auditMaterialChangeRevoked, "high", msg, extra); err != nil {
+		if err := insertDecisionAudit(ctx, tx, d.TenantID, d.FindingID, how.audit, "high", how.message, how.extra); err != nil {
 			return err
 		}
 		moved = true
