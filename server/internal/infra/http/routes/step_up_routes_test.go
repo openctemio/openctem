@@ -104,6 +104,11 @@ func (stubApprovalSettings) UpdateFindingApprovalSettings(_ context.Context, _ s
 // stepUpRoutes is every route that requires step-up. Adding requireStepUp()
 // to a route means adding it here.
 var stepUpRoutes = []string{
+	// Edge sensor links (RFC-159): pairing hands out keys, approving pins a
+	// key that may write the organization's findings, revoking ends it.
+	"POST /api/v1/integrations/edge-links",
+	"POST /api/v1/integrations/edge-links/{id}/approve",
+	"POST /api/v1/integrations/edge-links/{id}/revoke",
 	"POST /api/v1/api-keys",
 	"DELETE /api/v1/api-keys/{id}",
 	"POST /api/v1/scim-tokens",
@@ -337,7 +342,7 @@ func TestStepUpRoutes_RequireRecentAuth(t *testing.T) {
 			registerAISettingsRoutes(router, &handler.AISettingsHandler{}, &handler.AIMaskingHandler{}, auth, nil)
 			registerUserRoutes(router, &handler.UserHandler{}, nil, auth, nil, config.AuthProviderLocal)
 			registerIdentityLinkRoutes(router, &handler.OAuthHandler{}, auth, nil)
-			registerIntegrationRoutes(router, &handler.IntegrationHandler{}, nil, nil, auth, nil, chain(), nil, nil, &handler.TicketMappingHandler{})
+			registerIntegrationRoutes(router, &handler.IntegrationHandler{}, nil, nil, auth, nil, chain(), nil, nil, &handler.TicketMappingHandler{}, &handler.EdgeLinkHandler{})
 			registerAttachmentRoutes(router, &handler.AttachmentHandler{}, auth, nil)
 			registerImportMappingRoutes(router, &handler.ImportMappingHandler{}, auth, nil)
 			registerScopeRoutes(router, &handler.ScopeHandler{}, auth, nil, chain())

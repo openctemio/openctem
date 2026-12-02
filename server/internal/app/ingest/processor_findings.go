@@ -796,6 +796,15 @@ func (p *FindingProcessor) processBatch(
 	if len(existingFingerprints) > 0 {
 		scanID := reportIDOf(ctx)
 
+		// An edge report's sighting keeps the finding's scan identity
+		// (the source that owns it decides absence and closure).
+		if scope != nil && scope.evidenceOnly {
+			scanID = ""
+			for _, f := range existingNewData {
+				f.MarkEvidenceOnly()
+			}
+		}
+
 		// Step 5a: Enrich findings where buildFinding succeeded
 		if len(existingNewData) > 0 {
 			enriched, err := p.repo.EnrichBatchByFingerprints(ctx, tenantID, existingNewData, scanID)
@@ -837,7 +846,7 @@ func (p *FindingProcessor) processBatch(
 		// Step 5b: Fallback scan-id-only update for findings where buildFinding or enrichment failed
 		if len(unenrichedFingerprints) > 0 {
 			sightingTool := ""
-			if report.Tool != nil {
+			if report.Tool != nil && (scope == nil || !scope.evidenceOnly) {
 				sightingTool = report.Tool.Name
 			}
 			updated, err := p.repo.UpdateScanIDBatchByFingerprints(ctx, tenantID, unenrichedFingerprints, scanID, sightingTool)

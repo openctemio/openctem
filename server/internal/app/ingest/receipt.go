@@ -64,7 +64,7 @@ func receiptSource(agt *sensor.Sensor, binding Binding, opts Options, reportID s
 		if binding.CIRunID != nil {
 			return ingestreceipt.Source{Kind: ingestreceipt.SourceCIRun, Ref: binding.CIRunID.String()}
 		}
-	case BindingTrusted:
+	case BindingTrusted, BindingEdge:
 		ref := opts.SourceRun
 		if ref == "" {
 			ref = reportID
@@ -100,6 +100,13 @@ func receiptInstance(agt *sensor.Sensor, binding Binding, opts Options, report *
 			return ingestreceipt.Instance{Kind: ingestreceipt.InstanceCI, ID: binding.Targets[0], Name: binding.Targets[0]}
 		}
 		return ingestreceipt.Instance{}
+	case BindingEdge:
+		// The link is the sender: its source records are its own, kept
+		// apart from every scanner's (the tool names the adapter).
+		if opts.SourceName == "" {
+			return ingestreceipt.Instance{}
+		}
+		return ingestreceipt.Instance{Kind: ingestreceipt.InstanceConnector, ID: opts.SourceName, Name: opts.SenderName}
 	case BindingTrusted:
 		name := opts.SourceName
 		if name == "" && report != nil && report.Tool != nil {

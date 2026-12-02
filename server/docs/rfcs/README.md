@@ -167,6 +167,7 @@ RFC-003 (asset source priority) was withdrawn on 2026-10-05; see
 | [RFC-156](RFC-156-cycle-close-comparison-and-report.md) | Cycle close, comparison and report | Accepted (2026-11-12): design only, nothing built. |
 | [RFC-157](RFC-157-console-api-design.md) | API design for the console | Proposed (2026-11-12). |
 | [RFC-158](RFC-158-held-findings.md) | Held findings when the target throttled the scan | Accepted (2026-11-14). |
+| [RFC-159](RFC-159-external-asm-pull-sync.md) | External attack-surface scanning outside the network, results inside | Accepted (2026-12-02). |
 <!-- END RFC INDEX -->
 
 > Status legend: **Proposed** = under review · **Phase N done** = that phase shipped to `develop` · **Implemented** = fully landed.

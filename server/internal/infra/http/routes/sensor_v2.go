@@ -207,6 +207,11 @@ func mountSensorV2(router Router, h *handler.SensorResultsV2Handler, ctl *handle
 			r.PUT("/feed-relay-rounds/{round_id}/files/{name}", f.Upload, controlWrite[0], middleware.BodyLimit(handler.FeedRelayUploadLimit))
 			r.POST("/feed-relay-rounds/{round_id}/done", f.Done, controlWrite[0], middleware.BodyLimit(1<<20))
 		}
+		if e := ctl.EdgeSync(); e != nil {
+			// Edge sync (RFC-159): the relay sensor uploads the sealed
+			// objects of its own open edge_sync job, one per request.
+			r.PUT("/commands/{command_id}/sync-objects/{kind}/{seq}", e.Upload, controlWrite[0], middleware.BodyLimit(handler.EdgeSyncUploadLimit))
+		}
 		if l := ctl.LookupJobs(); l != nil {
 			// Lookup jobs (lookup.ct@1): only a platform (instance-scope)
 			// sensor reporting the capability is served.

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	cirunapp "github.com/openctemio/openctem/server/internal/app/cirun"
+	"github.com/openctemio/openctem/server/internal/app/edgesync"
 	"github.com/openctemio/openctem/server/internal/app/feedlimits"
 	"github.com/openctemio/openctem/server/internal/app/feedrelay"
 	"github.com/openctemio/openctem/server/internal/app/feedwatch"
@@ -1078,6 +1079,8 @@ type Services struct {
 	// FeedRelay receives every feed through a platform relay sensor in relay
 	// mode (RFC-142); nil without a database or platform settings.
 	FeedRelay *feedrelay.Service
+	// EdgeSync runs external attack-surface sync links (RFC-159).
+	EdgeSync *edgesync.Service
 	// FeedWatch alerts and raises the all-user banner when vulnerability
 	// data goes stale, in every feed mode; nil without platform settings.
 	FeedWatch *feedwatch.Service
@@ -2731,6 +2734,9 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// Retired import sources: their reports are refused (receipt outcome
 	// source_retired); the service archives and restores their findings.
 	s.Ingest.SetRetiredSources(repos.SourceRetirement)
+	// External attack-surface sync (RFC-159): edge links, relay jobs, and
+	// the edge pages the platform opens and ingests as evidence.
+	s.EdgeSync = newEdgeSyncService(s, repos, sensorPepper, log)
 	s.SourceRetire = sourceretireapp.NewService(repos.SourceRetirement, repos.Sensor, s.TenableSC, s.DataScope, s.Audit, log)
 	s.Ingest.SetAssetChangeNotifier(s.AssetGroupRules)
 	// DefectDojo co-existence sync (RFC-013): pull a tenant's DefectDojo findings

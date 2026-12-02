@@ -112,6 +112,9 @@ ON CONFLICT (tenant_id, finding_id, channel, sensor_id, sender, tool) DO UPDATE 
 	last_seen_at  = GREATEST(r.last_seen_at, EXCLUDED.last_seen_at),
 	clipped     = r.clipped OR EXCLUDED.clipped,
 	backfilled    = false,
+	-- A sighting: the source sees the finding again (clears a stale mark).
+	stale_at      = NULL,
+	stale_reason  = NULL,
 	updated_at    = now()` + sets
 	return ctes, insert
 }

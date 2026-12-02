@@ -13,4 +13,5 @@
     - SCMSyncController
     - DefectDojoSyncController
     - TenableSCSyncController
+    - EdgeSyncController
     - TicketHoldReleaseController

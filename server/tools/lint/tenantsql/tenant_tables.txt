@@ -150,6 +150,8 @@ easm_posture_assets
 easm_posture_state
 easm_tombstones
 easm_weekly_digests
+edge_links
+edge_sync_objects
 exploration_leads
 exploration_links
 exploration_rollups
