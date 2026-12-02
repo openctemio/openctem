@@ -429,6 +429,24 @@ the version's spec (left out when empty, so the digest of a workflow without
 policies is unchanged), and a copy of a system workflow keeps its steps'
 policies and prefer lists.
 
+**Drafts.** The builder edits a draft, never the steps runs read
+(`internal/app/scanrun/draft.go`, table columns on `scan_workflows`, every
+statement fenced by `tenant_id` and `NOT is_system_template`):
+
+- `PUT /scan-workflows/{id}/draft` (scan workflows write) stores the steps and
+  node positions whatever their state, with the issues the graph check finds,
+  so an edit is never lost to a problem fixed later. `GET` reads it
+  (scan workflows read); `DELETE` discards it and the published steps stay.
+- `POST /scan-workflows/{id}/publish` checks the draft again; a blocking issue
+  refuses it and keeps the draft. Otherwise the steps are replaced in place
+  (each keeps its id and run history), the positions saved, the version moved
+  on and written to the immutable version store (`scan_workflow_versions`,
+  which runs read and pin), and the draft removed. A failed version write
+  fails the publish.
+- A system template has no draft (read-only for tenants), a retired workflow
+  takes none, and a template update is refused while the copy has an
+  unpublished draft.
+
 **Preview.** `POST /api/v1/scans/workflow-preview` takes `depth` and returns
 per step `skipped` (`DEPTH_SKIPPED` or `TOOL_NOT_INSTALLED`; a skipped step
 never blocks), `depth_params` and `max_targets`.
