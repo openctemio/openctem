@@ -342,14 +342,17 @@ type Output struct {
 	// beyond the per-origin caps; EndpointsNoEvidence the path discovery
 	// endpoints refused for missing response evidence (also counted in
 	// EndpointsRefused).
-	EndpointsCreated    int      `json:"endpoints_created,omitempty"`
-	EndpointsUpdated    int      `json:"endpoints_updated,omitempty"`
-	EndpointsRefused    int      `json:"endpoints_refused,omitempty"`
-	EndpointsNoEvidence int      `json:"endpoints_no_evidence,omitempty"`
-	EndpointsStatic     int      `json:"endpoints_static,omitempty"`
-	EndpointsOverCap    int      `json:"endpoints_over_cap,omitempty"`
-	Errors              []string `json:"errors,omitempty"`
-	Warnings            []string `json:"warnings,omitempty"`
+	EndpointsCreated    int `json:"endpoints_created,omitempty"`
+	EndpointsUpdated    int `json:"endpoints_updated,omitempty"`
+	EndpointsRefused    int `json:"endpoints_refused,omitempty"`
+	EndpointsNoEvidence int `json:"endpoints_no_evidence,omitempty"`
+	EndpointsStatic     int `json:"endpoints_static,omitempty"`
+	EndpointsOverCap    int `json:"endpoints_over_cap,omitempty"`
+	// EndpointsFromFindings: endpoints taken from findings' URLs, planned
+	// for recording (counted again in EndpointsCreated when new).
+	EndpointsFromFindings int      `json:"endpoints_from_findings,omitempty"`
+	Errors                []string `json:"errors,omitempty"`
+	Warnings              []string `json:"warnings,omitempty"`
 
 	// Binding is the authority the report was applied under: command,
 	// unsolicited or trusted (RFC-040 §5.3).
