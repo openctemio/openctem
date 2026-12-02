@@ -214,6 +214,8 @@ jobs:
               echo "Conflicting files: \`${conflicts}\`"
               echo
               echo "Main commits with no equivalent on develop: \`${main_only:-none}\`"
+              echo
+              echo "The Back-merge Issues workflow closes this issue once develop contains ${VERSION}."
             } > "$RUNNER_TEMP/issue.md"
             url="$(gh issue create --repo "$GITHUB_REPOSITORY" --title "Merge ${VERSION} back into develop (conflicts)" --body-file "$RUNNER_TEMP/issue.md")"
             echo "::error::Merging ${VERSION} back into develop conflicts: $url"
