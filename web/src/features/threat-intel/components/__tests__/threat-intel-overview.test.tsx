@@ -40,6 +40,8 @@ describe('ThreatIntelOverview', () => {
     expect(href(/Exploit likelihood 50% or more/)).toBe('/findings?epss_score_gte=0.5')
     expect(href(/Exploit likelihood 10% or more/)).toBe('/findings?epss_score_gte=0.1')
     expect(href(/Known exploited \(KEV\)/)).toBe('/findings?is_in_kev=true')
+    // Past due opens the past-due findings, not every KEV finding.
+    expect(href(/Known exploited, past due/)).toBe('/findings?kev_past_due=true')
     expect(screen.queryByRole('button', { name: /Exploit likelihood 50% or more/ })).toBeNull()
   })
 })
