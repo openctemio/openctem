@@ -1037,7 +1037,7 @@
   "findings.filter.op.time.lt": "trước",
   "findings.filter.op.time.lte": "đến",
   "findings.filter.operator": "Điều kiện",
-  "findings.filter.pageTooDeep": "Trang này vượt quá {max} kết quả đầu tiên",
+  "findings.filter.pageTooDeep": "Trang này vượt quá kết quả thứ {max}, mức sâu nhất một danh sách mở được",
   "findings.filter.pageTooDeepHint": "Thu hẹp bộ lọc để xem phần còn lại.",
   "findings.filter.pickPerson": "Chọn một người…",
   "findings.filter.placeholder.asset_domain": "example.com, *.example.com",
