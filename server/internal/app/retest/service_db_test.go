@@ -477,6 +477,33 @@ func TestRetestDB_StillPresentReopensResolvedFinding(t *testing.T) {
 	}
 }
 
+// A re-check of a false positive records its verdict and never moves the
+// status: a reproduced one is the proof the approval policy acts on
+// (validation_outcome reproducible, read by the material-change controller).
+func TestRetestDB_FalsePositiveRecheckOnlyRecordsTheVerdict(t *testing.T) {
+	fx := newFixture(t)
+	svc := fx.service()
+	f := fx.newFinding(fx.asset, "false_positive", "tpl-fp-recheck")
+	rt := fx.request(svc, f)
+	fx.finish(rt.CheckCommandID, "detected", "exposure still reproducible")
+	fx.finish(rt.ReachCommandID, "detected", "")
+	svc.OnCommandFinished(context.Background(), fx.tenant, *rt.CheckCommandID)
+
+	if got := fx.retest(rt.ID); got.Outcome != retestdom.OutcomeStillVulnerable {
+		t.Fatalf("retest = %+v, want still_present", got)
+	}
+	if status, _, _ := fx.findingState(f); status != "false_positive" {
+		t.Fatalf("finding = %s, want false_positive (the retest never moves it)", status)
+	}
+	var outcome string
+	if err := fx.db.QueryRowContext(context.Background(), `SELECT COALESCE(validation_outcome, '') FROM findings WHERE id = $1`, f.String()).Scan(&outcome); err != nil {
+		t.Fatal(err)
+	}
+	if outcome != "reproducible" {
+		t.Fatalf("validation_outcome = %q, want reproducible", outcome)
+	}
+}
+
 func TestRetestDB_OneInFlightPerFindingThenCooldown(t *testing.T) {
 	fx := newFixture(t)
 	svc := fx.service()
@@ -522,7 +549,6 @@ func TestRetestDB_IneligibleFindingsAreRefused(t *testing.T) {
 	fx := newFixture(t)
 	svc := fx.service()
 	user := fx.user
-	fp := fx.newFinding(fx.asset, "false_positive", "tpl-fp")
 	notNuclei := fx.newFinding(fx.asset, "confirmed", "tpl-x")
 	fx.exec(`UPDATE findings SET tool_name = 'trivy' WHERE id = $1`, notNuclei.String())
 	destructive := fx.newFinding(fx.asset, "confirmed", "apache-dos-check")
@@ -532,7 +558,8 @@ func TestRetestDB_IneligibleFindingsAreRefused(t *testing.T) {
 	fx.exec(`UPDATE findings SET finding_type = 'secret' WHERE id = $1`, secretByType.String())
 	secretBySource := fx.newFinding(fx.asset, "confirmed", "tpl-secret-source")
 	fx.exec(`UPDATE findings SET source = 'secret' WHERE id = $1`, secretBySource.String())
-	for name, f := range map[string]shared.ID{"false positive": fp, "destructive template": destructive,
+	// (A false positive may be re-checked: TestRetestDB_CanRetest.)
+	for name, f := range map[string]shared.ID{"destructive template": destructive,
 		"secret by type": secretByType, "secret by source": secretBySource} {
 		_, err := svc.Request(context.Background(), retestapp.RequestInput{TenantID: fx.tenant, FindingID: f, Trigger: retestdom.TriggerManual, RequestedBy: &user})
 		if !errors.Is(err, retestdom.ErrNotEligible) {
@@ -704,7 +731,9 @@ func TestRetestDB_CanRetest(t *testing.T) {
 	if ok, err := fx.serviceWith(sensorsOnline(false)).CanRetest(ctx, fx.tenant, nuclei); err != nil || ok {
 		t.Fatalf("no sensor online: %v %v", ok, err)
 	}
-	if ok, err := fx.service().CanRetest(ctx, fx.tenant, fp); err != nil || ok {
+	// A false positive may be re-checked: a reproduced re-check is proof
+	// that reopens it (approval policy on_proof), the retest never moves it.
+	if ok, err := fx.service().CanRetest(ctx, fx.tenant, fp); err != nil || !ok {
 		t.Fatalf("false positive: %v %v", ok, err)
 	}
 	// Another tenant's finding is not found.
@@ -740,7 +769,7 @@ func TestRetestDB_AvailabilityReasons(t *testing.T) {
 	}{
 		{"retestable", fx.service(), nuclei, true, ""},
 		{"no sensor online", fx.serviceWith(sensorsOnline(false)), nuclei, false, retestapp.ReasonNoSensor},
-		{"false positive", fx.service(), fp, false, retestapp.ReasonStatusNotEligible},
+		{"false positive (re-check only)", fx.service(), fp, true, ""},
 		{"secret", fx.service(), secret, false, retestapp.ReasonSecretNeedsRotation},
 		{"no rule", fx.service(), noRule, false, retestapp.ReasonNoToolRule},
 		{"destructive template", fx.service(), destructive, false, retestapp.ReasonTemplateNotRerun},

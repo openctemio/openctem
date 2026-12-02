@@ -153,6 +153,10 @@ type ApprovalPolicyDTO struct {
 	// single_person_fp flag | revoke.
 	OnMaterialChangeAccepted       string `json:"on_material_change_accepted,omitempty" enums:"end_on_tier_rise,end_on_any_change"`
 	OnMaterialChangeSinglePersonFP string `json:"on_material_change_single_person_fp,omitempty" enums:"flag,revoke"`
+	// OnMaterialChangeOnProof: what proof that a false positive is real (a
+	// reproduced re-check or exploit validation, a live secret) does to it,
+	// whoever decided it: reopen (default) or flag.
+	OnMaterialChangeOnProof string `json:"on_material_change_on_proof,omitempty" enums:"reopen,flag"`
 }
 
 func toApprovalPolicyDTO(p approvalpolicy.Policy) ApprovalPolicyDTO {
@@ -162,6 +166,10 @@ func toApprovalPolicyDTO(p approvalpolicy.Policy) ApprovalPolicyDTO {
 		DecideWithinDays: p.DecideWithinDays, EPSSThreshold: p.EPSSThreshold,
 		OnMaterialChangeAccepted:       p.OnMaterialChange.Accepted,
 		OnMaterialChangeSinglePersonFP: p.OnMaterialChange.SinglePersonFP,
+		OnMaterialChangeOnProof:        p.OnMaterialChange.OnProof,
+	}
+	if out.OnMaterialChangeOnProof == "" {
+		out.OnMaterialChangeOnProof = approvalpolicy.ProofReopen
 	}
 	if out.OnMaterialChangeAccepted == "" {
 		out.OnMaterialChangeAccepted = approvalpolicy.AcceptedEndOnTierRise
@@ -191,6 +199,7 @@ func (d ApprovalPolicyDTO) toPolicy() approvalpolicy.Policy {
 		DecideWithinDays: d.DecideWithinDays, EPSSThreshold: d.EPSSThreshold,
 		OnMaterialChange: approvalpolicy.MaterialChangePolicy{
 			Accepted: d.OnMaterialChangeAccepted, SinglePersonFP: d.OnMaterialChangeSinglePersonFP,
+			OnProof: d.OnMaterialChangeOnProof,
 		},
 	}
 	for k, t := range d.Tiers {

@@ -283,7 +283,9 @@ func (r *FindingRetestRepository) Settle(ctx context.Context, in retest.SettleIn
 
 		// A conclusive outcome is the finding's validation verdict, whether or
 		// not it moves the status; still vulnerable also means it is present.
-		if vo := retest.ValidationOutcome(in.Outcome); !findingGone && vo != "" && retest.EligibleStatus(res.PriorStatus) {
+		// A false positive's re-check is stamped too (never moved here): a
+		// reproduced one is the proof the material-change controller acts on.
+		if vo := retest.ValidationOutcome(in.Outcome); !findingGone && vo != "" && retest.CheckableStatus(res.PriorStatus) {
 			if _, err := tx.ExecContext(ctx, `
 				UPDATE findings SET validation_outcome = $3::text,
 					observation_state = CASE WHEN $3::text = 'reproducible' THEN 'present' ELSE observation_state END
