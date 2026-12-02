@@ -76,7 +76,7 @@ func TestSystemScanProfiles_ReadableClonableNotEditable(t *testing.T) {
 	}); err == nil {
 		t.Fatalf("a tenant edited a system profile")
 	}
-	if err := svc.DeleteScanProfile(ctx, tenant.String(), systemID); err == nil {
+	if _, err := svc.DeleteScanProfile(ctx, tenant.String(), systemID, true); err == nil {
 		t.Fatalf("a tenant deleted a system profile")
 	}
 	var name string

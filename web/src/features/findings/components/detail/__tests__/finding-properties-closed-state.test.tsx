@@ -128,3 +128,23 @@ describe('showsProofOfFix', () => {
     expect(showsProofOfFix('duplicate', 'duplicate')).toBe(false)
   })
 })
+
+describe('FindingProperties: seen again since the decision', () => {
+  it('says how often a finding marked not a real issue was seen again', () => {
+    renderState('false_positive', {
+      decisionSeenCount: 4,
+      decisionLastSeenAt: '2026-05-08T00:00:00Z',
+    } as Partial<FindingDetail>)
+    expect(screen.getByTestId('decision-seen-again')).toHaveTextContent(
+      'since it was marked not a real issue'
+    )
+    expect(screen.getByTestId('decision-seen-again')).toHaveTextContent('Last seen')
+  })
+
+  it('shows nothing when it was not seen again, or the finding is open', () => {
+    renderState('false_positive', { decisionSeenCount: 0 } as Partial<FindingDetail>)
+    expect(screen.queryByTestId('decision-seen-again')).not.toBeInTheDocument()
+    renderState('confirmed', { decisionSeenCount: 3 } as Partial<FindingDetail>)
+    expect(screen.queryByTestId('decision-seen-again')).not.toBeInTheDocument()
+  })
+})

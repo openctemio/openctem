@@ -498,6 +498,15 @@ func registerVulnerabilityRoutes(
 		r.GET("/policy", h.GetFalsePositivePolicy, middleware.Require(permission.FindingsRead))
 	}, tenantMiddlewares...)
 
+	// Review flags of a decided finding ("Needs a second look"): read with
+	// findings:read; keep the decision (the flags clear, the decision stands)
+	// with findings:approve. The service checks the data scope (404), the
+	// note, AI agents and the asker of a two-person decision.
+	router.Group("/api/v1/findings/{id}/decision-reviews", func(r Router) {
+		r.GET("/", h.ListDecisionReviews, middleware.Require(permission.FindingsRead))
+		r.POST("/keep", h.KeepDecision, middleware.Require(permission.FindingsApprove))
+	}, tenantMiddlewares...)
+
 	// Approval management routes - tenant from JWT token
 	router.Group("/api/v1/approvals", func(r Router) {
 		r.GET("/", h.ListApprovals, middleware.Require(permission.FindingsRead))

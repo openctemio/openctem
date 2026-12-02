@@ -188,6 +188,8 @@ var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // regi
 	"GET /api/v1/assets/{id}/addresses":                             "test: TestNameAddresses_DataScopeAndTenant",
 	"POST /api/v1/ci/trust-configs/{id}/allow":                      "test: TestCIRefusal_WorkflowValueAndAllow",
 	"POST /api/v1/findings/bulk-dismissals/{id}/reopen":             "test: TestBulkDismiss_Undo_DB",
+	"GET /api/v1/findings/{id}/decision-reviews/":                   "test: TestKeepDecision_DB",
+	"POST /api/v1/findings/{id}/decision-reviews/keep":              "test: TestKeepDecision_DB",
 	"GET /api/v1/sla-policies/{id}/default-preview":                 "test: TestSLADefaultPreview_DB",
 	"PUT /api/v1/ai/agents/{id}/executor":                           "test: TestAIWorker_ChangeExecutor_DB",
 	"GET /api/v1/ci/trust-configs/{id}/new-repositories":            "test: TestCIAllProjects_PendingApproveBlock",

@@ -7,6 +7,14 @@ import (
 	"github.com/openctemio/openctem/server/pkg/pagination"
 )
 
+// ErrProfileInUse refuses deleting a scan profile that scans use: the
+// scans keep a foreign key to their profile with ON DELETE SET NULL, so the
+// delete would silently take their quality gate, tool settings and rule
+// sources away.
+var ErrProfileInUse = shared.NewDomainError("SCAN_PROFILE_IN_USE",
+	"Scans use this scan profile. Choose another profile on those scans, or delete them, then delete the profile.",
+	shared.ErrConflict)
+
 // Filter represents filter options for listing scan profiles.
 type Filter struct {
 	TenantID  *shared.ID

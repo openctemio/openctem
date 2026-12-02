@@ -24,4 +24,9 @@ while IFS= read -r l; do
     case ",${l#*:}," in *",${s},"* | *", ${s},"*) ;; *) echo "::error file=$wf::no-cache-filters misses $s: $l"; rc=1 ;; esac
   done
 done <<<"$filters"
+# Every `apk upgrade` in the repository's Dockerfiles upgrades every package, never a named list: a list
+# (libssl3 libcrypto3) kept busybox at a version with a fixed HIGH advisory and stopped the merge queue.
+while IFS= read -r hit; do
+  echo "::error::${hit%%:*}: apk upgrade names packages; upgrade every package (apk upgrade --no-cache)"; rc=1
+done < <(grep -rnE --include='Dockerfile*' 'apk upgrade( --no-cache)?( [a-z0-9][a-z0-9.+_-]*)+[[:space:]]*($|&&)' "${3:-.}" 2>/dev/null | grep -vE 'apk upgrade( --no-cache)?[[:space:]]*($|&&)' || true)
 exit "$rc"
