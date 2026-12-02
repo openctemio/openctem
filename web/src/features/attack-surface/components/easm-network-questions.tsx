@@ -24,6 +24,7 @@
  * decides nothing.
  */
 
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { ChipList } from '@/features/assets/components/service-cells'
 import { useCallback, useMemo, useState } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
@@ -369,7 +370,7 @@ function AddressesCell({
 /** The names that resolve into the network: whole chips that fit, then +N. */
 function SeenFrom({ names }: { names: string[] }) {
   const { t } = useTranslation()
-  if (names.length === 0) return <span className="text-muted-foreground">-</span>
+  if (names.length === 0) return <EmptyCell />
   return (
     <div data-testid="decide-seen-from" className="min-w-0">
       <ChipList
