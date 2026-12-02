@@ -11,7 +11,8 @@ cat > "$tmp/bin/docker" <<STUB
 case "\$4" in *:missing*) exit 1 ;; esac
 # the build time of the image (--format '{{json .Image}}'): STUB_AGE_H hours ago (default 1), STUB_NOTIME=1 = no created field
 case "\$*" in *json*) [ "\${STUB_NOTIME:-0}" = 1 ] && { echo '{}'; exit 0; }
-  printf '{"created":"%s"}\n' "\$(date -u -d "\${STUB_AGE_H:-1} hours ago" +%Y-%m-%dT%H:%M:%S.123456789Z)"; exit 0 ;; esac
+  l=''; [ -n "\${STUB_LABEL_AGE_H:-}" ] && l=",\"config\":{\"Labels\":{\"org.opencontainers.image.created\":\"\$(date -u -d "\${STUB_LABEL_AGE_H} hours ago" +%Y-%m-%dT%H:%M:%SZ)\"}}"
+  printf '{"created":"%s"%s}\n' "\$(date -u -d "\${STUB_AGE_H:-1} hours ago" +%Y-%m-%dT%H:%M:%S.123456789Z)" "\$l"; exit 0 ;; esac
 # STUB_ONLY_TAG: only this tag exists (others are missing); unset: every tag exists
 if [ -n "\${STUB_ONLY_TAG:-}" ]; then case "\$4" in *":\$STUB_ONLY_TAG") ;; *) exit 1 ;; esac; fi
 echo "$D"
@@ -72,6 +73,24 @@ CI_IMAGE_MAX_AGE_HOURS=x none "bad max age" api k1
 export GITHUB_REF=$Q GITHUB_SHA=$SHA STUB_REF=$Q STUB_ONLY_TAG=q-$SHA-k1 STUB_AGE_H=1; ok "fresh queue tag" api k1
 export STUB_AGE_H=7;                                      none "stale queue tag" api k1
 unset GITHUB_REF GITHUB_SHA STUB_ONLY_TAG STUB_AGE_H STUB_NOTIME
+# --- one decision per run: an image fresh at decision time stays usable later
+# in the same run. The plan job records CI_IMAGE_NOW; the image is 5.9h old then
+# and over 6h old by the time `collect` resolves it again (here: 5h and 7h).
+export STUB_REF=refs/heads/develop
+decided=$(date +%s)
+export STUB_AGE_H=7                                       # the image's age at the later lookup
+CI_IMAGE_NOW=$(( decided - 7200 )) ok "fresh at decision time (5h), looked up again at 7h with the run's time" api k1
+none "same image, looked up again with no run time" api k1
+CI_IMAGE_NOW=$(( decided + 0 )) none "an image already stale at decision time stays stale" api k1
+export STUB_AGE_H=1; CI_IMAGE_NOW=$(( decided - 7200 )) ok "image built after the decision time counts as fresh" api k1
+CI_IMAGE_NOW=abc none "bad run time" api k1
+# a rebuild served wholly from the layer cache keeps the cached config's old
+# `created`; the build-time label says when it was really built
+export STUB_AGE_H=900
+STUB_LABEL_AGE_H=1 ok "old created, fresh build label" api k1
+STUB_LABEL_AGE_H=9 none "old created, stale build label" api k1
+none "old created, no label" api k1
+unset STUB_AGE_H
 run api k1 'x;y' >/dev/null 2>&1 && true
 # the attestation check refuses self-hosted runners
 grep -q -- '--deny-self-hosted-runners' "$here/ci-image-resolve.sh" || { echo "FAIL: --deny-self-hosted-runners missing"; fail=1; }
