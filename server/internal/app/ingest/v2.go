@@ -412,8 +412,8 @@ func SensorDeclaresTool(tools []string, toolName string) bool {
 // CommitV2Report runs the report-level steps once, after every segment of a
 // committed report was processed: auto-resolve over the assets the report
 // touched (full coverage on a default branch, a tool the sensor declares,
-// behind the blinding guard), the per-branch occurrence sweep of an unbound
-// report (a bound one is swept with its run). Failures are logged; they never fail the report, as in v1.
+// behind the blinding guard). A bound report's branch is swept with its run;
+// an unbound one marks no branch fixed. Failures are logged; they never fail the report, as in v1.
 //
 //nolint:cyclop // a sequence of guarded, independent steps
 func (s *Service) CommitV2Report(ctx context.Context, prov Provenance, header V2Header, touched []shared.ID, guard BlindingGuard) CommitResult {
@@ -484,24 +484,10 @@ func (s *Service) CommitV2Report(ctx context.Context, prov Provenance, header V2
 		}
 	}
 
-	// Per-branch occurrences: any full scan, on the branch it scanned. A
-	// report bound to a command is swept with its run, once the command
-	// completed by itself (EvaluateCommandCoverage, sweepRunBranchOccurrences):
-	// a killed run must never mark what it did not reach as fixed. An unbound
-	// report (warn mode) carries no exit code: only its own metadata decides.
-	if commitSweepsBranch(prov, md) && s.branchRepo != nil {
-		for _, assetID := range scoped {
-			br, err := s.branchRepo.GetByName(ctx, assetID, md.Branch.Name)
-			if err != nil || br == nil {
-				continue
-			}
-			// An unbound report never settles a canonical finding: it only
-			// marks the branch's own occurrences.
-			if _, err := s.sweepBranchOccurrences(ctx, tenantID, br, toolName, prov.ReportID, false); err != nil {
-				s.logger.Warn("v2 commit: branch occurrence auto-resolve failed", "asset_id", assetID.String(), "error", err)
-			}
-		}
-	}
+	// Per-branch occurrences: a report bound to a command is swept with its
+	// run, once the command completed by itself (EvaluateCommandCoverage,
+	// sweepRunBranchOccurrences). An unbound report (warn mode) carries no
+	// exit code and proves nothing: it marks no branch fixed.
 	return res
 }
 
