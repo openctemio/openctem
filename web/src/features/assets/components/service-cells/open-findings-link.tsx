@@ -28,6 +28,22 @@ export function assetFindingsHref(assetId: string): string {
   return `/findings?${q.toString()}`
 }
 
+/**
+ * The open findings of one technology of an asset: the same open set as
+ * assetFindingsHref, narrowed to the software versions the findings were
+ * matched on (`component_id`, any of), so the list shows the technology's
+ * count.
+ */
+export function technologyFindingsHref(assetId: string, componentIds: string[]): string {
+  const q = new URLSearchParams({
+    asset_id: assetId,
+    component_id: componentIds.join(','),
+    status: FINDINGS_OPEN_STATUSES.join(','),
+    [INFORMATIONAL_PARAM]: 'true',
+  })
+  return `/findings?${q.toString()}`
+}
+
 export interface OpenFindingsLinkProps {
   assetId: string
   count: number
