@@ -161,6 +161,9 @@ func (r *DataScopeRepository) FindingAssetID(ctx context.Context, tenantID, find
 // sqlTrue is the predicate an unrestricted (nil) data scope adds.
 const sqlTrue = "TRUE"
 
+// sqlFalse is the SQL predicate that admits no row.
+const sqlFalse = "FALSE"
+
 // dataScopeCond returns the SQL predicate "assetExpr is in the data scope"
 // with its two arguments appended to args, numbered after the existing ones.
 // A nil scope returns "TRUE" and leaves args unchanged.

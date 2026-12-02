@@ -2,6 +2,7 @@ package assetcanon
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
@@ -43,6 +44,9 @@ type Report struct {
 	Merged    int    `json:"merged"`
 	Conflicts int    `json:"conflicts"`
 	Raced     int    `json:"raced"`
+	// Reviews counts merges held for a person's decision: the assets differ
+	// in private program confidentiality (asset.ErrMergeHeldForReview).
+	Reviews int `json:"reviews,omitempty"`
 }
 
 // Changed reports whether the run changed (or would change) anything.
@@ -151,6 +155,10 @@ func (s *Service) one(ctx context.Context, tenantID shared.ID, a Asset, apply bo
 		rep.Conflicts++
 	default:
 		done, err := s.store.Merge(ctx, tenantID, a, *holder)
+		if errors.Is(err, asset.ErrMergeHeldForReview) {
+			rep.Reviews++
+			return nil
+		}
 		if err != nil {
 			return err
 		}

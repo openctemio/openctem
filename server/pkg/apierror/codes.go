@@ -48,6 +48,8 @@ var registry = map[Code]Spec{
 	CodeFullDataAccessRequired:  {http.StatusForbidden, "This changes findings of the whole organization, so it needs a role with access to all data."},
 	CodeSourceNotRestorable:     {http.StatusConflict, "This source is not retired any more. Reload to see its current state."},
 	CodeAssetGroupInUse:         {http.StatusConflict, "Scans use this asset group. Remove the group from those scans, or delete them, then delete the group."},
+	CodeScanProfileInUse:        {http.StatusConflict, "Scans use this scan profile. Choose another profile on those scans, or delete them, then delete the profile."},
+	CodeScanWorkflowInUse:       {http.StatusConflict, "Scans use this scan workflow. Choose another workflow on those scans, or delete them, then delete the workflow."},
 	CodeBulkTooLarge:            {http.StatusBadRequest, "Too many items for one bulk change. Narrow the selection."},
 	CodeBulkNotAllowed:          {http.StatusBadRequest, "This change cannot be made in bulk. Change each item on its own."},
 	CodeOperationRunning:        {http.StatusConflict, "You already have an operation running. Wait for it to finish."},
@@ -92,6 +94,7 @@ var registry = map[Code]Spec{
 	// Scan trigger: the scan was found, something it uses was not.
 	CodePipelineNotFound:      {http.StatusNotFound, "This scan's workflow was not found: it may have been deleted. Edit the scan and choose another workflow."},
 	CodeScanDependencyMissing: {http.StatusNotFound, "Something this scan uses was not found, for example the tool of a workflow step. Check the scan and its workflow, then run it again."},
+	CodeScanApprovalRequired:  {http.StatusConflict, "This scan needs an approval before it runs. Submit the scan for approval from Scans, or start an emergency run."},
 
 	// Retest of a finding (docs/architecture/finding-retest-strategy.md);
 	// details.reason carries the retest reason code.
@@ -178,6 +181,9 @@ const (
 	// CodeScanDependencyMissing: a reference of the scan (a workflow step's
 	// tool, ...) was not found when it was triggered.
 	CodeScanDependencyMissing Code = "SCAN_DEPENDENCY_MISSING"
+	// CodeScanApprovalRequired: the organization's scan approval rules
+	// cover what was asked, and no approval does.
+	CodeScanApprovalRequired Code = "SCAN_APPROVAL_REQUIRED"
 )
 
 // statusMessages is the fallback when a code is not registered.

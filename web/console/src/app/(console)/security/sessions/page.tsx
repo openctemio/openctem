@@ -52,7 +52,6 @@ export default function AdminSessionsPage() {
         meta: {
           kind: 'name',
           pin: 'start',
-          minWidth: 200,
           label: t('admin.sessions.col.admin', 'Administrator'),
         },
         cell: ({ row }) => {
@@ -99,7 +98,7 @@ export default function AdminSessionsPage() {
         accessorKey: 'admin_role',
         header: t('admin.sessions.col.role', 'Role'),
         // The role is the phone card's chip, at the end of its title line.
-        meta: { kind: 'status', width: 160, label: t('admin.sessions.col.role', 'Role') },
+        meta: { kind: 'status', label: t('admin.sessions.col.role', 'Role') },
         // On a phone a break-glass session's chip says so (the title line has
         // no room for the name, the mark and the role).
         cell: ({ row }) => (
@@ -123,8 +122,7 @@ export default function AdminSessionsPage() {
         header: t('admin.sessions.col.method', 'Signed in with'),
         meta: {
           kind: 'text',
-          width: 184,
-          hideBelow: 1100,
+          dropOrder: 1,
           label: t('admin.sessions.col.method', 'Signed in with'),
         },
         // Wraps ("Mật khẩu + ứng dụng xác thực" on two lines) instead of
@@ -142,8 +140,7 @@ export default function AdminSessionsPage() {
         header: t('admin.sessions.col.ip', 'IP address'),
         meta: {
           kind: 'text',
-          width: 144,
-          hideBelow: 760,
+          dropOrder: 3,
           label: t('admin.sessions.col.ip', 'IP address'),
         },
         cell: ({ row }) => (
@@ -166,8 +163,7 @@ export default function AdminSessionsPage() {
         header: t('admin.sessions.col.started', 'Started'),
         meta: {
           kind: 'date',
-          width: 152,
-          hideBelow: 1000,
+          dropOrder: 2,
           label: t('admin.sessions.col.started', 'Started'),
         },
         cell: ({ row }) => <RelativeTime date={row.original.created_at} />,
@@ -178,7 +174,6 @@ export default function AdminSessionsPage() {
         meta: {
           kind: 'datetime-recent',
           // "less than a minute ago" whole, with a gap before the cell on its left.
-          width: 176,
           // A stale session is told by it: the phone card shows it first.
           cardFigure: true,
           label: t('admin.sessions.col.lastSeen', 'Last seen'),

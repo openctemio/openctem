@@ -497,6 +497,82 @@ func TestAssetAccessGrants_Lifecycle(t *testing.T) {
 	}
 }
 
+// The owner routes never read or change another organization's owners:
+// another tenant's asset is a 404 on every route (the same answer as an
+// unknown id), and an owner id of another tenant's asset, sent through one of
+// the caller's own assets, is a 404 and leaves the row as it was.
+func TestAssetOwners_CrossTenantIs404AndUnchanged(t *testing.T) {
+	h := newAOHarness(t)
+	h.setPerms(permission.AssetsRead, permission.AssetsWrite, permission.AssetsDelete,
+		permission.GroupsRead, permission.GroupsWrite)
+	own := h.asset("")
+
+	other := shared.NewID()
+	h.exec(`INSERT INTO tenants (id, name, slug) VALUES ($1, $2, $2)`, other.String(), "ao-"+other.String())
+	t.Cleanup(func() {
+		_, _ = h.db.ExecContext(context.Background(), `DELETE FROM tenants WHERE id = $1`, other.String())
+	})
+	stranger := shared.NewID()
+	h.exec(`INSERT INTO users (id, email, name) VALUES ($1, $2, 'stranger')`, stranger.String(), stranger.String()+"@ao.test")
+	t.Cleanup(func() {
+		_, _ = h.db.ExecContext(context.Background(), `DELETE FROM users WHERE id = $1`, stranger.String())
+	})
+	h.exec(`INSERT INTO tenant_members (user_id, tenant_id, role) VALUES ($1, $2, 'member')`, stranger.String(), other.String())
+	foreign := shared.NewID()
+	h.exec(`INSERT INTO assets (id, tenant_id, name, asset_type) VALUES ($1, $2, $3, 'host')`,
+		foreign.String(), other.String(), "ao-"+foreign.String())
+	foreignOwner := shared.NewID()
+	h.exec(`INSERT INTO asset_owners (id, asset_id, user_id, ownership_type) VALUES ($1, $2, $3, 'stakeholder')`,
+		foreignOwner.String(), foreign.String(), stranger.String())
+	h.exec(`INSERT INTO asset_access_grants (tenant_id, asset_id, user_id, source) VALUES ($1, $2, $3, 'manual')`,
+		other.String(), foreign.String(), stranger.String())
+
+	foreignPath := "/api/v1/assets/" + foreign.String()
+	ownPath := "/api/v1/assets/" + own.String()
+	cases := []struct {
+		name, method, path string
+		body               any
+	}{
+		{"list another tenant's owners", http.MethodGet, foreignPath + "/owners", nil},
+		{"add an owner to another tenant's asset", http.MethodPost, foreignPath + "/owners",
+			map[string]string{"user_id": h.actor.String(), "ownership_type": "stakeholder"}},
+		{"re-type another tenant's owner", http.MethodPut, foreignPath + "/owners/" + foreignOwner.String(),
+			map[string]string{"ownership_type": "informed"}},
+		{"remove another tenant's owner", http.MethodDelete, foreignPath + "/owners/" + foreignOwner.String(), nil},
+		{"re-type another tenant's owner through an own asset", http.MethodPut, ownPath + "/owners/" + foreignOwner.String(),
+			map[string]string{"ownership_type": "informed"}},
+		{"remove another tenant's owner through an own asset", http.MethodDelete, ownPath + "/owners/" + foreignOwner.String(), nil},
+		{"list another tenant's access grants", http.MethodGet, foreignPath + "/access-grants", nil},
+	}
+	for _, c := range cases {
+		status, body := h.do(c.method, c.path, c.body)
+		if status != http.StatusNotFound {
+			t.Errorf("%s = %d %s, want 404", c.name, status, body)
+		}
+		if strings.Contains(body, stranger.String()) {
+			t.Errorf("%s: the answer names the other tenant's user: %s", c.name, body)
+		}
+	}
+
+	var ownershipType string
+	if err := h.db.QueryRowContext(context.Background(), `SELECT ownership_type FROM asset_owners WHERE id = $1`, foreignOwner.String()).Scan(&ownershipType); err != nil {
+		t.Fatalf("the other tenant's owner row is gone: %v", err)
+	}
+	if ownershipType != "stakeholder" {
+		t.Fatalf("the other tenant's owner was re-typed to %q", ownershipType)
+	}
+	var owners, grants int
+	if err := h.db.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM asset_owners WHERE asset_id = $1`, foreign.String()).Scan(&owners); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.db.QueryRowContext(context.Background(), `SELECT COUNT(*) FROM asset_access_grants WHERE asset_id = $1`, foreign.String()).Scan(&grants); err != nil {
+		t.Fatal(err)
+	}
+	if owners != 1 || grants != 1 {
+		t.Fatalf("the other tenant's asset has %d owners and %d grants, want 1 and 1", owners, grants)
+	}
+}
+
 // A user cannot grant themself access to an asset (23b I-M5): a member about
 // to leave a group could otherwise turn the group-derived access into a
 // permanent personal grant.

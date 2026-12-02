@@ -3,7 +3,7 @@
 The GitHub App lets OpenCTEM post the **OpenCTEM gate** check and pull request
 comments for CI runs (RFC-077). One app serves one deployment; each
 organization installs it on its own GitHub organization from the console
-(**CI/CD > Settings > Pull request feedback**).
+(**CI/CD > Pull request feedback**).
 
 The app asks for the least it needs:
 
@@ -116,8 +116,8 @@ which variables to set.
 
 ## 4. Install for an organization
 
-An owner or administrator of the OpenCTEM organization opens **CI/CD > Trust
-and gate > Pull request feedback > Install on GitHub**, picks the GitHub
+An owner or administrator of the OpenCTEM organization opens **CI/CD > Pull
+request feedback > Install on GitHub**, picks the GitHub
 organization and repositories, and authorizes. OpenCTEM binds the
 installation only when:
 

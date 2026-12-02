@@ -237,7 +237,7 @@ export default function NotificationOutboxPage() {
     {
       accessorKey: 'event_type',
       header: t('notificationChannels.outbox.col.event', 'Event'),
-      meta: { kind: 'text', hideBelow: 960 },
+      meta: { kind: 'text', dropOrder: 2 },
       cell: ({ row }) => (
         <div className="flex flex-col">
           <span className="font-medium">{row.original.event_type}</span>
@@ -295,7 +295,7 @@ export default function NotificationOutboxPage() {
     {
       id: 'retries',
       header: t('notificationChannels.outbox.col.retries', 'Retries'),
-      meta: { kind: 'number', hideBelow: 1100 },
+      meta: { kind: 'number', dropOrder: 1 },
       cell: ({ row }) => (
         <span className="text-sm tabular-nums">
           {row.original.retry_count} / {row.original.max_retries}

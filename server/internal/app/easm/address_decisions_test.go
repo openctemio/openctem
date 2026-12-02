@@ -165,8 +165,40 @@ func TestAddressGroups_KindsCountsAndTotal(t *testing.T) {
 	}
 	out := &SuggestionCards{Cards: []SuggestionCard{*c}}
 	out.Finish(0)
-	if out.Total != 2 { // own prefix + block wait; shared groups never count
+	// own prefix + block wait, and the other network's question is open;
+	// provider (shared) groups never count.
+	if out.Total != 3 {
 		t.Fatalf("total %d", out.Total)
+	}
+}
+
+// The badge counts an open network question even when no address waits, so
+// the Review tab never says "nothing to decide" while it still asks; a
+// declined network, a provider and a group whose question cannot be asked
+// (no network key) count nothing.
+func TestSuggestionCardsFinish_NetworkQuestionsCount(t *testing.T) {
+	out := &SuggestionCards{Cards: []SuggestionCard{{
+		Kind:  CardAddressesBehindNames,
+		Count: 0,
+		Groups: []SuggestionGroup{
+			{Key: "other_network:AS64496", Kind: GroupOtherNetwork, AskNetwork: true, Shared: true},
+			{Key: "other_network:AS64497", Kind: GroupOtherNetwork, AskNetwork: true, Shared: true},
+			{Key: "other_network:", Kind: GroupOtherNetwork, Shared: true},
+			{Key: "declined:AS64498", Kind: GroupDeclined, Shared: true},
+			{Key: "provider:example|edge", Kind: GroupProvider, Shared: true},
+		},
+	}, {Kind: CardConfirmedOutOfScope, Count: 0}}}
+	out.Finish(1)
+	if out.Total != 3 { // two questions + one name rule
+		t.Fatalf("total %d", out.Total)
+	}
+	none := &SuggestionCards{Cards: []SuggestionCard{{
+		Kind:   CardAddressesBehindNames,
+		Groups: []SuggestionGroup{{Key: "provider:example|edge", Kind: GroupProvider, Shared: true}},
+	}}}
+	none.Finish(0)
+	if none.Total != 0 {
+		t.Fatalf("shared only: total %d", none.Total)
 	}
 }
 

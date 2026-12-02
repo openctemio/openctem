@@ -310,6 +310,8 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		Zones: repos.ScanZone, Targets: repos.ScopeTarget, Exclusions: repos.ScopeExcl, Log: log,
 	})
 	sensorHandler.SetGrantService(svc.SensorGrant)
+	// The sensor fleet widget counts states as the sensors page does.
+	svc.DashboardWidgets.SetSensorFleet(sensorHandler)
 	sensorHandler.SetReadiness(sensor.NewReadinessService(svc.Sensor, repos.SensorGrant, repos.ScanZone,
 		sensor.ScopeByStatus{Repo: repos.ScopeTarget}))
 	if svc.JobSigner != nil {
@@ -1050,6 +1052,12 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	handlers.AssetRelationship.SetAuditService(svc.Audit)
 	handlers.RelationshipSuggestion.SetAuditService(svc.Audit)
 	handlers.AdminDedup.SetAuditService(svc.Audit)
+	// Needs attention's counts: the two reasons that are not asset filters.
+	var attentionSuggestions handler.AttentionSuggestionCounter
+	if svc.RelationshipSuggestion != nil {
+		attentionSuggestions = svc.RelationshipSuggestion
+	}
+	handlers.Asset.SetAttentionSources(attentionSuggestions, handlers.AdminDedup, svc.ModuleGate)
 
 	if svc.SSO != nil {
 		handlers.SSO = handler.NewSSOHandler(svc.SSO, log)

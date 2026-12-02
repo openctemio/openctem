@@ -58,6 +58,10 @@ type AssetHandler struct {
 	riskGov            *appfinding.AssetRiskGovernance
 	tagGovernor        TagGovernor
 	savedViews         *savedviewapp.Service
+
+	attentionSuggestions AttentionSuggestionCounter
+	attentionDedup       AttentionDedupCounter
+	attentionModules     AttentionModuleReader
 }
 
 // SetSavedViews wires saved views, so GET /assets?view=<id> runs one.
@@ -1316,8 +1320,8 @@ func (h *AssetHandler) Get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// GetAssetWithScope enforces tenant isolation + Layer 2 data scope
-	a, err := h.service.GetAssetWithScope(r.Context(), tenantID, id, middleware.GetUserID(r.Context()), middleware.IsAdmin(r.Context()))
+	// Tenant isolation + Layer 2 data scope, through the enforcer.
+	a, err := h.service.GetAssetInCallerScope(r.Context(), tenantID, id)
 	if err != nil {
 		h.handleServiceError(w, err)
 		return
@@ -2495,7 +2499,7 @@ func (h *AssetHandler) validateSyncAsset(
 	id, tenantID string,
 ) (*asset.Asset, *asset.RepositoryExtension, error) {
 	// Tenant isolation + Layer 2 data scope (bulk sync names assets by id).
-	a, err := h.service.GetAssetWithScope(ctx, tenantID, id, middleware.GetUserID(ctx), middleware.IsAdmin(ctx))
+	a, err := h.service.GetAssetInCallerScope(ctx, tenantID, id)
 	if err != nil {
 		return nil, nil, err
 	}

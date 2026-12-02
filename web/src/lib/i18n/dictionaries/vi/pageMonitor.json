@@ -1,6 +1,7 @@
 {
   "pageMonitor.add": "Theo dõi",
   "pageMonitor.addFailed": "Không thể theo dõi URL",
+  "pageMonitor.addTitle": "Theo dõi một trang",
   "pageMonitor.added": "Đang theo dõi URL",
   "pageMonitor.cadence": "Kiểm tra mỗi (giờ, 6 đến 168)",
   "pageMonitor.changeCount": "{count} thay đổi",

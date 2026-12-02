@@ -50,7 +50,6 @@ import {
   DETAIL_MAIN,
   DETAIL_RAIL,
   DETAIL_STRIP,
-  DetailSectionBlock,
   DetailSectionList,
 } from '@/features/shared/components/detail'
 import { Button } from '@/components/ui/button'
@@ -79,13 +78,12 @@ import {
   DataFlowTab,
   EvidenceTab,
   FindingApprovalBand,
+  FindingDecisionReviewBand,
   FindingFixCard,
   FindingHeader,
   FindingProperties,
-  FindingRetestSection,
-  FindingRetestCheckSection,
+  FindingProofOfFix,
   FindingScannerOutput,
-  FindingTenableRescanSection,
   FindingImportHistory,
   FindingSeenBy,
   FindingSourceRecords,
@@ -94,7 +92,6 @@ import {
   RelatedTab,
   RemediationTab,
   ValidationEvidencePanel,
-  VerificationPanel,
 } from '@/features/findings/components/detail'
 import { FromTaskCrumb } from '@/features/remediation-hub/components/from-task-crumb'
 import { FindingTaskBand } from '@/features/remediation-hub/components/finding-task-band'
@@ -370,6 +367,7 @@ export default function FindingDetailPage() {
                 className="flex min-w-0 flex-col gap-3 empty:hidden max-xl:order-1"
               >
                 <FindingApprovalBand findingId={finding.id} onDecided={() => mutateFinding()} />
+                <FindingDecisionReviewBand findingId={finding.id} onKept={() => mutateFinding()} />
                 {slaLate && (
                   <DetailCallout
                     tone="destructive"
@@ -412,22 +410,12 @@ export default function FindingDetailPage() {
                     {/* Only where a fix can be proven: not on a false positive, an
                         accepted risk, a duplicate or a resolve that was no fix. */}
                     {showsProofOfFix(triage.status, finding.closureReason) && (
-                      <DetailSectionBlock
-                        title={t('findings.detail.proofOfFix', 'Proof of fix')}
-                        className="has-[[data-slot=finding-proof]:empty]:hidden"
-                      >
-                        {/* The ways to prove the fix side by side once each has 28rem:
-                            one column up to 1440 px, two at 1920, three at 2560. */}
-                        <div
-                          data-slot="finding-proof"
-                          className="grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,28rem),1fr))] items-start gap-x-8 gap-y-5"
-                        >
-                          <VerificationPanel findingId={finding.id} />
-                          <FindingRetestSection finding={{ ...finding, status: triage.status }} />
-                          <FindingRetestCheckSection finding={finding} />
-                          <FindingTenableRescanSection finding={finding} />
-                        </div>
-                      </DetailSectionBlock>
+                      <FindingProofOfFix
+                        finding={finding}
+                        status={triage.status}
+                        frame="block"
+                        onOpenValidation={hasValidation ? () => setTab('validation') : undefined}
+                      />
                     )}
                   </DetailSectionList>
                 </TabsContent>

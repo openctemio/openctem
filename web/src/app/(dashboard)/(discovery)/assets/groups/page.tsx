@@ -377,7 +377,6 @@ export default function AssetGroupsPage() {
         kind: 'name',
         pin: 'start',
         // The other columns' floors leave 180 at a 1024 screen (frame 700).
-        minWidth: 180,
         label: t('assetGroups.col.name', 'Name'),
       },
       header: ({ column }) => (
@@ -404,7 +403,7 @@ export default function AssetGroupsPage() {
       accessorKey: 'environment',
       meta: {
         kind: 'status',
-        hideBelow: 760,
+        dropOrder: 1,
         label: t('assetGroups.col.environment', 'Environment'),
       },
       header: ({ column }) => (

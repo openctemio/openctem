@@ -227,7 +227,7 @@ export function GroupExceptionsPanel({
       },
       {
         id: 'kind',
-        meta: meta({ kind: 'text', width: 160, label: label.kind }),
+        meta: meta({ kind: 'text', label: label.kind }),
         header: label.kind,
         cell: ({ row }) => (
           <span className="text-sm whitespace-nowrap">
@@ -237,7 +237,7 @@ export function GroupExceptionsPanel({
       },
       {
         id: 'tier',
-        meta: meta({ kind: 'text', width: 200, hideBelow: 880, label: label.tier }),
+        meta: meta({ kind: 'text', dropOrder: 1, label: label.tier }),
         header: label.tier,
         cell: ({ row }) => <ApprovalTierCell approval={row.original} showSingleProgress inline />,
       },
@@ -261,7 +261,7 @@ export function GroupExceptionsPanel({
       },
       {
         id: 'actions',
-        meta: meta({ kind: 'actions', width: 96, label: label.actions }),
+        meta: meta({ kind: 'decisions', label: label.actions }),
         header: () => <span className="sr-only">{label.actions}</span>,
         enableHiding: false,
         cell: ({ row }) => (

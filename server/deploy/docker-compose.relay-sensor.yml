@@ -19,12 +19,15 @@
 # - Its own single-use enrollment token, SENSOR_RELAY_ENROLLMENT_TOKEN (setup.sh
 #   writes one; an older .env needs the line from .env.example). The
 #   relay-sensor-enrollment job registers it (valid one hour) with -feed-relay:
-#   on a new install (feed delivery never set) the platform starts in relay mode
-#   and designates this sensor once it reports feed.relay@1. With the bundled
-#   sensor overlay too, whichever enrollment runs first is designated: add the
-#   other under Console > System > Feed delivery (one to three relay sensors;
-#   two give redundancy). An existing install keeps its feed delivery setting:
-#   designate this sensor there.
+#   the platform designates this sensor as a relay once it enrolls and reports
+#   feed.relay@1 (one to three relays; past three it is enrolled, not
+#   designated, and the console says so). A new install (feed delivery never
+#   set) starts in relay mode; an existing install keeps its mode: choose
+#   Relay under Console > System > Feed delivery, where this sensor is
+#   already designated.
+# - A relay on ANOTHER host: run `./openctem relay-command` here and paste the
+#   block it prints on that host (a fresh 30-minute token, this URL and the
+#   job signer's public key, read on this host).
 # - Shared mode, like the bundled sensor: the SDK requires the tool sandbox,
 #   network confinement and a local policy even though this image runs no
 #   tool, so it uses the same seccomp profile, local policy and job-signing key.

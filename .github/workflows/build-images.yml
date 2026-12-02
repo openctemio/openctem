@@ -11,7 +11,9 @@ name: Build images
 #            workflow + the key script.
 #   exists   ghcr.io/openctemio/ci-images/<image>:<tag> exists AND its build
 #            provenance attestation was made by THIS workflow on a trusted ref
-#            (.github/scripts/ci-image-resolve.sh). Then nothing is built.
+#            (.github/scripts/ci-image-resolve.sh) AND it was built within
+#            CI_IMAGE_MAX_AGE_HOURS (6): an older image may carry packages with
+#            a newer advisory, so it counts as missing. Then nothing is built.
 #   missing  buildx build with the registry cache (written by develop pushes
 #            only), push, attest. Two callers racing on one key take a lock
 #            (job concurrency keyed by image group + key); the second finds the
@@ -75,6 +77,8 @@ jobs:
     outputs:
       push: ${{ steps.p.outputs.push }}
       tag_prefix: ${{ steps.p.outputs.tag_prefix }}
+      now: ${{ steps.p.outputs.now }}
+      created: ${{ steps.p.outputs.created }}
       web: ${{ steps.p.outputs.web }}
       keys: ${{ steps.p.outputs.keys }}
       matrix: ${{ steps.p.outputs.matrix }}
@@ -103,7 +107,11 @@ jobs:
             merge_group) case "$REF" in refs/heads/gh-readonly-queue/*) prefix="q-${GITHUB_SHA}-" ;; *) push=false ;; esac ;;
             *) push=false ;;
           esac
-          { echo "push=$push"; echo "tag_prefix=$prefix"; } >> "$GITHUB_OUTPUT"
+          # The one moment the image age is judged at for this whole run: every
+          # later resolution (build jobs, collect) passes it as CI_IMAGE_NOW, so
+          # an image reused here is not "too old" a few minutes later.
+          CI_IMAGE_NOW="$(date +%s)"; export CI_IMAGE_NOW
+          { echo "push=$push"; echo "tag_prefix=$prefix"; echo "now=$CI_IMAGE_NOW"; echo "created=$(date -u -d "@$CI_IMAGE_NOW" +%Y-%m-%dT%H:%M:%SZ)"; } >> "$GITHUB_OUTPUT"
           if [ "$push" != true ]; then
             { echo "keys={}"; echo 'matrix={"include":[]}'; echo "allinone=false"; echo "web=false"; } >> "$GITHUB_OUTPUT"
             echo "no registry push for $EVENT on $REF: callers build locally"
@@ -187,6 +195,7 @@ jobs:
     env:
       KEYS: ${{ needs.plan.outputs.keys }}
       PREFIX: ${{ needs.plan.outputs.tag_prefix }}
+      CI_IMAGE_NOW: ${{ needs.plan.outputs.now }}
       GITHUB_REPOSITORY: ${{ github.repository }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -256,7 +265,9 @@ jobs:
           target: production
           push: true
           tags: ${{ steps.meta.outputs.tag_api }}
-          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.created=${{ needs.plan.outputs.created }}
           provenance: false
           sbom: false
           cache-from: type=registry,ref=${{ env.REGISTRY }}/api:buildcache
@@ -269,9 +280,16 @@ jobs:
           context: web
           push: true
           tags: ${{ steps.meta.outputs.tag_web }}
-          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.created=${{ needs.plan.outputs.created }}
           provenance: false
           sbom: false
+          # The OS patch stages (and the stages that upgrade packages on top of
+          # them) are never taken from the layer cache: `apk upgrade` is the same
+          # instruction on the same base every day, so a cached layer would keep
+          # the packages of the day it was built (web/Dockerfile, OS_PATCH_EPOCH).
+          no-cache-filters: alpine-patched,alpine-patched-prod,console,production
           cache-from: type=registry,ref=${{ env.REGISTRY }}/web:buildcache
           cache-to: ${{ steps.meta.outputs.cache_to == 'true' && format('type=registry,ref={0}/web:buildcache,mode=max', env.REGISTRY) || '' }}
       - name: Build console
@@ -284,9 +302,16 @@ jobs:
           target: console
           push: true
           tags: ${{ steps.meta.outputs.tag_console }}
-          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.created=${{ needs.plan.outputs.created }}
           provenance: false
           sbom: false
+          # The OS patch stages (and the stages that upgrade packages on top of
+          # them) are never taken from the layer cache: `apk upgrade` is the same
+          # instruction on the same base every day, so a cached layer would keep
+          # the packages of the day it was built (web/Dockerfile, OS_PATCH_EPOCH).
+          no-cache-filters: alpine-patched,alpine-patched-prod,console,production
           cache-from: type=registry,ref=${{ env.REGISTRY }}/web:buildcache
       - name: Attest api
         if: steps.api.outputs.digest != ''
@@ -330,6 +355,7 @@ jobs:
     env:
       KEYS: ${{ needs.plan.outputs.keys }}
       PREFIX: ${{ needs.plan.outputs.tag_prefix }}
+      CI_IMAGE_NOW: ${{ needs.plan.outputs.now }}
       GITHUB_REPOSITORY: ${{ github.repository }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -368,7 +394,9 @@ jobs:
             CONSOLE_IMAGE=${{ steps.refs.outputs.console }}
           push: true
           tags: ${{ steps.refs.outputs.tag }}
-          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
+            org.opencontainers.image.created=${{ needs.plan.outputs.created }}
           provenance: false
           sbom: false
       - name: Attest all-in-one
@@ -410,6 +438,7 @@ jobs:
         env:
           PUSH: ${{ needs.plan.outputs.push }}
           KEYS: ${{ needs.plan.outputs.keys }}
+          CI_IMAGE_NOW: ${{ needs.plan.outputs.now }}
           RESULTS: ${{ toJSON(needs.*.result) }}
           GH_TOKEN: ${{ github.token }}
           GITHUB_REPOSITORY: ${{ github.repository }}

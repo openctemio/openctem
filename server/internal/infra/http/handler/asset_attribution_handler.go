@@ -37,7 +37,7 @@ type AttributionAuditor interface {
 
 // ScopedAssetGetter loads an asset the caller may see (tenant + data scope).
 type ScopedAssetGetter interface {
-	GetAssetWithScope(ctx context.Context, tenantID, assetID, actingUserID string, isAdmin bool) (*assetdom.Asset, error)
+	GetAssetInCallerScope(ctx context.Context, tenantID, assetID string) (*assetdom.Asset, error)
 }
 
 // AssetAttributionHandler serves why an asset is believed to be the tenant's
@@ -180,7 +180,7 @@ func (h *AssetAttributionHandler) Get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Tenant isolation and data scope, as for the asset itself.
-	if _, err := h.assets.GetAssetWithScope(ctx, tenant, assetID, middleware.GetUserID(ctx), middleware.IsAdmin(ctx)); err != nil {
+	if _, err := h.assets.GetAssetInCallerScope(ctx, tenant, assetID); err != nil {
 		if errors.Is(err, shared.ErrNotFound) || errors.Is(err, shared.ErrForbidden) {
 			apierror.NotFound("Asset").WriteJSON(w)
 			return
@@ -267,13 +267,12 @@ func (h *AssetAttributionHandler) applyCertificate(ctx context.Context, tenantID
 	if !ok {
 		return
 	}
-	userID, admin := middleware.GetUserID(ctx), middleware.IsAdmin(ctx)
 	seen := map[string]bool{}
 	visible := func(endpointID string) bool {
 		if v, ok := seen[endpointID]; ok {
 			return v
 		}
-		_, err := h.assets.GetAssetWithScope(ctx, tenantID.String(), endpointID, userID, admin)
+		_, err := h.assets.GetAssetInCallerScope(ctx, tenantID.String(), endpointID)
 		seen[endpointID] = err == nil
 		return err == nil
 	}
@@ -343,7 +342,7 @@ func (h *AssetAttributionHandler) Decide(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	userID := middleware.GetUserID(ctx)
-	if _, err := h.assets.GetAssetWithScope(ctx, tenant, assetID, userID, middleware.IsAdmin(ctx)); err != nil {
+	if _, err := h.assets.GetAssetInCallerScope(ctx, tenant, assetID); err != nil {
 		if errors.Is(err, shared.ErrNotFound) || errors.Is(err, shared.ErrForbidden) {
 			apierror.NotFound("Asset").WriteJSON(w)
 			return

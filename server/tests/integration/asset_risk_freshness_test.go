@@ -11,6 +11,7 @@ import (
 	_ "github.com/lib/pq"
 
 	assetapp "github.com/openctemio/openctem/server/internal/app/asset"
+	"github.com/openctemio/openctem/server/internal/app/datascope"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/internal/testdb"
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
@@ -57,6 +58,10 @@ func newRiskFixture(t *testing.T) riskFixture {
 	fx.svc = assetapp.NewAssetService(fx.assets, logger.NewNop())
 	fx.svc.SetRiskQueue(fx.queue, fx.assets)
 	fx.svc.SetScoringVersions(postgres.NewScoringRepository(pdb))
+	// No caller: an internal read, unrestricted by the enforcer.
+	fx.svc.SetDataScope(datascope.New(postgres.NewDataScopeRepository(pdb), func(context.Context) datascope.Caller {
+		return datascope.Caller{}
+	}, logger.NewNop()))
 	return fx
 }
 
@@ -415,7 +420,7 @@ func TestAssetRiskExplain_TenantScopedAndListsContributors(t *testing.T) {
 	fx.ingestFindings(t, tenantA, assetA, vulnerability.SeverityLow, 3, "exl")
 	fx.drain(t, assetA)
 
-	ex, err := fx.svc.ExplainRisk(context.Background(), tenantA.String(), assetA.String(), "", true)
+	ex, err := fx.svc.ExplainRisk(context.Background(), tenantA.String(), assetA.String())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -427,7 +432,7 @@ func TestAssetRiskExplain_TenantScopedAndListsContributors(t *testing.T) {
 	}
 
 	// Tenant B cannot explain tenant A's asset.
-	if _, err := fx.svc.ExplainRisk(context.Background(), tenantB.String(), assetA.String(), "", true); err == nil {
+	if _, err := fx.svc.ExplainRisk(context.Background(), tenantB.String(), assetA.String()); err == nil {
 		t.Fatal("tenant B explained tenant A's asset")
 	}
 	// The contributor reader is tenant-scoped too.

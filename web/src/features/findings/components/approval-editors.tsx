@@ -22,6 +22,7 @@ import {
   KindTierFields,
   MaterialAcceptedField,
   MaterialSinglePersonFPField,
+  MaterialProofField,
   PoolFields,
   type PolicyDraft,
 } from './approval-policy-form'
@@ -196,6 +197,7 @@ export function ApprovalEditorBody({
               )}
             </FormField>
             <MaterialSinglePersonFPField {...policyProps} />
+            <MaterialProofField {...policyProps} />
           </FormSection>
         </FormStack>
       )

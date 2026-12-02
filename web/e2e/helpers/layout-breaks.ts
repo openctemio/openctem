@@ -11,12 +11,15 @@ import {
   type Scenario,
 } from '../helpers/text-breaks'
 import {
+  CONTROL_DEAD_ROOM_WIDTH,
   findEmptyTail,
+  findMenuDeadRoom,
   findMatrixBreaks,
   isSignedOutRoute,
   matrixWidths,
   MATRIX_KINDS,
   openedPath,
+  probeMenuDeadRoom,
   DETAIL_OVERLAY_WIDTHS,
   OVERLAY_WIDTHS,
   resolveRoute,
@@ -1681,6 +1684,15 @@ export function layoutMatrix({ session = 'tenant', data, ...options }: MatrixOpt
               await page.screenshot({ fullPage: !v.overlay && !stateLayer, timeout: 30_000 })
             )
             if (tall > 0) await page.setViewportSize({ width: v.width, height: v.height })
+            // controlDeadRoom's menus, at the default desktop size: an overlay
+            // that is a menu (the row menu) is measured as it stands; on the
+            // page itself (light theme) each select and menu trigger of main
+            // is opened in turn, after the picture.
+            if (typeof found !== 'string' && v.width === CONTROL_DEAD_ROOM_WIDTH) {
+              if (v.overlay) found.controlDeadRoom.push(...(await findMenuDeadRoom(page)))
+              else if (!stateLayer && v.theme === 'light')
+                found.controlDeadRoom.push(...(await probeMenuDeadRoom(page)))
+            }
             if (v.overlay || stateLayer) await page.keyboard.press('Escape').catch(() => {})
           }
           await keep(testInfo, `${dir}/w${size.width}.json`, JSON.stringify(report, null, 1))

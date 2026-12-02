@@ -754,7 +754,6 @@ export function InventoryTable({
       <DataTable
         columns={columns}
         // Widths follow the header and the rows on screen (column-sizing.ts).
-        columnSizing="content"
         data={assets}
         showSearch={false}
         search={search}

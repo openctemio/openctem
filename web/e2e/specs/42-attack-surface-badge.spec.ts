@@ -24,10 +24,21 @@ test(
       await expect(nothing).toBeVisible()
     } else {
       await expect(nothing).toHaveCount(0)
-      // Something to decide: a card that offers an action, or a suggested rule.
-      await expect(
-        page.getByTestId(/^decide-card-/).or(page.getByRole('heading', { name: 'Suggested rules' }))
-      ).not.toHaveCount(0)
+      // Something to decide: the Decisions list names at least one reason
+      // that holds decisions (a count above zero), and the pane beside it
+      // shows them as a table or a card, not the empty state.
+      const list = page.getByRole('navigation', { name: 'Decisions' })
+      await expect(list).toBeVisible({ timeout: 30_000 })
+      await expect
+        .poll(async () => {
+          const counts = await list
+            .locator(
+              '[data-testid^="decision-count-"]:not([data-testid="decision-count-waiting"]):not([data-testid="decision-count-rejected"])'
+            )
+            .allInnerTexts()
+          return counts.filter((c) => Number(c.replace(/[^\d]/g, '')) > 0).length
+        })
+        .toBeGreaterThan(0)
     }
   }
 )

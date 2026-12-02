@@ -52,13 +52,13 @@ const headers = () => screen.getAllByRole('columnheader').map((h) => h.textConte
 describe('DataTable column priority (meta.hideBelow)', () => {
   it('hides the columns the frame has no room for, keeps the rest', () => {
     frame = 900
-    render(<DataTable columns={columns} data={rows} mobileCards={false} />)
+    render(<DataTable columns={columns} data={rows} mobileCards={false} columnSizing="kind" />)
     expect(headers()).toEqual(['Name', 'Owner'])
   })
 
   it('a wide frame shows every column', () => {
     frame = 1200
-    render(<DataTable columns={columns} data={rows} mobileCards={false} />)
+    render(<DataTable columns={columns} data={rows} mobileCards={false} columnSizing="kind" />)
     expect(headers()).toEqual(['Name', 'Owner', 'Last seen'])
   })
 
@@ -66,6 +66,7 @@ describe('DataTable column priority (meta.hideBelow)', () => {
     frame = 700
     render(
       <DataTable
+        columnSizing="kind"
         columns={columns}
         data={rows}
         mobileCards={false}
@@ -77,7 +78,7 @@ describe('DataTable column priority (meta.hideBelow)', () => {
 
   it('without a measured frame nothing is hidden by priority', () => {
     frame = 0
-    render(<DataTable columns={columns} data={rows} mobileCards={false} />)
+    render(<DataTable columns={columns} data={rows} mobileCards={false} columnSizing="kind" />)
     expect(headers()).toEqual(['Name', 'Owner', 'Last seen'])
   })
 
@@ -85,6 +86,7 @@ describe('DataTable column priority (meta.hideBelow)', () => {
     frame = 900
     render(
       <DataTable
+        columnSizing="kind"
         columns={columns}
         data={rows}
         mobileCards={false}
@@ -100,6 +102,7 @@ describe('DataTable column priority (meta.hideBelow)', () => {
     const changes: VisibilityState[] = []
     render(
       <DataTable
+        columnSizing="kind"
         columns={columns}
         data={rows}
         mobileCards={false}

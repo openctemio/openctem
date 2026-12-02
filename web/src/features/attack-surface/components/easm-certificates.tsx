@@ -392,7 +392,6 @@ export function EASMCertificates() {
         columns={columns}
         // Widths follow the header and the rows on screen (column-sizing.ts):
         // one row height, no column wider than what it holds.
-        columnSizing="content"
         data={list.rows}
         getRowId={(c) => c.asset_id}
         showSearch={false}

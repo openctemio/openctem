@@ -357,6 +357,8 @@ export function toFindingDetail(api: ApiFinding): FindingDetail {
 
     workItemUris: api.work_item_uris,
     occurrenceCount: api.occurrence_count,
+    decisionSeenCount: api.decision_seen_count,
+    decisionLastSeenAt: api.decision_last_seen_at,
     duplicateCount: api.duplicate_count,
     duplicatesMarked: api.duplicates_marked,
     lastSeenAt: api.last_seen_at,

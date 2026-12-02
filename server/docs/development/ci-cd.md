@@ -17,9 +17,9 @@ which stay on `develop`.
 | API CI (`api-ci.yml`) | PR / push to `develop`; merge queue | `API static checks` (one job: migration safety, SQL schema drift, security gates, OpenAPI contract, gateway routing, go vet, staticcheck, golangci-lint), tests against Postgres + Redis as the least-privilege app role, PostgreSQL 18 migrations, release binaries; see [Tiers](#tiers) | **API CI OK** |
 | Web CI (`web-ci.yml`) | PR / push to `develop`; merge queue | `API contract` (generates the contract files; for an API change compares them with the base and reports the difference), `API contract report` (the pull request comment), `Web checks` (type-check against the generated contract, ESLint, Prettier, palette drift, separators, and the copy linter `web/scripts/check-copy.mjs` on added or changed English strings: no marketing words, "successfully", exclamation marks, em dash asides or Title Case labels; `node scripts/check-copy.mjs --all` lists the existing strings to clean up) and `Web tests` (Vitest in three parallel shards; one shard on a pull request whose changed tests are narrowed, `.github/scripts/web-test-shards.sh`); `Build` (`next build`, the tenant-bundle check and the route JavaScript budget; merge queue and push, not on a pull request) | **Web CI OK** |
 | CodeQL (`codeql.yml`) | PR / push; merge queue; weekly (Mon 00:00 UTC) | One matrix over the languages: Go (built inside `server/`) and JavaScript/TypeScript (`web/`), one category per language. Go runs `security-and-quality` with `go/log-injection` replaced by `.github/codeql/go-queries/LogInjectionUnstructured.ql` (`openctem/go/log-injection`): the same sources, sinks and sanitizers, minus the key-value attributes of `log/slog` calls, which slog's text and JSON handlers escape (pinned by `server/pkg/logger/forging_test.go`); the message argument and every other logger stay checked, and `logger.SanitizeValue`, `SanitizeText` and `SanitizeError` are recognised sanitizers. PR and merge queue: only the changed language(s). Push to `develop`/`main` and weekly: both, so each branch keeps a fresh baseline per category | **CodeQL OK** |
-| Web E2E (`web-e2e.yml`) | PR (with `run-e2e`, a changed suite, or the full tier) / push to `develop`; merge queue | Takes the API, web and admin images from Build images (built once per content key for the whole pipeline), then runs the Playwright suite (`web/e2e`) in 1 to 7 shards, each against its own stack (Postgres, Redis, migrations, seeded tenant). The pull request and the merge queue run only the specs the change needs (see [E2E impact selection](#e2e-impact-selection)); a push to `develop` and the nightly run (02:41 UTC) run all of them, and a failure there opens or updates the issue labelled `e2e-regression`. The merge queue runs it whenever the queued PR changed `web/`, `server/` or a shared file, so a spec made stale by a layout change fails in the queue, not on `develop`. `Merge reports and list flaky tests` is for people and never fails the gate | **E2E OK** |
+| Web E2E (`web-e2e.yml`) | PR (with `run-e2e`, a changed suite, or the full tier) / push to `develop`; merge queue | Takes the API, web and admin images from Build images (built once per content key for the whole pipeline), then runs the Playwright suite (`web/e2e`) in 1 to 7 shards, each against its own stack (Postgres, Redis, migrations, seeded tenant). The pull request and the merge queue run only the specs the change needs (see [E2E impact selection](#e2e-impact-selection)); a push to `develop` and the nightly run (02:41 UTC) run all of them, and a failure there opens or updates the issue labelled `e2e-regression`, and the next full run that passes closes it. The merge queue runs it whenever the queued PR changed `web/`, `server/` or a shared file, so a spec made stale by a layout change fails in the queue, not on `develop`. `Merge reports and list flaky tests` is for people and never fails the gate | **E2E OK** |
 | CodeQL (`codeql.yml`) | PR / push; merge queue; daily (03:00 UTC, on `develop`) | One matrix over the languages: Go (built inside `server/`) and JavaScript/TypeScript (`web/`), one category per language. Go runs `security-and-quality` with `go/log-injection` replaced by `.github/codeql/go-queries/LogInjectionUnstructured.ql` (`openctem/go/log-injection`): the same sources, sinks and sanitizers, minus the key-value attributes of `log/slog` calls, which slog's text and JSON handlers escape (pinned by `server/pkg/logger/forging_test.go`); the message argument and every other logger stay checked, and `logger.SanitizeValue`, `SanitizeText` and `SanitizeError` are recognised sanitizers. PR and push to `develop`: only the changed language(s) (`.github/scripts/codeql-languages.sh`); a language whose code did not change keeps its last analysis, which still matches that code, and query versions change only with the pinned action or `.github/codeql/` (a CI change, which selects both). Merge queue: none. Push to `main` and the daily run: both; the daily run checks out `develop` and uploads for `refs/heads/develop`, so develop's baseline is never older than a day for either language | **CodeQL OK** |
-| Web E2E (`web-e2e.yml`) | PR (smoke set; more with `run-e2e` or a changed suite; all with the full tier) / push to `develop`; merge queue | Builds the API, web and admin images once, then runs the Playwright suite (`web/e2e`) in 1 to 7 shards, each against its own stack (Postgres, Redis, migrations, seeded tenant). A pull request runs the smoke set (see [E2E tiers](#e2e-tiers)); the merge queue, a push to `develop` and the nightly run (02:41 UTC) run all of them, and a failure there opens or updates the issue labelled `e2e-regression`. The merge queue runs it whenever the queued PR changed `web/`, `server/` or a shared file, so a spec made stale by a layout change fails in the queue, not on `develop`. `Merge reports and list flaky tests` is for people and never fails the gate | **E2E OK** |
+| Web E2E (`web-e2e.yml`) | PR (smoke set; more with `run-e2e` or a changed suite; all with the full tier) / push to `develop`; merge queue | Builds the API, web and admin images once, then runs the Playwright suite (`web/e2e`) in 1 to 7 shards, each against its own stack (Postgres, Redis, migrations, seeded tenant). A pull request runs the smoke set (see [E2E tiers](#e2e-tiers)); the merge queue, a push to `develop` and the nightly run (02:41 UTC) run all of them, and a failure there opens or updates the issue labelled `e2e-regression`, and the next full run that passes closes it. The merge queue runs it whenever the queued PR changed `web/`, `server/` or a shared file, so a spec made stale by a layout change fails in the queue, not on `develop`. `Merge reports and list flaky tests` is for people and never fails the gate | **E2E OK** |
 | Web design gate (`web-design-gate.yml`) | PR / merge queue (the gate job when `web/` or a shared CI file changed); on demand | The pages in `web/e2e/design/manifest.ts` against the images exported from their design boards, with the design sample data from a mock API (no stack): 1440 and 390 px, light and dark; `expected: match` entries fail above their threshold (default 2% of pixels), `pending` entries report. A layout pass in Vietnamese with long and empty data fails on sideways scroll, clipped text and overlapping controls. Uploads expected, actual and diff as `design-gate` ([web/docs/ui/design-gate.md](../../../web/docs/ui/design-gate.md)) | `Design gate OK` (always reports; not required yet) |
 | Web visual regression (`web-visual.yml`) | PR with the `run-visual` label; nightly on `develop`; on demand | Screenshots of the key pages (dashboard, findings, assets, scans, remediation tasks, My Work, settings) at 1440 light and dark and 390 light against `web/e2e/visual/__screenshots__` (`playwright.visual.config.ts`, 2% pixel tolerance, volatile values masked). A missing baseline is written, not failed; `workflow_dispatch` with `update` takes new baselines and uploads them as the `visual-baselines` artifact to commit. Diffs are uploaded on failure | none (not required) |
 | Layout matrix (`layout-matrix.yml`) | On demand only (`workflow_dispatch`: `routes`, `console`, `widths`, `shards`) | The MVP v2 layout matrix on GitHub-hosted runners: `plan` splits the routes into up to 20 shards by route; `build-api` (the API image, `web/e2e/ci/docker-bake.hcl` target `api`) and `build-web` (`next build`, or `next build console`) run once in parallel; each shard starts the e2e stack (`web/e2e/ci/compose.yml`, `seed.sh` plus `seed-matrix.sh`, which adds the rows behind every id route, a pending AI-application confirmation and the legal pages turned on; `console.compose.yml` for the console listener) and runs `web/e2e/ci/layout-matrix.sh` (spec `75e-layout-matrix`, or the console's `layout-matrix`). Artifacts: `layout-matrix-shard-<n>` and `layout-matrix-merged` (per route `<slug>.json` with the detector totals, `<slug>/` with `w<width>.json` and screenshots); the run summary has one row per route. Read-only token, no secrets. Example: `gh workflow run layout-matrix.yml --ref next -f routes='/scans /findings' -f console=false`, then `gh run download <run-id> -n layout-matrix-merged` | none (not required) |
@@ -46,6 +46,7 @@ which stay on `develop`.
 | Release-note labels job of `pr-hygiene.yml` | PR (opened, pushed, reopened); same-repository PRs only | Adds the `notes:*` labels by the files and diffs the PR changes (see [Release-note labels](#release-note-labels)); not required, never fails a PR | — |
 | Release Train (`release-train.yml`) | Manual (a maintainer presses Run) | Proposes the version from conventional commits, picks the newest develop commit with every required check green, builds `release/vX.Y.Z` (with one commit writing `server/deploy/VERSION` = `vX.Y.Z`), opens and queues the release PR (see [Releases](#releases)) | — |
 | Release Publish (`release-publish.yml`) | A `release/v*` PR merged into `main`; manual | Tags `vX.Y.Z` (only if `main`'s tree is the release branch's and its `server/deploy/VERSION` says `vX.Y.Z`), starts Docker Publish + Release, opens the develop (trains only, no file change) and helm-charts follow-up PRs, closes the train issue | — |
+| Back-merge Issues (`back-merge-issues.yml`) | Push to `develop`; manual | Closes each open "Merge vX.Y.Z back into develop (conflicts)" issue (Release Publish opens one when its back-merge conflicts) once develop contains the tag, with the evidence in a comment. No checkout, issues only | — |
 | API CI `Detect API changes` step "Changelog fragments" | PR, merge queue, push (also docs-only changes) | `server/scripts/changelog.py check`: fragment format, no entry under Unreleased in `server/CHANGELOG.md`, no committed merge-conflict marker | — |
 | Release Reminder (`release-reminder.yml`) | Mondays 01:00 UTC (train weeks only); manual | Opens/updates the issue "Release train vX.Y.Z" with the proposal and changelog preview | — |
 | Security Gate (`security-gate.yml`) | PR (opened, pushed, reopened; labelled and retargeted through `security-gate-label.yml`); merge queue | Classifies the PR against `.github/security-paths.yml` and reviews its diff; a security-sensitive PR passes only with the `security-ack` label and no open HIGH (see [Security gate](#security-gate)). The gate's unit tests and the CODEOWNERS mirror run in **Workflow Lint** (they run PR code; the gate job never does) | **security-gate** |
@@ -733,8 +734,9 @@ post-merge run.
   spec, or an area names an unknown tag. The selector's unit tests
   (`web/e2e/ci/select.test.mjs`) run in the same step.
 - **Safety net.** Every push to `develop` runs all specs, as does the queue. A red push run opens (or adds a comment
-  to) one issue labelled `e2e-regression`, with the run link; it is not part
-  of `E2E OK`. The required check keeps its meaning: it fails on a failed or
+  to) one issue labelled `e2e-regression`, with the run link; the next run that
+  executes the suite and passes closes it with its run link (a push the queue
+  already tested runs no shard and closes nothing). It is not part of `E2E OK`. The required check keeps its meaning: it fails on a failed or
   cancelled job and passes when the planned jobs passed or the plan was empty by
   design.
 
@@ -1516,6 +1518,51 @@ can hold `packages: write` without such a guard.
 5. `collect` verifies again and returns `api`, `web`, `console`,
    `allinone` as `ghcr.io/openctemio/ci-images/<image>@sha256:...`, and `push`.
 
+**Keeping images current.** An image keyed by content can go stale without its
+content changing: the web and console images upgrade their OS packages in the
+`alpine-patched` stages (`apk upgrade`), and an advisory that lands after the
+image was built makes image-guard fail every run that reuses it (the merge
+queue stops). Three rules prevent that:
+- Every `apk upgrade` in a Dockerfile upgrades every package, never a named
+  list: a list (`libssl3 libcrypto3`) kept busybox at a version with a fixed
+  advisory. `check-os-patch-stages.sh` fails on a named list.
+- The OS patch stages are never read from a layer cache. `build-images.yml`
+  passes `no-cache-filters` (`alpine-patched`, `alpine-patched-prod`, and the
+  `console` and `production` stages that upgrade zlib and add libraries on top)
+  to the web and console builds, because the registry cache would restore the
+  `apk upgrade` layer unchanged (same instruction, same base). The Dockerfile
+  also takes `ARG OS_PATCH_EPOCH` in those stages; bump the date to force a
+  refresh by hand and re-key the image. Release builds use no cache at all
+  (`check-release-no-cache.sh`). `check-os-patch-stages.sh` fails when a patch
+  stage lacks the argument or is missing from a web build's filters.
+- A reused image must be recent. `ci-image-resolve.sh` treats an image whose
+  build time (the `created` field of its image config) is older than
+  `CI_IMAGE_MAX_AGE_HOURS` (default 6, 0 turns it off) as missing, so the next
+  push or queue run rebuilds it with current packages; a develop push re-tags
+  the plain key with the fresh image, a queue run uses its own `q-` tag. An
+  advisory is therefore never blocking for longer than that window plus the
+  vulnerability database delay, and no one edits a Dockerfile for it. A pull
+  request run resolves read-only: it reuses an image only while it is recent and
+  otherwise builds locally (fresh packages), so what it proves is that a local
+  build passes image-guard, not that the shared image does.
+- The age is judged once per run. `plan` records the time as its `now` output
+  and every later resolution of the same run (the build jobs' recheck inside the
+  lock, the all-in-one job, `collect`) passes it as `CI_IMAGE_NOW`, so they all
+  measure the age against the same moment. Without that, an image 5h59m old when
+  `plan` chose to reuse it was "too old" when `collect` resolved it minutes
+  later and the run failed with `no verified image` although nothing was wrong.
+  The attestation checks are unchanged and still run on every lookup; only the
+  clock is shared. An image built during the run is newer than `now` and always
+  counts as fresh. `resolve-images.yml` (pull requests) resolves once per run
+  and needs no shared time.
+- The build time is the image's `org.opencontainers.image.created` label, which
+  every build in `build-images.yml` sets to the run's `plan` time, and only
+  without it the config's `created` field. A build that is served entirely from
+  the layer cache (the api image, whose only upgrade is a pinned base) reuses
+  the cached config, so its `created` stays the date of the first build; judged
+  by that, a rebuilt image was rejected at once and every run failed at
+  `collect` until the key changed. The label changes the config on every build.
+
 **Callers** pull the digest and tag it as the old local name (`local/openctem-server:e2e`,
 `local/openctem:ci`, ...), so everything after the build is unchanged. When
 `push` is `false` (below) they build locally exactly as before.
@@ -1793,7 +1840,7 @@ once, as a whole, when the redesign is complete.
   until `next` has an analysis of its own, `CodeQL OK` of a pull request into
   `next` compares with `develop`, which `next` was cut from
   (`.github/scripts/codeql-new-alerts.sh`). A red full E2E run on `next` opens or
-  updates the issue labelled `e2e-regression-next`.
+  updates the issue labelled `e2e-regression-next`; a green one closes it.
 - **Nothing is published or deployed from `next`.** Image builds push to the
   registry only for `develop` and `main` (a push to `next` builds locally); the
   CI image cache and the Go, lint and Next.js caches are written by `develop`

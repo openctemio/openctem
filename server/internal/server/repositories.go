@@ -385,6 +385,7 @@ type Repositories struct {
 	// FindingMaterialChange: standing decisions for the material-change
 	// controller (RFC-111).
 	FindingMaterialChange *postgres.FindingMaterialChangeRepository
+	FindingDecisionKeep   *postgres.FindingDecisionKeepRepository
 
 	// Runtime-telemetry reads for Stage-4 detection correlation
 	// (migration 000203)
@@ -718,6 +719,7 @@ func newRepositories(db *postgres.DB) *Repositories {
 		NavPin:                  postgres.NewNavPinRepository(db),
 		FindingAcceptanceExpiry: postgres.NewFindingAcceptanceExpiryRepository(db),
 		FindingMaterialChange:   postgres.NewFindingMaterialChangeRepository(db),
+		FindingDecisionKeep:     postgres.NewFindingDecisionKeepRepository(db),
 
 		// Runtime-telemetry reads for detection correlation (migration 000203).
 		TelemetryProbe: postgres.NewTelemetryProbeRepository(db),

@@ -1140,12 +1140,25 @@ func (h *GroupHandler) ListGroupAssets(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(resp)
 }
 
+// MyAssetsResponse is one page of GET /api/v1/me/assets.
+type MyAssetsResponse struct {
+	AssetIDs []string `json:"asset_ids"`
+	// Count is the number of ids on this page.
+	Count   int  `json:"count"`
+	Page    int  `json:"page"`
+	PerPage int  `json:"per_page"`
+	HasMore bool `json:"has_more"`
+}
+
 // ListMyAssets handles GET /api/v1/me/assets
 // @Summary List current user's accessible assets
-// @Description List all assets the current user can access through their group memberships
+// @Description Pages the ids of the assets in the current user's scope rows (group memberships, grants, ownership), ordered by id. Assets of a private program the user is not a member of are left out. per_page is at most 500; has_more says another page exists.
 // @Tags assets
 // @Produce json
-// @Success 200 {object} map[string]interface{}
+// @Param page query int false "Page number" default(1)
+// @Param per_page query int false "Items per page (max 500)" default(100)
+// @Success 200 {object} MyAssetsResponse
+// @Failure 400 {object} map[string]string
 // @Router /me/assets [get]
 func (h *GroupHandler) ListMyAssets(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
@@ -1156,8 +1169,12 @@ func (h *GroupHandler) ListMyAssets(w http.ResponseWriter, r *http.Request) {
 		apierror.Unauthorized("User context required").WriteJSON(w)
 		return
 	}
+	paging, ok := listPageMax(w, r, 100, accesscontrol.MaxMyAssetsPage)
+	if !ok {
+		return
+	}
 
-	assetIDs, err := h.service.ListMyAssets(ctx, tenantID, userID)
+	assetIDs, hasMore, err := h.service.ListMyAssets(ctx, tenantID, userID, paging)
 	if err != nil {
 		h.handleServiceError(w, err)
 		return
@@ -1169,9 +1186,12 @@ func (h *GroupHandler) ListMyAssets(w http.ResponseWriter, r *http.Request) {
 		ids[i] = id.String()
 	}
 
-	resp := map[string]any{
-		"asset_ids": ids,
-		"count":     len(ids),
+	resp := MyAssetsResponse{
+		AssetIDs: ids,
+		Count:    len(ids),
+		Page:     paging.Page,
+		PerPage:  paging.PerPage,
+		HasMore:  hasMore,
 	}
 
 	w.Header().Set("Content-Type", "application/json")

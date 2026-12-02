@@ -39,6 +39,7 @@ func newReconcileRig(t *testing.T) *reconcileRig {
 		assets = assetapp.NewAssetService(postgres.NewAssetRepository(db), logger.NewNop())
 		assets.SetAttributeSources(repo, postgres.NewTenantRepository(db))
 		assets.SetStateHistoryRepository(postgres.NewAssetStateHistoryRepository(db))
+		wireAdminDataScope(t, db, assets)
 		svc.SetAttributeReconciler(assets)
 	})
 	return &reconcileRig{t: t, r: r, tn: r.newTenant("nmap", "httpx"), assets: assets, repo: repo}

@@ -4,7 +4,7 @@
  * longer act on, and offers no decision controls without assets:write.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { SWRConfig } from 'swr'
 import type { ReactNode } from 'react'
@@ -45,6 +45,13 @@ const byUrl = (page: unknown) => (url: string) =>
         ? {}
         : page
   )
+
+/** Selects every row on the page, then picks a decision from the bulk bar's Decide menu. */
+async function decideSelected(user: ReturnType<typeof userEvent.setup>, label: RegExp) {
+  await user.click(await screen.findByRole('checkbox', { name: /select all rows on this page/i }))
+  await user.click(await screen.findByRole('button', { name: 'Decide' }))
+  await user.click(await screen.findByRole('menuitem', { name: label }))
+}
 
 const wrap = (ui: ReactNode) =>
   render(<SWRConfig value={{ provider: () => new Map(), dedupingInterval: 0 }}>{ui}</SWRConfig>)
@@ -121,9 +128,7 @@ describe('EASMReviewQueue', () => {
     const user = userEvent.setup()
     wrap(<EASMReviewQueue />)
     await screen.findByText('api.acme.io')
-    await user.click(screen.getByRole('checkbox', { name: 'Select all' }))
-    const bar = screen.getByRole('toolbar', { name: 'Decide selected assets' })
-    await user.click(within(bar).getByRole('button', { name: /Ours: add to scope/ }))
+    await decideSelected(user, /^Ours$/)
     expect(api.post).toHaveBeenCalledWith('/api/v1/easm/candidates/decisions', {
       asset_ids: [A, B],
       state: 'confirmed',
@@ -167,9 +172,7 @@ describe('EASMReviewQueue', () => {
     const user = userEvent.setup()
     wrap(<EASMReviewQueue />)
     await screen.findByText('api.acme.io')
-    await user.click(screen.getByRole('checkbox', { name: 'Select all' }))
-    const bar = screen.getByRole('toolbar', { name: 'Decide selected assets' })
-    await user.click(within(bar).getByRole('button', { name: /Ours: add to scope/ }))
+    await decideSelected(user, /^Ours$/)
     const call = toast.success.mock.calls.find((c) => c[0] === 'Added api.acme.io to scope')
     expect(call).toBeDefined()
     call![1].action.onClick()
@@ -187,9 +190,7 @@ describe('EASMReviewQueue', () => {
     const user = userEvent.setup()
     wrap(<EASMReviewQueue />)
     await screen.findByText('api.acme.io')
-    await user.click(screen.getByRole('checkbox', { name: 'Select all' }))
-    const bar = screen.getByRole('toolbar', { name: 'Decide selected assets' })
-    await user.click(within(bar).getByRole('button', { name: /Ours: add to scope/ }))
+    await decideSelected(user, /^Ours$/)
     expect(toast.info).toHaveBeenCalledWith(
       'Recorded as yours. Adding them to scope needs permission to edit scope.'
     )
@@ -225,9 +226,7 @@ describe('EASMReviewQueue', () => {
     const user = userEvent.setup()
     wrap(<EASMReviewQueue />)
     await screen.findByText('api.acme.io')
-    await user.click(screen.getByRole('checkbox', { name: 'Select all' }))
-    const bar = screen.getByRole('toolbar', { name: 'Decide selected assets' })
-    await user.click(within(bar).getByRole('button', { name: /Ours: add to scope/ }))
+    await decideSelected(user, /^Ours$/)
     const call = toast.success.mock.calls.find((c) => c[0] === 'Added api.acme.io to scope')
     expect(call).toBeDefined()
     expect(call![1].action).toBeUndefined()

@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Accepted (2026-11-01, revised 2026-11-02). Implemented: the job signer's feed relay rules (`SIGNER_FEED_ORIGINS`); the platform relay channel (claimed rounds, Postgres spool, planner for the vulnerability feed with its side files and the release feed, the `relay` mode of the feed egress category with one to three designated relay sensors, the KEV/EPSS, version check and program feed fetchers off, admin status and setting, relay mode by default on a new compose install with the bundled sensor, administrator alerts); the sensor side in sdk-go (`feed.relay@1`, on by default on a shared sensor). Designed: the console card, Helm and installer kit toggles, program feed and content packs through the relay |
+| Status | Accepted (2026-11-01, revised 2026-11-02). Implemented: the job signer's feed relay rules (`SIGNER_FEED_ORIGINS`); the platform relay channel (claimed rounds, Postgres spool, planner for the vulnerability feed with its side files and the release feed, the `relay` mode of the feed egress category with one to three designated relay sensors, the KEV/EPSS, version check and program feed fetchers off, admin status and setting, relay mode by default on a new compose install with the bundled sensor, administrator alerts, relay tokens that designate their sensor on enrollment and the platform host's one-command relay setup (§2.6)); the sensor side in sdk-go (`feed.relay@1`, on by default on a shared sensor). Designed: Helm toggles, program feed and content packs through the relay |
 | Scope | api (signer, relay channel, importers, console), sdk-go, sensor |
 | Related | RFC-040 (signed jobs), RFC-072 (chunked feed transfer), RFC-100 (shared sensors), RFC-105 (version check) |
 
@@ -131,6 +131,52 @@ explicit escape hatches (a super administrator switches to direct or loads an of
 the platform never takes them by itself. Alerts carry codes, times and feed names, never upstream
 content. Thresholds are constants (no console setting) until a deployment needs another value.
 
+### 2.6 Adding a relay sensor
+
+Simplest path, one flow per case, everything read on the platform host:
+
+- **Relay on the platform host** (recommended): the installer kit's switch
+  (`openctem_feed_relay_sensor: true`) or the compose overlay
+  (`docker-compose.relay-sensor.yml`) renders a relay container next to the
+  stack. It enrolls with a token the host registered and pins the job signer's
+  public key from the signer's own volume.
+- **Relay on another host**: one command on the platform host
+  (`sudo openctem-relay-command` with the kit, `./openctem relay-command` with
+  compose, both `bootstrap-admin sensor-token -feed-relay -print-run-command`)
+  prints one block to paste on the relay host. It carries the platform URL, a
+  fresh single-use token (30 minutes) and the job signer's public key, and it
+  writes the relay's env file, a relay-only local policy and a hardened
+  compose file, takes the seccomp profile from the pinned image, and starts
+  it.
+
+**Relay tokens.** `-feed-relay` records the instance enrollment token's id,
+expiry and reason in the feed delivery setting. The controller designates the
+sensor that enrolled with it once it is an active platform sensor reporting
+`feed.relay@1`, while fewer than three are designated, and writes a critical
+admin audit row (`platform.feed_relay_sensor_designated`, with the token's
+reason). Past three the sensor stays enrolled, not designated, and the console
+names it (`over_limit`) until an administrator saves the setting. Designation
+happens in either mode; the mode is set to relay only on a new installation
+(nothing stored). A token nobody enrolled with is dropped an hour after it
+expired; a sensor that never becomes a relay is given up after a day. Issuing
+the token writes the pairing service's audit row and
+`platform.feed_relay_token_issued` (actor `bootstrap`). An administrator's save
+keeps tokens still waiting for their sensor.
+
+**Why the signer key is never fetched from the API.** The relay pins the job
+signer's key; a key the API handed out would let a compromised API mint
+rounds. The key is read on the platform host from the signer
+(`openctem-signer pubkey`, or the signer's published `signer.pub`) and travels
+in the printed block; the console never shows or issues it. The console's
+Feed delivery card shows only the host commands, as text, and keeps the
+console token for advanced use.
+
+**The printed block** is a shell script, so every value in it is checked
+against a strict pattern (https origin, `octe_` token, image reference with
+`-relay`, name, base64 Ed25519 key, SHA-256 CA pin) and refused otherwise;
+nothing is quoted around. Its only secret is the single-use token, written
+under `umask 077`.
+
 ## 3. Threat model
 
 | Threat | Control |
@@ -139,7 +185,9 @@ content. Thresholds are constants (no console setting) until a deployment needs 
 | Rollback or replay | importer sequence and expiry, KEV/EPSS data date; a replayed round is refused by the sensor (sequence, nonce) and the API (round bound to its claimer, single use, expiry) |
 | Freeze | per-feed staleness as today; administrator alerts when no relay is seen for an hour or the vulnerability feed is 48 hours old (§2.5); round failures on the console; direct mode and bundle directories stay available as explicit administrator actions |
 | A compromised API points the relay at internal or arbitrary URLs | signer and sensor origin allowlists; single-segment names; sensor SSRF guard |
-| An organization's sensor used as relay | refused by the API, the signer and sdk-go (§2.2) |
+| An organization's sensor used as relay | refused by the API, the signer and sdk-go (§2.2); a relay token designates only an active instance-scope sensor (the pairing lookup and the service both check) |
+| A compromised API chooses the key a relay trusts | the relay pins the job signer's public key read on the platform host (§2.6), never one served by the API |
+| A leaked relay command | its token is single use, lives 30 minutes and is stored as a keyed hash; the rest of the block is public |
 | Upload exhaustion or path traversal | 32 MiB per file, 256 MiB per round, 512 MiB spool quota, one upload per name per round, Content-Length required, strict name grammar (also a table constraint), names listed in the round |
 | Untrusted bytes stored before verification | the spool holds only files whose size, digest and pin matched; the importer verifies everything again; no tenant data; the table is not part of any tenant export |
 | A malicious or failed relay | it can only withhold; another designated relay takes over an idle claim; staleness and the stale reason show it |

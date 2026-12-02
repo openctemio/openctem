@@ -85,8 +85,9 @@ type Repository interface {
 	IsUserInTenant(ctx context.Context, tenantID, userID shared.ID) (bool, error)
 
 	// User-Asset access queries
-	ListAccessibleAssets(ctx context.Context, tenantID, userID shared.ID) ([]shared.ID, error)
-	CanAccessAsset(ctx context.Context, userID, assetID shared.ID) (bool, error)
+	// ListAccessibleAssets pages a user's scope rows, without the assets of a
+	// private program the user is not a member of.
+	ListAccessibleAssets(ctx context.Context, tenantID, userID shared.ID, limit, offset int) ([]shared.ID, error)
 	GetUserAssetAccess(ctx context.Context, userID, assetID shared.ID) (*UserAssetAccess, error)
 
 	// Assignment Rules

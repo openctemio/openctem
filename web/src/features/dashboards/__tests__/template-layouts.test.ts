@@ -14,13 +14,18 @@ const metricOf = (tpl: DashboardTemplate, i: number) =>
   (tpl.widgets[i].config as { data: { metric: string } }).data.metric
 
 describe('template layouts', () => {
-  it('has the five persona templates, CTEM first', () => {
+  it('has one template per persona, CTEM first, the specialist views last', () => {
     expect(DASHBOARD_TEMPLATES.map((t) => t.key)).toEqual([
       'ctem',
       'executive',
-      'surface',
       'program',
+      'remediation',
       'triage',
+      'appsec',
+      'surface',
+      'intel',
+      'operations',
+      'compliance',
     ])
   })
 
@@ -103,10 +108,7 @@ describe('template layouts', () => {
     const ctem = DASHBOARD_TEMPLATES.find((t) => t.key === 'ctem')!
     expect([metricOf(ctem, 0), metricOf(ctem, 1)]).toEqual(['exposure.kpis', 'ctem.loop'])
     const exec = DASHBOARD_TEMPLATES.find((t) => t.key === 'executive')!
-    expect([metricOf(exec, 0), metricOf(exec, 1)]).toEqual([
-      'exposure.kpis',
-      'exposure.open_by_priority',
-    ])
+    expect([metricOf(exec, 0), metricOf(exec, 1)]).toEqual(['exposure.kpis', 'surface.posture'])
   })
 })
 

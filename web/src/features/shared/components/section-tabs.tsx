@@ -155,11 +155,13 @@ export function SectionTabs({
   const count = (tab: SectionTab) => {
     if (!counts?.[tab.href]) return null
     const unit = countUnits?.[tab.href]
+    // The unit is read by assistive technology and shown on hover, so the
+    // bare number is never the only explanation of what it counts.
     return (
-      <>
+      <span className="contents" title={unit ? `${counts[tab.href]} ${unit}` : undefined}>
         <TabsCount value={counts[tab.href]} />
         {unit && <span className="sr-only"> {unit}</span>}
-      </>
+      </span>
     )
   }
 

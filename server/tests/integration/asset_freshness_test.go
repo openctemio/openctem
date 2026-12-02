@@ -42,6 +42,7 @@ func newFreshRig(t *testing.T) *freshRig {
 		repo = postgres.NewAssetFreshnessRepository(db)
 		assets = assetapp.NewAssetService(postgres.NewAssetRepository(db), logger.NewNop())
 		assets.SetFreshness(repo)
+		wireAdminDataScope(t, db, assets)
 		svc.SetAssetsObservedCallback(freshapp.NewRecorder(repo, logger.NewNop()).AssetsObserved)
 	})
 	return &freshRig{t: t, r: r, tn: r.newTenant("dnsx"), assets: assets, repo: repo}

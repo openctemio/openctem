@@ -32,13 +32,6 @@ import { SCOPE_SECTION_TABS } from '@/config/section-tabs'
 import { PROGRAM_STATUS_LABEL, usePrograms, type Program } from '@/features/programs'
 import { Permission, useHasPermission } from '@/lib/permissions'
 
-/**
- * The shared table: a long name ends in an ellipsis inside its column and a
- * phone gets the list's cards, so no header runs past the frame. The
- * platform steps aside on a narrow frame (about 650 at 768).
- */
-const PROGRAMS_HIDE_BELOW = { platform: 720 } as const
-
 export default function ProgramsPage() {
   const { t } = useTranslation()
   const router = useRouter()
@@ -84,8 +77,7 @@ export default function ProgramsPage() {
         accessorKey: 'platform',
         meta: {
           kind: 'text',
-          width: 176,
-          hideBelow: PROGRAMS_HIDE_BELOW.platform,
+          dropOrder: 1,
           label: t('programs.col.platform', 'Platform'),
         },
         header: t('programs.col.platform', 'Platform'),
@@ -110,7 +102,7 @@ export default function ProgramsPage() {
         id: 'max_tier',
         accessorKey: 'max_tier',
         // "Mức tối đa" (vi) whole, with the cell padding.
-        meta: { kind: 'text', width: 112, label: t('programs.col.tier', 'Max tier') },
+        meta: { kind: 'text', label: t('programs.col.tier', 'Max tier') },
         header: t('programs.col.tier', 'Max tier'),
         cell: ({ row }) => (
           <span className="font-mono text-xs">

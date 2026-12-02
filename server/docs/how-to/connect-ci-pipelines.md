@@ -14,8 +14,8 @@ engineer** template has it, with `scans:ci:override` for break-glass).
 
 ## 1. Add CI trust
 
-**Discovery > CI/CD > Settings > Trusted pipelines > Add trust**, or **Connect a
-pipeline** in the CI/CD page header (a four-step wizard: CI system,
+**Discovery > CI/CD > Connections > Connect a CI provider** (the wizard; its
+link to every rule opens the full trust form) (a four-step wizard: CI system,
 organization and default branch, pipeline snippet, first run). When a trust
 configuration already admits the organization, the wizard reuses it and shows
 its snippet. The fields:
@@ -82,7 +82,9 @@ its snippet. The fields:
   whose deployment branch rules admit only protected branches and tags, and
   run the scan job in one of them.
 - **Admit fork pull requests**: leave off. Events such as
-  `pull_request_target` run fork code with your repository's identity.
+  `pull_request_target`, `workflow_run` and `issue_comment` can run fork code
+  with your repository's identity (a comment job that checks out the
+  commented pull request), so they are refused while this is off.
 - **Default branch**: the baseline used until the platform learns the
   repository's default branch.
 - **Audience**: default `openctem:tenant:<organization id>`. Every provider
@@ -144,7 +146,8 @@ and a bundle image (`ghcr.io/openctemio/ci`), a GitHub Action, GitLab CI
 templates and examples for Azure Pipelines, Bitbucket Pipelines, CircleCI and
 Jenkins. Capabilities: `sast` (opengrep with the signed OpenCTEM rules pack), `sca` (trivy), `secrets`
 (betterleaks), `iac` (trivy), `container` (trivy). Pin a release tag (the
-examples use `v0.3.0`) or a commit, never a branch.
+examples use `v0.5.0`; v0.5.0 needs a platform release after v0.28.0, see
+the public docs' CI reference) or a commit, never a branch.
 
 ### GitHub Actions
 
@@ -157,7 +160,7 @@ on:
 
 jobs:
   openctem:
-    uses: openctemio/ci/.github/workflows/scan.yml@v0.3.0
+    uses: openctemio/ci/.github/workflows/scan.yml@v0.5.0
     with:
       capabilities: sast,sca,secrets,iac
       api-url: https://openctem.example.com
@@ -170,8 +173,8 @@ jobs:
 
 Each capability runs in its own job and reports into one OpenCTEM CI run; a
 final gate job asks the platform for the verdict. A single-job variant
-(`uses: openctemio/ci@v0.3.0`) and every input are documented in
-[openctemio/ci docs/github.md](https://github.com/openctemio/ci/blob/v0.3.0/docs/github.md).
+(`uses: openctemio/ci@v0.5.0`) and every input are documented in
+[openctemio/ci docs/github.md](https://github.com/openctemio/ci/blob/v0.5.0/docs/github.md).
 Fork pull requests get no OIDC token from GitHub; the scan then runs without
 uploading, which is intended.
 
@@ -179,7 +182,7 @@ uploading, which is intended.
 
 ```yaml
 include:
-  - remote: https://raw.githubusercontent.com/openctemio/ci/v0.3.0/gitlab/templates/all.yml
+  - remote: https://raw.githubusercontent.com/openctemio/ci/v0.5.0/gitlab/templates/all.yml
 
 variables:
   OPENCTEM_API_URL: https://openctem.example.com
@@ -197,7 +200,7 @@ them.
 
 ### Azure Pipelines, Bitbucket Pipelines, CircleCI, Jenkins
 
-See the [examples in openctemio/ci](https://github.com/openctemio/ci/tree/v0.3.0/examples)
+See the [examples in openctemio/ci](https://github.com/openctemio/ci/tree/v0.5.0/examples)
 (`azure-devops`, `bitbucket`, `circleci`, `jenkins`). In the trust configuration each of these providers asks
 for what names your CI organization (Azure DevOps organization, Bitbucket
 workspace, CircleCI organization, Jenkins controller issuer); Jenkins needs its
@@ -316,7 +319,7 @@ CI jobs authenticate only with their OIDC identity. The former `runner` sensor
 type (a sensor API key stored in CI) was removed: such sensors and their keys
 were deleted on upgrade (migration `001146`) and new ones cannot be created.
 Delete any `API_KEY` secret left in your CI settings. **Require OIDC for CI**
-(under **Settings > Trusted pipelines**, on for organizations created
+(under **Connections > Organization rules**, on for organizations created
 since it exists) also refuses the key of any one-shot (standalone) sensor
 (`403 ci-oidc-required`, audited).
 
@@ -347,7 +350,7 @@ A job refused for something no rule decides (a replayed token, missing claims, a
 | `repository_binding` in the audit log | Bitbucket: another repository of the workspace already reports under that name |
 | `ssh_rerun` in the audit log | CircleCI: a re-run with SSH access, never admitted |
 | `missing_claims` on CircleCI or Jenkins | No commit was reported (CircleCI), or the Jenkins claim templates `repository` and `branch` are missing |
-| `403 RUNNER_OUTDATED` on the exchange | The `openctem-ci` release is older than the platform's minimum CI runner release (`CI_RUNNER_MIN_VERSION`, v0.3.0 by default). The message names the release to pin and the exact `uses:` or `include` line |
+| `403 RUNNER_OUTDATED` on the exchange | The `openctem-ci` release is older than the platform's minimum CI runner release (`CI_RUNNER_MIN_VERSION`, versions.yaml `ci.min`, v0.4.0 by default). The message names the release to pin and the exact `uses:` or `include` line |
 | `legacy_audience` in Recent refused pipelines | During the 90 days, a pipeline that is new, or that already used the new audience once, requested the old audience: update it to the current snippet. After the 90 days the old audience no longer verifies at all, so nothing is listed and the job sees only `401` |
 | GitHub: "The nested job 'scan' is requesting 'security-events: write'" | Grant `security-events: write` to the job that calls the reusable workflow |
 | `401` on upload after a long scan | The 15-minute run token expired; shorten the time between the token exchange and the verdict |

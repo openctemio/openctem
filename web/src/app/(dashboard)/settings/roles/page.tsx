@@ -197,13 +197,12 @@ export default function RolesPage() {
   const membersLabel = t('org.rolesPage.col.members', 'Members')
   const permissionsLabel = t('org.rolesPage.col.permissions', 'Permissions')
 
-  // hideBelow is the table frame width under which a column folds: the sum of the
-  // columns still shown with it (name floor 200, risk 140, data access 160, row menu 48,
-  // then 72 each for permissions, members and level) plus cell padding and slack, so no header is cut.
+  // On a frame too narrow for every column, `dropOrder` 1 leaves first, then 2
+  // (Display > Columns brings any back); widths follow the content.
   const columns: ColumnDef<Role>[] = [
     {
       accessorKey: 'name',
-      meta: { kind: 'name', pin: 'start', minWidth: 200, label: roleLabel },
+      meta: { kind: 'name', pin: 'start', label: roleLabel },
       enableHiding: false,
       header: ({ column }) => <DataTableColumnHeader column={column} title={roleLabel} />,
       cell: ({ row }) => {
@@ -230,7 +229,7 @@ export default function RolesPage() {
     {
       id: 'risk',
       accessorFn: (r) => (r.summary ? RISKS.length - RISKS.indexOf(r.summary.risk) : 0),
-      meta: { kind: 'text', minWidth: 140, maxWidth: 320, hideBelow: 740, label: riskLabel },
+      meta: { kind: 'text', dropOrder: 4, label: riskLabel },
       header: ({ column }) => <DataTableColumnHeader column={column} title={riskLabel} />,
       cell: ({ row }) =>
         row.original.summary ? (
@@ -247,14 +246,14 @@ export default function RolesPage() {
     },
     {
       accessorKey: 'has_full_data_access',
-      meta: { kind: 'status', width: 160, label: accessLabel },
+      meta: { kind: 'status', label: accessLabel },
       enableSorting: false,
       header: accessLabel,
       cell: ({ row }) => dataAccess(row.original),
     },
     {
       accessorKey: 'hierarchy_level',
-      meta: { kind: 'number', hideBelow: 960, label: levelLabel },
+      meta: { kind: 'number', dropOrder: 1, label: levelLabel },
       header: ({ column }) => <DataTableColumnHeader column={column} title={levelLabel} />,
       cell: ({ row }) => <span className="tabular-nums">{row.original.hierarchy_level}</span>,
     },
@@ -265,7 +264,7 @@ export default function RolesPage() {
           {
             id: 'members',
             accessorFn: (r: Role) => r.members_count ?? 0,
-            meta: { kind: 'number' as const, hideBelow: 880, label: membersLabel },
+            meta: { kind: 'number' as const, dropOrder: 2, label: membersLabel },
             header: ({ column }: { column: Column<Role> }) => (
               <DataTableColumnHeader column={column} title={membersLabel} />
             ),
@@ -277,7 +276,7 @@ export default function RolesPage() {
       : []),
     {
       accessorKey: 'permission_count',
-      meta: { kind: 'number', hideBelow: 800, label: permissionsLabel },
+      meta: { kind: 'number', dropOrder: 3, label: permissionsLabel },
       header: ({ column }) => <DataTableColumnHeader column={column} title={permissionsLabel} />,
       cell: ({ row }) => <span className="tabular-nums">{row.original.permission_count}</span>,
     },

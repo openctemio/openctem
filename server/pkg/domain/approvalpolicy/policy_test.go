@@ -219,9 +219,15 @@ func TestMaterialChange(t *testing.T) {
 		{"end on any change", Policy{OnMaterialChange: MaterialChangePolicy{Accepted: AcceptedEndOnAnyChange}}, Decision{Kind: KindAccepted, DecidedTier: TierDual, Baseline: Facts{Severity: "critical", PriorityClass: "P2", EPSS: f64(0.1)}, End: &end}, Facts{Severity: "critical", PriorityClass: "P2", EPSS: f64(0.9)}, ActionEnd, SignalEPSSCrossed},
 		{"priority to P0 shortens the cap below the end", Policy{}, Decision{Kind: KindAccepted, DecidedTier: TierDual, Baseline: Facts{Severity: "critical", PriorityClass: "P2"}, End: &end}, Facts{Severity: "critical", PriorityClass: "P0"}, ActionEnd, SignalPriorityRaised},
 		{"pre-tier decision uses its baseline tier", Policy{}, Decision{Kind: KindAccepted, Baseline: medium, End: &end}, high, ActionEnd, SignalSeverityRaised},
-		{"single-person fp flagged", Policy{}, Decision{Kind: KindFalsePositive, Baseline: low}, Facts{Severity: "low", KEV: true}, ActionFlag, SignalKEVAdded},
-		{"single-person fp revoked by policy", Policy{OnMaterialChange: MaterialChangePolicy{SinglePersonFP: SinglePersonFPRevoke}}, Decision{Kind: KindFalsePositive, Baseline: low}, high, ActionRevoke, SignalSeverityRaised},
-		{"single-person fp, nothing changed", Policy{}, Decision{Kind: KindFalsePositive, Baseline: low}, low, ActionNone, ""},
+		{"single-person fp flagged", Policy{}, Decision{Kind: KindFalsePositive, Baseline: low, SinglePerson: true}, Facts{Severity: "low", KEV: true}, ActionFlag, SignalKEVAdded},
+		{"single-person fp revoked by policy", Policy{OnMaterialChange: MaterialChangePolicy{SinglePersonFP: SinglePersonFPRevoke}}, Decision{Kind: KindFalsePositive, Baseline: low, SinglePerson: true}, high, ActionRevoke, SignalSeverityRaised},
+		{"single-person fp, nothing changed", Policy{}, Decision{Kind: KindFalsePositive, Baseline: low, SinglePerson: true}, low, ActionNone, ""},
+		{"two-person fp that became riskier is flagged", Policy{OnMaterialChange: MaterialChangePolicy{SinglePersonFP: SinglePersonFPRevoke}}, Decision{Kind: KindFalsePositive, Baseline: low}, high, ActionFlag, SignalSeverityRaised},
+		{"proof reopens a two-person fp", Policy{}, Decision{Kind: KindFalsePositive, Baseline: low}, Facts{Severity: "low", PriorityClass: "P3", ExploitValidated: true}, ActionRevoke, SignalExploitValidated},
+		{"proof reopens a single-person fp under the flag floor", Policy{}, Decision{Kind: KindFalsePositive, Baseline: low, SinglePerson: true}, Facts{Severity: "low", PriorityClass: "P3", ExploitValidated: true}, ActionRevoke, SignalExploitValidated},
+		{"a live secret is proof", Policy{}, Decision{Kind: KindFalsePositive, Baseline: Facts{Severity: "low", SecretLive: boolp(false)}}, Facts{Severity: "low", SecretLive: boolp(true)}, ActionRevoke, SignalSecretLive},
+		{"an unknown secret baseline is no change", Policy{}, Decision{Kind: KindFalsePositive, Baseline: Facts{Severity: "low"}}, Facts{Severity: "low", SecretLive: boolp(true)}, ActionNone, ""},
+		{"on_proof flag flags instead", Policy{OnMaterialChange: MaterialChangePolicy{OnProof: ProofFlag}}, Decision{Kind: KindFalsePositive, Baseline: low}, Facts{Severity: "low", PriorityClass: "P3", ExploitValidated: true}, ActionFlag, SignalExploitValidated},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -286,5 +292,24 @@ func TestNormalized_KeepsFalsePositiveCells(t *testing.T) {
 	}
 	if Relaxes(Policy{}, p) {
 		t.Fatal("adding a false-positive cell is not a relaxation")
+	}
+}
+
+func boolp(v bool) *bool { return &v }
+
+func TestOnProofPolicy(t *testing.T) {
+	if err := (Policy{OnMaterialChange: MaterialChangePolicy{OnProof: "ignore"}}).Validate(); err == nil {
+		t.Fatal("an unknown on_proof value was accepted")
+	}
+	reopen := Policy{OnMaterialChange: MaterialChangePolicy{OnProof: ProofReopen}}
+	flag := Policy{OnMaterialChange: MaterialChangePolicy{OnProof: ProofFlag}}
+	if reopen.Normalized().OnMaterialChange.OnProof != "" {
+		t.Fatal("reopen is the default and normalizes to empty")
+	}
+	if !Relaxes(Policy{}, flag) || Relaxes(flag, Policy{}) {
+		t.Fatal("flag must relax the default (it waits the relaxation delay); reopen must not")
+	}
+	if Stricter(flag, Policy{}).OnMaterialChange.OnProof != "" || Stricter(flag, flag).OnMaterialChange.OnProof != ProofFlag {
+		t.Fatal("Stricter keeps flag only when both layers flag")
 	}
 }

@@ -141,24 +141,6 @@ const CONFIG_TYPES: { value: ApiScanType; labelKey: string }[] = [
 
 type ConfigScheduleFilter = ScheduleType | 'all'
 
-/**
- * Column widths (px) and the table-frame width under which a column steps
- * aside (it stays under Display > Columns): Intensity first, then Recent
- * runs. The name, the type, the latest run, the run count and the schedule
- * always show, and with the name's floor (200) they fit the frame of a 1280
- * screen (954), so the row menu is on screen without scrolling sideways.
- */
-const SCANS_WIDTH = { type: 160, intensity: 120, lastRun: 200, recentRuns: 136, schedule: 208 }
-// Frame widths (px) under which a column gives way, so the table fits its
-// frame instead of scrolling sideways: the run count, then the schedule (both
-// are on the scan's own page).
-const SCANS_HIDE_BELOW = {
-  intensity: 1220,
-  recentRuns: 1090,
-  runs: 950,
-  schedule: 860,
-} as const
-
 // ============================================
 // MAIN PAGE COMPONENT
 // ============================================
@@ -645,7 +627,7 @@ function ConfigurationsTab() {
       {
         accessorKey: 'name',
         // The row's identity: frozen at the start while the table scrolls sideways.
-        meta: { kind: 'name', pin: 'start', minWidth: 200, label: t('scans.col.name') },
+        meta: { kind: 'name', pin: 'start', label: t('scans.col.name') },
         enableHiding: false,
         header: ({ column }) => (
           <DataTableColumnHeader column={column} title={t('scans.col.name')} />
@@ -656,7 +638,7 @@ function ConfigurationsTab() {
       },
       {
         accessorKey: 'scan_type',
-        meta: { kind: 'text', width: SCANS_WIDTH.type, label: t('scans.col.type') },
+        meta: { kind: 'text', label: t('scans.col.type') },
         header: t('scans.col.type'),
         enableSorting: false,
         cell: ({ row }) => {
@@ -681,8 +663,7 @@ function ConfigurationsTab() {
         accessorKey: 'intensity',
         meta: {
           kind: 'status',
-          width: SCANS_WIDTH.intensity,
-          hideBelow: SCANS_HIDE_BELOW.intensity,
+          dropOrder: 1,
           label: t('scans.intensity.label'),
         },
         header: t('scans.intensity.label'),
@@ -695,7 +676,6 @@ function ConfigurationsTab() {
         accessorKey: 'last_run_at',
         meta: {
           kind: 'text',
-          width: SCANS_WIDTH.lastRun,
           sortFirst: 'desc',
           label: t('scans.col.lastRun'),
         },
@@ -712,9 +692,8 @@ function ConfigurationsTab() {
         // and canceled runs are left out (lib/run-history.ts).
         id: 'recent_runs',
         meta: {
-          kind: 'text',
-          width: SCANS_WIDTH.recentRuns,
-          hideBelow: SCANS_HIDE_BELOW.recentRuns,
+          kind: 'signals',
+          dropOrder: 2,
           label: t('scans.col.recentRuns'),
         },
         header: t('scans.col.recentRuns'),
@@ -728,7 +707,7 @@ function ConfigurationsTab() {
       },
       {
         accessorKey: 'total_runs',
-        meta: { kind: 'number', hideBelow: SCANS_HIDE_BELOW.runs, label: t('scans.col.runs') },
+        meta: { kind: 'number', dropOrder: 3, label: t('scans.col.runs') },
         header: ({ column }) => (
           <DataTableColumnHeader column={column} title={t('scans.col.runs')} />
         ),
@@ -739,8 +718,7 @@ function ConfigurationsTab() {
         accessorKey: 'schedule_type',
         meta: {
           kind: 'text',
-          width: SCANS_WIDTH.schedule,
-          hideBelow: SCANS_HIDE_BELOW.schedule,
+          dropOrder: 4,
           label: t('scans.col.schedule'),
         },
         header: t('scans.col.schedule'),
