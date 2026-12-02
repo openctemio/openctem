@@ -6,7 +6,10 @@
 #                               and compare row counts with the running database
 #   ./backup.sh restore <dir> --yes
 #                               restore a backup over the running stack (stops the gateway, web, console,
-#                               api and the job signer when it runs, restores, starts them again)
+#                               api and the job signer when it runs, restores, starts them again).
+#                               The dump is restored into a new database that then takes the
+#                               running one's name; the previous database is kept as
+#                               <DB_NAME>_pre_restore_<UTC time> until you drop it.
 #
 # What one backup holds, under $BACKUP_DIR/<UTC time>/ (directory 0700, files 0600):
 #   openctem.dump        pg_dump -Fc of the database, checked with pg_restore --list
@@ -58,12 +61,17 @@ db_name="${db_name:-openctem}"
 db_super="$(env_get DB_SUPERUSER)"
 [ -n "$db_super" ] || db_super="$(env_get DB_USER)"
 db_super="${db_super:-openctem}"
+# Both names go into SQL (quoted identifiers and literals): plain names only.
+for n in "$db_name" "$db_super"; do
+	[[ "$n" =~ ^[A-Za-z_][A-Za-z0-9_]{0,40}$ ]] || { echo "backup: DB_NAME and DB_SUPERUSER must be plain names (letters, digits, _), got: ${n}" >&2; exit 1; }
+done
 
 BACKUP_DIR="${BACKUP_DIR:-${here}/backups}"
 KEEP="${KEEP:-14}"
 HELPER_IMAGE="${HELPER_IMAGE:-$(dc config --images postgres 2>/dev/null | head -1)}"
 HELPER_IMAGE="${HELPER_IMAGE:-postgres:17}"
 
+admin_sql() { dc exec -T postgres psql -U "$db_super" -d postgres -v ON_ERROR_STOP=1 -qX "$@"; }
 log() { printf '%s backup: %s\n' "$(date -u +%FT%TZ)" "$*"; }
 die() { log "ERROR: $*" >&2; exit 1; }
 
@@ -227,10 +235,29 @@ do_restore() {
 	log "stopping ${services}"
 	# shellcheck disable=SC2086 # a list of service names
 	dc stop ${services}
-	log "restoring the database"
-	dc exec -T postgres psql -U "$db_super" -d postgres -v ON_ERROR_STOP=1 -qX \
-		-c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '${db_name}' AND pid <> pg_backend_pid()" >/dev/null
-	unseal "${dir}/openctem.dump" | dc exec -T postgres pg_restore -U "$db_super" -d "$db_name" --clean --if-exists --no-owner --exit-on-error
+	# The dump goes into a new database, which then takes the running one's
+	# name. pg_restore --clean over the running database fails on partitioned
+	# tables (a partition's inherited primary key cannot be dropped on its
+	# own), and it would leave tables the dump does not know about. A failed
+	# restore leaves the running database as it was.
+	local stage="${db_name}_restoring" old
+	old="${db_name}_pre_restore_$(date -u +%Y%m%dT%H%M%SZ)"
+	log "restoring the database into ${stage}"
+	admin_sql -c "DROP DATABASE IF EXISTS \"${stage}\"" -c "CREATE DATABASE \"${stage}\" OWNER \"${db_super}\""
+	if ! unseal "${dir}/openctem.dump" | dc exec -T postgres pg_restore -U "$db_super" -d "$stage" --no-owner --exit-on-error; then
+		admin_sql -c "DROP DATABASE IF EXISTS \"${stage}\"" || true
+		log "starting the stack again on the unchanged database"
+		dc up -d || true
+		die "pg_restore failed; the running database ${db_name} was not changed"
+	fi
+	if [ "$(admin_sql -tA -c "SELECT 1 FROM pg_database WHERE datname = '${db_name}'")" = 1 ]; then
+		log "keeping the current database as ${old}"
+		admin_sql -c "ALTER DATABASE \"${db_name}\" WITH ALLOW_CONNECTIONS false" \
+			-c "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '${db_name}' AND pid <> pg_backend_pid()" \
+			-c "ALTER DATABASE \"${db_name}\" RENAME TO \"${old}\"" \
+			-c "ALTER DATABASE \"${old}\" WITH ALLOW_CONNECTIONS true" >/dev/null
+	fi
+	admin_sql -c "ALTER DATABASE \"${stage}\" RENAME TO \"${db_name}\""
 	# The least-privilege roles (db-roles) re-grant on the restored schema.
 	dc up -d --no-deps db-roles >/dev/null
 	for v in api-data gateway-data signer-keys signer-state; do
@@ -242,6 +269,10 @@ do_restore() {
 	log "starting the stack"
 	dc up -d
 	log "restore done; check: docker compose ps, and log in"
+	if [ "$(admin_sql -tA -c "SELECT 1 FROM pg_database WHERE datname = '${old}'")" = 1 ]; then
+		log "the database from before the restore is kept as ${old}; once the restored stack works, free its space with:"
+		log "  docker compose exec postgres psql -U ${db_super} -d postgres -c 'DROP DATABASE \"${old}\"'"
+	fi
 }
 
 case "${1:-backup}" in
