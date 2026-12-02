@@ -754,7 +754,8 @@ func (s *Service) writeCoverageAudit(ctx context.Context, tenantID, commandID sh
 		"mode": string(out.Mode), "decision": decision, "held": out.Held, "tool_name": q.ToolName, "profile_id": q.ProfileID,
 		"covered_assets": len(q.AssetIDs), "open": open, "count": len(ids),
 		"template_drift": len(out.TemplateDrift), "not_observed": len(out.NotObserved), "proposed": len(out.Proposed),
-		"kept_open_on_branch": out.KeptOpenOnBranch, "finding_ids": listed, "finding_ids_truncated": len(ids) > maxAuditedFindingIDs,
+		"finding_ids": listed, "finding_ids_truncated": len(ids) > maxAuditedFindingIDs,
+		"kept_open_on_branch": out.KeptOpenOnBranch,
 	}
 	if err := s.writeIngestAuditLog(ctx, auditapp.AuditContext{TenantID: tenantID.String()}, event); err != nil {
 		s.logger.Warn("failed to write coverage auto-resolve audit log", "command_id", commandID.String(), "error", err)

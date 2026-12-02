@@ -22,6 +22,17 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
 
+// coverageDisabled is the outcome reason when the repository cannot close
+// by coverage or the run does not qualify.
+const coverageDisabled = "disabled"
+
+// Evidence keys of a CI run's closes and proposals.
+const (
+	evidenceBranch = "branch"
+	evidenceTool   = "tool"
+	evidenceHeld   = "held"
+)
+
 // CIRunCoverage is a judged CI run the CI service trusts to close findings.
 type CIRunCoverage struct {
 	TenantID     shared.ID
@@ -52,13 +63,13 @@ func (s *Service) EvaluateCIRunCoverage(ctx context.Context, in CIRunCoverage) C
 	out := CoverageOutcome{Mode: CoverageAutoResolveEnforce, Reason: coverageEligible}
 	repo, ok := s.findingRepo.(ciCoverageRepo)
 	if !ok || in.Branch == nil || (!in.Branch.IsDefault() && !in.Branch.IsProtected()) || in.PipelineID.IsZero() {
-		out.Reason = "disabled"
+		out.Reason = coverageDisabled
 		return out
 	}
 	br := in.Branch
 	for _, tool := range in.Tools {
 		evCtx := vulnerability.WithTransitionEvidence(ctx, map[string]any{
-			"scanner": tool, "ci_run_id": in.RunID.String(), "pipeline_id": in.PipelineID.String(), "branch": br.Name(),
+			"scanner": tool, "ci_run_id": in.RunID.String(), "pipeline_id": in.PipelineID.String(), evidenceBranch: br.Name(),
 		})
 		fixed, err := repo.AutoFixBranchOccurrencesNotInRun(ctx, in.TenantID, br.ID(), tool, in.RunID)
 		if err != nil {
@@ -124,8 +135,8 @@ func (s *Service) closeCIDefaultBranch(ctx context.Context, in CIRunCoverage, re
 	}
 	if len(proposed) > 0 {
 		recs := make([]vulnerability.ClosureProposalRecord, len(proposed))
-		ev := map[string]any{"ci_run_id": in.RunID.String(), "pipeline_id": in.PipelineID.String(), "tool": tool,
-			"branch": in.Branch.Name(), "held": held}
+		ev := map[string]any{"ci_run_id": in.RunID.String(), "pipeline_id": in.PipelineID.String(), evidenceTool: tool,
+			evidenceBranch: in.Branch.Name(), evidenceHeld: held}
 		at := time.Now().UTC()
 		ev["observed_at"] = at.Format(time.RFC3339)
 		for i, id := range proposed {

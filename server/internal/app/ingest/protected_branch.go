@@ -48,7 +48,7 @@ func (s *Service) sweepBranchOccurrences(ctx context.Context, tenantID shared.ID
 		return int64(len(fixed)), nil
 	}
 	evCtx := vulnerability.WithTransitionEvidence(ctx, map[string]any{
-		"scanner": toolName, "scan_id": scanID, "branch": br.Name(),
+		"scanner": toolName, "scan_id": scanID, evidenceBranch: br.Name(), //nolint:goconst // evidence keys, as in the other transition evidence maps
 	})
 	resolved, err := settler.ResolveFixedOnEveryCountingBranch(evCtx, tenantID, br.ID(), closeIDs)
 	if err != nil {

@@ -3037,7 +3037,7 @@ func (p *FindingProcessor) withoutDefaultBranchResolved(ctx context.Context, ten
 	scanFixed := p.scanFixedAmong(ctx, tenantID, onProtected)
 	kept := make([]string, 0, len(fingerprints))
 	for _, fp := range fingerprints {
-		if offDefault[fp] && resolved[fp] && !(protected[fp] && scanFixed[fp]) {
+		if offDefault[fp] && resolved[fp] && (!protected[fp] || !scanFixed[fp]) {
 			output.ReopensWithheld++
 			continue
 		}
