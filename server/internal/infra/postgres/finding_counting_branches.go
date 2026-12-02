@@ -100,7 +100,7 @@ func (r *FindingRepository) ResolveFixedOnEveryCountingBranch(ctx context.Contex
 	for i, id := range findingIDs {
 		idStrs[i] = id.String()
 	}
-	resolved, err := r.db.queryIDsWithTransition(ctx, findingTransition{ActivityType: "auto_resolved", Source: fileCloseSource, Reason: "fixed_on_every_protected_branch", ActorType: "scanner",
+	resolved, err := r.db.queryIDsWithTransition(ctx, findingTransition{ActivityType: fileCloseActivity, Source: fileCloseSource, Reason: "fixed_on_every_protected_branch", ActorType: fileCloseActorType,
 		ActorName: "system: protected-branch scan", Message: "Fixed on the default branch and on every protected branch"}, `
 		UPDATE findings f
 		SET status = 'resolved',

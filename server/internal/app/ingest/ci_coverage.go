@@ -28,9 +28,10 @@ const coverageDisabled = "disabled"
 
 // Evidence keys of a CI run's closes and proposals.
 const (
-	evidenceBranch = "branch"
-	evidenceTool   = "tool"
-	evidenceHeld   = "held"
+	evidenceBranch  = "branch"
+	evidenceScanner = "scanner"
+	evidenceTool    = "tool"
+	evidenceHeld    = "held"
 )
 
 // CIRunCoverage is a judged CI run the CI service trusts to close findings.
@@ -69,7 +70,7 @@ func (s *Service) EvaluateCIRunCoverage(ctx context.Context, in CIRunCoverage) C
 	br := in.Branch
 	for _, tool := range in.Tools {
 		evCtx := vulnerability.WithTransitionEvidence(ctx, map[string]any{
-			"scanner": tool, "ci_run_id": in.RunID.String(), "pipeline_id": in.PipelineID.String(), evidenceBranch: br.Name(),
+			evidenceScanner: tool, "ci_run_id": in.RunID.String(), "pipeline_id": in.PipelineID.String(), evidenceBranch: br.Name(),
 		})
 		fixed, err := repo.AutoFixBranchOccurrencesNotInRun(ctx, in.TenantID, br.ID(), tool, in.RunID)
 		if err != nil {
