@@ -496,7 +496,7 @@ func TestRetestDB_FalsePositiveRecheckOnlyRecordsTheVerdict(t *testing.T) {
 		t.Fatalf("finding = %s, want false_positive (the retest never moves it)", status)
 	}
 	var outcome string
-	if err := fx.db.QueryRow(`SELECT COALESCE(validation_outcome, '') FROM findings WHERE id = $1`, f.String()).Scan(&outcome); err != nil {
+	if err := fx.db.QueryRowContext(context.Background(), `SELECT COALESCE(validation_outcome, '') FROM findings WHERE id = $1`, f.String()).Scan(&outcome); err != nil {
 		t.Fatal(err)
 	}
 	if outcome != "reproducible" {
