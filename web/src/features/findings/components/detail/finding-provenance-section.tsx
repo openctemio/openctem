@@ -150,9 +150,7 @@ export function FindingProvenanceSection({ finding }: { finding: FindingDetail }
                 <li key={b.name} className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
                   <span className="font-medium">{b.name}</span>
                   {b.isDefault && (
-                    <Badge variant="secondary">
-                      {t('findings.provenance.default', 'default')}
-                    </Badge>
+                    <Badge variant="secondary">{t('findings.provenance.default', 'default')}</Badge>
                   )}
                   {b.isProtected && (
                     <Badge variant="secondary">
