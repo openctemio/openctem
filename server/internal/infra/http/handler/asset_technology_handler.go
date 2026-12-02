@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"time"
@@ -9,6 +10,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	"github.com/openctemio/openctem/server/pkg/domain/assettech"
+	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -46,6 +48,19 @@ type AssetTechnologyResponse struct {
 	Source     string    `json:"source,omitempty"`
 	FirstSeen  time.Time `json:"first_seen_at"`
 	LastSeen   time.Time `json:"last_seen_at"`
+	// StillReported is false when no current scan reading shows the
+	// technology and only its software (with open or past findings) keeps
+	// it: the probe no longer reports it, or a service banner named it.
+	StillReported bool `json:"still_reported"`
+	// OpenFindings is how many open findings were matched on this
+	// technology's software on the asset, as the caller's findings list
+	// counts them; omitted without findings:read.
+	OpenFindings *int `json:"open_findings,omitempty"`
+	// FindingComponentIDs are the software versions those findings were
+	// matched on: the findings list filter component_id.
+	FindingComponentIDs []string `json:"finding_component_ids,omitempty"`
+	// FindingVersions are the versions of FindingComponentIDs, same order.
+	FindingVersions []string `json:"finding_versions,omitempty"`
 }
 
 // AssetTechnologyListResponse is the list.
@@ -55,7 +70,7 @@ type AssetTechnologyListResponse struct {
 
 // List handles GET /api/v1/assets/{id}/technologies.
 // @Summary      List the technologies detected on an asset
-// @Description  Every technology a fingerprinting probe detected on the asset (web server, framework or CMS, language, JavaScript library, CDN, hosting, WAF or security service, analytics, security header, other), with its version when known, the tool's confidence and when it was first and last seen. Only products with a version or CPE also appear as software. An asset outside the caller's data scope answers 404.
+// @Description  Every technology a fingerprinting probe detected on the asset (web server, framework or CMS, language, JavaScript library, CDN, hosting, WAF or security service, analytics, security header, other), and every software a service banner or an earlier reading named while it backs findings, with its version when known, the tool's confidence and when it was first and last seen. With findings:read, a technology whose software was matched to vulnerabilities carries the open findings count and the software versions to filter the findings list on (component_id). An asset outside the caller's data scope answers 404.
 // @Tags         Assets
 // @Produce      json
 // @Param        id   path      string  true  "Asset ID"
@@ -88,13 +103,56 @@ func (h *AssetTechnologyHandler) List(w http.ResponseWriter, r *http.Request) {
 		apierror.InternalServerError("Failed to list technologies").WriteJSON(w)
 		return
 	}
+	var findings map[shared.ID]assettech.SoftwareFindings
+	if viewer, ok := technologyFindingViewer(ctx); ok {
+		list, err := h.repo.OpenSoftwareFindings(ctx, tenantID, assetID, viewer)
+		if err != nil {
+			h.logger.Error("asset technology findings", "error", err)
+			apierror.InternalServerError("Failed to list technologies").WriteJSON(w)
+			return
+		}
+		findings = make(map[shared.ID]assettech.SoftwareFindings, len(list))
+		for _, f := range list {
+			findings[f.ProductID] = f
+		}
+	}
 	out := AssetTechnologyListResponse{Data: make([]AssetTechnologyResponse, 0, len(techs))}
 	for _, t := range techs {
-		out.Data = append(out.Data, AssetTechnologyResponse{
+		row := AssetTechnologyResponse{
 			Name: t.Name, Version: t.Version, Category: string(t.Category), Kind: string(t.Category.Kind()),
 			Confidence: t.Confidence, Source: t.Source, FirstSeen: t.FirstSeen, LastSeen: t.LastSeen,
-		})
+			StillReported: t.InSet,
+		}
+		if findings != nil && !t.ProductID.IsZero() {
+			f := findings[t.ProductID]
+			n := f.Open
+			row.OpenFindings = &n
+			for i, id := range f.ComponentIDs {
+				row.FindingComponentIDs = append(row.FindingComponentIDs, id.String())
+				row.FindingVersions = append(row.FindingVersions, f.Versions[i])
+			}
+		}
+		out.Data = append(out.Data, row)
 	}
 	w.Header().Set("Content-Type", "application/json")
 	_ = json.NewEncoder(w).Encode(out)
+}
+
+// technologyFindingViewer is the caller as a reader of finding counts: an
+// administrator sees every finding; a member needs findings:read and counts
+// under the findings list's member visibility rule (a member without a user,
+// an API key, gets a user that matches no campaign). ok is false without
+// findings:read: the list then carries no finding counts.
+func technologyFindingViewer(ctx context.Context) (assettech.FindingViewer, bool) {
+	if middleware.IsAdmin(ctx) {
+		return assettech.FindingViewer{}, true
+	}
+	if !middleware.HasPermission(ctx, permission.FindingsRead.String()) {
+		return assettech.FindingViewer{}, false
+	}
+	user := middleware.GetUserID(ctx)
+	if _, err := shared.IDFromString(user); err != nil {
+		user = shared.ID{}.String()
+	}
+	return assettech.FindingViewer{MemberUserID: user}, true
 }
