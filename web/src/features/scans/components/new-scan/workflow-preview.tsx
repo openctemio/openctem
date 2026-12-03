@@ -205,15 +205,14 @@ export function WorkflowPreviewBody({ preview: raw }: { preview: WorkflowPreview
                 {i + 1}. {n.name}
               </span>
               {n.capability && (
-                <Badge variant="outline" className="px-1 py-0 font-mono text-[10px]">
+                <Badge // label-ok: a capability id is an identifier
+                  variant="outline"
+                  className="font-mono"
+                >
                   {n.capability}
                 </Badge>
               )}
-              {n.tier && (
-                <Badge variant="outline" className="px-1 py-0 text-[10px]">
-                  {n.tier}
-                </Badge>
-              )}
+              {n.tier && <Badge variant="outline">{n.tier}</Badge>}
               {n.tool && (
                 <span className="text-xs text-muted-foreground">
                   {t(n.pinned ? 'scans.wfPreview.runs' : 'scans.wfPreview.picks', undefined, {
@@ -222,7 +221,7 @@ export function WorkflowPreviewBody({ preview: raw }: { preview: WorkflowPreview
                 </span>
               )}
               {n.availability?.status && (
-                <Badge variant="secondary" className="ms-auto px-1 py-0 text-[10px]">
+                <Badge variant="secondary" className="ms-auto">
                   {STATUS_KEYS[n.availability.status]
                     ? t(STATUS_KEYS[n.availability.status])
                     : n.availability.status}
