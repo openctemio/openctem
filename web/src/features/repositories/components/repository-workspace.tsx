@@ -3,6 +3,7 @@
 import { descriptionAddsInfo } from '@/features/findings/lib/description-adds-info'
 import { Tag } from '@/components/ui/tag'
 import { Counter } from '@/components/ui/counter'
+import { initials } from '@/lib/initials'
 import { slaStateClass } from '@/lib/sla-colors'
 import { HealthStatus } from '@/components/ui/health-status'
 import { StatusLozenge } from '@/components/ui/status-lozenge'
@@ -967,9 +968,7 @@ function OverviewTab({
                   <div className="flex items-center gap-3 p-3 rounded-lg bg-muted/50">
                     <Avatar className="h-8 w-8">
                       <AvatarImage src={safeAvatarSrc(defaultBranch.last_commit_author_avatar)} />
-                      <AvatarFallback>
-                        {defaultBranch.last_commit_author?.[0] || '?'}
-                      </AvatarFallback>
+                      <AvatarFallback>{initials(defaultBranch.last_commit_author)}</AvatarFallback>
                     </Avatar>
                     <div className="flex-1 min-w-0">
                       <p className="text-sm truncate">{defaultBranch.last_commit_message}</p>
@@ -1133,7 +1132,7 @@ function OverviewTab({
                   {finding.assigned_to_name && (
                     <Avatar className="h-6 w-6">
                       <AvatarImage src={safeAvatarSrc(finding.assigned_to_avatar)} />
-                      <AvatarFallback>{finding.assigned_to_name[0]}</AvatarFallback>
+                      <AvatarFallback>{initials(finding.assigned_to_name)}</AvatarFallback>
                     </Avatar>
                   )}
                 </div>
@@ -1803,7 +1802,7 @@ function FindingsTab({
                         <Avatar className="h-5 w-5">
                           <AvatarImage src={safeAvatarSrc(finding.assigned_to_avatar)} />
                           <AvatarFallback className="text-xs">
-                            {finding.assigned_to_name[0]}
+                            {initials(finding.assigned_to_name)}
                           </AvatarFallback>
                         </Avatar>
                         <span className="text-xs text-muted-foreground">
