@@ -2,8 +2,8 @@
 
 import { useCallback } from 'react'
 import { toast } from 'sonner'
-import { ClipboardCheck, ListChecks, Loader2 } from 'lucide-react'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { ListChecks, Loader2 } from 'lucide-react'
+import { DetailSectionBlock } from '@/features/shared/components/detail/detail-section-block'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { getErrorMessage } from '@/lib/api/error-handler'
@@ -51,60 +51,44 @@ export function ComplianceMappingCard({ findingId }: ComplianceMappingCardProps)
     }
   }, [autoMap, mutate, t])
 
+  // A flat block of the Evidence tab (decision D5), not a framed card.
   return (
-    <Card>
-      <CardHeader className="pb-3">
-        <div className="flex items-center justify-between">
-          <div>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <ClipboardCheck className="text-muted-foreground h-4 w-4" />
-              {t('findings.complianceCard.title', 'Compliance Controls')}
-            </CardTitle>
-            <CardDescription>
-              {t('findings.complianceCard.description', 'Controls this finding is mapped to.')}
-            </CardDescription>
-          </div>
-          {hasPermission('compliance:mappings:write') && (
-            <Button size="sm" variant="outline" onClick={handleAutoMap} disabled={isMutating}>
-              {isMutating ? (
-                <Loader2 className="me-1.5 h-3.5 w-3.5 animate-spin" />
-              ) : (
-                <ListChecks className="me-1.5 h-3.5 w-3.5" />
-              )}
-              {t('findings.complianceCard.autoMap', 'Auto-map to OWASP')}
-            </Button>
-          )}
-        </div>
-      </CardHeader>
-      <CardContent>
-        {isLoading ? (
-          <p className="text-muted-foreground text-sm">
-            {t('findings.complianceCard.loading', 'Loading control mappings…')}
-          </p>
-        ) : mappings.length === 0 ? (
-          <p className="text-muted-foreground text-sm">
-            {t(
-              'findings.complianceCard.empty',
-              "Not mapped to any control yet. Use Auto-map to derive OWASP Top 10 controls from this finding's CWE / OWASP classification."
+    <DetailSectionBlock
+      title={t('findings.complianceCard.title', 'Compliance controls')}
+      count={mappings.length > 0 ? mappings.length : undefined}
+      actions={
+        hasPermission('compliance:mappings:write') ? (
+          <Button size="sm" variant="outline" onClick={handleAutoMap} disabled={isMutating}>
+            {isMutating ? (
+              <Loader2 className="me-1.5 h-3.5 w-3.5 animate-spin" />
+            ) : (
+              <ListChecks className="me-1.5 h-3.5 w-3.5" />
             )}
-          </p>
-        ) : (
-          <div className="flex flex-wrap gap-2">
-            {mappings.map((m) => (
-              <Badge key={m.id} variant="secondary" className="font-normal">
-                {m.impact}
-              </Badge>
-            ))}
-            <span className="text-muted-foreground text-xs">
-              {mappings.length === 1
-                ? t('findings.complianceCard.countOne', '{count} control mapped', { count: 1 })
-                : t('findings.complianceCard.countMany', '{count} controls mapped', {
-                    count: mappings.length,
-                  })}
-            </span>
-          </div>
-        )}
-      </CardContent>
-    </Card>
+            {t('findings.complianceCard.autoMap', 'Auto-map to OWASP')}
+          </Button>
+        ) : undefined
+      }
+    >
+      {isLoading ? (
+        <p className="text-muted-foreground text-sm">
+          {t('findings.complianceCard.loading', 'Loading control mappings…')}
+        </p>
+      ) : mappings.length === 0 ? (
+        <p className="text-muted-foreground text-sm">
+          {t(
+            'findings.complianceCard.empty',
+            "Not mapped to any control yet. Use Auto-map to derive OWASP Top 10 controls from this finding's CWE / OWASP classification."
+          )}
+        </p>
+      ) : (
+        <div className="flex flex-wrap gap-2">
+          {mappings.map((m) => (
+            <Badge key={m.id} variant="secondary" className="font-normal">
+              {m.impact}
+            </Badge>
+          ))}
+        </div>
+      )}
+    </DetailSectionBlock>
   )
 }

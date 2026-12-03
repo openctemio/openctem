@@ -106,7 +106,7 @@
   "src/features/findings/components/approval-decision.tsx": 1,
   "src/features/findings/components/detail/code-highlighter.tsx": 1,
   "src/features/findings/components/detail/evidence-role.tsx": 3,
-  "src/features/findings/components/detail/evidence-tab.tsx": 5,
+  "src/features/findings/components/detail/evidence-tab.tsx": 4,
   "src/features/findings/components/detail/finding-evidence-items.tsx": 6,
   "src/features/findings/components/detail/finding-fix-card.tsx": 4,
   "src/features/findings/components/detail/finding-import-history.tsx": 2,
