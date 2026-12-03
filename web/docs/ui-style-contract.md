@@ -890,19 +890,24 @@ reference.
      (the page anatomy holds it at 160 px and more from 1440 px; optional
      columns drop before it goes under).
   2. Spare room: a value longer than its cap grows to its whole length
-     (never cut meaning when there is room). A short title then reaches
-     240 px (`TITLE_COMFORT`), at most 48 px past its longest name. No other column grows past its content, and a
-     page's `minWidth` never holds a column wider than its content: the room
-     left goes to the row's end (the row menu column, end-aligned, else an
-     empty end column the table draws), so the columns sit side by side with
-     one gap and no blank room between them. A cell that folds its chips
+     (never cut meaning when there is room). Then the row's name (the first
+     `name` column) takes the room left, up to a page `maxWidth`: it is the
+     one column that flexes, so the other columns and the row menu sit
+     together at the row's end and a table of few columns leaves no blank
+     room before its row menu (decision D6). No other column grows past its
+     content, and a page's `minWidth` never holds a column wider than its
+     content. A table without a name column (or whose name reached its page
+     cap) gives the rest to the row's end (the row menu column, end-aligned,
+     else an empty end column the table draws). A cell that folds its chips
      (`useFitCount`) asks for the width of all of them (`data-fit-natural`),
      up to its cap, not for its folded self.
   3. Short room: optional columns drop first (`meta.dropOrder`: 1 drops first),
      while the title would get less than its content or 320 px; then the
-     flexible columns give way to their floor, the title only down to a
-     readable width (its names up to 240 px) until every other column is at
-     its floor, then to its own floor; a whole value
+     titles give way first, down to a readable width (their names up to
+     240 px, `TITLE_COMFORT`): no other column is cut while the name still
+     has room to give (D6); then the other flexible columns (free text,
+     chips) give way to their floor, then the other shrinkable ones; only
+     then the titles go to their own floor; a whole value
      (a chip, a date, a number, an id) never goes below its content, and
      neither does a column with a cell that cannot end in an ellipsis where
      its text sits (a time beside a badge in a flex row, a count after run
