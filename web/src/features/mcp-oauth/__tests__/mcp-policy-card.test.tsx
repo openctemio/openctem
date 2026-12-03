@@ -33,6 +33,7 @@ vi.mock('../api/connections', () => ({
   patchMcpPolicy: (current: unknown, p: unknown) => patch(current, p),
 }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }))
 
 import { McpPolicyCard } from '../components/mcp-policy-card'
 
@@ -46,12 +47,26 @@ const renderCard = (locale = 'en', canEdit = true) =>
 describe('MCP policy card', () => {
   beforeEach(() => patch.mockReset().mockResolvedValue(policy))
 
+  it('has no Save button of its own: the settings save bar shows once something changes', () => {
+    renderCard()
+    expect(screen.queryByRole('button', { name: /save/i })).toBeNull()
+    fireEvent.click(screen.getByRole('switch', { name: 'API keys on the MCP server' }))
+    expect(screen.getByRole('region', { name: 'Unsaved changes' })).toBeInTheDocument()
+    expect(screen.getByText('1 unsaved change')).toBeInTheDocument()
+    // Discard shows the saved policy again and the bar goes away.
+    fireEvent.click(screen.getByRole('button', { name: 'Discard' }))
+    expect(screen.queryByRole('region', { name: 'Unsaved changes' })).toBeNull()
+    expect(screen.getByRole('switch', { name: 'API keys on the MCP server' })).toBeChecked()
+  })
+
   it('shows the TLP limit and sends it on save without touching the applications', async () => {
     renderCard()
     expect(screen.getByText('Highest TLP sent to AI applications')).toBeTruthy()
     expect(screen.getByRole('combobox').textContent).toContain('TLP:GREEN')
     expect(screen.queryByText('Allow unverified applications')).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Save policy' }))
+    // Turning API keys off narrows the policy: it saves without asking.
+    fireEvent.click(screen.getByRole('switch', { name: 'API keys on the MCP server' }))
+    fireEvent.click(screen.getByRole('button', { name: /Save changes/ }))
     await waitFor(() => expect(patch).toHaveBeenCalled())
     const sent = patch.mock.calls[0][1] as Record<string, unknown>
     expect(sent.max_tlp).toBe('green')
@@ -66,7 +81,7 @@ describe('MCP policy card', () => {
     })
     expect(comment).not.toBeChecked()
     fireEvent.click(comment)
-    fireEvent.click(screen.getByRole('button', { name: 'Save policy' }))
+    fireEvent.click(screen.getByRole('button', { name: /Save changes/ }))
     // Adding a write scope widens the policy: it names what changes and asks.
     expect(await screen.findByText('Give AI assistants more access?')).toBeInTheDocument()
     expect(patch).not.toHaveBeenCalled()
@@ -85,12 +100,22 @@ describe('MCP policy card', () => {
       fireEvent.click(screen.getByRole('checkbox', { name }))
     }
     expect(screen.getByRole('alert').textContent).toContain('at least one')
-    expect(screen.getByRole('button', { name: 'Save policy' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: /Save changes/ })).toBeDisabled()
   })
 
   it('is translated', () => {
     renderCard('vi', false)
     expect(screen.getByText('TLP cao nhất được gửi cho ứng dụng AI')).toBeTruthy()
     expect(screen.getByText('Chính sách')).toBeTruthy()
+    // Read-only: no save bar, whatever is shown.
+    expect(document.querySelector('[data-slot=settings-save-bar]')).toBeNull()
+  })
+
+  it('describes every write scope without calling it a comment', () => {
+    renderCard()
+    expect(
+      screen.getByText(/nothing it writes is saved until a person confirms it/)
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/each comment waits/)).toBeNull()
   })
 })

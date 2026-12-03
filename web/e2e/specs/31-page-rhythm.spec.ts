@@ -28,7 +28,7 @@ import { test, expect } from '../fixtures/authenticated-page'
  *   ROW_MIX_DEBT in helpers/page-anatomy.ts, which only shrinks);
  * - a settings page (/settings, /account and its tabs, console /system) shows no Save button at rest: its
  *   form saves through the sticky SettingsSaveBar, shown while there are
- *   unsaved changes (SAVE_EXCEPTIONS lists the pages not moved yet);
+ *   unsaved changes;
  * - no hand-made "Insufficient permissions" / "Access Denied" text: a refusal
  *   is the shared access notice;
  * - the scroll ends a normal bottom padding after the last visible content
