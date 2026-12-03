@@ -242,7 +242,7 @@ function SoftwareRow({ item, assetId }: { item: AssetSoftwareResponse; assetId: 
             {item.last_seen_at && (
               <>
                 {`, ${t('assets.software.lastSeen', 'last seen')} `}
-                <RelativeTime date={item.last_seen_at} />
+                <RelativeTime date={item.last_seen_at} past />
               </>
             )}
           </span>

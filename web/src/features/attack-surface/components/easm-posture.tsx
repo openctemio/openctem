@@ -149,7 +149,7 @@ export function EASMPosture() {
                 {st.computed_at && (
                   <span>
                     {t('attackSurface.posture.computed', 'Computed')}{' '}
-                    <RelativeTime date={st.computed_at} />
+                    <RelativeTime date={st.computed_at} past />
                   </span>
                 )}
                 {st.next_refresh_at && (

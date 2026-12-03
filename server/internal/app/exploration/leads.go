@@ -384,7 +384,9 @@ func (s *LeadService) Summary(ctx context.Context, tenantID shared.ID, refresh b
 	if err != nil && !shared.IsNotFound(err) {
 		return nil, err
 	}
-	if cur != nil && (!refresh || s.now().Sub(cur.ComputedAt) < RefreshEvery) {
+	// Figures stamped in the future (written while the host clock ran ahead)
+	// are computed again: served, they read "computed in 3h".
+	if cur != nil && !shared.StampedInFuture(cur.ComputedAt, s.now()) && (!refresh || s.now().Sub(cur.ComputedAt) < RefreshEvery) {
 		return cur, nil
 	}
 	if err := s.rollups.RefreshRollup(ctx, tenantID, explorationID); err != nil {

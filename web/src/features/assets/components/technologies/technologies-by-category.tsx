@@ -134,7 +134,7 @@ function TechnologyChip({ item }: { item: TechnologyChipData }) {
         {item.last_seen_at && (
           <p>
             {t('assets.technologies.lastSeen', 'Last seen')}{' '}
-            <RelativeTime date={item.last_seen_at} />
+            <RelativeTime date={item.last_seen_at} past />
           </p>
         )}
       </TooltipContent>

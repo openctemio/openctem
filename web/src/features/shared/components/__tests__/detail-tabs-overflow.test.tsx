@@ -46,3 +46,11 @@ describe('DetailTabs overflow', () => {
     expect(screen.getByRole('tab', { name: 'Findings' })).toHaveAttribute('data-state', 'active')
   })
 })
+
+describe('DetailTabs strip height', () => {
+  it('stretches the tab list to the row, so a count chip never reaches the underline', () => {
+    fakeLayout(2000)
+    render(<DetailTabs tabs={TABS} value="overview" onValueChange={() => {}} />)
+    expect(screen.getByRole('tablist')).toHaveClass('h-full')
+  })
+})

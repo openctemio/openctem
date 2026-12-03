@@ -65,7 +65,7 @@ export function LifecycleVersions({ lifecycleId, canWrite, onPublished }: Lifecy
                 </Badge>
               </div>
               <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
-                <RelativeTime date={v.published_at ?? v.created_at} className="text-xs" />
+                <RelativeTime date={v.published_at ?? v.created_at} past className="text-xs" />
                 {v.note && <span className="truncate">{v.note}</span>}
               </div>
             </div>

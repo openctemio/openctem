@@ -229,7 +229,11 @@ export function runColumns(
       id: 'started',
       header: t('scans.ci.col.started', 'Started'),
       cell: ({ row }) => (
-        <RelativeTime date={row.original.created_at} className="text-sm text-muted-foreground" />
+        <RelativeTime
+          date={row.original.created_at}
+          past
+          className="text-sm text-muted-foreground"
+        />
       ),
     },
   ]

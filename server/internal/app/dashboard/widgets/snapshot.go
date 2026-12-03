@@ -91,7 +91,10 @@ func (s *Service) read(ctx context.Context, c dashboardapp.Caller, d *dashboard.
 		if err != nil {
 			return nil, err
 		}
-		if snap != nil && snap.ScopeKey == key && snap.LayoutHash == lh && snap.Kind == d.Kind() && snap.OwnerID == d.UserID() {
+		// A snapshot stamped in the future (written while the host clock ran
+		// ahead) is computed again: served, it reads "Updated in 3h".
+		if snap != nil && snap.ScopeKey == key && snap.LayoutHash == lh && snap.Kind == d.Kind() && snap.OwnerID == d.UserID() &&
+			!shared.StampedInFuture(snap.ComputedAt, s.now()) {
 			var out DashboardData
 			uerr := json.Unmarshal(snap.Data, &out)
 			if uerr == nil && !s.moduleBackOn(ctx, &out, d.TenantID()) && !s.factsNowBuilt(ctx, &out, d.TenantID()) {

@@ -318,7 +318,7 @@ export function ComponentsListView() {
             title={t('components.col.lastSeen', 'Last seen')}
           />
         ),
-        cell: ({ row }) => <RelativeTime date={row.original.last_seen_at} />,
+        cell: ({ row }) => <RelativeTime date={row.original.last_seen_at} past />,
       },
     ],
     [t, router]

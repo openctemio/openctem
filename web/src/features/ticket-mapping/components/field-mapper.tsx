@@ -193,9 +193,7 @@ export function FieldMapper({
                 >
                   <span className="min-w-0 truncate font-mono text-xs">{a.path}</span>
                   <span className="flex shrink-0 items-center gap-1">
-                    <Badge variant="outline" className="text-[10px]">
-                      {t(`ticketMapping.attrType.${a.type}`, a.type)}
-                    </Badge>
+                    <Badge variant="outline">{t(`ticketMapping.attrType.${a.type}`, a.type)}</Badge>
                     {a.inbound !== 'never' && (
                       <Tooltip>
                         <TooltipTrigger asChild>
@@ -262,13 +260,13 @@ export function FieldMapper({
                   <span className="flex min-w-0 items-center gap-2">
                     <FieldIcon field={f} />
                     <span className="truncate">{f.name}</span>
-                    <span className="hidden truncate font-mono text-[10px] text-muted-foreground sm:inline">
+                    <span className="hidden truncate font-mono text-xs text-muted-foreground sm:inline">
                       {f.id}
                     </span>
                   </span>
                   <span className="flex shrink-0 items-center gap-1">
                     {f.required && (
-                      <Badge variant="outline" className="gap-0.5 text-[10px]">
+                      <Badge variant="outline" className="gap-0.5">
                         <Asterisk className="h-3 w-3" aria-hidden />
                         {t('ticketMapping.fields.required', 'required')}
                       </Badge>
@@ -276,7 +274,7 @@ export function FieldMapper({
                     {(f.allowed_values?.length ?? 0) > 0 && (
                       <Tooltip>
                         <TooltipTrigger asChild>
-                          <Badge variant="secondary" className="text-[10px]">
+                          <Badge variant="secondary">
                             {t('ticketMapping.fields.values', '{n} values', {
                               n: f.allowed_values?.length ?? 0,
                             })}
@@ -291,9 +289,7 @@ export function FieldMapper({
                       </Tooltip>
                     )}
                     {mappedFields.has(f.id) && (
-                      <Badge variant="default" className="text-[10px]">
-                        {t('ticketMapping.fields.mapped', 'mapped')}
-                      </Badge>
+                      <Badge variant="default">{t('ticketMapping.fields.mapped', 'mapped')}</Badge>
                     )}
                   </span>
                 </button>
@@ -625,7 +621,7 @@ function MappingRowCard({
                   <button
                     key={s}
                     type="button"
-                    className="rounded border px-1.5 py-0.5 font-mono text-[10px] hover:bg-muted"
+                    className="rounded border px-1.5 py-0.5 font-mono text-xs hover:bg-muted"
                     onClick={() =>
                       onChange({
                         source: { kind: 'template', template: `${row.source.template ?? ''}${s}` },

@@ -81,7 +81,11 @@ export function ResolvedPortsSection({ assetId }: { assetId: string }) {
         id: 'lastSeen',
         header: t('assetPorts.col.lastSeen', 'Last seen'),
         cell: ({ row }) => (
-          <RelativeTime date={row.original.last_seen} className="text-sm text-muted-foreground" />
+          <RelativeTime
+            date={row.original.last_seen}
+            past
+            className="text-sm text-muted-foreground"
+          />
         ),
       },
     ],

@@ -12,8 +12,13 @@ import {
   stepReason,
   type WorkflowReadiness,
 } from './readiness'
-import en from '@/lib/i18n/dictionaries/en/scans.json'
-import vi from '@/lib/i18n/dictionaries/vi/scans.json'
+import enScans from '@/lib/i18n/dictionaries/en/scans.json'
+import viScans from '@/lib/i18n/dictionaries/vi/scans.json'
+import enCoverage from '@/lib/i18n/dictionaries/en/assetCoverage.json'
+import viCoverage from '@/lib/i18n/dictionaries/vi/assetCoverage.json'
+
+const en = { ...enScans, ...enCoverage }
+const vi = { ...viScans, ...viCoverage }
 
 /** A translator over one flat catalog with {var} interpolation. */
 const tr =
@@ -95,8 +100,10 @@ describe('workflow readiness', () => {
     expect(firstProblem(ready)).toBeUndefined()
     expect(readinessLabel(ready)).toBeUndefined()
     expect(skippedSteps(ready).map((s) => s.step_key)).toEqual(['takeover'])
-    expect(stepReason(skipped, tr(en))).toContain('check.takeover')
-    expect(stepReason(skipped, tr(vi))).toContain('check.takeover')
+    // The capability in words, never its id.
+    expect(stepReason(skipped, tr(en))).toContain('Takeover check')
+    expect(stepReason(skipped, tr(en))).not.toContain('check.takeover')
+    expect(stepReason(skipped, tr(vi))).not.toContain('check.takeover')
     expect(stepReason(skipped, tr(vi))).not.toBe(stepReason(skipped, tr(en)))
     expect(stepFix(skipped, tr(en))).toBeUndefined()
     expect(stepFixHref(skipped)).toBeUndefined()
@@ -126,7 +133,7 @@ describe('workflow readiness', () => {
       code: 'tool_disabled',
       tools: ['httpx'],
     }
-    expect(stepReason(step, tr(en))).toBe('No enabled tool runs probe.http (httpx is turned off)')
+    expect(stepReason(step, tr(en))).toBe('No enabled tool runs HTTP probe (httpx is turned off)')
     expect(stepFix(step, tr(vi))).toBe('Bật httpx')
     expect(stepFixHref(step)).toBe('/settings/scanning/tools')
     expect(readinessLabel(r('blocked'), tr(vi))).toBe('Chạy một phần')

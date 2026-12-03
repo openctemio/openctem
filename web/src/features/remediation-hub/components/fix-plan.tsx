@@ -34,7 +34,6 @@ import { useUrlFilter } from '@/hooks/use-url-param'
 import { useSheetListNav, useSheetParam } from '@/hooks/use-sheet-param'
 import { useSearchQuery } from '@/hooks/use-search-query'
 import { formatDate } from '@/lib/app-locale'
-import { cn } from '@/lib/utils'
 import type { RemediationTask } from '../api/types'
 import { type TaskListFilters, useTasks } from '../api/use-remediation-hub'
 import { useOwnerLabels } from '../api/use-owner-names'
@@ -526,11 +525,16 @@ export function RunningShare({
 
 /**
  * The deadline in a list: the short date (the year only when it is not this
- * one), and once it has passed the compact "N d overdue" mark of the SLA
- * chip, as on My work. The full date and what set it are the title. On a
- * phone card (`compact`) a passed deadline is the mark alone.
+ * one) while it is ahead, and once it has passed the "N d overdue" mark of
+ * the SLA chip alone, as in every other due column (findings, My work). The
+ * full date and what set it are the title.
+ *
+ * Never the date and the mark side by side: the `due` column kind is sized
+ * to hold the mark ("999+ d overdue"), and a date with a year beside it
+ * ("Oct 10, 2025" + "419 d overdue") is wider than its cap, so the two were
+ * drawn over each other and the mark was cut at the column's edge.
  */
-export function PlanDeadline({ task, compact }: { task: RemediationTask; compact?: boolean }) {
+export function PlanDeadline({ task }: { task: RemediationTask }) {
   const { t } = useTranslation()
   if (!task.deadline || deadlineStatus(task.deadline) === 'none') {
     return (
@@ -555,10 +559,11 @@ export function PlanDeadline({ task, compact }: { task: RemediationTask; compact
       className="inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap text-sm"
       title={[full, source].filter(Boolean).join(', ')}
     >
-      {!(compact && late) && (
-        <span className={cn('tabular-nums', late && 'text-destructive')}>{short}</span>
+      {late ? (
+        <SlaDueChip status="overdue" deadline={task.deadline} />
+      ) : (
+        <span className="tabular-nums">{short}</span>
       )}
-      {late && <SlaDueChip status="overdue" deadline={task.deadline} />}
     </span>
   )
 }
@@ -601,7 +606,7 @@ export function PlanPhoneCard({ row, onOpen }: { row: PlanRow; onOpen: () => voi
                   risk: task.counts.risk_points,
                 })}
               </span>,
-              <PlanDeadline key="deadline" task={task} compact />,
+              <PlanDeadline key="deadline" task={task} />,
             ]}
           />
           <TaskStatePill state={task.state} className="ms-auto shrink-0" />

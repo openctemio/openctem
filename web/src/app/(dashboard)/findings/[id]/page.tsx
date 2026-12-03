@@ -55,7 +55,7 @@ import {
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Tabs, TabsContent, TabsCount, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { DetailCallout, DetailSections } from '@/features/shared/components/detail-sheet'
+import { DetailCallout } from '@/features/shared/components/detail-sheet'
 import { useDetailTab } from '@/features/shared/components/detail-sheet-layout'
 import { getTriageCacheKey } from '@/features/ai-triage/api'
 import {
@@ -438,13 +438,13 @@ export default function FindingDetailPage() {
                   <RelatedTab finding={finding} />
                 </TabsContent>
                 <TabsContent value="details">
-                  <DetailSections>
+                  <DetailSectionList>
                     <OverviewTab finding={finding} scannerOutput={false} />
                     <FindingHowWeFoundThis findingId={finding.id} />
                     <FindingSourceRecords findingId={finding.id} />
                     <FindingSeenBy findingId={finding.id} />
                     <FindingImportHistory findingId={finding.id} />
-                  </DetailSections>
+                  </DetailSectionList>
                 </TabsContent>
               </div>
             </div>
