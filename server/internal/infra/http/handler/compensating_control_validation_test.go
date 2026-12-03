@@ -115,8 +115,8 @@ func TestCompensatingControl_Update_RejectsSameValues(t *testing.T) {
 	h := newControlHandlerNoDB()
 	w := httptest.NewRecorder()
 
-	h.Update(w, requestWithTenant("PUT", "/api/v1/compensating-controls/x",
-		`{"name":"c","control_type":"compensating","reduction_factor":20}`, shared.NewID()))
+	h.Update(w, withPathID(requestWithTenant("PUT", "/api/v1/compensating-controls/x",
+		`{"name":"c","control_type":"compensating","reduction_factor":20}`, shared.NewID())))
 
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("status = %d, want 400; body: %s", w.Code, w.Body.String())
@@ -130,7 +130,7 @@ func TestCompensatingControl_RecordTest_RejectsUnknownResult(t *testing.T) {
 		h := newControlHandlerNoDB()
 		w := httptest.NewRecorder()
 
-		h.RecordTest(w, requestWithTenant("POST", "/api/v1/compensating-controls/x/test", body, shared.NewID()))
+		h.RecordTest(w, withPathID(requestWithTenant("POST", "/api/v1/compensating-controls/x/test", body, shared.NewID())))
 
 		if w.Code != http.StatusBadRequest {
 			t.Fatalf("body %s: status = %d, want 400; got %s", body, w.Code, w.Body.String())

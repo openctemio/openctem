@@ -9,6 +9,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -55,4 +56,13 @@ func TestCVEParam_CatalogForm(t *testing.T) {
 			t.Errorf("cveParam(%q) = %q, want %q", in, got, want)
 		}
 	}
+}
+
+// withPathID gives a handler called directly the {id} a router would have
+// matched; validation tests need a well-formed one to reach the checks they
+// exercise, since a malformed id now answers 404 first.
+func withPathID(r *http.Request) *http.Request {
+	rc := chi.NewRouteContext()
+	rc.URLParams.Add("id", shared.NewID().String())
+	return r.WithContext(context.WithValue(r.Context(), chi.RouteCtxKey, rc))
 }
