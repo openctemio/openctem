@@ -35,7 +35,7 @@ const edgeLinkColumns = `id::text, tenant_id::text, name, link_id, mailbox, rela
 	COALESCE(snapshot_id, ''), snapshot_started_at,
 	open_command_id::text, next_sync_at, last_pull_at, COALESCE(last_error, ''), last_error_at,
 	pages_total, reports_total, dropped_counts,
-	created_by::text, created_at, updated_at, revoked_at`
+	created_by::text, created_at, updated_at, version, revoked_at`
 
 func scanEdgeLink(row interface{ Scan(...any) error }) (*edgelink.Link, error) {
 	var (
@@ -62,7 +62,7 @@ func scanEdgeLink(row interface{ Scan(...any) error }) (*edgelink.Link, error) {
 		&l.SnapshotID, &snapAt,
 		&openCmd, &nextSync, &lastPull, &l.LastError, &lastErrAt,
 		&l.PagesTotal, &l.ReportsTotal, &droppedCounts,
-		&createdBy, &l.CreatedAt, &l.UpdatedAt, &revokedAt); err != nil {
+		&createdBy, &l.CreatedAt, &l.UpdatedAt, &l.Version, &revokedAt); err != nil {
 		return nil, err
 	}
 	var err error
@@ -145,7 +145,15 @@ func edgeJSON(v any, none bool, empty string) []byte {
 
 // Create inserts a link.
 func (r *EdgeLinkRepository) Create(ctx context.Context, l *edgelink.Link) error {
-	_, err := r.db.ExecContext(ctx, `
+	return r.insert(ctx, r.db, l)
+}
+
+type edgeExecer interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
+func (r *EdgeLinkRepository) insert(ctx context.Context, x edgeExecer, l *edgelink.Link) error {
+	_, err := x.ExecContext(ctx, `
 		INSERT INTO edge_links (id, tenant_id, name, link_id, mailbox, relay_sensor_id, status,
 			sign_seed_enc, decrypt_key_enc, pairing_code_hash, offer_name, offer_object, offer_expires_at,
 			next_sync_at, created_by)
@@ -160,6 +168,36 @@ func (r *EdgeLinkRepository) Create(ctx context.Context, l *edgelink.Link) error
 		return fmt.Errorf("create edge link: %w", err)
 	}
 	return nil
+}
+
+// CreateLimited inserts a link unless the tenant already keeps maxLive live
+// links or created maxPerHour in the last hour. The counts and the insert
+// run in one transaction under one advisory lock per tenant, so concurrent
+// creates cannot pass the bounds together.
+func (r *EdgeLinkRepository) CreateLimited(ctx context.Context, l *edgelink.Link, maxLive, maxPerHour int, since time.Time) error {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("create edge link: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended('edge_links:' || $1::text, 0))`,
+		l.TenantID.String()); err != nil {
+		return fmt.Errorf("create edge link: %w", err)
+	}
+	var live, recent int
+	if err := tx.QueryRowContext(ctx, `SELECT
+		COUNT(*) FILTER (WHERE status NOT IN ('revoked', 'failed')),
+		COUNT(*) FILTER (WHERE created_at >= $2)
+		FROM edge_links WHERE tenant_id = $1`, l.TenantID.String(), since).Scan(&live, &recent); err != nil {
+		return fmt.Errorf("create edge link: %w", err)
+	}
+	if live >= maxLive || recent >= maxPerHour {
+		return edgelink.ErrLimit
+	}
+	if err := r.insert(ctx, tx, l); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 // Get reads one of the tenant's links.
@@ -213,12 +251,38 @@ func (r *EdgeLinkRepository) List(ctx context.Context, tenantID shared.ID) ([]*e
 }
 
 // ListDue lists live links (every tenant) that are due or hold an open
-// command. Used only by the controller; each row carries its tenant.
+// command. Used only by the controller. Rows are partial on purpose (id,
+// tenant, status and schedule only): the pass re-reads each link right
+// before it works on it, and the sealed scope document can be megabytes.
 func (r *EdgeLinkRepository) ListDue(ctx context.Context, now time.Time, limit int) ([]*edgelink.Link, error) {
-	return r.list(ctx, `SELECT `+edgeLinkColumns+` FROM edge_links
+	rows, err := r.db.QueryContext(ctx, `SELECT id::text, tenant_id::text, status, next_sync_at FROM edge_links
 		WHERE status IN ('pairing', 'awaiting_approval', 'active', 'revoking')
 		  AND (open_command_id IS NOT NULL OR next_sync_at IS NULL OR next_sync_at <= $1)
 		ORDER BY next_sync_at NULLS FIRST LIMIT $2`, now, limit)
+	if err != nil {
+		return nil, fmt.Errorf("list due edge links: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []*edgelink.Link
+	for rows.Next() {
+		var (
+			id, tenant, status string
+			next               sql.NullTime
+			l                  edgelink.Link
+		)
+		if err := rows.Scan(&id, &tenant, &status, &next); err != nil {
+			return nil, fmt.Errorf("scan due edge link: %w", err)
+		}
+		if l.ID, err = shared.IDFromString(id); err != nil {
+			return nil, err
+		}
+		if l.TenantID, err = shared.IDFromString(tenant); err != nil {
+			return nil, err
+		}
+		l.Status, l.NextSyncAt = edgelink.Status(status), nullTimeValue(next)
+		out = append(out, &l)
+	}
+	return out, rows.Err()
 }
 
 // CountLive counts the tenant's links that are not revoked or failed.
@@ -249,9 +313,15 @@ func (r *EdgeLinkRepository) ClaimSyncDue(ctx context.Context, tenantID, id shar
 	return n == 1, err
 }
 
-// Update writes every mutable column of the link (tenant-scoped).
+// Update writes every mutable column of the link (tenant-scoped) if the row
+// is still the version the link was read at and has not ended: a stale copy
+// (a slow pass that loaded the link before a revoke or an approval) never
+// overwrites the newer row, and a revoked or failed link never comes back.
+// It returns ErrStale then; the caller re-reads and decides again. On success
+// l.Version is the new version.
 func (r *EdgeLinkRepository) Update(ctx context.Context, l *edgelink.Link) error {
-	res, err := r.db.ExecContext(ctx, `
+	var ver int64
+	err := r.db.QueryRowContext(ctx, `
 		UPDATE edge_links SET
 			name = $3, relay_sensor_id = $4, status = $5, sign_seed_enc = $6, decrypt_key_enc = $7,
 			pairing_code_hash = $8, offer_name = $9, offer_object = $10, offer_expires_at = $11, offer_delivered = $12,
@@ -263,8 +333,10 @@ func (r *EdgeLinkRepository) Update(ctx context.Context, l *edgelink.Link) error
 			page_seq = $34, page_digest = $35, page_issued_at = $36, index_first = $37, index_last = $38,
 			index_issued_at = $39, resync = $40, snapshot_id = $41, snapshot_started_at = $42,
 			open_command_id = $43, next_sync_at = $44, last_pull_at = $45, last_error = $46, last_error_at = $47,
-			pages_total = $48, reports_total = $49, dropped_counts = $50, revoked_at = $51, updated_at = now()
-		WHERE tenant_id = $1 AND id = $2`,
+			pages_total = $48, reports_total = $49, dropped_counts = $50, revoked_at = $51, updated_at = now(),
+			version = version + 1
+		WHERE tenant_id = $1 AND id = $2 AND version = $52 AND status NOT IN ('revoked', 'failed')
+		RETURNING version`,
 		l.TenantID.String(), l.ID.String(),
 		l.Name, nullIDPtr(l.RelaySensorID), string(l.Status), nullString(l.SignSeedEnc), nullString(l.DecryptKeyEnc),
 		nullString(l.PairingCodeHash), nullString(l.OfferName), nullBytes(l.OfferObject), nullTime(l.OfferExpiresAt), l.OfferDelivered,
@@ -276,32 +348,60 @@ func (r *EdgeLinkRepository) Update(ctx context.Context, l *edgelink.Link) error
 		i64(l.PageSeq), nullBytes(l.PageDigest), nullTime(l.PageIssuedAt), i64Ptr(l.IndexFirst), i64Ptr(l.IndexLast),
 		nullTime(l.IndexIssuedAt), l.Resync, nullString(l.SnapshotID), nullTime(l.SnapshotStartedAt),
 		nullIDPtr(l.OpenCommandID), nullTime(l.NextSyncAt), nullTime(l.LastPullAt), nullString(l.LastError), nullTime(l.LastErrorAt),
-		l.PagesTotal, l.ReportsTotal, edgeJSON(l.DroppedCounts, len(l.DroppedCounts) == 0, "{}"), nullTime(l.RevokedAt))
+		l.PagesTotal, l.ReportsTotal, edgeJSON(l.DroppedCounts, len(l.DroppedCounts) == 0, "{}"), nullTime(l.RevokedAt),
+		l.Version).Scan(&ver)
+	if errors.Is(err, sql.ErrNoRows) {
+		return r.missOrStale(ctx, l)
+	}
 	if err != nil {
 		if isUniqueViolation(err) {
 			return fmt.Errorf("%w: a link with this name exists", shared.ErrConflict)
 		}
 		return fmt.Errorf("update edge link: %w", err)
 	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return edgelink.ErrNotFound
-	}
+	l.Version = ver
 	return nil
 }
 
-// PutObject spools one object for an open command. The count check and the
+// missOrStale tells a missing link from one that changed since it was read.
+func (r *EdgeLinkRepository) missOrStale(ctx context.Context, l *edgelink.Link) error {
+	var one int
+	err := r.db.QueryRowContext(ctx, `SELECT 1 FROM edge_links WHERE tenant_id = $1 AND id = $2`,
+		l.TenantID.String(), l.ID.String()).Scan(&one)
+	if errors.Is(err, sql.ErrNoRows) {
+		return edgelink.ErrNotFound
+	}
+	if err != nil {
+		return fmt.Errorf("update edge link: %w", err)
+	}
+	return edgelink.ErrStale
+}
+
+// PutObject spools one object for a command the link still holds open. The count check and the
 // insert run in one statement, so concurrent uploads cannot pass the bound.
 func (r *EdgeLinkRepository) PutObject(ctx context.Context, tenantID, linkID, commandID shared.ID, o edgelink.Object, maxObjects int) error {
 	res, err := r.db.ExecContext(ctx, `
 		INSERT INTO edge_sync_objects (tenant_id, link_id, command_id, kind, seq, data)
 		SELECT $1, $2, $3, $4, $5, $6
-		WHERE (SELECT COUNT(*) FROM edge_sync_objects WHERE tenant_id = $1 AND command_id = $3) < $7
+		WHERE EXISTS (SELECT 1 FROM edge_links WHERE tenant_id = $1 AND id = $2 AND open_command_id = $3)
+		  AND (SELECT COUNT(*) FROM edge_sync_objects WHERE tenant_id = $1 AND command_id = $3) < $7
 		ON CONFLICT (tenant_id, command_id, kind, seq) DO NOTHING`,
 		tenantID.String(), linkID.String(), commandID.String(), o.Kind, i64(o.Seq), o.Data, maxObjects)
 	if err != nil {
 		return fmt.Errorf("spool edge sync object: %w", err)
 	}
 	if n, _ := res.RowsAffected(); n == 0 {
+		// Either the slot or the bound is taken, or the link let go of the
+		// job (revoked, settled) while the upload was in flight.
+		var open bool
+		if err := r.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM edge_links
+			WHERE tenant_id = $1 AND id = $2 AND open_command_id = $3)`,
+			tenantID.String(), linkID.String(), commandID.String()).Scan(&open); err != nil {
+			return fmt.Errorf("spool edge sync object: %w", err)
+		}
+		if !open {
+			return edgelink.ErrJobClosed
+		}
 		return edgelink.ErrObjectExists
 	}
 	return nil

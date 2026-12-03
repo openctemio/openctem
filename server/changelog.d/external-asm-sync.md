@@ -14,6 +14,11 @@
   `edge_reported` (0.60, medium, never confirms alone); the edge never changes an existing asset, never reopens or
   closes a finding, never moves another source's scan identity; "gone" marks only the edge's own source record stale.
 - Migration `20261203044414_edge_links`: tables `edge_links` and `edge_sync_objects`, columns
-  `finding_source_records.stale_at` and `stale_reason`. The link keys are encrypted with `APP_ENCRYPTION_KEY` and are
+  `finding_source_records.stale_at` and `stale_reason` (its CHECK is added NOT VALID, then validated by migration
+  `20261203051000_edge_links_validate`). The link keys are encrypted with `APP_ENCRYPTION_KEY` and are
   in the rekey registry.
+- Concurrency and lifecycle: every write of a link checks its row version (a slow controller pass can never undo a
+  revoke or bring wiped keys back); revoking closes the open relay job; a link waiting for approval fails after 24
+  hours; an emptied scope seals an idle document so the edge stops; the link limit is checked atomically; the
+  install command reads the pairing code from standard input and names the pinned sensor release.
 - Docs: server/docs/architecture/external-asm-sync.md, server/docs/rfcs/RFC-159-external-asm-pull-sync.md

@@ -197,3 +197,24 @@ func TestEdgeIngest_EdgeToolNamesAreReserved(t *testing.T) {
 		t.Fatal("a sensor ingested under the edge binding")
 	}
 }
+
+// An edge states what it saw, never a lifecycle: a finding it reports as
+// resolved or a false positive is still created open (a person or a
+// platform rule decides, never the edge).
+func TestEdgeIngest_ReportedStatusIsIgnored(t *testing.T) {
+	for _, st := range []ctis.FindingStatus{ctis.FindingStatusResolved, ctis.FindingStatusFalsePositive,
+		ctis.FindingStatusAcceptedRisk, ctis.FindingStatusSuppressed} {
+		t.Run(string(st), func(t *testing.T) {
+			r, tn, svc, _ := newOccurrenceRig(t)
+			rep := occurrenceReport(tn)
+			rep.Findings[0].Status = st
+			if err := edgeIngest(t, svc, tn, rep); err != nil {
+				t.Fatal(err)
+			}
+			f := oneFinding(t, r, tn)
+			if f.status != "new" && f.status != "open" {
+				t.Fatalf("an edge finding reported as %q was stored as %q, want an open one", st, f.status)
+			}
+		})
+	}
+}

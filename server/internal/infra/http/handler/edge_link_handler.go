@@ -253,6 +253,10 @@ func (h *EdgeLinkHandler) handleError(w http.ResponseWriter, err error) {
 			"The relay must be an active sensor of this organization with a collector:edge_sync grant that runs the edge_sync tool.").WriteJSON(w)
 	case errors.Is(err, edgelink.ErrLimit):
 		apierror.Conflict("Edge link limit reached: 5 links per organization and 5 new links per hour.").WriteJSON(w)
+	case errors.Is(err, edgelink.ErrStale):
+		apierror.Conflict("The edge link changed while this was running. Reload it and try again.").WriteJSON(w)
+	case errors.Is(err, edgesync.ErrNoRelease):
+		apierror.ServiceUnavailable("This platform release names no sensor image for the install command.").WriteJSON(w)
 	case errors.Is(err, edgelink.ErrState):
 		apierror.Conflict("The edge link is not in a state that allows this.").WriteJSON(w)
 	case errors.Is(err, shared.ErrConflict):

@@ -63,9 +63,30 @@ func defaultJitter(d time.Duration) time.Duration {
 
 // ScheduledSync is one controller pass over a link: it settles the link's
 // open job and queues the next one when due. It returns whether a job was
-// queued.
-func (s *Service) ScheduledSync(ctx context.Context, l *edgelink.Link) (bool, error) {
-	if l == nil || !l.Status.Live() {
+// queued. The controller's copy is partial and may be minutes old, so the
+// pass starts from a fresh read, and every write is conditional on the
+// version it read: when a console action (revoke, approve) lands meanwhile
+// the pass stops and the next one starts from the new state.
+func (s *Service) ScheduledSync(ctx context.Context, due *edgelink.Link) (bool, error) {
+	if due == nil || !due.Status.Live() {
+		return false, nil
+	}
+	l, err := s.links.Get(ctx, due.TenantID, due.ID)
+	if errors.Is(err, shared.ErrNotFound) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	queued, err := s.sync(ctx, l)
+	if errors.Is(err, edgelink.ErrStale) {
+		return false, nil
+	}
+	return queued, err
+}
+
+func (s *Service) sync(ctx context.Context, l *edgelink.Link) (bool, error) {
+	if !l.Status.Live() {
 		return false, nil
 	}
 	if err := s.reconcile(ctx, l); err != nil {
@@ -79,10 +100,25 @@ func (s *Service) ScheduledSync(ctx context.Context, l *edgelink.Link) (bool, er
 		l.WipeKeys()
 		l.Status, l.NextSyncAt = edgelink.StatusFailed, nil
 		l.SetError(ErrClassPairingExpired, now)
+		if err := s.links.Update(ctx, l); err != nil {
+			return false, err
+		}
 		s.logAudit(ctx, systemAudit(l.TenantID), auditapp.NewSuccessEvent(auditdom.ActionEdgeLinkPairingExpired,
 			auditdom.ResourceTypeEdgeLink, l.ID.String()).WithResourceName(l.Name).
 			WithMessage("The edge did not answer the pairing offer in time; the link's keys were wiped"))
-		return false, s.links.Update(ctx, l)
+		return false, nil
+	}
+	if approvalExpired(l, now) {
+		l.WipeKeys()
+		l.Status, l.NextSyncAt = edgelink.StatusFailed, nil
+		l.SetError(ErrClassApprovalExpired, now)
+		if err := s.links.Update(ctx, l); err != nil {
+			return false, err
+		}
+		s.logAudit(ctx, systemAudit(l.TenantID), auditapp.NewSuccessEvent(auditdom.ActionEdgeLinkPairingExpired,
+			auditdom.ResourceTypeEdgeLink, l.ID.String()).WithResourceName(l.Name).
+			WithMessage("No one approved the edge in time; the link's keys were wiped"))
+		return false, nil
 	}
 	if l.Status == edgelink.StatusAwaitingApproval {
 		return false, nil // nothing to carry until a person approves
@@ -158,6 +194,9 @@ func (s *Service) requestSync(ctx context.Context, l *edgelink.Link) (bool, erro
 	id := cmd.ID
 	l.OpenCommandID = &id
 	if err := s.links.Update(ctx, l); err != nil {
+		// The link changed meanwhile (a revoke, say): the job just queued
+		// belongs to no link, so it is canceled before the relay takes it.
+		s.dropOpenJob(ctx, l.TenantID, &id)
 		return false, err
 	}
 	return true, nil

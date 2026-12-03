@@ -59,6 +59,9 @@ func (s *Service) Receive(ctx context.Context, u Upload) error {
 		return fmt.Errorf("%w: body does not match its length or digest", ErrObject)
 	}
 	err = s.links.PutObject(ctx, tenantID, l.ID, cmdID, edgelink.Object{Kind: u.Kind, Seq: seq, Data: buf.Bytes()}, MaxObjectsPerCommand)
+	if errors.Is(err, edgelink.ErrJobClosed) {
+		return ErrNotOpen
+	}
 	if errors.Is(err, edgelink.ErrObjectExists) {
 		// A retried upload, or the job's bound: the first object stands.
 		return nil

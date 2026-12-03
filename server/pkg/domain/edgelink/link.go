@@ -66,6 +66,8 @@ var (
 	ErrState         = fmt.Errorf("%w: edge link is not in a state that allows this", shared.ErrConflict)
 	ErrCheckMismatch = fmt.Errorf("%w: the check does not match", shared.ErrValidation)
 	ErrInvalid       = fmt.Errorf("%w: invalid edge link", shared.ErrValidation)
+	// ErrStale: the link changed (or ended) since it was read; re-read it.
+	ErrStale = fmt.Errorf("%w: edge link changed meanwhile", shared.ErrConflict)
 )
 
 var mailboxRe = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,62}$`)
@@ -161,6 +163,9 @@ type Link struct {
 	CreatedBy *shared.ID
 	CreatedAt time.Time
 	UpdatedAt time.Time
+	// Version is the row version the link was read at (optimistic
+	// concurrency: Update refuses a stale copy with ErrStale).
+	Version   int64
 	RevokedAt *time.Time
 }
 
@@ -219,19 +224,29 @@ const (
 // that kind and sequence.
 var ErrObjectExists = errors.New("edgelink: object already uploaded")
 
+// ErrJobClosed is returned when the link no longer holds the command open
+// (it was revoked or settled), so nothing more is spooled for it.
+var ErrJobClosed = errors.New("edgelink: the job is closed")
+
 // Repository stores links and their spooled objects. Every method is
 // tenant-scoped.
 type Repository interface {
 	Create(ctx context.Context, l *Link) error
 	Get(ctx context.Context, tenantID, id shared.ID) (*Link, error)
 	List(ctx context.Context, tenantID shared.ID) ([]*Link, error)
+	// Update writes the whole link if its Version still matches the row and
+	// the link has not ended; ErrStale otherwise. It bumps l.Version.
 	Update(ctx context.Context, l *Link) error
+	// CreateLimited inserts a link unless the tenant keeps maxLive live links
+	// or created maxPerHour since the given time (atomic); ErrLimit then.
+	CreateLimited(ctx context.Context, l *Link, maxLive, maxPerHour int, since time.Time) error
 	// CountLive counts the tenant's links that are not revoked or failed.
 	CountLive(ctx context.Context, tenantID shared.ID) (int, error)
 	// CountCreatedSince counts the links the tenant created since t.
 	CountCreatedSince(ctx context.Context, tenantID shared.ID, t time.Time) (int, error)
 	// ListDue lists live links of every tenant whose next sync is due or
-	// that have an open command (bounded).
+	// that have an open command (bounded). The links are partial (id,
+	// tenant, status, next sync): re-read one with Get before working on it.
 	ListDue(ctx context.Context, now time.Time, limit int) ([]*Link, error)
 	// ClaimSyncDue moves next_sync_at from expected to next; false when
 	// another server claimed it first.

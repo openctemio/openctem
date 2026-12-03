@@ -4,7 +4,9 @@
 -- listens on, carried by one of the organization's own relay sensors.
 --
 -- Live impact: two new, empty tables and two nullable columns on
--- finding_source_records (no rewrite, no long lock).
+-- finding_source_records (no rewrite, no table scan). The stale_reason CHECK
+-- is added NOT VALID (catalog change only); edge_links_validate validates it
+-- in the next migration with a lock that lets reads and writes go on.
 
 CREATE TABLE edge_links (
     id                  uuid PRIMARY KEY DEFAULT uuid_generate_v7(),
@@ -88,6 +90,9 @@ CREATE TABLE edge_links (
     created_by          uuid NULL REFERENCES users(id) ON DELETE SET NULL,
     created_at          timestamptz NOT NULL DEFAULT now(),
     updated_at          timestamptz NOT NULL DEFAULT now(),
+    -- Optimistic concurrency: every full-row write checks and bumps it, so a
+    -- slow pass can never overwrite a revoke or an approval made meanwhile.
+    version             bigint NOT NULL DEFAULT 0,
     revoked_at          timestamptz NULL
 );
 
@@ -131,8 +136,9 @@ COMMENT ON TABLE edge_sync_objects IS
 -- record: the finding and every other source's record are untouched, and
 -- nothing is resolved. A new sighting clears it.
 ALTER TABLE finding_source_records ADD COLUMN stale_at timestamptz NULL;
-ALTER TABLE finding_source_records ADD COLUMN stale_reason text NULL
-    CHECK (stale_reason IS NULL OR stale_reason IN ('not_seen', 'out_of_scope'));
+ALTER TABLE finding_source_records ADD COLUMN stale_reason text NULL;
+ALTER TABLE finding_source_records ADD CONSTRAINT chk_finding_source_records_stale_reason
+    CHECK (stale_reason IS NULL OR stale_reason IN ('not_seen', 'out_of_scope')) NOT VALID;
 
 COMMENT ON COLUMN finding_source_records.stale_at IS
     'When this source stopped seeing the finding (edge sources, RFC-159); NULL while it still sees it. Never resolves the finding.';
