@@ -245,6 +245,7 @@ export function AssetFindings({
                     className="text-sm"
                     titleLines={2}
                     title={finding.title}
+                    cve={finding.cveId}
                     target={finding.place}
                     chips={<FindingStatusBadge status={finding.status} />}
                   />

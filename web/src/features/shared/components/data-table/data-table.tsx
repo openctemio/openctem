@@ -1680,7 +1680,13 @@ export function DataTable<TData, TValue>({
           const meta = c.columnDef.meta as DataTableColumnMeta | undefined
           const style = columnLayout(c.id, meta).style
           const width = allocated?.get(c.id) ?? style?.width
-          return { id: c.id, pin: meta?.pin, width, minWidth: style?.minWidth }
+          return {
+            id: c.id,
+            pin: meta?.pin,
+            width,
+            minWidth: style?.minWidth,
+            maxWidth: meta?.maxWidth,
+          }
         }),
         frameWidth
       )
