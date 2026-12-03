@@ -654,7 +654,10 @@ function ConfigurationsTab() {
               title={`${label} (${kindLabel})`}
             >
               <span className="min-w-0 truncate text-sm">{label}</span>
-              <span className="shrink-0 text-xs text-muted-foreground">{kindLabel}</span>
+              {/* What it runs stays readable; its kind gives way first. */}
+              <span className="min-w-0 shrink-[1000] truncate text-xs text-muted-foreground">
+                {kindLabel}
+              </span>
             </div>
           )
         },

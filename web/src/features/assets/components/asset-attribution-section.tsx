@@ -19,7 +19,7 @@ import { useTranslation } from '@/context/i18n-provider'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { DetailSection, ErrorState, RelativeTime } from '@/features/shared'
+import { DetailSection, ErrorState, KeyValueList, RelativeTime } from '@/features/shared'
 import {
   ScopeEntryDialog,
   type ScopeEntryDraft,
@@ -155,87 +155,104 @@ export function AssetAttributionSection({
         />
       ) : attribution ? (
         <div className="space-y-4 text-sm">
-          <dl className="grid grid-cols-[6.5rem_1fr] gap-x-3 gap-y-2">
-            <dt className="text-muted-foreground">{t('assets.attribution.ours', 'Ours?')}</dt>
-            <dd className="flex min-w-0 flex-wrap items-center gap-2">
-              <Badge
-                variant="outline"
-                className={cn('border-transparent', ATTRIBUTION_STATE_CLASS[attribution.state])}
-              >
-                {attributionStateLabel(t, attribution.state)}
-              </Badge>
-              {attribution.recorded && !attribution.human_decided && (
-                <span className="text-muted-foreground tabular-nums">
-                  {t('assets.attribution.confidence', '{n}% confidence', {
-                    n: attribution.confidence,
-                  })}
-                </span>
-              )}
-              {cert?.ownership && <span className="text-muted-foreground">{cert.ownership}</span>}
-              {attribution.human_decided && attribution.decided_at && (
-                <span className="text-muted-foreground">
-                  {t('assets.attribution.decided', 'Decided')}{' '}
-                  <RelativeTime date={attribution.decided_at} />
-                </span>
-              )}
-              {!attribution.recorded && (
-                <span className="text-muted-foreground">
-                  {t(
-                    'assets.attribution.legacy',
-                    'In the inventory before discovery evidence was kept'
-                  )}
-                </span>
-              )}
-            </dd>
-            <dt className="text-muted-foreground">{t('assets.attribution.scans', 'Scans')}</dt>
-            <dd className="min-w-0 space-y-1">
-              {cert && (
-                <p className="text-foreground">
-                  {cert.text}
-                  {cert.endpointId && (
-                    <>
-                      {' '}
-                      <Link
-                        href={`/assets/${cert.endpointId}`}
-                        className="underline underline-offset-2"
+          <KeyValueList
+            items={[
+              {
+                key: 'ours',
+                label: t('assets.attribution.ours', 'Ours?'),
+                value: (
+                  <span className="flex min-w-0 flex-wrap items-center gap-2">
+                    <Badge
+                      variant="outline"
+                      className={cn(
+                        'border-transparent',
+                        ATTRIBUTION_STATE_CLASS[attribution.state]
+                      )}
+                    >
+                      {attributionStateLabel(t, attribution.state)}
+                    </Badge>
+                    {attribution.recorded && !attribution.human_decided && (
+                      <span className="text-muted-foreground tabular-nums">
+                        {t('assets.attribution.confidence', '{n}% confidence', {
+                          n: attribution.confidence,
+                        })}
+                      </span>
+                    )}
+                    {cert?.ownership && (
+                      <span className="text-muted-foreground">{cert.ownership}</span>
+                    )}
+                    {attribution.human_decided && attribution.decided_at && (
+                      <span className="text-muted-foreground">
+                        {t('assets.attribution.decided', 'Decided')}{' '}
+                        <RelativeTime date={attribution.decided_at} />
+                      </span>
+                    )}
+                    {!attribution.recorded && (
+                      <span className="text-muted-foreground">
+                        {t(
+                          'assets.attribution.legacy',
+                          'In the inventory before discovery evidence was kept'
+                        )}
+                      </span>
+                    )}
+                  </span>
+                ),
+              },
+              {
+                key: 'scans',
+                label: t('assets.attribution.scans', 'Scans'),
+                value: (
+                  <div className="min-w-0 space-y-1">
+                    {cert && (
+                      <p className="text-foreground">
+                        {cert.text}
+                        {cert.endpointId && (
+                          <>
+                            {' '}
+                            <Link
+                              href={`/assets/${cert.endpointId}`}
+                              className="underline underline-offset-2"
+                            >
+                              {t('assets.certificate.openEndpoint', 'Open the endpoint')}
+                            </Link>
+                          </>
+                        )}
+                      </p>
+                    )}
+                    {scope && <p className={cn(scope.ok ? 'text-foreground' : '')}>{scope.text}</p>}
+                    {/* The ownership side of the answer; the scope line above already
+                        says "no entry covers it" when that is the reason. */}
+                    {!cert &&
+                      !(
+                        scope &&
+                        ['unattributed', 'out_of_scope'].includes(
+                          attribution.active_checks_blocked_by ?? ''
+                        )
+                      ) && <p className="text-muted-foreground">{scanStanding(t, attribution)}</p>}
+                    {scope && !scope.ok && scope.canAdd && canAddScope && (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="h-7"
+                        onClick={() =>
+                          setDraft(
+                            scopeDraftForAsset(
+                              assetName,
+                              assetType === 'ip_address' || assetType === 'repository'
+                                ? assetType
+                                : undefined
+                            )
+                          )
+                        }
                       >
-                        {t('assets.certificate.openEndpoint', 'Open the endpoint')}
-                      </Link>
-                    </>
-                  )}
-                </p>
-              )}
-              {scope && <p className={cn(scope.ok ? 'text-foreground' : '')}>{scope.text}</p>}
-              {/* The ownership side of the answer; the scope line above already
-                  says "no entry covers it" when that is the reason. */}
-              {!cert &&
-                !(
-                  scope &&
-                  ['unattributed', 'out_of_scope'].includes(
-                    attribution.active_checks_blocked_by ?? ''
-                  )
-                ) && <p className="text-muted-foreground">{scanStanding(t, attribution)}</p>}
-              {scope && !scope.ok && scope.canAdd && canAddScope && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="h-7"
-                  onClick={() =>
-                    setDraft(
-                      scopeDraftForAsset(
-                        assetName,
-                        assetType === 'ip_address' || assetType === 'repository'
-                          ? assetType
-                          : undefined
-                      )
-                    )
-                  }
-                >
-                  {t('assets.attribution.addToScope', 'Add to scope')}
-                </Button>
-              )}
-            </dd>
-          </dl>
+                        {t('assets.attribution.addToScope', 'Add to scope')}
+                      </Button>
+                    )}
+                  </div>
+                ),
+              },
+            ]}
+          />
 
           <p className="flex gap-2 rounded-md bg-muted/50 px-3 py-2 text-xs text-muted-foreground">
             <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden />
