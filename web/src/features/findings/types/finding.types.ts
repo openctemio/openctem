@@ -635,6 +635,8 @@ export type FindingSource =
 export interface Finding {
   id: string
   title: string
+  /** The raw finding message (the title falls back to it; a SAST title reads from it). */
+  message?: string
   description: string
   severity: Severity
   status: FindingStatus
@@ -1226,8 +1228,6 @@ export interface FindingDetail extends Finding {
   intel?: FindingIntel
   /** The CVE record, when the finding is an instance of one. */
   advisory?: FindingAdvisory
-  /** The raw finding message (the title falls back to it). */
-  message?: string
   commentsCount?: number
   similarFindings?: RelatedFinding[]
   linkedFindings?: RelatedFinding[]
