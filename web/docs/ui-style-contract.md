@@ -1716,6 +1716,10 @@ object's name (`title`) and the sheet's purpose (`label`).
   | At most 6 items (unavailable items count; dividers and a single heading do not), no submenu, no text field, every label within 2 lines, fits above or below the trigger unscrolled | Anchored menu: rows 44, 16 px gutter, placed like every anchored surface |
   | Anything else (more items, a submenu, a longer label, no room beside the trigger)                                                                                                  | Bottom sheet                                                             |
 
+- A page that opens a menu itself (the Add asset menu from `?new=asset` or the
+  "c a" chord) passes `open` and `onOpenChange` to `ActionMenu`; the menu is
+  then the anchored menu or the bottom sheet exactly as if it had been pressed.
+  A menu is never a hand-built dropdown on a phone.
 - The bottom sheet: the object's name as the title and a close button in a
   48 px header, rows 48 with 16 px text, no icons, groups split by a divider,
   the destructive group last in red, a submenu opened in place with a Back row,
@@ -1948,3 +1952,14 @@ user taps the field. With a mouse or trackpad the field gets focus on open.
   one control height per row, no English left in vi, no label without a value.
   Stored text shown as written (a dashboard's description) sits in an element
   with `translate="no"`, which the English check skips.
+
+### Route error screen
+
+Every route group's `error.tsx` renders `RouteErrorCard`
+(`features/shared/components/route-error-card.tsx`): a title and one sentence
+in plain words in the viewer's language (`errors.routeError.*`, en and vi), the
+error id, Try again (Reload after a deploy), Go back and Report a problem. It
+never names the internal route group. A boundary passes only the route for the
+error report, and a `back` target when the browser's history is the wrong way
+back. A tool id shown to people goes through `toolDisplayLabel`
+(`lib/tool-display-name.ts`, catalog `toolNames.*`), never raw.
