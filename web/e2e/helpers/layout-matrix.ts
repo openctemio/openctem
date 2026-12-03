@@ -162,6 +162,12 @@ import { submitSignIn } from './auth'
  *                    edge while another column of the same table leaves at
  *                    least the missing width, and 24 px, unused ("Discover +..." beside
  *                    a Name column with 300 px to spare)
+ *   cutBesideName    on a content-sized table, a cell of any column but
+ *                    the row's name ending in an ellipsis at its column's
+ *                    edge while the name column is wider than its readable
+ *                    width (TITLE_COMFORT, 240 px) by at least the missing
+ *                    width: the name gives way first (decision D6, /scans:
+ *                    "Workflow" and "Completed" cut beside a 435 px name)
  *   headerAlign      a number column (kind `number`, or every value a
  *                    number) whose values sit at one side and its header at
  *                    the other (the run count at the end, "Runs" at the start)
@@ -269,6 +275,7 @@ export type MatrixBreaks = {
   columnDeadRoom: string[]
   cellClip: string[]
   needlessTruncation: string[]
+  cutBesideName: string[]
   headerAlign: string[]
   unfilledPlaceholder: string[]
   phoneTable: string[]
@@ -344,6 +351,7 @@ export const MATRIX_REPORT_ONLY: (keyof MatrixBreaks)[] = [
   'stripNoCue',
   'bareCounts',
   'pageDeadRoom',
+  'cutBesideName',
 ]
 
 /** Widths of the v2 matrix with the height of their device class. */
@@ -1063,6 +1071,7 @@ export async function findMatrixBreaks(
       columnDeadRoom: [] as string[],
       cellClip: [] as string[],
       needlessTruncation: [] as string[],
+      cutBesideName: [] as string[],
       headerAlign: [] as string[],
       unfilledPlaceholder: [] as string[],
       phoneTable: [] as string[],
@@ -2678,6 +2687,9 @@ export async function findMatrixBreaks(
         30
       )
     const DEAD_MIN = 24
+    // The readable width a name column keeps before another column is cut
+    // (column-sizing.ts TITLE_COMFORT).
+    const TITLE_COMFORT_PX = 240
     const NUMBER = /^[-+−]?\d[\d.,\s]*(%|[kKmM])?$/
     const clipSeen = new Set<string>()
     for (const root of roots) {
@@ -2802,6 +2814,48 @@ export async function findMatrixBreaks(
               break
             }
           })
+        }
+        // (cutBesideName) a cut cell beside a name column that could give
+        // way: content-sized tables only (the name flexes there, D6).
+        const content = !!g.el.closest('[data-column-sizing="content"]')
+        const kindAt = (i: number) =>
+          (g.head[i] ?? g.rows[0]?.[i])?.getAttribute('data-column-kind') ?? null
+        const nameAt = content
+          ? Array.from({ length: cols }, (_, i) => i).find((i) => kindAt(i) === 'name')
+          : undefined
+        if (nameAt !== undefined) {
+          const nameCell = g.head[nameAt] ?? g.rows[0]?.[nameAt]
+          const nameWidth = nameCell ? nameCell.getBoundingClientRect().width : 0
+          const giveable = Math.floor(nameWidth - TITLE_COMFORT_PX)
+          const besideSeen = new Set<number>()
+          for (const cells of g.rows) {
+            cells.forEach((cell, i) => {
+              if (i === nameAt || besideSeen.has(i) || !seen(cell)) return
+              const kind = kindAt(i)
+              if (kind === 'name' || kind === 'asset' || kind === 'select') return
+              const box = innerBox(cell)
+              const tw = document.createTreeWalker(cell, NodeFilter.SHOW_TEXT)
+              for (let n = tw.nextNode(); n; n = tw.nextNode()) {
+                const host = n.parentElement
+                if (!host || !(n.textContent ?? '').trim() || unseen(host)) continue
+                if (host.closest(CELL_CHIP)) continue
+                const eb = ellipsisBox(host, cell)
+                if (!eb || /line-clamp|-webkit-box/.test(getComputedStyle(eb).display)) continue
+                const missing = Math.ceil(eb.scrollWidth - eb.clientWidth)
+                if (missing < 2) continue
+                // Cut by the column, not by its own cap.
+                const er = eb.getBoundingClientRect()
+                const rtl = getComputedStyle(eb).direction === 'rtl'
+                if (rtl ? er.left > box.left + 2 : er.right < box.right - 2) continue
+                if (giveable < Math.max(missing, DEAD_MIN)) continue
+                besideSeen.add(i)
+                out.cutBesideName.push(
+                  `${cellName(g, cell, i)} of "${rowLabel(cells)}" cut by ${missing}px while the name column is ${Math.round(nameWidth)}px (${giveable}px over ${TITLE_COMFORT_PX})`
+                )
+                break
+              }
+            })
+          }
         }
         // (headerAlign) a number column: header and values on the same side.
         const side = (cell: Element): 'start' | 'end' | 'fill' | null => {
