@@ -8,8 +8,8 @@
  *
  *   1    the label starts with the query
  *   0.9  a word of the label starts with the first query word
- *   0.7  every query word is in the label
  *   0.4  matched only through keywords (group name, synonyms)
+ *   0.3  every query word is in the label but only inside words ("two" in "Networks")
  *   0    no match (hidden)
  *
  * Case and accents are ignored, so Vietnamese labels match unaccented input.
@@ -24,6 +24,6 @@ export function commandFilter(value: string, search: string, keywords?: string[]
   if (!words.every((w) => hay.includes(w))) return 0
   if (label.startsWith(words.join(' '))) return 1
   if (label.split(/[^a-z0-9]+/).some((t) => t.startsWith(words[0]))) return 0.9
-  if (words.every((w) => label.includes(w))) return 0.7
+  if (words.every((w) => label.includes(w))) return 0.3
   return 0.4
 }

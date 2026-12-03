@@ -69,6 +69,7 @@ import {
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '@/components/ui/sheet'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip'
 import { TAB_CLASS, Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { DetailSurfaceProvider } from './detail/detail-surface'
 import { useTranslation } from '@/context/i18n-provider'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { useUrlFilter } from '@/hooks/use-url-param'
@@ -278,39 +279,42 @@ export function DetailSheet({
   )
 
   const frame = (
-    <FooterTargetContext.Provider value={footerValue}>
-      <div className={cn('shrink-0 border-b', isPhone ? 'pt-2' : 'pt-4', pad, !tabs && 'pb-4')}>
-        {header}
-        <DetailPanelIdContext.Provider value={panel ? panelId : null}>
-          {tabs}
-        </DetailPanelIdContext.Provider>
-      </div>
-      <div
-        ref={setBodyRef}
-        id={panelId}
-        data-slot="detail-sheet-body"
-        onScroll={onBodyScroll}
-        className={cn(
-          'min-h-0 flex-1 overflow-y-auto pt-4 pb-6',
-          // No scroll chaining into the page, no pull-to-refresh behind it.
-          isPhone && 'overscroll-contain',
-          pad,
-          bodyClassName
-        )}
-        {...(panel ? { role: 'tabpanel', 'aria-label': panel } : {})}
-      >
-        {children}
-      </div>
-      {footer && (
-        // A composer or a primary action: pressing it never drags the sheet.
-        <div data-vaul-no-drag="" className={cn('shrink-0 border-t bg-background', pad)}>
-          {footer}
+    // A drawer opened from a page draws its sections as a drawer does.
+    <DetailSurfaceProvider surface="sheet">
+      <FooterTargetContext.Provider value={footerValue}>
+        <div className={cn('shrink-0 border-b', isPhone ? 'pt-2' : 'pt-4', pad, !tabs && 'pb-4')}>
+          {header}
+          <DetailPanelIdContext.Provider value={panel ? panelId : null}>
+            {tabs}
+          </DetailPanelIdContext.Provider>
         </div>
-      )}
-      {/* <DetailSheetFooter> content lands here; it brings its own border and
+        <div
+          ref={setBodyRef}
+          id={panelId}
+          data-slot="detail-sheet-body"
+          onScroll={onBodyScroll}
+          className={cn(
+            'min-h-0 flex-1 overflow-y-auto pt-4 pb-6',
+            // No scroll chaining into the page, no pull-to-refresh behind it.
+            isPhone && 'overscroll-contain',
+            pad,
+            bodyClassName
+          )}
+          {...(panel ? { role: 'tabpanel', 'aria-label': panel } : {})}
+        >
+          {children}
+        </div>
+        {footer && (
+          // A composer or a primary action: pressing it never drags the sheet.
+          <div data-vaul-no-drag="" className={cn('shrink-0 border-t bg-background', pad)}>
+            {footer}
+          </div>
+        )}
+        {/* <DetailSheetFooter> content lands here; it brings its own border and
           vertical padding, so an empty mount point takes no space. */}
-      <div ref={setFooterTarget} data-vaul-no-drag="" className="shrink-0 empty:hidden" />
-    </FooterTargetContext.Provider>
+        <div ref={setFooterTarget} data-vaul-no-drag="" className="shrink-0 empty:hidden" />
+      </FooterTargetContext.Provider>
+    </DetailSurfaceProvider>
   )
 
   if (isPhone) {

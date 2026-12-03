@@ -114,12 +114,12 @@ export function ToolTable({
                 <p className="flex items-center gap-1.5 truncate font-medium">
                   <span className="truncate">{toolDisplayName(item)}</span>
                   {item.tool && !item.tool.is_builtin && (
-                    <Badge variant="outline" className="text-[10px] font-normal">
+                    <Badge variant="outline" className="font-normal">
                       {t('scans.tools.badge.custom', 'Custom')}
                     </Badge>
                   )}
                   {!item.in_catalog && (
-                    <Badge variant="outline" className="text-[10px] font-normal">
+                    <Badge variant="outline" className="font-normal">
                       {t('scans.tools.badge.notInCatalog', 'Not in catalog')}
                     </Badge>
                   )}

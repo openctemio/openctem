@@ -90,7 +90,33 @@ export function PropertyGroup({ caption, children, className }: PropertyGroupPro
           {caption}
         </p>
       )}
-      <dl className="grid min-w-0 gap-x-8 gap-y-1 max-md:gap-y-0 @2xl/props:grid-cols-2">
+      <PropertyRows>{children}</PropertyRows>
+    </div>
+  )
+}
+
+export interface PropertyRowsProps {
+  children: React.ReactNode
+  /** `auto`: two columns of rows once the list is 42rem wide; `one`: always one. */
+  columns?: 'auto' | 'one'
+  className?: string
+}
+
+/**
+ * The `dl` of `PropertyRow`s, without a group's rule or caption: for label
+ * and value rows inside a section of a page (`DetailField`, `KeyValueList`
+ * there). Carries its own width container, so it works outside a
+ * `PropertyList` too.
+ */
+export function PropertyRows({ children, columns = 'auto', className }: PropertyRowsProps) {
+  return (
+    <div data-slot="property-rows" className={cn('@container/props min-w-0', className)}>
+      <dl
+        className={cn(
+          'grid min-w-0 gap-x-8 gap-y-1 max-md:gap-y-0',
+          columns === 'auto' && '@2xl/props:grid-cols-2'
+        )}
+      >
         {children}
       </dl>
     </div>
@@ -98,15 +124,17 @@ export function PropertyGroup({ caption, children, className }: PropertyGroupPro
 }
 
 export interface PropertyRowProps {
-  label: string
+  label: React.ReactNode
   /** The value: text, a link, chips or a control. Empty renders no row. */
   children?: React.ReactNode
   /** A value of several lines (a list of owners): the label stays on the first line. */
   top?: boolean
+  /** Both columns of a two-column list (a long text, a list). */
+  full?: boolean
   className?: string
 }
 
-export function PropertyRow({ label, children, top, className }: PropertyRowProps) {
+export function PropertyRow({ label, children, top, full, className }: PropertyRowProps) {
   if (children === null || children === undefined || children === false || children === '')
     return null
   return (
@@ -125,6 +153,7 @@ export function PropertyRow({ label, children, top, className }: PropertyRowProp
         // (`top`) keeps more air above and below.
         'max-md:grid max-md:min-h-touch-target max-md:grid-cols-[auto_minmax(0,1fr)] max-md:items-center max-md:border-b max-md:border-border-subtle',
         top ? 'max-md:py-1.5' : 'max-md:py-0.5',
+        full && '@2xl/props:col-span-2',
         className
       )}
     >

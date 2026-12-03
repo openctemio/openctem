@@ -143,7 +143,7 @@ export function ToolSelectionField({
                   {t}
                 </Label>
                 {idx >= 0 && (
-                  <Badge variant="secondary" className="ms-auto px-1 py-0 text-[10px]">
+                  <Badge variant="secondary" className="ms-auto">
                     {idx + 1}
                   </Badge>
                 )}
