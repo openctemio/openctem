@@ -64,6 +64,9 @@ import {
 } from '@/features/shared/components/detail/detail-section-block'
 import { BreakText } from '@/features/shared/components/break-text'
 
+// Dark panel behind the syntax highlighter's theme.
+const SNIPPET_PANEL = 'bg-[#1e1e2e] p-3 border-t border-slate-700/30' // label-ok: code panel, highlighter theme; palette-ok: code panel, highlighter theme
+
 interface EvidenceTabProps {
   evidence: Evidence[]
   finding?: FindingDetail // Optional: for stack traces and related locations
@@ -680,7 +683,7 @@ export function EvidenceTab({ evidence, finding, validation = true }: EvidenceTa
                     </div>
                   </div>
                   {locSnippet && (
-                    <div className="bg-[#1e1e2e] p-3 border-t border-slate-700/30">
+                    <div className={SNIPPET_PANEL}>
                       <CodeHighlighter
                         code={locSnippet}
                         filePath={loc.path}
