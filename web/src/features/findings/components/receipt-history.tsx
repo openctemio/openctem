@@ -43,7 +43,7 @@ import {
   ContextFilterChips,
   type ContextFilterChip,
 } from '@/features/shared/components/context-filter-chips'
-import { formatAbsoluteTime, formatCount, formatRelativeTime } from '@/lib/format-metric'
+import { formatAbsoluteTime, formatCount, formatTimeAgo } from '@/lib/format-metric'
 import { toDisplayText } from '@/lib/untrusted-text'
 import { tCount } from '@/components/dashboard-kit/flow-parts'
 import { cn } from '@/lib/utils'
@@ -400,7 +400,7 @@ export function ReceiptHistory() {
         },
         cell: ({ row }) => (
           <span title={formatAbsoluteTime(row.original.receipt.started_at, locale)}>
-            {formatRelativeTime(row.original.receipt.started_at, locale)}
+            {formatTimeAgo(row.original.receipt.started_at, locale)}
           </span>
         ),
       },
@@ -651,7 +651,7 @@ export function ReceiptHistory() {
                     className="text-muted-foreground shrink-0 text-xs"
                     title={formatAbsoluteTime(r.started_at, locale)}
                   >
-                    {formatRelativeTime(r.started_at, locale)}
+                    {formatTimeAgo(r.started_at, locale)}
                   </span>
                 </div>
                 <div

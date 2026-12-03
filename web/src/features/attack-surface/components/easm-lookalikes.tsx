@@ -340,7 +340,7 @@ function ReviewRow({
             })}
           </span>
           {typeof d.technique === 'string' && <span>{label(d.technique)}</span>}
-          <RelativeTime date={exposure.first_seen_at} />
+          <RelativeTime date={exposure.first_seen_at} past />
         </p>
       </div>
       {canTriage && exposure.state === 'active' && exposure.id && (

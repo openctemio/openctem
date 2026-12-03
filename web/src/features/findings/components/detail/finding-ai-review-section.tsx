@@ -84,7 +84,7 @@ export function FindingAIReviewSection({ findingId }: { findingId: string }) {
           <Badge variant="outline" data-testid="ai-review-state" data-state={review.state}>
             {t(`findings.aiReview.state.${review.state}`, STATE_FALLBACK[review.state])}
           </Badge>
-          <RelativeTime date={run.completed_at ?? run.created_at} />
+          <RelativeTime date={run.completed_at ?? run.created_at} past />
         </span>
       }
     >

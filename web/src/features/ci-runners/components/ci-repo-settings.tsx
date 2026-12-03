@@ -837,7 +837,7 @@ export function CIRepositorySettingsTab({ repositoryAssetId }: { repositoryAsset
                 <>
                   {', '}
                   {t('scans.ci.repoSettings.updated', 'changed')}{' '}
-                  <RelativeTime date={repo.updated_at} className="text-xs" />
+                  <RelativeTime date={repo.updated_at} past className="text-xs" />
                 </>
               )}
             </p>

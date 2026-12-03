@@ -52,7 +52,7 @@ import { useListParams } from '@/hooks/use-list-params'
 import { useMyUserId } from '@/hooks/use-my-user-id'
 import { accessStateOf } from '@/lib/api/access-state'
 import { getErrorMessage } from '@/lib/api/error-handler'
-import { formatAbsoluteTime, formatRelativeTime } from '@/lib/format-metric'
+import { formatAbsoluteTime, formatTimeAgo } from '@/lib/format-metric'
 import { Permission } from '@/lib/permissions'
 import {
   approveScanRequest,
@@ -492,7 +492,7 @@ export function ScanApprovalsInbox() {
             title={formatAbsoluteTime(row.original.requested_at, locale)}
             className="whitespace-nowrap text-muted-foreground"
           >
-            {formatRelativeTime(row.original.requested_at, locale)}
+            {formatTimeAgo(row.original.requested_at, locale)}
           </time>
         ),
       },
@@ -672,7 +672,7 @@ export function ScanApprovalsInbox() {
                         req.requested_by?.id === me
                           ? t('scans.approval.you', 'You')
                           : (req.requested_by?.name ?? '—'),
-                      when: formatRelativeTime(req.requested_at, locale),
+                      when: formatTimeAgo(req.requested_at, locale),
                     })}
                   </span>,
                 ]}
@@ -694,7 +694,7 @@ export function ScanApprovalsInbox() {
                   <StatusBadge status={details.status} />{' '}
                   {t('scans.approval.requestedBy', 'Requested by {name} {when}', {
                     name: details.requested_by?.name ?? '—',
-                    when: formatRelativeTime(details.requested_at, locale),
+                    when: formatTimeAgo(details.requested_at, locale),
                   })}
                 </>
               )}

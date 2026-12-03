@@ -305,7 +305,7 @@ function Runs({ pipelineId }: { pipelineId: string }) {
     {
       id: 'started',
       header: t('scans.ci.col.started', 'Started'),
-      cell: ({ row }) => <RelativeTime date={row.original.created_at} />,
+      cell: ({ row }) => <RelativeTime date={row.original.created_at} past />,
     },
   ]
   if (error) return <ErrorState title={t('scans.ci.sheet.runs', 'runs')} error={error} />
