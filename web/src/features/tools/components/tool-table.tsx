@@ -1,5 +1,6 @@
 'use client'
 
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 import type * as React from 'react'
 import { useMemo, useCallback } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
@@ -150,7 +151,7 @@ export function ToolTable({
               {categoryDisplayName(row.original)}
             </Badge>
           ) : (
-            <span className="text-xs text-muted-foreground">–</span>
+            <EmptyCell />
           ),
       },
       {

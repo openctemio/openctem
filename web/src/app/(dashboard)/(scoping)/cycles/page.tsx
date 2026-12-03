@@ -1,5 +1,6 @@
 'use client'
 
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { useMemo, useState } from 'react'
 import Link from '@/components/link'
 import { useRouter } from 'next/navigation'
@@ -189,7 +190,7 @@ export default function CtemCyclesPage() {
         cell: ({ row }) => {
           const ev = row.original.charter_evaluation
           const summary = summarizeEvaluation(ev, t)
-          if (!summary) return <span className="text-muted-foreground">-</span>
+          if (!summary) return <EmptyCell />
           return (
             <Link
               href={`/cycles/${row.original.id}?tab=outcome`}

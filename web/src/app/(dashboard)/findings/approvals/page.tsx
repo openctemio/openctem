@@ -1,5 +1,6 @@
 'use client'
 
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { useState, useCallback, useMemo } from 'react'
 import Link from '@/components/link'
 import { type ColumnDef } from '@tanstack/react-table'
@@ -682,7 +683,7 @@ export default function ApprovalsPage() {
               {formatCalendarDate(row.original.expires_at, locale)}
             </time>
           ) : (
-            <span className="text-sm text-muted-foreground">-</span>
+            <EmptyCell />
           ),
       },
       {
