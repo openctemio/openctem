@@ -7,6 +7,8 @@
  * pipeline, not from a scan.
  */
 
+import { capabilityLabel } from '@/lib/capability-label'
+
 export type ReadinessState = 'ready' | 'waiting' | 'ci_only' | 'blocked'
 
 /**
@@ -100,7 +102,8 @@ export function readinessLabel(
 
 /** The step's reason in the reader's language (the API text as fallback). */
 export function stepReason(step: StepReadiness, t: Translate): string | undefined {
-  const capability = step.capability ?? step.name
+  // A capability in words ("HTTP probe"), never its id ("probe.http").
+  const capability = step.capability ? capabilityLabel(step.capability, t) : step.name
   if (step.state === 'skipped') {
     return t('scans.readiness.skipped', step.reason ?? '', { capability })
   }
