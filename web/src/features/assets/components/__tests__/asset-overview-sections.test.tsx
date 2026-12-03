@@ -91,6 +91,15 @@ describe('RiskSummarySection', () => {
     expect(screen.queryByText(/without a severity/)).not.toBeInTheDocument()
   })
 
+  it('starts the risk score and the open-finding count on one line', () => {
+    // The drawer centred the two figures: the score column is taller (its
+    // "Score last changed" line), so "Open findings" sat 12 px lower.
+    render(<RiskSummarySection asset={makeAsset({ riskScoredAt: '2026-11-27T00:00:00Z' })} />)
+    const row = document.querySelector('[data-slot="risk-figures"]')!
+    expect(row.className).toContain('items-start')
+    expect(row.className).not.toContain('items-center')
+  })
+
   it('offers no explanation for a subject that is not an inventory asset', () => {
     render(<RiskSummarySection asset={makeAsset()} assetBacked={false} />)
     expect(screen.queryByRole('button', { name: 'Why this score?' })).not.toBeInTheDocument()

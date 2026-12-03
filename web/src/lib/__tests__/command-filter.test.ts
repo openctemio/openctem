@@ -15,8 +15,18 @@ describe('commandFilter', () => {
     const kw = commandFilter('Source credentials (Scanning)', 'secret', ['secret store'])
     expect(prefix).toBe(1)
     expect(word).toBe(0.9)
-    expect(inside).toBe(0.7)
+    expect(inside).toBe(0.3)
     expect(kw).toBe(0.4)
+  })
+
+  it('ranks a word start above a mid-word match ("two" in a query)', () => {
+    const wordStart = commandFilter('Require two-factor authentication (Sign-in)', 'two')
+    const midWord = commandFilter('Networks (Scope)', 'two')
+    expect(wordStart).toBe(0.9)
+    expect(midWord).toBeGreaterThan(0)
+    expect(wordStart).toBeGreaterThan(midWord)
+    // a keyword word-start beats a mid-word label hit too
+    expect(commandFilter('Source credentials', 'secret', ['secret store'])).toBeGreaterThan(midWord)
   })
 
   it('ignores case and accents, and an empty query matches everything', () => {

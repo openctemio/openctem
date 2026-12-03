@@ -33,6 +33,9 @@ import { copyToClipboard } from '@/lib/clipboard'
 import { useTranslation } from '@/context/i18n-provider'
 import { cn } from '@/lib/utils'
 import { Meter } from './meter'
+import { DetailSectionBlock } from './detail/detail-section-block'
+import { PropertyRow, PropertyRows } from './detail/property-list'
+import { useDetailSurface } from './detail/detail-surface'
 
 type IconType = React.ElementType
 
@@ -128,6 +131,19 @@ export function DetailSection({
 }: DetailSectionProps) {
   // The section is a landmark named by its heading.
   const headingId = React.useId()
+  // On a record's page the section is the page's flat block (no icon).
+  if (useDetailSurface() === 'page')
+    return (
+      <DetailSectionBlock
+        title={title}
+        count={count}
+        actions={actions}
+        id={id}
+        className={className}
+      >
+        {children}
+      </DetailSectionBlock>
+    )
   return (
     <section id={id} className={cn('min-w-0 space-y-3', className)} aria-labelledby={headingId}>
       {/* The row wraps: in a narrow column the actions drop to their own line
@@ -170,6 +186,9 @@ export function DetailSection({
 // ============================================================================
 
 export function DetailFieldGrid({ className, ...props }: React.ComponentProps<'dl'>) {
+  // On a page: the label beside the value, as in the properties rail.
+  if (useDetailSurface() === 'page')
+    return <PropertyRows className={className}>{props.children}</PropertyRows>
   return (
     <dl className={cn('grid grid-cols-1 gap-x-6 gap-y-3 sm:grid-cols-2', className)} {...props} />
   )
@@ -186,7 +205,14 @@ export interface DetailFieldProps {
 }
 
 export function DetailField({ label, children, full, className }: DetailFieldProps) {
+  const surface = useDetailSurface()
   if (children === null || children === undefined || children === '') return null
+  if (surface === 'page')
+    return (
+      <PropertyRow label={label} full={full} className={cn('md:items-baseline', className)}>
+        {children}
+      </PropertyRow>
+    )
   return (
     <div className={cn('min-w-0 space-y-0.5', full && 'sm:col-span-2', className)}>
       {/* Label and value share one size; the label is muted (research/244). */}
