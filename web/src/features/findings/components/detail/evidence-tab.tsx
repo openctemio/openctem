@@ -62,6 +62,7 @@ import {
 import Image from 'next/image'
 import { useTranslation } from '@/context/i18n-provider'
 import { formatDate as localeFormatDate } from '@/lib/app-locale'
+import { initials } from '@/lib/initials'
 
 interface EvidenceTabProps {
   evidence: Evidence[]
@@ -220,15 +221,6 @@ export function EvidenceTab({ evidence, finding, validation = true }: EvidenceTa
       hour: '2-digit',
       minute: '2-digit',
     })
-  }
-
-  const getInitials = (name: string) => {
-    return name
-      .split(' ')
-      .map((n) => n[0])
-      .join('')
-      .toUpperCase()
-      .slice(0, 2)
   }
 
   const renderEvidenceContent = (item: Evidence) => {
@@ -563,7 +555,7 @@ export function EvidenceTab({ evidence, finding, validation = true }: EvidenceTa
                       <div className="flex items-center gap-2">
                         <Avatar className="h-6 w-6">
                           <AvatarFallback className="text-meta">
-                            {getInitials(item.createdBy.name)}
+                            {initials(item.createdBy.name)}
                           </AvatarFallback>
                         </Avatar>
                         <span className="text-muted-foreground text-xs">{item.createdBy.name}</span>

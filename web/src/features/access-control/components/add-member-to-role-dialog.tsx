@@ -23,6 +23,7 @@ import { useTenant } from '@/context/tenant-provider'
 import { useMembers } from '@/features/organization'
 import { type Role, type RoleMember, useBulkAssignRoleMembers } from '@/features/access-control'
 import { getErrorMessage } from '@/lib/api/error-handler'
+import { initials } from '@/lib/initials'
 
 interface AddMemberToRoleDialogProps {
   role: Role | null
@@ -30,18 +31,6 @@ interface AddMemberToRoleDialogProps {
   onOpenChange: (open: boolean) => void
   existingMembers: RoleMember[]
   onSuccess?: () => void
-}
-
-function getInitials(name: string | undefined, email: string): string {
-  if (name) {
-    return name
-      .split(' ')
-      .map((n) => n[0])
-      .join('')
-      .toUpperCase()
-      .slice(0, 2)
-  }
-  return email.slice(0, 2).toUpperCase()
 }
 
 export function AddMemberToRoleDialog({
@@ -279,7 +268,7 @@ export function AddMemberToRoleDialog({
                         </div>
                         <Avatar className="h-8 w-8 shrink-0">
                           <AvatarFallback className="bg-primary/10 text-primary text-xs font-medium">
-                            {getInitials(member.name, member.email || '')}
+                            {initials(member.name || member.email)}
                           </AvatarFallback>
                         </Avatar>
                         <div className="flex-1 min-w-0">

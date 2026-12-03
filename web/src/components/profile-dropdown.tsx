@@ -1,6 +1,7 @@
 'use client'
 
 import { useDisplayUser } from '@/hooks/use-display-user'
+import { initials } from '@/lib/initials'
 import Link from '@/components/link'
 import { LogOut, Settings, UserRound } from 'lucide-react'
 import { useTheme } from 'next-themes'
@@ -47,14 +48,7 @@ export function ProfileDropdown() {
   const isMobile = useIsMobile()
 
   // Generate initials from name or email
-  const initials = user?.name
-    ? user.name
-        .split(' ')
-        .map((n) => n[0])
-        .join('')
-        .toUpperCase()
-        .slice(0, 2)
-    : user?.email?.charAt(0).toUpperCase() || 'U'
+  const avatarInitials = initials(user?.name || user?.email)
 
   const triggerLabel = user?.name
     ? t('userMenu.openFor', 'Open user menu for {name}', { name: user.name })
@@ -72,7 +66,7 @@ export function ProfileDropdown() {
           …") does not have to contain them (label in name, WCAG 2.5.3). */}
       <Avatar className="size-full" aria-hidden="true">
         <AvatarFallback className="bg-surface-sunken text-cap-m text-foreground">
-          {initials}
+          {avatarInitials}
         </AvatarFallback>
       </Avatar>
     </Button>

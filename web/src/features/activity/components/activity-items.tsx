@@ -47,6 +47,7 @@ import { RelativeTime } from '@/features/shared/components/relative-time'
 import { AIBadge } from '@/features/shared/components/ai-badge'
 import { confirmName } from '@/lib/confirm-name'
 import { formatDateTime } from '@/lib/app-locale'
+import { initials } from '@/lib/initials'
 
 const TONE: Record<ActivityTone, string> = {
   muted: 'bg-muted text-muted-foreground',
@@ -74,10 +75,7 @@ export const COMMENT_MARKDOWN = cn(
 export function actorInitials(actor: ActivityActor): string {
   if (actor.kind === 'system') return 'SY'
   if (actor.kind === 'ai') return 'AI'
-  const parts = actor.name.trim().split(/\s+/).filter(Boolean)
-  const letters =
-    parts.length > 1 ? parts[0][0] + parts[parts.length - 1][0] : actor.name.slice(0, 2)
-  return letters.toUpperCase()
+  return initials(actor.name)
 }
 
 /**
