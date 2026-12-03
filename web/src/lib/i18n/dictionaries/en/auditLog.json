@@ -346,6 +346,7 @@
   "auditLog.action.finding_approval.batch_self_approved": "Finding approval batch approved by its requester",
   "auditLog.action.finding_approval.batch_signed": "Finding approval batch signed",
   "auditLog.action.finding_approval.canceled": "Finding approval canceled",
+  "auditLog.action.finding_approval.decision_kept": "Finding approval decision kept",
   "auditLog.action.finding_approval.expired": "Finding approval expired",
   "auditLog.action.finding_approval.material_change_ended": "Finding approval material change ended",
   "auditLog.action.finding_approval.material_change_flagged": "Finding approval material change flagged",

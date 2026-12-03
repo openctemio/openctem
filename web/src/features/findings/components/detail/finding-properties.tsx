@@ -464,6 +464,38 @@ export function FindingProperties({
               </span>
             </PropertyRow>
           )}
+          {(finding.decisionSeenCount ?? 0) > 0 &&
+            ['false_positive', 'accepted', 'duplicate'].includes(finding.status) && (
+              <PropertyRow label={t('findings.properties.seenSinceDecision', 'Seen again')}>
+                <span data-testid="decision-seen-again">
+                  <span className="tabular-nums">
+                    {finding.status === 'false_positive'
+                      ? t(
+                          'findings.properties.seenSinceNotReal',
+                          '{count, plural, one {# time} other {# times}} since it was marked not a real issue',
+                          { count: finding.decisionSeenCount ?? 0 }
+                        )
+                      : finding.status === 'accepted'
+                        ? t(
+                            'findings.properties.seenSinceAccepted',
+                            '{count, plural, one {# time} other {# times}} since the risk was accepted',
+                            { count: finding.decisionSeenCount ?? 0 }
+                          )
+                        : t(
+                            'findings.properties.seenSinceDuplicate',
+                            '{count, plural, one {# time} other {# times}} since it was marked a duplicate',
+                            { count: finding.decisionSeenCount ?? 0 }
+                          )}
+                  </span>
+                  {finding.decisionLastSeenAt && (
+                    <span className="block text-xs text-muted-foreground">
+                      {t('findings.properties.seenSinceLast', 'Last seen')}{' '}
+                      <RelativeTime date={finding.decisionLastSeenAt} />
+                    </span>
+                  )}
+                </span>
+              </PropertyRow>
+            )}
           {finding.observation === 'stale' && (
             <PropertyRow label={t('findings.properties.observation', 'Observation')}>
               <span>
