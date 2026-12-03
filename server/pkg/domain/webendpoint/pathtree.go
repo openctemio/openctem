@@ -156,6 +156,10 @@ type NodeFinding struct {
 	Path     string `json:"path"`
 	// Method is the HTTP method of the endpoint the finding is linked to.
 	Method string `json:"method,omitempty"`
+	// AlsoFoundBy are the titles of the other checks of its same-check
+	// group: templates that found the same thing at the same place, shown
+	// as this one item.
+	AlsoFoundBy []string `json:"also_found_by,omitempty"`
 }
 
 // FindingRow is an open finding of the origin with a URL location, read to
@@ -164,6 +168,8 @@ type FindingRow struct {
 	ID, Title, Severity, Status, LocationKey string
 	// Template and Method: the linked endpoint, "" when the finding has none.
 	Template, Method string
+	// AlsoFoundBy: the titles of the other checks of its same-check group.
+	AlsoFoundBy []string
 }
 
 // NodeFindings keeps the rows whose URL templates to node on originURL's
@@ -177,7 +183,7 @@ func NodeFindings(rows []FindingRow, originURL, node string) ([]NodeFinding, int
 	for _, r := range rows {
 		if r.Template != "" { // the exact link: the endpoint's own template
 			if r.Template == node {
-				out = append(out, NodeFinding{ID: r.ID, Title: r.Title, Severity: r.Severity, Status: r.Status,
+				out = append(out, NodeFinding{ID: r.ID, Title: r.Title, Severity: r.Severity, Status: r.Status, AlsoFoundBy: r.AlsoFoundBy,
 					Path: linkedPath(r), Method: r.Method})
 			}
 			continue
@@ -190,7 +196,7 @@ func NodeFindings(rows []FindingRow, originURL, node string) ([]NodeFinding, int
 		if err != nil || u.Template() != node || (want != "" && u.Origin() != want) {
 			continue
 		}
-		out = append(out, NodeFinding{ID: r.ID, Title: r.Title, Severity: r.Severity, Status: r.Status, Path: MaskPath(u.Path)})
+		out = append(out, NodeFinding{ID: r.ID, Title: r.Title, Severity: r.Severity, Status: r.Status, AlsoFoundBy: r.AlsoFoundBy, Path: MaskPath(u.Path)})
 	}
 	slices.SortStableFunc(out, func(a, b NodeFinding) int { return severityRank[b.Severity] - severityRank[a.Severity] })
 	total := len(out)
@@ -604,7 +610,7 @@ func (l PathLevel) FindingsUnder(rows []FindingRow, originURL string) ([]NodeFin
 	for _, r := range rows {
 		if r.Template != "" { // linked to an endpoint: its template
 			if l.counted[r.Template] {
-				out = append(out, NodeFinding{ID: r.ID, Title: r.Title, Severity: r.Severity, Status: r.Status,
+				out = append(out, NodeFinding{ID: r.ID, Title: r.Title, Severity: r.Severity, Status: r.Status, AlsoFoundBy: r.AlsoFoundBy,
 					Path: linkedPath(r), Method: r.Method})
 			}
 			continue
@@ -617,7 +623,7 @@ func (l PathLevel) FindingsUnder(rows []FindingRow, originURL string) ([]NodeFin
 		if err != nil || !l.counted[u.Template()] || (want != "" && u.Origin() != want) {
 			continue
 		}
-		out = append(out, NodeFinding{ID: r.ID, Title: r.Title, Severity: r.Severity, Status: r.Status, Path: MaskPath(u.Path)})
+		out = append(out, NodeFinding{ID: r.ID, Title: r.Title, Severity: r.Severity, Status: r.Status, AlsoFoundBy: r.AlsoFoundBy, Path: MaskPath(u.Path)})
 	}
 	slices.SortStableFunc(out, func(a, b NodeFinding) int {
 		if c := severityRank[b.Severity] - severityRank[a.Severity]; c != 0 {

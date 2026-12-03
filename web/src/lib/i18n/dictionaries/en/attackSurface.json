@@ -907,6 +907,7 @@
   "attackSurface.web.risk.redirect": "Open redirect candidate",
   "attackSurface.web.risk.ssrf_candidate": "SSRF candidate",
   "attackSurface.web.search.placeholder": "Search paths…",
+  "attackSurface.web.sheet.alsoFoundBy": "Also found by: {checks}",
   "attackSurface.web.sheet.contentType": "Content type",
   "attackSurface.web.sheet.copied": "Copied",
   "attackSurface.web.sheet.copyPath": "Copy the example path",
