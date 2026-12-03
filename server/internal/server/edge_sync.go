@@ -42,9 +42,6 @@ func newEdgeSyncService(s *Services, repos *Repositories, pepper string, log *lo
 		Scope: edgeScopeSource{targets: repos.ScopeTarget, excl: repos.ScopeExcl, verified: repos.VerifiedNames},
 		Enc:   s.Encryptor, Audit: s.Audit, CodePepper: pepper, Log: log,
 	})
-	if s.Outbox != nil {
-		svc.SetNotifier(s.Outbox)
-	}
 	return svc
 }
 

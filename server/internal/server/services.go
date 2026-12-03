@@ -2738,6 +2738,9 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// External attack-surface sync (RFC-159): edge links, relay jobs, and
 	// the edge pages the platform opens and ingests as evidence.
 	s.EdgeSync = newEdgeSyncService(s, repos, sensorPepper, log)
+	if s.Outbox != nil {
+		s.EdgeSync.SetNotifier(s.Outbox)
+	}
 	s.SourceRetire = sourceretireapp.NewService(repos.SourceRetirement, repos.Sensor, s.TenableSC, s.DataScope, s.Audit, log)
 	s.Ingest.SetAssetChangeNotifier(s.AssetGroupRules)
 	// DefectDojo co-existence sync (RFC-013): pull a tenant's DefectDojo findings
