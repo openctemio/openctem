@@ -664,7 +664,7 @@
   "scope.settings.addressHint.never": "Addresses your in-scope names resolve to are not suggested. The names are still scanned.",
   "scope.settings.addressLabel": "Addresses your names resolve to",
   "scope.settings.addressMode.ask": "Ask for each",
-  "scope.settings.addressMode.auto_strong": "Add automatically when the evidence is strong (default)",
+  "scope.settings.addressMode.auto_strong": "Add automatically (default)",
   "scope.settings.addressMode.never": "Never suggest",
   "scope.settings.addressStrict": "Required scan approval is in force, so nothing is added automatically for now.",
   "scope.settings.advanced": "{count, plural, one {Advanced, # option} other {Advanced, # options}}",

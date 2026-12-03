@@ -321,7 +321,7 @@ export default function AuditLogPage() {
 
   if (!hasAuditPermission) {
     return (
-      <SettingsPage wide title={title} description={description}>
+      <SettingsPage title={title} description={description}>
         <EmptyState
           icon={ShieldX}
           title={t('auditLog.denied.title', 'Access denied')}
@@ -543,7 +543,7 @@ export default function AuditLogPage() {
 
   return (
     <>
-      <SettingsPage wide title={title} description={description}>
+      <SettingsPage title={title} description={description}>
         {needsFullData ? (
           <EmptyState
             icon={ShieldX}

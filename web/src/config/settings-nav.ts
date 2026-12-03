@@ -973,7 +973,7 @@ const coreSettingsNav: SettingsNavGroup[] = [
       {
         id: 'scanner-content',
         section: 'content',
-        title: 'Content freshness',
+        title: 'Scanner content',
         description: 'How fresh vulnerability databases, templates and rules must be.',
         url: '/settings/scanning/content',
         icon: DatabaseZap,
