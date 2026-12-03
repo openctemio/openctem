@@ -8,6 +8,7 @@
 
 import type { SortingState } from '@tanstack/react-table'
 import { isPhonePageSize } from '@/lib/page-size-options'
+import { MAX_LIST_OFFSET } from '@/lib/list-reach'
 import { SEVERITY_LEVELS } from '@/lib/severity'
 import type { VulnListItem } from '../types/list'
 
@@ -128,14 +129,18 @@ export function readSort(params: URLSearchParams): VulnListSort {
   return { key: 'risk', flipped: false }
 }
 
+/**
+ * The page and size the URL asks for. The page stops at the deepest one the
+ * server answers (its first row before MAX_LIST_OFFSET): a deeper page in a
+ * link or typed in the address opens that page, not an error.
+ */
 export function readPage(params: URLSearchParams): { page: number; perPage: number } {
-  const page = Math.min(10000, Math.max(1, parseInt(params.get('page') ?? '1', 10) || 1))
   const per = parseInt(params.get('per_page') ?? '', 10)
-  return {
-    page,
-    perPage:
-      VULN_LIST_PAGE_SIZES.includes(per) || isPhonePageSize(per) ? per : VULN_LIST_DEFAULT_PER_PAGE,
-  }
+  const perPage =
+    VULN_LIST_PAGE_SIZES.includes(per) || isPhonePageSize(per) ? per : VULN_LIST_DEFAULT_PER_PAGE
+  const deepest = Math.floor((MAX_LIST_OFFSET - 1) / perPage) + 1
+  const page = Math.min(deepest, Math.max(1, parseInt(params.get('page') ?? '1', 10) || 1))
+  return { page, perPage }
 }
 
 export function readSearch(params: URLSearchParams): string {

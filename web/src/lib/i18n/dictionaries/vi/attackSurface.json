@@ -907,6 +907,7 @@
   "attackSurface.web.risk.redirect": "Có thể bị chuyển hướng mở",
   "attackSurface.web.risk.ssrf_candidate": "Có thể bị SSRF",
   "attackSurface.web.search.placeholder": "Tìm đường dẫn…",
+  "attackSurface.web.sheet.alsoFoundBy": "Cũng được phát hiện bởi: {checks}",
   "attackSurface.web.sheet.contentType": "Loại nội dung",
   "attackSurface.web.sheet.copied": "Đã sao chép",
   "attackSurface.web.sheet.copyPath": "Sao chép đường dẫn ví dụ",

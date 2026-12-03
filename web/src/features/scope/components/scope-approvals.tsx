@@ -19,6 +19,7 @@
  * (RFC-054 §7).
  */
 
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { useCallback, useMemo, useState } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
 import { BellRing, CheckCheck, Loader2 } from 'lucide-react'
@@ -679,7 +680,7 @@ function ChangeCell({ c }: { c: PendingChange }) {
 /** "1 of 2 approvals", who approved, and who can still approve. */
 function ApprovalsCell({ c }: { c: PendingChange }) {
   const { t } = useTranslation()
-  if (c.kind !== 'entry') return <span className="text-muted-foreground">-</span>
+  if (c.kind !== 'entry') return <EmptyCell />
   const approvals = c.item.approvals ?? []
   const who = approversText(c.item, t)
   return (

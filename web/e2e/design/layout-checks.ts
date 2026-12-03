@@ -87,7 +87,9 @@ export function layoutIssues(): LayoutIssue[] {
     const tall = el.scrollHeight > el.clientHeight + 1
     if (hides && !truncates && (wide || tall) && ownText(el)) {
       issues.push({ kind: 'clipped', detail: `${label(el)} cuts its text off` })
-    } else if (!hides && wide && el.matches(controls) && ownText(el)) {
+    } else if (!hides && wide && el.matches(controls) && el.innerText.trim()) {
+      // The label may sit in a child (an icon and a <span>): a square button
+      // holding "Override" spills it past its own box.
       issues.push({ kind: 'clipped', detail: `${label(el)} text spills out of the control` })
     } else if (ownText(el) || el.matches(fields)) {
       // Text or a field pushed past the edge of a box that clips it (a card,

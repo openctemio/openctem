@@ -21,7 +21,7 @@ func TestThreatIntelStats_TenantOpenKEV_DB(t *testing.T) {
 	future := "CVE-2098-" + e.cve[len(e.cve)-8:]
 	h.exec(`INSERT INTO kev_catalog (cve_id, vulnerability_name, date_added, due_date) VALUES ($1, 'future', CURRENT_DATE, CURRENT_DATE + 30)`, future)
 	t.Cleanup(func() { _, _ = h.db.Exec(`DELETE FROM kev_catalog WHERE cve_id = $1`, future) })
-	h.exec(`UPDATE findings SET cve_id = $1 WHERE title = $2 AND tenant_id = $3`, future, ptSca, h.tenant.String())
+	h.exec(`UPDATE findings SET cve_id = $1, is_in_kev = true WHERE title = $2 AND tenant_id = $3`, future, ptSca, h.tenant.String())
 	// The past-due entry (added 30 days ago, not new) records ransomware use.
 	h.exec(`UPDATE kev_catalog SET known_ransomware_campaign_use = 'Known' WHERE cve_id = $1`, e.cve)
 

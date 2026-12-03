@@ -12,6 +12,7 @@
  * field filters only.
  */
 
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { IntensityBadge } from './intensity-badge'
 import { useCallback, useMemo, useState } from 'react'
 import { useTranslation } from '@/context/i18n-provider'
@@ -305,7 +306,7 @@ function ScanRunsTable() {
           row.original.total_findings > 0 ? (
             <span className="tabular-nums">{row.original.total_findings}</span>
           ) : (
-            <span className="text-muted-foreground">-</span>
+            <EmptyCell />
           ),
       },
       {
@@ -342,7 +343,7 @@ function ScanRunsTable() {
           row.original.intensity ? (
             <IntensityBadge intensity={row.original.intensity} />
           ) : (
-            <span className="text-muted-foreground">-</span>
+            <EmptyCell />
           ),
       },
       {

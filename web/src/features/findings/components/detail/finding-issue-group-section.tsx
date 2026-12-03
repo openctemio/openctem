@@ -49,6 +49,10 @@ const RULE_KEYS: Record<string, [string, string]> = {
     'findings.issueGroup.rule.dastScheme',
     'Same check on the same page, over HTTP and HTTPS',
   ],
+  dast_same_check: [
+    'findings.issueGroup.rule.dastSameCheck',
+    'Another check that tests the same thing at the same address',
+  ],
 }
 
 export function FindingIssueGroupSection({ findingId }: { findingId: string }) {

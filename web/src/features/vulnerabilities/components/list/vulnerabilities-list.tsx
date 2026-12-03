@@ -1113,7 +1113,13 @@ function VulnerabilitiesListBody() {
             'One row per vulnerability across the assets you can see, sorted by risk: priority, known exploitation, emerging threats, EPSS, CVSS and reach.'
           )}
         />
-        <MetricStrip items={strip} loading={!data && !error} listFirst />
+        <MetricStrip
+          items={strip}
+          loading={!data && !error}
+          // A failed read has no counts: "—" with the reason, never zeros.
+          error={readError ? t('common.table.countUnavailable', 'Could not count') : undefined}
+          listFirst
+        />
         {titleRow}
         {noAccess ? (
           <NoAccessState title={t('vulnPage.list.subject', 'the vulnerabilities list')} />
