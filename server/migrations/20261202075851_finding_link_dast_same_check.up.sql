@@ -12,6 +12,10 @@
 -- finding_issue_links gains the rule dast_same_check. Constraint changes
 -- only (no row is written here): the keys are written by ingest and by
 -- refingerprint -links, which links the findings already stored.
+-- The constraints are added NOT VALID (they only widen the old ones, so every
+-- stored row passes); finding_link_dast_same_check_validate validates them in
+-- its own transaction, so the full-table scan does not run under the
+-- ACCESS EXCLUSIVE lock taken here.
 
 ALTER TABLE finding_link_keys DROP CONSTRAINT IF EXISTS chk_finding_link_keys_kind;
 ALTER TABLE finding_link_keys ADD CONSTRAINT chk_finding_link_keys_kind
@@ -25,9 +29,3 @@ COMMENT ON COLUMN finding_link_keys.locator IS
 ALTER TABLE finding_issue_links DROP CONSTRAINT IF EXISTS chk_finding_issue_links_rule;
 ALTER TABLE finding_issue_links ADD CONSTRAINT chk_finding_issue_links_rule
     CHECK (rule IN ('sast_overlap', 'secret_value', 'vuln_alias', 'vuln_asset', 'dast_scheme', 'dast_same_check')) NOT VALID;
-
--- The new constraints only widen the old ones: every stored row passes,
--- and the validation takes no lock that blocks writes.
-ALTER TABLE finding_link_keys VALIDATE CONSTRAINT chk_finding_link_keys_kind;
-ALTER TABLE finding_link_keys VALIDATE CONSTRAINT chk_finding_link_keys_locator;
-ALTER TABLE finding_issue_links VALIDATE CONSTRAINT chk_finding_issue_links_rule;
