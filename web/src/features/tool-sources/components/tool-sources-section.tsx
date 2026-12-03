@@ -204,7 +204,7 @@ export function ToolSourcesSection() {
           if (!key?.set || !key.updated_at) return <span className="text-muted-foreground">—</span>
           return (
             <div className="min-w-0 text-sm text-muted-foreground">
-              <RelativeTime date={key.updated_at} />
+              <RelativeTime date={key.updated_at} past />
               {key.updated_by_name && (
                 <CellText>
                   {t('toolSources.updatedBy', 'by {name}', { name: key.updated_by_name })}

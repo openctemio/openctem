@@ -454,18 +454,23 @@ func (r *EASMPostureRepository) TakeRecalculateBudget(ctx context.Context, tenan
 	return false, max(wait, time.Second), nil
 }
 
-// ClaimDueForPlatform implements posture.Repository.
+// ClaimDueForPlatform implements posture.Repository. A posture stamped in
+// the future (shared.StampedInFuture: written while the host clock ran ahead)
+// is due at once, unless that refresh already failed.
 func (r *EASMPostureRepository) ClaimDueForPlatform(ctx context.Context, now time.Time, limit int, lease time.Duration) ([]shared.ID, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		WITH due AS (
 			SELECT tenant_id FROM easm_posture_state
-			WHERE next_refresh_at IS NOT NULL AND next_refresh_at <= $1
+			WHERE next_refresh_at IS NOT NULL
+			  AND (next_refresh_at <= $1
+			       OR (computed_at > $1 + $4::interval AND next_refresh_at > $1 + $3::interval AND failed_at IS NULL))
 			ORDER BY next_refresh_at LIMIT $2 FOR UPDATE SKIP LOCKED
 		)
 		UPDATE easm_posture_state s SET next_refresh_at = $1 + $3::interval
 		FROM due WHERE s.tenant_id = due.tenant_id
 		RETURNING s.tenant_id`,
-		now, max(limit, 1), fmt.Sprintf("%d seconds", int(lease.Seconds())))
+		now, max(limit, 1), fmt.Sprintf("%d seconds", int(lease.Seconds())),
+		fmt.Sprintf("%d seconds", int(shared.ClockTolerance.Seconds())))
 	if err != nil {
 		return nil, fmt.Errorf("claim due posture: %w", err)
 	}
