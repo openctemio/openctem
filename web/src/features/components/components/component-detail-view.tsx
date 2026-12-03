@@ -88,6 +88,7 @@ import {
 } from './component-cells'
 import { DependencyGraphView } from './dependency-graph'
 import { VexStatementsPanel } from './vex-statements-panel'
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 
 type Tab = 'versions' | 'assets' | 'vulnerabilities' | 'vex'
 
@@ -343,7 +344,7 @@ function VersionsTable({
         enableSorting: false,
         cell: ({ row }) => {
           const up = row.original.upgrade
-          if (!up) return <span className="text-xs text-muted-foreground">—</span>
+          if (!up) return <EmptyCell />
           return (
             <span className="inline-flex flex-wrap items-center gap-1.5">
               <code className="font-mono text-sm">{up.version}</code>
@@ -375,7 +376,7 @@ function VersionsTable({
         meta: { kind: 'datetime-recent', dropOrder: 1 },
         header: t('components.col.lastSeen', 'Last seen'),
         enableSorting: false,
-        cell: ({ row }) => <RelativeTime date={row.original.last_seen_at} />,
+        cell: ({ row }) => <RelativeTime date={row.original.last_seen_at} past />,
       },
     ],
     [t, onShowUsages]
@@ -411,7 +412,7 @@ function VersionsTable({
           {v.version || t('components.version.unknown', 'unknown')}
         </span>
         <span className="shrink-0 text-sm text-muted-foreground">
-          <RelativeTime date={v.last_seen_at} />
+          <RelativeTime date={v.last_seen_at} past />
         </span>
       </div>
       <KeyValueList

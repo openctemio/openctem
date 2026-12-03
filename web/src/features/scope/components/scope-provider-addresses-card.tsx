@@ -234,7 +234,7 @@ function ProviderRow({
             <li key={e.id} className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5">
               <span className="font-mono text-xs break-all">{e.pattern}</span>
               <span className="text-xs text-muted-foreground">
-                <RelativeTime date={e.created_at} />
+                <RelativeTime date={e.created_at} past />
               </span>
             </li>
           ))}

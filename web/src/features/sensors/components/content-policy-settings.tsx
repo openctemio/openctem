@@ -124,7 +124,7 @@ function PolicyForm({
         meta={
           data.updated_at && (
             <>
-              {t('sensors.contentPolicy.lastChanged')} <RelativeTime date={data.updated_at} />
+              {t('sensors.contentPolicy.lastChanged')} <RelativeTime date={data.updated_at} past />
             </>
           )
         }

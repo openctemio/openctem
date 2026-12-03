@@ -577,7 +577,7 @@ export default function ExternalSurfacePage() {
         enableSorting: false,
         cell: ({ row }) =>
           row.original.lastSeen ? (
-            <RelativeTime date={row.original.lastSeen} />
+            <RelativeTime date={row.original.lastSeen} past />
           ) : (
             <span className="text-muted-foreground">—</span>
           ),
