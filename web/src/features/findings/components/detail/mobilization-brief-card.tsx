@@ -15,10 +15,12 @@
  * PATCH /findings/{id}/remediation.
  */
 
+import { EmptyState } from '@/features/shared/components/empty-state'
+import { DetailSectionBlock } from '@/features/shared/components/detail/detail-section-block'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { mutate as globalMutate } from '@/lib/swr-mutate'
-import { Target, ClipboardCheck, Wrench, ListChecks, Pencil, Save, X, Loader2 } from 'lucide-react'
+import { ClipboardCheck, Wrench, ListChecks, Pencil, Save, X, Loader2 } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -89,29 +91,28 @@ export function MobilizationBriefCard({ findingId, brief, canWrite }: Mobilizati
   }
 
   return (
-    <div className="rounded-lg border bg-muted/30 p-4">
-      <div className="mb-3 flex items-center justify-between">
-        <div>
-          <h3 className="flex items-center gap-2 font-semibold">
-            <Target className="h-4 w-4" />
-            {t('findings.mobilizationBrief.title', 'Definition of Done & Acceptable Fixes')}
-          </h3>
-          <p className="text-muted-foreground text-sm">
-            {t(
-              'findings.mobilizationBrief.subtitle',
-              'What “done” means and which fixes are acceptable. It is carried into the linked ticket.'
-            )}
-          </p>
-        </div>
-        {canWrite && !editing && (
+    // A flat section of the finding page, like Recommendation and the steps
+    // around it (no card).
+    <DetailSectionBlock
+      title={t('findings.mobilizationBrief.title', 'Definition of Done & Acceptable Fixes')}
+      actions={
+        canWrite &&
+        !editing && (
           <Button size="sm" variant="outline" onClick={startEdit}>
             <Pencil className="h-4 w-4" />
             {hasContent
               ? t('findings.mobilizationBrief.edit', 'Edit')
               : t('findings.mobilizationBrief.add', 'Add')}
           </Button>
+        )
+      }
+    >
+      <p className="mb-3 text-muted-foreground text-sm">
+        {t(
+          'findings.mobilizationBrief.subtitle',
+          'What “done” means and which fixes are acceptable. It is carried into the linked ticket.'
         )}
-      </div>
+      </p>
 
       {editing ? (
         <div className="space-y-4">
@@ -246,24 +247,23 @@ export function MobilizationBriefCard({ findingId, brief, canWrite }: Mobilizati
           )}
         </div>
       ) : (
-        <div className="rounded-lg border border-dashed p-4 text-center">
-          <p className="text-muted-foreground text-sm">
-            {t(
-              'findings.mobilizationBrief.empty',
-              'No definition of done or acceptable fixes recorded yet.'
-            )}
-          </p>
-          {canWrite && (
-            <p className="text-muted-foreground text-xs mt-1">
-              {t(
-                'findings.mobilizationBrief.emptyHint',
-                'Add them so the assignee knows exactly when this is fixed and how to fix it.'
-              )}
-            </p>
+        <EmptyState
+          card={false}
+          title={t(
+            'findings.mobilizationBrief.empty',
+            'No definition of done or acceptable fixes recorded yet.'
           )}
-        </div>
+          description={
+            canWrite
+              ? t(
+                  'findings.mobilizationBrief.emptyHint',
+                  'Add them so the assignee knows exactly when this is fixed and how to fix it.'
+                )
+              : undefined
+          }
+        />
       )}
-    </div>
+    </DetailSectionBlock>
   )
 }
 

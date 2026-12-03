@@ -56,7 +56,6 @@ import {
   PropertyList,
   PropertyRow,
 } from '@/features/shared/components/detail'
-import { DetailSections } from '@/features/shared/components/detail-sheet'
 import { useDetailTab } from '@/features/shared/components/detail-sheet-layout'
 import { EmptyState } from '@/features/shared/components/empty-state'
 import { ErrorState } from '@/features/shared/components/error-state'
@@ -613,7 +612,7 @@ export default function AssetDetailPage() {
                 </TabsContent>
               )}
               <TabsContent value="found">
-                <DetailSections>
+                <DetailSectionList>
                   <AssetAttributionSection
                     assetId={asset.id}
                     assetName={asset.name}
@@ -628,7 +627,7 @@ export default function AssetDetailPage() {
                     assetName={asset.name}
                     properties={asset.metadata}
                   />
-                </DetailSections>
+                </DetailSectionList>
               </TabsContent>
               {/* Open ports of the addresses a domain or subdomain resolves to. */}
               <TabsContent value="ports">
