@@ -253,7 +253,6 @@ export function ToolSourcesSection() {
 
   return (
     <SettingsPage
-      wide
       title={t('toolSources.title', 'Tool source keys')}
       description={t(
         'toolSources.desc',

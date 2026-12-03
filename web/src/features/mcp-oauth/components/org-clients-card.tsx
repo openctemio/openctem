@@ -30,6 +30,7 @@ import {
 import { confirmName } from '@/lib/confirm-name'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useTranslation } from '@/context/i18n-provider'
+import { EmptyState } from '@/features/shared'
 
 interface OrgClientsCardProps {
   canEdit: boolean
@@ -129,9 +130,7 @@ export function OrgClientsCard({ canEdit }: OrgClientsCardProps) {
         {isLoading ? (
           <Skeleton className="h-16 w-full" />
         ) : !data || data.data.length === 0 ? (
-          <p className="text-muted-foreground text-sm">
-            {t('mcp.orgClients.none', 'None registered.')}
-          </p>
+          <EmptyState title={t('mcp.orgClients.none', 'None registered.')} />
         ) : (
           <ul className="divide-y rounded-md border">
             {data.data.map((c) => (

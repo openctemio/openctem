@@ -664,7 +664,7 @@
   "scope.settings.addressHint.never": "Không gợi ý địa chỉ mà tên trong phạm vi trỏ tới. Các tên vẫn được quét.",
   "scope.settings.addressLabel": "Địa chỉ mà tên miền của bạn trỏ tới",
   "scope.settings.addressMode.ask": "Hỏi từng địa chỉ",
-  "scope.settings.addressMode.auto_strong": "Tự động thêm khi bằng chứng rõ ràng (mặc định)",
+  "scope.settings.addressMode.auto_strong": "Tự động thêm (mặc định)",
   "scope.settings.addressMode.never": "Không bao giờ gợi ý",
   "scope.settings.addressStrict": "Đang áp dụng phê duyệt quét nghiêm ngặt, nên hiện chưa có gì được thêm tự động.",
   "scope.settings.advanced": "{count, plural, other {Nâng cao, # tùy chọn}}",
