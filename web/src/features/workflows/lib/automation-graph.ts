@@ -78,10 +78,22 @@ export function automationConnectionRule(
   const types = new Map(nodes.map((n) => [n.id, n.type]))
   return (source, target) => {
     if (types.get(target) === 'trigger') {
-      return { ok: false, reason: 'A trigger starts a run; nothing can lead into it.' }
+      return {
+        ok: false,
+        reason: {
+          key: 'automations.canvas.connect.intoTrigger',
+          text: 'A trigger starts a run; nothing can lead into it.',
+        },
+      }
     }
     if (wouldCreateCycle(edges, source, target)) {
-      return { ok: false, reason: 'This connection would make a loop; a run must end.' }
+      return {
+        ok: false,
+        reason: {
+          key: 'automations.canvas.connect.loop',
+          text: 'This connection would make a loop; a run must end.',
+        },
+      }
     }
     return { ok: true }
   }
