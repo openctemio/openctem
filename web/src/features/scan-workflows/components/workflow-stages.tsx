@@ -227,7 +227,7 @@ export function WorkflowStages({
               >
                 {t('workflowStages.stage', 'Stage {n}', { n: idx + 1 })}
                 {stage.length > 1 && (
-                  <Badge variant="outline" className="px-1.5 py-0 text-[10px] font-normal">
+                  <Badge variant="outline" className="px-1.5 font-normal">
                     {t('workflowStages.parallel', '{n} in parallel', { n: stage.length })}
                   </Badge>
                 )}
@@ -323,7 +323,7 @@ function StepCard({
           )}
         </div>
         {tone && (
-          <Badge variant="outline" className="shrink-0 px-1.5 py-0 text-[10px]">
+          <Badge variant="outline" className="shrink-0 px-1.5">
             {t(`workflowStages.status.${tone}`, tone)}
           </Badge>
         )}

@@ -124,11 +124,16 @@ export function SessionsCard({ sessions, isLoading, onChanged, activeApiKeys }: 
             return (
               <li key={s.id} className="border-t border-border-subtle py-3.5">
                 <div className="flex min-w-0 items-start gap-3">
-                  <Icon className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" />
+                  <Icon className="mt-2.5 h-5 w-5 shrink-0 text-muted-foreground" />
                   <div className="min-w-0 flex-1 space-y-0.5">
                     {/* Sign out sits on the device line, so the details below keep
                           the full width on a phone. */}
-                    <div className="flex items-start gap-2">
+                    {/* The line is as tall as the Sign out button, so the current
+                          device (no button) and the others have the same row height. */}
+                    <div
+                      data-slot="session-title-line"
+                      className="flex min-h-control items-center gap-2 max-md:min-h-control-touch"
+                    >
                       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
                         <span className="font-medium">
                           {t('account.sessions.browserOn', '{browser} on {os}', {

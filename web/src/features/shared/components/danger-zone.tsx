@@ -56,7 +56,7 @@ export function DangerZone({
 interface DangerZoneItemProps {
   title: string
   description?: ReactNode
-  /** The button(s) or link. Usually one ghost button with a destructive icon. */
+  /** One ghost Button (a link is a ghost Button asChild), so every row's action looks the same. */
   action: ReactNode
 }
 
