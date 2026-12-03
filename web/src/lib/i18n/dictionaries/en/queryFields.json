@@ -90,6 +90,7 @@
   "queryFields.findings.informational": "Info or no severity: no SLA, lowest priority",
   "queryFields.findings.is_in_kev": "Listed as known exploited",
   "queryFields.findings.is_reachable": "The vulnerable code is reachable",
+  "queryFields.findings.kev_past_due": "Known exploited and past its CISA due date",
   "queryFields.findings.kev_ransomware": "Known to be used by ransomware",
   "queryFields.findings.last_reopened_at": "When it was last reopened",
   "queryFields.findings.last_seen_at": "When last seen, e.g. last_seen<7d",
