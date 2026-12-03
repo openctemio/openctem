@@ -39,7 +39,18 @@ export function MetaLine({
    */
   oneLine?: boolean
 }) {
-  const shown = items.filter((i) => i !== null && i !== undefined && i !== false && i !== '')
+  // A text part said twice is said once (owner rule: no duplicated text). A
+  // scan with no schedule read "Manual Manual": its schedule kind and its
+  // state are both "Manual". Parts that are not plain text are kept as given.
+  const seen = new Set<string>()
+  const shown = items.filter((i) => {
+    if (i === null || i === undefined || i === false || i === '') return false
+    if (typeof i !== 'string') return true
+    const key = i.trim().toLocaleLowerCase()
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
   if (shown.length === 0) return null
   return (
     <p

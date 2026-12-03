@@ -43,6 +43,7 @@ import type { CtemCycle } from '../types'
 import { CharterOutcome } from './charter-outcome'
 import { CharterExclusionsField } from './charter-exclusions-field'
 import { CharterAttackerProfilesField } from './charter-attacker-profiles-field'
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 
 function NotSet() {
   const { t } = useTranslation()
@@ -245,7 +246,7 @@ export function CycleScopeTab({ cycle }: { cycle: CtemCycle }) {
         ),
         cell: ({ row }) => {
           const type = row.original.asset_type
-          if (!type) return <span>—</span>
+          if (!type) return <EmptyCell />
           return <span>{t(`assets.typeLabel.${type}`, type.replace(/_/g, ' '))}</span>
         },
       },

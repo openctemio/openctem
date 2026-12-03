@@ -43,7 +43,7 @@ import {
   formatAbsoluteTime,
   formatCount,
   formatDuration,
-  formatRelativeTime,
+  formatTimeAgo,
 } from '@/lib/format-metric'
 import { safeInternalHref } from '@/lib/safe-href'
 import { cn } from '@/lib/utils'
@@ -215,7 +215,7 @@ function Freshness({ asOf, stale }: { asOf: string; stale: boolean }) {
     <p className="mt-auto flex flex-wrap items-center gap-2 pt-2 text-cap text-muted-foreground">
       <span title={formatAbsoluteTime(asOf, locale)}>
         {t('dashboardKit.freshness.updated', 'Updated {time}', {
-          time: formatRelativeTime(asOf, locale),
+          time: formatTimeAgo(asOf, locale),
         })}
       </span>
       {stale && (

@@ -11,6 +11,7 @@ import { Badge } from '@/components/ui/badge'
 import { useTranslation } from '@/context/i18n-provider'
 import { SEVERITY_BADGE_SOFT } from '@/lib/severity-colors'
 import { cn } from '@/lib/utils'
+import { CellNameLine } from '@/features/shared/components/cell-name-line'
 
 import type { RoleRisk, RoleSummary } from '../types/role.types'
 
@@ -99,20 +100,12 @@ export function RoleRiskBadge({ risk, className }: { risk: RoleRisk; className?:
  * One line under a role's name: why it is risky (when it is) and the areas it
  * changes, then those it only views. `max` caps the areas shown.
  */
-export function RoleSummaryLine({
-  summary,
-  max = 4,
-  className,
-  id,
-  clamp,
-}: {
-  summary: RoleSummary | undefined
-  max?: number
-  className?: string
-  id?: string
-  /** Two lines at most (a table cell): a longer line ends in an ellipsis, its full text the title. */
-  clamp?: boolean
-}) {
+/**
+ * What a role lets its holders do, as plain sentences ("Passes every
+ * permission check. Changes AI triage, Assets and 3 more."): the role list's
+ * one-line note and RoleSummaryLine share it. Null when there is nothing to say.
+ */
+export function useRoleSummaryText(summary: RoleSummary | undefined, max = 4): string | null {
   const { t } = useTranslation()
   const words = useRoleWords()
   if (!summary) return null
@@ -138,7 +131,25 @@ export function RoleSummaryLine({
   }
   if (parts.length === 0) return null
   // Sentences, not a dotted list: each part starts a new sentence.
-  const line = parts.map((p) => `${p.charAt(0).toUpperCase()}${p.slice(1)}.`).join(' ')
+  return parts.map((p) => `${p.charAt(0).toUpperCase()}${p.slice(1)}.`).join(' ')
+}
+
+export function RoleSummaryLine({
+  summary,
+  max = 4,
+  className,
+  id,
+  clamp,
+}: {
+  summary: RoleSummary | undefined
+  max?: number
+  className?: string
+  id?: string
+  /** Two lines at most (a table cell): a longer line ends in an ellipsis, its full text the title. */
+  clamp?: boolean
+}) {
+  const line = useRoleSummaryText(summary, max)
+  if (!line) return null
   return (
     <p
       id={id}
@@ -153,4 +164,14 @@ export function RoleSummaryLine({
       {line}
     </p>
   )
+}
+
+/**
+ * A role list's Risk cell on one line: the risk badge, then what the role
+ * lets its holders do as a muted note that ends in an ellipsis (its full
+ * text in the title).
+ */
+export function RoleRiskCell({ summary }: { summary: RoleSummary }) {
+  const line = useRoleSummaryText(summary, 3)
+  return <CellNameLine name={<RoleRiskBadge risk={summary.risk} />} note={line} />
 }

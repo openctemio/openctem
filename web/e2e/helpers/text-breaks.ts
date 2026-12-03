@@ -735,9 +735,13 @@ function vary(row: unknown, i: number, depth = 0): unknown {
     // (lists that show no due date ignore the extra field).
     if (!Object.keys(o).some((k) => DUE.test(k)) && 'status' in o && ('name' in o || 'title' in o))
       o.due_date = null
+    // Every sixth row is over a year late: a past year's date and a
+    // three-digit overdue mark are the widest a due cell gets ("Oct 10, 2025"
+    // beside "419 d overdue" overlapped in the fix plan, review 2026-12-03).
     for (const k of Object.keys(o)) {
       if (DUE.test(k) && o[k] == null && i % 3 !== 2) {
-        o[k] = new Date(Date.now() + (i % 3 === 0 ? -1 : 1) * 23 * 86_400_000).toISOString()
+        const days = i % 6 === 0 ? -419 : i % 3 === 0 ? -23 : 23
+        o[k] = new Date(Date.now() + days * 86_400_000).toISOString()
         // The server's own late flag goes with a past date.
         if (i % 3 === 0 && 'is_overdue' in o) o.is_overdue = true
       }
