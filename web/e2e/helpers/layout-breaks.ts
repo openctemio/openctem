@@ -1029,7 +1029,9 @@ export function layoutRoutes(
     test.describe.configure({ mode: 'parallel' })
     for (const route of list) {
       test(`${route}`, async ({ page, baseURL }, testInfo) => {
-        test.setTimeout(FULL ? 600_000 : 240_000)
+        // The detail sheet's tabs and sections (walkLayer) take up to about
+        // two minutes per sheet width.
+        test.setTimeout(FULL ? 600_000 : 480_000)
         const report: Record<string, Breaks | string> = {}
         for (const v of variants()) {
           await page.unrouteAll({ behavior: 'ignoreErrors' })
