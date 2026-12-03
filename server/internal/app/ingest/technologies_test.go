@@ -17,6 +17,10 @@ type fakeTechRepo struct {
 	upserted []assettech.Technology
 }
 
+func (f *fakeTechRepo) OpenSoftwareFindings(context.Context, shared.ID, shared.ID, assettech.FindingViewer) ([]assettech.SoftwareFindings, error) {
+	return nil, nil
+}
+
 func (f *fakeTechRepo) Enrich(_ context.Context, _ shared.ID, techs []assettech.Technology) error {
 	f.upserted = append(f.upserted, techs...)
 	return nil

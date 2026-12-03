@@ -1,0 +1,123 @@
+package postgres
+
+import (
+	"context"
+	"fmt"
+
+	"github.com/openctemio/openctem/server/pkg/domain/ingestreport"
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
+)
+
+// CI runs that close findings (docs/architecture/branch-only-findings.md,
+// "CI runs that close findings"): a judged, OIDC-verified CI run on the
+// default or a protected branch, every report an explicitly full scan that
+// dropped nothing. The "scan profile" of a CI sighting is its pipeline: the
+// workflow of one repository that ran the tool.
+
+// notSightedByRunSQL is true when the run did not record the fingerprint.
+const notSightedByRunSQL = `NOT EXISTS (SELECT 1 FROM ci_run_findings crs
+	WHERE crs.run_id = $4 AND crs.tenant_id = $1 AND crs.fingerprint = %s)`
+
+// AutoFixBranchOccurrencesNotInRun marks the open occurrences on branchID of
+// the tool's findings that the run did not report as auto_fixed and returns
+// their findings. Tenant-scoped; nothing while a re-key is running.
+func (r *FindingRepository) AutoFixBranchOccurrencesNotInRun(ctx context.Context, tenantID, branchID shared.ID, toolName string, runID shared.ID) ([]shared.ID, error) {
+	if toolName == "" || runID.IsZero() || autoResolvePaused(ctx, r.db, tenantID.String()) {
+		return nil, nil
+	}
+	rows, err := r.db.QueryContext(ctx, `
+		UPDATE finding_branch_occurrences o
+		SET status = 'auto_fixed', resolved_at = NOW(), resolved_reason = 'not_seen_in_scan', updated_at = NOW()
+		FROM findings f
+		WHERE o.finding_id = f.id
+			AND o.tenant_id = $1
+			AND f.tenant_id = $1
+			AND o.branch_id = $2
+			AND o.status = 'open'
+			AND COALESCE(f.last_seen_tool, f.tool_name) = $3
+			AND `+fmt.Sprintf(notSightedByRunSQL, "f.fingerprint")+`
+		RETURNING o.finding_id::text`, tenantID.String(), branchID.String(), toolName, runID.String())
+	if err != nil {
+		return nil, fmt.Errorf("auto-fix branch occurrences not in run: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []shared.ID
+	for rows.Next() {
+		var s string
+		if err := rows.Scan(&s); err != nil {
+			return nil, fmt.Errorf("scan auto-fixed occurrence: %w", err)
+		}
+		if id, err := shared.IDFromString(s); err == nil {
+			out = append(out, id)
+		}
+	}
+	return out, rows.Err()
+}
+
+// CIRunCoverageStaleFindings returns the open default-branch findings of the
+// tool on the repository that the run did not report and whose last
+// sighting was a judged CI run of the same pipeline (nothing saw them after
+// it), how many open default-branch findings of the tool the repository has
+// (for the blinding guard), and how many otherwise stale findings stay open
+// because a protected branch still has them. Never a secret, never a source
+// a person owns. Tenant-scoped.
+func (r *FindingRepository) CIRunCoverageStaleFindings(ctx context.Context, tenantID shared.ID, q ingestreport.CIRunCoverageQuery) (stale []shared.ID, open, keptOnBranch int, err error) {
+	if q.ToolName == "" || q.RunID.IsZero() || q.PipelineID.IsZero() || q.RepositoryID.IsZero() {
+		return nil, 0, 0, nil
+	}
+	rows, err := r.db.QueryContext(ctx, `
+		WITH open_findings AS (
+			SELECT f.id, f.tenant_id, f.branch_id, f.fingerprint, f.last_seen_at
+			FROM findings f
+			JOIN repository_branches rb ON rb.id = f.branch_id AND rb.is_default = true
+			WHERE f.tenant_id = $1
+				AND f.asset_id = $2
+				AND COALESCE(f.last_seen_tool, f.tool_name) = $3
+				AND f.status IN `+autoResolveFromSQL+`
+				AND f.source NOT IN `+coverageProtectedSources+`
+				AND NOT `+secretFindingSQL("f")+`
+		), candidates AS (
+			SELECT o.id, o.tenant_id, o.branch_id, COUNT(*) OVER () AS open_total,
+				(`+fmt.Sprintf(notSightedByRunSQL, "o.fingerprint")+`
+				AND EXISTS (
+					SELECT 1 FROM (
+						SELECT cr.pipeline_id, cr.evaluated_at
+						FROM ci_run_findings lf
+						JOIN ci_runs cr ON cr.id = lf.run_id AND cr.tenant_id = lf.tenant_id
+						WHERE lf.tenant_id = $1 AND lf.fingerprint = o.fingerprint AND cr.id <> $4
+						ORDER BY cr.created_at DESC
+						LIMIT 1
+					) last_run
+					WHERE last_run.pipeline_id = $5
+						AND last_run.evaluated_at IS NOT NULL
+						AND o.last_seen_at <= last_run.evaluated_at
+				)) AS stale
+			FROM open_findings o
+		)
+		SELECT c.id::text, c.open_total, c.stale,
+			c.stale AND `+openOnOtherCountingBranchSQL("c")+` AS kept
+		FROM candidates c`,
+		tenantID.String(), q.RepositoryID.String(), q.ToolName, q.RunID.String(), q.PipelineID.String())
+	if err != nil {
+		return nil, 0, 0, fmt.Errorf("ci run coverage stale findings: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var (
+			idStr         string
+			isStale, kept bool
+		)
+		if err := rows.Scan(&idStr, &open, &isStale, &kept); err != nil {
+			return nil, 0, 0, fmt.Errorf("scan ci run coverage candidate: %w", err)
+		}
+		switch {
+		case kept:
+			keptOnBranch++
+		case isStale:
+			if id, err := shared.IDFromString(idStr); err == nil {
+				stale = append(stale, id)
+			}
+		}
+	}
+	return stale, open, keptOnBranch, rows.Err()
+}

@@ -59,7 +59,54 @@ flowchart TD
 
 The ingest output reports `endpoints_created`, `endpoints_updated`,
 `endpoints_refused`, `endpoints_no_evidence`, `endpoints_static`,
-`endpoints_over_cap` and `legacy_url_assets_folded`.
+`endpoints_over_cap`, `endpoints_from_findings` and `legacy_url_assets_folded`.
+
+### Endpoints a finding proves
+
+A scanner finding at a path no crawl listed proves that the path exists. Before
+this, such a finding was counted under a folder of the path tree that had no
+endpoint, and the pane beside it had nothing to open. `planFindingEndpoints`
+(`internal/app/ingest/processor_endpoints.go`) adds the path of each finding
+with a web URL (`web.url`, else an http(s) `location.path`, the same choice as
+the location key) as an endpoint, normalised by `webendpoint.ObserveFinding`.
+
+The URL is sensor input, so:
+
+- the source is `dast`, set by the platform; the report never chooses it, so no
+  finding can make a path read as crawled or guessed;
+- the endpoint lands only on the finding's own `web_origin` asset of the
+  report, at that asset's origin (no asset is added for it), and goes through
+  the same checks as the report's endpoints: a command-bound report's targets
+  must cover the origin, the persisted origin must be an `http_service` this
+  ingest may change, path exclusions mark it `in_scope = false`, and the
+  per-origin caps hold;
+- a path discovery job (`enumerate.web_paths`, `enumerate.web_params`) adds
+  none: its endpoints need response evidence, and a finding would bypass it;
+- refused: a finding about a parameter (the scan sent test values to it), a
+  path with a dot segment (raw or encoded), an encoded slash or percent sign, a
+  malformed escape, or a character only a payload puts in a path (quotes,
+  brackets, angle brackets, white space, semicolons, back slashes); an answer
+  that says the path does not exist or failed (any 4xx but 401 and 403, any
+  5xx; an unknown status is accepted); a static file;
+- the query is dropped: no parameter name or value is stored;
+- such an observation is `FromFinding`: it adds the endpoint when the origin
+  does not list it and never changes a listed one (status, signature, last
+  sighting, sources), and it raises no `web_endpoint_events` row and no alert,
+  because the finding is announced itself. A report's own endpoint of the same
+  path wins.
+
+The finding is then linked to the endpoint like any other (see
+[Findings on a path](#findings-on-a-path)): the endpoints are stored before the
+findings, so the web location resolves to it. The link makes the finding count
+at that endpoint's method and lists it in the endpoint sheet.
+
+**Stored findings.** `refingerprint -finding-endpoints` (dry run by default,
+`-apply` to write, `-tenant` for one organization) runs the same rules over the
+open findings at a URL of a live `http_service` asset whose web location names
+no endpoint, records the endpoints under that asset (path exclusions must be
+readable, else the tenant is skipped), and links the findings that have a web
+location. It writes one `web_endpoints.backfilled` audit entry per tenant it
+changed, and a second run adds nothing.
 
 ### Source and response evidence (RFC-056 §9)
 
@@ -205,7 +252,10 @@ parameter and link where the new report brings none; the status is the latest.
 **Path tree.** `OriginOpenFindings` joins the link and returns the endpoint's
 template and method with each group; the join also requires the endpoint's
 origin to be the finding's asset. Findings stored before this table existed
-have no row and keep the approximate mapping until their next sighting.
+have no row and keep the approximate mapping until their next sighting. A finding whose
+path no endpoint records is still counted at that path, and the pane lists it
+(see [Endpoints a finding proves](#endpoints-a-finding-proves) for why that is
+now rare).
 
 **Importers.** Which tools fill `web.method` and `web.endpoint_ref` is a
 property of the producer (the sensor tool parsers, the CTIS importers); the

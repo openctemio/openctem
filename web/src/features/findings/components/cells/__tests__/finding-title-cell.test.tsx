@@ -6,6 +6,28 @@ import { FindingTitleCell, TARGET_MIDDLE, shownTarget } from '../finding-title-c
 import { findingLocation } from '../../../lib/finding-location'
 
 describe('FindingTitleCell', () => {
+  it("with the row's CVE shows the product, not the id again; the full title stays on hover and in the name", () => {
+    render(
+      <FindingTitleCell
+        title="CVE-2026-109618 in jackson-databind 2.9.10"
+        cve="CVE-2026-109618"
+        onOpen={() => {}}
+        findingId="f-9"
+        openLabel="CVE-2026-109618 in jackson-databind 2.9.10, view details"
+      />
+    )
+    const link = screen.getByRole('link', {
+      name: 'CVE-2026-109618 in jackson-databind 2.9.10, view details',
+    })
+    expect(link).toHaveTextContent(/^jackson-databind 2\.9\.10$/)
+    expect(link).toHaveAttribute('title', 'CVE-2026-109618 in jackson-databind 2.9.10')
+  })
+
+  it('without a cve prop the title is shown whole', () => {
+    render(<FindingTitleCell title="CVE-2026-109618 in jackson-databind" />)
+    expect(screen.getByText('CVE-2026-109618 in jackson-databind')).toBeInTheDocument()
+  })
+
   it('with href the title is a link: a plain click opens the drawer, a modified click the page', () => {
     const onOpen = vi.fn()
     const onRow = vi.fn()

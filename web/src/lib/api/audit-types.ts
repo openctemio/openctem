@@ -347,6 +347,7 @@ const ACTION_LABEL_OVERRIDES: Record<string, string> = {
   'auth.refresh_grace': 'Refresh token accepted again within the grace period',
   'ci_trust_config.new_repositories_decided': 'CI trust new repositories decided',
   'scope_target.provider_kept': 'Provider shared addresses kept in scope',
+  'web_endpoints.backfilled': 'Web endpoints recorded from findings',
   'scope_target.provider_moved': 'Provider shared addresses moved out of scope',
   'finding.bulk_updated': 'Findings bulk updated',
   'campaign.group_added': 'Campaign group added',

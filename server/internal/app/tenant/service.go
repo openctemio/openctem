@@ -2959,6 +2959,54 @@ func (s *TenantService) UpdateLicensePolicySettings(
 	return &after, nil
 }
 
+// GetBranchStateSettings returns how the organization shows a finding's
+// per-branch state (the default when unset).
+func (s *TenantService) GetBranchStateSettings(ctx context.Context, tenantID string) (*tenantdom.BranchStateSettings, error) {
+	parsedID, err := shared.IDFromString(tenantID)
+	if err != nil {
+		return nil, fmt.Errorf("%w: invalid id format", shared.ErrValidation)
+	}
+	t, err := s.repo.GetByID(ctx, parsedID)
+	if err != nil {
+		return nil, err
+	}
+	bs := t.TypedSettings().BranchState
+	bs.StaleAfterDays = bs.EffectiveStaleAfterDays()
+	return &bs, nil
+}
+
+// BranchStaleAfterDays is GetBranchStateSettings' effective value, the
+// default when the settings cannot be read (a display threshold only).
+func (s *TenantService) BranchStaleAfterDays(ctx context.Context, tenantID shared.ID) int {
+	bs, err := s.GetBranchStateSettings(ctx, tenantID.String())
+	if err != nil || bs == nil {
+		return tenantdom.DefaultBranchStaleAfterDays
+	}
+	return bs.StaleAfterDays
+}
+
+// UpdateBranchStateSettings replaces the section and audits the change.
+func (s *TenantService) UpdateBranchStateSettings(ctx context.Context, tenantID string, bs tenantdom.BranchStateSettings,
+	actx auditapp.AuditContext) (*tenantdom.BranchStateSettings, error) {
+	var before tenantdom.BranchStateSettings
+	t, err := s.writeSettingsSection(ctx, tenantID, tenantdom.SectionBranchState, func(t *tenantdom.Tenant) error {
+		before = t.TypedSettings().BranchState
+		return t.UpdateBranchStateSettings(bs)
+	})
+	if err != nil {
+		return nil, err
+	}
+	after := t.TypedSettings().BranchState
+	actx.TenantID = tenantID
+	event := auditapp.NewSuccessEvent(audit.ActionTenantSettingsUpdated, audit.ResourceTypeTenant, tenantID).
+		WithChanges(auditapp.DiffChanges(before, after)).
+		WithMessage("Branch state settings updated").
+		WithMetadata("section", tenantdom.SectionBranchState).
+		WithMetadata("stale_after_days", after.StaleAfterDays)
+	s.logAudit(ctx, actx, event)
+	return &after, nil
+}
+
 // GetCycleSettings returns the organization's CTEM cycle policy. The zero
 // value (coverage SLO advisory) is the default.
 func (s *TenantService) GetCycleSettings(ctx context.Context, tenantID string) (*tenantdom.CycleSettings, error) {
