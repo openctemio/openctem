@@ -285,13 +285,13 @@ func (r *SoftwareMatchRepository) DequeueTenants(ctx context.Context, limit int)
 
 // TenantMatches (see softwarematch.Store).
 func (r *SoftwareMatchRepository) TenantMatches(ctx context.Context, tenantID shared.ID, currentSince time.Time, limit int) ([]softwarematch.Match, error) {
-	return r.matches(ctx, `s.tenant_id = $1 AND s.superseded_at IS NULL AND s.version_state = 'established' AND s.last_seen_at >= $2`, limit,
+	return r.matches(ctx, `s.tenant_id = $1 AND s.superseded_at IS NULL AND s.gone_at IS NULL AND s.version_state = 'established' AND s.last_seen_at >= $2`, limit,
 		tenantID.String(), currentSince)
 }
 
 // AssetMatches (see softwarematch.Store).
 func (r *SoftwareMatchRepository) AssetMatches(ctx context.Context, tenantID, assetID shared.ID) ([]softwarematch.Match, error) {
-	return r.matches(ctx, `s.tenant_id = $1 AND s.asset_id = $2 AND s.superseded_at IS NULL AND s.version_state = 'established'`, 10_000,
+	return r.matches(ctx, `s.tenant_id = $1 AND s.asset_id = $2 AND s.superseded_at IS NULL AND s.gone_at IS NULL AND s.version_state = 'established'`, 10_000,
 		tenantID.String(), assetID.String())
 }
 
@@ -307,7 +307,7 @@ func (r *SoftwareMatchRepository) matches(ctx context.Context, where string, lim
 			(m.condition_product_id IS NOT NULL AND EXISTS (
 				SELECT 1 FROM asset_software c
 				WHERE c.tenant_id = s.tenant_id AND c.asset_id = s.asset_id
-				  AND c.product_id = m.condition_product_id AND c.superseded_at IS NULL)),
+				  AND c.product_id = m.condition_product_id AND c.superseded_at IS NULL AND c.gone_at IS NULL)),
 			r.description, COALESCE(r.severity, ''), r.cvss_score, COALESCE(r.cvss_vector, ''), r.cwes,
 			(k.cve_id IS NOT NULL), COALESCE(e.epss_score, 0),
 			s.source = 'package', COALESCE(v.purl, ''),
@@ -486,7 +486,7 @@ func (r *SoftwareMatchRepository) LinkStates(ctx context.Context, tenantID share
 		err := r.db.QueryRowContext(ctx, `
 			SELECT
 				EXISTS (SELECT 1 FROM asset_software WHERE tenant_id = $1 AND asset_id = $2 AND product_id = $3
-					AND software_version_id = $4 AND location = $5 AND superseded_at IS NULL AND last_seen_at >= $6),
+					AND software_version_id = $4 AND location = $5 AND superseded_at IS NULL AND gone_at IS NULL AND last_seen_at >= $6),
 				(SELECT matched_at IS NOT NULL FROM software_versions WHERE id = $4 AND (tenant_id IS NULL OR tenant_id = $1)),
 				(SELECT name FROM software_products WHERE id = $3 AND (tenant_id IS NULL OR tenant_id = $1)),
 				(SELECT raw FROM software_versions WHERE id = $4 AND (tenant_id IS NULL OR tenant_id = $1))`,
@@ -512,7 +512,7 @@ func (r *SoftwareMatchRepository) LinkStates(ctx context.Context, tenantID share
 			FROM asset_software s
 			JOIN software_versions v ON v.id = s.software_version_id AND (v.tenant_id IS NULL OR v.tenant_id = s.tenant_id)
 			WHERE s.tenant_id = $1 AND s.asset_id = $2 AND s.product_id = $3 AND s.software_version_id <> $4
-			  AND s.location = $5 AND s.superseded_at IS NULL AND s.version_state = 'established' AND s.last_seen_at >= $6
+			  AND s.location = $5 AND s.superseded_at IS NULL AND s.gone_at IS NULL AND s.version_state = 'established' AND s.last_seen_at >= $6
 			ORDER BY s.last_seen_at DESC
 			LIMIT 1`,
 			tenantID.String(), k.AssetID.String(), k.ProductID.String(), k.VersionID.String(), k.Location, currentSince).
@@ -531,8 +531,9 @@ func (r *SoftwareMatchRepository) LinkStates(ctx context.Context, tenantID share
 }
 
 // UpdateObservedVersion (see softwarematch.Store). Only the version fields
-// of the finding's version_match evidence and its component change; the
-// status, closure and timestamps of the finding do not.
+// of the finding's version_match evidence, its component and (when it is
+// still the matcher's own) the version in its title change; the status,
+// closure and timestamps of the finding do not.
 func (r *SoftwareMatchRepository) UpdateObservedVersion(ctx context.Context, tenantID shared.ID, refs []softwarematch.ObservedVersionRef) (int, error) {
 	total := 0
 	for _, ref := range refs {
@@ -549,11 +550,15 @@ func (r *SoftwareMatchRepository) UpdateObservedVersion(ctx context.Context, ten
 		res, err := r.db.ExecContext(ctx, `
 			UPDATE findings f
 			SET metadata = jsonb_set(f.metadata, '{version_match}', COALESCE(f.metadata->'version_match', '{}'::jsonb) || $3::jsonb),
+			    -- The title names the version it is observed on now, when it is
+			    -- still the matcher's own ("CVE in Product version").
+			    title = CASE WHEN f.title = f.rule_id || ' in ' || (f.metadata->'version_match'->>'product') || ' ' || (f.metadata->'version_match'->>'version')
+			                 THEN f.rule_id || ' in ' || (f.metadata->'version_match'->>'product') || ' ' || $6::text ELSE f.title END,
 			    component_id = $4, updated_at = NOW()
 			WHERE f.tenant_id = $1 AND f.id = $2 AND `+matcherOwnedSQL+`
 			  AND `+vulnerability.OpenStatusSQL("f.status")+`
 			  AND f.metadata->'version_match'->>'version_id' IS DISTINCT FROM $5`,
-			tenantID.String(), ref.FindingID.String(), string(patch), ref.VersionID.String(), ref.VersionID.String())
+			tenantID.String(), ref.FindingID.String(), string(patch), ref.VersionID.String(), ref.VersionID.String(), ref.Version)
 		if err != nil {
 			return total, fmt.Errorf("observed version: %w", err)
 		}

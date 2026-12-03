@@ -229,7 +229,9 @@ func TestScanConfigRedaction_Export(t *testing.T) {
 			if err := json.Compact(&buf, rec.Body.Bytes()); err != nil {
 				t.Fatal(err)
 			}
-			assertRedaction(t, buf.String(), c.reveal)
+			// An export is masked for every caller, writers included: the
+			// file leaves the platform.
+			assertRedaction(t, buf.String(), false)
 		})
 	}
 }

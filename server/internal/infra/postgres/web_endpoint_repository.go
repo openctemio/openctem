@@ -69,6 +69,11 @@ func (r *WebEndpointRepository) Record(ctx context.Context, tenantID, originAsse
 	kept := make([]webendpoint.Observation, 0, len(obs))
 	for _, o := range obs {
 		if _, had := existing[o.TemplateHash]; had {
+			if o.FromFinding {
+				// A finding's URL never changes an endpoint the origin
+				// already lists (its status, signature or last sighting).
+				continue
+			}
 			kept = append(kept, o)
 			res.Updated++
 			continue
@@ -178,7 +183,7 @@ func changeEvents(kept []webendpoint.Observation, existing map[string]priorEndpo
 	var out []endpointEvent
 	for _, o := range kept {
 		id, ok := ids[o.TemplateHash]
-		if !ok {
+		if !ok || o.FromFinding { // the finding is the change; its endpoint is not another
 			continue
 		}
 		prior, had := existing[o.TemplateHash]
@@ -268,6 +273,7 @@ func dedupObservations(obs []webendpoint.Observation) []webendpoint.Observation 
 			}
 		}
 		out[i].OutOfScope = out[i].OutOfScope || o.OutOfScope
+		out[i].FromFinding = out[i].FromFinding && o.FromFinding
 		if out[i].Evidence == nil {
 			out[i].Evidence = o.Evidence
 		}

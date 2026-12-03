@@ -121,7 +121,7 @@ func TestSecretNotAutoResolved_DefaultBranchScan(t *testing.T) {
 	f.receipt(t, cmd)
 	q := ingestreport.CoverageQuery{AssetIDs: []shared.ID{f.repoAsset}, ToolName: "nuclei", ProfileID: f.profile.String(), SeenScanIDs: []string{today}, CommandID: cmd}
 
-	stale, open, err := repo.RepoCoverageStaleFindings(ctx, f.tenant, q)
+	stale, open, _, err := repo.RepoCoverageStaleFindings(ctx, f.tenant, q)
 	if err != nil {
 		t.Fatal(err)
 	}

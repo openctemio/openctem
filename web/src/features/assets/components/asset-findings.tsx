@@ -64,6 +64,12 @@ const typeConfig: Record<AssetFinding['type'], { label: string; icon: React.Elem
   compliance: { label: 'Compliance', icon: Shield },
 }
 
+/** Whether a rule id and a CVE id name the same thing (case and spaces aside). */
+export function sameIdentifier(a?: string | null, b?: string | null): boolean {
+  if (!a || !b) return false
+  return a.trim().toUpperCase() === b.trim().toUpperCase()
+}
+
 /**
  * Map API finding to the AssetFinding shape used by this component.
  */
@@ -239,6 +245,7 @@ export function AssetFindings({
                     className="text-sm"
                     titleLines={2}
                     title={finding.title}
+                    cve={finding.cveId}
                     target={finding.place}
                     chips={<FindingStatusBadge status={finding.status} />}
                   />
@@ -256,7 +263,10 @@ export function AssetFindings({
                     </span>
                     {finding.cveId && <span className="font-mono">{finding.cveId}</span>}
                     {finding.cvssScore && <span>CVSS {finding.cvssScore}</span>}
-                    {finding.rule && <span className="font-mono break-all">{finding.rule}</span>}
+                    {/* A version match's rule id is its CVE id: name it once. */}
+                    {finding.rule && !sameIdentifier(finding.rule, finding.cveId) && (
+                      <span className="font-mono break-all">{finding.rule}</span>
+                    )}
                     <span>
                       {t('assets.findings.firstSeen', 'First seen {date}', {
                         date: formatDate(new Date(finding.firstSeen)),

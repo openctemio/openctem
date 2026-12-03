@@ -1311,9 +1311,10 @@ replaces bearer keys.
   `scans:write` see the real values, because they edit them. Sensors claim
   the stored command and are unaffected. As a guard, a `PUT /scans/{id}`
   whose `scanner_config` has `********` where the stored value would be
-  masked keeps the stored value instead of saving the mask. An export taken
-  by a reader holds the masks and must have its secrets re-entered before it
-  is imported.
+  masked keeps the stored value instead of saving the mask. An export
+  (`GET /scans/{id}/export`) holds the masks for every caller, writers
+  included, because the file leaves the platform; its secrets must be
+  re-entered before it is imported.
 
 ## Protocol v2 results ingest
 

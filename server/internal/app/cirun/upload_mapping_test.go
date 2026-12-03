@@ -118,6 +118,7 @@ func (r *memRuns) RecordRunTools(context.Context, shared.ID, shared.ID, []cirun.
 func (r *memRuns) ClearCarriedCapabilities(context.Context, shared.ID, shared.ID, string) error {
 	return nil
 }
+func (r *memRuns) RecordRunCoverageGap(context.Context, shared.ID, shared.ID) error { return nil }
 
 type recIngester struct{ reports []*ctis.Report }
 
