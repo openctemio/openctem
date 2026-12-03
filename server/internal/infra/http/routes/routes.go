@@ -810,6 +810,7 @@ func Register(
 	registerAISettingsRoutes(router, h.AISettings, h.AIMasking, authMiddleware, userSync)
 	registerEmergingThreatRoutes(router, h.EmergingThreat, authMiddleware, userSync, h.ModuleGate.RequireModule(moduledom.ModuleThreatIntel))
 	registerLicensePolicySettingsRoutes(router, h.Tenant, authMiddleware, userSync)
+	registerBranchStateSettingsRoutes(router, h.Tenant, authMiddleware, userSync)
 	registerScanGovernanceRoutes(router, h.ScanGovernance, authMiddleware, userSync)
 	registerScanApprovalRoutes(router, h.Scan.Approvals(), authMiddleware, userSync)
 	registerAssetReconciliationSettingsRoutes(router, h.Tenant, authMiddleware, userSync)

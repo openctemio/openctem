@@ -282,7 +282,10 @@ export interface FindingComponent {
 export interface FindingBranchSighting {
   name: string
   isDefault: boolean
+  isProtected?: boolean
   status: string
+  state?: 'open' | 'fixed' | 'not_scanned'
+  resolvedAt?: string
   firstSeenAt: string
   lastSeenAt: string
   firstCommit?: string
@@ -309,6 +312,7 @@ export interface FindingProvenance {
   lastSeenBranch?: string
   lastSeenCommit?: string
   lastSeenTool?: string
+  staleAfterDays?: number
   branches: FindingBranchSighting[]
   runs: FindingRunSighting[]
   firstRun?: FindingRunSighting
@@ -808,6 +812,10 @@ export interface Finding {
   // Extended: Tracking
   workItemUris?: string[] // linked issues
   occurrenceCount?: number
+  /** Sightings since the finding was decided (not a real issue, accepted risk, duplicate). */
+  decisionSeenCount?: number
+  /** The last of those sightings (ISO time). */
+  decisionLastSeenAt?: string
   duplicateCount?: number
   /** Findings marked as duplicates of this one that the viewer can read. */
   duplicatesMarked?: number

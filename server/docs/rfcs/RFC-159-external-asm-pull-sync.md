@@ -60,7 +60,7 @@ network, and want the results in the platform that runs inside the network. Thre
 - `finding_source_records.stale_at` / `stale_reason`: the edge's own record of a finding goes stale when the edge
   stops seeing it; a new sighting clears it.
 
-Migration `20261202044543_edge_links`.
+Migration `20261203044414_edge_links`.
 
 ### 3.2 Console API
 

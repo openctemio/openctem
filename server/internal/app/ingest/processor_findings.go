@@ -436,18 +436,30 @@ func (p *FindingProcessor) processBatch(
 		func(fm *findingMeta, former []string) { fm.aliasFormer = former })
 
 	// Step 1a: the version-2 identity, computed on the server (RFC-043 §4.2).
-	applyIdentityV2Of(p, tenantID, candidates, func(fm *findingMeta) (shared.ID, *ctis.Finding) { return fm.assetID, &fm.finding },
-		func(fm *findingMeta, k vulnerability.IdentityKey, formers []string) {
-			fm.identity = &k
-			fm.fingerprint = k.Fingerprint()
-			fm.base = ""
-			fm.formers = formers
-			for _, a := range fm.aliasFormer {
-				if a != fm.fingerprint {
-					fm.formers = append(fm.formers, a)
-				}
+	setIdentity := func(fm *findingMeta, k vulnerability.IdentityKey, formers []string) {
+		fm.identity = &k
+		fm.fingerprint = k.Fingerprint()
+		fm.base = ""
+		fm.formers = formers
+		for _, a := range fm.aliasFormer {
+			if a != fm.fingerprint {
+				fm.formers = append(fm.formers, a)
 			}
-		})
+		}
+	}
+	applyIdentityV2Of(p, tenantID, candidates, func(fm *findingMeta) (shared.ID, *ctis.Finding) { return fm.assetID, &fm.finding },
+		setIdentity)
+
+	// Step 1a': in a report that is not a full scan, a SAST result whose
+	// occurrence among twin snippets cannot be trusted takes a key of its
+	// own, so it never lands on (and is never hidden by) a stored copy's
+	// decision (sast_twin_guard.go).
+	if n := guardSASTTwinsOf(ctx, p, tenantID, twinGuardCoverage(report), candidates,
+		func(fm *findingMeta) (shared.ID, *ctis.Finding, *vulnerability.IdentityKey) {
+			return fm.assetID, &fm.finding, fm.identity
+		}, setIdentity); n > 0 {
+		p.logger.Info("ingest: twin snippets keyed apart from their stored copies", "results", n)
+	}
 
 	// Step 1b: a network finding without a CVE used to be keyed without its
 	// port (RFC-043 P0). Hand a row stored under that old key to the first port
@@ -645,14 +657,18 @@ func (p *FindingProcessor) processBatch(
 	// downgraded by validation (regressions).
 	// PERFORMANCE: Single query instead of N queries per existing finding
 	existingFingerprints = p.withoutHumanResolved(ctx, tenantID, existingFingerprints, guardedFingerprints, output)
-	// Only a default-branch run may reopen what was resolved on the default
-	// branch: a feature or pull-request sighting is recorded as a branch
-	// occurrence (step 6) and leaves the status alone.
+	// Only a run on a branch that counts (the default or a protected one)
+	// may reopen what was resolved on the default branch: a feature or
+	// pull-request sighting is recorded as a branch occurrence (step 6) and
+	// leaves the status alone. A protected branch reopens only what a scan
+	// closed as fixed (protected_branch.go).
 	branchSightings := make([]branchSighting, 0, len(validFindings))
 	for _, fm := range validFindings {
 		branchSightings = append(branchSightings, branchSighting{fingerprint: fm.fingerprint, assetID: fm.assetID, branchID: fm.branchID})
 	}
-	existingFingerprints = p.withoutDefaultBranchResolved(ctx, tenantID, existingFingerprints, p.offDefaultBranchFingerprints(ctx, report, branchSightings), output)
+	offDefault := p.offDefaultBranchFingerprints(ctx, report, branchSightings)
+	existingFingerprints = p.withoutDefaultBranchResolved(ctx, tenantID, existingFingerprints, offDefault,
+		p.protectedOffDefault(ctx, tenantID, branchSightings, offDefault), output)
 	if len(existingFingerprints) > 0 {
 		scanner := ""
 		if report.Tool != nil {
@@ -3000,10 +3016,12 @@ func (p *FindingProcessor) offDefaultBranchFingerprints(ctx context.Context, rep
 // withoutDefaultBranchResolved drops from fingerprints the ones sighted only
 // off the default branch (offDefault) whose finding is closed as fixed on the
 // default branch. A finding that exists only on branches (branch-only) still
-// reopens on its branch. When the lookup is unavailable or fails, every
+// reopens on its branch. A sighting on a protected branch (protected, a
+// subset of offDefault) reopens a finding a scan closed as fixed: the
+// release line still has it. When a lookup is unavailable or fails, every
 // off-default fingerprint is withheld: a missed reopen is repaired by the next
 // default-branch run, a wrongful one flips a person's decision.
-func (p *FindingProcessor) withoutDefaultBranchResolved(ctx context.Context, tenantID shared.ID, fingerprints []string, offDefault map[string]bool, output *Output) []string {
+func (p *FindingProcessor) withoutDefaultBranchResolved(ctx context.Context, tenantID shared.ID, fingerprints []string, offDefault, protected map[string]bool, output *Output) []string {
 	if len(offDefault) == 0 {
 		return fingerprints
 	}
@@ -3031,9 +3049,16 @@ func (p *FindingProcessor) withoutDefaultBranchResolved(ctx context.Context, ten
 			resolved[fp] = true
 		}
 	}
+	var onProtected []string
+	for _, fp := range candidates {
+		if protected[fp] && resolved[fp] {
+			onProtected = append(onProtected, fp)
+		}
+	}
+	scanFixed := p.scanFixedAmong(ctx, tenantID, onProtected)
 	kept := make([]string, 0, len(fingerprints))
 	for _, fp := range fingerprints {
-		if offDefault[fp] && resolved[fp] {
+		if offDefault[fp] && resolved[fp] && (!protected[fp] || !scanFixed[fp]) {
 			output.ReopensWithheld++
 			continue
 		}

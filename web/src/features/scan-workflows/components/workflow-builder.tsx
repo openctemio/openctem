@@ -34,7 +34,7 @@ import '@xyflow/react/dist/style.css'
 import { toast } from 'sonner'
 import { ScannerNode, StartNode, EndNode, type ScannerNodeData } from './scanner-node'
 import type { ScanWorkflowStep, UIPosition } from '@/lib/api'
-import { makeIsValidConnection } from '@/components/flow/connection-rules'
+import { connectionMessageText, makeIsValidConnection } from '@/components/flow/connection-rules'
 import { useTranslation } from '@/context/i18n-provider'
 import { DataFlowEdge } from './data-flow-edge'
 import { spreadOverlapping } from '../lib/node-spacing'
@@ -703,7 +703,13 @@ function WorkflowBuilderInner({
     () =>
       makeIsValidConnection((source, target) => {
         if (source === END_NODE_ID || target === START_NODE_ID) {
-          return { ok: false, reason: 'Start only leads into steps, and End only follows them.' }
+          return {
+            ok: false,
+            reason: {
+              key: 'scans.workflowForm.connect.startEnd',
+              text: 'Start only leads into steps, and End only follows them.',
+            },
+          }
         }
         if (source === START_NODE_ID || target === END_NODE_ID) return { ok: true }
         return checkStepConnection(capabilityTable, steps, stepEdges(steps), source, target)
@@ -721,18 +727,18 @@ function WorkflowBuilderInner({
       const sourceId = state.fromNode.id
       const targetId = state.toNode.id
       const adapter = refusal.adapter
-      toast.error(refusal.reason, {
+      toast.error(connectionMessageText(t, refusal.reason), {
         ...(adapter && onInsertAdapter
           ? {
               action: {
-                label: 'Insert step',
+                label: t('scans.workflowForm.connect.insertStep'),
                 onClick: () => onInsertAdapter(sourceId, targetId, adapter),
               },
             }
           : {}),
       })
     },
-    [readOnly, connectionRule, onInsertAdapter]
+    [readOnly, connectionRule, onInsertAdapter, t]
   )
 
   // Handle new connections
@@ -775,7 +781,7 @@ function WorkflowBuilderInner({
           connection.target
         )
         if (!verdict.ok) return
-        if (verdict.warning) toast.warning(verdict.warning)
+        if (verdict.warning) toast.warning(connectionMessageText(t, verdict.warning))
         // Drawn at once; the steps update below redraws it with its label.
         setEdges((eds) =>
           addEdge({ ...connection, type: 'dataFlow', markerEnd: arrow(DATA_STROKE) }, eds)
@@ -795,7 +801,7 @@ function WorkflowBuilderInner({
         }
       }
     },
-    [setEdges, steps, onStepUpdate, readOnly, capabilityTable]
+    [setEdges, steps, onStepUpdate, readOnly, capabilityTable, t]
   )
 
   // Handle node selection (just for highlighting)

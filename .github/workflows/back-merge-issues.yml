@@ -1,0 +1,51 @@
+name: Back-merge Issues
+
+# Release Publish opens "Merge vX.Y.Z back into develop (conflicts)" when it
+# cannot merge a release back into develop by itself. Someone then merges it by
+# hand, and nothing closed the issue. On every push to develop this closes each
+# such open issue whose tag develop now contains (the compare API: develop is
+# ahead of the tag or equal to it), with the evidence in a comment. No checkout,
+# no write to the repository.
+
+on:
+  push:
+    branches: [develop]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: back-merge-issues
+  cancel-in-progress: true
+
+jobs:
+  close:
+    name: Close back-merge issues develop has caught up with
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Close the issues whose tag develop contains
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          gh issue list -R "$REPO" --state open --limit 50 \
+            --search 'in:title "back into develop (conflicts)"' --json number,title \
+            --jq '.[] | "\(.number) \(.title)"' |
+            while read -r n title; do
+              # The title Release Publish writes: "Merge vX.Y.Z back into develop (conflicts)".
+              v="$(printf '%s\n' "$title" | sed -nE 's/^Merge (v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?) back into develop \(conflicts\)$/\1/p')"
+              [ -n "$v" ] || continue
+              status="$(gh api "repos/${REPO}/compare/${v}...${SHA}" --jq .status 2>/dev/null || true)"
+              case "$status" in
+              ahead | identical)
+                gh issue close "$n" -R "$REPO" --comment "develop contains ${v} as of ${SHA} (develop is ${status} of the tag), so the back-merge is done."
+                echo "closed #${n} (${v})" ;;
+              *) echo "#${n} (${v}): develop does not contain it yet (${status:-no answer})" ;;
+              esac
+            done

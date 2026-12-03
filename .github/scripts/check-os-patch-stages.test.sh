@@ -23,6 +23,12 @@ W
 ok()   { bash "$here/check-os-patch-stages.sh" "$df" "$wf" >/dev/null 2>&1 || { echo "FAIL: $1 (want pass)"; fail=1; }; }
 bad()  { bash "$here/check-os-patch-stages.sh" "$df" "$wf" >/dev/null 2>&1 && { echo "FAIL: $1 (want fail)"; fail=1; } || true; }
 ok "fixture"
+# a Dockerfile that upgrades a named list of packages fails; one that upgrades every package passes
+d2="$tmp/repo"; mkdir -p "$d2"
+printf 'FROM alpine:3.24\nRUN apk upgrade --no-cache libssl3 libcrypto3\n' > "$d2/Dockerfile"
+bash "$here/check-os-patch-stages.sh" "$df" "$wf" "$d2" >/dev/null 2>&1 && { echo "FAIL: a named upgrade list (want fail)"; fail=1; }
+printf 'FROM alpine:3.24\nRUN apk upgrade --no-cache && apk add --no-cache curl\n' > "$d2/Dockerfile"
+bash "$here/check-os-patch-stages.sh" "$df" "$wf" "$d2" >/dev/null 2>&1 || { echo "FAIL: a full upgrade (want pass)"; fail=1; }
 sed -i '2d' "$df"; bad "stage without the epoch"
 sed -i 's/^FROM alpine:3.24 AS alpine-patched$/&\nARG OS_PATCH_EPOCH=1/' "$df"; ok "epoch restored"
 sed -i '0,/alpine-patched-prod,console/s//alpine-patched,console/' "$wf"; bad "a filter list missing a stage"

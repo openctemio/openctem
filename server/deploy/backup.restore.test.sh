@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+# Restore test for backup.sh against a real Postgres (needs docker; no compose
+# project, no volume). `docker compose exec -T postgres ...` is sent to a
+# throwaway Postgres container; every other compose call is a no-op.
+# The schema has a partitioned table with a default partition, an inherited
+# primary key, an index on the parent and a foreign key: what made
+# pg_restore --clean over the running database fail.
+# Run: bash server/deploy/backup.restore.test.sh
+set -euo pipefail
+src="$(cd "$(dirname "$0")" && pwd)/backup.sh"
+image="${PG_TEST_IMAGE:-postgres:17-alpine}"
+pg="backup-restore-test-$$"
+work="$(mktemp -d)"
+pass=0 failed=0
+ok() { echo "ok:   $1"; pass=$((pass + 1)); }
+bad() { echo "FAIL: $1"; failed=$((failed + 1)); }
+cleanup() { docker rm -f "$pg" >/dev/null 2>&1 || true; }
+trap cleanup EXIT
+
+docker run -d --name "$pg" --network none -e POSTGRES_USER=openctem -e POSTGRES_PASSWORD=x -e POSTGRES_DB=openctem "$image" >/dev/null
+for _ in $(seq 1 60); do docker exec "$pg" pg_isready -U openctem -d openctem -q 2>/dev/null && break; sleep 1; done
+sleep 2
+sql() { docker exec -i "$pg" psql -U openctem -d "${DB:-openctem}" -v ON_ERROR_STOP=1 -qtAX "$@"; }
+
+sql <<'SQL'
+CREATE TABLE assets (id uuid PRIMARY KEY);
+CREATE TABLE asset_change_events (
+	id uuid NOT NULL, tenant_id uuid NOT NULL, asset_id uuid REFERENCES assets (id),
+	occurred_at timestamptz NOT NULL, kind text CHECK (kind <> ''),
+	PRIMARY KEY (id, occurred_at)
+) PARTITION BY RANGE (occurred_at);
+CREATE TABLE asset_change_events_2026_11 PARTITION OF asset_change_events FOR VALUES FROM ('2026-11-01') TO ('2026-12-01');
+CREATE TABLE asset_change_events_default PARTITION OF asset_change_events DEFAULT;
+CREATE INDEX ON asset_change_events (tenant_id, occurred_at);
+INSERT INTO assets VALUES (gen_random_uuid());
+INSERT INTO asset_change_events SELECT gen_random_uuid(), gen_random_uuid(), id, '2026-11-15', 'in-range' FROM assets;
+INSERT INTO asset_change_events SELECT gen_random_uuid(), gen_random_uuid(), id, '2020-01-01', 'default' FROM assets;
+SQL
+
+# A backup directory holding only the dump (volume archives are optional to restore).
+bdir="$work/backups/20260101T000000Z"
+mkdir -p "$bdir" "$work/bin" "$work/deploy"
+docker exec "$pg" pg_dump -U openctem -d openctem -Fc --no-owner >"$bdir/openctem.dump"
+cp "$src" "$work/deploy/backup.sh"
+printf 'DB_NAME=openctem\nOPENCTEM_VERSION=v9\n' >"$work/deploy/.env"
+real_docker="$(command -v docker)"
+cat >"$work/bin/docker" <<STUB
+#!/usr/bin/env bash
+if [ "\$1" = compose ]; then
+	shift
+	case "\$1" in
+	exec) shift; [ "\$1" = -T ] && shift; shift; exec "$real_docker" exec -i "$pg" "\$@" ;;
+	config) [ "\${2:-}" = --images ] && echo "$image" || echo '  "name": "restoretest",' ;;
+	esac
+	exit 0
+fi
+exec "$real_docker" "\$@"
+STUB
+chmod +x "$work/bin/docker"
+restore() { (cd "$work/deploy" && env PATH="$work/bin:$PATH" BACKUP_DIR="$work/backups" bash ./backup.sh restore "$bdir" --yes) >"$work/out" 2>&1; }
+
+# Changes after the backup: the restore must undo them.
+sql -c "DELETE FROM asset_change_events WHERE kind = 'default'" -c "CREATE TABLE added_after_backup (x int)"
+
+# 1. the restore succeeds on a database with partitioned tables.
+if restore; then ok "restore over a database with partitioned tables succeeds"; else bad "restore failed: $(tail -5 "$work/out")"; fi
+[ "$(sql -c "SELECT count(*) FROM asset_change_events")" = 2 ] && ok "rows of every partition are back" || bad "row count after restore: $(sql -c 'SELECT count(*) FROM asset_change_events')"
+[ "$(sql -c "SELECT count(*) FROM asset_change_events_default")" = 1 ] && ok "the default partition is restored" || bad "default partition rows"
+[ -z "$(sql -c "SELECT 1 FROM pg_class WHERE relname = 'added_after_backup'")" ] && ok "a table the backup does not have is gone" || bad "added_after_backup survived the restore"
+old="$(sql -c "SELECT datname FROM pg_database WHERE datname LIKE 'openctem_pre_restore_%'")"
+[ -n "$old" ] && [ "$(DB="$old" sql -c "SELECT count(*) FROM asset_change_events")" = 1 ] && ok "the previous database is kept as ${old}" || bad "previous database not kept: [$old]"
+grep -q "DROP DATABASE \"${old}\"" "$work/out" && ok "the output says how to drop the previous database" || bad "no drop hint: $(tail -3 "$work/out")"
+[ -z "$(sql -c "SELECT 1 FROM pg_database WHERE datname = 'openctem_restoring'")" ] && ok "no staging database is left" || bad "openctem_restoring left behind"
+
+# 2. a broken dump changes nothing.
+sql -c "INSERT INTO assets VALUES (gen_random_uuid())"
+before="$(sql -c "SELECT count(*) FROM assets")"
+head -c 2000 "$bdir/openctem.dump" >"$work/short" && mv "$work/short" "$bdir/openctem.dump"
+if restore; then bad "restore of a truncated dump succeeded"; else ok "restore of a truncated dump fails"; fi
+grep -q "was not changed" "$work/out" && ok "the failure says the running database was not changed" || bad "failure message: $(tail -3 "$work/out")"
+[ "$(sql -c "SELECT count(*) FROM assets")" = "$before" ] && ok "the running database keeps its rows after a failed restore" || bad "running database changed by a failed restore"
+[ -z "$(sql -c "SELECT 1 FROM pg_database WHERE datname = 'openctem_restoring'")" ] && ok "a failed restore removes its staging database" || bad "staging database left after a failure"
+
+# 3. a database name that is not a plain name is refused before any SQL runs.
+printf 'DB_NAME=x";DROP DATABASE openctem;--\n' >"$work/deploy/.env"
+if restore; then bad "an unsafe DB_NAME was accepted"; else grep -q "must be plain names" "$work/out" && ok "an unsafe DB_NAME is refused" || bad "unsafe DB_NAME: $(tail -3 "$work/out")"; fi
+
+find "$work" -mindepth 1 -delete
+rmdir "$work"
+echo "passed: $pass failed: $failed"
+[ "$failed" = 0 ]

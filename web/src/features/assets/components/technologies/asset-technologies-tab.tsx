@@ -3,20 +3,28 @@
 import * as React from 'react'
 import { Layers } from 'lucide-react'
 
+import Link from '@/components/link'
+
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTranslation } from '@/context/i18n-provider'
 import { EmptyState, ErrorState, ListItem, MetaItem, RelativeTime } from '@/features/shared'
 import { cn } from '@/lib/utils'
 
-import { useAssetTechnologies } from '../../hooks/use-asset-technologies'
+import { useAssetTechnologies, type AssetTechnology } from '../../hooks/use-asset-technologies'
+import { technologyFindingsHref } from '../service-cells/open-findings-link'
 import { groupByCategory, useCategoryLabel } from './technologies-by-category'
 import { technologySourceLabel } from './technology-source'
 
 /**
  * The asset's Technologies tab (RFC-112): every technology probes detected,
- * grouped by category, with version, the tool's confidence, the source and
- * first and last seen. A row per technology: the name on its own line, one
- * metadata line under it (research/244), so the name is never squeezed.
+ * and every software a finding was matched on, grouped by category, with
+ * version, the tool's confidence, the source and first and last seen. A
+ * technology whose software has open findings links to them ("3 open
+ * findings"), so this tab and the Findings tab name the same software. A
+ * technology the latest scan no longer reported says so instead of
+ * vanishing (docs: asset-technologies.md, "Software and findings"). A row per
+ * technology: the name on its own line, one metadata line under it
+ * (research/244), so the name is never squeezed.
  */
 export function AssetTechnologiesTab({
   assetId,
@@ -84,6 +92,12 @@ export function AssetTechnologiesTab({
                   </>
                 }
                 meta={[
+                  <TechnologyFindings key="findings" assetId={assetId} item={item} />,
+                  item.still_reported === false ? (
+                    <span key="reported">
+                      {t('assets.technologies.notInLatestScan', 'Not in the latest scan')}
+                    </span>
+                  ) : null,
                   item.confidence
                     ? t('assets.technologies.confidence', 'Confidence {value}', {
                         value: item.confidence,
@@ -107,5 +121,40 @@ export function AssetTechnologiesTab({
         </section>
       ))}
     </div>
+  )
+}
+
+/**
+ * The open findings matched on one technology's software, as a link to them,
+ * and the versions they were matched on when the technology now shows
+ * another one. Nothing when the software has no open findings or the caller
+ * cannot read findings.
+ */
+function TechnologyFindings({ assetId, item }: { assetId: string; item: AssetTechnology }) {
+  const { t } = useTranslation()
+  const count = item.open_findings ?? 0
+  const ids = item.finding_component_ids ?? []
+  if (count <= 0 || ids.length === 0) return null
+  const versions = (item.finding_versions ?? []).filter((v) => v && v !== item.version)
+  return (
+    <span>
+      <Link
+        href={technologyFindingsHref(assetId, ids)}
+        className="font-medium text-foreground underline-offset-2 hover:underline"
+      >
+        {t(
+          'assets.technologies.openFindings',
+          '{count, plural, one {# open finding} other {# open findings}}',
+          { count }
+        )}
+      </Link>
+      {versions.length > 0 && (
+        <span className="ms-1">
+          {t('assets.technologies.findingsVersion', '(matched on version {versions})', {
+            versions: versions.join(', '),
+          })}
+        </span>
+      )}
+    </span>
   )
 }

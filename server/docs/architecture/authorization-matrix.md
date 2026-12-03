@@ -373,6 +373,8 @@ and SBOM import write it.
 | `POST /api/v1/findings/bulk/status` | `findings:bulk_update` **and** `findings:status` (the bulk permission widens the reach of a move; it does not replace the right to make it) |
 | `POST /api/v1/findings/bulk/assign` | `findings:bulk_update` **and** `findings:assign` |
 | `POST /api/v1/findings/{id}/approvals` (false-positive or accepted-risk request) | `findings:write`, the finding in the caller's data scope; decided at once (`single_person`) only when the organization's false-positive or risk acceptance level allows it **and** the caller holds `findings:approve` and does not own the asset; bulk, group, import and automation paths never decide alone |
+| `GET /api/v1/findings/{id}/decision-reviews/` (open review flags) | `findings:read`, the finding in the caller's data scope (404 otherwise) |
+| `POST /api/v1/findings/{id}/decision-reviews/keep` (keep a decision under review) | `findings:approve`, the finding in the caller's data scope (404 otherwise); never a delegated credential or an AI agent; not the asker of a decision a second person approved |
 | `POST /api/v1/approvals/bulk/approve` and `/bulk/reject` (at most 100 requests and groups, and at most 1,000 findings counting those inside groups) | `findings:approve`; approve also step-up for the call. Each id goes through its single path (policy, four-eyes, step-up per tier, data scope per item); another organization's or an out-of-scope id is reported `skipped`/`not_found`; reject needs a reason |
 | `POST /api/v1/approvals/batches/{id}/self-approve` (sole member's own group exception) | `findings:approve`; the requester, the organization's only active person and an owner, no member removed in 7 days, a fresh authenticator code and a reason, every member in the caller's data scope; audited `finding_approval.batch_self_approved` (high) |
 | `POST /api/v1/approvals/batches/{id}/items/{finding_id}/reject` (leave one member out) | `findings:approve`, every member in the caller's data scope, never the group's requester; audited `finding_approval.batch_member_rejected` |
@@ -872,7 +874,8 @@ Owner and administrator only, on top of the permission: `PUT /api/v1/scan-profil
 
 | Endpoint | Permission Required | `scanner_config` secrets |
 |----------|---------------------|--------------------------|
-| `GET /api/v1/scans` · `/{id}` · `/{id}/export` | `scans:read` | masked (`********`) unless the caller has `scans:write` |
+| `GET /api/v1/scans` · `/{id}` | `scans:read` | masked (`********`) unless the caller has `scans:write` |
+| `GET /api/v1/scans/{id}/export` | `scans:read` | always masked (`********`): the file leaves the platform |
 | `GET /api/v1/commands` · `/{id}` | `commands:read` | `payload` masked the same way unless the caller has `scans:write` |
 | `PUT /api/v1/scans/{id}` | `scans:write` | a `********` where the stored value would be masked keeps the stored value |
 

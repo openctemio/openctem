@@ -139,7 +139,7 @@ ENV NEXT_PUBLIC_APP_COMMIT=$NEXT_PUBLIC_APP_COMMIT
 
 RUN npm run build:console
 
-# The pinned digest ships older OpenSSL than the repository; `apk upgrade` brings
+# The pinned digest ships older packages than the repository; `apk upgrade` (every package, not a list: a list missed busybox) brings
 # in the fixes. OS_PATCH_EPOCH is the date the upgrade was last forced: a layer
 # cache hit would otherwise keep the old packages for ever, because the
 # instruction and the base are unchanged. Build workflows also build this stage
@@ -149,8 +149,8 @@ RUN npm run build:console
 # into one layer: a RUN on top of the base would keep the old OpenSSL in the
 # base layer and add the new one beside it (+12 MB per image).
 FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS alpine-patched
-ARG OS_PATCH_EPOCH=2026-12-01
-RUN : "os patch epoch ${OS_PATCH_EPOCH}" && apk upgrade --no-cache libssl3 libcrypto3
+ARG OS_PATCH_EPOCH=2026-12-02
+RUN : "os patch epoch ${OS_PATCH_EPOCH}" && apk upgrade --no-cache
 
 FROM scratch AS console
 COPY --from=alpine-patched / /
@@ -206,7 +206,7 @@ CMD ["node", "console/server.js"]
 # the one the node image is built on (node:26-alpine), so node finds the C++
 # runtime it was linked against; `node --version` below fails the build
 # otherwise.
-# The pinned digest ships older OpenSSL than the repository; `apk upgrade` brings
+# The pinned digest ships older packages than the repository; `apk upgrade` (every package, not a list: a list missed busybox) brings
 # in the fixes. OS_PATCH_EPOCH is the date the upgrade was last forced: a layer
 # cache hit would otherwise keep the old packages for ever, because the
 # instruction and the base are unchanged. Build workflows also build this stage
@@ -216,14 +216,14 @@ CMD ["node", "console/server.js"]
 # into one layer: a RUN on top of the base would keep the old OpenSSL in the
 # base layer and add the new one beside it (+12 MB per image).
 FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS alpine-patched-prod
-ARG OS_PATCH_EPOCH=2026-12-01
-RUN : "os patch epoch ${OS_PATCH_EPOCH}" && apk upgrade --no-cache libssl3 libcrypto3
+ARG OS_PATCH_EPOCH=2026-12-02
+RUN : "os patch epoch ${OS_PATCH_EPOCH}" && apk upgrade --no-cache
 
 FROM scratch AS production
 COPY --from=alpine-patched-prod / /
 
 # node's shared libraries (see `ldd /usr/local/bin/node` in the node image).
-RUN apk add --no-cache libstdc++ libgcc libatomic && apk upgrade --no-cache zlib
+RUN apk add --no-cache libstdc++ libgcc libatomic && apk upgrade --no-cache
 COPY --from=base /usr/local/bin/node /usr/local/bin/node
 RUN node --version
 

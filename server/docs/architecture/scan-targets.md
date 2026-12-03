@@ -27,6 +27,18 @@ are deleted. The check is part of the delete statement
 requests, and scans that listed the group kept the id of a group that no
 longer existed.
 
+A scan profile or a scan workflow that a scan uses is kept the same way:
+`DELETE /scan-profiles/{id}` answers 409 `SCAN_PROFILE_IN_USE` and
+`DELETE /scan-workflows/{id}` answers 409 `SCAN_WORKFLOW_IN_USE` until no scan of
+the organization uses it (`ScanProfileRepository.Delete`,
+`ScanWorkflowRepository.Remove`). Both foreign keys from `scans` are
+`ON DELETE SET NULL`, so a delete used to detach the scans silently: a profile
+took their quality gate, tool settings and rule sources with it, and a
+workflow left them unable to run. A workflow with runs and no scans is still
+retired, not deleted, to keep its run history. Only an owner or admin may
+delete the organization's default scan profile, as only they may change it, and
+the delete's audit row keeps the profile as it was.
+
 ## Changing a saved scan's targets
 
 `PUT /scans/{id}` takes `targets`, `asset_ids` and `asset_group_ids`;

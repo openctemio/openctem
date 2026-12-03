@@ -435,6 +435,40 @@ false positive" below): a re-check or an exploit validation that reproduced
 the finding, or a secret that is live, contradicts "not a real issue"
 directly, so by default it reopens the finding, whoever decided it.
 
+### Keep the decision
+
+A review flag is shown on the finding as "Needs a second look" with its
+reasons in plain words (page and drawer,
+`web/src/features/findings/components/detail/finding-decision-review-band.tsx`).
+`GET /api/v1/findings/{id}/decision-reviews/` lists the open flags
+(`findings:read`, the finding in the caller's data scope, else 404): reason,
+decision status, when it was raised, and for a material-change flag the names
+of the signals (never evidence values).
+
+A person who looked again and finds the decision still right keeps it:
+`POST /api/v1/findings/{id}/decision-reviews/keep` with a `note` (10 to 2000
+characters), gated on `findings:approve`
+(`internal/app/finding/decision_keep.go`,
+`internal/infra/postgres/finding_decision_keep.go`). In one transaction, with
+the finding row locked, every open flag clears, the decision stands, the
+timeline gets a `decision_review` entry (`changes.action = kept`, the
+reasons, the note, the person) and the audit log
+`finding_approval.decision_kept`. Refusals:
+
+- out of the caller's data scope or another organization: 404;
+- a delegated credential (API key, an agent acting for a person) or an AI
+  agent (`KEEP_NOT_BY_AI`): 403; AI never keeps a decision or clears a flag;
+- the person who asked for the standing decision, when a second person
+  approved it (`KEEP_NEEDS_ANOTHER_PERSON`, 403): a two-person decision is
+  kept by someone other than its asker; a decision its asker made alone
+  (single person or the sole member's own approval) may be kept by them;
+- nothing to keep (`NO_OPEN_DECISION_REVIEW`, 409).
+
+To change the decision instead, the person moves the status as usual (the
+flags clear on any status change). A material-change flag already moved the
+decision's baseline to the facts it was raised on, so keeping it does not
+re-raise it until something changes again.
+
 ## Duplicates name their canonical finding
 
 A duplicate is a tombstone of another finding: `duplicate_of` is always set

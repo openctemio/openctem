@@ -689,8 +689,11 @@ jobs:
   # A failure on develop (every push and the nightly run execute the whole
   # suite) opens one issue, or adds a comment to the open one, so a regression
   # the queue's narrower selection let through is seen and fixed. A push to
-  # next (the integration branch) has its own label and issue. Not part of
-  # `E2E OK`.
+  # next (the integration branch) has its own label and issue. A later run
+  # that executes the suite and passes closes that branch's open issue
+  # (`recovered` below), so an open issue means the branch is red today. A push
+  # the merge queue already tested runs no shard (e2e skipped): no evidence,
+  # nothing is closed. Not part of `E2E OK`.
   regression:
     name: Report an e2e regression
     needs: [changes, plan, build, e2e]
@@ -724,5 +727,34 @@ jobs:
             gh issue create -R "$REPO" --label "$label" --title "e2e regression on ${branch}" \
               --body "$body
 
-          Fix the spec or the change that broke it. This issue stays open until the suite is green again; a later failure adds a comment here."
+          Fix the spec or the change that broke it. The next full run that passes on ${branch} closes this issue; a later failure adds a comment here."
           fi
+
+  recovered:
+    name: Close the e2e regression issue
+    needs: [changes, plan, build, e2e]
+    if: >-
+      always() && (github.event_name == 'schedule'
+      || (github.event_name == 'push' && (github.ref == 'refs/heads/develop' || github.ref == 'refs/heads/next')))
+      && needs.plan.result == 'success' && needs.build.result == 'success' && needs.e2e.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Close the open issue of this branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          EVENT: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+        run: |
+          # The same branch and label as `regression` above.
+          branch=develop label=e2e-regression
+          if [ "$EVENT" = push ] && [ "$REF" = refs/heads/next ]; then branch=next label=e2e-regression-next; fi
+          gh issue list -R "$REPO" --label "$label" --state open --json number --jq '.[].number' |
+            while read -r n; do
+              gh issue close "$n" -R "$REPO" --comment "The full e2e suite passed on ${branch} (${EVENT}) at ${SHA}: ${RUN_URL}"
+            done

@@ -429,6 +429,12 @@ jobs:
       - name: Gateway Routing (smoke test)
         run: bash deploy/gateway/smoke-test.sh
 
+      # backup.sh restore against a real Postgres with partitioned tables: the
+      # dump goes into a new database that takes the running one's name, and a
+      # broken dump leaves the running database unchanged.
+      - name: Backup restore (real Postgres, partitioned tables)
+        run: bash deploy/backup.restore.test.sh
+
       - name: Gateway Routing (production compose renders)
         working-directory: server/deploy
         run: |
