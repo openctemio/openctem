@@ -275,6 +275,9 @@ func (s *Service) judge(ctx context.Context, run *cirun.Run, in EvaluateInput, p
 	}
 	s.refreshPipeline(ctx, run.TenantID, run.PipelineID)
 	s.auditVerdict(ctx, run, in, v)
+	// A clean, trusted run closes what it proved fixed (coverage_close.go).
+	s.closeCoveredFindings(ctx, run, runCloseInput{scanFailures: in.ScanFailures, failedCaps: len(failedCaps),
+		uploadsNotApplied: in.uploadsNotApplied, overCap: overCap})
 	return v, nil
 }
 

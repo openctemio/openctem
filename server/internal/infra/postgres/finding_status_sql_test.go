@@ -62,6 +62,7 @@ var findingStatusWriters = map[string]int{
 	"finding_decision_review.go":             1, // ReopenResolved: resolved -> confirmed, guarded by fixedReopenFromSQL
 	"finding_correlation_repository.go":      2, // correlate: open -> duplicate (isOpenStatus checked under lock); release: duplicate -> prior open status
 	"finding_coverage_autoresolve.go":        2, // autoResolveFromSQL
+	"finding_counting_branches.go":           1, // autoResolveFromSQL (fixed on every counting branch)
 	"finding_closure_proposal_repository.go": 2, // confirm: open -> resolved (proposalEligibleSQL, under lock); reopen of an auto-closed finding (auto_fixed only)
 	"finding_import_coverage.go":             1, // autoResolveFromSQL (full-coverage upload)
 	"finding_import_file_coverage.go":        2, // autoResolveFromSQL (a scan file's own coverage; a passed compliance check)

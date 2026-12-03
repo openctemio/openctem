@@ -2,6 +2,7 @@
 
 import * as React from 'react'
 import { cn } from '@/lib/utils'
+import { reachableRows } from '@/lib/list-reach'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { useTranslation } from '@/context/i18n-provider'
 import {
@@ -107,7 +108,6 @@ import {
 import { PhoneMoreFooter } from './phone-more-footer'
 import { isTextCut, syncCutTitle } from './cut-title'
 import { formatNumber } from '@/lib/app-locale'
-import { MAX_LIST_OFFSET } from '@/lib/list-reach'
 import { useSettleSignal } from '../settle-group'
 import {
   knownRowCount,
@@ -1233,8 +1233,8 @@ export function DataTable<TData, TValue>({
   onSelectionChange,
   manualPagination = false,
   pageCount,
-  rowCount,
-  rowCountCapped,
+  rowCount: rowCountProp,
+  rowCountCapped: rowCountCappedProp,
   pagination,
   onPaginationChange,
   getRowId,
@@ -1271,6 +1271,12 @@ export function DataTable<TData, TValue>({
   bulk,
   selectMode: selectModeProp,
 }: DataTableProps<TData, TValue>) {
+  // A server list refuses a page whose first row is at or past
+  // MAX_LIST_OFFSET, so a server-paged table never offers one: past the
+  // reach the count stops there and Last page is off ("10,000+").
+  const reach = manualPagination && rowCountProp != null ? reachableRows(rowCountProp) : null
+  const rowCount = reach ? reach.rows : rowCountProp
+  const rowCountCapped = !!rowCountCappedProp || !!reach?.capped
   const { t, locale } = useTranslation()
   // With `bulk`, the table owns the checkbox column (the page's own `select`
   // column, if any, is dropped). The row label is read through a ref so the
@@ -1560,11 +1566,9 @@ export function DataTable<TData, TValue>({
     globalFilterFn: 'includesString',
     manualPagination,
     // Prefer rowCount (tanstack derives pageCount); fall back to explicit pageCount.
-    // The pager counts only the rows it can reach (see pastReach): a server
-    // list answers no page whose first row is at or past MAX_LIST_OFFSET.
     ...(manualPagination
       ? rowCount != null && !countUnavailable
-        ? { rowCount: Math.min(rowCount, MAX_LIST_OFFSET) }
+        ? { rowCount }
         : { pageCount: countUnavailable ? -1 : (pageCount ?? -1) }
       : {}),
     // Only under manual pagination. Passing `onPaginationChange: undefined`
@@ -1676,7 +1680,13 @@ export function DataTable<TData, TValue>({
           const meta = c.columnDef.meta as DataTableColumnMeta | undefined
           const style = columnLayout(c.id, meta).style
           const width = allocated?.get(c.id) ?? style?.width
-          return { id: c.id, pin: meta?.pin, width, minWidth: style?.minWidth }
+          return {
+            id: c.id,
+            pin: meta?.pin,
+            width,
+            minWidth: style?.minWidth,
+            maxWidth: meta?.maxWidth,
+          }
         }),
         frameWidth
       )
@@ -1993,12 +2003,6 @@ export function DataTable<TData, TValue>({
     ? (rowCount ?? data.length)
     : table.getFilteredRowModel().rows.length
 
-  // A server list pages only through its first MAX_LIST_OFFSET rows (the
-  // server refuses a deeper page, or reads it slowly). Past that the footer
-  // keeps the real total, the page count stops, and Last page says why.
-  const pastReach =
-    manualPagination && !countUnavailable && rowCount != null && rowCount > MAX_LIST_OFFSET
-
   // A page past the last one (an old link, a list that shrank, a page typed in
   // the address) shows no rows and "Showing 976 to 750": go to the last page
   // that has rows instead.
@@ -2008,7 +2012,7 @@ export function DataTable<TData, TValue>({
     if (!manualPagination || pagedIndex == null || pagedSize == null || !onPaginationChange) return
     if (countUnavailable || isLoading || rowCount == null || rowCount <= 0 || data.length > 0)
       return
-    const last = Math.max(0, Math.ceil(Math.min(rowCount, MAX_LIST_OFFSET) / pagedSize) - 1)
+    const last = Math.max(0, Math.ceil(rowCount / pagedSize) - 1)
     if (pagedIndex > last) onPaginationChange({ pageIndex: last, pageSize: pagedSize })
   }, [
     manualPagination,
@@ -2135,7 +2139,7 @@ export function DataTable<TData, TValue>({
     },
     pageIndex,
     pageMessage: () =>
-      countUnavailable || pastReach
+      countUnavailable || rowCountCapped
         ? t('common.table.pageOnly', 'Page {page}', { page: pageIndex + 1 })
         : t('common.table.pageOf', 'Page {page} of {pages}', {
             page: pageIndex + 1,
@@ -2239,13 +2243,7 @@ export function DataTable<TData, TValue>({
     ? t('common.table.lastPageUnknown', 'The total is not known yet')
     : rowCountCapped
       ? t('common.table.lastPageCapped', 'More match than were counted. Narrow the list.')
-      : pastReach
-        ? t(
-            'common.table.lastPagePastReach',
-            'Only the first {max} can be paged through. Narrow the list to reach the rest.',
-            { max: formatNumber(MAX_LIST_OFFSET) }
-          )
-        : undefined
+      : undefined
 
   // The Display menu (row density and, when the table allows it, which
   // columns show). It stays in a toolbar that holds other controls, so the
@@ -2985,7 +2983,7 @@ export function DataTable<TData, TValue>({
 
               {/* Page indicator */}
               <span className="text-cap text-muted-foreground tabular-nums">
-                {countUnavailable || rowCountCapped || pastReach
+                {countUnavailable || rowCountCapped
                   ? t('common.table.pageOnly', 'Page {page}', {
                       page: table.getState().pagination.pageIndex + 1,
                     })

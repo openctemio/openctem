@@ -19,7 +19,10 @@ package ingest
 //     query values, user info and fragments (webendpoint.Observe);
 //   - the source is set from the bound command's capability, never taken
 //     from the report: a path discovery job's endpoints are guess and are
-//     refused without response evidence (webendpoint.BindSource).
+//     refused without response evidence (webendpoint.BindSource);
+//   - an endpoint a finding proves (planFindingEndpoints) gets source dast
+//     from the platform, only on the finding's own web origin asset, through
+//     the same checks, and never changes an endpoint the origin lists.
 
 import (
 	"context"
@@ -78,7 +81,7 @@ const syntheticOriginRefPrefix = "openctem-web-origin-"
 // planEndpoints normalises every endpoint and makes sure each origin is a
 // web_origin asset of the report. It returns the report to process (a copy when anything changed).
 func (s *Service) planEndpoints(report *ctis.Report, binding Binding, output *Output) (*ctis.Report, *endpointPlan) {
-	if report == nil || len(report.Endpoints) == 0 {
+	if report == nil || (len(report.Endpoints) == 0 && !hasFindingURLs(report)) {
 		return report, nil
 	}
 	r := *report
@@ -121,8 +124,97 @@ func (s *Service) planEndpoints(report *ctis.Report, binding Binding, output *Ou
 			plan.refs[e.ID] = planRef{originRef: ref, templateHash: obs.TemplateHash}
 		}
 	}
+	planFindingEndpoints(&r, binding, targets, refs, plan, output)
 	r.Endpoints = nil // stored through the plan only
 	return &r, plan
+}
+
+// findingURL is the web location of a report finding: its web URL, else an
+// http(s) URL in its location (the same choice as its location key).
+func findingURL(f *ctis.Finding) (webendpoint.FindingURL, bool) {
+	var out webendpoint.FindingURL
+	switch {
+	case f.Web != nil && isHTTPURL(f.Web.URL):
+		out = webendpoint.FindingURL{URL: f.Web.URL, Method: f.Web.Method, StatusCode: f.Web.StatusCode,
+			Parameter: f.Web.Parameter != nil && strings.TrimSpace(f.Web.Parameter.Name) != ""}
+	case f.Location != nil && isHTTPURL(f.Location.Path):
+		out = webendpoint.FindingURL{URL: f.Location.Path}
+		if f.Web != nil {
+			out.Method, out.StatusCode = f.Web.Method, f.Web.StatusCode
+			out.Parameter = f.Web.Parameter != nil && strings.TrimSpace(f.Web.Parameter.Name) != ""
+		}
+	default:
+		return out, false
+	}
+	return out, true
+}
+
+func isHTTPURL(s string) bool {
+	l := strings.ToLower(strings.TrimSpace(s))
+	return strings.HasPrefix(l, "http://") || strings.HasPrefix(l, "https://")
+}
+
+func hasFindingURLs(r *ctis.Report) bool {
+	for i := range r.Findings {
+		if _, ok := findingURL(&r.Findings[i]); ok {
+			return true
+		}
+	}
+	return false
+}
+
+// planFindingEndpoints adds the endpoints the report's findings prove
+// (webendpoint.ObserveFinding): a finding with a web URL on its own web
+// origin asset of the report, at that origin, adds its path as an endpoint
+// with source dast, set here and never by the report. It is recorded by
+// recordEndpoints with the same checks as the report's endpoints (the
+// origin asset is one this ingest may change and is an http service, path
+// exclusions mark it, the per-origin caps hold), and it never changes an
+// endpoint the origin lists.
+//
+// Nothing is added for:
+//   - a path discovery job (its endpoints need response evidence; a finding
+//     would bypass it);
+//   - a finding whose asset is not the web origin of its URL (the endpoint
+//     lands where the finding is counted, and no asset is added for it);
+//   - a command-bound report whose targets do not cover the origin;
+//   - a URL with a test payload, a parameter finding, a not-found answer or
+//     a static file (ObserveFinding);
+//   - a path the report's own endpoints list (they say more about it).
+func planFindingEndpoints(r *ctis.Report, binding Binding, targets []coverTarget, refs *originRefs, plan *endpointPlan, output *Output) {
+	if webendpoint.GuessCapability(binding.Capability) {
+		return
+	}
+	bound := binding.Kind == BindingCommand || binding.Kind == BindingCIRun
+	planned := map[string]bool{}
+	for ref, obs := range plan.byOrigin {
+		for _, o := range obs {
+			planned[ref+"\x00"+o.TemplateHash] = true
+		}
+	}
+	for i := range r.Findings {
+		f := &r.Findings[i]
+		loc, ok := findingURL(f)
+		if !ok || f.AssetRef == "" {
+			continue
+		}
+		obs, err := webendpoint.ObserveFinding(loc)
+		if err != nil {
+			continue
+		}
+		ref, ok := refs.byOrigin[obs.Origin]
+		if !ok || ref != f.AssetRef || (bound && !targetsCoverOrigin(targets, obs.Origin)) {
+			continue
+		}
+		key := ref + "\x00" + obs.TemplateHash
+		if planned[key] {
+			continue
+		}
+		planned[key] = true
+		plan.byOrigin[ref] = append(plan.byOrigin[ref], obs)
+		plan.origins[ref] = obs.Origin
+		output.EndpointsFromFindings++
+	}
 }
 
 func targetsCoverOrigin(targets []coverTarget, origin string) bool {

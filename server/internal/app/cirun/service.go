@@ -1206,12 +1206,26 @@ func (s *Service) applyReport(ctx context.Context, run *cirun.Run, report *ctis.
 		return nil, fmt.Errorf("%w: report is required", shared.ErrValidation)
 	}
 	image := scannedImage(report) // before scoping keeps only the repository
+	claimedFull := report.Metadata.CoverageType == ctis.CoverageFull
 	if err := ScopeReport(report, run); err != nil {
 		return nil, err
+	}
+	if claimedFull && s.protectedPushRun(ctx, run) {
+		// A whole-repository scan of a protected branch is trusted for
+		// that branch only: it may mark that branch's occurrences fixed.
+		report.Metadata.CoverageType = ctis.CoverageFull
 	}
 	out, err := s.ingester.IngestForCIRun(ctx, run.TenantID, run.ID, run.Repository, report)
 	if err != nil {
 		return nil, err
+	}
+	// A report that was not a trusted full scan, or that dropped an item,
+	// keeps the whole run from closing findings (coverage_close.go). Fail
+	// closed: the upload is retried when the count cannot be written.
+	if report.Metadata.CoverageType != ctis.CoverageFull || out.DroppedItems() {
+		if err := s.repo.RecordRunCoverageGap(ctx, run.TenantID, run.ID); err != nil {
+			return nil, fmt.Errorf("record run coverage gap: %w", err)
+		}
 	}
 	if err := s.repo.RecordRunReport(ctx, run.TenantID, run.ID, out.SightedFingerprints); err != nil {
 		if errors.Is(err, cirun.ErrRunEvaluated) {
@@ -1331,7 +1345,31 @@ func ScopeReport(report *ctis.Report, run *cirun.Run) error {
 	if n := parsePR(run.PullRequest); n > 0 {
 		report.Metadata.Branch.PullRequestNumber = n
 	}
+	// The job decides only what it scanned, never what its scan proves: a
+	// full scan closes branch occurrences, so the claim stands only on the
+	// default branch here. The service restores it for a protected branch
+	// (Service.protectedPushRun); any other branch's job could claim
+	// anything, so its report is partial.
+	if report.Metadata.CoverageType == ctis.CoverageFull && (!run.IsDefaultBranch || run.Fork) {
+		report.Metadata.CoverageType = ctis.CoveragePartial
+	}
 	return nil
+}
+
+// protectedPushRun reports whether the run is a push to a branch the
+// repository marks protected (from the code host or an administrator; never
+// from the name: anyone who can push can create "release/x"). A pull or
+// merge request run, a fork and an unknown branch are not. A lookup that
+// fails answers false (the report stays partial).
+func (s *Service) protectedPushRun(ctx context.Context, run *cirun.Run) bool {
+	if s.branches == nil || run.Fork || run.PullRequest != "" || run.Branch == "" || run.IsDefaultBranch {
+		return false
+	}
+	br, err := s.branches.GetByName(ctx, run.RepositoryAssetID, cirun.ReportBranchName(run.Branch, run.Event, run.PullRequest, run.Fork))
+	if err != nil || br == nil {
+		return false
+	}
+	return br.IsProtected() && !br.IsDefault()
 }
 
 func parsePR(s string) int {
