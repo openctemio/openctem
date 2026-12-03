@@ -8,15 +8,7 @@
 import { Plus } from 'lucide-react'
 import { useTranslation } from '@/context/i18n-provider'
 import { Button } from '@/components/ui/button'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
+import { ActionMenu, type ActionMenuEntry } from '@/components/ui/action-menu'
 import type { AssetTypeRegistry } from '@/features/asset-types/lib/asset-registry'
 import { lensLabel } from '@/features/asset-types/lib/asset-registry'
 import { inSentence, typeViewOf, type TypeView } from '@/features/asset-types/lib/type-view'
@@ -105,38 +97,37 @@ export function InventoryAddButton({
     )
   }
   if (!registry?.types?.length) return null
+  const addAsset = t('assets.addButton.addAsset', 'Add asset')
+  // Every type of the registry, grouped by lens. The shared ActionMenu shows
+  // it anchored on a wide screen and as a bottom sheet on a phone (a long
+  // grouped list never scrolls inside a small dropdown there).
+  const items: ActionMenuEntry[] = choicesByLens(registry).flatMap(({ lens, choices }) =>
+    choices.map((c): ActionMenuEntry => ({
+      id: c.key,
+      label: c.label,
+      group: lens ? lensLabel(registry, lens as AssetLens) : t('assets.addButton.other', 'Other'),
+      onSelect: () => {
+        const v = typeViewOf(registry, [c.type], c.subType)
+        if (v) onAdd(v)
+      },
+    }))
+  )
   return (
-    <DropdownMenu open={open} onOpenChange={onOpenChange}>
-      <DropdownMenuTrigger asChild>
+    <ActionMenu
+      items={items}
+      title={addAsset}
+      label={addAsset}
+      open={open}
+      onOpenChange={onOpenChange}
+      trigger={
         <Button
           size="sm"
           iconOnlyBelow={compact ? 'md' : undefined}
-          aria-label={compact ? t('assets.addButton.addAsset', 'Add asset') : undefined}
+          aria-label={compact ? addAsset : undefined}
         >
-          {content(t('assets.addButton.addAsset', 'Add asset'))}
+          {content(addAsset)}
         </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent className="max-h-[60vh] overflow-y-auto">
-        {choicesByLens(registry).map(({ lens, choices }, i) => (
-          <DropdownMenuGroup key={lens || 'other'}>
-            {i > 0 && <DropdownMenuSeparator />}
-            <DropdownMenuLabel className="text-xs text-muted-foreground">
-              {lens ? lensLabel(registry, lens as AssetLens) : t('assets.addButton.other', 'Other')}
-            </DropdownMenuLabel>
-            {choices.map((c) => (
-              <DropdownMenuItem
-                key={c.key}
-                onClick={() => {
-                  const v = typeViewOf(registry, [c.type], c.subType)
-                  if (v) onAdd(v)
-                }}
-              >
-                {c.label}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuGroup>
-        ))}
-      </DropdownMenuContent>
-    </DropdownMenu>
+      }
+    />
   )
 }
