@@ -42,6 +42,61 @@ Detection rules ([rule-packs.md](rule-packs.md)) add technologies from what a re
 service (`Server` header, title, cookie names, favicon hash, script paths); their source is
 `rules:<pack>@<version>` or `rules:organization`, and a tool's own report of the same technology wins.
 
+## Software and findings
+
+A version-match finding ([vulnerability-matching.md](vulnerability-matching.md)) is built on a
+software link (`asset_software`): a product and version a probe, a service banner, a port scan or an
+OS detection saw on the asset. The technologies and the links follow the same observations, so the
+Technologies tab and the Findings tab of an asset agree.
+
+**A technology its source no longer sees ends its software.** When a set observation (an HTTP
+probe's full reading of the asset) leaves out a technology and no other source still shows it, the
+links that technology made (`source = 'technology'`) get `gone_at` = the observation time, in the
+same transaction (`endRemovedTechnologyLinksTx`, `internal/infra/postgres/asset_technology_software.go`),
+and the organization is queued for the version matcher. A gone link is not current:
+
+- the matcher (`TenantMatches`, `AssetMatches`) creates no finding from it, even for a CVE published
+  later;
+- on its next pass the findings built on it lose their basis: `LinkStates` reports the link gone and
+  the finding becomes `observation_state = 'stale'` (`CloseNotObserved`): status kept, never closed as
+  fixed without proof;
+- a later sighting of the same version clears `gone_at`; the matcher makes the finding present again.
+
+A version change (PHP 7.4 to 8.3) is not gone: the new version supersedes the old link through the
+version history, and the matcher closes what the new version is not affected by as fixed through the
+organization's closing mode, and moves what it still is affected by to the new version (evidence and
+title). A link older than the observation (a late report) is never ended by it.
+
+**Every current link is a technology.** `asset_technologies.product_id` is the product of the
+current link (not superseded, not gone, established, not a package) the technology stands for;
+findings reach it through `findings.component_id` (the link's catalog version).
+`SyncSoftwareTechnologies` runs after every link write (`UpsertLinks`), in its own transaction,
+locking the asset rows in id order as set reconciliation does: a row that names the link's product
+or its technology name gets the product; a link no row names (a service banner's software) adds a
+row with `in_set = false`, the name the tool gave (the link's evidence, its own version removed) or
+the product's name, the link's version (`CleanVersion`), confidence and sightings, and the source
+`software:<link source>` (shown as "Service banner", "Port scan service detection", "Operating system
+detection" or "An earlier scan"); a row only a link kept leaves when no current link backs it. A
+set's own version is never replaced by a link's. `in_set` rows are the reconciled set; set
+reconciliation reads only those, so its timeline never counts a link's row as a change.
+
+**Reading.** `GET /api/v1/assets/{id}/technologies` adds `still_reported` (= `in_set`) and, for a
+caller with `findings:read`, `open_findings`, `finding_component_ids` and `finding_versions` per
+technology with a product: the asset's open findings (open status, not branch-only, not held; a
+member counts under the findings list's member visibility rule) on the current links' versions. The
+console shows "N open findings" linking to `/findings?asset_id=…&component_id=…` with the same open
+statuses, and "(matched on version …)" when the findings' version differs from the shown one.
+
+**Backfill** (migration `asset_technologies_software_backfill`, a data change): links whose
+technology a set observation had already removed (and no source still reports) are marked gone at
+that removal and their organizations queued for the matcher; then the current links are linked to
+the technologies that name them, and the missing ones added (category `other` until the next
+sync classifies them).
+
+Detector (`tests/integration/asset_technologies_software_test.go`): for an asset, every distinct
+(product, version) of its open, non-package version-match findings built on a current link is a
+technology of the asset with that product and version.
+
 ## Categories and kinds
 
 | Category | Kind |

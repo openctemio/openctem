@@ -352,6 +352,16 @@ func (r *SoftwareRepository) UpsertLinks(ctx context.Context, tenantID shared.ID
 	for id := range changed {
 		res.ChangedAssets = append(res.ChangedAssets, id)
 	}
+	// The technologies that name these links follow them
+	// (asset_technology_software.go), in their own transaction: the links
+	// stand whatever happens there, and the next write syncs again.
+	assets := make([]shared.ID, 0, len(order))
+	for _, g := range order {
+		assets = append(assets, g.asset)
+	}
+	if err := SyncSoftwareTechnologies(ctx, r.db.DB, tenantID, assets); err != nil {
+		res.TechnologiesErr = err
+	}
 	return res, nil
 }
 
@@ -465,7 +475,7 @@ func writeHistoryRow(ctx context.Context, tx *sql.Tx, tenantID, assetID, product
 			port = COALESCE(EXCLUDED.port, asset_software.port),
 			transport = COALESCE(EXCLUDED.transport, asset_software.transport),
 			source = EXCLUDED.source, evidence = EXCLUDED.evidence, confidence = EXCLUDED.confidence,
-			first_seen_at = EXCLUDED.first_seen_at, last_seen_at = EXCLUDED.last_seen_at,
+			first_seen_at = EXCLUDED.first_seen_at, last_seen_at = EXCLUDED.last_seen_at, gone_at = NULL,
 			version_state = EXCLUDED.version_state, evidence_class = EXCLUDED.evidence_class,
 			sightings = EXCLUDED.sightings, streak = EXCLUDED.streak, streak_since = EXCLUDED.streak_since,
 			superseded_at = EXCLUDED.superseded_at, updated_at = now()`,

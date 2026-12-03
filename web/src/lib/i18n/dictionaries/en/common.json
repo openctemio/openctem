@@ -278,7 +278,6 @@
   "common.table.hideColumn": "Hide",
   "common.table.lastPage": "Last page",
   "common.table.lastPageCapped": "More match than were counted. Narrow the list.",
-  "common.table.lastPagePastReach": "Only the first {max} can be paged through. Narrow the list to reach the rest.",
   "common.table.lastPageUnknown": "The total is not known yet",
   "common.table.loading": "Loading",
   "common.table.matchingTooMany": "Up to {max} at once: narrow the filters",

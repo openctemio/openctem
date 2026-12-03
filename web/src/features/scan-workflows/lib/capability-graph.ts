@@ -162,11 +162,23 @@ export function checkStepConnection(
 ): ConnectionVerdict {
   const source = steps.find((s) => s.id === sourceId)
   const target = steps.find((s) => s.id === targetId)
-  if (!source || !target) return { ok: false, reason: 'Connect two steps of this workflow.' }
+  if (!source || !target) {
+    return {
+      ok: false,
+      reason: {
+        key: 'scans.workflowForm.connect.twoSteps',
+        text: 'Connect two steps of this workflow.',
+      },
+    }
+  }
   if (wouldCreateCycle(edges, sourceId, targetId)) {
     return {
       ok: false,
-      reason: `${target.name} already runs before ${source.name}: this connection would make a loop.`,
+      reason: {
+        key: 'scans.workflowForm.connect.loop',
+        text: `${target.name} already runs before ${source.name}: this connection would make a loop.`,
+        vars: { target: target.name, source: source.name },
+      },
     }
   }
   const from = capabilityForStep(table, source)
@@ -175,26 +187,47 @@ export function checkStepConnection(
     const opaque = !from ? source : target
     return {
       ok: true,
-      warning: `${opaque.name} has no typed ports: the connection only orders the two steps and passes no data.`,
+      warning: {
+        key: 'scans.workflowForm.connect.untyped',
+        text: `${opaque.name} has no typed ports: the connection only orders the two steps and passes no data.`,
+        vars: { step: opaque.name },
+      },
     }
   }
   if (to.tier === 'T2') {
     return {
       ok: false,
-      reason: `${to.name} is intrusive (T2): it runs only on the scan's own targets and is never fed by another step.`,
+      reason: {
+        key: 'scans.workflowForm.connect.intrusive',
+        text: `${to.name} is intrusive (T2): it runs only on the scan's own targets and is never fed by another step.`,
+        vars: { step: to.name },
+      },
     }
   }
   if (from.outPorts.some((p) => to.inPorts.includes(p))) return { ok: true }
   const adapter = adapterBetween(table, from, to)
-  const base = `${target.name} takes ${portList(table, to.inPorts)}, but ${source.name} gives ${portList(table, from.outPorts)}.`
+  const vars = {
+    target: target.name,
+    takes: portList(table, to.inPorts),
+    source: source.name,
+    gives: portList(table, from.outPorts),
+  }
+  const base = `${vars.target} takes ${vars.takes}, but ${vars.source} gives ${vars.gives}.`
   if (adapter) {
     return {
       ok: false,
-      reason: `${base} Insert ${adapter.name} between them.`,
+      reason: {
+        key: 'scans.workflowForm.connect.mismatchAdapter',
+        text: `${base} Insert ${adapter.name} between them.`,
+        vars: { ...vars, adapter: adapter.name },
+      },
       adapter: adapter.key,
     }
   }
-  return { ok: false, reason: base }
+  return {
+    ok: false,
+    reason: { key: 'scans.workflowForm.connect.mismatch', text: base, vars },
+  }
 }
 
 /**

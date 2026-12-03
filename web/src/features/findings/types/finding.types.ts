@@ -282,7 +282,10 @@ export interface FindingComponent {
 export interface FindingBranchSighting {
   name: string
   isDefault: boolean
+  isProtected?: boolean
   status: string
+  state?: 'open' | 'fixed' | 'not_scanned'
+  resolvedAt?: string
   firstSeenAt: string
   lastSeenAt: string
   firstCommit?: string
@@ -309,6 +312,7 @@ export interface FindingProvenance {
   lastSeenBranch?: string
   lastSeenCommit?: string
   lastSeenTool?: string
+  staleAfterDays?: number
   branches: FindingBranchSighting[]
   runs: FindingRunSighting[]
   firstRun?: FindingRunSighting

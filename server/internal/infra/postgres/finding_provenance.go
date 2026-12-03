@@ -9,15 +9,16 @@ import (
 )
 
 // ListFindingBranches returns the branches a finding was seen on, the
-// default branch first, then the most recently seen. Tenant-scoped.
+// default branch first, then the protected ones, then the most recently
+// seen. Tenant-scoped.
 func (r *FindingRepository) ListFindingBranches(ctx context.Context, tenantID, findingID shared.ID, limit int) ([]vulnerability.BranchSighting, error) {
 	const query = `
-		SELECT b.name, b.is_default, o.status, o.first_seen_at, o.last_seen_at,
-			COALESCE(o.first_commit_sha, ''), COALESCE(o.last_commit_sha, '')
+		SELECT b.name, b.is_default, b.is_protected, o.status, o.first_seen_at, o.last_seen_at,
+			o.resolved_at, COALESCE(o.first_commit_sha, ''), COALESCE(o.last_commit_sha, '')
 		FROM finding_branch_occurrences o
 		JOIN repository_branches b ON b.id = o.branch_id
 		WHERE o.tenant_id = $1 AND o.finding_id = $2
-		ORDER BY b.is_default DESC, o.last_seen_at DESC
+		ORDER BY b.is_default DESC, b.is_protected DESC, o.last_seen_at DESC
 		LIMIT $3`
 	rows, err := r.db.QueryContext(ctx, query, tenantID.String(), findingID.String(), limit)
 	if err != nil {
@@ -27,7 +28,7 @@ func (r *FindingRepository) ListFindingBranches(ctx context.Context, tenantID, f
 	out := make([]vulnerability.BranchSighting, 0, 4)
 	for rows.Next() {
 		var b vulnerability.BranchSighting
-		if err := rows.Scan(&b.Name, &b.IsDefault, &b.Status, &b.FirstSeenAt, &b.LastSeenAt, &b.FirstCommit, &b.LastCommit); err != nil {
+		if err := rows.Scan(&b.Name, &b.IsDefault, &b.IsProtected, &b.Status, &b.FirstSeenAt, &b.LastSeenAt, &b.ResolvedAt, &b.FirstCommit, &b.LastCommit); err != nil {
 			return nil, fmt.Errorf("scan finding branch: %w", err)
 		}
 		out = append(out, b)
