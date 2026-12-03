@@ -76,4 +76,18 @@ describe('RepositoryWorkspace', () => {
     expect(screen.getAllByText('GitLab').length).toBeGreaterThan(0)
     expect(screen.queryByText('GitHub')).toBeNull()
   })
+
+  it('shows the key figures in the shared metric strip, each number once', () => {
+    render(<RepositoryWorkspace repositoryId="r1" />)
+    const strip = document.querySelector('[data-slot="metric-strip"]')
+    expect(strip).not.toBeNull()
+    expect(strip!.querySelectorAll('[data-slot="metric-tile"]').length).toBe(5)
+    expect(screen.getByText('Critical and high')).toBeInTheDocument()
+    expect(screen.queryByText('Critical/High')).toBeNull()
+  })
+
+  it('says nothing for a missing description', () => {
+    render(<RepositoryWorkspace repositoryId="r1" />)
+    expect(screen.queryByText('No description')).toBeNull()
+  })
 })
