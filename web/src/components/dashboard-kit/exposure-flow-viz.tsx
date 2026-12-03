@@ -31,7 +31,7 @@ import { useMemo, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { useTranslation } from '@/context/i18n-provider'
 import { categoricalVar } from '@/lib/chart-palette'
-import { formatCount, formatMetric, formatRelativeTime } from '@/lib/format-metric'
+import { formatCount, formatMetric, formatTimeAgo } from '@/lib/format-metric'
 import { PRIORITY_CHART_COLORS, isPriorityClass } from '@/lib/priority-colors'
 import { SEVERITY_CHART_COLORS } from '@/lib/severity-colors'
 import { toDisplayText } from '@/lib/untrusted-text'
@@ -282,7 +282,7 @@ function FlowChart({ result, scope }: { result: FlowResult; scope?: 'organizatio
       }
       rows.push([
         t('dashboardKit.flow.tip.lastReceipt', 'Last receipt'),
-        formatRelativeTime(s.last_at, locale),
+        formatTimeAgo(s.last_at, locale),
       ])
       for (const i of s.instances ?? []) {
         const v = m === 'assets' ? (i.assets ?? 0) : i.received
@@ -343,7 +343,7 @@ function FlowChart({ result, scope }: { result: FlowResult; scope?: 'organizatio
           ]),
           [
             t('dashboardKit.flow.tip.lastReceipt', 'Last receipt'),
-            formatRelativeTime(gr.last_at, locale),
+            formatTimeAgo(gr.last_at, locale),
           ],
         ],
         definition: t(

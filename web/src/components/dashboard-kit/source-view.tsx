@@ -13,7 +13,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Radio, Server, ShieldAlert, Wrench } from 'lucide-react'
 import { useTranslation } from '@/context/i18n-provider'
 import { ViewSwitcher } from '@/features/shared/components/view-switcher'
-import { formatCount, formatRelativeTime } from '@/lib/format-metric'
+import { formatCount, formatTimeAgo } from '@/lib/format-metric'
 import { toDisplayText } from '@/lib/untrusted-text'
 import { tCount } from './flow-parts'
 import type { RankedBarRow } from './ranked-bars'
@@ -59,7 +59,7 @@ export function healthNote(
 ): string | null {
   if (s.health === 'ok') return null
   // The stale sender's own last receipt, never the freshest sender's.
-  const when = formatRelativeTime(s.health_last_at ?? s.last_at, locale)
+  const when = formatTimeAgo(s.health_last_at ?? s.last_at, locale)
   return s.health === 'failed'
     ? t('dashboardKit.flow.health.failed', 'Failed {when}', { when })
     : t('dashboardKit.flow.health.stale', 'Stale, last receipt {when}', { when })

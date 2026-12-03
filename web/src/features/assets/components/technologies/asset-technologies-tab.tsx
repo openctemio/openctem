@@ -109,10 +109,10 @@ export function AssetTechnologiesTab({
                       })
                     : null,
                   <MetaItem key="first" label={t('assets.technologies.firstSeen', 'First seen')}>
-                    <RelativeTime date={item.first_seen_at} />
+                    <RelativeTime date={item.first_seen_at} past />
                   </MetaItem>,
                   <MetaItem key="last" label={t('assets.technologies.lastSeen', 'Last seen')}>
-                    <RelativeTime date={item.last_seen_at} />
+                    <RelativeTime date={item.last_seen_at} past />
                   </MetaItem>,
                 ]}
               />
