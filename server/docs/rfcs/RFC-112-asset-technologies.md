@@ -100,7 +100,9 @@ fixed list the console can group and filter on.
 `asset_technologies (tenant_id, asset_id, name_key, name, version, category, confidence, source,
 first_seen, last_seen)`, primary key `(tenant_id, asset_id, name_key)`, foreign key to the asset
 (cascade), indexes on `(tenant_id, name_key)` and `(tenant_id, category)`. An asset merge keeps the
-kept asset's row for a name. `asset_technology_backfill` records the tenants the backfill has done (and whether removal was enforced); `asset_technology_backfill_removed` records each deleted link.
+kept asset's row for a name. `product_id` names the software product of the current software link the
+technology stands for, and `in_set` says whether the reconciled set shows it (false: a link's software no set shows, such as a
+service banner's); `asset_software.gone_at` marks a link whose technology its source no longer saw; see `docs/architecture/asset-technologies.md`, "Software and findings". `asset_technology_backfill` records the tenants the backfill has done (and whether removal was enforced); `asset_technology_backfill_removed` records each deleted link.
 
 ## 7. Console
 
@@ -126,3 +128,4 @@ kept asset's row for a name. `asset_technology_backfill` records the tenants the
 | 4 | console: Technologies section and tab, Software tab wording and empty state, tab overflow, default zone hidden | #2427 |
 | 5 | filters: API (`technology`, `technology_category`, facets endpoint) and the inventory filter section | open |
 | 6 | template scanner info matches add technologies as secondary readings ([template-facts.md](../architecture/template-facts.md)), the source label in the console | open |
+| 7 | software and findings: a technology its source no longer sees ends its software link (the matcher makes no finding from it, its findings go stale), every current non-package link is one of the asset's technologies, the Technologies tab links each one to its open findings, backfill migration | open |

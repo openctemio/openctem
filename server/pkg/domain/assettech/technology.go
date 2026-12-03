@@ -65,6 +65,14 @@ type Technology struct {
 	// what is unknown, but never replaces the source, confidence, category,
 	// vendor or CPE another source recorded.
 	Secondary bool
+	// ProductID is the software product of the current software link that
+	// names this technology (zero when none): the version-match findings
+	// of the asset on that product are about this technology.
+	ProductID shared.ID
+	// InSet is true when the asset's reconciled technologies set shows the
+	// technology; false when only a current software link keeps it (the
+	// probe no longer reports it, or a service banner named the software).
+	InSet bool
 }
 
 // WithCPE records the vendor and CPE 2.3 name a tool reported. A value that
@@ -99,6 +107,9 @@ type Repository interface {
 	// reconciliation decides those. A reported vendor and CPE replace the
 	// stored ones; an empty one keeps them.
 	Enrich(ctx context.Context, tenantID shared.ID, techs []Technology) error
+	// OpenSoftwareFindings is, per software product of the asset's current
+	// software links, the open findings matched on it that v may see.
+	OpenSoftwareFindings(ctx context.Context, tenantID, assetID shared.ID, v FindingViewer) ([]SoftwareFindings, error)
 }
 
 // Facet is one technology across the organization's assets, for the asset
