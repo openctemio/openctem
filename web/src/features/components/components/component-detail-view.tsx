@@ -88,6 +88,7 @@ import {
 } from './component-cells'
 import { DependencyGraphView } from './dependency-graph'
 import { VexStatementsPanel } from './vex-statements-panel'
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 
 type Tab = 'versions' | 'assets' | 'vulnerabilities' | 'vex'
 
@@ -343,7 +344,7 @@ function VersionsTable({
         enableSorting: false,
         cell: ({ row }) => {
           const up = row.original.upgrade
-          if (!up) return <span className="text-xs text-muted-foreground">—</span>
+          if (!up) return <EmptyCell />
           return (
             <span className="inline-flex flex-wrap items-center gap-1.5">
               <code className="font-mono text-sm">{up.version}</code>
