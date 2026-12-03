@@ -9,6 +9,7 @@ package contentrule
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"strings"
 
@@ -37,16 +38,16 @@ func (s *Service) TemplateFacts(ctx context.Context) *templatefact.Map {
 	}
 	type loaded struct {
 		origin  string
-		entries []templatefact.Entry
+		content templatefact.Content
 	}
 	var packs []loaded
 	var key strings.Builder
 	for _, c := range chans {
-		entries, origin := s.factsPack(ctx, c)
-		if len(entries) == 0 {
+		content, origin := s.factsPack(ctx, c)
+		if len(content.Entries) == 0 && len(content.Families) == 0 {
 			continue
 		}
-		packs = append(packs, loaded{origin: origin, entries: entries})
+		packs = append(packs, loaded{origin: origin, content: content})
 		key.WriteString(c.Digest + ",")
 	}
 	if len(packs) == 0 {
@@ -62,17 +63,31 @@ func (s *Service) TemplateFacts(ctx context.Context) *templatefact.Map {
 	sort.Slice(packs, func(i, j int) bool { return packs[i].origin < packs[j].origin })
 	seen := map[string]bool{}
 	var all []templatefact.Entry
+	var families []templatefact.Family
+	famSeen, famTemplate := map[string]bool{}, map[string]bool{}
 	origins := make([]string, 0, len(packs))
 	for _, p := range packs {
 		origins = append(origins, p.origin)
-		for _, e := range p.entries {
+		for _, e := range p.content.Entries {
 			if !seen[e.ID] {
 				seen[e.ID] = true
 				all = append(all, e)
 			}
 		}
+		// A family id or a template another pack already placed in a
+		// family is skipped, like an entry id: the earlier pack wins.
+		for _, f := range p.content.Families {
+			if famSeen[f.ID] || slices.ContainsFunc(f.Templates, func(t string) bool { return famTemplate[t] }) {
+				continue
+			}
+			famSeen[f.ID] = true
+			for _, t := range f.Templates {
+				famTemplate[t] = true
+			}
+			families = append(families, f)
+		}
 	}
-	m, err := templatefact.Compile(strings.Join(origins, ","), all)
+	m, err := templatefact.Compile(strings.Join(origins, ","), all, families...)
 	if err != nil {
 		s.log.Warn("template facts: stable packs do not compile; using the embedded mapping", "error", logger.SanitizeError(err))
 		return fallback
@@ -83,41 +98,42 @@ func (s *Service) TemplateFacts(ctx context.Context) *templatefact.Map {
 	return m
 }
 
-// factsPack reads the template facts entries of the pack a stable channel
-// names (none for a pack of another kind), parsed once per digest. A pack
-// that cannot be read is skipped and logged.
-func (s *Service) factsPack(ctx context.Context, c dom.ChannelPointer) ([]templatefact.Entry, string) {
+// factsPack reads the template facts entries and same-check families of
+// the pack a stable channel names (none for a pack of another kind), parsed
+// once per digest. A pack that cannot be read is skipped and logged.
+func (s *Service) factsPack(ctx context.Context, c dom.ChannelPointer) (templatefact.Content, string) {
 	s.mu.Lock()
-	entries, ok := s.facts[c.Digest]
+	content, ok := s.facts[c.Digest]
 	s.mu.Unlock()
 	origin := c.Name
 	if ok {
-		return entries, origin
+		return content, origin
 	}
 	meta, data, err := s.platform.Archive(ctx, c.PackID.String())
 	if err != nil {
 		s.log.Warn("template facts pack not read", "pack", c.Name, "error", logger.SanitizeError(err))
-		return nil, origin
+		return content, origin
 	}
 	if meta.Kind == dom.KindTemplateFacts {
 		arc, err := dom.ReadPlatformCanonical(data, meta.Digest)
 		if err != nil {
 			s.log.Warn("template facts pack not read", "pack", c.Name, "error", logger.SanitizeError(err))
-			return nil, origin
+			return content, origin
 		}
 		for _, f := range arc.Files {
 			if !strings.HasSuffix(f.Path, ".yaml") && !strings.HasSuffix(f.Path, ".yml") {
 				continue
 			}
-			e, err := templatefact.ParseFile(f.Data)
+			fc, err := templatefact.Parse(f.Data)
 			if err != nil {
 				continue // lint refused such a file at ingest
 			}
-			entries = append(entries, e...)
+			content.Entries = append(content.Entries, fc.Entries...)
+			content.Families = append(content.Families, fc.Families...)
 		}
 	}
 	s.mu.Lock()
-	s.facts[c.Digest] = entries
+	s.facts[c.Digest] = content
 	s.mu.Unlock()
-	return entries, origin
+	return content, origin
 }

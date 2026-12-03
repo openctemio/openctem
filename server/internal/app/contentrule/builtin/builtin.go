@@ -31,7 +31,7 @@ const Release = "2026.10.1"
 
 // TemplateFactsRelease is the version of the embedded template facts pack.
 // Change it whenever facts.yaml changes.
-const TemplateFactsRelease = "2026.11.1"
+const TemplateFactsRelease = "2026.12.1"
 
 // TemplateFactsName is the name of the embedded template facts pack.
 const TemplateFactsName = "template-facts-core"
@@ -128,15 +128,17 @@ func TemplateFacts() (*templatefact.Map, error) {
 			}
 			sort.Strings(names)
 			var entries []templatefact.Entry
+			var families []templatefact.Family
 			for _, n := range names {
-				e, err := templatefact.ParseFile(p.Files[n])
+				c, err := templatefact.Parse(p.Files[n])
 				if err != nil {
 					factsErr = fmt.Errorf("builtin template facts %s: %w", n, err)
 					return
 				}
-				entries = append(entries, e...)
+				entries = append(entries, c.Entries...)
+				families = append(families, c.Families...)
 			}
-			facts, factsErr = templatefact.Compile(p.Name+"@"+p.Release, entries)
+			facts, factsErr = templatefact.Compile(p.Name+"@"+p.Release, entries, families...)
 			return
 		}
 		factsErr = fmt.Errorf("builtin template facts: pack missing")

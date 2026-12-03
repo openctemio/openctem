@@ -47,6 +47,11 @@ export interface WebNodeFinding {
   path: string
   /** The method of the endpoint the finding is linked to, when it is. */
   method?: string
+  /**
+   * Titles of the other checks that found the same thing at the same place
+   * (linked as one issue): the item stands for all of them.
+   */
+  also_found_by?: string[]
 }
 
 export interface WebPathLevel {
