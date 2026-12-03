@@ -205,7 +205,10 @@ export function WorkflowPreviewBody({ preview: raw }: { preview: WorkflowPreview
                 {i + 1}. {n.name}
               </span>
               {n.capability && (
-                <Badge variant="outline" className="font-mono">
+                <Badge // label-ok: a capability id is an identifier
+                  variant="outline"
+                  className="font-mono"
+                >
                   {n.capability}
                 </Badge>
               )}

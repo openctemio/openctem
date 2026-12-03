@@ -73,7 +73,10 @@ export function NodeInspector({
           {capability ? (
             <p className="flex flex-wrap items-center gap-1 text-xs text-muted-foreground">
               <span className="truncate">{capability.name}</span>
-              <Badge variant="outline" className="font-mono">
+              <Badge // label-ok: a capability id is an identifier
+                variant="outline"
+                className="font-mono"
+              >
                 {capability.id}
               </Badge>
               <Badge variant="outline">{capability.tier}</Badge>
