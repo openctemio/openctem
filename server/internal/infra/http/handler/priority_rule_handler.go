@@ -12,8 +12,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/go-chi/chi/v5"
-
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	appfinding "github.com/openctemio/openctem/server/internal/app/finding"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
@@ -214,7 +212,10 @@ func (h *PriorityRuleHandler) List(w http.ResponseWriter, r *http.Request) {
 // Get retrieves a single priority override rule.
 func (h *PriorityRuleHandler) Get(w http.ResponseWriter, r *http.Request) {
 	tenantID := middleware.MustGetTenantID(r.Context())
-	id := chi.URLParam(r, "id")
+	id, ok := pathUUID(w, r, "id", "Rule")
+	if !ok {
+		return
+	}
 
 	var resp priorityRuleResponse
 	var createdAt, updatedAt time.Time
@@ -302,7 +303,10 @@ func (h *PriorityRuleHandler) Create(w http.ResponseWriter, r *http.Request) {
 func (h *PriorityRuleHandler) Update(w http.ResponseWriter, r *http.Request) {
 	tenantID := middleware.MustGetTenantID(r.Context())
 	userID := middleware.GetUserID(r.Context())
-	id := chi.URLParam(r, "id")
+	id, ok := pathUUID(w, r, "id", "Rule")
+	if !ok {
+		return
+	}
 
 	var req struct {
 		Name            *string          `json:"name"`
@@ -393,7 +397,10 @@ func (h *PriorityRuleHandler) Update(w http.ResponseWriter, r *http.Request) {
 // Delete removes a priority override rule.
 func (h *PriorityRuleHandler) Delete(w http.ResponseWriter, r *http.Request) {
 	tenantID := middleware.MustGetTenantID(r.Context())
-	id := chi.URLParam(r, "id")
+	id, ok := pathUUID(w, r, "id", "Rule")
+	if !ok {
+		return
+	}
 
 	beforeDelete := h.ruleAuditView(r.Context(), tenantID, id)
 	result, err := h.db.ExecContext(r.Context(),

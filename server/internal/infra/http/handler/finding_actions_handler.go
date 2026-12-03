@@ -435,7 +435,7 @@ func (h *FindingActionsHandler) ListFindingGroups(w http.ResponseWriter, r *http
 // @Failure      503  {object}  apierror.Response  "QUERY_TIMEOUT: the read ran out of time; narrow the filters"
 // @Router       /findings/related-cves/{cveId} [get]
 func (h *FindingActionsHandler) GetRelatedCVEs(w http.ResponseWriter, r *http.Request) {
-	cveID := chi.URLParam(r, "cveId")
+	cveID := cveParam(chi.URLParam(r, "cveId"))
 	if cveID == "" {
 		apierror.BadRequest("cveId is required").WriteJSON(w)
 		return

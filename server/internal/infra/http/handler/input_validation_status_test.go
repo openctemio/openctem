@@ -45,7 +45,7 @@ func TestEnumFieldsAreValidatedBeforeTheDatabase(t *testing.T) {
 						t.Fatalf("reached the database with an invalid value (panic on nil db: %v)", p)
 					}
 				}()
-				tc.handle(rec, req.WithContext(ctx))
+				tc.handle(rec, withPathID(req.WithContext(ctx)))
 			}()
 			// 400, or 422 where the handler's validator answers with field details.
 			if rec.Code != http.StatusBadRequest && rec.Code != http.StatusUnprocessableEntity {
