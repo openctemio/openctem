@@ -738,6 +738,7 @@
   "assets.lifecycle.status.unknown": "Không rõ",
   "assets.lifecycle.status.unknown.hint": "Giá trị trạng thái không xác định.",
   "assets.lineage.confidence": "Độ tin cậy",
+  "assets.lineage.confidenceValue": "{n}%",
   "assets.lineage.errorTitle": "chuỗi phát hiện",
   "assets.lineage.firstFound": "Tìm thấy lần đầu",
   "assets.lineage.hidden": "Tài sản ẩn",

@@ -66,7 +66,7 @@
   "src/features/assets/components/asset-attribution-section.tsx": 2,
   "src/features/assets/components/asset-detail-sheet.tsx": 2,
   "src/features/assets/components/asset-identity-sections.tsx": 1,
-  "src/features/assets/components/asset-lineage-section.tsx": 2,
+  "src/features/assets/components/asset-lineage-section.tsx": 1,
   "src/features/assets/components/asset-overview-sections.tsx": 4,
   "src/features/assets/components/asset-scanning-section.tsx": 1,
   "src/features/assets/components/asset-sources-settings.tsx": 1,

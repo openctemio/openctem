@@ -118,12 +118,14 @@ describe('AssetLineageSection', () => {
     expect(within(items[3]).queryByRole('link')).toBeNull()
   })
 
-  it('shows the method and confidence chips of the asset', async () => {
+  it('shows the method chips and the confidence number of the asset', async () => {
     serve(chain, 87)
     wrap(<AssetLineageSection assetId="a1" />)
     expect(await screen.findByText('DNS brute force')).toBeInTheDocument()
     expect(screen.getByText('dnsx')).toBeInTheDocument()
-    expect(await screen.findByText('87% confidence')).toBeInTheDocument()
+    // The row is labelled Confidence: its value is the number, not the label again.
+    expect(await screen.findByText('87%')).toBeInTheDocument()
+    expect(screen.queryByText('87% confidence')).toBeNull()
   })
 
   it('says when the asset is a root', async () => {
