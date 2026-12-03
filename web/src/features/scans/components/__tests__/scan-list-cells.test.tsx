@@ -117,4 +117,23 @@ describe('one-line cells of the scans table', () => {
     expect(screen.getByRole('switch')).toBeInTheDocument()
     expect(text?.textContent).toMatch(/Next:/)
   })
+
+  it('cuts the next run before the schedule, never the schedule bare', () => {
+    // /scans at 1280: "Custom (C" was cut with no ellipsis while the next
+    // run beside it kept its room.
+    render(
+      <ScheduleCell
+        inline
+        config={config({ next_run_at: new Date(Date.now() + 3 * 86_400_000).toISOString() })}
+        onToggle={vi.fn()}
+      />
+    )
+    const name = screen.getByText('Daily')
+    expect(name.className).toContain('truncate')
+    expect(name.className).not.toContain('shrink-0')
+    const text = document.querySelector('[data-slot="schedule-cell-text"]')!
+    const after = Array.from(text.children).slice(1)
+    expect(after.length).toBeGreaterThan(0)
+    for (const el of after) expect(el.className).toContain('shrink-[1000]')
+  })
 })
