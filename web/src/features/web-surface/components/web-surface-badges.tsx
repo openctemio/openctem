@@ -15,7 +15,7 @@ export function MethodBadge({ method }: { method?: string }) {
   return (
     <span
       className={cn(
-        'inline-flex min-w-[3.25rem] justify-center rounded px-1.5 py-0.5 font-mono text-[11px] font-semibold',
+        'inline-flex min-w-[3.25rem] justify-center rounded px-1.5 py-0.5 font-mono text-xs font-semibold',
         write ? 'bg-warning/15 text-warning' : 'bg-muted text-muted-foreground'
       )}
     >
