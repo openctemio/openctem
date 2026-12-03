@@ -1,5 +1,6 @@
 'use client'
 
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import type { ColumnDef } from '@tanstack/react-table'
@@ -94,7 +95,7 @@ function RelatedFindingsTable({
               ),
               cell: ({ row }) => {
                 const similarity = row.original.similarity
-                if (!similarity) return <span className="text-muted-foreground">-</span>
+                if (!similarity) return <EmptyCell />
                 return (
                   <span
                     className={cn(

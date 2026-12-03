@@ -9,6 +9,7 @@
  * lib/run-display).
  */
 
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSWRConfig } from 'swr'
 import type { ColumnDef } from '@tanstack/react-table'
@@ -314,7 +315,7 @@ export default function ScanDetailPage() {
         row.original.total_findings > 0 ? (
           <span className="tabular-nums">{row.original.total_findings}</span>
         ) : (
-          <span className="text-muted-foreground">-</span>
+          <EmptyCell />
         ),
     },
     {

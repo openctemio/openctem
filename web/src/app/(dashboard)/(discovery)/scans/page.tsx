@@ -1,5 +1,6 @@
 'use client'
 
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { ListCount, ListTitleRow } from '@/features/shared/components/list-title-row'
 import { IntensityBadge } from '@/features/scans/components/intensity-badge'
 import * as React from 'react'
@@ -702,7 +703,7 @@ function ConfigurationsTab() {
           row.original.total_runs > 0 ? (
             <RunHistory runs={row.original.recent_runs} />
           ) : (
-            <span className="text-muted-foreground">-</span>
+            <EmptyCell />
           ),
       },
       {

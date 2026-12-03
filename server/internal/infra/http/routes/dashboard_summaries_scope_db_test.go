@@ -32,7 +32,7 @@ func TestDashboardSummaries_FollowTheViewer_DB(t *testing.T) {
 		_, _ = h.db.Exec(`DELETE FROM kev_catalog WHERE cve_id = $1`, cve)
 		_, _ = h.db.Exec(`DELETE FROM epss_scores WHERE cve_id = $1`, cve)
 	})
-	h.exec(`UPDATE findings SET cve_id = $1 WHERE tenant_id = $2`, cve, tenant)
+	h.exec(`UPDATE findings SET cve_id = $1, is_in_kev = true WHERE tenant_id = $2`, cve, tenant)
 	h.exec(`INSERT INTO validation_evidence (tenant_id, finding_id, executor_kind, outcome) VALUES ($1, $2, 'manual', 'detected')`, tenant, h.findingB.String())
 	for id, name := range map[string]string{hostA: "wp4-host-a", hostB: "wp4-host-b"} {
 		h.exec(`INSERT INTO assets (id, tenant_id, name, asset_type, exposure, criticality) VALUES ($1, $2, $3, 'host', 'private', 'critical')`, id, tenant, name)

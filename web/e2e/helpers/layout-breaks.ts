@@ -47,7 +47,9 @@ import { formatMixedRow, probeRowMix } from './page-anatomy'
  *
  * Variants per route: 390x844 en and vi (light), 1440x900, 1280x800 and 1024x768 en; 0 and 1 rows at
  * 390 en; at 390 en the row menu, the filters sheet, the detail sheet and the
- * page's main dialog when the page has them.
+ * page's main dialog when the page has them; the detail sheet also at 1440 en.
+ * In the detail sheet every tab is opened and its folded sections expanded
+ * (walkLayer).
  *
  * The checks are shared here; the specs 75a-75d (specs/75a-layout-breaks-lists.spec.ts and
  * its siblings) each register one family of routes so the planner can put them on
@@ -745,6 +747,11 @@ function variants(): Variant[] {
   }
   for (const overlay of Object.keys(OVERLAYS) as Overlay[]) {
     v.push({ tag: `p-ov-${overlay}`, ...PHONE, lang: 'en', theme: 'light', scen: 'rich', overlay })
+    // The detail sheet at its desktop width too: a side sheet is narrower
+    // than the page, and its tabs and sections are walked (walkLayer).
+    if (overlay === 'detail' && !FULL) {
+      v.push({ tag: 'd-ov-detail', ...DESKTOP, lang: 'en', theme: 'light', scen: 'rich', overlay })
+    }
     if (FULL) {
       v.push({
         tag: `d-ov-${overlay}`,
@@ -887,6 +894,100 @@ async function openOverlay(page: Page, overlay: Overlay): Promise<string | null>
   return '[role=dialog], [role=menu], [data-slot="sheet-content"], [data-slot="drawer-content"]'
 }
 
+/**
+ * The inside of an open detail sheet or drawer, not only its first view
+ * (owner report 2026-12-03: the sensor drawer's Tool settings tab, one tool
+ * expanded, cut a row's "Override" button to "Overrid"; the pass had opened
+ * the drawer on its first tab with every section folded). Each tab of the
+ * layer (at most LAYER_TABS) is opened, and in it the folded sections
+ * (accordion and collapsible triggers, at most LAYER_FOLDS, one level of
+ * nested folds each) are opened one after another; the checks run on the
+ * layer after each step. A line found in a tab or a section is prefixed with
+ * where it was found, `[<tab> > <section>]`.
+ */
+const LAYER_TABS = 8
+const LAYER_FOLDS = 4
+const FOLDED =
+  '[data-slot="accordion-trigger"][aria-expanded="false"]:visible, [data-slot="collapsible-trigger"][aria-expanded="false"]:visible'
+
+function mergeBreaks(into: Breaks, found: Breaks, where: string) {
+  for (const kind of BREAK_KINDS) {
+    for (const line of found[kind]) {
+      const l = where ? `[${where}] ${line}` : line
+      if (!into[kind].includes(l) && !into[kind].includes(line)) into[kind].push(l)
+    }
+  }
+}
+
+export async function walkLayer(page: Page, scope: string, vi: boolean): Promise<Breaks> {
+  const out = await findBreaks(page, { scope, vi })
+  const layer = page.locator(`${scope.split(',').join(':visible,')}:visible`).last()
+  const name = async (l: ReturnType<Page['locator']>) =>
+    ((await l.innerText({ timeout: 2_000 }).catch(() => '')) || '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 30)
+  const unfold = async (where: string) => {
+    for (let i = 0; i < LAYER_FOLDS; i++) {
+      const fold = layer.locator(FOLDED).first()
+      if (!(await fold.count())) return
+      const label = await name(fold)
+      await fold.click({ timeout: 3_000 }).catch(() => {})
+      await settleLayer(page)
+      // One level of nested folds inside what just opened.
+      const inner = layer.locator(FOLDED)
+      for (let j = 0, n = Math.min(await inner.count(), 2); j < n; j++) {
+        await inner
+          .first()
+          .click({ timeout: 3_000 })
+          .catch(() => {})
+        await settleLayer(page)
+      }
+      mergeBreaks(
+        out,
+        await findBreaks(page, { scope, vi }),
+        `${where}${where ? ' > ' : ''}${label}`
+      )
+      // A trigger that did not open (disabled, gone) is not tried again.
+      if ((await fold.getAttribute('aria-expanded').catch(() => null)) === 'false') return
+    }
+  }
+  const tabs = layer.locator('[role="tab"]:visible')
+  const count = Math.min(await tabs.count(), LAYER_TABS)
+  if (!count) {
+    await unfold('')
+    return out
+  }
+  for (let i = 0; i < count; i++) {
+    const tab = tabs.nth(i)
+    const label = await name(tab)
+    if ((await tab.getAttribute('aria-selected')) !== 'true') {
+      await tab.click({ timeout: 3_000 }).catch(() => {})
+      await settleLayer(page)
+      mergeBreaks(out, await findBreaks(page, { scope, vi }), label)
+    }
+    await unfold(label)
+  }
+  return out
+}
+
+/** Network, the open or fold animation, and two frames. */
+async function settleLayer(page: Page) {
+  await page.waitForLoadState('networkidle', { timeout: 5_000 }).catch(() => {})
+  await page
+    .evaluate(async () => {
+      const finite = document
+        .getAnimations()
+        .filter((a) => a.effect?.getComputedTiming().endTime !== Infinity)
+      await Promise.race([
+        Promise.allSettled(finite.map((a) => a.finished)),
+        new Promise((r) => setTimeout(r, 1_500)),
+      ])
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+    })
+    .catch(() => {})
+}
+
 async function keep(testInfo: TestInfo, name: string, body: string | Buffer) {
   const file = OUT ? path.join(OUT, name) : testInfo.outputPath(name)
   fs.mkdirSync(path.dirname(file), { recursive: true })
@@ -928,7 +1029,9 @@ export function layoutRoutes(
     test.describe.configure({ mode: 'parallel' })
     for (const route of list) {
       test(`${route}`, async ({ page, baseURL }, testInfo) => {
-        test.setTimeout(FULL ? 600_000 : 240_000)
+        // The detail sheet's tabs and sections (walkLayer) take up to about
+        // two minutes per sheet width.
+        test.setTimeout(FULL ? 600_000 : 480_000)
         const report: Record<string, Breaks | string> = {}
         for (const v of variants()) {
           await page.unrouteAll({ behavior: 'ignoreErrors' })
@@ -951,7 +1054,10 @@ export function layoutRoutes(
             }
             scope = layer
           }
-          const found = await findBreaks(page, { scope, vi: v.lang === 'vi' })
+          const found =
+            v.overlay === 'detail'
+              ? await walkLayer(page, scope, v.lang === 'vi')
+              : await findBreaks(page, { scope, vi: v.lang === 'vi' })
           if (NO_SIDE_SCROLL.has(route) && !v.overlay) {
             expect.soft(await sideScrolling(page), `${route} ${v.tag}: side scroll`).toEqual([])
           }

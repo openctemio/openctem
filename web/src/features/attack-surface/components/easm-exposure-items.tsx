@@ -10,6 +10,7 @@
  * titles, summaries and asset names are scan output, shown as text.
  */
 
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { ListCount, ListTitleRow } from '@/features/shared/components/list-title-row'
 import { ListSettle, useSettleSignal } from '@/features/shared/components/settle-group'
 import { useCallback, useMemo, useState } from 'react'
@@ -397,7 +398,7 @@ function useAssetColumns(): ColumnDef<ExposureAssetGroupRow>[] {
           row.original.top_severity ? (
             <SeverityBadge severity={row.original.top_severity} />
           ) : (
-            <span className="text-muted-foreground">-</span>
+            <EmptyCell />
           ),
       },
       {

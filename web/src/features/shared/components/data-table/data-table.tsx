@@ -1680,7 +1680,13 @@ export function DataTable<TData, TValue>({
           const meta = c.columnDef.meta as DataTableColumnMeta | undefined
           const style = columnLayout(c.id, meta).style
           const width = allocated?.get(c.id) ?? style?.width
-          return { id: c.id, pin: meta?.pin, width, minWidth: style?.minWidth }
+          return {
+            id: c.id,
+            pin: meta?.pin,
+            width,
+            minWidth: style?.minWidth,
+            maxWidth: meta?.maxWidth,
+          }
         }),
         frameWidth
       )
@@ -1997,6 +2003,28 @@ export function DataTable<TData, TValue>({
     ? (rowCount ?? data.length)
     : table.getFilteredRowModel().rows.length
 
+  // A page past the last one (an old link, a list that shrank, a page typed in
+  // the address) shows no rows and "Showing 976 to 750": go to the last page
+  // that has rows instead.
+  const pagedIndex = pagination?.pageIndex
+  const pagedSize = pagination?.pageSize
+  React.useEffect(() => {
+    if (!manualPagination || pagedIndex == null || pagedSize == null || !onPaginationChange) return
+    if (countUnavailable || isLoading || rowCount == null || rowCount <= 0 || data.length > 0)
+      return
+    const last = Math.max(0, Math.ceil(rowCount / pagedSize) - 1)
+    if (pagedIndex > last) onPaginationChange({ pageIndex: last, pageSize: pagedSize })
+  }, [
+    manualPagination,
+    pagedIndex,
+    pagedSize,
+    onPaginationChange,
+    countUnavailable,
+    isLoading,
+    rowCount,
+    data.length,
+  ])
+
   // Column kinds: alignment and widths of a column's header and cells.
   const layoutOf = (columnId: string) =>
     columnLayout(
@@ -2111,7 +2139,7 @@ export function DataTable<TData, TValue>({
     },
     pageIndex,
     pageMessage: () =>
-      countUnavailable
+      countUnavailable || rowCountCapped
         ? t('common.table.pageOnly', 'Page {page}', { page: pageIndex + 1 })
         : t('common.table.pageOf', 'Page {page} of {pages}', {
             page: pageIndex + 1,
