@@ -62,6 +62,7 @@ import {
   DetailSectionBlock,
   DetailSectionList,
 } from '@/features/shared/components/detail/detail-section-block'
+import { BreakText } from '@/features/shared/components/break-text'
 
 interface EvidenceTabProps {
   evidence: Evidence[]
@@ -438,9 +439,9 @@ export function EvidenceTab({ evidence, finding, validation = true }: EvidenceTa
                 {repositoryCodeUrl ? (
                   <SafeExternalLink
                     href={repositoryCodeUrl}
-                    className="text-sm font-mono text-primary hover:text-primary/80 hover:underline break-all inline-flex items-center gap-1"
+                    className="text-sm font-mono text-primary hover:text-primary/80 hover:underline break-words inline-flex items-center gap-1"
                   >
-                    {finding.filePath}
+                    <BreakText>{finding.filePath}</BreakText>
                     {finding.startLine && (
                       <span className="text-muted-foreground">
                         :{finding.startLine}
@@ -452,8 +453,8 @@ export function EvidenceTab({ evidence, finding, validation = true }: EvidenceTa
                     <ExternalLink className="h-3 w-3 shrink-0 ms-1" />
                   </SafeExternalLink>
                 ) : (
-                  <p className="text-sm font-mono break-all">
-                    {finding.filePath}
+                  <p className="text-sm font-mono break-words">
+                    <BreakText>{finding.filePath}</BreakText>
                     {finding.startLine && (
                       <span className="text-muted-foreground">
                         :{finding.startLine}
