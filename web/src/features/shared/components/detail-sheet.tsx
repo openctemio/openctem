@@ -28,6 +28,7 @@ import * as React from 'react'
 import { ChevronRight, Copy } from 'lucide-react'
 import { toast } from 'sonner'
 import { Badge } from '@/components/ui/badge'
+import { bodyAfterTitle } from '@/lib/repeated-text'
 import { copyToClipboard } from '@/lib/clipboard'
 import { useTranslation } from '@/context/i18n-provider'
 import { cn } from '@/lib/utils'
@@ -351,6 +352,13 @@ export function DetailCallout({
   className,
 }: DetailCalloutProps) {
   const t = CALLOUT_TONE[tone]
+  // A body that repeats its title says only what it adds ("Access revoked"
+  // over "Access revoked. The sensor can no longer connect."). Text bodies
+  // only; a body built of elements decides with bodyAfterTitle itself.
+  const body =
+    typeof title === 'string' && typeof children === 'string'
+      ? bodyAfterTitle(title, children)
+      : children
   return (
     <section
       aria-label={label}
@@ -362,7 +370,7 @@ export function DetailCallout({
         {Icon && <Icon className={cn('mt-0.5 h-4 w-4 shrink-0', t.icon)} aria-hidden />}
         <div className="min-w-0 flex-1 space-y-1">
           <div className="text-sm font-medium break-words">{title}</div>
-          {children && <div className="text-sm break-words text-muted-foreground">{children}</div>}
+          {body && <div className="text-sm break-words text-muted-foreground">{body}</div>}
           {actions && <div className="flex flex-wrap items-center gap-2 pt-1.5">{actions}</div>}
         </div>
       </div>

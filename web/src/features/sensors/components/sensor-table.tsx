@@ -254,8 +254,11 @@ export function SensorTable({
       },
       {
         id: 'version',
+        // The release and its tag are one whole value (decision D6): the
+        // column is never cut ("v0.... Uns...") beside a wider Host; when the
+        // row is short the Host column gives way, then drops (dropOrder 1).
         meta: {
-          kind: 'text',
+          kind: 'status',
           dropOrder: 4,
           label: t('sensors.table.col.version'),
         },
