@@ -124,7 +124,9 @@ export function RiskSummarySection({
           </p>
         )
       ) : (
-        <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+        // The figures start on one line: their labels and values share a top
+        // (centred, the taller score column pushed "Open findings" 12 px down).
+        <div data-slot="risk-figures" className="flex flex-wrap items-start gap-x-6 gap-y-2">
           <div className="space-y-1">
             <p className="text-xs text-muted-foreground">
               {t('assets.overview2.riskScore', 'Risk score')}

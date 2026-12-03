@@ -45,4 +45,18 @@ describe('SearchProvider', () => {
     })
     expect(await screen.findByTestId('command-menu')).toBeTruthy()
   })
+
+  it('opens on Ctrl+Shift+K and with Caps Lock (uppercase key)', async () => {
+    render(
+      <SearchProvider>
+        <div />
+      </SearchProvider>
+    )
+    await act(async () => {
+      document.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'K', ctrlKey: true, shiftKey: true })
+      )
+    })
+    expect(await screen.findByTestId('command-menu')).toBeTruthy()
+  })
 })
