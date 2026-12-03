@@ -19,13 +19,14 @@
  *
  * A menu of one item is not a menu (owner rule: an overflow menu never holds
  * a single item): with exactly one action left (after permission and width
- * folding) that has an icon, the trigger itself becomes that action, in the
- * trigger's place and size, named and titled by it. Pages merge a lone item
- * into their other menu instead; outside production a console error names
- * any one-item menu so a page does not ship one by accident. A lone
- * destructive action (Delete, Remove, Revoke) is the exception: it stays
- * behind the "..." trigger, without the error, so a row never shows a bare
- * destructive button; a row's other direct action joins that menu instead.
+ * folding) the menu draws that action as a button instead. With an icon the
+ * trigger itself becomes the action, in the trigger's place and size, named
+ * and titled by it; without one it is a small outline button with the
+ * action's label. Pages need not special-case a lone item, and the page shows
+ * no dev warning for it. A lone destructive action (Delete, Remove, Revoke)
+ * is the exception: it stays behind the "..." trigger, so a row never shows a
+ * bare destructive button; a row's other direct action joins that menu
+ * instead.
  *
  * Only this file is in the routes' first-load code: the menu itself
  * (`action-menu-impl.tsx`) loads right after the page shows. A press on the
@@ -35,6 +36,7 @@ import * as React from 'react'
 import { useRouter } from 'next/navigation'
 
 import type { ActionMenuAction, ActionMenuEntry } from '@/components/ui/action-menu-model'
+import { Button } from '@/components/ui/button'
 import { safeHref } from '@/lib/safe-href'
 
 export type {
@@ -94,7 +96,11 @@ export function soleAction(items: ActionMenuEntry[]): ActionMenuAction | null {
   return shown.length === 1 && !shown[0].destructive ? shown[0] : null
 }
 
-/** The trigger turned into the one action: same place, size and look. */
+/**
+ * The one action as a button: the trigger itself when the action has an icon
+ * (same place, size and look), else a small outline button with its label
+ * (a label does not fit an icon button).
+ */
 function SoleActionButton({
   item,
   trigger,
@@ -104,19 +110,36 @@ function SoleActionButton({
 }) {
   const router = useRouter()
   const Icon = item.icon
+  const onClick = (e: React.MouseEvent) => {
+    e.stopPropagation()
+    if (item.disabledReason) return
+    if (item.href) router.push(safeHref(item.href) ?? '/')
+    else item.onSelect?.()
+  }
+  if (!Icon)
+    return (
+      <Button
+        type="button"
+        variant="outline"
+        size="sm"
+        data-sole-action=""
+        // A disabled action says why, as its menu item would.
+        aria-label={item.disabledReason ? `${item.label}: ${item.disabledReason}` : undefined}
+        title={item.disabledReason}
+        disabled={!!item.disabledReason}
+        onClick={onClick}
+      >
+        {item.label}
+      </Button>
+    )
   return React.cloneElement(trigger as React.ReactElement<Record<string, unknown>>, {
     'aria-label': item.label,
     title: item.disabledReason ?? item.label,
     'aria-haspopup': undefined,
     'data-sole-action': '',
     disabled: !!item.disabledReason,
-    children: Icon ? <Icon aria-hidden="true" /> : item.label,
-    onClick: (e: React.MouseEvent) => {
-      e.stopPropagation()
-      if (item.disabledReason) return
-      if (item.href) router.push(safeHref(item.href) ?? '/')
-      else item.onSelect?.()
-    },
+    children: <Icon aria-hidden="true" />,
+    onClick,
   })
 }
 
@@ -142,18 +165,8 @@ export function pendingTrigger(
 export function ActionMenu(props: ActionMenuProps) {
   const [pending, setPending] = React.useState<PendingOpen | undefined>(undefined)
   const sole = soleAction(props.items)
-  const soleLabel = sole?.label
-  React.useEffect(() => {
-    if (soleLabel !== undefined && process.env.NODE_ENV !== 'production')
-      console.error(
-        `ActionMenu: "${soleLabel}" is the only item; an overflow menu never holds one item. Put it in the page's other menu or show it as a button.`
-      )
-  }, [soleLabel])
   if (!hasItems(props.items)) return null
-  // With its icon the one action takes the trigger's square in its place.
-  // Without one it cannot (a label does not fit an icon button): the menu
-  // stays, and the console error above asks the page to place it.
-  if (sole?.icon) return <SoleActionButton item={sole} trigger={props.trigger} />
+  if (sole) return <SoleActionButton item={sole} trigger={props.trigger} />
   return (
     <React.Suspense fallback={pendingTrigger(props.trigger, setPending)}>
       <ActionMenuImpl {...props} pendingOpen={pending} />
