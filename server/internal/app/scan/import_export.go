@@ -79,8 +79,8 @@ const configExportVersion = "1.0"
 // ExportOptions shape an export.
 type ExportOptions struct {
 	// RedactSecrets masks secret-looking scanner_config values (see
-	// scan.RedactConfigSecrets). Set for callers that may read a scan but
-	// not edit it.
+	// scan.RedactConfigSecrets). The export route always sets it: the file
+	// leaves the platform.
 	RedactSecrets bool
 }
 

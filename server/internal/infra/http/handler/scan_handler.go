@@ -2070,8 +2070,11 @@ func (h *ScanHandler) ExportConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// An export is a file that leaves the platform (shared, attached,
+	// committed), so it never carries a credential-looking value, whoever
+	// asks: writers still see and edit the values on the scan itself.
 	data, err := h.service.ExportConfigWithOptions(h.auditCtx(r), tid, sid, scansvc.ExportOptions{
-		RedactSecrets: !canSeeScanConfigSecrets(r.Context()),
+		RedactSecrets: true,
 	})
 	if err != nil {
 		h.handleServiceError(w, err)
