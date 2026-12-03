@@ -171,7 +171,10 @@ describe('ActionMenu from 768 px up', () => {
         title="Findings"
         label="Actions for Findings"
         trigger={<button aria-label="More actions">More</button>}
-        items={[{ id: 'import', label: 'Import results' }]}
+        items={[
+          { id: 'import', label: 'Import results' },
+          { id: 'export', label: 'Export results' },
+        ]}
       />
     )
     expect(html).toContain('aria-label="More actions"')
@@ -231,23 +234,30 @@ describe('ActionMenu from 768 px up', () => {
     expect(onSelect).toHaveBeenCalledOnce()
     expect(onRow).not.toHaveBeenCalled()
     expect(screen.queryByRole('menu')).toBeNull()
-    // Outside production it says so, naming the item.
-    expect(error).toHaveBeenCalledWith(expect.stringContaining('"Copy link" is the only item'))
+    // Handled here, so the page gets no dev warning for it.
+    expect(error).not.toHaveBeenCalled()
     error.mockRestore()
   })
 
-  it('keeps a one-item menu whose item has no icon, and says so outside production', async () => {
+  it('draws a lone item without an icon as a labelled button, never a menu', async () => {
+    const onSelect = vi.fn()
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     render(
       <ActionMenu
-        title="Findings"
-        label="Actions for Findings"
+        title="Campaign"
+        label="Actions for Campaign"
         trigger={<button aria-label="More actions">More</button>}
-        items={[{ id: 'link', label: 'Copy link' }]}
+        items={[{ id: 'export', label: 'Export findings (CSV)', onSelect }]}
       />
     )
-    expect(screen.getByRole('button', { name: 'More actions' })).toBeInTheDocument()
-    expect(error).toHaveBeenCalledWith(expect.stringContaining('"Copy link" is the only item'))
+    expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull()
+    const action = screen.getByRole('button', { name: 'Export findings (CSV)' })
+    expect(action).toHaveAttribute('data-sole-action')
+    expect(action).not.toHaveAttribute('aria-haspopup')
+    await userEvent.click(action)
+    expect(onSelect).toHaveBeenCalledOnce()
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(error).not.toHaveBeenCalled()
     error.mockRestore()
   })
 
