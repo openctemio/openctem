@@ -47,6 +47,7 @@ import type {
 } from '../types'
 import { useSearchQuery } from '@/hooks/use-search-query'
 import { formatDateTime } from '@/lib/app-locale'
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 
 type TFn = ReturnType<typeof useTranslation>['t']
 
@@ -78,7 +79,7 @@ function capabilityTitle(c: CICapabilityCoverage, t: TFn): string {
 /** One capability of one repository as a pill; an expected one that is not fresh is a gap. */
 export function CapabilityCell({ c }: { c?: CICapabilityCoverage }) {
   const { t } = useTranslation()
-  if (!c) return <span className="text-sm text-muted-foreground">—</span>
+  if (!c) return <EmptyCell />
   const meta = isCoverageState(c.state)
     ? {
         label: t(`scans.ci.coverage.state.${c.state}.label`, COVERAGE_STATE_META[c.state].label),
