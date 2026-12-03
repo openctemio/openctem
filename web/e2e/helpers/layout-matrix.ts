@@ -148,8 +148,9 @@ import { submitSignIn } from './auth'
  *   columnDeadRoom   on a content-sized table, a column whose header and
  *                    content use under 40 % of its width on every row, with
  *                    64 px or more left over (250 px blank after Service
- *                    facts); the checkbox, row menu and decision columns are
- *                    left out: the room a frame has over is the row menu's
+ *                    facts); the checkbox, row menu, decision and name
+ *                    columns are left out: the room a frame has over is the
+ *                    name's (the one column that flexes, decision D6)
  *   cellClip         in any table (a DataTable, the ui/table primitives, a raw
  *                    table, a role=table or role=grid list), what a cell
  *                    draws (text, an icon, an image) cut by a box of the
@@ -2397,7 +2398,8 @@ export async function findMatrixBreaks(
     //                   content`), a column whose content (and header) uses
     //                   under 40 % of its width on every row, with 64 px or
     //                   more left over; the checkbox, row menu and decision
-    //                   columns are left out
+    //                   columns and the name (the one column that flexes,
+    //                   D6) are left out
     const CELL_CHIP =
       '[data-slot="tag"], [data-slot="fact-chip"], [data-slot="badge"], [data-slot="signal-chip"], [data-slot="status-lozenge"], [data-slot="severity-badge"]'
     // A chip list's "+N" opener, and the room one cut chip needs beside it.
@@ -2554,7 +2556,10 @@ export async function findMatrixBreaks(
           for (const id of ids) {
             const th = table.querySelector(`thead th[data-column-id="${CSS.escape(id)}"]`)!
             const kind = th.getAttribute('data-column-kind')
-            if (kind === 'select' || kind === 'actions' || kind === 'decisions') continue
+            // The row's name is the one column that flexes (decision D6): it
+            // takes the room a frame has over, so its blank room is by design.
+            if (kind === 'select' || kind === 'actions' || kind === 'decisions' || kind === 'name')
+              continue
             const cs = getComputedStyle(th)
             const inner =
               th.getBoundingClientRect().width -
