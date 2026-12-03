@@ -140,6 +140,23 @@ export function formatRelativeTime(
   return rtf.format(Math.round(value), 'year')
 }
 
+/**
+ * When something already happened ("5 minutes ago"): computed, updated,
+ * created, last seen. A time ahead of this clock (a server or browser clock
+ * that ran ahead) reads as "now", never "in 3 hours". Use formatRelativeTime
+ * for times that may lie ahead (next refresh, due dates).
+ */
+export function formatTimeAgo(
+  date: string | Date | null | undefined,
+  locale: string = appLocale(),
+  now: Date = new Date(),
+  style: Intl.RelativeTimeFormatStyle = 'long'
+): string {
+  const d = date == null ? null : typeof date === 'string' ? new Date(date) : date
+  if (!d || Number.isNaN(d.getTime())) return '—'
+  return formatRelativeTime(d.getTime() > now.getTime() ? now : d, locale, now, style)
+}
+
 /** A calendar date ("23 Oct 2026" / "23 thg 10, 2026") in the locale. Invalid dates are "—". */
 export function formatCalendarDate(
   date: string | Date | null | undefined,

@@ -241,7 +241,7 @@ export function getExposureColumns(
       },
       enableSorting: false,
       cell: ({ row }) => (
-        <RelativeTime date={row.original.first_seen_at} className="whitespace-nowrap" />
+        <RelativeTime date={row.original.first_seen_at} past className="whitespace-nowrap" />
       ),
     },
     {

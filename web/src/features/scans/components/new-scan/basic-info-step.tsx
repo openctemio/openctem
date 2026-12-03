@@ -11,6 +11,7 @@
 
 'use client'
 
+import { capabilityLabel } from '@/lib/capability-label'
 import { Input } from '@/components/ui/input'
 import { useTranslation } from '@/context/i18n-provider'
 import { Label } from '@/components/ui/label'
@@ -522,7 +523,9 @@ function ChoiceCard({
           <span className="block text-cap text-muted-foreground" data-testid="skipped-note">
             {t('scans.readiness.skippedSome', undefined, {
               count: skipped.length,
-              capabilities: skipped.map((x) => x.capability ?? x.name).join(', '),
+              capabilities: skipped
+                .map((x) => (x.capability ? capabilityLabel(x.capability, t) : x.name))
+                .join(', '),
             })}
           </span>
         )}

@@ -135,7 +135,7 @@ describe('toFindingDetail', () => {
   })
 
   it('names the page by CVE and package, not by its ID', () => {
-    expect(findingShortName(toFindingDetail(crossSpawn()))).toBe('CVE-2024-21538 · cross-spawn')
+    expect(findingShortName(toFindingDetail(crossSpawn()))).toBe('CVE-2024-21538 (cross-spawn)')
     expect(
       findingShortName(toFindingDetail(crossSpawn({ cve_id: undefined, vulnerability: undefined })))
     ).toBe('cross-spawn ReDoS vulnerability')
