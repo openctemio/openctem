@@ -1,5 +1,6 @@
 'use client'
 
+import { descriptionAddsInfo } from '@/features/findings/lib/description-adds-info'
 import { FindingTitleCell } from '@/features/findings/components/cells/finding-title-cell'
 import { findingLocation } from '@/features/findings/lib/finding-location'
 import * as React from 'react'
@@ -249,7 +250,7 @@ export function AssetFindings({
                     target={finding.place}
                     chips={<FindingStatusBadge status={finding.status} />}
                   />
-                  {finding.description && finding.description !== finding.title && (
+                  {descriptionAddsInfo(finding.title, finding.description) && (
                     <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">
                       {finding.description}
                     </p>
