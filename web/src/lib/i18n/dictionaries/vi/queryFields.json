@@ -90,6 +90,7 @@
   "queryFields.findings.informational": "Mức info hoặc không có: không SLA, ưu tiên thấp nhất",
   "queryFields.findings.is_in_kev": "Nằm trong danh sách đã bị khai thác",
   "queryFields.findings.is_reachable": "Đoạn mã có lỗ hổng có thể được gọi tới",
+  "queryFields.findings.kev_past_due": "Bị khai thác đã biết và đã quá hạn CISA",
   "queryFields.findings.kev_ransomware": "Đã biết bị mã độc tống tiền sử dụng",
   "queryFields.findings.last_reopened_at": "Thời điểm mở lại gần nhất",
   "queryFields.findings.last_seen_at": "Thời điểm thấy gần nhất, vd. last_seen<7d",
