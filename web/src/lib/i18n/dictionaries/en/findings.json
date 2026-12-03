@@ -788,7 +788,6 @@
   "findings.detail.tab.related": "Related",
   "findings.detail.tab.remediation": "Remediation",
   "findings.detail.tab.validation": "Validation",
-  "findings.display.inPackage": "{issue} in {package}",
   "findings.display.secretIn": "{secret} in {file}",
   "findings.drawer.approvalHistory": "Approval history",
   "findings.drawer.copyId": "Copy finding ID",

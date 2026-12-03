@@ -199,6 +199,8 @@ func TestLeadService_RunHiddenWithoutScansRead(t *testing.T) {
 type rollupRepo struct {
 	*memRepo
 	refreshed int
+	// ahead stamps the stored figures this far in the future.
+	ahead time.Duration
 }
 
 func (r *rollupRepo) RefreshRollup(context.Context, shared.ID, shared.ID) error {
@@ -207,6 +209,9 @@ func (r *rollupRepo) RefreshRollup(context.Context, shared.ID, shared.ID) error 
 }
 
 func (r *rollupRepo) Rollup(context.Context, shared.ID, shared.ID) (*exploration.Summary, error) {
+	if r.ahead > 0 && r.refreshed == 0 {
+		return &exploration.Summary{Open: 7, ComputedAt: time.Now().Add(r.ahead)}, nil
+	}
 	return &exploration.Summary{Open: 7, ComputedAt: time.Now().Add(-2 * time.Minute)}, nil
 }
 
@@ -253,5 +258,22 @@ func TestLeadService_SummaryFollowsTheViewer(t *testing.T) {
 	s := NewLeadService(repo, viewer{}, nil, nil, nil, logger.NewNop())
 	if _, err := s.Summary(context.Background(), tenant, true); err != nil || repo.refreshed != 1 {
 		t.Fatalf("Refresh now on stale figures: refreshed %d (%v)", repo.refreshed, err)
+	}
+}
+
+// Figures stamped while the host clock ran hours ahead are computed again on
+// the next read, not served as computed "in 3h" until real time passes the
+// stamp.
+func TestLeadService_SummaryStampedInFutureIsRecomputed(t *testing.T) {
+	repo := &rollupRepo{memRepo: newMemRepo(), ahead: 2*time.Hour + 17*time.Minute}
+	s := NewLeadService(repo, viewer{}, nil, nil, nil, logger.NewNop())
+	got, err := s.Summary(context.Background(), shared.NewID(), false)
+	if err != nil || repo.refreshed != 1 || got.ComputedAt.After(time.Now()) {
+		t.Fatalf("future stamp: refreshed %d, computed_at %v (%v), want 1 refresh and a past stamp", repo.refreshed, got.ComputedAt, err)
+	}
+	repo = &rollupRepo{memRepo: newMemRepo(), ahead: 30 * time.Second}
+	s = NewLeadService(repo, viewer{}, nil, nil, nil, logger.NewNop())
+	if _, err := s.Summary(context.Background(), shared.NewID(), false); err != nil || repo.refreshed != 0 {
+		t.Fatalf("stamp within the clock tolerance: refreshed %d (%v), want 0", repo.refreshed, err)
 	}
 }

@@ -240,7 +240,7 @@ function useColumns(): ColumnDef<CertificateRow>[] {
         meta: { kind: 'datetime-recent', dropOrder: CERTIFICATE_DROP_ORDER.detected },
         header: t('attackSurface.certificates.col.detected', 'Detected'),
         enableSorting: false,
-        cell: ({ row }) => <RelativeTime date={row.original.first_seen} />,
+        cell: ({ row }) => <RelativeTime date={row.original.first_seen} past />,
       },
     ],
     [t]

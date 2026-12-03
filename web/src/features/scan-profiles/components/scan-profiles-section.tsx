@@ -42,6 +42,7 @@ import {
 } from '@/lib/api/scan-profile-hooks'
 import type { ScanProfile } from '@/lib/api/scan-profile-types'
 import { gateSummary } from '../gate-summary'
+import { CellNameLine } from '@/features/shared/components/cell-name-line'
 import { useTranslation } from '@/context/i18n-provider'
 
 export function ScanProfilesSection() {
@@ -217,21 +218,19 @@ export function ScanProfilesSection() {
         ),
         cell: ({ row }) => {
           const profile = row.original
+          // One line (D6): the name, its marks, then the description as a
+          // muted note that gives way first.
           return (
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 font-medium">
-                <span className="min-w-0 [overflow-wrap:anywhere]">{profile.name}</span>
-                {badgesFor(profile)}
-              </div>
-              {profile.description && (
-                <p
-                  className="max-w-sm truncate text-sm text-muted-foreground"
-                  title={profile.description}
-                >
-                  {profile.description}
-                </p>
-              )}
-            </div>
+            <CellNameLine
+              name={
+                <span className="block truncate font-medium" title={profile.name} dir="auto">
+                  {profile.name}
+                </span>
+              }
+              marks={badgesFor(profile)}
+              note={profile.description}
+              noteDir="auto"
+            />
           )
         },
       },

@@ -285,7 +285,7 @@ export function WebSurfaceView() {
         id: 'last_seen',
         header: t('attackSurface.web.col.lastSeen', 'Last seen'),
         enableSorting: false,
-        cell: ({ row }) => <RelativeTime date={row.original.last_seen_at} />,
+        cell: ({ row }) => <RelativeTime date={row.original.last_seen_at} past />,
       },
       {
         id: 'open',

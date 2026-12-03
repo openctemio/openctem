@@ -243,7 +243,7 @@ export function DedupReviewQueue() {
         header: ({ column }) => (
           <DataTableColumnHeader column={column} title={t('assets.dedup.flagged', 'Flagged')} />
         ),
-        cell: ({ row }) => <RelativeTime date={row.original.created_at} />,
+        cell: ({ row }) => <RelativeTime date={row.original.created_at} past />,
       },
       {
         // The two decisions, in the row (no menu to open first).

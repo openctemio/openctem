@@ -93,6 +93,7 @@ import type {
 } from '@/lib/api/workflow-types'
 import { useAutomationLabels } from '@/features/workflows/lib/use-automation-labels'
 import { formatDate } from '@/lib/app-locale'
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 
 type T = ReturnType<typeof useTranslation>['t']
 
@@ -592,7 +593,7 @@ export default function WorkflowsPage() {
       header: t('automations.columns.steps', 'Steps'),
       cell: ({ row }) => {
         const actions = getActionNames(row.original)
-        if (actions.length === 0) return <span className="text-sm text-muted-foreground">—</span>
+        if (actions.length === 0) return <EmptyCell />
         return (
           <div className="flex flex-wrap gap-1">
             {actions.slice(0, 2).map((action, idx) => (
