@@ -39,7 +39,7 @@ func newGapEnv(t *testing.T) *gapEnv {
 	})
 	// Every finding of the pentest fixtures gets the CVE and conclusive
 	// validation evidence; the published pentest finding is also downgraded.
-	h.exec(`UPDATE findings SET cve_id = $1 WHERE title LIKE 'PT-%' AND (tenant_id = $2 OR tenant_id = $3)`, e.cve, h.tenant.String(), e.otherTenant.String())
+	h.exec(`UPDATE findings SET cve_id = $1, is_in_kev = true WHERE title LIKE 'PT-%' AND (tenant_id = $2 OR tenant_id = $3)`, e.cve, h.tenant.String(), e.otherTenant.String())
 	h.exec(`INSERT INTO validation_evidence (tenant_id, finding_id, executor_kind, outcome)
 		SELECT tenant_id, id, 'manual', 'detected' FROM findings WHERE title LIKE 'PT-%'`)
 	h.exec(`UPDATE findings SET downgraded_at = now() WHERE title IN ($1, $2)`, ptPub, ptReview)

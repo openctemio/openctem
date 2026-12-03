@@ -74,7 +74,9 @@ export function ThreatIntelOverview({
       value: kevStats?.past_due_count ?? 0,
       tone: 'danger',
       description: t('threatIntel.landscape.kevPastDueHint'),
-      href: '/findings?is_in_kev=true',
+      // The past-due list, not every KEV finding: the number and the list it
+      // opens are the same findings (kev_past_due, the count's own rule).
+      href: '/findings?kev_past_due=true',
     },
   ]
 

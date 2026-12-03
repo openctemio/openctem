@@ -147,7 +147,7 @@ type ThreatIntelRepository interface {
 // findings (published, in the reader's data scope) whose CVE is in the
 // catalog, and three splits of that same population.
 type TenantKEVCounts struct {
-	// Open is every open finding whose CVE is in the KEV catalog.
+	// Open is every open finding flagged as in the KEV catalog (is_in_kev).
 	Open int64
 	// PastDue is the part whose KEV remediation due date has passed.
 	PastDue int64
