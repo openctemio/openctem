@@ -351,3 +351,58 @@ func TestWebPaths_FindingVisibility_DB(t *testing.T) {
 		t.Errorf("campaign member node findings = %d %s", st, body)
 	}
 }
+
+// A same-check group folds into one item only through findings the reader
+// sees: an embargoed member never lends its title or severity to the item,
+// and a visible member of an embargoed original is listed on its own.
+func TestWebPaths_SameCheckFoldFollowsVisibility_DB(t *testing.T) {
+	h := newDSHarness(t)
+	s := h.seedWebPaths()
+	ten := h.tenant.String()
+	camp := shared.NewID()
+	h.exec(`INSERT INTO pentest_campaigns (id, tenant_id, name) VALUES ($1, $2, 'wp-fold')`, camp.String(), ten)
+	var visible string
+	if err := h.db.QueryRowContext(context.Background(), `SELECT id::text FROM findings WHERE tenant_id = $1 AND location_key = 'url:https://paths.web.test/api/users/42'`, ten).Scan(&visible); err != nil {
+		t.Fatal(err)
+	}
+	hidden := shared.NewID().String()
+	h.exec(`INSERT INTO findings (id, tenant_id, asset_id, source, tool_name, title, message, severity, fingerprint, status, location_key, pentest_campaign_id)
+		VALUES ($1::uuid, $2, $3, 'pentest', 'pt', 'FOLD-EMBARGO', 'FOLD-EMBARGO', 'critical', $1::text, 'confirmed', 'url:https://paths.web.test/api/users/42', $4)`,
+		hidden, ten, s.origin.String(), camp.String())
+	link := func(primary, member string) {
+		h.exec(`UPDATE finding_issue_links SET state = 'released', ended_at = now() WHERE tenant_id = $1`, ten)
+		h.exec(`INSERT INTO finding_issue_links (tenant_id, primary_id, member_id, rule, basis, state)
+			VALUES ($1, $2, $3, 'dast_same_check', '{asset}', 'active')`, ten, primary, member)
+	}
+	get := func(q string) (int, string) {
+		req, err := http.NewRequestWithContext(context.Background(), http.MethodGet,
+			h.srv.URL+"/api/v1/assets/"+s.origin.String()+"/web-paths"+q, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("X-Test-User", h.memberA.String())
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer resp.Body.Close()
+		b, _ := io.ReadAll(resp.Body)
+		return resp.StatusCode, string(b)
+	}
+	node := "?path=/api/users/{int}&here=true&findings=true"
+
+	link(visible, hidden)
+	st, body := get(node)
+	if st != http.StatusOK || strings.Contains(body, "FOLD-EMBARGO") || strings.Contains(body, `"critical"`) {
+		t.Errorf("an embargoed member lent its title or severity: %d %s", st, body)
+	}
+	if r := decodeWP(t, body); r.Totals.Findings != 1 {
+		t.Errorf("totals = %+v, want the one visible finding at the node", r.Totals)
+	}
+
+	link(hidden, visible)
+	st, body = get(node)
+	if st != http.StatusOK || !strings.Contains(body, "wp finding") || strings.Contains(body, "FOLD-EMBARGO") {
+		t.Errorf("a visible member of an embargoed original was hidden or the original leaked: %d %s", st, body)
+	}
+}

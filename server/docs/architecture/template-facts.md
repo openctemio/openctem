@@ -44,6 +44,21 @@ entries:
     surface: {path_from: extracted, source: robots}
 ```
 
+A file may also list **same-check families**: templates that request the
+same path and match the same answer. Their findings at one URL are linked
+as one issue (rule `dast_same_check`,
+[deduplication.md](deduplication.md#same-issue-across-tools-links)), never
+merged. A family needs a reason and two to twenty templates; a template is
+in at most one family. Add a template only after comparing its requests and
+matchers with the others.
+
+```yaml
+families:
+  - id: robots-file
+    reason: both request /robots.txt and match a 200 text/plain answer with robots directives
+    templates: [robots-txt, robots-txt-endpoint]
+```
+
 When more than one entry matches, the first entry of the most specific kind
 wins: an exact template id, then the longest id prefix, then tags. A
 `metadata` key in the match must be present in the template's metadata.

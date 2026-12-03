@@ -153,3 +153,12 @@ entries:
     match: {templates: [addeventlistener-detect]}
     class: exposure
     reason: a page uses message listeners
+# Same-check families: templates that request the same path and match the
+# same answer. Their findings at one URL are linked as one issue (rule
+# dast_same_check, docs/architecture/deduplication.md); each finding keeps
+# its own history. Add a template only after comparing its requests and
+# matchers with the others in the family.
+families:
+  - id: robots-file
+    reason: both request /robots.txt and match a 200 text/plain answer with robots directives
+    templates: [robots-txt, robots-txt-endpoint]
