@@ -103,7 +103,6 @@ function EffectiveToggle({ sensorId, tool }: { sensorId: string; tool: string })
         type="button"
         size="sm"
         variant="ghost"
-        className="text-muted-foreground"
         onClick={() => setShow((s) => !s)}
         aria-expanded={show}
       >
