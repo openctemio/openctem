@@ -24,9 +24,9 @@ export function CodeHelpLine({ help, count }: { help: CodeHelp; count?: number }
   return (
     <div className="space-y-0.5 text-xs" data-code={help.code}>
       <div className="flex flex-wrap items-center gap-1.5">
-        <code className="rounded bg-muted px-1 py-0.5 font-mono text-[11px]">{help.code}</code>
+        <code className="rounded bg-muted px-1 py-0.5 font-mono text-xs">{help.code}</code>
         {help.classLabel && (
-          <Badge variant="outline" className="px-1 py-0 text-[10px] font-normal">
+          <Badge variant="outline" className="font-normal">
             {help.classLabel}
           </Badge>
         )}
