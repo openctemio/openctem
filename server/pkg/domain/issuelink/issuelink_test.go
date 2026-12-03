@@ -455,3 +455,57 @@ func TestBasisOfDASTScheme(t *testing.T) {
 		t.Fatalf("basis = %s", got)
 	}
 }
+
+func dastFam(id, rule, family, rawURL string) Finding {
+	f := dast(id, rule, "GET", rawURL, "")
+	f.Family = family
+	return f
+}
+
+func TestKeys_DASTCheckOnlyForAFamily(t *testing.T) {
+	a, b := dastFam("a", "robots-txt", "robots-file", "https://shop.example.com/robots.txt"), dastFam("b", "robots-txt-endpoint", "robots-file", "https://shop.example.com/robots.txt")
+	var ka, kb Key
+	for _, k := range Keys(a) {
+		if k.Kind == KindDASTCheck {
+			ka = k
+		}
+	}
+	for _, k := range Keys(b) {
+		if k.Kind == KindDASTCheck {
+			kb = k
+		}
+	}
+	if ka.Key == "" || ka.Key != kb.Key || ka.Locator != CheckLocator("robots-txt") || kb.Locator != CheckLocator("robots-txt-endpoint") || len(ka.Locator) > 16 {
+		t.Fatalf("two templates of one family at one place share the key: %+v %+v", ka, kb)
+	}
+	for _, k := range Keys(dast("c", "robots-txt", "GET", "https://shop.example.com/robots.txt", "")) {
+		if k.Kind == KindDASTCheck {
+			t.Fatal("a template in no family holds no dast_check key")
+		}
+	}
+	for name, f := range map[string]Finding{
+		"other url":    dastFam("x", "robots-txt", "robots-file", "https://shop.example.com/a/robots.txt"),
+		"other scheme": dastFam("x", "robots-txt", "robots-file", "http://shop.example.com/robots.txt"),
+		"other family": dastFam("x", "robots-txt", "other", "https://shop.example.com/robots.txt"),
+	} {
+		for _, k := range Keys(f) {
+			if k.Kind == KindDASTCheck && k.Key == ka.Key {
+				t.Errorf("%s must be part of the dast_check key", name)
+			}
+		}
+	}
+}
+
+func TestPlan_DASTSameCheckLinksTwoTemplates(t *testing.T) {
+	a := dastFam("a", "robots-txt", "robots-file", "https://shop.example.com/robots.txt")
+	b := dastFam("b", "robots-txt-endpoint", "robots-file", "https://shop.example.com/robots.txt")
+	p := plan([]Finding{b}, []Finding{a}, nil)
+	if len(p.Make) != 1 || p.Make[0].PrimaryID != "a" || p.Make[0].MemberID != "b" || p.Make[0].Rule != RuleDASTSameCheck {
+		t.Fatalf("want a<-b dast_same_check, got %+v", p.Make)
+	}
+	// The same template twice is one identity, never a pair.
+	c := dastFam("c", "robots-txt", "robots-file", "https://shop.example.com/robots.txt")
+	if p := plan([]Finding{c}, []Finding{a}, nil); len(p.Make) != 0 {
+		t.Fatalf("same template linked: %+v", p.Make)
+	}
+}

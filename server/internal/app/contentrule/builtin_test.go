@@ -9,6 +9,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/contentrule/builtin"
 	dom "github.com/openctemio/openctem/server/pkg/domain/contentpack"
 	"github.com/openctemio/openctem/server/pkg/domain/contentrule"
+	"github.com/openctemio/openctem/server/pkg/domain/templatefact"
 )
 
 func builtinEngine(t *testing.T) *contentrule.Engine {
@@ -139,8 +140,56 @@ func TestBuiltinTemplateFacts(t *testing.T) {
 			files = append(files, dom.File{Path: name, Data: data})
 		}
 		rep := contentpack.Lint(context.Background(), p.Kind, files)
-		if len(rep.Errors) > 0 || len(rep.Secrets) > 0 || rep.Tier != dom.TierT0 || rep.Items != m.Len() {
-			t.Fatalf("lint: errors=%v secrets=%v tier=%s items=%d/%d", rep.Errors, rep.Secrets, rep.Tier, rep.Items, m.Len())
+		if len(rep.Errors) > 0 || len(rep.Secrets) > 0 || rep.Tier != dom.TierT0 || rep.Items != m.Len()+m.Families() {
+			t.Fatalf("lint: errors=%v secrets=%v tier=%s items=%d/%d", rep.Errors, rep.Secrets, rep.Tier, rep.Items, m.Len()+m.Families())
 		}
+	}
+}
+
+// The data check over the shipped same-check families: every family
+// compiles (a template in at most one family), and the templates of one
+// family are routed alike by the info mapping, so a family never joins a
+// fact with an exposure.
+func TestBuiltinTemplateFacts_FamiliesAreConsistent(t *testing.T) {
+	packs, err := builtin.Packs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := BuiltinTemplateFacts()
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	for _, p := range packs {
+		if p.Kind != dom.KindTemplateFacts {
+			continue
+		}
+		for name, data := range p.Files {
+			c, err := templatefact.Parse(data)
+			if err != nil {
+				t.Fatalf("%s: %v", name, err)
+			}
+			for _, f := range c.Families {
+				n++
+				var class templatefact.Class
+				for i, tpl := range f.Templates {
+					if m.Family(tpl) != f.ID {
+						t.Errorf("family %s: template %s resolves to %q", f.ID, tpl, m.Family(tpl))
+					}
+					fact, _ := m.Classify(templatefact.Input{TemplateID: tpl})
+					if i == 0 {
+						class = fact.Class
+					} else if fact.Class != class {
+						t.Errorf("family %s: %s is routed as %q, %s as %q", f.ID, f.Templates[0], class, tpl, fact.Class)
+					}
+				}
+			}
+		}
+	}
+	if n == 0 || n != m.Families() {
+		t.Fatalf("shipped families %d, compiled %d", n, m.Families())
+	}
+	if m.Family("robots-txt") == "" || m.Family("robots-txt") != m.Family("robots-txt-endpoint") {
+		t.Fatal("robots-txt and robots-txt-endpoint test the same file")
 	}
 }

@@ -17,6 +17,7 @@
  *   and Show all paths.
  */
 
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { ChipList } from '@/features/assets/components/service-cells'
 import { useMemo, type ReactNode } from 'react'
 import type { ColumnDef, SortingState } from '@tanstack/react-table'
@@ -113,7 +114,7 @@ function usePathColumns(node: string): ColumnDef<WebPathEndpoint>[] {
               severity={row.original.top_severity}
             />
           ) : (
-            <span className="text-muted-foreground">-</span>
+            <EmptyCell />
           ),
       },
       {
@@ -141,7 +142,7 @@ function usePathColumns(node: string): ColumnDef<WebPathEndpoint>[] {
         },
         cell: ({ row }) => {
           const tech = row.original.technologies ?? []
-          if (tech.length === 0) return <span className="text-muted-foreground">-</span>
+          if (tech.length === 0) return <EmptyCell />
           return (
             <ChipList
               label={t('attackSurface.paths.technologiesLabel', 'technologies')}

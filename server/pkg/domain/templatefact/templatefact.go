@@ -113,6 +113,8 @@ var ErrInvalid = errors.New("invalid template facts")
 type File struct {
 	Schema  int     `yaml:"schema"`
 	Entries []Entry `yaml:"entries"`
+	// Families name the templates that test the same thing (family.go).
+	Families []Family `yaml:"families,omitempty"`
 }
 
 // Entry routes the matches it selects to one class.
@@ -184,29 +186,53 @@ type ExposureSpec struct {
 	EventType string `yaml:"event_type,omitempty"`
 }
 
-// ParseFile reads and validates one mapping file.
+// ParseFile reads and validates one mapping file and returns its entries.
 func ParseFile(data []byte) ([]Entry, error) {
+	c, err := Parse(data)
+	if err != nil {
+		return nil, err
+	}
+	return c.Entries, nil
+}
+
+// Content is what one mapping file holds.
+type Content struct {
+	Entries  []Entry
+	Families []Family
+}
+
+// Parse reads and validates one mapping file: its entries and its
+// same-check families. A file holds entries, families or both.
+func Parse(data []byte) (Content, error) {
 	dec := yaml.NewDecoder(bytes.NewReader(data))
 	dec.KnownFields(true)
 	var f File
 	if err := dec.Decode(&f); err != nil {
-		return nil, fmt.Errorf("%w: not a template facts file (YAML with schema and entries; a key is unknown or a value has the wrong type)", ErrInvalid)
+		return Content{}, fmt.Errorf("%w: not a template facts file (YAML with schema and entries; a key is unknown or a value has the wrong type)", ErrInvalid)
 	}
 	if f.Schema != 1 {
-		return nil, fmt.Errorf("%w: schema must be 1", ErrInvalid)
+		return Content{}, fmt.Errorf("%w: schema must be 1", ErrInvalid)
 	}
-	if len(f.Entries) == 0 {
-		return nil, fmt.Errorf("%w: the file holds no entries", ErrInvalid)
+	if len(f.Entries) == 0 && len(f.Families) == 0 {
+		return Content{}, fmt.Errorf("%w: the file holds no entries", ErrInvalid)
 	}
 	if len(f.Entries) > MaxEntries {
-		return nil, fmt.Errorf("%w: more than %d entries", ErrInvalid, MaxEntries)
+		return Content{}, fmt.Errorf("%w: more than %d entries", ErrInvalid, MaxEntries)
+	}
+	if len(f.Families) > MaxFamilies {
+		return Content{}, fmt.Errorf("%w: more than %d families", ErrInvalid, MaxFamilies)
 	}
 	for i := range f.Entries {
 		if err := f.Entries[i].Validate(); err != nil {
-			return nil, fmt.Errorf("entry %d (%s): %w", i+1, f.Entries[i].ID, err)
+			return Content{}, fmt.Errorf("entry %d (%s): %w", i+1, f.Entries[i].ID, err)
 		}
 	}
-	return f.Entries, nil
+	for i := range f.Families {
+		if err := f.Families[i].Validate(); err != nil {
+			return Content{}, fmt.Errorf("family %d (%s): %w", i+1, f.Families[i].ID, err)
+		}
+	}
+	return Content{Entries: f.Entries, Families: f.Families}, nil
 }
 
 // Validate checks an entry and normalises its keys (lower-case matcher
@@ -417,6 +443,9 @@ type Map struct {
 	prefixes []int
 	tagged   []int
 	entries  []compiled
+	// family maps a template id to its same-check family id.
+	family map[string]string
+	nfam   int
 }
 
 type compiled struct {
@@ -424,11 +453,15 @@ type compiled struct {
 	version *regexp.Regexp
 }
 
-// Compile builds a map from validated entries. Earlier entries win among
-// entries of the same precedence: an exact template id, then the longest
-// prefix, then tags.
-func Compile(origin string, entries []Entry) (*Map, error) {
+// Compile builds a map from validated entries and same-check families.
+// Earlier entries win among entries of the same precedence: an exact
+// template id, then the longest prefix, then tags. A template in two
+// families is refused (family.go).
+func Compile(origin string, entries []Entry, families ...Family) (*Map, error) {
 	m := &Map{Origin: origin, exact: map[string][]int{}}
+	if err := m.addFamilies(families); err != nil {
+		return nil, err
+	}
 	seen := map[string]bool{}
 	for i := range entries {
 		e := entries[i]

@@ -84,7 +84,7 @@ type Service struct {
 	packs map[string]parsedPack // by digest; packs are immutable
 	// facts are the parsed template facts packs by digest (nil entries:
 	// not a template facts pack); factsMap is the map built from them.
-	facts    map[string][]templatefact.Entry
+	facts    map[string]templatefact.Content
 	factsMap *templatefact.Map
 	factsKey string
 	channels []dom.ChannelPointer
@@ -103,7 +103,7 @@ func NewService(platform PlatformPacks, org contentrule.OrganizationRules, expos
 	}
 	return &Service{
 		platform: platform, org: org, exposures: exposures, pins: pins, fp: fp, log: log, now: time.Now,
-		packs: map[string]parsedPack{}, engines: map[shared.ID]tenantEngine{}, facts: map[string][]templatefact.Entry{},
+		packs: map[string]parsedPack{}, engines: map[shared.ID]tenantEngine{}, facts: map[string]templatefact.Content{},
 	}
 }
 
