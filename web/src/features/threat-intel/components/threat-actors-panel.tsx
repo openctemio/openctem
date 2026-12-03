@@ -78,6 +78,7 @@ import {
 } from '../api/use-threat-actors-api'
 import { useTranslation } from '@/context/i18n-provider'
 import { formatDate as localeFormatDate } from '@/lib/app-locale'
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 
 const ALL = 'all'
 
@@ -176,11 +177,7 @@ export function ThreatActorsPanel() {
         header: t('threatIntel.actors.col.ttps'),
         cell: ({ row }) => {
           const n = row.original.ttps?.length ?? 0
-          return n > 0 ? (
-            <Badge variant="outline">{n}</Badge>
-          ) : (
-            <span className="text-muted-foreground">—</span>
-          )
+          return n > 0 ? <Badge variant="outline">{n}</Badge> : <EmptyCell />
         },
       },
       {
@@ -190,7 +187,7 @@ export function ThreatActorsPanel() {
           row.original.mitre_group_id ? (
             <span className="font-mono text-xs">{row.original.mitre_group_id}</span>
           ) : (
-            <span className="text-muted-foreground">—</span>
+            <EmptyCell />
           ),
       },
       {

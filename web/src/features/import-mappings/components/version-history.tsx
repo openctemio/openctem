@@ -76,7 +76,7 @@ export function VersionHistory({ mappingId, versions, latest, onLoad }: VersionH
                   </Badge>
                 )}
                 <span className="text-xs text-muted-foreground">
-                  <RelativeTime date={v.created_at} />
+                  <RelativeTime date={v.created_at} past />
                 </span>
               </div>
               {v.note && <p className="mt-1 break-words text-sm">{v.note}</p>}

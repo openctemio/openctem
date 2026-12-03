@@ -8,7 +8,9 @@ import { cn } from '@/lib/utils'
  *
  * - 24px (`gap-page`, `--sp-page`) between any two blocks;
  * - 16px (`--sp-section`) from a `PageHeader` to the tab strip right under it
- *   (route `SectionTabs` or in-page `Tabs`).
+ *   (route `SectionTabs` or in-page `Tabs`);
+ * - over route `SectionTabs`, the header's description holds two lines from
+ *   sm, so the strip stays put from one tab to the next.
  *
  * Blocks carry no vertical margin of their own; the stack zeroes any that a
  * child still has. The gap used to live on the block below (`mt-5`), so when
@@ -37,6 +39,12 @@ export function PageStack({ className, ...props }: ComponentProps<'div'>) {
         // In-page tabs right under the header sit as close as route tabs.
         '[&>[data-slot=page-header]+[data-slot=tabs]]:mt-[calc(var(--sp-section)-var(--sp-page))]!',
         '[&>[data-slot=tabs]]:gap-page',
+        // Route tabs: each tab is its own page with its own description, so a
+        // one-line description on one tab and a two-line one on the next moved
+        // the strip 20px when switching (owner rule: nothing in a list header
+        // moves). Over route tabs the description keeps two lines' height.
+        // From sm only: a phone wraps every description to more lines anyway.
+        'sm:[&>[data-slot=page-header]:has(+[data-slot=page-tabs])_[data-slot=page-header-description]>div]:min-h-[2lh]',
         // The same rules through a list section shown in one step (ListSettle,
         // `display: contents` once shown).
         '[&>[data-settle=list]>*]:my-0!',

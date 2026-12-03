@@ -381,4 +381,53 @@ test.describe('layout matrix detector: table cells', { tag: ['@shell'] }, () => 
     )
     expect(found.cellClip.join('\n')).toMatch(/Recent runs of "nightly": "100%" cut/)
   })
+
+  // D6 (2026-12-03, /scans): a type cut to "E..." beside a 435 px name. The
+  // name is the column that gives way first, down to 240 px.
+  const sized = (html: string) => `<div data-column-sizing="content">${html}</div>`
+  const LONG_NAME = `<span style="${ELLIPSIS}">Payments platform external perimeter: every production hostname of the checkout service</span>`
+
+  test('cutBesideName flags a cut cell while the name column is wider than its readable width', async ({
+    page,
+  }) => {
+    const found = await at(
+      page,
+      sized(
+        table(
+          [
+            { id: 'name', head: 'Name', width: 435, kind: 'name' },
+            { id: 'type', head: 'Type', width: 96, kind: 'text' },
+          ],
+          [
+            [LONG_NAME, `<span style="${ELLIPSIS}">External workflow</span>`],
+            [LONG_NAME, `<span style="${ELLIPSIS}">Ports</span>`],
+          ]
+        )
+      )
+    )
+    expect(found.cutBesideName.join('\n')).toMatch(
+      /Type of ".*" cut by \d+px while the name column is 4\d\dpx \(\d+px over 240\)/
+    )
+    // The name itself is full: the existing needlessTruncation sees no room.
+    expect(found.needlessTruncation).toEqual([])
+  })
+
+  test('cutBesideName is quiet at the name comfort, beside a cap, or off a content-sized table', async ({
+    page,
+  }) => {
+    const cols = (name: number) => [
+      { id: 'name', head: 'Name', width: name, kind: 'name' },
+      { id: 'type', head: 'Type', width: 96, kind: 'text' },
+    ]
+    const cut = [[LONG_NAME, `<span style="${ELLIPSIS}">External workflow</span>`]]
+    // The name is at its readable width: the frame is short, the cut is fair.
+    expect((await at(page, sized(table(cols(240), cut)))).cutBesideName).toEqual([])
+    // Not a content-sized table: its widths are the page's.
+    expect((await at(page, table(cols(435), cut))).cutBesideName).toEqual([])
+    // Cut by its own cap (a 40 px box inside a wide cell), not by the column.
+    const capped = [
+      [LONG_NAME, `<span style="${ELLIPSIS};max-width:40px">External workflow</span>`],
+    ]
+    expect((await at(page, sized(table(cols(435), capped)))).cutBesideName).toEqual([])
+  })
 })
