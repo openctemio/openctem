@@ -481,7 +481,6 @@ export default function ServiceAccountsPage() {
 
   return (
     <SettingsPage
-      wide
       title={t('settings.serviceAccounts.title', 'Service accounts')}
       description={t(
         'settings.serviceAccounts.description',
