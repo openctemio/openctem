@@ -116,14 +116,19 @@ export default function PhoneActionMenu({
   }, [pendingOpen, mayBeMenu, fitsAsMenu, openSheet])
 
   // The page opens the menu (controlled): what a press would have opened.
+  // Only a NEW request opens (the request going from not-true to true, or true
+  // on mount): the effect also re-runs when the items change or the user closes
+  // the menu while the page still says open, and neither may open it again.
   const shown = open || menuOpen
+  const wasRequested = React.useRef(false)
   React.useEffect(() => {
-    if (requestedOpen !== true || shown) return
+    const isRequested = requestedOpen === true
+    const isNew = isRequested && !wasRequested.current
+    wasRequested.current = isRequested
+    if (!isNew || shown) return
     if (mayBeMenu && fitsAsMenu()) setMenuOpen(true)
     else openSheet(false)
-    // Only a new request opens; closing is the user's.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [requestedOpen])
+  }, [requestedOpen, shown, mayBeMenu, fitsAsMenu, openSheet])
   // Reports the menu or the sheet opening and closing to the page.
   const reported = React.useRef(shown)
   React.useEffect(() => {
