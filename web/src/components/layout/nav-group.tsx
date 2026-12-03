@@ -13,7 +13,7 @@ import {
   useSidebar,
   useSidebarActions,
 } from '@/components/ui/sidebar'
-import { Badge } from '@/components/ui/badge'
+import { Marker } from '@/components/ui/marker'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -190,24 +190,14 @@ export function NavBadge({
   children: ReactNode
   variant?: 'default' | 'soon' | 'beta'
 }) {
-  // Special styling for "Soon" badge to indicate Coming Soon pages
+  // A release state is about the feature, not the data: the kit's Marker
+  // (12px, outline, no hue, its label in the console language). The sidebar
+  // drew its own 10px pills before, below the 12px label floor.
   if (variant === 'soon' || children === 'Soon') {
-    return (
-      <Badge
-        variant="outline"
-        className="ms-auto shrink-0 rounded-full px-1.5 py-0 text-[10px] text-muted-foreground border-dashed"
-      >
-        {children}
-      </Badge>
-    )
+    return <Marker kind="soon" className="ms-auto" />
   }
-  // Beta badge styling
   if (variant === 'beta' || children === 'Beta') {
-    return (
-      <Badge variant="secondary" className="ms-auto shrink-0 rounded-full px-1.5 py-0 text-[10px]">
-        {children}
-      </Badge>
-    )
+    return <Marker kind="beta" className="ms-auto" />
   }
   return <NavCount tone="action">{children}</NavCount>
 }
