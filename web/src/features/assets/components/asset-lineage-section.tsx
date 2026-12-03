@@ -46,7 +46,7 @@ function MethodChips({ node }: { node: AssetLineageNode }) {
   )
 }
 
-/** Renders one DetailSection; place it inside a <DetailSections>. */
+/** Renders one DetailSection; place it in a <DetailSections> (drawer) or <DetailSectionList> (page). */
 export function AssetLineageSection({ assetId }: { assetId: string }) {
   const { t } = useTranslation()
   const { lineage, isLoading, error, mutate } = useAssetLineage(assetId)
@@ -106,11 +106,12 @@ export function AssetLineageSection({ assetId }: { assetId: string }) {
                       key: 'confidence',
                       label: t('assets.lineage.confidence', 'Confidence'),
                       value: (
-                        <Badge variant="secondary" className="text-xs font-normal tabular-nums">
-                          {t('assets.attribution.confidence', '{n}% confidence', {
+                        // The label says what it is: the value is the number alone.
+                        <span className="tabular-nums">
+                          {t('assets.lineage.confidenceValue', '{n}%', {
                             n: attribution.confidence,
                           })}
-                        </Badge>
+                        </span>
                       ),
                     },
                   ]
