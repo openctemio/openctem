@@ -388,6 +388,7 @@ const KNOWN_FINDING_FIELDS: Record<string, true> = Object.fromEntries(
     'validation',
     'file_path',
     'branch_only',
+    'fixed_on_default_open_on_protected',
     'scan_id',
     'network_port',
     'network_transport',

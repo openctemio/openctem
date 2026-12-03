@@ -43,6 +43,10 @@ type LinkResult struct {
 	// ChangedAssets are the assets that gained a link or whose product
 	// moved to another version: they need a re-match.
 	ChangedAssets []shared.ID
+	// TechnologiesErr is set when the links were recorded but the asset
+	// technologies that name them could not be synced (the next write of
+	// the same assets syncs them again).
+	TechnologiesErr error
 }
 
 // AssetLink is one current software link of an asset, for display.

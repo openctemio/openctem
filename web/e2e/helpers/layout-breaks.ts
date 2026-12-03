@@ -75,6 +75,7 @@ const PHONE = { width: 390, height: 844 }
 const DESKTOP = { width: 1440, height: 900 }
 const TABLET = { width: 1024, height: 768 }
 const LAPTOP = { width: 1280, height: 800 }
+const SMALL_TABLET = { width: 768, height: 1024 }
 
 /**
  * Settings answers richData leaves alone (it skips /settings): the pages that
@@ -730,6 +731,8 @@ function variants(): Variant[] {
     { tag: 'd-en', ...DESKTOP, lang: 'en', theme: 'light', scen: 'rich' },
     { tag: 'l-en', ...LAPTOP, lang: 'en', theme: 'light', scen: 'rich' },
     { tag: 't-en', ...TABLET, lang: 'en', theme: 'light', scen: 'rich' },
+    // 768 px: the narrowest width with a table frame (chips must fold, not cut).
+    { tag: 'st-en', ...SMALL_TABLET, lang: 'en', theme: 'light', scen: 'rich' },
     { tag: 'p-en-0', ...PHONE, lang: 'en', theme: 'light', scen: 'empty' },
     { tag: 'p-en-1', ...PHONE, lang: 'en', theme: 'light', scen: 'one' },
   ]

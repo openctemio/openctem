@@ -2,6 +2,7 @@
 
 import * as React from 'react'
 import { cn } from '@/lib/utils'
+import { reachableRows } from '@/lib/list-reach'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { useTranslation } from '@/context/i18n-provider'
 import {
@@ -1232,8 +1233,8 @@ export function DataTable<TData, TValue>({
   onSelectionChange,
   manualPagination = false,
   pageCount,
-  rowCount,
-  rowCountCapped,
+  rowCount: rowCountProp,
+  rowCountCapped: rowCountCappedProp,
   pagination,
   onPaginationChange,
   getRowId,
@@ -1270,6 +1271,12 @@ export function DataTable<TData, TValue>({
   bulk,
   selectMode: selectModeProp,
 }: DataTableProps<TData, TValue>) {
+  // A server list refuses a page whose first row is at or past
+  // MAX_LIST_OFFSET, so a server-paged table never offers one: past the
+  // reach the count stops there and Last page is off ("10,000+").
+  const reach = manualPagination && rowCountProp != null ? reachableRows(rowCountProp) : null
+  const rowCount = reach ? reach.rows : rowCountProp
+  const rowCountCapped = !!rowCountCappedProp || !!reach?.capped
   const { t, locale } = useTranslation()
   // With `bulk`, the table owns the checkbox column (the page's own `select`
   // column, if any, is dropped). The row label is read through a ref so the
@@ -1673,7 +1680,13 @@ export function DataTable<TData, TValue>({
           const meta = c.columnDef.meta as DataTableColumnMeta | undefined
           const style = columnLayout(c.id, meta).style
           const width = allocated?.get(c.id) ?? style?.width
-          return { id: c.id, pin: meta?.pin, width, minWidth: style?.minWidth }
+          return {
+            id: c.id,
+            pin: meta?.pin,
+            width,
+            minWidth: style?.minWidth,
+            maxWidth: meta?.maxWidth,
+          }
         }),
         frameWidth
       )

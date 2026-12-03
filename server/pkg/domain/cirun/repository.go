@@ -94,6 +94,11 @@ type Repository interface {
 	// RunFindingsOverCap reports whether the run sighted more findings than
 	// it could record; such a run fails its gate.
 	RunFindingsOverCap(ctx context.Context, tenantID, runID shared.ID) (bool, error)
+	// RecordRunCoverageGap counts a report of the run that was not a trusted
+	// full scan, or that dropped an item; RunCoverageGaps reads the count. A
+	// run with a gap closes nothing (docs/architecture/branch-only-findings.md).
+	RecordRunCoverageGap(ctx context.Context, tenantID, runID shared.ID) error
+	RunCoverageGaps(ctx context.Context, tenantID, runID shared.ID) (int, error)
 	// RunFindings returns the findings on the run's repository asset whose
 	// fingerprints the run recorded.
 	RunFindings(ctx context.Context, tenantID, runID, assetID shared.ID) ([]RunFinding, error)

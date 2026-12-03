@@ -378,6 +378,13 @@ characters per value (`q` 255), 32 KB POST body, 2 expensive leaves (pattern,
 contains). List and count statements run under a 5 s statement timeout; a
 timeout is a 503 `QUERY_TIMEOUT` ("narrow the filter").
 
+A page whose first row is at or past offset 10,000 (`limits.max_offset`) is
+refused with 400 `INVALID_FILTER` naming `page`. The web console's shared
+table (`DataTable`, server-paged) never offers one: above 10,000 rows its
+count stops at "10,000+" and Last page is off with the reason, for every list,
+whether or not the page passes `rowCountCapped` itself
+(`web/src/lib/list-reach.ts`).
+
 ## Export
 
 `GET|POST /findings/export` streams CSV or NDJSON (`format=ndjson`):
