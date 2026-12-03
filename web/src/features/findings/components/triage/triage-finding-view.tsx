@@ -16,7 +16,7 @@ import { useTranslation } from '@/context/i18n-provider'
 import { SeverityBadge } from '@/features/shared'
 import type { Severity } from '@/features/shared/types'
 import { SlaStatusBadge } from '@/features/sla/components/sla-status-badge'
-import { formatRelativeTime } from '@/lib/format-metric'
+import { formatRelativeTime, formatTimeAgo } from '@/lib/format-metric'
 import { toDisplayText } from '@/lib/untrusted-text'
 import { Skeleton } from '@/components/ui/skeleton'
 import type { ApiFinding } from '../../api/finding-api.types'
@@ -242,11 +242,11 @@ export function TriageFindingView({
         <Fact label={t('findings.triageMode.fact.seen', 'Seen')}>
           {lastSeen
             ? t('findings.triageMode.lastSeen', 'Last seen {when}. First seen {first}.', {
-                when: formatRelativeTime(lastSeen, locale),
-                first: formatRelativeTime(firstSeen, locale),
+                when: formatTimeAgo(lastSeen, locale),
+                first: formatTimeAgo(firstSeen, locale),
               })
             : t('findings.triageMode.firstSeen', 'First seen {first}.', {
-                first: formatRelativeTime(firstSeen, locale),
+                first: formatTimeAgo(firstSeen, locale),
               })}
         </Fact>
       </dl>

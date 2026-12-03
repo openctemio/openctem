@@ -14,13 +14,6 @@ import { checkScrollEnd } from './scroll-end'
  * specs/31-page-rhythm.spec.ts.
  */
 
-/**
- * Settings pages that still save with a button of their own, each to move to
- * SettingsSaveBar (research/391). The list only shrinks: a page that moves is
- * removed, and a new page is never added.
- */
-const SAVE_EXCEPTIONS = new Set<string>(['/settings/mcp'])
-
 const NAME_MIN_1440 = 160
 
 /**
@@ -627,7 +620,7 @@ export async function checkAt(
   expect.soft(r.rawTemplates, `${at}: no raw {{placeholder}} text`).toBe(false)
   const path = route.split('?')[0]
   // Tenant settings and account pages, and the console's System settings pages.
-  if (/^\/(settings|account|system)(\/|$)/.test(path) && !SAVE_EXCEPTIONS.has(path)) {
+  if (/^\/(settings|account|system)(\/|$)/.test(path)) {
     expect.soft(r.restingSave, `${at}: a settings form saves through SettingsSaveBar`).toEqual([])
   }
   expect.soft(r.handDenied, `${at}: a refusal is the shared access notice`).toBe(false)

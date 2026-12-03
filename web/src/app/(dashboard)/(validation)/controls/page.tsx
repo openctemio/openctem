@@ -56,6 +56,7 @@ import {
 } from '@/features/controls/vocabulary'
 import { useTranslation } from '@/context/i18n-provider'
 import { formatDateSafe } from '@/lib/format-date'
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 
 interface CompensatingControl {
   id: string
@@ -316,7 +317,7 @@ export default function CompensatingControlsPage() {
               )}
             </Badge>
           ) : (
-            <span className="text-sm text-muted-foreground">—</span>
+            <EmptyCell />
           ),
       },
       {

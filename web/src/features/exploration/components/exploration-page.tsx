@@ -31,7 +31,7 @@ import {
 } from '@/features/shared'
 import { useAssetNameMap } from '@/features/threat-model/hooks/use-threat-model-refs'
 import { useUrlFilter } from '@/hooks/use-url-param'
-import { formatAbsoluteTime, formatRelativeTime } from '@/lib/format-metric'
+import { formatAbsoluteTime, formatTimeAgo } from '@/lib/format-metric'
 import { Permission, usePermissions } from '@/lib/permissions'
 import { useLeadSummary, useLeads } from '../hooks/use-leads'
 import {
@@ -61,7 +61,7 @@ function StatusLine() {
   const { summary, error, isLoading } = useLeadSummary()
   if (isLoading) return <Skeleton className="h-5 w-2/3" />
   if (error || !summary) return null
-  const rel = (iso: string) => formatRelativeTime(iso, locale)
+  const rel = (iso: string) => formatTimeAgo(iso, locale)
   const org = summary.scope === 'organization'
   return (
     <div className="flex flex-wrap items-start justify-between gap-3">
@@ -77,7 +77,7 @@ function StatusLine() {
             org && summary.computed_at && (
               <span key="updated" title={formatAbsoluteTime(summary.computed_at, locale)}>
                 {t('exploration.freshness.updated', 'Updated {time}', {
-                  time: formatRelativeTime(summary.computed_at, locale, new Date(), 'narrow'),
+                  time: formatTimeAgo(summary.computed_at, locale, new Date(), 'narrow'),
                 })}
               </span>
             ),

@@ -295,10 +295,10 @@ export function EndpointSheet({ endpointId, onClose, onChanged }: EndpointSheetP
                       {(ep.labels ?? []).join(', ') || undefined}
                     </DetailField>
                     <DetailField label={t('attackSurface.web.sheet.firstSeen', 'First seen')}>
-                      <RelativeTime date={ep.first_seen_at} />
+                      <RelativeTime date={ep.first_seen_at} past />
                     </DetailField>
                     <DetailField label={t('attackSurface.web.col.lastSeen', 'Last seen')}>
-                      <RelativeTime date={ep.last_seen_at} />
+                      <RelativeTime date={ep.last_seen_at} past />
                     </DetailField>
                     <DetailField label={t('attackSurface.web.sheet.lastChanged', 'Last changed')}>
                       {ep.last_changed_at ? <RelativeTime date={ep.last_changed_at} /> : undefined}

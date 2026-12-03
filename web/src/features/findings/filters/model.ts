@@ -305,6 +305,7 @@ const GROUP_OF: Record<string, FieldGroup> = {
   epss_score: 'exploitation',
   is_in_kev: 'exploitation',
   kev_ransomware: 'exploitation',
+  kev_past_due: 'exploitation',
   exploit_available: 'exploitation',
   is_reachable: 'exploitation',
   asset_type: 'asset',

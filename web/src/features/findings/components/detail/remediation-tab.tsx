@@ -3,7 +3,6 @@
 import { StatusLozenge } from '@/components/ui/status-lozenge'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
-import { Separator } from '@/components/ui/separator'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import {
@@ -12,13 +11,9 @@ import {
   Circle,
   Loader,
   Loader2,
-  Wrench,
-  Link,
-  ListChecks,
   XCircle,
   Gauge,
   Timer,
-  Code2,
   Zap,
   Copy,
   Check,
@@ -37,6 +32,12 @@ import { Input } from '@/components/ui/input'
 import { useAddRemediationStep } from '../../api/use-finding-evidence'
 import type { Remediation, RemediationStepStatus, FindingDetail } from '../../types'
 import { ScannerText } from '@/features/shared/components/scanner-text'
+import { EmptyState } from '@/features/shared/components/empty-state'
+import { KeyValueList } from '@/features/shared/components/text-layout'
+import {
+  DetailSectionBlock,
+  DetailSectionList,
+} from '@/features/shared/components/detail/detail-section-block'
 import { CodeHighlighter } from './code-highlighter'
 import { MobilizationBriefCard } from './mobilization-brief-card'
 import { buildRepositoryCodeUrl } from '../../lib/repository-url'
@@ -166,7 +167,7 @@ export function RemediationTab({ remediation, finding }: RemediationTabProps) {
   }
 
   return (
-    <div className="space-y-6">
+    <DetailSectionList>
       {/* Remediation Context - from finding extended data and apiRemediation JSONB */}
       {(finding?.remediationType ||
         finding?.estimatedFixTime !== undefined ||
@@ -175,173 +176,181 @@ export function RemediationTab({ remediation, finding }: RemediationTabProps) {
         effort ||
         isFixAvailable ||
         isAutoFixable) && (
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4 sm:gap-4">
-          {/* Fix Available */}
-          {isFixAvailable !== undefined && (
-            <div className="bg-muted/50 rounded-lg p-3">
-              <p className="text-muted-foreground text-xs mb-1">
-                {t('findings.remediationTab.fixAvailable', 'Fix Available')}
-              </p>
-              <div className="flex items-center gap-1.5">
-                {isFixAvailable ? (
-                  <>
-                    <CheckCircle2 className="h-3.5 w-3.5 text-success" />
-                    <span className="font-medium text-success">
-                      {t('findings.remediationTab.yes', 'Yes')}
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <XCircle className="h-3.5 w-3.5 text-muted-foreground" />
-                    <span className="font-medium text-muted-foreground">
-                      {t('findings.remediationTab.no', 'No')}
-                    </span>
-                  </>
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* Auto-fixable */}
-          {isAutoFixable !== undefined && (
-            <div className="bg-muted/50 rounded-lg p-3">
-              <p className="text-muted-foreground text-xs mb-1">
-                {t('findings.remediationTab.autoFixableLabel', 'Auto-fixable')}
-              </p>
-              <div className="flex items-center gap-1.5">
-                {isAutoFixable ? (
-                  <>
-                    <Wand2 className="h-3.5 w-3.5 text-success" />
-                    <span className="font-medium text-success">
-                      {t('findings.remediationTab.yes', 'Yes')}
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <Target className="h-3.5 w-3.5 text-muted-foreground" />
-                    <span className="font-medium text-muted-foreground">
-                      {t('findings.remediationTab.manual', 'Manual')}
-                    </span>
-                  </>
-                )}
-              </div>
-            </div>
-          )}
-
-          {/* Effort */}
-          {effort && (
-            <div className="bg-muted/50 rounded-lg p-3">
-              <p className="text-muted-foreground text-xs mb-1">
-                {t('findings.remediationTab.effort', 'Effort')}
-              </p>
-              <Badge
-                variant="outline"
-                className={`capitalize ${EFFORT_CONFIG[effort]?.color || ''}`}
-              >
-                {EFFORT_CONFIG[effort]
-                  ? t(`findings.remediationTab.effort.${effort}`, EFFORT_CONFIG[effort].label)
-                  : effort}
-              </Badge>
-            </div>
-          )}
-
-          {/* Fix Complexity */}
-          {finding?.fixComplexity && (
-            <div className="bg-muted/50 rounded-lg p-3">
-              <p className="text-muted-foreground text-xs mb-1">
-                {t('findings.remediationTab.fixComplexity', 'Fix Complexity')}
-              </p>
-              <div className="flex items-center gap-1.5">
-                <Gauge className="h-3.5 w-3.5" />
-                <Badge
-                  variant="outline"
-                  className={`capitalize ${
-                    finding.fixComplexity === 'complex'
-                      ? 'border-destructive/50 text-destructive'
-                      : finding.fixComplexity === 'moderate'
-                        ? 'border-warning/50 text-warning'
-                        : 'border-success/50 text-success'
-                  }`}
-                >
-                  {finding.fixComplexity}
-                </Badge>
-              </div>
-            </div>
-          )}
-
-          {/* Remediation Type */}
-          {finding?.remediationType && (
-            <div className="bg-muted/50 rounded-lg p-3">
-              <p className="text-muted-foreground text-xs mb-1">
-                {t('findings.remediationTab.remType', 'Remediation Type')}
-              </p>
-              <Badge variant="outline" className="capitalize">
-                {finding.remediationType}
-              </Badge>
-            </div>
-          )}
-
-          {/* Estimated Fix Time */}
-          {finding?.estimatedFixTime !== undefined && (
-            <div className="bg-muted/50 rounded-lg p-3">
-              <p className="text-muted-foreground text-xs mb-1">
-                {t('findings.remediationTab.estTime', 'Estimated Fix Time')}
-              </p>
-              <div className="flex items-center gap-1.5">
-                <Timer className="h-3.5 w-3.5" />
-                <span className="font-medium">
-                  {finding.estimatedFixTime >= 60
-                    ? `${Math.floor(finding.estimatedFixTime / 60)}h ${finding.estimatedFixTime % 60}m`
-                    : `${finding.estimatedFixTime}m`}
-                </span>
-              </div>
-            </div>
-          )}
-
-          {/* Remedy Available (legacy field) */}
-          {finding?.remedyAvailable !== undefined && !isFixAvailable && (
-            <div className="bg-muted/50 rounded-lg p-3">
-              <p className="text-muted-foreground text-xs mb-1">
-                {t('findings.remediationTab.remedyAvail', 'Remedy Available')}
-              </p>
-              <div className="flex items-center gap-1.5">
-                {finding.remedyAvailable ? (
-                  <>
-                    <CheckCircle2 className="h-3.5 w-3.5 text-success" />
-                    <span className="font-medium text-success">
-                      {t('findings.remediationTab.yes', 'Yes')}
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <XCircle className="h-3.5 w-3.5 text-warning" />
-                    <span className="font-medium text-warning">
-                      {t('findings.remediationTab.no', 'No')}
-                    </span>
-                  </>
-                )}
-              </div>
-            </div>
-          )}
-        </div>
+        <KeyValueList
+          items={[
+            ...(isFixAvailable !== undefined
+              ? [
+                  {
+                    key: 'fact-0',
+                    label: t('findings.remediationTab.fixAvailable', 'Fix Available'),
+                    value: (
+                      <div className="flex items-center gap-1.5">
+                        {isFixAvailable ? (
+                          <>
+                            <CheckCircle2 className="h-3.5 w-3.5 text-success" />
+                            <span className="font-medium text-success">
+                              {t('findings.remediationTab.yes', 'Yes')}
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <XCircle className="h-3.5 w-3.5 text-muted-foreground" />
+                            <span className="font-medium text-muted-foreground">
+                              {t('findings.remediationTab.no', 'No')}
+                            </span>
+                          </>
+                        )}
+                      </div>
+                    ),
+                  },
+                ]
+              : []),
+            ...(isAutoFixable !== undefined
+              ? [
+                  {
+                    key: 'fact-1',
+                    label: t('findings.remediationTab.autoFixableLabel', 'Auto-fixable'),
+                    value: (
+                      <div className="flex items-center gap-1.5">
+                        {isAutoFixable ? (
+                          <>
+                            <Wand2 className="h-3.5 w-3.5 text-success" />
+                            <span className="font-medium text-success">
+                              {t('findings.remediationTab.yes', 'Yes')}
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <Target className="h-3.5 w-3.5 text-muted-foreground" />
+                            <span className="font-medium text-muted-foreground">
+                              {t('findings.remediationTab.manual', 'Manual')}
+                            </span>
+                          </>
+                        )}
+                      </div>
+                    ),
+                  },
+                ]
+              : []),
+            ...(effort
+              ? [
+                  {
+                    key: 'fact-2',
+                    label: t('findings.remediationTab.effort', 'Effort'),
+                    value: (
+                      <Badge
+                        variant="outline"
+                        className={`capitalize ${EFFORT_CONFIG[effort]?.color || ''}`}
+                      >
+                        {EFFORT_CONFIG[effort]
+                          ? t(
+                              `findings.remediationTab.effort.${effort}`,
+                              EFFORT_CONFIG[effort].label
+                            )
+                          : effort}
+                      </Badge>
+                    ),
+                  },
+                ]
+              : []),
+            ...(finding?.fixComplexity
+              ? [
+                  {
+                    key: 'fact-3',
+                    label: t('findings.remediationTab.fixComplexity', 'Fix Complexity'),
+                    value: (
+                      <div className="flex items-center gap-1.5">
+                        <Gauge className="h-3.5 w-3.5" />
+                        <Badge
+                          variant="outline"
+                          className={`capitalize ${
+                            finding.fixComplexity === 'complex'
+                              ? 'border-destructive/50 text-destructive'
+                              : finding.fixComplexity === 'moderate'
+                                ? 'border-warning/50 text-warning'
+                                : 'border-success/50 text-success'
+                          }`}
+                        >
+                          {finding.fixComplexity}
+                        </Badge>
+                      </div>
+                    ),
+                  },
+                ]
+              : []),
+            ...(finding?.remediationType
+              ? [
+                  {
+                    key: 'fact-4',
+                    label: t('findings.remediationTab.remType', 'Remediation Type'),
+                    value: (
+                      <Badge variant="outline" className="capitalize">
+                        {finding.remediationType}
+                      </Badge>
+                    ),
+                  },
+                ]
+              : []),
+            ...(finding?.estimatedFixTime !== undefined
+              ? [
+                  {
+                    key: 'fact-5',
+                    label: t('findings.remediationTab.estTime', 'Estimated Fix Time'),
+                    value: (
+                      <div className="flex items-center gap-1.5">
+                        <Timer className="h-3.5 w-3.5" />
+                        <span className="font-medium">
+                          {finding.estimatedFixTime >= 60
+                            ? `${Math.floor(finding.estimatedFixTime / 60)}h ${finding.estimatedFixTime % 60}m`
+                            : `${finding.estimatedFixTime}m`}
+                        </span>
+                      </div>
+                    ),
+                  },
+                ]
+              : []),
+            ...(finding?.remedyAvailable !== undefined && !isFixAvailable
+              ? [
+                  {
+                    key: 'fact-6',
+                    label: t('findings.remediationTab.remedyAvail', 'Remedy Available'),
+                    value: (
+                      <div className="flex items-center gap-1.5">
+                        {finding.remedyAvailable ? (
+                          <>
+                            <CheckCircle2 className="h-3.5 w-3.5 text-success" />
+                            <span className="font-medium text-success">
+                              {t('findings.remediationTab.yes', 'Yes')}
+                            </span>
+                          </>
+                        ) : (
+                          <>
+                            <XCircle className="h-3.5 w-3.5 text-warning" />
+                            <span className="font-medium text-warning">
+                              {t('findings.remediationTab.no', 'No')}
+                            </span>
+                          </>
+                        )}
+                      </div>
+                    ),
+                  },
+                ]
+              : []),
+          ]}
+        />
       )}
 
       {/* Description / Recommended Fix */}
-      <div>
-        <h3 className="mb-3 flex items-center gap-2 font-semibold">
-          <Wrench className="h-4 w-4" />
-          {t('findings.remediationTab.recommendation', 'Recommendation')}
-        </h3>
+      <DetailSectionBlock title={t('findings.remediationTab.recommendation', 'Recommendation')}>
         {recommendation && recommendation !== 'No recommendation provided by scanner.' ? (
           <ScannerText text={recommendation} />
         ) : (
-          <div className="rounded-lg border border-dashed p-4 text-center">
-            <p className="text-muted-foreground text-sm">
-              {t('findings.remediation.none', 'The scanner gave no remediation advice.')}
-            </p>
-          </div>
+          <EmptyState
+            card={false}
+            title={t('findings.remediation.none', 'The scanner gave no remediation advice.')}
+          />
         )}
-      </div>
+      </DetailSectionBlock>
 
       {/* CTEM Mobilization: definition of done + acceptable fixes */}
       <MobilizationBriefCard
@@ -357,20 +366,18 @@ export function RemediationTab({ remediation, finding }: RemediationTabProps) {
 
       {/* Auto-Fix Code Section */}
       {(fixCode || fixRegex) && (
-        <div>
-          <h3 className="mb-3 flex items-center gap-2 font-semibold">
-            <Code2 className="h-4 w-4" />
-            {t('findings.remediationTab.autoFixCode', 'Auto-Fix Code')}
-            {isAutoFixable && (
+        <DetailSectionBlock
+          title={t('findings.remediationTab.autoFixCode', 'Auto-Fix Code')}
+          mark={
+            isAutoFixable ? (
               <StatusLozenge
                 tone="resolved"
                 icon={Zap}
                 label={t('findings.remediationTab.autoFixable', 'Auto-fixable')}
-                className="ms-2"
               />
-            )}
-          </h3>
-
+            ) : undefined
+          }
+        >
           {fixCode && (
             <div className="relative">
               <div className="bg-[#1e1e2e] rounded-lg overflow-hidden border border-slate-700/50">
@@ -448,180 +455,168 @@ export function RemediationTab({ remediation, finding }: RemediationTabProps) {
               </div>
             </div>
           )}
-        </div>
+        </DetailSectionBlock>
       )}
 
       {/* Remediation Steps - from apiRemediation JSONB or legacy UI */}
       {(displaySteps.length > 0 || remediation.steps.length > 0 || canWrite) && (
-        <>
-          <Separator />
-
-          <div>
-            <div className="mb-3 flex items-center justify-between">
-              <h3 className="flex items-center gap-2 font-semibold">
-                <ListChecks className="h-4 w-4" />
-                {t('findings.remediationTab.steps', 'Remediation Steps')}
-              </h3>
-              {canWrite && !showStepForm && (
-                <Button size="sm" variant="outline" onClick={() => setShowStepForm(true)}>
-                  <Plus className="h-4 w-4" />
-                  {t('findings.remediationTab.addStep', 'Add Step')}
-                </Button>
-              )}
+        <DetailSectionBlock
+          title={t('findings.remediationTab.steps', 'Remediation Steps')}
+          actions={
+            canWrite &&
+            !showStepForm && (
+              <Button size="sm" variant="outline" onClick={() => setShowStepForm(true)}>
+                <Plus className="h-4 w-4" />
+                {t('findings.remediationTab.addStep', 'Add Step')}
+              </Button>
+            )
+          }
+        >
+          {/* Add-step inline form */}
+          {canWrite && showStepForm && (
+            <div className="mb-3 flex items-center gap-2">
+              <Input
+                value={newStep}
+                onChange={(e) => setNewStep(e.target.value)}
+                placeholder={t(
+                  'findings.remediationTab.stepPlaceholder',
+                  'Describe a remediation step…'
+                )}
+                disabled={addingStep}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault()
+                    void handleAddStep()
+                  }
+                }}
+                autoFocus
+              />
+              <Button size="sm" onClick={handleAddStep} disabled={addingStep || !newStep.trim()}>
+                {addingStep ? (
+                  <Loader2 className="me-1.5 h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Plus className="me-1.5 h-3.5 w-3.5" />
+                )}
+                {t('findings.remediationTab.add', 'Add')}
+              </Button>
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                onClick={() => {
+                  setNewStep('')
+                  setShowStepForm(false)
+                }}
+                disabled={addingStep}
+              >
+                <X className="h-3.5 w-3.5" />
+                <span className="sr-only">{t('findings.remediationTab.cancel', 'Cancel')}</span>
+              </Button>
             </div>
+          )}
 
-            {/* Add-step inline form */}
-            {canWrite && showStepForm && (
-              <div className="mb-3 flex items-center gap-2">
-                <Input
-                  value={newStep}
-                  onChange={(e) => setNewStep(e.target.value)}
-                  placeholder={t(
-                    'findings.remediationTab.stepPlaceholder',
-                    'Describe a remediation step…'
-                  )}
-                  disabled={addingStep}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') {
-                      e.preventDefault()
-                      void handleAddStep()
-                    }
-                  }}
-                  autoFocus
-                />
-                <Button size="sm" onClick={handleAddStep} disabled={addingStep || !newStep.trim()}>
-                  {addingStep ? (
-                    <Loader2 className="me-1.5 h-3.5 w-3.5 animate-spin" />
-                  ) : (
-                    <Plus className="me-1.5 h-3.5 w-3.5" />
-                  )}
-                  {t('findings.remediationTab.add', 'Add')}
-                </Button>
-                <Button
-                  size="icon-sm"
-                  variant="ghost"
-                  onClick={() => {
-                    setNewStep('')
-                    setShowStepForm(false)
-                  }}
-                  disabled={addingStep}
+          {/* Steps from apiRemediation JSONB / manually added (plain strings) */}
+          {displaySteps.length > 0 && (
+            <div className="space-y-2">
+              {displaySteps.map((step, index) => (
+                <div
+                  key={index}
+                  className="flex items-start gap-3 rounded-lg border bg-muted/30 p-3"
                 >
-                  <X className="h-3.5 w-3.5" />
-                  <span className="sr-only">{t('findings.remediationTab.cancel', 'Cancel')}</span>
-                </Button>
-              </div>
-            )}
-
-            {/* Steps from apiRemediation JSONB / manually added (plain strings) */}
-            {displaySteps.length > 0 && (
-              <div className="space-y-2">
-                {displaySteps.map((step, index) => (
-                  <div
-                    key={index}
-                    className="flex items-start gap-3 rounded-lg border bg-muted/30 p-3"
-                  >
-                    <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-medium text-primary">
-                      {index + 1}
-                    </div>
-                    <p className="text-sm leading-relaxed">{step}</p>
+                  <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-medium text-primary">
+                    {index + 1}
                   </div>
-                ))}
-              </div>
-            )}
+                  <p className="text-sm leading-relaxed">{step}</p>
+                </div>
+              ))}
+            </div>
+          )}
 
-            {/* Empty hint when nothing tracked yet but the operator can add */}
-            {displaySteps.length === 0 && remediation.steps.length === 0 && canWrite && (
-              <p className="text-muted-foreground text-sm">
-                {t('findings.remediationTab.noStepsYet', 'No remediation steps added yet.')}
-              </p>
-            )}
+          {/* Empty hint when nothing tracked yet but the operator can add */}
+          {displaySteps.length === 0 && remediation.steps.length === 0 && canWrite && (
+            <EmptyState
+              card={false}
+              title={t('findings.remediationTab.noStepsYet', 'No remediation steps added yet.')}
+            />
+          )}
 
-            {/* Legacy steps with status tracking (for manual tracking) */}
-            {displaySteps.length === 0 && remediation.steps.length > 0 && (
-              <div className="space-y-3">
-                {remediation.steps.map((step, index) => (
-                  <div key={step.id} className="flex items-start gap-3 rounded-lg border p-3">
-                    <div className="flex-1 space-y-1">
-                      <div className="flex items-center gap-2">
-                        <span className="text-muted-foreground text-xs font-medium">
-                          {t('findings.remediationTab.stepN', 'Step {n}', { n: index + 1 })}
-                        </span>
-                        {STATUS_ICONS[step.status]}
-                        <Badge
-                          variant="outline"
-                          className={`text-xs ${
-                            step.status === 'completed'
-                              ? 'border-success/50 text-success'
-                              : step.status === 'in_progress'
-                                ? 'border-warning/50 text-warning'
-                                : ''
-                          }`}
-                        >
-                          {step.status === 'in_progress'
-                            ? t('findings.remediationTab.status.in_progress', 'In Progress')
-                            : step.status === 'completed'
-                              ? t('findings.remediationTab.status.completed', 'Completed')
-                              : t('findings.remediationTab.status.pending', 'Pending')}
-                        </Badge>
-                      </div>
-                      <p
-                        className={`text-sm ${step.status === 'completed' ? 'text-muted-foreground line-through' : ''}`}
+          {/* Legacy steps with status tracking (for manual tracking) */}
+          {displaySteps.length === 0 && remediation.steps.length > 0 && (
+            <div className="space-y-3">
+              {remediation.steps.map((step, index) => (
+                <div key={step.id} className="flex items-start gap-3 rounded-lg border p-3">
+                  <div className="flex-1 space-y-1">
+                    <div className="flex items-center gap-2">
+                      <span className="text-muted-foreground text-xs font-medium">
+                        {t('findings.remediationTab.stepN', 'Step {n}', { n: index + 1 })}
+                      </span>
+                      {STATUS_ICONS[step.status]}
+                      <Badge
+                        variant="outline"
+                        className={`text-xs ${
+                          step.status === 'completed'
+                            ? 'border-success/50 text-success'
+                            : step.status === 'in_progress'
+                              ? 'border-warning/50 text-warning'
+                              : ''
+                        }`}
                       >
-                        {step.description}
-                      </p>
-                      {step.completedBy && step.completedAt && (
-                        <div className="text-muted-foreground flex items-center gap-2 text-xs">
-                          <Avatar className="h-4 w-4">
-                            <AvatarFallback className="text-meta">
-                              {getInitials(step.completedBy.name)}
-                            </AvatarFallback>
-                          </Avatar>
-                          <span>
-                            {t(
-                              'findings.remediationTab.completedBy',
-                              'Completed by {name} on {date}',
-                              {
-                                name: step.completedBy.name,
-                                date: formatDate(step.completedAt),
-                              }
-                            )}
-                          </span>
-                        </div>
-                      )}
+                        {step.status === 'in_progress'
+                          ? t('findings.remediationTab.status.in_progress', 'In Progress')
+                          : step.status === 'completed'
+                            ? t('findings.remediationTab.status.completed', 'Completed')
+                            : t('findings.remediationTab.status.pending', 'Pending')}
+                      </Badge>
                     </div>
+                    <p
+                      className={`text-sm ${step.status === 'completed' ? 'text-muted-foreground line-through' : ''}`}
+                    >
+                      {step.description}
+                    </p>
+                    {step.completedBy && step.completedAt && (
+                      <div className="text-muted-foreground flex items-center gap-2 text-xs">
+                        <Avatar className="h-4 w-4">
+                          <AvatarFallback className="text-meta">
+                            {getInitials(step.completedBy.name)}
+                          </AvatarFallback>
+                        </Avatar>
+                        <span>
+                          {t(
+                            'findings.remediationTab.completedBy',
+                            'Completed by {name} on {date}',
+                            {
+                              name: step.completedBy.name,
+                              date: formatDate(step.completedAt),
+                            }
+                          )}
+                        </span>
+                      </div>
+                    )}
                   </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </>
+                </div>
+              ))}
+            </div>
+          )}
+        </DetailSectionBlock>
       )}
 
       {/* References - from apiRemediation JSONB or legacy */}
       {remediationReferences.length > 0 && (
-        <>
-          <Separator />
-          <div>
-            <h3 className="mb-3 flex items-center gap-2 font-semibold">
-              <Link className="h-4 w-4" />
-              {t('findings.remediationTab.references', 'References')}
-            </h3>
-            <ul className="space-y-2">
-              {remediationReferences.map((ref, index) => (
-                <li key={index}>
-                  <SafeExternalLink
-                    href={ref}
-                    className="flex items-center gap-2 text-sm text-primary hover:underline break-words"
-                  >
-                    <ExternalLink className="h-3 w-3 shrink-0" />
-                    {ref}
-                  </SafeExternalLink>
-                </li>
-              ))}
-            </ul>
-          </div>
-        </>
+        <DetailSectionBlock title={t('findings.remediationTab.references', 'References')}>
+          <ul className="space-y-2">
+            {remediationReferences.map((ref, index) => (
+              <li key={index}>
+                <SafeExternalLink
+                  href={ref}
+                  className="flex items-center gap-2 text-sm text-primary hover:underline break-words"
+                >
+                  <ExternalLink className="h-3 w-3 shrink-0" />
+                  {ref}
+                </SafeExternalLink>
+              </li>
+            ))}
+          </ul>
+        </DetailSectionBlock>
       )}
-    </div>
+    </DetailSectionList>
   )
 }
