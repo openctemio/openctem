@@ -988,7 +988,10 @@ reference.
   fails a cell cut bare with no ellipsis (`cellClip`), an ellipsis while
   another column has the missing width unused (`needlessTruncation`), and a
   number column whose header and values sit at different sides
-  (`headerAlign`).
+  (`headerAlign`). It reports (report-only until a full sweep sets its debt)
+  a cell of any column but the name cut by its column on a content-sized
+  table while the name column is wider than its readable 240 px by at least
+  the missing width (`cutBesideName`, decision D6: the name gives way first).
 - **Density** (D14): `compact` (32px rows) or `comfortable` (40px). Single-line
   lists (findings, scans, sensors, single-line asset lists) default to
   compact; lists with multi-line rows (service rows, grouped cards on phones)
