@@ -29,6 +29,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
+import { HintText } from '@/components/ui/hint-text'
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { useTranslation } from '@/context/i18n-provider'
@@ -116,6 +117,12 @@ function isPhoneWidth(): boolean {
   }
 }
 
+/** A tool version in one form ("v1.12.0"), whether the manifest wrote the v or not. */
+export function displayVersion(v: string): string {
+  const bare = v.trim().replace(/^v(?=\d)/i, '')
+  return /^\d/.test(bare) ? `v${bare}` : bare
+}
+
 export function fieldLabel(f: ToolSettingField, tool: string, t: T): string {
   // Built-in tools and the common options have translated titles; a
   // third-party tool's title shows as reported (text).
@@ -142,9 +149,12 @@ function FieldTags({ f, t }: { f: ToolSettingField; t: T }) {
         </Badge>
       )}
       {f.scope === 'scan' && (
-        <Badge variant="outline" className="text-[10px]">
+        <HintText
+          className="text-cap text-muted-foreground"
+          hint={t('sensors.toolSettings.scanOverridableHint')}
+        >
           {t('sensors.toolSettings.scanOverridable')}
-        </Badge>
+        </HintText>
       )}
     </span>
   )
@@ -171,6 +181,22 @@ function baseValue(f: ToolSettingField, inherited: Draft | undefined): BaseValue
           ? d.map(String)
           : String(d)
   return { value, text: defaultText(f), source: 'default' }
+}
+
+/** The read-only line of an option this sensor does not override. */
+function inheritedText(f: ToolSettingField, base: BaseValue, t: T): string {
+  const shown =
+    f.kind === 'boolean' && typeof base.value === 'boolean'
+      ? t(base.value ? 'sensors.toolSettings.valueOn' : 'sensors.toolSettings.valueOff')
+      : base.text.split(',').join(', ')
+  if (base.source === 'tenant') {
+    return t('sensors.toolSettings.usingOrg', undefined, {
+      value: shown || t('sensors.toolSettings.unset'),
+    })
+  }
+  return shown
+    ? t('sensors.toolSettings.usingDefaultValue', undefined, { value: shown })
+    : t('sensors.toolSettings.usingDefault')
 }
 
 function FieldInput({
@@ -419,6 +445,8 @@ function ToolSettingsItem({
   const [draft, setDraft] = useState<Draft>(saved)
   const [problems, setProblems] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
+  // Sensor mode: options the user chose to override, even while still empty.
+  const [editing, setEditing] = useState<ReadonlySet<string>>(() => new Set())
   const groups = useMemo(() => groupFields(fields), [fields])
   const [openGroups, setOpenGroups] = useState<string[]>(() => initialGroups(groups))
 
@@ -471,22 +499,169 @@ function ToolSettingsItem({
 
   const discard = () => {
     setDraft(saved)
+    setEditing(new Set())
     setProblems({})
   }
 
   const formProblem = problems['']
-  const resetKey = (b: BaseValue) =>
-    mode === 'sensor'
-      ? b.source === 'tenant'
-        ? 'sensors.toolSettings.resetToOrg'
-        : 'sensors.toolSettings.resetToTool'
-      : 'sensors.toolSettings.resetOption'
   const resetLabelKey = (b: BaseValue) =>
     mode === 'sensor'
       ? b.source === 'tenant'
         ? 'sensors.toolSettings.resetToOrgLabel'
         : 'sensors.toolSettings.resetToToolLabel'
       : 'sensors.toolSettings.resetOptionLabel'
+
+  const renderField = (f: ToolSettingField) => {
+    const id = `tool-setting-${entry.tool}-${f.key}`
+    const locked = f.tier === 'T2'
+    const problem = problems[f.key]
+    const value = draft[f.key]
+    // Sensor mode: an option is overridden once set, or once Override was pressed.
+    const changed =
+      mode === 'sensor' ? isSetValue(value) || editing.has(f.key) : isChangedValue(f, value)
+    const base = baseValue(f, inherited)
+    const label = fieldLabel(f, entry.tool, t)
+    const match = matches.has(f.key)
+    const effectiveSource = changed ? 'sensor' : base.source
+    // Sensor mode, not overridden: the inherited value is read-only text.
+    const readOnlyInherited = mode === 'sensor' && !changed
+    const resetOne = () => {
+      setDraft((d) => ({ ...d, [f.key]: undefined }))
+      setEditing((e) => {
+        const next = new Set(e)
+        next.delete(f.key)
+        return next
+      })
+    }
+    return (
+      <div
+        key={f.key}
+        className={cn(
+          'min-w-0 space-y-1.5 rounded-md',
+          match && '-mx-2 bg-primary/5 px-2 py-1.5 ring-1 ring-primary/40 ring-inset'
+        )}
+        data-testid={`tool-setting-${f.key}`}
+        data-search-match={match ? 'true' : undefined}
+      >
+        <div className="flex items-start justify-between gap-2">
+          <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
+            {changed && (
+              <span
+                className="h-2 w-2 shrink-0 rounded-full bg-primary"
+                data-testid={`tool-setting-changed-${f.key}`}
+                title={t(
+                  mode === 'sensor'
+                    ? 'sensors.toolSettings.overriddenHere'
+                    : 'sensors.toolSettings.changedFromDefault'
+                )}
+              >
+                <span className="sr-only">
+                  {t(
+                    mode === 'sensor'
+                      ? 'sensors.toolSettings.overriddenHere'
+                      : 'sensors.toolSettings.changedFromDefault'
+                  )}
+                </span>
+              </span>
+            )}
+            <Label htmlFor={readOnlyInherited ? undefined : id}>{label}</Label>
+            <FieldTags f={f} t={t} />
+          </span>
+          {canEdit && changed && !locked && (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="shrink-0 whitespace-nowrap"
+              disabled={busy}
+              aria-label={t(resetLabelKey(base), undefined, { option: label })}
+              onClick={resetOne}
+            >
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden />
+              {t('sensors.toolSettings.reset')}
+            </Button>
+          )}
+          {canEdit && readOnlyInherited && !locked && (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="shrink-0 whitespace-nowrap"
+              disabled={busy}
+              aria-label={t('sensors.toolSettings.overrideLabel', undefined, { option: label })}
+              onClick={() => {
+                setEditing((e) => new Set(e).add(f.key))
+                setDraft((d) => ({
+                  ...d,
+                  [f.key]: base.value ?? (f.kind === 'boolean' ? false : ''),
+                }))
+                requestAnimationFrame(() => document.getElementById(id)?.focus())
+              }}
+            >
+              <Pencil className="h-3.5 w-3.5" aria-hidden />
+              {t('sensors.toolSettings.override')}
+            </Button>
+          )}
+        </div>
+        {readOnlyInherited ? (
+          <p
+            className="text-sm"
+            data-testid={`tool-setting-source-${f.key}`}
+            data-source={effectiveSource}
+          >
+            {inheritedText(f, base, t)}
+          </p>
+        ) : (
+          <>
+            {mode === 'sensor' && (
+              <p
+                className="text-xs text-muted-foreground"
+                data-testid={`tool-setting-source-${f.key}`}
+                data-source={effectiveSource}
+              >
+                {t('sensors.toolSettings.setHere')}
+              </p>
+            )}
+            <FieldInput
+              id={id}
+              f={f}
+              value={value}
+              base={base}
+              disabled={!canEdit || busy || locked}
+              onChange={(v) => setDraft((d) => ({ ...d, [f.key]: v }))}
+              t={t}
+            />
+          </>
+        )}
+        {f.description && <p className="text-xs text-muted-foreground">{f.description}</p>}
+        {(f.minimum !== undefined || f.maximum !== undefined) && (
+          <p className="text-xs text-muted-foreground tabular-nums">
+            {t('sensors.toolSettings.range', undefined, {
+              min: f.minimum ?? '-',
+              max: f.maximum ?? '-',
+            })}
+          </p>
+        )}
+        {f.tier === 'T1' && (
+          <p className="flex items-start gap-1 text-xs text-warning">
+            <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden />
+            {t('sensors.toolSettings.impactWarning')} {t('sensors.toolSettings.impactStepUp')}
+          </p>
+        )}
+        {locked && (
+          <p className="flex items-start gap-1 text-xs text-destructive">
+            <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden />
+            {t('sensors.toolSettings.t2Locked')}
+          </p>
+        )}
+        {problem && (
+          <p className="text-xs text-destructive" role="alert">
+            {problem}
+          </p>
+        )}
+      </div>
+    )
+  }
 
   return (
     <AccordionItem
@@ -502,7 +677,7 @@ function ToolSettingsItem({
             <span className="font-mono text-sm font-medium">{entry.tool}</span>
             {version && (
               <span className="text-xs font-normal text-muted-foreground tabular-nums">
-                {version}
+                {displayVersion(version)}
               </span>
             )}
             {entry.meta && (
@@ -571,181 +746,50 @@ function ToolSettingsItem({
         )}
 
         {groups.length > 0 && (
-          <Accordion
-            type="multiple"
-            value={openGroups}
-            onValueChange={setOpenGroups}
-            className="rounded-md border"
-          >
-            {groups.map((g) => {
-              const changedCount = setFields(mode, g.fields, draft).length
-              return (
-                <AccordionItem key={g.id} value={g.id} data-testid={`tool-settings-group-${g.id}`}>
-                  <AccordionTrigger className="items-center px-3 py-2 hover:no-underline">
-                    <span className="flex flex-1 items-center gap-2">
-                      <span className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
-                        {g.common
-                          ? t('sensors.toolSettings.commonGroup')
-                          : g.name || t('sensors.toolSettings.toolGroup')}
-                      </span>
-                      {changedCount > 0 && (
-                        <Badge variant="secondary" className="text-[10px] font-normal">
-                          {t(
-                            mode === 'sensor'
-                              ? 'sensors.toolSettings.groupOverridden'
-                              : 'sensors.toolSettings.groupChanged',
-                            undefined,
-                            { count: changedCount }
-                          )}
-                        </Badge>
-                      )}
-                    </span>
-                  </AccordionTrigger>
-                  <AccordionContent className="space-y-4 px-3">
-                    {g.fields.map((f) => {
-                      const id = `tool-setting-${entry.tool}-${f.key}`
-                      const locked = f.tier === 'T2'
-                      const problem = problems[f.key]
-                      const value = draft[f.key]
-                      const changed =
-                        mode === 'sensor' ? isSetValue(value) : isChangedValue(f, value)
-                      const base = baseValue(f, inherited)
-                      const label = fieldLabel(f, entry.tool, t)
-                      const match = matches.has(f.key)
-                      const effectiveText = changed ? valueText(value) : base.text
-                      const effectiveSource = changed ? 'sensor' : base.source
-                      return (
-                        <div
-                          key={f.key}
-                          className={cn(
-                            'space-y-1 rounded-md',
-                            match &&
-                              '-mx-2 bg-primary/5 px-2 py-1.5 ring-1 ring-primary/40 ring-inset'
-                          )}
-                          data-testid={`tool-setting-${f.key}`}
-                          data-search-match={match ? 'true' : undefined}
-                        >
-                          <div className="flex items-start gap-2">
-                            <span className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
-                              {changed && (
-                                <span
-                                  className="h-2 w-2 shrink-0 rounded-full bg-primary"
-                                  data-testid={`tool-setting-changed-${f.key}`}
-                                  title={t(
-                                    mode === 'sensor'
-                                      ? 'sensors.toolSettings.overriddenHere'
-                                      : 'sensors.toolSettings.changedFromDefault'
-                                  )}
-                                >
-                                  <span className="sr-only">
-                                    {t(
-                                      mode === 'sensor'
-                                        ? 'sensors.toolSettings.overriddenHere'
-                                        : 'sensors.toolSettings.changedFromDefault'
-                                    )}
-                                  </span>
-                                </span>
+          <div data-testid={`tool-settings-fields-${entry.tool}`}>
+            {groups.length === 1 ? (
+              <div className="space-y-4" data-testid={`tool-settings-group-${groups[0].id}`}>
+                {groups[0].fields.map(renderField)}
+              </div>
+            ) : (
+              <Accordion type="multiple" value={openGroups} onValueChange={setOpenGroups}>
+                {groups.map((g) => {
+                  const changedCount = setFields(mode, g.fields, draft).length
+                  return (
+                    <AccordionItem
+                      key={g.id}
+                      value={g.id}
+                      data-testid={`tool-settings-group-${g.id}`}
+                    >
+                      <AccordionTrigger className="items-center py-2.5 hover:no-underline">
+                        <span className="flex flex-1 items-center gap-2">
+                          <span className="text-sm font-medium">
+                            {g.common
+                              ? t('sensors.toolSettings.commonGroup')
+                              : g.name || t('sensors.toolSettings.toolGroup')}
+                          </span>
+                          {changedCount > 0 && (
+                            <Badge variant="secondary" className="text-[10px] font-normal">
+                              {t(
+                                mode === 'sensor'
+                                  ? 'sensors.toolSettings.groupOverridden'
+                                  : 'sensors.toolSettings.groupChanged',
+                                undefined,
+                                { count: changedCount }
                               )}
-                              <Label htmlFor={id}>{label}</Label>
-                              <FieldTags f={f} t={t} />
-                            </span>
-                            {canEdit && changed && !locked && (
-                              <Button
-                                type="button"
-                                size="icon-sm"
-                                variant="ghost"
-                                className="shrink-0 px-2 text-xs"
-                                disabled={busy}
-                                aria-label={t(resetLabelKey(base), undefined, { option: label })}
-                                onClick={() => setDraft((d) => ({ ...d, [f.key]: undefined }))}
-                              >
-                                <RotateCcw className="h-3.5 w-3.5" aria-hidden />
-                                <span className="max-sm:sr-only">{t(resetKey(base))}</span>
-                              </Button>
-                            )}
-                            {canEdit && mode === 'sensor' && !changed && !locked && (
-                              <Button
-                                type="button"
-                                size="icon-sm"
-                                variant="ghost"
-                                className="shrink-0 px-2 text-xs"
-                                disabled={busy}
-                                aria-label={t('sensors.toolSettings.overrideLabel', undefined, {
-                                  option: label,
-                                })}
-                                onClick={() => {
-                                  setDraft((d) => ({
-                                    ...d,
-                                    [f.key]: base.value ?? (f.kind === 'boolean' ? false : ''),
-                                  }))
-                                  requestAnimationFrame(() => document.getElementById(id)?.focus())
-                                }}
-                              >
-                                <Pencil className="h-3.5 w-3.5" aria-hidden />
-                                <span className="max-sm:sr-only">
-                                  {t('sensors.toolSettings.override')}
-                                </span>
-                              </Button>
-                            )}
-                          </div>
-                          {mode === 'sensor' && (
-                            <p
-                              className="text-xs text-muted-foreground"
-                              data-testid={`tool-setting-source-${f.key}`}
-                              data-source={effectiveSource}
-                            >
-                              {t('sensors.toolSettings.effectiveLine', undefined, {
-                                value: effectiveText || t('sensors.toolSettings.unset'),
-                                source: sourceLabel(effectiveSource, t),
-                              })}
-                            </p>
+                            </Badge>
                           )}
-                          <FieldInput
-                            id={id}
-                            f={f}
-                            value={value}
-                            base={base}
-                            disabled={!canEdit || busy || locked}
-                            onChange={(v) => setDraft((d) => ({ ...d, [f.key]: v }))}
-                            t={t}
-                          />
-                          {f.description && (
-                            <p className="text-xs text-muted-foreground">{f.description}</p>
-                          )}
-                          {(f.minimum !== undefined || f.maximum !== undefined) && (
-                            <p className="text-xs text-muted-foreground tabular-nums">
-                              {t('sensors.toolSettings.range', undefined, {
-                                min: f.minimum ?? '-',
-                                max: f.maximum ?? '-',
-                              })}
-                            </p>
-                          )}
-                          {f.tier === 'T1' && (
-                            <p className="flex items-start gap-1 text-xs text-warning">
-                              <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden />
-                              {t('sensors.toolSettings.impactWarning')}{' '}
-                              {t('sensors.toolSettings.impactStepUp')}
-                            </p>
-                          )}
-                          {locked && (
-                            <p className="flex items-start gap-1 text-xs text-destructive">
-                              <AlertTriangle className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden />
-                              {t('sensors.toolSettings.t2Locked')}
-                            </p>
-                          )}
-                          {problem && (
-                            <p className="text-xs text-destructive" role="alert">
-                              {problem}
-                            </p>
-                          )}
-                        </div>
-                      )
-                    })}
-                  </AccordionContent>
-                </AccordionItem>
-              )
-            })}
-          </Accordion>
+                        </span>
+                      </AccordionTrigger>
+                      <AccordionContent className="space-y-4">
+                        {g.fields.map(renderField)}
+                      </AccordionContent>
+                    </AccordionItem>
+                  )
+                })}
+              </Accordion>
+            )}
+          </div>
         )}
 
         {formProblem && (
@@ -754,26 +798,30 @@ function ToolSettingsItem({
           </p>
         )}
 
-        {canEdit && anySet && (
-          <div className="flex flex-wrap gap-2">
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={busy}
-              onClick={() => setDraft({})}
-            >
-              <RotateCcw className="h-3.5 w-3.5" aria-hidden />
-              {t(
-                mode === 'sensor'
-                  ? 'sensors.toolSettings.resetAllOverrides'
-                  : 'sensors.toolSettings.resetTool'
-              )}
-            </Button>
+        {((canEdit && anySet) || extra) && (
+          <div className="flex flex-wrap items-start gap-x-2 gap-y-2">
+            {canEdit && anySet && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={busy}
+                onClick={() => {
+                  setDraft({})
+                  setEditing(new Set())
+                }}
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden />
+                {t(
+                  mode === 'sensor'
+                    ? 'sensors.toolSettings.resetAllOverrides'
+                    : 'sensors.toolSettings.resetTool'
+                )}
+              </Button>
+            )}
+            {extra}
           </div>
         )}
-
-        {extra}
       </AccordionContent>
 
       {open && needsSave && (
@@ -931,6 +979,8 @@ export function ToolSettingsList({
           value: query,
           onChange: onSearch,
           placeholder: t('sensors.toolSettings.searchPlaceholder'),
+          // The search fills the column; the shared 28rem cap is for page lists.
+          className: 'sm:max-w-none',
           label: t('sensors.toolSettings.searchLabel'),
         }}
       />
