@@ -252,15 +252,21 @@ export function SensorHostCell({ sensor }: { sensor: Sensor }) {
   ]
     .filter(Boolean)
     .join('\n')
+  // The host name, and its address on a line under it (the table's rule for
+  // a cell's second fact): side by side, a narrow column cut the name to
+  // nothing beside a whole address.
   return (
-    <span className="flex min-w-0 items-baseline gap-2" title={title} data-slot="sensor-host-cell">
+    <span className="block min-w-0" title={title} data-slot="sensor-host-cell">
       {host && (
-        <span className="min-w-16 truncate text-sm" data-slot="sensor-host">
+        <span className="block truncate text-sm" data-slot="sensor-host">
           {host}
         </span>
       )}
       {ip && (
-        <span className={cn('shrink-0 text-sm tabular-nums', host && muted)} data-slot="sensor-ip">
+        <span
+          className={cn('block truncate tabular-nums', host ? cn('text-xs', muted) : 'text-sm')}
+          data-slot="sensor-ip"
+        >
           {ip}
         </span>
       )}
