@@ -50,9 +50,6 @@ export default function SettingsIndexPage() {
 
   return (
     <SettingsPage
-      // An index of links, not a form: it uses the page's width
-      // (docs/ui-style-contract.md, "Index pages").
-      wide
       title={t('nav.item.organizationSettings', 'Organization settings')}
       description={t(
         'settings.overview.descriptionOrg',
@@ -60,7 +57,6 @@ export default function SettingsIndexPage() {
       )}
       banners={
         <ListToolbar
-          className="max-w-settings"
           search={{
             value: query,
             onChange: setQuery,
@@ -79,8 +75,6 @@ export default function SettingsIndexPage() {
       {searching ? (
         <section
           id="settings-search-results"
-          // Rows of a name and its place: a reading width.
-          className="max-w-settings"
           aria-label={t('settings.search.results', 'Search results')}
         >
           <p role="status" className="pb-2 text-dense text-muted-foreground">

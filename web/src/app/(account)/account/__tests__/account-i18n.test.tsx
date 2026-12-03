@@ -91,10 +91,9 @@ describe('account pages in Vietnamese', () => {
     // Nothing changed yet: no save button (the save bar shows on a change).
     expect(screen.queryByText('Lưu thay đổi')).not.toBeInTheDocument()
     expect(screen.queryByText('Save Changes')).not.toBeInTheDocument()
-    // The user id stays visible, labelled and in mono.
-    const id = screen.getByText('user-1234')
-    expect(id).toHaveClass('font-mono')
-    expect(screen.getByText('ID người dùng')).toBeInTheDocument()
+    // The raw user id is never shown (owner decision D7).
+    expect(screen.queryByText('user-1234')).toBeNull()
+    expect(screen.queryByText('ID người dùng')).toBeNull()
   })
 
   it('preferences page', () => {

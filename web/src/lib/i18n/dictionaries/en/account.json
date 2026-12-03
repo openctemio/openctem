@@ -25,7 +25,6 @@
   "account.info.created": "Created",
   "account.info.title": "Account details",
   "account.info.updated": "Last updated",
-  "account.info.userId": "User ID",
   "account.notifications.errorSubject": "notification settings",
   "account.notifications.inApp": "In-app notifications",
   "account.notifications.inAppHint": "The bell in the top bar.",

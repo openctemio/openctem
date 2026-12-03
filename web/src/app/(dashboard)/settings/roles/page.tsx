@@ -425,7 +425,6 @@ export default function RolesPage() {
   return (
     <>
       <SettingsPage
-        wide
         title={t('org.rolesPage.title', 'Roles')}
         description={t(
           'org.rolesPage.description',
