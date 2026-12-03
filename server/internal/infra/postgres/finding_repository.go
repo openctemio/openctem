@@ -1973,35 +1973,8 @@ func (r *FindingRepository) BackfillFindingBranches(ctx context.Context, tenantI
 // UpsertBranchOccurrences. Tool scoping prevents a scan from one tool resolving
 // another tool's occurrences on the same branch.
 func (r *FindingRepository) AutoResolveStaleBranchOccurrences(ctx context.Context, tenantID, branchID shared.ID, toolName, scanID string) (int64, error) {
-	// Guard: with an empty scan id the `last_seen_scan_id IS DISTINCT FROM $4`
-	// test matches occurrences last seen under any non-empty scan (and the ones
-	// this very scan just upserted as NULL via NULLIF), mass-resolving them.
-	// Resolve nothing without a scan identity.
-	if scanID == "" {
-		return 0, nil
-	}
-	// A re-fingerprint run is re-keying this tenant (RFC-043 D11): a finding
-	// whose old key this scan did not produce must not be closed as fixed.
-	if autoResolvePaused(ctx, r.db, tenantID.String()) {
-		return 0, nil
-	}
-	const query = `
-		UPDATE finding_branch_occurrences o
-		SET status = 'auto_fixed', resolved_at = NOW(), resolved_reason = 'not_seen_in_scan', updated_at = NOW()
-		FROM findings f
-		WHERE o.finding_id = f.id
-		  AND o.tenant_id = $1
-		  AND o.branch_id = $2
-		  AND o.status = 'open'
-		  AND COALESCE(f.last_seen_tool, f.tool_name) = $3
-		  AND o.last_seen_scan_id IS DISTINCT FROM $4
-	`
-	res, err := r.db.ExecContext(ctx, query, tenantID.String(), branchID.String(), toolName, scanID)
-	if err != nil {
-		return 0, fmt.Errorf("failed to auto-resolve stale branch occurrences: %w", err)
-	}
-	n, _ := res.RowsAffected()
-	return n, nil
+	ids, err := r.AutoFixStaleBranchOccurrences(ctx, tenantID, branchID, toolName, scanID)
+	return int64(len(ids)), err
 }
 
 // BranchCountsAsExposure reports whether a branch of the tenant may serve as

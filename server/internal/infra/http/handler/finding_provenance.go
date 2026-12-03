@@ -8,6 +8,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/domain/permission"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	tenantdom "github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
 
@@ -24,6 +25,40 @@ func (h *VulnerabilityHandler) SetProvenanceLister(l FindingProvenanceLister) {
 	h.provenance = l
 }
 
+// BranchStaleAfterReader returns after how many days an open branch
+// occurrence reads "not scanned since" for the tenant (its branch state
+// setting, the default when unset or unreadable).
+type BranchStaleAfterReader interface {
+	BranchStaleAfterDays(ctx context.Context, tenantID shared.ID) int
+}
+
+// SetBranchStaleAfterReader wires the organization's branch state setting.
+// Nil uses the default.
+func (h *VulnerabilityHandler) SetBranchStaleAfterReader(r BranchStaleAfterReader) {
+	h.branchStaleAfter = r
+}
+
+// Branch states of a finding (FindingBranchResponse.State).
+const (
+	BranchStateOpen       = "open"
+	BranchStateFixed      = "fixed"
+	BranchStateNotScanned = "not_scanned"
+)
+
+// branchState is an occurrence's state for a person: fixed there, open and
+// seen within staleAfter, or not scanned since it was last seen (its state
+// on that branch is unknown). Display only: it changes no status.
+func branchState(status string, lastSeen, now time.Time, staleAfter time.Duration) string {
+	switch {
+	case status != BranchStateOpen:
+		return BranchStateFixed
+	case now.Sub(lastSeen) > staleAfter:
+		return BranchStateNotScanned
+	default:
+		return BranchStateOpen
+	}
+}
+
 // FindingProvenance says where and when a finding was seen: on which
 // branches (first and last commit each) and, for a caller who may read CI
 // runs, which pipelines reported it, the first one included. Run actors and
@@ -32,17 +67,25 @@ type FindingProvenance struct {
 	Branches []FindingBranchResponse `json:"branches,omitempty"`
 	Runs     []FindingRunResponse    `json:"runs,omitempty"`
 	FirstRun *FindingRunResponse     `json:"first_run,omitempty"`
+	// StaleAfterDays is the organization's branch state setting the
+	// branches' state was computed with.
+	StaleAfterDays int `json:"stale_after_days,omitempty"`
 }
 
 // FindingBranchResponse is one branch a finding was seen on.
 type FindingBranchResponse struct {
-	Name        string    `json:"name"`
-	IsDefault   bool      `json:"is_default"`
-	Status      string    `json:"status"`
-	FirstSeenAt time.Time `json:"first_seen_at"`
-	LastSeenAt  time.Time `json:"last_seen_at"`
-	FirstCommit string    `json:"first_commit,omitempty"`
-	LastCommit  string    `json:"last_commit,omitempty"`
+	Name        string `json:"name"`
+	IsDefault   bool   `json:"is_default"`
+	IsProtected bool   `json:"is_protected"`
+	Status      string `json:"status"`
+	// State is open, fixed or not_scanned (open, but last seen longer ago
+	// than the organization's branch state setting).
+	State       string     `json:"state"`
+	FirstSeenAt time.Time  `json:"first_seen_at"`
+	LastSeenAt  time.Time  `json:"last_seen_at"`
+	ResolvedAt  *time.Time `json:"resolved_at,omitempty"`
+	FirstCommit string     `json:"first_commit,omitempty"`
+	LastCommit  string     `json:"last_commit,omitempty"`
 }
 
 // FindingRunResponse is one CI run that reported a finding.
@@ -94,10 +137,20 @@ func (h *VulnerabilityHandler) enrichFindingWithProvenance(ctx context.Context, 
 	if err != nil {
 		h.logger.Debug("failed to list finding branches", "finding_id", f.ID().String(), "error", err)
 	}
+	if len(branches) > 0 {
+		p.StaleAfterDays = tenantdom.DefaultBranchStaleAfterDays
+		if h.branchStaleAfter != nil {
+			p.StaleAfterDays = h.branchStaleAfter.BranchStaleAfterDays(ctx, tid)
+		}
+	}
+	now := time.Now()
+	staleAfter := time.Duration(p.StaleAfterDays) * 24 * time.Hour
 	for _, b := range branches {
 		p.Branches = append(p.Branches, FindingBranchResponse{
-			Name: b.Name, IsDefault: b.IsDefault, Status: b.Status, FirstSeenAt: b.FirstSeenAt,
-			LastSeenAt: b.LastSeenAt, FirstCommit: b.FirstCommit, LastCommit: b.LastCommit,
+			Name: b.Name, IsDefault: b.IsDefault, IsProtected: b.IsProtected, Status: b.Status,
+			State:       branchState(b.Status, b.LastSeenAt, now, staleAfter),
+			FirstSeenAt: b.FirstSeenAt, LastSeenAt: b.LastSeenAt, ResolvedAt: b.ResolvedAt,
+			FirstCommit: b.FirstCommit, LastCommit: b.LastCommit,
 		})
 	}
 	// CI runs are CI data: listed only for a caller who may read CI runs.

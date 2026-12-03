@@ -34,6 +34,9 @@ type Settings struct {
 	Retest         RetestSettings         `json:"retest"`
 	// Closure is the closing policy (closure_settings.go).
 	Closure ClosureSettings `json:"closure,omitempty"`
+	// BranchState is how a finding's per-branch state is shown
+	// (branch_state_settings.go).
+	BranchState BranchStateSettings `json:"branch_state,omitempty"`
 	// Evidence is finding evidence retention (docs/architecture/finding-evidence.md).
 	Evidence EvidenceSettings `json:"evidence,omitempty"`
 	// EASM is attack-surface monitoring (research/22 P0-11).

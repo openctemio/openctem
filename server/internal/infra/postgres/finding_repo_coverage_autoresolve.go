@@ -24,12 +24,18 @@ import (
 // query's tool on its assets that the run did not report and whose last
 // sighting was a report of the same tool under the same scan profile, plus
 // how many open default-branch findings of that tool those assets have (for
-// the blinding guard).
+// the blinding guard), and how many otherwise stale findings it keeps open
+// because a protected branch still has them (keptOnBranch).
 //
 // A leaked secret is never a candidate: removing it from the branch does not
 // revoke it, so its absence closes nothing (MarkRepoCoverageSecretsNotObserved
 // marks it instead).
-func (r *FindingRepository) RepoCoverageStaleFindings(ctx context.Context, tenantID shared.ID, q ingestreport.CoverageQuery) ([]shared.ID, int, error) {
+//
+// A finding the default branch fixed that is still open on another branch
+// that counts (default or protected, branch-findings-across-branches in
+// docs/architecture/branch-only-findings.md) is not a candidate: the release
+// line still ships it. A feature branch never keeps one open.
+func (r *FindingRepository) RepoCoverageStaleFindings(ctx context.Context, tenantID shared.ID, q ingestreport.CoverageQuery) (stale []shared.ID, open, keptOnBranch int, err error) {
 	return r.repoCoverageStale(ctx, tenantID, q, false)
 }
 
@@ -39,16 +45,16 @@ func (r *FindingRepository) RepoCoverageStaleFindings(ctx context.Context, tenan
 // candidate rules as RepoCoverageStaleFindings, for secrets only. It never
 // resolves: the credential is still valid until it is rotated.
 func (r *FindingRepository) MarkRepoCoverageSecretsNotObserved(ctx context.Context, tenantID shared.ID, q ingestreport.CoverageQuery) ([]shared.ID, error) {
-	ids, _, err := r.repoCoverageStale(ctx, tenantID, q, true)
+	ids, _, _, err := r.repoCoverageStale(ctx, tenantID, q, true)
 	if err != nil || len(ids) == 0 {
 		return nil, err
 	}
 	return r.markSecretsNotObserved(ctx, tenantID, ids, "A full scan of the default branch no longer reported it; a secret stays exposed until it is rotated", "system: default-branch scan", true)
 }
 
-func (r *FindingRepository) repoCoverageStale(ctx context.Context, tenantID shared.ID, q ingestreport.CoverageQuery, secrets bool) ([]shared.ID, int, error) {
+func (r *FindingRepository) repoCoverageStale(ctx context.Context, tenantID shared.ID, q ingestreport.CoverageQuery, secrets bool) ([]shared.ID, int, int, error) {
 	if len(q.AssetIDs) == 0 || q.ToolName == "" || len(q.SeenScanIDs) == 0 {
-		return nil, 0, nil
+		return nil, 0, 0, nil
 	}
 	assets := make([]string, len(q.AssetIDs))
 	for i, a := range q.AssetIDs {
@@ -56,11 +62,11 @@ func (r *FindingRepository) repoCoverageStale(ctx context.Context, tenantID shar
 	}
 	receipt, err := r.commandAbsenceReceipt(ctx, tenantID, q)
 	if err != nil {
-		return nil, 0, err
+		return nil, 0, 0, err
 	}
 	rows, err := r.db.QueryContext(ctx, `
 		WITH open_findings AS (
-			SELECT f.id, f.tenant_id, f.scan_id
+			SELECT f.id, f.tenant_id, f.scan_id, f.branch_id
 			FROM findings f
 			JOIN repository_branches rb ON rb.id = f.branch_id AND rb.is_default = true
 			WHERE f.tenant_id = $1
@@ -71,8 +77,8 @@ func (r *FindingRepository) repoCoverageStale(ctx context.Context, tenantID shar
 				AND f.status IN `+autoResolveFromSQL+`
 				AND f.source NOT IN `+coverageProtectedSources+`
 				AND `+secretFindingSQL("f")+` = $6
-		)
-		SELECT o.id::text, COUNT(*) OVER () AS open_total,
+		), candidates AS (
+		SELECT o.id, o.tenant_id, o.branch_id, COUNT(*) OVER () AS open_total,
 			(
 				NOT (COALESCE(o.scan_id, '') = ANY($4))
 				-- Reported by this run: an action row on its receipt.
@@ -88,23 +94,33 @@ func (r *FindingRepository) repoCoverageStale(ctx context.Context, tenantID shar
 						AND COALESCE(ps.profile_id::text, '') = $5
 				)
 			) AS stale
-		FROM open_findings o`,
+		FROM open_findings o
+		)
+		SELECT c.id::text, c.open_total, c.stale,
+			c.stale AND `+openOnOtherCountingBranchSQL("c")+` AS kept
+		FROM candidates c`,
 		tenantID.String(), pq.Array(assets), q.ToolName, pq.Array(q.SeenScanIDs), q.ProfileID, secrets, receipt.String())
 	if err != nil {
-		return nil, 0, fmt.Errorf("repository coverage stale findings: %w", err)
+		return nil, 0, 0, fmt.Errorf("repository coverage stale findings: %w", err)
 	}
 	defer rows.Close()
 	var (
 		stale []shared.ID
 		open  int
+		kept  int
 	)
 	for rows.Next() {
 		var (
 			idStr   string
 			isStale bool
+			isKept  bool
 		)
-		if err := rows.Scan(&idStr, &open, &isStale); err != nil {
-			return nil, 0, fmt.Errorf("scan repository coverage candidate: %w", err)
+		if err := rows.Scan(&idStr, &open, &isStale, &isKept); err != nil {
+			return nil, 0, 0, fmt.Errorf("scan repository coverage candidate: %w", err)
+		}
+		if isKept {
+			kept++
+			continue
 		}
 		if !isStale {
 			continue
@@ -114,14 +130,16 @@ func (r *FindingRepository) repoCoverageStale(ctx context.Context, tenantID shar
 		}
 	}
 	if err := rows.Err(); err != nil {
-		return nil, 0, fmt.Errorf("iterate repository coverage candidates: %w", err)
+		return nil, 0, 0, fmt.Errorf("iterate repository coverage candidates: %w", err)
 	}
-	return stale, open, nil
+	return stale, open, kept, nil
 }
 
 // ResolveRepoCoverageStale closes the given default-branch findings as
 // verified by a scan, re-checking branch, status and source in the UPDATE so
-// a finding someone triaged since the candidates were read is left alone.
+// a finding someone triaged since the candidates were read is left alone, and
+// that no other counting branch still has it open (a protected branch sighted
+// it since).
 func (r *FindingRepository) ResolveRepoCoverageStale(ctx context.Context, tenantID shared.ID, ids []shared.ID) ([]shared.ID, error) {
 	if len(ids) == 0 {
 		return nil, nil
@@ -150,6 +168,7 @@ func (r *FindingRepository) ResolveRepoCoverageStale(ctx context.Context, tenant
 			AND f.status IN `+autoResolveFromSQL+`
 			AND f.source NOT IN `+coverageProtectedSources+`
 			AND NOT `+secretFindingSQL("f")+`
+			AND NOT `+openOnOtherCountingBranchSQL("f")+`
 		RETURNING f.id::text`, tenantID.String(), pq.Array(idStrs))
 	if err != nil {
 		return nil, fmt.Errorf("resolve repository coverage-stale findings: %w", err)
