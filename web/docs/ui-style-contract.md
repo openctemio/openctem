@@ -196,7 +196,10 @@ no kind is `text`, even when it holds the name), and render it with `RowNameLink
 name is its title. Any other value (a description, an owner, an e-mail, a source, a list of scopes, a
 duration) goes in `CellText`: it wraps (an address at its separators), and past two lines it ends in an
 ellipsis with its full text as the title. `StackedCell truncate` holds each line to two lines the same
-way. A column header never ends in an ellipsis: it wraps. A date stays on one line (the `date` kind is
+way. A name with a description or a type beside it (a role and what it is for, a resource and its kind)
+stays on one line with `CellNameLine`: the name, its marks, then the note, muted, which takes only the
+room the name leaves and is cut first, its full text as the title. A list cell never stacks a second
+line under the name (decision D6). A column header never ends in an ellipsis: it wraps. A date stays on one line (the `date` kind is
 as wide as "25 thg 11, 2026"); a relative time wraps between its words in a column narrower than its
 kind.
 
