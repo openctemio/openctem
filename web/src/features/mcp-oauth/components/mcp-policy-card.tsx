@@ -1,20 +1,12 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { AlertTriangle, Loader2 } from 'lucide-react'
+import { AlertTriangle } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/confirm-dialog'
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -29,6 +21,7 @@ import {
 } from '@/components/ui/select'
 import { useTranslation } from '@/context/i18n-provider'
 import { useProfileLabels } from '@/features/pentest/lib/use-pentest-labels'
+import { SettingsSaveBar } from '@/features/shared/components/settings-save-bar'
 import { CAMPAIGN_TLPS, type CampaignTLP } from '@/features/pentest/types'
 import { getErrorMessage } from '@/lib/api/error-handler'
 
@@ -139,6 +132,22 @@ export function McpPolicyCard({ policy, canEdit }: McpPolicyCardProps) {
       })
     )
 
+  // What differs from the saved policy, named for the save bar.
+  const changes: string[] = []
+  if (draft.enabled !== was.enabled) changes.push(t('mcp.policy.enabled', 'AI assistants'))
+  if ([...draft.scopes].sort().join() !== [...was.scopes].sort().join())
+    changes.push(t('mcp.policy.capabilities', 'What assistants may do'))
+  if (draft.refresh_days !== was.refresh_days)
+    changes.push(t('mcp.policy.days', 'Connections last (days)'))
+  if (draft.max_tlp !== was.max_tlp)
+    changes.push(t('mcp.policy.maxTlp', 'Highest TLP sent to AI applications'))
+  if (draft.require_dpop !== was.require_dpop)
+    changes.push(t('mcp.policy.dpop', 'Require proof of possession (DPoP)'))
+  if (draft.device_flow_allowed !== was.device_flow_allowed)
+    changes.push(t('mcp.policy.deviceFlow', 'Terminal sign-in with a code'))
+  if (draft.api_keys_allowed !== was.api_keys_allowed)
+    changes.push(t('mcp.policy.apiKeys', 'API keys on the MCP server'))
+
   const save = async () => {
     setConfirming(false)
     setSaving(true)
@@ -162,73 +171,57 @@ export function McpPolicyCard({ policy, canEdit }: McpPolicyCardProps) {
   const disabled = !canEdit || saving
 
   return (
-    <Card>
-      <CardHeader>
-        <CardTitle>{t('mcp.policy.title', 'Policy')}</CardTitle>
-        <CardDescription>
-          {t(
-            'mcp.policy.description',
-            'What AI assistants may do in this organization. Changes apply to existing connections at once.'
-          )}
-        </CardDescription>
-      </CardHeader>
-      <CardContent className="space-y-6">
-        <section className="flex items-start justify-between gap-4">
-          <div>
-            <Label htmlFor="mcp-enabled" className="text-base">
-              {t('mcp.policy.enabled', 'AI assistants')}
-            </Label>
-            <p className="text-muted-foreground text-sm">
-              {t(
-                'mcp.policy.enabledHint',
-                'Off: no application or API key can use the MCP server, and existing connections stop working.'
-              )}
-            </p>
-          </div>
-          <Switch
-            id="mcp-enabled"
-            checked={draft.enabled}
-            onCheckedChange={(v) => set({ enabled: v })}
-            disabled={disabled}
-          />
-        </section>
+    <>
+      <Card>
+        <CardHeader>
+          <CardTitle>{t('mcp.policy.title', 'Policy')}</CardTitle>
+          <CardDescription>
+            {t(
+              'mcp.policy.description',
+              'What AI assistants may do in this organization. Changes apply to existing connections at once.'
+            )}
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-6">
+          <section className="flex items-start justify-between gap-4">
+            <div>
+              <Label htmlFor="mcp-enabled" className="text-base">
+                {t('mcp.policy.enabled', 'AI assistants')}
+              </Label>
+              <p className="text-muted-foreground text-sm">
+                {t(
+                  'mcp.policy.enabledHint',
+                  'Off: no application or API key can use the MCP server, and existing connections stop working.'
+                )}
+              </p>
+            </div>
+            <Switch
+              id="mcp-enabled"
+              checked={draft.enabled}
+              onCheckedChange={(v) => set({ enabled: v })}
+              disabled={disabled}
+            />
+          </section>
 
-        <Separator />
+          <Separator />
 
-        <section aria-labelledby="mcp-capabilities" className="space-y-4">
-          <div>
-            <h3 id="mcp-capabilities" className="text-base font-medium">
-              {t('mcp.policy.capabilities', 'What assistants may do')}
-            </h3>
-            <p className="text-muted-foreground text-sm">
-              {t(
-                'mcp.policy.capabilitiesHint',
-                'The most a member can let an application do. It never gets more than the member can do themselves.'
-              )}
-            </p>
-          </div>
-          <fieldset className="space-y-2">
-            <legend className="text-muted-foreground mb-1 text-xs font-medium">
-              {t('mcp.policy.read', 'Read')}
-            </legend>
-            {readScopes.map((s) => (
-              <label key={s.scope} className="flex items-start gap-2 text-sm">
-                <Checkbox
-                  className="mt-0.5"
-                  checked={selected.has(s.scope)}
-                  onCheckedChange={(v) => toggleScope(s.scope, v === true)}
-                  disabled={disabled}
-                />
-                {scopeTitle(s.scope, s.title)}
-              </label>
-            ))}
-          </fieldset>
-          {writeScopes.length > 0 && (
+          <section aria-labelledby="mcp-capabilities" className="space-y-4">
+            <div>
+              <h3 id="mcp-capabilities" className="text-base font-medium">
+                {t('mcp.policy.capabilities', 'What assistants may do')}
+              </h3>
+              <p className="text-muted-foreground text-sm">
+                {t(
+                  'mcp.policy.capabilitiesHint',
+                  'The most a member can let an application do. It never gets more than the member can do themselves.'
+                )}
+              </p>
+            </div>
             <fieldset className="space-y-2">
               <legend className="text-muted-foreground mb-1 text-xs font-medium">
-                {t('mcp.policy.change', 'Change')}
+                {t('mcp.policy.read', 'Read')}
               </legend>
-              {writeScopes.map((s) => (
+              {readScopes.map((s) => (
                 <label key={s.scope} className="flex items-start gap-2 text-sm">
                   <Checkbox
                     className="mt-0.5"
@@ -236,183 +229,203 @@ export function McpPolicyCard({ policy, canEdit }: McpPolicyCardProps) {
                     onCheckedChange={(v) => toggleScope(s.scope, v === true)}
                     disabled={disabled}
                   />
-                  <span className="space-y-1">
-                    <span className="flex flex-wrap items-center gap-2">
-                      {scopeTitle(s.scope, s.title)}
-                      <Badge variant="outline" className="gap-1 text-xs">
-                        <AlertTriangle className="h-3 w-3" aria-hidden />
-                        {t('mcp.consent.changesData', 'Changes data')}
-                      </Badge>
-                    </span>
-                    <span className="text-muted-foreground block text-xs">
-                      {t(
-                        'mcp.policy.writeHint',
-                        'Off by default. The application asks for it only when it needs it, the member approves it, and each comment waits for the member to confirm it in {product} before it is saved.'
-                      )}
-                    </span>
-                  </span>
+                  {scopeTitle(s.scope, s.title)}
                 </label>
               ))}
             </fieldset>
-          )}
-          {readCount === 0 && (
-            <p className="text-destructive text-xs" role="alert">
-              {t('mcp.policy.needOneRead', 'Choose at least one thing assistants may read.')}
-            </p>
-          )}
-        </section>
+            {writeScopes.length > 0 && (
+              <fieldset className="space-y-2">
+                <legend className="text-muted-foreground mb-1 text-xs font-medium">
+                  {t('mcp.policy.change', 'Change')}
+                </legend>
+                {writeScopes.map((s) => (
+                  <label key={s.scope} className="flex items-start gap-2 text-sm">
+                    <Checkbox
+                      className="mt-0.5"
+                      checked={selected.has(s.scope)}
+                      onCheckedChange={(v) => toggleScope(s.scope, v === true)}
+                      disabled={disabled}
+                    />
+                    <span className="space-y-1">
+                      <span className="flex flex-wrap items-center gap-2">
+                        {scopeTitle(s.scope, s.title)}
+                        <Badge variant="outline" className="gap-1 text-xs">
+                          <AlertTriangle className="h-3 w-3" aria-hidden />
+                          {t('mcp.consent.changesData', 'Changes data')}
+                        </Badge>
+                      </span>
+                      <span className="text-muted-foreground block text-xs">
+                        {t(
+                          'mcp.policy.writeHint',
+                          'Off by default. The application asks for it only when it needs it, the member approves it, and nothing it writes is saved until a person confirms it in {product}.'
+                        )}
+                      </span>
+                    </span>
+                  </label>
+                ))}
+              </fieldset>
+            )}
+            {readCount === 0 && (
+              <p className="text-destructive text-xs" role="alert">
+                {t('mcp.policy.needOneRead', 'Choose at least one thing assistants may read.')}
+              </p>
+            )}
+          </section>
 
-        <Separator />
+          <Separator />
 
-        <section aria-labelledby="mcp-limits" className="space-y-5">
-          <h3 id="mcp-limits" className="text-base font-medium">
-            {t('mcp.policy.limits', 'Limits')}
-          </h3>
-          <div className="grid gap-5 sm:grid-cols-2">
-            <div className="space-y-2">
-              <Label htmlFor="mcp-days">{t('mcp.policy.days', 'Connections last (days)')}</Label>
-              <Input
-                id="mcp-days"
-                type="number"
-                min={1}
-                max={90}
-                className="w-32"
-                value={draft.refresh_days || policy.effective_refresh_days}
-                onChange={(e) => set({ refresh_days: Number(e.target.value) || 0 })}
+          <section aria-labelledby="mcp-limits" className="space-y-5">
+            <h3 id="mcp-limits" className="text-base font-medium">
+              {t('mcp.policy.limits', 'Limits')}
+            </h3>
+            <div className="grid gap-5 sm:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="mcp-days">{t('mcp.policy.days', 'Connections last (days)')}</Label>
+                <Input
+                  id="mcp-days"
+                  type="number"
+                  min={1}
+                  max={90}
+                  className="w-32"
+                  value={draft.refresh_days || policy.effective_refresh_days}
+                  onChange={(e) => set({ refresh_days: Number(e.target.value) || 0 })}
+                  disabled={disabled}
+                  aria-describedby="mcp-days-hint"
+                />
+                <p id="mcp-days-hint" className="text-muted-foreground text-xs">
+                  {t(
+                    'mcp.policy.daysHint',
+                    'After this, the person approves the application again. 1 to 90.'
+                  )}
+                </p>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="mcp-max-tlp">
+                  {t('mcp.policy.maxTlp', 'Highest TLP sent to AI applications')}
+                </Label>
+                <Select
+                  value={draft.max_tlp}
+                  onValueChange={(v) => set({ max_tlp: v as CampaignTLP })}
+                  disabled={disabled}
+                >
+                  <SelectTrigger id="mcp-max-tlp" className="w-56" aria-describedby="mcp-tlp-hint">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {CAMPAIGN_TLPS.map((l) => (
+                      <SelectItem key={l} value={l}>
+                        {tlpLabel(l)}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p id="mcp-tlp-hint" className="text-muted-foreground text-xs">
+                  {t(
+                    'mcp.policy.maxTlpHint',
+                    'Pentest campaigns above this level are never sent to AI applications. A campaign lead can also turn AI assistants off for one campaign.'
+                  )}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <Label htmlFor="mcp-dpop">
+                  {t('mcp.policy.dpop', 'Require proof of possession (DPoP)')}
+                </Label>
+                <p className="text-muted-foreground text-sm">
+                  {t(
+                    'mcp.policy.dpopHint',
+                    'Applications must sign every request with their own key, so a copied token is useless. Applications without DPoP support can no longer connect.'
+                  )}
+                </p>
+              </div>
+              <Switch
+                id="mcp-dpop"
+                checked={draft.require_dpop}
+                onCheckedChange={(v) => set({ require_dpop: v })}
                 disabled={disabled}
-                aria-describedby="mcp-days-hint"
               />
-              <p id="mcp-days-hint" className="text-muted-foreground text-xs">
-                {t(
-                  'mcp.policy.daysHint',
-                  'After this, the person approves the application again. 1 to 90.'
-                )}
-              </p>
             </div>
-            <div className="space-y-2">
-              <Label htmlFor="mcp-max-tlp">
-                {t('mcp.policy.maxTlp', 'Highest TLP sent to AI applications')}
-              </Label>
-              <Select
-                value={draft.max_tlp}
-                onValueChange={(v) => set({ max_tlp: v as CampaignTLP })}
+
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <Label htmlFor="mcp-device-flow">
+                  {t('mcp.policy.deviceFlow', 'Terminal sign-in with a code')}
+                </Label>
+                <p className="text-muted-foreground text-sm">
+                  {t(
+                    'mcp.policy.deviceFlowHint',
+                    'For assistants running in an SSH session, a container or another machine: the terminal shows a code, the person types it into their browser and approves. Turning it off also ends the connections made this way.'
+                  )}
+                </p>
+              </div>
+              <Switch
+                id="mcp-device-flow"
+                checked={draft.device_flow_allowed}
+                onCheckedChange={(v) => set({ device_flow_allowed: v })}
                 disabled={disabled}
-              >
-                <SelectTrigger id="mcp-max-tlp" className="w-56" aria-describedby="mcp-tlp-hint">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {CAMPAIGN_TLPS.map((l) => (
-                    <SelectItem key={l} value={l}>
-                      {tlpLabel(l)}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-              <p id="mcp-tlp-hint" className="text-muted-foreground text-xs">
-                {t(
-                  'mcp.policy.maxTlpHint',
-                  'Pentest campaigns above this level are never sent to AI applications. A campaign lead can also turn AI assistants off for one campaign.'
-                )}
-              </p>
+              />
             </div>
-          </div>
 
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <Label htmlFor="mcp-dpop">
-                {t('mcp.policy.dpop', 'Require proof of possession (DPoP)')}
-              </Label>
-              <p className="text-muted-foreground text-sm">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <Label htmlFor="mcp-keys">
+                  {t('mcp.policy.apiKeys', 'API keys on the MCP server')}
+                </Label>
+                <p className="text-muted-foreground text-sm">
+                  {t(
+                    'mcp.policy.apiKeysHint',
+                    'For scripts without a person; they still work on the REST API.'
+                  )}
+                </p>
+              </div>
+              <Switch
+                id="mcp-keys"
+                checked={draft.api_keys_allowed}
+                onCheckedChange={(v) => set({ api_keys_allowed: v })}
+                disabled={disabled}
+              />
+            </div>
+          </section>
+        </CardContent>
+        <ConfirmDialog
+          open={confirming}
+          onOpenChange={setConfirming}
+          title={t('confirm.mcpPolicy.title', 'Give AI assistants more access?')}
+          desc={
+            <div className="space-y-2">
+              <ul className="list-disc space-y-1 ps-5">
+                {widened.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
+              <p>
                 {t(
-                  'mcp.policy.dpopHint',
-                  'Applications must sign every request with their own key, so a copied token is useless. Applications without DPoP support can no longer connect.'
+                  'confirm.mcpPolicy.note',
+                  "It applies to existing connections at once. You will be asked to verify it's you."
                 )}
               </p>
             </div>
-            <Switch
-              id="mcp-dpop"
-              checked={draft.require_dpop}
-              onCheckedChange={(v) => set({ require_dpop: v })}
-              disabled={disabled}
-            />
-          </div>
-
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <Label htmlFor="mcp-device-flow">
-                {t('mcp.policy.deviceFlow', 'Terminal sign-in with a code')}
-              </Label>
-              <p className="text-muted-foreground text-sm">
-                {t(
-                  'mcp.policy.deviceFlowHint',
-                  'For assistants running in an SSH session, a container or another machine: the terminal shows a code, the person types it into their browser and approves. Turning it off also ends the connections made this way.'
-                )}
-              </p>
-            </div>
-            <Switch
-              id="mcp-device-flow"
-              checked={draft.device_flow_allowed}
-              onCheckedChange={(v) => set({ device_flow_allowed: v })}
-              disabled={disabled}
-            />
-          </div>
-
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <Label htmlFor="mcp-keys">
-                {t('mcp.policy.apiKeys', 'API keys on the MCP server')}
-              </Label>
-              <p className="text-muted-foreground text-sm">
-                {t(
-                  'mcp.policy.apiKeysHint',
-                  'For scripts without a person; they still work on the REST API.'
-                )}
-              </p>
-            </div>
-            <Switch
-              id="mcp-keys"
-              checked={draft.api_keys_allowed}
-              onCheckedChange={(v) => set({ api_keys_allowed: v })}
-              disabled={disabled}
-            />
-          </div>
-        </section>
-      </CardContent>
+          }
+          confirmText={t('confirm.mcpPolicy.confirm', 'Save wider policy')}
+          destructive
+          handleConfirm={save}
+        />
+      </Card>
+      {/* The one save model of a settings form: shown only while the policy
+        has unsaved changes, with Discard, Ctrl/Cmd+S and a prompt before
+        leaving. A wider policy still asks first. */}
       {canEdit && (
-        <CardFooter className="justify-end">
-          <Button
-            onClick={() => (widened.length > 0 ? setConfirming(true) : void save())}
-            disabled={saving || readCount === 0}
-          >
-            {saving && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
-            {t('mcp.policy.save', 'Save policy')}
-          </Button>
-        </CardFooter>
+        <SettingsSaveBar
+          dirty={changes.length > 0}
+          saving={saving}
+          saveDisabled={readCount === 0}
+          changes={changes}
+          onSave={() => (widened.length > 0 ? setConfirming(true) : void save())}
+          onDiscard={() => setDraft(draftOf(policy))}
+        />
       )}
-      <ConfirmDialog
-        open={confirming}
-        onOpenChange={setConfirming}
-        title={t('confirm.mcpPolicy.title', 'Give AI assistants more access?')}
-        desc={
-          <div className="space-y-2">
-            <ul className="list-disc space-y-1 ps-5">
-              {widened.map((line) => (
-                <li key={line}>{line}</li>
-              ))}
-            </ul>
-            <p>
-              {t(
-                'confirm.mcpPolicy.note',
-                "It applies to existing connections at once. You will be asked to verify it's you."
-              )}
-            </p>
-          </div>
-        }
-        confirmText={t('confirm.mcpPolicy.confirm', 'Save wider policy')}
-        destructive
-        handleConfirm={save}
-      />
-    </Card>
+    </>
   )
 }

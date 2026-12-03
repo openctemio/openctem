@@ -155,7 +155,7 @@ export function WordlistsPanel() {
                       </Badge>
                     </TableCell>
                     <TableCell>
-                      <RelativeTime date={w.updated_at} className="text-sm" />
+                      <RelativeTime date={w.updated_at} past className="text-sm" />
                     </TableCell>
                     <TableCell>
                       <Switch

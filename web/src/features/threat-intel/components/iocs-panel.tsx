@@ -80,6 +80,7 @@ import {
   formatDate as localeFormatDate,
   formatDateTime as localeFormatDateTime,
 } from '@/lib/app-locale'
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 
 const ALL = 'all'
 
@@ -147,7 +148,7 @@ export function IOCsPanel() {
           row.original.source ? (
             <Badge variant="secondary">{iocSourceLabel(t, row.original.source)}</Badge>
           ) : (
-            <span className="text-muted-foreground">—</span>
+            <EmptyCell />
           ),
       },
       {

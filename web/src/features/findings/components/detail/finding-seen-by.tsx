@@ -105,12 +105,12 @@ function SightingRow({ s }: { s: FindingSighting }) {
   }
   meta.push(
     <span key="first">
-      {t('findings.seenBy.first', 'First')} <RelativeTime date={s.first_seen_at} />
+      {t('findings.seenBy.first', 'First')} <RelativeTime date={s.first_seen_at} past />
     </span>
   )
   meta.push(
     <span key="last">
-      {t('findings.seenBy.last', 'Last')} <RelativeTime date={s.last_seen_at} />
+      {t('findings.seenBy.last', 'Last')} <RelativeTime date={s.last_seen_at} past />
     </span>
   )
   if (s.run_id) {
