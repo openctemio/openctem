@@ -607,6 +607,17 @@ function valueSays(el: Element | null | undefined, titleText: string): boolean {
  * keeps its two lines. An owner (a person, a team, an e-mail) is one line
  * too: a row of a list is one line (owner 2026-11-30).
  */
+/**
+ * A fixed-size control in a one-line cell (and a plain box that only wraps
+ * one) keeps its whole size and is never clipped. Exported for the test.
+ */
+export const CELL_CONTROL_WHOLE_CLASS = cn(
+  // The selectors are as specific as the truncating rules below they undo
+  // (`div:not(.flex):not(.inline-flex):not(.grid)`, `.inline-flex`).
+  '[&_[role][role]:is([role=switch],[role=checkbox],[role=radio])]:shrink-0 [&_[role][role]:is([role=switch],[role=checkbox],[role=radio])]:max-w-none',
+  '[&_:not(.flex):not(.inline-flex):not(.grid):has(>:is([role=switch],[role=checkbox],[role=radio]))]:shrink-0 [&_:not(.flex):not(.inline-flex):not(.grid):has(>:is([role=switch],[role=checkbox],[role=radio]))]:overflow-visible'
+)
+
 const ONE_LINE_CELL_CLASS = cn(
   'whitespace-nowrap [&_*]:whitespace-nowrap [&_.flex]:flex-nowrap [&_.inline-flex]:flex-nowrap',
   // Chrome breaks a line at a <wbr> even under nowrap (BreakText puts one
@@ -633,6 +644,12 @@ const ONE_LINE_CELL_CLASS = cn(
   // the text after an icon); icons keep their size.
   '[&_.flex>:not(svg)]:min-w-0 [&_.inline-flex>:not(svg)]:min-w-0',
   '[&_.flex>span:not(.flex):not(.inline-flex)]:truncate',
+  // A switch, check box or radio is a fixed-size control, not text: it never
+  // gives way. Without this a plain box around it (the spinner overlay of the
+  // Scans schedule switch) became a truncating box above, `min-w-0` let it
+  // shrink, and `max-w-full` squeezed the switch with it: its thumb was cut
+  // into a half moon at 1440 and 1280.
+  CELL_CONTROL_WHOLE_CLASS,
   '[&_.flex>*:last-child]:truncate [&_.inline-flex>*:last-child]:truncate',
   // A link inside a box that truncates (a clamped line, a `truncate` box)
   // ends in its own ellipsis, never cut bare by that box. A link that is the
