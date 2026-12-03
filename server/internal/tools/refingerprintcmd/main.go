@@ -149,6 +149,7 @@ func Main() {
 	before := flag.String("before", "", "with -clear-legacy-secret-fingerprints: clear fingerprints of findings created before this RFC 3339 time (default: when the keyed fingerprint was introduced)")
 	resetMask := flag.Bool("reset-mask-secret-fingerprints", false, "clear the secret fingerprints derived from a mask, empty RE…ED previews and re-derive the rotation keys (needs -before)")
 	infoExposures := flag.Bool("info-exposures", false, "move stored informational template-scan findings to exposures (closure reason reclassified_exposure; with -down, undo)")
+	findingEndpoints := flag.Bool("finding-endpoints", false, "record the endpoints stored open findings prove (source dast) and link the findings to them")
 	down := flag.Bool("down", false, "move findings keyed with the current version back to their previous key (rollback)")
 	foldRules := flag.String("fold-dast-rules", "", "comma-separated DAST rules whose fixed request paths are one issue per origin (with -dast-repair)")
 	flag.Parse()
@@ -194,6 +195,9 @@ func Main() {
 	}
 	if *infoExposures {
 		os.Exit(runInfoExposures(ctx, sqlDB, *tenantFlag, *apply, *down, *asJSON, *batch))
+	}
+	if *findingEndpoints {
+		os.Exit(runFindingEndpoints(ctx, sqlDB, *tenantFlag, *apply, *asJSON, *batch))
 	}
 	if *vulnAliases {
 		os.Exit(runVulnAliases(ctx, sqlDB, *tenantFlag, *apply, *asJSON, *batch))

@@ -783,6 +783,7 @@
   "auditLog.action.vulnerability.updated": "Đã cập nhật lỗ hổng",
   "auditLog.action.vulnerability_selection.exception_requested": "Đã xin ngoại lệ cho các lỗ hổng đã chọn",
   "auditLog.action.vulnerability_selection.retest_requested": "Đã yêu cầu kiểm tra lại các lỗ hổng đã chọn",
+  "auditLog.action.web_endpoints.backfilled": "Đã ghi các endpoint web từ phát hiện",
   "auditLog.action.web_watch.added": "Đã thêm theo dõi trang web",
   "auditLog.action.web_watch.deleted": "Đã xóa theo dõi trang web",
   "auditLog.action.web_watch.updated": "Đã cập nhật theo dõi trang web",

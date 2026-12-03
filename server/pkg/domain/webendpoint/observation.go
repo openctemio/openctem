@@ -47,6 +47,10 @@ type Observation struct {
 	// Evidence is the response evidence of a path discovery hit (source
 	// guess only; nil otherwise). It is set by BindSource, never by Observe.
 	Evidence *Evidence
+	// FromFinding: the endpoint is taken from a finding's URL
+	// (ObserveFinding). It is added when the origin does not list it and
+	// never changes a listed one, and it raises no change event or alert.
+	FromFinding bool
 }
 
 // ResponseSig is the hash of what "changed" means for an endpoint: its
