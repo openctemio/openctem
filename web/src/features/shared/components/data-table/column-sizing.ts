@@ -9,16 +9,21 @@
  *
  * 1. Each column asks for its natural width clamped to [min, max].
  * 2. Room to spare: the columns whose content is longer than their cap grow
- *    toward their content (nothing is cut while there is room). No column
- *    grows past its content; the rest goes to the row's end (the row menu
- *    column, else an empty end column, END_FILLER), so the columns sit side
- *    by side with one gap between them.
- * 3. Room short: the flexible columns give way first (the heavier, the
- *    less: the title gives least), down to
- *    their floor (a title ends in an ellipsis with its full text in a
- *    tooltip); then the other shrinkable columns (status, owner) down to
- *    theirs. A column that holds a whole value (a chip, a date, a number)
- *    never goes below its content. What is still missing, the frame scrolls.
+ *    toward their content (nothing is cut while there is room). Then the
+ *    row's name (the `name` column) takes the rest: it is the one column
+ *    that flexes, so the other columns and the row menu sit together at the
+ *    row's end with no blank room before the menu (decision D6, 2026-12-03).
+ *    No other column grows past its content. A table without a name column
+ *    gives the rest to the row's end (the row menu column, else an empty end
+ *    column, END_FILLER).
+ * 3. Room short: the titles give way first, down to a readable width
+ *    (titleComfort): no other column is cut while the name still has room
+ *    to give (D6). Then the other flexible columns (free text, chips) down
+ *    to their floor; then the other shrinkable columns (owner) down to
+ *    theirs; only then the titles down to their floor (a title ends in an
+ *    ellipsis with its full text in a tooltip). A column that holds a whole
+ *    value (a chip, a date, a number, a status) never goes below its
+ *    content. What is still missing, the frame scrolls.
  *
  * Pure functions only: the same inputs always give the same widths, so a
  * resize recomputes without measuring again.
@@ -268,26 +273,27 @@ export function allocateColumnWidths(
       .map((c) => ({ id: c.id, weight: Math.max(1, c.weight), room: c.natural - c.desired }))
     for (const [id, add] of distribute(gap, cut)) widths.set(id, widths.get(id)! + add)
     gap = Math.floor(frame) - sum()
-    // (b) No column grows past its content: a title wider than its longest
-    // name, or a chip column wider than all its chips, is blank room
-    // between columns (owner 2026-11-30, /assets). What the frame has over
-    // goes to the row's end: the row menu column (its button sits at the
-    // end), else an empty end column.
-    // The title first reaches a readable width (TITLE_COMFORT), so a list of
-    // short names still gives its title column room to read at a glance.
+    // (b) The row's name takes what the frame has over (decision D6): it is
+    // the one column that flexes, so the other columns, each as wide as its
+    // content, and the row menu sit together at the row's end instead of
+    // leaving blank room before the menu on a table of few columns. A page
+    // cap (`maxWidth`) still bounds it. No other column grows past its
+    // content (owner 2026-11-30, /assets: 250 px blank after Service facts).
     if (gap > 0) {
-      // ...but never more than TITLE_SLACK past its longest name: a title
-      // column of short names is not blank room either (columnDeadRoom).
-      const comfort = (c: Resolved) => titleComfort(c.natural)
-      const titles = cols
-        .filter((c) => !c.fixed && c.weight >= 4 && widths.get(c.id)! < comfort(c))
-        .map((c) => ({ id: c.id, weight: 1, room: comfort(c) - widths.get(c.id)! }))
-      for (const [id, add] of distribute(gap, titles)) widths.set(id, widths.get(id)! + add)
+      const names = cols
+        .filter((c) => !c.fixed && c.kind === 'name')
+        .map((c, i) => {
+          const cap = columns.find((s) => s.id === c.id)?.max
+          const room = cap === undefined ? gap : Math.max(0, Math.round(cap) - widths.get(c.id)!)
+          // The first name column takes it all when there are several.
+          return { id: c.id, weight: i === 0 ? 1 : 0, room }
+        })
+      for (const [id, add] of distribute(gap, names)) widths.set(id, widths.get(id)! + add)
       gap = Math.floor(frame) - sum()
     }
     if (gap > 0) {
-      // The row menu column (its button sits at the row's end), else an
-      // empty end column (END_FILLER): no data column takes blank room.
+      // No name column, or it reached its page cap: the row menu column (its
+      // button sits at the end), else an empty end column (END_FILLER).
       const end = cols.find((c) => c.id === 'actions')
       if (end) widths.set(end.id, widths.get(end.id)! + gap)
       else widths.set(END_FILLER, gap)
@@ -296,11 +302,11 @@ export function allocateColumnWidths(
   }
 
   if (gap < 0) {
-    // (1) Flexible columns give way by weight, a title only down to a
-    // readable width (its names up to TITLE_COMFORT); (2) then the other
-    // shrinkable ones; (3) only then the title, down to its floor. Optional
-    // columns drop before (3) is reached (columnsToDrop counts the title at
-    // that readable width or more).
+    // (0) The titles give way first, down to a readable width (their names
+    // up to TITLE_COMFORT); (1) then the other flexible columns, to their
+    // floor; (2) then the other shrinkable ones; (3) only then the titles,
+    // down to their floor. Optional columns drop before (3) is reached
+    // (columnsToDrop counts the title at that readable width or more).
     const titleIds = new Set(
       columns.filter((c) => TITLE_KINDS.has(c.kind) && c.fixed === undefined).map((c) => c.id)
     )
@@ -310,7 +316,11 @@ export function allocateColumnWidths(
     const readable = (c: Resolved) =>
       titleIds.has(c.id) ? Math.max(c.floor, titleComfort(c.natural)) : c.floor
     const passes: [(c: Resolved) => boolean, (c: Resolved) => number][] = [
-      [(c) => c.weight > 0, readable],
+      // (0) The titles first, down to a readable width: a type, a date, a
+      // status or a schedule is never cut while the name still has room to
+      // give (D6, /scans: "Workflow" and "Completed" cut beside a 520 px name).
+      [(c) => titleIds.has(c.id), readable],
+      [(c) => c.weight > 0 && !titleIds.has(c.id), (c) => c.floor],
       [(c) => c.weight === 0, (c) => c.floor],
       // The row's name is the last to give way: a second title column (the
       // asset beside a finding's title) goes to its floor before it.

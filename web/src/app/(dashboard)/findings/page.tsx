@@ -286,6 +286,7 @@ import { useModuleEnabled } from '@/features/integrations/api/use-tenant-modules
 import { findingAssetType } from '@/features/findings/lib/finding-asset-type'
 import { maskedFindingLocation } from '@/features/findings/lib/finding-location'
 import { hasSecretMask, maskSensitiveText } from '@/lib/mask-sensitive'
+import { displayTitle } from '@/features/findings/lib/finding-display'
 import { FINDINGS_LEGACY_URL_ALIASES, migrateLegacyParams } from '@/lib/filters/url-codec'
 import {
   SavedViewsMenu,
@@ -335,6 +336,7 @@ function transformApiToUiFinding(api: ApiFinding): Finding {
     id: api.id,
     location: maskedFindingLocation(api),
     title: maskSensitiveText(api.title || api.rule_name || api.message),
+    message: api.message,
     description: api.description || api.snippet || api.message,
     severity: api.severity as Severity,
     status: api.status as FindingStatus,
@@ -1740,7 +1742,7 @@ function FindingsContent() {
             // asset markers sit beside it there, the scanner is in the drawer.
             <div className="min-w-0">
               <FindingTitleCell
-                title={row.getValue('title')}
+                title={maskSensitiveText(displayTitle(row.original, t))}
                 onOpen={() => handleRowClick(row.original)}
                 findingId={row.original.id}
                 cve={row.original.cve}

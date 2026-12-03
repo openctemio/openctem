@@ -78,6 +78,17 @@ describe('MetaLine', () => {
     const { container } = render(<MetaLine items={[null, false, '']} />)
     expect(container).toBeEmptyDOMElement()
   })
+
+  it('says a text part once (a manual scan read "Manual Manual")', () => {
+    const { container } = render(<MetaLine items={['nuclei', 'Manual', 'manual ', 'Weekly']} />)
+    const items = [...container.querySelectorAll('[data-slot=meta-line-item]')]
+    expect(items.map((i) => i.textContent)).toEqual(['nuclei', 'Manual', 'Weekly'])
+  })
+
+  it('keeps parts that are not plain text even when they look alike', () => {
+    const { container } = render(<MetaLine items={[<b key="a">x</b>, <b key="b">x</b>, 'x']} />)
+    expect(container.querySelectorAll('[data-slot=meta-line-item]')).toHaveLength(3)
+  })
 })
 
 describe('MetaLine oneLine', () => {

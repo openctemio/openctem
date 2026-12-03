@@ -14,6 +14,30 @@ const base = {
 }
 
 describe('describeEvidence', () => {
+  it('reads scope-entry evidence as one sentence, without the entry id', () => {
+    const line = describeEvidence(t, {
+      ...base,
+      rule: 'matches_scope_target',
+      technique: 'scope_target',
+      source: 'scope_target:01a21c3e-fa1a-7dd9-b99d-93ebb9e3c2bf',
+      observed: { covered_by: 'scope_target:01a21c3e-fa1a-7dd9-b99d-93ebb9e3c2bf' },
+    })
+    expect(line).toBe('Under a scope entry')
+    expect(line).not.toMatch(/01a21c3e|scope_target/)
+  })
+
+  it('never shows the id of a record reference it cannot name', () => {
+    const line = describeEvidence(t, {
+      ...base,
+      rule: 'fqdn_under_verified_root',
+      source: 'import_job:01a21c3e-fa1a-7dd9-b99d-93ebb9e3c2bf',
+      observed: { root: 'acme.com' },
+    })
+    expect(line).toBe(
+      'Under verified domain acme.com — seen in Certificate Transparency (import job)'
+    )
+  })
+
   it('reads a verified-root CT sighting as a sentence', () => {
     expect(
       describeEvidence(t, {

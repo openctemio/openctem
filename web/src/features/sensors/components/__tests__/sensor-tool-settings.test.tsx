@@ -24,7 +24,12 @@ vi.mock('@/lib/api/sensor-hooks', () => ({
       items: [
         {
           current: true,
-          manifest: { tools: [{ name: 'nuclei', version: 'v3.4.2', installed: true }] },
+          manifest: {
+            tools: [
+              { name: 'nuclei', version: '3.4.2', installed: true },
+              { name: 'katana', version: 'v1.1.0', installed: true },
+            ],
+          },
         },
       ],
     },
@@ -171,7 +176,9 @@ describe('SensorToolSettingsSection', () => {
     api.items = [plain('katana'), item]
     render(<SensorToolSettingsSection sensorId="s1" />)
     expect(screen.queryByTestId('tool-setting-rate_limit')).not.toBeInTheDocument()
+    // One form for every version, with or without the v in the manifest.
     expect(screen.getByText('v3.4.2')).toBeInTheDocument()
+    expect(screen.getByText('v1.1.0')).toBeInTheDocument()
     expect(screen.getByTestId('tool-settings-summary-katana')).toHaveTextContent(
       en['sensors.toolSettings.allDefaults']
     )
@@ -220,7 +227,13 @@ describe('SensorToolSettingsSection', () => {
     fireEvent.click(
       within(screen.getByTestId('tool-settings-group-group:Advanced')).getByRole('button')
     )
-    expect(within(form).getByLabelText('headless')).toBeDisabled()
+    // A dangerous option cannot be overridden: it reads as text, with no Override.
+    expect(within(form).queryByLabelText('headless')).toBeNull()
+    expect(
+      within(form).queryByRole('button', {
+        name: en['sensors.toolSettings.overrideLabel'].replace('{option}', 'headless'),
+      })
+    ).toBeNull()
     expect(
       within(form).getByText(en['sensors.toolSettings.impactWarning'], { exact: false })
     ).toHaveTextContent(en['sensors.toolSettings.impactStepUp'])
@@ -311,6 +324,14 @@ describe('SensorToolSettingsSection', () => {
     openTool('nuclei')
     expect(screen.queryByTestId('tool-settings-savebar-nuclei')).not.toBeInTheDocument()
     expect(screen.getByTestId('tool-setting-changed-rate_limit')).toBeInTheDocument()
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: en['sensors.toolSettings.overrideLabel'].replace(
+          '{option}',
+          en['sensors.toolOptions.common.timeout']
+        ),
+      })
+    )
     fireEvent.change(screen.getByLabelText(en['sensors.toolOptions.common.timeout']), {
       target: { value: '20' },
     })
@@ -332,7 +353,12 @@ describe('SensorToolSettingsSection', () => {
         ),
       })
     )
-    expect(screen.getByLabelText(en['sensors.toolOptions.common.rate'])).toHaveValue(null)
+    // Reset: back to the read-only inherited line, and the change waits to be saved.
+    expect(screen.queryByLabelText(en['sensors.toolOptions.common.rate'])).toBeNull()
+    expect(screen.getByTestId('tool-setting-source-rate_limit')).toHaveAttribute(
+      'data-source',
+      'default'
+    )
     expect(screen.getByTestId('tool-settings-savebar-nuclei')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: en['sensors.toolSettings.discard'] }))
     expect(screen.getByLabelText(en['sensors.toolOptions.common.rate'])).toHaveValue(300)
@@ -388,16 +414,14 @@ describe('SensorToolSettingsSection', () => {
       '1 overridden: rate-limit 300'
     )
     openTool('nuclei')
-    const timeout = screen.getByLabelText(en['sensors.toolOptions.common.timeout'])
-    // Inherited: empty input, the organization's value as placeholder.
-    expect(timeout).toHaveValue(null)
-    expect(timeout).toHaveAttribute('placeholder', '20')
+    // Inherited: no input, the organization's value as read-only text.
+    expect(screen.queryByLabelText(en['sensors.toolOptions.common.timeout'])).toBeNull()
     expect(screen.getByTestId('tool-setting-source-timeout')).toHaveAttribute(
       'data-source',
       'tenant'
     )
     expect(screen.getByTestId('tool-setting-source-timeout')).toHaveTextContent(
-      `20, ${en['sensors.toolSettings.source.tenant']}`
+      en['sensors.toolSettings.usingOrg'].replace('{value}', '20')
     )
     // Overridden here: the sensor is the source; reset goes back to the organization's.
     expect(screen.getByTestId('tool-setting-source-rate_limit')).toHaveAttribute(
@@ -405,7 +429,7 @@ describe('SensorToolSettingsSection', () => {
       'sensor'
     )
     expect(screen.getByTestId('tool-setting-source-rate_limit')).toHaveTextContent(
-      `300, ${en['sensors.toolSettings.source.sensor']}`
+      en['sensors.toolSettings.setHere']
     )
     fireEvent.click(
       screen.getByRole('button', {
@@ -424,6 +448,9 @@ describe('SensorToolSettingsSection', () => {
       'data-source',
       'default'
     )
+    expect(screen.getByTestId('tool-setting-source-retries')).toHaveTextContent(
+      en['sensors.toolSettings.usingDefaultValue'].replace('{value}', '1')
+    )
     // Override copies the inherited value into the field.
     fireEvent.click(
       screen.getByRole('button', {
@@ -433,7 +460,7 @@ describe('SensorToolSettingsSection', () => {
         ),
       })
     )
-    expect(timeout).toHaveValue(20)
+    expect(screen.getByLabelText(en['sensors.toolOptions.common.timeout'])).toHaveValue(20)
     expect(screen.getByTestId('tool-setting-source-timeout')).toHaveAttribute(
       'data-source',
       'sensor'
@@ -481,6 +508,73 @@ describe('SensorToolSettingsSection', () => {
     expect(screen.getByTestId('tool-settings-chain-rate_limit')).toHaveTextContent(
       `over 150 (${en['sensors.toolSettings.source.default']}), 200 (${en['sensors.toolSettings.source.tenant']})`
     )
+  })
+
+  it('shows a not-overridden boolean as read-only text, and an override as an editable switch', () => {
+    api.items = [
+      {
+        ...item,
+        values: {},
+        stored: false,
+        schema: {
+          type: 'object',
+          properties: {
+            other_ranges: { type: 'boolean', default: false, 'x-octm-scope': 'scan' },
+            max_ranges: { type: 'integer' },
+          },
+        },
+      },
+    ]
+    render(<SensorToolSettingsSection sensorId="s1" />)
+    openTool('nuclei')
+    // No switch while inherited: the value reads as text, with Override beside the name.
+    expect(screen.queryByRole('switch')).toBeNull()
+    expect(screen.getByTestId('tool-setting-source-other_ranges')).toHaveTextContent(
+      en['sensors.toolSettings.usingDefaultValue'].replace(
+        '{value}',
+        en['sensors.toolSettings.valueOff']
+      )
+    )
+    // An option with no default at all.
+    expect(screen.getByTestId('tool-setting-source-max_ranges')).toHaveTextContent(
+      en['sensors.toolSettings.usingDefault']
+    )
+    // The scan tag explains itself.
+    expect(screen.getByText(en['sensors.toolSettings.scanOverridable'])).toBeInTheDocument()
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: en['sensors.toolSettings.overrideLabel'].replace('{option}', 'other_ranges'),
+      })
+    )
+    expect(screen.getByRole('switch')).toBeInTheDocument()
+    // An empty override of a number stays an input (it is not an override until it has a value).
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: en['sensors.toolSettings.overrideLabel'].replace('{option}', 'max_ranges'),
+      })
+    )
+    expect(screen.getByLabelText('max_ranges')).toHaveValue(null)
+    // Reset goes back to the read-only line.
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: en['sensors.toolSettings.resetToToolLabel'].replace('{option}', 'max_ranges'),
+      })
+    )
+    expect(screen.queryByLabelText('max_ranges')).toBeNull()
+  })
+
+  it('has no nested option box, no repeated heading, and the defaults link is a button link', () => {
+    api.items = [plain('katana')]
+    render(<SensorToolSettingsSection sensorId="s1" />)
+    expect(screen.queryByRole('heading', { name: /tool settings/i })).toBeNull()
+    openTool('katana')
+    const fields = screen.getByTestId('tool-settings-fields-katana')
+    // One level of grouping: no bordered accordion box inside the tool.
+    expect(fields.querySelector('[data-slot="accordion"]')).toBeNull()
+    expect(screen.queryByText(en['sensors.toolSettings.toolGroup'], { exact: false })).toBeNull()
+    expect(
+      screen.getByRole('link', { name: en['sensors.toolSettings.manageDefaults'] })
+    ).toHaveAttribute('data-slot', 'button')
   })
 
   it('has every tool settings key in English and Vietnamese', () => {

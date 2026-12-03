@@ -19,6 +19,7 @@ import { getErrorMessage } from '@/lib/api/error-handler'
 import { useRecentDetections, iocTypeLabel, type IOCMatch, type IOCType } from '../api/use-iocs-api'
 import { useTranslation } from '@/context/i18n-provider'
 import { formatDateTime } from '@/lib/app-locale'
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 
 // Detections view — the tenant-wide Detect/Respond feed. Each row is a runtime
 // detection (from an EDR/XDR/SIEM forwarder via /telemetry-events) that matched
@@ -93,7 +94,7 @@ export function DetectionsPanel() {
         ),
         cell: ({ row }) => {
           const { finding_id, finding_title } = row.original
-          if (!finding_id) return <span className="text-muted-foreground">—</span>
+          if (!finding_id) return <EmptyCell />
           return (
             <Link
               href={`/findings/${finding_id}`}

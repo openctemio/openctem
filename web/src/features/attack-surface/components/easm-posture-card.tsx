@@ -133,7 +133,7 @@ export function EASMPostureCard() {
           {posture?.state.computed_at ? (
             <span>
               {t('attackSurface.posture.computed', 'Computed')}{' '}
-              <RelativeTime date={posture.state.computed_at} />
+              <RelativeTime date={posture.state.computed_at} past />
             </span>
           ) : (
             t(

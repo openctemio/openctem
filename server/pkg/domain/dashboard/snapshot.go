@@ -80,7 +80,9 @@ type SnapshotStore interface {
 	ScopeFingerprint(ctx context.Context, tenantID, userID shared.ID, scope *shared.DataScope, allCampaigns bool) (string, error)
 	// ClaimDueSnapshotsForPlatform returns up to limit snapshots due for a
 	// refresh and moves their next_refresh_at by lease, so another replica
-	// does not take them meanwhile.
+	// does not take them meanwhile. A snapshot stamped in the future (see
+	// shared.StampedInFuture) is due at once, unless that refresh already
+	// failed (it then waits for the retry its failure scheduled).
 	ClaimDueSnapshotsForPlatform(ctx context.Context, now time.Time, limit int, lease time.Duration) ([]DueSnapshot, error)
 	// PruneForPlatform deletes Refresh now records older than before and the
 	// personal snapshots not viewed since staleBefore (they are recomputed on

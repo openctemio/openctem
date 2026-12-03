@@ -243,7 +243,7 @@ function useColumns(canSeeVulns: boolean): ColumnDef<TechnologyRow>[] {
           label: t('attackSurface.technologies.col.lastSeen', 'Last seen'),
         },
         header: t('attackSurface.technologies.col.lastSeen', 'Last seen'),
-        cell: ({ row }) => <RelativeTime date={row.original.last_seen} />,
+        cell: ({ row }) => <RelativeTime date={row.original.last_seen} past />,
       },
       {
         // The row menu: where the row leads (its assets, its top CVE). On a

@@ -196,7 +196,10 @@ no kind is `text`, even when it holds the name), and render it with `RowNameLink
 name is its title. Any other value (a description, an owner, an e-mail, a source, a list of scopes, a
 duration) goes in `CellText`: it wraps (an address at its separators), and past two lines it ends in an
 ellipsis with its full text as the title. `StackedCell truncate` holds each line to two lines the same
-way. A column header never ends in an ellipsis: it wraps. A date stays on one line (the `date` kind is
+way. A name with a description or a type beside it (a role and what it is for, a resource and its kind)
+stays on one line with `CellNameLine`: the name, its marks, then the note, muted, which takes only the
+room the name leaves and is cut first, its full text as the title. A list cell never stacks a second
+line under the name (decision D6). A column header never ends in an ellipsis: it wraps. A date stays on one line (the `date` kind is
 as wide as "25 thg 11, 2026"); a relative time wraps between its words in a column narrower than its
 kind.
 
@@ -330,6 +333,9 @@ Every page, top to bottom:
      `src/config/section-tabs.ts` and passed as the sidebar item's `sections`
      (the sidebar shows ONE row for the section; the command palette lists
      each tab; never a third sidebar level).
+     Each tab is its own page with its own description; over route tabs the
+     header's description holds two lines from sm (`PageStack`), so the strip
+     stays in place when switching tabs.
    - **In-page tabs** (`<Tabs>`, underline style only, active tab in the URL)
      on detail pages, drawers and dialogs, or on a page without section tabs.
    - **Never a second tab row**, and never a segmented control under the tabs.
@@ -884,19 +890,24 @@ reference.
      (the page anatomy holds it at 160 px and more from 1440 px; optional
      columns drop before it goes under).
   2. Spare room: a value longer than its cap grows to its whole length
-     (never cut meaning when there is room). A short title then reaches
-     240 px (`TITLE_COMFORT`), at most 48 px past its longest name. No other column grows past its content, and a
-     page's `minWidth` never holds a column wider than its content: the room
-     left goes to the row's end (the row menu column, end-aligned, else an
-     empty end column the table draws), so the columns sit side by side with
-     one gap and no blank room between them. A cell that folds its chips
+     (never cut meaning when there is room). Then the row's name (the first
+     `name` column) takes the room left, up to a page `maxWidth`: it is the
+     one column that flexes, so the other columns and the row menu sit
+     together at the row's end and a table of few columns leaves no blank
+     room before its row menu (decision D6). No other column grows past its
+     content, and a page's `minWidth` never holds a column wider than its
+     content. A table without a name column (or whose name reached its page
+     cap) gives the rest to the row's end (the row menu column, end-aligned,
+     else an empty end column the table draws). A cell that folds its chips
      (`useFitCount`) asks for the width of all of them (`data-fit-natural`),
      up to its cap, not for its folded self.
   3. Short room: optional columns drop first (`meta.dropOrder`: 1 drops first),
      while the title would get less than its content or 320 px; then the
-     flexible columns give way to their floor, the title only down to a
-     readable width (its names up to 240 px) until every other column is at
-     its floor, then to its own floor; a whole value
+     titles give way first, down to a readable width (their names up to
+     240 px, `TITLE_COMFORT`): no other column is cut while the name still
+     has room to give (D6); then the other flexible columns (free text,
+     chips) give way to their floor, then the other shrinkable ones; only
+     then the titles go to their own floor; a whole value
      (a chip, a date, a number, an id) never goes below its content, and
      neither does a column with a cell that cannot end in an ellipsis where
      its text sits (a time beside a badge in a flex row, a count after run
@@ -977,7 +988,10 @@ reference.
   fails a cell cut bare with no ellipsis (`cellClip`), an ellipsis while
   another column has the missing width unused (`needlessTruncation`), and a
   number column whose header and values sit at different sides
-  (`headerAlign`).
+  (`headerAlign`). It reports (report-only until a full sweep sets its debt)
+  a cell of any column but the name cut by its column on a content-sized
+  table while the name column is wider than its readable 240 px by at least
+  the missing width (`cutBesideName`, decision D6: the name gives way first).
 - **Density** (D14): `compact` (32px rows) or `comfortable` (40px). Single-line
   lists (findings, scans, sensors, single-line asset lists) default to
   compact; lists with multi-line rows (service rows, grouped cards on phones)
