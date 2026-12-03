@@ -7,6 +7,7 @@ import { maskSensitiveText } from '@/lib/mask-sensitive'
 import { middleEllipsis } from '@/lib/middle-ellipsis'
 import { RowNameLink } from '@/features/shared/components/row-name-link'
 import { findingDetailHref } from '@/features/findings/lib/finding-link'
+import { titleWithoutCve } from '@/features/findings/lib/finding-title'
 
 /**
  * How a finding reads wherever findings are listed: the stored title is the
@@ -31,6 +32,13 @@ export interface FindingTitleCellProps {
   target?: string | null
   /** After the title (duplicates, branch-only, path chips). */
   chips?: ReactNode
+  /**
+   * The finding's CVE, when the row shows it as its own id chip (`FindingRowId`).
+   * A title that starts with that CVE ("CVE-2026-1234 in jackson-databind") is
+   * then shown from the product on, so the id is not read twice and the product
+   * keeps the width; the full title stays in the tooltip and in `openLabel`.
+   */
+  cve?: string | null
   /** After the target (internet-facing, crown-jewel markers). */
   markers?: ReactNode
   /** A third line (CVE link, scanner). */
@@ -77,6 +85,7 @@ export function FindingTitleCell({
   title,
   target,
   chips,
+  cve,
   markers,
   meta,
   titleLines = 1,
@@ -87,9 +96,13 @@ export function FindingTitleCell({
 }: FindingTitleCellProps) {
   const full = toDisplayText(maskSensitiveText(target).trim(), 2000)
   // Masked before it is cut: half a value no longer has the shape that names it.
-  const shownTitle = toDisplayText(maskSensitiveText(title), 500)
-  // The whole title on pointer hover when one line cuts it (its name holds it too).
-  const tip = titleLines === 1 ? shownTitle : undefined
+  const fullTitle = toDisplayText(maskSensitiveText(title), 500)
+  const shownTitle = cve
+    ? toDisplayText(titleWithoutCve(maskSensitiveText(title), cve), 500)
+    : fullTitle
+  // The whole title on pointer hover when one line cuts it or the CVE was
+  // left out of it (its name holds it too).
+  const tip = titleLines === 1 || shownTitle !== fullTitle ? fullTitle : undefined
   const openName = openLabel ? maskSensitiveText(openLabel) : undefined
   const shown = shownTarget(target)
   const titleClass = cn(
@@ -128,7 +141,7 @@ export function FindingTitleCell({
           </button>
         ) : (
           // A name: it may end in an ellipsis, the whole title held by its title.
-          <p dir="auto" data-cut-tooltip title={shownTitle} className={titleClass}>
+          <p dir="auto" data-cut-tooltip title={fullTitle} className={titleClass}>
             {shownTitle}
           </p>
         )}

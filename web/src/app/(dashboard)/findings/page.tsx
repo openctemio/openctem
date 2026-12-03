@@ -1715,6 +1715,11 @@ function FindingsContent() {
           pin: 'start',
           label: t('findings.columns.title', 'Title'),
           primary: true,
+          // The product and what is wrong with it are the row's meaning, and
+          // the frozen title was held at 420 px while the frame had room.
+          maxWidth: 640,
+          sizeReason:
+            'a finding title names the product and the flaw; the frozen title was cut at 420 px while the frame had room',
         },
         enableSorting: false,
         enableHiding: false,
@@ -1738,6 +1743,7 @@ function FindingsContent() {
                 title={row.getValue('title')}
                 onOpen={() => handleRowClick(row.original)}
                 findingId={row.original.id}
+                cve={row.original.cve}
                 openLabel={t('findings.list.openRow', '{title}, view details', {
                   title: toDisplayText(row.getValue('title'), 300),
                 })}
