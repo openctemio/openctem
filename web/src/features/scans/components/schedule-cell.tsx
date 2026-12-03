@@ -133,13 +133,17 @@ export function ScheduleCell({
           data-slot="schedule-cell-text"
           className="flex min-w-0 items-center gap-2 whitespace-nowrap"
         >
-          <span className="shrink-0 text-sm">{scheduleTypeName(t, config.schedule_type)}</span>
-          <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+          {/* The schedule gives way last: the next run and a missed note end
+              in their ellipsis first ("Custom (C" was cut bare). */}
+          <span className="min-w-0 truncate text-sm">
+            {scheduleTypeName(t, config.schedule_type)}
+          </span>
+          <span className="flex min-w-0 shrink-[1000] items-center gap-1 text-xs text-muted-foreground">
             <span className="min-w-0 truncate [&>svg]:me-1" title={stateText}>
               {state}
             </span>
           </span>
-          <span className="min-w-0 truncate [&>span]:flex-nowrap [&>span]:text-xs">
+          <span className="min-w-0 shrink-[1000] truncate empty:hidden [&>span]:flex-nowrap [&>span]:text-xs">
             <ScheduleMissedNote config={config} showRunNow={false} />
           </span>
         </div>

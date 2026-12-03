@@ -14,6 +14,10 @@
  * the `h1`). The title row is also the title block of a table or list that
  * follows it: name, count, then the controls at the end.
  *
+ * Inside the list, the drawer primitives (`DetailSection`, `DetailField`,
+ * `KeyValueList`) draw as these blocks and as `PropertyRow`s
+ * (`detail-surface.tsx`), so a section shared with a drawer needs no page copy.
+ *
  * `DetailFold` is the "Show output" / "How this was scored" line: a native
  * `details`, closed until asked for, with a muted note beside its name.
  */
@@ -23,24 +27,27 @@ import { ChevronRight } from 'lucide-react'
 
 import { Counter } from '@/components/ui/counter'
 import { cn } from '@/lib/utils'
+import { DetailSurfaceProvider } from './detail-surface'
 
 export function DetailSectionList({ className, ...props }: React.ComponentProps<'div'>) {
   return (
-    <div
-      data-slot="detail-section-list"
-      className={cn(
-        'flex min-w-0 flex-col',
-        '[&>*]:border-t [&>*]:border-border-subtle [&>*]:py-6',
-        '[&>*:first-child]:border-t-0 [&>*:first-child]:pt-0 [&>*:last-child]:pb-0',
-        className
-      )}
-      {...props}
-    />
+    <DetailSurfaceProvider surface="page">
+      <div
+        data-slot="detail-section-list"
+        className={cn(
+          'flex min-w-0 flex-col',
+          '[&>*]:border-t [&>*]:border-border-subtle [&>*]:py-6',
+          '[&>*:first-child]:border-t-0 [&>*:first-child]:pt-0 [&>*:last-child]:pb-0',
+          className
+        )}
+        {...props}
+      />
+    </DetailSurfaceProvider>
   )
 }
 
 export interface DetailSectionBlockProps {
-  title: string
+  title: React.ReactNode
   /** How many things the block lists. */
   count?: number
   /** A mark right after the title (the AI provenance mark, a state chip). */
@@ -51,6 +58,7 @@ export interface DetailSectionBlockProps {
   /** For a link that scrolls to the block. */
   id?: string
   className?: string
+  'data-testid'?: string
 }
 
 export function DetailSectionBlock({
@@ -61,12 +69,14 @@ export function DetailSectionBlock({
   children,
   id,
   className,
+  'data-testid': testId,
 }: DetailSectionBlockProps) {
   const headingId = React.useId()
   return (
     <section
       id={id}
       data-slot="detail-section-block"
+      data-testid={testId}
       aria-labelledby={headingId}
       className={cn('min-w-0', className)}
     >
