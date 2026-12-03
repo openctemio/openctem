@@ -809,7 +809,7 @@ export interface DecisionReview {
 export function useFindingDecisionReviews(findingId: string | undefined) {
   const { currentTenant } = useTenant()
   return useSWR<{ items: DecisionReview[] }>(
-    currentTenant && findingId ? `/api/v1/findings/${findingId}/decision-reviews/` : null,
+    currentTenant && findingId ? `/api/v1/findings/${findingId}/decision-reviews` : null,
     get,
     defaultConfig
   )
