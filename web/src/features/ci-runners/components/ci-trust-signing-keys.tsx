@@ -61,7 +61,7 @@ export function CITrustSigningKeysSummary({ config }: { config: CITrustConfig })
         {config.signing_keys_updated_at && (
           <>
             {' '}
-            <RelativeTime date={config.signing_keys_updated_at} />
+            <RelativeTime date={config.signing_keys_updated_at} past />
           </>
         )}
         {': '}

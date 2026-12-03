@@ -28,3 +28,17 @@ describe('DashboardFreshness next refresh', () => {
     expect(line).not.toHaveTextContent(/Next .*ago/)
   })
 })
+
+describe('DashboardFreshness computed time', () => {
+  it('never reads "Updated in …" when the stored time is ahead of this clock', () => {
+    // A snapshot stamped while the server clock ran ahead (2h17m here).
+    const ahead = {
+      ...data(3_600_000),
+      computed_at: new Date(Date.now() + 8_220_000).toISOString(),
+    }
+    render(<DashboardFreshness kind="personal" data={ahead} />)
+    const line = screen.getByTestId('dashboard-freshness')
+    expect(line).not.toHaveTextContent(/Updated in/)
+    expect(line).toHaveTextContent(/Updated now/)
+  })
+})
