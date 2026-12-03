@@ -89,7 +89,7 @@
   "features/remediation-hub/components/fix-plan.tsx": 1,
   "features/remediation-hub/components/query-preview-panel.tsx": 1,
   "features/reports/components/executive-summary-section.tsx": 4,
-  "features/repositories/components/repository-workspace.tsx": 3,
+  "features/repositories/components/repository-workspace.tsx": 1,
   "features/scan-zones/components/scan-zone-table.tsx": 1,
   "features/scan-zones/components/scan-zones-panel.tsx": 3,
   "features/scans/components/approval/approval-rule-editor.tsx": 1,
