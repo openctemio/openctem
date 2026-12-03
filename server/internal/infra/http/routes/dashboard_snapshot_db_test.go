@@ -225,6 +225,40 @@ func TestDashboardSnapshots_Refresher_DB(t *testing.T) {
 	_ = widgets.StateReady
 }
 
+// A snapshot stamped while the host clock ran hours ahead (computed_at and
+// next_refresh_at both in the future) is due at once: the refresher does not
+// wait for real time to pass the bad stamp, and the stamp it writes is the
+// real time. A snapshot stamped within the clock tolerance is not due.
+func TestDashboardSnapshots_RefresherHealsFutureStamp_DB(t *testing.T) {
+	e := newWidgetEnv(t)
+	h := e.h
+	layout := []any{metricWidget("w_open", "findings.open", nil)}
+	idA := e.createPersonal(t, h.memberA, false, layout)
+	idF := e.createPersonal(t, h.memberFull, false, layout)
+	_ = e.data(t, h.memberA, false, nil, "/api/v1/me/dashboards/"+idA+"/data")
+	_ = e.data(t, h.memberFull, false, nil, "/api/v1/me/dashboards/"+idF+"/data")
+	h.exec(`UPDATE dash_snapshots SET computed_at = now() + interval '2 hours 17 minutes',
+		next_refresh_at = now() + interval '3 hours 17 minutes' WHERE dashboard_id = $1`, idA)
+	h.exec(`UPDATE dash_snapshots SET computed_at = now() + interval '30 seconds',
+		next_refresh_at = now() + interval '1 hour' WHERE dashboard_id = $1`, idF)
+
+	n, err := e.svc.RefreshDue(context.Background(), 10)
+	if err != nil || n != 1 {
+		t.Fatalf("refreshed = %d, %v (want 1: only the future-stamped snapshot)", n, err)
+	}
+	var ahead, nextAhead bool
+	if err := h.db.QueryRowContext(context.Background(), `SELECT computed_at > now() + interval '1 minute', next_refresh_at > now() + interval '2 hours'
+		FROM dash_snapshots WHERE dashboard_id = $1`, idA).Scan(&ahead, &nextAhead); err != nil {
+		t.Fatal(err)
+	}
+	if ahead || nextAhead {
+		t.Errorf("after refresh: computed_at still ahead = %v, next refresh still hours ahead = %v", ahead, nextAhead)
+	}
+	if n, _ := e.svc.RefreshDue(context.Background(), 10); n != 0 {
+		t.Errorf("second pass refreshed %d, want 0", n)
+	}
+}
+
 // Concurrent Refresh now requests of one organization never pass more than
 // the hourly budget, and the scope key moves when campaign membership or
 // administrator standing changes (so a personal snapshot computed with the

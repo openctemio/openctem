@@ -368,7 +368,7 @@ export function ScopeApprovals() {
             <ActorChip actor={row.original.item.created_by} compact />
             {row.original.item.created_at && (
               <div className="text-meta">
-                <RelativeTime date={row.original.item.created_at} />
+                <RelativeTime date={row.original.item.created_at} past />
               </div>
             )}
           </div>

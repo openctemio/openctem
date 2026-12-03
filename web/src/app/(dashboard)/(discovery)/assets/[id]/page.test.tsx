@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, within } from '@testing-library/react'
 
 const state = vi.hoisted(() => ({
   tenantLoading: false,
@@ -277,7 +277,9 @@ describe('/assets/[id]', () => {
     ])
     const props = screen.getByRole('group', { name: 'Properties' })
     expect(props).toHaveTextContent('Risk score')
-    expect(props).toHaveTextContent('4 open findings')
+    // The label says "Open findings"; the value is the number, named in full for screen readers.
+    expect(props).not.toHaveTextContent('4 open findings')
+    expect(within(props).getByRole('link', { name: '4 open findings' })).toHaveTextContent('4')
     expect(props).toHaveTextContent('Front door')
     expect(screen.getByRole('button', { name: 'More actions' })).toBeInTheDocument()
   })

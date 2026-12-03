@@ -8,6 +8,7 @@ import {
   formatDuration,
   formatPercent,
   formatRelativeTime,
+  formatTimeAgo,
 } from './format-metric'
 
 describe('format-metric', () => {
@@ -49,6 +50,17 @@ describe('format-metric', () => {
     expect(formatRelativeTime('2026-10-21T09:55:00Z', 'en', now)).toBe('5 minutes ago')
     expect(formatRelativeTime('2026-10-21T08:00:00Z', 'en', now)).toBe('2 hours ago')
     expect(formatRelativeTime('not a date', 'en', now)).toBe('—')
+  })
+
+  it('never puts a past event in the future', () => {
+    const now = new Date('2026-12-03T11:39:00Z')
+    // A stamp 2h17m ahead (a server clock that ran ahead) reads as now.
+    expect(formatTimeAgo('2026-12-03T13:56:00Z', 'en', now)).toBe('now')
+    expect(formatTimeAgo('2026-12-03T13:56:00Z', 'vi', now)).toBe(formatTimeAgo(now, 'vi', now))
+    expect(formatTimeAgo('2026-12-03T11:34:00Z', 'en', now)).toBe('5 minutes ago')
+    expect(formatTimeAgo('2026-12-03T11:34:00Z', 'en', now, 'narrow')).toBe('5m ago')
+    expect(formatTimeAgo('not a date', 'en', now)).toBe('—')
+    expect(formatTimeAgo(null, 'en', now)).toBe('—')
   })
 
   it('labels buckets in UTC', () => {

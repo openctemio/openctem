@@ -376,7 +376,7 @@ function VersionsTable({
         meta: { kind: 'datetime-recent', dropOrder: 1 },
         header: t('components.col.lastSeen', 'Last seen'),
         enableSorting: false,
-        cell: ({ row }) => <RelativeTime date={row.original.last_seen_at} />,
+        cell: ({ row }) => <RelativeTime date={row.original.last_seen_at} past />,
       },
     ],
     [t, onShowUsages]
@@ -412,7 +412,7 @@ function VersionsTable({
           {v.version || t('components.version.unknown', 'unknown')}
         </span>
         <span className="shrink-0 text-sm text-muted-foreground">
-          <RelativeTime date={v.last_seen_at} />
+          <RelativeTime date={v.last_seen_at} past />
         </span>
       </div>
       <KeyValueList

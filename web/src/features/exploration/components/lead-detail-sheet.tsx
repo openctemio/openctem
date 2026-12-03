@@ -253,7 +253,7 @@ export function LeadDetailSheet({
                 {
                   key: 'opened',
                   label: t('exploration.sheet.opened', 'Opened'),
-                  value: <RelativeTime date={lead.created_at} />,
+                  value: <RelativeTime date={lead.created_at} past />,
                 },
                 {
                   key: 'attempts',
@@ -310,7 +310,7 @@ export function LeadDetailSheet({
                       <span className="text-meta text-muted-foreground">
                         {verdictTierLabel(t, v.tier)}
                       </span>
-                      <RelativeTime date={v.created_at} className="text-meta" />
+                      <RelativeTime date={v.created_at} past className="text-meta" />
                     </div>
                     {v.reason && (
                       <p className="whitespace-pre-wrap break-words text-muted-foreground">

@@ -63,7 +63,7 @@ import { PageHeader } from '@/features/shared/components/page-header'
 import { PageStack } from '@/features/shared/components/page-stack'
 import { RiskScoreBadge, riskScoreState } from '@/features/shared/components/risk-score-badge'
 import { SettleGroup, useSettleSignal } from '@/features/shared/components/settle-group'
-import { OpenFindingsLink } from '@/features/assets/components/service-cells'
+import { OpenFindingsCell } from '@/features/assets/components/service-cells'
 import { AssetAttributeSourcesSection } from '@/features/assets/components/asset-attribute-sources-section'
 import { AssetFreshnessSection } from '@/features/assets/components/asset-freshness-section'
 import { AssetCoverageSection } from '@/features/assets/components/asset-coverage-section'
@@ -500,14 +500,10 @@ export default function AssetDetailPage() {
                   <PropertyRow label={t('assetDetail.riskScore', 'Risk score')}>
                     <RiskScoreBadge score={asset.riskScore} state={riskScoreState(asset)} />
                   </PropertyRow>
+                  {/* The row's label already says "Open findings": the value is the
+                      number (a link) or a muted 0, as in every asset table. */}
                   <PropertyRow label={t('assetDetail.openFindings', 'Open findings')}>
-                    {asset.findingCount > 0 ? (
-                      <OpenFindingsLink assetId={asset.id} count={asset.findingCount} />
-                    ) : (
-                      <span className="text-muted-foreground">
-                        {t('assets.overview2.noOpenShort', 'No open findings')}
-                      </span>
-                    )}
+                    <OpenFindingsCell assetId={asset.id} count={asset.findingCount} />
                   </PropertyRow>
                   <PropertyRow label={t('assetDetail.status', 'Status')}>
                     <span className="inline-flex flex-wrap items-center gap-1.5">

@@ -147,6 +147,11 @@ export const ATTRIBUTION_STATE_CLASS: Record<AttributionState, string> = {
  * since 5 Jan 2026".
  */
 export function describeEvidence(t: AttributionT, e: AttributionEvidence): string {
+  // A scope entry covers the asset: the sentence is the whole reason. The
+  // entry itself is named above (the scanning facts); its id never shows.
+  if (e.rule === 'matches_scope_target') {
+    return t('assets.triage.discoveredBy.matches_scope_target', 'Under a scope entry')
+  }
   const root = typeof e.observed?.root === 'string' ? e.observed.root : ''
   let what: string
   switch (e.rule) {
@@ -226,6 +231,9 @@ export function evidenceSourceText(
   if (e.source === 'certspotter') return t('assets.attribution.source.certSpotter', 'Cert Spotter')
   if (e.source === 'certificate_san')
     return t('assets.attribution.source.certificateSan', 'subject alternative name')
+  // A record reference ("<kind>:<id>") never shows its internal id.
+  const ref = /^([a-z_]+):\S+$/.exec(e.source)
+  if (ref) return ref[1].replace(/_/g, ' ')
   return e.source
 }
 

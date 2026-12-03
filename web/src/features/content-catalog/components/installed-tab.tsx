@@ -60,7 +60,7 @@ export function InstalledTab({ onOpen }: { onOpen: (packageId: string) => void }
       {
         id: 'updated',
         header: t('contentCatalog.col.updated', 'Updated'),
-        cell: ({ row }) => <RelativeTime date={row.original.updated_at} />,
+        cell: ({ row }) => <RelativeTime date={row.original.updated_at} past />,
       },
     ],
     [t]
