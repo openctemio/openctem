@@ -522,10 +522,12 @@ export function toFindingDetail(api: ApiFinding): FindingDetail {
 
 /**
  * The short name of a finding for breadcrumbs and tab titles: the CVE when
- * there is one ("CVE-2024-21538 · cross-spawn"), else the title.
+ * there is one, with its package in brackets ("CVE-2024-21538 (cross-spawn)"),
+ * else the title. Brackets, not a separator glyph: the same text is the
+ * browser tab's title, and it reads the same in every language.
  */
 export function findingShortName(f: Pick<FindingDetail, 'cve' | 'title' | 'component'>): string {
-  if (f.cve && f.component?.name) return `${f.cve} · ${f.component.name}`
+  if (f.cve && f.component?.name) return `${f.cve} (${f.component.name})`
   if (f.cve) return f.cve
   return f.title
 }
