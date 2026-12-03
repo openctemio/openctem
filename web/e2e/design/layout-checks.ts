@@ -7,7 +7,9 @@
  *             content wider or taller than its box, and no ellipsis or line
  *             clamp (intended truncation is allowed); a control whose text
  *             spills outside it; or text or a field pushed past the edge of
- *             an ancestor that clips (a card, a dialog)
+ *             an ancestor that clips (a card, a dialog); a switch, check
+ *             box or radio squeezed narrower than what it draws (its thumb
+ *             past its own edge) or cut by a box that clips
  *   overlap   two visible interactive elements cover each other by more than
  *             2 px in both directions (line boxes, so wrapped links count
  *             per line), neither inside the other; a button drawn inside a
@@ -70,15 +72,25 @@ export function layoutIssues(): LayoutIssue[] {
     }
     return null
   }
-  /** True when an element between `el` and `box` (or `el` itself) truncates with an ellipsis. */
+  /**
+   * True when an element between `el` and `box` (or `el` itself) truncates
+   * `el` with an ellipsis. An ellipsis is drawn only for the inline text of
+   * the box that sets it: past a flex or grid box on the way up it never
+   * reaches `el` (a table cell with `text-ellipsis` around a flex row cut
+   * "Custom (C" bare on /scans).
+   */
   const truncated = (el: Element, box: Element): boolean => {
     for (let p: Element | null = el; p && p !== box; p = p.parentElement) {
-      if (getComputedStyle(p).textOverflow === 'ellipsis') return true
+      const s = getComputedStyle(p)
+      if (/flex|grid/.test(s.display)) return false
+      if (s.textOverflow === 'ellipsis' && /hidden|clip/.test(s.overflowX)) return true
     }
     return false
   }
   const controls =
     'button, a[href], [role="button"], [role="tab"], [role="menuitem"], [data-slot="badge"]'
+  /** Fixed-size controls: they hold no text, so the text checks never see them cut. */
+  const fixedControls = '[role="switch"], [role="checkbox"], [role="radio"]'
   for (const el of document.body.querySelectorAll<HTMLElement>('*')) {
     if (!visible(el)) continue
     const s = getComputedStyle(el)
@@ -88,13 +100,17 @@ export function layoutIssues(): LayoutIssue[] {
     if (srOnly) continue
     const wide = el.scrollWidth > el.clientWidth + 1
     const tall = el.scrollHeight > el.clientHeight + 1
-    if (hides && !truncates && (wide || tall) && ownText(el)) {
+    if (el.matches(fixedControls) && wide) {
+      // /scans Schedule: a box around the switch shrank and squeezed it; the
+      // thumb ran past the track and was drawn as a half moon.
+      issues.push({ kind: 'clipped', detail: `${label(el)} is squeezed narrower than it draws` })
+    } else if (hides && !truncates && (wide || tall) && ownText(el)) {
       issues.push({ kind: 'clipped', detail: `${label(el)} cuts its text off` })
     } else if (!hides && wide && el.matches(controls) && el.innerText.trim()) {
       // The label may sit in a child (an icon and a <span>): a square button
       // holding "Override" spills it past its own box.
       issues.push({ kind: 'clipped', detail: `${label(el)} text spills out of the control` })
-    } else if (ownText(el) || el.matches(fields)) {
+    } else if (ownText(el) || el.matches(fields) || el.matches(fixedControls)) {
       // Text or a field pushed past the edge of a box that clips it (a card,
       // a dialog): visible nowhere, scrollable nowhere.
       const clip = clipper(el)
@@ -103,7 +119,8 @@ export function layoutIssues(): LayoutIssue[] {
         const c = clip.box.getBoundingClientRect()
         const outX = clip.x && (r.right > c.right + 1 || r.left < c.left - 1)
         const outY = clip.y && (r.bottom > c.bottom + 1 || r.top < c.top - 1)
-        if ((outX || outY) && !truncated(el, clip.box)) {
+        // An ellipsis stands in for cut text, never for a cut control.
+        if ((outX || outY) && (el.matches(fixedControls) || !truncated(el, clip.box))) {
           issues.push({ kind: 'clipped', detail: `${label(el)} is cut off by ${label(clip.box)}` })
         }
       }
