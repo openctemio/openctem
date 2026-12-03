@@ -1,5 +1,7 @@
 'use client'
 
+import { Badge } from '@/components/ui/badge'
+import { ChipList } from '@/features/assets/components/service-cells'
 import { useMemo, useState } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
 import { KeyRound, Pencil, Trash2 } from 'lucide-react'
@@ -168,7 +170,20 @@ export function ToolSourcesSection() {
         meta: { kind: 'tags', dropOrder: 3, label: toolsLabel },
         enableSorting: false,
         header: toolsLabel,
-        cell: ({ row }) => <CellText className="text-sm">{row.original.tools.join(', ')}</CellText>,
+        cell: ({ row }) => (
+          <ChipList
+            label={toolsLabel}
+            items={row.original.tools.map((tool) => ({
+              key: tool,
+              text: tool,
+              node: (
+                <Badge variant="secondary" className="max-w-48 truncate font-normal">
+                  {tool}
+                </Badge>
+              ),
+            }))}
+          />
+        ),
       },
       {
         id: 'key',

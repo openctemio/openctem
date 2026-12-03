@@ -12,9 +12,9 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
 
-func (r *coverageFindingRepo) RepoCoverageStaleFindings(_ context.Context, _ shared.ID, q ingestreport.CoverageQuery) ([]shared.ID, int, error) {
+func (r *coverageFindingRepo) RepoCoverageStaleFindings(_ context.Context, _ shared.ID, q ingestreport.CoverageQuery) ([]shared.ID, int, int, error) {
 	r.query = q
-	return r.stale, r.open, nil
+	return r.stale, r.open, 0, nil
 }
 
 func (r *coverageFindingRepo) ResolveRepoCoverageStale(_ context.Context, _ shared.ID, ids []shared.ID) ([]shared.ID, error) {

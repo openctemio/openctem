@@ -93,6 +93,7 @@ func (h *FindingActionsHandler) findingGroupsRoute() filterquery.Route {
 // @Param  branch_id  query  []string  false  "branch id: any of (comma list)"  collectionFormat(csv)
 // @Param  open_on_branch_id  query  []string  false  "open on branch id: any of (comma list)"  collectionFormat(csv)
 // @Param  fixed_on_branch_id  query  []string  false  "fixed on branch id: any of (comma list)"  collectionFormat(csv)
+// @Param  fixed_on_default_open_on_protected  query  boolean  false  "fixed on default open on protected equals"
 // @Param  branch_only  query  boolean  false  "branch only equals"
 // @Param  component_id  query  []string  false  "component id: any of (comma list)"  collectionFormat(csv)
 // @Param  component_id_not  query  []string  false  "component id: none of (comma list)"  collectionFormat(csv)
@@ -296,6 +297,7 @@ func (h *FindingActionsHandler) ListFindingGroups(w http.ResponseWriter, r *http
 // @Param  branch_id  query  []string  false  "branch id: any of (comma list)"  collectionFormat(csv)
 // @Param  open_on_branch_id  query  []string  false  "open on branch id: any of (comma list)"  collectionFormat(csv)
 // @Param  fixed_on_branch_id  query  []string  false  "fixed on branch id: any of (comma list)"  collectionFormat(csv)
+// @Param  fixed_on_default_open_on_protected  query  boolean  false  "fixed on default open on protected equals"
 // @Param  branch_only  query  boolean  false  "branch only equals"
 // @Param  component_id  query  []string  false  "component id: any of (comma list)"  collectionFormat(csv)
 // @Param  component_id_not  query  []string  false  "component id: none of (comma list)"  collectionFormat(csv)

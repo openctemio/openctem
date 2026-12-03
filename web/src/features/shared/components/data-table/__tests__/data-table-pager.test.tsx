@@ -82,6 +82,22 @@ describe('pager', () => {
     expect(screen.getByText(/of 10,000\+ findings/)).toBeInTheDocument()
   })
 
+  it('a server total past the deepest page the API answers stops there, Last page off', () => {
+    // The API refuses a page whose first row is at or past offset 10,000: the
+    // pager never offers one, whichever list passes the raw total.
+    render(<DataTable {...server(0, 25, { rowCount: 54_321 })} />)
+    const last = screen.getByRole('button', { name: 'Last page' })
+    expect(last).toBeDisabled()
+    expect(last).toHaveAccessibleDescription('More match than were counted. Narrow the list.')
+    expect(screen.getByText(/of 10,000\+ findings/)).toBeInTheDocument()
+  })
+
+  it('a server total at the reach keeps its last page', () => {
+    render(<DataTable {...server(0, 25, { rowCount: 10_000 })} />)
+    expect(screen.getByRole('button', { name: 'Last page' })).toBeEnabled()
+    expect(screen.getByText('Page 1 of 400')).toBeInTheDocument()
+  })
+
   it('a known total has Last page without a reason', () => {
     render(<DataTable {...server(1, 25)} />)
     const last = screen.getByRole('button', { name: 'Last page' })

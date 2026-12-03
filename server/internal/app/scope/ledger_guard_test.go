@@ -310,7 +310,11 @@ func TestLedgerGuard_RepositoriesHandedOutOnlyAtKnownSites(t *testing.T) {
 		// repositories go straight into scope.NewService and nothing is written.
 		"internal/tools/citrustscopeplan/main.go NewScopeTargetRepository":    true,
 		"internal/tools/citrustscopeplan/main.go NewScopeExclusionRepository": true,
-		"internal/server/services.go NewBountyProgramRepository":              true,
+		// The finding endpoint backfill reads the path exclusions in effect:
+		// the repository goes straight into scope.NewService, whose
+		// LoadWebRules only lists them; nothing is written.
+		"internal/tools/refingerprintcmd/finding_endpoints.go NewScopeExclusionRepository": true,
+		"internal/server/services.go NewBountyProgramRepository":                           true,
 		// check_scope: handed to the read-only mcpProgramMembers lister
 		// (MemberProgramIDs only), so nothing it holds can write scope.
 		"internal/server/handlers.go NewBountyProgramRepository":                        true,

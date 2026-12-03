@@ -302,6 +302,7 @@ var PagesWithoutViews = map[string]string{
 	"/settings/ai":                               noViewsForm,
 	"/settings/approvals":                        noViewsForm,
 	"/settings/asset-lifecycle":                  noViewsForm,
+	"/settings/branch-status":                    noViewsForm,
 	"/settings/content":                          noViewsForm,
 	"/settings/emerging-threats":                 noViewsForm,
 	"/settings/finding-lifecycle":                noViewsForm,

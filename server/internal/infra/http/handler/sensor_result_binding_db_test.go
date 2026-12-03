@@ -440,3 +440,33 @@ func (r *bindingRig) seedUser() shared.ID {
 	r.t.Cleanup(func() { _, _ = r.db.Exec(`DELETE FROM users WHERE id = $1`, id.String()) })
 	return id
 }
+
+// An unbound report in warn mode is applied, but it proves nothing about
+// what it did not report: however full it claims to be, it marks no branch
+// occurrence fixed (docs/architecture/branch-only-findings.md).
+func TestResultBinding_UnsolicitedMarksNoBranchFixed(t *testing.T) {
+	r := newBindingRig(t, sensorresult.ModeWarn)
+	repo := func(findings ...string) *ctis.Report {
+		rep := &ctis.Report{Version: ctis.SchemaVersion, Tool: &ctis.Tool{Name: "semgrep"},
+			Metadata: ctis.ReportMetadata{ID: ctis.NewReportID(), GeneratedAt: time.Now().UTC(), Channel: ctis.ChannelScanner,
+				CoverageType: ctis.CoverageFull, Branch: &ctis.BranchInfo{Name: "main", IsDefaultBranch: true}},
+			Assets: []ctis.Asset{{ID: "repo", Type: ctis.AssetTypeRepository, Value: "github.com/acme/branch-proof"}}}
+		for _, rule := range findings {
+			rep.Findings = append(rep.Findings, ctis.Finding{Type: ctis.FindingTypeVulnerability, Title: "finding " + rule,
+				Severity: ctis.SeverityHigh, RuleID: rule, AssetRef: "repo", Location: &ctis.FindingLocation{Path: "app.go", StartLine: 3}})
+		}
+		return rep
+	}
+	r.trusted(repo("go.sqli"))
+	open := `SELECT count(*) FROM finding_branch_occurrences o JOIN findings f ON f.id = o.finding_id
+		WHERE f.tenant_id = $1 AND f.rule_id = 'go.sqli' AND o.status = 'open'`
+	if n := r.count(open, r.tenant.String()); n != 1 {
+		t.Fatalf("baseline: %d open occurrences, want 1", n)
+	}
+	if code, _ := r.push("worker", repo(), ""); code != http.StatusCreated {
+		t.Fatalf("warn-mode push: %d", code)
+	}
+	if n := r.count(open, r.tenant.String()); n != 1 {
+		t.Fatal("an unbound warn-mode report marked a branch occurrence fixed")
+	}
+}

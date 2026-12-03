@@ -26,6 +26,9 @@ func (f *fakeTechReader) ListByAssets(_ context.Context, tenantID shared.ID, _ [
 }
 
 func (f *fakeTechReader) Enrich(context.Context, shared.ID, []assettech.Technology) error { return nil }
+func (f *fakeTechReader) OpenSoftwareFindings(context.Context, shared.ID, shared.ID, assettech.FindingViewer) ([]assettech.SoftwareFindings, error) {
+	return nil, nil
+}
 
 // Asset responses carry the asset's technologies, read under the caller's
 // tenant with the list or single-asset cap.

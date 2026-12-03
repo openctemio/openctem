@@ -2390,8 +2390,9 @@ export async function findMatrixBreaks(
     //                   row more than 4 px taller than the table's usual
     //                   (median) row
     //   chipCut         a chip in a cell drawn past the edge of a box that
-    //                   clips it (the cell, a chip row), or whose own text is
-    //                   cut with no ellipsis
+    //                   clips it (the cell, a chip row), a chip drawn
+    //                   across its column's edge with no clipping box, or
+    //                   whose own text is cut with no ellipsis
     //   columnDeadRoom  on a content-sized table (`data-column-sizing=
     //                   content`), a column whose content (and header) uses
     //                   under 40 % of its width on every row, with 64 px or
@@ -2499,6 +2500,13 @@ export async function findMatrixBreaks(
                   if (cut) break
                 }
                 if (a === td) break
+              }
+              if (!cut && !chip.closest('[data-slot="popover-content"]')) {
+                // No clipping box at all: a chip drawn across its column's
+                // edge is on top of the next column (or off the table).
+                const col = td.getBoundingClientRect()
+                const past = Math.round(Math.max(r.right - col.right, col.left - r.left))
+                if (past > 1) cut = `${past}px past its column's edge`
               }
               if (!cut) {
                 for (const el of [chip, ...Array.from(chip.querySelectorAll('*'))]) {
