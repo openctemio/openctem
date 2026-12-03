@@ -85,6 +85,7 @@ import {
   type IntegrationStatusGroup,
 } from '@/features/integrations/components/integration-list'
 import { useTranslation } from '@/context/i18n-provider'
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 
 type TranslateFn = ReturnType<typeof useTranslation>['t']
 
@@ -932,7 +933,7 @@ function useColumns(): ColumnDef<Integration>[] {
               <span className="min-w-0 truncate">{hostnameOf(row.original.base_url)}</span>
             </SafeExternalLink>
           ) : (
-            <span className="text-sm text-muted-foreground">—</span>
+            <EmptyCell />
           ),
       },
       {

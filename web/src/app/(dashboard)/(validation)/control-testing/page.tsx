@@ -57,6 +57,7 @@ import { toast } from 'sonner'
 import { mutate } from '@/lib/swr-mutate'
 import { useTranslation } from '@/context/i18n-provider'
 import { formatDateSafe } from '@/lib/format-date'
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 
 // ─────────────────────────────────────────────────────────
 // Status config
@@ -304,7 +305,7 @@ function getControlColumns(t: TFn): ColumnDef<ControlTest>[] {
         row.original.category ? (
           <Badge variant="outline">{row.original.category}</Badge>
         ) : (
-          <span className="text-muted-foreground">—</span>
+          <EmptyCell />
         ),
     },
     {

@@ -37,12 +37,13 @@ import type { RoleRisk } from '@/features/access-control/types/role.types'
 import { replaceUrlSearch, useUrlFilter } from '@/hooks/use-url-param'
 import { confirmName } from '@/lib/confirm-name'
 import { toDisplayText } from '@/lib/untrusted-text'
+import { CellNameLine } from '@/features/shared/components/cell-name-line'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useTranslation } from '@/context/i18n-provider'
 import { roleDisplayDescription, roleDisplayName } from '@/features/access-control/lib/system-role'
 import {
   RoleRiskBadge,
-  RoleSummaryLine,
+  RoleRiskCell,
   useRoleWords,
 } from '@/features/access-control/components/role-risk'
 
@@ -209,20 +210,19 @@ export default function RolesPage() {
         const role = row.original
         const name = toDisplayText(roleDisplayName(t, role), 200)
         const description = roleDisplayDescription(t, role)
+        // One line (D6): the name, its System mark, then the description as
+        // a muted note that gives way first.
         return (
-          <div className="min-w-0">
-            <div className="flex min-w-0 items-center gap-2">
+          <CellNameLine
+            name={
               <RowNameLink href={roleHref(role.id)} onOpen={() => openRole(role)} title={name}>
                 {name}
               </RowNameLink>
-              {role.is_system && systemBadge}
-            </div>
-            {description && (
-              <p className="text-cap text-muted-foreground truncate">
-                {toDisplayText(description, 300)}
-              </p>
-            )}
-          </div>
+            }
+            marks={role.is_system ? systemBadge : undefined}
+            note={description ? toDisplayText(description, 300) : undefined}
+            noteDir="auto"
+          />
         )
       },
     },
@@ -232,17 +232,7 @@ export default function RolesPage() {
       meta: { kind: 'text', dropOrder: 4, label: riskLabel },
       header: ({ column }) => <DataTableColumnHeader column={column} title={riskLabel} />,
       cell: ({ row }) =>
-        row.original.summary ? (
-          <div className="min-w-0 space-y-1">
-            <RoleRiskBadge risk={row.original.summary.risk} />
-            <RoleSummaryLine
-              summary={row.original.summary}
-              max={3}
-              clamp
-              className="text-cap text-muted-foreground"
-            />
-          </div>
-        ) : null,
+        row.original.summary ? <RoleRiskCell summary={row.original.summary} /> : null,
     },
     {
       accessorKey: 'has_full_data_access',

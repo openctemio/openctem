@@ -23,7 +23,7 @@ import { useMemo, useRef } from 'react'
 import { FileUp, GitBranch, Plug, Radar } from 'lucide-react'
 import { useTranslation } from '@/context/i18n-provider'
 import { KeyValueList } from '@/features/shared/components/text-layout'
-import { formatCount, formatRelativeTime } from '@/lib/format-metric'
+import { formatCount, formatTimeAgo } from '@/lib/format-metric'
 import { toDisplayText } from '@/lib/untrusted-text'
 import { cn } from '@/lib/utils'
 import {
@@ -211,7 +211,7 @@ function ConnectorPanel({ data }: { data: IntakeData }) {
           ]),
           [
             t('dashboardKit.flow.tip.lastReceipt', 'Last receipt'),
-            formatRelativeTime(gr.last_at, locale),
+            formatTimeAgo(gr.last_at, locale),
           ],
         ],
         definition: t(
@@ -239,10 +239,7 @@ function ConnectorPanel({ data }: { data: IntakeData }) {
     }
     rowsOut.push(
       [t('dashboardKit.flow.tip.receipts', 'Receipts'), n(s.receipts)],
-      [
-        t('dashboardKit.flow.tip.lastReceipt', 'Last receipt'),
-        formatRelativeTime(s.last_at, locale),
-      ]
+      [t('dashboardKit.flow.tip.lastReceipt', 'Last receipt'), formatTimeAgo(s.last_at, locale)]
     )
     return {
       title: sourceName(t, s),
@@ -430,7 +427,7 @@ function ConnectorPanel({ data }: { data: IntakeData }) {
         <span>
           {data.totals.last_at
             ? t('dashboardKit.intake.lastReceipt', 'Last receipt {when}', {
-                when: formatRelativeTime(data.totals.last_at, locale),
+                when: formatTimeAgo(data.totals.last_at, locale),
               })
             : null}
           {data.totals.last_status === 'failed' && (
@@ -632,7 +629,7 @@ export function SourceTable({ data }: { data: IntakeData }) {
               >
                 {s.health === 'failed'
                   ? t('dashboardKit.intake.failedStatus', 'failed')
-                  : formatRelativeTime(s.last_at, locale, new Date(), 'narrow')}
+                  : formatTimeAgo(s.last_at, locale, new Date(), 'narrow')}
               </td>
             </tr>
           ))}

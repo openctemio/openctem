@@ -85,7 +85,7 @@ export function ImportMappingListView() {
                       <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                         <span>
                           {t('importMappings.list.updated', 'Updated')}{' '}
-                          <RelativeTime date={m.updated_at} />
+                          <RelativeTime date={m.updated_at} past />
                         </span>
                       </div>
                     </div>

@@ -50,6 +50,7 @@ import {
   formatCount,
   type Period,
 } from '@/features/dashboard/lib/format'
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 
 type TopRiskRow = ExecTopRisk & { rowId: string }
 
@@ -139,12 +140,7 @@ function useTopRiskColumns(): ColumnDef<TopRiskRow>[] {
         enableSorting: false,
         header: t('insights.executive.colKev', 'Known exploited (KEV)'),
         meta: { dropOrder: 2 },
-        cell: ({ row }) =>
-          row.original.is_in_kev ? (
-            <KevBadge />
-          ) : (
-            <span className="text-xs text-muted-foreground">—</span>
-          ),
+        cell: ({ row }) => (row.original.is_in_kev ? <KevBadge /> : <EmptyCell />),
       },
     ],
     [t]

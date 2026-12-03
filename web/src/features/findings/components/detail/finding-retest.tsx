@@ -436,7 +436,7 @@ export function RetestSummary({ retest }: { retest: FindingRetest }) {
     <span data-slot="retest-summary">
       {t('findings.proof.lastResult', 'Last result:')}{' '}
       <span className="font-medium text-foreground">{meta.label}</span>{' '}
-      <RelativeTime date={retest.completed_at ?? retest.created_at} className="text-xs" />
+      <RelativeTime date={retest.completed_at ?? retest.created_at} past className="text-xs" />
     </span>
   )
 }
@@ -560,7 +560,7 @@ function RetestLine({
           {retest.status === 'pending' && <Loader2 className="h-3 w-3 animate-spin" />}
           {meta.label}
         </Badge>
-        <RelativeTime date={retest.completed_at ?? retest.created_at} className="text-xs" />
+        <RelativeTime date={retest.completed_at ?? retest.created_at} past className="text-xs" />
         {retest.trigger === 'auto' && (
           <span className="text-xs text-muted-foreground">
             {t('findings.retestPanel.auto', 'auto')}
