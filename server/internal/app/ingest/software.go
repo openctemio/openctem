@@ -142,6 +142,10 @@ func (s *Service) recordSoftware(ctx context.Context, tenantID shared.ID, scope 
 		s.logger.Warn("software inventory not recorded", "tenant_id", tenantID.String(), "error", logger.SanitizeError(err))
 		return
 	}
+	if res.TechnologiesErr != nil {
+		s.logger.Warn("asset technologies not synced with software", "tenant_id", tenantID.String(),
+			"error", logger.SanitizeError(res.TechnologiesErr))
+	}
 	if rec.sink != nil && len(res.ChangedAssets) > 0 {
 		rec.sink.SoftwareChanged(tenantID, res.ChangedAssets)
 	}
