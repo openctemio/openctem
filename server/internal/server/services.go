@@ -2838,6 +2838,11 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.Ingest.SetDetectionRules(s.DetectionRules)
 	// Template info matches become asset facts by the stable template facts pack.
 	s.Ingest.SetTemplateFacts(s.DetectionRules)
+	// Findings of two templates of one same-check family at one place are
+	// linked as one issue; the families come from the same content.
+	repos.FindingIssueLinks.SetCheckFamilies(func(ctx context.Context) func(string) string {
+		return s.DetectionRules.TemplateFacts(ctx).Family
+	})
 	// Receipts of uploads and sensor runs, with the daily ingest fact (RFC-122).
 	s.Ingest.SetReceiptRecorder(repos.IngestReceipt)
 	// Coverage-scoped auto-resolve of non-repository findings (default dry_run).

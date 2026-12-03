@@ -61,4 +61,21 @@ describe('pinStartColumns', () => {
     expect([...pins.keys()]).toEqual(['name'])
     expect(pins.get('name')?.start).toBe(0)
   })
+
+  it('a frozen title that declares a wider cap may pass the default cap, within the share', () => {
+    const cols = [
+      { id: 'select' },
+      { id: 'title', pin: 'start' as const, minWidth: 192, maxWidth: 640 },
+    ]
+    expect(pinStartColumns(cols, 1900).get('title')?.maxWidth).toBe(640)
+    // The share still bounds it: 0.45 * 1000 - 40.
+    expect(pinStartColumns(cols, 1000).get('title')?.maxWidth).toBe(410)
+    // A smaller declared cap never lowers the default one.
+    expect(
+      pinStartColumns(
+        [{ id: 'title', pin: 'start' as const, minWidth: 192, maxWidth: 300 }],
+        1900
+      ).get('title')?.maxWidth
+    ).toBe(420)
+  })
 })

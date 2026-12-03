@@ -6,6 +6,8 @@
  * finding is linked to one endpoint, and the path, masked like an example
  * path (no token, digest or opaque id). One list for the endpoint sheet and
  * the Paths tab's node pane. Every value is scan output and renders as text.
+ * Checks that found the same thing at the same place are one item, which
+ * names the other checks.
  */
 
 import Link from '@/components/link'
@@ -41,6 +43,13 @@ export function PathFindingsList({
                   {f.method ? <MethodBadge method={f.method} /> : null}
                   <PathText path={f.path} className="min-w-0 truncate" />
                 </span>
+                {f.also_found_by && f.also_found_by.length > 0 ? (
+                  <span className="block text-xs text-muted-foreground" data-testid="also-found-by">
+                    {t('attackSurface.web.sheet.alsoFoundBy', 'Also found by: {checks}', {
+                      checks: f.also_found_by.join(', '),
+                    })}
+                  </span>
+                ) : null}
               </span>
             </Link>
           </li>

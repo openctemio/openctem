@@ -876,3 +876,25 @@ version 3 would have keyed it apart from the same control reported by a CTIS
   `TestIdentityV4_FreeTextFrameworkMeetsTheRegistryToken` (a version-1 and a
   version-3 `PCI-DSS` row and a CTIS 2.0 `pci_dss` report land on one finding
   id with its triage; another tenant's finding is untouched).
+
+## 22. Same-check links (amendment 2026-12-02)
+
+Two templates can test one fact at one place: `robots-txt` and
+`robots-txt-endpoint` both request `/robots.txt` and match the same answer.
+The DAST identity includes the template (§4), so they gave two findings for
+one fact. Keying the identity on a template family instead would make a
+finding's identity depend on mutable content (a pack update would re-key or
+split findings), so the two stay findings of their own and are linked with
+the §17 model.
+
+- Rule `dast_same_check`; key `finding_link_keys` kind `dast_check`, a hash of
+  (asset, family, method, URL template, parameter names), whose locator is a
+  short hash of the template id. Two holders link only when their templates
+  differ.
+- Families are curated content: the `families` list of the template facts
+  pack (`docs/architecture/template-facts.md`), each with a reason; a template
+  is in at most one family; nuclei findings only. Never inferred.
+- The original's timeline records the other template; a member joining an
+  open original raises no notification (a higher severity still does); the
+  dashboard counts the group once; the path tree lists it as one item at its
+  worst severity. `refingerprint -links` links stored pairs.
