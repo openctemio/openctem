@@ -279,10 +279,10 @@ function SourceRow({ s }: { s: FindingSourceRecord }) {
       <p className="flex flex-wrap gap-x-3 text-meta text-muted-foreground">
         <span>{sourceVia(t, s)}</span>
         <span>
-          {t('findings.seenBy.first', 'First')} <RelativeTime date={s.first_seen_at} />
+          {t('findings.seenBy.first', 'First')} <RelativeTime date={s.first_seen_at} past />
         </span>
         <span>
-          {t('findings.seenBy.last', 'Last')} <RelativeTime date={s.last_seen_at} />
+          {t('findings.seenBy.last', 'Last')} <RelativeTime date={s.last_seen_at} past />
         </span>
       </p>
       <DetailDisclosure

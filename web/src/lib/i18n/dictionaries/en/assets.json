@@ -862,7 +862,6 @@
   "assets.overview2.manageOwners": "Manage owners",
   "assets.overview2.networkExposure": "Network exposure",
   "assets.overview2.noOpen": "No open findings on this asset.",
-  "assets.overview2.noOpenShort": "No open findings",
   "assets.overview2.noOwner": "No owner assigned. Findings on this asset have no one to be routed to.",
   "assets.overview2.noneFlagged": "None flagged",
   "assets.overview2.openFindings": "Open findings",

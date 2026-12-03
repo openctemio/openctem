@@ -166,10 +166,11 @@ export function AssetIdentitySections({
                   <div className="shrink-0 text-xs text-muted-foreground sm:text-end">
                     {id.source && <div>{id.source}</div>}
                     <div>
-                      {t('assets.identity.first', 'First')} <RelativeTime date={id.first_seen} />
+                      {t('assets.identity.first', 'First')}{' '}
+                      <RelativeTime date={id.first_seen} past />
                     </div>
                     <div>
-                      {t('assets.identity.last', 'Last')} <RelativeTime date={id.last_seen} />
+                      {t('assets.identity.last', 'Last')} <RelativeTime date={id.last_seen} past />
                     </div>
                   </div>
                 </li>
