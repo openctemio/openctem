@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/netip"
 	"strings"
@@ -164,6 +165,9 @@ type BuiltScope struct {
 	// Hash is the content hash (roots, ranges, exclusions, active, plan):
 	// a change means a new document.
 	Hash []byte
+	// Empty: nothing public is left in the tenant's scope (the document
+	// would hold no root and no range, which the contract refuses).
+	Empty bool
 }
 
 // BuildScope builds the link's scope document from the tenant's scope.
@@ -186,7 +190,7 @@ func (s *Service) BuildScope(ctx context.Context, l *edgelink.Link) (*BuiltScope
 		src.dropped = src.dropped[:200]
 	}
 	if err != nil {
-		return &BuiltScope{Dropped: src.dropped}, err
+		return &BuiltScope{Dropped: src.dropped, Empty: scopeIsEmpty(err)}, err
 	}
 	content, _ := json.Marshal(struct {
 		R, G, E, A []string
@@ -198,6 +202,39 @@ func (s *Service) BuildScope(ctx context.Context, l *edgelink.Link) (*BuiltScope
 		Counts: map[string]int{"roots": len(doc.Roots), "ranges": len(doc.Ranges), "exclusions": len(doc.Exclusions),
 			"active": len(doc.Active), "left_out": len(src.dropped)},
 	}, nil
+}
+
+// scopeIsEmpty reports whether BuildScope failed only because no public root
+// or range is left (the contract's own wording, pinned by a test).
+func scopeIsEmpty(err error) bool {
+	return errors.Is(err, syncfeed.ErrScope) && strings.Contains(err.Error(), "no roots or ranges")
+}
+
+// idleRoot is the name of the idle scope document (RFC 2606 example domain:
+// nobody's, and excluded in the same document, so the edge touches nothing).
+const idleRoot = "example.com"
+
+// idleHash marks the link's scope as the idle document in ScopeBodyHash, so
+// a later real scope always differs from it and is sent at once.
+var idleHash = func() []byte { h := sha256.Sum256([]byte("openctem/edge-scope/idle/v1")); return h[:] }()
+
+// sealIdle seals a scope document that makes the edge stop work when the
+// tenant has no public scope left. The contract refuses a document with no
+// root or range and offers no pause, and "revoked" would delete the edge's
+// keys and force pairing again. The idle document names one root and
+// excludes it in the same document: exclusions win, so the edge scans,
+// resolves and reports nothing until a real scope arrives (the next pass
+// after the tenant adds one). It keeps the pages acknowledged.
+func (s *Service) sealIdle(l *edgelink.Link, now time.Time) error {
+	doc := syncfeed.Scope{
+		Rev: syncfeed.ReaderRev, Roots: []string{idleRoot}, Exclusions: []string{idleRoot}, Plan: defaultPlan,
+		AckSeq: l.PageSeq, Resync: l.Resync, ExpiresAt: now.Add(ScopeTTL),
+	}
+	if err := s.sealScope(l, &doc, now); err != nil {
+		return err
+	}
+	l.ScopeBodyHash, l.ScopeCounts = idleHash, map[string]int{"roots": 0, "ranges": 0, "exclusions": 0, "active": 0, "left_out": len(l.ScopeDropped)}
+	return nil
 }
 
 // scopeDue reports whether the link needs a new scope document: none yet,
@@ -231,6 +268,15 @@ func (s *Service) refreshScope(ctx context.Context, l *edgelink.Link, force bool
 			l.ScopeDropped = b.Dropped
 		}
 		l.SetError(ErrClassScopeEmpty, now)
+		if b != nil && b.Empty {
+			// Nothing public is left in scope: the edge must stop, not keep
+			// scanning the roots it was last given until its document expires.
+			if bytes.Equal(l.ScopeBodyHash, idleHash) && l.ScopeIssuedAt != nil && now.Sub(*l.ScopeIssuedAt) < ScopeRefresh &&
+				l.ScopeAckSeq == l.PageSeq && l.ScopeResync == l.Resync {
+				return nil
+			}
+			return s.sealIdle(l, now)
+		}
 		return err
 	}
 	if !force && !scopeDue(l, b, now) {

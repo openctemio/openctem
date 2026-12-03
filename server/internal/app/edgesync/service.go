@@ -36,6 +36,7 @@ import (
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/app/ingest"
 	"github.com/openctemio/openctem/server/internal/app/outbox"
+	"github.com/openctemio/openctem/server/internal/versions"
 	"github.com/openctemio/openctem/server/pkg/crypto"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/command"
@@ -66,6 +67,13 @@ const (
 	// MaxObjectsPerCommand bounds the objects a relay may upload for one
 	// job: the pages plus the index and the hello.
 	MaxObjectsPerCommand = MaxPagesPerSync + 2
+	// ApprovalTTL is how long a link may wait for a person to compare the
+	// check after the edge's hello arrived; past it the link fails and its
+	// keys are wiped (the edge is paired again with a new code).
+	ApprovalTTL = 24 * time.Hour
+	// maxStaleRetries is how often a console action re-reads a link that
+	// another writer changed meanwhile, before it gives up.
+	maxStaleRetries = 4
 	// ScopeTTL is the life of a scope document (owner decision D4).
 	ScopeTTL = 30 * 24 * time.Hour
 	// ScopeRefresh is how old a delivered scope document may get before a
@@ -93,6 +101,7 @@ const (
 	ErrClassRelay             = "relay_unavailable"
 	ErrClassCommand           = "command_failed"
 	ErrClassPairingExpired    = "pairing_expired"
+	ErrClassApprovalExpired   = "approval_expired"
 	ErrClassScope             = "scope_refused"
 	ErrClassScopeEmpty        = "scope_empty"
 	ErrClassKeys              = "keys_unavailable"
@@ -102,6 +111,7 @@ const (
 // Errors returned to callers.
 var (
 	ErrUnavailable  = errors.New("edgesync: secret encryption is not configured")
+	ErrNoRelease    = errors.New("edgesync: this platform release names no pinned sensor image")
 	ErrRelay        = fmt.Errorf("%w: the relay sensor cannot run edge sync", shared.ErrValidation)
 	ErrNotOpen      = errors.New("edgesync: no open edge sync job for this sensor")
 	ErrObject       = errors.New("edgesync: object refused")
@@ -121,6 +131,7 @@ type GrantReader interface {
 // CommandStore creates and reads the tenant's commands.
 type CommandStore interface {
 	Create(ctx context.Context, cmd *command.Command) error
+	Update(ctx context.Context, cmd *command.Command) error
 	GetByTenantAndID(ctx context.Context, tenantID, id shared.ID) (*command.Command, error)
 }
 
@@ -168,8 +179,9 @@ type Service struct {
 	log      *logger.Logger
 	now      func() time.Time
 	jitter   func(time.Duration) time.Duration
-	// image is the edge sensor image named in the install command.
-	image string
+	// image names the edge sensor image of the install command: the
+	// platform release's pinned sensor, never "latest".
+	image func() string
 }
 
 // Deps are the service's collaborators.
@@ -189,8 +201,16 @@ type Deps struct {
 	Log        *logger.Logger
 }
 
-// DefaultImage is the edge sensor image the install command names.
-const DefaultImage = "ghcr.io/openctemio/sensor:latest"
+// defaultImage is the scanning sensor's image as this platform release
+// pins it (the same reference the sensor install snippets use: the release
+// the platform was built with, or the newer one its signed release feed
+// named, with its digest when known).
+func defaultImage() string {
+	if p, ok := versions.LookupProduct(versions.DefaultProductID); ok && p.Image != "" && p.Latest != "" {
+		return p.ImageRef()
+	}
+	return ""
+}
 
 // NewService creates the service.
 func NewService(d Deps) *Service {
@@ -198,7 +218,7 @@ func NewService(d Deps) *Service {
 		links: d.Links, sensors: d.Sensors, grants: d.Grants, commands: d.Commands, ingester: d.Ingester,
 		stale: d.Stale, scope: d.Scope, enc: d.Enc, audit: d.Audit, notify: d.Notify,
 		codeKey: []byte(d.CodePepper), log: d.Log.With("service", "edgesync"),
-		now: time.Now, jitter: defaultJitter, image: DefaultImage,
+		now: time.Now, jitter: defaultJitter, image: defaultImage,
 	}
 }
 
@@ -313,6 +333,10 @@ func (s *Service) Create(ctx context.Context, in CreateInput, actx auditapp.Audi
 	if !s.canEncrypt() {
 		return nil, ErrUnavailable
 	}
+	img := s.image()
+	if img == "" {
+		return nil, ErrNoRelease
+	}
 	name, err := edgelink.CleanName(in.Name)
 	if err != nil {
 		return nil, err
@@ -329,16 +353,6 @@ func (s *Service) Create(ctx context.Context, in CreateInput, actx auditapp.Audi
 		return nil, err
 	}
 	now := s.now().UTC()
-	if n, err := s.links.CountLive(ctx, in.TenantID); err != nil {
-		return nil, err
-	} else if n >= edgelink.MaxLinksPerTenant {
-		return nil, edgelink.ErrLimit
-	}
-	if n, err := s.links.CountCreatedSince(ctx, in.TenantID, now.Add(-time.Hour)); err != nil {
-		return nil, err
-	} else if n >= edgelink.MaxCreatesPerHour {
-		return nil, edgelink.ErrLimit
-	}
 
 	linkID, err := syncfeed.NewLinkID()
 	if err != nil {
@@ -382,25 +396,29 @@ func (s *Service) Create(ctx context.Context, in CreateInput, actx auditapp.Audi
 	if l.DecryptKeyEnc, err = s.sealKey(l, keyDecrypt, decBytes); err != nil {
 		return nil, err
 	}
-	if err := s.links.Create(ctx, l); err != nil {
+	// The bounds and the insert are one atomic step: concurrent creates
+	// cannot pass the limits together.
+	if err := s.links.CreateLimited(ctx, l, edgelink.MaxLinksPerTenant, edgelink.MaxCreatesPerHour, now.Add(-time.Hour)); err != nil {
 		return nil, err
 	}
 	s.logAudit(ctx, actx, auditapp.NewSuccessEvent(auditdom.ActionEdgeLinkCreated, auditdom.ResourceTypeEdgeLink, l.ID.String()).
 		WithResourceName(l.Name).WithMessage("An edge sensor link was created; pairing started").
 		WithMetadata("relay_sensor_id", relayID.String()).WithMetadata("mailbox", l.Mailbox))
 	return &CreateResult{
-		Link: s.view(l), PairingCode: code, InstallCommand: s.installCommand(code),
+		Link: s.view(l), PairingCode: code, InstallCommand: s.installCommand(code, img),
 		ExpiresAt: expires.Format(time.RFC3339),
 	}, nil
 }
 
 // installCommand is the one command the edge host runs. The mailbox
 // location and its credentials are set on the edge host itself (edge.env);
-// the platform never sees them.
-func (s *Service) installCommand(code string) string {
+// the platform never sees them. The pairing code goes in on standard input
+// (a here-document read as an env file), so it is on no command line and in
+// no process list; the image is the platform release's pinned sensor.
+func (s *Service) installCommand(code, image string) string {
 	return "docker run -d --name openctem-edge --restart unless-stopped --read-only --cap-drop ALL " +
 		"--security-opt no-new-privileges -v openctem-edge:/var/lib/openctem --env-file edge.env " +
-		"-e SENSOR_EDGE_PAIR_CODE=" + code + " " + s.image + " edge"
+		"--env-file /dev/stdin " + image + " edge <<'EOF'\nSENSOR_EDGE_PAIR_CODE=" + code + "\nEOF"
 }
 
 // checkRelay checks that the relay is one of the tenant's own active
@@ -468,36 +486,52 @@ func normalizeCheck(c string) string {
 // printed with the one the console shows. A wrong check is refused and
 // audited.
 func (s *Service) Approve(ctx context.Context, tenantID, id shared.ID, check string, actorID *shared.ID, actx auditapp.AuditContext) (*View, error) {
-	l, err := s.links.Get(ctx, tenantID, id)
-	if err != nil {
-		return nil, err
+	for range maxStaleRetries {
+		l, err := s.links.Get(ctx, tenantID, id)
+		if err != nil {
+			return nil, err
+		}
+		now := s.now().UTC()
+		if l.Status != edgelink.StatusAwaitingApproval || l.HelloCheck == "" || len(l.HelloSignPub) == 0 ||
+			approvalExpired(l, now) {
+			return nil, edgelink.ErrState
+		}
+		want, got := normalizeCheck(l.HelloCheck), normalizeCheck(check)
+		if len(got) != 12 || subtle.ConstantTimeCompare([]byte(want), []byte(got)) != 1 {
+			s.logAudit(ctx, actx, auditapp.NewDeniedEvent(auditdom.ActionEdgeLinkApproveRefused, auditdom.ResourceTypeEdgeLink,
+				l.ID.String(), "check_mismatch").WithResourceName(l.Name))
+			return nil, edgelink.ErrCheckMismatch
+		}
+		l.EdgeSignPub, l.EdgeEncPub = l.HelloSignPub, l.HelloEncPub
+		l.HelloSignPub, l.HelloEncPub = nil, nil
+		l.Status, l.ApprovedAt, l.ApprovedBy = edgelink.StatusActive, &now, actorID
+		l.OfferObject, l.OfferName, l.PairingCodeHash = nil, "", ""
+		l.NextSyncAt = &now
+		if err := s.refreshScope(ctx, l, true); err != nil {
+			l.SetError(ErrClassScope, now)
+		}
+		// The write is conditional on the version read above: a revoke (or an
+		// expiry sweep) that landed meanwhile wins, and this re-reads.
+		if err := s.links.Update(ctx, l); err != nil {
+			if errors.Is(err, edgelink.ErrStale) {
+				continue
+			}
+			return nil, err
+		}
+		s.logAudit(ctx, actx, auditapp.NewSuccessEvent(auditdom.ActionEdgeLinkApproved, auditdom.ResourceTypeEdgeLink, l.ID.String()).
+			WithResourceName(l.Name).WithMessage("An edge sensor was approved after its check was compared").
+			WithMetadata("edge_version", l.HelloVersion).WithMetadata("edge_key", syncfeed.KeyID(l.EdgeSignPub)))
+		v := s.view(l)
+		return &v, nil
 	}
-	if l.Status != edgelink.StatusAwaitingApproval || l.HelloCheck == "" || len(l.HelloSignPub) == 0 {
-		return nil, edgelink.ErrState
-	}
-	want, got := normalizeCheck(l.HelloCheck), normalizeCheck(check)
-	if len(got) != 12 || subtle.ConstantTimeCompare([]byte(want), []byte(got)) != 1 {
-		s.logAudit(ctx, actx, auditapp.NewDeniedEvent(auditdom.ActionEdgeLinkApproveRefused, auditdom.ResourceTypeEdgeLink,
-			l.ID.String(), "check_mismatch").WithResourceName(l.Name))
-		return nil, edgelink.ErrCheckMismatch
-	}
-	now := s.now().UTC()
-	l.EdgeSignPub, l.EdgeEncPub = l.HelloSignPub, l.HelloEncPub
-	l.HelloSignPub, l.HelloEncPub = nil, nil
-	l.Status, l.ApprovedAt, l.ApprovedBy = edgelink.StatusActive, &now, actorID
-	l.OfferObject, l.OfferName, l.PairingCodeHash = nil, "", ""
-	l.NextSyncAt = &now
-	if err := s.refreshScope(ctx, l, true); err != nil {
-		l.SetError(ErrClassScope, now)
-	}
-	if err := s.links.Update(ctx, l); err != nil {
-		return nil, err
-	}
-	s.logAudit(ctx, actx, auditapp.NewSuccessEvent(auditdom.ActionEdgeLinkApproved, auditdom.ResourceTypeEdgeLink, l.ID.String()).
-		WithResourceName(l.Name).WithMessage("An edge sensor was approved after its check was compared").
-		WithMetadata("edge_version", l.HelloVersion).WithMetadata("edge_key", syncfeed.KeyID(l.EdgeSignPub)))
-	v := s.view(l)
-	return &v, nil
+	return nil, edgelink.ErrStale
+}
+
+// approvalExpired reports whether a link has waited longer than ApprovalTTL
+// for a person to compare the check.
+func approvalExpired(l *edgelink.Link, now time.Time) bool {
+	return l.Status == edgelink.StatusAwaitingApproval && l.HelloReceivedAt != nil &&
+		now.After(l.HelloReceivedAt.Add(ApprovalTTL))
 }
 
 // Revoke ends a link. An approved edge gets a revoked scope document (it
@@ -505,31 +539,63 @@ func (s *Service) Approve(ctx context.Context, tenantID, id shared.ID, check str
 // that document is out or after MaxRevokeAttempts jobs, and wipes its keys.
 // Data already ingested stays.
 func (s *Service) Revoke(ctx context.Context, tenantID, id shared.ID, actx auditapp.AuditContext) (*View, error) {
-	l, err := s.links.Get(ctx, tenantID, id)
-	if err != nil {
-		return nil, err
-	}
-	if l.Status == edgelink.StatusRevoked || l.Status == edgelink.StatusFailed || l.Status == edgelink.StatusRevoking {
-		return nil, edgelink.ErrState
-	}
-	now := s.now().UTC()
-	if l.Status == edgelink.StatusActive && len(l.EdgeEncPub) > 0 {
-		if err := s.sealRevoked(l); err == nil {
-			l.Status, l.NextSyncAt = edgelink.StatusRevoking, &now
+	for range maxStaleRetries {
+		l, err := s.links.Get(ctx, tenantID, id)
+		if err != nil {
+			return nil, err
+		}
+		if l.Status == edgelink.StatusRevoked || l.Status == edgelink.StatusFailed || l.Status == edgelink.StatusRevoking {
+			return nil, edgelink.ErrState
+		}
+		now := s.now().UTC()
+		openCmd := l.OpenCommandID
+		if l.Status == edgelink.StatusActive && len(l.EdgeEncPub) > 0 {
+			if err := s.sealRevoked(l); err == nil {
+				l.Status, l.NextSyncAt = edgelink.StatusRevoking, &now
+			} else {
+				s.wipe(l, now)
+			}
 		} else {
 			s.wipe(l, now)
 		}
-	} else {
-		s.wipe(l, now)
+		// The open relay job (if any) belongs to the old state: the link lets
+		// go of it, so the relay's later uploads find no open job.
+		l.OpenCommandID = nil
+		if err := s.links.Update(ctx, l); err != nil {
+			if errors.Is(err, edgelink.ErrStale) {
+				continue
+			}
+			return nil, err
+		}
+		s.dropOpenJob(ctx, l.TenantID, openCmd)
+		s.logAudit(ctx, actx, auditapp.NewSuccessEvent(auditdom.ActionEdgeLinkRevoked, auditdom.ResourceTypeEdgeLink, l.ID.String()).
+			WithResourceName(l.Name).WithMessage("An edge sensor link was revoked; data already ingested stays").
+			WithMetadata("status", string(l.Status)))
+		v := s.view(l)
+		return &v, nil
 	}
-	if err := s.links.Update(ctx, l); err != nil {
-		return nil, err
+	return nil, edgelink.ErrStale
+}
+
+// dropOpenJob cancels a relay job the link no longer owns and removes what
+// the relay spooled for it (best effort: the link no longer points at it, so
+// nothing is applied either way).
+func (s *Service) dropOpenJob(ctx context.Context, tenantID shared.ID, cmdID *shared.ID) {
+	if cmdID == nil {
+		return
 	}
-	s.logAudit(ctx, actx, auditapp.NewSuccessEvent(auditdom.ActionEdgeLinkRevoked, auditdom.ResourceTypeEdgeLink, l.ID.String()).
-		WithResourceName(l.Name).WithMessage("An edge sensor link was revoked; data already ingested stays").
-		WithMetadata("status", string(l.Status)))
-	v := s.view(l)
-	return &v, nil
+	if cmd, err := s.commands.GetByTenantAndID(ctx, tenantID, *cmdID); err == nil && cmd != nil {
+		switch cmd.Status {
+		case command.CommandStatusPending, command.CommandStatusAcknowledged, command.CommandStatusRunning:
+			cmd.Cancel()
+			if err := s.commands.Update(ctx, cmd); err != nil {
+				s.log.Warn("edge relay job not canceled", "tenant_id", tenantID.String(), "error", logger.SanitizeError(err))
+			}
+		}
+	}
+	if err := s.links.DeleteObjects(ctx, tenantID, *cmdID); err != nil {
+		s.log.Warn("edge sync objects not removed", "tenant_id", tenantID.String(), "error", logger.SanitizeError(err))
+	}
 }
 
 // wipe ends a link at once: keys and pending objects are forgotten and no

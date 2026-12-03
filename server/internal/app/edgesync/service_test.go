@@ -63,13 +63,28 @@ func (m *memLinks) List(_ context.Context, tenantID shared.ID) ([]*edgelink.Link
 	return out, nil
 }
 
+// Update mirrors the repository: the write needs the version the link was
+// read at, and an ended link never changes again.
 func (m *memLinks) Update(_ context.Context, l *edgelink.Link) error {
 	old, ok := m.rows[l.ID]
 	if !ok || !old.TenantID.Equals(l.TenantID) {
 		return edgelink.ErrNotFound
 	}
+	if old.Version != l.Version || old.Status == edgelink.StatusRevoked || old.Status == edgelink.StatusFailed {
+		return edgelink.ErrStale
+	}
+	l.Version++
 	m.rows[l.ID] = *l
 	return nil
+}
+
+func (m *memLinks) CreateLimited(ctx context.Context, l *edgelink.Link, maxLive, maxPerHour int, _ time.Time) error {
+	live, _ := m.CountLive(ctx, l.TenantID)
+	recent, _ := m.CountCreatedSince(ctx, l.TenantID, time.Time{})
+	if live >= maxLive || recent >= maxPerHour {
+		return edgelink.ErrLimit
+	}
+	return m.Create(ctx, l)
 }
 
 func (m *memLinks) CountLive(_ context.Context, tenantID shared.ID) (int, error) {
@@ -116,7 +131,10 @@ func (m *memLinks) GetByOpenCommand(_ context.Context, tenantID, commandID share
 	return nil, edgelink.ErrNotFound
 }
 
-func (m *memLinks) PutObject(_ context.Context, tenantID, _, commandID shared.ID, o edgelink.Object, maxObjects int) error {
+func (m *memLinks) PutObject(_ context.Context, tenantID, linkID, commandID shared.ID, o edgelink.Object, maxObjects int) error {
+	if l, ok := m.rows[linkID]; !ok || l.OpenCommandID == nil || !l.OpenCommandID.Equals(commandID) {
+		return edgelink.ErrJobClosed
+	}
 	if len(m.objects[commandID]) >= maxObjects {
 		return edgelink.ErrObjectExists
 	}
@@ -161,6 +179,11 @@ func (m memGrants) Get(_ context.Context, _, sensorID shared.ID) (*sensordom.Gra
 type memCommands map[shared.ID]*command.Command
 
 func (m memCommands) Create(_ context.Context, c *command.Command) error {
+	m[c.ID] = c
+	return nil
+}
+
+func (m memCommands) Update(_ context.Context, c *command.Command) error {
 	m[c.ID] = c
 	return nil
 }
@@ -293,19 +316,21 @@ func (r *rig) link(id string) *edgelink.Link {
 // sync runs one controller pass and returns the job it queued (nil: none).
 func (r *rig) sync(l *edgelink.Link) *command.Command {
 	r.t.Helper()
-	l.NextSyncAt = nil
-	if err := r.links.Update(context.Background(), l); err != nil {
-		r.t.Fatal(err)
+	fresh := r.link(l.ID.String())
+	fresh.NextSyncAt = nil
+	if fresh.Status.Live() {
+		if err := r.links.Update(context.Background(), fresh); err != nil {
+			r.t.Fatal(err)
+		}
 	}
-	cur := r.link(l.ID.String())
-	queued, err := r.svc.ScheduledSync(context.Background(), cur)
+	queued, err := r.svc.ScheduledSync(context.Background(), fresh)
 	if err != nil {
 		r.t.Fatal(err)
 	}
 	if !queued {
 		return nil
 	}
-	return r.commands[*cur.OpenCommandID]
+	return r.commands[*r.link(l.ID.String()).OpenCommandID]
 }
 
 // finish uploads objects as the relay and completes the job.

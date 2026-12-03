@@ -60,7 +60,12 @@ network, and want the results in the platform that runs inside the network. Thre
 - `finding_source_records.stale_at` / `stale_reason`: the edge's own record of a finding goes stale when the edge
   stops seeing it; a new sighting clears it.
 
-Migration `20261203044414_edge_links`.
+Migrations `20261203044414_edge_links` and `20261203051000_edge_links_validate` (validates the
+`stale_reason` CHECK that the first adds NOT VALID). `edge_links.version` is the optimistic-concurrency
+counter: every full-row write names the version it read, a revoked or failed link never changes again, and the
+controller re-reads a link right before each pass. A link waiting for approval fails after 24 hours. When the
+organization's scope has no public entry left, the next scope document is an idle one (one root, excluded in the
+same document), so the edge touches nothing until a real scope returns.
 
 ### 3.2 Console API
 
