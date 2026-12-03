@@ -143,12 +143,12 @@ describe('VulnerabilitiesList', () => {
     // Feed text renders as text.
     expect(screen.getAllByText('Backdoor in xz <script>alert(1)</script>')[0]).toBeInTheDocument()
     expect(document.querySelector('script')).toBeNull()
-    // One line per row: Known exploited and the emerging threat lead and
-    // always show (the KEV chip gives up its qualifiers to make room); the
-    // rest are counted with their words in the tooltip and the accessible name.
-    expect(
-      screen.getByLabelText('and Ransomware, Past due, Weaponized, 2 past SLA')
-    ).toHaveTextContent('+4')
+    // One line per row in the shared chip list: where nothing is measured
+    // (jsdom) every chip shows; in a browser the ones that do not fit whole
+    // fold into a "+N" that opens them (never a chip cut at the edge).
+    expect(document.querySelector('[data-slot="chip-list"]')).not.toBeNull()
+    expect(screen.getAllByText('Weaponized')[0]).toBeInTheDocument()
+    expect(screen.getAllByText('2 past SLA')[0]).toBeInTheDocument()
     expect(screen.getAllByRole('link', { name: 'Emerging threat' })[0]).toHaveAttribute(
       'href',
       '/emerging-threats/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b'
@@ -251,9 +251,8 @@ describe('VulnerabilitiesList', () => {
     await screen.findAllByRole('link', { name: 'Vulnerability page for CVE-2024-0001' })
     const rows = screen.getAllByRole('row').slice(1)
     for (const row of rows) {
-      const more = row.querySelector('[aria-label^="and "]')
-      expect(more?.getAttribute('aria-label')).not.toMatch(/Emerging threat|Known exploited/)
       expect(within(row).getByRole('link', { name: 'Emerging threat' })).toBeInTheDocument()
+      expect(row.querySelector('[data-slot="kev-badge"]')).not.toBeNull()
     }
   })
 
@@ -264,8 +263,9 @@ describe('VulnerabilitiesList', () => {
       'href',
       '/emerging-threats/0190a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b'
     )
-    // The chip that leads the line shows; the others are counted.
-    expect(screen.getByLabelText('and Weaponized, 2 past SLA')).toHaveTextContent('+2')
+    // Every chip of the row is in the shared chip list (unmeasured here).
+    expect(screen.getByText('Weaponized')).toBeInTheDocument()
+    expect(screen.getByText('2 past SLA')).toBeInTheDocument()
   })
 
   it('keeps every cell on one line and gives each column a kind', async () => {

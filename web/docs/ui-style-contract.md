@@ -947,6 +947,14 @@ reference.
   the text beside it ends in its ellipsis first. Only when the frame has no
   room left after the drops does the status label end in its own ellipsis,
   its whole text in the cell's title; it is never cut bare.
+- **A cell with several chips is the shared `ChipList`** (signals, roles,
+  scopes, licenses, technologies, names; `LabelChips` for labels): one line,
+  as many whole chips as the cell holds (measured), then a "+N" that opens
+  the rest (click, tap or keyboard). A chip is never drawn across the cell's
+  edge. A chip that names a property of something else says whose it is
+  ("Asset: Medium", never a bare "Medium" beside a Severity column).
+  `chip-list-ratchet.test.ts` fails a `signals` or `tags` column built by hand;
+  the layout matrix's `chipCut` flags any chip across its column edge.
 - **A link in a one-line cell** that sits inside a box that truncates (a
   clamped line, a `truncate` box) ends in its own ellipsis; a link that is
   the cell's own line keeps its block box.

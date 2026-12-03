@@ -524,6 +524,7 @@
   "org.membersPage.resendEmail": "Gửi lại email",
   "org.membersPage.reset2fa": "Đặt lại 2FA",
   "org.membersPage.resetMfaOwnerOnly": "Chỉ chủ sở hữu tổ chức mới có thể đặt lại xác thực hai yếu tố của chủ sở hữu hoặc quản trị viên.",
+  "org.membersPage.rolesLabel": "vai trò",
   "org.membersPage.rolesUpdateFailed": "Không cập nhật được vai trò",
   "org.membersPage.rolesUpdated": "Đã cập nhật vai trò",
   "org.membersPage.saveChanges": "Lưu thay đổi",

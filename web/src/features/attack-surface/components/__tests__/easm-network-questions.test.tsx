@@ -117,12 +117,13 @@ describe('Is this network yours? table', () => {
     const row = rowOf('AS64496')
     expect(within(row).getByText('AS64496')).toHaveClass('font-medium')
     expect(row).toHaveTextContent('Example Transit Networks Incorporated')
-    // Two names as chips, the rest behind +2.
+    // The shared chip list: every name where nothing is measured (jsdom); in a
+    // browser the names that do not fit whole fold into a "+N" that opens them.
     const seen = within(row).getByTestId('decide-seen-from')
     expect(seen).toHaveTextContent('mail.example.com')
     expect(seen).toHaveTextContent('api.example.com')
-    expect(seen).not.toHaveTextContent('www.example.com')
-    expect(within(seen).getByText('+2')).toBeInTheDocument()
+    expect(seen).toHaveTextContent('www.example.com')
+    expect(seen.querySelector('[data-slot="chip-list"]')).not.toBeNull()
     // The third-party note is said once, above the rows, not on every row.
     expect(screen.getByTestId('decide-asked-hint')).toHaveTextContent('passive checks only')
     expect(row).not.toHaveTextContent('third party')
