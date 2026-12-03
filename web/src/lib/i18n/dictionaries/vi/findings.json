@@ -788,7 +788,6 @@
   "findings.detail.tab.related": "Liên quan",
   "findings.detail.tab.remediation": "Khắc phục",
   "findings.detail.tab.validation": "Xác thực",
-  "findings.display.inPackage": "{issue} trong {package}",
   "findings.display.secretIn": "{secret} trong {file}",
   "findings.drawer.approvalHistory": "Lịch sử phê duyệt",
   "findings.drawer.copyId": "Sao chép ID phát hiện",
