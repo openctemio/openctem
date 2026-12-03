@@ -19,6 +19,19 @@ export function technologySourceLabel(source: string, t: Translate): string {
   if (TEMPLATE_TOOLS.has(tool)) {
     return t('assets.technologies.sourceKind.templateScan', 'Template scan ({tool})', { tool: s })
   }
+  if (tool.startsWith('software:')) {
+    switch (tool.slice('software:'.length)) {
+      case 'service':
+        return t('assets.technologies.sourceKind.serviceBanner', 'Service banner')
+      case 'open_port':
+        return t('assets.technologies.sourceKind.portService', 'Port scan service detection')
+      case 'os':
+        return t('assets.technologies.sourceKind.os', 'Operating system detection')
+      case 'technology':
+        return t('assets.technologies.sourceKind.earlierReading', 'An earlier scan')
+    }
+    return s
+  }
   if (tool === 'rules:organization') {
     return t(
       'assets.technologies.sourceKind.organizationRules',

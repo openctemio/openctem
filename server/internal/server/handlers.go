@@ -442,6 +442,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	vulnHandler.SetAuditService(svc.Audit)
 	if svc.Tenant != nil {
 		vulnHandler.SetFindingApprovalSettings(svc.Tenant)
+		vulnHandler.SetBranchStaleAfterReader(svc.Tenant)
 	}
 	vulnHandler.SetComponentService(svc.Component)
 	vulnHandler.SetSavedViews(svc.SavedView)

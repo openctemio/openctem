@@ -188,10 +188,14 @@ function mapProvenance(api: ApiFinding): FindingProvenance | undefined {
     lastSeenBranch: api.last_seen_branch,
     lastSeenCommit: api.last_seen_commit,
     lastSeenTool: api.last_seen_tool,
+    staleAfterDays: p?.stale_after_days,
     branches: (p?.branches ?? []).map((b) => ({
       name: b.name,
       isDefault: b.is_default,
+      isProtected: b.is_protected,
       status: b.status,
+      state: b.state,
+      resolvedAt: b.resolved_at,
       firstSeenAt: b.first_seen_at,
       lastSeenAt: b.last_seen_at,
       firstCommit: b.first_commit,
@@ -357,6 +361,8 @@ export function toFindingDetail(api: ApiFinding): FindingDetail {
 
     workItemUris: api.work_item_uris,
     occurrenceCount: api.occurrence_count,
+    decisionSeenCount: api.decision_seen_count,
+    decisionLastSeenAt: api.decision_last_seen_at,
     duplicateCount: api.duplicate_count,
     duplicatesMarked: api.duplicates_marked,
     lastSeenAt: api.last_seen_at,

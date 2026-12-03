@@ -130,7 +130,12 @@ export interface ApiFindingComponent {
 export interface ApiFindingBranch {
   name: string
   is_default: boolean
+  /** Protected branch (a release line), not only the default. */
+  is_protected?: boolean
   status: string
+  /** open, fixed or not_scanned (not scanned for longer than stale_after_days). */
+  state?: 'open' | 'fixed' | 'not_scanned'
+  resolved_at?: string
   first_seen_at: string
   last_seen_at: string
   first_commit?: string
@@ -153,6 +158,8 @@ export interface ApiFindingRun {
 
 /** Where and when a finding was seen (GET /findings/{id}). */
 export interface ApiFindingProvenance {
+  /** Days after which an open branch reads as not scanned. */
+  stale_after_days?: number
   branches?: ApiFindingBranch[]
   runs?: ApiFindingRun[]
   first_run?: ApiFindingRun
@@ -358,6 +365,10 @@ export interface ApiFinding {
   baseline_state?: string // new/existing/unchanged
   kind?: string // fail/pass/warning/note
   occurrence_count?: number // number of occurrences
+  /** Sightings since the finding was decided (false positive, accepted risk, duplicate). */
+  decision_seen_count?: number
+  /** The last of those sightings. */
+  decision_last_seen_at?: string
   duplicate_count?: number // number of duplicates
   /** Findings marked as duplicates of this one that the caller can read (list rows). */
   duplicates_marked?: number

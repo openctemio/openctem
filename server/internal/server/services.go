@@ -1545,6 +1545,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.Vulnerability.SetApprovalRepository(repos.FindingApproval) // Wire approval workflow
 	// An AI agent never lowers risk alone, whatever the organization's levels.
 	s.Vulnerability.SetAIAgentChecker(repos.AIAnalysis)
+	s.Vulnerability.SetDecisionKeepStore(repos.FindingDecisionKeep) // review flags and keeping a decision
 	s.Vulnerability.SetSeverityRequestRepository(repos.SeverityRequest)
 	s.Vulnerability.SetAccessControlRepository(repos.AccessControl)
 	s.Vulnerability.SetAssigneeProfileReader(repos.AccessControl) // list rows carry the assignee name

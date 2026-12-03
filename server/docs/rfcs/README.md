@@ -82,13 +82,13 @@ RFC-003 (asset source priority) was withdrawn on 2026-10-05; see
 | [RFC-064](RFC-064-modules-entitlements-preferences.md) | Modules — entitlements, preferences and one registry | Accepted (decisions MD1–MD12 delegated to the platform team, 2026-10-09) |
 | [RFC-065](RFC-065-bug-bounty-programs.md) | Bug-bounty programs, authorization sources and the Researcher role | Proposed (2026-10-09); P0 in review; P1 designed (§12–§14, owner delegated 2026-10-09); private programs and the public program monitor added 2026-10-10 (§15–§16, owner direction), §15 in implementation |
 | [RFC-066](RFC-066-inventory-vulnerability-matching.md) | Inventory vulnerability matching | Accepted (2026-10-09; decisions O1–O10 adopted as recommended, §11; data model revised by the owner the same day: shared software catalog, matching once per version, §5–§7; feed moved out of the platform into a signed-bundle collector, §5.5, O12). |
-| [RFC-067](RFC-067-scan-window-policies.md) | Scan window policies | Accepted (delegated, 2026-10-09; decisions W1–W14 adopted as recommended, §11). |
+| [RFC-067](RFC-067-scan-window-policies.md) | Scan window policies | Implemented (accepted 2026-10-09, delegated; decisions W1–W14 adopted as recommended, §11); feature doc: [docs/architecture/scan-windows.md](../architecture/scan-windows.md) |
 | [RFC-068](RFC-068-dynamic-scan-targets.md) | Dynamic scan targets | Implemented (P0; decisions T1–T8 adopted 2026-10-09, §10) |
 | [RFC-069](RFC-069-asset-attribute-reconciliation.md) | Asset attribute reconciliation | Accepted (2026-10-09, delegated; D1–D3 adopted as recommended, §10). |
 | [RFC-070](RFC-070-software-components-inventory.md) | Software components inventory | Accepted (2026-10-10; decisions C1–C19 adopted as recommended, §14; the owner may revise any of them). |
-| [RFC-071](RFC-071-scan-intensity.md) | Scan intensity (passive, active, intrusive) | Accepted (delegated, 2026-10-10); P0 in implementation |
+| [RFC-071](RFC-071-scan-intensity.md) | Scan intensity (passive, active, intrusive) | Implemented (accepted 2026-10-10, delegated); feature doc: [docs/architecture/scan-intensity.md](../architecture/scan-intensity.md) |
 | [RFC-072](RFC-072-chunked-feed-transfer.md) | Chunked feed transfer | Accepted (2026-10-10, delegated; D1–D8 adopted as recommended, §12). |
-| [RFC-073](RFC-073-scan-approval-governance.md) | Scan approval governance (approve scans, not scope entries) | Accepted (owner decision 2026-10-10); P0 in progress |
+| [RFC-073](RFC-073-scan-approval-governance.md) | Scan approval governance (approve scans, not scope entries) | Implemented (owner decision 2026-10-10); feature doc: [docs/architecture/scan-approval.md](../architecture/scan-approval.md) |
 | [RFC-074](RFC-074-adaptive-sensor-control.md) | Adaptive sensor control (measured values instead of configured numbers) | Proposed (2026-10-11) |
 | [RFC-075](RFC-075-asset-freshness.md) | Asset freshness and automatic enrichment | Proposed (2026-10-11); P0 in implementation |
 | [RFC-076](RFC-076-pentest-report-templates.md) | Pentest report templates | Proposed (2026-10-11); implemented: upload, check, preview with sample data, DOCX rendering of a campaign, evidence images, tag reference, full check with fixes, three starter templates |

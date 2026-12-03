@@ -1,5 +1,6 @@
 'use client'
 
+import { ChipList } from '@/features/assets/components/service-cells'
 import { HealthStatus } from '@/components/ui/health-status'
 import { useMemo, useState } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
@@ -9,7 +10,6 @@ import {
   DataTableColumnHeader,
   RelativeTime,
   SettingsPage,
-  CellText,
 } from '@/features/shared'
 import { PersonPhoneCard } from '@/features/organization/components/person-phone-card'
 import { Badge } from '@/components/ui/badge'
@@ -267,9 +267,18 @@ export default function APIKeysPage() {
         enableSorting: false,
         header: scopesLabel,
         cell: ({ row }) => (
-          <CellText className="text-cap">
-            {row.original.scopes.map(permissionLabel).join(', ')}
-          </CellText>
+          <ChipList
+            label={scopesLabel}
+            items={row.original.scopes.map((scope) => ({
+              key: scope,
+              text: permissionLabel(scope),
+              node: (
+                <Badge variant="secondary" className="max-w-48 truncate font-normal">
+                  {permissionLabel(scope)}
+                </Badge>
+              ),
+            }))}
+          />
         ),
       },
       {

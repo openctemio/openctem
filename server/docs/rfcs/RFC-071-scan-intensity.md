@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| Status | Accepted (delegated, 2026-10-10); P0 in implementation |
+| Status | Implemented (accepted 2026-10-10, delegated); feature doc: [docs/architecture/scan-intensity.md](../architecture/scan-intensity.md) |
 | Scope | api (`pkg/domain/scan` intensity, `pkg/domain/stage` tool networks, `internal/app/scan` create/trigger, `internal/app/scanrun` step dispatch, `internal/app/command` claim, the dispatch gate's passive scope rule, two migrations), web (New Scan wizard, badges, scope preview) |
 | Architecture | [scan-intensity.md](../architecture/scan-intensity.md) |
 | Related | RFC-036 (EASM, T0/T1/T2 tiers), RFC-046 (Scan → Run → Task, stage catalogue), RFC-054 (scope model), RFC-055 (tool contract tiers), RFC-068 (dynamic targets), [active-probe-gate.md](../architecture/active-probe-gate.md), [certificate-transparency-monitoring.md](../architecture/certificate-transparency-monitoring.md) |

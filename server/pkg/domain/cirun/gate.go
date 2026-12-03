@@ -487,7 +487,16 @@ type KnownFinding struct {
 	Decision  string     `json:"decision"`
 	FindingID string     `json:"finding_id"`
 	ExpiresAt *time.Time `json:"expires_at,omitempty"`
+	// RuleName names the approved rule that covers the result (decision
+	// suppressed), at most MaxKnownRuleName characters. Never a person.
+	RuleName string `json:"rule_name,omitempty"`
+	// URL links the finding on the console (the job writes it into SARIF
+	// and its summary).
+	URL string `json:"url,omitempty"`
 }
+
+// MaxKnownRuleName bounds the rule name a known result carries.
+const MaxKnownRuleName = 128
 
 // Evaluate decides the verdict. Fail closed: scan failures fail; without a
 // baseline every finding counts as new.

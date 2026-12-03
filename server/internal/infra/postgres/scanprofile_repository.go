@@ -226,14 +226,33 @@ func (r *ScanProfileRepository) Update(ctx context.Context, p *scanprofile.ScanP
 // Delete deletes a (non-system) scan profile of tenantID. A profile of
 // another tenant is not found.
 func (r *ScanProfileRepository) Delete(ctx context.Context, tenantID, id shared.ID) error {
-	query := "DELETE FROM scan_profiles WHERE tenant_id = $1 AND id = $2 AND is_system = false"
+	// A profile that a scan of the tenant uses is kept: scans.profile_id is
+	// ON DELETE SET NULL, so the delete would silently take those scans'
+	// quality gate, tool settings and rule sources away. The check is part of
+	// the statement, so a scan saved meanwhile is seen.
+	const query = `
+		DELETE FROM scan_profiles p
+		 WHERE p.tenant_id = $1 AND p.id = $2 AND p.is_system = false
+		   AND NOT EXISTS (SELECT 1 FROM scans s WHERE s.tenant_id = $1 AND s.profile_id = $2)`
 	result, err := r.db.ExecContext(ctx, query, tenantID.String(), id.String())
 	if err != nil {
 		return fmt.Errorf("failed to delete scan profile: %w", err)
 	}
 
-	rowsAffected, _ := result.RowsAffected()
+	rowsAffected, err := result.RowsAffected()
+	if err != nil {
+		return fmt.Errorf("rows affected: %w", err)
+	}
 	if rowsAffected == 0 {
+		var exists bool
+		if err := r.db.QueryRowContext(ctx,
+			"SELECT EXISTS (SELECT 1 FROM scan_profiles WHERE tenant_id = $1 AND id = $2 AND is_system = false)",
+			tenantID.String(), id.String()).Scan(&exists); err != nil {
+			return fmt.Errorf("check scan profile: %w", err)
+		}
+		if exists {
+			return scanprofile.ErrProfileInUse
+		}
 		return shared.ErrNotFound
 	}
 

@@ -46,13 +46,14 @@ func (c AlertCandidate) Fingerprint(tenantID, originAssetID string) string {
 //     an API/GraphQL endpoint.
 //
 // An out-of-scope observation (under a scope exclusion) is never a
-// candidate. ids maps template hashes to endpoint ids; existing is the state
+// candidate, nor is an endpoint taken from a finding (the finding is
+// announced itself). ids maps template hashes to endpoint ids; existing is the state
 // before this sighting.
 func AlertCandidates(kept []Observation, existing map[string]PriorState, ids map[string]string) []AlertCandidate {
 	var out []AlertCandidate
 	for _, o := range kept {
 		id, ok := ids[o.TemplateHash]
-		if !ok || o.OutOfScope {
+		if !ok || o.OutOfScope || o.FromFinding {
 			continue
 		}
 		prior, had := existing[o.TemplateHash]

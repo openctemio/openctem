@@ -5,6 +5,7 @@
  * open findings by severity, KEV, fix, licenses, relationship and scope.
  */
 
+import { ChipList, type ChipListItem } from '@/features/assets/components/service-cells'
 import { KevBadge } from '@/components/ui/kev-badge'
 import { CheckCircle2 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
@@ -39,6 +40,64 @@ export function EcosystemBadge({
     <Badge variant="outline" className={cn('font-mono text-[11px] font-normal', className)}>
       {ecosystem}
     </Badge>
+  )
+}
+
+function SeverityCountChip({
+  severity,
+  count,
+  label,
+}: {
+  severity: (typeof SEVERITIES)[number]
+  count: number
+  label: string
+}) {
+  return (
+    <span
+      className="inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-xs tabular-nums"
+      title={label}
+    >
+      <span aria-hidden className={cn('h-1.5 w-1.5 rounded-full', SEVERITY_DOT_COLORS[severity])} />
+      {count}
+      <span className="sr-only">{label}</span>
+    </span>
+  )
+}
+
+/**
+ * The Vulnerabilities cell of the components table: a count chip per
+ * severity, then the KEV pill, as the shared ChipList (whole chips that fit,
+ * the rest behind "+N", never cut at the column's edge).
+ */
+export function VulnChips({ item }: { item: { vulnerabilities: SeverityCounts; kev: number } }) {
+  const { t } = useTranslation()
+  const label = useSeverityLabel()
+  const words = componentVulnWords(item, t)
+  if (words.length === 0) {
+    return (
+      <span className="text-xs text-muted-foreground">{t('components.vulns.none', 'None')}</span>
+    )
+  }
+  const items: ChipListItem[] = []
+  let w = 0
+  for (const s of SEVERITIES) {
+    const n = item.vulnerabilities[s] ?? 0
+    if (n)
+      items.push({
+        key: s,
+        text: words[w++],
+        node: <SeverityCountChip severity={s} count={n} label={label(s)} />,
+      })
+  }
+  if (item.kev) items.push({ key: 'kev', text: words[w++], node: <KevPill count={item.kev} /> })
+  return (
+    <div
+      role="group"
+      className="min-w-0"
+      aria-label={SEVERITIES.map((s) => `${item.vulnerabilities[s] ?? 0} ${label(s)}`).join(', ')}
+    >
+      <ChipList items={items} label={t('components.vulns.label', 'vulnerability counts')} />
+    </div>
   )
 }
 
@@ -156,29 +215,32 @@ export function LicenseList({
       </span>
     )
   }
+  if (oneLine) {
+    // A table row: whole license chips that fit, then "+N" opening the rest.
+    return (
+      <ChipList
+        label={t('components.license.label', 'licenses')}
+        items={licenses.map((l) => ({
+          key: l,
+          text: l,
+          node: (
+            <Badge variant="secondary" className="max-w-[12rem] truncate font-normal" title={l}>
+              {l}
+            </Badge>
+          ),
+        }))}
+      />
+    )
+  }
   const shown = licenses.slice(0, max)
   const more = licenses.length - shown.length
   return (
-    <span
-      className={cn(
-        'min-w-0 items-center gap-1',
-        oneLine ? 'flex max-w-full flex-nowrap' : 'inline-flex flex-wrap'
-      )}
-      title={licenses.join(', ')}
-    >
-      {shown.map((l) =>
-        // A table row: plain text that ends in an ellipsis (a badge keeps
-        // its whole width and would be cut at the cell's edge).
-        oneLine ? (
-          <span key={l} className="min-w-0 truncate">
-            {l}
-          </span>
-        ) : (
-          <Badge key={l} variant="secondary" className="max-w-[12rem] truncate font-normal">
-            {l}
-          </Badge>
-        )
-      )}
+    <span className="inline-flex min-w-0 flex-wrap items-center gap-1" title={licenses.join(', ')}>
+      {shown.map((l) => (
+        <Badge key={l} variant="secondary" className="max-w-[12rem] truncate font-normal">
+          {l}
+        </Badge>
+      ))}
       {more > 0 && <span className="shrink-0 text-xs text-muted-foreground">+{more}</span>}
     </span>
   )

@@ -275,3 +275,71 @@ func TestVulnMatching_CVSS4VectorIsStored(t *testing.T) {
 	assert.Equal(t, 1, created)
 	assert.Equal(t, 0, failed)
 }
+
+// A link its source observed gone (gone_at: the technology it came from
+// left the asset's set after a full reading) is not current: the findings
+// built on it lose their basis (observation stale, status kept, never
+// "fixed"), and a CVE published afterwards creates no finding from it. A
+// new sighting brings the link and its finding back.
+func TestVulnMatching_GoneLinkMakesNoFindings(t *testing.T) {
+	e := newMatchEnv(t)
+	ctx := context.Background()
+	org := e.tenant("vm-gone", true)
+	asset := e.observe(org, shared.ID{}, "1.4.2")
+	e.run()
+	require.Len(t, e.findings(org), 1)
+
+	_, err := e.pdb.ExecContext(ctx, `UPDATE asset_software SET gone_at = now() WHERE tenant_id = $1 AND asset_id = $2`,
+		org.String(), asset.String())
+	require.NoError(t, err)
+	// A second CVE on the same version arrives after the software is gone.
+	later := testCVEID()
+	score := 9.8
+	c, err := vm.ParseCPE("cpe:2.3:a:" + e.vendor + ":" + e.product + ":*")
+	require.NoError(t, err)
+	_, err = e.corpus.ApplyPage(ctx, []cvecorpus.CVE{{ID: later, Status: "Analyzed", Description: "Later.", CVSSScore: &score,
+		Severity: "critical", Ranges: []cvecorpus.Range{{Product: c, Range: vm.Range{End: "2.0"}}}}})
+	require.NoError(t, err)
+	require.NoError(t, postgres.NewSoftwareMatchRepository(e.pdb).QueueTenants(ctx, []shared.ID{org}))
+	e.run()
+
+	var created int
+	require.NoError(t, e.pdb.QueryRowContext(context.Background(), `SELECT count(*) FROM findings WHERE tenant_id = $1 AND tool_name = 'version-match' AND cve_id = $2`,
+		org.String(), later).Scan(&created))
+	assert.Zero(t, created, "a finding was created from software no longer observed")
+	got := e.findings(org)
+	require.Len(t, got, 1)
+	assert.Equal(t, "new", got[0].Status, "basis gone is not fixed: the status stays")
+	var observation string
+	require.NoError(t, e.pdb.QueryRowContext(context.Background(), `SELECT observation_state FROM findings WHERE tenant_id = $1 AND tool_name = 'version-match' AND cve_id = $2`,
+		org.String(), e.cveID).Scan(&observation))
+	assert.Equal(t, "stale", observation)
+
+	// Seen again: the link is current, the finding present, the later CVE matched.
+	e.observe(org, asset, "1.4.2")
+	e.run()
+	require.NoError(t, e.pdb.QueryRowContext(context.Background(), `SELECT observation_state FROM findings WHERE tenant_id = $1 AND tool_name = 'version-match' AND cve_id = $2`,
+		org.String(), e.cveID).Scan(&observation))
+	assert.Equal(t, "present", observation)
+	require.NoError(t, e.pdb.QueryRowContext(context.Background(), `SELECT count(*) FROM findings WHERE tenant_id = $1 AND tool_name = 'version-match' AND cve_id = $2`,
+		org.String(), later).Scan(&created))
+	assert.Equal(t, 1, created)
+}
+
+// A version change the CVE still covers keeps the finding open and moves
+// its title to the version it is observed on now: the title never names a
+// version the asset no longer runs.
+func TestVulnMatching_VersionMoveRetitles(t *testing.T) {
+	e := newMatchEnv(t)
+	org := e.tenant("vm-retitle", true)
+	asset := e.observe(org, shared.ID{}, "1.4.2")
+	e.run()
+	e.observe(org, asset, "1.5.0")
+	e.run()
+	var title, version, status string
+	require.NoError(t, e.pdb.QueryRowContext(context.Background(), `SELECT title, metadata->'version_match'->>'version', status FROM findings
+		WHERE tenant_id = $1 AND tool_name = 'version-match' AND cve_id = $2`, org.String(), e.cveID).Scan(&title, &version, &status))
+	assert.Equal(t, "1.5.0", version)
+	assert.Equal(t, e.cveID+" in "+e.product+" 1.5.0", title)
+	assert.Equal(t, "new", status)
+}

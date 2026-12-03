@@ -90,3 +90,55 @@ func TestGetFinding_ProvenanceBranchesAndRunsByPermission(t *testing.T) {
 		t.Errorf("pipeline URLs must be http(s) only: %q, %q", p.Runs[0].PipelineURL, p.Runs[1].PipelineURL)
 	}
 }
+
+// fixedStaleAfter is an organization's branch state setting.
+type fixedStaleAfter int
+
+func (f fixedStaleAfter) BranchStaleAfterDays(context.Context, shared.ID) int { return int(f) }
+
+// staleProvenance has main fixed, a protected release branch open and seen
+// today, and one open but last seen 40 days ago.
+type staleProvenance struct{ fakeProvenance }
+
+func (f *staleProvenance) ListFindingBranches(_ context.Context, _, _ shared.ID, _ int) ([]vulnerability.BranchSighting, error) {
+	now := time.Now().UTC()
+	fixedAt := now.Add(-48 * time.Hour)
+	return []vulnerability.BranchSighting{
+		{Name: "main", IsDefault: true, Status: "auto_fixed", FirstSeenAt: now.Add(-90 * 24 * time.Hour), LastSeenAt: fixedAt, ResolvedAt: &fixedAt},
+		{Name: "release/1.x", IsProtected: true, Status: "open", FirstSeenAt: now.Add(-90 * 24 * time.Hour), LastSeenAt: now},
+		{Name: "release/0.9", IsProtected: true, Status: "open", FirstSeenAt: now.Add(-90 * 24 * time.Hour), LastSeenAt: now.Add(-40 * 24 * time.Hour)},
+	}, nil
+}
+
+// Each branch reads open, fixed or not scanned since, by the organization's
+// setting (the default is 30 days).
+func TestGetFinding_ProvenanceBranchStates(t *testing.T) {
+	tenant := shared.NewID()
+	f, err := vulnerability.NewFinding(tenant, shared.NewID(), vulnerability.FindingSourceSCA, "trivy", vulnerability.SeverityHigh, "x")
+	if err != nil {
+		t.Fatal(err)
+	}
+	svc := findingapp.NewVulnerabilityService(&detailVulnRepo{}, &detailFindingRepo{f: f}, logger.NewNop())
+	h := NewVulnerabilityHandler(svc, nil, logger.NewNop())
+	h.SetProvenanceLister(&staleProvenance{})
+
+	p := provenanceDetail(t, h, tenant.String(), f.ID().String(), []string{permission.FindingsRead.String()}).Provenance
+	if p == nil || p.StaleAfterDays != 30 || len(p.Branches) != 3 {
+		t.Fatalf("provenance = %+v", p)
+	}
+	want := []string{"fixed", "open", "not_scanned"}
+	for i, b := range p.Branches {
+		if b.State != want[i] {
+			t.Errorf("%s state = %s, want %s", b.Name, b.State, want[i])
+		}
+	}
+	if !p.Branches[1].IsProtected || p.Branches[0].ResolvedAt == nil {
+		t.Errorf("protection and fix date must be listed: %+v", p.Branches)
+	}
+
+	h.SetBranchStaleAfterReader(fixedStaleAfter(60))
+	p = provenanceDetail(t, h, tenant.String(), f.ID().String(), []string{permission.FindingsRead.String()}).Provenance
+	if p.StaleAfterDays != 60 || p.Branches[2].State != "open" {
+		t.Fatalf("with 60 days: %+v", p)
+	}
+}

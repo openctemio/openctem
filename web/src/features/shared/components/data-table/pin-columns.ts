@@ -26,6 +26,12 @@ export interface PinColumnInput {
   width?: number
   /** Floor in px (a column without a fixed width). */
   minWidth?: number
+  /**
+   * Cap in px the page declared (`meta.maxWidth`). A frozen title may grow to
+   * it when it is wider than `PIN_FLEX_MAX` (and the share leaves room); a
+   * smaller one never lowers the default cap.
+   */
+  maxWidth?: number
 }
 
 export interface StartPin {
@@ -70,7 +76,10 @@ export function pinStartColumns(
       chosen.push({
         id: col.id,
         start: offset,
-        maxWidth: Math.max(col.minWidth ?? 0, Math.min(PIN_FLEX_MAX, room)),
+        maxWidth: Math.max(
+          col.minWidth ?? 0,
+          Math.min(Math.max(PIN_FLEX_MAX, col.maxWidth ?? 0), room)
+        ),
       })
       break
     }

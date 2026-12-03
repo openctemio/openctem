@@ -1998,6 +1998,8 @@ func (h *ScanWorkflowHandler) handleServiceError(w http.ResponseWriter, err erro
 		apierror.New(http.StatusConflict, apierror.Code(scanworkflow.ErrScanWorkflowRunActive.Code), scanworkflow.ErrScanWorkflowRunActive.Message).WriteJSON(w)
 	case errors.Is(err, scanworkflow.ErrScanWorkflowRetired):
 		apierror.New(http.StatusConflict, apierror.Code(scanworkflow.ErrScanWorkflowRetired.Code), scanworkflow.ErrScanWorkflowRetired.Message).WriteJSON(w)
+	case errors.Is(err, scanworkflow.ErrScanWorkflowInUse):
+		apierror.FromCode(apierror.CodeScanWorkflowInUse).WriteJSON(w)
 	case errors.Is(err, shared.ErrNotFound):
 		apierror.NotFound("Scan workflow").WriteJSON(w)
 	case errors.Is(err, shared.ErrAlreadyExists):

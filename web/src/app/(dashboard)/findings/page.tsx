@@ -167,6 +167,7 @@ import {
   withOwnedFields,
 } from '@/features/findings/filters/contract'
 import { NON_FILTER_PARAMS, readFilters } from '@/features/findings/filters/model'
+import { reachableRows } from '@/lib/list-reach'
 import { applyTextFilter, filterParams } from '@/features/findings/filters/filter-query-mode'
 import {
   FROM_VIEW_PARAM,
@@ -1714,6 +1715,11 @@ function FindingsContent() {
           pin: 'start',
           label: t('findings.columns.title', 'Title'),
           primary: true,
+          // The product and what is wrong with it are the row's meaning, and
+          // the frozen title was held at 420 px while the frame had room.
+          maxWidth: 640,
+          sizeReason:
+            'a finding title names the product and the flaw; the frozen title was cut at 420 px while the frame had room',
         },
         enableSorting: false,
         enableHiding: false,
@@ -1737,6 +1743,7 @@ function FindingsContent() {
                 title={row.getValue('title')}
                 onOpen={() => handleRowClick(row.original)}
                 findingId={row.original.id}
+                cve={row.original.cve}
                 openLabel={t('findings.list.openRow', '{title}, view details', {
                   title: toDisplayText(row.getValue('title'), 300),
                 })}
@@ -2113,6 +2120,8 @@ function FindingsContent() {
 
   // The grouped views do not load the flat page; the tab count is the same number.
   const total = findingsResponse?.total ?? 0
+  // The pager offers only pages the server answers (beyond that: narrow the filter).
+  const reachable = reachableRows(total)
 
   // Dismiss acts on the checked rows, or on every finding the filter selects
   // (with the count the user saw; the server refuses a changed one).
@@ -3165,7 +3174,8 @@ function FindingsContent() {
           beforeRows={benchmarks}
           getRowId={(f) => f.id}
           manualPagination
-          rowCount={countUnknown ? undefined : total}
+          rowCount={countUnknown ? undefined : reachable.rows}
+          rowCountCapped={reachable.capped}
           pagination={pagination}
           onPaginationChange={setPagination}
           pageSizeOptions={PAGE_SIZES}
