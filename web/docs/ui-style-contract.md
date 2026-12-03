@@ -330,6 +330,9 @@ Every page, top to bottom:
      `src/config/section-tabs.ts` and passed as the sidebar item's `sections`
      (the sidebar shows ONE row for the section; the command palette lists
      each tab; never a third sidebar level).
+     Each tab is its own page with its own description; over route tabs the
+     header's description holds two lines from sm (`PageStack`), so the strip
+     stays in place when switching tabs.
    - **In-page tabs** (`<Tabs>`, underline style only, active tab in the URL)
      on detail pages, drawers and dialogs, or on a page without section tabs.
    - **Never a second tab row**, and never a segmented control under the tabs.
