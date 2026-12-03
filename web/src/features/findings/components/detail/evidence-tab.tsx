@@ -65,7 +65,7 @@ import {
 import { BreakText } from '@/features/shared/components/break-text'
 
 // Dark panel behind the syntax highlighter's theme.
-const SNIPPET_PANEL = 'bg-[#1e1e2e] p-3 border-t border-slate-700/30' // label-ok: code panel, highlighter theme; palette-ok: code panel, highlighter theme
+const SNIPPET_PANEL = 'bg-[#1e1e2e] p-3 border-t border-slate-700/30' // label-ok: code panel, highlighter theme; palette-ok: code panel, highlighter theme; design-ok: code panel, highlighter theme
 
 interface EvidenceTabProps {
   evidence: Evidence[]
