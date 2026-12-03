@@ -1,5 +1,6 @@
 'use client'
 
+import { toolDisplayLabel } from '@/lib/tool-display-name'
 import { ArrowUpCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -180,7 +181,7 @@ export function WhoCard({ exposure }: { exposure: CveExposure }) {
                       style={{ width: `${pct}%` }}
                     />
                   </span>
-                  <span className="min-w-0 truncate">{s.name}</span>
+                  <span className="min-w-0 truncate">{toolDisplayLabel(s.name, t)}</span>
                   <span className="ms-auto shrink-0 text-xs tabular-nums text-muted-foreground">
                     {t('vulnPage.who.ofAssets', '{count} of {total} assets', {
                       count: formatNumber(s.assets),

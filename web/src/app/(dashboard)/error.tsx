@@ -1,18 +1,7 @@
 'use client'
 
-import { ReportProblem } from '@/features/shared/components/report-problem'
 import { useEffect, useState } from 'react'
-import { AlertCircle } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardFooter,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card'
-import { reportRouteError } from '@/lib/error-reporting'
+import { RouteErrorCard } from '@/features/shared/components/route-error-card'
 
 interface ErrorProps {
   error: Error & { digest?: string }
@@ -49,8 +38,6 @@ export default function DashboardError({ error, reset }: ErrorProps) {
   const [autoRetrying, setAutoRetrying] = useState(false)
 
   useEffect(() => {
-    reportRouteError(error, '/dashboard', { section: 'dashboard' })
-
     // Auto-retry for transient errors (stream errors during page transition)
     if (isTransientError(error) && retryCount < MAX_AUTO_RETRIES) {
       setAutoRetrying(true)
@@ -72,29 +59,5 @@ export default function DashboardError({ error, reset }: ErrorProps) {
     return null
   }
 
-  return (
-    <div className="flex min-h-[50vh] items-center justify-center p-4">
-      <Card className="w-full max-w-md">
-        <CardHeader className="text-center">
-          <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-destructive/10">
-            <AlertCircle className="h-6 w-6 text-destructive" />
-          </div>
-          <CardTitle>Something went wrong</CardTitle>
-          <CardDescription>An error occurred while loading this page.</CardDescription>
-        </CardHeader>
-        <CardContent className="text-center">
-          {error.digest && (
-            <p className="text-muted-foreground text-sm">Error ID: {error.digest}</p>
-          )}
-        </CardContent>
-        <CardFooter className="flex flex-wrap justify-center gap-2">
-          <Button onClick={reset}>Try again</Button>
-          <Button variant="outline" onClick={() => window.history.back()}>
-            Go back
-          </Button>
-          <ReportProblem error={error} />
-        </CardFooter>
-      </Card>
-    </div>
-  )
+  return <RouteErrorCard error={error} reset={reset} route="/dashboard" />
 }
