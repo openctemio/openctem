@@ -12,8 +12,8 @@ sensor's signed request sealed to the platform's ingest key, and the
 platform's signed response sealed to the sensor's key.
 
 An external attack-surface sensor that must run on its own on the internet,
-with nothing but its public scope, uses a different path: [external
-attack-surface sync](external-asm-sync.md), where the edge writes sealed
+with nothing but its public scope, uses a different path:
+[external attack-surface sync](external-asm-sync.md), where the edge writes sealed
 pages to a mailbox nobody listens on and one of the organization's own
 sensors ferries them in a signed job.
 

@@ -330,6 +330,10 @@ func TestLedgerGuard_RepositoriesHandedOutOnlyAtKnownSites(t *testing.T) {
 		// so nothing it holds can write scope around the ledger hook.
 		"internal/server/handlers.go ScopeTarget": true,
 		"internal/server/handlers.go ScopeExcl":   true,
+		// The edge sync scope document: read-only source (ListActive only),
+		// so nothing it holds can write scope around the ledger hook.
+		"internal/server/edge_sync.go ScopeTarget": true,
+		"internal/server/edge_sync.go ScopeExcl":   true,
 	}
 	root := moduleRoot(t)
 	seen := map[string]int{}
