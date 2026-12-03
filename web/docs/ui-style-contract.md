@@ -1702,7 +1702,10 @@ items (label, `onSelect` or `href`, optional `group`, `icon`, `destructive`,
 object's name (`title`) and the sheet's purpose (`label`).
 
 - A menu never holds one item: a single non-destructive action with an icon
-  renders as that button, in the trigger's place and size. A lone destructive
+  renders as that button, in the trigger's place and size; one without an icon
+  renders as a small outline button with its label (a disabled one names its
+  reason). The menu decides this itself, so a page never special-cases a lone
+  item and gets no development warning for it. A lone destructive
   action (Delete, Remove, Revoke, Disable) is exempt: it stays behind the "⋯"
   trigger, the one menu that may hold a single item, and a row's other direct
   action joins that menu. See `findings-list.md`, "More menu".
