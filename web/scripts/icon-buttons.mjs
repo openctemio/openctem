@@ -25,6 +25,7 @@ export function findIconButtons(web, { write = false } = {}) {
 
   const ICON_SIZES = new Set(['icon', 'icon-sm', 'icon-seg', 'xs'])
   const MAP = { default: 'icon', sm: 'icon-sm', lg: 'icon' }
+  const UNSQUARE = { icon: 'default', 'icon-sm': 'sm', xs: 'sm' }
   let total = 0
   const report = []
 
@@ -72,7 +73,7 @@ export function findIconButtons(web, { write = false } = {}) {
     const isSrOnly = (n) =>
       ts.isJsxElement(n) &&
       tagName(n) === 'span' &&
-      /\bsr-only\b/.test(cls(n)) &&
+      /(?:^|[\s"'`])sr-only\b/.test(cls(n)) &&
       !/:not-sr-only/.test(cls(n))
     // A label shown only from a breakpoint up: the button is icon-only below it.
     const shownFrom = (n) => {
@@ -80,6 +81,9 @@ export function findIconButtons(web, { write = false } = {}) {
       const c = cls(n)
       let m = /\b(sm|md|lg):not-sr-only\b/.exec(c)
       if (m && /\bsr-only\b/.test(c)) return m[1]
+      // The same rule spelled from the other side: hidden below a width.
+      m = /(?:^|[\s"'`])max-(sm|md|lg):(?:sr-only|hidden)\b/.exec(c)
+      if (m) return m[1]
       m =
         /(?:^|[\s"'`])hidden\b[^"'`]*?\s(sm|md|lg|@2xl\/toolbar):(inline|block|inline-flex|flex|inline-block)\b/.exec(
           c
@@ -103,6 +107,37 @@ export function findIconButtons(web, { write = false } = {}) {
         below = bp
       }
       return below ?? 'always'
+    }
+    // Content that shows as text at some width: text, an expression (a
+    // translated label, a count), or an element that is not an icon and not
+    // hidden at every width.
+    // A count or dot drawn over the square (aria-hidden, the name is in the
+    // button's aria-label) is not a label.
+    const decorative = (n) =>
+      (ts.isJsxElement(n) || ts.isJsxSelfClosingElement(n)) &&
+      (ts.isJsxElement(n) ? n.openingElement : n).attributes.properties.some(
+        (p) => ts.isJsxAttribute(p) && p.name.getText(sf) === 'aria-hidden'
+      )
+    const hasLabel = (kids) =>
+      meaningful(kids).some((k) => {
+        if (isIcon(k) || isSrOnly(k) || decorative(k)) return false
+        if (ts.isJsxText(k)) return true
+        if (ts.isJsxExpression(k)) return !isIconLike(k.expression)
+        return ts.isJsxElement(k) && hasLabel(k.children)
+      })
+    // A bare identifier or a member (`{icon}`, `{item.icon}`), an element
+    // with no children, or a decorative one is not counted as a label.
+    const isIconLike = (e) => {
+      while (e && ts.isParenthesizedExpression(e)) e = e.expression
+      return (
+        !e ||
+        ts.isIdentifier(e) ||
+        ts.isPropertyAccessExpression(e) ||
+        ts.isJsxSelfClosingElement(e) ||
+        decorative(e) ||
+        (ts.isConditionalExpression(e) && isIconLike(e.whenTrue) && isIconLike(e.whenFalse)) ||
+        (ts.isBinaryExpression(e) && isIconLike(e.right))
+      )
     }
     const edits = []
     const visit = (n) => {
@@ -150,6 +185,27 @@ export function findIconButtons(web, { write = false } = {}) {
               report.push(`${f}:${line} fixed size on an icon-only button: "${before}"`)
               edits.push([cn.getStart(sf), cn.getEnd(), after ? `className="${after}"` : ''])
             }
+          }
+        }
+        // The other way round: a button with a label (at every width, or from
+        // a breakpoint up) and a square size. The square keeps its width, the
+        // label (whitespace-nowrap) runs out of it and the next box that clips
+        // cuts it ("Overrid" in a tool settings accordion).
+        if (kind !== 'always') {
+          const sizeAttr = props.find((p) => ts.isJsxAttribute(p) && p.name.getText(sf) === 'size')
+          const val =
+            sizeAttr?.initializer && ts.isStringLiteral(sizeAttr.initializer)
+              ? sizeAttr.initializer.text
+              : null
+          if (val && ICON_SIZES.has(val) && hasLabel(kids)) {
+            const line = sf.getLineAndCharacterOfPosition(n.getStart(sf)).line + 1
+            report.push(`${f}:${line} label in a square size=${val}`)
+            if (val in UNSQUARE)
+              edits.push([
+                sizeAttr.initializer.getStart(sf),
+                sizeAttr.initializer.getEnd(),
+                `"${UNSQUARE[val]}"`,
+              ])
           }
         }
         if (kind === 'always') {

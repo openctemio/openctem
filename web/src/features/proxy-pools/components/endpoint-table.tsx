@@ -218,7 +218,8 @@ export function EndpointTable({ poolId, endpoints, canWrite }: EndpointTableProp
             {canWrite && (
               <Button
                 variant="ghost"
-                size="icon-sm"
+                size="sm"
+                iconOnlyBelow="sm"
                 disabled={busy === e.id}
                 onClick={() => void patch(e, { reset_health: true })}
                 aria-label={t('proxyPools.resetHealthNamed', 'Reset health of {name}', {
