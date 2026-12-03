@@ -30,6 +30,11 @@ describe('DetailSheetPageFooter', () => {
     expect(screen.getByText('1 of 9')).toBeInTheDocument()
   })
 
+  it('never renders a script address as a link', () => {
+    render(<DetailSheetPageFooter href="javascript:alert(1)" />)
+    expect(screen.queryByRole('link')).toBeNull()
+  })
+
   it('runs onOpen and takes its own label', async () => {
     const onOpen = vi.fn()
     render(<DetailSheetPageFooter onOpen={onOpen} label="Open full details" />)
