@@ -16,7 +16,7 @@ const src = (p: string) => readFileSync(join(process.cwd(), 'src', p), 'utf8')
 const HANDLERS: Record<string, [string, RegExp]> = {
   'command-palette': [
     'context/search-provider.tsx',
-    /e\.key === 'k' && \(e\.metaKey \|\| e\.ctrlKey\)/,
+    /e\.key\.toLowerCase\(\) === 'k' && \(e\.metaKey \|\| e\.ctrlKey\)/,
   ],
   'toggle-sidebar': [
     'components/ui/sidebar.tsx',
