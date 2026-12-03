@@ -252,7 +252,7 @@ function DashboardsList({ onEdit }: { onEdit: (id: string) => void }) {
         meta: { kind: 'datetime-recent', label: t('dashboards.manage.updated', 'Updated') },
         header: t('dashboards.manage.updated', 'Updated'),
         cell: ({ row }) =>
-          row.original.updated_at ? <RelativeTime date={row.original.updated_at} /> : null,
+          row.original.updated_at ? <RelativeTime date={row.original.updated_at} past /> : null,
       },
       {
         id: 'actions',

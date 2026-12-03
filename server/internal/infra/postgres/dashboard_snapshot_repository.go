@@ -261,13 +261,16 @@ func (r *DashboardSnapshotRepository) ClaimDueSnapshotsForPlatform(ctx context.C
 	rows, err := r.db.QueryContext(ctx, `
 		WITH due AS (
 			SELECT tenant_id, dashboard_id FROM dash_snapshots
-			WHERE next_refresh_at IS NOT NULL AND next_refresh_at <= $1
+			WHERE next_refresh_at IS NOT NULL
+			  AND (next_refresh_at <= $1
+			       OR (computed_at > $1 + $4::interval AND next_refresh_at > $1 + $3::interval AND failed_at IS NULL))
 			ORDER BY next_refresh_at LIMIT $2 FOR UPDATE SKIP LOCKED
 		)
 		UPDATE dash_snapshots s SET next_refresh_at = $1 + $3::interval
 		FROM due WHERE s.tenant_id = due.tenant_id AND s.dashboard_id = due.dashboard_id
 		RETURNING s.tenant_id, s.dashboard_id, s.kind, s.owner_user_id`,
-		now, max(limit, 1), fmt.Sprintf("%d seconds", int(lease.Seconds())))
+		now, max(limit, 1), fmt.Sprintf("%d seconds", int(lease.Seconds())),
+		fmt.Sprintf("%d seconds", int(shared.ClockTolerance.Seconds())))
 	if err != nil {
 		return nil, fmt.Errorf("claim due dashboard snapshots: %w", err)
 	}

@@ -168,7 +168,7 @@ function usePathColumns(node: string): ColumnDef<WebPathEndpoint>[] {
           dropOrder: 1,
         },
         cell: ({ row }) => (
-          <RelativeTime date={row.original.first_seen_at} className="block truncate" />
+          <RelativeTime date={row.original.first_seen_at} past className="block truncate" />
         ),
       },
       {
@@ -180,7 +180,7 @@ function usePathColumns(node: string): ColumnDef<WebPathEndpoint>[] {
           dropOrder: 4,
         },
         cell: ({ row }) => (
-          <RelativeTime date={row.original.last_seen_at} className="block truncate" />
+          <RelativeTime date={row.original.last_seen_at} past className="block truncate" />
         ),
       },
     ],

@@ -75,7 +75,7 @@ import { complianceCheckOf, complianceDescriptionText } from '../lib/compliance-
 import type { EntityActivityHandle } from '@/features/activity/components/entity-activity'
 import { AIProposalBadge } from './ai-proposal-badge'
 import { toDisplayText } from '@/lib/untrusted-text'
-import { formatAbsoluteTime, formatRelativeTime } from '@/lib/format-metric'
+import { formatAbsoluteTime, formatTimeAgo } from '@/lib/format-metric'
 import { shareableLink } from '@/lib/org-link'
 import type { FindingListPosition } from '../hooks/use-drawer-navigation'
 
@@ -457,7 +457,7 @@ export function FindingDetailDrawer({
                             title={formatAbsoluteTime(a.created_at, locale)}
                             className="text-muted-foreground"
                           >
-                            {formatRelativeTime(a.created_at, locale)}
+                            {formatTimeAgo(a.created_at, locale)}
                           </time>
                         </div>
                         <p className="text-muted-foreground">
