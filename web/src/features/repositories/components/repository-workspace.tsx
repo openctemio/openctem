@@ -1,5 +1,6 @@
 'use client'
 
+import { descriptionAddsInfo } from '@/features/findings/lib/description-adds-info'
 import { Tag } from '@/components/ui/tag'
 import { Counter } from '@/components/ui/counter'
 import { slaStateClass } from '@/lib/sla-colors'
@@ -1743,7 +1744,7 @@ function FindingsTab({
                     {/* Title leads; the raw UUID is dropped from the row (it's
                         machine noise — the row is clickable to the detail page). */}
                     <h4 className="font-medium leading-snug">{finding.title}</h4>
-                    {finding.description && finding.description !== finding.title && (
+                    {descriptionAddsInfo(finding.title, finding.description) && (
                       <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">
                         {finding.description}
                       </p>
