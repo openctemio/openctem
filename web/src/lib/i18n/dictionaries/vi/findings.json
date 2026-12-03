@@ -1442,6 +1442,7 @@
   "findings.list.unnamedAsset": "Tài sản chưa đặt tên",
   "findings.manualEvidence.addEvidence": "Thêm bằng chứng",
   "findings.manualEvidence.addFailed": "Không thể thêm bằng chứng",
+  "findings.manualEvidence.addNote": "Thêm ghi chú",
   "findings.manualEvidence.added": "Đã thêm bằng chứng",
   "findings.manualEvidence.deleteAria": "Xóa ghi chú bằng chứng",
   "findings.manualEvidence.deleteFailed": "Không thể xóa bằng chứng",

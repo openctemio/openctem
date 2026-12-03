@@ -1442,6 +1442,7 @@
   "findings.list.unnamedAsset": "Unnamed asset",
   "findings.manualEvidence.addEvidence": "Add evidence",
   "findings.manualEvidence.addFailed": "Failed to add evidence",
+  "findings.manualEvidence.addNote": "Add note",
   "findings.manualEvidence.added": "Evidence added",
   "findings.manualEvidence.deleteAria": "Delete evidence note",
   "findings.manualEvidence.deleteFailed": "Failed to delete evidence",
