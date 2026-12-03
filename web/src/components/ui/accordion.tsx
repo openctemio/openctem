@@ -57,7 +57,7 @@ function AccordionContent({
   return (
     <AccordionPrimitive.Content
       data-slot="accordion-content"
-      className="data-[state=closed]:animate-accordion-up data-[state=open]:animate-accordion-down overflow-hidden text-sm supports-[overflow:clip]:overflow-x-visible supports-[overflow:clip]:overflow-y-clip"
+      className="data-[state=closed]:animate-accordion-up data-[state=open]:animate-accordion-down overflow-hidden text-body supports-[overflow:clip]:overflow-x-visible supports-[overflow:clip]:overflow-y-clip"
       {...props}
     >
       <div className={cn('pt-0 pb-4', className)}>{children}</div>
