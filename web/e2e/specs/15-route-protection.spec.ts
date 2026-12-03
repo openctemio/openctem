@@ -215,9 +215,12 @@ test(
       })
     })
     await page.goto('/login')
-    // Hydrated: the form is interactive.
-    await page.getByLabel('Email').fill('x@example.test')
-    await expect(page.getByLabel('Email')).toHaveValue('x@example.test')
+    // Hydrated: the form is interactive. A value typed before hydration is
+    // reset by React, so type again until it sticks (the check is the same).
+    await expect(async () => {
+      await page.getByLabel('Email').fill('x@example.test')
+      await expect(page.getByLabel('Email')).toHaveValue('x@example.test', { timeout: 1000 })
+    }).toPass({ timeout: 20_000 })
     const violations = await page.evaluate(
       () => (window as unknown as { __cspViolations: string[] }).__cspViolations
     )

@@ -275,7 +275,7 @@ export function NodePalette({ onDragStart, position = 'right' }: NodePaletteProp
             className="ps-8 text-xs"
           />
         </div>
-        <p className="text-[10px] text-muted-foreground mt-2">
+        <p className="text-xs text-muted-foreground mt-2">
           {t('workflowStages.palette.available', '{count} tools available', {
             count: enabledTools.length,
           })}
@@ -406,9 +406,7 @@ export function NodePalette({ onDragStart, position = 'right' }: NodePaletteProp
                                   label={t('workflowStages.palette.custom')}
                                 />
                               )}
-                              {avail && (
-                                <ToolTrustBadge item={avail} className="text-[9px] px-1 py-0" />
-                              )}
+                              {avail && <ToolTrustBadge item={avail} />}
                               {/* Show badge for unavailable tools */}
                               {!isAvailable && (
                                 <HealthStatus
@@ -422,7 +420,7 @@ export function NodePalette({ onDragStart, position = 'right' }: NodePaletteProp
                               )}
                             </div>
                             {tool.capabilities && tool.capabilities.length > 0 && (
-                              <span className="text-[10px] text-muted-foreground leading-tight">
+                              <span className="text-xs text-muted-foreground leading-tight">
                                 {tool.capabilities
                                   .slice(0, 2)
                                   .map((c) => getCapabilityDisplayName(c))
@@ -444,7 +442,7 @@ export function NodePalette({ onDragStart, position = 'right' }: NodePaletteProp
 
       {/* Footer Tips */}
       <div className="p-3 border-t bg-muted/20">
-        <p className="text-[10px] text-muted-foreground leading-relaxed">
+        <p className="text-xs text-muted-foreground leading-relaxed">
           {t('workflowStages.palette.hint')}
         </p>
       </div>
