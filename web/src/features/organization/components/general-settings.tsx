@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import Link from '@/components/link'
 import { Trash2, Upload } from 'lucide-react'
 import { toast } from 'sonner'
 import {
@@ -15,7 +16,6 @@ import {
   SettingsSaveBar,
   SettingsSection,
 } from '@/features/shared'
-import { TextLink } from '@/components/ui/text-link'
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -508,12 +508,11 @@ export function GeneralSettings() {
               'Make another member the owner. You choose your new role; the new owner must accept. Open the member in Members and choose Transfer ownership.'
             )}
             action={
-              <TextLink
-                href="/settings/members"
-                className="text-dense font-medium text-signal-text"
-              >
-                {t('org.danger.transferAction', 'Choose the new owner')}
-              </TextLink>
+              <Button variant="ghost" asChild>
+                <Link href="/settings/members">
+                  {t('org.danger.transferAction', 'Choose the new owner')}
+                </Link>
+              </Button>
             }
           />
           <DeleteOrganizationItem />

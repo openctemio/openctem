@@ -92,6 +92,17 @@ describe('ScopeSettingsForm', () => {
     expect(screen.queryByText(/disable scope|turn scope off/i)).not.toBeInTheDocument()
   })
 
+  it('lays every value in effect out in the same two columns (figures and words alike)', () => {
+    wrap(<ScopeSettingsForm settings={settings} />)
+    const first = screen.getByText('Always on').closest('[data-slot="settings-row"]') as HTMLElement
+    const rows = Array.from(
+      first.parentElement!.querySelectorAll(':scope > [data-slot="settings-row"]')
+    )
+    expect(rows.length).toBeGreaterThanOrEqual(4)
+    const columns = new Set(rows.map((r) => r.className.match(/grid-cols-\[[^\]]+\]/)?.[0]))
+    expect(columns.size).toBe(1)
+  })
+
   it('saves the whole policy; the default approval count goes as null', async () => {
     api.put.mockResolvedValue({ ...settings, auto_join_discovered: false })
     const user = userEvent.setup()
@@ -213,7 +224,7 @@ describe('ScopeSettingsForm', () => {
       />
     )
     const select = screen.getByRole('combobox', { name: 'Addresses your names resolve to' })
-    expect(select).toHaveTextContent('Add automatically when the evidence is strong (default)')
+    expect(select).toHaveTextContent('Add automatically (default)')
     expect(screen.getByText(/Shared, CDN and hosting addresses never are/)).toBeInTheDocument()
     await user.click(select)
     await user.click(await screen.findByRole('option', { name: 'Ask for each' }))

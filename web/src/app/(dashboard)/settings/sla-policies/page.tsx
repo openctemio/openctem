@@ -323,7 +323,6 @@ export default function SlaPoliciesPage() {
   return (
     <>
       <SettingsPage
-        wide
         title={t('settings.slaPolicies.title', 'SLA policies')}
         description={t(
           'settings.slaPolicies.description',

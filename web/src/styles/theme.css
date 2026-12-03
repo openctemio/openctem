@@ -261,8 +261,8 @@
   --sp-section: 1rem;
   --sp-page: 1.5rem;
   /* The settings column: sections of a settings page at a reading width
-     (SettingsPage). One value, so the family changes in one place. */
-  --settings-col: 55rem;
+     (SettingsPage), forms and lists alike. One value, so the family changes in one place. */
+  --settings-col: 64rem;
   /* Wide-screen caps (globals.css, base layer): a paragraph or description
      stops at a reading measure, a one-line field and a multi-line field at a
      sensible width, however wide the window. Tables and lists keep the full
