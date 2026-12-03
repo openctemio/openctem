@@ -166,9 +166,9 @@ function PathNode({ node, onOpen }: { node: PathGraphNode; onOpen?: () => void }
 
       <div className="flex flex-wrap items-center gap-1">
         {isEntry && (
-          <Badge // label-ok: the entry-point marker of a path graph node, tinted like its severity chips
+          <Badge
             variant="outline"
-            className="border-destructive/30 bg-destructive/10 text-destructive gap-1 px-1.5"
+            className="border-destructive/30 bg-destructive/10 text-destructive gap-1 px-1.5" // label-ok: the entry-point marker of a path graph node
           >
             <Globe className="h-2.5 w-2.5" aria-hidden />
             {t('prioritization.pathGraph.entry', 'Entry')}
