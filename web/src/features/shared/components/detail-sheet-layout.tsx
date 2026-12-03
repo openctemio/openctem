@@ -72,6 +72,7 @@ import { TAB_CLASS, Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { useTranslation } from '@/context/i18n-provider'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { useUrlFilter } from '@/hooks/use-url-param'
+import { safeHref } from '@/lib/safe-href'
 import { cn } from '@/lib/utils'
 import { keepIdsWhole } from './keep-ids-whole'
 import { MetaLine } from './text-layout'
@@ -212,9 +213,10 @@ export function DetailSheetPageFooter({
   const { t } = useTranslation()
   const text = label ?? t('common.openFullPage', 'Open full page')
   const icon = <ExternalLink className="size-4" aria-hidden />
-  const button = href ? (
+  const safeLink = safeHref(href)
+  const button = safeLink ? (
     <Button asChild className="min-w-0 flex-1">
-      <Link href={href}>
+      <Link href={safeLink}>
         {icon}
         {text}
       </Link>
