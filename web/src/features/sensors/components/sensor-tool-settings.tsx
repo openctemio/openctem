@@ -8,13 +8,12 @@
  */
 
 import { useMemo, useState } from 'react'
-import { SlidersHorizontal } from 'lucide-react'
+import { ArrowRight } from 'lucide-react'
 
 import Link from '@/components/link'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTranslation } from '@/context/i18n-provider'
-import { DetailSection } from '@/features/shared'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { useSensorManifests } from '@/lib/api/sensor-hooks'
 import {
@@ -99,18 +98,23 @@ function EffectiveToggle({ sensorId, tool }: { sensorId: string; tool: string })
   const { t } = useTranslation()
   const [show, setShow] = useState(false)
   return (
-    <div className="space-y-2">
+    <>
       <Button
         type="button"
         size="sm"
         variant="ghost"
+        className="text-muted-foreground"
         onClick={() => setShow((s) => !s)}
         aria-expanded={show}
       >
         {show ? t('sensors.toolSettings.hideEffective') : t('sensors.toolSettings.showEffective')}
       </Button>
-      {show && <EffectiveTable sensorId={sensorId} tool={tool} t={t} />}
-    </div>
+      {show && (
+        <div className="basis-full">
+          <EffectiveTable sensorId={sensorId} tool={tool} t={t} />
+        </div>
+      )}
+    </>
   )
 }
 
@@ -158,13 +162,16 @@ export function SensorToolSettingsSection({ sensorId }: { sensorId: string }) {
   const entries = useMemo(() => (data?.items ?? []).map((i) => sensorEntry(i, t)), [data, t])
   if (!canWrite) return null
   return (
-    <DetailSection title={t('sensors.toolSettings.title')} icon={SlidersHorizontal}>
-      <p className="text-sm text-muted-foreground">
-        {t('sensors.toolSettings.intro')}{' '}
-        <Link href={TOOL_DEFAULTS_URL} className="text-primary underline-offset-4 hover:underline">
-          {t('sensors.toolSettings.manageDefaults')}
-        </Link>
-      </p>
+    <div className="min-w-0 space-y-3">
+      <div className="flex flex-col items-start gap-2">
+        <p className="text-sm text-muted-foreground">{t('sensors.toolSettings.intro')}</p>
+        <Button variant="outline" size="sm" asChild>
+          <Link href={TOOL_DEFAULTS_URL}>
+            {t('sensors.toolSettings.manageDefaults')}
+            <ArrowRight className="size-3.5" aria-hidden />
+          </Link>
+        </Button>
+      </div>
       {isLoading && <Skeleton className="h-24 w-full" />}
       {error && !isLoading && (
         <p className="text-sm text-destructive">
@@ -188,6 +195,6 @@ export function SensorToolSettingsSection({ sensorId }: { sensorId: string }) {
           renderExtra={(tool) => <EffectiveToggle sensorId={sensorId} tool={tool} />}
         />
       )}
-    </DetailSection>
+    </div>
   )
 }
