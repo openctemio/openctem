@@ -50,7 +50,7 @@ var findingExportExcluded = map[string]string{
 	"duplicates_marked": "list cell (counted per page, as the caller)",
 	"confidence":        "detail", "impact": "detail", "likelihood": "detail", "vulnerability_class": "detail",
 	"subcategory": "detail", "baseline_state": "detail", "kind": "detail", "rank": "detail",
-	"occurrence_count": "detail", "kev_due_date": "detail", "priority_class_reason": "detail",
+	"occurrence_count": "detail", "decision_seen_count": "detail", "decision_last_seen_at": "detail", "kev_due_date": "detail", "priority_class_reason": "detail",
 	"priority_class_override": "detail", "source_severity": "detail", "reachable_from_count": "detail",
 	"exposure_vector": "detail", "is_network_accessible": "detail", "is_internet_accessible": "detail",
 	"attack_prerequisites": "detail", "remediation_type": "detail", "estimated_fix_time": "detail",

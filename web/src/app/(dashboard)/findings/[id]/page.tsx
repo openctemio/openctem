@@ -78,6 +78,7 @@ import {
   DataFlowTab,
   EvidenceTab,
   FindingApprovalBand,
+  FindingDecisionReviewBand,
   FindingFixCard,
   FindingHeader,
   FindingProperties,
@@ -366,6 +367,7 @@ export default function FindingDetailPage() {
                 className="flex min-w-0 flex-col gap-3 empty:hidden max-xl:order-1"
               >
                 <FindingApprovalBand findingId={finding.id} onDecided={() => mutateFinding()} />
+                <FindingDecisionReviewBand findingId={finding.id} onKept={() => mutateFinding()} />
                 {slaLate && (
                   <DetailCallout
                     tone="destructive"

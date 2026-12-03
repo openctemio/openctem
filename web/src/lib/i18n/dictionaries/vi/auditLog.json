@@ -346,6 +346,7 @@
   "auditLog.action.finding_approval.batch_self_approved": "Người yêu cầu đã tự phê duyệt lô phê duyệt phát hiện",
   "auditLog.action.finding_approval.batch_signed": "Đã ký duyệt một loạt yêu cầu về phát hiện",
   "auditLog.action.finding_approval.canceled": "Đã hủy yêu cầu về phát hiện",
+  "auditLog.action.finding_approval.decision_kept": "Đã giữ quyết định sau khi xem lại",
   "auditLog.action.finding_approval.expired": "Yêu cầu về phát hiện đã hết hạn",
   "auditLog.action.finding_approval.material_change_ended": "Phát hiện không còn thay đổi đáng kể",
   "auditLog.action.finding_approval.material_change_flagged": "Phát hiện có thay đổi đáng kể sau khi duyệt",
