@@ -1,5 +1,6 @@
 'use client'
 
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { useCallback, useMemo, useState } from 'react'
 import { type ColumnDef } from '@tanstack/react-table'
 import { toast } from 'sonner'
@@ -188,8 +189,7 @@ export function ReadyToCloseList({
         meta: { kind: 'status', label: reviewLabel },
         header: reviewLabel,
         enableSorting: false,
-        cell: ({ row }) =>
-          criticalPill(row.original) ?? <span className="text-muted-foreground">-</span>,
+        cell: ({ row }) => criticalPill(row.original) ?? <EmptyCell />,
       },
       ...shared.slice(2),
     ]

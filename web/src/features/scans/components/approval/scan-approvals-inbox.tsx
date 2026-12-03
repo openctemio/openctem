@@ -9,6 +9,7 @@
  * and `self_approval_available`.
  */
 
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { useCallback, useMemo, useState } from 'react'
 import { type ColumnDef } from '@tanstack/react-table'
 import { toast } from 'sonner'
@@ -406,7 +407,7 @@ export function ScanApprovalsInbox() {
               <RunMarks req={row.original} />
             </span>
           ) : (
-            <span className="text-muted-foreground">-</span>
+            <EmptyCell />
           ),
       },
       {
@@ -458,7 +459,7 @@ export function ScanApprovalsInbox() {
               )}
             </span>
           ) : (
-            <span className="text-muted-foreground">-</span>
+            <EmptyCell />
           ),
       },
       {

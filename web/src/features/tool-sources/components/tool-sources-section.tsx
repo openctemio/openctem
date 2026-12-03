@@ -1,5 +1,6 @@
 'use client'
 
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { Badge } from '@/components/ui/badge'
 import { ChipList } from '@/features/assets/components/service-cells'
 import { useMemo, useState } from 'react'
@@ -111,7 +112,7 @@ export function ToolSourcesSection() {
         aria-label={t('toolSources.enableAria', 'Use the key for {name}', { name: s.name })}
       />
     ) : (
-      <span className="text-muted-foreground">-</span>
+      <EmptyCell />
     )
 
   const rowMenu = (s: ToolSource) => {
