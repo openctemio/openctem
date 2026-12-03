@@ -122,7 +122,13 @@ export function SettingsPage({
             }
           />
         )}
-        {state === 'ready' && banners && <div className="max-w-settings">{banners}</div>}
+        {/* A banner that renders nothing (no pending transfer) must not leave an
+            empty box that takes its own gap. */}
+        {state === 'ready' && banners && (
+          <div data-slot="settings-banners" className="max-w-settings empty:hidden">
+            {banners}
+          </div>
+        )}
         {state === 'ready' && (
           <div data-slot="settings-column" className={column}>
             {children}
