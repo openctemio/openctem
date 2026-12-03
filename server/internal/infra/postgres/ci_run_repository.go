@@ -784,6 +784,32 @@ func (r *CIRunRepository) RunFindingsOverCap(ctx context.Context, tenantID, runI
 	return over, err
 }
 
+// RecordRunCoverageGap counts a report that was not a trusted full scan or
+// that dropped an item (tenant-scoped).
+func (r *CIRunRepository) RecordRunCoverageGap(ctx context.Context, tenantID, runID shared.ID) error {
+	res, err := r.db.ExecContext(ctx, `UPDATE ci_runs SET coverage_gaps = coverage_gaps + 1, updated_at = NOW()
+		WHERE tenant_id = $1 AND id = $2`, tenantID.String(), runID.String())
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return cirun.ErrRunNotFound
+	}
+	return nil
+}
+
+// RunCoverageGaps returns how many of the run's reports were not trusted
+// full scans or dropped an item (tenant-scoped).
+func (r *CIRunRepository) RunCoverageGaps(ctx context.Context, tenantID, runID shared.ID) (int, error) {
+	var n int
+	err := r.db.QueryRowContext(ctx, `SELECT coverage_gaps FROM ci_runs WHERE tenant_id = $1 AND id = $2`,
+		tenantID.String(), runID.String()).Scan(&n)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, cirun.ErrRunNotFound
+	}
+	return n, err
+}
+
 // runFindingColumns are the columns scanRunFindings reads, from findings f.
 const runFindingColumns = `f.id, f.fingerprint, COALESCE(f.title, ''), COALESCE(f.rule_id, ''),
 			f.severity, f.status, COALESCE(f.finding_type, ''), COALESCE(f.source, ''), COALESCE(f.tool_name, ''),

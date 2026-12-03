@@ -226,8 +226,11 @@ func TestV1RunMaySweepBranch(t *testing.T) {
 	if !svc.v1RunMaySweepBranch(ctx, tenantID, Binding{Kind: BindingCommand, CommandID: &clean.ID}, full) {
 		t.Fatal("a report of a clean completed run must sweep")
 	}
-	if !svc.v1RunMaySweepBranch(ctx, tenantID, Binding{Kind: BindingUnsolicited}, full) {
-		t.Fatal("an unbound report is decided by its own metadata")
+	if svc.v1RunMaySweepBranch(ctx, tenantID, Binding{Kind: BindingUnsolicited}, full) {
+		t.Fatal("an unbound (warn mode) report marked a branch fixed")
+	}
+	if svc.v1RunMaySweepBranch(ctx, tenantID, Binding{Kind: BindingCIRun}, full) {
+		t.Fatal("a CI upload swept its branch before the run was judged clean")
 	}
 	for name, id := range stoppedIDs {
 		if svc.v1RunMaySweepBranch(ctx, tenantID, Binding{Kind: BindingCommand, CommandID: &id}, full) {
@@ -244,25 +247,6 @@ func TestV1RunMaySweepBranch(t *testing.T) {
 	unfinished := branchMD("feature/x", ctis.TargetOutcome{Target: "a", State: ctis.TargetDone}, ctis.TargetOutcome{Target: "b", State: ctis.TargetUnfinished})
 	if svc.v1RunMaySweepBranch(ctx, tenantID, Binding{Kind: BindingUnsolicited}, unfinished) {
 		t.Error("a report listing an unfinished target swept")
-	}
-}
-
-// CommitV2Report sweeps only unbound reports; a bound report waits for its
-// run, whatever its own metadata claims.
-func TestCommitSweepsBranch(t *testing.T) {
-	cmdID := shared.NewID()
-	full := branchMD("feature/x")
-	if !commitSweepsBranch(Provenance{}, full) {
-		t.Fatal("an unbound full report of a branch must sweep at commit")
-	}
-	if commitSweepsBranch(Provenance{CommandID: &cmdID}, full) {
-		t.Fatal("a bound report must not sweep at commit (its run may have been killed)")
-	}
-	if commitSweepsBranch(Provenance{}, branchMD("feature/x", ctis.TargetOutcome{Target: "a", State: ctis.TargetFailed})) {
-		t.Fatal("a report listing a failed target must not sweep")
-	}
-	if commitSweepsBranch(Provenance{}, ctis.ReportMetadata{CoverageType: ctis.CoverageFull}) {
-		t.Fatal("a report without a branch must not sweep")
 	}
 }
 

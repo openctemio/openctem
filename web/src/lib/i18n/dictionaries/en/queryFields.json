@@ -86,6 +86,7 @@
   "queryFields.findings.finding_type": "Vulnerability, secret, misconfiguration…",
   "queryFields.findings.first_detected_at": "When first found, e.g. age>30d",
   "queryFields.findings.fixed_on_branch_id": "Identifier of a branch where it is fixed",
+  "queryFields.findings.fixed_on_default_open_on_protected": "Fixed on the default branch, still open on a protected branch",
   "queryFields.findings.id": "This finding's own identifier",
   "queryFields.findings.informational": "Info or no severity: no SLA, lowest priority",
   "queryFields.findings.is_in_kev": "Listed as known exploited",
