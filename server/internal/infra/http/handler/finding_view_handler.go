@@ -40,6 +40,9 @@ func FindingViewParts(id string) []string {
 		f + "/verification",
 		f + "/retest-check",
 		f + "/retests",
+		// The "Needs a second look" band: the open review flags of the
+		// decision (findings:read, the finding in the caller's scope).
+		f + "/decision-reviews",
 		f + "/approvals",
 		"/api/v1/remediation/tasks?sort=updated&finding_id=" + id + "&page=1&per_page=3",
 		f + "/issue-links",
