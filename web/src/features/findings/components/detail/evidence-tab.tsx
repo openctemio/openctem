@@ -6,7 +6,6 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
-import { Separator } from '@/components/ui/separator'
 import {
   Image as ImageIcon,
   Video,
@@ -18,9 +17,6 @@ import {
   ChevronDown,
   ChevronUp,
   Calendar,
-  Layers,
-  MapPin,
-  Link2,
   FileImage,
   FileCode,
   ExternalLink,
@@ -62,6 +58,14 @@ import {
 import Image from 'next/image'
 import { useTranslation } from '@/context/i18n-provider'
 import { formatDate as localeFormatDate } from '@/lib/app-locale'
+import {
+  DetailSectionBlock,
+  DetailSectionList,
+} from '@/features/shared/components/detail/detail-section-block'
+import { BreakText } from '@/features/shared/components/break-text'
+
+// Dark panel behind the syntax highlighter's theme.
+const SNIPPET_PANEL = 'bg-[#1e1e2e] p-3 border-t border-slate-700/30' // label-ok: code panel, highlighter theme; palette-ok: code panel, highlighter theme; design-ok: code panel, highlighter theme
 
 interface EvidenceTabProps {
   evidence: Evidence[]
@@ -381,8 +385,10 @@ export function EvidenceTab({ evidence, finding, validation = true }: EvidenceTa
   // The empty state only when every source is empty and none is still loading.
   const showEmpty = !hasAnyContent && !validationLoading && !attachmentsLoading && !attachmentsError
 
+  // One flat block per kind of evidence (decision D5): the list draws one
+  // rule between blocks, so no section carries its own frame or separator.
   return (
-    <div className="space-y-6">
+    <DetailSectionList>
       {showEmpty && (
         <EmptyState
           icon={Paperclip}
@@ -397,14 +403,10 @@ export function EvidenceTab({ evidence, finding, validation = true }: EvidenceTa
 
       {/* What the tool sent and received (masked; reveal is audited) */}
       {finding?.id && toolEvidence.length > 0 && (
-        <div>
-          <h3 className="mb-3 flex items-center gap-2 font-semibold">
-            <ArrowUpRight className="h-4 w-4" />
-            {t('findings.evidenceTab.toolEvidence', 'Tool evidence')}
-            <Badge variant="secondary" className="text-xs">
-              {toolEvidence.length}
-            </Badge>
-          </h3>
+        <DetailSectionBlock
+          title={t('findings.evidenceTab.toolEvidence', 'Tool evidence')}
+          count={toolEvidence.length}
+        >
           <FindingEvidenceItems
             findingId={finding.id}
             items={toolEvidence}
@@ -420,7 +422,7 @@ export function EvidenceTab({ evidence, finding, validation = true }: EvidenceTa
                 : undefined
             }
           />
-        </div>
+        </DetailSectionBlock>
       )}
 
       {/* Validation (CTEM Stage-4): re-check + evidence timeline */}
@@ -428,26 +430,21 @@ export function EvidenceTab({ evidence, finding, validation = true }: EvidenceTa
         <>
           {validation && <ValidationEvidencePanel findingId={finding.id} />}
           {showComplianceCard && <ComplianceMappingCard findingId={finding.id} />}
-          <Separator />
         </>
       )}
 
       {/* Affected Code - File location with repository link */}
       {hasAffectedCode && finding?.filePath && (
-        <div>
-          <h3 className="mb-3 flex items-center gap-2 font-semibold">
-            <Code className="h-4 w-4" />
-            {t('findings.evidenceTab.affectedCode', 'Affected Code')}
-          </h3>
+        <DetailSectionBlock title={t('findings.evidenceTab.affectedCode', 'Affected code')}>
           <div className="rounded-lg border bg-muted/30 p-4">
             <div className="flex items-center justify-between gap-4">
               <div className="min-w-0 flex-1">
                 {repositoryCodeUrl ? (
                   <SafeExternalLink
                     href={repositoryCodeUrl}
-                    className="text-sm font-mono text-primary hover:text-primary/80 hover:underline break-all inline-flex items-center gap-1"
+                    className="text-sm font-mono text-primary hover:text-primary/80 hover:underline break-words inline-flex items-center gap-1"
                   >
-                    {finding.filePath}
+                    <BreakText>{finding.filePath}</BreakText>
                     {finding.startLine && (
                       <span className="text-muted-foreground">
                         :{finding.startLine}
@@ -459,8 +456,8 @@ export function EvidenceTab({ evidence, finding, validation = true }: EvidenceTa
                     <ExternalLink className="h-3 w-3 shrink-0 ms-1" />
                   </SafeExternalLink>
                 ) : (
-                  <p className="text-sm font-mono break-all">
-                    {finding.filePath}
+                  <p className="text-sm font-mono break-words">
+                    <BreakText>{finding.filePath}</BreakText>
                     {finding.startLine && (
                       <span className="text-muted-foreground">
                         :{finding.startLine}
@@ -481,16 +478,15 @@ export function EvidenceTab({ evidence, finding, validation = true }: EvidenceTa
               </div>
             </div>
           </div>
-        </div>
+        </DetailSectionBlock>
       )}
 
       {/* The code around the finding (lines of the finding flagged) */}
       {codeView && finding && (
-        <div className="space-y-2">
-          <h3 className="flex items-center gap-2 font-semibold">
-            <Code className="h-4 w-4" />
-            {t('findings.evidenceTab.codeContext', 'Code Context')}
-          </h3>
+        <DetailSectionBlock
+          title={t('findings.evidenceTab.codeContext', 'Code context')}
+          className="space-y-2"
+        >
           <div className="flex items-center gap-2">
             <span className="min-w-0 truncate font-mono text-xs text-muted-foreground">
               {finding.filePath || t('findings.evidenceTab.codeFallback', 'code')}
@@ -519,411 +515,362 @@ export function EvidenceTab({ evidence, finding, validation = true }: EvidenceTa
               path={finding.filePath}
             />
           </div>
-        </div>
+        </DetailSectionBlock>
       )}
 
       {/* Evidence Items */}
       {hasEvidence && (
-        <>
-          {hasCodeSnippets && <Separator />}
+        <DetailSectionBlock
+          title={t('findings.evidenceTab.evidenceN', 'Evidence')}
+          count={evidence.length}
+        >
           <div className="space-y-4">
-            <div className="flex items-center justify-between">
-              <h3 className="flex items-center gap-2 font-semibold">
-                <Paperclip className="h-4 w-4" />
-                {t('findings.evidenceTab.evidenceN', 'Evidence ({count})', {
-                  count: evidence.length,
-                })}
-              </h3>
-            </div>
+            {evidence.map((item) => {
+              const typeConfig = EVIDENCE_TYPE_CONFIG[item.type]
 
-            <div className="space-y-4">
-              {evidence.map((item) => {
-                const typeConfig = EVIDENCE_TYPE_CONFIG[item.type]
-
-                return (
-                  <div key={item.id} className="rounded-lg border p-4">
-                    <div className="mb-3 flex items-start justify-between">
-                      <div className="flex items-center gap-3">
-                        <div className="bg-muted flex h-8 w-8 items-center justify-center rounded">
-                          {EVIDENCE_ICONS[item.type]}
-                        </div>
-                        <div>
-                          <h4 className="font-medium">{item.title}</h4>
-                          <div className="text-muted-foreground mt-1 flex items-center gap-2 text-xs">
-                            <Badge variant="outline" className="text-xs">
-                              {typeConfig.label}
-                            </Badge>
-                            <span className="flex items-center gap-1">
-                              <Calendar className="h-3 w-3" />
-                              {formatDate(item.createdAt)}
-                            </span>
-                          </div>
-                        </div>
+              return (
+                <div key={item.id} className="rounded-lg border p-4">
+                  <div className="mb-3 flex items-start justify-between">
+                    <div className="flex items-center gap-3">
+                      <div className="bg-muted flex h-8 w-8 items-center justify-center rounded">
+                        {EVIDENCE_ICONS[item.type]}
                       </div>
-                      <div className="flex items-center gap-2">
-                        <Avatar className="h-6 w-6">
-                          <AvatarFallback className="text-meta">
-                            {getInitials(item.createdBy.name)}
-                          </AvatarFallback>
-                        </Avatar>
-                        <span className="text-muted-foreground text-xs">{item.createdBy.name}</span>
+                      <div>
+                        <h4 className="font-medium">{item.title}</h4>
+                        <div className="text-muted-foreground mt-1 flex items-center gap-2 text-xs">
+                          <Badge variant="outline" className="text-xs">
+                            {typeConfig.label}
+                          </Badge>
+                          <span className="flex items-center gap-1">
+                            <Calendar className="h-3 w-3" />
+                            {formatDate(item.createdAt)}
+                          </span>
+                        </div>
                       </div>
                     </div>
-                    {renderEvidenceContent(item)}
+                    <div className="flex items-center gap-2">
+                      <Avatar className="h-6 w-6">
+                        <AvatarFallback className="text-meta">
+                          {getInitials(item.createdBy.name)}
+                        </AvatarFallback>
+                      </Avatar>
+                      <span className="text-muted-foreground text-xs">{item.createdBy.name}</span>
+                    </div>
                   </div>
-                )
-              })}
-            </div>
+                  {renderEvidenceContent(item)}
+                </div>
+              )
+            })}
           </div>
-        </>
+        </DetailSectionBlock>
       )}
 
       {/* Stack Traces */}
       {hasStacks && (
-        <>
-          {(hasCodeSnippets || hasEvidence) && <Separator />}
-          <div className="space-y-4">
-            <h3 className="flex items-center gap-2 font-semibold">
-              <Layers className="h-4 w-4" />
-              {t('findings.evidenceTab.stackTraces', 'Stack Traces ({count})', {
-                count: stacks.length,
-              })}
-            </h3>
+        <DetailSectionBlock
+          title={t('findings.evidenceTab.stackTraces', 'Stack traces')}
+          count={stacks.length}
+        >
+          <div className="space-y-3">
+            {stacks.map((stack, stackIndex) => {
+              const isExpanded = expandedStacks.has(stackIndex)
+              const frames = stack.frames || []
+              const displayFrames = isExpanded ? frames : frames.slice(0, 3)
+              const hasMoreFrames = frames.length > 3
 
-            <div className="space-y-3">
-              {stacks.map((stack, stackIndex) => {
-                const isExpanded = expandedStacks.has(stackIndex)
-                const frames = stack.frames || []
-                const displayFrames = isExpanded ? frames : frames.slice(0, 3)
-                const hasMoreFrames = frames.length > 3
-
-                return (
-                  <div key={stackIndex} className="rounded-lg border">
-                    {stack.message && (
-                      <div className="border-b bg-muted/30 px-4 py-2">
-                        <p className="text-sm font-medium">{toDisplayText(stack.message)}</p>
-                      </div>
-                    )}
-                    <div className="p-4">
-                      <div className="space-y-2">
-                        {displayFrames.map((frame, frameIndex) => (
-                          <div
-                            key={frameIndex}
-                            className="flex items-start gap-2 text-sm font-mono"
-                          >
-                            <span className="text-muted-foreground w-6 text-end">
-                              {frameIndex + 1}.
-                            </span>
-                            <div className="flex-1 min-w-0">
-                              {frame.location?.path && (
-                                <span className="text-primary break-words">
-                                  {toDisplayText(frame.location.path)}
-                                  {frame.location.start_line && (
-                                    <span className="text-muted-foreground">
-                                      :{frame.location.start_line}
-                                      {frame.location.start_column &&
-                                        `:${frame.location.start_column}`}
-                                    </span>
-                                  )}
-                                </span>
-                              )}
-                              {frame.module && (
-                                <span className="text-muted-foreground ms-2">
-                                  ({toDisplayText(frame.module)})
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                      {hasMoreFrames && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="mt-2 w-full text-xs"
-                          onClick={() => toggleStackExpand(stackIndex)}
-                        >
-                          {isExpanded ? (
-                            <>
-                              <ChevronUp className="me-1 h-3 w-3" />{' '}
-                              {t('findings.evidenceTab.showLess', 'Show Less')}
-                            </>
-                          ) : (
-                            <>
-                              <ChevronDown className="me-1 h-3 w-3" />{' '}
-                              {t('findings.evidenceTab.showAllFrames', 'Show All {count} Frames', {
-                                count: frames.length,
-                              })}
-                            </>
-                          )}
-                        </Button>
-                      )}
+              return (
+                <div key={stackIndex} className="rounded-lg border">
+                  {stack.message && (
+                    <div className="border-b bg-muted/30 px-4 py-2">
+                      <p className="text-sm font-medium">{toDisplayText(stack.message)}</p>
                     </div>
+                  )}
+                  <div className="p-4">
+                    <div className="space-y-2">
+                      {displayFrames.map((frame, frameIndex) => (
+                        <div key={frameIndex} className="flex items-start gap-2 text-sm font-mono">
+                          <span className="text-muted-foreground w-6 text-end">
+                            {frameIndex + 1}.
+                          </span>
+                          <div className="flex-1 min-w-0">
+                            {frame.location?.path && (
+                              <span className="text-primary break-words">
+                                {toDisplayText(frame.location.path)}
+                                {frame.location.start_line && (
+                                  <span className="text-muted-foreground">
+                                    :{frame.location.start_line}
+                                    {frame.location.start_column &&
+                                      `:${frame.location.start_column}`}
+                                  </span>
+                                )}
+                              </span>
+                            )}
+                            {frame.module && (
+                              <span className="text-muted-foreground ms-2">
+                                ({toDisplayText(frame.module)})
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                    {hasMoreFrames && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="mt-2 w-full text-xs"
+                        onClick={() => toggleStackExpand(stackIndex)}
+                      >
+                        {isExpanded ? (
+                          <>
+                            <ChevronUp className="me-1 h-3 w-3" />{' '}
+                            {t('findings.evidenceTab.showLess', 'Show Less')}
+                          </>
+                        ) : (
+                          <>
+                            <ChevronDown className="me-1 h-3 w-3" />{' '}
+                            {t('findings.evidenceTab.showAllFrames', 'Show All {count} Frames', {
+                              count: frames.length,
+                            })}
+                          </>
+                        )}
+                      </Button>
+                    )}
                   </div>
-                )
-              })}
-            </div>
+                </div>
+              )
+            })}
           </div>
-        </>
+        </DetailSectionBlock>
       )}
 
       {/* Related Locations */}
       {hasRelatedLocations && (
-        <>
-          {(hasCodeSnippets || hasEvidence || hasStacks) && <Separator />}
-          <div className="space-y-4">
-            <h3 className="flex items-center gap-2 font-semibold">
-              <MapPin className="h-4 w-4" />
-              {t('findings.evidenceTab.relatedLocations', 'Related Locations ({count})', {
-                count: relatedLocations.length,
-              })}
-            </h3>
-
-            <div className="space-y-3">
-              {relatedLocations.map((loc, index) => {
-                const locSnippet = loc.context_snippet || loc.snippet
-                return (
-                  <div key={loc.id || index} className="rounded-lg border overflow-hidden">
-                    <div className="flex items-start gap-3 p-3 bg-muted/30">
-                      <div className="bg-muted flex h-6 w-6 items-center justify-center rounded text-xs font-mono">
-                        {loc.id || index + 1}
-                      </div>
-                      <div className="flex-1 min-w-0">
-                        {loc.path ? (
-                          <p className="text-sm font-mono text-primary break-all">
-                            {toDisplayText(loc.path)}
-                            {loc.start_line && (
-                              <span className="text-muted-foreground">
-                                :{loc.start_line}
-                                {loc.start_column && `:${loc.start_column}`}
-                              </span>
-                            )}
-                          </p>
-                        ) : (
-                          <p className="text-sm font-mono text-muted-foreground">
-                            {t('findings.evidenceTab.locationN', 'Location {n}', { n: index + 1 })}
-                          </p>
-                        )}
-                        {loc.message && (
-                          <p className="text-muted-foreground text-sm mt-1">
-                            {toDisplayText(loc.message)}
-                          </p>
-                        )}
-                      </div>
+        <DetailSectionBlock
+          title={t('findings.evidenceTab.relatedLocations', 'Related locations')}
+          count={relatedLocations.length}
+        >
+          <div className="space-y-3">
+            {relatedLocations.map((loc, index) => {
+              const locSnippet = loc.context_snippet || loc.snippet
+              return (
+                <div key={loc.id || index} className="rounded-lg border overflow-hidden">
+                  <div className="flex items-start gap-3 p-3 bg-muted/30">
+                    <div className="bg-muted flex h-6 w-6 items-center justify-center rounded text-xs font-mono">
+                      {loc.id || index + 1}
                     </div>
-                    {locSnippet && (
-                      <div className="bg-[#1e1e2e] p-3 border-t border-slate-700/30">
-                        <CodeHighlighter
-                          code={locSnippet}
-                          filePath={loc.path}
-                          className="bg-transparent"
-                          showLineNumbers={true}
-                          startLine={loc.start_line || 1}
-                        />
-                      </div>
-                    )}
+                    <div className="flex-1 min-w-0">
+                      {loc.path ? (
+                        <p className="text-sm font-mono text-primary break-all">
+                          {toDisplayText(loc.path)}
+                          {loc.start_line && (
+                            <span className="text-muted-foreground">
+                              :{loc.start_line}
+                              {loc.start_column && `:${loc.start_column}`}
+                            </span>
+                          )}
+                        </p>
+                      ) : (
+                        <p className="text-sm font-mono text-muted-foreground">
+                          {t('findings.evidenceTab.locationN', 'Location {n}', { n: index + 1 })}
+                        </p>
+                      )}
+                      {loc.message && (
+                        <p className="text-muted-foreground text-sm mt-1">
+                          {toDisplayText(loc.message)}
+                        </p>
+                      )}
+                    </div>
                   </div>
-                )
-              })}
-            </div>
+                  {locSnippet && (
+                    <div className={SNIPPET_PANEL}>
+                      <CodeHighlighter
+                        code={locSnippet}
+                        filePath={loc.path}
+                        className="bg-transparent"
+                        showLineNumbers={true}
+                        startLine={loc.start_line || 1}
+                      />
+                    </div>
+                  )}
+                </div>
+              )
+            })}
           </div>
-        </>
+        </DetailSectionBlock>
       )}
 
       {/* Attachments */}
       {hasAttachments && (
-        <>
-          {(hasCodeSnippets || hasEvidence || hasStacks || hasRelatedLocations) && <Separator />}
-          <div className="space-y-4">
-            <h3 className="flex items-center gap-2 font-semibold">
-              <Link2 className="h-4 w-4" />
-              {t('findings.evidenceTab.attachments', 'Attachments ({count})', {
-                count: attachments.length,
-              })}
-            </h3>
+        <DetailSectionBlock
+          title={t('findings.evidenceTab.attachments', 'Attachments')}
+          count={attachments.length}
+        >
+          <div className="space-y-2">
+            {attachments.map((attachment, index) => {
+              const uri = attachment.artifact_location?.uri
+              const isExternal = uri?.startsWith('http://') || uri?.startsWith('https://')
 
-            <div className="space-y-2">
-              {attachments.map((attachment, index) => {
-                const uri = attachment.artifact_location?.uri
-                const isExternal = uri?.startsWith('http://') || uri?.startsWith('https://')
-
-                // Get icon based on attachment type
-                const getAttachmentIcon = () => {
-                  switch (attachment.type) {
-                    case 'screenshot':
-                      return <FileImage className="h-4 w-4" />
-                    case 'code':
-                      return <FileCode className="h-4 w-4" />
-                    case 'document':
-                      return <FileText className="h-4 w-4" />
-                    case 'reference':
-                    case 'evidence':
-                      return <ExternalLink className="h-4 w-4" />
-                    default:
-                      return <Paperclip className="h-4 w-4" />
-                  }
+              // Get icon based on attachment type
+              const getAttachmentIcon = () => {
+                switch (attachment.type) {
+                  case 'screenshot':
+                    return <FileImage className="h-4 w-4" />
+                  case 'code':
+                    return <FileCode className="h-4 w-4" />
+                  case 'document':
+                    return <FileText className="h-4 w-4" />
+                  case 'reference':
+                  case 'evidence':
+                    return <ExternalLink className="h-4 w-4" />
+                  default:
+                    return <Paperclip className="h-4 w-4" />
                 }
+              }
 
-                // Get type label
-                const getTypeLabel = () => {
-                  switch (attachment.type) {
-                    case 'evidence':
-                      return t('findings.evidenceTab.typeEvidence', 'Evidence')
-                    case 'screenshot':
-                      return t('findings.evidenceTab.typeScreenshot', 'Screenshot')
-                    case 'document':
-                      return t('findings.evidenceTab.typeDocument', 'Document')
-                    case 'reference':
-                      return t('findings.evidenceTab.typeReference', 'Reference')
-                    case 'code':
-                      return t('findings.evidenceTab.typeCode', 'Code')
-                    default:
-                      return t('findings.evidenceTab.typeAttachment', 'Attachment')
-                  }
+              // Get type label
+              const getTypeLabel = () => {
+                switch (attachment.type) {
+                  case 'evidence':
+                    return t('findings.evidenceTab.typeEvidence', 'Evidence')
+                  case 'screenshot':
+                    return t('findings.evidenceTab.typeScreenshot', 'Screenshot')
+                  case 'document':
+                    return t('findings.evidenceTab.typeDocument', 'Document')
+                  case 'reference':
+                    return t('findings.evidenceTab.typeReference', 'Reference')
+                  case 'code':
+                    return t('findings.evidenceTab.typeCode', 'Code')
+                  default:
+                    return t('findings.evidenceTab.typeAttachment', 'Attachment')
                 }
+              }
 
-                return (
-                  <div key={index} className="rounded-lg border bg-muted/30 p-3">
-                    <div className="flex items-start gap-3">
-                      <div className="bg-muted flex h-8 w-8 items-center justify-center rounded">
-                        {getAttachmentIcon()}
+              return (
+                <div key={index} className="rounded-lg border bg-muted/30 p-3">
+                  <div className="flex items-start gap-3">
+                    <div className="bg-muted flex h-8 w-8 items-center justify-center rounded">
+                      {getAttachmentIcon()}
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <div className="flex items-center gap-2">
+                        <Badge variant="outline" className="text-xs">
+                          {getTypeLabel()}
+                        </Badge>
                       </div>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2">
-                          <Badge variant="outline" className="text-xs">
-                            {getTypeLabel()}
-                          </Badge>
+                      {attachment.description && (
+                        <p className="text-sm mt-1">{attachment.description}</p>
+                      )}
+                      {uri && (
+                        <div className="mt-2">
+                          {isExternal ? (
+                            <SafeExternalLink
+                              href={uri}
+                              className="text-sm text-primary hover:underline break-words inline-flex items-center gap-1"
+                            >
+                              {uri}
+                              <ExternalLink className="h-3 w-3 flex-shrink-0" />
+                            </SafeExternalLink>
+                          ) : (
+                            <p className="text-sm font-mono text-muted-foreground break-all">
+                              {uri}
+                            </p>
+                          )}
                         </div>
-                        {attachment.description && (
-                          <p className="text-sm mt-1">{attachment.description}</p>
-                        )}
-                        {uri && (
-                          <div className="mt-2">
-                            {isExternal ? (
-                              <SafeExternalLink
-                                href={uri}
-                                className="text-sm text-primary hover:underline break-words inline-flex items-center gap-1"
-                              >
-                                {uri}
-                                <ExternalLink className="h-3 w-3 flex-shrink-0" />
-                              </SafeExternalLink>
-                            ) : (
-                              <p className="text-sm font-mono text-muted-foreground break-all">
-                                {uri}
-                              </p>
-                            )}
-                          </div>
-                        )}
-                      </div>
+                      )}
                     </div>
                   </div>
-                )
-              })}
-            </div>
+                </div>
+              )
+            })}
           </div>
-        </>
+        </DetailSectionBlock>
       )}
 
       {attachmentsError && (
-        <>
-          <Separator />
-          <SectionLoadError
-            title={t('findings.detail.section.uploadedFiles', 'the uploaded files')}
-            onRetry={() => void retryAttachments()}
-          />
-        </>
+        <SectionLoadError
+          title={t('findings.detail.section.uploadedFiles', 'the uploaded files')}
+          onRetry={() => void retryAttachments()}
+        />
       )}
 
       {/* Uploaded Attachments from API (pentest/manual findings) */}
       {hasApiAttachments && (
-        <>
-          <Separator />
-          <div>
-            <h3 className="mb-3 flex items-center gap-2 font-semibold">
-              <Paperclip className="h-4 w-4" />
-              {t('findings.evidenceTab.uploaded', 'Uploaded Evidence ({count})', {
-                count: apiAttachments.length,
-              })}
-            </h3>
-            <div className="space-y-3">
-              {/* A file the malware scanner flagged is never shown inline. */}
-              {apiAttachments.filter(isMalwareFlagged).map((att) => (
-                <FlaggedAttachmentRow
-                  key={att.id}
-                  filename={att.filename}
-                  url={att.url}
-                  signature={att.scan_result}
-                />
-              ))}
-              {apiAttachments.filter(
-                (a) => !isMalwareFlagged(a) && a.content_type.startsWith('image/')
-              ).length > 0 && (
-                <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-                  {apiAttachments
-                    .filter((a) => !isMalwareFlagged(a) && a.content_type.startsWith('image/'))
-                    .map((att) => {
-                      const imgSrc = safeImageSrc(att.url)
-                      return (
-                        <SafeExternalLink
-                          key={att.id}
-                          href={att.url}
-                          className="group relative aspect-video rounded-lg border bg-muted overflow-hidden"
-                        >
-                          {/* unoptimized: attachments are served behind the session cookie,
+        <DetailSectionBlock
+          title={t('findings.evidenceTab.uploaded', 'Uploaded evidence')}
+          count={apiAttachments.length}
+        >
+          <div className="space-y-3">
+            {/* A file the malware scanner flagged is never shown inline. */}
+            {apiAttachments.filter(isMalwareFlagged).map((att) => (
+              <FlaggedAttachmentRow
+                key={att.id}
+                filename={att.filename}
+                url={att.url}
+                signature={att.scan_result}
+              />
+            ))}
+            {apiAttachments.filter(
+              (a) => !isMalwareFlagged(a) && a.content_type.startsWith('image/')
+            ).length > 0 && (
+              <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+                {apiAttachments
+                  .filter((a) => !isMalwareFlagged(a) && a.content_type.startsWith('image/'))
+                  .map((att) => {
+                    const imgSrc = safeImageSrc(att.url)
+                    return (
+                      <SafeExternalLink
+                        key={att.id}
+                        href={att.url}
+                        className="group relative aspect-video rounded-lg border bg-muted overflow-hidden"
+                      >
+                        {/* unoptimized: attachments are served behind the session cookie,
                               which the image optimizer cannot send. */}
-                          {imgSrc && (
-                            <Image
-                              src={imgSrc}
-                              alt={att.filename}
-                              fill
-                              unoptimized
-                              sizes="(min-width: 768px) 33vw, 50vw"
-                              className="object-cover"
-                            />
-                          )}
-                          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent p-2">
-                            <p className="text-xs text-white font-medium truncate">
-                              {att.filename}
-                            </p>
-                          </div>
-                        </SafeExternalLink>
-                      )
-                    })}
-                </div>
-              )}
-              {apiAttachments
-                .filter((a) => !isMalwareFlagged(a) && !a.content_type.startsWith('image/'))
-                .map((att) => (
-                  <SafeExternalLink
-                    key={att.id}
-                    href={att.url}
-                    onClick={(e) => {
-                      e.preventDefault()
-                      void openAttachmentDownload(att.url)
-                    }}
-                    className="flex items-center gap-3 rounded-lg border p-3 hover:bg-muted/50 transition-colors"
-                  >
-                    <Paperclip className="h-4 w-4 text-muted-foreground flex-shrink-0" />
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium truncate">{att.filename}</p>
-                      <p className="text-xs text-muted-foreground">
-                        {att.content_type}, {(att.size / 1024).toFixed(1)} KB
-                      </p>
-                    </div>
-                  </SafeExternalLink>
-                ))}
-            </div>
+                        {imgSrc && (
+                          <Image
+                            src={imgSrc}
+                            alt={att.filename}
+                            fill
+                            unoptimized
+                            sizes="(min-width: 768px) 33vw, 50vw"
+                            className="object-cover"
+                          />
+                        )}
+                        <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent p-2">
+                          <p className="text-xs text-white font-medium truncate">{att.filename}</p>
+                        </div>
+                      </SafeExternalLink>
+                    )
+                  })}
+              </div>
+            )}
+            {apiAttachments
+              .filter((a) => !isMalwareFlagged(a) && !a.content_type.startsWith('image/'))
+              .map((att) => (
+                <SafeExternalLink
+                  key={att.id}
+                  href={att.url}
+                  onClick={(e) => {
+                    e.preventDefault()
+                    void openAttachmentDownload(att.url)
+                  }}
+                  className="flex items-center gap-3 rounded-lg border p-3 hover:bg-muted/50 transition-colors"
+                >
+                  <Paperclip className="h-4 w-4 text-muted-foreground flex-shrink-0" />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium truncate">{att.filename}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {att.content_type}, {(att.size / 1024).toFixed(1)} KB
+                    </p>
+                  </div>
+                </SafeExternalLink>
+              ))}
           </div>
-        </>
+        </DetailSectionBlock>
       )}
 
       {/* Manual evidence notes (operator-authored) */}
-      {finding?.id && (
-        <>
-          <Separator />
-          <ManualEvidenceNotesSection findingId={finding.id} />
-        </>
-      )}
-    </div>
+      {finding?.id && <ManualEvidenceNotesSection findingId={finding.id} />}
+    </DetailSectionList>
   )
 }
