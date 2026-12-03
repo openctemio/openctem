@@ -212,6 +212,18 @@ describe('SettingsPage', () => {
     )
   })
 
+  it('keeps a banner that renders nothing out of the page rhythm', () => {
+    const Nothing = () => null
+    render(
+      <SettingsPage title="Members" banners={<Nothing />}>
+        <SettingsSection framed id="a" title="People" />
+      </SettingsPage>
+    )
+    const wrap = document.querySelector('[data-slot="settings-banners"]') as HTMLElement
+    expect(wrap).toBeEmptyDOMElement()
+    expect(wrap.className).toContain('empty:hidden')
+  })
+
   it('shows placeholders, not the sections, while loading', () => {
     render(
       <SettingsPage title="General" state="loading">
