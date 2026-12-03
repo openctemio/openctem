@@ -738,6 +738,7 @@
   "assets.lifecycle.status.unknown": "Unknown",
   "assets.lifecycle.status.unknown.hint": "Unrecognised status value.",
   "assets.lineage.confidence": "Confidence",
+  "assets.lineage.confidenceValue": "{n}%",
   "assets.lineage.errorTitle": "discovery lineage",
   "assets.lineage.firstFound": "First found",
   "assets.lineage.hidden": "Hidden asset",
