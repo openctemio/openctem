@@ -435,9 +435,11 @@ describe('BasicInfoStep', () => {
     render(<BasicInfoStep data={{ ...DEFAULT_NEW_SCAN, name: 'x' }} onChange={vi.fn()} />)
     const notes = screen.getAllByTestId('skipped-note')
     expect(notes.length).toBeGreaterThan(0)
+    // The capability in words, never its id (capture.screenshot).
     expect(notes[0]).toHaveTextContent(
-      '1 optional step is skipped until a tool for it is installed: capture.screenshot'
+      /^1 optional step is skipped until a tool for it is installed: (Screenshots|Capture screenshot)$/
     )
+    expect(notes[0]).not.toHaveTextContent('capture.screenshot')
     expect(screen.getByRole('radio', { name: 'Passive discovery' })).toBeEnabled()
   })
 })
