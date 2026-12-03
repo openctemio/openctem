@@ -1,31 +1,33 @@
 import { describe, expect, it } from 'vitest'
 import { displayTitle, userTags } from '../finding-display'
 
-const sca = (title: string, pkg?: string) =>
-  displayTitle({
-    title,
-    source: 'sca',
-    component: pkg ? { name: pkg, version: '1', ecosystem: 'pypi' } : undefined,
-  })
+const sca = (title: string) => displayTitle({ title, source: 'sca' })
 
 describe('displayTitle', () => {
   it('drops a package prefix the title repeats', () => {
-    expect(sca('django: Django SQL injection', 'Django')).toBe('Django SQL injection')
-    expect(sca('Django: Django: SQL Injection via crafted column aliases', 'Django')).toBe(
-      'SQL Injection via crafted column aliases in Django'
+    expect(sca('django: Django SQL injection')).toBe('Django SQL injection')
+    expect(sca('Django: Django: SQL Injection via crafted column aliases')).toBe(
+      'Django: SQL Injection via crafted column aliases'
     )
+    expect(sca('python-jinja2: jinja2 sandbox escape')).toBe('jinja2 sandbox escape')
   })
-  it('moves the package to the end when the rest does not name it', () => {
-    expect(sca('PyYAML: arbitrary command execution', 'PyYAML')).toBe(
-      'Arbitrary command execution in PyYAML'
+  it('never re-cases or reorders the words of the title', () => {
+    // The drawer once read "Glibc ld.so … in libc6" while the list and the
+    // page read the stored title: one helper, one text, for every view.
+    expect(sca('libc6: glibc ld.so buffer overflow via GLIBC_TUNABLES')).toBe(
+      'libc6: glibc ld.so buffer overflow via GLIBC_TUNABLES'
     )
-    expect(sca('python-jinja2: str.format allows a sandbox escape', 'Jinja2')).toBe(
-      'str.format allows a sandbox escape in Jinja2'
-    )
+    expect(sca('PyYAML: arbitrary command execution')).toBe('PyYAML: arbitrary command execution')
   })
   it('keeps a prefix that is another package', () => {
-    expect(sca('express: "qs" prototype poisoning', 'qs')).toBe('express: "qs" prototype poisoning')
-    expect(sca('Plain title', 'x')).toBe('Plain title')
+    expect(sca('express: "qs" prototype poisoning')).toBe('express: "qs" prototype poisoning')
+    expect(sca('Plain title')).toBe('Plain title')
+  })
+  it('gives a list row and the full record the same text', () => {
+    // A list row carries no package record; the full record does. Same title.
+    const row = { title: 'libc6: glibc ld.so overflow', source: 'sca' as const }
+    const full = { ...row, component: { name: 'libc6', version: '2.36', ecosystem: 'deb' } }
+    expect(displayTitle(row)).toBe(displayTitle(full))
   })
   it('names a secret by its kind and file', () => {
     expect(

@@ -803,7 +803,7 @@ function ConnectionAndIdentity({
                 day: 'numeric',
               })}{' '}
               <span className="text-muted-foreground">
-                (<RelativeTime date={sensor.created_at} className="text-inherit" />)
+                (<RelativeTime date={sensor.created_at} past className="text-inherit" />)
               </span>
             </span>
           )}
@@ -998,7 +998,7 @@ function SensorJobs({ sensor }: { sensor: Sensor }) {
                 <MetaLine
                   items={[
                     <MetaItem key="queued" label={t('sensors.detail.jobs.queued', 'queued')}>
-                      <RelativeTime date={c.created_at} />
+                      <RelativeTime date={c.created_at} past />
                     </MetaItem>,
                     c.started_at && c.completed_at ? (
                       <span key="took" className="tabular-nums">

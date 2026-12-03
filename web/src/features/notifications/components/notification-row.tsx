@@ -5,7 +5,7 @@ import { Info } from 'lucide-react'
 import { SeverityBadge } from '@/features/shared/components/severity-badge'
 import type { Severity } from '@/features/shared/types'
 import { useTranslation } from '@/context/i18n-provider'
-import { formatRelativeTime } from '@/lib/format-metric'
+import { formatTimeAgo } from '@/lib/format-metric'
 import { safeInternalHref } from '@/lib/safe-href'
 import { hasServerText, messageOf, serverText } from '@/lib/server-text'
 import { toDisplayBlock, toDisplayText } from '@/lib/untrusted-text'
@@ -128,7 +128,7 @@ export function NotificationRow({
           </p>
         )}
         <p className={cn(compact ? 'text-cap text-fg-dim' : 'text-xs text-muted-foreground')}>
-          {typeLabel}, {formatRelativeTime(notification.created_at, locale)}
+          {typeLabel}, {formatTimeAgo(notification.created_at, locale)}
         </p>
       </div>
       {/* One unread dot in a fixed end column, so read and unread rows keep

@@ -158,6 +158,24 @@ describe('fix plan', () => {
     expect(document.querySelector('[data-slot="sla-countdown"]')?.textContent).toMatch(/overdue/)
   })
 
+  it('shows a passed deadline as the overdue mark alone, the date in its title', () => {
+    // A date with a year beside the mark ("Oct 10, 2025" + "419 d overdue")
+    // is wider than the due column, and the two were drawn over each other.
+    s.list.data = page([task('late', 5, { deadline: '2020-01-01T00:00:00Z' })])
+    render(<FixPlan />)
+    const cell = document.querySelector('[data-slot="plan-deadline"]') as HTMLElement
+    expect(cell.querySelector('[data-slot="sla-countdown"]')).not.toBeNull()
+    expect(cell.textContent).not.toMatch(/2020/)
+    expect(cell.getAttribute('title')).toMatch(/2020/)
+  })
+
+  it('shows a deadline still ahead as its date, with no overdue mark', () => {
+    render(<FixPlan />)
+    const cell = document.querySelector('[data-slot="plan-deadline"]') as HTMLElement
+    expect(cell.textContent).toMatch(/2099/)
+    expect(cell.querySelector('[data-slot="sla-countdown"]')).toBeNull()
+  })
+
   it('a row opens the task quick view, not the page', () => {
     render(<FixPlan />)
     fireEvent.click(screen.getAllByText('Task b')[0])

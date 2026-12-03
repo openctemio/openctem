@@ -28,11 +28,12 @@ import {
   useRunSimulation,
   type Simulation,
 } from '@/features/simulation/api/use-simulation-api'
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 
 // Theme tokens only: a bypass is the one outcome worth colouring.
 function ResultBadge({ result }: { result: string }) {
   const { t } = useTranslation()
-  if (!result) return <span className="text-xs text-muted-foreground">—</span>
+  if (!result) return <EmptyCell />
   const bypassed = result === 'bypassed'
   return (
     <Badge
