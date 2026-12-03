@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/lib/pq"
@@ -33,6 +34,40 @@ type FindingIssueLinkRepository struct {
 	// just confirmed, so its priority is scored again without the cap that
 	// holds an unconfirmed banner match at P2.
 	queue scoring.PriorityQueue
+	// families, when set, names the same-check family of a template
+	// scanner's rule (the template facts content); unset, no
+	// dast_same_check key is derived.
+	families CheckFamilies
+}
+
+// CheckFamilies returns the resolver of same-check families in force
+// (template id -> family id, "" for none). It is read once per derivation,
+// so a content update applies on the next batch.
+type CheckFamilies func(ctx context.Context) func(templateID string) string
+
+// SetCheckFamilies wires the same-check families (nil: none).
+func (r *FindingIssueLinkRepository) SetCheckFamilies(f CheckFamilies) { r.families = f }
+
+// templateScannerTools are the tools whose rule ids are template ids the
+// same-check families name.
+var templateScannerTools = map[string]bool{"nuclei": true}
+
+// withFamilies sets the same-check family of the batch's DAST findings of a
+// template scanner.
+func (r *FindingIssueLinkRepository) withFamilies(ctx context.Context, batch []issuelink.Finding, tools map[string]string) {
+	if r.families == nil {
+		return
+	}
+	familyOf := r.families(ctx)
+	if familyOf == nil {
+		return
+	}
+	for i := range batch {
+		f := &batch[i]
+		if f.Kind == vulnerability.IdentityKindDAST && templateScannerTools[strings.ToLower(strings.TrimSpace(tools[f.ID]))] {
+			f.Family = familyOf(f.Rule)
+		}
+	}
 }
 
 // SetPriorityQueue wires the finding priority queue (nil: a confirmation
@@ -69,7 +104,8 @@ const linkableFindingSQL = `f.status <> 'duplicate' AND NOT f.branch_only AND f.
 const (
 	linkableSelect = `
 		SELECT f.id, COALESCE(f.asset_id::text, ''), f.identity_key, COALESCE(f.file_path, ''),
-		       COALESCE(f.start_line, 0), COALESCE(f.end_line, 0), COALESCE(f.cwe_ids, '{}'), COALESCE(f.rule_id, ''), f.created_at
+		       COALESCE(f.start_line, 0), COALESCE(f.end_line, 0), COALESCE(f.cwe_ids, '{}'), COALESCE(f.rule_id, ''), f.created_at,
+		       COALESCE(f.tool_name, '')
 		FROM findings f
 		WHERE f.tenant_id = $1 AND ` + linkableFindingSQL
 	linkableAll           = linkableSelect
@@ -159,10 +195,11 @@ func (r *FindingIssueLinkRepository) derive(ctx context.Context, tenantID shared
 		return res, fmt.Errorf("lock issue links: %w", err)
 	}
 
-	batch, err := loadLinkable(ctx, tx, query, tenant, arg)
+	batch, tools, err := loadLinkable(ctx, tx, query, tenant, arg)
 	if err != nil {
 		return res, err
 	}
+	r.withFamilies(ctx, batch, tools)
 	res.Findings = len(batch)
 	if len(batch) == 0 {
 		return res, tx.Commit()
@@ -327,7 +364,7 @@ func confirmVersionMatches(ctx context.Context, tx *sql.Tx, tenant string, ids [
 }
 
 // ReportedByOpenGroup returns, of the findings ids, those that are members
-// of a vuln_asset or dast_scheme group whose primary is open and that raise no new
+// of a vuln_asset, dast_scheme or dast_same_check group whose primary is open and that raise no new
 // signal: the issue is already open and reported. A member more severe than
 // every other finding of its group is not returned: a higher severity alerts.
 // Tenant-scoped; nothing about the group leaves the store.
@@ -342,7 +379,7 @@ func (r *FindingIssueLinkRepository) ReportedByOpenGroup(ctx context.Context, te
 		FROM finding_issue_links l
 		JOIN findings m ON m.tenant_id = l.tenant_id AND m.id = l.member_id
 		JOIN findings p ON p.tenant_id = l.tenant_id AND p.id = l.primary_id
-		WHERE l.tenant_id = $1 AND l.state = 'active' AND l.rule IN ('vuln_asset', 'dast_scheme') AND l.member_id = ANY($2::uuid[])
+		WHERE l.tenant_id = $1 AND l.state = 'active' AND l.rule IN ('vuln_asset', 'dast_scheme', 'dast_same_check') AND l.member_id = ANY($2::uuid[])
 		  AND ` + vulnerability.OpenStatusSQL("p.status") + `
 		  AND NOT (dash_severity_rank(m.severity) < (
 			SELECT min(dash_severity_rank(o.severity)) FROM findings o
@@ -380,21 +417,23 @@ func nullIntArray(in []sql.NullInt64) any {
 // planner's inputs: the SAST path from the identity tuple (already
 // normalized), the secret's keyed hash only from a key built on the raw
 // value (field "secret"), never from a mask key.
-func loadLinkable(ctx context.Context, tx *sql.Tx, query string, args ...any) ([]issuelink.Finding, error) {
+func loadLinkable(ctx context.Context, tx *sql.Tx, query string, args ...any) ([]issuelink.Finding, map[string]string, error) {
 	rows, err := tx.QueryContext(ctx, query, args...)
 	if err != nil {
-		return nil, fmt.Errorf("load linkable findings: %w", err)
+		return nil, nil, fmt.Errorf("load linkable findings: %w", err)
 	}
 	defer func() { _ = rows.Close() }()
 	var out []issuelink.Finding
+	tools := map[string]string{}
 	for rows.Next() {
 		var f issuelink.Finding
 		var raw []byte
-		var filePath string
+		var filePath, tool string
 		var cwes pq.StringArray
-		if err := rows.Scan(&f.ID, &f.AssetID, &raw, &filePath, &f.StartLine, &f.EndLine, &cwes, &f.Rule, &f.CreatedAt); err != nil {
-			return nil, fmt.Errorf("scan linkable finding: %w", err)
+		if err := rows.Scan(&f.ID, &f.AssetID, &raw, &filePath, &f.StartLine, &f.EndLine, &cwes, &f.Rule, &f.CreatedAt, &tool); err != nil {
+			return nil, nil, fmt.Errorf("scan linkable finding: %w", err)
 		}
+		tools[f.ID] = tool
 		k, err := vulnerability.ParseIdentityKey(raw)
 		if err != nil {
 			continue
@@ -417,7 +456,7 @@ func loadLinkable(ctx context.Context, tx *sql.Tx, query string, args ...any) ([
 		}
 		out = append(out, f)
 	}
-	return out, rows.Err()
+	return out, tools, rows.Err()
 }
 
 // loadHolders fills in.Holders with every live finding holding one of keys,
@@ -559,6 +598,20 @@ func makeIssueLink(ctx context.Context, tx *sql.Tx, tenant string, l issuelink.L
 			WHERE p.tenant_id = $1 AND p.id = $4::uuid AND m.asset_id IS NOT DISTINCT FROM p.asset_id`,
 			tenant, l.MemberID, pc, l.PrimaryID); err != nil {
 			return false, fmt.Errorf("record detected-by-another-source activity: %w", err)
+		}
+	}
+	if l.Rule == issuelink.RuleDASTSameCheck {
+		// The original records the other check that found the same thing
+		// at the same place: every source template stays in its evidence.
+		pc, _ := json.Marshal(map[string]any{"member_id": l.MemberID, "rule": l.Rule})
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO finding_activities (tenant_id, finding_id, activity_type, actor_type, changes, source, message)
+			SELECT $1, p.id, 'detected_by_another_source', 'system', $3, 'issue_link',
+			       'Also found by the check ' || COALESCE(NULLIF(m.rule_id, ''), 'of another template') || ' (finding ' || m.id::text || ')'
+			FROM findings p JOIN findings m ON m.tenant_id = p.tenant_id AND m.id = $2::uuid
+			WHERE p.tenant_id = $1 AND p.id = $4::uuid AND m.asset_id IS NOT DISTINCT FROM p.asset_id`,
+			tenant, l.MemberID, pc, l.PrimaryID); err != nil {
+			return false, fmt.Errorf("record found-by-another-check activity: %w", err)
 		}
 	}
 	return true, nil
@@ -741,10 +794,11 @@ func (r *FindingIssueLinkRepository) planTenant(ctx context.Context, tenantID sh
 		return nil, fmt.Errorf("begin link plan: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	all, err := loadLinkable(ctx, tx, linkableAll, tenant)
+	all, tools, err := loadLinkable(ctx, tx, linkableAll, tenant)
 	if err != nil {
 		return nil, err
 	}
+	r.withFamilies(ctx, all, tools)
 	in := issuelink.Input{Batch: all, Holders: map[string][]issuelink.Holder{}, KeyKinds: map[string]string{}, Created: map[string]time.Time{}}
 	ids := make([]string, 0, len(all))
 	for _, f := range all {
