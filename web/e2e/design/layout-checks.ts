@@ -17,6 +17,9 @@
  *             the screen less 16), or an action sheet is not inside the
  *             viewport
  *   target    a row of a phone action sheet is shorter than 44 px
+ *   tabs      tabs of one strip (with its "More" button) whose vertical centres
+ *             differ by more than 1 px, or a count chip that reaches into the
+ *             2 px underline at the foot of its tab
  *
  * Elements hidden from everyone (display none, visibility hidden, opacity 0,
  * zero size) and screen-reader-only text (clipped to 1 px on purpose) are
@@ -24,7 +27,7 @@
  */
 
 export interface LayoutIssue {
-  kind: 'sideways' | 'clipped' | 'overlap' | 'popup' | 'target'
+  kind: 'sideways' | 'clipped' | 'overlap' | 'popup' | 'target' | 'tabs'
   detail: string
 }
 
@@ -132,6 +135,33 @@ export function layoutIssues(): LayoutIssue[] {
     for (const row of sheet.querySelectorAll('[data-slot="action-sheet-row"]')) {
       if (visible(row) && row.getBoundingClientRect().height < 44 - 0.5) {
         issues.push({ kind: 'target', detail: `${label(row)} is shorter than 44px` })
+      }
+    }
+  }
+
+  for (const list of document.body.querySelectorAll('[role="tablist"]')) {
+    const row = list.closest('[data-slot="tab-strip-frame"]')?.parentElement ?? list.parentElement
+    const triggers = [
+      ...list.querySelectorAll<HTMLElement>('[role="tab"]'),
+      ...(row?.querySelectorAll<HTMLElement>('[data-slot="tabs-more"]') ?? []),
+    ].filter(visible)
+    const centres = triggers.map((t) => {
+      const r = t.getBoundingClientRect()
+      return r.top + r.height / 2
+    })
+    if (centres.length > 1 && Math.max(...centres) - Math.min(...centres) > 1) {
+      issues.push({
+        kind: 'tabs',
+        detail: `tabs of one strip sit at different heights: ${label(triggers[0])}`,
+      })
+    }
+    for (const t of triggers) {
+      const tr = t.getBoundingClientRect()
+      for (const chip of t.querySelectorAll('[data-slot="tabs-count"]')) {
+        const cr = chip.getBoundingClientRect()
+        if (cr.height > 0 && (cr.bottom > tr.bottom - 2 + 0.5 || cr.top < tr.top - 0.5)) {
+          issues.push({ kind: 'tabs', detail: `${label(t)} count chip touches the underline` })
+        }
       }
     }
   }
