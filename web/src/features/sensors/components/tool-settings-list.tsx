@@ -25,7 +25,8 @@ import {
   AccordionItem,
   AccordionTrigger,
 } from '@/components/ui/accordion'
-import { Badge } from '@/components/ui/badge'
+import { SignalChip } from '@/components/ui/signal-chip'
+import { Tag } from '@/components/ui/tag'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Input } from '@/components/ui/input'
@@ -133,20 +134,12 @@ export function fieldLabel(f: ToolSettingField, tool: string, t: T): string {
 function FieldTags({ f, t }: { f: ToolSettingField; t: T }) {
   return (
     <span className="flex flex-wrap items-center gap-1">
-      {f.flag && (
-        <Badge variant="outline" className="font-mono text-[10px]">
-          {f.flag}
-        </Badge>
-      )}
-      {f.tier === 'T1' && (
-        <Badge variant="secondary" className="text-[10px]">
-          {t('sensors.toolOptions.safety.impact')}
-        </Badge>
-      )}
+      {f.flag && <Tag label={f.flag} className="font-mono" />}
+      {f.tier === 'T1' && <SignalChip>{t('sensors.toolOptions.safety.impact')}</SignalChip>}
       {f.tier === 'T2' && (
-        <Badge variant="destructive" className="text-[10px]">
+        <SignalChip tone="alert" alertText>
           {t('sensors.toolOptions.safety.dangerous')}
-        </Badge>
+        </SignalChip>
       )}
       {f.scope === 'scan' && (
         <HintText
@@ -684,15 +677,11 @@ function ToolSettingsItem({
               <span className="text-xs font-normal text-muted-foreground">{entry.meta}</span>
             )}
             {(entry.problems.length > 0 || (entry.notices?.length ?? 0) > 0) && (
-              <Badge variant="destructive" className="text-[10px]">
+              <SignalChip tone="alert" alertText>
                 {t('sensors.toolSettings.needsAttention')}
-              </Badge>
+              </SignalChip>
             )}
-            {dirty && (
-              <Badge variant="outline" className="border-warning/50 text-[10px] text-warning">
-                {t('sensors.toolSettings.unsaved')}
-              </Badge>
-            )}
+            {dirty && <SignalChip>{t('sensors.toolSettings.unsaved')}</SignalChip>}
           </span>
           <span
             className="truncate text-xs font-normal text-muted-foreground"
@@ -769,15 +758,15 @@ function ToolSettingsItem({
                               : g.name || t('sensors.toolSettings.toolGroup')}
                           </span>
                           {changedCount > 0 && (
-                            <Badge variant="secondary" className="text-[10px] font-normal">
-                              {t(
+                            <Tag
+                              label={t(
                                 mode === 'sensor'
                                   ? 'sensors.toolSettings.groupOverridden'
                                   : 'sensors.toolSettings.groupChanged',
                                 undefined,
                                 { count: changedCount }
                               )}
-                            </Badge>
+                            />
                           )}
                         </span>
                       </AccordionTrigger>
