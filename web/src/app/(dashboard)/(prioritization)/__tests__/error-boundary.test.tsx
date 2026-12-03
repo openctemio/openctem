@@ -13,7 +13,7 @@ describe('the Prioritization error boundary', () => {
     render(<PrioritizationError error={new TypeError("reading 'icon'")} reset={reset} />)
     expect(screen.getByText(/could not be shown/i)).toBeInTheDocument()
     expect(screen.queryByText(/failed to load/i)).toBeNull()
-    await userEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    await userEvent.click(screen.getByRole('button', { name: 'Try again' }))
     expect(reset).toHaveBeenCalled()
   })
 

@@ -39,6 +39,7 @@ import { copyToClipboard } from '@/lib/clipboard'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { Permission, useHasPermission } from '@/lib/permissions'
 import { useTranslation } from '@/context/i18n-provider'
+import { toolDisplayLabel } from '@/lib/tool-display-name'
 import { toDisplayBlock, toDisplayText } from '@/lib/untrusted-text'
 import { cn } from '@/lib/utils'
 import type { EvidenceItem } from '@/lib/api/generated'
@@ -763,7 +764,7 @@ function ItemFooter({ record }: { record: FindingEvidenceItem }) {
       {record.tool_name && (
         <span>
           {t('findings.evidenceItems.footerTool', 'Tool: {value}', {
-            value: toDisplayText(record.tool_name, 100),
+            value: toDisplayText(toolDisplayLabel(record.tool_name, t), 100),
           })}
         </span>
       )}
