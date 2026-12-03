@@ -264,7 +264,7 @@ export function SensorHostCell({ sensor }: { sensor: Sensor }) {
       )}
       {ip && (
         <span
-          className={cn('block truncate tabular-nums', host ? cn('text-xs', muted) : 'text-sm')}
+          className={cn('block truncate tabular-nums', host ? cn('text-cap', muted) : 'text-sm')}
           data-slot="sensor-ip"
         >
           {ip}
