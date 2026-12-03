@@ -168,23 +168,20 @@ function PathNode({ node, onOpen }: { node: PathGraphNode; onOpen?: () => void }
         {isEntry && (
           <Badge
             variant="outline"
-            className="border-destructive/30 bg-destructive/10 text-destructive gap-1 px-1.5 py-0 text-[10px]"
+            className="border-destructive/30 bg-destructive/10 text-destructive gap-1 px-1.5"
           >
             <Globe className="h-2.5 w-2.5" aria-hidden />
             {t('prioritization.pathGraph.entry', 'Entry')}
           </Badge>
         )}
         {isTarget && (
-          <span className="text-muted-foreground inline-flex items-center gap-1 text-[10px]">
+          <span className="text-muted-foreground inline-flex items-center gap-1 text-xs">
             <Target className="h-2.5 w-2.5" aria-hidden />
             {t('prioritization.pathGraph.target', 'Target')}
           </span>
         )}
         {isTarget && crit && (
-          <Badge
-            variant="outline"
-            className={cn('px-1.5 py-0 text-[10px]', CRITICALITY_BADGE_SOFT[crit])}
-          >
+          <Badge variant="outline" className={cn('px-1.5', CRITICALITY_BADGE_SOFT[crit])}>
             {CRITICALITY_LABELS[crit]}
           </Badge>
         )}
@@ -192,10 +189,7 @@ function PathNode({ node, onOpen }: { node: PathGraphNode; onOpen?: () => void }
           <span className="text-cap text-muted-foreground">{labels.exposure(node.exposure)}</span>
         )}
         {node.kev && (
-          <Badge
-            variant="outline"
-            className={cn('gap-0.5 px-1.5 py-0 text-[10px]', SEVERITY_BADGE_SOFT.critical)}
-          >
+          <Badge variant="outline" className={cn('gap-0.5 px-1.5', SEVERITY_BADGE_SOFT.critical)}>
             <AlertOctagon className="h-2.5 w-2.5" aria-hidden />
             {t('prioritization.pathGraph.kev', 'KEV')}
           </Badge>
