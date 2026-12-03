@@ -50,10 +50,14 @@ function AccordionContent({
   children,
   ...props
 }: React.ComponentProps<typeof AccordionPrimitive.Content>) {
+  // The open and close animation needs the height clipped, not the width: a
+  // row a little wider than the section (a long label, an action) stays
+  // visible instead of being cut at the section's edge with no mark. `clip`
+  // on one axis leaves the other `visible`; `hidden` would make it scroll.
   return (
     <AccordionPrimitive.Content
       data-slot="accordion-content"
-      className="data-[state=closed]:animate-accordion-up data-[state=open]:animate-accordion-down overflow-hidden text-sm"
+      className="data-[state=closed]:animate-accordion-up data-[state=open]:animate-accordion-down overflow-hidden text-sm supports-[overflow:clip]:overflow-x-visible supports-[overflow:clip]:overflow-y-clip"
       {...props}
     >
       <div className={cn('pt-0 pb-4', className)}>{children}</div>
