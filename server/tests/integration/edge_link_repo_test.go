@@ -6,6 +6,7 @@ package integration
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"sync"
 	"testing"
@@ -34,7 +35,10 @@ func edgeRepoRig(t *testing.T) (*postgres.EdgeLinkRepository, shared.ID) {
 func newEdgeLink(tenant shared.ID, name string) *edgelink.Link {
 	l := &edgelink.Link{ID: shared.NewID(), TenantID: tenant, Name: name, Mailbox: "bucket-a", Status: edgelink.StatusActive,
 		SignSeedEnc: "sealed-sign", DecryptKeyEnc: "sealed-dec"}
-	copy(l.LinkID[:], l.ID.String()[:16])
+	// Random like the service's: a prefix of the time-ordered id repeats within one millisecond.
+	if _, err := rand.Read(l.LinkID[:]); err != nil {
+		panic(err)
+	}
 	return l
 }
 
