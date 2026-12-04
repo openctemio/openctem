@@ -266,7 +266,16 @@ func (s *AssetService) ExplainRisk(ctx context.Context, tenantID, assetID string
 		RiskLevels: config.RiskLevels,
 	}
 	if s.riskContributors != nil {
-		c, err := s.riskContributors.TopContributors(ctx, tid, a.ID(), riskContributorLimit)
+		// The listed findings follow the findings list's rules: the
+		// caller's data scope and pentest campaign visibility.
+		var scope *shared.DataScope
+		if s.dataScope != nil {
+			if scope, err = s.dataScope.Resolve(ctx, tid); err != nil {
+				return nil, err
+			}
+			ctx = s.dataScope.WithFindingViewer(ctx)
+		}
+		c, err := s.riskContributors.TopContributors(ctx, tid, a.ID(), riskContributorLimit, scope)
 		if err != nil {
 			return nil, fmt.Errorf("risk contributors: %w", err)
 		}

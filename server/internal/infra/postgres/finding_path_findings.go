@@ -31,6 +31,8 @@ var pathLeadWeightSQL = fmt.Sprintf(`GREATEST(
 // the KEV count among them and the lead finding: the open finding with the
 // largest step weight. Informational findings and low-confidence version
 // matches (potential vulnerabilities, RFC-066 §4) are never a lead. Tenant-scoped.
+// The assets are the caller's visible ones; the counts and the lead follow the
+// findings list's pentest member rule for the finding viewer on ctx.
 func (r *FindingRepository) AttackPathFindings(ctx context.Context, tenantID shared.ID, assetIDs []string) (map[string]vulnerability.AssetPathFindings, error) {
 	out := make(map[string]vulnerability.AssetPathFindings, len(assetIDs))
 	if len(assetIDs) == 0 {
@@ -44,6 +46,7 @@ func (r *FindingRepository) AttackPathFindings(ctx context.Context, tenantID sha
 			WHERE tenant_id = $1
 				AND asset_id = ANY($2::uuid[])
 				AND ` + vulnerability.OpenStatusSQL("status") + `
+				AND ` + findingViewerCond(ctx, "findings", "$1", nil) + `
 		), counts AS (
 			SELECT asset_id, COUNT(*) AS open_count, COUNT(*) FILTER (WHERE is_in_kev) AS kev_count
 			FROM open_f GROUP BY asset_id
