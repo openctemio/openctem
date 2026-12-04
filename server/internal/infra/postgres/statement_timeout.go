@@ -14,11 +14,14 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"strings"
 	"time"
 
 	"github.com/lib/pq"
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promauto"
+
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
 const (
@@ -140,6 +143,30 @@ func beginReadTx(ctx context.Context, db *sql.DB, d time.Duration, iso sql.Isola
 		return nil, err
 	}
 	return tx, nil
+}
+
+// queueBatchTimeout returns err wrapped with shared.ErrQueryTimeout when it
+// is a queue batch stopped by its own statement timeout while ctx is still
+// live, so the controller shrinks the batch or defers its head instead of
+// claiming the same rows again; any other error is returned unchanged.
+func queueBatchTimeout(ctx context.Context, err error) error {
+	if err == nil || ctx.Err() != nil {
+		return err
+	}
+	var pqErr *pq.Error
+	if errors.As(err, &pqErr) && pqErr.Code == "57014" && strings.Contains(pqErr.Message, "statement timeout") {
+		return fmt.Errorf("%w: %w", shared.ErrQueryTimeout, err)
+	}
+	return err
+}
+
+// queueBound is the statement timeout of one queue batch: bound, at most
+// ceiling, and never below one second.
+func queueBound(bound, ceiling time.Duration) time.Duration {
+	if bound <= 0 || bound > ceiling {
+		return ceiling
+	}
+	return max(bound, time.Second)
 }
 
 // isStatementTimeout reports whether err is a statement canceled by its
