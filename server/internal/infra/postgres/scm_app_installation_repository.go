@@ -224,10 +224,12 @@ func (r *SCMAppInstallationRepository) DeleteGitLab(ctx context.Context, tenantI
 }
 
 // GitLabForProject returns the tenant's active connection whose group holds
-// the project, the deepest group first.
+// the project, the deepest group first. host is the run's host (and port):
+// a connection to an instance under a relative URL root
+// ("gitlab.example.com/gitlab") is matched on its host part.
 func (r *SCMAppInstallationRepository) GitLabForProject(ctx context.Context, tenantID shared.ID, host, projectPath string) (*scmapp.GitLabConnection, error) {
 	c, err := scanGitLabConnection(r.db.QueryRowContext(ctx, `SELECT `+scmGitLabColumns+` FROM scm_gitlab_connections
-		WHERE tenant_id = $1 AND lower(host) = lower($2) AND status = 'active'
+		WHERE tenant_id = $1 AND lower(split_part(host, '/', 1)) = lower($2) AND status = 'active'
 		  AND lower($3) LIKE replace(replace(replace(lower(group_path), '\', '\\'), '%', '\%'), '_', '\_') || '/%'
 		ORDER BY length(group_path) DESC LIMIT 1`, tenantID.String(), host, projectPath))
 	if errors.Is(err, sql.ErrNoRows) {
