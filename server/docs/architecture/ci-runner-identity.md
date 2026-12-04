@@ -659,7 +659,12 @@ A decision made on the platform holds on the next run of the same repository:
   `pull/<n>` (GitHub, Azure Pipelines, Bitbucket, CircleCI, Jenkins) or
   `merge-requests/<n>` (GitLab), never on its head branch's name, which the
   author picks and may equal a real branch (a fork's `main`, `release/1.x`).
-  A fork event records on `fork/pr-<n>`. Runs stored before this rule keep
+  A fork event records on `fork/pr-<n>`. A GitLab merge request pipeline
+  (`pipeline_source` `merge_request_event`: detached, merged results or a
+  merge train) whose token names only its source branch as `ref` records on
+  `merge-requests/source/<branch>` and is never a default-branch run
+  (`cirun.IsDefaultBranchRun`), whatever the source branch is called: it
+  sets no baseline, closes nothing and never counts as exposure. Runs stored before this rule keep
   their rows; new uploads to such a run go to the pull request scope.
 - A run's report changes only its repository asset; the baseline branch is
   decided server-side.
