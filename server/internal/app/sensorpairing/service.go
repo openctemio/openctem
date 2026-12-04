@@ -1186,6 +1186,14 @@ func (s *Service) Approve(ctx context.Context, actor Actor, id shared.ID, in App
 	}
 	res, err := s.repo.Approve(ctx, approval, nil)
 	if err != nil {
+		if errors.Is(err, sensordom.ErrEnrollmentTokenUnusable) {
+			// The token that started the request was revoked or expired
+			// after the request was listed: it approves nothing.
+			s.logAudit(ctx, s.auditContext(actor), auditapp.NewFailureEvent(auditdom.ActionSensorPairingApproved, auditdom.ResourceTypeSensor, id.String(), err).
+				WithMessage("Sensor pairing approval refused: the enrollment token that started the request was revoked or has expired").
+				WithSeverity(auditdom.SeverityMedium))
+			return nil, ErrNotFound
+		}
 		if errors.Is(err, sensordom.ErrPairingNotFound) {
 			return nil, ErrNotFound
 		}
