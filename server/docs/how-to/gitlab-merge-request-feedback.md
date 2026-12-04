@@ -62,6 +62,13 @@ which the gate compares the findings with. A merge request pipeline never
 counts as a run of the default branch, even when its source branch (for
 example a fork's) has the default branch's name.
 
+The connection also gives each project's real default branch (read from
+GitLab when a run's token is exchanged, reused for an hour): a project whose
+default branch is `master` or `trunk` is judged against it even when the
+trust configuration says `main`. A repository whose default branch OpenCTEM
+already stores keeps that one. When GitLab does not answer within two
+seconds, the trust configuration's default branch is used for that run.
+
 Scanner text is escaped and no secret appears.
 
 ## When nothing appears on the merge request

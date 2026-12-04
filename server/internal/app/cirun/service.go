@@ -708,12 +708,7 @@ func (s *Service) createRun(ctx context.Context, tenantID shared.ID, cfg *cirun.
 	if err != nil {
 		return nil, err
 	}
-	defaultBranch := cfg.DefaultBranch
-	if s.branches != nil {
-		if b, err := s.branches.GetDefaultBranch(ctx, repoAsset.ID()); err == nil && b != nil && b.Name() != "" {
-			defaultBranch = b.Name()
-		}
-	}
+	defaultBranch := s.runDefaultBranch(ctx, tenantID, cfg, repoAsset.ID(), repoAsset.Name())
 	now := s.now().UTC()
 	cfgID := cfg.ID
 	templateRef, templateSHA := cirun.Template(cfg.Provider, cfg.Issuer, c)

@@ -37,7 +37,7 @@ link to every rule opens the full trust form):
 | Branches and tags | optional, e.g. `main, release/*` (a merge request matches on its source branch) |
 | Environments / Events | optional: require a deployment environment or limit pipeline sources |
 | Admit fork merge requests | leave **off** |
-| Default branch | the baseline branch, usually `main` |
+| Default branch | the projects' default branch, usually `main`. When a GitLab group holding the project is connected for merge request feedback, OpenCTEM reads each project's real default branch through that connection and this value is only the fallback. Without a connection it must match: a push to any other branch is never a default-branch run, so with `main` here a project whose default branch is `master` gets no baseline, closes no findings and every merge request finding counts as new; projects with different default branches then need one connection each (narrow each with Repositories) |
 
 Save. The page shows your **organization ID** and a ready `.gitlab-ci.yml`
 snippet whose `aud` (audience) is `openctem:tenant:<organization ID>`.
