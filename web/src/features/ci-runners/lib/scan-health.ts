@@ -23,7 +23,7 @@ export interface ScanProblem {
 export const SCAN_PROBLEM_STATE_LABEL: Record<string, string> = {
   failed: 'failed',
   partial: 'stopped part way; what it found before failing was uploaded, marked partial',
-  not_uploaded: 'ran, but its results did not reach OpenCTEM',
+  not_uploaded: 'ran, but its results did not reach {product}',
   missing: 'did not run: the job recorded no result for it',
   failed_earlier:
     'failed in an earlier attempt of this pipeline run, and no report of it arrived since',
@@ -45,12 +45,12 @@ export const SCAN_PROBLEM_REASON_HELP: Record<string, string> = {
   no_oidc:
     'the job has no OIDC token, so it cannot report. Give the job an ID token (GitLab: id_tokens; GitHub: permissions id-token: write), as in the Pipeline snippet.',
   not_configured:
-    'reporting to OpenCTEM is not set up in the job. Copy the variables from the Pipeline snippet.',
+    'reporting to {product} is not set up in the job. Copy the variables from the Pipeline snippet.',
   refused:
-    'OpenCTEM refused the upload. Check the trust configuration admits this job, then run it again.',
+    '{product} refused the upload. Check the trust configuration admits this job, then run it again.',
   network:
-    'the upload could not reach OpenCTEM. Check that the runner can reach the platform address.',
-  http: 'OpenCTEM answered the upload with an error ({status}). Open the job log for the message.',
+    'the upload could not reach {product}. Check that the runner can reach the platform address.',
+  http: '{product} answered the upload with an error ({status}). Open the job log for the message.',
   unknown: 'the runner did not say why. Open the job log of this run for the scanner output.',
 }
 

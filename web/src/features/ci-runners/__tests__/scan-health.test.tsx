@@ -18,7 +18,7 @@ import {
 const catalog =
   (dict: Record<string, string>) =>
   (key: string, fallback: string, vars?: Record<string, string | number>) =>
-    Object.entries(vars ?? {}).reduce(
+    Object.entries({ product: 'OpenCTEM', ...vars }).reduce(
       (s, [k, v]) => s.split(`{${k}}`).join(String(v)),
       dict[key] ?? fallback
     )
