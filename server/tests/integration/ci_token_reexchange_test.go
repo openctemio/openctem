@@ -87,14 +87,17 @@ func TestCIToken_ReExchange(t *testing.T) {
 	}
 
 	// --- another organization: its trust configuration does not admit the
-	// token (audience names this tenant), and it learns nothing ---
+	// token (audience names this tenant). On this self-managed issuer the
+	// job is told its token's audience is not the one expected, and nothing
+	// of the run or of either organization's configuration ---
 	r.trust(r.other, cirun.Rules{Owners: []string{"acme"}, Refs: []string{"main"}})
 	tok2 := r.idp.token(t, cfg.Audience, "acme/api", "main", sha, map[string]any{"job_id": "804", "pipeline_id": "2001"})
 	if code, _ := exchange(r.tenant, tok2, true); code != http.StatusCreated {
 		t.Fatalf("job 804: %d", code)
 	}
 	code, o := exchange(r.other, tok2, true)
-	if code != http.StatusUnauthorized || o["code"] != "CI_TOKEN_NOT_TRUSTED" || strings.Contains(o["message"].(string), run) {
+	if code != http.StatusUnauthorized || o["code"] != "CI_TOKEN_AUDIENCE_MISMATCH" || strings.Contains(o["message"].(string), run) ||
+		strings.Contains(o["message"].(string), r.other.String()) || o["details"] != nil {
 		t.Fatalf("token re-exchanged into another organization: %d %v", code, o)
 	}
 	var otherRuns int

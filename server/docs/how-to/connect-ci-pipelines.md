@@ -85,8 +85,13 @@ its snippet. The fields:
   `pull_request_target`, `workflow_run` and `issue_comment` can run fork code
   with your repository's identity (a comment job that checks out the
   commented pull request), so they are refused while this is off.
-- **Default branch**: the baseline used until the platform learns the
-  repository's default branch.
+- **Default branch**: the baseline used until the platform knows the
+  repository's default branch (a stored default branch of the repository
+  asset). Set it to the
+  repositories' real default branch: a run of any other branch never counts
+  as a default-branch run, so a wrong value leaves the repository without a
+  baseline and without findings closed by CI. Repositories with different
+  default branches need one trust configuration each.
 - **Audience**: default `openctem:tenant:<organization id>`. Every provider
   but Azure Pipelines (one fixed audience) must use an audience that contains
   the organization id, so a token minted for one organization is refused by

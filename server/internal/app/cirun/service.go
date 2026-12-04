@@ -377,7 +377,16 @@ func (s *Service) Exchange(ctx context.Context, in ExchangeInput) (*ExchangeOutp
 			// in the administrator's record.
 			return nil, &IssuerUnavailableError{Cause: cause, Withheld: cirun.SharedIssuer(issuer)}
 		}
-		s.recordUnverified(ctx, tenantID, issuer, UnverifiedNotVerified, "")
+		// The administrator's record names the class. A class decided after
+		// the signature verified (audience, times, lifetime, claims) is told
+		// to the job on a self-managed issuer, where only the issuer's own
+		// jobs hold a signed token; on a hosted issuer anyone does, and the
+		// job gets the generic refusal.
+		cause := VerifyCause(err)
+		s.recordUnverified(ctx, tenantID, issuer, UnverifiedNotVerified, cause)
+		if verifyCauseSigned(cause) && !cirun.SharedIssuer(issuer) {
+			return nil, &RefusedError{Code: VerifyCauseCode(cause), Message: VerifyCauseMessage(cause, in.IDToken, s.now())}
+		}
 		return nil, ErrExchangeRefused
 	}
 
@@ -651,6 +660,9 @@ func (s *Service) verify(ctx context.Context, raw string, configs []cirun.TrustC
 				}
 				continue
 			}
+			// Downstream (admit, the replay record, the run) keys on the
+			// configuration's spelling of the issuer.
+			tok.Issuer = c.Issuer
 			claims := cirun.ParseClaims(c.Provider, tok.Claims)
 			// The replay key the verifier chose (the token's jti, or a hash of
 			// the token for a provider that sends none).

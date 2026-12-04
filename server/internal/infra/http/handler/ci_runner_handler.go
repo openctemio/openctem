@@ -152,7 +152,7 @@ func (h *CIRunnerHandler) SetSecretKeys(k SecretKeys) { h.secretKeys = k }
 // @Failure      401  {object}  apierror.Error
 // @Failure      403  {object}  apierror.Error "RUNNER_OUTDATED: the runner reports a version below the minimum supported one"
 // @Failure      429  {object}  apierror.Error
-// @Failure      503  {object}  apierror.Error "CI_ISSUER_UNAVAILABLE: the provider's keys cannot be fetched now; for a self-managed issuer details.cause names the class (blocked_address, dns, tls, timeout, issuer_mismatch, http_status, key_not_found, unreachable), for a hosted issuer no class; retry (Retry-After)"
+// @Failure      503  {object}  apierror.Error "CI_ISSUER_UNAVAILABLE: the provider's keys cannot be fetched now; for a self-managed issuer details.cause names the class (blocked_address, dns, tls, timeout, issuer_mismatch, discovery_invalid, http_status, key_not_found, unreachable), for a hosted issuer no class; retry (Retry-After)"
 // @Router       /ci/oidc/exchange [post]
 // runnerOutdatedMessage tells the job exactly which line to change: the
 // openctemio/ci release to pin, in each form a pipeline uses it.
@@ -173,6 +173,14 @@ func runnerOutdatedMessage(err error) string {
 
 // ciRefusalHelp points the job at the refusal list.
 const ciRefusalHelp = "See https://github.com/openctemio/ci/blob/main/docs/troubleshooting.md"
+
+// ciRunTokenRefusedMessage answers every run-token failure alike (unknown,
+// expired, another run's) and says how a long job gets a fresh one: a run
+// token lives cirun.TokenTTL, and the job's own OIDC token exchanged again
+// for the same run (reexchange.go) returns a new one.
+const ciRunTokenRefusedMessage = "Invalid or expired CI run token. A run token lives 15 minutes: when a scan runs " +
+	"longer, exchange the same job's OIDC token again (POST /api/v1/ci/oidc/exchange with the same id_token and the " +
+	"run_id) for a fresh run token, then retry the upload. " + ciRefusalHelp
 
 // ciIssuerUnavailableMessage answers a 503 on a hosted issuer: no class.
 const ciIssuerUnavailableMessage = "The CI provider's signing keys cannot be fetched right now; retry in 30 seconds. " +
@@ -288,7 +296,7 @@ func (h *CIRunnerHandler) AuthenticateRun(next http.Handler) http.Handler {
 			if !errors.Is(err, shared.ErrNotFound) {
 				h.logger.Error("ci run token lookup failed", "error", logger.SanitizeError(err))
 			}
-			apierror.Unauthorized("Invalid or expired CI run token").WriteJSON(w)
+			apierror.Unauthorized(ciRunTokenRefusedMessage).WriteJSON(w)
 			return
 		}
 		if id := r.PathValue("id"); id != "" && id != run.ID.String() {

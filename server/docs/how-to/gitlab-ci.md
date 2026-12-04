@@ -37,7 +37,7 @@ link to every rule opens the full trust form):
 | Branches and tags | optional, e.g. `main, release/*` (a merge request matches on its source branch) |
 | Environments / Events | optional: require a deployment environment or limit pipeline sources |
 | Admit fork merge requests | leave **off** |
-| Default branch | the baseline branch, usually `main` |
+| Default branch | the projects' default branch, usually `main`. It must match: a push to any other branch is never a default-branch run, so with `main` here a project whose default branch is `master` gets no baseline, closes no findings and every merge request finding counts as new. Projects with different default branches need one connection each (narrow each with Repositories) |
 
 Save. The page shows your **organization ID** and a ready `.gitlab-ci.yml`
 snippet whose `aud` (audience) is `openctem:tenant:<organization ID>`.
@@ -248,12 +248,18 @@ its rows.
 | Symptom | Cause and fix |
 |---|---|
 | `CI_TOKEN_NOT_TRUSTED` (`The CI token was not accepted. Check that ...`) | No trust configuration admits the project or branch, the `aud` is not `openctem:tenant:<OPENCTEM_TENANT_ID>`, the tenant id is wrong, or the token expired. **Discovery > CI/CD > Connections** ("N jobs refused: see why" opens Recent refused pipelines; each configuration's Health lists its own) shows the rule and the fix; the audit log has it too (`ci_run.token_refused`), except for tokens that did not verify, which are listed per issuer under Tokens refused before verification. A rule refusal quotes the job's own value, such as its `ci_config_ref_uri`, so a pipeline file missing from Pipeline definitions is visible in the job log |
+| `CI_TOKEN_AUDIENCE_MISMATCH` | The job's `id_tokens` `aud` is not the audience of the trust configuration. Set `aud: openctem:tenant:<OPENCTEM_TENANT_ID>` (or the audience shown on the trust configuration); the message quotes the token's own `aud` |
+| `CI_TOKEN_EXPIRED` | The token expired before it was exchanged: exchange it at the start of the job. If the token's `exp` and the platform time in the message differ by more than a minute although the job just started, a clock is wrong: enable NTP on the GitLab server and the platform |
+| `CI_TOKEN_CLOCK_SKEW` | The token is issued in the future by the platform's clock (one minute is allowed): enable NTP on the GitLab server and the platform |
+| `CI_TOKEN_LIFETIME_TOO_LONG` | GitLab ID tokens expire with the job timeout; the platform accepts at most 24 hours. Lower the job's timeout |
+| `CI_ISSUER_UNAVAILABLE` with cause `tls` | The platform does not trust GitLab's certificate, usually one from a private certificate authority. On the API server (and the worker), mount a PEM bundle holding the public roots plus your authority and set `SSL_CERT_FILE` to it, or mount the authority's certificate in a directory and set `SSL_CERT_DIR=/etc/ssl/certs:<that directory>`; restart. The same trust serves the merge request feedback calls to GitLab |
+| `CI_ISSUER_UNAVAILABLE` with cause `discovery_invalid` | GitLab answered, but `/.well-known/openid-configuration` names a `jwks_uri` that is not https or is on another host or port (usually `external_url` set to http or to an internal name behind a reverse proxy). Set `external_url` to the https address jobs use and run `gitlab-ctl reconfigure` |
 | `CI_TOKEN_REPLAY_LIMIT`, `CI_TOKEN_REPLAY_RUN_CLOSED` | The job's ID token was already exchanged five times, or its run already has its verdict: rerun the job for a new token |
 | `CI_TOKEN_REPLAY` | A different token under an ID token id already used, or a token presented to another organization: refused and audited at high severity |
 | `the gitlab OIDC token was already exchanged` (openctem-ci v0.3.0 and older) | The first exchange of the job failed and the CLI hid why; update the pinned `openctemio/ci` release, which prints the real cause |
 | `id_tokens` is ignored / `OPENCTEM_ID_TOKEN` is empty | GitLab older than 15.7, or the variable name differs from the one under `id_tokens` |
 | `403 RUNNER_OUTDATED` on the exchange | The pinned `openctemio/ci` release is older than the platform's minimum CI runner release (`CI_RUNNER_MIN_VERSION`, versions.yaml `ci.min`, v0.4.0 by default): change the `include` to the line the message names |
-| `401` on upload after a long scan | The 15-minute run token expired: keep the token exchange and the verdict within 15 minutes of each other (the parallel per-capability jobs of `all.yml` help) |
+| `401` on upload after a long scan | The 15-minute run token expired. Exchange the same job's OIDC token again with the run id (`POST /api/v1/ci/oidc/exchange` with the same `id_token` and `run_id`) for a fresh run token for the same run, then retry; the parallel per-capability jobs of `all.yml` also keep each job short |
 | `REPORT_OUT_OF_SCOPE` | The report names an asset other than this project's repository |
 | Every finding is "new" | The default branch was never scanned: see step 5 |
 | "scan-only mode" in the log, nothing uploaded | `OPENCTEM_TENANT_ID` is not set in the job, or the pipeline runs for a fork merge request |
