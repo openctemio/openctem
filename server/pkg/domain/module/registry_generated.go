@@ -277,7 +277,7 @@ var Registry = []Definition{
 		Depends: []Dependency{
 			{ModuleID: ModuleFindings, Type: DependencyHard, Reason: "threat intel enriches findings"},
 		},
-		Routes: []string{"/api/v1/threat-actors", "/api/v1/emerging-threats"},
+		Routes: []string{"/api/v1/threat-actors", "/api/v1/emerging-threats", "/api/v1/threat-intel/stats", "/api/v1/threat-intel/sync", "/api/v1/threat-intel/enrich", "/api/v1/threat-intel/epss", "/api/v1/threat-intel/kev"},
 		Jobs:   []string{"ThreatAlertPlannerController"},
 	},
 	{
