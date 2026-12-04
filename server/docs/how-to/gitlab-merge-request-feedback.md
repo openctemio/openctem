@@ -22,7 +22,8 @@ reaches only that group's projects.
 ## 2. Connect it in OpenCTEM
 
 An owner or administrator: **CI/CD > Pull request feedback >
-Connect GitLab group**, enter the GitLab host (empty for gitlab.com), the
+Connect GitLab group**, enter the GitLab address (empty for gitlab.com; a
+host, a port and a path such as `example.com/gitlab` for a self-managed one), the
 group path and the token, and confirm with the second factor.
 
 OpenCTEM checks with GitLab that the token is active, has the `api` scope and
@@ -67,9 +68,10 @@ The run's detail in OpenCTEM shows why its feedback was not posted:
 Rate limits (429) and GitLab server errors are retried with a growing delay
 for up to a day after the run.
 
-A self-managed GitLab is reached over HTTPS at its host name (and port). An
-instance served under a path (for example `https://example.com/gitlab`) is
-not supported yet. OpenCTEM trusts the certificate authorities of its
+A self-managed GitLab is reached over HTTPS at the address you enter: a
+host name, a port if it is not 443, and the path when the instance is served
+under one (for example `example.com:8443/gitlab`; a pasted `/api/v4` is
+dropped). OpenCTEM trusts the certificate authorities of its
 server's system store: a GitLab with a certificate from a private
 authority needs that authority added to the server's trust store
 (`SSL_CERT_FILE` or the image's CA bundle), and a GitLab on a private
