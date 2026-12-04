@@ -29,6 +29,7 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useTranslation } from '@/context/i18n-provider'
 import { useBrand } from '@/context/brand-provider'
 import { useTenant } from '@/context/tenant-provider'
@@ -47,7 +48,7 @@ import {
   parseList,
   snippetFor,
 } from '../lib/ci'
-import { issuerHost, normaliseIssuer, type RefusalFix } from '../lib/connect'
+import { isSelfManagedGitlab, issuerHost, normaliseIssuer, type RefusalFix } from '../lib/connect'
 import type { CIProvider, CITrustConfig, CITrustConfigRequest } from '../types'
 import { CITrustPreview } from './ci-trust-preview'
 import { CITrustSigningKeys, signingKeysReady } from './ci-trust-signing-keys'
@@ -62,6 +63,15 @@ import { CIRefCheck } from './ci-ref-check'
 function withEntry(list: string[] | undefined, v: string): string[] {
   const l = list ?? []
   return l.includes(v) ? l : [...l, v]
+}
+
+/** The rules with the per-connection run limit (newer than the generated types). */
+type RulesWithRunCap = CITrustConfig['rules'] & { max_runs_per_hour?: number }
+
+/** The run limit to send: a whole number, or nothing for the default. */
+function runCap(v: string): { max_runs_per_hour?: number } {
+  const n = Number.parseInt(v.trim(), 10)
+  return Number.isFinite(n) && n > 0 ? { max_runs_per_hour: n } : {}
 }
 
 /**
@@ -133,9 +143,22 @@ export function TrustConfigForm({
   )
   const [signingKeys, setSigningKeys] = useState(config?.signing_keys ?? '')
   const traits = PROVIDER_TRAITS[provider]
-  // A configuration that admits every project of its self-managed GitLab
-  // (rules.all_repositories) keeps that mode while it stays a GitLab one.
-  const allProjects = provider === 'gitlab' && !!config?.rules?.all_repositories
+  // "Every project on this GitLab" (rules.all_repositories): only for a
+  // self-managed GitLab. Turning it on asks first; new projects then wait for
+  // approval in the connection's New repositories tab.
+  const [allRepos, setAllRepos] = useState(!!config?.rules?.all_repositories)
+  const [admitNew, setAdmitNew] = useState(!!config?.rules?.admit_new_repositories)
+  const [notifyNew, setNotifyNew] = useState(
+    config?.rules?.all_repositories ? !!config.rules.notify_new_groups : true
+  )
+  const [confirmAll, setConfirmAll] = useState(false)
+  // Runs per hour limit (rules.max_runs_per_hour): empty is the server's
+  // default. Kept on every save, so an edit never resets a raised limit.
+  const [runsPerHour, setRunsPerHour] = useState(
+    String((config?.rules as RulesWithRunCap | undefined)?.max_runs_per_hour || '')
+  )
+  const selfManaged = provider === 'gitlab' && isSelfManagedGitlab(organization)
+  const allProjects = selfManaged && allRepos
   // Every list field is parsed by parseList: commas or new lines separate values.
   const withSeveral = (hint: string) =>
     `${hint} ${t('scans.ci.trust.listSeveral', 'Several values: separate them with commas.')}`
@@ -179,13 +202,12 @@ export function TrustConfigForm({
       allow_fork_pull_requests: allowForks,
       require_protected_ref: traits.protectedRef === 'none' ? false : protectedRef,
       workspace_uuid: provider === 'bitbucket' ? workspaceUUID.trim() || undefined : undefined,
-      // Set through the API only: the form keeps them, so saving another
-      // field never turns "every project on this GitLab" off.
+      ...runCap(runsPerHour),
       ...(allProjects
         ? {
             all_repositories: true,
-            admit_new_repositories: !!config?.rules?.admit_new_repositories,
-            notify_new_groups: !!config?.rules?.notify_new_groups,
+            admit_new_repositories: admitNew,
+            notify_new_groups: notifyNew,
           }
         : {}),
     },
@@ -222,7 +244,9 @@ export function TrustConfigForm({
       !!config?.rules?.environments?.length ||
       !!config?.rules?.events?.length ||
       !!config?.rules?.workflow_refs?.length ||
-      !!config?.rules?.allow_fork_pull_requests
+      !!config?.rules?.allow_fork_pull_requests ||
+      !!config?.rules?.admit_new_repositories ||
+      !!(config?.rules as RulesWithRunCap | undefined)?.max_runs_per_hour
   )
   const wholeGroup =
     parseList(owners).length > 0 || parseList(repositories).some((r) => r.endsWith('*'))
@@ -363,14 +387,38 @@ export function TrustConfigForm({
           </Field>
         </>
       )}
+      {selfManaged && (
+        <SwitchRow
+          id="ci-all-projects"
+          label={t('scans.ci.trust.allProjectsSwitch', 'Accept every project on this GitLab')}
+          checked={allRepos}
+          onChange={(on) => (on ? setConfirmAll(true) : setAllRepos(false))}
+        />
+      )}
       {allProjects && (
         <p className="rounded-md border p-3 text-sm" data-testid="ci-trust-all-projects">
           {t(
-            'scans.ci.trust.allProjects',
-            'This connection accepts every project on its GitLab, including personal projects any of its users can create. A project seen for the first time waits for approval unless its group is approved. Owners and repositories below are not needed; saving keeps this mode.'
+            'scans.ci.trust.allProjectsOn',
+            'Every project on this GitLab can use this connection, including personal projects any of its users can create. A project seen for the first time waits in New repositories until you approve it or its group. Owners and repositories below are optional: they hold what you approved.'
           )}
         </p>
       )}
+      <ConfirmDialog
+        open={confirmAll}
+        onOpenChange={(o) => !o && setConfirmAll(false)}
+        title={t('scans.ci.trust.allProjectsConfirmTitle', 'Accept every project on this GitLab?')}
+        desc={t(
+          'scans.ci.trust.allProjectsConfirmDesc',
+          'Any user of this GitLab can create a project. Jobs of a project seen for the first time are refused until you approve it, or its group, in New repositories. Protected branches and tags only, and a notice when a new group appears, are turned on; you can change them after saving.'
+        )}
+        confirmText={t('scans.ci.trust.allProjectsConfirm', 'Accept every project')}
+        handleConfirm={() => {
+          setConfirmAll(false)
+          setAllRepos(true)
+          setProtectedRef(true)
+          setNotifyNew(true)
+        }}
+      />
       <Field
         label={t('scans.ci.trust.owners', 'Owners')}
         id="ci-owners"
@@ -483,6 +531,28 @@ export function TrustConfigForm({
           </Button>
         </CollapsibleTrigger>
         <CollapsibleContent className="space-y-3 pt-2">
+          {allProjects && (
+            <>
+              <SwitchRow
+                id="ci-admit-new"
+                label={t(
+                  'scans.ci.trust.admitNew',
+                  'Accept jobs of new projects before approval (not added to scope until approved)'
+                )}
+                checked={admitNew}
+                onChange={setAdmitNew}
+              />
+              <SwitchRow
+                id="ci-notify-new"
+                label={t(
+                  'scans.ci.trust.notifyNew',
+                  'Tell administrators when a project of a new group appears'
+                )}
+                checked={notifyNew}
+                onChange={setNotifyNew}
+              />
+            </>
+          )}
           {traits.workflowRefs && (
             <CIPipelineDefinitions
               provider={provider}
@@ -611,6 +681,25 @@ export function TrustConfigForm({
               </AlertDescription>
             </Alert>
           )}
+          <Field
+            label={t('scans.ci.trust.runsPerHour', 'Runs per hour limit')}
+            id="ci-runs-per-hour"
+            hint={t(
+              'scans.ci.trust.runsPerHourHint',
+              'Each CI job is a run. Raise it for busy repositories with many scan jobs. Empty uses the default of 300; allowed from 10 to 5000.'
+            )}
+          >
+            <Input
+              id="ci-runs-per-hour"
+              type="number"
+              inputMode="numeric"
+              min={10}
+              max={5000}
+              placeholder="300"
+              value={runsPerHour}
+              onChange={(e) => setRunsPerHour(e.target.value)}
+            />
+          </Field>
           {manageScopeSupported(provider) && (
             <div className="space-y-1">
               <SwitchRow
