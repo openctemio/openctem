@@ -85,16 +85,19 @@ its snippet. The fields:
   `pull_request_target`, `workflow_run` and `issue_comment` can run fork code
   with your repository's identity (a comment job that checks out the
   commented pull request), so they are refused while this is off.
-- **Default branch**: the baseline used until the platform knows the
-  repository's default branch: a stored default branch of the repository
-  asset, else, for GitLab, the project's default branch as the organization's
-  GitLab connection reads it (when a connected group holds the project; see
-  [GitLab merge request feedback](gitlab-merge-request-feedback.md)). Without
-  either, set it to the repositories' real default branch: a run of any other
-  branch never counts as a default-branch run, so a wrong value leaves the
-  repository without a baseline and without findings closed by CI.
-  Repositories with different default branches then need one trust
-  configuration each.
+- **Default branch**: the fallback baseline. The run's default branch is,
+  in order: a default branch an administrator set on the repository asset
+  (never replaced automatically); else, for GitLab, the project's default
+  branch as the organization's GitLab connection reads it when a connected
+  group holds the project (see
+  [GitLab merge request feedback](gitlab-merge-request-feedback.md)), which
+  is then also recorded on the repository, replacing a default inferred from
+  earlier runs or imported; else the repository's stored default branch;
+  else this value. Without a stored default or a connection, set it to the
+  repositories' real default branch: a run of any other branch never counts
+  as a default-branch run, so a wrong value leaves the repository without a
+  baseline and without findings closed by CI. Repositories with different
+  default branches then need one trust configuration each.
 - **Audience**: default `openctem:tenant:<organization id>`. Every provider
   but Azure Pipelines (one fixed audience) must use an audience that contains
   the organization id, so a token minted for one organization is refused by

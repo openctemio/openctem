@@ -65,8 +65,11 @@ example a fork's) has the default branch's name.
 The connection also gives each project's real default branch (read from
 GitLab when a run's token is exchanged, reused for an hour): a project whose
 default branch is `master` or `trunk` is judged against it even when the
-trust configuration says `main`. A repository whose default branch OpenCTEM
-already stores keeps that one. When GitLab does not answer within two
+trust configuration says `main`. The answer is recorded on the repository
+(audited) and replaces a default branch OpenCTEM inferred from earlier scans or
+imported; a default branch an administrator set on the repository is kept and
+GitLab is not asked. Each API process reuses an answer for an hour, so a
+default branch changed in GitLab is picked up within the hour. When GitLab does not answer within two
 seconds, the trust configuration's default branch is used for that run.
 
 Scanner text is escaped and no secret appears.
