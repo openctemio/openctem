@@ -224,9 +224,23 @@ API for the CI/CD page (CI write, `scans:ci:write`):
   the token's issuer, provider and audience, in the exchange's order. Older
   records (no `claims`) are rebuilt for GitHub and GitLab only, through the
   provider's claim parser, with unknown values taken at the value that admits
-  less, and only an admission is trusted (a refusal reads `unknown`). Causes
-  no rule decides (replay, missing claims, approvals, caps) are always
-  `unknown`.
+  less. They are judged by the configurations that refused them while one of
+  those is left; when none is (records written before `configs` and `issuer`
+  were kept, or a configuration deleted and created again), by every enabled
+  configuration of the provider and issuer, and a record without its issuer
+  takes the provider's one issuer (two or more issuers: `unknown`). An
+  admission is trusted; a refusal is trusted only when its rule reads what
+  the record kept (branch and tag, owner, repository, event, fork; the
+  environment and pipeline definition when the record has its issuer),
+  otherwise it reads `unknown` (for example a protected-branch rule, whose
+  input old records never kept). Causes no rule decides (replay, missing
+  claims, approvals, caps) are always `unknown`. The console lists only
+  `refused` jobs of the last 7 days under "Still refused"; older ones fold
+  under "Older", rule refusals it cannot judge again under "Cannot be checked
+  again", and admitted ones (or old records whose branch or project the
+  configuration's rules already admit) under "Allowed by the current rules".
+  A fix button never offers an entry the configuration's rules already hold
+  or already match (`refusalFixes` with the rules it edits).
 - `GET /api/v1/ci/trust-refusals/unverified`: `{data: [{issuer, reason, cause,
   first_seen, last_seen, count, nearest_issuer, difference}],
   configured_issuers: [{config_id, name, provider, issuer, enabled}]}`;
@@ -682,7 +696,12 @@ A decision made on the platform holds on the next run of the same repository:
   `pull/<n>` (GitHub, Azure Pipelines, Bitbucket, CircleCI, Jenkins) or
   `merge-requests/<n>` (GitLab), never on its head branch's name, which the
   author picks and may equal a real branch (a fork's `main`, `release/1.x`).
-  A fork event records on `fork/pr-<n>`. Runs stored before this rule keep
+  A fork event records on `fork/pr-<n>`. A GitLab merge request pipeline
+  (`pipeline_source` `merge_request_event`: detached, merged results or a
+  merge train) whose token names only its source branch as `ref` records on
+  `merge-requests/source/<branch>` and is never a default-branch run
+  (`cirun.IsDefaultBranchRun`), whatever the source branch is called: it
+  sets no baseline, closes nothing and never counts as exposure. Runs stored before this rule keep
   their rows; new uploads to such a run go to the pull request scope.
 - A run's report changes only its repository asset; the baseline branch is
   decided server-side.

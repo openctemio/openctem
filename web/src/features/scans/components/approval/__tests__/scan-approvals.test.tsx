@@ -171,9 +171,9 @@ describe('Approvals inbox', () => {
     const user = userEvent.setup()
     render(<ScanApprovalsInbox />)
     expect(screen.getAllByText('Web pentest').length).toBeGreaterThan(0)
-    // What the scan will do opens on demand, from the row's More.
-    await user.click(screen.getAllByRole('button', { name: 'Actions for Web pentest' })[0])
-    await user.click(await screen.findByRole('menuitem', { name: 'Details' }))
+    // What the scan will do opens on demand: Details is the row's one other
+    // action, so it is a button, not a menu of one item.
+    await user.click(screen.getAllByRole('button', { name: 'Details' })[0])
     expect(await screen.findByText('Changed since the last approval')).toBeInTheDocument()
     await user.keyboard('{Escape}')
     await user.click(screen.getAllByRole('button', { name: 'Approve Web pentest' })[0])

@@ -701,6 +701,7 @@ export default function ExposuresPage() {
       </div>
       <div className="@2xl/actions:hidden">
         <ActionMenu
+          keepMenu
           title={viewTitle}
           label={t('common.actionMenu.label', 'Actions for {name}', { name: viewTitle })}
           items={moreItems}

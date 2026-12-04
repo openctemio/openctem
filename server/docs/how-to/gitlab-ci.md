@@ -327,6 +327,21 @@ its rows.
 | `chosen stage does not exist` when the pipeline is created | Your `stages:` list lacks `test`: add it |
 | `CI_TOKEN_UNKNOWN_KEY` | The trust uses pasted keys and GitLab signed the token with another key (a rotation): paste the current `https://<your GitLab>/oauth/discovery/keys` document |
 
+### The runner's environment
+
+| Symptom in the job log | Cause and fix |
+|---|---|
+| `the upload failed and no --fail-on threshold is set` or `the platform gate is unreachable` (exit 2) | The job could not reach OpenCTEM (`OPENCTEM_API_URL`). Check that the runner reaches it; behind a proxy set `HTTPS_PROXY` and `NO_PROXY` as CI/CD variables. With `OPENCTEM_FAIL_ON` set, a job that is its own gate (`sast.yml` and the other single templates) decides on its own results while OpenCTEM is down. The local reports (GitLab security reports, SARIF) are written in every case |
+| `x509: certificate signed by unknown authority` on the exchange or upload | OpenCTEM, or a TLS inspecting proxy, uses a certificate from a private CA. Set `SSL_CERT_FILE` (and `REQUESTS_CA_BUNDLE` for the sast engine) to a PEM bundle with that CA and the public roots, as CI/CD variables |
+| `include` fails: the remote template cannot be fetched | Your GitLab has no access to `raw.githubusercontent.com`. Copy the release's template file into the project (or a shared project) and `include: local` / `include: project` it; mirror the `ghcr.io/openctemio/ci-*` images by digest and change the `image:` lines |
+| `openctem-sca` fails with `failed to download vulnerability DB` (exit 2) | trivy downloads its vulnerability database when the job runs; the runner has no internet access. Mirror `mirror.gcr.io/aquasec/trivy-db:2` (and `trivy-java-db:1` for Java) into a registry the runner reaches and set `TRIVY_DB_REPOSITORY` (and `TRIVY_JAVA_DB_REPOSITORY`) on the job, or keep a populated cache volume outside the checkout in `TRIVY_CACHE_DIR`. `openctem-sast` (the rules pack is in its image), `openctem-secrets` and `openctem-iac` work without internet |
+| `mkdir /home/openctem/.cache: permission denied` (sca, iac) | The runner starts the image as another user than uid 1001 (OpenShift, a Kubernetes `runAsUser`). Set `TRIVY_CACHE_DIR` to a writable volume outside the checkout, or run the job as uid 1001 |
+| `create a private output directory: ... read-only file system` | The job's root file system is read-only (Kubernetes `readOnlyRootFilesystem`). Mount an `emptyDir` at `/tmp`, or set `TMPDIR` to a writable volume outside the checkout; sca needs about 1 GB there for trivy's database |
+| `no space left on device` in a tool error | The job's temporary directory or trivy's cache is full: give the job more ephemeral storage |
+| `full scan (the merge base is not in the clone: fetch more history)` | The clone is too shallow for a diff-aware scan of the merge request; raise `GIT_DEPTH` on the job (`all.yml` sets `0` for `openctem-sast`). The job still scans, in full |
+| `did not finish within 30m0s` (exit 2) | A very large repository: raise `--timeout` through `OPENCTEM_SCAN_ARGS`, scan a part with `--target`, and keep the job's own timeout above it |
+| A job is missing from `all.yml` after you removed it, and the pipeline does not start (`needs`) | `openctem-gate` needs every scan job of the template. Use the single-job templates (`sast.yml`, ...) for a subset |
+
 ## No API keys in CI
 
 CI jobs authenticate only with their ID token. Runner sensors (a sensor API key

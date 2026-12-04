@@ -712,7 +712,7 @@ export function SharedQueuePanel() {
               {(detail?.logs ?? []).length === 0 ? (
                 <p className="text-sm text-muted-foreground">{t('admin.sharedFleet.noLogs')}</p>
               ) : (
-                <pre className="mt-1 max-h-80 overflow-auto rounded bg-muted p-2 text-xs whitespace-pre-wrap break-all">
+                <pre className="mt-1 max-h-80 overflow-auto rounded bg-muted p-2 text-code whitespace-pre-wrap [overflow-wrap:anywhere]">
                   {(detail?.logs ?? []).map((l) => `${l.ts} ${l.level} ${l.msg}`).join('\n')}
                 </pre>
               )}
