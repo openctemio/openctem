@@ -436,7 +436,7 @@ func TestAssetRiskExplain_TenantScopedAndListsContributors(t *testing.T) {
 		t.Fatal("tenant B explained tenant A's asset")
 	}
 	// The contributor reader is tenant-scoped too.
-	c, err := fx.queue.TopContributors(context.Background(), tenantB, assetA, 5)
+	c, err := fx.queue.TopContributors(context.Background(), tenantB, assetA, 5, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

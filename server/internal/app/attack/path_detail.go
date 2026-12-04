@@ -206,7 +206,12 @@ func (s *SurfaceService) PathDetailForCaller(ctx context.Context, tenantID share
 	// never leave the database.
 	var findings map[string]vulnerability.AssetPathFindings
 	if s.pathFindings != nil && len(visibleIDs) > 0 {
-		if findings, err = s.pathFindings.AttackPathFindings(ctx, tenantID, visibleIDs); err != nil {
+		// The counts and lead follow the pentest member rule.
+		fctx := ctx
+		if s.dataScope != nil {
+			fctx = s.dataScope.WithFindingViewer(ctx)
+		}
+		if findings, err = s.pathFindings.AttackPathFindings(fctx, tenantID, visibleIDs); err != nil {
 			return nil, fmt.Errorf("load path findings: %w", err)
 		}
 	}

@@ -200,7 +200,7 @@ func TestCorrelation_Lifecycle(t *testing.T) {
 	}
 	// The primary exposes both detections.
 	pid, _ := shared.IDFromString(s.id)
-	dets, _, err := c.repo.Detections(ctx, tn.tenant, pid)
+	dets, _, err := c.repo.Detections(ctx, tn.tenant, pid, nil)
 	if err != nil || len(dets) != 2 {
 		t.Fatalf("detections %+v %v", dets, err)
 	}
