@@ -9,9 +9,13 @@ package cirun
 
 import (
 	"context"
+	"fmt"
 	"sync"
 	"time"
 
+	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
+	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
+	"github.com/openctemio/openctem/server/pkg/domain/branch"
 	"github.com/openctemio/openctem/server/pkg/domain/cirun"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -77,21 +81,94 @@ func (c *gitlabBranchCache) put(key, branch string, expires, now time.Time) {
 	c.m[key] = gitlabBranchEntry{branch: branch, expires: expires}
 }
 
+// DefaultBranchWriter records the code host's default branch on the
+// repository (implemented by the branch store).
+type DefaultBranchWriter interface {
+	Create(ctx context.Context, b *branch.Branch) error
+	// ReplaceDefaultBranch makes the branch the default with the source,
+	// unless an administrator chose the current default (false then).
+	ReplaceDefaultBranch(ctx context.Context, repositoryID, branchID shared.ID, source branch.DefaultSource) (bool, error)
+}
+
 // runDefaultBranch is the default branch a run of the repository is judged
-// against: the repository's stored default branch, else the GitLab
-// project's as the organization's connection reads it, else the trust
-// configuration's. Never the job's.
+// against, never the job's:
+//  1. a default an administrator set on the repository (kept as is);
+//  2. else the GitLab project's default branch as the organization's
+//     connection reads it, which also replaces a stored default that was
+//     inferred, imported or read earlier (audited);
+//  3. else the repository's stored default branch (also when GitLab fails);
+//  4. else the trust configuration's.
 func (s *Service) runDefaultBranch(ctx context.Context, tenantID shared.ID, cfg *cirun.TrustConfig,
 	repoAssetID shared.ID, repository string) string {
+	var stored *branch.Branch
 	if s.branches != nil {
 		if b, err := s.branches.GetDefaultBranch(ctx, repoAssetID); err == nil && b != nil && b.Name() != "" {
-			return b.Name()
+			stored = b
 		}
 	}
+	if stored != nil && !stored.DefaultSource().Replaceable() {
+		return stored.Name()
+	}
 	if b := s.gitlabDefaultBranch(ctx, tenantID, cfg, repository); b != "" {
+		if stored == nil || stored.Name() != b {
+			s.recordConnectionDefault(ctx, tenantID, repoAssetID, repository, stored, b)
+		}
 		return b
 	}
+	if stored != nil {
+		return stored.Name()
+	}
 	return cfg.DefaultBranch
+}
+
+// recordConnectionDefault stores the code host's default branch on the
+// repository (creating the branch row when the repository has none of that
+// name) unless an administrator set the default meanwhile. Failures are
+// logged: the run still uses the code host's answer.
+func (s *Service) recordConnectionDefault(ctx context.Context, tenantID, repoAssetID shared.ID, repository string,
+	previous *branch.Branch, name string) {
+	w, ok := s.branches.(DefaultBranchWriter)
+	if !ok || s.branches == nil {
+		return
+	}
+	b, err := s.branches.GetByName(ctx, repoAssetID, name)
+	if err != nil || b == nil {
+		nb, nerr := branch.NewBranch(repoAssetID, name, branch.DetectBranchType(name, nil, nil))
+		if nerr != nil {
+			s.log.Warn("ci exchange: code host default branch not recorded", "repository", repository, "error", logger.SanitizeError(nerr))
+			return
+		}
+		if cerr := w.Create(ctx, nb); cerr != nil {
+			// Created concurrently: read it back.
+			if b, err = s.branches.GetByName(ctx, repoAssetID, name); err != nil || b == nil {
+				s.log.Warn("ci exchange: code host default branch not recorded", "repository", repository,
+					"error", logger.SanitizeError(cerr))
+				return
+			}
+		} else {
+			b = nb
+		}
+	}
+	replaced, err := w.ReplaceDefaultBranch(ctx, repoAssetID, b.ID(), branch.DefaultSourceConnection)
+	if err != nil {
+		s.log.Warn("ci exchange: code host default branch not recorded", "repository", repository, "error", logger.SanitizeError(err))
+		return
+	}
+	if !replaced {
+		return
+	}
+	from := ""
+	if previous != nil {
+		from = previous.Name()
+	}
+	s.logAudit(ctx, tenantID, Actor{Email: "ci:" + string(cirun.ProviderGitLab)},
+		auditapp.NewSuccessEvent(auditdom.ActionBranchSetDefault, auditdom.ResourceTypeRepository, repoAssetID.String()).
+			WithResourceName(repository).
+			WithMessage(fmt.Sprintf("Default branch of %s set to %s as the GitLab connection reports it (was %s)",
+				repository, name, nonEmpty(from, "unknown"))).
+			WithMetadata("source", string(branch.DefaultSourceConnection)).
+			WithMetadata("branch", name).
+			WithMetadata("previous", from))
 }
 
 // gitlabDefaultBranch returns the GitLab project's default branch when the
