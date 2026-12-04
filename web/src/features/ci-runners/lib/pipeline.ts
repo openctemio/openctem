@@ -35,7 +35,7 @@ export const PIPELINE_STATUS_META: Record<CIPipelineStatus, PipelineStatusMeta> 
     label: 'Stale',
     tone: 'warning',
     description:
-      'No run within its expected cadence: two missed scheduled cycles, or three times its usual interval.',
+      'No run within its expected cadence: two missed scheduled cycles (plus an hour), or three times its usual interval, at least 7 and at most 30 days.',
   },
   running: { label: 'Running', tone: 'info', description: 'A run is in progress.' },
   fresh: { label: 'Fresh', tone: 'success', description: 'It ran within its expected cadence.' },
@@ -47,7 +47,8 @@ export const PIPELINE_STATUS_META: Record<CIPipelineStatus, PipelineStatusMeta> 
   archived: {
     label: 'Archived',
     tone: 'muted',
-    description: 'Idle for 90 days. Nothing is deleted; the next run brings it back.',
+    description:
+      'Idle for 90 days, or its repository was archived. Nothing is deleted; the next run brings it back.',
   },
   retired: {
     label: 'Retired',

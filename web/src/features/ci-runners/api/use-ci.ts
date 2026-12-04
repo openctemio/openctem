@@ -35,6 +35,7 @@ import type {
   CITokenRefusal,
   CIRepositorySettings,
   CIGateBaseline,
+  CIUnverifiedRefusals,
 } from '../types'
 import { pipelinesURL, type PipelineListFilters } from '../lib/pipeline'
 
@@ -405,5 +406,20 @@ export function useTrustRefusals({
     currentTenant && enabled ? CI_REFUSALS_URL : null,
     (url: string) => get<{ data?: CITokenRefusal[] }>(url),
     { refreshInterval }
+  )
+}
+
+/** The URL of the listing of tokens refused before they verified; exported for tests. */
+export const CI_UNVERIFIED_REFUSALS_URL = `${CI_BASE}/trust-refusals/unverified`
+
+/**
+ * CI tokens refused before they verified (unknown issuer, keys unavailable, a
+ * token that did not verify), per issuer, reason and cause (scans:ci:write).
+ */
+export function useUnverifiedRefusals({ enabled = true }: { enabled?: boolean } = {}) {
+  const { currentTenant } = useTenant()
+  return useSWR<CIUnverifiedRefusals>(
+    currentTenant && enabled ? CI_UNVERIFIED_REFUSALS_URL : null,
+    (url: string) => get<CIUnverifiedRefusals>(url)
   )
 }
