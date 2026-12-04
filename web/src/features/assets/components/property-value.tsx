@@ -29,6 +29,7 @@ import { humanizePropertyKey } from '@/features/asset-types/lib/property-schema'
 import type { AssetPropertyFormat } from '@/features/asset-types/registry.generated'
 import { serializeInventoryFilters } from '../lib/inventory-url'
 import { formatDateTime } from '@/lib/app-locale'
+import { CodeBlock } from '@/features/shared/components/code-block'
 
 type Scalar = string | number | boolean
 
@@ -274,9 +275,9 @@ export function JsonBlock({
         <CopyValueButton text={text} />
       </div>
       {open && (
-        <pre className="max-h-80 overflow-auto rounded-md border bg-muted/40 p-2 font-mono text-xs whitespace-pre-wrap break-all">
+        <CodeBlock wrap className="max-h-80 rounded-md border bg-muted/40 p-2">
           {text}
-        </pre>
+        </CodeBlock>
       )}
     </div>
   )

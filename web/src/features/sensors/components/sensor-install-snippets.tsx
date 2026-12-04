@@ -25,6 +25,7 @@ import { useTenantSensorStats } from '@/lib/api/sensor-hooks'
 import { cn } from '@/lib/utils'
 
 import { PlatformCAPanel, type PlatformCAInfo } from './platform-ca-panel'
+import { CodeBlock } from '@/features/shared/components/code-block'
 
 /** GET /sensors/{id}/config-templates (older APIs send only the first four). */
 export interface SensorTemplates {
@@ -180,15 +181,15 @@ export function Snippet({ text, label, file }: { text: string; label: string; fi
         </Button>
       </div>
       {/* Focusable, so a keyboard can scroll a long snippet. */}
-      <pre
+      <CodeBlock
         tabIndex={0}
-        className="max-h-96 overflow-y-auto rounded-b-lg p-4 font-mono text-xs leading-relaxed whitespace-pre-wrap break-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="max-h-96 rounded-b-lg p-4 leading-relaxed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         data-format={label}
         role="region"
         aria-label={label}
       >
         {text}
-      </pre>
+      </CodeBlock>
     </div>
   )
 }
