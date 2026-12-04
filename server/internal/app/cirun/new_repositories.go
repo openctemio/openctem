@@ -367,7 +367,9 @@ func (s *Service) DecideNewRepositories(ctx context.Context, tenantID, configID 
 		enabled, manage := cur.Enabled, cur.ManageScope
 		return s.UpdateTrustConfig(ctx, tenantID, configID, TrustConfigInput{Name: cur.Name, Provider: string(cur.Provider),
 			Issuer: cur.Issuer, Audience: cur.Audience, DefaultBranch: cur.DefaultBranch, Rules: rules,
-			Enabled: &enabled, ManageScope: &manage}, a)
+			Enabled: &enabled, ManageScope: &manage,
+			// Rules were computed from cur: refuse rather than undo a change made since.
+			ExpectedUpdatedAt: &cur.UpdatedAt}, a)
 	}
 	if d.Action == cirun.DecisionApprove {
 		if err := s.pinApprovedNamespaces(ctx, tenantID, configID, d); err != nil {

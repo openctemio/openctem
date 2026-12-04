@@ -478,6 +478,7 @@ function TrustSheet({
             config={config}
             prefill={fix ?? undefined}
             onClose={() => onTab('health')}
+            onReloaded={onChanged}
             onSaved={() => {
               onChanged()
               onTab('health')
