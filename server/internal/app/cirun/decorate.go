@@ -22,6 +22,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"strconv"
 	"strings"
 	"unicode"
@@ -452,12 +453,37 @@ func gitlabRunIsCurrent(run *cirun.Run, mr *gitlabapi.MergeRequest) (bool, int64
 	return true, hp.ID
 }
 
+// gitlabOutcome maps a GitLab error: a refusal GitLab will repeat is final
+// and says what to change (the decoration detail the console shows); a rate
+// limit, a server error and anything else is retried with backoff.
 func gitlabOutcome(err error, what string) (string, string) {
 	var se *gitlabapi.StatusError
-	if errors.As(err, &se) && (se.Status == 401 || se.Status == 403 || se.Status == 404 || se.Status == 422) {
-		return cirun.DecorationFailed, fmt.Sprintf("could not %s: GitLab answered %d", what, se.Status)
+	if !errors.As(err, &se) {
+		return cirun.DecorationRetry, "could not " + what
 	}
-	return cirun.DecorationRetry, "could not " + what
+	if fix := gitlabRefusalFix(se.Status); fix != "" {
+		return cirun.DecorationFailed, fmt.Sprintf("could not %s: GitLab answered %d: %s", what, se.Status, fix)
+	}
+	if se.Status == http.StatusTooManyRequests {
+		return cirun.DecorationRetry, fmt.Sprintf("could not %s: GitLab rate limit, retried", what)
+	}
+	return cirun.DecorationRetry, fmt.Sprintf("could not %s: GitLab answered %d, retried", what, se.Status)
+}
+
+// gitlabRefusalFix says what to change for a final GitLab refusal ("" when
+// the status is not one).
+func gitlabRefusalFix(status int) string {
+	switch status {
+	case http.StatusUnauthorized:
+		return "the group access token expired or was revoked; connect the group again with a new token (api scope, Developer role)"
+	case http.StatusForbidden:
+		return "the group access token needs the api scope and at least the Developer role in the group"
+	case http.StatusNotFound:
+		return "the project or merge request is not visible to the group access token; the project must be in the connected group (or a subgroup)"
+	case http.StatusUnprocessableEntity, http.StatusBadRequest:
+		return "GitLab refused the request (the commit or merge request may no longer exist)"
+	}
+	return ""
 }
 
 // outcome maps a GitHub error: a refusal GitHub will repeat (the app has no
@@ -468,8 +494,17 @@ func outcome(err error, what string) (string, string) {
 	if errors.As(err, &se) && se.RateLimited {
 		return cirun.DecorationRetry, fmt.Sprintf("could not %s: GitHub rate limit", what)
 	}
-	if errors.As(err, &se) && (se.Status == 401 || se.Status == 403 || se.Status == 404 || se.Status == 422) {
-		return cirun.DecorationFailed, fmt.Sprintf("could not %s: GitHub answered %d", what, se.Status)
+	if errors.As(err, &se) {
+		switch se.Status {
+		case http.StatusUnauthorized, http.StatusForbidden:
+			return cirun.DecorationFailed, fmt.Sprintf("could not %s: GitHub answered %d: the GitHub App needs access to the repository "+
+				"with Checks and Pull requests write permissions (accept new permissions in its installation settings)", what, se.Status)
+		case http.StatusNotFound:
+			return cirun.DecorationFailed, fmt.Sprintf("could not %s: GitHub answered 404: the repository is not in the OpenCTEM GitHub App installation", what)
+		case http.StatusUnprocessableEntity:
+			return cirun.DecorationFailed, fmt.Sprintf("could not %s: GitHub answered 422: the commit or pull request no longer exists", what)
+		}
+		return cirun.DecorationRetry, fmt.Sprintf("could not %s: GitHub answered %d, retried", what, se.Status)
 	}
 	return cirun.DecorationRetry, "could not " + what
 }
@@ -706,6 +741,11 @@ func buildComment(run *cirun.Run, v *Verdict, runURL, marker string, others comm
 
 // md makes scanner or user text safe inside Markdown: one line, control and
 // format characters removed, Markdown and HTML punctuation escaped, capped.
+// An at sign is also followed by a word joiner (U+2060), so no code host
+// reads a mention ("@all", "@owner") from scanner text, whatever its
+// version does with an escaped one: a finding title must never notify
+// anybody. A quick action ("/merge") only acts at the start of a line, and
+// no line of the comment starts with scanner text.
 func md(s string, n int) string {
 	s = plain(s, n)
 	var b strings.Builder
@@ -714,9 +754,16 @@ func md(s string, n int) string {
 			b.WriteByte('\\')
 		}
 		b.WriteRune(r)
+		if r == '@' {
+			b.WriteRune(wordJoiner)
+		}
 	}
 	return b.String()
 }
+
+// wordJoiner is U+2060: invisible, and not part of a name, so it ends any
+// mention an at sign would start.
+const wordJoiner = '\u2060'
 
 // code makes text safe inside an inline code span (no backticks).
 func code(s string, n int) string {
