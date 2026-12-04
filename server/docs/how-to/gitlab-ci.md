@@ -238,10 +238,12 @@ top-level group, and its jobs are refused with
 the **New repositories** tab of the connection (**Discovery > CI/CD >
 Connections**, open the connection); every decision there asks first and
 shows the full path, and for a project how many of its jobs were refused.
-The console does not create such a
-connection yet: create it through the API with
-`"rules":{"all_repositories":true}`; editing it in the console keeps the
-mode. The same decisions through the API:
+To set it up, open the connection's **Rules** (or **Connect a CI
+provider**, then **Fill in every rule yourself**), enter your GitLab address
+and turn on **Accept every project on this GitLab** (the API equivalent is
+`"rules":{"all_repositories":true}`). Turning it off keeps the projects and
+groups you approved as the connection's list. The same decisions through
+the API:
 `POST /api/v1/ci/trust-configs/<id>/new-repositories/decisions` with
 `{"decision":"approve","items":[{"kind":"project","name":"acme/api"}]}`
 (`kind` `group` for a whole top-level group; `block` and `unblock` likewise). Approve the
