@@ -205,12 +205,6 @@ export default function ProfilePage() {
           <KeyValueList
             items={[
               {
-                key: 'id',
-                label: t('account.info.userId', 'User ID'),
-                value: profile?.id || '-',
-                token: true,
-              },
-              {
                 key: 'provider',
                 label: t('account.info.authProvider', 'Sign-in method'),
                 value: identityProviderLabel(profile?.auth_provider, t),

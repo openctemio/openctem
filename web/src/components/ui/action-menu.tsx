@@ -54,6 +54,14 @@ export type ActionMenuProps = {
   title: string
   /** What the sheet is for, read with its title on a phone, e.g. "Actions for {name}". */
   label: string
+  /**
+   * Controlled open state, for a page that opens the menu itself (a Create
+   * menu, a shortcut, `?new=asset`). It opens whatever the menu is here: the
+   * anchored menu, or the bottom sheet on a phone. Leave both out for the
+   * usual menu that opens from its trigger.
+   */
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
 }
 
 /** A press on the trigger that came before the menu's code: by pointer or by Enter/Space. */

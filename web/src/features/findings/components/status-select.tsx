@@ -26,6 +26,7 @@ import { firstReason } from '../lib/transition-reasons'
 import { FindingSubStatus } from './lifecycle/finding-sub-status'
 import { subStatusDotClass } from '@/lib/sub-status-colors'
 import { cn } from '@/lib/utils'
+import { triageButtonSize, triageControlClass, type TriageControlSize } from './triage-control-size'
 
 // Status transition descriptions for tooltips
 const STATUS_DESCRIPTIONS: Partial<Record<FindingStatus, string>> = {
@@ -59,8 +60,12 @@ interface StatusSelectProps {
   disabled?: boolean
   /** Show loading spinner */
   loading?: boolean
-  /** Button size */
-  size?: 'sm' | 'default'
+  /**
+   * `sm` (default): the kit's small control, the size of every other control
+   * in a header or a properties row (Assign, actions). `compact`: the chip of
+   * a table cell, where the column width is set by it.
+   */
+  size?: TriageControlSize
   /** Show check mark for current selection */
   showCheck?: boolean
 }
@@ -126,8 +131,12 @@ export function StatusSelect({
               <DropdownMenuTrigger asChild>
                 <Button
                   variant="outline"
-                  size={size}
-                  className={`${size === 'sm' ? 'h-7 px-2 text-xs' : ''} min-h-[32px] ${STATUS_TONE_CLASS[currentConfig.tone]} hover:opacity-80`}
+                  size={triageButtonSize(size)}
+                  className={cn(
+                    triageControlClass(size),
+                    STATUS_TONE_CLASS[currentConfig.tone],
+                    'hover:opacity-80'
+                  )}
                   disabled={disabled || loading}
                 >
                   {loading && <Loader2 className="me-1 h-3 w-3 animate-spin" />}
