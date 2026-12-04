@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/outbox"
 	scmappsvc "github.com/openctemio/openctem/server/internal/app/scmapp"
@@ -194,6 +195,26 @@ type fakeGitLabAPI struct {
 	target   string
 	statuses []string
 	notes    []string
+	// GetProject: the default branch, an error, a delay, and the calls.
+	defaultBranch string
+	projectErr    error
+	projectDelay  time.Duration
+	projectCalls  int
+}
+
+func (f *fakeGitLabAPI) GetProject(ctx context.Context, _ string) (*gitlabapi.Project, error) {
+	f.projectCalls++
+	if f.projectDelay > 0 {
+		select {
+		case <-time.After(f.projectDelay):
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	if f.projectErr != nil {
+		return nil, f.projectErr
+	}
+	return &gitlabapi.Project{ID: 1, DefaultBranch: f.defaultBranch}, nil
 }
 
 func (f *fakeGitLabAPI) GetPipeline(_ context.Context, _ string, id int64) (*gitlabapi.Pipeline, error) {

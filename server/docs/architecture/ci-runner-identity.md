@@ -580,7 +580,7 @@ sequenceDiagram
   participant DB as Postgres
   S->>S: PipelineKeyFromClaims (provider, issuer, repository id, workflow path)
   S->>DB: resolveRepositoryAsset (pipeline of that repo id, asset_repositories.repo_id on the host, host/path, else create)
-  S->>DB: GetDefaultBranch of the asset (else the trust default branch)
+  S->>DB: GetDefaultBranch of the asset (else GitLab: the project's default_branch via the tenant's connection, 2 s bound, cached 1 h; else the trust default branch)
   S->>DB: UpsertPipeline (pg_advisory_xact_lock per tenant, caps, adopts a legacy pipeline)
   S->>DB: CountPipelineRunsSince 1 h, refuse pipeline_rate at RunsPerHourCap (300)
   alt aggregate
