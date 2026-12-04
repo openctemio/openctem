@@ -20,12 +20,22 @@ export default function ActionMenuImpl({
   trigger,
   title,
   label,
+  open,
+  onOpenChange,
   pendingOpen,
 }: ActionMenuProps & { pendingOpen?: PendingOpen }) {
   const isMobile = useIsMobile()
   const [phonePending, setPhonePending] = React.useState<PendingOpen | undefined>(undefined)
   if (!isMobile) {
-    return <AnchoredActionMenu items={items} trigger={trigger} defaultOpen={!!pendingOpen} />
+    return (
+      <AnchoredActionMenu
+        items={items}
+        trigger={trigger}
+        open={open}
+        onOpenChange={onOpenChange}
+        defaultOpen={open === undefined ? !!pendingOpen : undefined}
+      />
+    )
   }
   return (
     <React.Suspense fallback={pendingTrigger(trigger, setPhonePending)}>
@@ -34,6 +44,8 @@ export default function ActionMenuImpl({
         trigger={trigger}
         title={title}
         label={label}
+        open={open}
+        onOpenChange={onOpenChange}
         pendingOpen={pendingOpen ?? phonePending}
       />
     </React.Suspense>

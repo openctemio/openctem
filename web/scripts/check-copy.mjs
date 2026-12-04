@@ -50,7 +50,7 @@ const PROPER = new Set(
 // Names that are Title Case by nature: catalog and standard names, and the
 // console's own navigation paths ("Settings, Roles").
 const PROPER_PHRASES =
-  /Known Exploited Vulnerabilit|Cloudflare Turnstile|Access Control|Outdated Components|Authentication Failures|Integrity Failures|Monitoring Failures|Request Forgery|Cryptographic Failures|Security Misconfiguration|Insecure Design|^Settings, /
+  /Known Exploited Vulnerabilit|Cloudflare Turnstile|Access Control|Outdated Components|Authentication Failures|Integrity Failures|Monitoring Failures|Request Forgery|Cryptographic Failures|Security Misconfiguration|Insecure Design|^Settings, |^PRTG Network Monitor$|^Tenable Security Center$/
 const SMALL = new Set(
   'a an and as at but by for from in into nor of on or per the to vs via with'.split(' ')
 )
