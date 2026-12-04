@@ -155,10 +155,23 @@ func queueBatchTimeout(ctx context.Context, err error) error {
 	}
 	var pqErr *pq.Error
 	if errors.As(err, &pqErr) && pqErr.Code == "57014" && strings.Contains(pqErr.Message, "statement timeout") {
-		return fmt.Errorf("%w: %w", shared.ErrQueryTimeout, err)
+		return &queueTimeoutError{cause: err}
 	}
 	return err
 }
+
+// queueTimeoutError is a queue batch stopped by its statement timeout. Its
+// text is fixed; errors.Is matches shared.ErrQueryTimeout and Unwrap keeps
+// the database error for logs.
+type queueTimeoutError struct{ cause error }
+
+func (e *queueTimeoutError) Error() string { return "queue batch stopped at its statement timeout" }
+
+// Is lets errors.Is match shared.ErrQueryTimeout.
+func (e *queueTimeoutError) Is(target error) bool { return target == shared.ErrQueryTimeout }
+
+// Unwrap returns the database error.
+func (e *queueTimeoutError) Unwrap() error { return e.cause }
 
 // queueBound is the statement timeout of one queue batch: bound, at most
 // ceiling, and never below one second.
