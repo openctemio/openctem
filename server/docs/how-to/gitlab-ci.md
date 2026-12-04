@@ -144,7 +144,9 @@ run the pipeline on `main` first (push, or **Build > Pipelines > Run pipeline**)
 - **Discovery > CI/CD**: one row per project and workflow file (branches never
   add rows), with its last run, gate result and runner version.
   A pipeline is shown as Running, Fresh, Stale, Failing or Degraded, never
-  "offline".
+  "offline". A Degraded pipeline says which scanner failed, why and what to
+  do when you open it; the words are listed in
+  [A degraded pipeline](connect-ci-pipelines.md#a-degraded-pipeline).
 - Open the row for its runs, branches and gate trend; findings appear on the
   project's repository asset.
 - **Coverage** (CI pipelines): which repositories have fresh SAST, SCA and
