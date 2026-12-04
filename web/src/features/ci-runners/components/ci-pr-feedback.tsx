@@ -12,7 +12,7 @@ import { useDocsHref } from '@/context/brand-provider'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { ExternalLink, GitPullRequest, Plus, Trash2 } from 'lucide-react'
-import { GatedButton } from '@/features/shared'
+import { ErrorState, GatedButton } from '@/features/shared'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -48,7 +48,7 @@ type Pending = { kind: 'github' | 'gitlab'; id: string; label: string } | null
 export function CIPRFeedback({ canWrite }: { canWrite: boolean }) {
   const docsHref = useDocsHref()
   const { t } = useTranslation()
-  const { data, isLoading, mutate } = useSCMApps()
+  const { data, error, isLoading, mutate } = useSCMApps()
   const { trigger: installURL, isMutating: starting } = useGitHubInstallURL()
   const { trigger: removeInstall } = useRemoveSCMInstallation()
   const { trigger: removeGitLab } = useRemoveGitLab()
@@ -60,6 +60,15 @@ export function CIPRFeedback({ canWrite }: { canWrite: boolean }) {
   )
 
   if (isLoading) return <Skeleton className="h-40 w-full" />
+  // An unreadable list is not "no app and no installation": say it failed.
+  if (error)
+    return (
+      <ErrorState
+        title={t('scans.ci.feedback.tab', 'Pull request feedback')}
+        error={error}
+        onRetry={() => mutate()}
+      />
+    )
   const github = data?.github
   const installs = data?.data ?? []
   const gitlab = data?.gitlab ?? []
@@ -134,7 +143,7 @@ export function CIPRFeedback({ canWrite }: { canWrite: boolean }) {
                 className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-2"
               >
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-medium">{i.account_login}</span>
+                  <span className="min-w-0 break-all font-medium">{i.account_login}</span>
                   <Badge variant={i.status === 'active' ? 'outline' : 'secondary'}>
                     {t(`scans.ci.feedback.status.${i.status}`, i.status ?? '')}
                   </Badge>
@@ -201,7 +210,10 @@ export function CIPRFeedback({ canWrite }: { canWrite: boolean }) {
               >
                 <div className="flex flex-wrap items-center gap-2">
                   <GitPullRequest className="size-4 text-muted-foreground" aria-hidden />
-                  <span className="font-medium">
+                  <span
+                    className="min-w-0 break-all font-medium"
+                    title={`${c.host}/${c.group_path}`}
+                  >
                     {c.host}/{c.group_path}
                   </span>
                   {c.token_expires_at && (
@@ -314,7 +326,14 @@ function GitLabDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () =
                 placeholder="gitlab.com"
                 value={host}
                 onChange={(e) => setHost(e.target.value)}
+                aria-describedby="gl-host-help"
               />
+              <p id="gl-host-help" className="text-xs text-muted-foreground">
+                {t(
+                  'scans.ci.feedback.hostHelp',
+                  'The host name, with its port when it is not 443 (gitlab.example.com:8443). Empty means gitlab.com. A GitLab served under a path (example.com/gitlab) cannot be connected yet.'
+                )}
+              </p>
             </div>
             <div className="space-y-1">
               <Label htmlFor="gl-group">{t('scans.ci.feedback.group', 'Group path')}</Label>

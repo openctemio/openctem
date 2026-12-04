@@ -25,8 +25,21 @@ An owner or administrator: **CI/CD > Pull request feedback >
 Connect GitLab group**, enter the GitLab host (empty for gitlab.com), the
 group path and the token, and confirm with the second factor.
 
-OpenCTEM checks with GitLab that the token is active, has the `api` scope and
-belongs to a direct member of the group, then stores it encrypted with the
+- **Host** is the host name, with its port when it is not 443
+  (`gitlab.example.com:8443`); `https://` and a trailing `/` are dropped. A
+  GitLab served under a path (`https://example.com/gitlab`) cannot be
+  connected yet: the host field accepts no path.
+- **Group path** is the full path of the group the token belongs to
+  (`acme/platform` for a subgroup).
+- The platform calls the GitLab API from its own network through its
+  outbound-request guard: a GitLab on a private address needs its range
+  opened by a platform administrator (console **System > Private networks**),
+  and its certificate must be trusted by the API.
+
+OpenCTEM checks with GitLab that the token is active, has the `api` scope,
+acts as a bot user (a group or project access token; a person's own token is
+refused, so the gate never posts as a person) and that the bot is a direct
+member of the group, then stores it encrypted with the
 application key. The token is never shown again or returned by the API;
 **Disconnect** deletes it.
 

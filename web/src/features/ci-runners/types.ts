@@ -68,3 +68,6 @@ export type SCMCompleteGitHubRequest = S['internal_infra_http_handler.SCMAppComp
 
 /** A refused CI token exchange and the rule codes that refused it (RFC-051). */
 export type CITokenRefusal = S['internal_infra_http_handler.CITokenRefusalResponse']
+/** CI tokens refused before they verified, with the configured issuers. */
+export type CIUnverifiedRefusals = S['internal_infra_http_handler.CIUnverifiedRefusalsResponse']
+export type CIUnverifiedRefusal = S['internal_infra_http_handler.CIUnverifiedRefusalResponse']

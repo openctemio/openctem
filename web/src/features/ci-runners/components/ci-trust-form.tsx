@@ -133,6 +133,9 @@ export function TrustConfigForm({
   )
   const [signingKeys, setSigningKeys] = useState(config?.signing_keys ?? '')
   const traits = PROVIDER_TRAITS[provider]
+  // A configuration that admits every project of its self-managed GitLab
+  // (rules.all_repositories) keeps that mode while it stays a GitLab one.
+  const allProjects = provider === 'gitlab' && !!config?.rules?.all_repositories
   // Every list field is parsed by parseList: commas or new lines separate values.
   const withSeveral = (hint: string) =>
     `${hint} ${t('scans.ci.trust.listSeveral', 'Several values: separate them with commas.')}`
@@ -176,10 +179,20 @@ export function TrustConfigForm({
       allow_fork_pull_requests: allowForks,
       require_protected_ref: traits.protectedRef === 'none' ? false : protectedRef,
       workspace_uuid: provider === 'bitbucket' ? workspaceUUID.trim() || undefined : undefined,
+      // Set through the API only: the form keeps them, so saving another
+      // field never turns "every project on this GitLab" off.
+      ...(allProjects
+        ? {
+            all_repositories: true,
+            admit_new_repositories: !!config?.rules?.admit_new_repositories,
+            notify_new_groups: !!config?.rules?.notify_new_groups,
+          }
+        : {}),
     },
   })
 
-  const noScope = parseList(owners).length === 0 && parseList(repositories).length === 0
+  const noScope =
+    !allProjects && parseList(owners).length === 0 && parseList(repositories).length === 0
   const needsIssuer =
     traits.issuerInput !== 'fixed' && provider !== 'gitlab' && !organization.trim()
   const keysReady = signingKeysReady(keySource, signingKeys)
@@ -349,6 +362,14 @@ export function TrustConfigForm({
             />
           </Field>
         </>
+      )}
+      {allProjects && (
+        <p className="rounded-md border p-3 text-sm" data-testid="ci-trust-all-projects">
+          {t(
+            'scans.ci.trust.allProjects',
+            'This connection accepts every project on its GitLab, including personal projects any of its users can create. A project seen for the first time waits for approval unless its group is approved. Owners and repositories below are not needed; saving keeps this mode.'
+          )}
+        </p>
       )}
       <Field
         label={t('scans.ci.trust.owners', 'Owners')}

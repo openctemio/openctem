@@ -137,7 +137,9 @@ function RefCell({ run, attempt }: { run: CIRun; attempt?: { attempt: number; of
         ) : (
           <GitBranch className="size-3.5 shrink-0" aria-hidden />
         )}
-        <span className="truncate">{run.branch || run.ref}</span>
+        <span className="truncate" title={run.branch || run.ref}>
+          {run.branch || run.ref}
+        </span>
         {run.pull_request && <span className="text-muted-foreground">#{run.pull_request}</span>}
       </span>
       <span className="font-mono text-xs text-muted-foreground">
