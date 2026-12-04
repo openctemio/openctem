@@ -16,6 +16,22 @@ import (
 // dropped nothing. The "scan profile" of a CI sighting is its pipeline: the
 // workflow of one repository that ran the tool.
 
+// ciToolNameSQL is a tool name in the form a CI run stores its tools
+// (cirun.SanitizeTools: lower case, only a-z 0-9 . _ -, at most 64
+// characters). A finding keeps its tool's name as the report wrote it
+// ("Semgrep OSS"); the run has "semgreposs". Both sides of a comparison go
+// through it, so a run closes the findings of the tool it ran whatever the
+// report's spelling. TestCIToolNameSQL_MatchesSanitizeTools keeps it equal
+// to the Go form.
+// A name with nothing left matches nothing (ciToolMatchSQL).
+func ciToolNameSQL(expr string) string {
+	return `left(regexp_replace(lower(` + expr + `), '[^a-z0-9._-]+', '', 'g'), 64)`
+}
+
+// ciToolMatchSQL is true when finding f is of the run's tool $3.
+var ciToolMatchSQL = ciToolNameSQL("COALESCE(f.last_seen_tool, f.tool_name)") + ` = ` + ciToolNameSQL("$3::text") +
+	` AND ` + ciToolNameSQL("$3::text") + ` <> ''`
+
 // notSightedByRunSQL is true when the run did not record the fingerprint.
 const notSightedByRunSQL = `NOT EXISTS (SELECT 1 FROM ci_run_findings crs
 	WHERE crs.run_id = $4 AND crs.tenant_id = $1 AND crs.fingerprint = %s)`
@@ -38,7 +54,7 @@ func (r *FindingRepository) AutoFixBranchOccurrencesNotInRun(ctx context.Context
 			AND f.tenant_id = $1
 			AND o.branch_id = $2
 			AND o.status = 'open'
-			AND COALESCE(f.last_seen_tool, f.tool_name) = $3
+			AND `+ciToolMatchSQL+`
 			AND f.source = ANY($5::text[])
 			AND `+fmt.Sprintf(notSightedByRunSQL, "f.fingerprint")+`
 		RETURNING o.finding_id::text`, tenantID.String(), branchID.String(), toolName, runID.String(), pq.Array(sources))
@@ -77,7 +93,7 @@ func (r *FindingRepository) CIRunCoverageStaleFindings(ctx context.Context, tena
 			JOIN repository_branches rb ON rb.id = f.branch_id AND rb.is_default = true
 			WHERE f.tenant_id = $1
 				AND f.asset_id = $2
-				AND COALESCE(f.last_seen_tool, f.tool_name) = $3
+				AND `+ciToolMatchSQL+`
 				AND f.source = ANY($6::text[])
 				AND f.status IN `+autoResolveFromSQL+`
 				AND f.source NOT IN `+coverageProtectedSources+`
