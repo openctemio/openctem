@@ -319,9 +319,12 @@ export function useDataQuality(tenantId: string | null) {
   )
 }
 
+// Threat intel figures belong to the Threat Intel module: with it off they
+// are not asked for (the API would answer MODULE_NOT_ENABLED).
 export function useThreatIntelStats(tenantId: string | null) {
+  const on = useModuleEnabled('threat_intel')
   return useSWR<ThreatIntelStats>(
-    useKey('/api/v1/threat-intel/stats', tenantId),
+    useKey('/api/v1/threat-intel/stats', on ? tenantId : null),
     (url: string) => get<ThreatIntelStats>(url),
     config
   )
