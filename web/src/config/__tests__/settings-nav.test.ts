@@ -475,3 +475,20 @@ describe('filter', () => {
     ).toBe(true)
   })
 })
+
+describe('nav label equals page title (owner decision D7)', () => {
+  // [nav item id, dictionary key of the page title it opens]
+  const PAGES: Array<[string, string]> = [['scanner-content', 'sensors.contentPolicy.page.title']]
+
+  it.each(PAGES)('%s: the rail label is the page title in en and vi', (id, titleKey) => {
+    const item = settingsNavItems.find((i) => i.id === id)
+    expect(item).toBeTruthy()
+    expect(item!.title).toBe((en as Record<string, string>)[titleKey])
+    expect((en as Record<string, string>)[`settings.item.${id}`]).toBe(
+      (en as Record<string, string>)[titleKey]
+    )
+    expect((vi as Record<string, string>)[`settings.item.${id}`]).toBe(
+      (vi as Record<string, string>)[titleKey]
+    )
+  })
+})

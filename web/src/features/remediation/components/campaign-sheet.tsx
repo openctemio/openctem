@@ -18,11 +18,10 @@ import { usePermissions } from '@/context/permission-provider'
 import { Permission } from '@/lib/permissions'
 import { ApiClientError } from '@/lib/api/error-handler'
 import { Skeleton } from '@/components/ui/skeleton'
-import { TextLink } from '@/components/ui/text-link'
 import {
   DetailHeader,
   DetailSheet,
-  DetailSheetFooter,
+  DetailSheetPageFooter,
 } from '@/features/shared/components/detail-sheet-layout'
 import {
   DetailField,
@@ -77,23 +76,23 @@ export function CampaignSheet({
     >
       {campaignId && <CampaignSheetBody key={campaignId} campaignId={campaignId} />}
       {campaignId && (
-        <DetailSheetFooter className="flex items-center justify-between gap-3">
-          {position ? (
-            <DetailPosition
-              label={t('common.table.shownOfTotal', undefined, {
-                shown: position.index,
-                total: position.total,
-              })}
-              onPrev={position.prevId ? () => position.onGo(position.prevId!) : undefined}
-              onNext={position.nextId ? () => position.onGo(position.nextId!) : undefined}
-              prevLabel={t('remediationCampaigns.sheet.prev')}
-              nextLabel={t('remediationCampaigns.sheet.next')}
-            />
-          ) : (
-            <span />
-          )}
-          <TextLink href={href}>{t('common.openFullPage')}</TextLink>
-        </DetailSheetFooter>
+        <DetailSheetPageFooter
+          href={href}
+          position={
+            position ? (
+              <DetailPosition
+                label={t('common.table.shownOfTotal', undefined, {
+                  shown: position.index,
+                  total: position.total,
+                })}
+                onPrev={position.prevId ? () => position.onGo(position.prevId!) : undefined}
+                onNext={position.nextId ? () => position.onGo(position.nextId!) : undefined}
+                prevLabel={t('remediationCampaigns.sheet.prev')}
+                nextLabel={t('remediationCampaigns.sheet.next')}
+              />
+            ) : undefined
+          }
+        />
       )}
     </DetailSheet>
   )

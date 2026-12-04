@@ -81,6 +81,13 @@ describe('Settings › General refused save', () => {
     toastError.mockReset()
   })
 
+  it('danger zone: the transfer action is a ghost button like every other row action', () => {
+    open()
+    const action = screen.getByRole('link', { name: 'Choose the new owner' })
+    expect(action).toHaveAttribute('data-slot', 'button')
+    expect(action).toHaveAttribute('data-variant', 'ghost')
+  })
+
   it('marks the one field the refused request carried, keeps the edit, and does not toast', async () => {
     updateTenant.mockRejectedValue(
       new ApiClientError('The organization name is already used', 'CONFLICT', 409)
