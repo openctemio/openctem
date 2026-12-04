@@ -161,3 +161,68 @@ func TestEnrollmentToken_StillValid_Approves_DB(t *testing.T) {
 		t.Fatalf("after approval: %+v", st)
 	}
 }
+
+// The creator's account was suspended platform-wide (the membership row is
+// untouched) between start and reveal: the automatic approval in the
+// creator's name is refused.
+func TestEnrollmentToken_CreatorAccountSuspendedBeforeReveal_NotAutoApproved_DB(t *testing.T) {
+	f, a := enrollmentFixture(t)
+	v := f.createToken(a, sensorpairing.CreateEnrollmentTokenInput{Name: "creator-suspended"})
+	s := newSensor(7)
+	if err := f.enroll(s, v.Token, "203.0.113.76"); err != nil {
+		t.Fatalf("enroll: %v", err)
+	}
+	f.exec(`UPDATE users SET status = 'suspended' WHERE id = $1`, a.UserID.String())
+	if err := f.revealErr(s); !errors.Is(err, sensorpairing.ErrEnrollmentRefused) {
+		t.Fatalf("reveal after the creator's account was suspended: %v, want the uniform refusal", err)
+	}
+	f.notApproved(s, "creator account suspended, automatic approval")
+}
+
+// Revoking one organization's token touches only that organization's
+// requests: another organization's request, started with its own valid
+// token, stays listed and approvable by its own administrator, and neither
+// administrator can approve the other organization's request.
+func TestEnrollmentToken_RevokeIsPerOrganization_DB(t *testing.T) {
+	f, a := enrollmentFixture(t)
+	ctx := context.Background()
+	b := f.org("org-enroll-b-" + shared.NewID().String()[:8])
+	f.member(b)
+
+	va := f.createToken(a, sensorpairing.CreateEnrollmentTokenInput{Name: "a-revoked", RequireApproval: true})
+	vb := f.createToken(b, sensorpairing.CreateEnrollmentTokenInput{Name: "b-valid", RequireApproval: true})
+	sa, sb := newSensor(8), newSensor(9)
+	if err := f.enroll(sa, va.Token, "203.0.113.77"); err != nil {
+		t.Fatalf("enroll a: %v", err)
+	}
+	if err := f.enroll(sb, vb.Token, "203.0.113.78"); err != nil {
+		t.Fatalf("enroll b: %v", err)
+	}
+	f.reveal(sa)
+	f.reveal(sb)
+	tid, _ := shared.IDFromString(va.ID)
+	if _, err := f.svc.RevokeEnrollmentToken(ctx, a, tid); err != nil {
+		t.Fatalf("revoke: %v", err)
+	}
+	if n := f.pendingCount(a); n != 0 {
+		t.Fatalf("organization A still lists the request of its revoked token (%d)", n)
+	}
+	if n := f.pendingCount(b); n != 1 {
+		t.Fatalf("organization B's pending list = %d, want its own request only", n)
+	}
+	pa, _ := shared.IDFromString(sa.resp.PairingID)
+	pb, _ := shared.IDFromString(sb.resp.PairingID)
+	if _, err := f.approveP(ctx, b, pa, approve(b, "")); !errors.Is(err, sensorpairing.ErrNotFound) {
+		t.Fatalf("organization B approved A's request: %v", err)
+	}
+	if _, err := f.approveP(ctx, a, pb, approve(a, "")); !errors.Is(err, sensorpairing.ErrNotFound) {
+		t.Fatalf("organization A approved B's request: %v", err)
+	}
+	f.notApproved(sa, "revoked token, other organization's approval")
+	if _, err := f.approveP(ctx, b, pb, approve(b, "")); err != nil {
+		t.Fatalf("organization B approves its own request: %v", err)
+	}
+	if st := f.status(sb); st.Status != pairing.StatusApproved || st.Identity == nil || st.Identity.TenantID != b.TenantID.String() {
+		t.Fatalf("B's request after approval: %+v", st)
+	}
+}

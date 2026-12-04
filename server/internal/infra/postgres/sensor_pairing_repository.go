@@ -337,23 +337,21 @@ func (r *SensorPairingRepository) GetForTenant(ctx context.Context, tenantID, id
 	return scanPairing(row)
 }
 
-// Approve binds an open, revealed request to the approver's tenant in one
-// transaction: the sensor (new, or the re-paired one with every earlier
-// credential revoked), its pending key, its zones, the hook (grant), and the
-// request's state. A request another approver won, that expired or that
-// belongs to another tenant is ErrPairingNotFound.
 // enrollmentTokenStillUsable checks, inside the approval transaction, that
 // the organization enrollment token a request was started with still
 // authorizes it: not revoked, not expired, of the approval's tenant, and,
 // when the approval is made in the token creator's name (automatic
-// approval), a creator who is still an active member. The token row is
-// share-locked, so a revocation committing at the same time either lands
-// first (the approval is refused) or waits for the approval to finish.
+// approval), a creator who is still an active member with an active
+// account. The token row is share-locked, so a revocation committing at the
+// same time either lands first (the approval is refused) or waits for the
+// approval to finish.
 func enrollmentTokenStillUsable(ctx context.Context, tx *sql.Tx, tokenID shared.ID, a sensordom.PairingApproval) error {
 	var usable bool
 	err := tx.QueryRowContext(ctx, `SELECT t.revoked_at IS NULL AND t.expires_at > $3
 		  AND (t.created_by IS DISTINCT FROM $4::uuid OR EXISTS (SELECT 1 FROM tenant_members m
-		       WHERE m.tenant_id = t.tenant_id AND m.user_id = $4::uuid AND m.status = 'active'))
+		       JOIN users u ON u.id = m.user_id
+		       WHERE m.tenant_id = t.tenant_id AND m.user_id = $4::uuid
+		         AND m.status = 'active' AND u.status = 'active'))
 		FROM sensor_enrollment_tokens t
 		WHERE t.id = $1 AND t.tenant_id = $2
 		FOR SHARE OF t`, tokenID.String(), a.TenantID.String(), a.Now, a.ApprovedBy.String()).Scan(&usable)
@@ -369,6 +367,12 @@ func enrollmentTokenStillUsable(ctx context.Context, tx *sql.Tx, tokenID shared.
 	return nil
 }
 
+// Approve binds an open, revealed request to the approver's tenant in one
+// transaction: the sensor (new, or the re-paired one with every earlier
+// credential revoked), its pending key, its zones, the hook (grant), and the
+// request's state. A request another approver won, that expired or that
+// belongs to another tenant is ErrPairingNotFound; one started with an
+// enrollment token that no longer authorizes it is ErrEnrollmentTokenUnusable.
 func (r *SensorPairingRepository) Approve(ctx context.Context, a sensordom.PairingApproval, repair *shared.ID) (*sensordom.PairingApprovalResult, error) {
 	// A re-pair replaces an existing sensor; only a new one counts.
 	if repair == nil {
