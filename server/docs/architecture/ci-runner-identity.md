@@ -245,6 +245,16 @@ API for the CI/CD page (CI write, `scans:ci:write`):
   first_seen, last_seen, count, nearest_issuer, difference}],
   configured_issuers: [{config_id, name, provider, issuer, enabled}]}`;
   `difference` is `trailing_slash`, `case`, `scheme`, `host` or `path`.
+- `PUT /api/v1/ci/trust-configs/{id}` (step-up) takes `expected_updated_at`,
+  the `updated_at` the caller read. A change made from an older version is
+  refused with 409 and `details: {reason: "changed", current: <the
+  configuration now>}`, and nothing is written; the console shows "Someone
+  else changed this connection" with Reload. Every change of a configuration
+  (an edit, an "allow" fix, a new-repository decision) is also a guarded
+  read-modify-write: the stored update applies only while `updated_at` is
+  still the version that was read (`UPDATE ... WHERE tenant_id AND id AND
+  updated_at = $read`), so two changes racing never silently undo one
+  another. Another tenant's id answers 404, never 409.
 - `POST /api/v1/ci/trust-configs/{id}/allow` (step-up): `{refusal_id}` names
   a verified refusal (`GET /ci/trust-refusals`, `data[].id`), read for the
   session's tenant (another tenant's id is not found). Only when this
