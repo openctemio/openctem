@@ -29,7 +29,7 @@ const extIgnoreFilePaths = "ignore_file_paths"
 // requestInlineIgnores turns the in-source suppressions and ignore-file
 // patterns of an uploaded report into pending requests.
 func (s *Service) requestInlineIgnores(ctx context.Context, run *cirun.Run, report *ctis.Report) {
-	if report == nil || !run.IsDefaultBranch || run.Fork || !run.CommitVerified {
+	if report == nil || !defaultBranchRun(run) || !run.CommitVerified {
 		return
 	}
 	policy, _, err := s.ResolvePolicy(ctx, run.TenantID, run.RepositoryAssetID)
