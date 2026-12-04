@@ -5,7 +5,8 @@
   default branch instead of the merge request's target, and a fork's merge request from a branch
   called like the default branch was judged as a default-branch run. The platform now asks GitLab,
   through the organization's connection, for the pipeline the token signs (`pipeline_id`): when it
-  is on the run's verified commit and GitLab files it under a merge request, that merge request
+  is on the run's verified commit, was started by a merge request (`source: merge_request_event`)
+  and GitLab files it under a merge request, that merge request
   gets the status and the note and its target branch is the baseline. A merge request pipeline
   never counts as a default-branch run for the gate (no first-run baseline, no repository
   exceptions requested from it).

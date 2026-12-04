@@ -55,7 +55,8 @@ GitLab's CI ID token of a merge request pipeline names the merge request's
 source branch, not the merge request. OpenCTEM finds the merge request by
 asking GitLab for the pipeline the token signs (`pipeline_id`, read with the
 connected token): the merge request is the one GitLab files that pipeline
-under, and only when the pipeline is on the run's commit. Nothing the job
+under, and only when the pipeline is on the run's commit and GitLab reports
+it was started by a merge request (`source: merge_request_event`). Nothing the job
 sends chooses it. The same lookup gives the merge request's target branch,
 which the gate compares the findings with. A merge request pipeline never
 counts as a run of the default branch, even when its source branch (for
