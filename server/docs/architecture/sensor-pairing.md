@@ -243,7 +243,8 @@ Rules:
   while its token still authorizes it: the approval transaction share-locks
   the token row and refuses a token that has been revoked or has expired
   since, and an automatic approval (made in the creator's name) whose
-  creator is no longer an active member. Such a request leaves the pending
+  creator is no longer an active member or whose account is no longer
+  active. Such a request leaves the pending
   list, an administrator's approval of it answers `404`, and the sensor's
   reveal gets the uniform refusal.
 - **Tenant from the token only.** The request's tenant comes from the token
