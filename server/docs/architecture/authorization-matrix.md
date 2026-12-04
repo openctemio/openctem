@@ -1602,6 +1602,28 @@ Comments on a pentest finding carry a visibility (migration
 - **What the client never receives.** Team-only comments, the activity derived from them, the team's activity (assignment, triage, evidence, approvals) and the team's change details (reasons, notes, source metadata). This holds for the comment list, the activity feed (filtered in SQL, trimmed in the handler), the live channel (team members only), notification previews and MCP.
 - **MCP.** `add_finding_comment` takes `visibility` (team by default). It is one of the confirmed arguments, and the confirmation page states whether the client will read the comment. Clients do not hold `findings:comment`, so they cannot write over MCP. The comment's activity records `source = mcp` and the AI client's name.
 
+### Reads that join findings
+
+Any read that shows a person findings other than the one requested (titles,
+ids, samples, counts) applies the findings list's two rules in SQL through
+one helper, `findingVisibleCond` (`internal/infra/postgres/finding_visibility.go`):
+the caller's data scope over the finding's asset and assignee, and the pentest
+member rule for the finding viewer the service records
+(`Enforcer.WithFindingViewer`). With no viewer recorded, a read that has a data
+scope falls back to the scope's user (fail closed). Where the rows are assets
+(affected assets of a CVE, asset group members), the asset scope stays and only
+the pentest rule (`findingViewerCond`) is added. This covers the IOC match
+lists, the risk explanation's top findings, the affected assets of a
+vulnerability, the catalog's reported-CVE stubs, asset group findings and
+counts, same-issue groups, attack path findings and detections. Linking an
+indicator to a finding (`POST /api/v1/iocs`, `source_finding_id`) requires a
+finding the caller may see (data scope and campaign), else 404.
+
+`TestFindingReads_UseTheVisibilityRule` lists every function of the postgres
+package whose SQL reads `findings` and fails unless it uses the helper (or a
+scope helper and a pentest helper) or is in its reviewed list with a reason;
+the list only shrinks.
+
 The organization's checklist templates (RFC-087) are read by anyone with
 `pentest:campaigns:read`; creating, importing, editing and archiving them
 needs `pentest:checklists:manage` (owners and admins by default).
