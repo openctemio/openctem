@@ -443,6 +443,51 @@ errors and `openctem_controller_reconcile_errors_total{controller="dashboard-fac
 A large import or bulk change drains by itself; a stopped controller (lease
 held by a dead replica) recovers when the lease expires.
 
+Queue depth per organization, read-only and aggregates only (no asset or
+finding data), with `psql` as any role that can read the tables:
+
+```sql
+SELECT d.tenant_id,
+       count(*)                               AS marks,
+       count(DISTINCT d.asset_id)             AS assets,
+       min(d.marked_at)                       AS oldest_mark,
+       count(*) FILTER (WHERE p.asset_id IS NOT NULL) AS parked_marks
+FROM dash_dirty_assets d
+LEFT JOIN dash_dirty_parked p ON p.tenant_id = d.tenant_id AND p.asset_id = d.asset_id
+GROUP BY d.tenant_id
+ORDER BY oldest_mark;
+
+SELECT tenant_id, count(*) AS parked_assets, max(attempts) AS max_attempts,
+       min(parked_at) AS first_parked, min(retry_after) AS next_retry
+FROM dash_dirty_parked
+GROUP BY tenant_id;
+```
+
+Before the queue was bounded (up to v0.30.x), a claim that could not finish in
+the 30 s tick was canceled and claimed again on the next tick, forever: the
+log repeated `controller reconcile failed name=dashboard-facts duration=30s
+error="process dashboard dirty queue: pq: canceling statement due to user
+request (57014)"` for one tenant, and its queue never shrank. The upgrade
+fixes it without any action: the slow claim is split, an asset that alone
+exceeds the bound is parked, and the rest drains on the next ticks.
+
+### DashboardFactsParked
+
+At least one asset has been parked for 30 minutes: its changes could not be
+processed within the queue's bound, so its dashboard numbers are older than
+the rest. Other assets are not held up. The reconcile controller retries it
+on its own with a longer bound and a growing delay (up to 6 hours); the API
+log has `dashboard facts: asset parked` and `parked asset still exceeds its
+bound` lines with the tenant, asset, attempts and reason. Run the queries
+above to see which organizations are affected.
+
+- `lock_timeout`: another transaction held the asset's recompute lock (a
+  long full run step, or a stuck session). Look for long transactions in
+  `pg_stat_activity`; the retry succeeds once it ends.
+- `statement_timeout`: recomputing the asset alone takes longer than the
+  bound. Report it with the asset's finding count; a "Rebuild dashboard data"
+  run brings its numbers up to date meanwhile.
+
 ### DashboardFactsDrift
 
 A requested rebuild or the nightly reconciliation corrected dashboard facts
