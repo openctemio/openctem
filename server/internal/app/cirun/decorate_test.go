@@ -569,3 +569,87 @@ func TestCommentTextCannotMentionOrAct(t *testing.T) {
 		}
 	}
 }
+
+// Scanner text never makes a GitLab reference, an emoji, a link or math:
+// '%' (milestone), '$' (snippet, inline math) and ':' (emoji, scheme) are
+// escaped like the other reference characters.
+func TestMarkdownEscapesReferencesAndMath(t *testing.T) {
+	for in, want := range map[string]string{
+		"%release-1":               `\%release\-1`,
+		"$123 and $x^2$":           `\$123 and \$x^2\$`,
+		":smile: javascript:alert": `\:smile\: javascript\:alert`,
+		"#1 !2 ~bug &3":            `\#1 \!2 \~bug \&3`,
+	} {
+		if got := md(in, 200); got != want {
+			t.Errorf("md(%q) = %q, want %q", in, got, want)
+		}
+	}
+	for _, r := range "%$:" {
+		got := md(string(r)+"x", 10)
+		if !strings.HasPrefix(got, `\`+string(r)) {
+			t.Errorf("%q not escaped: %q", r, got)
+		}
+	}
+}
+
+// A closed or merged merge request gets the commit status but no note
+// (owner decision); an open one gets both.
+func TestDecorateGitLabNoNoteOnFinishedMergeRequest(t *testing.T) {
+	tenant := shared.NewID()
+	ctx := context.Background()
+	job := NewDecorationJob(fakeDecorationRepo{}, fakeInstalls{}, nil, "https://c", nil)
+	for state, notes := range map[string]int{"opened": 1, "closed": 0, "merged": 0, "locked": 0} {
+		run := cirun.Run{ID: shared.NewID(), TenantID: tenant, Provider: cirun.ProviderGitLab, Repository: "gitlab.example.com/acme/api",
+			PullRequest: "3", CommitSHA: "abc", CommitVerified: true, VerdictDetail: failingVerdict(t)}
+		api := &fakeGitLabAPI{mrSHA: "abc", mrState: state}
+		job.SetGitLab(fakeGitLabClients{tenant: tenant, api: api})
+		st, d := job.decorate(ctx, &run)
+		if st != cirun.DecorationPosted || len(api.statuses) != 1 || len(api.notes) != notes {
+			t.Fatalf("%s: %s %q statuses=%v notes=%v", state, st, d, api.statuses, api.notes)
+		}
+		if notes == 0 && !strings.Contains(d, state) {
+			t.Fatalf("%s: detail %q does not say why", state, d)
+		}
+	}
+}
+
+// The connection is looked up by the run's host with its verified issuer's
+// URL path; an issuer on another host never lends its path.
+func TestGitLabRunProjectUsesIssuerPath(t *testing.T) {
+	for issuer, want := range map[string]string{
+		"https://GitLab.example.com/GitLab/": "gitlab.example.com/gitlab",
+		"https://gitlab.example.com":         "gitlab.example.com",
+		"https://other.example.com/gitlab":   "gitlab.example.com",
+		"":                                   "gitlab.example.com",
+	} {
+		host, project, ok := gitlabRunProject(&cirun.Run{Repository: "gitlab.example.com/acme/api", Issuer: issuer})
+		if !ok || host != want || project != "acme/api" {
+			t.Errorf("%q: %q %q %v", issuer, host, project, ok)
+		}
+	}
+	if _, _, ok := gitlabRunProject(&cirun.Run{Repository: "gitlab.example.com"}); ok {
+		t.Error("no project")
+	}
+}
+
+type ambiguousGitLab struct{}
+
+func (ambiguousGitLab) GitLabClientFor(context.Context, shared.ID, string, string) (scmappsvc.GitLabAPI, int64, error) {
+	return nil, 0, scmapp.ErrAmbiguousGitLab
+}
+
+// Two connections that could serve the project: nothing is posted, and the
+// detail says what to change.
+func TestDecorateGitLabAmbiguousConnectionPostsNothing(t *testing.T) {
+	run := cirun.Run{ID: shared.NewID(), TenantID: shared.NewID(), Provider: cirun.ProviderGitLab, Repository: "gitlab.example.com/acme/api",
+		PullRequest: "3", CommitSHA: "abc", CommitVerified: true, VerdictDetail: failingVerdict(t)}
+	job := NewDecorationJob(fakeDecorationRepo{}, fakeInstalls{}, nil, "https://c", nil)
+	job.SetGitLab(ambiguousGitLab{})
+	st, d := job.decorate(context.Background(), &run)
+	if st != cirun.DecorationSkipped || !strings.Contains(d, "remove the connection") {
+		t.Fatalf("%s %q", st, d)
+	}
+	if ok, err := job.HeadIsCurrent(context.Background(), &run); ok || err != nil {
+		t.Fatalf("head is current: %v %v", ok, err)
+	}
+}
