@@ -24,7 +24,7 @@ func drainFacts(ctx context.Context, t *testing.T, repo *DashboardFactsRepositor
 	t.Helper()
 	var total dashboardfact.DirtyBatch
 	for i := 0; i < 1000; i++ {
-		b, err := repo.ProcessDirty(ctx, tenant, 50)
+		b, err := repo.ProcessDirty(ctx, tenant, 50, time.Minute)
 		if err != nil {
 			t.Fatalf("process dirty: %v", err)
 		}
@@ -159,7 +159,7 @@ func TestDashboardFactsMaintainer_ProcessDirty_DB(t *testing.T) {
 		// The writer's own row is invisible until it commits; the claim
 		// neither waits for it nor deletes it.
 		done := make(chan error, 1)
-		go func() { _, err := repo.ProcessDirty(ctx, tenant, 100); done <- err }()
+		go func() { _, err := repo.ProcessDirty(ctx, tenant, 100, time.Minute); done <- err }()
 		select {
 		case err := <-done:
 			if err != nil {
@@ -207,7 +207,7 @@ func TestDashboardFactsMaintainer_TwoMaintainers_DB(t *testing.T) {
 					return
 				default:
 				}
-				if _, err := repo.ProcessDirty(ctx, tenant, 3); err != nil {
+				if _, err := repo.ProcessDirty(ctx, tenant, 3, time.Minute); err != nil {
 					errs <- err
 					return
 				}

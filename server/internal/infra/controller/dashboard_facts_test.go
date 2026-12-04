@@ -24,7 +24,7 @@ func (f *fakeFactQueue) TenantsWithDirtyForPlatform(context.Context, int) ([]sha
 	return f.tenants, nil
 }
 
-func (f *fakeFactQueue) ProcessDirty(_ context.Context, tid shared.ID, limit int) (dashboardfact.DirtyBatch, error) {
+func (f *fakeFactQueue) ProcessDirty(_ context.Context, tid shared.ID, limit int, _ time.Duration) (dashboardfact.DirtyBatch, error) {
 	f.served = append(f.served, tid)
 	if tid == f.fail {
 		return dashboardfact.DirtyBatch{}, errors.New("boom")
@@ -38,12 +38,16 @@ func (f *fakeFactQueue) ProcessDirty(_ context.Context, tid shared.ID, limit int
 	return b, nil
 }
 
-func (f *fakeFactQueue) QueueStatsForPlatform(context.Context) (int, time.Time, error) {
+func (f *fakeFactQueue) ParkDirty(context.Context, shared.ID, shared.ID, string) (dashboardfact.ParkedAsset, bool, error) {
+	return dashboardfact.ParkedAsset{}, false, nil
+}
+
+func (f *fakeFactQueue) QueueStatsForPlatform(context.Context) (dashboardfact.QueueStats, error) {
 	total := 0
 	for _, n := range f.left {
 		total += n
 	}
-	return total, time.Time{}, nil
+	return dashboardfact.QueueStats{Depth: total}, nil
 }
 
 func sortedIDs(n int) []shared.ID {
@@ -137,6 +141,18 @@ func (f *fakeFactRuns) MaintainPartitionsForPlatform(context.Context) (int, int,
 	return 0, 0, 0, nil
 }
 
+func (f *fakeFactRuns) ParkedDueForPlatform(context.Context, int) ([]dashboardfact.ParkedAsset, error) {
+	return nil, nil
+}
+
+func (f *fakeFactRuns) ProcessParked(context.Context, shared.ID, shared.ID, time.Duration) (int, error) {
+	return 0, nil
+}
+
+func (f *fakeFactRuns) ParkDirty(context.Context, shared.ID, shared.ID, string) (dashboardfact.ParkedAsset, bool, error) {
+	return dashboardfact.ParkedAsset{}, false, nil
+}
+
 // Drift found by a first build is not counted; drift found by a nightly run
 // is; a run in progress is resumed, not restarted; partitions are kept once
 // a day.
@@ -176,5 +192,208 @@ func TestDashboardFactReconcileController_RunsAndDrift(t *testing.T) {
 	}
 	if f.maintain != 1 {
 		t.Fatalf("partitions kept %d times in one day", f.maintain)
+	}
+}
+
+// slowQueue is a tenant queue of assets (one mark each) where a claim that
+// includes a slow asset stops at its bound, like the database does.
+type slowQueue struct {
+	tenant shared.ID
+	marks  []shared.ID
+	slow   map[shared.ID]bool
+	parked map[shared.ID]int
+	claims []int
+	bounds []time.Duration
+}
+
+func newSlowQueue(n int, slow ...int) *slowQueue {
+	q := &slowQueue{tenant: sortedIDs(1)[0], slow: map[shared.ID]bool{}, parked: map[shared.ID]int{}}
+	for i := 0; i < n; i++ {
+		q.marks = append(q.marks, shared.NewID())
+	}
+	for _, i := range slow {
+		q.slow[q.marks[i]] = true
+	}
+	return q
+}
+
+func (q *slowQueue) TenantsWithDirtyForPlatform(context.Context, int) ([]shared.ID, error) {
+	for _, a := range q.marks {
+		if _, p := q.parked[a]; !p {
+			return []shared.ID{q.tenant}, nil
+		}
+	}
+	return nil, nil
+}
+
+func (q *slowQueue) claimable() []shared.ID {
+	var out []shared.ID
+	for _, a := range q.marks {
+		if _, p := q.parked[a]; !p {
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+func (q *slowQueue) ProcessDirty(_ context.Context, _ shared.ID, limit int, bound time.Duration) (dashboardfact.DirtyBatch, error) {
+	q.claims = append(q.claims, limit)
+	q.bounds = append(q.bounds, bound)
+	batch := q.claimable()
+	batch = batch[:min(limit, len(batch))]
+	for _, a := range batch {
+		if q.slow[a] {
+			return dashboardfact.DirtyBatch{}, &dashboardfact.BoundError{Reason: dashboardfact.BoundStatementTimeout}
+		}
+	}
+	done := map[shared.ID]bool{}
+	for _, a := range batch {
+		done[a] = true
+	}
+	var rest []shared.ID
+	for _, a := range q.marks {
+		if !done[a] {
+			rest = append(rest, a)
+		}
+	}
+	q.marks = rest
+	return dashboardfact.DirtyBatch{Claimed: len(batch), Assets: len(batch)}, nil
+}
+
+func (q *slowQueue) ParkDirty(_ context.Context, _ shared.ID, asset shared.ID, _ string) (dashboardfact.ParkedAsset, bool, error) {
+	if asset.IsZero() {
+		c := q.claimable()
+		if len(c) == 0 {
+			return dashboardfact.ParkedAsset{}, false, nil
+		}
+		asset = c[0]
+	}
+	q.parked[asset]++
+	return dashboardfact.ParkedAsset{TenantID: q.tenant, AssetID: asset, Attempts: q.parked[asset]}, true, nil
+}
+
+func (q *slowQueue) QueueStatsForPlatform(context.Context) (dashboardfact.QueueStats, error) {
+	return dashboardfact.QueueStats{Depth: len(q.claimable()), Parked: len(q.parked)}, nil
+}
+
+// A batch that cannot finish is never claimed again unchanged: the claim
+// shrinks to a quarter until it is one row, that row's asset is parked, and
+// the rest of the queue drains in the same tick. Every claim is bounded below
+// the tick's own deadline.
+func TestDashboardFactsController_ParksTheAssetThatStopsEveryClaim(t *testing.T) {
+	q := newSlowQueue(1000, 600)
+	c := NewDashboardFactsController(q, nil)
+	clock := time.Unix(0, 0)
+	c.now = func() time.Time { clock = clock.Add(100 * time.Millisecond); return clock }
+	c.slice = c.budget
+
+	n, err := c.Reconcile(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n != 999 || len(q.marks) != 1 || q.parked[q.marks[0]] != 1 || !q.slow[q.marks[0]] {
+		t.Fatalf("processed %d, left %d, parked %v", n, len(q.marks), q.parked)
+	}
+	// 500 ok, 500 stops (marks 500..999 hold the slow one), then 125, 31, 7, 1.
+	want := []int{500, 500, 125}
+	for i, w := range want {
+		if q.claims[i] != w {
+			t.Fatalf("claims %v, want prefix %v", q.claims, want)
+		}
+	}
+	for _, b := range q.bounds {
+		if b > dashboardFactsBatchBound || b < dashboardFactsMinBound {
+			t.Fatalf("claim bound %s outside [%s, %s]", b, dashboardFactsMinBound, dashboardFactsBatchBound)
+		}
+	}
+	if got := testutil.ToFloat64(metrics.DashboardFactParkedAssets); got != 1 {
+		t.Fatalf("parked gauge %v", got)
+	}
+	// The claim grew back while the rest drained, and the next tick has
+	// nothing to claim: the parked asset is left to the reconcile retry.
+	q.claims = nil
+	if n, err := c.Reconcile(context.Background()); err != nil || n != 0 || len(q.claims) != 0 {
+		t.Fatalf("second tick: n=%d err=%v claims=%v", n, err, q.claims)
+	}
+}
+
+// A shrunken claim doubles back to the full size after claims that finish.
+func TestDashboardFactsController_ClaimGrowsBack(t *testing.T) {
+	c := NewDashboardFactsController(newSlowQueue(0), nil)
+	tid := sortedIDs(1)[0]
+	if err := c.stopped(context.Background(), tid, 500, dashboardfact.BoundStatementTimeout); err != nil {
+		t.Fatal(err)
+	}
+	if got := c.claimOf(tid); got != 125 {
+		t.Fatalf("claim after a stop %d, want 125", got)
+	}
+	c.finished(tid, 125)
+	c.finished(tid, 250)
+	if got := c.claimOf(tid); got != 500 || len(c.claims) != 0 {
+		t.Fatalf("claim after two finished batches %d (%v), want 500", got, c.claims)
+	}
+	c.claims[tid] = 7
+	c.forgetClaims(nil)
+	if len(c.claims) != 0 {
+		t.Fatal("a tenant whose queue emptied keeps its reduced claim")
+	}
+}
+
+// A claim never starts with less than the minimum bound left before the
+// tick's deadline.
+func TestDashboardFactsController_NoClaimWithoutTime(t *testing.T) {
+	q := newSlowQueue(10)
+	c := NewDashboardFactsController(q, nil)
+	clock := time.Unix(0, 0)
+	c.now = func() time.Time { return clock }
+	if n, err := c.drainTenant(context.Background(), q.tenant, clock.Add(time.Minute), clock.Add(dashboardFactsMinBound/2)); err != nil || n != 0 || len(q.claims) != 0 {
+		t.Fatalf("n=%d err=%v claims=%v", n, err, q.claims)
+	}
+}
+
+type parkedRuns struct {
+	fakeFactRuns
+	due      []dashboardfact.ParkedAsset
+	slow     map[shared.ID]bool
+	done     []shared.ID
+	reparked []shared.ID
+}
+
+func (f *parkedRuns) ParkedDueForPlatform(context.Context, int) ([]dashboardfact.ParkedAsset, error) {
+	return f.due, nil
+}
+
+func (f *parkedRuns) ProcessParked(_ context.Context, _, asset shared.ID, bound time.Duration) (int, error) {
+	if bound > dashboardParkedBound {
+		return 0, errors.New("bound above the parked bound")
+	}
+	if f.slow[asset] {
+		return 0, &dashboardfact.BoundError{Reason: dashboardfact.BoundStatementTimeout}
+	}
+	f.done = append(f.done, asset)
+	return 1, nil
+}
+
+func (f *parkedRuns) ParkDirty(_ context.Context, tid, asset shared.ID, _ string) (dashboardfact.ParkedAsset, bool, error) {
+	f.reparked = append(f.reparked, asset)
+	return dashboardfact.ParkedAsset{TenantID: tid, AssetID: asset, Attempts: 2}, true, nil
+}
+
+// The reconcile controller retries due parked assets on their own; one that
+// stops again is parked again (longer delay), the others are processed.
+func TestDashboardFactReconcileController_RetriesParked(t *testing.T) {
+	tid := sortedIDs(1)[0]
+	ok, slow := shared.NewID(), shared.NewID()
+	f := &parkedRuns{
+		fakeFactRuns: fakeFactRuns{steps: map[shared.ID][]dashboardfact.RunStep{}},
+		due:          []dashboardfact.ParkedAsset{{TenantID: tid, AssetID: slow}, {TenantID: tid, AssetID: ok}},
+		slow:         map[shared.ID]bool{slow: true},
+	}
+	c := NewDashboardFactReconcileController(f, nil)
+	if _, err := c.Reconcile(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.done) != 1 || f.done[0] != ok || len(f.reparked) != 1 || f.reparked[0] != slow {
+		t.Fatalf("done %v, reparked %v", f.done, f.reparked)
 	}
 }
