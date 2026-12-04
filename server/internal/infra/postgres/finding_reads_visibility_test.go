@@ -216,6 +216,14 @@ func TestFindingReads_DetectorSeesTheFixedReads(t *testing.T) {
 //
 // Entries are only removed, never added without review.
 var findingReadsReviewed = map[string]string{
+	"AssetTechnologyRepository.OpenSoftwareFindings": "per-asset read behind the asset's data scope check (handler); the pentest member rule comes from the viewer the caller passes in",
+	"openAndGroups": "per-asset path tree read behind the asset's data scope check; the pentest member rule comes from the viewer the caller passes in (openFinding member)",
+	"FindingRepository.AutoFixBranchOccurrencesNotInRun":       "system: CI run coverage settles branch occurrences at ingest",
+	"FindingRepository.AutoFixStaleBranchOccurrences":          "system: protected branch settlement at ingest",
+	"FindingRepository.CIRunCoverageStaleFindings":             "system: CI run coverage at ingest",
+	"FindingRepository.CountingBranchFixedFingerprints":        "system: protected branch fingerprint lookup at ingest",
+	"WebEndpointRepository.FindingEndpointCandidates":          "system: refingerprint backfill command",
+	"WebEndpointRepository.FindingEndpointTenants":             "system: refingerprint backfill command (tenant ids only)",
 	"AssetIdentityBackfillRepository.GetStoredAssets":          "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"AssetIdentityBackfillRepository.ScanAssets":               "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"AssetLivenessRepository.CloseGone":                        "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
@@ -334,7 +342,6 @@ var findingReadsReviewed = map[string]string{
 	"FindingRepository.AdoptLegacyFingerprint":                 "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingRepository.ApplyVEXNotAffected":                    "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingRepository.AutoReopenByFingerprintsBatch":          "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
-	"FindingRepository.AutoResolveStaleBranchOccurrences":      "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingRepository.BatchCountByAssetIDs":                   "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingRepository.BranchOnlyIDs":                          "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"FindingRepository.CancelStaleClosureProposals":            "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
@@ -540,8 +547,6 @@ var findingReadsReviewed = map[string]string{
 	"memberCountsSQL":                  "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"mergeFindingInto":                 "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"notificationAssetExpr":            "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
-	"openFindingsByLocationAs":         "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
-	"openURLFindingsAs":                "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"packagesCTE":                      "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"pickArchiveBatch":                 "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"raiseDecisionReview":              "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
