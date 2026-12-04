@@ -4,6 +4,8 @@ import (
 	"context"
 	"testing"
 	"time"
+
+	"github.com/openctemio/openctem/server/internal/testdb"
 )
 
 // Recomputing an asset whose findings are linked as the same issue reads
@@ -46,7 +48,14 @@ func TestDashboardFacts_RecomputeLinkedAssetIsIndexed_DB(t *testing.T) {
 		WHERE m.n % 20 <> 0`, tenant.String(), asset.String()); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.ExecContext(ctx, `ANALYZE findings; ANALYZE finding_issue_links`); err != nil {
+	// ANALYZE skips a table the connection does not own, and the app role
+	// owns nothing: the owner runs it. Run as the app role it was a silent
+	// no-op, the planner kept the empty-table estimates of the moment before
+	// the inserts and chose nested loops over 20k findings until autovacuum
+	// happened to analyze, so the recompute hit its statement timeout
+	// depending only on timing within the shard.
+	owner := testdb.OpenMigrator(t)
+	if _, err := owner.ExecContext(ctx, `ANALYZE findings; ANALYZE finding_issue_links`); err != nil {
 		t.Fatal(err)
 	}
 
