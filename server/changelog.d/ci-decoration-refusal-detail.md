@@ -13,3 +13,11 @@
   gate's comment, which some code host versions still read as a mention. It is now also followed by
   an invisible word joiner, so no version notifies anybody from scanner text.
 - Docs: server/docs/how-to/gitlab-merge-request-feedback.md
+
+### Fixed: a self-managed GitLab served under a path can be connected for merge request feedback
+
+- The GitLab address of a connection may now carry a port and a path (`example.com:8443/gitlab`)
+  for an instance under a relative URL root; the API is called under that path, and runs of its
+  projects find the connection by host. The address is still https only, without credentials,
+  query or `..`, and every call goes through the SSRF-guarded client.
+- Docs: server/docs/how-to/gitlab-merge-request-feedback.md
