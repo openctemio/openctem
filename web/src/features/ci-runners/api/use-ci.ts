@@ -423,6 +423,9 @@ export function useUnverifiedRefusals({ enabled = true }: { enabled?: boolean } 
   return useSWR<CIUnverifiedRefusals>(
     currentTenant && enabled ? CI_UNVERIFIED_REFUSALS_URL : null,
     (url: string) => get<CIUnverifiedRefusals>(url)
+  )
+}
+
 /** The new repositories of an all-projects configuration; exported for tests. */
 export function newRepositoriesURL(configId: string): string {
   return `${CI_BASE}/trust-configs/${encodeURIComponent(configId)}/new-repositories`
