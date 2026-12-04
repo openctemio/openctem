@@ -25,6 +25,7 @@ import { Permission, usePermissions } from '@/lib/permissions'
 import { cn } from '@/lib/utils'
 import { breakAtSeparators } from './break-text'
 import { formatDateTime } from '@/lib/app-locale'
+import { initials } from '@/lib/initials'
 
 export interface ActorRef {
   kind?: 'user' | 'system' | string
@@ -58,14 +59,6 @@ export function toActorRef(actor: ActorRef | string | null | undefined): ActorRe
   const code = systemCodeOf(actor)
   if (code) return { kind: 'system', code }
   return { kind: 'user', id: actor }
-}
-
-function initials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean)
-  if (parts.length === 0) return '?'
-  const first = parts[0][0] ?? ''
-  const last = parts.length > 1 ? (parts[parts.length - 1][0] ?? '') : ''
-  return (first + last).toUpperCase()
 }
 
 /** The server accepts at most this many user ids per members request. */

@@ -44,6 +44,7 @@ import { buildRepositoryCodeUrl } from '../../lib/repository-url'
 import { SafeExternalLink } from '@/components/safe-external-link'
 import { useTranslation } from '@/context/i18n-provider'
 import { formatDate as localeFormatDate } from '@/lib/app-locale'
+import { initials } from '@/lib/initials'
 
 interface RemediationTabProps {
   remediation: Remediation
@@ -155,15 +156,6 @@ export function RemediationTab({ remediation, finding }: RemediationTabProps) {
       day: 'numeric',
       year: 'numeric',
     })
-  }
-
-  const getInitials = (name: string) => {
-    return name
-      .split(' ')
-      .map((n) => n[0])
-      .join('')
-      .toUpperCase()
-      .slice(0, 2)
   }
 
   return (
@@ -576,7 +568,7 @@ export function RemediationTab({ remediation, finding }: RemediationTabProps) {
                       <div className="text-muted-foreground flex items-center gap-2 text-xs">
                         <Avatar className="h-4 w-4">
                           <AvatarFallback className="text-meta">
-                            {getInitials(step.completedBy.name)}
+                            {initials(step.completedBy.name)}
                           </AvatarFallback>
                         </Avatar>
                         <span>
