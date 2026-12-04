@@ -354,6 +354,7 @@ A job refused for something no rule decides (a replayed token, missing claims, a
 | `legacy_audience` in Recent refused pipelines | During the 90 days, a pipeline that is new, or that already used the new audience once, requested the old audience: update it to the current snippet. After the 90 days the old audience no longer verifies at all, so nothing is listed and the job sees only `401` |
 | GitHub: "The nested job 'scan' is requesting 'security-events: write'" | Grant `security-events: write` to the job that calls the reusable workflow |
 | `401` on upload after a long scan | The 15-minute run token expired; shorten the time between the token exchange and the verdict |
+| The job cannot reach OpenCTEM, trivy cannot download its database, a private CA, a read-only file system or another user than the image's | The runner's environment: see [GitLab CI troubleshooting](gitlab-ci.md#the-runners-environment); the same variables apply to the other CI systems |
 
 ### A degraded pipeline
 
