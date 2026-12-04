@@ -246,10 +246,10 @@ describe('ConfigCheckList: header, notices, settings', () => {
         })}
       />
     )
+    // The note repeats the notice's title: the body keeps only what it adds.
+    expect(screen.getByText('Derived from the heartbeat')).toBeInTheDocument()
     expect(
-      screen.getByText(
-        'Derived from the heartbeat. Upgrade the sensor (>= v0.10.0) for the full check list.'
-      )
+      screen.getByText('Upgrade the sensor (>= v0.10.0) for the full check list.')
     ).toBeInTheDocument()
     expect(screen.getByText('Report out of date')).toBeInTheDocument()
     expect(screen.getByText('Report truncated')).toBeInTheDocument()
