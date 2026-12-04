@@ -61,12 +61,16 @@ func publicRefusal(r *cirun.Refusal) error {
 		RefuseOwnerPin:          "This group or organization name is pinned to another id in the CI trust configuration; an administrator must update the configuration.",
 		"legacy_audience":       "This pipeline already moved to the audience openctem:tenant:<organization id>; set that audience in the job's id_tokens.",
 		"aggregate_no_run_id":   "The token names no pipeline run, so it cannot join an aggregate run.",
-		"pipeline_rate":         fmt.Sprintf("This pipeline started %d or more runs in the last hour; wait and rerun.", cirun.MaxPipelineRunsPerHour),
-		"pipeline_cap":          "The organization or the trust configuration has the most CI pipelines it may have; an administrator must retire one.",
+
+		"pipeline_cap": "The organization or the trust configuration has the most CI pipelines it may have; an administrator must retire one.",
 		cirun.RefuseRepositoryPending: "This project is new to the trust configuration, which admits every project on this GitLab only after an administrator approves it. " +
 			"An administrator approves the project or its whole group under CI/CD, Trusted pipelines, New repositories; then run the job again.",
 		cirun.RefuseRepositoryBlocked: "An administrator blocked this project or its group for CI results.",
 	}[r.Code]
+	if r.Code == "pipeline_rate" {
+		// Detail names the configuration's cap and the fix.
+		msg = r.Detail
+	}
 	if msg == "" {
 		msg = r.Detail
 	}
@@ -80,7 +84,14 @@ func (s *Service) refuseCreate(ctx context.Context, tenantID shared.ID, in Excha
 	case errors.Is(err, errAggregateNoRunID):
 		r = &cirun.Refusal{Code: "aggregate_no_run_id", Detail: "the token names no pipeline run, so it cannot join an aggregate run"}
 	case errors.Is(err, errPipelineRate):
-		r = &cirun.Refusal{Code: "pipeline_rate", Detail: fmt.Sprintf("the pipeline started %d or more runs in the last hour", cirun.MaxPipelineRunsPerHour)}
+		limit := cirun.MaxPipelineRunsPerHour
+		var pr *pipelineRateError
+		if errors.As(err, &pr) {
+			limit = pr.cap
+		}
+		r = &cirun.Refusal{Code: "pipeline_rate", Detail: fmt.Sprintf("This pipeline started %d or more runs in the last hour "+
+			"(every job is a run); wait and rerun. An administrator can raise the connection's runs-per-hour limit "+
+			"(rules.max_runs_per_hour, up to %d), or have the pipeline's jobs share one run (aggregate).", limit, cirun.MaxRunsPerHourCap)}
 	case errors.Is(err, cirun.ErrPipelineCap):
 		r = &cirun.Refusal{Code: "pipeline_cap", Detail: "the organization or the trust configuration has the most CI pipelines it may have"}
 	default:
