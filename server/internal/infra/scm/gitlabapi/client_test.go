@@ -24,6 +24,9 @@ func TestClient(t *testing.T) {
 			_ = json.NewEncoder(w).Encode(map[string]any{"id": 9})
 		case r.URL.Path == "/groups/55/members/10":
 			http.Error(w, `{"message":"404 Not found"}`, http.StatusNotFound)
+		case r.URL.EscapedPath() == "/projects/acme%2Fsub%2Fapi/pipelines/601":
+			_ = json.NewEncoder(w).Encode(map[string]any{"id": 601, "sha": "abc", "ref": "refs/merge-requests/3/head",
+				"source": "merge_request_event"})
 		case strings.HasSuffix(r.URL.Path, "/merge_requests/3/notes") && r.Method == http.MethodGet:
 			_ = json.NewEncoder(w).Encode([]map[string]any{
 				{"id": 1, "body": "<!-- openctem-gate:p -->", "author": map[string]any{"id": 77}}, // someone else's copy
@@ -55,6 +58,10 @@ func TestClient(t *testing.T) {
 	}
 	if err := c.UpsertMergeRequestNote(ctx, "acme/api", 3, 9, "<!-- openctem-gate:q -->", "new"); err != nil || notesPost != 1 {
 		t.Fatalf("new note: %v post=%d", err, notesPost)
+	}
+	// A pipeline by id, the project path (with subgroups) escaped as one segment.
+	if p, err := c.GetPipeline(ctx, "acme/sub/api", 601); err != nil || p.Ref != "refs/merge-requests/3/head" || p.SHA != "abc" || p.Source != "merge_request_event" {
+		t.Fatalf("pipeline: %+v %v", p, err)
 	}
 	// Errors carry the status, never the token.
 	_, err := NewWithBase(srv.URL, "wrong", srv.Client()).Token(ctx)
