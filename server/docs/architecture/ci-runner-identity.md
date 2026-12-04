@@ -154,7 +154,11 @@ non-fork default-branch run, commit and base from the run. The ci_run
 binding then writes `findings` (one per tenant and fingerprint) and
 `finding_branch_occurrences` (see [shift-left-ci-scanning.md](shift-left-ci-scanning.md)
 and [branch-only-findings.md](branch-only-findings.md)); a CI run never
-resolves a finding. A tool export is converted by the worker
+resolves a finding. Before ingest every file path of the report (location,
+related locations, data flow, stack frames, dependency locations) is made
+repository-relative where the checkout directory can be found from the
+repository's path (`relativizeWorkspacePaths`, `workspace_paths.go`), so the
+runner's build directory never enters a finding key. A tool export is converted by the worker
 (`applyExport`, each further converted report takes its own slot, given
 back if the attempt fails). Permanent worker errors become fixed codes
 (`classifyUploadError`); transient ones are retried by the queue.
