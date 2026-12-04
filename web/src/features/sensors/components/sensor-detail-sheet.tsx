@@ -526,9 +526,11 @@ function SensorStats({
         caption={
           <Link
             href={seenByFindingsHref('seen_by_sensor_id', sensor.id)}
+            // A title, not an aria-label: the link's name is its visible text, and
+            // a label that does not start with it fails WCAG 2.5.3.
             className="underline-offset-2 hover:text-foreground hover:underline"
             data-testid="sensor-reported-findings"
-            aria-label={t('sensors.detail.reportedFindings', 'Findings this sensor reported')}
+            title={t('sensors.detail.reportedFindings', 'Findings this sensor reported')}
           >
             {sensor.total_findings === 1
               ? t('sensors.detail.findings.one', '{count} finding', {

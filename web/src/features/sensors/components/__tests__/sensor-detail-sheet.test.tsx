@@ -365,8 +365,11 @@ describe('SensorDetailSheet', () => {
     it('opens the findings it reported from the findings count, not from a bare line', () => {
       open({ sensor: healthy })
       const stats = screen.getByLabelText('Key numbers')
-      const link = within(stats).getByRole('link', { name: 'Findings this sensor reported' })
+      const link = within(stats).getByRole('link', { name: '1,034 findings' })
       expect(link).toHaveTextContent('1,034 findings')
+      // The name is the visible text (WCAG 2.5.3); the longer wording is a tooltip.
+      expect(link).not.toHaveAttribute('aria-label')
+      expect(link).toHaveAttribute('title', 'Findings this sensor reported')
       expect(link.getAttribute('href')).toContain('seen_by_sensor_id=')
       // One link only: no line under the figures that reads like a heading.
       expect(screen.getAllByTestId('sensor-reported-findings')).toHaveLength(1)
