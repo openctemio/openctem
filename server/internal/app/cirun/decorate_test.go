@@ -549,11 +549,13 @@ func TestDecorateGitLabMergeRequestPipelineNamedByBranch(t *testing.T) {
 		notes    int
 		status   string
 	}{
-		"detached":        {&gitlabapi.Pipeline{ID: 601, SHA: "abc", Ref: "refs/merge-requests/3/head"}, "abc", 1, "acme/api@abc:failed:" + CheckName},
-		"merged results":  {&gitlabapi.Pipeline{ID: 601, SHA: "abc", Ref: "refs/merge-requests/3/merge"}, "head", 1, "acme/api@abc:failed:" + CheckName + "#601"},
-		"other commit":    {&gitlabapi.Pipeline{ID: 601, SHA: "zzz", Ref: "refs/merge-requests/3/head"}, "abc", 0, "acme/api@abc:failed:" + CheckName},
+		"detached":        {&gitlabapi.Pipeline{ID: 601, SHA: "abc", Ref: "refs/merge-requests/3/head", Source: "merge_request_event"}, "abc", 1, "acme/api@abc:failed:" + CheckName},
+		"merged results":  {&gitlabapi.Pipeline{ID: 601, SHA: "abc", Ref: "refs/merge-requests/3/merge", Source: "merge_request_event"}, "head", 1, "acme/api@abc:failed:" + CheckName + "#601"},
+		"other commit":    {&gitlabapi.Pipeline{ID: 601, SHA: "zzz", Ref: "refs/merge-requests/3/head", Source: "merge_request_event"}, "abc", 0, "acme/api@abc:failed:" + CheckName},
 		"branch pipeline": {&gitlabapi.Pipeline{ID: 601, SHA: "abc", Ref: "main"}, "abc", 0, "acme/api@abc:failed:" + CheckName},
-		"not found":       {nil, "abc", 0, "acme/api@abc:failed:" + CheckName},
+		"not a merge request source": {&gitlabapi.Pipeline{ID: 601, SHA: "abc", Ref: "refs/merge-requests/3/head", Source: "push"},
+			"abc", 0, "acme/api@abc:failed:" + CheckName},
+		"not found": {nil, "abc", 0, "acme/api@abc:failed:" + CheckName},
 	} {
 		api := &fakeGitLabAPI{mrSHA: tc.mrSHA, pipeline: tc.pipeline, head: &gitlabapi.Pipeline{ID: 601, SHA: "abc"}}
 		job.SetGitLab(fakeGitLabClients{tenant: tenant, api: api})
@@ -567,14 +569,14 @@ func TestDecorateGitLabMergeRequestPipelineNamedByBranch(t *testing.T) {
 		}
 	}
 	// A merge request that moved on: nothing is posted.
-	api := &fakeGitLabAPI{mrSHA: "newer", pipeline: &gitlabapi.Pipeline{ID: 601, SHA: "abc", Ref: "refs/merge-requests/3/head"}}
+	api := &fakeGitLabAPI{mrSHA: "newer", pipeline: &gitlabapi.Pipeline{ID: 601, SHA: "abc", Ref: "refs/merge-requests/3/head", Source: "merge_request_event"}}
 	job.SetGitLab(fakeGitLabClients{tenant: tenant, api: api})
 	r := run
 	if st, _ := job.decorate(ctx, &r); st != cirun.DecorationSkipped || len(api.statuses) != 0 || len(api.notes) != 0 {
 		t.Fatalf("moved on: %s %v", st, api.statuses)
 	}
 	// HeadIsCurrent answers for it too.
-	api = &fakeGitLabAPI{mrSHA: "abc", mrState: "opened", pipeline: &gitlabapi.Pipeline{ID: 601, SHA: "abc", Ref: "refs/merge-requests/3/head"}}
+	api = &fakeGitLabAPI{mrSHA: "abc", mrState: "opened", pipeline: &gitlabapi.Pipeline{ID: 601, SHA: "abc", Ref: "refs/merge-requests/3/head", Source: "merge_request_event"}}
 	job.SetGitLab(fakeGitLabClients{tenant: tenant, api: api})
 	if ok, err := job.HeadIsCurrent(ctx, &r); err != nil || !ok {
 		t.Fatalf("head is current: %v %v", ok, err)
@@ -608,7 +610,7 @@ func TestDefaultBranchRunExcludesGitLabMergeRequestPipelines(t *testing.T) {
 // with the merge request's target as GitLab reports it.
 func TestVerifiedBaseRefOfGitLabMergeRequestPipelineNamedByBranch(t *testing.T) {
 	tenant := shared.NewID()
-	api := &fakeGitLabAPI{target: "release/2", pipeline: &gitlabapi.Pipeline{ID: 601, SHA: "abc", Ref: "refs/merge-requests/3/head"}}
+	api := &fakeGitLabAPI{target: "release/2", pipeline: &gitlabapi.Pipeline{ID: 601, SHA: "abc", Ref: "refs/merge-requests/3/head", Source: "merge_request_event"}}
 	s := &Service{gitlab: fakeGitLabClients{tenant: tenant, api: api}, log: logger.NewNop()}
 	run := cirun.Run{ID: shared.NewID(), TenantID: tenant, Provider: cirun.ProviderGitLab, Repository: "gitlab.example.com/acme/api",
 		Branch: "feature", Event: "merge_request_event", ExternalRunID: "601", CommitSHA: "abc", CommitVerified: true}

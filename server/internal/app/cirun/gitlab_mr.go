@@ -46,8 +46,9 @@ func defaultBranchRun(run *cirun.Run) bool {
 // gitlabMergeRequestRun returns the run with its merge request number and
 // GitLab's ref for it when the run is a GitLab merge request pipeline whose
 // token named only the source branch: GitLab is asked for the pipeline the
-// token signs (pipeline_id), which must be on the run's verified commit, and
-// its ref names the merge request. Otherwise (a run that names its merge
+// token signs (pipeline_id), which must be on the run's verified commit and
+// started by a merge request (source merge_request_event), and its ref names
+// the merge request. Otherwise (a run that names its merge
 // request already, any other run, a pipeline GitLab does not show, another
 // commit) the run is returned unchanged. A code-host error is returned.
 func gitlabMergeRequestRun(ctx context.Context, api scmappsvc.GitLabAPI, project string, run *cirun.Run) (*cirun.Run, error) {
@@ -63,7 +64,9 @@ func gitlabMergeRequestRun(ctx context.Context, api scmappsvc.GitLabAPI, project
 	if err != nil && !pipelineNotFound(err) {
 		return nil, err
 	}
-	if p == nil || p.ID != id || !strings.EqualFold(p.SHA, run.CommitSHA) {
+	// GitLab must also say the pipeline was started by a merge request: a
+	// branch or tag pipeline never takes a merge request number from its ref.
+	if p == nil || p.ID != id || !strings.EqualFold(p.SHA, run.CommitSHA) || p.Source != gitlabMergeRequestSource {
 		return run, nil
 	}
 	m := gitlabMergeRequestRefRE.FindStringSubmatch(p.Ref)
