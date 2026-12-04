@@ -407,7 +407,9 @@ proxy, set the gateway's `OPENCTEM_TRUSTED_PROXIES` (and
 
 Budgets beyond the chains: at most 200 reports per run (`cirun.MaxRunReports`,
 `409`), at most 300 runs per pipeline per hour (`cirun.MaxPipelineRunsPerHour`,
-refused at the exchange and audited `pipeline_rate`), 100,000 recorded
+or the trust configuration's own `rules.max_runs_per_hour`, 10 to 5,000:
+`TrustConfig.RunsPerHourCap`; refused at the exchange and audited
+`pipeline_rate`, the job told the cap and the fix), 100,000 recorded
 findings per run (`cirun.MaxRunFindings`). A run that sights more is marked
 `ci_runs.findings_over_cap` and its gate fails with `too_many_findings`; it is
 never judged on the first 100,000 only. Warn mode and a break-glass still apply
@@ -580,7 +582,7 @@ sequenceDiagram
   S->>DB: resolveRepositoryAsset (pipeline of that repo id, asset_repositories.repo_id on the host, host/path, else create)
   S->>DB: GetDefaultBranch of the asset (else the trust default branch)
   S->>DB: UpsertPipeline (pg_advisory_xact_lock per tenant, caps, adopts a legacy pipeline)
-  S->>DB: CountPipelineRunsSince 1 h, refuse pipeline_rate at 300
+  S->>DB: CountPipelineRunsSince 1 h, refuse pipeline_rate at RunsPerHourCap (300)
   alt aggregate
     S->>DB: OpenAggregateRun + AddRunToken (ci_run_tokens)
   else single job
