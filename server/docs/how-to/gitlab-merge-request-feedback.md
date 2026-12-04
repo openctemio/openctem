@@ -51,3 +51,28 @@ GitLab Ultimate's **status checks** can also require it by name.
   pipeline.
 
 Scanner text is escaped and no secret appears.
+
+## When nothing appears on the merge request
+
+The run's detail in OpenCTEM shows why its feedback was not posted:
+
+| Detail | Fix |
+|---|---|
+| GitLab answered 401 | the token expired or was revoked: create a new group access token and connect the group again |
+| GitLab answered 403 | the token needs the **api** scope and at least the **Developer** role in the group |
+| GitLab answered 404 | the project is not in the connected group (or a subgroup of it), or was moved out of it |
+| no GitLab connection for this group | connect the group (or a parent group) that holds the project |
+| the merge request has newer commits | nothing to do: the merge request's latest pipeline posts its own result |
+
+Rate limits (429) and GitLab server errors are retried with a growing delay
+for up to a day after the run.
+
+A self-managed GitLab is reached over HTTPS at its host name (and port). An
+instance served under a path (for example `https://example.com/gitlab`) is
+not supported yet. OpenCTEM trusts the certificate authorities of its
+server's system store: a GitLab with a certificate from a private
+authority needs that authority added to the server's trust store
+(`SSL_CERT_FILE` or the image's CA bundle), and a GitLab on a private
+network needs the instance administrator to allow its private range in the
+console's outbound network settings (private ranges are refused by default).
+
