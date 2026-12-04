@@ -58,9 +58,14 @@ type RunnerOutdatedError struct {
 func (e *RunnerOutdatedError) Error() string { return ErrRunnerOutdated.Error() }
 func (e *RunnerOutdatedError) Unwrap() error { return ErrRunnerOutdated }
 
-// errPipelineRate is a pipeline over MaxPipelineRunsPerHour (refused as
-// ErrExchangeRefused, audited).
+// errPipelineRate is a pipeline over its configuration's runs-per-hour cap
+// (refused as ErrExchangeRefused, audited); pipelineRateError carries the cap.
 var errPipelineRate = errors.New("pipeline run rate exceeded")
+
+type pipelineRateError struct{ cap int }
+
+func (e *pipelineRateError) Error() string { return errPipelineRate.Error() }
+func (e *pipelineRateError) Unwrap() error { return errPipelineRate }
 
 // errAggregateNoRunID: an aggregate exchange whose token names no pipeline
 // run (the key every job of the run shares).
@@ -726,8 +731,8 @@ func (s *Service) createRun(ctx context.Context, tenantID shared.ID, cfg *cirun.
 	if err != nil {
 		return nil, fmt.Errorf("count pipeline runs: %w", err)
 	}
-	if recent >= cirun.MaxPipelineRunsPerHour {
-		return nil, errPipelineRate
+	if limit := cfg.RunsPerHourCap(); recent >= limit {
+		return nil, &pipelineRateError{cap: limit}
 	}
 	sensorVersion := s.runnerVersion(userAgent)
 	token, hash, err := cirun.NewToken()

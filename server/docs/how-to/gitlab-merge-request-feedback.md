@@ -52,6 +52,17 @@ GitLab Ultimate's **status checks** can also require it by name.
   pipeline. A merge request that is already closed or merged gets no note
   (the commit status still records the verdict); the run's detail says so.
 
+GitLab's CI ID token of a merge request pipeline names the merge request's
+source branch, not the merge request. OpenCTEM finds the merge request by
+asking GitLab for the pipeline the token signs (`pipeline_id`, read with the
+connected token): the merge request is the one GitLab files that pipeline
+under, and only when the pipeline is on the run's commit and GitLab reports
+it was started by a merge request (`source: merge_request_event`). Nothing the job
+sends chooses it. The same lookup gives the merge request's target branch,
+which the gate compares the findings with. A merge request pipeline never
+counts as a run of the default branch, even when its source branch (for
+example a fork's) has the default branch's name.
+
 Scanner text is escaped (including GitLab reference characters such as `%`,
 `$`, `#`, `!`, `~` and `&`, and `:`), so a finding title never links to
 another issue, milestone or snippet, never renders as math and never mentions
