@@ -746,7 +746,8 @@ func (r *AssetGroupRepository) GetGroupAssets(ctx context.Context, groupID share
 	//nolint:gosec // G202: scopeCond is built from fixed SQL and numbered placeholders
 	query := `
 		SELECT a.id, a.name, a.asset_type, a.status, a.risk_score,
-			   (SELECT COUNT(*) FROM findings f WHERE f.asset_id = a.id AND NOT f.branch_only) AS finding_count,
+			   (SELECT COUNT(*) FROM findings f WHERE f.tenant_id = a.tenant_id AND f.asset_id = a.id AND NOT f.branch_only
+			      AND ` + findingViewerCond(ctx, "f", "a.tenant_id", scope) + `) AS finding_count,
 			   a.last_seen, agm.source, agm.added_at
 		FROM ` + groupMembersFrom + `
 		WHERE agm.asset_group_id = $1 AND ` + scopeCond + `
@@ -974,7 +975,9 @@ func (r *AssetGroupRepository) GetGroupIDsByAssetID(ctx context.Context, assetID
 
 // GetGroupFindings returns findings for assets belonging to a group.
 func (r *AssetGroupRepository) GetGroupFindings(ctx context.Context, groupID shared.ID, page pagination.Pagination, scope *shared.DataScope) (pagination.Result[*assetgroup.GroupFinding], error) {
-	scopeCond, args := dataScopeCond("f.asset_id", scope, []any{groupID.String()})
+	// The findings list's rules: the caller's data scope and the pentest
+	// member rule.
+	scopeCond, args := findingVisibleCond(ctx, "f", "a.tenant_id", scope, []any{groupID.String()})
 
 	//nolint:gosec // G202: scopeCond is built from fixed SQL and numbered placeholders
 	countQuery := `
