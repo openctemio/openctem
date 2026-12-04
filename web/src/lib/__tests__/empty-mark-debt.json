@@ -1,5 +1,5 @@
 {
-  "app/(account)/account/page.tsx": 3,
+  "app/(account)/account/page.tsx": 2,
   "app/(dashboard)/(discovery)/assets/changes/page.tsx": 1,
   "app/(dashboard)/(discovery)/credentials/page.tsx": 7,
   "app/(dashboard)/(discovery)/scans/[id]/page.tsx": 1,
