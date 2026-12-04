@@ -45,8 +45,11 @@ describe('ComplianceMappingCard', () => {
       { id: 'm1', impact: 'direct' },
       { id: 'm2', impact: 'direct' },
     ]
-    render(<ComplianceMappingCard findingId="f-1" />)
-    expect(screen.getByText(/2 controls mapped/i)).toBeInTheDocument()
+    const { container } = render(<ComplianceMappingCard findingId="f-1" />)
+    // The count sits beside the block title (one counter), not in a sentence.
+    const block = container.querySelector('[data-slot="detail-section-block"]') as HTMLElement
+    expect(block.querySelector('[data-slot="counter"]')).toHaveTextContent('2')
+    expect(container.querySelector('[data-slot="card"]')).toBeNull()
   })
 
   it('triggers auto-map on click', async () => {

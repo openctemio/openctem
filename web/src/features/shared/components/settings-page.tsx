@@ -8,7 +8,6 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTranslation } from '@/context/i18n-provider'
 import { describeApiError } from '@/lib/api/error-message'
-import { cn } from '@/lib/utils'
 import { PageHeader } from './page-header'
 import { PageStack } from './page-stack'
 import { ReadOnlyNotice } from './read-only-notice'
@@ -31,8 +30,6 @@ export interface SettingsPageProps {
   /** The load error, shown through the shared mapper. */
   error?: unknown
   onRetry?: () => void
-  /** A list page: the content takes the full width instead of the reading column. */
-  wide?: boolean
   /** Banners between the header and the sections (they keep the column width). */
   banners?: ReactNode
   /** The sections (`SettingsSection framed`, `DangerZone`) and, last, the `SettingsSaveBar`. */
@@ -42,9 +39,9 @@ export interface SettingsPageProps {
 
 /**
  * The frame of a settings page (web/docs/ui-style-contract.md, "Settings
- * pages"): the title and description, then one column of sections at a
- * reading width (`--settings-col`), 16px apart, each divided from the next by
- * a hairline. Loading, load-failed and view-only look the same on every page.
+ * pages"): the title and description, then one column of sections at the one
+ * settings width (`--settings-col`) for every page, form or list, 16px apart,
+ * each divided from the next by a hairline. A page never sets its own width. Loading, load-failed and view-only look the same on every page.
  */
 export function SettingsPage({
   title,
@@ -54,25 +51,19 @@ export function SettingsPage({
   state = 'ready',
   error,
   onRetry,
-  wide = false,
   banners,
   children,
   className,
 }: SettingsPageProps) {
   const { t } = useTranslation()
-  const column = cn('flex min-w-0 flex-col gap-section', !wide && 'max-w-settings')
+  const column = 'flex min-w-0 max-w-settings flex-col gap-section'
   const message = state === 'error' && error ? describeApiError(error, t, '').message : ''
   return (
     <Main>
       <PageStack className={className}>
-        {/* A form page's header shares the form's reading column, so its
-            actions end where the form ends; a list page (wide) keeps the
-            full width for both. */}
-        <PageHeader
-          title={title}
-          description={description}
-          className={cn(!wide && 'w-full max-w-settings')}
-        >
+        {/* The header shares the column's width, so its actions end where
+            the sections end. */}
+        <PageHeader title={title} description={description} className="w-full max-w-settings">
           {actions}
         </PageHeader>
         {state === 'loading' && (
@@ -97,7 +88,7 @@ export function SettingsPage({
           </div>
         )}
         {state === 'error' && (
-          <Alert variant="destructive" className={cn(!wide && 'max-w-settings')}>
+          <Alert variant="destructive" className="max-w-settings">
             <AlertCircle aria-hidden />
             <AlertTitle>
               {t('settings.page.loadFailed', "Couldn't load {page}", { page: title })}
@@ -120,7 +111,7 @@ export function SettingsPage({
         )}
         {state === 'ready' && readOnly && (
           <ReadOnlyNotice
-            className={cn(!wide && 'max-w-settings')}
+            className="max-w-settings"
             reason={
               typeof readOnly === 'string'
                 ? readOnly
@@ -131,7 +122,13 @@ export function SettingsPage({
             }
           />
         )}
-        {state === 'ready' && banners}
+        {/* A banner that renders nothing (no pending transfer) must not leave an
+            empty box that takes its own gap. */}
+        {state === 'ready' && banners && (
+          <div data-slot="settings-banners" className="max-w-settings empty:hidden">
+            {banners}
+          </div>
+        )}
         {state === 'ready' && (
           <div data-slot="settings-column" className={column}>
             {children}

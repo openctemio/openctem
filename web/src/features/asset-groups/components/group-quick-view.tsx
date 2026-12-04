@@ -28,7 +28,7 @@ import {
   DetailSection,
   DetailSections,
   DetailSheet,
-  DetailSheetFooter,
+  DetailSheetPageFooter,
   DetailStat,
   DetailStatGrid,
   RiskScoreBadge,
@@ -331,19 +331,13 @@ export function GroupQuickView({
             </DetailSection>
           </DetailSections>
         </div>
-        <DetailSheetFooter>
-          <Button
-            variant="outline"
-            className="w-full"
-            onClick={() => {
-              onClose()
-              router.push(`/assets/groups/${group.id}`)
-            }}
-          >
-            <ExternalLink className="h-4 w-4" />
-            {t('assetGroups.action.openFullPage', 'Open full page')}
-          </Button>
-        </DetailSheetFooter>
+        <DetailSheetPageFooter
+          onOpen={() => {
+            onClose()
+            router.push(`/assets/groups/${group.id}`)
+          }}
+          label={t('assetGroups.action.openFullPage', 'Open full page')}
+        />
       </DetailSheet>
     </TooltipProvider>
   )

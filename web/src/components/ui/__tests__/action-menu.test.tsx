@@ -525,3 +525,97 @@ describe('ActionMenu below 768 px, by fit', () => {
     )
   })
 })
+
+describe('ActionMenu opened by the page (controlled)', () => {
+  const many: ActionMenuEntry[] = Array.from({ length: 9 }, (_, i) => ({
+    id: `a${i}`,
+    label: `Action ${i}`,
+    group: i < 5 ? 'First' : 'Second',
+  }))
+
+  function Controlled({ onOpenChange }: { onOpenChange?: (o: boolean) => void }) {
+    const [open, setOpen] = React.useState(false)
+    return (
+      <>
+        <button onClick={() => setOpen(true)}>ask</button>
+        <ActionMenu
+          title="Add asset"
+          label="Add asset"
+          items={many}
+          open={open}
+          onOpenChange={(o) => {
+            setOpen(o)
+            onOpenChange?.(o)
+          }}
+          trigger={<button aria-label="Add asset trigger">Add</button>}
+        />
+      </>
+    )
+  }
+
+  afterEach(() => setWidth(desktopWidth))
+
+  it('opens the anchored menu on a wide screen and reports closing', async () => {
+    setWidth(1024)
+    const seen = vi.fn()
+    render(<Controlled onOpenChange={seen} />)
+    await menuReady()
+    await userEvent.click(screen.getByRole('button', { name: 'ask' }))
+    expect(await screen.findByRole('menu')).toBeInTheDocument()
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(seen).toHaveBeenCalledWith(false))
+  })
+
+  it('opens the bottom sheet on a phone, and reports closing', async () => {
+    setWidth(390)
+    const seen = vi.fn()
+    render(<Controlled onOpenChange={seen} />)
+    await menuReady()
+    await userEvent.click(screen.getByRole('button', { name: 'ask' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Add asset' })
+    expect(screen.queryByRole('menu')).toBeNull()
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Close' }))
+    await waitFor(() => expect(seen).toHaveBeenCalledWith(false))
+  })
+
+  it('does not reopen when the user closes it, the items change and the page still says open', async () => {
+    setWidth(390)
+    function Stuck() {
+      const [n, setN] = React.useState(0)
+      // The page never lowers `open` and hands over a new items array each render.
+      const items = many.map((m) => ({ ...m }))
+      return (
+        <>
+          <button onClick={() => setN(n + 1)}>rerender</button>
+          <ActionMenu
+            title="Add asset"
+            label="Add asset"
+            items={items}
+            open
+            trigger={<button aria-label="Add asset trigger">Add</button>}
+          />
+        </>
+      )
+    }
+    render(<Stuck />)
+    await menuReady()
+    const sheet = await screen.findByRole('dialog', { name: 'Add asset' })
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Close' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await userEvent.click(screen.getByRole('button', { name: 'rerender' }))
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('opens again for a second request after the page lowered the first', async () => {
+    setWidth(390)
+    render(<Controlled />)
+    await menuReady()
+    await userEvent.click(screen.getByRole('button', { name: 'ask' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Add asset' })
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Close' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await userEvent.click(screen.getByRole('button', { name: 'ask' }))
+    expect(await screen.findByRole('dialog', { name: 'Add asset' })).toBeInTheDocument()
+  })
+})
