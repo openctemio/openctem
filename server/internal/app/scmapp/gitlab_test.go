@@ -38,6 +38,9 @@ func (f *fakeGitLab) GroupMember(context.Context, int64, int64) (bool, error) { 
 func (f *fakeGitLab) MergeRequest(context.Context, string, int) (*gitlabapi.MergeRequest, error) {
 	return nil, nil
 }
+func (f *fakeGitLab) GetPipeline(context.Context, string, int64) (*gitlabapi.Pipeline, error) {
+	return nil, nil
+}
 func (f *fakeGitLab) SetCommitStatus(context.Context, string, string, string, string, string, string, int64) error {
 	return nil
 }
