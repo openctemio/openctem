@@ -171,7 +171,7 @@ func (s *Service) noticeNewGroup(ctx context.Context, tenantID shared.ID, cfg *c
 		return
 	}
 	body := fmt.Sprintf("Project %s of group %s ran a CI job under the trust configuration %q, which admits every project "+
-		"on its GitLab. Approve the project or its whole group, or block it, under CI/CD > Trusted pipelines > New repositories.",
+		"on its GitLab. Approve the project or its whole group, or block it, under Discovery > CI/CD > Connections, in the connection's New repositories tab.",
 		project, group, cfg.Name)
 	if held > 0 {
 		body += fmt.Sprintf(" %d more new groups asked since the last notice; they are in the same list.", held)
@@ -184,7 +184,7 @@ func (s *Service) noticeNewGroup(ctx context.Context, tenantID shared.ID, cfg *c
 		Message: msg,
 		Title:   fmt.Sprintf("A new GitLab group asks to send CI results: %s", group),
 		Body:    body,
-		URL:     "/ci-cd?tab=setup&section=new-repositories", Metadata: map[string]any{"trust_config_id": cfg.ID.String(),
+		URL:     "/ci-cd?tab=connections&connection=" + cfg.ID.String(), Metadata: map[string]any{"trust_config_id": cfg.ID.String(),
 			"group": group, "project": project, "held_back": held},
 	}))
 }

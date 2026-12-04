@@ -64,7 +64,7 @@ func publicRefusal(r *cirun.Refusal) error {
 		"pipeline_rate":         fmt.Sprintf("This pipeline started %d or more runs in the last hour; wait and rerun.", cirun.MaxPipelineRunsPerHour),
 		"pipeline_cap":          "The organization or the trust configuration has the most CI pipelines it may have; an administrator must retire one.",
 		cirun.RefuseRepositoryPending: "This project is new to the trust configuration, which admits every project on this GitLab only after an administrator approves it. " +
-			"An administrator approves the project or its whole group under CI/CD, Trusted pipelines, New repositories; then run the job again.",
+			"An administrator approves the project or its whole group under Discovery > CI/CD > Connections, in the connection's New repositories tab; then run the job again.",
 		cirun.RefuseRepositoryBlocked: "An administrator blocked this project or its group for CI results.",
 	}[r.Code]
 	if msg == "" {

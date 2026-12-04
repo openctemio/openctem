@@ -144,6 +144,16 @@ func TestCIAuthenticateRun(t *testing.T) {
 			t.Fatalf("%s: %d, want %d", name, c, tc.want)
 		}
 	}
+	// An unknown or expired run token says how a long job gets a new one,
+	// and nothing about the token.
+	r := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/api/v1/ci/runs/x/results", nil)
+	r.SetPathValue("id", run.ID.String())
+	r.Header.Set("Authorization", "Bearer octci_"+strings.Repeat("b", 43))
+	w := httptest.NewRecorder()
+	next.ServeHTTP(w, r)
+	if body := w.Body.String(); w.Code != http.StatusUnauthorized || !strings.Contains(body, "exchange the same job's OIDC token again") {
+		t.Fatalf("expired run token: %d %s", w.Code, body)
+	}
 }
 
 // Runs and overrides follow the data scope: out of scope is 404.
