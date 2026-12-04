@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { currentRefusal, groupRefusals, splitRefusals } from '../refusal-groups'
+import {
+  currentRefusal,
+  groupRefusals,
+  refusalStanding,
+  splitByAge,
+  splitRefusals,
+} from '../refusal-groups'
 import type { CITokenRefusal } from '../../types'
 
 const refusal = (over: Partial<CITokenRefusal>): CITokenRefusal =>
@@ -92,8 +98,47 @@ describe('refusals judged again by the current rules', () => {
       } as Partial<CITokenRefusal>),
     ])
     expect(ok.map((r) => r.id)).toEqual(['a'])
-    // Unknown (cannot be judged again) and no judgement at all stay refused.
-    expect(refused.map((r) => r.id)).toEqual(['b', 'c', 'd'])
+    // No judgement at all stays refused; an old record the rules cannot
+    // judge again is apart.
+    expect(refused.map((r) => r.id)).toEqual(['b', 'd'])
+  })
+
+  it('keeps apart what cannot be judged again, and moves causes applied since to allowed', () => {
+    const old = refusal({
+      id: 'old',
+      ref: 'refs/heads/feature/T-1-x',
+      now: { state: 'unknown' },
+    } as Partial<CITokenRefusal>)
+    const replay = refusal({
+      id: 'replay',
+      reasons: ['replay'],
+      now: { state: 'unknown' },
+    } as Partial<CITokenRefusal>)
+    // Without the rules: the old record cannot be judged; a replay is not a rule and stays refused.
+    let split = splitRefusals([old, replay])
+    expect(split.unknown.map((r) => r.id)).toEqual(['old'])
+    expect(split.refused.map((r) => r.id)).toEqual(['replay'])
+    // With rules that already admit its branch: allowed, never a fix again.
+    split = splitRefusals([old, replay], { refs: ['feature/*', 'feature/**', 'develop'] })
+    expect(split.allowed.map((r) => r.id)).toEqual(['old'])
+    expect(refusalStanding(old, { refs: ['feature/*'] })).toBe('appliedSince')
+    expect(refusalStanding(old, { refs: ['develop'] })).toBe('unknown')
+    // The server's judgement wins over the client mirror.
+    const refusedNow = refusal({
+      now: { state: 'refused', reasons: ['ref_not_allowed'] },
+    } as Partial<CITokenRefusal>)
+    expect(refusalStanding(refusedNow, { refs: [] })).toBe('refused')
+  })
+
+  it('splits groups by the age of their last job', () => {
+    const now = Date.parse('2026-12-04T00:00:00Z')
+    const groups = groupRefusals([
+      refusal({ id: 'new', ref: 'refs/heads/a', at: '2026-12-01T00:00:00Z' }),
+      refusal({ id: 'old', ref: 'refs/heads/b', at: '2026-11-20T00:00:00Z' }),
+    ])
+    const { recent, older } = splitByAge(groups, now, 7)
+    expect(recent.map((g) => g.refusal.id)).toEqual(['new'])
+    expect(older.map((g) => g.refusal.id)).toEqual(['old'])
   })
 
   it('shows the cause the current rules refuse for', () => {

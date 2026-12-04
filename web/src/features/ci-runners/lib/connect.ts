@@ -8,6 +8,7 @@
 
 import routePermissions from '@/config/api-route-permissions.json'
 import type { CIProvider, CITokenRefusal, CITrustConfig } from '../types'
+import { checkRefs } from './ref-rules'
 
 /**
  * The issuer as it must appear in tokens: https, lower-case host, no
@@ -208,11 +209,42 @@ export function branchFamily(ref = ''): string {
   return slash > 0 ? `${branch.slice(0, slash)}/*` : ''
 }
 
+/** The rules a fix edits (a trust configuration's rules). */
+export type FixRules = NonNullable<CITrustConfig['rules']>
+
+/**
+ * Whether a fix is already in the rules it would edit, so offering it again
+ * would change nothing: the entry is listed, or the rule already admits what
+ * the refused job had (its branch, its project), or the rule does not limit.
+ */
+export function fixApplied(fix: RefusalFix, rules: FixRules, r: CITokenRefusal): boolean {
+  switch (fix.kind) {
+    case 'allowBranch': {
+      const refs = rules.refs ?? []
+      return refs.includes(fix.value) || (!!r.ref && checkRefs(refs, r.ref).admitted)
+    }
+    case 'allowRepository':
+      return (
+        !!rules.all_repositories ||
+        (rules.repositories ?? []).some((p) => p.toLowerCase() === fix.value.toLowerCase()) ||
+        configNames({ rules }, fix.value)
+      )
+    case 'addDefinition':
+    case 'openDefinitions': {
+      const defs = rules.workflow_refs ?? []
+      return defs.length === 0 || (fix.kind === 'addDefinition' && defs.includes(fix.value))
+    }
+    case 'protectedBranch':
+      return !rules.require_protected_ref
+  }
+}
+
 /**
  * The fixes a refusal offers, in reason order: one per reason, and for a
- * branch in a folder also its family (`feature/*`).
+ * branch in a folder also its family (`feature/*`). With the rules the fix
+ * would edit, a fix already in them is never offered (fixApplied).
  */
-export function refusalFixes(r: CITokenRefusal): RefusalFix[] {
+export function refusalFixes(r: CITokenRefusal, rules?: FixRules): RefusalFix[] {
   const out: RefusalFix[] = []
   for (const code of r.reasons ?? []) {
     if (code === 'ref_not_allowed' && r.ref) {
@@ -226,7 +258,26 @@ export function refusalFixes(r: CITokenRefusal): RefusalFix[] {
       out.push(def ? { kind: 'addDefinition', value: def } : { kind: 'openDefinitions' })
     } else if (code === 'ref_not_protected') out.push({ kind: 'protectedBranch' })
   }
-  return out
+  return rules ? out.filter((f) => !fixApplied(f, rules, r)) : out
+}
+
+/**
+ * Whether the rules already remove every recorded cause of a refusal that
+ * the server could not judge again (an old record): each reason is a rule
+ * whose fixes are all applied. Only the branch and project rules are read;
+ * any other reason keeps it open.
+ */
+export function causesApplied(r: CITokenRefusal, rules: FixRules): boolean {
+  const reasons = r.reasons ?? []
+  if (reasons.length === 0) return false
+  return reasons.every((code) => {
+    if (code === 'ref_not_allowed') return !!r.ref && checkRefs(rules.refs ?? [], r.ref).admitted
+    if (code === 'repository_not_allowed' || code === 'owner_not_allowed')
+      return (
+        !!r.repository && fixApplied({ kind: 'allowRepository', value: r.repository }, rules, r)
+      )
+    return false
+  })
 }
 
 function repoMatch(pattern: string, repo: string): boolean {
@@ -250,7 +301,11 @@ function repoMatch(pattern: string, repo: string): boolean {
  * so a refusal of that repository belongs to it. Case-insensitive, as the
  * server matches owners and repositories.
  */
-export function configNames(c: CITrustConfig, repository: string, provider?: string): boolean {
+export function configNames(
+  c: Pick<CITrustConfig, 'provider' | 'rules'>,
+  repository: string,
+  provider?: string
+): boolean {
   if (provider && c.provider !== provider) return false
   const repo = repository.toLowerCase()
   if (!repo) return false
