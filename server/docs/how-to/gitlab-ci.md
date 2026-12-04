@@ -222,7 +222,10 @@ its rows.
   findings or assets, call any other API, or act on another run; it expires
   after 15 minutes and is renewed only for the same job.
 - **Budgets.** A run accepts at most 200 reports, and a pipeline may start at
-  most 300 runs an hour; beyond that the exchange is refused and audited.
+  most 300 runs an hour (every job is a run); beyond that the exchange is
+  refused (`CI_TOKEN_PIPELINE_RATE`) and audited. A busy repository raises its
+  connection's limit with `rules.max_runs_per_hour` (10 to 5,000) on the trust
+  configuration, or has its jobs share one run (aggregate).
 - **Secrets in results.** `openctem-ci` masks a secret before it leaves the job
   and sends a keyed hash of the raw value (`secretHMAC/v1`, under a key the
   exchange hands the job). The platform stores only a short masked preview and
