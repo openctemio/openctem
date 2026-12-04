@@ -320,8 +320,9 @@ function ScanRunsTable() {
         enableSorting: false,
         cell: ({ row }) => {
           const d = runDurationText(row.original, t)
-          if (!d || d.state === 'waiting')
-            return <CellText className="text-xs text-muted-foreground">{d ? d.text : '-'}</CellText>
+          if (!d) return <EmptyCell />
+          if (d.state === 'waiting')
+            return <CellText className="text-xs text-muted-foreground">{d.text}</CellText>
           return d.state === 'live' ? (
             <CellText className="text-sm text-muted-foreground tabular-nums">{d.text}</CellText>
           ) : (

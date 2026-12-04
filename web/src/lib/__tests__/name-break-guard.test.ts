@@ -9,6 +9,11 @@
  * - Names, host names, e-mail addresses and URLs use `break-words` with
  *   `<BreakText>` (features/shared/components/break-text), which adds break
  *   opportunities at their separators only.
+ * - A block of several lines (`whitespace-pre-wrap`) never uses `break-all`,
+ *   even in mono: the sensor install commands read "tha / t" and
+ *   "OPENCTE / M_CA". Such a block is `<CodeBlock>`
+ *   (features/shared/components/code-block): commands scroll inside it, data
+ *   wraps at spaces and breaks a long token only where it has to.
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
@@ -19,6 +24,7 @@ const CONSOLE_SRC = join(SRC, '..', 'console', 'src')
 const SKIP_DIR = new Set(['__tests__', '__mocks__', 'generated', 'dictionaries'])
 const ANYWHERE = /\bbreak-all\b|wordBreak:\s*['"]break-all/
 const MACHINE = /mono|<code|<pre/
+const PRE_WRAP = /\bwhitespace-pre-wrap\b/
 
 function sources(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -32,7 +38,9 @@ function sources(dir: string): string[] {
 export function anywhereBreaks(source: string): number[] {
   return source
     .split('\n')
-    .flatMap((line, i) => (ANYWHERE.test(line) && !MACHINE.test(line) ? [i + 1] : []))
+    .flatMap((line, i) =>
+      ANYWHERE.test(line) && (!MACHINE.test(line) || PRE_WRAP.test(line)) ? [i + 1] : []
+    )
 }
 
 describe('names break only at separators', () => {
@@ -42,6 +50,13 @@ describe('names break only at separators', () => {
     expect(
       anywhereBreaks('<p className="break-words"><BreakText>{a.name}</BreakText></p>')
     ).toEqual([])
+  })
+
+  it('flags break-all on a block of lines, even in mono', () => {
+    expect(
+      anywhereBreaks('<pre className="font-mono whitespace-pre-wrap break-all">{cmd}</pre>')
+    ).toEqual([1])
+    expect(anywhereBreaks('<CodeBlock wrap className="p-3">{json}</CodeBlock>')).toEqual([])
   })
 
   it('no text outside mono/code values breaks at any letter', () => {
