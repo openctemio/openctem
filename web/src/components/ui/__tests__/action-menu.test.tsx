@@ -261,6 +261,20 @@ describe('ActionMenu from 768 px up', () => {
     error.mockRestore()
   })
 
+  it('keeps the trigger and menu for a lone item when the page asks (keepMenu)', async () => {
+    render(
+      <ActionMenu
+        keepMenu
+        title="Findings"
+        label="Actions for Findings"
+        trigger={<button aria-label="More actions">More</button>}
+        items={[{ id: 'export', label: 'Export CSV', onSelect: vi.fn() }]}
+      />
+    )
+    expect(await screen.findByRole('button', { name: 'More actions' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Export CSV' })).toBeNull()
+  })
+
   it('keeps a lone destructive item behind the trigger, without the one-item error', async () => {
     const onSelect = vi.fn()
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})

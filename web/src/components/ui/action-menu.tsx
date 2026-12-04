@@ -57,6 +57,13 @@ export type ActionMenuProps = {
   /** What the sheet is for, read with its title on a phone, e.g. "Actions for {name}". */
   label: string
   /**
+   * Keep the "..." trigger and its menu even when one action is left. For a
+   * toolbar whose controls must hold still while its items come and go (saved
+   * view, filter): a lone action drawn as a button would change the control's
+   * width and name each time the item count changes.
+   */
+  keepMenu?: boolean
+  /**
    * Controlled open state, for a page that opens the menu itself (a Create
    * menu, a shortcut, `?new=asset`). It opens whatever the menu is here: the
    * anchored menu, or the bottom sheet on a phone. Leave both out for the
@@ -172,7 +179,7 @@ export function pendingTrigger(
 
 export function ActionMenu(props: ActionMenuProps) {
   const [pending, setPending] = React.useState<PendingOpen | undefined>(undefined)
-  const sole = soleAction(props.items)
+  const sole = props.keepMenu ? null : soleAction(props.items)
   if (!hasItems(props.items)) return null
   if (sole) return <SoleActionButton item={sole} trigger={props.trigger} />
   return (

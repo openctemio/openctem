@@ -6,3 +6,4 @@
 - Campaign Report tab: Generate report is in the header only, and no row of zero figures sits over "No reports yet".
 - Campaign Scope tab: the card heading carries the count; "Additional scope items" shows only beside linked assets or groups, and "In scope" only beside out-of-scope items; scope types read "URL", "Domain" and so on.
 - Docs: none (presentation of existing pages; no behaviour, request or wording of the API changes)
+- The saved-view and filter menus on the vulnerability, credential and exposure lists keep their "..." trigger when one action is left, so the list header does not change width as its items come and go.
