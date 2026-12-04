@@ -13,7 +13,7 @@ func TestEvaluateCarriesScanProblems(t *testing.T) {
 	failed := FailedCapabilities([]CapabilityState{
 		{Name: "sast", Tool: "semgrep", State: "uploaded"},
 		{Name: "sca", Tool: "trivy", State: "failed", Reason: "timeout"},
-		{Name: "secrets", Tool: "gitleaks\x00‮", State: "NOT_UPLOADED", Reason: "http_413"},
+		{Name: "secrets", Tool: "gitleaks\x00\u202e", State: "NOT_UPLOADED", Reason: "http_413"},
 	})
 	v := Evaluate(GateInput{Policy: DefaultGatePolicy(), FailedCapabilities: failed, BaselineKnown: true, Now: time.Now()})
 	if len(v.ScanProblems) != 2 {
