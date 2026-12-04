@@ -253,18 +253,20 @@ function IssueBody({ issue }: { issue: HealthIssue }) {
   const { t } = useTranslation()
   return (
     <>
-      <span className="block">
-        {issue.text}
-        {issue.since && (
-          <>
-            {' '}
-            <span className="whitespace-nowrap">
-              {t('sensors.detail.since', 'Since')}{' '}
-              <RelativeTime date={issue.since} className="text-inherit" />.
-            </span>
-          </>
-        )}
-      </span>
+      {(issue.text || issue.since) && (
+        <span className="block">
+          {issue.text}
+          {issue.since && (
+            <>
+              {' '}
+              <span className="whitespace-nowrap">
+                {t('sensors.detail.since', 'Since')}{' '}
+                <RelativeTime date={issue.since} className="text-inherit" />.
+              </span>
+            </>
+          )}
+        </span>
+      )}
       {issue.error && <RawError error={issue.error} />}
     </>
   )
@@ -518,14 +520,24 @@ function SensorStats({
       <DetailStat
         label={t('sensors.detail.scansToDate', 'Scans to date')}
         value={formatNumber(sensor.total_scans)}
+        // The findings count opens the findings this sensor reported, as the
+        // run drawer's count does: a bare link line under the figures read
+        // as a section heading with nothing under it.
         caption={
-          sensor.total_findings === 1
-            ? t('sensors.detail.findings.one', '{count} finding', {
-                count: formatNumber(sensor.total_findings),
-              })
-            : t('sensors.detail.findings.other', '{count} findings', {
-                count: formatNumber(sensor.total_findings),
-              })
+          <Link
+            href={seenByFindingsHref('seen_by_sensor_id', sensor.id)}
+            className="underline-offset-2 hover:text-foreground hover:underline"
+            data-testid="sensor-reported-findings"
+            aria-label={t('sensors.detail.reportedFindings', 'Findings this sensor reported')}
+          >
+            {sensor.total_findings === 1
+              ? t('sensors.detail.findings.one', '{count} finding', {
+                  count: formatNumber(sensor.total_findings),
+                })
+              : t('sensors.detail.findings.other', '{count} findings', {
+                  count: formatNumber(sensor.total_findings),
+                })}
+          </Link>
         }
       />
     </DetailStatGrid>
@@ -1253,16 +1265,6 @@ export function SensorDetailSheet({
             />
 
             <SensorStats sensor={sensor} now={now} thresholds={thresholds} />
-
-            <p className="text-sm">
-              <Link
-                href={seenByFindingsHref('seen_by_sensor_id', sensor.id)}
-                className="font-medium underline-offset-2 hover:underline"
-                data-testid="sensor-reported-findings"
-              >
-                {t('sensors.detail.reportedFindings', 'Findings this sensor reported')}
-              </Link>
-            </p>
             <SensorReadinessChecklist sensorId={sensor.id} />
 
             <DetailSections>
