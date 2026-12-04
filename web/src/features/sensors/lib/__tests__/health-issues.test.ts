@@ -62,6 +62,13 @@ function issuesOf(s: Sensor) {
 }
 
 describe('sensorHealthIssues', () => {
+  it('never repeats the title as the start of its sentence (owner rule: say it once)', () => {
+    const [revoked] = issuesOf({ ...base, status: 'revoked' } as Sensor)
+    expect(revoked.title).toBe('Access revoked')
+    // The check says "Access revoked. The sensor can no longer connect."
+    expect(revoked.text).toBe('The sensor can no longer connect.')
+  })
+
   it('says a sensor that stopped claiming takes no new jobs, why, and what to do', () => {
     const issues = issuesOf({
       ...base,

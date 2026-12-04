@@ -15,12 +15,18 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/openctemio/openctem/server/pkg/httpsec"
 )
+
+// rootPathRE is the relative URL root of a self-managed instance
+// ("gitlab", "tools/gitlab"): plain segments, never "..", a query or an
+// escape.
+var rootPathRE = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*(\.[a-z0-9_-]+)*(/[a-z0-9][a-z0-9_-]*(\.[a-z0-9_-]+)*){0,3}$`)
 
 // Client calls one GitLab host with one token.
 type Client struct {
@@ -29,14 +35,20 @@ type Client struct {
 	http  *http.Client
 }
 
-// New creates a client for host ("gitlab.com" or a self-managed host name;
-// https only). httpClient nil uses the SSRF-guarded client.
+// New creates a client for host ("gitlab.com" or a self-managed host name,
+// with an optional port and an optional path for an instance served under a
+// relative URL root, "example.com/gitlab"; https only). httpClient nil uses
+// the SSRF-guarded client.
 func New(host, token string, httpClient *http.Client) (*Client, error) {
 	host = strings.TrimSpace(strings.ToLower(host))
-	if host == "" || strings.ContainsAny(host, "/?#@ ") {
+	name, path, _ := strings.Cut(host, "/")
+	if name == "" || strings.ContainsAny(name, "?#@ \\%") || (path != "" && !rootPathRE.MatchString(path)) {
 		return nil, fmt.Errorf("gitlab: invalid host")
 	}
-	base := "https://" + host
+	base := "https://" + name
+	if path != "" {
+		base += "/" + path
+	}
 	if httpClient == nil {
 		if _, err := httpsec.ValidateURL(base); err != nil {
 			return nil, fmt.Errorf("gitlab: host not allowed: %w", err)

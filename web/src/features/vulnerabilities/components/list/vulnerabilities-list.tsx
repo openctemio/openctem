@@ -1059,6 +1059,7 @@ function VulnerabilitiesListBody() {
   const moreMenu =
     moreItems.length > 0 ? (
       <ActionMenu
+        keepMenu
         title={viewTitle}
         label={t('common.actionMenu.label', 'Actions for {name}', { name: viewTitle })}
         items={moreItems}

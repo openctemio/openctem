@@ -520,3 +520,52 @@ func TestCheckJudgedOverEveryPipelineOnTheCommit(t *testing.T) {
 		t.Fatalf("gitlab = %s %v", st, api.statuses)
 	}
 }
+
+// A final code-host refusal says what to change, within the stored detail's
+// 255 characters; a rate limit and a server error are retried.
+func TestRefusalDetailSaysWhatToChange(t *testing.T) {
+	for status, want := range map[int]string{401: "expired or was revoked", 403: "api scope and at least the Developer role",
+		404: "connected group", 422: "no longer exist"} {
+		st, d := gitlabOutcome(&gitlabapi.StatusError{Status: status}, "post the merge request note")
+		if st != cirun.DecorationFailed || !strings.Contains(d, want) || len(d) > 255 {
+			t.Fatalf("gitlab %d: %s %q", status, st, d)
+		}
+	}
+	for _, status := range []int{429, 500, 502, 503} {
+		if st, d := gitlabOutcome(&gitlabapi.StatusError{Status: status}, "post the merge request note"); st != cirun.DecorationRetry {
+			t.Fatalf("gitlab %d: %s %q", status, st, d)
+		}
+	}
+	for status, want := range map[int]string{401: "Checks and Pull requests write", 403: "Checks and Pull requests write",
+		404: "not in the OpenCTEM GitHub App installation", 422: "no longer exists"} {
+		st, d := outcome(&githubapp.StatusError{Status: status}, "post the pull request comment")
+		if st != cirun.DecorationFailed || !strings.Contains(d, want) || len(d) > 255 {
+			t.Fatalf("github %d: %s %q", status, st, d)
+		}
+	}
+	if st, _ := outcome(&githubapp.StatusError{Status: 502}, "post"); st != cirun.DecorationRetry {
+		t.Fatalf("github 502: %s", st)
+	}
+}
+
+// Scanner text in a comment never mentions anybody and never starts a
+// quick action: an at sign is escaped and broken by a word joiner, and no
+// line starts with scanner text.
+func TestCommentTextCannotMentionOrAct(t *testing.T) {
+	v := &Verdict{GateVerdict: cirun.GateVerdict{Verdict: cirun.VerdictFail, Summary: cirun.GateSummary{Blocking: 1},
+		Reasons: []cirun.GateReason{{Code: cirun.ReasonSeverity, Severity: "high",
+			Title: "@all\n/merge\n/approve @owner", File: "a\n/close.go", Line: 3}}}}
+	v.Baseline.Branch = "main\n/unapprove"
+	run := &cirun.Run{ID: shared.NewID(), CommitSHA: "abc"}
+	body := buildComment(run, v, "https://c/r", "<!-- m -->", commitFailures{})
+	for _, line := range strings.Split(body, "\n") {
+		if strings.HasPrefix(strings.TrimSpace(line), "/") {
+			t.Fatalf("a line starts a quick action: %q", line)
+		}
+	}
+	for i := 0; i+1 < len(body); i++ {
+		if body[i] == '@' && !strings.HasPrefix(body[i+1:], string(wordJoiner)) {
+			t.Fatalf("a bare at sign: %q", body)
+		}
+	}
+}

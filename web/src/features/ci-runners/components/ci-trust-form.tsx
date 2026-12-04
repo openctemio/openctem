@@ -477,7 +477,7 @@ export function TrustConfigForm({
         hint={withSeveral(
           t(
             'scans.ci.trust.refsHint',
-            'Empty admits every branch and tag. Use * for any text within one part (main, feature/*, feature/SDLCLAB-*) and ** for any number of parts (feature/**). Every branch: refs/heads/**. Every tag: refs/tags/**. A pull request is matched as pull/<number> (pull/*), a GitLab merge request pipeline as merge-requests/<number> (merge-requests/*) or by its source branch. For protected branches only, use the switch below.'
+            'Empty admits every branch and tag. Names are case-sensitive. * matches any text within one part and never crosses a slash: develop* admits develop and developabc but not develop/x, and feature/* admits feature/a but not feature/a/b (use feature/** for any depth). Every branch: refs/heads/**. Every tag: refs/tags/**. A short entry such as v* admits the tag v1 and also a branch named v1; refs/tags/v* admits tags only. A pull request is matched as pull/<number> (pull/*), a GitLab merge request pipeline as merge-requests/<number> (merge-requests/*, merged results and merge trains too) or by its source branch. For protected branches only, use the switch below.'
           )
         )}
       >
