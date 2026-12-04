@@ -115,14 +115,51 @@ func workspaceRelative(p string, markers []string) string {
 		}
 	}
 	// A Windows checkout's directories may differ in case from the
-	// repository's name.
-	lower := strings.ToLower(c)
+	// repository's name. The match folds ASCII letters only, byte for byte,
+	// so every index is an index of c itself: Unicode case mapping can change
+	// a string's byte length (U+023A is two bytes, its lower case three), and
+	// an index found in strings.ToLower(c) would cut c in the wrong place or
+	// past its end.
 	for _, m := range markers {
-		if i := strings.Index(lower, strings.ToLower(m)); i >= 0 {
+		if i := indexFoldASCII(c, m); i >= 0 {
 			if rest := c[i+len(m):]; rest != "" {
 				return rest
 			}
 		}
 	}
 	return p
+}
+
+// indexFoldASCII is strings.Index with ASCII letters compared without
+// case; every other byte must be equal. The result is an index of s (or -1).
+func indexFoldASCII(s, sub string) int {
+	n := len(sub)
+	if n == 0 {
+		return 0
+	}
+	for i := 0; i+n <= len(s); i++ {
+		if equalFoldASCII(s[i:i+n], sub) {
+			return i
+		}
+	}
+	return -1
+}
+
+func equalFoldASCII(a, b string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := 0; i < len(a); i++ {
+		if lowerASCII(a[i]) != lowerASCII(b[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+func lowerASCII(c byte) byte {
+	if 'A' <= c && c <= 'Z' {
+		return c + ('a' - 'A')
+	}
+	return c
 }
