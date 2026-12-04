@@ -52,12 +52,17 @@ export default function PhoneActionMenu({
   trigger,
   title,
   label,
+  open: requestedOpen,
+  onOpenChange,
   pendingOpen,
 }: {
   items: ActionMenuEntry[]
   trigger: React.ReactElement
   title: string
   label: string
+  /** The page asks for the menu to be open (controlled); changes are reported back. */
+  open?: boolean
+  onOpenChange?: (open: boolean) => void
   /** A press on the trigger made while this code loaded: opened now. */
   pendingOpen?: PendingOpen
 }) {
@@ -109,6 +114,28 @@ export default function PhoneActionMenu({
     if (mayBeMenu && fitsAsMenu()) setMenuOpen(true)
     else openSheet(pendingOpen === 'keyboard')
   }, [pendingOpen, mayBeMenu, fitsAsMenu, openSheet])
+
+  // The page opens the menu (controlled): what a press would have opened.
+  // Only a NEW request opens (the request going from not-true to true, or true
+  // on mount): the effect also re-runs when the items change or the user closes
+  // the menu while the page still says open, and neither may open it again.
+  const shown = open || menuOpen
+  const wasRequested = React.useRef(false)
+  React.useEffect(() => {
+    const isRequested = requestedOpen === true
+    const isNew = isRequested && !wasRequested.current
+    wasRequested.current = isRequested
+    if (!isNew || shown) return
+    if (mayBeMenu && fitsAsMenu()) setMenuOpen(true)
+    else openSheet(false)
+  }, [requestedOpen, shown, mayBeMenu, fitsAsMenu, openSheet])
+  // Reports the menu or the sheet opening and closing to the page.
+  const reported = React.useRef(shown)
+  React.useEffect(() => {
+    if (reported.current === shown) return
+    reported.current = shown
+    onOpenChange?.(shown)
+  }, [shown, onOpenChange])
 
   const sheet = mounted && (
     <React.Suspense fallback={null}>
