@@ -1,0 +1,3 @@
+### Added: approve new repositories of an all-projects GitLab connection in the console
+
+- A GitLab connection that accepts every project of its instance (`rules.all_repositories`) has a **New repositories** tab: projects seen for the first time, grouped by top-level group with their job count and when they were last seen, the blocked projects and groups, and the approved names. Approve or block a project, or a whole group; approving a group or blocking asks first and explains that a GitLab token carries no group id, so a renamed group's name can be taken over. Decisions use the existing API (recent sign-in, audited). Until now these jobs stayed refused unless an administrator called the API.

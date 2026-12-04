@@ -1,0 +1,120 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { CINewRepositories } from '../components/ci-new-repositories'
+import { newRepositoriesURL } from '../api/use-ci'
+
+let state: { data?: unknown; error?: unknown; isLoading?: boolean } = {}
+const mockDecide = vi.fn()
+
+vi.mock('../api/use-ci', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../api/use-ci')>()),
+  useNewRepositories: () => ({ ...state, mutate: vi.fn() }),
+  useDecideNewRepositories: () => ({ trigger: mockDecide, isMutating: false }),
+}))
+
+vi.mock('@/context/tenant-provider', () => ({
+  useTenant: () => ({ currentTenant: { id: 't-123', slug: 'acme', role: 'owner' } }),
+}))
+
+const config = {
+  id: 'c1',
+  name: 'GitLab all',
+  provider: 'gitlab',
+  rules: { all_repositories: true },
+}
+const now = new Date().toISOString()
+const listed = {
+  all_repositories: true,
+  pending: [
+    {
+      group: 'platform',
+      full: true,
+      projects: [
+        {
+          name: 'platform/team-a/sub-b/very-long-project-name',
+          count: 4,
+          first_seen: now,
+          last_seen: now,
+        },
+      ],
+    },
+  ],
+  blocked: [{ kind: 'group', name: 'spam' }],
+  approved_groups: ['acme'],
+  approved_projects: ['other/api'],
+}
+
+describe('CINewRepositories', () => {
+  beforeEach(() => {
+    mockDecide.mockReset()
+    mockDecide.mockResolvedValue(listed)
+    state = { data: listed }
+  })
+
+  it('escapes the configuration id in the URL', () => {
+    expect(newRepositoriesURL('a/b')).toBe('/api/v1/ci/trust-configs/a%2Fb/new-repositories')
+  })
+
+  it('lists pending projects by group, blocked items and the approved ones', () => {
+    render(<CINewRepositories config={config} canWrite onChanged={vi.fn()} />)
+    const group = screen.getByTestId('ci-new-repos-group')
+    expect(group).toHaveTextContent('platform')
+    expect(group).toHaveTextContent('Full: newer projects not listed')
+    const project = within(group).getByTestId('ci-new-repos-project')
+    expect(project).toHaveTextContent('4 jobs')
+    const name = within(project).getByTitle('platform/team-a/sub-b/very-long-project-name')
+    expect(name).toHaveClass('break-all')
+    expect(screen.getByTestId('ci-new-repos-blocked')).toHaveTextContent('Group spam')
+    expect(screen.getByTestId('ci-new-repos-approved')).toHaveTextContent('acme, other/api')
+  })
+
+  it('approves one project at once, and refreshes the configuration', async () => {
+    const changed = vi.fn()
+    render(<CINewRepositories config={config} canWrite onChanged={changed} />)
+    const project = screen.getByTestId('ci-new-repos-project')
+    await userEvent.click(within(project).getByRole('button', { name: 'Approve' }))
+    await waitFor(() =>
+      expect(mockDecide).toHaveBeenCalledWith({
+        decision: 'approve',
+        items: [{ kind: 'project', name: 'platform/team-a/sub-b/very-long-project-name' }],
+      })
+    )
+    expect(changed).toHaveBeenCalled()
+  })
+
+  it('asks before approving a whole group, with the takeover warning', async () => {
+    render(<CINewRepositories config={config} canWrite onChanged={vi.fn()} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Approve group' }))
+    expect(mockDecide).not.toHaveBeenCalled()
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent('someone else takes its name')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Approve group' }))
+    await waitFor(() =>
+      expect(mockDecide).toHaveBeenCalledWith({
+        decision: 'approve',
+        items: [{ kind: 'group', name: 'platform' }],
+      })
+    )
+  })
+
+  it('shows a failed load as an error, not as "nothing waiting"', () => {
+    state = { error: new Error('boom') }
+    render(<CINewRepositories config={config} canWrite onChanged={vi.fn()} />)
+    expect(screen.queryByTestId('ci-new-repos-none')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /try again|retry/i })).toBeInTheDocument()
+  })
+
+  it('says when nothing is waiting', () => {
+    state = { data: { all_repositories: true, pending: [], blocked: [] } }
+    render(<CINewRepositories config={config} canWrite onChanged={vi.fn()} />)
+    expect(screen.getByTestId('ci-new-repos-none')).toBeInTheDocument()
+  })
+
+  it('disables decisions for someone without CI write', () => {
+    render(<CINewRepositories config={config} canWrite={false} onChanged={vi.fn()} />)
+    const project = screen.getByTestId('ci-new-repos-project')
+    const approve = within(project).getByRole('button', { name: 'Approve' })
+    expect(approve).toBeDisabled()
+  })
+})
