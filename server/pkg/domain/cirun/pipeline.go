@@ -53,7 +53,16 @@ const GitLabDefaultConfigPath = ".gitlab-ci.yml"
 type ToolLabel struct {
 	Name    string `json:"name"`
 	Version string `json:"version,omitempty"`
+	// Sources are the finding sources (sca, iac, sast, ...) the run's
+	// reports of this tool filed findings under: one tool can answer several
+	// capabilities (trivy: dependencies, infrastructure code, images), and a
+	// run proves fixed only what it scanned (coverage_close.go). Empty for a
+	// run recorded before sources were kept: such a tool closes nothing.
+	Sources []string `json:"sources,omitempty"`
 }
+
+// maxToolSources bounds the sources of one tool label.
+const maxToolSources = 16
 
 // Pipeline is one CI pipeline of a tenant.
 type Pipeline struct {
@@ -350,6 +359,7 @@ func utf8RuneStart(b byte) bool { return b&0xC0 != 0x80 }
 // MaxToolsPerRun.
 func SanitizeTools(in []ToolLabel) []ToolLabel {
 	byName := map[string]string{}
+	sources := map[string]map[string]bool{}
 	for _, t := range in {
 		name := sanitizeToolName(t.Name)
 		if name == "" {
@@ -359,10 +369,28 @@ func SanitizeTools(in []ToolLabel) []ToolLabel {
 			continue
 		}
 		byName[name] = sensor.NormalizeVersion(t.Version)
+		// Sources are a union: every report of the tool adds what it scanned.
+		for _, src := range t.Sources {
+			src = sanitizeToolName(src)
+			if src == "" {
+				continue
+			}
+			if sources[name] == nil {
+				sources[name] = map[string]bool{}
+			}
+			if len(sources[name]) < maxToolSources {
+				sources[name][src] = true
+			}
+		}
 	}
 	out := make([]ToolLabel, 0, len(byName))
 	for n, v := range byName {
-		out = append(out, ToolLabel{Name: n, Version: v})
+		l := ToolLabel{Name: n, Version: v}
+		for src := range sources[n] {
+			l.Sources = append(l.Sources, src)
+		}
+		sort.Strings(l.Sources)
+		out = append(out, l)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out

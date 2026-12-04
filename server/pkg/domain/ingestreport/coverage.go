@@ -72,8 +72,11 @@ type CoverageQuery struct {
 type CIRunCoverageQuery struct {
 	RepositoryID shared.ID
 	ToolName     string
-	RunID        shared.ID
-	PipelineID   shared.ID
+	// Sources limits the query to findings of these sources (what the run's
+	// reports of the tool scanned); empty selects nothing.
+	Sources    []string
+	RunID      shared.ID
+	PipelineID shared.ID
 }
 
 // ErrReceiptIncomplete means the receipt that decides absence is missing or

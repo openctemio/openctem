@@ -3,6 +3,7 @@ package gitlabapi
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -70,12 +71,33 @@ func TestClient(t *testing.T) {
 }
 
 func TestNewRefusesBadHosts(t *testing.T) {
-	for _, h := range []string{"", "gitlab.com/x", "user@gitlab.com", "a b"} {
+	for _, h := range []string{"", "user@gitlab.com", "a b", "/gitlab", "gitlab.com/../x", "gitlab.com/x/", "gitlab.com//x",
+		"gitlab.com/x?y", "gitlab.com/x#y", "gitlab.com/%2e%2e"} {
 		if _, err := New(h, "t", nil); err == nil {
 			t.Fatalf("host %q accepted", h)
 		}
 	}
 }
+
+// An instance under a relative URL root is called under its path.
+func TestNewWithRelativeURLRoot(t *testing.T) {
+	var got string
+	rt := roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		got = r.URL.String()
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"id":1}`)), Header: http.Header{}}, nil
+	})
+	c, err := New("Example.com:8443/gitlab", "t", &http.Client{Transport: rt})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.CurrentUser(context.Background()); err != nil || got != "https://example.com:8443/gitlab/api/v4/user" {
+		t.Fatalf("url = %q %v", got, err)
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 // A merge request's head pipeline is read, and a status attached to a
 // pipeline sends its id (a merged results pipeline's status); without one
