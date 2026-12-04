@@ -22,7 +22,8 @@ import type { CINewRepositoryDecision, CITrustConfig } from '../types'
 
 type Decision = NonNullable<CINewRepositoryDecision['decision']>
 type Kind = 'project' | 'group'
-type Pending = { decision: Decision; kind: Kind; name: string } | null
+/** `count`: jobs of a pending project refused so far (approving it shows the number). */
+type Pending = { decision: Decision; kind: Kind; name: string; count?: number } | null
 
 export function CINewRepositories({
   config,
@@ -59,9 +60,13 @@ export function CINewRepositories({
       toast.error(getErrorMessage(e))
     }
   }
-  /** Approving a group and blocking anything ask first; approving one project does not. */
-  const ask = (p: NonNullable<Pending>) =>
-    p.decision === 'approve' && p.kind === 'project' ? void decide(p) : setConfirm(p)
+  /**
+   * Every decision asks first: approving even one project lets its pipelines
+   * run scans with this connection, so the full path and the number of jobs
+   * refused so far are shown before it is confirmed.
+   */
+  const ask = (p: NonNullable<Pending>) => setConfirm(p)
+  const approvingProject = confirm?.decision === 'approve' && confirm.kind === 'project'
 
   if (error)
     return (
@@ -173,7 +178,12 @@ export function CINewRepositories({
                         variant="outline"
                         disabled={isMutating}
                         onClick={() =>
-                          ask({ decision: 'approve', kind: 'project', name: p.name ?? '' })
+                          ask({
+                            decision: 'approve',
+                            kind: 'project',
+                            name: p.name ?? '',
+                            count: p.count ?? 0,
+                          })
                         }
                       >
                         {t('scans.ci.newRepos.approve', 'Approve')}
@@ -246,38 +256,72 @@ export function CINewRepositories({
         onOpenChange={(o) => !o && setConfirm(null)}
         destructive={confirm?.decision === 'block'}
         title={
-          confirm?.decision === 'approve'
-            ? t('scans.ci.newRepos.approveGroupTitle', 'Approve every project of {name}?', {
-                name: confirm?.name ?? '',
-              })
-            : confirm?.decision === 'block'
-              ? t('scans.ci.newRepos.blockTitle', 'Block {name}?', { name: confirm?.name ?? '' })
-              : t('scans.ci.newRepos.unblockTitle', 'Unblock {name}?', {
+          approvingProject
+            ? t('scans.ci.newRepos.approveProjectTitle', 'Approve this project?')
+            : confirm?.decision === 'approve'
+              ? t('scans.ci.newRepos.approveGroupTitle', 'Approve every project of {name}?', {
                   name: confirm?.name ?? '',
                 })
+              : confirm?.decision === 'block'
+                ? t('scans.ci.newRepos.blockTitle', 'Block {name}?', { name: confirm?.name ?? '' })
+                : t('scans.ci.newRepos.unblockTitle', 'Unblock {name}?', {
+                    name: confirm?.name ?? '',
+                  })
         }
         desc={
-          confirm?.decision === 'approve'
+          approvingProject
             ? t(
-                'scans.ci.newRepos.approveGroupDesc',
-                'Every current and future project of this group is accepted with no further step. GitLab tokens carry no group id: if the group is renamed or deleted and someone else takes its name, their projects are accepted too. Approve single projects when you do not control who owns the group.'
+                'scans.ci.newRepos.approveProjectDesc',
+                'Its pipelines can run scans with this connection from now on, with no further step. You can block it later.'
               )
-            : confirm?.decision === 'block'
+            : confirm?.decision === 'approve'
               ? t(
-                  'scans.ci.newRepos.blockDesc',
-                  'Its jobs are refused at once. You can unblock it later.'
+                  'scans.ci.newRepos.approveGroupDesc',
+                  'Every current and future project of this group is accepted with no further step. GitLab tokens carry no group id: if the group is renamed or deleted and someone else takes its name, their projects are accepted too. Approve single projects when you do not control who owns the group.'
                 )
-              : t(
-                  'scans.ci.newRepos.unblockDesc',
-                  'Its jobs wait for approval again; nothing is approved by unblocking.'
-                )
+              : confirm?.decision === 'block'
+                ? t(
+                    'scans.ci.newRepos.blockDesc',
+                    'Its jobs are refused at once. You can unblock it later.'
+                  )
+                : t(
+                    'scans.ci.newRepos.unblockDesc',
+                    'Its jobs wait for approval again; nothing is approved by unblocking.'
+                  )
+        }
+        preview={
+          confirm
+            ? {
+                summary: (
+                  <span className="block space-y-1">
+                    <span
+                      className="block break-all font-mono"
+                      data-testid="ci-new-repos-confirm-name"
+                    >
+                      {confirm.name}
+                    </span>
+                    {approvingProject && (
+                      <span className="block font-normal text-muted-foreground">
+                        {t(
+                          'scans.ci.newRepos.refusedSoFar',
+                          '{count, plural, one {# job was refused} other {# jobs were refused}} so far',
+                          { count: confirm.count ?? 0 }
+                        )}
+                      </span>
+                    )}
+                  </span>
+                ),
+              }
+            : undefined
         }
         confirmText={
-          confirm?.decision === 'approve'
-            ? t('scans.ci.newRepos.approveGroup', 'Approve group')
-            : confirm?.decision === 'block'
-              ? t('scans.ci.newRepos.block', 'Block')
-              : t('scans.ci.newRepos.unblock', 'Unblock')
+          approvingProject
+            ? t('scans.ci.newRepos.approve', 'Approve')
+            : confirm?.decision === 'approve'
+              ? t('scans.ci.newRepos.approveGroup', 'Approve group')
+              : confirm?.decision === 'block'
+                ? t('scans.ci.newRepos.block', 'Block')
+                : t('scans.ci.newRepos.unblock', 'Unblock')
         }
         handleConfirm={() => {
           const p = confirm

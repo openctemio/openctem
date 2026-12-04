@@ -69,11 +69,19 @@ describe('CINewRepositories', () => {
     expect(screen.getByTestId('ci-new-repos-approved')).toHaveTextContent('acme, other/api')
   })
 
-  it('approves one project at once, and refreshes the configuration', async () => {
+  it('asks before approving one project, with its full path and refused jobs', async () => {
     const changed = vi.fn()
     render(<CINewRepositories config={config} canWrite onChanged={changed} />)
     const project = screen.getByTestId('ci-new-repos-project')
     await userEvent.click(within(project).getByRole('button', { name: 'Approve' }))
+    expect(mockDecide).not.toHaveBeenCalled()
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent('Approve this project?')
+    const name = within(dialog).getByTestId('ci-new-repos-confirm-name')
+    expect(name).toHaveTextContent('platform/team-a/sub-b/very-long-project-name')
+    expect(name).toHaveClass('break-all')
+    expect(dialog).toHaveTextContent('4 jobs were refused so far')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Approve' }))
     await waitFor(() =>
       expect(mockDecide).toHaveBeenCalledWith({
         decision: 'approve',
@@ -88,6 +96,7 @@ describe('CINewRepositories', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Approve group' }))
     expect(mockDecide).not.toHaveBeenCalled()
     const dialog = await screen.findByRole('alertdialog')
+    expect(within(dialog).getByTestId('ci-new-repos-confirm-name')).toHaveTextContent('platform')
     expect(dialog).toHaveTextContent('someone else takes its name')
     await userEvent.click(within(dialog).getByRole('button', { name: 'Approve group' }))
     await waitFor(() =>
@@ -96,6 +105,15 @@ describe('CINewRepositories', () => {
         items: [{ kind: 'group', name: 'platform' }],
       })
     )
+  })
+
+  it('cancelling the project confirmation decides nothing', async () => {
+    render(<CINewRepositories config={config} canWrite onChanged={vi.fn()} />)
+    const project = screen.getByTestId('ci-new-repos-project')
+    await userEvent.click(within(project).getByRole('button', { name: 'Approve' }))
+    const dialog = await screen.findByRole('alertdialog')
+    await userEvent.click(within(dialog).getByRole('button', { name: /cancel/i }))
+    expect(mockDecide).not.toHaveBeenCalled()
   })
 
   it('shows a failed load as an error, not as "nothing waiting"', () => {
