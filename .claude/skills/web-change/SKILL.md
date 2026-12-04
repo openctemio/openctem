@@ -3,7 +3,9 @@ name: web-change
 description: Conventions for changing the web console in web/ - fix every occurrence through shared components, the shared dialog frame, i18n in en and vi, permission-aware UI, links, verification at phone and desktop width. Use for any page, component, dialog or style change under web/.
 ---
 
-Read `web/CLAUDE.md` first; it points to the detailed guides in `web/.claude/`.
+Read `web/CLAUDE.md` first; it points to the detailed guides in `web/.claude/`. The UI rules are in
+`.claude/rules/ui.md`; a reported defect is fixed with the `fix-defect-class` skill and checked with
+`ui-screenshot-review`.
 
 1. **Fix everywhere.** Before fixing a defect, `git grep` for the same markup or pattern across `web/src`.
    Fix it in the shared component or extract one and migrate every caller in the same PR. A page-only fix is
