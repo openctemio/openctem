@@ -1,6 +1,8 @@
 package ingest
 
 import (
+	"sort"
+
 	"github.com/openctemio/contract/capability"
 	"github.com/openctemio/ctis/v2"
 
@@ -141,4 +143,34 @@ func findingClaimedTechnique(f *ctis.Finding) string {
 		return ""
 	}
 	return string(f.Technique)
+}
+
+// ReportFindingSources returns the finding sources a report files its
+// findings under (the report's own and each finding's, sorted, without
+// duplicates). A CI run records them per tool, so a run closes only findings
+// of what it scanned (cirun coverage_close.go).
+func ReportFindingSources(report *ctis.Report) []string {
+	if report == nil {
+		return nil
+	}
+	seen := map[string]bool{}
+	add := func(src vulnerability.FindingSource) {
+		if src != "" {
+			seen[string(src)] = true
+		}
+	}
+	if report.Tool != nil || reportCapability(report) != "" {
+		add(reportFindingSource(report))
+		for i := range report.Findings {
+			add(findingTechnique(report, &report.Findings[i]))
+		}
+	} else {
+		add(vulnerability.FindingSourceExternal)
+	}
+	out := make([]string, 0, len(seen))
+	for src := range seen {
+		out = append(out, src)
+	}
+	sort.Strings(out)
+	return out
 }

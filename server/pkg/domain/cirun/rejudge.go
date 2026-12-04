@@ -105,6 +105,40 @@ func LegacyRefusalClaims(t TokenRefusal) (Claims, bool) {
 	return ParseClaims(Provider(t.Provider), m), true
 }
 
+// legacyRefusalHolds reports whether a refusal of claims rebuilt from an old
+// record is a refusal of the real job: the rule it names reads only what
+// the record kept (the rules are checked in order, and every earlier rule
+// passed on values that admit less, so it would have passed on the real
+// ones too). The ref, repository and event were always kept; the
+// environment and pipeline definition since the issuer was; whether the
+// ref is protected never was.
+func legacyRefusalHolds(code string, t TokenRefusal) bool {
+	switch code {
+	case RefuseRef, RefuseOwner, RefuseRepository, RefuseEvent, RefuseForkPullRequest:
+		return true
+	case RefuseEnvironment, RefuseWorkflow:
+		return t.Issuer != ""
+	}
+	return false
+}
+
+// soleIssuer is the issuer every enabled configuration of the provider
+// trusts, "" when there is none or more than one.
+func soleIssuer(configs []TrustConfig, p Provider) string {
+	issuer := ""
+	for i := range configs {
+		if !configs[i].Enabled || configs[i].Provider != p {
+			continue
+		}
+		iss := strings.TrimRight(configs[i].Issuer, "/")
+		if issuer != "" && iss != issuer {
+			return ""
+		}
+		issuer = iss
+	}
+	return issuer
+}
+
 // storedValue stands for a claim the record does not keep but the token had.
 const storedValue = "stored"
 
@@ -130,8 +164,9 @@ const (
 	// refuses it; Reasons are the codes it would get now.
 	RejudgeRefused = "refused"
 	// RejudgeUnknown: the refusal cannot be judged again (its cause is not
-	// a rule, its record predates kept claims, or no configuration that
-	// judged it is left). It stays an open problem with its old reasons.
+	// a rule, no configuration of its provider and issuer is left, or an
+	// old record the rules refuse on a value it did not keep). The console
+	// shows it apart from what is still refused.
 	RejudgeUnknown = "unknown"
 )
 
@@ -184,16 +219,44 @@ func RejudgeRefusal(t TokenRefusal, configs []TrustConfig, now time.Time) Rejudg
 		if c, ok = LegacyRefusalClaims(t); !ok {
 			return unknown
 		}
+		if c.Issuer == "" {
+			// Records written before the issuer was kept: the provider's
+			// one issuer, when the tenant trusts only one.
+			if c.Issuer = soleIssuer(configs, c.Provider); c.Issuer == "" {
+				return unknown
+			}
+		}
 	}
 	tried := map[string]string{}
 	for _, rc := range t.Configs {
 		tried[rc.ID] = rc.Code
 	}
 	issuer := strings.TrimRight(c.Issuer, "/")
-	var reasons []string
+	reaches := func(cfg *TrustConfig) bool {
+		return cfg.Enabled && cfg.Provider == c.Provider && strings.TrimRight(cfg.Issuer, "/") == issuer
+	}
+	// An old record is judged by the configurations that judged it, since
+	// its audience was not kept. When none of them is left (the record
+	// predates the configurations being kept, or they were deleted and
+	// created again), by every configuration of its provider and issuer:
+	// the claims rebuilt from it admit less than the real job had, so an
+	// admission is still true of the job.
+	onlyTried := false
+	if !exact {
+		for i := range configs {
+			if _, ok := tried[configs[i].ID.String()]; ok && reaches(&configs[i]) {
+				onlyTried = true
+				break
+			}
+		}
+	}
+	var (
+		reasons  []string
+		doubtful bool
+	)
 	for i := range configs {
 		cfg := &configs[i]
-		if !cfg.Enabled || cfg.Provider != c.Provider || strings.TrimRight(cfg.Issuer, "/") != issuer {
+		if !reaches(cfg) {
 			continue
 		}
 		code, wasTried := tried[cfg.ID.String()]
@@ -203,11 +266,13 @@ func RejudgeRefusal(t TokenRefusal, configs []TrustConfig, now time.Time) Rejudg
 			if cfg.Audience != c.Audience && !cfg.LegacyAccepted(c.Audience, now) {
 				continue
 			}
-		case !wasTried:
-			// Without the audience, only the configurations that judged it.
+		case onlyTried && !wasTried:
 			continue
 		}
 		if r := cfg.Rules.Admit(c); r != nil {
+			if !exact && !legacyRefusalHolds(r.Code, t) {
+				doubtful = true
+			}
 			if !slices.Contains(reasons, r.Code) {
 				reasons = append(reasons, r.Code)
 			}
@@ -219,9 +284,9 @@ func RejudgeRefusal(t TokenRefusal, configs []TrustConfig, now time.Time) Rejudg
 		rule, value := cfg.Rules.AdmittingRule(code, c)
 		return Rejudgement{State: RejudgeAdmitted, ConfigID: cfg.ID.String(), ConfigName: cfg.Name, Rule: rule, Value: value}
 	}
-	if len(reasons) == 0 || !exact {
+	if len(reasons) == 0 || doubtful {
 		// No configuration left to judge it, or claims rebuilt from an old
-		// record whose refusal may rest on what it did not keep.
+		// record whose refusal rests on what it did not keep.
 		return unknown
 	}
 	return Rejudgement{State: RejudgeRefused, Reasons: reasons}

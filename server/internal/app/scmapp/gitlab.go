@@ -54,7 +54,9 @@ func (s *Service) SetGitLab(repo scmapp.GitLabRepository, enc crypto.Encryptor, 
 var ErrInvalidGitLabToken = fmt.Errorf("%w: GitLab did not accept the token for this group: it must be an active group access token with the api scope", shared.ErrValidation)
 
 var (
-	hostRE      = regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?$`)
+	// hostRE: a host name, an optional port and an optional path for an
+	// instance served under a relative URL root ("example.com/gitlab").
+	hostRE      = regexp.MustCompile(`^[a-z0-9]([a-z0-9.-]{0,251}[a-z0-9])?(:[0-9]{1,5})?(/[a-z0-9][a-z0-9._-]{0,62}){0,4}$`)
 	groupPathRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_.-]*(/[A-Za-z0-9][A-Za-z0-9_.-]*){0,19}$`)
 )
 
@@ -72,7 +74,7 @@ func (s *Service) ConnectGitLab(ctx context.Context, tenantID shared.ID, in Conn
 		return nil, errors.New("GitLab connections are not enabled")
 	}
 	host := strings.ToLower(strings.TrimSpace(strings.TrimPrefix(strings.TrimPrefix(in.Host, "https://"), "http://")))
-	host = strings.TrimRight(host, "/")
+	host = strings.TrimSuffix(strings.TrimRight(host, "/"), "/api/v4")
 	group := strings.Trim(strings.TrimSpace(in.Group), "/")
 	token := strings.TrimSpace(in.Token)
 	if host == "" {
