@@ -1,0 +1,290 @@
+'use client'
+
+/**
+ * New repositories of a connection that accepts every project of its
+ * self-managed GitLab (rules.all_repositories, api RFC-051): a project seen
+ * for the first time is refused until an administrator approves it or its
+ * top-level group. Approving a group trusts its name, and every current and
+ * future project of it; blocking refuses at once and can be undone.
+ * Decisions need a recent sign-in and are audited (the API enforces both).
+ */
+
+import { useState } from 'react'
+import { toast } from 'sonner'
+import { ErrorState, GatedButton, RelativeTime } from '@/features/shared'
+import { Badge } from '@/components/ui/badge'
+import { Skeleton } from '@/components/ui/skeleton'
+import { ConfirmDialog } from '@/components/confirm-dialog'
+import { useTranslation } from '@/context/i18n-provider'
+import { getErrorMessage } from '@/lib/api/error-handler'
+import { useDecideNewRepositories, useNewRepositories } from '../api/use-ci'
+import type { CINewRepositoryDecision, CITrustConfig } from '../types'
+
+type Decision = NonNullable<CINewRepositoryDecision['decision']>
+type Kind = 'project' | 'group'
+type Pending = { decision: Decision; kind: Kind; name: string } | null
+
+export function CINewRepositories({
+  config,
+  canWrite,
+  onChanged,
+}: {
+  config: CITrustConfig
+  canWrite: boolean
+  /** The configuration's owners or repositories changed. */
+  onChanged: () => void
+}) {
+  const { t } = useTranslation()
+  const { data, error, isLoading, mutate } = useNewRepositories(config.id ?? null)
+  const { trigger, isMutating } = useDecideNewRepositories(config.id ?? null)
+  const [confirm, setConfirm] = useState<Pending>(null)
+  const noWrite = t(
+    'scans.ci.noWrite',
+    'Only owners and administrators can change CI trust and the gate'
+  )
+
+  const decide = async (p: NonNullable<Pending>) => {
+    try {
+      const next = await trigger({ decision: p.decision, items: [{ kind: p.kind, name: p.name }] })
+      void mutate(next, { revalidate: false })
+      onChanged()
+      toast.success(
+        p.decision === 'approve'
+          ? t('scans.ci.newRepos.approved', '{name} approved', { name: p.name })
+          : p.decision === 'block'
+            ? t('scans.ci.newRepos.blocked', '{name} blocked', { name: p.name })
+            : t('scans.ci.newRepos.unblocked', '{name} unblocked', { name: p.name })
+      )
+    } catch (e) {
+      toast.error(getErrorMessage(e))
+    }
+  }
+  /** Approving a group and blocking anything ask first; approving one project does not. */
+  const ask = (p: NonNullable<Pending>) =>
+    p.decision === 'approve' && p.kind === 'project' ? void decide(p) : setConfirm(p)
+
+  if (error)
+    return (
+      <ErrorState
+        title={t('scans.ci.newRepos.title', 'New repositories')}
+        error={error}
+        onRetry={() => mutate()}
+      />
+    )
+  if (isLoading || !data) return <Skeleton className="h-24 w-full" />
+
+  const pending = data.pending ?? []
+  const blocked = data.blocked ?? []
+  const approved = [...(data.approved_groups ?? []), ...(data.approved_projects ?? [])]
+
+  return (
+    <div className="space-y-4 text-sm" data-testid="ci-new-repos">
+      <p className="text-muted-foreground">
+        {data.admit_new_repositories
+          ? t(
+              'scans.ci.newRepos.admitted',
+              'Projects seen for the first time are accepted and listed here. Block any you do not trust.'
+            )
+          : t(
+              'scans.ci.newRepos.description',
+              'Jobs of a project seen for the first time are refused until you approve the project or its top-level group.'
+            )}
+      </p>
+      {data.list_full && (
+        <p className="rounded-md border p-3" data-testid="ci-new-repos-full">
+          {t(
+            'scans.ci.newRepos.listFull',
+            'The list is full: new projects are refused without being listed until you approve or block some of these.'
+          )}
+        </p>
+      )}
+
+      {pending.length === 0 ? (
+        <p className="text-muted-foreground" data-testid="ci-new-repos-none">
+          {t('scans.ci.newRepos.none', 'No project is waiting for approval.')}
+        </p>
+      ) : (
+        <ul className="space-y-3" data-testid="ci-new-repos-groups">
+          {pending.map((g) => (
+            <li key={g.group} className="rounded-lg border" data-testid="ci-new-repos-group">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b p-3">
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                  <span className="min-w-0 break-all font-medium" title={g.group}>
+                    {g.group}
+                  </span>
+                  {g.full && (
+                    <Badge variant="secondary">
+                      {t('scans.ci.newRepos.groupFull', 'Full: newer projects not listed')}
+                    </Badge>
+                  )}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <GatedButton
+                    allowed={canWrite}
+                    reason={noWrite}
+                    size="sm"
+                    variant="outline"
+                    disabled={isMutating}
+                    onClick={() => ask({ decision: 'approve', kind: 'group', name: g.group ?? '' })}
+                  >
+                    {t('scans.ci.newRepos.approveGroup', 'Approve group')}
+                  </GatedButton>
+                  <GatedButton
+                    allowed={canWrite}
+                    reason={noWrite}
+                    size="sm"
+                    variant="ghost"
+                    disabled={isMutating}
+                    onClick={() => ask({ decision: 'block', kind: 'group', name: g.group ?? '' })}
+                  >
+                    {t('scans.ci.newRepos.blockGroup', 'Block group')}
+                  </GatedButton>
+                </div>
+              </div>
+              <ul className="divide-y">
+                {(g.projects ?? []).map((p) => (
+                  <li
+                    key={p.name}
+                    className="flex flex-wrap items-center justify-between gap-2 p-3"
+                    data-testid="ci-new-repos-project"
+                  >
+                    <div className="min-w-0 space-y-0.5">
+                      <p className="break-all font-mono" title={p.name}>
+                        {p.name}
+                      </p>
+                      <p className="text-muted-foreground">
+                        {t(
+                          'scans.ci.newRepos.count',
+                          '{count, plural, one {# job} other {# jobs}}',
+                          {
+                            count: p.count ?? 0,
+                          }
+                        )}
+                        {', '}
+                        {t('scans.ci.newRepos.lastSeen', 'last')}{' '}
+                        <RelativeTime date={p.last_seen} />
+                      </p>
+                    </div>
+                    <div className="flex gap-2">
+                      <GatedButton
+                        allowed={canWrite}
+                        reason={noWrite}
+                        size="sm"
+                        variant="outline"
+                        disabled={isMutating}
+                        onClick={() =>
+                          ask({ decision: 'approve', kind: 'project', name: p.name ?? '' })
+                        }
+                      >
+                        {t('scans.ci.newRepos.approve', 'Approve')}
+                      </GatedButton>
+                      <GatedButton
+                        allowed={canWrite}
+                        reason={noWrite}
+                        size="sm"
+                        variant="ghost"
+                        disabled={isMutating}
+                        onClick={() =>
+                          ask({ decision: 'block', kind: 'project', name: p.name ?? '' })
+                        }
+                      >
+                        {t('scans.ci.newRepos.block', 'Block')}
+                      </GatedButton>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {blocked.length > 0 && (
+        <section className="space-y-2" data-testid="ci-new-repos-blocked">
+          <h3 className="font-medium">{t('scans.ci.newRepos.blockedTitle', 'Blocked')}</h3>
+          <ul className="divide-y rounded-lg border">
+            {blocked.map((b) => (
+              <li
+                key={`${b.kind}:${b.name}`}
+                className="flex flex-wrap items-center justify-between gap-2 p-3"
+              >
+                <span className="min-w-0 break-all" title={b.name}>
+                  {b.kind === 'group'
+                    ? t('scans.ci.newRepos.groupName', 'Group {name}', { name: b.name ?? '' })
+                    : b.name}
+                </span>
+                <GatedButton
+                  allowed={canWrite}
+                  reason={noWrite}
+                  size="sm"
+                  variant="ghost"
+                  disabled={isMutating}
+                  onClick={() =>
+                    ask({
+                      decision: 'unblock',
+                      kind: b.kind === 'group' ? 'group' : 'project',
+                      name: b.name ?? '',
+                    })
+                  }
+                >
+                  {t('scans.ci.newRepos.unblock', 'Unblock')}
+                </GatedButton>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {approved.length > 0 && (
+        <p className="break-words text-muted-foreground" data-testid="ci-new-repos-approved">
+          {t('scans.ci.newRepos.approvedList', 'Approved: {list}', { list: approved.join(', ') })}
+        </p>
+      )}
+
+      <ConfirmDialog
+        open={confirm !== null}
+        onOpenChange={(o) => !o && setConfirm(null)}
+        destructive={confirm?.decision === 'block'}
+        title={
+          confirm?.decision === 'approve'
+            ? t('scans.ci.newRepos.approveGroupTitle', 'Approve every project of {name}?', {
+                name: confirm?.name ?? '',
+              })
+            : confirm?.decision === 'block'
+              ? t('scans.ci.newRepos.blockTitle', 'Block {name}?', { name: confirm?.name ?? '' })
+              : t('scans.ci.newRepos.unblockTitle', 'Unblock {name}?', {
+                  name: confirm?.name ?? '',
+                })
+        }
+        desc={
+          confirm?.decision === 'approve'
+            ? t(
+                'scans.ci.newRepos.approveGroupDesc',
+                'Every current and future project of this group is accepted with no further step. GitLab tokens carry no group id: if the group is renamed or deleted and someone else takes its name, their projects are accepted too. Approve single projects when you do not control who owns the group.'
+              )
+            : confirm?.decision === 'block'
+              ? t(
+                  'scans.ci.newRepos.blockDesc',
+                  'Its jobs are refused at once. You can unblock it later.'
+                )
+              : t(
+                  'scans.ci.newRepos.unblockDesc',
+                  'Its jobs wait for approval again; nothing is approved by unblocking.'
+                )
+        }
+        confirmText={
+          confirm?.decision === 'approve'
+            ? t('scans.ci.newRepos.approveGroup', 'Approve group')
+            : confirm?.decision === 'block'
+              ? t('scans.ci.newRepos.block', 'Block')
+              : t('scans.ci.newRepos.unblock', 'Unblock')
+        }
+        handleConfirm={() => {
+          const p = confirm
+          setConfirm(null)
+          if (p) void decide(p)
+        }}
+      />
+    </div>
+  )
+}
