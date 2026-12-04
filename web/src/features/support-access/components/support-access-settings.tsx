@@ -292,9 +292,9 @@ export function SupportAccessSettings({
             </CardHeader>
             <CardContent>
               {grants.length === 0 ? (
-                <p className="text-sm text-muted-foreground">
-                  {t('supportAccess.history.empty', 'Support access has never been granted.')}
-                </p>
+                <EmptyState
+                  title={t('supportAccess.history.empty', 'Support access has never been granted.')}
+                />
               ) : (
                 <div className="overflow-x-auto">
                   <Table>

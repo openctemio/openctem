@@ -73,7 +73,9 @@ import { DetailSurfaceProvider } from './detail/detail-surface'
 import { useTranslation } from '@/context/i18n-provider'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { useUrlFilter } from '@/hooks/use-url-param'
+import { safeHref } from '@/lib/safe-href'
 import { cn } from '@/lib/utils'
+import { keepIdsWhole } from './keep-ids-whole'
 import { MetaLine } from './text-layout'
 
 // ============================================================================
@@ -184,6 +186,54 @@ export function DetailSheetFooter({ children, className }: DetailSheetFooterProp
     </div>
   )
   return target ? createPortal(content, target.node) : content
+}
+
+export interface DetailSheetPageFooterProps {
+  /** The record's page: a real link (ctrl/cmd-click opens a new tab). */
+  href?: string
+  /** Instead of `href`, when opening the page needs code (close first, keep a hash). */
+  onOpen?: () => void
+  /** Defaults to "Open full page". */
+  label?: string
+  /** "1 of 9" with its arrows, at the start of the footer. */
+  position?: React.ReactNode
+}
+
+/**
+ * The one "open the record's page" footer of a drawer: a filled button with
+ * the external-page icon, the whole width (after the list position when the
+ * drawer has one). Every drawer uses it, so the same act always looks the
+ * same; a drawer never draws its own link or outline button for it.
+ */
+export function DetailSheetPageFooter({
+  href,
+  onOpen,
+  label,
+  position,
+}: DetailSheetPageFooterProps) {
+  const { t } = useTranslation()
+  const text = label ?? t('common.openFullPage', 'Open full page')
+  const icon = <ExternalLink className="size-4" aria-hidden />
+  const safeLink = safeHref(href)
+  const button = safeLink ? (
+    <Button asChild className="min-w-0 flex-1">
+      <Link href={safeLink}>
+        {icon}
+        {text}
+      </Link>
+    </Button>
+  ) : (
+    <Button className="min-w-0 flex-1" onClick={onOpen}>
+      {icon}
+      {text}
+    </Button>
+  )
+  return (
+    <DetailSheetFooter className="flex items-center gap-3">
+      {position}
+      {button}
+    </DetailSheetFooter>
+  )
 }
 
 export function DetailSheet({
@@ -488,7 +538,7 @@ export function DetailHeader({
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
             <SheetTitle className="min-w-0 text-lg leading-tight font-semibold break-words">
-              {title}
+              {typeof title === 'string' ? keepIdsWhole(title) : title}
             </SheetTitle>
             {!badgesBelow && badges}
           </div>
