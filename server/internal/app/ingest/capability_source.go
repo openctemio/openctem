@@ -1,9 +1,10 @@
 package ingest
 
 import (
+	"sort"
+
 	"github.com/openctemio/contract/capability"
 	"github.com/openctemio/ctis/v2"
-	"sort"
 
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 )
