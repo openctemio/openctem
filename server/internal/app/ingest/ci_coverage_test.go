@@ -20,9 +20,12 @@ type ciCovRepo struct {
 	query     ingestreport.CIRunCoverageQuery
 	resolved  []shared.ID
 	proposals []vulnerability.ClosureProposalRecord
+	// sweptSources are the sources of each branch sweep.
+	sweptSources [][]string
 }
 
-func (r *ciCovRepo) AutoFixBranchOccurrencesNotInRun(context.Context, shared.ID, shared.ID, string, shared.ID) ([]shared.ID, error) {
+func (r *ciCovRepo) AutoFixBranchOccurrencesNotInRun(_ context.Context, _, _ shared.ID, _ string, sources []string, _ shared.ID) ([]shared.ID, error) {
+	r.sweptSources = append(r.sweptSources, sources)
 	return []shared.ID{r.fixed}, nil
 }
 
@@ -54,7 +57,7 @@ func ciCoverageCase(t *testing.T, stale, open int, branchDefault bool) (*Service
 		br = testBranch(t, "release/1.x", false, true)
 	}
 	return svc, repo, CIRunCoverage{TenantID: shared.NewID(), RunID: shared.NewID(), PipelineID: shared.NewID(),
-		RepositoryID: shared.NewID(), Branch: br, Tools: []string{"semgrep"}}
+		RepositoryID: shared.NewID(), Branch: br, Tools: []CIRunTool{{Name: "semgrep", Sources: []string{"sast"}}}}
 }
 
 // A clean default-branch CI run closes what its pipeline last saw and it no
@@ -99,5 +102,22 @@ func TestEvaluateCIRunCoverage_FeatureBranchNothing(t *testing.T) {
 	in.Branch = testBranch(t, "release/2.x", false, false)
 	if out := svc.EvaluateCIRunCoverage(context.Background(), in); out.Reason != "disabled" || len(repo.resolved) != 0 {
 		t.Fatalf("outcome = %+v", out)
+	}
+}
+
+// A tool answers only for the sources its reports covered, and a tool with
+// no recorded sources (a run judged across an upgrade) closes nothing.
+func TestCIRunCoverage_ToolClosesOnlyItsSources(t *testing.T) {
+	svc, repo, in := ciCoverageCase(t, 3, 50, true)
+	in.Tools = []CIRunTool{{Name: "trivy", Sources: []string{"iac"}}, {Name: "legacy"}}
+	out := svc.EvaluateCIRunCoverage(context.Background(), in)
+	if len(repo.sweptSources) != 1 || len(repo.sweptSources[0]) != 1 || repo.sweptSources[0][0] != "iac" {
+		t.Fatalf("branch sweeps %v, want one for trivy limited to iac", repo.sweptSources)
+	}
+	if repo.query.ToolName != "trivy" || len(repo.query.Sources) != 1 || repo.query.Sources[0] != "iac" {
+		t.Fatalf("query %+v, want trivy limited to iac", repo.query)
+	}
+	if len(out.Resolved) != 3 {
+		t.Fatalf("resolved %d", len(out.Resolved))
 	}
 }

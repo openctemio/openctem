@@ -1239,7 +1239,7 @@ func (s *Service) applyReport(ctx context.Context, run *cirun.Run, report *ctis.
 	// capped, never part of an identity.
 	if report.Tool != nil && report.Tool.Name != "" {
 		if err := s.repo.RecordRunTools(ctx, run.TenantID, run.ID,
-			[]cirun.ToolLabel{{Name: report.Tool.Name, Version: report.Tool.Version}}); err != nil {
+			[]cirun.ToolLabel{{Name: report.Tool.Name, Version: report.Tool.Version, Sources: ingest.ReportFindingSources(report)}}); err != nil {
 			s.log.Warn("ci run tools not recorded", "run_id", run.ID.String(), "error", logger.SanitizeError(err))
 		}
 		// A report of a capability that failed in an earlier attempt clears
