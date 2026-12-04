@@ -236,7 +236,9 @@ not trusted on sight: it is listed under **New repositories**, grouped by
 top-level group, and its jobs are refused with
 `CI_TOKEN_REPOSITORY_PENDING_APPROVAL` until you approve it. The list is
 the **New repositories** tab of the connection (**Discovery > CI/CD >
-Connections**, open the connection). The console does not create such a
+Connections**, open the connection); every decision there asks first and
+shows the full path, and for a project how many of its jobs were refused.
+The console does not create such a
 connection yet: create it through the API with
 `"rules":{"all_repositories":true}`; editing it in the console keeps the
 mode. The same decisions through the API:
