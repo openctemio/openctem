@@ -423,11 +423,11 @@ type fakeMatchLister struct {
 	byTenant []ioc.MatchDetail
 }
 
-func (f *fakeMatchLister) ListMatchesByIOC(_ context.Context, _ shared.ID, iocID shared.ID, _, _ int) ([]ioc.MatchDetail, error) {
+func (f *fakeMatchLister) ListMatchesByIOC(_ context.Context, _ shared.ID, iocID shared.ID, _, _ int, _ *shared.DataScope) ([]ioc.MatchDetail, error) {
 	return f.byIOC[iocID.String()], nil
 }
 
-func (f *fakeMatchLister) ListMatchesByTenant(_ context.Context, _ shared.ID, _, _ int) ([]ioc.MatchDetail, error) {
+func (f *fakeMatchLister) ListMatchesByTenant(_ context.Context, _ shared.ID, _, _ int, _ *shared.DataScope) ([]ioc.MatchDetail, error) {
 	return f.byTenant, nil
 }
 

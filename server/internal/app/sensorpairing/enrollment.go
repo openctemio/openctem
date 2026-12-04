@@ -352,10 +352,12 @@ func (s *Service) approveEnrollment(ctx context.Context, p *sensordom.Pairing) e
 	if err != nil || t.TenantID != *p.TenantID {
 		return ErrNotFound
 	}
-	// A token revoked after the sensor started (before it revealed its
-	// nonce) approves nothing: revoking stops the token at once.
-	if t.RevokedAt != nil {
-		s.log.Warn("sensor enrollment refused at reveal: token revoked", "source_ip", p.SourceIP)
+	// A token revoked or expired after the sensor started (before it
+	// revealed its nonce) approves nothing: revoking stops the token at
+	// once, and its lifetime ends at its expiry, not at the end of a request
+	// started just before it. The approval transaction checks again.
+	if st := t.State(s.now()); st == sensordom.EnrollmentTokenRevoked || st == sensordom.EnrollmentTokenExpired {
+		s.log.Warn("sensor enrollment refused at reveal", "reason", st, "source_ip", p.SourceIP)
 		return ErrEnrollmentRefused
 	}
 	name := sanitizeName(firstNonEmpty(p.RequestedName, p.HostFacts.Name, p.HostFacts.Hostname))
@@ -392,6 +394,10 @@ func (s *Service) approveEnrollment(ctx context.Context, p *sensordom.Pairing) e
 	res, err := s.repo.Approve(ctx, approval, nil)
 	if errors.Is(err, sensordom.ErrPairingNotFound) {
 		return nil
+	}
+	if errors.Is(err, sensordom.ErrEnrollmentTokenUnusable) {
+		s.log.Warn("sensor enrollment refused at approval: token no longer usable", "source_ip", p.SourceIP)
+		return ErrEnrollmentRefused
 	}
 	if err != nil {
 		return err

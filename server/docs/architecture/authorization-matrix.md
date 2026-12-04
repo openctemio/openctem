@@ -1602,6 +1602,28 @@ Comments on a pentest finding carry a visibility (migration
 - **What the client never receives.** Team-only comments, the activity derived from them, the team's activity (assignment, triage, evidence, approvals) and the team's change details (reasons, notes, source metadata). This holds for the comment list, the activity feed (filtered in SQL, trimmed in the handler), the live channel (team members only), notification previews and MCP.
 - **MCP.** `add_finding_comment` takes `visibility` (team by default). It is one of the confirmed arguments, and the confirmation page states whether the client will read the comment. Clients do not hold `findings:comment`, so they cannot write over MCP. The comment's activity records `source = mcp` and the AI client's name.
 
+### Reads that join findings
+
+Any read that shows a person findings other than the one requested (titles,
+ids, samples, counts) applies the findings list's two rules in SQL through
+one helper, `findingVisibleCond` (`internal/infra/postgres/finding_visibility.go`):
+the caller's data scope over the finding's asset and assignee, and the pentest
+member rule for the finding viewer the service records
+(`Enforcer.WithFindingViewer`). With no viewer recorded, a read that has a data
+scope falls back to the scope's user (fail closed). Where the rows are assets
+(affected assets of a CVE, asset group members), the asset scope stays and only
+the pentest rule (`findingViewerCond`) is added. This covers the IOC match
+lists, the risk explanation's top findings, the affected assets of a
+vulnerability, the catalog's reported-CVE stubs, asset group findings and
+counts, same-issue groups, attack path findings and detections. Linking an
+indicator to a finding (`POST /api/v1/iocs`, `source_finding_id`) requires a
+finding the caller may see (data scope and campaign), else 404.
+
+`TestFindingReads_UseTheVisibilityRule` lists every function of the postgres
+package whose SQL reads `findings` and fails unless it uses the helper (or a
+scope helper and a pentest helper) or is in its reviewed list with a reason;
+the list only shrinks.
+
 The organization's checklist templates (RFC-087) are read by anyone with
 `pentest:campaigns:read`; creating, importing, editing and archiving them
 needs `pentest:checklists:manage` (owners and admins by default).
@@ -2148,7 +2170,7 @@ a personal address, or be a work domain nobody has verified.
 | `GET /asset-groups` (+ `/{id}`, `/stats`, and the group returned by create, update, add and remove) counts | **bypass (asset_count, per-kind counts, risk_score and finding_count over every member, tenant-wide; the risk and has_findings filters and the count/risk sorts could probe them; L-18)** | computed over the members in the reader's scope; filters and sorts use those values |
 | `GET /asset-groups` (+ `/{id}`, search, `/stats` with its totals and breakdowns), `GET /business-units` (+ `/{id}`, search), `GET /business-services` (+ `/{id}`, `/{id}/assets`) | **bypass (every group, unit and service of the tenant with its name, description and owner, incl. the owner email; tenant-wide totals)** | only the containers visible to the caller ("Visibility of groups, units and services"); totals over those; 404 by id; owner email for full-data readers only (research/233 F1–F3) |
 | `GET /attack-surface/attack-paths` | **bypass (summary counts over the whole graph)** | `top_assets` filtered and `summary` recomputed over the assets the caller may see (entry points, reachable assets, critical reachable, crown jewels at risk, total paths, max depth); reachability itself is still the whole graph's. A viewer with `dashboards:org:view` keeps the organization summary and still gets only their own rows |
-| `GET /threat-intel/stats` (EPSS and KEV counts) | **bypass (organization-wide exposure counts)** | the open findings counted (EPSS high / critical, KEV past due) are those on assets in the caller's scope; `dashboards:org:view` or full data access counts the organization. The catalog totals (entries, ransomware, recently added) are public feed context |
+| `GET /threat-intel/stats` (EPSS and KEV counts) | **bypass (organization-wide exposure counts)** | the open findings counted (EPSS high / critical, KEV past due) are those on assets in the caller's scope; `dashboards:org:view` or full data access counts the organization. The catalog totals (entries, ransomware, recently added) are public feed context. Every `/threat-intel/*` route but `/freshness` runs on the organization chain (active membership, live permissions, Threat Intel module gate), so a removed or suspended member is refused at once |
 | `GET /validation/coverage` | **bypass (organization-wide KPI)** | per-severity totals, validated, downgrade and priority-class coverage count the findings on assets in the caller's scope; `dashboards:org:view` or full data access counts the organization |
 | `GET /scans/coverage` | **bypass (organization-wide estate)** | the scannable estate counted (total, never scanned, covered, stale, critical uncovered, oldest dispatch) is the caller's in-scope assets; `dashboards:org:view` or full data access counts the organization |
 | `GET /ctem-cycles/metrics/trend` | **bypass (organization-wide cycle metrics)** | the series and maturity are computed per organization, so a restricted member without `dashboards:org:view` or full data access gets 403 |

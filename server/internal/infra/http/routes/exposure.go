@@ -84,34 +84,40 @@ func registerExposureItemRoutes(router Router, h *handler.ExposureHandler, authM
 }
 
 // registerThreatIntelRoutes registers threat intelligence endpoints.
-// Threat intel provides global EPSS scores and KEV catalog data.
+// Threat intel serves the platform's EPSS scores and KEV catalog, and the
+// organization's exposure counts against them (/stats).
 // Permission model:
-// - Read (GET): vulnerabilities:read permission
-// - Write (POST, PATCH): admin only
+// - Read (GET, POST /enrich): vulnerabilities:read
+// - Write: none here; the feed syncs are platform-wide (/api/v1/admin).
+//
+// Every route but /freshness runs on the standard organization chain:
+// an active membership, live permissions and the Threat Intel module gate,
+// so a removed or suspended member, or one whose role lost the permission,
+// is refused at once instead of when the access token expires. /freshness
+// carries no organization data and stays readable by any signed-in user
+// (the "data as of" banner, also shown before an organization is chosen).
 func registerThreatIntelRoutes(
 	router Router,
 	h *handler.ThreatIntelHandler,
 	authMiddleware Middleware,
 	userSyncMiddleware Middleware,
+	moduleGate Middleware,
 ) {
-	// Build base middleware chain (no tenant required - global data)
-	baseMiddlewares := buildBaseMiddlewares(authMiddleware, userSyncMiddleware)
+	tenantMiddlewares := buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware)
+	if moduleGate != nil {
+		// The module gate runs after tenant extraction so it can read the tenant.
+		tenantMiddlewares = append(tenantMiddlewares, moduleGate)
+	}
 
-	// Threat Intel routes - global data accessible to authenticated users
 	router.Group("/api/v1/threat-intel", func(r Router) {
 		// Unified stats endpoint (combines EPSS, KEV, and sync status)
 		r.GET("/stats", h.GetThreatIntelStats, middleware.Require(permission.VulnerabilitiesRead), heavyReads.Middleware())
 
-		// Sync status and management (admin operations)
+		// Sync status (read only). The feed syncs are platform-wide: an
+		// organization may neither run nor toggle them, so there is no write
+		// route here. Operators use /api/v1/admin/threat-intel.
 		r.GET("/sync", h.GetSyncStatusesTenant, middleware.Require(permission.VulnerabilitiesRead))
 		r.GET("/sync/{source}", h.GetSyncStatusTenant, middleware.Require(permission.VulnerabilitiesRead))
-		// The feed syncs are platform-wide: an organization may neither run
-		// nor toggle them, so there is no write route here. Operators use
-		// /api/v1/admin/threat-intel.
-
-		// Freshness of the platform's vulnerability data: any signed-in user
-		// (the banner and "data as of"); no organization data.
-		r.GET("/freshness", h.GetFreshness)
 
 		// CVE enrichment (combine EPSS + KEV data)
 		r.GET("/enrich/{cveId}", h.EnrichCVE, middleware.Require(permission.VulnerabilitiesRead))
@@ -124,7 +130,11 @@ func registerThreatIntelRoutes(
 		// KEV catalog (must have stats before {cveId} to avoid route conflicts)
 		r.GET("/kev/stats", h.GetKEVStats, middleware.Require(permission.VulnerabilitiesRead))
 		r.GET("/kev/{cveId}", h.GetKEVEntry, middleware.Require(permission.VulnerabilitiesRead))
-	}, baseMiddlewares...)
+	}, tenantMiddlewares...)
+
+	// Freshness of the platform's vulnerability data: any signed-in user
+	// (the banner and "data as of"); no organization data.
+	router.GET("/api/v1/threat-intel/freshness", h.GetFreshness, buildBaseMiddlewares(authMiddleware, userSyncMiddleware)...)
 }
 
 // registerCredentialRoutes registers credential leak management endpoints.

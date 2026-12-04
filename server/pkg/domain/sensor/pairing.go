@@ -44,6 +44,11 @@ var (
 	ErrPairingNotFound = errors.New("pairing not found")
 	// ErrPairingCapacity: too many open requests platform-wide.
 	ErrPairingCapacity = errors.New("too many open pairing requests")
+	// ErrEnrollmentTokenUnusable: the request was started with an
+	// organization enrollment token that has since been revoked or has
+	// expired, or whose creator is no longer an active member when the
+	// approval is made in the creator's name. Nothing is approved.
+	ErrEnrollmentTokenUnusable = errors.New("enrollment token revoked or expired")
 )
 
 // PairingHostFacts are the host facts a sensor reported, bounded and

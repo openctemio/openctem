@@ -1243,7 +1243,7 @@ func Register(
 
 	// Threat Intelligence routes (global threat intel data)
 	if h.ThreatIntel != nil {
-		registerThreatIntelRoutes(router, h.ThreatIntel, authMiddleware, userSync)
+		registerThreatIntelRoutes(router, h.ThreatIntel, authMiddleware, userSync, h.ModuleGate.RequireModule(moduledom.ModuleThreatIntel))
 	}
 
 	// Credential Import routes (tenant from JWT token)
