@@ -74,6 +74,11 @@ A change is visible to the filter after the next worker run (10 s by
 default). A soft-deleted asset has no keys. The queue depth is the gauge
 `openctem_asset_domain_queue_depth`.
 
+A batch that cannot finish within its bound is rolled back and claimed
+smaller next time; an asset that alone exceeds it is deferred 5 minutes so
+the rest drains ([asset ports](asset-ports.md#a-batch-that-cannot-finish),
+same drainer).
+
 ## Security
 
 - Every read of the worker is pinned to the queued asset's tenant on both
