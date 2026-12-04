@@ -73,6 +73,9 @@ type RiskContributor struct {
 // RiskContributorReader lists the open findings that drive an asset's score.
 type RiskContributorReader interface {
 	// TopContributors returns up to limit active findings of the asset of
-	// the tenant, worst first: severity, then KEV, known exploit, EPSS.
-	TopContributors(ctx context.Context, tenantID, assetID shared.ID, limit int) ([]RiskContributor, error)
+	// the tenant, worst first: severity, then KEV, known exploit, EPSS,
+	// only those the caller may see: scope is the caller's data scope (nil
+	// for an unrestricted one) and the pentest member rule follows the
+	// finding viewer recorded on ctx.
+	TopContributors(ctx context.Context, tenantID, assetID shared.ID, limit int, scope *shared.DataScope) ([]RiskContributor, error)
 }

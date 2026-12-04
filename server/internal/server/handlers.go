@@ -1630,6 +1630,7 @@ func newIOCHandlerWithFindingCheck(deps *HandlerDeps, log *logger.Logger) *handl
 	h := handler.NewIOCHandler(deps.Repos.IOC, log)
 	h.SetFindingChecker(deps.Repos.Finding)
 	h.SetMatchLister(deps.Repos.IOC)
+	h.SetDataScope(deps.Services.DataScope)
 	return h
 }
 

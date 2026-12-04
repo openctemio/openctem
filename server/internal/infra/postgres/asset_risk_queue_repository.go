@@ -239,22 +239,25 @@ func (r *AssetRiskQueueRepository) StatsForPlatform(ctx context.Context) (asset.
 var _ asset.RiskContributorReader = (*AssetRiskQueueRepository)(nil)
 
 // TopContributors returns the worst active findings of one asset of the
-// tenant.
-func (r *AssetRiskQueueRepository) TopContributors(ctx context.Context, tenantID, assetID shared.ID, limit int) ([]asset.RiskContributor, error) {
+// tenant that the caller may see (findingVisibleCond: data scope and the
+// pentest member rule).
+func (r *AssetRiskQueueRepository) TopContributors(ctx context.Context, tenantID, assetID shared.ID, limit int, scope *shared.DataScope) ([]asset.RiskContributor, error) {
 	if limit <= 0 || limit > 50 {
 		limit = 10
 	}
+	visible, args := findingVisibleCond(ctx, "f", "$1", scope, []any{tenantID.String(), assetID.String(), limit})
 	q := `
 		SELECT f.id, COALESCE(NULLIF(f.title, ''), f.message), f.severity, f.epss_score,
 		       COALESCE(f.is_in_kev, false), f.exploit_available
 		FROM findings f
 		WHERE f.tenant_id = $1 AND f.asset_id = $2 AND NOT f.branch_only
 		  AND ` + vulnerability.OpenStatusSQL("f.status") + ` AND ` + vulnerability.NotHeldSQL("f.verification_state") + `
+		  AND ` + visible + `
 		ORDER BY CASE f.severity WHEN 'critical' THEN 0 WHEN 'high' THEN 1 WHEN 'medium' THEN 2 WHEN 'low' THEN 3 ELSE 4 END,
 		         COALESCE(f.is_in_kev, false) DESC, f.exploit_available DESC,
 		         COALESCE(f.epss_score, 0) DESC, f.id
 		LIMIT $3`
-	rows, err := r.db.QueryContext(ctx, q, tenantID.String(), assetID.String(), limit)
+	rows, err := r.db.QueryContext(ctx, q, args...)
 	if err != nil {
 		return nil, fmt.Errorf("risk contributors: %w", err)
 	}
