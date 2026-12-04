@@ -150,7 +150,10 @@ and only for the finding sources that tool's reports covered in this run
 `ingest.ReportFindingSources`). One tool can answer several capabilities
 (trivy: dependencies, infrastructure code, images); a run of the iac job
 proves nothing about the dependency findings the sca job reported in an
-earlier run. A tool recorded without sources closes nothing:
+earlier run. A finding is of the tool when its tool name, put in the form
+the run stores its tools in (lower case, only `a-z 0-9 . _ -`: "Semgrep OSS"
+is `semgreposs`), equals the run's. A tool recorded without sources closes
+nothing:
 
 - the branch's open occurrences the run did not report become `auto_fixed`;
 - on a protected branch, the findings no counting branch has open resolve as
