@@ -783,7 +783,6 @@ func TestDecorateGitLabAmbiguousConnectionPostsNothing(t *testing.T) {
 	if ok, err := job.HeadIsCurrent(context.Background(), &run); ok || err != nil {
 		t.Fatalf("head is current: %v %v", ok, err)
 	}
-
 }
 
 // A closed, merged or locked pull request gets the check run but no
