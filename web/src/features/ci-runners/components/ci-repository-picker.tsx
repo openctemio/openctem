@@ -42,7 +42,7 @@ export function CIRepositoryPicker({
   const { t } = useTranslation()
   const [input, setInput] = useState('')
   const term = useSearchQuery(input).term
-  const { data, isLoading } = useCIPipelines(
+  const { data, error, isLoading } = useCIPipelines(
     { search: term, includeInactive: true, perPage: REPOSITORY_MATCHES * 2 },
     { enabled: !value && !!term }
   )
@@ -77,12 +77,14 @@ export function CIRepositoryPicker({
         <ul className="divide-y rounded-md border" data-testid="ci-repository-choices">
           {choices.length === 0 ? (
             <li className="px-3 py-2 text-sm text-muted-foreground">
-              {isLoading
-                ? t('scans.ci.repoPicker.searching', 'Searching...')
-                : t(
-                    'scans.ci.repoPicker.none',
-                    'No repository that sends CI results matches this name.'
-                  )}
+              {error
+                ? t('scans.ci.repoPicker.error', 'The search failed. Try again in a moment.')
+                : isLoading
+                  ? t('scans.ci.repoPicker.searching', 'Searching...')
+                  : t(
+                      'scans.ci.repoPicker.none',
+                      'No repository that sends CI results matches this name.'
+                    )}
             </li>
           ) : (
             choices.map((c) => (

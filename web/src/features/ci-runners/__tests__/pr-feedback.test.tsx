@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { CIPRFeedback } from '../components/ci-pr-feedback'
 import { CIGitHubCallback } from '../components/ci-github-callback'
 
+let appsError: unknown
 let apps: unknown = { github: { configured: true, slug: 'openctem' }, data: [], gitlab: [] }
 const mockInstallURL = vi.fn()
 const mockConnect = vi.fn()
@@ -13,7 +14,7 @@ let search = new URLSearchParams()
 
 vi.mock('../api/use-ci', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../api/use-ci')>()),
-  useSCMApps: () => ({ data: apps, isLoading: false, mutate: vi.fn() }),
+  useSCMApps: () => ({ data: apps, error: appsError, isLoading: false, mutate: vi.fn() }),
   useGitHubInstallURL: () => ({ trigger: mockInstallURL, isMutating: false }),
   useCompleteGitHubInstall: () => ({ trigger: mockComplete, isMutating: false }),
   useRemoveSCMInstallation: () => ({ trigger: vi.fn() }),
@@ -36,6 +37,29 @@ describe('Pull request feedback', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     apps = { github: { configured: true, slug: 'openctem' }, data: [], gitlab: [] }
+    appsError = undefined
+  })
+
+  it('shows a failed load as an error, never as "no app" or "no installation"', () => {
+    apps = undefined
+    appsError = new Error('boom')
+    render(<CIPRFeedback canWrite />)
+    expect(screen.queryByText(/has no GitHub App yet/i)).not.toBeInTheDocument()
+    expect(screen.queryByText('No installation yet.')).not.toBeInTheDocument()
+    expect(screen.queryByText('No GitLab group connected.')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /try again|retry/i })).toBeInTheDocument()
+  })
+
+  it('lets a deep GitLab group path wrap instead of widening the page', () => {
+    const path = 'platform/team-a/sub-b/sub-c/very-long-subgroup-name-for-mobile'
+    apps = {
+      github: { configured: false },
+      data: [],
+      gitlab: [{ id: 'g', host: 'gitlab.example.com:8443', group_path: path }],
+    }
+    render(<CIPRFeedback canWrite />)
+    const el = screen.getByTitle(`gitlab.example.com:8443/${path}`)
+    expect(el).toHaveClass('break-words', 'min-w-0')
   })
 
   it('starts the GitHub install with the link the API signed', async () => {

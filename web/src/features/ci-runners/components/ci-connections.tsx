@@ -60,6 +60,7 @@ import {
 } from './ci-refusals'
 import { groupRefusals, splitRefusals } from '../lib/refusal-groups'
 import { SnippetPanel, TrustConfigForm } from './ci-trust-form'
+import { CIUnverifiedRefusals } from './ci-unverified-refusals'
 
 type TFn = ReturnType<typeof useTranslation>['t']
 
@@ -179,6 +180,7 @@ export function CIConnections() {
           </ul>
         </>
       )}
+      <CIUnverifiedRefusals canWrite={canWrite} />
       <OrganizationRules canWrite={canWrite} />
       {open && (
         <TrustSheet
@@ -331,7 +333,10 @@ function ConnectionRow({
               </Badge>
             )}
           </span>
-          <span className="block truncate text-sm text-muted-foreground">
+          <span
+            className="block truncate text-sm text-muted-foreground"
+            title={`${PROVIDER_LABEL[c.provider ?? ''] ?? c.provider}${summary ? `, ${summary}` : ''}`}
+          >
             {PROVIDER_LABEL[c.provider ?? ''] ?? c.provider}
             {summary ? `, ${summary}` : ''}
           </span>

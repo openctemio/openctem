@@ -584,7 +584,7 @@ export function CISetupWizard({
                 <p className="text-xs text-muted-foreground">
                   {t(
                     'scans.ci.connect.silentHint',
-                    'Nothing here after the job ran? The platform could not check its token at all: open Settings and use "Check a sample token" on this configuration to see why.'
+                    'Nothing here after the job ran? The platform could not check its token at all: Connections lists it under Tokens refused before verification with the fix, and "Check a sample token" in the rules of this connection tests a token you paste.'
                   )}
                 </p>
               )}

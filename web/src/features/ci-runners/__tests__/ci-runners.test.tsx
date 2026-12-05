@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { CIRunsView } from '../components/ci-runs-view'
 import { ApiClientError } from '@/lib/api/error-handler'
@@ -47,6 +47,7 @@ let gatePolicies: unknown[] = []
 let overrides: unknown[] = []
 let refusals: unknown[] = []
 let pipelines: unknown[] = []
+let unverified: { data?: unknown; error?: unknown } = { data: { data: [] } }
 const mockDeletePolicy = vi.fn()
 const mockDeleteTrust = vi.fn()
 const mockSavePolicy = vi.fn()
@@ -91,6 +92,7 @@ vi.mock('../api/use-ci', async (importOriginal) => ({
   useTrustRefusals: () => ({ data: { data: refusals }, isLoading: false, mutate: vi.fn() }),
   useSCMApps: () => ({ data: { data: [], gitlab: [] }, isLoading: false, mutate: vi.fn() }),
   useCIPipelines: () => ({ data: { data: pipelines }, isLoading: false }),
+  useUnverifiedRefusals: () => ({ ...unverified, isLoading: false, mutate: vi.fn() }),
 }))
 
 // Repository names (one list request in the app): asset id -> name.
@@ -649,6 +651,94 @@ describe('CIConnections (Connections tab)', () => {
     ciSettings = { require_oidc: true }
     mockDeleteTrust.mockReset()
     mockSaveTrust.mockReset()
+    unverified = { data: { data: [] } }
+  })
+
+  it('lists tokens refused before verification with the reason and its fix', () => {
+    trust = []
+    unverified = {
+      data: {
+        data: [
+          {
+            issuer: 'https://gitlab.example.com/gitlab/',
+            reason: 'no_configuration',
+            nearest_issuer: 'https://gitlab.example.com/gitlab',
+            difference: 'trailing_slash',
+            count: 3,
+            first_seen: new Date(Date.now() - 3_600_000).toISOString(),
+            last_seen: new Date().toISOString(),
+          },
+          {
+            issuer: 'https://gitlab.example.com',
+            reason: 'keys_unavailable',
+            cause: 'tls',
+            count: 1,
+            first_seen: new Date().toISOString(),
+            last_seen: new Date().toISOString(),
+          },
+          {
+            issuer: 'https://gitlab.example.com',
+            reason: 'not_verified',
+            cause: 'audience',
+            count: 2,
+            first_seen: new Date().toISOString(),
+            last_seen: new Date().toISOString(),
+          },
+          {
+            issuer: 'https://ci.example.com',
+            reason: 'keys_unavailable',
+            cause: 'a_cause_added_later',
+            count: 1,
+            first_seen: new Date().toISOString(),
+            last_seen: new Date().toISOString(),
+          },
+        ],
+        configured_issuers: [],
+      },
+    }
+    render(<CIConnections />)
+    // Shown even with no connection: an unknown address is the usual first mistake.
+    const rows = screen.getAllByTestId('ci-unverified-row')
+    expect(rows).toHaveLength(4)
+    expect(rows[0]).toHaveTextContent('No connection uses this address')
+    expect(rows[0]).toHaveTextContent('differ in a trailing slash')
+    expect(rows[0]).toHaveTextContent('3 times')
+    expect(rows[1]).toHaveTextContent('does not trust the TLS certificate')
+    expect(rows[2]).toHaveTextContent('openctem:tenant:t-123')
+    // An unknown cause falls back to the reason's own fix, never a raw code.
+    expect(rows[3]).toHaveTextContent('could not use the signing keys')
+    expect(rows[3]).not.toHaveTextContent('a_cause_added_later')
+  })
+
+  it('tells a failed list of unverified refusals apart from an empty one', () => {
+    trust = [ghTrust]
+    unverified = { error: new Error('boom') }
+    render(<CIConnections />)
+    const section = screen.getByTestId('ci-unverified-refusals')
+    expect(within(section).queryByTestId('ci-unverified-none')).not.toBeInTheDocument()
+    expect(within(section).getByRole('button', { name: /try again|retry/i })).toBeInTheDocument()
+  })
+
+  it('keeps "every project on this GitLab" when another rule is saved', async () => {
+    trust = [
+      {
+        ...ghTrust,
+        id: 'all',
+        name: 'GitLab all',
+        provider: 'gitlab',
+        issuer: 'https://gitlab.example.com',
+        rules: { all_repositories: true, notify_new_groups: true, require_protected_ref: true },
+      },
+    ]
+    mockSaveTrust.mockResolvedValue(trust[0])
+    render(<CIConnections />)
+    await userEvent.click(screen.getByRole('button', { name: /^GitLab all/ }))
+    await userEvent.click(screen.getByRole('tab', { name: 'Rules' }))
+    expect(screen.getByTestId('ci-trust-all-projects')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /^save/i }))
+    await waitFor(() => expect(mockSaveTrust).toHaveBeenCalled())
+    const body = mockSaveTrust.mock.calls[0][0].body
+    expect(body.rules).toMatchObject({ all_repositories: true, notify_new_groups: true })
   })
 
   it('opens with one status line, then one line per configuration, no section headings', () => {

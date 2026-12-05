@@ -16,7 +16,11 @@ the shared concepts: [Connect CI pipelines](connect-ci-pipelines.md).
 
 - OpenCTEM: the `scans:ci:write` permission (owners and administrators), and a
   recent sign-in: saving a trust configuration asks for your second factor.
-- GitLab 15.7 or later (`id_tokens` in `.gitlab-ci.yml`).
+- GitLab 16.1 or later: the templates set the token audience with a CI/CD
+  variable (`aud: openctem:tenant:$OPENCTEM_TENANT_ID`), which GitLab expands
+  from 16.1 on. GitLab 15.7 to 16.0 has `id_tokens` but sends the variable
+  name literally, and every job is refused: override `id_tokens` with the
+  literal audience (see [Custom audience](#custom-audience-or-gitlab-before-161)).
 - A GitLab runner with the Docker executor (or Kubernetes) that can pull the
   `ghcr.io/openctemio/ci-*` images and reach your OpenCTEM API over HTTPS.
 - Self-managed GitLab only: the OpenCTEM API must reach your GitLab's
@@ -31,7 +35,7 @@ link to every rule opens the full trust form):
 | Field | What to enter |
 |---|---|
 | Provider | **GitLab CI** |
-| Issuer | `https://gitlab.com`, or your GitLab URL for self-managed |
+| Issuer | `https://gitlab.com`, or your GitLab URL for self-managed: exactly the job's `CI_SERVER_URL`, with its port and path, e.g. `https://example.com:8443/gitlab` |
 | Owners | your group path, e.g. `acme` (admits every project of the group) |
 | Repositories | or specific projects: `acme/api, acme/web`; `acme/*` one level, `acme/**` any depth |
 | Branches and tags | optional, e.g. `main, release/*` (a merge request matches on its source branch) |
@@ -91,6 +95,26 @@ run the scan, write GitLab security reports and ask OpenCTEM for the verdict.
 include:
   - remote: https://raw.githubusercontent.com/openctemio/ci/v0.6.0/gitlab/templates/all.yml
 ```
+
+The jobs run in the `test` stage and the gate in `.post`. If your
+`.gitlab-ci.yml` lists its own `stages:`, keep `test` in the list, or GitLab
+refuses the whole pipeline ("chosen stage does not exist").
+
+A GitLab that cannot reach `raw.githubusercontent.com` (no internet access)
+cannot load a `remote` include: mirror the
+[openctemio/ci](https://github.com/openctemio/ci) repository into your
+GitLab and include the same tag from there:
+
+```yaml
+include:
+  - project: tools/openctem-ci        # your mirror
+    ref: v0.6.0
+    file: gitlab/templates/all.yml
+```
+
+Its jobs still pull `ghcr.io/openctemio/ci-*` images pinned by digest; a
+runner without internet access needs those images in a registry it can
+reach (mirror them with their digests).
 
 `all.yml` runs `openctem-sast` (opengrep), `openctem-sca` (trivy),
 `openctem-secrets` (betterleaks) and `openctem-iac` (trivy) in parallel, reports
@@ -160,7 +184,13 @@ run the pipeline on `main` first (push, or **Build > Pipelines > Run pipeline**)
 ## Self-managed GitLab
 
 - Enter your GitLab URL as the **Issuer** in step 1 (for example
-  `https://gitlab.example.com`). It must match the `iss` claim exactly.
+  `https://gitlab.example.com`). It must match the `iss` claim exactly: that
+  is GitLab's external URL, the job's `CI_SERVER_URL`, including a port other
+  than 443 and a path when GitLab is served under one
+  (`https://example.com:8443/gitlab`). Print `echo $CI_SERVER_URL` in a job
+  when unsure. OpenCTEM reads `<Issuer>/.well-known/openid-configuration`
+  and the keys it names; a GitLab behind a reverse proxy must publish its
+  external URL there, not an internal one.
 - By default OpenCTEM fetches your GitLab's signing keys over HTTPS through
   its outbound-request guard. A GitLab on a private address needs its subnet
   opened: a platform administrator adds it under console System > Private
@@ -178,7 +208,30 @@ run the pipeline on `main` first (push, or **Build > Pipelines > Run pipeline**)
   paste the current document again.
 - A custom audience in the trust configuration replaces
   `openctem:tenant:<id>`; it must contain the organization id. Set the same
-  value in `id_tokens`.
+  value in `id_tokens` (next section).
+
+### Custom audience, or GitLab before 16.1
+
+The templates ask for the audience `openctem:tenant:$OPENCTEM_TENANT_ID`. For
+a custom audience, or on GitLab 15.7 to 16.0 (which does not expand variables
+in `aud`), set the literal audience on every job of the template. The
+console's pipeline snippet does this for a configuration with a custom
+audience:
+
+```yaml
+.openctem-audience: &openctem-audience
+  id_tokens:
+    OPENCTEM_ID_TOKEN:
+      aud: openctem:tenant:<organization ID>   # or your custom audience
+openctem-sast: *openctem-audience
+openctem-sca: *openctem-audience
+openctem-secrets: *openctem-audience
+openctem-iac: *openctem-audience
+openctem-gate: *openctem-audience
+```
+
+GitLab merges these keys into the included jobs; nothing else of them
+changes.
 
 ### Every project on this GitLab
 
@@ -188,7 +241,14 @@ without naming its groups ("Every project on this GitLab",
 GitLab can create a personal project, so a project seen for the first time is
 not trusted on sight: it is listed under **New repositories**, grouped by
 top-level group, and its jobs are refused with
-`CI_TOKEN_REPOSITORY_PENDING_APPROVAL` until you approve it. Approve the
+`CI_TOKEN_REPOSITORY_PENDING_APPROVAL` until you approve it. The console
+does not offer this mode or the list yet: create the configuration with
+`"rules":{"all_repositories":true}` through the API, read the list with
+`GET /api/v1/ci/trust-configs/<id>/new-repositories` and decide with
+`POST /api/v1/ci/trust-configs/<id>/new-repositories/decisions`
+(`{"decision":"approve","items":[{"kind":"project","name":"acme/api"}]}`;
+`kind` `group` for a whole top-level group; `block` and `unblock` likewise).
+Editing such a configuration in the console keeps the mode. Approve the
 project, or the whole group (every current and future project of that group
 is then accepted with no further step), or block either (refused with
 `CI_TOKEN_REPOSITORY_BLOCKED`, reversible). Several items can be decided at
@@ -259,7 +319,7 @@ its rows.
 
 | Symptom | Cause and fix |
 |---|---|
-| `CI_TOKEN_NOT_TRUSTED` (`The CI token was not accepted. Check that ...`) | No trust configuration admits the project or branch, the `aud` is not `openctem:tenant:<OPENCTEM_TENANT_ID>`, the tenant id is wrong, or the token expired. **Discovery > CI/CD > Connections** ("N jobs refused: see why" opens Recent refused pipelines; each configuration's Health lists its own) shows the rule and the fix; the audit log has it too (`ci_run.token_refused`), except for tokens that did not verify, which are listed per issuer under Tokens refused before verification. A rule refusal quotes the job's own value, such as its `ci_config_ref_uri`, so a pipeline file missing from Pipeline definitions is visible in the job log |
+| `CI_TOKEN_NOT_TRUSTED` (`The CI token was not accepted. Check that ...`) | No trust configuration admits the project or branch, the `aud` is not `openctem:tenant:<OPENCTEM_TENANT_ID>`, the tenant id is wrong, or the token expired. **Discovery > CI/CD > Connections** ("N jobs refused: see why" opens Recent refused pipelines; each configuration's Health lists its own) shows the rule and the fix; the audit log has it too (`ci_run.token_refused`), except for tokens that did not verify (unknown issuer, wrong audience, expired, keys unreachable), which are listed per issuer and cause under Tokens refused before verification on the same tab, each with its fix. A rule refusal quotes the job's own value, such as its `ci_config_ref_uri`, so a pipeline file missing from Pipeline definitions is visible in the job log |
 | `CI_TOKEN_AUDIENCE_MISMATCH` | The job's `id_tokens` `aud` is not the audience of the trust configuration. Set `aud: openctem:tenant:<OPENCTEM_TENANT_ID>` (or the audience shown on the trust configuration); the message quotes the token's own `aud` |
 | `CI_TOKEN_EXPIRED` | The token expired before it was exchanged: exchange it at the start of the job. If the token's `exp` and the platform time in the message differ by more than a minute although the job just started, a clock is wrong: enable NTP on the GitLab server and the platform |
 | `CI_TOKEN_CLOCK_SKEW` | The token is issued in the future by the platform's clock (one minute is allowed): enable NTP on the GitLab server and the platform |
@@ -275,7 +335,9 @@ its rows.
 | `REPORT_OUT_OF_SCOPE` | The report names an asset other than this project's repository |
 | Every finding is "new" | The default branch was never scanned: see step 5 |
 | "scan-only mode" in the log, nothing uploaded | `OPENCTEM_TENANT_ID` is not set in the job, or the pipeline runs for a fork merge request |
-| Self-managed: token refused with an issuer or key error | The Issuer URL does not match `iss`, or the API cannot reach your GitLab's keys (private address flag, certificate): allow it, or paste the keys in the trust |
+| Self-managed: token refused with an issuer or key error | The Issuer URL does not match `iss` (compare with the job's `CI_SERVER_URL`: port, path, trailing slash), or the API cannot reach your GitLab's keys (private address, DNS, certificate): allow it, or paste the keys in the trust. **Discovery > CI/CD > Connections**, Tokens refused before verification, names the cause and the nearest configured issuer |
+| Every job refused for its audience on GitLab 15.7 to 16.0 | GitLab before 16.1 does not expand `$OPENCTEM_TENANT_ID` in `aud`: set the literal audience ([Custom audience](#custom-audience-or-gitlab-before-161)) |
+| `chosen stage does not exist` when the pipeline is created | Your `stages:` list lacks `test`: add it |
 | `CI_TOKEN_UNKNOWN_KEY` | The trust uses pasted keys and GitLab signed the token with another key (a rotation): paste the current `https://<your GitLab>/oauth/discovery/keys` document |
 
 ### The runner's environment
