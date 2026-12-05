@@ -1972,6 +1972,12 @@ The Tools page, the scan builder and the workflow step pickers read the tools of
 
 ## Collector sensors
 
+An **edge sensor** that scans the organization's public scope from the
+internet is not a sensor of the platform: it never authenticates to it. Its
+results reach the platform through a mailbox, carried by an organization
+sensor with a `collector:edge_sync` grant in signed `connector_sync` jobs
+(tool `edge_sync`); see [external attack-surface sync](external-asm-sync.md).
+
 A sensor of type `collector` (`sensor.SensorTypeCollector`) pulls asset
 inventory from an external system and submits it as CTIS assets. It runs
 its collections on its own schedule: it takes no dispatched scans. The

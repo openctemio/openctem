@@ -512,8 +512,17 @@ func (s *Service) Ingest(ctx context.Context, agt *sensor.Sensor, input Input) (
 	binding := opts.Binding
 	// A server-side ingest (synthetic sensor, zero id) is trusted, except a
 	// CI run's report: it has no sensor row either, and keeps its binding.
-	if agt.ID.IsZero() && binding.Kind != BindingCIRun {
+	// An edge page's report (RFC-159) keeps its limited binding too.
+	if agt.ID.IsZero() && binding.Kind != BindingCIRun && binding.Kind != BindingEdge {
 		binding = TrustedBinding()
+	}
+	// The "edge:" tool names belong to edge reports: no other source may
+	// borrow the label, and an edge report always carries one.
+	if (binding.Kind == BindingEdge) != (report.Tool != nil && hasEdgeToolPrefix(report.Tool.Name)) {
+		return nil, ErrToolNotPermitted
+	}
+	if binding.Kind == BindingEdge && !agt.ID.IsZero() {
+		return nil, shared.NewDomainError("FORBIDDEN", "an edge report is ingested by the platform, never by a sensor", shared.ErrForbidden)
 	}
 	if binding.Kind == BindingCommand && binding.Tool != "" &&
 		(report.Tool == nil || !tooldom.SameTool(binding.Tool, report.Tool.Name)) {
@@ -537,8 +546,8 @@ func (s *Service) Ingest(ctx context.Context, agt *sensor.Sensor, input Input) (
 	// An unsolicited report never auto-resolves in a tenant whose mode is
 	// quarantine (owner decision Q6 (a)); in warn mode it keeps the previous
 	// behavior until the tenant switches.
-	unsolicitedMayResolve := binding.Kind != BindingUnsolicited ||
-		s.ResultPolicy(ctx, tenantID).Mode == sensorresult.ModeWarn
+	unsolicitedMayResolve := binding.Kind != BindingEdge && (binding.Kind != BindingUnsolicited ||
+		s.ResultPolicy(ctx, tenantID).Mode == sensorresult.ModeWarn)
 	// Output-type binding (research/27 G12): a command-bound report may
 	// carry only the asset types its tool produces or takes.
 	sentFindings := len(report.Findings)
@@ -693,6 +702,9 @@ func (s *Service) Ingest(ctx context.Context, agt *sensor.Sensor, input Input) (
 			toolName = report.Tool.Name
 		}
 		s.stampScanAttribution(ctx, agt, tenantID, binding, scope, toolName, reportID, assetMap)
+	}
+	if binding.Kind == BindingEdge {
+		s.stampEdgeAttribution(ctx, tenantID, scope, opts.SourceName, reportID)
 	}
 	// What a workflow step's report wrote, for the stages chained after it.
 	s.recordStepOutputs(ctx, tenantID, binding, scope)

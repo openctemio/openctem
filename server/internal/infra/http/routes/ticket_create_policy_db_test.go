@@ -104,7 +104,7 @@ func newPolicyHarness(t *testing.T) *policyHarness {
 	passThrough := Middleware(func(next http.Handler) http.Handler { return next })
 	router := infrahttp.NewChiRouter()
 	registerVulnerabilityRoutes(router, nil, nil, jh, nil, Middleware(h.auth), nil)
-	registerIntegrationRoutes(router, handler.NewIntegrationHandler(nil, validator.New(), log), nil, nil, Middleware(h.auth), nil, passThrough, nil, nil, tm)
+	registerIntegrationRoutes(router, handler.NewIntegrationHandler(nil, validator.New(), log), nil, nil, Middleware(h.auth), nil, passThrough, nil, nil, tm, nil)
 	h.srv = httptest.NewServer(router.(interface{ Handler() http.Handler }).Handler())
 	t.Cleanup(h.srv.Close)
 	return h

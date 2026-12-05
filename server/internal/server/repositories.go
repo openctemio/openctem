@@ -187,6 +187,8 @@ type Repositories struct {
 	ProxyPool *postgres.ProxyPoolRepository
 	// ToolSourceKey holds the organization keys of third-party tool sources.
 	ToolSourceKey *postgres.ToolSourceKeyRepository
+	// EdgeLink holds edge sensor links and their spooled objects (RFC-159).
+	EdgeLink *postgres.EdgeLinkRepository
 	// CommandSecretGrant records the secret refs of each claimed job.
 	CommandSecretGrant *postgres.CommandSecretGrantRepository
 	// Scan window policies, overrides and the assets behind targets (RFC-067)
@@ -573,6 +575,7 @@ func newRepositories(db *postgres.DB) *Repositories {
 		ScanZone:            postgres.NewScanZoneRepository(db),
 		ProxyPool:           postgres.NewProxyPoolRepository(db),
 		ToolSourceKey:       postgres.NewToolSourceKeyRepository(db),
+		EdgeLink:            postgres.NewEdgeLinkRepository(db),
 		CommandSecretGrant:  postgres.NewCommandSecretGrantRepository(db),
 		ScanWindowPolicy:    postgres.NewScanWindowPolicyRepository(db),
 		LifecycleSubStatus:  postgres.NewLifecycleSubStatusRepository(db),
