@@ -37,7 +37,7 @@ link to every rule opens the full trust form):
 | Branches and tags | optional, e.g. `main, release/*` (a merge request matches on its source branch) |
 | Environments / Events | optional: require a deployment environment or limit pipeline sources |
 | Admit fork merge requests | leave **off** |
-| Default branch | the baseline branch, usually `main` |
+| Default branch | the projects' default branch, usually `main`. When a GitLab group holding the project is connected for merge request feedback, OpenCTEM reads each project's real default branch through that connection, records it on the repository (replacing a default that was inferred from earlier runs, never one an administrator set) and this value is only the fallback. Without a connection it must match: a push to any other branch is never a default-branch run, so with `main` here a project whose default branch is `master` gets no baseline, closes no findings and every merge request finding counts as new; projects with different default branches then need one connection each (narrow each with Repositories) |
 
 Save. The page shows your **organization ID** and a ready `.gitlab-ci.yml`
 snippet whose `aud` (audience) is `openctem:tenant:<organization ID>`.
@@ -191,9 +191,11 @@ once. Only approved projects are added to scope. An approval binds to the
 project and namespace ids that were seen: if the path changes hands
 afterwards, the new project's jobs are refused. A group lists at most 25
 pending projects; past that its new projects are refused without being
-listed until you decide some of them. "Protected branches and tags
-only" and "Notify me when a new group asks" are on by default for such a
-configuration.
+listed until you decide some of them. Creating such a configuration
+always switches on "Protected branches and tags only" and "Notify me when a
+new group asks" (one notice per new top-level group, at most a few an hour
+with a count of the held-back ones), whatever the form sends; an administrator
+can turn either off afterwards by editing the configuration.
 
 Approving a whole group trusts its name. A GitLab token carries no top-level
 group id, so if the group is renamed or deleted and its name is taken by

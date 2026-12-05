@@ -19,17 +19,18 @@ import (
 
 // branchSvcMockRepository implements branch.Repository for testing.
 type branchSvcMockRepository struct {
-	branches       map[string]*branch.Branch
-	createErr      error
-	updateErr      error
-	deleteErr      error
-	listErr        error
-	listByRepoErr  error
-	countErr       error
-	existsByNameFn func(ctx context.Context, repositoryID shared.ID, name string) (bool, error)
-	defaultBranch  *branch.Branch
-	defaultErr     error
-	setDefaultErr  error
+	lastDefaultSource branch.DefaultSource
+	branches          map[string]*branch.Branch
+	createErr         error
+	updateErr         error
+	deleteErr         error
+	listErr           error
+	listByRepoErr     error
+	countErr          error
+	existsByNameFn    func(ctx context.Context, repositoryID shared.ID, name string) (bool, error)
+	defaultBranch     *branch.Branch
+	defaultErr        error
+	setDefaultErr     error
 }
 
 func newBranchSvcMockRepository() *branchSvcMockRepository {
@@ -123,7 +124,8 @@ func (m *branchSvcMockRepository) GetDefaultBranch(_ context.Context, _ shared.I
 	return nil, branch.ErrNotFound
 }
 
-func (m *branchSvcMockRepository) SetDefaultBranch(_ context.Context, _ shared.ID, branchID shared.ID) error {
+func (m *branchSvcMockRepository) SetDefaultBranch(_ context.Context, _ shared.ID, branchID shared.ID, src branch.DefaultSource) error {
+	m.lastDefaultSource = src
 	if m.setDefaultErr != nil {
 		return m.setDefaultErr
 	}
@@ -991,6 +993,9 @@ func TestBranchService_SetDefaultBranch_Success(t *testing.T) {
 	}
 	if !result.IsDefault() {
 		t.Error("expected branch to be set as default")
+	}
+	if repo.lastDefaultSource != branch.DefaultSourceAdmin {
+		t.Errorf("the branch API sets an administrator's default, got source %q", repo.lastDefaultSource)
 	}
 }
 
