@@ -37,7 +37,7 @@ link to every rule opens the full trust form):
 | Branches and tags | optional, e.g. `main, release/*` (a merge request matches on its source branch) |
 | Environments / Events | optional: require a deployment environment or limit pipeline sources |
 | Admit fork merge requests | leave **off** |
-| Default branch | the baseline branch, usually `main` |
+| Default branch | the projects' default branch, usually `main`. When a GitLab group holding the project is connected for merge request feedback, OpenCTEM reads each project's real default branch through that connection, records it on the repository (replacing a default that was inferred from earlier runs, never one an administrator set) and this value is only the fallback. Without a connection it must match: a push to any other branch is never a default-branch run, so with `main` here a project whose default branch is `master` gets no baseline, closes no findings and every merge request finding counts as new; projects with different default branches then need one connection each (narrow each with Repositories) |
 
 Save. The page shows your **organization ID** and a ready `.gitlab-ci.yml`
 snippet whose `aud` (audience) is `openctem:tenant:<organization ID>`.
@@ -89,7 +89,7 @@ run the scan, write GitLab security reports and ask OpenCTEM for the verdict.
 
 ```yaml
 include:
-  - remote: https://raw.githubusercontent.com/openctemio/ci/v0.5.1/gitlab/templates/all.yml
+  - remote: https://raw.githubusercontent.com/openctemio/ci/v0.6.0/gitlab/templates/all.yml
 ```
 
 `all.yml` runs `openctem-sast` (opengrep), `openctem-sca` (trivy),
@@ -102,8 +102,13 @@ runs in your pipeline with your project's identity.
 
 Optional variables: `OPENCTEM_FAIL_ON` (local gate threshold when the platform
 cannot decide), `OPENCTEM_SCAN_ARGS` (extra `openctem-ci scan` flags, e.g.
-`--target services/api`), `OPENCTEM_DISABLED` (`"true"` turns every job off).
-Full reference: [openctemio/ci docs/gitlab.md](https://github.com/openctemio/ci/blob/v0.5.1/docs/gitlab.md).
+`--target services/api`), `OPENCTEM_DISABLED` (`"true"` turns every job off),
+`OPENCTEM_CAPABILITIES` (the capabilities `openctem-gate` requires, default
+`sast,sca,secrets,iac`; a job left out of the pipeline must be left out here too)
+and `OPENCTEM_ON_UPLOAD_ERROR` (`fail` keeps a job failing when OpenCTEM cannot be
+reached; by default the job passes with a loud warning that its results were not
+uploaded, so set `fail` for a protected branch that must never pass unjudged).
+Full reference: [openctemio/ci docs/gitlab.md](https://github.com/openctemio/ci/blob/v0.6.0/docs/gitlab.md).
 
 What the jobs do: run the scanners on the checkout, convert the output to CTIS
 on the runner, exchange `OPENCTEM_ID_TOKEN` for a run token, upload the
@@ -144,7 +149,9 @@ run the pipeline on `main` first (push, or **Build > Pipelines > Run pipeline**)
 - **Discovery > CI/CD**: one row per project and workflow file (branches never
   add rows), with its last run, gate result and runner version.
   A pipeline is shown as Running, Fresh, Stale, Failing or Degraded, never
-  "offline".
+  "offline". A Degraded pipeline says which scanner failed, why and what to
+  do when you open it; the words are listed in
+  [A degraded pipeline](connect-ci-pipelines.md#a-degraded-pipeline).
 - Open the row for its runs, branches and gate trend; findings appear on the
   project's repository asset.
 - **Coverage** (CI pipelines): which repositories have fresh SAST, SCA and
@@ -189,9 +196,11 @@ once. Only approved projects are added to scope. An approval binds to the
 project and namespace ids that were seen: if the path changes hands
 afterwards, the new project's jobs are refused. A group lists at most 25
 pending projects; past that its new projects are refused without being
-listed until you decide some of them. "Protected branches and tags
-only" and "Notify me when a new group asks" are on by default for such a
-configuration.
+listed until you decide some of them. Creating such a configuration
+always switches on "Protected branches and tags only" and "Notify me when a
+new group asks" (one notice per new top-level group, at most a few an hour
+with a count of the held-back ones), whatever the form sends; an administrator
+can turn either off afterwards by editing the configuration.
 
 Approving a whole group trusts its name. A GitLab token carries no top-level
 group id, so if the group is renamed or deleted and its name is taken by
@@ -237,7 +246,7 @@ its rows.
   pipeline, and count until approved.
 - **Pinned, verified images.** The templates run the per-tool images of the
   pinned `openctemio/ci` release; images are cosign-signed with SBOMs (see
-  [openctemio/ci docs/images.md](https://github.com/openctemio/ci/blob/v0.5.1/docs/images.md)).
+  [openctemio/ci docs/images.md](https://github.com/openctemio/ci/blob/v0.6.0/docs/images.md)).
 - **Minimum runner version.** A release older than the platform's minimum
   supported version is refused (`403 RUNNER_OUTDATED`): update the pinned tag.
 - **Enforce the gate.** If you started with `allow_failure: exit_codes: [1]`,

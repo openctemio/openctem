@@ -128,6 +128,12 @@ func (s *Service) PipelineBranches(ctx context.Context, tenantID, id shared.ID) 
 	return s.repo.PipelineBranches(ctx, tenantID, id)
 }
 
+// PipelineScanHealth returns what the pipeline's last evaluated run reported
+// about its scanners (nil when none was evaluated).
+func (s *Service) PipelineScanHealth(ctx context.Context, tenantID, id shared.ID) (*cirun.ScanHealth, error) {
+	return s.repo.PipelineScanHealth(ctx, tenantID, id)
+}
+
 // PipelineGateTrend returns the pipeline's recent default-branch verdicts.
 func (s *Service) PipelineGateTrend(ctx context.Context, tenantID, id shared.ID, limit int) ([]cirun.GatePoint, error) {
 	return s.repo.PipelineGateTrend(ctx, tenantID, id, limit)
