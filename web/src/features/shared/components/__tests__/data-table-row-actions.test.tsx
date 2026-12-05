@@ -49,13 +49,14 @@ describe('DataTableRowActions', () => {
       { label: 'Edit', onClick: vi.fn(), permission: 'assets:write' },
     ]
     const { unmount } = render(<DataTableRowActions actions={actions} />)
-    let menu = await open()
-    expect(within(menu).queryByRole('menuitem', { name: 'Edit' })).toBeNull()
+    // Without the permission only View is left: one action is a button, not a menu.
+    expect(screen.getByRole('button', { name: 'View' })).toHaveAttribute('data-sole-action')
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
     unmount()
 
     perms.list = ['assets:write']
     render(<DataTableRowActions actions={actions} />)
-    menu = await open()
+    const menu = await open()
     expect(within(menu).getByRole('menuitem', { name: 'Edit' })).toBeInTheDocument()
   })
 
@@ -67,7 +68,8 @@ describe('DataTableRowActions', () => {
       { label: 'Edit', onClick: vi.fn(), permission: 'assets:write' },
     ]
     const { unmount } = render(<DataTableRowActions actions={actions} />)
-    expect(within(await open()).queryByRole('menuitem', { name: 'Edit' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'View' })).toHaveAttribute('data-sole-action')
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull()
     unmount()
     perms.role = 'admin'
     render(<DataTableRowActions actions={actions} />)
@@ -76,7 +78,14 @@ describe('DataTableRowActions', () => {
 
   it('gives an unavailable item without a reason a general one, and does not run it', async () => {
     const onClick = vi.fn()
-    render(<DataTableRowActions actions={[{ label: 'Sync', onClick, disabled: true }]} />)
+    render(
+      <DataTableRowActions
+        actions={[
+          { label: 'Sync', onClick, disabled: true },
+          { label: 'View', onClick: vi.fn() },
+        ]}
+      />
+    )
     const menu = await open()
     const item = within(menu).getByRole('menuitem', { name: /^Sync/ })
     expect(item).toHaveAttribute('aria-disabled', 'true')
@@ -113,8 +122,8 @@ describe('DataTableRowActions', () => {
         <DataTableRowActions actions={[{ label: 'View', onClick }]} />
       </div>
     )
-    const menu = await open()
-    await userEvent.click(within(menu).getByRole('menuitem', { name: 'View' }))
+    // One action: the button itself runs it.
+    await userEvent.click(screen.getByRole('button', { name: 'View' }))
     expect(onClick).toHaveBeenCalledOnce()
     expect(onRow).not.toHaveBeenCalled()
   })

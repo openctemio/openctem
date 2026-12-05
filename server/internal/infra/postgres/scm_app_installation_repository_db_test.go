@@ -88,6 +88,24 @@ func TestSCMGitLabConnections(t *testing.T) {
 	if c, err := repo.GitLabForProject(ctx, a, "GitLab.example.com", "acme/platform/api"); err != nil || c.ID != deep.ID {
 		t.Fatalf("deepest group: %v %v", c, err)
 	}
+	// An instance under a relative URL root is found by the run's host.
+	rt := seedTestTenant(ctx, t, db)
+	rooted := &scmapp.GitLabConnection{ID: shared.NewID(), TenantID: rt, Host: "code.example.com:8443/gitlab", GroupPath: "team",
+		GroupID: 7, TokenEncrypted: "sealed", TokenUserID: 9}
+	if err := repo.CreateGitLab(ctx, rooted); err != nil {
+		t.Fatal(err)
+	}
+	if c, err := repo.GitLabForProject(ctx, rt, "code.example.com:8443", "team/api"); err != nil || c.ID != rooted.ID {
+		t.Fatalf("relative URL root: %v %v", c, err)
+	}
+	for _, h := range []string{"code.example.com", "code.example.com:8443/gitlab", "gitlab"} {
+		if _, err := repo.GitLabForProject(ctx, rt, h, "team/api"); !errors.Is(err, scmapp.ErrNotFound) {
+			t.Fatalf("host %q matched: %v", h, err)
+		}
+	}
+	if _, err := repo.GitLabForProject(ctx, a, "code.example.com:8443", "team/api"); !errors.Is(err, scmapp.ErrNotFound) {
+		t.Fatalf("cross-tenant relative root: %v", err)
+	}
 	if c, err := repo.GitLabForProject(ctx, a, "gitlab.example.com", "acme/web"); err != nil || c.ID != top.ID {
 		t.Fatalf("top group: %v %v", c, err)
 	}

@@ -154,3 +154,43 @@ func TestRenamedRepository_MessageWithoutTrustNames(t *testing.T) {
 		t.Errorf("message = %+v", al.got[0].Message)
 	}
 }
+
+type a2CountingRepo struct {
+	a2Repo
+	baselines *int
+}
+
+func (r a2CountingRepo) SetGateBaseline(context.Context, *cirun.GateBaseline) error {
+	*r.baselines++
+	return nil
+}
+
+// A fork's run never records the repository's first-run baseline, even when
+// its branch is named like the default branch and its commit is verified;
+// neither does a GitLab merge request pipeline named by its source branch.
+func TestFirstRunBaselineNeverFromForkOrMergeRequest(t *testing.T) {
+	s, al, tenant, repo := a2Service(t)
+	n := 0
+	s.repo = a2CountingRepo{baselines: &n}
+	for name, run := range map[string]*cirun.Run{
+		"github fork": {TenantID: tenant, RepositoryAssetID: repo.ID(), Repository: "example/repo",
+			IsDefaultBranch: true, CommitVerified: true, Fork: true, Provider: cirun.ProviderGitHub},
+		"gitlab fork": {TenantID: tenant, RepositoryAssetID: repo.ID(), Repository: "gitlab.example.com/acme/api",
+			IsDefaultBranch: true, CommitVerified: true, Fork: true, Provider: cirun.ProviderGitLab, Event: "push"},
+		"gitlab merge request": {TenantID: tenant, RepositoryAssetID: repo.ID(), Repository: "gitlab.example.com/acme/api",
+			IsDefaultBranch: true, CommitVerified: true, Provider: cirun.ProviderGitLab, Event: "merge_request_event"},
+	} {
+		if b, err := s.firstRunBaseline(context.Background(), run); err != nil || b != nil {
+			t.Fatalf("%s: baseline %v err %v", name, b, err)
+		}
+	}
+	if n != 0 || len(al.got) != 0 {
+		t.Fatalf("baselines recorded %d, alerts %d", n, len(al.got))
+	}
+	// The same run without the fork flag records it (the guard is what stops it).
+	ok := &cirun.Run{TenantID: tenant, RepositoryAssetID: repo.ID(), Repository: "example/repo",
+		IsDefaultBranch: true, CommitVerified: true, Provider: cirun.ProviderGitHub}
+	if b, err := s.firstRunBaseline(context.Background(), ok); err != nil || b == nil || n != 1 {
+		t.Fatalf("default-branch run: baseline %v err %v n %d", b, err, n)
+	}
+}

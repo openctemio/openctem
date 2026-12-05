@@ -15,12 +15,18 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/openctemio/openctem/server/pkg/httpsec"
 )
+
+// rootPathRE is the relative URL root of a self-managed instance
+// ("gitlab", "tools/gitlab"): plain segments, never "..", a query or an
+// escape.
+var rootPathRE = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]*(\.[a-z0-9_-]+)*(/[a-z0-9][a-z0-9_-]*(\.[a-z0-9_-]+)*){0,3}$`)
 
 // Client calls one GitLab host with one token.
 type Client struct {
@@ -29,14 +35,20 @@ type Client struct {
 	http  *http.Client
 }
 
-// New creates a client for host ("gitlab.com" or a self-managed host name;
-// https only). httpClient nil uses the SSRF-guarded client.
+// New creates a client for host ("gitlab.com" or a self-managed host name,
+// with an optional port and an optional path for an instance served under a
+// relative URL root, "example.com/gitlab"; https only). httpClient nil uses
+// the SSRF-guarded client.
 func New(host, token string, httpClient *http.Client) (*Client, error) {
 	host = strings.TrimSpace(strings.ToLower(host))
-	if host == "" || strings.ContainsAny(host, "/?#@ ") {
+	name, path, _ := strings.Cut(host, "/")
+	if name == "" || strings.ContainsAny(name, "?#@ \\%") || (path != "" && !rootPathRE.MatchString(path)) {
 		return nil, fmt.Errorf("gitlab: invalid host")
 	}
-	base := "https://" + host
+	base := "https://" + name
+	if path != "" {
+		base += "/" + path
+	}
 	if httpClient == nil {
 		if _, err := httpsec.ValidateURL(base); err != nil {
 			return nil, fmt.Errorf("gitlab: host not allowed: %w", err)
@@ -183,10 +195,46 @@ type MergeRequest struct {
 	HeadPipeline *Pipeline `json:"head_pipeline"`
 }
 
-// Pipeline is a pipeline as a merge request names it.
+// Pipeline is a pipeline as a merge request names it, or as GitLab returns
+// it by id.
 type Pipeline struct {
 	ID  int64  `json:"id"`
 	SHA string `json:"sha"`
+	// Ref is the pipeline's ref as GitLab stores it: for a merge request
+	// pipeline "refs/merge-requests/<iid>/head" (or /merge, /train), which
+	// the CI job's ID token never carries (its ref claim is the source
+	// branch). Filled by GetPipeline only.
+	Ref string `json:"ref,omitempty"`
+	// Source is what started the pipeline ("merge_request_event", "push").
+	// Filled by GetPipeline only.
+	Source string `json:"source,omitempty"`
+}
+
+// GetPipeline reads one pipeline of a project by id.
+func (c *Client) GetPipeline(ctx context.Context, projectPath string, id int64) (*Pipeline, error) {
+	var p Pipeline
+	if err := c.do(ctx, http.MethodGet, "/projects/"+url.PathEscape(projectPath)+"/pipelines/"+strconv.FormatInt(id, 10), nil, &p); err != nil {
+		return nil, err
+	}
+	return &p, nil
+}
+
+// Project is the part of a GitLab project the platform reads.
+type Project struct {
+	ID                int64  `json:"id"`
+	PathWithNamespace string `json:"path_with_namespace"`
+	// DefaultBranch is the project's default branch as GitLab stores it
+	// (empty for a project without a repository).
+	DefaultBranch string `json:"default_branch"`
+}
+
+// GetProject reads a project by its full path.
+func (c *Client) GetProject(ctx context.Context, projectPath string) (*Project, error) {
+	var p Project
+	if err := c.do(ctx, http.MethodGet, "/projects/"+url.PathEscape(projectPath), nil, &p); err != nil {
+		return nil, err
+	}
+	return &p, nil
 }
 
 // MergeRequest reads a merge request of a project.

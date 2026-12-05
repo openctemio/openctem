@@ -24,10 +24,16 @@ Full reference: `server/docs/development/migrations.md`; design: `server/docs/rf
 6. **Safe on real data:** the database has populated tables.
    - backfill before adding `NOT NULL`, or add it with a default;
    - avoid long locks (create indexes concurrently where the tooling allows, batch large updates);
+   - add a foreign key or check constraint on a populated table as `NOT VALID`, and run
+     `VALIDATE CONSTRAINT` in a later migration once a rehearsal on a restored copy passed;
+   - measure a backfill (time, lock duration) on a large synthetic dataset and put the numbers in the PR body;
    - when replacing a table or column, copy the rows into the replacement first and check the counts;
    - never drop data that has no replacement without the owner's yes; keep audit history.
 7. **Destructive changes** (drop, rename, type change) mean the API must stop during deploy, because old code
-   cannot read the new shape. Say so in the PR body and in the changelog fragment as an upgrade note. Legacy
+   cannot read the new shape. The "Migration Safety" check (`server/scripts/check-migrations.sh`) refuses them
+   unless the file has `-- expand-contract-ok: <reason>` or the PR has the `allow-destructive-migration`
+   label. A migration that rewrites or moves data is flagged the same way in the PR body. Say so in the PR
+   body and in the changelog fragment as an upgrade note. Legacy
    removal does not have to wait for a release: one-step upgrade notes are fine.
 8. **Tenant tables:** a new table holding tenant data has `tenant_id` (not null, indexed, in every unique key
    that should be per tenant) and its queries always filter on it.

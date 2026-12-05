@@ -86,4 +86,23 @@ func TestCIReportHygiene(t *testing.T) {
 	if code, ex := r.exchange(r.tenant, other); code != http.StatusCreated {
 		t.Fatalf("another pipeline: %d %v", code, ex)
 	}
+	// The connection's own cap: raised, the busy pipeline is admitted again;
+	// lowered, the refusal names that cap and the fix.
+	setCap := func(n int) {
+		t.Helper()
+		if _, err := r.db.ExecContext(ctx, `UPDATE ci_trust_configs SET rules = rules || jsonb_build_object('max_runs_per_hour', $3::int)
+			WHERE tenant_id = $1 AND id = $2`, r.tenant.String(), cfg.ID.String(), n); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setCap(1000)
+	if code, ex := r.exchange(r.tenant, r.idp.token(t, cfg.Audience, "acme/api", "main", sha, map[string]any{"job_id": "cap-1"})); code != http.StatusCreated {
+		t.Fatalf("exchange under a raised cap: %d %v", code, ex)
+	}
+	setCap(10)
+	code, ex = r.exchange(r.tenant, r.idp.token(t, cfg.Audience, "acme/api", "main", sha, map[string]any{"job_id": "cap-2"}))
+	if msg, _ := ex["message"].(string); code != http.StatusUnauthorized || !strings.Contains(msg, "10 or more runs") ||
+		!strings.Contains(msg, "max_runs_per_hour") {
+		t.Fatalf("exchange over a lowered cap: %d %v", code, ex)
+	}
 }

@@ -6,3 +6,4 @@ server/internal/app/ingest/helpers_test.go|/home/user/
 server/internal/app/ingest/processor_findings_test.go|/home/runner/
 server/internal/app/ingest/testdata/nuclei_email_extractor.jsonl|/home/
 server/pkg/domain/sensor/platform_redact_test.go|/home/runner/
+server/docs/how-to/gitlab-ci.md|mkdir /home/openctem/.cache: permission denied

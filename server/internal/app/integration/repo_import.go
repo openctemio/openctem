@@ -518,7 +518,7 @@ func (s *IntegrationService) syncBranches(ctx context.Context, client scm.Client
 
 	// Provider's default branch is authoritative (atomic single-default).
 	if defaultBranchID != nil {
-		if err := s.branchRepo.SetDefaultBranch(ctx, repositoryID, *defaultBranchID); err != nil {
+		if err := s.branchRepo.SetDefaultBranch(ctx, repositoryID, *defaultBranchID, branchdom.DefaultSourceProvider); err != nil {
 			s.logger.Warn("failed to set default branch", "repository_id", repositoryID.String(), "error", err)
 		}
 	}

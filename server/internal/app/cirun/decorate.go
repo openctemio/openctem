@@ -22,6 +22,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"strconv"
 	"strings"
 	"unicode"
@@ -167,7 +168,7 @@ func (j *DecorationJob) decorate(ctx context.Context, run *cirun.Run) (string, s
 		return cirun.DecorationFailed, "the stored verdict cannot be read"
 	}
 
-	sha, prNumber := "", 0
+	sha, prNumber, prState := "", 0, ""
 	if run.PullRequest != "" {
 		n, err := strconv.Atoi(run.PullRequest)
 		if err != nil || n <= 0 {
@@ -188,7 +189,7 @@ func (j *DecorationJob) decorate(ctx context.Context, run *cirun.Run) (string, s
 		if !ok {
 			return cirun.DecorationSkipped, "the pull request has newer commits"
 		}
-		sha, prNumber = pr.Head.SHA, n
+		sha, prNumber, prState = pr.Head.SHA, n, githubPullRequestFinished(pr)
 	} else {
 		if !run.CommitVerified || run.CommitSHA == "" {
 			return cirun.DecorationSkipped, "no verified commit"
@@ -213,6 +214,13 @@ func (j *DecorationJob) decorate(ctx context.Context, run *cirun.Run) (string, s
 	if prNumber == 0 && run.IsDefaultBranch && !run.Fork {
 		j.checkUngatedMerge(ctx, run, inst.InstallationID, owner, repo, sha)
 	}
+	if prNumber > 0 && prState != "" {
+		// Owner decision: a closed, merged or locked pull request gets no
+		// comment; the check run above still records the verdict.
+		j.log.Info("pull request comment not posted: the pull request is "+prState,
+			"run_id", run.ID.String(), "pull_request", prNumber)
+		return cirun.DecorationPosted, "check run only: the pull request is " + prState + ", no comment posted"
+	}
 	if prNumber > 0 {
 		marker := commentMarker(run)
 		if err := j.github.UpsertIssueComment(ctx, inst.InstallationID, owner, repo, prNumber, marker,
@@ -221,6 +229,20 @@ func (j *DecorationJob) decorate(ctx context.Context, run *cirun.Run) (string, s
 		}
 	}
 	return cirun.DecorationPosted, ""
+}
+
+// githubPullRequestFinished names why a pull request gets no comment
+// ("merged", "closed", "locked"), or "" when it is open.
+func githubPullRequestFinished(pr *githubapp.PullRequest) string {
+	switch {
+	case pr.Merged || pr.MergedAt != nil:
+		return "merged"
+	case strings.EqualFold(pr.State, "closed"):
+		return "closed"
+	case pr.Locked:
+		return "locked"
+	}
+	return ""
 }
 
 // githubRunIsCurrent reports whether a pull request run judged the pull
@@ -251,14 +273,14 @@ func pullRequestNumber(s string) int {
 // merged request) is false: nothing is re-judged then. A code-host error is
 // returned so the re-judge is retried.
 func (j *DecorationJob) HeadIsCurrent(ctx context.Context, run *cirun.Run) (bool, error) {
-	if run == nil || run.PullRequest == "" || run.Fork || !run.CommitVerified || run.CommitSHA == "" {
-		return false, nil
-	}
-	n := pullRequestNumber(run.PullRequest)
-	if n <= 0 {
+	if run == nil || (run.PullRequest == "" && !gitlabMergeRequestEvent(run)) || run.Fork || !run.CommitVerified || run.CommitSHA == "" {
 		return false, nil
 	}
 	if owner, repo, ok := GitHubRepository(run.Repository); ok {
+		n := pullRequestNumber(run.PullRequest)
+		if n <= 0 {
+			return false, nil
+		}
 		if j.github == nil || j.installs == nil {
 			return false, nil
 		}
@@ -291,6 +313,13 @@ func (j *DecorationJob) HeadIsCurrent(ctx context.Context, run *cirun.Run) (bool
 	}
 	if err != nil {
 		return false, err
+	}
+	if run, err = gitlabMergeRequestRun(ctx, api, project, run); err != nil {
+		return false, err
+	}
+	n := pullRequestNumber(run.PullRequest)
+	if n <= 0 {
+		return false, nil
 	}
 	mr, err := api.MergeRequest(ctx, project, n)
 	if err != nil {
@@ -390,6 +419,11 @@ func (j *DecorationJob) decorateGitLab(ctx context.Context, run *cirun.Run) (str
 	if !run.CommitVerified || run.CommitSHA == "" {
 		return cirun.DecorationSkipped, "no verified commit"
 	}
+	// A merge request pipeline whose token named only its source branch:
+	// GitLab names the merge request.
+	if run, err = gitlabMergeRequestRun(ctx, api, project, run); err != nil {
+		return gitlabOutcome(err, "read the pipeline")
+	}
 	mrIID := 0
 	var pipelineID int64
 	if run.PullRequest != "" {
@@ -452,12 +486,37 @@ func gitlabRunIsCurrent(run *cirun.Run, mr *gitlabapi.MergeRequest) (bool, int64
 	return true, hp.ID
 }
 
+// gitlabOutcome maps a GitLab error: a refusal GitLab will repeat is final
+// and says what to change (the decoration detail the console shows); a rate
+// limit, a server error and anything else is retried with backoff.
 func gitlabOutcome(err error, what string) (string, string) {
 	var se *gitlabapi.StatusError
-	if errors.As(err, &se) && (se.Status == 401 || se.Status == 403 || se.Status == 404 || se.Status == 422) {
-		return cirun.DecorationFailed, fmt.Sprintf("could not %s: GitLab answered %d", what, se.Status)
+	if !errors.As(err, &se) {
+		return cirun.DecorationRetry, "could not " + what
 	}
-	return cirun.DecorationRetry, "could not " + what
+	if fix := gitlabRefusalFix(se.Status); fix != "" {
+		return cirun.DecorationFailed, fmt.Sprintf("could not %s: GitLab answered %d: %s", what, se.Status, fix)
+	}
+	if se.Status == http.StatusTooManyRequests {
+		return cirun.DecorationRetry, fmt.Sprintf("could not %s: GitLab rate limit, retried", what)
+	}
+	return cirun.DecorationRetry, fmt.Sprintf("could not %s: GitLab answered %d, retried", what, se.Status)
+}
+
+// gitlabRefusalFix says what to change for a final GitLab refusal ("" when
+// the status is not one).
+func gitlabRefusalFix(status int) string {
+	switch status {
+	case http.StatusUnauthorized:
+		return "the group access token expired or was revoked; connect the group again with a new token (api scope, Developer role)"
+	case http.StatusForbidden:
+		return "the group access token needs the api scope and at least the Developer role in the group"
+	case http.StatusNotFound:
+		return "the project or merge request is not visible to the group access token; the project must be in the connected group (or a subgroup)"
+	case http.StatusUnprocessableEntity, http.StatusBadRequest:
+		return "GitLab refused the request (the commit or merge request may no longer exist)"
+	}
+	return ""
 }
 
 // outcome maps a GitHub error: a refusal GitHub will repeat (the app has no
@@ -468,8 +527,17 @@ func outcome(err error, what string) (string, string) {
 	if errors.As(err, &se) && se.RateLimited {
 		return cirun.DecorationRetry, fmt.Sprintf("could not %s: GitHub rate limit", what)
 	}
-	if errors.As(err, &se) && (se.Status == 401 || se.Status == 403 || se.Status == 404 || se.Status == 422) {
-		return cirun.DecorationFailed, fmt.Sprintf("could not %s: GitHub answered %d", what, se.Status)
+	if errors.As(err, &se) {
+		switch se.Status {
+		case http.StatusUnauthorized, http.StatusForbidden:
+			return cirun.DecorationFailed, fmt.Sprintf("could not %s: GitHub answered %d: the GitHub App needs access to the repository "+
+				"with Checks and Pull requests write permissions (accept new permissions in its installation settings)", what, se.Status)
+		case http.StatusNotFound:
+			return cirun.DecorationFailed, fmt.Sprintf("could not %s: GitHub answered 404: the repository is not in the OpenCTEM GitHub App installation", what)
+		case http.StatusUnprocessableEntity:
+			return cirun.DecorationFailed, fmt.Sprintf("could not %s: GitHub answered 422: the commit or pull request no longer exists", what)
+		}
+		return cirun.DecorationRetry, fmt.Sprintf("could not %s: GitHub answered %d, retried", what, se.Status)
 	}
 	return cirun.DecorationRetry, "could not " + what
 }
@@ -706,6 +774,11 @@ func buildComment(run *cirun.Run, v *Verdict, runURL, marker string, others comm
 
 // md makes scanner or user text safe inside Markdown: one line, control and
 // format characters removed, Markdown and HTML punctuation escaped, capped.
+// An at sign is also followed by a word joiner (U+2060), so no code host
+// reads a mention ("@all", "@owner") from scanner text, whatever its
+// version does with an escaped one: a finding title must never notify
+// anybody. A quick action ("/merge") only acts at the start of a line, and
+// no line of the comment starts with scanner text.
 func md(s string, n int) string {
 	s = plain(s, n)
 	var b strings.Builder
@@ -714,9 +787,16 @@ func md(s string, n int) string {
 			b.WriteByte('\\')
 		}
 		b.WriteRune(r)
+		if r == '@' {
+			b.WriteRune(wordJoiner)
+		}
 	}
 	return b.String()
 }
+
+// wordJoiner is U+2060: invisible, and not part of a name, so it ends any
+// mention an at sign would start.
+const wordJoiner = '\u2060'
 
 // code makes text safe inside an inline code span (no backticks).
 func code(s string, n int) string {
