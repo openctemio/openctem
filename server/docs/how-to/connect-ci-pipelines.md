@@ -243,7 +243,7 @@ as a scan of the same file from anywhere else: `./src/a.py` and `src\a.py`
 become `src/a.py`, and an absolute path is cut after the checkout directory,
 found by the repository's own path (GitLab `/builds/group/project/src/a.py`,
 also with a runner's `<runner>/<slot>/` directories; GitHub Actions
-`/home/runner/work/api/api/src/a.py` or `D:\a\api\api\src\a.py`). An
+`/srv/runner/work/api/api/src/a.py` or `D:\a\api\api\src\a.py`). An
 absolute path that names neither stays as it is: run the tool from the
 checkout with relative paths when the job clones somewhere else.
 
