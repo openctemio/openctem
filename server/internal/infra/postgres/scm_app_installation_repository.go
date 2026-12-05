@@ -224,19 +224,30 @@ func (r *SCMAppInstallationRepository) DeleteGitLab(ctx context.Context, tenantI
 }
 
 // GitLabForProject returns the tenant's active connection whose group holds
-// the project, the deepest group first. host is the run's host (and port):
-// a connection to an instance under a relative URL root
-// ("gitlab.example.com/gitlab") is matched on its host part.
+// the project. host is the run's host (and port), with the instance's URL
+// path when the run names one ("gitlab.example.com/gitlab"): connections are
+// matched on the host part, the deepest group first, and
+// scmapp.PickGitLabConnection prefers the exact address and refuses two
+// instances it cannot tell apart.
 func (r *SCMAppInstallationRepository) GitLabForProject(ctx context.Context, tenantID shared.ID, host, projectPath string) (*scmapp.GitLabConnection, error) {
-	c, err := scanGitLabConnection(r.db.QueryRowContext(ctx, `SELECT `+scmGitLabColumns+` FROM scm_gitlab_connections
-		WHERE tenant_id = $1 AND lower(split_part(host, '/', 1)) = lower($2) AND status = 'active'
+	rows, err := r.db.QueryContext(ctx, `SELECT `+scmGitLabColumns+` FROM scm_gitlab_connections
+		WHERE tenant_id = $1 AND lower(split_part(host, '/', 1)) = lower(split_part($2, '/', 1)) AND status = 'active'
 		  AND lower($3) LIKE replace(replace(replace(lower(group_path), '\', '\\'), '%', '\%'), '_', '\_') || '/%'
-		ORDER BY length(group_path) DESC LIMIT 1`, tenantID.String(), host, projectPath))
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, scmapp.ErrNotFound
-	}
+		ORDER BY length(group_path) DESC, host LIMIT 50`, tenantID.String(), host, projectPath)
 	if err != nil {
 		return nil, err
 	}
-	return &c, nil
+	defer func() { _ = rows.Close() }()
+	var candidates []scmapp.GitLabConnection
+	for rows.Next() {
+		c, err := scanGitLabConnection(rows)
+		if err != nil {
+			return nil, err
+		}
+		candidates = append(candidates, c)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return scmapp.PickGitLabConnection(candidates, host)
 }

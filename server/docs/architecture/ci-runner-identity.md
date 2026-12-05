@@ -154,7 +154,11 @@ non-fork default-branch run, commit and base from the run. The ci_run
 binding then writes `findings` (one per tenant and fingerprint) and
 `finding_branch_occurrences` (see [shift-left-ci-scanning.md](shift-left-ci-scanning.md)
 and [branch-only-findings.md](branch-only-findings.md)); a CI run never
-resolves a finding. A tool export is converted by the worker
+resolves a finding. Before ingest every file path of the report (location,
+related locations, data flow, stack frames, dependency locations) is made
+repository-relative where the checkout directory can be found from the
+repository's path (`relativizeWorkspacePaths`, `workspace_paths.go`), so the
+runner's build directory never enters a finding key. A tool export is converted by the worker
 (`applyExport`, each further converted report takes its own slot, given
 back if the attempt fails). Permanent worker errors become fixed codes
 (`classifyUploadError`); transient ones are retried by the queue.
@@ -250,6 +254,16 @@ API for the CI/CD page (CI write, `scans:ci:write`):
   fix (an unknown reason or cause gets the reason's generic fix, never the raw
   code), and for `no_configuration` the nearest configured issuer and how it
   differs. A failed load shows an error, never "nothing refused".
+- `PUT /api/v1/ci/trust-configs/{id}` (step-up) takes `expected_updated_at`,
+  the `updated_at` the caller read. A change made from an older version is
+  refused with 409 and `details: {reason: "changed", current: <the
+  configuration now>}`, and nothing is written; the console shows "Someone
+  else changed this connection" with Reload. Every change of a configuration
+  (an edit, an "allow" fix, a new-repository decision) is also a guarded
+  read-modify-write: the stored update applies only while `updated_at` is
+  still the version that was read (`UPDATE ... WHERE tenant_id AND id AND
+  updated_at = $read`), so two changes racing never silently undo one
+  another. Another tenant's id answers 404, never 409.
 - `POST /api/v1/ci/trust-configs/{id}/allow` (step-up): `{refusal_id}` names
   a verified refusal (`GET /ci/trust-refusals`, `data[].id`), read for the
   session's tenant (another tenant's id is not found). Only when this

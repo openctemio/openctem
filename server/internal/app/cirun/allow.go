@@ -130,7 +130,9 @@ func (s *Service) AllowInTrustConfig(ctx context.Context, tenantID, id, refusalI
 	enabled, manage := cur.Enabled, cur.ManageScope
 	next, err := s.UpdateTrustConfig(ctx, tenantID, id, TrustConfigInput{Name: cur.Name, Provider: string(cur.Provider),
 		Issuer: cur.Issuer, Audience: cur.Audience, DefaultBranch: cur.DefaultBranch, Rules: rules,
-		Enabled: &enabled, ManageScope: &manage}, a)
+		Enabled: &enabled, ManageScope: &manage,
+		// Rules were computed from cur: refuse rather than undo a change made since.
+		ExpectedUpdatedAt: &cur.UpdatedAt}, a)
 	if err != nil {
 		return nil, Allowed{}, false, err
 	}
