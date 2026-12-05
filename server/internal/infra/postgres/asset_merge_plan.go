@@ -257,6 +257,7 @@ var assetMergeSpecialRefs = map[string]string{
 	"dash_asset_day.asset_id":                  "derived dashboard facts: the merged asset's are deleted and the kept asset is marked for a recompute",
 	"dash_asset_rank.asset_id":                 "derived dashboard facts: the merged asset's are deleted and the kept asset is marked for a recompute",
 	"dash_dirty_assets.asset_id":               "the merged asset's change marks are deleted; the kept asset is marked",
+	"dash_dirty_parked.asset_id":               "the merged asset's parked entry is deleted with its change marks; the kept asset is marked",
 	"compliance_posture.asset_id":              "derived compliance posture: the merged asset's rows are deleted and the kept asset is marked for a recompute",
 	"asset_dedup_review.keep_asset_id":         "other pending reviews about a merged asset are dropped",
 	"asset_dedup_review.merge_asset_ids":       "other pending reviews about a merged asset are dropped",
@@ -402,7 +403,7 @@ func mergeAssetAddresses(ctx context.Context, tx *sql.Tx, tenantID, keepID strin
 // loop recomputes it from the findings it received. Runs last: moving the
 // findings above marked the merged assets too.
 func mergeDashboardFacts(ctx context.Context, tx *sql.Tx, tenantID, keepID string, mergeIDs []string) error {
-	for _, table := range []string{"dash_asset_state", "dash_asset_day", "dash_asset_rank", "dash_dirty_assets", "compliance_posture"} {
+	for _, table := range []string{"dash_asset_state", "dash_asset_day", "dash_asset_rank", "dash_dirty_assets", "dash_dirty_parked", "compliance_posture"} {
 		//nolint:gosec // G201: table names come from the fixed list above.
 		q := fmt.Sprintf(`DELETE FROM %s WHERE tenant_id = $1 AND asset_id = ANY($2)`, table)
 		if _, err := tx.ExecContext(ctx, q, tenantID, pq.Array(mergeIDs)); err != nil {

@@ -295,6 +295,15 @@ groups:
           description: The dashboard-facts controller is not keeping up (stopped, failing, or a write storm); dashboards show older numbers.
           runbook_url: https://github.com/openctemio/openctem/blob/develop/server/docs/operations/monitoring.md#dashboardfactslagging
 
+      - alert: DashboardFactsParked
+        expr: max(openctem_dashboard_fact_parked_assets) > 0
+        for: 30m
+        labels: {severity: warning, component: api}
+        annotations:
+          summary: '{{ $value | humanize }} asset(s) parked out of the dashboard change queue'
+          description: Changes of these assets could not be processed within the queue bound; they are retried on their own with a growing delay and their dashboard numbers are older than the rest.
+          runbook_url: https://github.com/openctemio/openctem/blob/develop/server/docs/operations/monitoring.md#dashboardfactsparked
+
       - alert: DashboardFactsDrift
         expr: sum(increase(openctem_dashboard_fact_drift_rows_total[1d])) > 0
         labels: {severity: warning, component: api}
