@@ -61,6 +61,7 @@ import {
   Crosshair,
   DatabaseZap,
   FileBadge,
+  GitCompareArrows,
   FileCode2,
   FileSpreadsheet,
   FileSliders,
@@ -583,6 +584,15 @@ const coreSettingsNav: SettingsNavGroup[] = [
         ],
       },
       {
+        id: 'branch-status',
+        title: 'Branch status',
+        description: "When a branch's finding state reads not scanned since.",
+        url: '/settings/branch-status',
+        icon: GitCompareArrows,
+        permission: Permission.SettingsRead,
+        keywords: ['branch', 'protected', 'release', 'not scanned', 'stale', 'backport'],
+      },
+      {
         id: 'leaked-credentials',
         title: 'Leaked credentials',
         description: 'Whether imported leaked passwords, tokens and keys are kept.',
@@ -963,7 +973,7 @@ const coreSettingsNav: SettingsNavGroup[] = [
       {
         id: 'scanner-content',
         section: 'content',
-        title: 'Content freshness',
+        title: 'Scanner content',
         description: 'How fresh vulnerability databases, templates and rules must be.',
         url: '/settings/scanning/content',
         icon: DatabaseZap,

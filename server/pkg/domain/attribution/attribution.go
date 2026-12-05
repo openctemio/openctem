@@ -178,6 +178,11 @@ const (
 	// anyone can mint a certificate with any names, so it only proposes the
 	// name as a candidate and never confirms or scopes it on its own.
 	RuleCertificateSAN Rule = "certificate_san"
+	// RuleEdgeReported: an edge sensor of the tenant reported the asset from
+	// outside the network (RFC-159). Medium, like a name the tenant's own
+	// scan discovered: it brings the name in as a candidate and never
+	// confirms one on its own (no strong rule).
+	RuleEdgeReported Rule = "edge_reported"
 )
 
 // Class is the strength class of a rule.
@@ -200,6 +205,7 @@ var rules = map[Rule]ruleDef{
 	RuleTenantScanned:      {0.95, ClassStrong},
 	RuleAssertedRoot:       {0.85, ClassMedium},
 	RuleScanDiscovered:     {0.60, ClassMedium},
+	RuleEdgeReported:       {0.60, ClassMedium},
 	RuleCertificateSAN:     {0.40, ClassWeak},
 }
 

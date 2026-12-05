@@ -20,6 +20,7 @@ import { useTenant } from '@/context/tenant-provider'
 import { useMembers } from '@/features/organization/api/use-members'
 import { useAssignableMembers } from '../api/use-assignable-members'
 import { useSearchQuery } from '@/hooks/use-search-query'
+import { initials } from '@/lib/initials'
 
 // Max members to display in dropdown
 const MAX_DISPLAY_MEMBERS = 5
@@ -75,15 +76,6 @@ interface AssigneeSelectProps {
    * "Select a person".
    */
   title?: string
-}
-
-function getInitials(name: string): string {
-  return name
-    .split(' ')
-    .map((n) => n[0])
-    .join('')
-    .toUpperCase()
-    .slice(0, 2)
 }
 
 export function AssigneeSelect({
@@ -218,7 +210,7 @@ export function AssigneeSelect({
             value.name ? (
               <>
                 <Avatar className="h-5 w-5">
-                  <AvatarFallback className="text-xs">{getInitials(value.name)}</AvatarFallback>
+                  <AvatarFallback className="text-xs">{initials(value.name)}</AvatarFallback>
                 </Avatar>
                 {/* A person's name: it may end in an ellipsis, the whole name
                     held by its title. */}
@@ -321,7 +313,7 @@ export function AssigneeSelect({
                     >
                       <Avatar className="h-5 w-5 shrink-0">
                         <AvatarFallback className="text-cap">
-                          {getInitials(member.name || 'U')}
+                          {initials(member.name)}
                         </AvatarFallback>
                       </Avatar>
                       <div className="flex-1 min-w-0">

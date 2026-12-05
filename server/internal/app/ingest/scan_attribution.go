@@ -40,6 +40,10 @@ type ScanProvenance struct {
 	// Platform: a shared platform sensor scanned. The evidence then names
 	// the platform, never the sensor (its id is operator infrastructure).
 	Platform bool
+	// Edge is the edge link that reported the assets (RFC-159): the
+	// evidence is edge_reported under the source "edge:<link>", which never
+	// confirms an asset on its own. SensorID is zero then.
+	Edge string
 }
 
 // ScannedAsset is one persisted asset a sensor report created or changed.
@@ -126,4 +130,24 @@ func scanStampTargets(binding Binding, scope *alterScope, assetMap map[string]sh
 		out = append(out, a)
 	}
 	return out
+}
+
+// stampEdgeAttribution records edge_reported evidence for the assets an
+// edge page's report created or updated (RFC-159). Best effort, like
+// stampScanAttribution. The edge widens nothing: a new name stays a
+// candidate unless the tenant's own scope join or a verified domain
+// confirms it.
+func (s *Service) stampEdgeAttribution(ctx context.Context, tenantID shared.ID, scope *alterScope, link, reportID string) {
+	if s.scanAttribution == nil || scope == nil || link == "" || len(scope.seen) == 0 {
+		return
+	}
+	assets := make([]ScannedAsset, 0, len(scope.seen))
+	for id, seen := range scope.seen {
+		assets = append(assets, ScannedAsset{ID: id, Name: seen.name, Type: seen.typ, Created: seen.created})
+	}
+	prov := ScanProvenance{ReportID: reportID, ObservedAt: time.Now().UTC(), Edge: link}
+	if err := s.scanAttribution.StampScanned(ctx, tenantID, assets, prov); err != nil {
+		s.logger.Warn("ingest: edge attribution not recorded", "tenant_id", tenantID.String(),
+			"assets", len(assets), "error", logger.SanitizeError(err))
+	}
 }

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { CIRunsView } from '../components/ci-runs-view'
 import { ApiClientError } from '@/lib/api/error-handler'
@@ -47,6 +47,7 @@ let gatePolicies: unknown[] = []
 let overrides: unknown[] = []
 let refusals: unknown[] = []
 let pipelines: unknown[] = []
+let unverified: { data?: unknown; error?: unknown } = { data: { data: [] } }
 const mockDeletePolicy = vi.fn()
 const mockDeleteTrust = vi.fn()
 const mockSavePolicy = vi.fn()
@@ -91,6 +92,7 @@ vi.mock('../api/use-ci', async (importOriginal) => ({
   useTrustRefusals: () => ({ data: { data: refusals }, isLoading: false, mutate: vi.fn() }),
   useSCMApps: () => ({ data: { data: [], gitlab: [] }, isLoading: false, mutate: vi.fn() }),
   useCIPipelines: () => ({ data: { data: pipelines }, isLoading: false }),
+  useUnverifiedRefusals: () => ({ ...unverified, isLoading: false, mutate: vi.fn() }),
 }))
 
 // Repository names (one list request in the app): asset id -> name.
@@ -629,7 +631,7 @@ const ghTrust = {
   audience: 'openctem:tenant:t-123',
   enabled: true,
   last_used_at: '2026-10-05T10:00:00Z',
-  rules: { owners: ['acme'] },
+  rules: { owners: ['acme'], refs: ['main'] },
 }
 
 /** Opens the full rules form the way a person does: Connect a CI provider, then every rule. */
@@ -649,6 +651,94 @@ describe('CIConnections (Connections tab)', () => {
     ciSettings = { require_oidc: true }
     mockDeleteTrust.mockReset()
     mockSaveTrust.mockReset()
+    unverified = { data: { data: [] } }
+  })
+
+  it('lists tokens refused before verification with the reason and its fix', () => {
+    trust = []
+    unverified = {
+      data: {
+        data: [
+          {
+            issuer: 'https://gitlab.example.com/gitlab/',
+            reason: 'no_configuration',
+            nearest_issuer: 'https://gitlab.example.com/gitlab',
+            difference: 'trailing_slash',
+            count: 3,
+            first_seen: new Date(Date.now() - 3_600_000).toISOString(),
+            last_seen: new Date().toISOString(),
+          },
+          {
+            issuer: 'https://gitlab.example.com',
+            reason: 'keys_unavailable',
+            cause: 'tls',
+            count: 1,
+            first_seen: new Date().toISOString(),
+            last_seen: new Date().toISOString(),
+          },
+          {
+            issuer: 'https://gitlab.example.com',
+            reason: 'not_verified',
+            cause: 'audience',
+            count: 2,
+            first_seen: new Date().toISOString(),
+            last_seen: new Date().toISOString(),
+          },
+          {
+            issuer: 'https://ci.example.com',
+            reason: 'keys_unavailable',
+            cause: 'a_cause_added_later',
+            count: 1,
+            first_seen: new Date().toISOString(),
+            last_seen: new Date().toISOString(),
+          },
+        ],
+        configured_issuers: [],
+      },
+    }
+    render(<CIConnections />)
+    // Shown even with no connection: an unknown address is the usual first mistake.
+    const rows = screen.getAllByTestId('ci-unverified-row')
+    expect(rows).toHaveLength(4)
+    expect(rows[0]).toHaveTextContent('No connection uses this address')
+    expect(rows[0]).toHaveTextContent('differ in a trailing slash')
+    expect(rows[0]).toHaveTextContent('3 times')
+    expect(rows[1]).toHaveTextContent('does not trust the TLS certificate')
+    expect(rows[2]).toHaveTextContent('openctem:tenant:t-123')
+    // An unknown cause falls back to the reason's own fix, never a raw code.
+    expect(rows[3]).toHaveTextContent('could not use the signing keys')
+    expect(rows[3]).not.toHaveTextContent('a_cause_added_later')
+  })
+
+  it('tells a failed list of unverified refusals apart from an empty one', () => {
+    trust = [ghTrust]
+    unverified = { error: new Error('boom') }
+    render(<CIConnections />)
+    const section = screen.getByTestId('ci-unverified-refusals')
+    expect(within(section).queryByTestId('ci-unverified-none')).not.toBeInTheDocument()
+    expect(within(section).getByRole('button', { name: /try again|retry/i })).toBeInTheDocument()
+  })
+
+  it('keeps "every project on this GitLab" when another rule is saved', async () => {
+    trust = [
+      {
+        ...ghTrust,
+        id: 'all',
+        name: 'GitLab all',
+        provider: 'gitlab',
+        issuer: 'https://gitlab.example.com',
+        rules: { all_repositories: true, notify_new_groups: true, require_protected_ref: true },
+      },
+    ]
+    mockSaveTrust.mockResolvedValue(trust[0])
+    render(<CIConnections />)
+    await userEvent.click(screen.getByRole('button', { name: /^GitLab all/ }))
+    await userEvent.click(screen.getByRole('tab', { name: 'Rules' }))
+    expect(screen.getByTestId('ci-trust-all-projects')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: /^save/i }))
+    await waitFor(() => expect(mockSaveTrust).toHaveBeenCalled())
+    const body = mockSaveTrust.mock.calls[0][0].body
+    expect(body.rules).toMatchObject({ all_repositories: true, notify_new_groups: true })
   })
 
   it('opens with one status line, then one line per configuration, no section headings', () => {
@@ -816,7 +906,7 @@ describe('CIConnections (Connections tab)', () => {
         at: new Date().toISOString(),
         repository: 'acme/api',
         provider: 'github',
-        reasons: ['owner_not_allowed'],
+        reasons: ['replay'],
         now: { state: 'unknown' },
       },
     ]
@@ -831,6 +921,64 @@ describe('CIConnections (Connections tab)', () => {
     await userEvent.click(within(list).getByRole('button', { name: 'Allow feature/*' }))
     expect(screen.getByRole('tab', { name: 'Rules', selected: true })).toBeInTheDocument()
     expect(mockSaveTrust).not.toHaveBeenCalled()
+  })
+
+  it('Health never asks to allow a branch the rules already admit, and folds old rows', async () => {
+    trust = [
+      {
+        ...ghTrust,
+        provider: 'gitlab',
+        rules: { owners: ['acme'], refs: ['feature/*', 'develop'] },
+      },
+    ]
+    const days = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString()
+    refusals = [
+      // An old record the server could not judge again; feature/* is already listed.
+      {
+        at: days(14),
+        repository: 'acme/web',
+        provider: 'gitlab',
+        ref: 'refs/heads/feature/T-1-x',
+        event: 'merge_request_event',
+        reasons: ['ref_not_allowed'],
+        now: { state: 'unknown' },
+      },
+      // Still refused, but its last job is older than the headline window.
+      {
+        at: days(10),
+        repository: 'acme/web',
+        provider: 'gitlab',
+        ref: 'refs/heads/hotfix',
+        reasons: ['ref_not_allowed'],
+        now: { state: 'refused', reasons: ['ref_not_allowed'] },
+      },
+      // An old record whose cause is a rule the record cannot be judged by.
+      {
+        at: days(12),
+        repository: 'acme/web',
+        provider: 'gitlab',
+        ref: 'refs/heads/develop',
+        reasons: ['ref_not_protected'],
+        now: { state: 'unknown' },
+      },
+    ]
+    render(<CIConnections />)
+    await userEvent.click(screen.getByRole('button', { name: /^GitLab acme|^GitHub acme/ }))
+    expect(screen.getByTestId('ci-sheet-health')).toHaveTextContent(
+      'No job refused in the last 7 days'
+    )
+    const list = screen.getByTestId('ci-health-refusals')
+    expect(list).toHaveTextContent('No job still refused by the current rules in the last 7 days.')
+    expect(screen.queryByRole('button', { name: 'Allow feature/*' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Allow branch feature/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Older (1)' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Cannot be checked again (1)' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Allowed by the current rules (1)' }))
+    const allowed = screen.getByTestId('ci-refusals-allowed-list')
+    expect(within(allowed).getByTestId('ci-refusal-allowed-by')).toHaveTextContent(
+      'The current rules allow this now; this record is from before the change.'
+    )
+    expect(within(allowed).queryAllByRole('button')).toHaveLength(0)
   })
 
   it('"see why" lists every recent refused job in a sheet', async () => {
@@ -866,7 +1014,7 @@ describe('CIConnections (Connections tab)', () => {
 
   it('a reader sees the rules as text, with no editor and no delete', async () => {
     perms = ['scans:ci:read']
-    trust = [ghTrust]
+    trust = [{ ...ghTrust, rules: { owners: ['acme'] } }]
     render(<CIConnections />)
     expect(screen.queryByTestId('ci-connections-see-why')).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: /^GitHub acme/ }))

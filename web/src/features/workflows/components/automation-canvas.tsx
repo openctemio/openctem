@@ -23,7 +23,7 @@ import { useTranslation } from '@/context/i18n-provider'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { makeIsValidConnection } from '@/components/flow/connection-rules'
+import { connectionMessageText, makeIsValidConnection } from '@/components/flow/connection-rules'
 import { cn } from '@/lib/utils'
 import type { WorkflowCatalog, WorkflowNodeType } from '@/lib/api/workflow-types'
 import {
@@ -434,8 +434,8 @@ export function AutomationCanvas({
   )
   const onConnectEnd = useCallback(() => {
     const r = lastRefusal()
-    if (r) toast.error(r.reason)
-  }, [lastRefusal])
+    if (r) toast.error(connectionMessageText(t, r.reason))
+  }, [lastRefusal, t])
 
   const unreachable = useMemo(() => {
     const ids = new Set(unreachableNodes(nodes, edges))

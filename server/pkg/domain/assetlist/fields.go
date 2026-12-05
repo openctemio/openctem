@@ -494,6 +494,7 @@ func discoveryRuleNames() []string {
 	return []string{
 		string(attribution.RuleVerifiedRoot), string(attribution.RuleAssertedRoot), string(attribution.RuleTenantScanned),
 		string(attribution.RuleScanDiscovered), string(attribution.RuleMatchesScopeTarget), string(attribution.RuleCertificateSAN),
+		string(attribution.RuleEdgeReported),
 	}
 }
 

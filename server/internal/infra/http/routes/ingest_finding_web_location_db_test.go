@@ -42,7 +42,8 @@ func fwlReport() *ctis.Report {
 				Parameter: &ctis.WebParameter{Location: ctis.ParamLocationQuery, Name: "q=" + webSecret}}),
 			// No ref: the method and the URL template name /items/{int}.
 			dast("SQLi in item", "sqli-error", "/items/9", &ctis.WebLocation{URL: fwlOrigin + "/items/9", Method: "GET", StatusCode: 200}),
-			// A path no endpoint records: the method is kept, no link.
+			// A path no endpoint records: the finding proves it, so it is
+			// recorded (source dast) and the finding is linked to it.
 			dast("Debug page", "debug-page", "/debug", &ctis.WebLocation{URL: fwlOrigin + "/debug", Method: "GET"}),
 		},
 	}
@@ -86,7 +87,7 @@ func TestIngest_FindingKeepsWebLocationAndEndpoint_DB(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if out.EndpointsCreated != 2 || out.FindingsCreated != 3 {
+	if out.EndpointsCreated != 3 || out.FindingsCreated != 3 {
 		t.Fatalf("endpoints %d findings %d (errors %v)", out.EndpointsCreated, out.FindingsCreated, out.Errors)
 	}
 	got := fwlRows(t, h)
@@ -96,7 +97,7 @@ func TestIngest_FindingKeepsWebLocationAndEndpoint_DB(t *testing.T) {
 	if want := (fwlRow{"GET", "", "", 200, "GET /items/{int}"}); got["SQLi in item"] != want {
 		t.Errorf("template-matched finding = %+v, want %+v", got["SQLi in item"], want)
 	}
-	if want := (fwlRow{"GET", "", "", 0, ""}); got["Debug page"] != want {
+	if want := (fwlRow{"GET", "", "", 0, "GET /debug"}); got["Debug page"] != want {
 		t.Errorf("unrecorded path finding = %+v, want %+v", got["Debug page"], want)
 	}
 
@@ -123,7 +124,7 @@ func TestIngest_FindingKeepsWebLocationAndEndpoint_DB(t *testing.T) {
 			linked[f.Method+" "+f.Template] = true
 		}
 	}
-	if !linked["POST /login"] || !linked["GET /items/{int}"] || len(linked) != 2 {
+	if !linked["POST /login"] || !linked["GET /items/{int}"] || !linked["GET /debug"] || len(linked) != 3 {
 		t.Fatalf("linked path findings = %v", linked)
 	}
 
@@ -179,8 +180,9 @@ func TestFindingWebLocation_NeverLinksAcrossTenants_DB(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if n := scalar(t, h.db, `SELECT count(*) FROM finding_web_locations WHERE tenant_id = $1 AND endpoint_id IS NOT NULL
-		AND finding_id = (SELECT id FROM findings WHERE tenant_id = $1 AND fingerprint = $2)`, h.tenantID, fp); n != 0 {
+	if n := scalar(t, h.db, `SELECT count(*) FROM finding_web_locations WHERE tenant_id = $1
+		AND endpoint_id IN (SELECT id FROM web_endpoints WHERE tenant_id = $3)
+		AND finding_id = (SELECT id FROM findings WHERE tenant_id = $1 AND fingerprint = $2)`, h.tenantID, fp, tenantB.String()); n != 0 {
 		t.Fatal("a finding was linked to another tenant's endpoint")
 	}
 	// And tenant B's fingerprint space is not reachable either.

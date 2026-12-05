@@ -102,41 +102,65 @@ func (r *CIRunRepository) CreateTrustConfig(ctx context.Context, c *cirun.TrustC
 	if err != nil {
 		return err
 	}
-	_, err = r.db.ExecContext(ctx, `INSERT INTO ci_trust_configs
+	// The stored updated_at (microseconds) is the version a later change
+	// must name, so it is read back rather than kept from Go.
+	err = r.db.QueryRowContext(ctx, `INSERT INTO ci_trust_configs
 		(id, tenant_id, name, provider, issuer, audience, rules, default_branch, enabled, created_by, created_at, updated_at, manage_scope,
 		 key_source, signing_keys, signing_keys_updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $11, $12, $13, $14, $15)`,
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $11, $12, $13, $14, $15)
+		RETURNING updated_at`,
 		c.ID.String(), c.TenantID.String(), c.Name, string(c.Provider), c.Issuer, c.Audience, rules,
 		c.DefaultBranch, c.Enabled, nullID(c.CreatedBy), c.CreatedAt, c.ManageScope,
-		trustKeySource(c), nullString(c.SigningKeys), c.SigningKeysUpdatedAt)
+		trustKeySource(c), nullString(c.SigningKeys), c.SigningKeysUpdatedAt).Scan(&c.UpdatedAt)
 	if isUniqueViolation(err) {
 		return cirun.ErrTrustConfigExists
 	}
 	return err
 }
 
-// UpdateTrustConfig changes a configuration of the tenant.
+// UpdateTrustConfig changes a configuration of the tenant, only while it is
+// still at the version c was read at (c.UpdatedAt): a read-modify-write that
+// raced another change (an administrator's edit, a new-repository approval,
+// an "allow" fix) gets ErrTrustConfigChanged instead of undoing it. The new
+// version is strictly later than the old one even within one microsecond.
 func (r *CIRunRepository) UpdateTrustConfig(ctx context.Context, c *cirun.TrustConfig) error {
 	rules, err := json.Marshal(c.Rules)
 	if err != nil {
 		return err
 	}
-	res, err := r.db.ExecContext(ctx, `UPDATE ci_trust_configs
-		SET name = $3, issuer = $4, audience = $5::text, rules = $6, default_branch = $7, enabled = $8, manage_scope = $9, updated_at = NOW(),
+	var version time.Time
+	err = r.db.QueryRowContext(ctx, `UPDATE ci_trust_configs
+		SET name = $3, issuer = $4, audience = $5::text, rules = $6, default_branch = $7, enabled = $8, manage_scope = $9,
+			updated_at = GREATEST(clock_timestamp(), updated_at + interval '1 microsecond'),
 			key_source = $10, signing_keys = $11, signing_keys_updated_at = $12,
 			-- A changed audience withdraws the trust: no legacy audience survives it.
 			legacy_audience = CASE WHEN audience = $5::text THEN legacy_audience END,
 			legacy_audience_until = CASE WHEN audience = $5::text THEN legacy_audience_until END
-		WHERE tenant_id = $1 AND id = $2`,
+		WHERE tenant_id = $1 AND id = $2 AND updated_at = $13
+		RETURNING updated_at`,
 		c.TenantID.String(), c.ID.String(), c.Name, c.Issuer, c.Audience, rules, c.DefaultBranch, c.Enabled, c.ManageScope,
-		trustKeySource(c), nullString(c.SigningKeys), c.SigningKeysUpdatedAt)
+		trustKeySource(c), nullString(c.SigningKeys), c.SigningKeysUpdatedAt, c.UpdatedAt).Scan(&version)
 	if isUniqueViolation(err) {
 		return cirun.ErrTrustConfigExists
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		// Not this tenant's (or gone), or changed since it was read.
+		var exists bool
+		if err := r.db.QueryRowContext(ctx,
+			`SELECT EXISTS (SELECT 1 FROM ci_trust_configs WHERE tenant_id = $1 AND id = $2)`,
+			c.TenantID.String(), c.ID.String()).Scan(&exists); err != nil {
+			return err
+		}
+		if exists {
+			return cirun.ErrTrustConfigChanged
+		}
+		return cirun.ErrTrustConfigNotFound
 	}
 	if err != nil {
 		return err
 	}
-	return requireOneRow(res, cirun.ErrTrustConfigNotFound)
+	c.UpdatedAt = version
+	return nil
 }
 
 // TrustConfigTenants lists the tenants that have trust configurations
@@ -782,6 +806,32 @@ func (r *CIRunRepository) RunFindingsOverCap(ctx context.Context, tenantID, runI
 		return false, cirun.ErrRunNotFound
 	}
 	return over, err
+}
+
+// RecordRunCoverageGap counts a report that was not a trusted full scan or
+// that dropped an item (tenant-scoped).
+func (r *CIRunRepository) RecordRunCoverageGap(ctx context.Context, tenantID, runID shared.ID) error {
+	res, err := r.db.ExecContext(ctx, `UPDATE ci_runs SET coverage_gaps = coverage_gaps + 1, updated_at = NOW()
+		WHERE tenant_id = $1 AND id = $2`, tenantID.String(), runID.String())
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return cirun.ErrRunNotFound
+	}
+	return nil
+}
+
+// RunCoverageGaps returns how many of the run's reports were not trusted
+// full scans or dropped an item (tenant-scoped).
+func (r *CIRunRepository) RunCoverageGaps(ctx context.Context, tenantID, runID shared.ID) (int, error) {
+	var n int
+	err := r.db.QueryRowContext(ctx, `SELECT coverage_gaps FROM ci_runs WHERE tenant_id = $1 AND id = $2`,
+		tenantID.String(), runID.String()).Scan(&n)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, cirun.ErrRunNotFound
+	}
+	return n, err
 }
 
 // runFindingColumns are the columns scanRunFindings reads, from findings f.

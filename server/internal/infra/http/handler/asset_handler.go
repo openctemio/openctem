@@ -775,7 +775,7 @@ func (h *AssetHandler) handleServiceError(w http.ResponseWriter, err error) {
 // @Param  monitoring_state  query  []string  false  "monitoring state: any of (comma list)"  collectionFormat(csv)  Enums(irrelevant, out_of_scope, inactive, pending_decision, unvalidated, not_monitored, monitored)
 // @Param  liveness  query  []string  false  "liveness: any of (comma list)"  collectionFormat(csv)  Enums(alive, unreachable, unresolvable, gone, unknown)
 // @Param  primary  query  boolean  false  "the organization's root domains equals"
-// @Param  discovered_by  query  []string  false  "discovered by: any of (comma list)"  collectionFormat(csv)  Enums(fqdn_under_verified_root, fqdn_under_asserted_root, tenant_scanned, tenant_scan_discovered, matches_scope_target, certificate_san)
+// @Param  discovered_by  query  []string  false  "discovered by: any of (comma list)"  collectionFormat(csv)  Enums(fqdn_under_verified_root, fqdn_under_asserted_root, tenant_scanned, tenant_scan_discovered, matches_scope_target, certificate_san, edge_reported)
 // @Param  discovery_technique  query  []string  false  "discovery technique: any of (comma list)"  collectionFormat(csv)
 // @Param  confidence_gte  query  integer  false  "attribution confidence (0-100) at least"
 // @Param  confidence_lte  query  integer  false  "attribution confidence (0-100) at most"
@@ -952,7 +952,7 @@ func (h *AssetHandler) Search(w http.ResponseWriter, r *http.Request) {
 // @Param  monitoring_state  query  []string  false  "monitoring state: any of (comma list)"  collectionFormat(csv)  Enums(irrelevant, out_of_scope, inactive, pending_decision, unvalidated, not_monitored, monitored)
 // @Param  liveness  query  []string  false  "liveness: any of (comma list)"  collectionFormat(csv)  Enums(alive, unreachable, unresolvable, gone, unknown)
 // @Param  primary  query  boolean  false  "the organization's root domains equals"
-// @Param  discovered_by  query  []string  false  "discovered by: any of (comma list)"  collectionFormat(csv)  Enums(fqdn_under_verified_root, fqdn_under_asserted_root, tenant_scanned, tenant_scan_discovered, matches_scope_target, certificate_san)
+// @Param  discovered_by  query  []string  false  "discovered by: any of (comma list)"  collectionFormat(csv)  Enums(fqdn_under_verified_root, fqdn_under_asserted_root, tenant_scanned, tenant_scan_discovered, matches_scope_target, certificate_san, edge_reported)
 // @Param  discovery_technique  query  []string  false  "discovery technique: any of (comma list)"  collectionFormat(csv)
 // @Param  confidence_gte  query  integer  false  "attribution confidence (0-100) at least"
 // @Param  confidence_lte  query  integer  false  "attribution confidence (0-100) at most"

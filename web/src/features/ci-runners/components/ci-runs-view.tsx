@@ -58,6 +58,8 @@ import { useCIRun, useCIRuns } from '../api/use-ci'
 import { baselineCounts, missingCodeHost, runAttempts } from '../lib/gate-settings'
 import { INFO_REASON_CODES, PROVIDER_LABEL, REASON_LABEL, shortSHA } from '../lib/ci'
 import { repositoryPath } from '../lib/pipeline'
+import { runScanLines } from '../lib/scan-health'
+import { HealthLines } from './ci-pipeline-cells'
 import type { CIGateReason, CIRun, CIVerdictFilter } from '../types'
 import { CIOverrides } from './ci-overrides'
 import { useTranslation } from '@/context/i18n-provider'
@@ -137,7 +139,9 @@ function RefCell({ run, attempt }: { run: CIRun; attempt?: { attempt: number; of
         ) : (
           <GitBranch className="size-3.5 shrink-0" aria-hidden />
         )}
-        <span className="truncate">{run.branch || run.ref}</span>
+        <span className="truncate" title={run.branch || run.ref}>
+          {run.branch || run.ref}
+        </span>
         {run.pull_request && <span className="text-muted-foreground">#{run.pull_request}</span>}
       </span>
       <span className="font-mono text-xs text-muted-foreground">
@@ -229,7 +233,11 @@ export function runColumns(
       id: 'started',
       header: t('scans.ci.col.started', 'Started'),
       cell: ({ row }) => (
-        <RelativeTime date={row.original.created_at} className="text-sm text-muted-foreground" />
+        <RelativeTime
+          date={row.original.created_at}
+          past
+          className="text-sm text-muted-foreground"
+        />
       ),
     },
   ]
@@ -734,6 +742,7 @@ export function CIRunSheet({ id, onClose }: { id: string | null; onClose: () => 
                       <span className={run.scan_failures > 0 ? 'text-destructive' : undefined}>
                         {run.scan_failures}
                       </span>
+                      <HealthLines lines={runScanLines(run, t)} testId="ci-run-scan-problems" />
                     </Row>
                   )}
                   {v?.repo_file && (

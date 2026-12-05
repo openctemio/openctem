@@ -242,7 +242,9 @@ func (h *SCMAppHandler) Remove(w http.ResponseWriter, r *http.Request) {
 
 // SCMGitLabConnectRequest is a GitLab group access token to store.
 type SCMGitLabConnectRequest struct {
-	// Host is the GitLab host (default gitlab.com).
+	// Host is the GitLab address (default gitlab.com): a host, an optional
+	// port and an optional path for an instance under a relative URL root
+	// ("example.com:8443/gitlab").
 	Host  string `json:"host"`
 	Group string `json:"group"`
 	// Token is a group access token with the api scope (Developer role or

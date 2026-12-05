@@ -207,6 +207,17 @@ func (st *setApplyState) resolve(ctx context.Context, tx *sql.Tx, ref asset.SetR
 	if observed && !o.ObservedAt.IsZero() && o.ObservedAt.Before(seen) {
 		seen = o.ObservedAt
 	}
+	if observed && ref.Attribute == asset.SetAttrTechnologies && len(removed) > 0 {
+		// The source looked and the technology is gone: the software it
+		// stood for is no longer observed (asset_technology_software.go).
+		n, err := endRemovedTechnologyLinksTx(ctx, tx, st.tenantID, ref.AssetID, removed, res.Elements, o.ObservedAt)
+		if err != nil {
+			return err
+		}
+		if n > 0 {
+			st.result.SoftwareGone = append(st.result.SoftwareGone, ref.AssetID)
+		}
+	}
 	if err := writeResolvedSet(ctx, tx, st.tenantID, ref, a, res.Elements, st.now, seen); err != nil {
 		return err
 	}

@@ -827,15 +827,19 @@ func (r *KEVRepository) GetRansomwareRelated(ctx context.Context, limit int) ([]
 func (r *KEVRepository) CountTenantOpenKEV(ctx context.Context, tenantID shared.ID, scope *shared.DataScope) (threatintel.TenantKEVCounts, error) {
 	inScope, args := dataScopeCond("f.asset_id", scope, []any{tenantID.String()})
 	//nolint:gosec // G202: inScope is built from fixed SQL and numbered placeholders
+	// The rows are the ones the findings list's is_in_kev=true filter selects
+	// (the finding's KEV flag, which the catalog sync keeps in step), and the
+	// splits are its kev_past_due and kev_ransomware filters, so each number
+	// opens a list of the same size.
 	query := `
 		SELECT COUNT(*),
-			COUNT(*) FILTER (WHERE kc.due_date IS NOT NULL AND kc.due_date < NOW()),
-			COUNT(*) FILTER (WHERE kc.known_ransomware_campaign_use IS NOT NULL
-				AND kc.known_ransomware_campaign_use <> 'Unknown'),
+			COUNT(*) FILTER (WHERE kc.due_date < NOW()),
+			COUNT(*) FILTER (WHERE kc.known_ransomware_campaign_use = 'Known'),
 			COUNT(*) FILTER (WHERE kc.date_added >= NOW() - INTERVAL '30 days')
 		FROM findings f
-		JOIN kev_catalog kc ON kc.cve_id = f.cve_id
+		LEFT JOIN kev_catalog kc ON kc.cve_id = f.cve_id
 		WHERE f.tenant_id = $1
+			AND f.is_in_kev
 			AND ` + openFindingStatusClause + pentestVisibilityExcl(ctx, "f") + `
 			AND ` + inScope
 	var c threatintel.TenantKEVCounts

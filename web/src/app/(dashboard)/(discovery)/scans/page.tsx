@@ -1,5 +1,6 @@
 'use client'
 
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { ListCount, ListTitleRow } from '@/features/shared/components/list-title-row'
 import { IntensityBadge } from '@/features/scans/components/intensity-badge'
 import * as React from 'react'
@@ -653,7 +654,10 @@ function ConfigurationsTab() {
               title={`${label} (${kindLabel})`}
             >
               <span className="min-w-0 truncate text-sm">{label}</span>
-              <span className="shrink-0 text-xs text-muted-foreground">{kindLabel}</span>
+              {/* What it runs stays readable; its kind gives way first. */}
+              <span className="min-w-0 shrink-[1000] truncate text-xs text-muted-foreground">
+                {kindLabel}
+              </span>
             </div>
           )
         },
@@ -702,7 +706,7 @@ function ConfigurationsTab() {
           row.original.total_runs > 0 ? (
             <RunHistory runs={row.original.recent_runs} />
           ) : (
-            <span className="text-muted-foreground">-</span>
+            <EmptyCell />
           ),
       },
       {

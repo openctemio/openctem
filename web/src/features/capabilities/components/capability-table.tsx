@@ -1,5 +1,6 @@
 'use client'
 
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { capabilitySwatch } from '@/lib/capability-colors'
 import { TAG_SWATCH_CLASS } from '@/lib/tag-colors'
 import type * as React from 'react'
@@ -49,7 +50,7 @@ function UsageCell({
   availability: Map<string, ToolAvailabilityItem> | null
 }) {
   const { t } = useTranslation()
-  if (!stats) return <span className="text-muted-foreground">-</span>
+  if (!stats) return <EmptyCell />
   const ready = availability
     ? (stats.tool_names ?? []).filter((n) => {
         const a = availability.get(n)

@@ -2,6 +2,7 @@
 
 import * as React from 'react'
 import { cn } from '@/lib/utils'
+import { reachableRows } from '@/lib/list-reach'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { useTranslation } from '@/context/i18n-provider'
 import {
@@ -606,6 +607,17 @@ function valueSays(el: Element | null | undefined, titleText: string): boolean {
  * keeps its two lines. An owner (a person, a team, an e-mail) is one line
  * too: a row of a list is one line (owner 2026-11-30).
  */
+/**
+ * A fixed-size control in a one-line cell (and a plain box that only wraps
+ * one) keeps its whole size and is never clipped. Exported for the test.
+ */
+export const CELL_CONTROL_WHOLE_CLASS = cn(
+  // The selectors are as specific as the truncating rules below they undo
+  // (`div:not(.flex):not(.inline-flex):not(.grid)`, `.inline-flex`).
+  '[&_[role][role]:is([role=switch],[role=checkbox],[role=radio])]:shrink-0 [&_[role][role]:is([role=switch],[role=checkbox],[role=radio])]:max-w-none',
+  '[&_:not(.flex):not(.inline-flex):not(.grid):has(>:is([role=switch],[role=checkbox],[role=radio]))]:shrink-0 [&_:not(.flex):not(.inline-flex):not(.grid):has(>:is([role=switch],[role=checkbox],[role=radio]))]:overflow-visible'
+)
+
 const ONE_LINE_CELL_CLASS = cn(
   'whitespace-nowrap [&_*]:whitespace-nowrap [&_.flex]:flex-nowrap [&_.inline-flex]:flex-nowrap',
   // Chrome breaks a line at a <wbr> even under nowrap (BreakText puts one
@@ -632,6 +644,12 @@ const ONE_LINE_CELL_CLASS = cn(
   // the text after an icon); icons keep their size.
   '[&_.flex>:not(svg)]:min-w-0 [&_.inline-flex>:not(svg)]:min-w-0',
   '[&_.flex>span:not(.flex):not(.inline-flex)]:truncate',
+  // A switch, check box or radio is a fixed-size control, not text: it never
+  // gives way. Without this a plain box around it (the spinner overlay of the
+  // Scans schedule switch) became a truncating box above, `min-w-0` let it
+  // shrink, and `max-w-full` squeezed the switch with it: its thumb was cut
+  // into a half moon at 1440 and 1280.
+  CELL_CONTROL_WHOLE_CLASS,
   '[&_.flex>*:last-child]:truncate [&_.inline-flex>*:last-child]:truncate',
   // A link inside a box that truncates (a clamped line, a `truncate` box)
   // ends in its own ellipsis, never cut bare by that box. A link that is the
@@ -1232,8 +1250,8 @@ export function DataTable<TData, TValue>({
   onSelectionChange,
   manualPagination = false,
   pageCount,
-  rowCount,
-  rowCountCapped,
+  rowCount: rowCountProp,
+  rowCountCapped: rowCountCappedProp,
   pagination,
   onPaginationChange,
   getRowId,
@@ -1270,6 +1288,12 @@ export function DataTable<TData, TValue>({
   bulk,
   selectMode: selectModeProp,
 }: DataTableProps<TData, TValue>) {
+  // A server list refuses a page whose first row is at or past
+  // MAX_LIST_OFFSET, so a server-paged table never offers one: past the
+  // reach the count stops there and Last page is off ("10,000+").
+  const reach = manualPagination && rowCountProp != null ? reachableRows(rowCountProp) : null
+  const rowCount = reach ? reach.rows : rowCountProp
+  const rowCountCapped = !!rowCountCappedProp || !!reach?.capped
   const { t, locale } = useTranslation()
   // With `bulk`, the table owns the checkbox column (the page's own `select`
   // column, if any, is dropped). The row label is read through a ref so the
@@ -1673,7 +1697,13 @@ export function DataTable<TData, TValue>({
           const meta = c.columnDef.meta as DataTableColumnMeta | undefined
           const style = columnLayout(c.id, meta).style
           const width = allocated?.get(c.id) ?? style?.width
-          return { id: c.id, pin: meta?.pin, width, minWidth: style?.minWidth }
+          return {
+            id: c.id,
+            pin: meta?.pin,
+            width,
+            minWidth: style?.minWidth,
+            maxWidth: meta?.maxWidth,
+          }
         }),
         frameWidth
       )
@@ -1990,6 +2020,28 @@ export function DataTable<TData, TValue>({
     ? (rowCount ?? data.length)
     : table.getFilteredRowModel().rows.length
 
+  // A page past the last one (an old link, a list that shrank, a page typed in
+  // the address) shows no rows and "Showing 976 to 750": go to the last page
+  // that has rows instead.
+  const pagedIndex = pagination?.pageIndex
+  const pagedSize = pagination?.pageSize
+  React.useEffect(() => {
+    if (!manualPagination || pagedIndex == null || pagedSize == null || !onPaginationChange) return
+    if (countUnavailable || isLoading || rowCount == null || rowCount <= 0 || data.length > 0)
+      return
+    const last = Math.max(0, Math.ceil(rowCount / pagedSize) - 1)
+    if (pagedIndex > last) onPaginationChange({ pageIndex: last, pageSize: pagedSize })
+  }, [
+    manualPagination,
+    pagedIndex,
+    pagedSize,
+    onPaginationChange,
+    countUnavailable,
+    isLoading,
+    rowCount,
+    data.length,
+  ])
+
   // Column kinds: alignment and widths of a column's header and cells.
   const layoutOf = (columnId: string) =>
     columnLayout(
@@ -2104,7 +2156,7 @@ export function DataTable<TData, TValue>({
     },
     pageIndex,
     pageMessage: () =>
-      countUnavailable
+      countUnavailable || rowCountCapped
         ? t('common.table.pageOnly', 'Page {page}', { page: pageIndex + 1 })
         : t('common.table.pageOf', 'Page {page} of {pages}', {
             page: pageIndex + 1,

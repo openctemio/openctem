@@ -17,11 +17,12 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useTranslation } from '@/context/i18n-provider'
 import { useTrustRefusals } from '../api/use-ci'
 import { PROVIDER_LABEL, isKnownRefusal } from '../lib/ci'
-import { refusalFixes, type RefusalFix } from '../lib/connect'
+import { refusalFixes, type FixRules, type RefusalFix } from '../lib/connect'
 import {
-  allowedNow,
   currentRefusal,
   groupRefusals,
+  refusalStanding,
+  splitByAge,
   splitRefusals,
   REFUSAL_GROUPS_PAGE,
   type RefusalGroup,
@@ -90,20 +91,24 @@ export function allowedByText(r: CITokenRefusal, t: TFn): string {
 export function RefusalDetail({
   refusal: recorded,
   onFix,
+  rules,
   count = 1,
   firstAt,
 }: {
   refusal: CITokenRefusal
   onFix?: (fix: RefusalFix) => void
+  /** The rules the fixes edit: a fix already in them is not offered. */
+  rules?: FixRules
   /** How many identical jobs this refusal stands for (a group). */
   count?: number
   /** When the oldest job of the group was refused. */
   firstAt?: string
 }) {
   const { t } = useTranslation()
-  const allowed = allowedNow(recorded)
+  const standing = refusalStanding(recorded, rules)
+  const allowed = standing === 'allowed' || standing === 'appliedSince'
   const refusal = currentRefusal(recorded)
-  const fixButtons = onFix && !allowed ? refusalFixes(refusal) : []
+  const fixButtons = onFix && !allowed ? refusalFixes(refusal, rules) : []
   const definition = fixButtons.find((f) => f.kind === 'addDefinition')
   const fixes = allowed
     ? []
@@ -146,7 +151,14 @@ export function RefusalDetail({
       {allowed ? (
         <p className="flex items-start gap-1.5 font-medium" data-testid="ci-refusal-allowed-by">
           <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success" aria-hidden />
-          <span className="min-w-0 break-words">{allowedByText(recorded, t)}</span>
+          <span className="min-w-0 break-words">
+            {standing === 'appliedSince'
+              ? t(
+                  'scans.ci.refusals.appliedSince',
+                  'The current rules allow this now; this record is from before the change.'
+                )
+              : allowedByText(recorded, t)}
+          </span>
         </p>
       ) : (
         <RefusalReasons reasons={refusal.reasons} />
@@ -190,12 +202,14 @@ function GroupRows({
   groups,
   onFix,
   canFix,
+  rulesOf,
   page,
   testId,
 }: {
   groups: RefusalGroup[]
   onFix?: (refusal: CITokenRefusal, fix: RefusalFix) => void
   canFix?: (refusal: CITokenRefusal) => boolean
+  rulesOf?: (refusal: CITokenRefusal) => FixRules | undefined
   page: number
   testId?: string
 }) {
@@ -212,6 +226,7 @@ function GroupRows({
               refusal={g.refusal}
               count={g.count}
               firstAt={g.firstAt}
+              rules={rulesOf?.(g.refusal)}
               onFix={
                 onFix && (!canFix || canFix(g.refusal)) ? (f) => onFix(g.refusal, f) : undefined
               }
@@ -238,18 +253,54 @@ function GroupRows({
   )
 }
 
+/** A collapsed section of refusal groups under a title, with one line saying what they are. */
+function RefusalSection({
+  title,
+  description,
+  groups,
+  rulesOf,
+  page,
+  testId,
+}: {
+  title: string
+  description: string
+  groups: RefusalGroup[]
+  rulesOf?: (refusal: CITokenRefusal) => FixRules | undefined
+  page: number
+  testId: string
+}) {
+  if (groups.length === 0) return null
+  return (
+    <Collapsible data-testid={testId}>
+      <CollapsibleTrigger className="group flex items-center gap-1.5 rounded-sm text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+        <ChevronRight
+          className="size-4 shrink-0 transition-transform group-data-[state=open]:rotate-90"
+          aria-hidden
+        />
+        {title}
+      </CollapsibleTrigger>
+      <CollapsibleContent className="space-y-2 pt-2">
+        <p className="text-sm text-muted-foreground">{description}</p>
+        <GroupRows groups={groups} rulesOf={rulesOf} page={page} testId={`${testId}-list`} />
+      </CollapsibleContent>
+    </Collapsible>
+  )
+}
+
 /**
  * Refused jobs, identical ones (same repository, ref, rule and fix) folded
- * into one row with their count and when the first and last came. Jobs the
- * current rules admit (the server judged them again) leave the list for a
- * collapsed "Allowed by the current rules" section without fixes. The first
- * `page` groups show; "Show more" adds a page at a time, so a pipeline
- * refused on every push never becomes an endless list.
+ * into one row with their count and when the first and last came. Only jobs
+ * the current rules still refuse, refused in the last REFUSAL_NOTICE_DAYS,
+ * stay in the open list (the same window as the health headline); the rest
+ * fold into sections: older ones, those that cannot be judged again, and
+ * those the current rules admit (or whose causes were applied since). The
+ * first `page` groups show; "Show more" adds a page at a time.
  */
 export function RefusalGroupList({
   refusals,
   onFix,
   canFix,
+  rulesOf,
   page = REFUSAL_GROUPS_PAGE,
   testId,
 }: {
@@ -257,48 +308,87 @@ export function RefusalGroupList({
   onFix?: (refusal: CITokenRefusal, fix: RefusalFix) => void
   /** Whether a configuration exists for the fix to edit (all, when left out). */
   canFix?: (refusal: CITokenRefusal) => boolean
+  /** The rules a refusal's fix edits: fixes already in them are not offered. */
+  rulesOf?: (refusal: CITokenRefusal) => FixRules | undefined
   page?: number
   testId?: string
 }) {
   const { t } = useTranslation()
-  const { refused, allowed } = useMemo(() => {
-    const split = splitRefusals(refusals)
-    return { refused: groupRefusals(split.refused), allowed: groupRefusals(split.allowed) }
-  }, [refusals])
+  // The clock is read once per mount; a render must not change the answer.
+  const [now] = useState(() => Date.now())
+  const { recent, older, allowed, unknown } = useMemo(() => {
+    const split = splitRefusals(refusals, rulesOf)
+    const byAge = splitByAge(groupRefusals(split.refused), now, REFUSAL_NOTICE_DAYS)
+    return {
+      recent: byAge.recent,
+      older: byAge.older,
+      allowed: groupRefusals(split.allowed),
+      unknown: groupRefusals(split.unknown),
+    }
+  }, [refusals, rulesOf, now])
   return (
     <div className="space-y-2">
-      {refused.length > 0 ? (
-        <GroupRows groups={refused} onFix={onFix} canFix={canFix} page={page} testId={testId} />
+      {recent.length > 0 ? (
+        <GroupRows
+          groups={recent}
+          onFix={onFix}
+          canFix={canFix}
+          rulesOf={rulesOf}
+          page={page}
+          testId={testId}
+        />
       ) : (
         <p className="text-sm text-muted-foreground" data-testid={testId}>
-          {t(
-            'scans.ci.refusals.noneStill',
-            'No refused job is still refused by the current rules.'
-          )}
+          {older.length > 0
+            ? t(
+                'scans.ci.refusals.noneStillRecent',
+                'No job still refused by the current rules in the last {days, plural, one {# day} other {# days}}.',
+                { days: REFUSAL_NOTICE_DAYS }
+              )
+            : t(
+                'scans.ci.refusals.noneStill',
+                'No refused job is still refused by the current rules.'
+              )}
         </p>
       )}
-      {allowed.length > 0 && (
-        <Collapsible data-testid="ci-refusals-allowed">
-          <CollapsibleTrigger className="group flex items-center gap-1.5 rounded-sm text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-            <ChevronRight
-              className="size-4 shrink-0 transition-transform group-data-[state=open]:rotate-90"
-              aria-hidden
-            />
-            {t('scans.ci.refusals.allowedTitle', 'Allowed by the current rules ({count})', {
-              count: allowed.length,
-            })}
-          </CollapsibleTrigger>
-          <CollapsibleContent className="space-y-2 pt-2">
-            <p className="text-sm text-muted-foreground">
-              {t(
-                'scans.ci.refusals.allowedDescription',
-                'These jobs were refused before the rules changed. The rules as they are now would let them in; the next run is judged again.'
-              )}
-            </p>
-            <GroupRows groups={allowed} page={page} testId="ci-refusals-allowed-list" />
-          </CollapsibleContent>
-        </Collapsible>
-      )}
+      <RefusalSection
+        title={t('scans.ci.refusals.olderTitle', 'Older ({count})', { count: older.length })}
+        description={t(
+          'scans.ci.refusals.olderDescription',
+          'Still refused by the current rules, but the last job came more than {days, plural, one {# day} other {# days}} ago. The pipeline may have stopped running on this branch.',
+          { days: REFUSAL_NOTICE_DAYS }
+        )}
+        groups={older}
+        rulesOf={rulesOf}
+        page={page}
+        testId="ci-refusals-older"
+      />
+      <RefusalSection
+        title={t('scans.ci.refusals.unknownTitle', 'Cannot be checked again ({count})', {
+          count: unknown.length,
+        })}
+        description={t(
+          'scans.ci.refusals.unknownDescription',
+          'An older version refused these jobs and did not record everything the rules read now (such as whether the branch is protected), so the current rules cannot check them again. The next run of each pipeline is judged as usual.'
+        )}
+        groups={unknown}
+        rulesOf={rulesOf}
+        page={page}
+        testId="ci-refusals-unknown"
+      />
+      <RefusalSection
+        title={t('scans.ci.refusals.allowedTitle', 'Allowed by the current rules ({count})', {
+          count: allowed.length,
+        })}
+        description={t(
+          'scans.ci.refusals.allowedDescription',
+          'These jobs were refused before the rules changed. The rules as they are now would let them in; the next run is judged again.'
+        )}
+        groups={allowed}
+        rulesOf={rulesOf}
+        page={page}
+        testId="ci-refusals-allowed"
+      />
     </div>
   )
 }
@@ -314,15 +404,19 @@ export const REFUSAL_NOTICE_DAYS = 7
 
 /**
  * Refusals at or after `now - days` that the current rules still refuse
- * (one they admit now is no longer a problem to count).
+ * (one they admit now, whose causes were applied since, or that cannot be
+ * judged again is not counted). `rules`: the rules the fixes edit.
  */
 export function recentRefusals(
   list: CITokenRefusal[],
   now: number,
-  days = REFUSAL_NOTICE_DAYS
+  days = REFUSAL_NOTICE_DAYS,
+  rules?: FixRules
 ): CITokenRefusal[] {
   const since = now - days * 86_400_000
-  return list.filter((r) => !allowedNow(r) && !!r.at && Date.parse(r.at) >= since)
+  return list.filter(
+    (r) => refusalStanding(r, rules) === 'refused' && !!r.at && Date.parse(r.at) >= since
+  )
 }
 
 /**
@@ -372,6 +466,7 @@ export function CITrustRefusals({
   canWrite,
   onFix,
   canFix,
+  rulesOf,
   bare = false,
 }: {
   canWrite: boolean
@@ -381,6 +476,8 @@ export function CITrustRefusals({
   onFix?: (refusal: CITokenRefusal, fix: RefusalFix) => void
   /** Whether a configuration exists for the fix to edit. */
   canFix?: (refusal: CITokenRefusal) => boolean
+  /** The rules a refusal's fix edits. */
+  rulesOf?: (refusal: CITokenRefusal) => FixRules | undefined
 }) {
   const { t } = useTranslation()
   const { data, error, isLoading, mutate } = useTrustRefusals({ enabled: canWrite })
@@ -417,6 +514,7 @@ export function CITrustRefusals({
           refusals={list}
           onFix={onFix}
           canFix={canFix ?? (() => false)}
+          rulesOf={rulesOf}
           page={bare ? REFUSAL_GROUPS_PAGE : REFUSALS_SHOWN}
         />
       )}

@@ -874,7 +874,8 @@ Owner and administrator only, on top of the permission: `PUT /api/v1/scan-profil
 
 | Endpoint | Permission Required | `scanner_config` secrets |
 |----------|---------------------|--------------------------|
-| `GET /api/v1/scans` · `/{id}` · `/{id}/export` | `scans:read` | masked (`********`) unless the caller has `scans:write` |
+| `GET /api/v1/scans` · `/{id}` | `scans:read` | masked (`********`) unless the caller has `scans:write` |
+| `GET /api/v1/scans/{id}/export` | `scans:read` | always masked (`********`): the file leaves the platform |
 | `GET /api/v1/commands` · `/{id}` | `commands:read` | `payload` masked the same way unless the caller has `scans:write` |
 | `PUT /api/v1/scans/{id}` | `scans:write` | a `********` where the stored value would be masked keeps the stored value |
 

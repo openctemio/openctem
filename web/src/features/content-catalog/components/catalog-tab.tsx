@@ -1,5 +1,6 @@
 'use client'
 
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { useMemo } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
 import type { ContentPackageListItem } from '@/lib/api/generated'
@@ -80,7 +81,7 @@ export function CatalogTab({ onOpen }: { onOpen: (packageId: string) => void }) 
         header: t('contentCatalog.col.installed', 'Installed'),
         cell: ({ row }) => {
           const ins = row.original.install
-          if (!ins) return <span className="text-sm text-muted-foreground">-</span>
+          if (!ins) return <EmptyCell />
           return (
             <span className="flex flex-wrap items-center gap-1">
               <Badge variant={ins.status === 'revoked' ? 'destructive' : 'secondary'}>

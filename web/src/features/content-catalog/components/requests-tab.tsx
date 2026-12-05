@@ -1,5 +1,6 @@
 'use client'
 
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { useMemo, useState } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Loader2 } from 'lucide-react'
@@ -221,7 +222,7 @@ export function RequestsTab({
               )}
             </div>
           ) : (
-            <span className="text-sm text-muted-foreground">-</span>
+            <EmptyCell />
           ),
       },
       {

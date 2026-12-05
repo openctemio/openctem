@@ -24,13 +24,14 @@
  * decides nothing.
  */
 
+import { EmptyCell } from '@/features/shared/components/empty-cell'
+import { ChipList } from '@/features/assets/components/service-cells'
 import { useCallback, useMemo, useState } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
 import { ChevronDown, ChevronUp } from 'lucide-react'
 
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import type { ActionMenuEntry } from '@/components/ui/action-menu'
 import { useTranslation } from '@/context/i18n-provider'
 import type { EASMSuggestionAddress, EASMSuggestionGroup } from '@/lib/api/generated'
@@ -366,36 +367,24 @@ function AddressesCell({
   )
 }
 
-/** The names that resolve into the network: the first two as chips, then +N. */
+/** The names that resolve into the network: whole chips that fit, then +N. */
 function SeenFrom({ names }: { names: string[] }) {
   const { t } = useTranslation()
-  if (names.length === 0) return <span className="text-muted-foreground">-</span>
-  const shown = names.slice(0, SEEN_FROM_SHOWN)
-  const rest = names.slice(SEEN_FROM_SHOWN)
+  if (names.length === 0) return <EmptyCell />
   return (
-    <div className="flex min-w-0 flex-wrap items-center gap-1" data-testid="decide-seen-from">
-      {shown.map((n) => (
-        <Badge key={n} variant="outline">
-          <TruncatedText value={n} className="max-w-48" />
-        </Badge>
-      ))}
-      {rest.length > 0 && (
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <Badge
-              variant="outline"
-              tabIndex={0}
-              aria-label={t(`${K}.moreNames`, '{count} more: {names}', {
-                count: rest.length,
-                names: rest.join(', '),
-              })}
-            >
-              {t(`${K}.moreCount`, '+{count}', { count: rest.length })}
+    <div data-testid="decide-seen-from" className="min-w-0">
+      <ChipList
+        label={t(`${K}.namesLabel`, 'names')}
+        items={names.map((n) => ({
+          key: n,
+          text: n,
+          node: (
+            <Badge variant="outline" title={n}>
+              <TruncatedText value={n} className="max-w-48" />
             </Badge>
-          </TooltipTrigger>
-          <TooltipContent className="max-w-xs break-words">{rest.join(', ')}</TooltipContent>
-        </Tooltip>
-      )}
+          ),
+        }))}
+      />
     </div>
   )
 }

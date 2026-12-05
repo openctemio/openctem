@@ -38,6 +38,12 @@ func (f *fakeGitLab) GroupMember(context.Context, int64, int64) (bool, error) { 
 func (f *fakeGitLab) MergeRequest(context.Context, string, int) (*gitlabapi.MergeRequest, error) {
 	return nil, nil
 }
+func (f *fakeGitLab) GetPipeline(context.Context, string, int64) (*gitlabapi.Pipeline, error) {
+	return nil, nil
+}
+func (f *fakeGitLab) GetProject(context.Context, string) (*gitlabapi.Project, error) {
+	return nil, nil
+}
 func (f *fakeGitLab) SetCommitStatus(context.Context, string, string, string, string, string, string, int64) error {
 	return nil
 }
@@ -114,8 +120,11 @@ func TestConnectGitLabChecksTheTokenAndSealsIt(t *testing.T) {
 			t.Fatalf("%s: %v", name, err)
 		}
 	}
-	if _, err := svc.ConnectGitLab(ctx, tenant, ConnectGitLabInput{Host: "evil.example/x", Group: "a", Token: "t"}, Actor{}); !errors.Is(err, shared.ErrValidation) {
-		t.Fatalf("bad host: %v", err)
+	for _, h := range []string{"evil.example/../x", "evil.example/x?y", "user@evil.example", "evil.example//x", "evil.example/x y"} {
+		gotHost = ""
+		if _, err := svc.ConnectGitLab(ctx, tenant, ConnectGitLabInput{Host: h, Group: "a", Token: "t"}, Actor{}); !errors.Is(err, shared.ErrValidation) || gotHost != "" {
+			t.Fatalf("bad host %q: %v (factory called with %q)", h, err, gotHost)
+		}
 	}
 	gl.token = gitlabapi.TokenInfo{Active: true, Scopes: []string{"api"}, UserID: 9, ExpiresAt: "2027-01-31"}
 	gl.member = true
@@ -150,5 +159,31 @@ func TestConnectGitLabChecksTheTokenAndSealsIt(t *testing.T) {
 	}
 	if err := svc.RemoveGitLab(ctx, tenant, c.ID, Actor{}); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// A self-managed instance served under a relative URL root is connected with
+// its path (a pasted API URL too), and found for a run named by its host.
+func TestConnectGitLabUnderRelativeURLRoot(t *testing.T) {
+	key := make([]byte, 32)
+	_, _ = rand.Read(key)
+	enc, err := crypto.NewCipher(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gl := &fakeGitLab{token: gitlabapi.TokenInfo{Active: true, Scopes: []string{"api"}, UserID: 9}, member: true}
+	var gotHost string
+	repo := &memGitLab{}
+	svc := NewService(&memRepo{}, nil, "s", &memAudit{}, nil)
+	svc.SetGitLab(repo, enc, func(host, _ string) (GitLabAPI, error) {
+		gotHost = host
+		return gl, nil
+	})
+	for _, in := range []string{"https://Example.com:8443/GitLab/", "example.com:8443/gitlab/api/v4"} {
+		repo.rows = nil
+		c, err := svc.ConnectGitLab(context.Background(), shared.NewID(), ConnectGitLabInput{Host: in, Group: "acme", Token: "glpat-x"}, Actor{})
+		if err != nil || c.Host != "example.com:8443/gitlab" || gotHost != "example.com:8443/gitlab" {
+			t.Fatalf("%s: %+v %v host=%q", in, c, err, gotHost)
+		}
 	}
 }

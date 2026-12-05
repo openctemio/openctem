@@ -138,3 +138,23 @@ func TestCIUploadStatus_OtherRunIs404(t *testing.T) {
 		t.Fatalf("status %d", w.Code)
 	}
 }
+
+// Every upload refusal says what to change, not only that it failed.
+func TestCIUpload_RefusalsCarryAFix(t *testing.T) {
+	for name, tc := range map[string]struct {
+		err  error
+		want string
+	}{
+		"invalid report": {cirunapp.ErrInvalidReport, "Send the file the scanner wrote"},
+		"out of scope":   {cirunapp.ErrReportOutOfScope, "upload the tool's own output file"},
+		"run judged":     {cirun.ErrRunEvaluated, "before the job that asks for the verdict"},
+		"report cap":     {cirun.ErrRunReportCap, "in one upload"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			w := postRunResults(t, NewCIRunnerHandler(&fakeCIService{acceptErr: tc.err}, logger.NewNop()), exportRun(), []byte(ddExport))
+			if !strings.Contains(w.Body.String(), tc.want) {
+				t.Fatalf("body %s, want a message containing %q", w.Body.String(), tc.want)
+			}
+		})
+	}
+}

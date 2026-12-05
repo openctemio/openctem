@@ -22,7 +22,7 @@ import { MetaLine } from '@/features/shared/components/text-layout'
 import { useTranslation } from '@/context/i18n-provider'
 import { ApiClientError } from '@/lib/api/error-handler'
 import { getErrorMessage } from '@/lib/api/error-handler'
-import { formatAbsoluteTime, formatRelativeTime } from '@/lib/format-metric'
+import { formatAbsoluteTime, formatRelativeTime, formatTimeAgo } from '@/lib/format-metric'
 import { cn } from '@/lib/utils'
 import type { DashboardKind, DashboardRefreshSchedule } from '../api/dashboards.types'
 import type { DashboardData } from '../api/widget-data'
@@ -126,7 +126,10 @@ export function DashboardFreshness({ kind, data }: DashboardFreshnessProps) {
           <ScopeBadge key="scope" data={data} kind={kind} />,
           computed && (
             <span key="updated" title={formatAbsoluteTime(computed, locale)}>
-              {t('dashboards.freshness.updated', 'Updated {time}', { time: rel(computed) })}
+              {/* A computed time ahead of this clock reads "now", never "Updated in 3h". */}
+              {t('dashboards.freshness.updated', 'Updated {time}', {
+                time: formatTimeAgo(computed, locale, new Date(), 'narrow'),
+              })}
             </span>
           ),
           data?.next_refresh_at ? (

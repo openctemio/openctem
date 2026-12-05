@@ -8,6 +8,8 @@ import type { Sensor } from '@/lib/api/sensor-types'
 import { TEST_SENSOR_KEY_PREFIX } from '@/test/sensor-keys'
 
 import { SensorTable } from '../sensor-table'
+import { KIND_SIZING } from '@/features/shared/components/data-table/column-sizing'
+import type { ColumnKind } from '@/features/shared/components/data-table/column-meta'
 
 globalThis.ResizeObserver ??= class {
   observe() {}
@@ -119,6 +121,15 @@ describe('SensorTable', () => {
     const cell = reason.closest('[data-slot="sensor-status"]') as HTMLElement
     expect(cell.getAttribute('title')).toContain('Local storage is full.')
     expect(within(cell).getByText('Degraded')).toBeInTheDocument()
+  })
+
+  it('sizes Version as a whole value, so it is never cut beside a wider Host (D6)', () => {
+    renderTable([{ ...base, state: 'online', health_reasons: [] }])
+    const version = document.querySelector('[data-column-id="version"]') as HTMLElement
+    const host = document.querySelector('[data-column-id="host"]') as HTMLElement
+    // A whole-value kind never goes below its content; Host gives way, then drops.
+    expect(KIND_SIZING[version.getAttribute('data-column-kind') as ColumnKind].shrink).toBe(false)
+    expect(KIND_SIZING[host.getAttribute('data-column-kind') as ColumnKind].shrink).toBe(true)
   })
 
   it('shows the heartbeat age under the state of a sensor with nothing to report', () => {

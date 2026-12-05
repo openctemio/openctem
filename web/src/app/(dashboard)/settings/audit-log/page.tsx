@@ -62,6 +62,7 @@ import { replaceUrlSearch, useUrlFilter, useUrlFilterList } from '@/hooks/use-ur
 import { useListParams } from '@/hooks/use-list-params'
 import { SEVERITY_LEVELS } from '@/lib/severity'
 import { toDisplayText } from '@/lib/untrusted-text'
+import { CellNameLine } from '@/features/shared/components/cell-name-line'
 import {
   formatDate as localeFormatDate,
   formatDateTime,
@@ -235,18 +236,16 @@ export default function AuditLogPage() {
         accessorKey: 'timestamp',
         meta: { kind: 'datetime-recent', label: timeLabel },
         header: ({ column }) => <DataTableColumnHeader column={column} title={timeLabel} />,
+        // One line (D6): when, relative; the exact date and time on hover
+        // and in the entry's sheet.
         cell: ({ row }) => (
-          <div className="flex flex-col whitespace-nowrap">
-            <span className="text-sm font-medium">
-              {formatRelativeTime(row.original.timestamp, t)}
-            </span>
-            <span className="text-xs text-muted-foreground tabular-nums">
-              {localeFormatTime(new Date(row.original.timestamp), {
-                hour: '2-digit',
-                minute: '2-digit',
-              })}
-            </span>
-          </div>
+          <time
+            dateTime={row.original.timestamp}
+            title={formatDateTime(new Date(row.original.timestamp))}
+            className="text-sm font-medium whitespace-nowrap"
+          >
+            {formatRelativeTime(row.original.timestamp, t)}
+          </time>
         ),
       },
       {
@@ -276,18 +275,24 @@ export default function AuditLogPage() {
           label: resourceLabel,
         },
         header: ({ column }) => <DataTableColumnHeader column={column} title={resourceLabel} />,
-        cell: ({ row }) => (
-          <div className="flex min-w-0 flex-col">
-            <span className="truncate text-sm">
-              {resourceText(row.original, resourceTypeLabel)}
-            </span>
-            {row.original.resource_name ? (
-              <span className="truncate text-xs text-muted-foreground">
-                {resourceTypeLabel(row.original.resource_type)}
-              </span>
-            ) : null}
-          </div>
-        ),
+        // One line (D6): the resource, then its type as a muted note.
+        cell: ({ row }) => {
+          const text = resourceText(row.original, resourceTypeLabel)
+          return (
+            <CellNameLine
+              name={
+                <span className="block truncate text-sm" title={text} dir="auto">
+                  {text}
+                </span>
+              }
+              note={
+                row.original.resource_name
+                  ? resourceTypeLabel(row.original.resource_type)
+                  : undefined
+              }
+            />
+          )
+        },
       },
       {
         id: 'result',
@@ -321,7 +326,7 @@ export default function AuditLogPage() {
 
   if (!hasAuditPermission) {
     return (
-      <SettingsPage wide title={title} description={description}>
+      <SettingsPage title={title} description={description}>
         <EmptyState
           icon={ShieldX}
           title={t('auditLog.denied.title', 'Access denied')}
@@ -543,7 +548,7 @@ export default function AuditLogPage() {
 
   return (
     <>
-      <SettingsPage wide title={title} description={description}>
+      <SettingsPage title={title} description={description}>
         {needsFullData ? (
           <EmptyState
             icon={ShieldX}

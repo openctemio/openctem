@@ -62,6 +62,34 @@ describe('AssetFindings', () => {
     expect(screen.queryByText('Resolved')).not.toBeInTheDocument()
   })
 
+  it('names a version match CVE once on the meta line (its rule id is the CVE id)', () => {
+    state.data = {
+      data: [
+        {
+          ...finding('1', 'new', 'critical'),
+          title: 'CVE-2026-0001 in PHP 7.4.33',
+          cve_id: 'CVE-2026-0001',
+          rule_id: 'cve-2026-0001',
+          cvss_score: 9.2,
+        },
+      ],
+      total: 1,
+    }
+    render(<AssetFindings assetId="a1" findingCount={1} />)
+    expect(screen.getAllByText(/^CVE-2026-0001$/i)).toHaveLength(1)
+    expect(screen.getByText('CVSS 9.2')).toBeInTheDocument()
+  })
+
+  it('keeps a rule id that differs from the CVE id', () => {
+    state.data = {
+      data: [{ ...finding('1', 'new'), cve_id: 'CVE-2026-0002', rule_id: 'php-cve-check' }],
+      total: 1,
+    }
+    render(<AssetFindings assetId="a1" findingCount={1} />)
+    expect(screen.getByText('CVE-2026-0002')).toBeInTheDocument()
+    expect(screen.getByText('php-cve-check')).toBeInTheDocument()
+  })
+
   it('a failed load shows an error with retry', () => {
     state.error = new Error('boom')
     render(<AssetFindings assetId="a1" />)

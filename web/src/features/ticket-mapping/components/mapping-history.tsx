@@ -85,7 +85,7 @@ export function MappingHistory({
                 {t(`ticketMapping.versionState.${v.state}`, v.state)}
               </Badge>
               {v.note && <span className="text-muted-foreground">{v.note}</span>}
-              <RelativeTime date={v.published_at ?? v.created_at} className="text-xs" />
+              <RelativeTime date={v.published_at ?? v.created_at} past className="text-xs" />
             </div>
             <div className="flex flex-wrap gap-2">
               <Button

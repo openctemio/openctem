@@ -28,6 +28,10 @@ const (
 	RuleVulnAlias   = "vuln_alias"
 	RuleVulnAsset   = "vuln_asset"
 	RuleDASTScheme  = "dast_scheme"
+	// RuleDASTSameCheck: two templates of one same-check family (curated
+	// content, templatefact.Family) at the same URL template, method and
+	// parameter names on the same asset.
+	RuleDASTSameCheck = "dast_same_check"
 )
 
 // Key kinds.
@@ -36,6 +40,9 @@ const (
 	KindSecretValue = "secret_value"
 	KindVulnAsset   = "vuln_asset"
 	KindDASTPoint   = "dast_point"
+	// KindDASTCheck is the key of a DAST finding whose template is in a
+	// same-check family; its locator is the template (rule).
+	KindDASTCheck = "dast_check"
 )
 
 // HostLocator is the locator of a finding that is about the whole host.
@@ -69,6 +76,8 @@ func Basis(rule string) []string {
 		return []string{"asset", "vuln", "port"}
 	case RuleDASTScheme:
 		return []string{"asset", "rule", "method", "url", "params"}
+	case RuleDASTSameCheck:
+		return []string{"asset", "check_family", "method", "url", "params"}
 	}
 	return nil
 }
@@ -94,9 +103,12 @@ type Finding struct {
 	// Method, URL and Params are a DAST finding's identity fields: the
 	// upper-case method, the URL template and the comma-joined parameter
 	// names, as its identity key names them.
-	Method    string
-	URL       string
-	Params    string
+	Method string
+	URL    string
+	Params string
+	// Family is the same-check family of a DAST finding's rule (from the
+	// template facts content), "" when its template is in none.
+	Family    string
 	CreatedAt time.Time
 }
 
@@ -189,6 +201,9 @@ func Keys(f Finding) []Key {
 		if k, ok := dastPointKey(f); ok {
 			out = append(out, k)
 		}
+		if k, ok := dastCheckKey(f); ok {
+			out = append(out, k)
+		}
 		return out
 	case "secret":
 		h := strings.TrimSpace(f.SecretHMAC)
@@ -232,6 +247,27 @@ func dastPointKey(f Finding) (Key, bool) {
 	}
 	point := strings.ToLower(u.Host) + u.EscapedPath()
 	return Key{Kind: KindDASTPoint, Key: hashKey(KindDASTPoint, f.AssetID, rule, strings.ToUpper(strings.TrimSpace(f.Method)), point, strings.TrimSpace(f.Params)), Locator: scheme}, true
+}
+
+// dastCheckKey is the key of a DAST finding whose template is in a
+// same-check family: the family, the method, the URL template (scheme,
+// host, port and path, as the identity keys it) and the parameter names on
+// the asset. Its locator is the rule (hashed), so two templates of the family at one
+// place share the key and differ in the locator; two findings of one
+// template there hold one identity, never a pair.
+func dastCheckKey(f Finding) (Key, bool) {
+	rule, family, u := strings.TrimSpace(f.Rule), strings.TrimSpace(f.Family), strings.TrimSpace(f.URL)
+	if f.AssetID == "" || rule == "" || family == "" || u == "" {
+		return Key{}, false
+	}
+	return Key{Kind: KindDASTCheck, Key: hashKey(KindDASTCheck, f.AssetID, family, strings.ToUpper(strings.TrimSpace(f.Method)), u, strings.TrimSpace(f.Params)), Locator: CheckLocator(rule)}, true
+}
+
+// CheckLocator is the dast_check locator of a template: a short hash of its
+// id (the locator column is bounded; only equality matters).
+func CheckLocator(rule string) string {
+	sum := sha256.Sum256([]byte(strings.TrimSpace(rule)))
+	return hex.EncodeToString(sum[:8])
 }
 
 // Holder is a stored finding that holds a key.
@@ -304,7 +340,8 @@ type edge struct {
 //     with different rules and overlapping line ranges;
 //   - secret_value: two secret findings sharing the keyed hash of the value;
 //   - vuln_asset: the same CVE on the same asset through another technique;
-//   - dast_scheme: the same DAST check at the same page over http and https.
+//   - dast_scheme: the same DAST check at the same page over http and https;
+//   - dast_same_check: two templates of one same-check family at one place.
 //
 // A group is a star: a finding joins the group of the finding it matches
 // (the existing primary stays), or two ungrouped findings form one with the
@@ -415,6 +452,11 @@ func ruleOf(kind string, a, b Holder) string {
 		// two holders with the same scheme hold one identity, never a pair.
 		if a.Locator != "" && b.Locator != "" && a.Locator != b.Locator {
 			return RuleDASTScheme
+		}
+	case KindDASTCheck:
+		// Two templates of one family at the same place.
+		if a.Locator != "" && b.Locator != "" && a.Locator != b.Locator {
+			return RuleDASTSameCheck
 		}
 	}
 	return ""

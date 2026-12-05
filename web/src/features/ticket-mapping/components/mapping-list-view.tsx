@@ -123,7 +123,7 @@ export function MappingListView() {
                         </Badge>
                         <span>
                           {t('ticketMapping.list.updated', 'Updated')}{' '}
-                          <RelativeTime date={p.updated_at} />
+                          <RelativeTime date={p.updated_at} past />
                         </span>
                       </div>
                     </div>

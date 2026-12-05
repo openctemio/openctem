@@ -150,9 +150,31 @@ func (c Claims) IsForkEvent() bool {
 // workflow_run, ...) carries the base branch's ref but runs code the fork
 // chose, so its results must not become default-branch exposure, its verdict
 // must not stand for the default branch, and no check goes on the base commit.
+//
+// A GitLab merge request pipeline (detached, merged results or merge train)
+// is never one: its token's ref claim names the merge request's source
+// branch, and a fork's "main" merging into the repository is named "main".
 func IsDefaultBranchRun(c Claims, defaultBranch string) bool {
-	return c.Branch != "" && c.PullRequest == "" && c.Branch == defaultBranch && !c.IsForkEvent()
+	return c.Branch != "" && c.PullRequest == "" && c.Branch == defaultBranch && !c.IsForkEvent() &&
+		!GitLabMergeRequestEvent(c.Provider, c.Event)
 }
+
+// GitLabMergeRequestSource is the pipeline_source of every GitLab merge
+// request pipeline: detached, merged results and merge trains.
+const GitLabMergeRequestSource = "merge_request_event"
+
+// GitLabMergeRequestEvent reports whether a job is a GitLab merge request
+// pipeline.
+func GitLabMergeRequestEvent(p Provider, event string) bool {
+	return p == ProviderGitLab && event == GitLabMergeRequestSource
+}
+
+// MergeRequestSourceBranch is the branch a GitLab merge request pipeline's
+// results are recorded on when its token names only the source branch
+// ("merge-requests/source/feature-x"). It never counts as exposure and is
+// never the stored real branch of that name, so nothing on the real branch
+// is closed or judged by a merge request's code.
+func MergeRequestSourceBranch(source string) string { return "merge-requests/source/" + source }
 
 // PullRequestBranch is the branch a pull request's results are recorded on
 // ("pull/17"). It never counts as exposure.
@@ -173,6 +195,12 @@ func ReportBranchName(branch, event, pullRequest string, fork bool) string {
 		// branch name a stored run carries: never on a real branch.
 		if pullRequest != "" && branch != PullRequestBranch(pullRequest) && branch != MergeRequestBranch(pullRequest) {
 			return PullRequestBranch(pullRequest)
+		}
+		if pullRequest == "" && event == GitLabMergeRequestSource && branch != "" &&
+			!strings.HasPrefix(branch, "merge-requests/") {
+			// A GitLab merge request pipeline whose token names its source
+			// branch (IsDefaultBranchRun).
+			return MergeRequestSourceBranch(branch)
 		}
 		return branch
 	}

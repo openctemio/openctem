@@ -29,10 +29,11 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useTranslation } from '@/context/i18n-provider'
 import { useBrand } from '@/context/brand-provider'
 import { useTenant } from '@/context/tenant-provider'
-import { getErrorMessage } from '@/lib/api/error-handler'
+import { ApiClientError, getErrorMessage } from '@/lib/api/error-handler'
 import { copyToClipboard } from '@/lib/clipboard'
 import { Permission, usePermissions } from '@/lib/permissions'
 import { useCIRunnerRelease, useSaveTrustConfig } from '../api/use-ci'
@@ -47,7 +48,7 @@ import {
   parseList,
   snippetFor,
 } from '../lib/ci'
-import { issuerHost, normaliseIssuer, type RefusalFix } from '../lib/connect'
+import { isSelfManagedGitlab, issuerHost, normaliseIssuer, type RefusalFix } from '../lib/connect'
 import type { CIProvider, CITrustConfig, CITrustConfigRequest } from '../types'
 import { CITrustPreview } from './ci-trust-preview'
 import { CITrustSigningKeys, signingKeysReady } from './ci-trust-signing-keys'
@@ -64,18 +65,16 @@ function withEntry(list: string[] | undefined, v: string): string[] {
   return l.includes(v) ? l : [...l, v]
 }
 
-/**
- * A trust configuration's rules. In a dialog for a new configuration (the
- * connect flow's "Fill in every rule yourself"), inline in the
- * configuration's sheet for an existing one.
- */
-export function TrustConfigForm({
-  config,
-  prefill,
-  onClose,
-  onSaved,
-  inline = false,
-}: {
+/** The rules with the per-connection run limit (newer than the generated types). */
+type RulesWithRunCap = CITrustConfig['rules'] & { max_runs_per_hour?: number }
+
+/** The run limit to send: a whole number, or nothing for the default. */
+function runCap(v: string): { max_runs_per_hour?: number } {
+  const n = Number.parseInt(v.trim(), 10)
+  return Number.isFinite(n) && n > 0 ? { max_runs_per_hour: n } : {}
+}
+
+type TrustConfigFormProps = {
   config: CITrustConfig | null
   /** A refused pipeline's fix: the change is shown here and saved only by Save. */
   prefill?: RefusalFix
@@ -83,8 +82,53 @@ export function TrustConfigForm({
   onSaved: (c: CITrustConfig) => void
   /** Render the fields and buttons in place (the configuration sheet's Rules tab). */
   inline?: boolean
-}) {
+  /** The form reloaded the configuration after someone else changed it. */
+  onReloaded?: () => void
+}
+
+/**
+ * The configuration as it is now, from a 409 refusing a change made from a
+ * stale version (details.current); null for any other error.
+ */
+export function changedConfig(e: unknown): CITrustConfig | null {
+  if (!(e instanceof ApiClientError) || e.statusCode !== 409) return null
+  const d = e.details as { reason?: string; current?: CITrustConfig } | undefined
+  return d?.reason === 'changed' && d.current ? d.current : null
+}
+
+/**
+ * A trust configuration's rules. In a dialog for a new configuration (the
+ * connect flow's "Fill in every rule yourself"), inline in the
+ * configuration's sheet for an existing one. A change names the version it
+ * was made from; when someone else saved in between, the API refuses it and
+ * the form offers to reload the current values (nothing is overwritten).
+ */
+export function TrustConfigForm(props: TrustConfigFormProps) {
+  const [base, setBase] = useState(props.config)
+  return (
+    <TrustConfigFields
+      key={base?.updated_at ?? 'new'}
+      {...props}
+      config={base}
+      onReload={(current) => {
+        setBase(current)
+        props.onReloaded?.()
+      }}
+    />
+  )
+}
+
+function TrustConfigFields({
+  config,
+  prefill,
+  onClose,
+  onSaved,
+  inline = false,
+  onReload,
+}: TrustConfigFormProps & { onReload: (current: CITrustConfig) => void }) {
   const { t } = useTranslation()
+  // Set when a save was refused because someone else changed the configuration.
+  const [conflict, setConflict] = useState<CITrustConfig | null>(null)
   const { currentTenant } = useTenant()
   const { trigger: save, isMutating } = useSaveTrustConfig()
   const initialProvider = (config?.provider as CIProvider) ?? 'github'
@@ -133,6 +177,22 @@ export function TrustConfigForm({
   )
   const [signingKeys, setSigningKeys] = useState(config?.signing_keys ?? '')
   const traits = PROVIDER_TRAITS[provider]
+  // "Every project on this GitLab" (rules.all_repositories): only for a
+  // self-managed GitLab. Turning it on asks first; new projects then wait for
+  // approval in the connection's New repositories tab.
+  const [allRepos, setAllRepos] = useState(!!config?.rules?.all_repositories)
+  const [admitNew, setAdmitNew] = useState(!!config?.rules?.admit_new_repositories)
+  const [notifyNew, setNotifyNew] = useState(
+    config?.rules?.all_repositories ? !!config.rules.notify_new_groups : true
+  )
+  const [confirmAll, setConfirmAll] = useState(false)
+  // Runs per hour limit (rules.max_runs_per_hour): empty is the server's
+  // default. Kept on every save, so an edit never resets a raised limit.
+  const [runsPerHour, setRunsPerHour] = useState(
+    String((config?.rules as RulesWithRunCap | undefined)?.max_runs_per_hour || '')
+  )
+  const selfManaged = provider === 'gitlab' && isSelfManagedGitlab(organization)
+  const allProjects = selfManaged && allRepos
   // Every list field is parsed by parseList: commas or new lines separate values.
   const withSeveral = (hint: string) =>
     `${hint} ${t('scans.ci.trust.listSeveral', 'Several values: separate them with commas.')}`
@@ -176,10 +236,19 @@ export function TrustConfigForm({
       allow_fork_pull_requests: allowForks,
       require_protected_ref: traits.protectedRef === 'none' ? false : protectedRef,
       workspace_uuid: provider === 'bitbucket' ? workspaceUUID.trim() || undefined : undefined,
+      ...runCap(runsPerHour),
+      ...(allProjects
+        ? {
+            all_repositories: true,
+            admit_new_repositories: admitNew,
+            notify_new_groups: notifyNew,
+          }
+        : {}),
     },
   })
 
-  const noScope = parseList(owners).length === 0 && parseList(repositories).length === 0
+  const noScope =
+    !allProjects && parseList(owners).length === 0 && parseList(repositories).length === 0
   const needsIssuer =
     traits.issuerInput !== 'fixed' && provider !== 'gitlab' && !organization.trim()
   const keysReady = signingKeysReady(keySource, signingKeys)
@@ -188,7 +257,10 @@ export function TrustConfigForm({
     if (noScope)
       return toast.error(t('scans.ci.trust.scopeRequired', 'Name at least one owner or repository'))
     try {
-      const saved = await save({ id: config?.id, body: body() })
+      const saved = await save({
+        id: config?.id,
+        body: config?.updated_at ? { ...body(), expected_updated_at: config.updated_at } : body(),
+      })
       toast.success(
         config
           ? t('scans.ci.trust.updated', 'CI trust updated')
@@ -196,6 +268,8 @@ export function TrustConfigForm({
       )
       onSaved(saved)
     } catch (e) {
+      const current = changedConfig(e)
+      if (current) return setConflict(current)
       toast.error(getErrorMessage(e))
     }
   }
@@ -209,12 +283,32 @@ export function TrustConfigForm({
       !!config?.rules?.environments?.length ||
       !!config?.rules?.events?.length ||
       !!config?.rules?.workflow_refs?.length ||
-      !!config?.rules?.allow_fork_pull_requests
+      !!config?.rules?.allow_fork_pull_requests ||
+      !!config?.rules?.admit_new_repositories ||
+      !!(config?.rules as RulesWithRunCap | undefined)?.max_runs_per_hour
   )
   const wholeGroup =
     parseList(owners).length > 0 || parseList(repositories).some((r) => r.endsWith('*'))
   const fields = (
     <div className="space-y-3">
+      {conflict && (
+        <Alert variant="destructive" data-testid="ci-trust-conflict">
+          <AlertTitle>
+            {t('scans.ci.trust.changedTitle', 'Someone else changed this connection')}
+          </AlertTitle>
+          <AlertDescription className="space-y-2">
+            <p>
+              {t(
+                'scans.ci.trust.changedDesc',
+                'Your changes were not saved, so theirs are kept. Reload to see the current values, then make your change again.'
+              )}
+            </p>
+            <Button type="button" size="sm" variant="outline" onClick={() => onReload(conflict)}>
+              {t('scans.ci.trust.changedReload', 'Reload')}
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
       {prefill && (
         <p className="rounded-md border p-3 text-sm" data-testid="ci-fix-note">
           {t('scans.ci.fix.review', '{fix}: check the change below, then save.', {
@@ -350,6 +444,38 @@ export function TrustConfigForm({
           </Field>
         </>
       )}
+      {selfManaged && (
+        <SwitchRow
+          id="ci-all-projects"
+          label={t('scans.ci.trust.allProjectsSwitch', 'Accept every project on this GitLab')}
+          checked={allRepos}
+          onChange={(on) => (on ? setConfirmAll(true) : setAllRepos(false))}
+        />
+      )}
+      {allProjects && (
+        <p className="rounded-md border p-3 text-sm" data-testid="ci-trust-all-projects">
+          {t(
+            'scans.ci.trust.allProjectsOn',
+            'Every project on this GitLab can use this connection, including personal projects any of its users can create. A project seen for the first time waits in New repositories until you approve it or its group. Owners and repositories below are optional: they hold what you approved.'
+          )}
+        </p>
+      )}
+      <ConfirmDialog
+        open={confirmAll}
+        onOpenChange={(o) => !o && setConfirmAll(false)}
+        title={t('scans.ci.trust.allProjectsConfirmTitle', 'Accept every project on this GitLab?')}
+        desc={t(
+          'scans.ci.trust.allProjectsConfirmDesc',
+          'Any user of this GitLab can create a project. Jobs of a project seen for the first time are refused until you approve it, or its group, in New repositories. Protected branches and tags only, and a notice when a new group appears, are turned on; you can change them after saving.'
+        )}
+        confirmText={t('scans.ci.trust.allProjectsConfirm', 'Accept every project')}
+        handleConfirm={() => {
+          setConfirmAll(false)
+          setAllRepos(true)
+          setProtectedRef(true)
+          setNotifyNew(true)
+        }}
+      />
       <Field
         label={t('scans.ci.trust.owners', 'Owners')}
         id="ci-owners"
@@ -408,7 +534,7 @@ export function TrustConfigForm({
         hint={withSeveral(
           t(
             'scans.ci.trust.refsHint',
-            'Empty admits every branch and tag. Use * for any text within one part (main, feature/*, feature/SDLCLAB-*) and ** for any number of parts (feature/**). Every branch: refs/heads/**. Every tag: refs/tags/**. A pull request is matched as pull/<number> (pull/*), a GitLab merge request pipeline as merge-requests/<number> (merge-requests/*) or by its source branch. For protected branches only, use the switch below.'
+            'Empty admits every branch and tag. Names are case-sensitive. * matches any text within one part and never crosses a slash: develop* admits develop and developabc but not develop/x, and feature/* admits feature/a but not feature/a/b (use feature/** for any depth). Every branch: refs/heads/**. Every tag: refs/tags/**. A short entry such as v* admits the tag v1 and also a branch named v1; refs/tags/v* admits tags only. A pull request is matched as pull/<number> (pull/*), a GitLab merge request pipeline as merge-requests/<number> (merge-requests/*, merged results and merge trains too) or by its source branch. For protected branches only, use the switch below.'
           )
         )}
       >
@@ -462,6 +588,28 @@ export function TrustConfigForm({
           </Button>
         </CollapsibleTrigger>
         <CollapsibleContent className="space-y-3 pt-2">
+          {allProjects && (
+            <>
+              <SwitchRow
+                id="ci-admit-new"
+                label={t(
+                  'scans.ci.trust.admitNew',
+                  'Accept jobs of new projects before approval (not added to scope until approved)'
+                )}
+                checked={admitNew}
+                onChange={setAdmitNew}
+              />
+              <SwitchRow
+                id="ci-notify-new"
+                label={t(
+                  'scans.ci.trust.notifyNew',
+                  'Tell administrators when a project of a new group appears'
+                )}
+                checked={notifyNew}
+                onChange={setNotifyNew}
+              />
+            </>
+          )}
           {traits.workflowRefs && (
             <CIPipelineDefinitions
               provider={provider}
@@ -590,6 +738,25 @@ export function TrustConfigForm({
               </AlertDescription>
             </Alert>
           )}
+          <Field
+            label={t('scans.ci.trust.runsPerHour', 'Runs per hour limit')}
+            id="ci-runs-per-hour"
+            hint={t(
+              'scans.ci.trust.runsPerHourHint',
+              'Each CI job is a run. Raise it for busy repositories with many scan jobs. Empty uses the default of 300; allowed from 10 to 5000.'
+            )}
+          >
+            <Input
+              id="ci-runs-per-hour"
+              type="number"
+              inputMode="numeric"
+              min={10}
+              max={5000}
+              placeholder="300"
+              value={runsPerHour}
+              onChange={(e) => setRunsPerHour(e.target.value)}
+            />
+          </Field>
           {manageScopeSupported(provider) && (
             <div className="space-y-1">
               <SwitchRow
@@ -648,7 +815,7 @@ export function TrustConfigForm({
       </Button>
       <Button
         onClick={submit}
-        disabled={isMutating || noScope || needsIssuer || !keysReady || !name.trim()}
+        disabled={isMutating || !!conflict || noScope || needsIssuer || !keysReady || !name.trim()}
       >
         {config ? t('common.save', 'Save') : t('scans.ci.add', 'Add')}
       </Button>

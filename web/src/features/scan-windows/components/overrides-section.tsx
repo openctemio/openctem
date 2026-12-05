@@ -14,7 +14,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTranslation } from '@/context/i18n-provider'
-import { ErrorState, GatedButton } from '@/features/shared'
+import { EmptyState, ErrorState, GatedButton } from '@/features/shared'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { Permission, usePermissions } from '@/lib/permissions'
 
@@ -130,9 +130,7 @@ export function OverridesSection({ policies }: { policies: ScanWindowPolicy[] })
       ) : isLoading ? (
         <Skeleton className="h-12 w-full" />
       ) : active.length + recent.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          {t('scanWindows.override.none', 'No overrides yet.')}
-        </p>
+        <EmptyState title={t('scanWindows.override.none', 'No overrides yet.')} />
       ) : (
         <ul className="divide-y rounded-md border">
           {active.map(row)}

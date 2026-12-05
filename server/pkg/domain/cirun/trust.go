@@ -98,6 +98,10 @@ type Rules struct {
 	// base repository's identity (pull_request_target, workflow_run,
 	// issue_comment, external_pull_request_event). Off by default.
 	AllowForkPullRequests bool `json:"allow_fork_pull_requests,omitempty"`
+	// MaxRunsPerHour caps the runs one pipeline of this configuration may
+	// start in an hour (every job is a run). 0: MaxPipelineRunsPerHour.
+	// Between MinRunsPerHourCap and MaxRunsPerHourCap.
+	MaxRunsPerHour int `json:"max_runs_per_hour,omitempty"`
 	// RequireProtectedRef admits only pipelines on a protected branch or tag.
 	// GitLab: the token's ref_protected claim. GitHub tokens carry no such
 	// claim: the job must run in one of Environments (required with this
@@ -235,6 +239,15 @@ func (l PastedKeyList) kids() []string {
 func (c *TrustConfig) LegacyAccepted(audience string, now time.Time) bool {
 	return c.LegacyAudience != "" && audience == c.LegacyAudience && audience != c.Audience &&
 		c.LegacyAudienceUntil != nil && now.Before(*c.LegacyAudienceUntil)
+}
+
+// RunsPerHourCap is the runs one pipeline of the configuration may start in
+// an hour: its own cap, else MaxPipelineRunsPerHour.
+func (c *TrustConfig) RunsPerHourCap() int {
+	if n := c.Rules.MaxRunsPerHour; n >= MinRunsPerHourCap && n <= MaxRunsPerHourCap {
+		return n
+	}
+	return MaxPipelineRunsPerHour
 }
 
 // DefaultAudience is the audience a new trust configuration expects when the
@@ -441,6 +454,9 @@ func (r Rules) validate() error {
 	}
 	if len(r.Owners) == 0 && len(r.Repositories) == 0 && !r.AllRepositories {
 		return invalid("rules must name at least one owner or repository")
+	}
+	if r.MaxRunsPerHour != 0 && (r.MaxRunsPerHour < MinRunsPerHourCap || r.MaxRunsPerHour > MaxRunsPerHourCap) {
+		return invalid("max_runs_per_hour: between %d and %d, or 0 for the default %d", MinRunsPerHourCap, MaxRunsPerHourCap, MaxPipelineRunsPerHour)
 	}
 	if !r.AllRepositories && (r.AdmitNewRepositories || r.NotifyNewGroups) {
 		return invalid("admit_new_repositories and notify_new_groups apply with all_repositories only")

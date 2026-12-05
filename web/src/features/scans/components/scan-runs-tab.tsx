@@ -12,6 +12,7 @@
  * field filters only.
  */
 
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { IntensityBadge } from './intensity-badge'
 import { useCallback, useMemo, useState } from 'react'
 import { useTranslation } from '@/context/i18n-provider'
@@ -305,7 +306,7 @@ function ScanRunsTable() {
           row.original.total_findings > 0 ? (
             <span className="tabular-nums">{row.original.total_findings}</span>
           ) : (
-            <span className="text-muted-foreground">-</span>
+            <EmptyCell />
           ),
       },
       {
@@ -319,8 +320,9 @@ function ScanRunsTable() {
         enableSorting: false,
         cell: ({ row }) => {
           const d = runDurationText(row.original, t)
-          if (!d || d.state === 'waiting')
-            return <CellText className="text-xs text-muted-foreground">{d ? d.text : '-'}</CellText>
+          if (!d) return <EmptyCell />
+          if (d.state === 'waiting')
+            return <CellText className="text-xs text-muted-foreground">{d.text}</CellText>
           return d.state === 'live' ? (
             <CellText className="text-sm text-muted-foreground tabular-nums">{d.text}</CellText>
           ) : (
@@ -342,7 +344,7 @@ function ScanRunsTable() {
           row.original.intensity ? (
             <IntensityBadge intensity={row.original.intensity} />
           ) : (
-            <span className="text-muted-foreground">-</span>
+            <EmptyCell />
           ),
       },
       {

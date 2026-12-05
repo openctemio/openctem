@@ -49,6 +49,7 @@ func settingsSectionTargets(s *Settings) map[string]any {
 		SectionSecurity:            &s.Security,
 		SectionBranding:            &s.Branding,
 		SectionBranch:              &s.Branch,
+		SectionBranchState:         &s.BranchState,
 		SectionRiskScoring:         &s.RiskScoring,
 		SectionPentest:             &s.Pentest,
 		SectionAssetIdentity:       &s.AssetIdentity,

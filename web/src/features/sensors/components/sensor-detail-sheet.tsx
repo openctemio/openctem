@@ -253,18 +253,20 @@ function IssueBody({ issue }: { issue: HealthIssue }) {
   const { t } = useTranslation()
   return (
     <>
-      <span className="block">
-        {issue.text}
-        {issue.since && (
-          <>
-            {' '}
-            <span className="whitespace-nowrap">
-              {t('sensors.detail.since', 'Since')}{' '}
-              <RelativeTime date={issue.since} className="text-inherit" />.
-            </span>
-          </>
-        )}
-      </span>
+      {(issue.text || issue.since) && (
+        <span className="block">
+          {issue.text}
+          {issue.since && (
+            <>
+              {' '}
+              <span className="whitespace-nowrap">
+                {t('sensors.detail.since', 'Since')}{' '}
+                <RelativeTime date={issue.since} className="text-inherit" />.
+              </span>
+            </>
+          )}
+        </span>
+      )}
       {issue.error && <RawError error={issue.error} />}
     </>
   )
@@ -518,14 +520,26 @@ function SensorStats({
       <DetailStat
         label={t('sensors.detail.scansToDate', 'Scans to date')}
         value={formatNumber(sensor.total_scans)}
+        // The findings count opens the findings this sensor reported, as the
+        // run drawer's count does: a bare link line under the figures read
+        // as a section heading with nothing under it.
         caption={
-          sensor.total_findings === 1
-            ? t('sensors.detail.findings.one', '{count} finding', {
-                count: formatNumber(sensor.total_findings),
-              })
-            : t('sensors.detail.findings.other', '{count} findings', {
-                count: formatNumber(sensor.total_findings),
-              })
+          <Link
+            href={seenByFindingsHref('seen_by_sensor_id', sensor.id)}
+            // A title, not an aria-label: the link's name is its visible text, and
+            // a label that does not start with it fails WCAG 2.5.3.
+            className="underline-offset-2 hover:text-foreground hover:underline"
+            data-testid="sensor-reported-findings"
+            title={t('sensors.detail.reportedFindings', 'Findings this sensor reported')}
+          >
+            {sensor.total_findings === 1
+              ? t('sensors.detail.findings.one', '{count} finding', {
+                  count: formatNumber(sensor.total_findings),
+                })
+              : t('sensors.detail.findings.other', '{count} findings', {
+                  count: formatNumber(sensor.total_findings),
+                })}
+          </Link>
         }
       />
     </DetailStatGrid>
@@ -803,7 +817,7 @@ function ConnectionAndIdentity({
                 day: 'numeric',
               })}{' '}
               <span className="text-muted-foreground">
-                (<RelativeTime date={sensor.created_at} className="text-inherit" />)
+                (<RelativeTime date={sensor.created_at} past className="text-inherit" />)
               </span>
             </span>
           )}
@@ -998,7 +1012,7 @@ function SensorJobs({ sensor }: { sensor: Sensor }) {
                 <MetaLine
                   items={[
                     <MetaItem key="queued" label={t('sensors.detail.jobs.queued', 'queued')}>
-                      <RelativeTime date={c.created_at} />
+                      <RelativeTime date={c.created_at} past />
                     </MetaItem>,
                     c.started_at && c.completed_at ? (
                       <span key="took" className="tabular-nums">
@@ -1253,16 +1267,6 @@ export function SensorDetailSheet({
             />
 
             <SensorStats sensor={sensor} now={now} thresholds={thresholds} />
-
-            <p className="text-sm">
-              <Link
-                href={seenByFindingsHref('seen_by_sensor_id', sensor.id)}
-                className="font-medium underline-offset-2 hover:underline"
-                data-testid="sensor-reported-findings"
-              >
-                {t('sensors.detail.reportedFindings', 'Findings this sensor reported')}
-              </Link>
-            </p>
             <SensorReadinessChecklist sensorId={sensor.id} />
 
             <DetailSections>

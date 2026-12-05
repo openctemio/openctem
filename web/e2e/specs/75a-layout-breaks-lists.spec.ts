@@ -8,7 +8,8 @@ import { joinedFilterControl, layoutRoutes, remediationSheets } from '../helpers
  * settings, 75c entry and shell, 75d detail pages).
  *
  * It also runs the full sweep: LAYOUT_SWEEP_ROUTES=<routes.json> replaces
- * this list and the other 75 specs register nothing.
+ * this list and the other 75 specs register nothing. /sensors is in 75f
+ * (tagged @sensors, so a sensors change selects it).
  */
 layoutRoutes(
   'Layout breaks: lists',
@@ -38,7 +39,6 @@ layoutRoutes(
     '/scans/runs',
     '/scans/workflows',
     '/scans/approvals',
-    '/sensors',
     '/attack-surface/exposures',
     '/attack-surface/technologies',
     '/remediation',

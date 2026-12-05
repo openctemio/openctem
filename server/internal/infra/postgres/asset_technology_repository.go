@@ -79,7 +79,8 @@ func (r *AssetTechnologyRepository) Enrich(ctx context.Context, tenantID shared.
 // ListByAsset returns the asset's technologies, tenant-scoped.
 func (r *AssetTechnologyRepository) ListByAsset(ctx context.Context, tenantID, assetID shared.ID) ([]assettech.Technology, error) {
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT name_key, name, version, category, confidence, source, COALESCE(vendor, ''), COALESCE(cpe, ''), first_seen, last_seen
+		SELECT name_key, name, version, category, confidence, source, COALESCE(vendor, ''), COALESCE(cpe, ''), first_seen, last_seen,
+		       COALESCE(product_id::text, ''), in_set
 		  FROM asset_technologies
 		 WHERE tenant_id = $1 AND asset_id = $2
 		 ORDER BY category, name_key
@@ -91,11 +92,15 @@ func (r *AssetTechnologyRepository) ListByAsset(ctx context.Context, tenantID, a
 	var out []assettech.Technology
 	for rows.Next() {
 		t := assettech.Technology{AssetID: assetID}
-		var cat string
-		if err := rows.Scan(&t.Key, &t.Name, &t.Version, &cat, &t.Confidence, &t.Source, &t.Vendor, &t.CPE, &t.FirstSeen, &t.LastSeen); err != nil {
+		var cat, product string
+		if err := rows.Scan(&t.Key, &t.Name, &t.Version, &cat, &t.Confidence, &t.Source, &t.Vendor, &t.CPE, &t.FirstSeen, &t.LastSeen,
+			&product, &t.InSet); err != nil {
 			return nil, fmt.Errorf("scan asset technology: %w", err)
 		}
 		t.Category = assettech.Category(cat)
+		if id, err := shared.IDFromString(product); err == nil {
+			t.ProductID = id
+		}
 		out = append(out, t)
 	}
 	return out, rows.Err()
@@ -142,13 +147,17 @@ func (r *AssetTechnologyRepository) ListByAssets(ctx context.Context, tenantID s
 // shownTechnologiesSQL is an asset's technologies in stored element form
 // ("Name" or "Name:version"), as a JSON array, for the set lock query.
 const shownTechnologiesSQL = `COALESCE((SELECT jsonb_agg(CASE WHEN t.version = '' THEN t.name ELSE t.name || ':' || t.version END
-		ORDER BY t.name_key) FROM asset_technologies t WHERE t.tenant_id = assets.tenant_id AND t.asset_id = assets.id), 'null'::jsonb)`
+		ORDER BY t.name_key) FROM asset_technologies t WHERE t.tenant_id = assets.tenant_id AND t.asset_id = assets.id AND t.in_set), 'null'::jsonb)`
 
 // writeAssetTechnologiesTx makes the asset's technologies the resolved,
 // collapsed set, in the transaction that resolved it: rows for technologies
 // no longer shown are deleted, new ones are inserted (categorized by name;
 // ingest adds the tool's category afterwards) and a changed version is
-// updated. The retired properties.technologies key is removed.
+// updated. A technology the set no longer shows that a current software
+// link names stays, marked as not in the set (in_set false): its findings
+// are still open, and not being seen is not being gone. A set element
+// without a version never blanks the version such a link gives. The
+// retired properties.technologies key is removed.
 func writeAssetTechnologiesTx(ctx context.Context, tx *sql.Tx, tenantID, assetID shared.ID, elements []string, now time.Time) error {
 	keys, names, versions, cats := make([]string, 0, len(elements)), make([]string, 0, len(elements)),
 		make([]string, 0, len(elements)), make([]string, 0, len(elements))
@@ -167,8 +176,15 @@ func writeAssetTechnologiesTx(ctx context.Context, tx *sql.Tx, tenantID, assetID
 		cats = append(cats, string(assettech.Classify(k, nil)))
 	}
 	if _, err := tx.ExecContext(ctx, `
+		UPDATE asset_technologies t SET in_set = false, updated_at = now()
+		 WHERE t.tenant_id = $1 AND t.asset_id = $2 AND t.in_set AND NOT (t.name_key = ANY($3::text[]))
+		   AND t.product_id IS NOT NULL AND `+currentSoftwareLinkSQL,
+		tenantID.String(), assetID.String(), pq.Array(keys)); err != nil {
+		return fmt.Errorf("keep software technologies: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `
 		DELETE FROM asset_technologies
-		 WHERE tenant_id = $1 AND asset_id = $2 AND NOT (name_key = ANY($3::text[]))`,
+		 WHERE tenant_id = $1 AND asset_id = $2 AND in_set AND NOT (name_key = ANY($3::text[]))`,
 		tenantID.String(), assetID.String(), pq.Array(keys)); err != nil {
 		return fmt.Errorf("prune asset technologies: %w", err)
 	}
@@ -179,8 +195,13 @@ func writeAssetTechnologiesTx(ctx context.Context, tx *sql.Tx, tenantID, assetID
 			  FROM unnest($3::text[], $4::text[], $5::text[], $7::text[]) AS v(name_key, name, version, category)
 			  JOIN assets a ON a.tenant_id = $1 AND a.id = $2
 			ON CONFLICT ON CONSTRAINT pk_asset_technologies DO UPDATE SET
-			       name = EXCLUDED.name, version = EXCLUDED.version, updated_at = now()
-			 WHERE (asset_technologies.name, asset_technologies.version) IS DISTINCT FROM (EXCLUDED.name, EXCLUDED.version)`,
+			       name = EXCLUDED.name,
+			       version = CASE WHEN EXCLUDED.version = '' AND asset_technologies.product_id IS NOT NULL
+			                      THEN asset_technologies.version ELSE EXCLUDED.version END,
+			       in_set = true, updated_at = now()
+			 WHERE NOT asset_technologies.in_set OR asset_technologies.name IS DISTINCT FROM EXCLUDED.name
+			    OR (asset_technologies.version IS DISTINCT FROM EXCLUDED.version
+			        AND NOT (EXCLUDED.version = '' AND asset_technologies.product_id IS NOT NULL))`,
 			tenantID.String(), assetID.String(), pq.Array(keys), pq.Array(names), pq.Array(versions), now.UTC(), pq.Array(cats)); err != nil {
 			return fmt.Errorf("write asset technologies: %w", err)
 		}

@@ -18,6 +18,7 @@ import { NewScheduleDialog } from './new-schedule-dialog'
 import type { ReportSchedule } from '../types'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useTranslation } from '@/context/i18n-provider'
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 
 const REPORT_TYPE_KEYS: Record<string, { key: string; fallback: string }> = {
   executive_summary: { key: 'reports.type.executive_summary', fallback: 'Executive summary' },
@@ -129,7 +130,7 @@ export function ReportSchedulesSection() {
         row.original.created_by_name ? (
           <span className="text-sm">{row.original.created_by_name}</span>
         ) : (
-          <span className="text-muted-foreground">—</span>
+          <EmptyCell />
         ),
     },
     {
@@ -219,7 +220,7 @@ export function ReportSchedulesSection() {
         row.original.next_run_at && row.original.is_active ? (
           <RelativeTime date={row.original.next_run_at} className="text-sm" />
         ) : (
-          <span className="text-muted-foreground">—</span>
+          <EmptyCell />
         ),
     },
     {

@@ -32,6 +32,7 @@ var signedRouteReceivers = map[string]string{
 	"ctl": "SensorControlV2Handler",
 	"c":   "SensorContentV2Handler",
 	"f":   "FeedRelayHandler",
+	"e":   "EdgeSyncUploadHandler",
 	"l":   "LookupJobHandler",
 }
 
@@ -47,6 +48,7 @@ var wholeBodyReaders = map[string]string{
 	"SensorControlV2Handler.PutManifest":     "io.ReadAll(LimitReader(max+1)) before the manifest is stored",
 	"SensorControlV2Handler.TaskSecrets":     "io.ReadAll(LimitReader(max+1)) before secrets are resolved",
 	"FeedRelayHandler.Upload":                "feedrelay.Service.Receive copies the whole file into memory and checks its sha-256 before the spool write",
+	"EdgeSyncUploadHandler.Upload":           "edgesync.Service.Receive copies the whole object into memory and checks its length and sha-256 before the spool write",
 	"SensorResultsV2Handler.AuthenticateV3":  "authenticator, reads nothing itself",
 	"SensorResultsV2Handler.Authenticate":    "authenticator, reads nothing itself",
 }

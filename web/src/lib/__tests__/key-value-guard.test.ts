@@ -27,7 +27,6 @@ const SRC_ROOT = path.resolve(__dirname, '../..')
 const NOT_YET_MIGRATED = new Set([
   'components/layout/about-dialog.tsx',
   'components/layout/org-card.tsx',
-  'features/assets/components/asset-attribution-section.tsx',
   'features/assets/components/property-value.tsx',
   'features/assets/components/relationships/related-assets-list.tsx',
   'features/assets/components/technologies/technologies-by-category.tsx',

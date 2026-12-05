@@ -29,6 +29,7 @@ import { Button } from '@/components/ui/button'
 import { usePhoneBarTitle } from '@/components/layout/phone-bar-title'
 import { useTranslation } from '@/context/i18n-provider'
 import { safeHref } from '@/lib/safe-href'
+import { keepIdsWhole } from '../keep-ids-whole'
 import { cn } from '@/lib/utils'
 import { PAGE_TITLE_ID } from '../page-header'
 
@@ -122,7 +123,7 @@ export function DetailPageHeader({
             !hasButtons && 'max-md:basis-0'
           )}
         >
-          {title}
+          {keepIdsWhole(title)}
         </h1>
         {hasActions && (
           <div

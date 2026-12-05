@@ -42,7 +42,10 @@ function setup(bulk: Partial<DataTableBulk<Row>> = {}, extra: { rowCount?: numbe
   const full: DataTableBulk<Row> = {
     rowLabel: (r) => r.name,
     actions: <button type="button">Assign to</button>,
-    more: [{ id: 'remediate', label: 'Add to remediation' }],
+    more: [
+      { id: 'remediate', label: 'Add to remediation' },
+      { id: 'export', label: 'Export selected' },
+    ],
     onSelectionChange,
     ...bulk,
   }

@@ -436,6 +436,174 @@
    "admitted": false,
    "entry": "",
    "branch": "merge-requests/3"
+  },
+  {
+   "case": "prefix glob, a longer name",
+   "refs": [
+    "develop*"
+   ],
+   "ref": "refs/heads/developabc",
+   "admitted": true,
+   "entry": "develop*"
+  },
+  {
+   "case": "prefix glob, another longer name",
+   "refs": [
+    "develop*"
+   ],
+   "ref": "refs/heads/developxyz",
+   "admitted": true,
+   "entry": "develop*"
+  },
+  {
+   "case": "prefix glob, the name itself",
+   "refs": [
+    "develop*"
+   ],
+   "ref": "refs/heads/develop",
+   "admitted": true,
+   "entry": "develop*"
+  },
+  {
+   "case": "prefix glob stops at a slash",
+   "refs": [
+    "develop*"
+   ],
+   "ref": "refs/heads/develop/x",
+   "admitted": false,
+   "entry": ""
+  },
+  {
+   "case": "exact name is not a prefix",
+   "refs": [
+    "develop"
+   ],
+   "ref": "refs/heads/developabc",
+   "admitted": false,
+   "entry": ""
+  },
+  {
+   "case": "one-level and nested family together",
+   "refs": [
+    "feature/*",
+    "feature/**",
+    "develop"
+   ],
+   "ref": "refs/heads/feature/T-1-x",
+   "admitted": true,
+   "entry": "feature/*"
+  },
+  {
+   "case": "one-level and nested family, a nested branch",
+   "refs": [
+    "feature/*",
+    "feature/**"
+   ],
+   "ref": "refs/heads/feature/a/b",
+   "admitted": true,
+   "entry": "feature/**"
+  },
+  {
+   "case": "short tag pattern also admits a branch of that name",
+   "refs": [
+    "v*"
+   ],
+   "ref": "refs/heads/v1",
+   "admitted": true,
+   "entry": "v*"
+  },
+  {
+   "case": "full tag pattern refuses a branch of that name",
+   "refs": [
+    "refs/tags/v*"
+   ],
+   "ref": "refs/heads/v1",
+   "admitted": false,
+   "entry": ""
+  },
+  {
+   "case": "refs are case-sensitive",
+   "refs": [
+    "Feature/*"
+   ],
+   "ref": "refs/heads/feature/x",
+   "admitted": false,
+   "entry": ""
+  },
+  {
+   "case": "refs are case-sensitive, exact name",
+   "refs": [
+    "main"
+   ],
+   "ref": "refs/heads/Main",
+   "admitted": false,
+   "entry": ""
+  },
+  {
+   "case": "full branch entry with a family",
+   "refs": [
+    "refs/heads/feature/*"
+   ],
+   "ref": "refs/heads/feature/x",
+   "admitted": true,
+   "entry": "refs/heads/feature/*"
+  },
+  {
+   "case": "full branch entry is not a tag",
+   "refs": [
+    "refs/heads/feature/*"
+   ],
+   "ref": "refs/tags/feature/x",
+   "admitted": false,
+   "entry": ""
+  },
+  {
+   "case": "merge request merged result",
+   "refs": [
+    "merge-requests/*"
+   ],
+   "ref": "refs/merge-requests/3/merge",
+   "admitted": true,
+   "entry": "merge-requests/*",
+   "branch": "merge-requests/3"
+  },
+  {
+   "case": "merge train",
+   "refs": [
+    "merge-requests/*"
+   ],
+   "ref": "refs/merge-requests/3/train",
+   "admitted": true,
+   "entry": "merge-requests/*",
+   "branch": "merge-requests/3"
+  },
+  {
+   "case": "merge request by full ref",
+   "refs": [
+    "refs/merge-requests/*/head"
+   ],
+   "ref": "refs/merge-requests/3/head",
+   "admitted": true,
+   "entry": "refs/merge-requests/*/head",
+   "branch": "merge-requests/3"
+  },
+  {
+   "case": "merge request pipeline on its source branch",
+   "refs": [
+    "feature/*"
+   ],
+   "ref": "refs/heads/feature/x",
+   "admitted": true,
+   "entry": "feature/*"
+  },
+  {
+   "case": "leading nested, a hotfix in a folder",
+   "refs": [
+    "**/hotfix-*"
+   ],
+   "ref": "refs/heads/team/hotfix-3",
+   "admitted": true,
+   "entry": "**/hotfix-*"
   }
  ]
 }

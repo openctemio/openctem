@@ -6,6 +6,7 @@ import { useTranslation } from '@/context/i18n-provider'
 import { toDisplayBlock } from '@/lib/untrusted-text'
 import { cn } from '@/lib/utils'
 import { TOKEN_CLASSES, tokenize } from '@/lib/code-tokens'
+import { CodeBlock as MachineText } from '@/features/shared/components/code-block'
 
 // Language detection based on file extension
 function detectLanguage(filePath?: string): string {
@@ -126,11 +127,9 @@ function CodeBlock({
   }
 
   return (
-    <pre
-      className={cn('text-xs font-mono overflow-x-auto whitespace-pre-wrap break-all', className)}
-    >
+    <MachineText wrap className={className}>
       <code>{highlighted}</code>
-    </pre>
+    </MachineText>
   )
 }
 

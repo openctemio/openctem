@@ -301,6 +301,7 @@ func registerIntegrationRoutes(
 	scanNow *handler.ScanHandler,
 	scansModule Middleware,
 	ticketMapping *handler.TicketMappingHandler,
+	edgeLinks *handler.EdgeLinkHandler,
 ) {
 	// Build tenant middleware chain from JWT token.
 	// Append the module gate after tenant extraction so it can read the tenant.
@@ -377,6 +378,15 @@ func registerIntegrationRoutes(
 		}
 
 		// Get, update, delete specific integration
+		if edgeLinks != nil {
+			// External attack-surface sync (RFC-159): session only (API keys
+			// refused), step-up for every change, critical audit.
+			r.GET("/edge-links", edgeLinks.List, middleware.Require(permission.IntegrationsRead))
+			r.POST("/edge-links", edgeLinks.Create, middleware.Require(permission.IntegrationsManage), requireStepUp())
+			r.GET("/edge-links/{id}", edgeLinks.Get, middleware.Require(permission.IntegrationsRead))
+			r.POST("/edge-links/{id}/approve", edgeLinks.Approve, middleware.Require(permission.IntegrationsManage), requireStepUp())
+			r.POST("/edge-links/{id}/revoke", edgeLinks.Revoke, middleware.Require(permission.IntegrationsManage), requireStepUp())
+		}
 		r.GET("/{id}", h.Get, middleware.Require(permission.IntegrationsRead))
 		r.PUT("/{id}", h.Update, middleware.Require(permission.IntegrationsManage), requireStepUp(), requireCredentialFactor())
 		r.DELETE("/{id}", h.Delete, middleware.Require(permission.IntegrationsManage), requireStepUp())

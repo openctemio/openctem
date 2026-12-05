@@ -499,6 +499,45 @@ paths:
         "413": { $ref: "#/components/responses/Problem" }
         "422": { $ref: "#/components/responses/Problem" }
         "429": { $ref: "#/components/responses/Problem" }
+  /api/v2/sensor/commands/{command_id}/sync-objects/{kind}/{seq}:
+    parameters:
+      - name: command_id
+        in: path
+        required: true
+        schema: { type: string, format: uuid }
+      - name: kind
+        in: path
+        required: true
+        schema: { type: string, enum: [page, index, hello] }
+      - name: seq
+        in: path
+        required: true
+        schema: { type: integer, format: int64, minimum: 1 }
+    put:
+      summary: Upload one sealed sync-feed object for the sensor's own open edge_sync job
+      description: >-
+        Edge sync. Only the organization sensor the open connector_sync job (tool edge_sync)
+        is assigned to may upload, with a request signed by its registered key. The object is opaque
+        to the platform until the job completes; it is then opened with the link's keys and verified
+        against the edge's pinned key. A page must lie in the job's window after the platform's cursor;
+        an index or hello has sequence 1. A repeated upload of the same slot keeps the first object.
+      operationId: sensorV2EdgeSyncPutObject
+      parameters:
+        - $ref: "#/components/parameters/ContentDigest"
+      requestBody:
+        required: true
+        description: The sealed object's bytes (at most 8 MiB plus headers). Content-Length and a sha-256 Content-Digest are required.
+        content:
+          application/octet-stream:
+            schema: { type: string, format: binary }
+      responses:
+        "204": { description: Stored. }
+        "400": { $ref: "#/components/responses/Problem" }
+        "401": { $ref: "#/components/responses/Problem" }
+        "404": { $ref: "#/components/responses/Problem" }
+        "411": { $ref: "#/components/responses/Problem" }
+        "413": { $ref: "#/components/responses/Problem" }
+        "429": { $ref: "#/components/responses/Problem" }
   /api/v2/sensor/feed-relay-rounds/{round_id}/done:
     parameters:
       - $ref: "#/components/parameters/FeedRelayRoundID"

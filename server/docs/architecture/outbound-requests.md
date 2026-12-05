@@ -134,6 +134,15 @@ They use `httpsec.FeedHTTPClient`; without the setting it is
 | A malformed value stops the start; the password is never logged (start-up log shows host:port, logged URLs lose their userinfo) | a silently ignored setting is debugged for hours; credentials stay out of logs |
 | Signatures do not change: bundles are verified against the pinned root key whatever path delivered them | the proxy is a transport, never a trust anchor |
 
+## External attack-surface sync
+
+[External attack-surface sync](external-asm-sync.md) adds no outbound
+connection of the platform: the mailbox (a bucket or an HTTPS outbox) is
+read and written by one of the organization's relay sensors in a signed
+job, and the platform only receives the sealed objects that sensor uploads.
+The platform never learns the mailbox's location or credentials (it sends a
+mailbox name the relay host maps to its own settings).
+
 ## Destinations that do not go through it
 
 Only addresses the operator sets in the server's environment: the audit-log

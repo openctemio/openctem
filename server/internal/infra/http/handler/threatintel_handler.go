@@ -294,7 +294,7 @@ func (h *ThreatIntelHandler) SetSyncEnabled(w http.ResponseWriter, r *http.Reque
 // GET /api/v1/threat-intel/enrich/{cve_id}
 func (h *ThreatIntelHandler) EnrichCVE(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	cveID := chi.URLParam(r, "cveId")
+	cveID := cveParam(chi.URLParam(r, "cveId"))
 
 	enrichment, err := h.service.EnrichCVE(ctx, cveID)
 	if err != nil {
@@ -336,6 +336,9 @@ func (h *ThreatIntelHandler) EnrichCVEs(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
+	for i, id := range req.CVEIDs {
+		req.CVEIDs[i] = cveParam(id)
+	}
 	enrichments, err := h.service.EnrichCVEs(ctx, req.CVEIDs)
 	if err != nil {
 		apierror.InternalError(err).WriteJSON(w)
@@ -356,7 +359,7 @@ func (h *ThreatIntelHandler) EnrichCVEs(w http.ResponseWriter, r *http.Request) 
 // GET /api/v1/threat-intel/epss/{cve_id}
 func (h *ThreatIntelHandler) GetEPSSScore(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	cveID := chi.URLParam(r, "cveId")
+	cveID := cveParam(chi.URLParam(r, "cveId"))
 
 	score, err := h.service.GetEPSSScore(ctx, cveID)
 	if err != nil {
@@ -375,7 +378,7 @@ func (h *ThreatIntelHandler) GetEPSSScore(w http.ResponseWriter, r *http.Request
 // GET /api/v1/threat-intel/kev/{cve_id}
 func (h *ThreatIntelHandler) GetKEVEntry(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
-	cveID := chi.URLParam(r, "cveId")
+	cveID := cveParam(chi.URLParam(r, "cveId"))
 
 	entry, err := h.service.GetKEVEntry(ctx, cveID)
 	if err != nil {

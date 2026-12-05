@@ -34,7 +34,6 @@ export default function TeamsPage() {
 
   const frame = (actions: ReactNode, content: ReactNode, readOnly: boolean) => (
     <SettingsPage
-      wide
       title={t('org.teamsPage.title', 'Teams')}
       description={
         tab === 'teams'

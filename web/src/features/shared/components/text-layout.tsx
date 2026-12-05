@@ -3,6 +3,8 @@
 import * as React from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
+import { useDetailSurface } from './detail/detail-surface'
+import { PropertyRow, PropertyRows } from './detail/property-list'
 
 /**
  * Text layout primitives (research/244, type scale). Three rules they hold:
@@ -39,7 +41,18 @@ export function MetaLine({
    */
   oneLine?: boolean
 }) {
-  const shown = items.filter((i) => i !== null && i !== undefined && i !== false && i !== '')
+  // A text part said twice is said once (owner rule: no duplicated text). A
+  // scan with no schedule read "Manual Manual": its schedule kind and its
+  // state are both "Manual". Parts that are not plain text are kept as given.
+  const seen = new Set<string>()
+  const shown = items.filter((i) => {
+    if (i === null || i === undefined || i === false || i === '') return false
+    if (typeof i !== 'string') return true
+    const key = i.trim().toLocaleLowerCase()
+    if (seen.has(key)) return false
+    seen.add(key)
+    return true
+  })
   if (shown.length === 0) return null
   return (
     <p
@@ -139,7 +152,8 @@ export interface KeyValueItem {
 /**
  * Label and value pairs. Two columns from `sm` (labels sized to the longest,
  * up to 12rem), stacked on a phone. Label and value share one size; the
- * label is muted.
+ * label is muted. On a record's page (inside `DetailSectionList`) the list is
+ * the page's `PropertyRow`s instead, so its values line up with the rail.
  */
 export function KeyValueList({
   items,
@@ -151,6 +165,28 @@ export function KeyValueList({
   /** `body` (14px) in a detail panel, `meta` (12px) in a dense list row. */
   size?: 'body' | 'meta'
 }) {
+  const surface = useDetailSurface()
+  // In a section of a record's page: the page's label/value rows, the value
+  // at the same x as the properties rail and every other list on the page.
+  if (surface === 'page' && size === 'body')
+    return (
+      <PropertyRows columns="one" className={className}>
+        {items.map((item) => (
+          <PropertyRow
+            key={item.key}
+            label={item.label}
+            // Text values: the label on the first line's baseline.
+            className="md:items-baseline"
+          >
+            {item.token ? (
+              <span className="font-mono [overflow-wrap:anywhere]">{item.value}</span>
+            ) : (
+              item.value
+            )}
+          </PropertyRow>
+        ))}
+      </PropertyRows>
+    )
   return (
     <dl
       {...props}
