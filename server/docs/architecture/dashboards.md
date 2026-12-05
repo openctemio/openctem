@@ -1115,9 +1115,10 @@ run by one replica at a time, so a long rebuild never delays the queue.
 - Lists the tenants with change marks and serves them in round-robin from
   the tenant after the one served last, each for at most a 5 s slice within a
   25 s tick: one busy tenant cannot starve the others.
-- Each claim is one call of `dash_process_dirty(tenant, 500)`, one
-  transaction: it claims the oldest rows with `FOR UPDATE SKIP LOCKED` (never
-  a row a running writer or another maintainer holds), ORs the reason bits
+- Each claim is one call of `dash_process_dirty(tenant, n)` (n = 500 at
+  most), one transaction: it claims the oldest rows of assets that are not
+  parked with `FOR UPDATE SKIP LOCKED` (never a row a running writer or
+  another maintainer holds), ORs the reason bits
   per asset, recomputes the assets whose bits include 1 (findings) or 16 (age
   band), and deletes exactly the claimed ids. Reasons 2, 4 and 8 (asset row,
   group membership, ownership) do not change per-asset facts and are consumed
@@ -1125,6 +1126,48 @@ run by one replica at a time, so a long rebuild never delays the queue.
   stay.
 - Assets are recomputed in id order, as full runs do, so two transactions
   never wait on each other's per-asset locks in a cycle.
+- Each claim is bounded: `statement_timeout` is 5 s (less when the tick has
+  less left, and no claim starts with under 1 s), `lock_timeout` is 2 s. The
+  bound is always below the tick's own deadline, so a claim that runs out of
+  time is stopped by the database as a timeout and handled, never canceled
+  with the tick.
+
+### A stuck queue
+
+A claim that stops at its bound is rolled back, so claiming the same rows
+again would stop again on every tick: the queue would never move and the
+tenant's dashboards would stay stale (before this, the log showed
+`process dashboard dirty queue: pq: canceling statement due to user request`
+every 30 s for one tenant). Instead:
+
+1. The tenant's claim size drops to a quarter (500, 125, 31, 7, 1) and
+   doubles back after each claim that finishes. Counted in
+   `openctem_dashboard_fact_batch_stops_total{reason}` (`statement_timeout`,
+   `lock_timeout`).
+2. When a claim of one row still stops, that row's asset is **parked**: a row
+   in `dash_dirty_parked` (tenant, asset, attempts, reason, parked and retry
+   times). The queue skips the asset's marks and the rest drains. Nothing is
+   dropped: the marks stay in `dash_dirty_assets`.
+3. The reconcile controller retries each due parked asset on its own
+   (`dash_process_parked`, up to 2 minutes, at most half of its tick). On
+   success the marks are processed and the asset is unparked; when it stops
+   again it is parked again with one more attempt and a doubled delay
+   (1 minute up to 6 hours).
+
+Parked assets are counted in `openctem_dashboard_fact_parked_assets` (alert
+`DashboardFactsParked`) and per organization in the `parked_assets` field of
+the dashboard data status. Each park is logged as `dashboard facts: asset
+parked` with the tenant, asset, attempts, retry time and reason. A "Rebuild
+dashboard data" run recomputes parked assets too (with the run's longer
+bound), but only the retry unparks them.
+
+A slow asset was the cause of the first stuck queue: the same-issue check of
+`dash_recompute_asset` joined findings on "primary OR member", which the
+planner could only answer by scanning every finding of the tenant once per
+linked finding (about 1.5 s per asset at 13.5k findings, 281 s for a claim of
+115 assets). Each finding of a group is now read by its id (0.44 s for the
+same claim), and the asset's findings are read with one index condition per
+case (with an asset, or the findings without one).
 
 ### Full runs: `dashboard-facts-reconcile` (every minute, up to 4 minutes a tick)
 
@@ -1176,16 +1219,24 @@ The same controller, once a day:
 | `openctem_dashboard_fact_queue_oldest_seconds` | age of the oldest unprocessed mark (0 = empty) |
 | `openctem_dashboard_fact_drift_rows_total{kind}` | fact rows corrected without a change mark (`requested`, `nightly`) |
 | `openctem_dashboard_fact_runs_total{kind}` | completed full runs |
+| `openctem_dashboard_fact_batch_stops_total{reason}` | claims stopped at their bound and rolled back (`statement_timeout`, `lock_timeout`) |
+| `openctem_dashboard_fact_parks_total{reason}` | assets parked, or parked again after a failed retry |
+| `openctem_dashboard_fact_parked_assets` | assets parked now, all tenants |
+| `openctem_dashboard_fact_parked_oldest_seconds` | how long the longest parked asset has been parked (0 = none) |
 
-Alerts `DashboardFactsLagging` (oldest mark over 10 minutes for 15 minutes)
-and `DashboardFactsDrift` (any drift in a day); runbooks in
+The queue depth and oldest-mark gauges count only the marks the queue can
+claim; parked assets have their own gauges.
+
+Alerts `DashboardFactsLagging` (oldest mark over 10 minutes for 15 minutes),
+`DashboardFactsParked` (an asset parked for 30 minutes) and
+`DashboardFactsDrift` (any drift in a day); runbooks in
 `docs/operations/monitoring.md`. No metric carries a tenant label.
 
 ### "Rebuild dashboard data"
 
 | Route | Who | Effect |
 |---|---|---|
-| `GET /api/v1/dashboard-data/` | owner or administrator of the organization | status: `rebuilt_at`, `reconciled_at`, `last_drift`, `rebuild_requested_at`, `running`, `pending`, `queue_depth`, `next_rebuild_at` |
+| `GET /api/v1/dashboard-data/` | owner or administrator of the organization | status: `rebuilt_at`, `reconciled_at`, `last_drift`, `rebuild_requested_at`, `running`, `pending`, `queue_depth`, `parked_assets`, `next_rebuild_at` |
 | `POST /api/v1/dashboard-data/rebuild` | owner or administrator | records a rebuild request (202); the reconcile controller runs it as a `requested` run |
 | `GET /api/v1/admin/tenants/{tenantId}/dashboard-data` | any console administrator | the same status for one organization |
 | `POST /api/v1/admin/tenants/{tenantId}/dashboard-data/rebuild` | console `ops_admin` or `super_admin` | the same request, on the path organization (admin audit `organization.dashboard_data_rebuild`) |
