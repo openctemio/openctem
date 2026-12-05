@@ -41,7 +41,9 @@ type PullRequest struct {
 	// MergedAt is set on merged pull requests (the list endpoints report it,
 	// not Merged).
 	MergedAt *string `json:"merged_at"`
-	Base     struct {
+	// Locked: the conversation is locked (only collaborators may comment).
+	Locked bool `json:"locked"`
+	Base   struct {
 		Ref string `json:"ref"`
 	} `json:"base"`
 	MergeCommitSHA string `json:"merge_commit_sha"`

@@ -219,6 +219,24 @@ func (c *Client) GetPipeline(ctx context.Context, projectPath string, id int64) 
 	return &p, nil
 }
 
+// Project is the part of a GitLab project the platform reads.
+type Project struct {
+	ID                int64  `json:"id"`
+	PathWithNamespace string `json:"path_with_namespace"`
+	// DefaultBranch is the project's default branch as GitLab stores it
+	// (empty for a project without a repository).
+	DefaultBranch string `json:"default_branch"`
+}
+
+// GetProject reads a project by its full path.
+func (c *Client) GetProject(ctx context.Context, projectPath string) (*Project, error) {
+	var p Project
+	if err := c.do(ctx, http.MethodGet, "/projects/"+url.PathEscape(projectPath), nil, &p); err != nil {
+		return nil, err
+	}
+	return &p, nil
+}
+
 // MergeRequest reads a merge request of a project.
 func (c *Client) MergeRequest(ctx context.Context, projectPath string, iid int) (*MergeRequest, error) {
 	var mr MergeRequest

@@ -2330,7 +2330,7 @@ func (p *FindingProcessor) maybeSetDefaultBranch(ctx context.Context, repository
 		}
 		return
 	}
-	if err := p.branchRepo.SetDefaultBranch(ctx, repositoryID, branchID); err != nil {
+	if err := p.branchRepo.SetDefaultBranch(ctx, repositoryID, branchID, branch.DefaultSourceInferred); err != nil {
 		p.logger.Warn("failed to set default branch on ingest",
 			"repository_id", repositoryID.String(),
 			"branch_id", branchID.String(),

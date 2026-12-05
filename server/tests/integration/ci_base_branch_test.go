@@ -42,6 +42,9 @@ func (f fakeMRAPI) MergeRequest(_ context.Context, _ string, iid int) (*gitlabap
 func (fakeMRAPI) GetPipeline(context.Context, string, int64) (*gitlabapi.Pipeline, error) {
 	return nil, nil
 }
+func (fakeMRAPI) GetProject(context.Context, string) (*gitlabapi.Project, error) {
+	return &gitlabapi.Project{}, nil // no default branch: the trust configuration's applies
+}
 func (fakeMRAPI) SetCommitStatus(context.Context, string, string, string, string, string, string, int64) error {
 	return nil
 }

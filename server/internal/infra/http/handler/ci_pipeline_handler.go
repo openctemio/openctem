@@ -27,6 +27,7 @@ type CIPipelineService interface {
 	GetPipeline(ctx context.Context, tenantID, id shared.ID) (*cirunapp.PipelineView, error)
 	PipelineBranches(ctx context.Context, tenantID, id shared.ID) ([]cirun.PipelineBranch, error)
 	PipelineGateTrend(ctx context.Context, tenantID, id shared.ID, limit int) ([]cirun.GatePoint, error)
+	PipelineScanHealth(ctx context.Context, tenantID, id shared.ID) (*cirun.ScanHealth, error)
 }
 
 // SetPipelineService wires the pipeline reads (nil leaves them 404).
@@ -81,8 +82,13 @@ type CIPipelineResponse struct {
 	StaleAfterSeconds int64      `json:"stale_after_seconds"`
 	StaleAt           *time.Time `json:"stale_at,omitempty"`
 
-	SensorVersion       string        `json:"sensor_version,omitempty"`
-	VersionStatus       string        `json:"version_status" enums:"latest,update_available,unsupported,unknown"`
+	SensorVersion string `json:"sensor_version,omitempty"`
+	VersionStatus string `json:"version_status" enums:"latest,update_available,unsupported,unknown"`
+	// MinVersion is the oldest supported runner release and LatestVersion
+	// the recommended one (empty when the release line is unknown): an
+	// outdated_runner health reason names both.
+	MinVersion          string        `json:"min_version,omitempty"`
+	LatestVersion       string        `json:"latest_version,omitempty"`
 	Tools               []CIToolLabel `json:"tools"`
 	RunsCount           int           `json:"runs_count"`
 	FirstRunAt          *time.Time    `json:"first_run_at,omitempty"`
@@ -117,12 +123,25 @@ type CIGatePointResponse struct {
 	EvaluatedAt time.Time `json:"evaluated_at"`
 }
 
+// CIScanHealthResponse is what the pipeline's last evaluated run reported
+// about its scanners: the run, its failure count and the capabilities that
+// were not clean (scanner, state, fixed reason word). Problems is empty when
+// the runner sent only the count: the job log then says which scanner failed.
+type CIScanHealthResponse struct {
+	RunID        string                  `json:"run_id"`
+	ScanFailures int                     `json:"scan_failures"`
+	Problems     []cirun.CapabilityState `json:"problems"`
+}
+
 // CIPipelineDetailResponse is a pipeline with its branches and gate trend.
 // Its runs are GET /ci/runs?pipeline_id=.
 type CIPipelineDetailResponse struct {
 	CIPipelineResponse
 	Branches  []CIPipelineBranchResponse `json:"branches"`
 	GateTrend []CIGatePointResponse      `json:"gate_trend"`
+	// ScanHealth explains the scanner_errors health reason (absent when no
+	// run was evaluated).
+	ScanHealth *CIScanHealthResponse `json:"scan_health,omitempty"`
 }
 
 // CIPipelineListResponse is a page of pipelines with the status counts of
@@ -141,7 +160,8 @@ func toCIPipelineResponse(v *cirunapp.PipelineView) CIPipelineResponse {
 		Status: string(a.Status), Freshness: string(a.Freshness), Gate: string(a.Gate), PRGate: string(a.PRGate),
 		Health: string(a.Health), HealthReasons: append([]string{}, a.HealthReasons...), Inactive: a.Status.IsInactive(),
 		Scheduled: a.Scheduled, StaleAfterSeconds: int64(a.StaleAfter / time.Second), StaleAt: a.StaleAt,
-		SensorVersion: p.SensorVersion, VersionStatus: string(a.VersionStatus), Tools: make([]CIToolLabel, 0, len(p.Tools)),
+		SensorVersion: p.SensorVersion, VersionStatus: string(a.VersionStatus), MinVersion: a.MinVersion,
+		LatestVersion: a.LatestVersion, Tools: make([]CIToolLabel, 0, len(p.Tools)),
 		RunsCount: p.RunsCount, FirstRunAt: p.FirstRunAt, LastRunAt: p.LastRunAt, LastForkRunAt: p.LastForkRunAt,
 		LastDefaultRunAt: p.LastDefaultRunAt, LastDefaultVerdict: p.LastDefaultVerdict, LastPRVerdict: p.LastPRVerdict,
 		MedianIntervalSecs: int64(p.MedianInterval / time.Second), ScheduleIntervalSec: int64(p.ScheduleInterval / time.Second),
@@ -259,7 +279,7 @@ func (h *CIAdminHandler) ListPipelines(w http.ResponseWriter, r *http.Request) {
 
 // GetPipeline handles GET /api/v1/ci/pipelines/{id}
 // @Summary      Get a CI pipeline
-// @Description  The pipeline with its status, its branches (runs per branch; the branch is never part of its identity) and its default-branch gate trend. Its runs are GET /ci/runs?pipeline_id=. 404 when the repository is outside the caller's data scope.
+// @Description  The pipeline with its status, its branches (runs per branch; the branch is never part of its identity), its default-branch gate trend and what its last evaluated run reported about its scanners (scan_health: which scanner failed and why, for the scanner_errors health reason). Its runs are GET /ci/runs?pipeline_id=. 404 when the repository is outside the caller's data scope.
 // @Tags         CI
 // @Produce      json
 // @Security     BearerAuth
@@ -299,8 +319,17 @@ func (h *CIAdminHandler) GetPipeline(w http.ResponseWriter, r *http.Request) {
 		h.writeErr(w, err, "load CI pipeline gate trend", "CI pipeline")
 		return
 	}
+	health, err := h.pipelines.PipelineScanHealth(r.Context(), tenantID, id)
+	if err != nil {
+		h.writeErr(w, err, "load CI pipeline scan health", "CI pipeline")
+		return
+	}
 	out := CIPipelineDetailResponse{CIPipelineResponse: toCIPipelineResponse(v),
 		Branches: make([]CIPipelineBranchResponse, 0, len(branches)), GateTrend: make([]CIGatePointResponse, 0, len(trend))}
+	if health != nil {
+		out.ScanHealth = &CIScanHealthResponse{RunID: health.RunID.String(), ScanFailures: health.ScanFailures,
+			Problems: append([]cirun.CapabilityState{}, health.Problems...)}
+	}
 	for _, b := range branches {
 		out.Branches = append(out.Branches, CIPipelineBranchResponse{Branch: b.Branch, IsDefaultBranch: b.IsDefaultBranch,
 			Runs: b.Runs, LastRunAt: b.LastRunAt, LastVerdict: b.LastVerdict})

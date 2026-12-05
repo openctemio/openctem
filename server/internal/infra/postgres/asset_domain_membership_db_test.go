@@ -14,6 +14,7 @@ import (
 	"net/url"
 	"sort"
 	"testing"
+	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -59,7 +60,7 @@ func (fx *domainFixture) edge(t *testing.T, tenant shared.ID, src, typ, dst stri
 func (fx *domainFixture) drain(t *testing.T) {
 	t.Helper()
 	for i := 0; i < 1000; i++ {
-		res, err := fx.repo.ProcessQueue(context.Background(), 500)
+		res, err := fx.repo.ProcessQueue(context.Background(), 500, time.Minute)
 		if err != nil {
 			t.Fatalf("process queue: %v", err)
 		}
