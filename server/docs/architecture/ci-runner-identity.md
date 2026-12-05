@@ -224,9 +224,23 @@ API for the CI/CD page (CI write, `scans:ci:write`):
   the token's issuer, provider and audience, in the exchange's order. Older
   records (no `claims`) are rebuilt for GitHub and GitLab only, through the
   provider's claim parser, with unknown values taken at the value that admits
-  less, and only an admission is trusted (a refusal reads `unknown`). Causes
-  no rule decides (replay, missing claims, approvals, caps) are always
-  `unknown`.
+  less. They are judged by the configurations that refused them while one of
+  those is left; when none is (records written before `configs` and `issuer`
+  were kept, or a configuration deleted and created again), by every enabled
+  configuration of the provider and issuer, and a record without its issuer
+  takes the provider's one issuer (two or more issuers: `unknown`). An
+  admission is trusted; a refusal is trusted only when its rule reads what
+  the record kept (branch and tag, owner, repository, event, fork; the
+  environment and pipeline definition when the record has its issuer),
+  otherwise it reads `unknown` (for example a protected-branch rule, whose
+  input old records never kept). Causes no rule decides (replay, missing
+  claims, approvals, caps) are always `unknown`. The console lists only
+  `refused` jobs of the last 7 days under "Still refused"; older ones fold
+  under "Older", rule refusals it cannot judge again under "Cannot be checked
+  again", and admitted ones (or old records whose branch or project the
+  configuration's rules already admit) under "Allowed by the current rules".
+  A fix button never offers an entry the configuration's rules already hold
+  or already match (`refusalFixes` with the rules it edits).
 - `GET /api/v1/ci/trust-refusals/unverified`: `{data: [{issuer, reason, cause,
   first_seen, last_seen, count, nearest_issuer, difference}],
   configured_issuers: [{config_id, name, provider, issuer, enabled}]}`;
@@ -303,8 +317,9 @@ branches, so "protected branches only" does not stop them. Therefore:
   clears its pending rows; watch the held-back count in the notice.
 - Approval is never guessed from the namespace: a GitLab token does not say
   whether a namespace is a group or a personal namespace.
-- Saved with all_repositories, a new configuration turns on "Protected
-  branches and tags only" and "Notify me when a new group asks"
+- Saved with all_repositories, a new configuration always turns on
+  "Protected branches and tags only" and "Notify me when a new group asks",
+  whatever the request sends
   (`notify_new_groups`: in the app and on the organization's channels
   subscribed to `ci.new_repository_group`, once per group, at most 10 per
   configuration and hour per server; the first notice after a busy hour says
@@ -393,7 +408,9 @@ proxy, set the gateway's `OPENCTEM_TRUSTED_PROXIES` (and
 
 Budgets beyond the chains: at most 200 reports per run (`cirun.MaxRunReports`,
 `409`), at most 300 runs per pipeline per hour (`cirun.MaxPipelineRunsPerHour`,
-refused at the exchange and audited `pipeline_rate`), 100,000 recorded
+or the trust configuration's own `rules.max_runs_per_hour`, 10 to 5,000:
+`TrustConfig.RunsPerHourCap`; refused at the exchange and audited
+`pipeline_rate`, the job told the cap and the fix), 100,000 recorded
 findings per run (`cirun.MaxRunFindings`). A run that sights more is marked
 `ci_runs.findings_over_cap` and its gate fails with `too_many_findings`; it is
 never judged on the first 100,000 only. Warn mode and a break-glass still apply
@@ -564,9 +581,9 @@ sequenceDiagram
   participant DB as Postgres
   S->>S: PipelineKeyFromClaims (provider, issuer, repository id, workflow path)
   S->>DB: resolveRepositoryAsset (pipeline of that repo id, asset_repositories.repo_id on the host, host/path, else create)
-  S->>DB: GetDefaultBranch of the asset (else the trust default branch)
+  S->>DB: runDefaultBranch: an admin-set stored default; else GitLab's default_branch via the tenant's connection (2 s bound, per-process cache 1 h, failures 5 min), recorded on the repository (ReplaceDefaultBranch, source connection, audited; never over an admin default); else the stored default; else the trust default branch
   S->>DB: UpsertPipeline (pg_advisory_xact_lock per tenant, caps, adopts a legacy pipeline)
-  S->>DB: CountPipelineRunsSince 1 h, refuse pipeline_rate at 300
+  S->>DB: CountPipelineRunsSince 1 h, refuse pipeline_rate at RunsPerHourCap (300)
   alt aggregate
     S->>DB: OpenAggregateRun + AddRunToken (ci_run_tokens)
   else single job
@@ -575,6 +592,18 @@ sequenceDiagram
   S->>DB: RefreshPipeline (summary from its runs, fork runs excluded)
   S-->>S: ExchangeOutput (run, octci_ token)
 ```
+
+**Default branch source.** `repository_branches.default_source` records who
+made a branch the default: `admin` (the branch API; never replaced
+automatically), `provider` (a code host import), `connection` (the GitLab
+connection at a CI exchange) or `inferred` (a scan report or CI run flagged
+it; ingest sets a default only when the repository has none). NULL on a
+non-default branch and on defaults set before the column existed, which count
+as replaceable. `BranchRepository.ReplaceDefaultBranch` locks the repository's
+default row and the new one, refuses to replace an `admin` default, and only
+touches branches of that repository. The GitLab answer cache is per API
+process (an hour for an answer, five minutes after a failure): several
+replicas each ask GitLab once an hour per project.
 
 ### Inline ignore comments and scanner ignore files
 
@@ -659,7 +688,12 @@ A decision made on the platform holds on the next run of the same repository:
   `pull/<n>` (GitHub, Azure Pipelines, Bitbucket, CircleCI, Jenkins) or
   `merge-requests/<n>` (GitLab), never on its head branch's name, which the
   author picks and may equal a real branch (a fork's `main`, `release/1.x`).
-  A fork event records on `fork/pr-<n>`. Runs stored before this rule keep
+  A fork event records on `fork/pr-<n>`. A GitLab merge request pipeline
+  (`pipeline_source` `merge_request_event`: detached, merged results or a
+  merge train) whose token names only its source branch as `ref` records on
+  `merge-requests/source/<branch>` and is never a default-branch run
+  (`cirun.IsDefaultBranchRun`), whatever the source branch is called: it
+  sets no baseline, closes nothing and never counts as exposure. Runs stored before this rule keep
   their rows; new uploads to such a run go to the pull request scope.
 - A run's report changes only its repository asset; the baseline branch is
   decided server-side.

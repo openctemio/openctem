@@ -48,8 +48,9 @@ type Repository interface {
 	// GetDefaultBranch returns the default branch for a repository.
 	GetDefaultBranch(ctx context.Context, repositoryID shared.ID) (*Branch, error)
 
-	// SetDefaultBranch sets a branch as the default for a repository.
-	SetDefaultBranch(ctx context.Context, repositoryID shared.ID, branchID shared.ID) error
+	// SetDefaultBranch sets a branch as the default for a repository and
+	// records who did (DefaultSource).
+	SetDefaultBranch(ctx context.Context, repositoryID shared.ID, branchID shared.ID, source DefaultSource) error
 
 	// Count returns the number of branches matching the filter.
 	Count(ctx context.Context, filter Filter) (int64, error)

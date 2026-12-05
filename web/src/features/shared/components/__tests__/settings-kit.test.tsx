@@ -212,6 +212,18 @@ describe('SettingsPage', () => {
     )
   })
 
+  it('keeps a banner that renders nothing out of the page rhythm', () => {
+    const Nothing = () => null
+    render(
+      <SettingsPage title="Members" banners={<Nothing />}>
+        <SettingsSection framed id="a" title="People" />
+      </SettingsPage>
+    )
+    const wrap = document.querySelector('[data-slot="settings-banners"]') as HTMLElement
+    expect(wrap).toBeEmptyDOMElement()
+    expect(wrap.className).toContain('empty:hidden')
+  })
+
   it('shows placeholders, not the sections, while loading', () => {
     render(
       <SettingsPage title="General" state="loading">
@@ -235,19 +247,20 @@ describe('SettingsPage', () => {
     expect(onRetry).toHaveBeenCalled()
   })
 
-  it('lets a list page take the full width, header included', () => {
+  it('has no wide option: every settings page uses the one column width', () => {
+    // @ts-expect-error `wide` was removed: the frame owns the one width
     render(<SettingsPage title="Members" wide />)
     const column = document.querySelector('[data-slot="settings-column"]') as HTMLElement
-    expect(column.className).not.toContain('max-w-settings')
+    expect(column.className).toContain('max-w-settings')
     const header = document.querySelector('[data-slot="page-header"]') as HTMLElement
-    expect(header.className).not.toContain('max-w-settings')
+    expect(header.className).toContain('max-w-settings')
   })
 
   it('puts a form page header in the same reading column as the form', () => {
     render(<SettingsPage title="General" />)
     const column = document.querySelector('[data-slot="settings-column"]') as HTMLElement
     const header = document.querySelector('[data-slot="page-header"]') as HTMLElement
-    // One width per page: header actions end where the form ends (880px).
+    // One width per page: header actions end where the form ends.
     expect(column.className).toContain('max-w-settings')
     expect(header.className).toContain('max-w-settings')
   })

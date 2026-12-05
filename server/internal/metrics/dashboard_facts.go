@@ -8,6 +8,10 @@ import (
 	"github.com/prometheus/client_golang/prometheus/promauto"
 )
 
+// dashboardFactReasonLabel is the label of the bound that stopped a claim
+// (statement_timeout, lock_timeout).
+const dashboardFactReasonLabel = "reason"
+
 var (
 	// DashboardFactLagSeconds is, for every claimed batch of change marks,
 	// how long its oldest mark waited: write to fact (target p95 < 2 min).
@@ -56,5 +60,43 @@ var (
 			Help: "Completed full runs of a tenant's dashboard facts by kind",
 		},
 		[]string{"kind"},
+	)
+
+	// DashboardFactBatchStopsTotal counts queue claims stopped at their bound
+	// (statement_timeout, lock_timeout) and rolled back; the controller then
+	// shrinks the claim, and parks the asset when a claim of one stops.
+	DashboardFactBatchStopsTotal = promauto.NewCounterVec(
+		prometheus.CounterOpts{
+			Name: "openctem_dashboard_fact_batch_stops_total",
+			Help: "Dashboard change queue claims stopped at their statement or lock bound and rolled back, by reason",
+		},
+		[]string{dashboardFactReasonLabel},
+	)
+
+	// DashboardFactParksTotal counts assets parked (or parked again after a
+	// failed retry), by reason.
+	DashboardFactParksTotal = promauto.NewCounterVec(
+		prometheus.CounterOpts{
+			Name: "openctem_dashboard_fact_parks_total",
+			Help: "Assets whose dashboard changes were parked out of the queue after they could not be processed within the bound, by reason",
+		},
+		[]string{dashboardFactReasonLabel},
+	)
+
+	// DashboardFactParkedAssets is the number of assets parked now.
+	DashboardFactParkedAssets = promauto.NewGauge(
+		prometheus.GaugeOpts{
+			Name: "openctem_dashboard_fact_parked_assets",
+			Help: "Assets whose dashboard changes wait outside the queue for a retry on their own, all tenants",
+		},
+	)
+
+	// DashboardFactParkedOldestSeconds is how long the longest parked asset
+	// has been parked (0 when none).
+	DashboardFactParkedOldestSeconds = promauto.NewGauge(
+		prometheus.GaugeOpts{
+			Name: "openctem_dashboard_fact_parked_oldest_seconds",
+			Help: "Time since the longest parked dashboard asset was parked (0 = none parked)",
+		},
 	)
 )

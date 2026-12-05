@@ -343,7 +343,6 @@ export default function APIKeysPage() {
 
   return (
     <SettingsPage
-      wide
       title={t('settings.apiKeys.title', 'API keys')}
       description={
         ownKeysOnly

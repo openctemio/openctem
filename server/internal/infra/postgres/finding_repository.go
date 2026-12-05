@@ -1600,8 +1600,11 @@ func (r *FindingRepository) ListAffectedAssetsByVulnerabilityID(
 	}
 	// Layer 2: $3/$4 are the data-scope user/tenant when a scope is set; the
 	// pagination placeholders follow the scope arguments.
+	// The rows are assets, so the scope is the asset scope (an assigned
+	// finding does not show its asset); the counts and samples follow the
+	// findings list's pentest member rule.
 	scopeCond, args := dataScopeCond("f.asset_id", scope, []any{tenantID.String(), vulnID.String()})
-	statusFilter += " AND " + scopeCond
+	statusFilter += " AND " + scopeCond + " AND " + findingViewerCond(ctx, "f", "$1", scope)
 	limitIdx, offsetIdx := len(args)+1, len(args)+2
 
 	countQuery := `

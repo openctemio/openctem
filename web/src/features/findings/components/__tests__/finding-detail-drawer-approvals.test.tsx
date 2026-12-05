@@ -82,6 +82,7 @@ vi.mock('@/features/shared/components/detail-sheet-layout', () => ({
   ),
   DetailHeader: ({ actions }: { actions: React.ReactNode }) => <div>{actions}</div>,
   DetailSheetFooter: () => null,
+  DetailSheetPageFooter: () => null,
 }))
 vi.mock('../status-select', () => ({
   StatusSelect: (p: { disabled?: boolean }) => (

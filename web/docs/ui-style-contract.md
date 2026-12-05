@@ -1156,8 +1156,8 @@ and no page rebuilds:
 ### Index pages
 
 An index page is an overview of links in groups (the settings overview, a
-section's overview). It is not a form, so it never sits in the reading
-column: `SettingsPage wide` (or the page's full width), the groups in
+section's overview). It sits in the same settings column as every other
+settings page (`SettingsPage`; the frame owns the one width), the groups in
 `IndexGroups` and each group's links in `IndexLinkList`
 (`@/features/shared`, `index-grid.tsx`):
 
@@ -1175,14 +1175,13 @@ Every settings page is built from the same parts (`@/features/shared`):
 
 - **`SettingsPage`** is the frame: `Main`, `PageStack`, the `PageHeader` (the
   only h1; the phone bar repeats it once it scrolls away) and one column of
-  sections at a reading width (`--settings-col`, class `max-w-settings`),
-  16px apart. It also draws the three states every page shares: `state="loading"`
+  sections at the one settings width (`--settings-col`, class `max-w-settings`),
+  16px apart, for forms and lists alike: a page never sets its own width. It also draws the three states every page shares: `state="loading"`
   (header and skeleton rows), `state="error"` (the failure with Retry; saved
   values are never replaced by defaults) and `readOnly` (the "View only"
   notice; the page disables its own controls). A settings page that is a list
-  passes `wide` and uses the list kit unchanged. The header shares the column:
-  on a form page it is as wide as the form (its actions end where the form
-  ends), on a `wide` list page both use the full width.
+  uses the list kit unchanged inside the same column. The header shares the
+  column: its actions end where the sections end.
 - **`SettingsSection framed`** is a section: no card and no fill, a hairline
   above every section but the first, the title (`text-section`), one line of
   description, an optional quiet `meta` note ("Last changed by ...") and
@@ -1702,7 +1701,10 @@ items (label, `onSelect` or `href`, optional `group`, `icon`, `destructive`,
 object's name (`title`) and the sheet's purpose (`label`).
 
 - A menu never holds one item: a single non-destructive action with an icon
-  renders as that button, in the trigger's place and size. A lone destructive
+  renders as that button, in the trigger's place and size; one without an icon
+  renders as a small outline button with its label (a disabled one names its
+  reason). The menu decides this itself, so a page never special-cases a lone
+  item and gets no development warning for it. A lone destructive
   action (Delete, Remove, Revoke, Disable) is exempt: it stays behind the "⋯"
   trigger, the one menu that may hold a single item, and a row's other direct
   action joins that menu. See `findings-list.md`, "More menu".
@@ -1717,6 +1719,10 @@ object's name (`title`) and the sheet's purpose (`label`).
   | At most 6 items (unavailable items count; dividers and a single heading do not), no submenu, no text field, every label within 2 lines, fits above or below the trigger unscrolled | Anchored menu: rows 44, 16 px gutter, placed like every anchored surface |
   | Anything else (more items, a submenu, a longer label, no room beside the trigger)                                                                                                  | Bottom sheet                                                             |
 
+- A page that opens a menu itself (the Add asset menu from `?new=asset` or the
+  "c a" chord) passes `open` and `onOpenChange` to `ActionMenu`; the menu is
+  then the anchored menu or the bottom sheet exactly as if it had been pressed.
+  A menu is never a hand-built dropdown on a phone.
 - The bottom sheet: the object's name as the title and a close button in a
   48 px header, rows 48 with 16 px text, no icons, groups split by a divider,
   the destructive group last in red, a submenu opened in place with a Back row,
@@ -1949,3 +1955,14 @@ user taps the field. With a mouse or trackpad the field gets focus on open.
   one control height per row, no English left in vi, no label without a value.
   Stored text shown as written (a dashboard's description) sits in an element
   with `translate="no"`, which the English check skips.
+
+### Route error screen
+
+Every route group's `error.tsx` renders `RouteErrorCard`
+(`features/shared/components/route-error-card.tsx`): a title and one sentence
+in plain words in the viewer's language (`errors.routeError.*`, en and vi), the
+error id, Try again (Reload after a deploy), Go back and Report a problem. It
+never names the internal route group. A boundary passes only the route for the
+error report, and a `back` target when the browser's history is the wrong way
+back. A tool id shown to people goes through `toolDisplayLabel`
+(`lib/tool-display-name.ts`, catalog `toolNames.*`), never raw.

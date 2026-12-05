@@ -58,6 +58,8 @@ import { useCIRun, useCIRuns } from '../api/use-ci'
 import { baselineCounts, missingCodeHost, runAttempts } from '../lib/gate-settings'
 import { INFO_REASON_CODES, PROVIDER_LABEL, REASON_LABEL, shortSHA } from '../lib/ci'
 import { repositoryPath } from '../lib/pipeline'
+import { runScanLines } from '../lib/scan-health'
+import { HealthLines } from './ci-pipeline-cells'
 import type { CIGateReason, CIRun, CIVerdictFilter } from '../types'
 import { CIOverrides } from './ci-overrides'
 import { useTranslation } from '@/context/i18n-provider'
@@ -738,6 +740,7 @@ export function CIRunSheet({ id, onClose }: { id: string | null; onClose: () => 
                       <span className={run.scan_failures > 0 ? 'text-destructive' : undefined}>
                         {run.scan_failures}
                       </span>
+                      <HealthLines lines={runScanLines(run, t)} testId="ci-run-scan-problems" />
                     </Row>
                   )}
                   {v?.repo_file && (

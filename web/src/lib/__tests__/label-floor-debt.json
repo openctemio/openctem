@@ -13,7 +13,6 @@
   "features/components/components/vex-import-dialog.tsx": 1,
   "features/content-catalog/components/package-sheet.tsx": 1,
   "features/findings/components/finding-detail-drawer.tsx": 1,
-  "features/findings/components/severity-select.tsx": 1,
   "features/organization/components/member-badges.tsx": 1,
   "features/repositories/components/repository-workspace.tsx": 2,
   "features/scan-profiles/components/add-preset-dialog.tsx": 1,
