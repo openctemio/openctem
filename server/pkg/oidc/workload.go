@@ -233,7 +233,7 @@ func (c *Client) fetchDiscovery(ctx context.Context, issuer string) (string, err
 		return "", fmt.Errorf("%w: %q does not match %q", ErrIssuerMismatch, doc.Issuer, issuer)
 	}
 	if err := requireHTTPS(doc.JWKSURI, true); err != nil {
-		return "", fmt.Errorf("%w: jwks_uri %w", ErrDiscoveryInvalid, err)
+		return "", fmt.Errorf("%w: jwks_uri is not a plain https URL", ErrDiscoveryInvalid)
 	}
 	iu, _ := url.Parse(issuer)
 	ju, _ := url.Parse(doc.JWKSURI)
