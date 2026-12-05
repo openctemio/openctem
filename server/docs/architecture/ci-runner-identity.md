@@ -250,6 +250,11 @@ API for the CI/CD page (CI write, `scans:ci:write`):
   first_seen, last_seen, count, nearest_issuer, difference}],
   configured_issuers: [{config_id, name, provider, issuer, enabled}]}`;
   `difference` is `trailing_slash`, `case`, `scheme`, `host` or `path`.
+  The console lists them under **Connections > Tokens refused before
+  verification**, one row per issuer, reason and cause with a plain-words
+  fix (an unknown reason or cause gets the reason's generic fix, never the raw
+  code), and for `no_configuration` the nearest configured issuer and how it
+  differs. A failed load shows an error, never "nothing refused".
 - `PUT /api/v1/ci/trust-configs/{id}` (step-up) takes `expected_updated_at`,
   the `updated_at` the caller read. A change made from an older version is
   refused with 409 and `details: {reason: "changed", current: <the
@@ -348,6 +353,11 @@ branches, so "protected branches only" does not stop them. Therefore:
   draft does not approve is refused as pending approval, or admitted with
   `pending_approval` when the draft admits new repositories. The configuration's response carries a
   plain-words warning (`warnings`).
+
+Console: the trust form shows the mode and keeps `all_repositories`,
+`admit_new_repositories` and `notify_new_groups` when any other field is
+saved (it does not switch them yet). Creating such a configuration and
+deciding new repositories are API-only until the console has the list.
 
 API (CI write, `scans:ci:write`; decisions need a recent sign-in):
 
