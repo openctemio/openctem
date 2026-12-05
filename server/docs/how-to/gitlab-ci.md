@@ -245,10 +245,12 @@ top-level group, and its jobs are refused with
 the **New repositories** tab of the connection (**Discovery > CI/CD >
 Connections**, open the connection); every decision there asks first and
 shows the full path, and for a project how many of its jobs were refused.
-The console does not create such a
-connection yet: create it through the API with
-`"rules":{"all_repositories":true}`; editing it in the console keeps the
-mode. The same decisions through the API:
+To set it up, open the connection's **Rules** (or **Connect a CI
+provider**, then **Fill in every rule yourself**), enter your GitLab address
+and turn on **Accept every project on this GitLab** (the API equivalent is
+`"rules":{"all_repositories":true}`). Turning it off keeps the projects and
+groups you approved as the connection's list. The same decisions through
+the API:
 `POST /api/v1/ci/trust-configs/<id>/new-repositories/decisions` with
 `{"decision":"approve","items":[{"kind":"project","name":"acme/api"}]}`
 (`kind` `group` for a whole top-level group; `block` and `unblock` likewise). Approve the
@@ -259,11 +261,11 @@ once. Only approved projects are added to scope. An approval binds to the
 project and namespace ids that were seen: if the path changes hands
 afterwards, the new project's jobs are refused. A group lists at most 25
 pending projects; past that its new projects are refused without being
-listed until you decide some of them. Creating such a configuration
-always switches on "Protected branches and tags only" and "Notify me when a
+listed until you decide some of them. Creating such a configuration,
+or switching an existing one to every project, always switches on "Protected branches and tags only" and "Notify me when a
 new group asks" (one notice per new top-level group, at most a few an hour
 with a count of the held-back ones), whatever the form sends; an administrator
-can turn either off afterwards by editing the configuration.
+can turn either off afterwards by editing the configuration again.
 
 Approving a whole group trusts its name. A GitLab token carries no top-level
 group id, so if the group is renamed or deleted and its name is taken by

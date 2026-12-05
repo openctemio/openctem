@@ -339,7 +339,8 @@ branches, so "protected branches only" does not stop them. Therefore:
   whether a namespace is a group or a personal namespace.
 - Saved with all_repositories, a new configuration always turns on
   "Protected branches and tags only" and "Notify me when a new group asks",
-  whatever the request sends
+  whatever the request sends; so does an existing configuration when an edit
+  switches it to all_repositories (later edits may turn them off)
   (`notify_new_groups`: in the app and on the organization's channels
   subscribed to `ci.new_repository_group`, once per group, at most 10 per
   configuration and hour per server; the first notice after a busy hour says
@@ -354,13 +355,21 @@ branches, so "protected branches only" does not stop them. Therefore:
   `pending_approval` when the draft admits new repositories. The configuration's response carries a
   plain-words warning (`warnings`).
 
-Console: the trust form shows the mode and keeps `all_repositories`,
-`admit_new_repositories` and `notify_new_groups` when any other field is
-saved (it does not switch them yet; creating such a configuration is
-API-only). The connection's sheet has a **New repositories** tab (CI write):
-pending projects by group, blocked items and the approved names; approving
-one project is one click, approving a whole group or blocking asks first
-(the group takeover warning above). A failed load shows an error, never
+Console: for a self-managed GitLab (any address but gitlab.com) the trust
+form has one switch, "Accept every project on this GitLab", for a new or an
+existing connection. Turning it on asks first (any user of the instance can
+create a project; new projects wait for approval; the two safe defaults are
+turned on) and explains the mode while it is on; owners and repositories
+become optional and hold what was approved. Turning it off keeps the
+approved names as the connection's list (at least one is needed). "Accept
+jobs of new projects before approval" (`admit_new_repositories`) and "Tell
+administrators when a project of a new group appears" (`notify_new_groups`)
+are folded under More rules. The API refuses the mode on a shared issuer
+whatever the form shows. The connection's sheet has a **New repositories**
+tab (CI write): pending projects by group, blocked items and the approved
+names; every decision asks first, with the full path (and, for a project,
+how many of its jobs were refused), and approving a whole group shows the
+group takeover warning above. A failed load shows an error, never
 "nothing waiting".
 
 API (CI write, `scans:ci:write`; decisions need a recent sign-in):

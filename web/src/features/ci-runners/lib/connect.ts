@@ -31,6 +31,17 @@ export function normaliseIssuer(raw: string): string {
 }
 
 /** The host part of an issuer ("gitlab.example.com"), '' when unreadable. */
+/**
+ * Whether a GitLab address (as typed) is a self-managed instance: not empty
+ * and not gitlab.com. Only such a connection may accept every project of its
+ * GitLab (the API refuses it on a shared issuer, where anyone in the world
+ * can create a project).
+ */
+export function isSelfManagedGitlab(raw: string): boolean {
+  const host = issuerHost(normaliseIssuer(raw)).replace(/:\d+$/, '').replace(/\.$/, '')
+  return host !== '' && host !== 'gitlab.com' && !host.endsWith('.gitlab.com')
+}
+
 export function issuerHost(issuer: string): string {
   try {
     return new URL(issuer).host.toLowerCase()

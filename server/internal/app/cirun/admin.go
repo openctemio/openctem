@@ -148,6 +148,12 @@ func (s *Service) UpdateTrustConfig(ctx context.Context, tenantID, id shared.ID,
 	if in.ManageScope != nil {
 		next.ManageScope = *in.ManageScope
 	}
+	if next.Rules.AllRepositories && !cur.Rules.AllRepositories {
+		// Switched to every project of the GitLab: the same safe defaults
+		// as a new all-projects configuration (protected refs only, a notice
+		// per new group), which a later edit may turn off.
+		next.Rules.RequireProtectedRef, next.Rules.NotifyNewGroups = true, true
+	}
 	applySigningKeys(&next, in, s.now().UTC())
 	next.Normalize()
 	if err := next.Validate(); err != nil {
