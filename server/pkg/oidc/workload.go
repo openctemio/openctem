@@ -65,6 +65,14 @@ type WorkloadToken struct {
 	KeyID string
 }
 
+// ErrWorkloadLifetime: a verified workload token lives longer than
+// MaxWorkloadTokenLifetime.
+var ErrWorkloadLifetime = errors.New("lifetime is too long")
+
+// ErrWorkloadClaims: a verified workload token lacks iat, exp, sub or a
+// usable jti.
+var ErrWorkloadClaims = errors.New("required claim missing")
+
 // UnverifiedIssuer reads the iss claim of a token without verifying it, to
 // choose which issuer to verify it against. Never trust anything else from
 // an unverified token.
@@ -151,6 +159,11 @@ type discoveredJWKS struct {
 // jwksMinRefresh: an issuer outage neither stops every exchange once the
 // hour is up nor makes each exchange wait on the issuer.
 func (c *Client) workloadJWKSURI(ctx context.Context, issuer string) (string, error) {
+	// The cache is keyed on the configured issuer only (never a token's
+	// spelling), and an invalid issuer never gets an entry.
+	if err := ValidateIssuer(issuer); err != nil {
+		return "", fmt.Errorf("issuer %w", err)
+	}
 	c.mu.Lock()
 	if c.discovery == nil {
 		c.discovery = map[string]*discoveredJWKS{}
@@ -167,9 +180,6 @@ func (c *Client) workloadJWKSURI(ctx context.Context, issuer string) (string, er
 	}
 	c.mu.Unlock()
 
-	if err := ValidateIssuer(issuer); err != nil {
-		return "", fmt.Errorf("issuer %w", err)
-	}
 	d.fetchMu.Lock()
 	defer d.fetchMu.Unlock()
 	c.mu.Lock()
@@ -217,18 +227,18 @@ func (c *Client) fetchDiscovery(ctx context.Context, issuer string) (string, err
 		JWKSURI string `json:"jwks_uri"`
 	}
 	if err := json.Unmarshal(body, &doc); err != nil {
-		return "", errors.New("invalid document")
+		return "", fmt.Errorf("%w: invalid document", ErrDiscoveryInvalid)
 	}
-	if doc.Issuer != issuer {
+	if !workloadIssuerMatches(issuer, doc.Issuer) {
 		return "", fmt.Errorf("%w: %q does not match %q", ErrIssuerMismatch, doc.Issuer, issuer)
 	}
 	if err := requireHTTPS(doc.JWKSURI, true); err != nil {
-		return "", fmt.Errorf("jwks_uri %w", err)
+		return "", fmt.Errorf("%w: jwks_uri is not a plain https URL", ErrDiscoveryInvalid)
 	}
 	iu, _ := url.Parse(issuer)
 	ju, _ := url.Parse(doc.JWKSURI)
-	if iu == nil || ju == nil || !strings.EqualFold(iu.Host, ju.Host) {
-		return "", errors.New("jwks_uri is not on the issuer's host")
+	if iu == nil || ju == nil || !sameHTTPSHost(iu, ju) {
+		return "", fmt.Errorf("%w: jwks_uri is not on the issuer's host", ErrDiscoveryInvalid)
 	}
 	return doc.JWKSURI, nil
 }
@@ -257,26 +267,31 @@ func (c *Client) VerifyWorkloadToken(ctx context.Context, raw string, exp Worklo
 	claims := jwtv5.MapClaims{}
 	var keyID string
 	if err := c.VerifyJWT(ctx, raw, claims, TokenPolicy{
-		JWKSURI:     jwksURI,
-		Keys:        exp.Keys,
-		Issuer:      exp.Issuer,
-		Audience:    exp.Audience,
-		Leeway:      workloadLeeway,
-		IgnoreTimes: exp.IgnoreTimes,
-		usedKey:     func(kid string) { keyID = kid },
+		JWKSURI:  jwksURI,
+		Keys:     exp.Keys,
+		Audience: exp.Audience,
+		// iss is checked below (workloadIssuerMatches): the configured
+		// issuer, or it with one trailing slash.
+		IssuerCheckedByCaller: true,
+		Leeway:                workloadLeeway,
+		IgnoreTimes:           exp.IgnoreTimes,
+		usedKey:               func(kid string) { keyID = kid },
 	}); err != nil {
 		return nil, fmt.Errorf("token: %w", err)
 	}
+	if iss, _ := claims.GetIssuer(); !workloadIssuerMatches(exp.Issuer, iss) {
+		return nil, fmt.Errorf("token: %w", jwtv5.ErrTokenInvalidIssuer)
+	}
 	iat, err := claims.GetIssuedAt()
 	if err != nil || iat == nil {
-		return nil, errors.New("token: iat is missing")
+		return nil, fmt.Errorf("token: %w: iat is missing", ErrWorkloadClaims)
 	}
 	expAt, err := claims.GetExpirationTime()
 	if err != nil || expAt == nil {
-		return nil, errors.New("token: exp is missing")
+		return nil, fmt.Errorf("token: %w: exp is missing", ErrWorkloadClaims)
 	}
 	if expAt.Sub(iat.Time) > MaxWorkloadTokenLifetime {
-		return nil, errors.New("token: lifetime is too long")
+		return nil, fmt.Errorf("token: %w", ErrWorkloadLifetime)
 	}
 	sub, _ := claims.GetSubject()
 	jti, _ := claims["jti"].(string)
@@ -285,11 +300,34 @@ func (c *Client) VerifyWorkloadToken(ctx context.Context, raw string, exp Worklo
 		jti = TokenHashJTIPrefix + hex.EncodeToString(sum[:])
 	}
 	if sub == "" || jti == "" {
-		return nil, errors.New("token: sub or jti is missing")
+		return nil, fmt.Errorf("token: %w: sub or jti is missing", ErrWorkloadClaims)
 	}
 	if len(jti) > 255 {
-		return nil, errors.New("token: jti is too long")
+		return nil, fmt.Errorf("token: %w: jti is too long", ErrWorkloadClaims)
 	}
 	return &WorkloadToken{Claims: map[string]any(claims), Issuer: exp.Issuer, Subject: sub, JTI: jti,
 		IssuedAt: iat.Time, ExpiresAt: expAt.Time, KeyID: keyID}, nil
+}
+
+// sameHTTPSHost reports whether two https URLs name the same host and port:
+// the host name compared without case, and an absent port equal to 443 (a
+// self-managed issuer written as https://gitlab.example.com:443 publishes
+// its keys at https://gitlab.example.com/...).
+func sameHTTPSHost(a, b *url.URL) bool {
+	port := func(u *url.URL) string {
+		if p := u.Port(); p != "" {
+			return p
+		}
+		return "443"
+	}
+	return a.Hostname() != "" && strings.EqualFold(a.Hostname(), b.Hostname()) && port(a) == port(b)
+}
+
+// workloadIssuerMatches reports whether a token's (or discovery document's)
+// iss names the configured issuer: exactly, or with one trailing slash when
+// the configured issuer has none (trust configurations are stored without
+// trailing slashes, and some issuers spell themselves with one). Nothing else
+// is relaxed, and the configured spelling alone keys the discovery cache.
+func workloadIssuerMatches(configured, iss string) bool {
+	return iss == configured || (!strings.HasSuffix(configured, "/") && iss == configured+"/")
 }

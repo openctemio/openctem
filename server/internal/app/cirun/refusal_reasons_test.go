@@ -80,7 +80,7 @@ var ipLike = regexp.MustCompile(`\d+\.\d+\.\d+\.\d+|[0-9a-f]+::[0-9a-f]`)
 // The job-facing text names the class and never an address.
 func TestIssuerUnavailableMessage(t *testing.T) {
 	for _, c := range []string{IssuerCauseBlockedAddress, IssuerCauseDNS, IssuerCauseTLS, IssuerCauseTimeout,
-		IssuerCauseIssuerMismatch, IssuerCauseHTTPStatus, IssuerCauseKeyNotFound, IssuerCauseUnreachable, "other"} {
+		IssuerCauseIssuerMismatch, IssuerCauseDiscoveryInvalid, IssuerCauseHTTPStatus, IssuerCauseKeyNotFound, IssuerCauseUnreachable, "other"} {
 		m := IssuerUnavailableMessage(c)
 		if m == "" || ipLike.MatchString(m) {
 			t.Fatalf("%s: %q", c, m)
@@ -88,6 +88,9 @@ func TestIssuerUnavailableMessage(t *testing.T) {
 	}
 	if !strings.Contains(IssuerUnavailableMessage(IssuerCauseBlockedAddress), "Private networks") {
 		t.Fatal("the blocked address text does not say where it is opened")
+	}
+	if !strings.Contains(IssuerUnavailableMessage(IssuerCauseTLS), "SSL_CERT_FILE") {
+		t.Fatal("the TLS text does not say how a private certificate authority is trusted")
 	}
 }
 
@@ -149,7 +152,7 @@ func TestRuleRefusalMessage(t *testing.T) {
 	}
 	m := RuleRefusalMessage(refusals, c)
 	for _, want := range []string{"pipeline files it lists", `"gitlab.example.com/grp/proj//.gitlab-ci.yml@refs/heads/main"`,
-		"Pipeline definitions", `"refs/heads/main"`, "Branches and tags"} {
+		"pipeline files under Discovery > CI/CD > Connections", `"refs/heads/main"`, "Branches and tags"} {
 		if !strings.Contains(m, want) {
 			t.Errorf("message lacks %q: %s", want, m)
 		}
