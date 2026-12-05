@@ -12,7 +12,10 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
+
+	"github.com/lib/pq"
 
 	"github.com/openctemio/openctem/server/pkg/domain/dashboardfact"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -28,26 +31,156 @@ func requireFactTenant(tenantID shared.ID) error {
 	return nil
 }
 
-// ProcessDirty claims up to limit of the tenant's dirty rows, recomputes the
-// marked assets and deletes exactly the claimed rows, all in one
-// transaction (dash_process_dirty).
-func (r *DashboardFactsRepository) ProcessDirty(ctx context.Context, tenantID shared.ID, limit int) (dashboardfact.DirtyBatch, error) {
+// ProcessDirty claims up to limit of the tenant's dirty rows (parked assets
+// excluded), recomputes the marked assets and deletes exactly the claimed
+// rows, all in one transaction (dash_process_dirty). The statement stops at
+// bound and a lock wait at min(bound, maxDashboardLockWait); either one
+// returns a *dashboardfact.BoundError after the rollback, so the caller can
+// shrink the claim or park the asset instead of claiming the same rows
+// again. bound must be shorter than ctx's deadline, so the database stops
+// the statement before the context cancels it.
+func (r *DashboardFactsRepository) ProcessDirty(ctx context.Context, tenantID shared.ID, limit int, bound time.Duration) (dashboardfact.DirtyBatch, error) {
 	var b dashboardfact.DirtyBatch
 	if err := requireFactTenant(tenantID); err != nil {
 		return b, err
 	}
 	limit = min(max(limit, 1), maxDashboardClaim)
 	var oldest sql.NullTime
-	if err := queryRowWithTimeout(ctx, r.db.DB, timeoutBatch,
-		`SELECT claimed, assets, recomputed, changed, oldest_marked_at FROM dash_process_dirty($1, $2)`,
-		[]any{tenantID.String(), limit}, &b.Claimed, &b.Assets, &b.Recomputed, &b.Changed, &oldest); err != nil {
-		return b, fmt.Errorf("process dashboard dirty queue: %w", err)
+	err := withFactBound(ctx, r.db.DB, bound, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx,
+			`SELECT claimed, assets, recomputed, changed, oldest_marked_at FROM dash_process_dirty($1, $2)`,
+			tenantID.String(), limit).Scan(&b.Claimed, &b.Assets, &b.Recomputed, &b.Changed, &oldest)
+	})
+	if err != nil {
+		return dashboardfact.DirtyBatch{}, fmt.Errorf("process dashboard dirty queue: %w", err)
 	}
 	if oldest.Valid {
 		b.OldestMarkedAt = oldest.Time
 	}
 	return b, nil
 }
+
+// ParkDirty parks assetID of the tenant's queue, or with a zero assetID the
+// asset of the oldest unparked mark (what a claim of one row takes): its
+// marks wait outside the queue until the returned retry time, which doubles
+// with every attempt (dash_park_dirty). ok is false when there was nothing
+// to park.
+func (r *DashboardFactsRepository) ParkDirty(ctx context.Context, tenantID, assetID shared.ID, reason string) (p dashboardfact.ParkedAsset, ok bool, err error) {
+	if err := requireFactTenant(tenantID); err != nil {
+		return p, false, err
+	}
+	if reason != dashboardfact.BoundStatementTimeout && reason != dashboardfact.BoundLockTimeout {
+		return p, false, fmt.Errorf("%w: unknown park reason", shared.ErrValidation)
+	}
+	var asset any
+	if !assetID.IsZero() {
+		asset = assetID.String()
+	}
+	var id string
+	err = r.db.QueryRowContext(ctx,
+		`SELECT asset_id, attempts, retry_after FROM dash_park_dirty($1, $2, $3)`,
+		tenantID.String(), asset, reason).Scan(&id, &p.Attempts, &p.RetryAfter)
+	if errors.Is(err, sql.ErrNoRows) {
+		return p, false, nil
+	}
+	if err != nil {
+		return p, false, fmt.Errorf("park dashboard change: %w", err)
+	}
+	if p.AssetID, err = shared.IDFromString(id); err != nil {
+		return p, false, err
+	}
+	p.TenantID = tenantID
+	return p, true, nil
+}
+
+// ParkedDueForPlatform lists the parked assets whose retry time has come,
+// longest waiting first.
+func (r *DashboardFactsRepository) ParkedDueForPlatform(ctx context.Context, limit int) ([]dashboardfact.ParkedAsset, error) {
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT tenant_id, asset_id, attempts, retry_after FROM dash_dirty_parked
+		WHERE retry_after <= now()
+		ORDER BY retry_after, tenant_id, asset_id
+		LIMIT $1`, max(limit, 1))
+	if err != nil {
+		return nil, fmt.Errorf("list parked dashboard changes: %w", err)
+	}
+	defer rows.Close()
+	var out []dashboardfact.ParkedAsset
+	for rows.Next() {
+		var tid, aid string
+		var p dashboardfact.ParkedAsset
+		if err := rows.Scan(&tid, &aid, &p.Attempts, &p.RetryAfter); err != nil {
+			return nil, err
+		}
+		if p.TenantID, err = shared.IDFromString(tid); err != nil {
+			return nil, err
+		}
+		if p.AssetID, err = shared.IDFromString(aid); err != nil {
+			return nil, err
+		}
+		out = append(out, p)
+	}
+	return out, rows.Err()
+}
+
+// ProcessParked processes every mark of one parked asset and unparks it in
+// one transaction (dash_process_parked), bounded like ProcessDirty. It
+// returns the marks processed.
+func (r *DashboardFactsRepository) ProcessParked(ctx context.Context, tenantID, assetID shared.ID, bound time.Duration) (int, error) {
+	if err := requireFactTenant(tenantID); err != nil {
+		return 0, err
+	}
+	if assetID.IsZero() {
+		return 0, fmt.Errorf("%w: asset id is required", shared.ErrValidation)
+	}
+	var claimed, changed int
+	err := withFactBound(ctx, r.db.DB, bound, func(tx *sql.Tx) error {
+		return tx.QueryRowContext(ctx, `SELECT claimed, changed FROM dash_process_parked($1, $2)`,
+			tenantID.String(), assetID.String()).Scan(&claimed, &changed)
+	})
+	if err != nil {
+		return 0, fmt.Errorf("process parked dashboard change: %w", err)
+	}
+	return claimed, nil
+}
+
+// maxDashboardLockWait bounds a wait for a lock inside a queue claim (the
+// per-asset lock a full run step may hold): a claim that waits longer stops
+// as lock_timeout instead of spending its whole bound waiting.
+const maxDashboardLockWait = 2 * time.Second
+
+// withFactBound runs fn in one transaction whose statements stop at bound
+// and whose lock waits stop at min(bound, maxDashboardLockWait). A stop by
+// either timeout is returned as a *dashboardfact.BoundError; a stop because
+// ctx ended is returned as is.
+func withFactBound(ctx context.Context, db *sql.DB, bound time.Duration, fn func(tx *sql.Tx) error) error {
+	if bound < minDashboardBound {
+		return fmt.Errorf("%w: bound %s is below %s", shared.ErrValidation, bound, minDashboardBound)
+	}
+	err := withStatementTimeout(ctx, db, bound, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, fmt.Sprintf("SET LOCAL lock_timeout = %d",
+			min(bound, maxDashboardLockWait).Milliseconds())); err != nil {
+			return fmt.Errorf("set lock timeout: %w", err)
+		}
+		return fn(tx)
+	})
+	if err == nil || ctx.Err() != nil {
+		return err
+	}
+	var pqErr *pq.Error
+	if errors.As(err, &pqErr) {
+		switch {
+		case pqErr.Code == "55P03":
+			return &dashboardfact.BoundError{Reason: dashboardfact.BoundLockTimeout, Err: err}
+		case pqErr.Code == "57014" && strings.Contains(pqErr.Message, "statement timeout"):
+			return &dashboardfact.BoundError{Reason: dashboardfact.BoundStatementTimeout, Err: err}
+		}
+	}
+	return err
+}
+
+// minDashboardBound is the shortest bound a claim may run with.
+const minDashboardBound = 100 * time.Millisecond
 
 // TenantsWithDirtyForPlatform lists the tenants that have unprocessed change
 // marks, in tenant id order (the controller rotates through them).
@@ -61,19 +194,31 @@ func (r *DashboardFactsRepository) TenantsWithDirtyForPlatform(ctx context.Conte
 	return scanFactIDs(rows)
 }
 
-// QueueStatsForPlatform returns the dirty queue's size and the time of its
-// oldest mark (zero when empty), for the lag and depth metrics.
-func (r *DashboardFactsRepository) QueueStatsForPlatform(ctx context.Context) (int, time.Time, error) {
-	var n int
-	var oldest sql.NullTime
-	if err := r.db.QueryRowContext(ctx,
-		`SELECT count(*), min(marked_at) FROM dash_dirty_assets`).Scan(&n, &oldest); err != nil {
-		return 0, time.Time{}, fmt.Errorf("dashboard dirty queue stats: %w", err)
+// QueueStatsForPlatform returns the dirty queue's claimable size and the
+// time of its oldest claimable mark, and the parked assets, for the lag,
+// depth and parked metrics.
+func (r *DashboardFactsRepository) QueueStatsForPlatform(ctx context.Context) (dashboardfact.QueueStats, error) {
+	var st dashboardfact.QueueStats
+	var oldest, parkedOldest sql.NullTime
+	if err := r.db.QueryRowContext(ctx, `
+		SELECT (SELECT count(*) FROM dash_dirty_assets d
+		        WHERE NOT EXISTS (SELECT 1 FROM dash_dirty_parked p
+		                          WHERE p.tenant_id = d.tenant_id AND p.asset_id = d.asset_id)),
+		       (SELECT min(d.marked_at) FROM dash_dirty_assets d
+		        WHERE NOT EXISTS (SELECT 1 FROM dash_dirty_parked p
+		                          WHERE p.tenant_id = d.tenant_id AND p.asset_id = d.asset_id)),
+		       (SELECT count(*) FROM dash_dirty_parked),
+		       (SELECT min(parked_at) FROM dash_dirty_parked)`).
+		Scan(&st.Depth, &oldest, &st.Parked, &parkedOldest); err != nil {
+		return st, fmt.Errorf("dashboard dirty queue stats: %w", err)
 	}
-	if !oldest.Valid {
-		return n, time.Time{}, nil
+	if oldest.Valid {
+		st.Oldest = oldest.Time
 	}
-	return n, oldest.Time, nil
+	if parkedOldest.Valid {
+		st.ParkedOldest = parkedOldest.Time
+	}
+	return st, nil
 }
 
 // PendingRunsForPlatform lists tenants whose facts need a full run, most
@@ -251,6 +396,10 @@ func (r *DashboardFactsRepository) Status(ctx context.Context, tenantID shared.I
 	if err := r.db.QueryRowContext(ctx,
 		`SELECT count(*) FROM dash_dirty_assets WHERE tenant_id = $1`, tenantID.String()).Scan(&st.QueueDepth); err != nil {
 		return st, fmt.Errorf("count dashboard changes: %w", err)
+	}
+	if err := r.db.QueryRowContext(ctx,
+		`SELECT count(*) FROM dash_dirty_parked WHERE tenant_id = $1`, tenantID.String()).Scan(&st.ParkedAssets); err != nil {
+		return st, fmt.Errorf("count parked dashboard changes: %w", err)
 	}
 	st.RebuiltAt = factTimePtr(rebuilt)
 	st.ReconciledAt = factTimePtr(reconciled)

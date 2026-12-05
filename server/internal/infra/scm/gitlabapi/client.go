@@ -195,10 +195,46 @@ type MergeRequest struct {
 	HeadPipeline *Pipeline `json:"head_pipeline"`
 }
 
-// Pipeline is a pipeline as a merge request names it.
+// Pipeline is a pipeline as a merge request names it, or as GitLab returns
+// it by id.
 type Pipeline struct {
 	ID  int64  `json:"id"`
 	SHA string `json:"sha"`
+	// Ref is the pipeline's ref as GitLab stores it: for a merge request
+	// pipeline "refs/merge-requests/<iid>/head" (or /merge, /train), which
+	// the CI job's ID token never carries (its ref claim is the source
+	// branch). Filled by GetPipeline only.
+	Ref string `json:"ref,omitempty"`
+	// Source is what started the pipeline ("merge_request_event", "push").
+	// Filled by GetPipeline only.
+	Source string `json:"source,omitempty"`
+}
+
+// GetPipeline reads one pipeline of a project by id.
+func (c *Client) GetPipeline(ctx context.Context, projectPath string, id int64) (*Pipeline, error) {
+	var p Pipeline
+	if err := c.do(ctx, http.MethodGet, "/projects/"+url.PathEscape(projectPath)+"/pipelines/"+strconv.FormatInt(id, 10), nil, &p); err != nil {
+		return nil, err
+	}
+	return &p, nil
+}
+
+// Project is the part of a GitLab project the platform reads.
+type Project struct {
+	ID                int64  `json:"id"`
+	PathWithNamespace string `json:"path_with_namespace"`
+	// DefaultBranch is the project's default branch as GitLab stores it
+	// (empty for a project without a repository).
+	DefaultBranch string `json:"default_branch"`
+}
+
+// GetProject reads a project by its full path.
+func (c *Client) GetProject(ctx context.Context, projectPath string) (*Project, error) {
+	var p Project
+	if err := c.do(ctx, http.MethodGet, "/projects/"+url.PathEscape(projectPath), nil, &p); err != nil {
+		return nil, err
+	}
+	return &p, nil
 }
 
 // MergeRequest reads a merge request of a project.

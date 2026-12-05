@@ -45,9 +45,10 @@ import type { ColumnDef } from '@tanstack/react-table'
 import { useCIPipeline, useCIRuns, useRetirePipeline } from '../api/use-ci'
 import { validRetireReason } from '../lib/coverage'
 import { PROVIDER_LABEL, shortSHA } from '../lib/ci'
-import { FRESHNESS_LABEL, HEALTH_REASON_LABEL, cadenceLabel, workflowFile } from '../lib/pipeline'
+import { FRESHNESS_LABEL, cadenceLabel, workflowFile } from '../lib/pipeline'
+import { pipelineHealthLines } from '../lib/scan-health'
 import type { CIPipelineDetail, CIRun } from '../types'
-import { GateLabel, PipelineStatusBadge } from './ci-pipeline-cells'
+import { GateLabel, HealthLines, PipelineStatusBadge } from './ci-pipeline-cells'
 import { CIRunSheet, RunAttempt, VerdictBadge } from './ci-runs-view'
 import { CIRepositorySettingsTab } from './ci-repo-settings'
 import { runAttempts } from '../lib/gate-settings'
@@ -126,7 +127,7 @@ export function GateTrend({ points }: { points: CIPipelineDetail['gate_trend'] }
 function Overview({ p }: { p: CIPipelineDetail }) {
   const { t } = useTranslation()
   const statusText = useStatusText()
-  const reasons = p.health_reasons ?? []
+  const healthLines = pipelineHealthLines(p, t)
   const cadence = cadenceLabel(p.schedule_interval_seconds || p.median_interval_seconds, t)
   return (
     <div className="space-y-5">
@@ -146,14 +147,9 @@ function Overview({ p }: { p: CIPipelineDetail }) {
           )}
         </DetailCallout>
       )}
-      {reasons.length > 0 && (
+      {healthLines.length > 0 && (
         <DetailCallout tone="warning" title={t('scans.ci.sheet.issues', 'Execution issues')}>
-          {reasons
-            .map((r) =>
-              HEALTH_REASON_LABEL[r] ? t(`scans.ci.health.${r}`, HEALTH_REASON_LABEL[r]) : r
-            )
-            .join('; ')}
-          .
+          <HealthLines lines={healthLines} testId="ci-pipeline-health" />
         </DetailCallout>
       )}
       <DetailStatGrid aria-label={t('scans.ci.sheet.keyNumbers', 'Key numbers')}>
