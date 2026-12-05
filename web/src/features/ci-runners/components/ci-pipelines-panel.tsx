@@ -41,6 +41,7 @@ import {
 } from '../lib/pipeline'
 import type { CIPipeline, CIPipelineStatus } from '../types'
 import { GateLabel, PipelineStatusBadge } from './ci-pipeline-cells'
+import { healthReasonSummary } from '../lib/scan-health'
 import { CIPipelineSheet } from './ci-pipeline-sheet'
 import { CICoverageView } from './ci-coverage-view'
 import { CIRunsView } from './ci-runs-view'
@@ -93,6 +94,7 @@ export function pipelineColumns(t: TFn): ColumnDef<CIPipeline>[] {
       cell: ({ row }) => (
         <PipelineStatusBadge
           status={row.original.status}
+          detail={healthReasonSummary(row.original.status, row.original.health_reasons, t)}
           className={cn(row.original.inactive && 'opacity-60')}
         />
       ),

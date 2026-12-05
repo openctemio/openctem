@@ -81,7 +81,7 @@ export function EditableCard({
         {/* The edit button sits beside the title, always shown: a hover-only
             button at the far edge is out of reach on a touch screen and, on a
             wide one, sits far from what it edits. */}
-        <CardTitle className="flex min-w-0 items-center gap-2">
+        <CardTitle className="flex min-w-0 items-center gap-2 text-card-title">
           {icon}
           {title}
           {badge}

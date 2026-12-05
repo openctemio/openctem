@@ -233,6 +233,24 @@ describe('DetailCallout', () => {
     expect(screen.getByText('Scans keep using the installed version.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Refresh' })).toBeInTheDocument()
   })
+
+  it('says its title once: a body that repeats it keeps only what it adds', () => {
+    const { container, rerender } = render(
+      <DetailCallout tone="info" title="Derived from the heartbeat">
+        Derived from the heartbeat. Upgrade the sensor for the full check list.
+      </DetailCallout>
+    )
+    const region = container.querySelector('[data-slot="detail-callout"]') as HTMLElement
+    expect(region).toHaveTextContent(
+      /^Derived from the heartbeatUpgrade the sensor for the full check list\.$/
+    )
+    rerender(
+      <DetailCallout tone="warning" title="Access revoked">
+        Access revoked.
+      </DetailCallout>
+    )
+    expect(region.textContent).toBe('Access revoked')
+  })
 })
 
 describe('DetailSections', () => {

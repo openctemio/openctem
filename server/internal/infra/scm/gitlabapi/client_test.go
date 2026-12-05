@@ -3,6 +3,7 @@ package gitlabapi
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -23,6 +24,11 @@ func TestClient(t *testing.T) {
 			_ = json.NewEncoder(w).Encode(map[string]any{"id": 9})
 		case r.URL.Path == "/groups/55/members/10":
 			http.Error(w, `{"message":"404 Not found"}`, http.StatusNotFound)
+		case r.URL.EscapedPath() == "/projects/acme%2Fsub%2Fapi/pipelines/601":
+			_ = json.NewEncoder(w).Encode(map[string]any{"id": 601, "sha": "abc", "ref": "refs/merge-requests/3/head",
+				"source": "merge_request_event"})
+		case r.URL.EscapedPath() == "/projects/acme%2Fsub%2Fapi":
+			_ = json.NewEncoder(w).Encode(map[string]any{"id": 42, "path_with_namespace": "acme/sub/api", "default_branch": "trunk"})
 		case strings.HasSuffix(r.URL.Path, "/merge_requests/3/notes") && r.Method == http.MethodGet:
 			_ = json.NewEncoder(w).Encode([]map[string]any{
 				{"id": 1, "body": "<!-- openctem-gate:p -->", "author": map[string]any{"id": 77}}, // someone else's copy
@@ -55,6 +61,14 @@ func TestClient(t *testing.T) {
 	if err := c.UpsertMergeRequestNote(ctx, "acme/api", 3, 9, "<!-- openctem-gate:q -->", "new"); err != nil || notesPost != 1 {
 		t.Fatalf("new note: %v post=%d", err, notesPost)
 	}
+	// A pipeline by id, the project path (with subgroups) escaped as one segment.
+	if p, err := c.GetPipeline(ctx, "acme/sub/api", 601); err != nil || p.Ref != "refs/merge-requests/3/head" || p.SHA != "abc" || p.Source != "merge_request_event" {
+		t.Fatalf("pipeline: %+v %v", p, err)
+	}
+	// A project by path: its default branch.
+	if p, err := c.GetProject(ctx, "acme/sub/api"); err != nil || p.DefaultBranch != "trunk" || p.ID != 42 {
+		t.Fatalf("project: %+v %v", p, err)
+	}
 	// Errors carry the status, never the token.
 	_, err := NewWithBase(srv.URL, "wrong", srv.Client()).Token(ctx)
 	if err == nil || strings.Contains(err.Error(), "wrong") || !strings.Contains(err.Error(), "401") {
@@ -63,12 +77,33 @@ func TestClient(t *testing.T) {
 }
 
 func TestNewRefusesBadHosts(t *testing.T) {
-	for _, h := range []string{"", "gitlab.com/x", "user@gitlab.com", "a b"} {
+	for _, h := range []string{"", "user@gitlab.com", "a b", "/gitlab", "gitlab.com/../x", "gitlab.com/x/", "gitlab.com//x",
+		"gitlab.com/x?y", "gitlab.com/x#y", "gitlab.com/%2e%2e"} {
 		if _, err := New(h, "t", nil); err == nil {
 			t.Fatalf("host %q accepted", h)
 		}
 	}
 }
+
+// An instance under a relative URL root is called under its path.
+func TestNewWithRelativeURLRoot(t *testing.T) {
+	var got string
+	rt := roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		got = r.URL.String()
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(`{"id":1}`)), Header: http.Header{}}, nil
+	})
+	c, err := New("Example.com:8443/gitlab", "t", &http.Client{Transport: rt})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.CurrentUser(context.Background()); err != nil || got != "https://example.com:8443/gitlab/api/v4/user" {
+		t.Fatalf("url = %q %v", got, err)
+	}
+}
+
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
 // A merge request's head pipeline is read, and a status attached to a
 // pipeline sends its id (a merged results pipeline's status); without one

@@ -182,8 +182,9 @@ describe('components list', () => {
     render(<ComponentsListView />)
     expect(screen.queryByRole('button', { name: 'Import SBOM' })).toBeNull()
     expect(screen.getAllByRole('button', { name: 'Export SBOM' }).length).toBeGreaterThan(0)
-    // Without findings:approve the wide row has no More at all.
-    expect(screen.getAllByRole('button', { name: 'More actions' })).toHaveLength(1)
+    // Without findings:approve the menu would hold one action (Export SBOM,
+    // folded): a lone action is drawn as its own button, so no More at all.
+    expect(screen.queryAllByRole('button', { name: 'More actions' })).toHaveLength(0)
   })
 
   it('opens the package page from a row', async () => {

@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest'
 import {
   branchRules,
   privateRangesInConsole,
+  causesApplied,
   configNames,
+  fixApplied,
   isPipelineDefinition,
   looksPrivate,
   normaliseIssuer,
@@ -12,7 +14,8 @@ import {
   repoRules,
   verifyCause,
 } from '../lib/connect'
-import type { CITrustConfig } from '../types'
+import type { CITokenRefusal, CITrustConfig } from '../types'
+import type { FixRules } from '../lib/connect'
 import { privateAllowText } from '../components/ci-verify-cause'
 
 describe('normaliseIssuer', () => {
@@ -182,6 +185,97 @@ describe('refusal fixes', () => {
     expect(fixes('refs/merge-requests/7/head')).toEqual([
       { kind: 'allowBranch', value: 'refs/merge-requests/7/head' },
     ])
+  })
+})
+
+describe('a fix already in the rules is never offered', () => {
+  // The owner's case: the branch rule already lists feature/*, yet an old
+  // record kept offering "Allow feature/*".
+  const old: CITokenRefusal = {
+    at: '',
+    provider: 'gitlab',
+    reasons: ['ref_not_allowed'],
+    ref: 'refs/heads/feature/T-1-x',
+    repository: 'group-a/app',
+    event: 'merge_request_event',
+  }
+  it('drops branch fixes the rules already admit', () => {
+    expect(refusalFixes(old, { refs: ['feature/*', 'feature/**', 'develop'] })).toEqual([])
+    expect(refusalFixes(old, { refs: ['feature/T-1-x'] })).toEqual([])
+    expect(refusalFixes(old, { refs: ['develop'] })).toEqual([
+      { kind: 'allowBranch', value: 'feature/T-1-x' },
+      { kind: 'allowBranch', value: 'feature/*', family: true },
+    ])
+    expect(causesApplied(old, { refs: ['feature/*'] })).toBe(true)
+    expect(causesApplied(old, { refs: ['develop'] })).toBe(false)
+    expect(
+      causesApplied({ ...old, reasons: ['ref_not_allowed', 'event_not_allowed'] }, { refs: [] })
+    ).toBe(false)
+  })
+
+  // Detector: across every refusal code and rule shape, refusalFixes never
+  // returns a fix that fixApplied says is in the rules (refs, repositories,
+  // owners, all projects, pipeline files, the protected switch).
+  it('holds for every reason and rule combination', () => {
+    const reasons = [
+      'ref_not_allowed',
+      'repository_not_allowed',
+      'owner_not_allowed',
+      'workflow_not_allowed',
+      'ref_not_protected',
+      'event_not_allowed',
+      'environment_not_allowed',
+    ]
+    const refs = [
+      'refs/heads/feature/a',
+      'refs/heads/main',
+      'refs/tags/v1',
+      'refs/merge-requests/3/head',
+    ]
+    const def = 'gitlab.example.com/group-a/app//.gitlab-ci.yml@refs/heads/main'
+    const rulesList: FixRules[] = [
+      {},
+      { refs: ['main'] },
+      { refs: ['feature/*'] },
+      { refs: ['feature/a', 'v*', 'merge-requests/*'] },
+      { owners: ['group-a'] },
+      { repositories: ['group-a/*'] },
+      { repositories: ['group-a/app'] },
+      { all_repositories: true },
+      { workflow_refs: [def] },
+      { workflow_refs: ['other//x.yml@refs/heads/main'] },
+      { require_protected_ref: true },
+      { events: ['push'], environments: ['prod'] },
+    ]
+    let offered = 0
+    for (const code of reasons)
+      for (const ref of refs)
+        for (const rules of rulesList) {
+          const r: CITokenRefusal = {
+            at: '',
+            reasons: [code],
+            ref,
+            repository: 'group-a/app',
+            workflow_definition: def,
+          }
+          for (const fix of refusalFixes(r, rules)) {
+            offered++
+            expect(
+              fixApplied(fix, rules, r),
+              `${code} ${ref} ${JSON.stringify(rules)} ${JSON.stringify(fix)}`
+            ).toBe(false)
+            if ('value' in fix && fix.kind === 'allowBranch')
+              expect(rules.refs ?? []).not.toContain(fix.value)
+            if ('value' in fix && fix.kind === 'allowRepository') {
+              expect(rules.repositories ?? []).not.toContain(fix.value)
+              expect(rules.owners ?? []).not.toContain(fix.value.split('/')[0])
+            }
+            if ('value' in fix && fix.kind === 'addDefinition')
+              expect(rules.workflow_refs ?? []).not.toContain(fix.value)
+          }
+        }
+    // The detector must see fixes at all.
+    expect(offered).toBeGreaterThan(20)
   })
 })
 

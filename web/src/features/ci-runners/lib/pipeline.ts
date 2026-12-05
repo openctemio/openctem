@@ -29,7 +29,7 @@ export const PIPELINE_STATUS_META: Record<CIPipelineStatus, PipelineStatusMeta> 
     label: 'Degraded',
     tone: 'warning',
     description:
-      'Scanners failed in the last run, or the runner is older than the minimum supported version.',
+      'Scanners failed in the last run, or the runner is older than the minimum supported version. Open the pipeline to see which scanner failed, why, and what to do.',
   },
   stale: {
     label: 'Stale',

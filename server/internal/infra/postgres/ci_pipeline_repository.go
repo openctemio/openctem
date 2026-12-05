@@ -341,6 +341,37 @@ func (r *CIRunRepository) PipelineGateTrend(ctx context.Context, tenantID, pipel
 	return out, rows.Err()
 }
 
+// PipelineScanHealth returns the scanner report of the pipeline's last
+// evaluated non-fork run (the same run RefreshPipeline takes
+// last_scan_failures from). The problems come from the stored verdict
+// (scan_problems, already sanitized and bounded when it was judged); a
+// verdict without them (older runner or older verdict) gives none.
+func (r *CIRunRepository) PipelineScanHealth(ctx context.Context, tenantID, pipelineID shared.ID) (*cirun.ScanHealth, error) {
+	var (
+		id       string
+		failures int
+		problems []byte
+	)
+	err := r.db.QueryRowContext(ctx, `SELECT id, scan_failures, COALESCE(verdict_detail->'scan_problems', '[]'::jsonb)
+		FROM ci_runs WHERE tenant_id = $1 AND pipeline_id = $2 AND NOT fork AND scan_failures IS NOT NULL
+		ORDER BY evaluated_at DESC NULLS LAST LIMIT 1`, tenantID.String(), pipelineID.String()).Scan(&id, &failures, &problems)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil //nolint:nilnil // no evaluated run
+	}
+	if err != nil {
+		return nil, err
+	}
+	out := &cirun.ScanHealth{ScanFailures: failures, Problems: []cirun.CapabilityState{}}
+	out.RunID, _ = shared.IDFromString(id)
+	var stored []cirun.CapabilityState
+	if json.Unmarshal(problems, &stored) == nil {
+		// Re-sanitized on read: the column is written only by the gate, but
+		// the bound holds whatever wrote it.
+		out.Problems = cirun.FailedCapabilities(stored)
+	}
+	return out, nil
+}
+
 // RevokeTrustConfigPipelines revokes the configuration's pipelines and the
 // upload tokens of its running runs, in one transaction.
 func (r *CIRunRepository) RevokeTrustConfigPipelines(ctx context.Context, tenantID, trustConfigID shared.ID, at time.Time) (int64, error) {

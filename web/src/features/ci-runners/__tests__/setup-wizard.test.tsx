@@ -234,7 +234,7 @@ describe('Recent refused pipelines', () => {
   it('lists refusals with translated reasons for CI writers', () => {
     refusals = [
       {
-        at: '2026-10-14T00:00:00Z',
+        at: new Date(Date.now() - 86_400_000).toISOString(),
         repository: 'github.com/acme/api',
         provider: 'github',
         event: 'pull_request',
@@ -255,7 +255,7 @@ describe('Recent refused pipelines', () => {
       'CI token from g/p refused: pipeline definition "gitlab.example.com/g/p//.gitlab-ci.yml@refs/heads/main" is not listed'
     refusals = [
       {
-        at: '2026-10-14T00:00:00Z',
+        at: new Date(Date.now() - 86_400_000).toISOString(),
         repository: 'g/p',
         provider: 'gitlab',
         ref: 'refs/heads/feature/x',
@@ -280,7 +280,7 @@ describe('Recent refused pipelines', () => {
   it('offers no fix when no configuration can take it', () => {
     refusals = [
       {
-        at: '2026-10-14T00:00:00Z',
+        at: new Date(Date.now() - 86_400_000).toISOString(),
         repository: 'g/p',
         ref: 'refs/heads/x',
         reasons: ['ref_not_allowed'],

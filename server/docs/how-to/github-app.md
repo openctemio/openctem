@@ -157,7 +157,10 @@ an installation:
   only when the run judged the pull request's current merge commit: a run can
   never put its verdict on another commit;
 - one summary comment on the pull request, updated in place by later runs of
-  the same pipeline.
+  the same pipeline. A pull request that is already closed, merged or locked
+  gets no comment (the check run still records the verdict); the run's
+  detail says "check run only: the pull request is closed" (or merged,
+  locked).
 
 When a default-branch commit comes from a merged pull request whose last
 gate verdict was not a pass, the notification `ci.ungated_merge` is sent
