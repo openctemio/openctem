@@ -7,6 +7,7 @@
  */
 
 import type { CITokenRefusal } from '../types'
+import { causesApplied, type FixRules } from './connect'
 
 export interface RefusalGroup {
   key: string
@@ -38,15 +39,80 @@ export function currentRefusal(r: CITokenRefusal): CITokenRefusal {
   return r
 }
 
-/** Refused jobs split into those still refused and those the current rules admit. */
-export function splitRefusals(list: CITokenRefusal[]): {
+/**
+ * The refusal codes the trust rules decide (the server's rejudgeable set):
+ * a rule change can remove them. Any other code (a replay, missing claims,
+ * no configuration at all) is a problem the rules do not decide.
+ */
+export const RULE_REFUSAL_CODES: readonly string[] = [
+  'owner_not_allowed',
+  'repository_not_allowed',
+  'ref_not_allowed',
+  'ref_not_protected',
+  'environment_not_allowed',
+  'event_not_allowed',
+  'fork_pull_request',
+  'workflow_not_allowed',
+  'organization_mismatch',
+]
+
+/**
+ * Where a refused job stands now:
+ * - allowed: the server judged it again and the current rules admit it;
+ * - appliedSince: the server could not judge it again (an old record), but
+ *   the rules a fix would edit already remove each recorded cause;
+ * - unknown: the server could not judge it again and its causes are rules
+ *   (an old record that lacks a value the rules read);
+ * - refused: still refused, or refused for a cause the rules do not decide.
+ */
+export type RefusalStanding = 'allowed' | 'appliedSince' | 'unknown' | 'refused'
+
+export function refusalStanding(r: CITokenRefusal, rules?: FixRules): RefusalStanding {
+  const state = r.now?.state
+  if (state === 'admitted') return 'allowed'
+  if (state === 'refused') return 'refused'
+  // No judgement at all (a server before judging again): as recorded.
+  if (state !== 'unknown') return 'refused'
+  if (rules && causesApplied(r, rules)) return 'appliedSince'
+  const reasons = r.reasons ?? []
+  if (reasons.length > 0 && reasons.every((c) => RULE_REFUSAL_CODES.includes(c))) return 'unknown'
+  return 'refused'
+}
+
+/**
+ * Refused jobs split by where they stand now: still refused, admitted by
+ * the current rules (or their causes applied since), and those that cannot
+ * be judged again. `rules` are the rules the fixes edit, when known.
+ */
+export function splitRefusals(
+  list: CITokenRefusal[],
+  rules?: FixRules | ((r: CITokenRefusal) => FixRules | undefined)
+): {
   refused: CITokenRefusal[]
   allowed: CITokenRefusal[]
+  unknown: CITokenRefusal[]
 } {
   const refused: CITokenRefusal[] = []
   const allowed: CITokenRefusal[] = []
-  for (const r of list) (allowedNow(r) ? allowed : refused).push(r)
-  return { refused, allowed }
+  const unknown: CITokenRefusal[] = []
+  for (const r of list) {
+    const s = refusalStanding(r, typeof rules === 'function' ? rules(r) : rules)
+    ;(s === 'refused' ? refused : s === 'unknown' ? unknown : allowed).push(r)
+  }
+  return { refused, allowed, unknown }
+}
+
+/** Groups split into those whose last job came in the window and older ones. */
+export function splitByAge(
+  groups: RefusalGroup[],
+  now: number,
+  days: number
+): { recent: RefusalGroup[]; older: RefusalGroup[] } {
+  const since = now - days * 86_400_000
+  const recent: RefusalGroup[] = []
+  const older: RefusalGroup[] = []
+  for (const g of groups) (g.lastAt && Date.parse(g.lastAt) >= since ? recent : older).push(g)
+  return { recent, older }
 }
 
 /** How many groups a list shows before "Show more", and how many more each press adds. */
@@ -55,6 +121,7 @@ export const REFUSAL_GROUPS_PAGE = 5
 function groupKey(raw: CITokenRefusal): string {
   const r = currentRefusal(raw)
   return JSON.stringify([
+    refusalStanding(raw),
     raw.now?.state ?? '',
     raw.now?.config_id ?? '',
     raw.now?.value ?? '',

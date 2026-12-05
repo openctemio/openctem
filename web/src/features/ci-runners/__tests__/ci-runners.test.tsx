@@ -631,7 +631,7 @@ const ghTrust = {
   audience: 'openctem:tenant:t-123',
   enabled: true,
   last_used_at: '2026-10-05T10:00:00Z',
-  rules: { owners: ['acme'] },
+  rules: { owners: ['acme'], refs: ['main'] },
 }
 
 /** Opens the full rules form the way a person does: Connect a CI provider, then every rule. */
@@ -906,7 +906,7 @@ describe('CIConnections (Connections tab)', () => {
         at: new Date().toISOString(),
         repository: 'acme/api',
         provider: 'github',
-        reasons: ['owner_not_allowed'],
+        reasons: ['replay'],
         now: { state: 'unknown' },
       },
     ]
@@ -921,6 +921,64 @@ describe('CIConnections (Connections tab)', () => {
     await userEvent.click(within(list).getByRole('button', { name: 'Allow feature/*' }))
     expect(screen.getByRole('tab', { name: 'Rules', selected: true })).toBeInTheDocument()
     expect(mockSaveTrust).not.toHaveBeenCalled()
+  })
+
+  it('Health never asks to allow a branch the rules already admit, and folds old rows', async () => {
+    trust = [
+      {
+        ...ghTrust,
+        provider: 'gitlab',
+        rules: { owners: ['acme'], refs: ['feature/*', 'develop'] },
+      },
+    ]
+    const days = (n: number) => new Date(Date.now() - n * 86_400_000).toISOString()
+    refusals = [
+      // An old record the server could not judge again; feature/* is already listed.
+      {
+        at: days(14),
+        repository: 'acme/web',
+        provider: 'gitlab',
+        ref: 'refs/heads/feature/T-1-x',
+        event: 'merge_request_event',
+        reasons: ['ref_not_allowed'],
+        now: { state: 'unknown' },
+      },
+      // Still refused, but its last job is older than the headline window.
+      {
+        at: days(10),
+        repository: 'acme/web',
+        provider: 'gitlab',
+        ref: 'refs/heads/hotfix',
+        reasons: ['ref_not_allowed'],
+        now: { state: 'refused', reasons: ['ref_not_allowed'] },
+      },
+      // An old record whose cause is a rule the record cannot be judged by.
+      {
+        at: days(12),
+        repository: 'acme/web',
+        provider: 'gitlab',
+        ref: 'refs/heads/develop',
+        reasons: ['ref_not_protected'],
+        now: { state: 'unknown' },
+      },
+    ]
+    render(<CIConnections />)
+    await userEvent.click(screen.getByRole('button', { name: /^GitLab acme|^GitHub acme/ }))
+    expect(screen.getByTestId('ci-sheet-health')).toHaveTextContent(
+      'No job refused in the last 7 days'
+    )
+    const list = screen.getByTestId('ci-health-refusals')
+    expect(list).toHaveTextContent('No job still refused by the current rules in the last 7 days.')
+    expect(screen.queryByRole('button', { name: 'Allow feature/*' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Allow branch feature/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Older (1)' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Cannot be checked again (1)' })).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Allowed by the current rules (1)' }))
+    const allowed = screen.getByTestId('ci-refusals-allowed-list')
+    expect(within(allowed).getByTestId('ci-refusal-allowed-by')).toHaveTextContent(
+      'The current rules allow this now; this record is from before the change.'
+    )
+    expect(within(allowed).queryAllByRole('button')).toHaveLength(0)
   })
 
   it('"see why" lists every recent refused job in a sheet', async () => {
@@ -956,7 +1014,7 @@ describe('CIConnections (Connections tab)', () => {
 
   it('a reader sees the rules as text, with no editor and no delete', async () => {
     perms = ['scans:ci:read']
-    trust = [ghTrust]
+    trust = [{ ...ghTrust, rules: { owners: ['acme'] } }]
     render(<CIConnections />)
     expect(screen.queryByTestId('ci-connections-see-why')).not.toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: /^GitHub acme/ }))

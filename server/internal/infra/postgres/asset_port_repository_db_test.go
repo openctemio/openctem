@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
@@ -55,7 +56,7 @@ func seedPorts(ctx context.Context, t *testing.T, db *sql.DB) portSeed {
 func drainPorts(ctx context.Context, t *testing.T, repo *AssetPortRepository) {
 	t.Helper()
 	for range 20 {
-		res, err := repo.ProcessQueue(ctx, 500)
+		res, err := repo.ProcessQueue(ctx, 500, time.Minute)
 		if err != nil {
 			t.Fatal(err)
 		}

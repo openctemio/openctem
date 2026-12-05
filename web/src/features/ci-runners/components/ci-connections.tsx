@@ -10,7 +10,7 @@
  * provider". Writes need scans:ci:write; the API is the authority.
  */
 
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import {
   AlertTriangle,
@@ -47,7 +47,7 @@ import {
   useTrustRefusals,
 } from '../api/use-ci'
 import { PROVIDER_LABEL, joinList } from '../lib/ci'
-import { configNames, refusalsOf, type RefusalFix } from '../lib/connect'
+import { configNames, refusalsOf, type FixRules, type RefusalFix } from '../lib/connect'
 import type { CITokenRefusal, CITrustConfig } from '../types'
 import { CIRequireOIDC } from './ci-require-oidc'
 import { CINewRepositories } from './ci-new-repositories'
@@ -170,7 +170,11 @@ export function CIConnections() {
               <ConnectionRow
                 key={c.id}
                 config={c}
-                refused={canWrite ? recentRefusals(refusalsOf(c, refusedList), now).length : 0}
+                refused={
+                  canWrite
+                    ? recentRefusals(refusalsOf(c, refusedList), now, undefined, c.rules).length
+                    : 0
+                }
                 onOpen={() => openConfig(c)}
               />
             ))}
@@ -212,6 +216,7 @@ export function CIConnections() {
             if (c) openConfig(c, 'rules', f)
           }}
           canFix={(r) => !!targetOf(r)}
+          rulesOf={(r) => targetOf(r)?.rules}
         />
       )}
     </div>
@@ -543,8 +548,8 @@ export function healthHeadline(
   now: number,
   t: TFn
 ): { ok: boolean; text: string } {
-  const { refused, allowed } = splitRefusals(refusals)
-  const kinds = groupRefusals(recentRefusals(refused, now)).length
+  const { refused, allowed, unknown } = splitRefusals(refusals, config.rules)
+  const kinds = groupRefusals(recentRefusals(refused, now, undefined, config.rules)).length
   if (kinds > 0)
     return {
       ok: false,
@@ -556,7 +561,7 @@ export function healthHeadline(
         { count: kinds, days: REFUSAL_NOTICE_DAYS }
       ),
     }
-  if (refused.length > 0)
+  if (refused.length > 0 || unknown.length > 0)
     return {
       ok: true,
       text: t(
@@ -594,6 +599,8 @@ function HealthPanel({
   // The clock is read once per mount; a render must not change the answer.
   const [now] = useState(() => Date.now())
   const headline = healthHeadline(config, refusals, now, t)
+  const rules = config.rules
+  const rulesOf = useCallback(() => rules, [rules])
   return (
     <div className="space-y-4">
       <div className="space-y-1">
@@ -639,6 +646,7 @@ function HealthPanel({
           <RefusalGroupList
             refusals={refusals}
             onFix={onFix ? (_r, f) => onFix(f) : undefined}
+            rulesOf={rulesOf}
             testId="ci-health-refusals"
           />
         </div>
@@ -653,11 +661,13 @@ function RefusedSheet({
   onClose,
   onFix,
   canFix,
+  rulesOf,
 }: {
   open: boolean
   onClose: () => void
   onFix: (refusal: CITokenRefusal, fix: RefusalFix) => void
   canFix: (refusal: CITokenRefusal) => boolean
+  rulesOf: (refusal: CITokenRefusal) => FixRules | undefined
 }) {
   const { t } = useTranslation()
   return (
@@ -671,7 +681,7 @@ function RefusedSheet({
         />
       }
     >
-      {open && <CITrustRefusals canWrite bare onFix={onFix} canFix={canFix} />}
+      {open && <CITrustRefusals canWrite bare onFix={onFix} canFix={canFix} rulesOf={rulesOf} />}
     </DetailSheet>
   )
 }

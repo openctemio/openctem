@@ -270,6 +270,10 @@ type PipelineRepository interface {
 	// PipelineGateTrend returns the newest evaluated non-fork
 	// default-branch runs, newest first.
 	PipelineGateTrend(ctx context.Context, tenantID, pipelineID shared.ID, limit int) ([]GatePoint, error)
+	// PipelineScanHealth returns what the pipeline's last evaluated non-fork
+	// run reported about its scanners (the run behind the pipeline's
+	// scanner_errors health reason); nil when no run was evaluated.
+	PipelineScanHealth(ctx context.Context, tenantID, pipelineID shared.ID) (*ScanHealth, error)
 	// RevokeTrustConfigPipelines marks the pipelines the configuration
 	// admitted last as revoked and invalidates the upload tokens of its runs
 	// still running. Returns the pipelines revoked.
