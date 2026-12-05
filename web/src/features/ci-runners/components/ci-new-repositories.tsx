@@ -16,6 +16,7 @@ import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useTranslation } from '@/context/i18n-provider'
+import { BreakText } from '@/features/shared/components/break-text'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { useDecideNewRepositories, useNewRepositories } from '../api/use-ci'
 import type { CINewRepositoryDecision, CITrustConfig } from '../types'
@@ -114,8 +115,8 @@ export function CINewRepositories({
             <li key={g.group} className="rounded-lg border" data-testid="ci-new-repos-group">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b p-3">
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
-                  <span className="min-w-0 break-all font-medium" title={g.group}>
-                    {g.group}
+                  <span className="min-w-0 break-words font-medium" title={g.group}>
+                    <BreakText>{g.group}</BreakText>
                   </span>
                   {g.full && (
                     <Badge variant="secondary">
@@ -218,10 +219,12 @@ export function CINewRepositories({
                 key={`${b.kind}:${b.name}`}
                 className="flex flex-wrap items-center justify-between gap-2 p-3"
               >
-                <span className="min-w-0 break-all" title={b.name}>
-                  {b.kind === 'group'
-                    ? t('scans.ci.newRepos.groupName', 'Group {name}', { name: b.name ?? '' })
-                    : b.name}
+                <span className="min-w-0 break-words" title={b.name}>
+                  <BreakText>
+                    {b.kind === 'group'
+                      ? t('scans.ci.newRepos.groupName', 'Group {name}', { name: b.name ?? '' })
+                      : (b.name ?? '')}
+                  </BreakText>
                 </span>
                 <GatedButton
                   allowed={canWrite}
