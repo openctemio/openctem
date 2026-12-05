@@ -108,7 +108,7 @@ GitLab and include the same tag from there:
 ```yaml
 include:
   - project: tools/openctem-ci        # your mirror
-    ref: v0.5.1
+    ref: v0.6.0
     file: gitlab/templates/all.yml
 ```
 
