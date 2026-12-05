@@ -71,3 +71,7 @@ export type CITokenRefusal = S['internal_infra_http_handler.CITokenRefusalRespon
 /** CI tokens refused before they verified, with the configured issuers. */
 export type CIUnverifiedRefusals = S['internal_infra_http_handler.CIUnverifiedRefusalsResponse']
 export type CIUnverifiedRefusal = S['internal_infra_http_handler.CIUnverifiedRefusalResponse']
+/** The new repositories of a configuration that admits every project of its GitLab. */
+export type CINewRepositories = S['internal_infra_http_handler.CINewRepositoriesResponse']
+export type CINewRepositoryDecision =
+  S['internal_infra_http_handler.CINewRepositoryDecisionRequest']

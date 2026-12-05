@@ -241,14 +241,17 @@ without naming its groups ("Every project on this GitLab",
 GitLab can create a personal project, so a project seen for the first time is
 not trusted on sight: it is listed under **New repositories**, grouped by
 top-level group, and its jobs are refused with
-`CI_TOKEN_REPOSITORY_PENDING_APPROVAL` until you approve it. The console
-does not offer this mode or the list yet: create the configuration with
-`"rules":{"all_repositories":true}` through the API, read the list with
-`GET /api/v1/ci/trust-configs/<id>/new-repositories` and decide with
-`POST /api/v1/ci/trust-configs/<id>/new-repositories/decisions`
-(`{"decision":"approve","items":[{"kind":"project","name":"acme/api"}]}`;
-`kind` `group` for a whole top-level group; `block` and `unblock` likewise).
-Editing such a configuration in the console keeps the mode. Approve the
+`CI_TOKEN_REPOSITORY_PENDING_APPROVAL` until you approve it. The list is
+the **New repositories** tab of the connection (**Discovery > CI/CD >
+Connections**, open the connection); every decision there asks first and
+shows the full path, and for a project how many of its jobs were refused.
+The console does not create such a
+connection yet: create it through the API with
+`"rules":{"all_repositories":true}`; editing it in the console keeps the
+mode. The same decisions through the API:
+`POST /api/v1/ci/trust-configs/<id>/new-repositories/decisions` with
+`{"decision":"approve","items":[{"kind":"project","name":"acme/api"}]}`
+(`kind` `group` for a whole top-level group; `block` and `unblock` likewise). Approve the
 project, or the whole group (every current and future project of that group
 is then accepted with no further step), or block either (refused with
 `CI_TOKEN_REPOSITORY_BLOCKED`, reversible). Several items can be decided at

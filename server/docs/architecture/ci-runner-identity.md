@@ -356,8 +356,12 @@ branches, so "protected branches only" does not stop them. Therefore:
 
 Console: the trust form shows the mode and keeps `all_repositories`,
 `admit_new_repositories` and `notify_new_groups` when any other field is
-saved (it does not switch them yet). Creating such a configuration and
-deciding new repositories are API-only until the console has the list.
+saved (it does not switch them yet; creating such a configuration is
+API-only). The connection's sheet has a **New repositories** tab (CI write):
+pending projects by group, blocked items and the approved names; approving
+one project is one click, approving a whole group or blocking asks first
+(the group takeover warning above). A failed load shows an error, never
+"nothing waiting".
 
 API (CI write, `scans:ci:write`; decisions need a recent sign-in):
 
