@@ -46,6 +46,7 @@ type SensorControlV2Handler struct {
 	suppressions *SuppressionHandler
 	content      *SensorContentV2Handler
 	feedRelay    *FeedRelayHandler
+	edgeSync     *EdgeSyncUploadHandler
 	lookupJobs   *LookupJobHandler
 	egress       *proxypoolapp.Service
 	secrets      TaskSecrets
@@ -129,6 +130,12 @@ func (h *SensorControlV2Handler) SetFeedRelay(f *FeedRelayHandler) { h.feedRelay
 
 // FeedRelay is the feed relay handler (nil: not served).
 func (h *SensorControlV2Handler) FeedRelay() *FeedRelayHandler { return h.feedRelay }
+
+// SetEdgeSync serves the edge sync object uploads on this control plane.
+func (h *SensorControlV2Handler) SetEdgeSync(e *EdgeSyncUploadHandler) { h.edgeSync = e }
+
+// EdgeSync is the edge sync upload handler (nil: not served).
+func (h *SensorControlV2Handler) EdgeSync() *EdgeSyncUploadHandler { return h.edgeSync }
 
 // SetLookupJobs serves the lookup job routes on this control plane.
 func (h *SensorControlV2Handler) SetLookupJobs(l *LookupJobHandler) { h.lookupJobs = l }

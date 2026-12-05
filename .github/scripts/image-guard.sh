@@ -24,7 +24,7 @@ comp="$1" img="$2"
 # the commit message.
 root_ok=""  # set with the reason for a component that must still run as root
 case "$comp" in
-  openctem-server)  budget=150 ;;  # 131 MB
+  openctem-server)  budget=165 ;;  # 151 MB with the edge sync platform (131 MB when the budget was set; the server binary grew with every module since)
   openctem-web)     budget=345 ;;  # 331 MB on next with the en+vi i18n catalogs (302 MB at v0.19.0; node alone is ~145 MB; the notices page added the notices data)
   openctem-console) budget=260 ;;  # node (~145 MB) + a 59 MB standalone build
   openctem)         budget=645     # 561 MB at v0.18.0 (Go 1.27 binaries, console, sensor pairing UI); 15% headroom

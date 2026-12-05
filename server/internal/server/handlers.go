@@ -804,6 +804,8 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		AdminContentCatalog: handler.NewAdminContentCatalogHandler(svc.ContentCatalog, adminConsoleSvc, repos.AdminAuditLog, log),
 		SensorContentV2:     handler.NewSensorContentV2Handler(svc.ContentDelivery, log),
 		FeedRelay:           newFeedRelayHandler(svc, log),
+		EdgeLink:            newEdgeLinkHandler(svc, log),
+		EdgeSyncUpload:      newEdgeSyncUploadHandler(svc, log),
 		LookupJobs:          newLookupJobHandler(svc, log),
 		AdminVersionCheck:   handler.NewAdminVersionCheckHandler(svc.VersionCheck, repos.AdminAuditLog, log),
 		AdminConfiguration: handler.NewAdminConfigurationHandler(

@@ -791,6 +791,11 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 	if svc.TenableSC != nil && integrationdom.TenableConnectorEnabled {
 		w.ControllerManager.Register(controller.NewTenableSCSyncController(repos.Integration, svc.TenableSC, log))
 	}
+	// Edge sync (RFC-159): settle finished relay jobs and queue the next
+	// pull of each edge link when due.
+	if svc.EdgeSync != nil {
+		w.ControllerManager.Register(controller.NewEdgeSyncController(repos.EdgeLink, svc.EdgeSync, log))
+	}
 
 	// RFC-013 Phase 2c: periodically pull due DefectDojo integrations so the
 	// co-existence sync is hands-off (nil-safe when the sync service is absent).

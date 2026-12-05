@@ -546,6 +546,14 @@ var seedOverrides = map[string]func(s *schemaSeeder) map[string]any{
 	"scan_window_overrides": func(*schemaSeeder) map[string]any {
 		return map[string]any{"reason": "incident rescan now", "starts_at": "2026-10-05T10:00:00Z", "ends_at": "2026-10-05T11:00:00Z"}
 	},
+	// link_id is the 16-byte random id of sync-feed/v1 and mailbox a lowercase
+	// mailbox name (CHECKs); edge_sync_objects holds up to a bounded blob.
+	"edge_links": func(*schemaSeeder) map[string]any {
+		return map[string]any{"link_id": strings.Repeat("l", 16), "mailbox": "edge-mailbox"}
+	},
+	"edge_sync_objects": func(*schemaSeeder) map[string]any {
+		return map[string]any{"kind": "page", "seq": 1, "data": "x"}
+	},
 	// public_key is 32 bytes (lib/pq sends a string to a bytea parameter as raw
 	// bytes), thumbprint 43 base64url characters, status a
 	// closed set (CHECKs; RFC-052).

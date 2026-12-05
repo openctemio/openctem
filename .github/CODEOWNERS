@@ -95,6 +95,9 @@
 /server/internal/infra/http/handler/sensor_v3_bridge.go @0xmanhnv
 /server/internal/app/sensorpairing/** @0xmanhnv
 /server/deploy/gateway/** @0xmanhnv
+/server/internal/app/edgesync/** @0xmanhnv
+/server/internal/infra/http/handler/edge_link_handler.go @0xmanhnv
+/server/internal/infra/http/handler/edge_sync_upload_handler.go @0xmanhnv
 # scope-gate
 /server/internal/app/scope/service.go @0xmanhnv
 /server/internal/app/scope/rule.go @0xmanhnv
