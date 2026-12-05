@@ -45,6 +45,10 @@ const (
 	// IssuerCauseKeyNotFound: the issuer's keys do not include the one that
 	// signed the token (a key rotated moments ago).
 	IssuerCauseKeyNotFound = "key_not_found"
+	// IssuerCauseDiscoveryInvalid: the issuer answered, but its discovery
+	// document or key set is not usable (unreadable, a jwks_uri that is not
+	// https or is on another host, no usable key).
+	IssuerCauseDiscoveryInvalid = "discovery_invalid"
 	// IssuerCauseUnreachable: the connection failed otherwise.
 	IssuerCauseUnreachable = "unreachable"
 )
@@ -83,6 +87,8 @@ func IssuerCause(err error) string {
 		return IssuerCauseBlockedAddress
 	case errors.Is(err, oidc.ErrIssuerMismatch):
 		return IssuerCauseIssuerMismatch
+	case errors.Is(err, oidc.ErrDiscoveryInvalid):
+		return IssuerCauseDiscoveryInvalid
 	case errors.Is(err, httpsec.ErrUnresolvable), errors.As(err, &dnsErr):
 		return IssuerCauseDNS
 	case errors.As(err, &certErr), errors.As(err, &unknown), errors.As(err, &hostErr), errors.As(err, &invalid),
@@ -107,13 +113,15 @@ func IssuerUnavailableMessage(cause string) string {
 	case IssuerCauseDNS:
 		return "The platform could not fetch the CI provider's signing keys: the provider's host name does not resolve from the platform. Check the issuer address in the trust configuration and the platform's DNS." + retry
 	case IssuerCauseTLS:
-		return "The platform could not fetch the CI provider's signing keys: the provider's TLS certificate is not trusted by the platform (a private certificate authority, an expired certificate or another host name). Add the certificate authority to the platform or fix the certificate." + retry
+		return "The platform could not fetch the CI provider's signing keys: the provider's TLS certificate is not trusted by the platform (a private certificate authority, an expired certificate or another host name). A platform operator adds the certificate authority to the API server (a PEM bundle of the public roots and the private authority in SSL_CERT_FILE, or its directory added to SSL_CERT_DIR) and restarts it, or the provider's certificate is fixed." + retry
 	case IssuerCauseTimeout:
 		return "The platform could not fetch the CI provider's signing keys: the provider did not answer in time. Retry in 30 seconds." + retry
 	case IssuerCauseIssuerMismatch:
 		return "The platform could not fetch the CI provider's signing keys: the provider's discovery document names a different issuer than the token (often a trailing slash, or another host name). The trust configuration's issuer must match the provider's own issuer address exactly." + retry
 	case IssuerCauseHTTPStatus:
 		return "The platform could not fetch the CI provider's signing keys: the provider answered with an error. Check that the issuer address serves /.well-known/openid-configuration." + retry
+	case IssuerCauseDiscoveryInvalid:
+		return "The platform could not use the CI provider's signing keys: the provider answered, but its /.well-known/openid-configuration or key set is not usable (the jwks_uri is not https, is on another host or port than the issuer, or the document is not valid JSON). On a self-managed GitLab behind a reverse proxy, set external_url to the https address the jobs use and reconfigure GitLab." + retry
 	case IssuerCauseKeyNotFound:
 		return "The CI provider has just changed its signing keys and the platform may fetch them again shortly. Retry in 30 seconds." + retry
 	}
@@ -395,10 +403,10 @@ func ruleRefusalMessage(code string, c cirun.Claims) string {
 	switch code {
 	case cirun.RefuseWorkflow:
 		return fmt.Sprintf("the trust configuration accepts only the pipeline files it lists, and this job runs %s. "+
-			"An administrator adds it under CI/CD, Trusted pipelines, Pipeline definitions (or from Recent refused tokens).", q(c.WorkflowDefinition()))
+			"An administrator adds it to the connection's pipeline files under Discovery > CI/CD > Connections (or from Recent refused pipelines).", q(c.WorkflowDefinition()))
 	case cirun.RefuseRef:
 		return fmt.Sprintf("the trust configuration accepts only the branches and tags it lists, and this job runs on %s. "+
-			"An administrator adds it under CI/CD, Trusted pipelines, Branches and tags (or from Recent refused tokens).", q(c.Ref))
+			"An administrator adds it to the connection's Branches and tags under Discovery > CI/CD > Connections (or from Recent refused pipelines).", q(c.Ref))
 	case cirun.RefuseRepository:
 		return fmt.Sprintf("the trust configuration accepts only the repositories it lists, and this job comes from %s.", q(c.Repository))
 	case cirun.RefuseOwner:
