@@ -437,6 +437,11 @@ type GateVerdict struct {
 	Policy    GatePolicyView    `json:"policy"`
 	Baseline  GateBaselineView  `json:"baseline"`
 	Override  *GateOverrideView `json:"override,omitempty"`
+	// ScanProblems are the capabilities the job reported as not clean, with
+	// the scanner, its state and the fixed reason word the job sent
+	// (sanitized and bounded by FailedCapabilities). They let the console say
+	// which scanner failed and why; ScanFailures alone is only a count.
+	ScanProblems []CapabilityState `json:"scan_problems,omitempty"`
 }
 
 // Decisions a finding can carry that the gate honors (KnownFinding.Decision).
@@ -508,6 +513,9 @@ func Evaluate(in GateInput) GateVerdict {
 			NewFindingsOnly: p.NewFindingsOnly, FailOnKEV: p.FailOnKEV, EPSSThreshold: p.EPSSThreshold, FixableOnly: p.FixableOnly},
 		Baseline: GateBaselineView{Branch: in.BaselineBranch, Known: in.BaselineKnown, SetAt: in.BaselineSetAt,
 			Established: in.BaselineEstablished, DueAt: in.BaselineDueAt},
+	}
+	if len(in.FailedCapabilities) > 0 {
+		v.ScanProblems = append([]CapabilityState{}, in.FailedCapabilities...)
 	}
 	blocking := 0
 	listed := 0

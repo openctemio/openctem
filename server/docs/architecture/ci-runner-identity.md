@@ -322,9 +322,10 @@ branches, so "protected branches only" does not stop them. Therefore:
   clears its pending rows; watch the held-back count in the notice.
 - Approval is never guessed from the namespace: a GitLab token does not say
   whether a namespace is a group or a personal namespace.
-- Saved with all_repositories, a new configuration (or an existing one
-  switched to it) turns on "Protected
-  branches and tags only" and "Notify me when a new group asks"
+- Saved with all_repositories, a new configuration always turns on
+  "Protected branches and tags only" and "Notify me when a new group asks",
+  whatever the request sends; so does an existing configuration when an edit
+  switches it to all_repositories (later edits may turn them off)
   (`notify_new_groups`: in the app and on the organization's channels
   subscribed to `ci.new_repository_group`, once per group, at most 10 per
   configuration and hour per server; the first notice after a busy hour says
@@ -430,7 +431,9 @@ proxy, set the gateway's `OPENCTEM_TRUSTED_PROXIES` (and
 
 Budgets beyond the chains: at most 200 reports per run (`cirun.MaxRunReports`,
 `409`), at most 300 runs per pipeline per hour (`cirun.MaxPipelineRunsPerHour`,
-refused at the exchange and audited `pipeline_rate`), 100,000 recorded
+or the trust configuration's own `rules.max_runs_per_hour`, 10 to 5,000:
+`TrustConfig.RunsPerHourCap`; refused at the exchange and audited
+`pipeline_rate`, the job told the cap and the fix), 100,000 recorded
 findings per run (`cirun.MaxRunFindings`). A run that sights more is marked
 `ci_runs.findings_over_cap` and its gate fails with `too_many_findings`; it is
 never judged on the first 100,000 only. Warn mode and a break-glass still apply
@@ -601,9 +604,9 @@ sequenceDiagram
   participant DB as Postgres
   S->>S: PipelineKeyFromClaims (provider, issuer, repository id, workflow path)
   S->>DB: resolveRepositoryAsset (pipeline of that repo id, asset_repositories.repo_id on the host, host/path, else create)
-  S->>DB: GetDefaultBranch of the asset (else the trust default branch)
+  S->>DB: runDefaultBranch: an admin-set stored default; else GitLab's default_branch via the tenant's connection (2 s bound, per-process cache 1 h, failures 5 min), recorded on the repository (ReplaceDefaultBranch, source connection, audited; never over an admin default); else the stored default; else the trust default branch
   S->>DB: UpsertPipeline (pg_advisory_xact_lock per tenant, caps, adopts a legacy pipeline)
-  S->>DB: CountPipelineRunsSince 1 h, refuse pipeline_rate at 300
+  S->>DB: CountPipelineRunsSince 1 h, refuse pipeline_rate at RunsPerHourCap (300)
   alt aggregate
     S->>DB: OpenAggregateRun + AddRunToken (ci_run_tokens)
   else single job
@@ -612,6 +615,18 @@ sequenceDiagram
   S->>DB: RefreshPipeline (summary from its runs, fork runs excluded)
   S-->>S: ExchangeOutput (run, octci_ token)
 ```
+
+**Default branch source.** `repository_branches.default_source` records who
+made a branch the default: `admin` (the branch API; never replaced
+automatically), `provider` (a code host import), `connection` (the GitLab
+connection at a CI exchange) or `inferred` (a scan report or CI run flagged
+it; ingest sets a default only when the repository has none). NULL on a
+non-default branch and on defaults set before the column existed, which count
+as replaceable. `BranchRepository.ReplaceDefaultBranch` locks the repository's
+default row and the new one, refuses to replace an `admin` default, and only
+touches branches of that repository. The GitLab answer cache is per API
+process (an hour for an answer, five minutes after a failure): several
+replicas each ask GitLab once an hour per project.
 
 ### Inline ignore comments and scanner ignore files
 

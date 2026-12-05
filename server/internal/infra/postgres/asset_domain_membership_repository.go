@@ -12,6 +12,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"time"
 
 	"github.com/lib/pq"
 
@@ -20,8 +21,9 @@ import (
 )
 
 const (
-	// assetDomainTimeout bounds one batch.
-	assetDomainTimeout = "60s"
+	// assetDomainTimeout is the most one batch statement may take; the
+	// controller passes a shorter bound that ends before its tick does.
+	assetDomainTimeout = 60 * time.Second
 	// maxDomainRefresh caps the assets one tenant's batch rewrites, queued
 	// ones and dependents together; the rest go back to the queue.
 	maxDomainRefresh = 5000
@@ -45,11 +47,13 @@ func NewAssetDomainMembershipRepository(db *DB) *AssetDomainMembershipRepository
 	return &AssetDomainMembershipRepository{db: db, classifier: edgeaddr.Default()}
 }
 
-// ProcessQueue claims up to limit queued assets, oldest first, and rewrites
-// the membership of them and their dependents in one transaction. SKIP
-// LOCKED lets replicas run it side by side; a failure rolls the claim back.
-func (r *AssetDomainMembershipRepository) ProcessQueue(ctx context.Context, limit int) (assetdomain.QueueResult, error) {
-	var res assetdomain.QueueResult
+// ProcessQueue claims up to limit due queued assets, oldest first, and
+// rewrites the membership of them and their dependents in one transaction.
+// SKIP LOCKED lets replicas run it side by side; a failure rolls the claim
+// back. Each statement stops at bound (at most assetDomainTimeout); a batch
+// stopped by it returns an error wrapping shared.ErrQueryTimeout.
+func (r *AssetDomainMembershipRepository) ProcessQueue(ctx context.Context, limit int, bound time.Duration) (res assetdomain.QueueResult, err error) {
+	defer func() { err = queueBatchTimeout(ctx, err) }()
 	if limit <= 0 {
 		return res, nil
 	}
@@ -58,7 +62,7 @@ func (r *AssetDomainMembershipRepository) ProcessQueue(ctx context.Context, limi
 		return res, fmt.Errorf("begin asset domain batch: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(ctx, "SET LOCAL statement_timeout = '"+assetDomainTimeout+"'"); err != nil {
+	if err := setLocalStatementTimeout(ctx, tx, queueBound(bound, assetDomainTimeout)); err != nil {
 		return res, fmt.Errorf("set asset domain timeout: %w", err)
 	}
 	byTenant, order, err := claimDomainQueue(ctx, tx, limit)
@@ -82,12 +86,13 @@ func (r *AssetDomainMembershipRepository) ProcessQueue(ctx context.Context, limi
 	return res, nil
 }
 
-// claimDomainQueue removes up to limit queued assets, oldest first, grouped
-// by tenant in claim order.
+// claimDomainQueue removes up to limit due queued assets (a deferred one
+// waits until its time), oldest first, grouped by tenant in claim order.
 func claimDomainQueue(ctx context.Context, tx *sql.Tx, limit int) (map[string][]string, []string, error) {
 	rows, err := tx.QueryContext(ctx, `
 		DELETE FROM asset_domain_queue q
-		USING (SELECT asset_id FROM asset_domain_queue ORDER BY enqueued_at LIMIT $1 FOR UPDATE SKIP LOCKED) due
+		USING (SELECT asset_id FROM asset_domain_queue WHERE enqueued_at <= now()
+		       ORDER BY enqueued_at LIMIT $1 FOR UPDATE SKIP LOCKED) due
 		WHERE q.asset_id = due.asset_id
 		RETURNING q.tenant_id::text, q.asset_id::text`, limit)
 	if err != nil {
@@ -110,6 +115,12 @@ func claimDomainQueue(ctx context.Context, tx *sql.Tx, limit int) (map[string][]
 		return nil, nil, fmt.Errorf("iterate asset domain queue: %w", err)
 	}
 	return byTenant, order, nil
+}
+
+// DeferHead moves the oldest due queued asset delay into the future (see
+// AssetPortRepository.DeferHead).
+func (r *AssetDomainMembershipRepository) DeferHead(ctx context.Context, delay time.Duration) (tenantID, assetID string, ok bool, err error) {
+	return deferQueueHead(ctx, r.db.DB, "asset_domain_queue", delay)
 }
 
 // QueueDepth is the number of queued assets.
