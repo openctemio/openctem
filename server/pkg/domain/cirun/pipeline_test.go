@@ -1,6 +1,7 @@
 package cirun
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -177,5 +178,28 @@ func TestPipelineAssess(t *testing.T) {
 	}
 	if !PipelineArchived.IsInactive() || PipelineStale.IsInactive() {
 		t.Fatal("inactive set")
+	}
+}
+
+// The sources of a tool are the union of its reports' (trivy answering
+// dependencies in one job and infrastructure code in another).
+func TestSanitizeTools_SourcesAreAUnion(t *testing.T) {
+	out := SanitizeTools([]ToolLabel{
+		{Name: "trivy", Sources: []string{"sca"}},
+		{Name: "Trivy", Version: "0.50", Sources: []string{"IaC", "sca", "<x>", ""}},
+		{Name: "opengrep"},
+	})
+	if len(out) != 2 || out[0].Name != "opengrep" || len(out[0].Sources) != 0 {
+		t.Fatalf("tools %+v", out)
+	}
+	if got := strings.Join(out[1].Sources, ","); out[1].Name != "trivy" || got != "iac,sca,x" {
+		t.Fatalf("trivy sources %q", got)
+	}
+	many := ToolLabel{Name: "t"}
+	for i := 0; i < 40; i++ {
+		many.Sources = append(many.Sources, fmt.Sprintf("s%02d", i))
+	}
+	if out := SanitizeTools([]ToolLabel{many}); len(out[0].Sources) != maxToolSources {
+		t.Fatalf("sources not capped: %d", len(out[0].Sources))
 	}
 }

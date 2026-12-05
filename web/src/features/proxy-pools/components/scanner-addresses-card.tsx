@@ -16,6 +16,7 @@ import { copyToClipboard } from '@/lib/clipboard'
 import { useScannerAddresses } from '../api/use-proxy-pools'
 import { ALLOWLIST_FORMATS, allowlistSnippet, type AllowlistFormat } from '../lib/allowlist'
 import type { ScannerAddress } from '../types'
+import { CodeBlock } from '@/features/shared/components/code-block'
 
 /** The anchor other pages link to (edge-blocked fixes, retest help). */
 export const SCANNER_ADDRESSES_ANCHOR = 'scanner-addresses'
@@ -147,12 +148,12 @@ export function ScannerAddressesCard({ enabled = true }: { enabled?: boolean }) 
                   ))}
                 </TabsList>
               </Tabs>
-              <pre
-                className="max-h-64 overflow-auto rounded-md border bg-muted/40 p-3 font-mono text-xs break-all whitespace-pre-wrap"
+              <CodeBlock
+                className="max-h-64 rounded-md border bg-muted/40 p-3"
                 data-testid="scanner-addresses-snippet"
               >
                 {snippet}
-              </pre>
+              </CodeBlock>
               <p className="text-xs text-muted-foreground">{t('proxyPools.scanner.privateNote')}</p>
             </div>
           </>

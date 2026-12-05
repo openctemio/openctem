@@ -53,7 +53,16 @@ const GitLabDefaultConfigPath = ".gitlab-ci.yml"
 type ToolLabel struct {
 	Name    string `json:"name"`
 	Version string `json:"version,omitempty"`
+	// Sources are the finding sources (sca, iac, sast, ...) the run's
+	// reports of this tool filed findings under: one tool can answer several
+	// capabilities (trivy: dependencies, infrastructure code, images), and a
+	// run proves fixed only what it scanned (coverage_close.go). Empty for a
+	// run recorded before sources were kept: such a tool closes nothing.
+	Sources []string `json:"sources,omitempty"`
 }
+
+// maxToolSources bounds the sources of one tool label.
+const maxToolSources = 16
 
 // Pipeline is one CI pipeline of a tenant.
 type Pipeline struct {
@@ -350,6 +359,7 @@ func utf8RuneStart(b byte) bool { return b&0xC0 != 0x80 }
 // MaxToolsPerRun.
 func SanitizeTools(in []ToolLabel) []ToolLabel {
 	byName := map[string]string{}
+	sources := map[string]map[string]bool{}
 	for _, t := range in {
 		name := sanitizeToolName(t.Name)
 		if name == "" {
@@ -359,10 +369,28 @@ func SanitizeTools(in []ToolLabel) []ToolLabel {
 			continue
 		}
 		byName[name] = sensor.NormalizeVersion(t.Version)
+		// Sources are a union: every report of the tool adds what it scanned.
+		for _, src := range t.Sources {
+			src = sanitizeToolName(src)
+			if src == "" {
+				continue
+			}
+			if sources[name] == nil {
+				sources[name] = map[string]bool{}
+			}
+			if len(sources[name]) < maxToolSources {
+				sources[name][src] = true
+			}
+		}
 	}
 	out := make([]ToolLabel, 0, len(byName))
 	for n, v := range byName {
-		out = append(out, ToolLabel{Name: n, Version: v})
+		l := ToolLabel{Name: n, Version: v}
+		for src := range sources[n] {
+			l.Sources = append(l.Sources, src)
+		}
+		sort.Strings(l.Sources)
+		out = append(out, l)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Name < out[j].Name })
 	return out
@@ -416,6 +444,16 @@ const (
 	HealthDegraded Health = "degraded"
 	HealthUnknown  Health = "unknown"
 )
+
+// ScanHealth is what a pipeline's last evaluated run reported about its
+// scanners: the failure count and, from runners that send them, the
+// capabilities that were not clean with the scanner, state and reason word.
+// A runner that sends only the count leaves Problems empty.
+type ScanHealth struct {
+	RunID        shared.ID
+	ScanFailures int
+	Problems     []CapabilityState
+}
 
 // Health reasons.
 const (
@@ -484,6 +522,11 @@ type Assessment struct {
 	StaleAfter    time.Duration
 	StaleAt       *time.Time
 	VersionStatus sensor.VersionStatus
+	// MinVersion and LatestVersion are the release line VersionStatus was
+	// judged against (empty when unknown), so an outdated runner can say
+	// which version to move to.
+	MinVersion    string
+	LatestVersion string
 	// Scheduled: the pipeline has scheduled runs, so its cadence is the
 	// schedule's.
 	Scheduled bool
@@ -509,6 +552,7 @@ func (p *Pipeline) Assess(now time.Time, pol StatusPolicy) Assessment {
 	a := Assessment{Gate: gateOf(p.LastDefaultVerdict), PRGate: gateOf(p.LastPRVerdict), StaleAfter: p.StaleAfter(),
 		Scheduled: p.ScheduleInterval > 0, Health: HealthUnknown}
 	a.VersionStatus = sensor.ClassifyVersion(p.SensorVersion, pol.LatestVersion, pol.MinVersion)
+	a.MinVersion, a.LatestVersion = pol.MinVersion, pol.LatestVersion
 
 	switch {
 	case p.LastRunAt == nil:

@@ -54,4 +54,5 @@ Mark clearly what is shipped and what is only designed.
 ## Open and finish
 - Base branch `develop`; small PRs, one concern each.
 - CI green, every review thread resolved (bots too): fix at the root, reply, resolve.
+- Landing through the merge queue and reading a failed queue run: the `merge-queue` skill.
 - Never commit generated contract files (`make generate` produces them) or merge-conflict markers.

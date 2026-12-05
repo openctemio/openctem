@@ -104,10 +104,10 @@ func (s *Service) closeCoveredFindings(ctx context.Context, run *cirun.Run, in r
 		s.log.Debug("ci run close: not eligible", "run_id", run.ID.String(), "reason", why)
 		return
 	}
-	tools := make([]string, 0, len(stored.Tools))
+	tools := make([]ingest.CIRunTool, 0, len(stored.Tools))
 	for _, t := range stored.Tools {
 		if t.Name != "" {
-			tools = append(tools, t.Name)
+			tools = append(tools, ingest.CIRunTool{Name: t.Name, Sources: t.Sources})
 		}
 	}
 	ev.EvaluateCIRunCoverage(ctx, ingest.CIRunCoverage{
