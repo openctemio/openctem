@@ -332,7 +332,7 @@ func (h *CIRunnerHandler) UploadResults(w http.ResponseWriter, r *http.Request) 
 	if err != nil {
 		var mbe *http.MaxBytesError
 		if errors.As(err, &mbe) {
-			apierror.New(http.StatusRequestEntityTooLarge, "PAYLOAD_TOO_LARGE", "The upload is too large").WriteJSON(w)
+			apierror.New(http.StatusRequestEntityTooLarge, "PAYLOAD_TOO_LARGE", ciUploadTooLarge).WriteJSON(w)
 			return
 		}
 		apierror.BadRequest("Failed to read request body").WriteJSON(w)
@@ -383,10 +383,18 @@ func (h *CIRunnerHandler) UploadResults(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 		if errors.Is(err, cirunapp.ErrInvalidReport) {
-			apierror.BadRequest("Invalid JSON request body").WriteJSON(w)
+			apierror.BadRequest(ciInvalidReport).WriteJSON(w)
 			return
 		}
 		if writeBackpressure(w, err) {
+			return
+		}
+		switch {
+		case errors.Is(err, cirun.ErrRunEvaluated):
+			apierror.Conflict(ciRunEvaluated).WriteJSON(w)
+			return
+		case errors.Is(err, cirun.ErrRunReportCap):
+			apierror.Conflict(ciRunReportCap).WriteJSON(w)
 			return
 		}
 		h.writeErr(w, "upload CI results", err)
@@ -622,11 +630,27 @@ func (h *CIRunnerHandler) Evaluate(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
+// Refusals of a CI upload: what is wrong and what the job should change.
+const (
+	ciUploadTooLarge = "The upload is larger than the limit (50 MB as sent, 100 MB once a gzip or zstd body is decompressed). " +
+		"Upload each scanner's results separately, or send the body compressed (Content-Encoding: gzip)."
+	ciInvalidReport = "The body is neither a valid CTIS 2.0 report nor a tool output file the platform reads " +
+		"(SARIF 2.1.0, trivy, semgrep, grype, an SBOM, ... or a ZIP of them). Send the file the scanner wrote, unchanged and complete; " +
+		"a CTIS report must match the CTIS 2.0 schema (fields outside it are refused) and stay within the item limits."
+	ciReportOutOfScope = "A CI run may report only on its own repository. A CTIS report may name only the run's repository " +
+		"(and the container image it built): remove the other assets, or upload the tool's own output file instead, " +
+		"whose findings on other assets are dropped and counted."
+	ciRunEvaluated = "This CI run already has its verdict, so a later upload is not applied. Upload every scanner's results " +
+		"before the job that asks for the verdict (on GitLab, keep the gate job in the .post stage), or rerun the pipeline."
+	ciRunReportCap = "This CI run already has the most reports it accepts. Send a scanner's files in one upload " +
+		"(a directory or a ZIP is one upload) instead of one upload per file."
+)
+
 func (h *CIRunnerHandler) writeErr(w http.ResponseWriter, what string, err error) {
 	var de *shared.DomainError
 	switch {
 	case errors.Is(err, cirunapp.ErrReportOutOfScope):
-		apierror.New(http.StatusBadRequest, "REPORT_OUT_OF_SCOPE", "A CI run may report only on its own repository.").WriteJSON(w)
+		apierror.New(http.StatusBadRequest, "REPORT_OUT_OF_SCOPE", ciReportOutOfScope).WriteJSON(w)
 	case errors.As(err, &de) && de.Code == ingest.CodePayloadTooLarge:
 		apierror.New(http.StatusRequestEntityTooLarge, "PAYLOAD_TOO_LARGE", de.Message).WriteJSON(w)
 	case errors.Is(err, cirunapp.ErrUploadsPending):
