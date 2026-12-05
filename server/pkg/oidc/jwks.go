@@ -25,6 +25,13 @@ var ErrIssuerMismatch = errors.New("discovery document names another issuer")
 // ErrHTTPStatus means the issuer answered with a status other than 200.
 var ErrHTTPStatus = errors.New("unexpected HTTP status")
 
+// ErrDiscoveryInvalid means the issuer answered, but its discovery document
+// or key set cannot be used: unreadable JSON, a jwks_uri that is not https or
+// is on another host, or no usable signing key. Retrying does not help; the
+// provider's configuration (often its external URL behind a reverse proxy)
+// must be fixed.
+var ErrDiscoveryInvalid = errors.New("discovery document or key set is not usable")
+
 // ErrKeyNotFound means the JWKS has no key for the token's kid.
 var ErrKeyNotFound = errors.New("no signing key for kid")
 
@@ -187,7 +194,7 @@ func parseJWKS(body []byte) (map[string]any, error) {
 		Keys []jwk `json:"keys"`
 	}
 	if err := json.Unmarshal(body, &doc); err != nil {
-		return nil, errors.New("jwks: invalid document")
+		return nil, fmt.Errorf("jwks: %w: invalid document", ErrDiscoveryInvalid)
 	}
 	out := map[string]any{}
 	for i, k := range doc.Keys {
@@ -210,7 +217,7 @@ func parseJWKS(body []byte) (map[string]any, error) {
 		}
 	}
 	if len(out) == 0 {
-		return nil, errors.New("jwks: no usable signing keys")
+		return nil, fmt.Errorf("jwks: %w: no usable signing keys", ErrDiscoveryInvalid)
 	}
 	return out, nil
 }
