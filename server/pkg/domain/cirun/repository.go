@@ -19,12 +19,23 @@ var (
 	ErrBaselineExists      = fmt.Errorf("%w: the repository has or had a CI gate baseline", shared.ErrConflict)
 	ErrPolicyExists        = fmt.Errorf("%w: a gate policy for this scope already exists", shared.ErrConflict)
 	ErrTrustConfigExists   = fmt.Errorf("%w: a CI trust configuration with this name already exists", shared.ErrConflict)
+	// ErrTrustConfigChanged refuses a change made from a version of the
+	// configuration that is no longer the stored one: someone else (or an
+	// approval of a new repository) changed it in between, and saving would
+	// silently undo their change.
+	ErrTrustConfigChanged = fmt.Errorf("%w: someone else changed this connection after you opened it; reload it to see the current values, then make your change again",
+		shared.ErrConflict)
 )
 
 // Repository persists CI trust, runs, gate policies and overrides. Every
 // method but the token and replay lookups is tenant-scoped.
 type Repository interface {
+	// CreateTrustConfig inserts c and sets c.UpdatedAt to the stored version.
 	CreateTrustConfig(ctx context.Context, c *TrustConfig) error
+	// UpdateTrustConfig stores c only while the stored configuration's
+	// updated_at still equals c.UpdatedAt (the version c was read at);
+	// otherwise it returns ErrTrustConfigChanged and changes nothing. On
+	// success c.UpdatedAt is the new version.
 	UpdateTrustConfig(ctx context.Context, c *TrustConfig) error
 	DeleteTrustConfig(ctx context.Context, tenantID, id shared.ID) error
 	GetTrustConfig(ctx context.Context, tenantID, id shared.ID) (*TrustConfig, error)

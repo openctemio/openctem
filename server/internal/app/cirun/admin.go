@@ -38,6 +38,12 @@ type TrustConfigInput struct {
 	// SigningKeys: the provider's JWKS document, pasted (nil: none for a new
 	// trust, unchanged for an existing one; empty clears it).
 	SigningKeys *string
+	// ExpectedUpdatedAt (on a change) is the updated_at of the version the
+	// caller edited. When set and the stored configuration has changed since,
+	// the change is refused with cirun.ErrTrustConfigChanged. Nil: the change
+	// applies to the version read here (the repository still refuses it if
+	// another change lands in between).
+	ExpectedUpdatedAt *time.Time
 }
 
 // applySigningKeys sets the key source and the pasted keys from the input
@@ -126,6 +132,9 @@ func (s *Service) UpdateTrustConfig(ctx context.Context, tenantID, id shared.ID,
 	cur, err := s.repo.GetTrustConfig(ctx, tenantID, id)
 	if err != nil {
 		return nil, err
+	}
+	if in.ExpectedUpdatedAt != nil && !in.ExpectedUpdatedAt.Equal(cur.UpdatedAt) {
+		return nil, cirun.ErrTrustConfigChanged
 	}
 	before := trustSnapshot(cur)
 	next := *cur
