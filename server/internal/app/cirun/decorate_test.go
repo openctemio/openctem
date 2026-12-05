@@ -679,3 +679,35 @@ func TestCommentTextCannotMentionOrAct(t *testing.T) {
 		}
 	}
 }
+
+// A closed, merged or locked pull request gets the check run but no
+// comment (owner decision); an open one gets both.
+func TestDecorateGitHubNoCommentOnFinishedPullRequest(t *testing.T) {
+	tenant := shared.NewID()
+	ctx := context.Background()
+	mergedAt := "2026-12-04T08:00:00Z"
+	for name, tc := range map[string]struct {
+		set      func(*githubapp.PullRequest)
+		comments int
+	}{
+		"open":            {func(pr *githubapp.PullRequest) { pr.State = "open" }, 1},
+		"closed":          {func(pr *githubapp.PullRequest) { pr.State = "closed" }, 0},
+		"merged":          {func(pr *githubapp.PullRequest) { pr.State, pr.Merged = "closed", true }, 0},
+		"merged (listed)": {func(pr *githubapp.PullRequest) { pr.State, pr.MergedAt = "closed", &mergedAt }, 0},
+		"locked":          {func(pr *githubapp.PullRequest) { pr.State, pr.Locked = "open", true }, 0},
+	} {
+		p := &fakePoster{}
+		p.pr.MergeCommitSHA, p.pr.Head.SHA = "merge1", "head1"
+		tc.set(&p.pr)
+		run := cirun.Run{ID: shared.NewID(), TenantID: tenant, Repository: "github.com/acme/api", PullRequest: "7",
+			CommitSHA: "merge1", CommitVerified: true, VerdictDetail: failingVerdict(t)}
+		job := NewDecorationJob(fakeDecorationRepo{}, fakeInstalls{tenant: tenant}, p, "https://console.example", nil)
+		st, d := job.decorate(ctx, &run)
+		if st != cirun.DecorationPosted || len(p.checks) != 1 || len(p.comments) != tc.comments {
+			t.Fatalf("%s: %s %q checks=%d comments=%d", name, st, d, len(p.checks), len(p.comments))
+		}
+		if tc.comments == 0 && !strings.Contains(d, "no comment posted") {
+			t.Fatalf("%s: detail %q does not say why", name, d)
+		}
+	}
+}
