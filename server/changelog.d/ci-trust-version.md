@@ -1,4 +1,0 @@
-### Fixed: a CI connection change no longer silently undoes someone else's
-
-- Two administrators editing the same CI connection (trust configuration), or an edit racing a new-repository approval or a one-click "allow" fix, could each save over the other: the last save won and the other change was lost without a word. A change now names the version it was made from (`expected_updated_at` on `PUT /api/v1/ci/trust-configs/{id}`); when someone else saved in between, it is refused with 409 and the current configuration, and the console says "Someone else changed this connection" with a Reload button. Approvals and "allow" fixes made from an older version are refused the same way instead of dropping the other change. No migration: the existing `updated_at` is the version.
-- Docs: server/docs/architecture/ci-runner-identity.md

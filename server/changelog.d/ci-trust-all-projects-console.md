@@ -1,6 +1,0 @@
-### Added: switch a GitLab connection to every project of the instance in the console
-
-- The CI connection form has one switch for a self-managed GitLab, "Accept every project on this GitLab" (`rules.all_repositories`), for a new or an existing connection; until now this mode could only be set through the API. Turning it on asks first and explains that any user of the instance can create a project and that new projects wait for approval under New repositories. "Accept jobs of new projects before approval" and "Tell administrators when a project of a new group appears" are folded under More rules. Turning it off keeps the approved projects and groups as the connection's list.
-- An existing connection switched to this mode through the API or the console now gets the same safe defaults as a new one (protected branches and tags only, a notice per new group); an administrator may turn them off by editing it. The API still refuses the mode on gitlab.com and other shared issuers.
-- The same form has a folded "Runs per hour limit" field under More rules (`rules.max_runs_per_hour`; empty uses the default) and keeps the value on every save, so an edit never resets a raised limit.
-- Docs: server/docs/how-to/gitlab-ci.md

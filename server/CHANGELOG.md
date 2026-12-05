@@ -8,6 +8,535 @@ with images, checksums and upgrade commands, are on
 
 Unreleased changes are kept one file per change in [`changelog.d/`](changelog.d/README.md) and folded in here at release.
 
+## v0.31.0 (2026-12-05)
+
+### Upgrade notes
+
+#### Before you upgrade
+
+- **Changed: two templates that test the same thing show as one issue**: findings stored before link on their next scan, or at once with `refingerprint -links` (dry run first, then `-apply`).
+- **Fixed: a GitLab merge request pipeline never counts as a run of the default branch**: runs stored before the fix keep their rows. If merge request pipelines from a branch named like the default branch ran before the upgrade, review the repository's findings closed by CI and its baseline under CI/CD.
+
+#### Behaviour changes, removals and deprecations
+
+- Behaviour change: a judged CI run closes what it proved fixed; an unbound report marks no branch fixed (`protected-branch-keeps-open.md`)
+
+### Security: scanner text in a pull or merge request comment can never mention anybody
+
+- An at sign in a finding title or message (for example `@all`) was only backslash-escaped in the
+  gate's comment, which some code host versions still read as a mention. It is now also followed by
+  an invisible word joiner, so no version notifies anybody from scanner text.
+- Docs: server/docs/how-to/gitlab-merge-request-feedback.md
+
+### Security: a scan export never carries a credential
+
+- `GET /scans/{id}/export` now masks every credential-looking `scanner_config` value (`********`) for every caller. Before, members who may edit scans got the stored values in the file. Scans can no longer be saved with credentials, so only scans stored before that rule are affected. Writers still see the values on the scan itself; an imported export needs its secrets entered again.
+- Docs: server/docs/architecture/sensors.md
+
+### Behaviour change: a judged CI run closes what it proved fixed; an unbound report marks no branch fixed
+
+- A CI run closes findings when it is OIDC-verified, a push of the default or a protected branch, every report an explicitly full scan that dropped nothing, no scanner failed and every upload applied, and the finding's last sighting was the same tool and pipeline. The blinding guard holds a mass close for review; the organization's closing mode still decides. Migration `20261202045211_ci_runs_coverage_gaps` (a column with a constant default, no rewrite).
+- A CI upload's `coverage_type: full` is kept only for a push on the default branch or a protected branch; any other branch, a pull request and a fork are treated as partial. A CI run marks its branch's occurrences fixed when it is judged, not on upload.
+- An unbound (warn mode) sensor report no longer marks any branch occurrence fixed, whatever coverage it claims.
+- Docs: server/docs/architecture/shift-left-ci-scanning.md
+
+### Added: a CI connection can set its own runs-per-hour limit
+
+- A pipeline may start at most 300 runs an hour (every job is a run), which a busy monorepo with many scan jobs per merge request can reach; its jobs were then refused. A trust configuration now sets its own limit with `rules.max_runs_per_hour` (10 to 5,000; 0 keeps 300), and the refusal tells the job the limit in force and how to raise it. No migration: the value lives in the configuration's rules.
+- Docs: server/docs/how-to/gitlab-ci.md (Budgets), server/docs/architecture/ci-runner-identity.md.
+
+### Added: switch a GitLab connection to every project of the instance in the console
+
+- The CI connection form has one switch for a self-managed GitLab, "Accept every project on this GitLab" (`rules.all_repositories`), for a new or an existing connection; until now this mode could only be set through the API. Turning it on asks first and explains that any user of the instance can create a project and that new projects wait for approval under New repositories. "Accept jobs of new projects before approval" and "Tell administrators when a project of a new group appears" are folded under More rules. Turning it off keeps the approved projects and groups as the connection's list.
+- An existing connection switched to this mode through the API or the console now gets the same safe defaults as a new one (protected branches and tags only, a notice per new group); an administrator may turn them off by editing it. The API still refuses the mode on gitlab.com and other shared issuers.
+- The same form has a folded "Runs per hour limit" field under More rules (`rules.max_runs_per_hour`; empty uses the default) and keeps the value on every save, so an edit never resets a raised limit.
+- Docs: server/docs/how-to/gitlab-ci.md
+
+### Added: external attack-surface scanning outside the network, results inside
+
+- An organization can link an edge sensor that scans its public scope from the internet and bring the results into
+  the platform inside its network. The edge writes signed, sealed pages to a mailbox the organization owns; one of the
+  organization's own sensors (grant `collector:edge_sync`) ferries them in signed `connector_sync` jobs (tool
+  `edge_sync`) and uploads them with `PUT /api/v2/sensor/commands/{command_id}/sync-objects/{kind}/{seq}`. The
+  platform opens and verifies every page itself and makes no outbound connection.
+- Only the public scope leaves: the scope document holds public roots and ranges, exclusions, the active subset and
+  the pace; internal entries are left out and listed.
+- Console API under `/api/v1/integrations/edge-links` (list, get, create, approve, revoke): session only,
+  `integrations:read` / `integrations:manage`, step-up for every change, critical audit. Pairing is one code, one
+  install command on the edge host and one approval after comparing a 12-digit check.
+- Edge reports are evidence: channel `integration`, tool `edge:<adapter>` (reserved), new attribution rule
+  `edge_reported` (0.60, medium, never confirms alone); the edge never changes an existing asset, never reopens or
+  closes a finding, never moves another source's scan identity; "gone" marks only the edge's own source record stale.
+- Migration `20261205040207_edge_links`: tables `edge_links` and `edge_sync_objects`, columns
+  `finding_source_records.stale_at` and `stale_reason` (its CHECK is added NOT VALID, then validated by migration
+  `20261205040208_edge_links_validate`). The link keys are encrypted with `APP_ENCRYPTION_KEY` and are
+  in the rekey registry.
+- Concurrency and lifecycle: every write of a link checks its row version (a slow controller pass can never undo a
+  revoke or bring wiped keys back); revoking closes the open relay job; a link waiting for approval fails after 24
+  hours; an emptied scope seals an idle document so the edge stops; the link limit is checked atomically; the
+  install command reads the pairing code from standard input and names the pinned sensor release.
+- Docs: server/docs/architecture/external-asm-sync.md, server/docs/rfcs/RFC-159-external-asm-pull-sync.md
+
+### Added: branch status setting
+
+- Settings, Findings and assets, Branch status: after how many days (1 to 365, default 30) an open branch occurrence reads "not scanned since <date>" on the finding page. `GET/PUT /api/v1/organization/settings/branch-state` (`settings:read`; changing it needs `settings:write` and the owner or administrator role), audited.
+- Docs: server/docs/architecture/branch-only-findings.md
+
+### Added: approve new repositories of an all-projects GitLab connection in the console
+
+- A GitLab connection that accepts every project of its instance (`rules.all_repositories`) has a **New repositories** tab: projects seen for the first time, grouped by top-level group with their job count and when they were last seen, the blocked projects and groups, and the approved names. Approve or block a project, or a whole group; every decision asks first: approving a project shows its full path and how many of its jobs were refused, and approving a group also explains that a GitLab token carries no group id, so a renamed group's name can be taken over. Decisions use the existing API (recent sign-in, audited). Until now these jobs stayed refused unless an administrator called the API.
+- Docs: server/docs/how-to/gitlab-ci.md
+
+### Added: the layout matrix reports a column cut beside a name that could give way
+
+- New report-only matrix check `cutBesideName`: on a content-sized table, a cell of any column but the row's name that is cut by its column while the name column is wider than its readable 240 px by at least the missing width. The name is the column that gives way first (decision D6). It moves to the failing checks once a full sweep has recorded what it finds.
+- Docs: web/docs/ui-style-contract.md
+
+### Changed: pull and merge request feedback says what to fix when the code host refuses it
+
+- When GitLab or GitHub refuses the gate's commit status, check or note, the run's feedback state
+  now says what to change: an expired or revoked GitLab token, the api scope and Developer role a
+  GitLab group access token needs, a project outside the connected group, or the GitHub App
+  permissions (Checks and Pull requests: write). Rate limits and server errors are retried with
+  backoff, as before, and say so.
+- Docs: server/docs/how-to/gitlab-merge-request-feedback.md
+
+### Changed: a degraded CI pipeline says which scanner failed, why and what to do
+
+- A Degraded pipeline no longer shows only "Scanners failed in the last run, or the runner is older than the minimum supported version". The list row names the reason, and the pipeline (Overview, Execution issues) and the run (Scan failures) show one line per problem in English and Vietnamese: `Scanner <capability> (<tool>) <state>: <why and what to do>` from the state and reason word the CI runner already sends for each capability (failed, partial, not uploaded, missing; scan_failed, timeout, no_oidc, http_<status>, ...), and `Runner <version> is older than the minimum <min>; update the image from the Pipeline snippet (recommended: <latest>)`.
+- API: a verdict carries `scan_problems` (capability, tool, state, reason; sanitized and capped as before); `GET /api/v1/ci/pipelines/{id}` returns `scan_health` (the last evaluated run, its failure count and problems); pipelines return `min_version` and `latest_version`. Additive, no migration. Verdicts stored before this change have no `scan_problems`; a runner that sends only a failure count names no scanner, and the console then points to the job log.
+- Docs: server/docs/how-to/connect-ci-pipelines.md#a-degraded-pipeline
+
+### Changed: no CI gate comment on closed, merged or locked pull requests
+
+- A CI run of a GitHub pull request that is already closed, merged or locked no longer posts or
+  updates its summary comment; the check run is still set, and the run's decoration detail says
+  why the comment was skipped (as for GitLab merge requests).
+- Docs: server/docs/how-to/github-app.md
+
+### Changed: the pipeline snippets name CI v0.6.0
+
+- The release table lists CI v0.6.0 as the latest CI runner, so the console's pipeline snippets and the website print v0.6.0. The minimum stays v0.4.0.
+- CI v0.6.0 changes how a build behaves when OpenCTEM is down: a scan job that is its own gate, and the `gate` job of the aggregate pipeline, now pass with a loud warning that the results were not uploaded instead of failing the pipeline. Set `OPENCTEM_ON_UPLOAD_ERROR: fail` on a branch that must never pass unjudged. Other errors (a refused token, a rejected request, an untrusted certificate) still fail the job.
+- It also compares merged results and merge train pipelines with the target branch tip, so a merge request is no longer blamed for the target branch's findings. It gives clear errors and a working sca job on locked-down and air-gapped runners, and the GitLab `all.yml` template accepts a job left out (`OPENCTEM_CAPABILITIES`).
+- Docs: https://docs.openctem.io/scanning/ci-reference/
+
+### Changed: GitLab CI guide covers the runner's environment
+
+- The GitLab CI guide now pins `openctemio/ci` v0.5.1 (the current release) and has a troubleshooting section for the runner's environment: OpenCTEM unreachable, a private CA, a GitLab without access to the remote template, an air-gapped runner whose sca job cannot download trivy's database (mirror it with `TRIVY_DB_REPOSITORY`), a job started as another user, a read-only root file system, a full disk, a shallow clone and a very large repository.
+- Docs: server/docs/how-to/gitlab-ci.md, server/docs/how-to/connect-ci-pipelines.md
+
+### Changed: contributor guidance for Claude Code is packaged in the repository
+
+- `.claude/rules/` holds the maintainers' standing engineering, workflow and UI rules; `CLAUDE.md` points to them.
+- New skills in `.claude/skills/`: `ui-screenshot-review`, `fix-defect-class`, `merge-queue` and `release`; `migration`, `pr-checklist` and `web-change` reference them.
+- `.claude/settings.json` allows the read-only commands used daily and denies reading `.env` files.
+- No change to the product, its API or its configuration.
+Docs: none (maintainer guidance files for coding agents; nothing a user configures)
+
+### Changed: two templates that test the same thing show as one issue
+
+- Two nuclei templates that check the same thing at the same address (for
+  example `robots-txt` and `robots-txt-endpoint`, which both request
+  `/robots.txt`) used to give two findings for one fact. They are now linked
+  as one issue (rule `dast_same_check`): each finding keeps its own status and
+  history, the original's timeline names the other check, the second raises
+  no new notification, and the dashboard counts the issue once.
+- The web path tree and the endpoint drawer list such a group as one item at
+  its worst severity, with "Also found by" naming the other checks; the
+  node counts match the items listed.
+- Which templates test the same thing is curated content: a new `families`
+  list in the template facts pack (`template-facts-core` 2026.12.1), so the
+  list can grow without a release. A template is in at most one family.
+- Migration `20261202075851_finding_link_dast_same_check` widens two check
+  constraints only (no row is changed).
+- **Upgrade note:** findings stored before link on their next scan, or at
+  once with `refingerprint -links` (dry run first, then `-apply`).
+- Docs: server/docs/architecture/deduplication.md, server/docs/architecture/template-facts.md
+
+### Changed: a scanner finding records the endpoint it proves
+
+- A finding at a web path no crawl listed (for example a plugin's readme file a template scan matched) now records
+  that path as an endpoint of the site, with the source "dast", so the Paths tab no longer shows folders with
+  findings and 0 endpoints. The finding is linked to the endpoint and listed in its sheet.
+- The URL comes from the sensor and is treated as untrusted: the platform sets the source; the endpoint lands only
+  on the finding's own web origin, through the same scope, target, path exclusion and cap checks as crawled
+  endpoints; findings about a parameter, paths with traversal, encoded slashes or other payload characters,
+  not-found or failed answers and static files add nothing; no query name or value is stored; path discovery
+  jobs add none (their endpoints need response evidence); an endpoint the site already lists is never changed by
+  a finding, and no change event or alert is raised for it.
+- `refingerprint -finding-endpoints` does the same for stored open findings (dry run by default, `-apply` to
+  write) and writes a `web_endpoints.backfilled` audit entry per organization it changed. It adds data: run the dry
+  run first.
+- Docs: server/docs/architecture/web-surface.md
+
+### Changed: the layout sweep's list data includes a deadline over a year late
+
+- Test harness only: one row in six of the layout matrix's widened list data now has a deadline 419 days past, so a list that draws a past year's date beside a three-digit overdue mark is checked (the fix plan's Due cell overlapped this way).
+- Docs: none (test data of the layout sweep; no product change)
+
+### Fixed: a malformed priority rule or control id answers 404, and CVE lookups accept any letter case
+
+- `GET`, `PUT` and `DELETE /api/v1/priority-rules/{id}` and every `/api/v1/compensating-controls/{id}` route answered 500 for an id that is not an id. They now answer 404, as an unknown id does.
+- `/api/v1/threat-intel/enrich|epss|kev/{cveId}`, `POST /api/v1/threat-intel/enrich`, `/api/v1/vulnerabilities/cve/{cveId}` (and its affected assets) and `/api/v1/findings/related-cves/{cveId}` read the CVE id in its catalog form, so `cve-2021-44228` finds `CVE-2021-44228` instead of answering 404.
+- Docs: none (error and lookup behaviour of existing routes)
+
+### Fixed: asset drawer tab row and repeated finding descriptions
+
+- The detail drawer's tab row now fills the row height, so a tab's count chip no longer touches the active underline and the "More" button sits level with the other tabs. A finding's description is hidden under its title when it only repeats the title (scanner-templated text), in the asset Findings tab and the repository findings list. UI only, no API or permission change.
+- Docs: none (visual fix, no behaviour or setting change)
+
+### Fixed: the asset ports and domain membership queues no longer stick on one batch
+
+- The `asset-ports` and `asset-domain-membership` controllers claim, rewrite and delete queued assets in one transaction. A batch that ran longer than the 10 s tick was canceled, rolled back and claimed again first on every tick, so one asset with very many dependents (a shared-hosting address with thousands of names) could stop both queues for good.
+- Every batch is now bounded below the tick. A batch that stops is cut to a quarter and grows back after batches that finish; an asset that alone exceeds the bound is moved 5 minutes ahead in its queue so the rest drains. Nothing is dropped.
+- New metrics `openctem_asset_queue_batch_stops_total{queue}` and `openctem_asset_queue_deferred_total{queue}`. No migration.
+- Docs: server/docs/architecture/asset-ports.md ("A batch that cannot finish"), server/docs/architecture/asset-domain-membership.md
+
+### Fixed: the asset page's Open findings property no longer repeats its label
+
+- Asset page, properties: the Open findings row shows the number as a link (or a muted 0), as every asset table does, instead of "25 open findings" or "No open findings" under the label "Open findings". Screen readers still hear "25 open findings".
+- Docs: none (presentation of an existing property; no behaviour or API change)
+
+### Fixed: version-match findings follow what scans still see, and an asset's technologies name their software
+
+- When a scan read an asset again and a technology was gone (for example PHP after the site stopped sending `X-Powered-By`), its software stayed current for the version matcher for up to 30 days: the matcher kept its findings open as if nothing changed and even created new findings for CVEs published in that time. Now the software that technology stood for is marked gone at that reading: the matcher creates nothing more from it, and on its next pass the findings built on it are marked not observed (status kept, never closed as fixed without proof). A later sighting of the same version brings them back.
+- A version change the CVE still covers now also moves the finding's title to the new version.
+- Software a service banner, a port scan or an OS detection named is now one of the asset's technologies (source "Service banner" and similar), and every technology names the software its findings were matched on.
+- The Technologies tab links each technology to its open findings ("10 open findings"), with the same open set the Findings tab counts; a member counts only the findings their list shows, and the count is left out without findings:read.
+- The asset's Findings tab names a version match's CVE once on each row's meta line (its rule id is the CVE id).
+- Data change: a migration marks gone the software whose technology a scan had already removed (and no source still reports), queues those organizations for the matcher, links the stored technologies to their software and adds the missing ones.
+- Docs: server/docs/architecture/asset-technologies.md (Software and findings), server/docs/architecture/vulnerability-matching.md, server/docs/rfcs/RFC-112-asset-technologies.md
+
+### Fixed: an asset's ownership reasons no longer show a scope entry's internal id
+
+- Asset page, How we found this, "Why the platform thinks it may be yours": evidence that a scope entry covers the asset reads "Under a scope entry" instead of "matches scope target, seen in scope target (scope_target:<id>)". Any other evidence source given as a record reference shows the kind of record, never its id.
+- Docs: none (wording of an existing section; no behaviour or API change)
+
+### Fixed: a table cell with several chips shows whole chips and a "+N" that opens the rest
+
+- The Signals column of Exposures, the Exploitation column of Vulnerabilities, the signals of Findings, Vulnerabilities of Components, Roles of Members and invitations, Scopes of API keys, Tools of tool sources, Licenses of Components, "Seen from" names and the Technologies of a path node no longer cut a chip at the column edge. One shared chip list shows as many whole chips as fit, then "+N", which opens the others (click, tap or keyboard).
+- The Exposures chip for the linked asset's business importance reads "Asset: Medium" (vi "Tài sản: Trung bình") so it is not read as a severity beside the Severity column.
+- Docs: none (presentation of existing columns; no behaviour or API change)
+
+### Fixed: a CI run closes only findings of what it scanned, not every finding of the same tool
+
+- A trusted CI run on the default or a protected branch closed every finding of a tool it ran that it did not report. Trivy answers several capabilities (dependencies, infrastructure code, images) under the one name, so a pipeline run that ran only the infrastructure-code job (another job skipped, or dependencies scanned in a scheduled pipeline) closed the dependency findings the last full run had reported; the next dependency scan reopened them.
+- The run now records, per tool, the finding sources its reports covered (`sca`, `iac`, `sast`, ...), and closes and marks fixed only findings of those sources. A run recorded before this release closes nothing.
+- Docs: server/docs/architecture/branch-only-findings.md (CI runs that close findings)
+
+### Fixed: a CI run closes the findings of a tool whose report names it with capitals or spaces
+
+- A CI run stores the tools it ran sanitized ("Semgrep OSS" becomes `semgreposs`), while findings keep the tool name the report wrote. The close of findings a trusted run no longer reports compared the two exactly, so a run whose tool name had capitals, spaces or other characters never closed or marked fixed anything.
+- The comparison now puts both names in the run's form. Tenant, repository, branch and finding-source scoping are unchanged; no migration.
+- Docs: server/docs/architecture/branch-only-findings.md (CI runs that close findings)
+
+### Fixed: a self-managed GitLab served under a path can be connected for merge request feedback
+
+- The GitLab address of a connection may now carry a port and a path (`example.com:8443/gitlab`)
+  for an instance under a relative URL root; the API is called under that path, and runs of its
+  projects find the connection by host. The address is still https only, without credentials,
+  query or `..`, and every call goes through the SSRF-guarded client.
+- Docs: server/docs/how-to/gitlab-merge-request-feedback.md
+
+### Fixed: GitLab merge request feedback hardening
+
+- Scanner text in a merge request note or pull request comment now also escapes `%`, `$` and `:`,
+  so a finding title can no longer create a GitLab milestone or snippet reference, inline math,
+  an emoji or a scheme link.
+- When two of an organization's GitLab connections sit on one host under different URL paths and
+  both cover a project, the run's connection is the one at its token issuer's exact address. When
+  the run does not name the path, nothing is posted and the run's detail explains which connection
+  to remove, instead of posting through whichever connection was found first.
+- A closed or merged merge request gets no note; the commit status is still set and the run's
+  detail says why the note was skipped.
+- Docs: server/docs/how-to/gitlab-merge-request-feedback.md
+
+### Fixed: GitLab projects are judged against their real default branch
+
+- The default branch of a GitLab CI run was the trust configuration's single value (or a default
+  inferred from earlier scans), so a project whose default branch is `master` or `trunk` under a
+  configuration saying `main` never had a default-branch run: no first-run baseline, no findings
+  closed by CI, every merge request finding new. When one of the organization's GitLab connections
+  holds the project, the platform now reads the project's `default_branch` from GitLab at the
+  token exchange (at most two seconds; reused for an hour per API process, organization and
+  project; any failure keeps the stored or configured value). Nothing the job sends sets it.
+- GitLab's answer is recorded on the repository (audited as `branch.set_default`) and replaces a
+  default that was inferred, imported or recorded earlier. A default branch an administrator set
+  through the branch API is never replaced, and GitLab is not asked for that repository.
+- Schema: `repository_branches.default_source` (`admin`, `provider`, `connection`, `inferred`;
+  nullable, no backfill). Existing defaults have no source and count as replaceable.
+- Docs: server/docs/how-to/gitlab-ci.md (also: creating an "every project" configuration always
+  switches on "Protected branches and tags only" and new-group notices),
+  server/docs/how-to/connect-ci-pipelines.md, server/docs/how-to/gitlab-merge-request-feedback.md,
+  server/docs/architecture/ci-runner-identity.md
+
+### Fixed: a GitLab merge request pipeline never counts as a run of the default branch
+
+- The ID token of a GitLab merge request pipeline (detached, merged results or merge train) names the merge request's source branch as its `ref`. A source branch named like the default branch (a fork's `main`, or a branch `main` merging into a release branch) made the run a default-branch run: its results became default-branch exposure, could close default-branch findings and could set the first baseline. Such a run now records on `merge-requests/source/<branch>` and is never a default-branch run; pushes to the default branch are unchanged.
+- **Upgrade note:** runs stored before the fix keep their rows. If merge request pipelines from a branch named like the default branch ran before the upgrade, review the repository's findings closed by CI and its baseline under CI/CD.
+- Docs: server/docs/architecture/ci-runner-identity.md (pull and merge request scope).
+
+### Fixed: GitLab merge request pipelines get their merge request note and target-branch baseline
+
+- A GitLab merge request pipeline's ID token names the source branch, not the merge request, so the
+  gate never knew the merge request: no note was posted on it, its findings were compared with the
+  default branch instead of the merge request's target, and a fork's merge request from a branch
+  called like the default branch was judged as a default-branch run. The platform now asks GitLab,
+  through the organization's connection, for the pipeline the token signs (`pipeline_id`): when it
+  is on the run's verified commit, was started by a merge request (`source: merge_request_event`)
+  and GitLab files it under a merge request, that merge request
+  gets the status and the note and its target branch is the baseline. A merge request pipeline
+  never counts as a default-branch run for the gate (no first-run baseline, no repository
+  exceptions requested from it).
+- Docs: server/docs/how-to/gitlab-merge-request-feedback.md
+
+### Fixed: CI Health no longer lists old refused jobs as still refused when the rules already admit them
+
+- Refused jobs recorded before the exchange kept the configurations and issuer that judged them are now judged again by the provider's enabled configurations of that issuer (the only issuer of the provider when the record has none). Before, they always read "unknown" and stayed under "Still refused" with a fix button for a pattern that was already in the rules, such as "Allow feature/*".
+- Old records are now also reported as still refused when the rule that refuses them reads only what the record kept (branch and tag, owner, repository, event); a rule on a value they never kept (whether the branch is protected) still reads unknown. Display only: nothing is admitted or re-run.
+- Health and the refused-jobs sheet show "Still refused" for the last 7 days only (the same window as the headline); older ones fold under "Older", and rule refusals that cannot be judged again under "Cannot be checked again".
+- A fix button never offers an entry the configuration already holds or already matches; such an old record reads "The current rules allow this now".
+- The Branches and tags help states the edge cases: names are case-sensitive, `develop*` admits `develop` and `developabc` but not `develop/x`, `feature/*` stops at a slash, a short `v*` also admits a branch named `v1` (use `refs/tags/v*` for tags only), merge request pipelines including merged results and merge trains match `merge-requests/*`.
+- Docs: server/docs/architecture/ci-runner-identity.md
+
+### Fixed: a refused CI token says what to change (audience, clock, expiry, issuer discovery)
+
+- A self-managed CI provider's job whose token the provider really signed, but whose audience, times, lifetime or claims were refused, got only the generic "not accepted" text, and the administrator's record named no cause. The job now gets `CI_TOKEN_AUDIENCE_MISMATCH`, `CI_TOKEN_EXPIRED`, `CI_TOKEN_CLOCK_SKEW`, `CI_TOKEN_LIFETIME_TOO_LONG` or `CI_TOKEN_CLAIMS_MISSING` with the fix and its own token values (never the configured audience), and the record of refused tokens names the cause. Tokens of hosted providers and tokens with a bad signature still get the generic text.
+- An issuer whose discovery document is unusable (a `jwks_uri` that is not https, on another host or port, unreadable JSON, no usable key) was reported as "could not be reached, retry in 30 seconds"; it is now `discovery_invalid` with the fix (GitLab's `external_url` behind a reverse proxy).
+- An issuer written with its default port (`https://gitlab.example.com:443`) whose keys are published without it, and an issuer whose own spelling ends in a slash, now verify.
+- An upload with an unknown or expired run token now says that a run token lives 15 minutes and how a long scan gets a fresh one (exchange the same job's OIDC token again for the same run).
+- A GitLab with a private certificate authority is told how to trust it (`SSL_CERT_FILE` / `SSL_CERT_DIR` on the API server). Refusal texts and the new-group alert point at Discovery > CI/CD > Connections and the connection's tab instead of a section the console does not have.
+- Docs: server/docs/architecture/ci-runner-identity.md (Refusal reasons), server/docs/how-to/gitlab-ci.md (troubleshooting, default branch), server/docs/how-to/connect-ci-pipelines.md (default branch).
+
+### Fixed: a CI connection change no longer silently undoes someone else's
+
+- Two administrators editing the same CI connection (trust configuration), or an edit racing a new-repository approval or a one-click "allow" fix, could each save over the other: the last save won and the other change was lost without a word. A change now names the version it was made from (`expected_updated_at` on `PUT /api/v1/ci/trust-configs/{id}`); when someone else saved in between, it is refused with 409 and the current configuration, and the console says "Someone else changed this connection" with a Reload button. Approvals and "allow" fixes made from an older version are refused the same way instead of dropping the other change. No migration: the existing `updated_at` is the version.
+- Docs: server/docs/architecture/ci-runner-identity.md
+
+### Fixed: CI uploads key findings on repository paths, not the runner's build directory
+
+- A SARIF file or other tool output a CI job uploads often names files by the job's absolute path (`/builds/group/project/src/a.py`, `/srv/runner/work/api/api/src/a.py`, `D:\a\api\api\src\a.py`, `file:///...`). The path was part of the finding key, so the same result became a new finding whenever the runner's build directory changed (a GitLab shell or docker runner puts its slot number in it), every result looked new to the gate, and none matched the finding a scan of the same file from another source had made.
+- Every file path of a run's report (location, related locations, data flow, stack frames, dependency locations) is now cut after the checkout directory, found by the repository's own path, and `./x` or `x\y` paths are cleaned. An absolute path that names no checkout directory is kept.
+- Upgrade: findings a CI upload keyed on an absolute path before this release stay as they are; the next upload keys the repository-relative finding.
+- A refused CI upload now says what to change: an unreadable body names the accepted formats and the schema rule (it said "Invalid JSON request body"), a body over the limit gives the limits and to split or compress it, an upload after the verdict says to upload before the gate job, an out-of-scope report says what it may name, and a run at its report cap says to send a scanner's files as one upload.
+- Docs: server/docs/how-to/connect-ci-pipelines.md (Already have a tool's output file?), server/docs/architecture/ci-runner-identity.md
+
+### Fixed: a dashboard no longer reads "Updated in 3h" after a host clock jump
+
+- When the host clock briefly ran hours ahead (a virtual machine's clock stepped forward and back), the dashboard refresher stored snapshots stamped in the future: the header read "Updated in 3h" and the snapshot was not refreshed until real time passed the bad stamp. A stored `computed_at` more than five minutes ahead of the server clock is now computed again on the next open, and the refresher takes it at once (unless that refresh already failed). The attack surface posture score and the exploration summary follow the same rule.
+- The web never shows a past event (computed, updated, created, last seen) as a future time: a time ahead of the browser clock reads "now" / "just now".
+- No migration. Snapshots already stamped in the future heal on the first open or the next refresher pass after the upgrade.
+- Docs: server/docs/architecture/dashboards.md
+
+### Fixed: a finding's breadcrumb and tab title no longer use a dot separator
+
+- Finding page: the breadcrumb and the browser tab title read "CVE-2024-21538 (cross-spawn)" instead of joining the CVE and the package with a middle dot. This was the last separator glyph in the web app's source, so the separator check's list of files still being cleaned is now empty.
+- Docs: none (wording of an existing breadcrumb; no behaviour or API change)
+
+### Fixed: workflow canvas messages are translated
+
+- The scan workflow builder and the automations canvas explain a refused connection (a loop, a port mismatch, an intrusive step, a link into a trigger) and offer "Insert step" in the reader's language (English and Vietnamese). Before, these messages were English only.
+- Docs: none (UI text only, no behaviour change)
+
+### Fixed: the threat-intelligence "Known exploited, past due" number opens the past-due findings
+
+- The number opened every known-exploited finding. It now opens the findings list filtered on the new `kev_past_due` filter (in CISA KEV and past CISA's due date), so the number and the list are the same findings.
+- The known-exploited counts on the threat-intelligence page follow the finding's KEV flag, the same rule as the list's "Known exploited (KEV)" filter, and the ransomware split uses the `kev_ransomware` filter's rule, so each number equals the list it opens.
+- Added: findings filter `kev_past_due` (boolean), in the filter picker under exploitation.
+- Docs: none (the threat-intelligence page links behave as their labels already said)
+
+### Fixed: buttons with a label are never squeezed into an icon square
+
+- Proxy pools: the endpoint table's "Reset health" button showed its label past the button; it is now a normal small button, icon only on a phone.
+- Folded sections (accordions) no longer cut a row that is slightly wider than the section at its right edge.
+- A web check now refuses a button that shows a label inside an icon-sized square, the cause of "Overrid" in the sensor drawer's Tool settings.
+- Docs: none (presentation fix; no behaviour or wording changes)
+
+### Fixed: command palette opens with Caps Lock and ranks word matches first
+
+- Ctrl/Cmd+K opens the palette with any letter case (Caps Lock, Shift).
+- Search ranks entries where a word starts with what you typed above entries that only match inside a word ("two" lists "Require two-factor authentication" before "Networks").
+- Docs: none (presentation of an existing control)
+
+### Fixed: the fix plan's Due column no longer draws the date over the overdue mark
+
+- Remediation, Fix plan: a task past its deadline shows the "N d overdue" mark alone, like the due columns of Findings and My work; the full date and what set it stay in the cell's tooltip. A deadline from a past year beside a three-digit mark ("Oct 10, 2025" and "419 d overdue") was wider than the column, so the two overlapped and the mark was cut at the column's edge (worst in Vietnamese).
+- Docs: none (presentation of an existing list; no behaviour or API change)
+
+### Fixed: a finding fixed on the default branch stays open while a protected branch still has it
+
+- A full scan of the default branch no longer resolves a repository finding that is still open on a protected branch (a release line that ships). It resolves once every counting branch (the default or a protected one; never by name) is fixed. The run counts the findings it kept open (`kept_open_on_branch`).
+- A sighting on a protected branch reopens a finding a scan had closed as fixed; a feature-branch sighting, or a sighting of a finding a person closed, is still withheld. A finding seen only on a protected branch is not closed automatically.
+- The finding detail lists each branch's state (`open`, `fixed`, `not_scanned`), `is_protected` and `resolved_at`; new findings filter `fixed_on_default_open_on_protected=true` (the backport list).
+- Docs: server/docs/architecture/branch-only-findings.md
+
+### Fixed: one section error screen, tool names instead of ids, and a bottom sheet for Add asset on a phone
+
+- A page that breaks inside a section (Scoping, Discovery, Validation, Mobilization, Prioritization, Pentest and the dashboard) shows one error screen in English or Vietnamese in plain words, with Try again, Go back and Report a problem, instead of six hand-copied cards ("Scoping Error").
+- Tools show their name wherever an id was shown: the CVE page's "Who found it" says "Tenable Security Center", not "tenable_sc". The names come from one shared catalog in English and Vietnamese.
+- On a phone, Assets > Add asset opens as a bottom sheet like every other action menu, not a small scrolling dropdown. The shared action menu can now also be opened by the page (`?new=asset`, the "c a" shortcut).
+- Docs: none (presentation of existing pages)
+
+### Fixed: settings pages share one width, one empty state and one naming
+
+- Every settings page uses the same content width (the page frame owns it; the wide option is gone). Lists and index pages no longer run wider than forms.
+- "Nothing yet" in a section or list (join requests, support access history, scan window overrides, registered applications) is the shared empty state, not a bare sentence.
+- Settings navigation says "Scanner content", the page's own title.
+- Teams > Assignment rules: the empty state points to the header's Create rule instead of repeating the button.
+- Scope policy: the values in effect line up in the same two columns, and the address mode shows "Add automatically (default)" without cutting.
+- Account profile no longer shows the raw user id.
+- Account security: every session row has the same height, with or without a Sign out button.
+- General: both actions in the danger zone are the same kind of button.
+- Docs: none (presentation of existing pages; the UI style contract notes the one settings width)
+
+### Fixed: the AI assistants policy saves like every other settings form
+
+- Settings > AI assistants (MCP) > Policy no longer has a "Save policy" button of its own. Changing a setting shows the settings save bar, which lists what changed and offers Discard and Save changes (Ctrl/Cmd+S), and leaving the page with unsaved changes asks first. A change that widens what assistants may do still asks for confirmation before it is saved. Read-only viewers see no bar.
+- The note under each write permission no longer calls every write a comment: proposing false positives and saving pentest drafts are described too ("nothing it writes is saved until a person confirms it").
+- Docs: web/docs/ui-style-contract.md
+
+### Fixed: more empty table cells show the shared empty mark
+
+- Tables that typed their own "—" for a missing value now draw the shared empty cell (a muted dash with a "Not collected" hover text): Tool source keys (Updated), Ticketing (site), Pentest finding templates (CWE), Executive summary (KEV), Attack simulation and Control testing results, Controls, Automations (steps), Report schedules, Threat model, Cycle assets (type), Component upgrades, CI coverage, Threat actors, Detections, Indicators and Emerging threats affected assets.
+- The table empty-cell check now also refuses a hand-typed em dash; the ten table files left in other areas are listed as debt that only shrinks.
+- Docs: none (presentation of existing columns; no behaviour or API change)
+
+### Fixed: an empty table cell shows the same "—" everywhere
+
+- Tables that drew their own "-" for a missing value (scans, scan runs, cycles, campaigns, findings approvals, notification history, certificates, exposure items, capabilities, closure review, content catalog, tools, scope approvals and more) now show the shared "—" with its "Not collected" hint. A test fails if a table draws its own dash again.
+- Docs: none (presentation of existing columns; no behaviour or API change)
+
+### Fixed: list pagers stop at the deepest page the server answers
+
+- Every server-paged list in the web console (scans, scan runs and the others built on the shared table) now stops its pager at 10,000 rows: the count reads "10,000+" and Last page is off with the reason. Before, only the findings list did, and the others offered pages the server refuses with "narrow the filter".
+- Docs: server/docs/architecture/list-query-contract.md
+
+### Fixed: the sensor Tool settings tab and the organization tool defaults fit their frame and read plainly
+
+- The Override and Reset buttons are no longer cut off at the edge of the sensor drawer or on a phone; each option is its name and tags with the action on the right, then its value, then its help text.
+- An option a sensor does not override shows the inherited value as text ("Using the tool default: Off", "Using the organization default: 20") with an Override action; an overridden option shows its editable control and a Reset action.
+- The nested "Tool options" box and the repeated "Tool settings" heading are gone, the search fills the column, the link to the organization defaults is a button beside the intro, and tool versions read the same way everywhere.
+- Docs: none (layout and wording of existing screens; no behaviour, request or API change)
+
+### Fixed: repository and asset figures read on one line
+
+- Repository page, Overview: the five key figures use the shared metric strip (one baseline, red only for a positive problem count) instead of hand-made cards whose risk score sat lower than the counts and whose label "Critical/High" was English only. Critical and high, SLA overdue and Branches open their tab.
+- The same page no longer lists the top five findings twice (the posture card repeated the "Critical and high severity findings" list below it), shows no "No description" placeholder, and says what a first scan does in plain words. On a phone the first-scan button sits under its text.
+- Asset drawer, Risk: "Risk score" and "Open findings" start on one line (the open count sat 12 px lower).
+- A test keeps key figures in the metric strip: a card with a big-number title fails it.
+- Docs: none (layout and wording of existing pages; no behaviour or API change)
+
+### Fixed: campaign page shows each action and count once
+
+- A "..." menu left with one action is drawn as that action's button (the menu holds no single item, and the page no longer logs a development warning for it); the campaign header's export is one button.
+- Campaign Findings tab: five figures (all findings, critical and high, medium, in progress, resolved) instead of six.
+- Campaign Overview: every card heading uses the card title size.
+- Campaign Report tab: Generate report is in the header only, and no row of zero figures sits over "No reports yet".
+- Campaign Scope tab: the card heading carries the count; "Additional scope items" shows only beside linked assets or groups, and "In scope" only beside out-of-scope items; scope types read "URL", "Domain" and so on.
+- Docs: none (presentation of existing pages; no behaviour, request or wording of the API changes)
+- The saved-view and filter menus on the vulnerability, credential and exposure lists keep their "..." trigger when one action is left, so the list header does not change width as its items come and go.
+
+### Fixed: a switch in a table row is drawn whole
+
+- Scans: the schedule switch in the Schedule column was squeezed and cut to a half circle at 1440 and 1280 px. A switch, check box or radio in a one-line table cell, and a plain box that only wraps one, now keep their size; the text beside them gives way instead.
+- The layout checks of the design pass report a switch, check box or radio squeezed narrower than it draws, or cut by a box that clips, even when that box ends text in an ellipsis.
+- Docs: none (table cell layout only; no behaviour or wording changes)
+
+### Fixed: CI/CD shows tokens refused before verification, and reports failed loads as errors
+
+- Connections lists the CI tokens refused before they could be checked against a connection (an issuer no connection uses, signing keys the platform could not fetch, a token that did not verify), one row per issuer, reason and cause, with a plain-words fix, the count and when it was first and last seen. For an unknown issuer it names the nearest configured issuer and how the two differ (trailing slash, case, scheme, host or port, path). The job log only says the token was not accepted; until now these refusals were visible nowhere in the console.
+- Editing a GitLab connection that accepts every project of its instance (`rules.all_repositories`, set through the API) no longer refuses to save for want of owners or repositories, and saving keeps the mode and its options (`admit_new_repositories`, `notify_new_groups`).
+- Pull request feedback shows an error when its list cannot be read, instead of "This deployment has no GitHub App yet" and "No installation yet"; the repository picker of gate settings says a search failed instead of "No repository matches". Long GitLab group paths wrap on a phone.
+- The connect wizard's hint for a job that left no trace pointed at a Settings tab that does not exist; it now names Connections and the new list.
+- Pipeline status descriptions state the server's thresholds: stale after two missed scheduled cycles plus an hour, or three times the usual interval within 7 to 30 days; archived after 90 idle days or when the repository was archived. A test keeps them equal to the server's constants.
+- GitLab connect form: the host field says it takes a host name and port, not a path.
+- Docs (gitlab-ci, connect-ci-pipelines, gitlab-merge-request-feedback, ci-runner-identity): GitLab 16.1 or later for the template's variable audience, with the override for 15.7 to 16.0 and custom audiences; the issuer is the job's `CI_SERVER_URL` with port and path; keep `test` in a custom `stages:` list; include the templates from a mirror when GitLab has no internet access; the new-repositories approval is API-only for now; the GitLab template release pinned is v0.6.0.
+- Docs: server/docs/how-to/connect-ci-pipelines.md, server/docs/how-to/gitlab-ci.md
+
+### Fixed: finding and asset pages draw every section and label/value list one way
+
+- A section shared by a drawer and a record's page now takes the page's look on the page: a flat block with its heading and a rule between blocks, and label/value rows whose values start at the same place as the properties rail. Before, the asset page's "How we found this" tab and the finding page's Details tab mixed drawer headings with icons, stacked fields and two other label/value layouts. A drawer keeps its own look, also when a page opens it.
+- Finding page Remediation tab: the fact tiles (fix available, effort, remedy available…) are label/value rows; Recommendation, Definition of done, Auto-fix code, Remediation steps and References are flat sections, and their empty text is the shared empty state instead of dashed boxes and a card.
+- Asset page: "Scan window" is a flat section like Risk and Next steps (it was a card); Risk and Next steps lose their drawer icons on the page. "How we found this" shows "Confidence 99%" instead of "Confidence 99% confidence".
+- Docs: none (layout only; no setting or behaviour to document)
+
+### Fixed: drawer header controls share one size, every drawer opens its page the same way
+
+- The finding drawer header and the finding page's properties: Status and Severity are the kit's small control, the same height and text size as Assign beside them (they drew 12 px text beside 14 px). A remediation task's findings table keeps the compact chip. The CVSS score beside Severity is 12 px instead of 10 px.
+- Remediation task, campaign and asset group drawers open their full page with the same filled "Open full page" button as the finding drawer, after the "1 of 9" arrows, instead of a plain text link or an outline button.
+- An identifier in a drawer or page title (CVE, GHSA, CWE) is kept on one line: "(CVE-2023-" no longer ends a line with "34362)" on the next.
+- Docs: none (layout only; no setting or behaviour to document)
+
+### Fixed: finding Evidence tab draws its sections one way
+
+- Every kind of evidence (tool evidence, affected code, code context, evidence items, stack traces, related locations, attachments, uploaded evidence) is a flat titled block with its count beside the title, separated by one rule; no section brings its own separator or heading size.
+- Compliance controls is a flat block of the tab with its Auto-map action in the title row, not a framed card among flat sections.
+- Section titles are sentence case ("Affected code"), and counts are no longer repeated inside the titles.
+- Docs: none (presentation of an existing page; no behaviour, request or wording of the API changes)
+
+### Fixed: small labels in the sidebar, scans, pentest, tools and ticket mapping are 12px
+
+- The sidebar's Beta and Soon marks use the shared mark (12px, in the console language) instead of 10px pills, so a feature in beta no longer makes its sidebar row taller.
+- Chips and notes that were set to 10 or 11px are back at the 12px label size: workflow preview and step inspector, tool list, scan error help, pasted target kinds, pentest checklists, targets and report templates, ticket field mapping, attack paths and web surface status codes.
+- A new check keeps text under 12px from coming back: each file may only lower its count.
+- Docs: none (no behaviour change; web/docs/ui-style-contract.md already sets the 12px floor)
+
+### Fixed: a list page past the last one opens the last page, and the phone pager shows "Page N" when the count is capped
+
+- A page past the last one (an old link, a list that shrank, a page typed in the address) opens the last page that has rows, instead of "Showing 976 to 750 of 750" over an empty list that says there is nothing. For a list with more rows than a pager can reach, that is the deepest page the server answers.
+- On a phone, the pager of a list whose count is capped shows "Page N" without a page count, as the desktop footer does.
+- The vulnerabilities and emerging-threats strips show "—" with the reason when the list cannot be read, instead of zeros.
+- Docs: none (paging behaviour of every list; the user guide does not describe page limits)
+
+### Fixed: a finding has one title in the list, the drawer and its page
+
+- The findings list, the finding drawer, triage and the finding's page show the same title text, made by one helper. The drawer no longer rewrote "libc6: glibc ld.so …" to "Glibc ld.so … in libc6" (a re-cased product name the list and the page did not show).
+- A leading "package: " is dropped only when the next word repeats it ("django: Django SQL injection" reads "Django SQL injection"); the words are never re-cased or reordered. Secret findings still read "<kind> in <file>" and a SAST finding titled by its rule slug reads its message, now in the list as well.
+- Docs: none (display text only; no setting or behaviour to document)
+
+### Fixed: avatars show a person's real initials everywhere
+
+- Pentest campaigns list: the Team column drew "U" for every person whose name is longer than ten letters. It now shows each person's initials (the shared avatars), the rest as "+N", and every name on hover.
+- Campaign team, people pickers, role and group members, finding evidence and remediation steps, activity, the account page and the user menu use one initials rule: the first letters of the first and last word ("Nguyễn Văn An" is "NA", not "NVA"), whole letters for accented names, the e-mail when there is no name.
+- A test fails on a new hand-made initials helper or a first-letter avatar.
+- Docs: none (avatar text only; no behaviour or API change)
+
+### Fixed: Roles, Audit log and Scan profiles rows are one line
+
+- Roles: the description sits after the role name and its System mark on the same line, as a muted note that is cut first (full text on hover). The Risk cell shows the risk badge, then what the role allows, on one line.
+- Scan profiles: the description sits after the profile name and its marks on one line, instead of a second line under the name.
+- Audit log: the Time cell shows the relative time on one line, with the exact date and time on hover and in the entry's sheet. The Resource cell shows the resource and then its type on one line.
+- A new shared cell, `CellNameLine`, holds a name, its marks and a muted note on one line. The note only takes the room the name leaves, so it is cut before the name.
+- Docs: web/docs/ui-style-contract.md
+
+### Fixed: a scan's sheet says "Manual" once, and readiness notes name capabilities in words
+
+- A scan without a schedule read "Manual Manual" under its name in the scan sheet (its schedule and its state). A line of short facts under a title now says each fact once, on every sheet and card that uses it.
+- New scan and workflow readiness notes named capabilities by their internal ids ("Waits for a sensor with probe.http", "optional steps are skipped until a tool for it is installed: capture.screenshot, enumerate.web_paths"). They now use the capability's name in the console language ("HTTP probe", "Screenshots").
+- Docs: none (no behaviour change beyond the wording)
+
+### Fixed: text said once, commands that never break inside a word, whole sensor versions
+
+- A notice whose text repeats its title says only what it adds: the sensor drawer's "Access revoked" problem and the "Derived from the heartbeat" setup notice no longer start their sentence with the title (shared notice and one helper, `lib/repeated-text`).
+- The sensor drawer's findings count opens the findings that sensor reported; the bare link line under the figures, which read as a heading with nothing under it, is gone.
+- Blocks of commands and data (sensor install commands, scanner address snippets, JSON property values, mapping versions, secret values, evidence code) use one shared block: commands keep their lines and scroll inside the block, data wraps at spaces; no word is broken in the middle ("tha / t").
+- Sensors list: the Version column (release and its tag) is never cut beside a wider Host column.
+- Scan runs: a run with no duration shows the same empty mark as its other empty cells.
+- A team member whose name is their e-mail address shows it once; a report whose name already contains its campaign's name, or that is listed on its campaign's page, shows no campaign line under it.
+- Docs: none (presentation of existing pages; no behaviour, request or wording of the API changes)
+
+### Fixed: page tabs stay in place when switching tabs
+
+- On pages with route tabs (Attack surface, Scope, Scans, notification channels and the like) each tab has its own description. A one-line description on one tab and a two-line one on the next moved the tab strip by a line when switching. The description over route tabs now keeps two lines' height on screens from 640 px, so the strip stays put (Attack surface: it moved on 5 of 10 tabs at 1280 and 1440 px).
+- Docs: web/docs/ui-style-contract.md (page anatomy, section tabs)
+
+### Fixed: table columns are not cut while the name has room, and the row menu sits after the last column
+
+- In every list table, the row's name is now the column that gives way first when room is short, down to a readable 240 px. A type, a last run, a schedule, a status reason or a task count is no longer cut to "Comple..." or "E..." beside a 500 px name (Scans, Scan runs and every other list).
+- When a list has room to spare, the name column takes it. The other columns, each as wide as its content, and the row menu sit together at the row's end, so a table of few columns (Members, Tool source keys) no longer leaves 400 px of blank room before the row menu.
+- Docs: web/docs/ui-style-contract.md
+
 ## v0.30.0 (2026-12-02)
 
 ### Upgrade notes

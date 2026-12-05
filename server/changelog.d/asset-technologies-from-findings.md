@@ -1,9 +1,0 @@
-### Fixed: version-match findings follow what scans still see, and an asset's technologies name their software
-
-- When a scan read an asset again and a technology was gone (for example PHP after the site stopped sending `X-Powered-By`), its software stayed current for the version matcher for up to 30 days: the matcher kept its findings open as if nothing changed and even created new findings for CVEs published in that time. Now the software that technology stood for is marked gone at that reading: the matcher creates nothing more from it, and on its next pass the findings built on it are marked not observed (status kept, never closed as fixed without proof). A later sighting of the same version brings them back.
-- A version change the CVE still covers now also moves the finding's title to the new version.
-- Software a service banner, a port scan or an OS detection named is now one of the asset's technologies (source "Service banner" and similar), and every technology names the software its findings were matched on.
-- The Technologies tab links each technology to its open findings ("10 open findings"), with the same open set the Findings tab counts; a member counts only the findings their list shows, and the count is left out without findings:read.
-- The asset's Findings tab names a version match's CVE once on each row's meta line (its rule id is the CVE id).
-- Data change: a migration marks gone the software whose technology a scan had already removed (and no source still reports), queues those organizations for the matcher, links the stored technologies to their software and adds the missing ones.
-- Docs: server/docs/architecture/asset-technologies.md (Software and findings), server/docs/architecture/vulnerability-matching.md, server/docs/rfcs/RFC-112-asset-technologies.md
