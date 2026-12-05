@@ -42,13 +42,23 @@ type CIRunCoverage struct {
 	RepositoryID shared.ID
 	// Branch is the stored branch the run scanned: default or protected.
 	Branch *branch.Branch
-	// Tools are the tools the run's reports declared.
-	Tools []string
+	// Tools are the tools the run's reports declared, each with the finding
+	// sources its reports filed under.
+	Tools []CIRunTool
+}
+
+// CIRunTool is one tool of a judged CI run and the finding sources its
+// reports covered. A tool answers only for those sources: trivy scanning
+// infrastructure code proves nothing about the dependencies it did not
+// scan in this run. A tool without sources closes nothing.
+type CIRunTool struct {
+	Name    string
+	Sources []string
 }
 
 // ciCoverageRepo is implemented by the postgres finding repository.
 type ciCoverageRepo interface {
-	AutoFixBranchOccurrencesNotInRun(ctx context.Context, tenantID, branchID shared.ID, toolName string, runID shared.ID) ([]shared.ID, error)
+	AutoFixBranchOccurrencesNotInRun(ctx context.Context, tenantID, branchID shared.ID, toolName string, sources []string, runID shared.ID) ([]shared.ID, error)
 	CIRunCoverageStaleFindings(ctx context.Context, tenantID shared.ID, q ingestreport.CIRunCoverageQuery) (stale []shared.ID, open, keptOnBranch int, err error)
 	ResolveRepoCoverageStale(ctx context.Context, tenantID shared.ID, ids []shared.ID) ([]shared.ID, error)
 	ResolveFixedOnEveryCountingBranch(ctx context.Context, tenantID, branchID shared.ID, findingIDs []shared.ID) ([]shared.ID, error)
@@ -68,11 +78,16 @@ func (s *Service) EvaluateCIRunCoverage(ctx context.Context, in CIRunCoverage) C
 		return out
 	}
 	br := in.Branch
-	for _, tool := range in.Tools {
+	for _, t := range in.Tools {
+		tool := t.Name
+		if tool == "" || len(t.Sources) == 0 {
+			// Nothing tells what the tool scanned: it proves nothing fixed.
+			continue
+		}
 		evCtx := vulnerability.WithTransitionEvidence(ctx, map[string]any{
 			evidenceScanner: tool, "ci_run_id": in.RunID.String(), "pipeline_id": in.PipelineID.String(), evidenceBranch: br.Name(),
 		})
-		fixed, err := repo.AutoFixBranchOccurrencesNotInRun(ctx, in.TenantID, br.ID(), tool, in.RunID)
+		fixed, err := repo.AutoFixBranchOccurrencesNotInRun(ctx, in.TenantID, br.ID(), tool, t.Sources, in.RunID)
 		if err != nil {
 			s.logger.Warn("ci run coverage: branch sweep failed", "run_id", in.RunID.String(), "error", err)
 			continue
@@ -81,7 +96,7 @@ func (s *Service) EvaluateCIRunCoverage(ctx context.Context, in CIRunCoverage) C
 			s.settleProtectedBranch(evCtx, in, repo, fixed, &out)
 			continue
 		}
-		s.closeCIDefaultBranch(evCtx, in, repo, tool, &out)
+		s.closeCIDefaultBranch(evCtx, in, repo, t, &out)
 	}
 	s.logger.Info("ci run coverage evaluated", "run_id", in.RunID.String(), "branch_default", br.IsDefault(),
 		"resolved", len(out.Resolved), "proposed", len(out.Proposed), "held", out.Held, "kept_open_on_branch", out.KeptOpenOnBranch)
@@ -110,9 +125,10 @@ func (s *Service) settleProtectedBranch(ctx context.Context, in CIRunCoverage, r
 
 // closeCIDefaultBranch closes the default-branch findings of one tool the
 // run proved fixed, behind the blinding guard and the closing mode.
-func (s *Service) closeCIDefaultBranch(ctx context.Context, in CIRunCoverage, repo ciCoverageRepo, tool string, out *CoverageOutcome) {
+func (s *Service) closeCIDefaultBranch(ctx context.Context, in CIRunCoverage, repo ciCoverageRepo, t CIRunTool, out *CoverageOutcome) {
+	tool := t.Name
 	stale, open, kept, err := repo.CIRunCoverageStaleFindings(ctx, in.TenantID, ingestreport.CIRunCoverageQuery{
-		RepositoryID: in.RepositoryID, ToolName: tool, RunID: in.RunID, PipelineID: in.PipelineID,
+		RepositoryID: in.RepositoryID, ToolName: tool, Sources: t.Sources, RunID: in.RunID, PipelineID: in.PipelineID,
 	})
 	if err != nil {
 		s.logger.Warn("ci run coverage: candidate query failed", "run_id", in.RunID.String(), "error", err)

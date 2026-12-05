@@ -40,6 +40,11 @@ func (s *VulnerabilityService) IssueGroup(ctx context.Context, tenantID, finding
 	if s.issueLinks == nil {
 		return nil, nil
 	}
+	// The members follow the pentest member rule in the query (the finding
+	// viewer recorded here) and the data scope below.
+	if s.dataScope != nil {
+		ctx = s.dataScope.WithFindingViewer(ctx)
+	}
 	members, err := s.issueLinks.IssueGroup(ctx, f.TenantID(), f.ID())
 	if err != nil {
 		return nil, err
@@ -142,4 +147,20 @@ func (s *VulnerabilityService) UnlinkIssue(ctx context.Context, in UnlinkIssueIn
 		}
 	}
 	return nil
+}
+
+// FindingReadScope is the caller's data scope in tenantID (nil for an
+// unrestricted caller) and the context with the finding viewer recorded, for
+// a repository read that lists findings other than the one requested: both
+// rules of the findings list (findingVisibleCond in the repository) then
+// apply to it.
+func (s *VulnerabilityService) FindingReadScope(ctx context.Context, tenantID shared.ID) (context.Context, *shared.DataScope, error) {
+	if s.dataScope == nil {
+		return ctx, nil, nil
+	}
+	scope, err := s.dataScope.Resolve(ctx, tenantID)
+	if err != nil {
+		return ctx, nil, err
+	}
+	return s.dataScope.WithFindingViewer(ctx), scope, nil
 }

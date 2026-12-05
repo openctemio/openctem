@@ -55,6 +55,13 @@ describe('SessionsCard', () => {
     expect(items[1]).toHaveTextContent('203.0.113.7')
   })
 
+  it('gives every session title line the same minimum height as the Sign out button', () => {
+    render(<SessionsCard sessions={sessions} isLoading={false} onChanged={vi.fn()} />)
+    const lines = Array.from(document.querySelectorAll('[data-slot="session-title-line"]'))
+    expect(lines).toHaveLength(2)
+    for (const line of lines) expect(line.className).toContain('min-h-control')
+  })
+
   it('signs out one other session after confirmation', async () => {
     revokeSession.mockResolvedValue(true)
     const onChanged = vi.fn()

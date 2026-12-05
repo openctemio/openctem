@@ -50,6 +50,7 @@ export function TaskRowStatus({
         allowSubStatusMoves
         onChange={triage.changeStatus}
         loading={triage.statusBusy}
+        size="compact"
       />
       {triage.dialogs}
     </span>

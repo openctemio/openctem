@@ -14,11 +14,10 @@ import Link from '@/components/link'
 import { useTranslation } from '@/context/i18n-provider'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { TextLink } from '@/components/ui/text-link'
 import {
   DetailHeader,
   DetailSheet,
-  DetailSheetFooter,
+  DetailSheetPageFooter,
 } from '@/features/shared/components/detail-sheet-layout'
 import {
   DetailField,
@@ -72,23 +71,23 @@ export function TaskSheet({
     >
       {taskId && <TaskSheetBody key={taskId} taskId={taskId} />}
       {taskId && (
-        <DetailSheetFooter className="flex items-center justify-between gap-3">
-          {position ? (
-            <DetailPosition
-              label={t('common.table.shownOfTotal', undefined, {
-                shown: position.index,
-                total: position.total,
-              })}
-              onPrev={position.prevId ? () => position.onGo(position.prevId!) : undefined}
-              onNext={position.nextId ? () => position.onGo(position.nextId!) : undefined}
-              prevLabel={t('remediationHub.sheet.prev')}
-              nextLabel={t('remediationHub.sheet.next')}
-            />
-          ) : (
-            <span />
-          )}
-          <TextLink href={href}>{t('common.openFullPage')}</TextLink>
-        </DetailSheetFooter>
+        <DetailSheetPageFooter
+          href={href}
+          position={
+            position ? (
+              <DetailPosition
+                label={t('common.table.shownOfTotal', undefined, {
+                  shown: position.index,
+                  total: position.total,
+                })}
+                onPrev={position.prevId ? () => position.onGo(position.prevId!) : undefined}
+                onNext={position.nextId ? () => position.onGo(position.nextId!) : undefined}
+                prevLabel={t('remediationHub.sheet.prev')}
+                nextLabel={t('remediationHub.sheet.next')}
+              />
+            ) : undefined
+          }
+        />
       )}
     </DetailSheet>
   )

@@ -21,7 +21,7 @@ import (
 // FindingCorrelations is what the correlation endpoints need (the postgres
 // finding correlation repository).
 type FindingCorrelations interface {
-	Detections(ctx context.Context, tenantID, findingID shared.ID) (detections, related []postgres.Detection, err error)
+	Detections(ctx context.Context, tenantID, findingID shared.ID, scope *shared.DataScope) (detections, related []postgres.Detection, err error)
 	ReleaseByUser(ctx context.Context, tenantID, memberID, userID shared.ID) (bool, error)
 	ConfirmSuggestion(ctx context.Context, tenantID, primaryID, memberID shared.ID) (bool, error)
 }
@@ -76,7 +76,13 @@ func (h *VulnerabilityHandler) GetFindingDetections(w http.ResponseWriter, r *ht
 	if !ok {
 		return
 	}
-	dets, related, err := h.correlations.Detections(r.Context(), tenantID, id)
+	// The other findings listed follow the findings list's rules.
+	ctx, scope, err := h.service.FindingReadScope(r.Context(), tenantID)
+	if err != nil {
+		h.handleServiceError(w, err, "Finding")
+		return
+	}
+	dets, related, err := h.correlations.Detections(ctx, tenantID, id, scope)
 	if err != nil {
 		h.handleServiceError(w, err, "Finding")
 		return

@@ -37,7 +37,7 @@ link to every rule opens the full trust form):
 | Branches and tags | optional, e.g. `main, release/*` (a merge request matches on its source branch) |
 | Environments / Events | optional: require a deployment environment or limit pipeline sources |
 | Admit fork merge requests | leave **off** |
-| Default branch | the baseline branch, usually `main` |
+| Default branch | the projects' default branch, usually `main`. When a GitLab group holding the project is connected for merge request feedback, OpenCTEM reads each project's real default branch through that connection, records it on the repository (replacing a default that was inferred from earlier runs, never one an administrator set) and this value is only the fallback. Without a connection it must match: a push to any other branch is never a default-branch run, so with `main` here a project whose default branch is `master` gets no baseline, closes no findings and every merge request finding counts as new; projects with different default branches then need one connection each (narrow each with Repositories) |
 
 Save. The page shows your **organization ID** and a ready `.gitlab-ci.yml`
 snippet whose `aud` (audience) is `openctem:tenant:<organization ID>`.
@@ -89,7 +89,7 @@ run the scan, write GitLab security reports and ask OpenCTEM for the verdict.
 
 ```yaml
 include:
-  - remote: https://raw.githubusercontent.com/openctemio/ci/v0.5.0/gitlab/templates/all.yml
+  - remote: https://raw.githubusercontent.com/openctemio/ci/v0.6.0/gitlab/templates/all.yml
 ```
 
 `all.yml` runs `openctem-sast` (opengrep), `openctem-sca` (trivy),
@@ -102,8 +102,13 @@ runs in your pipeline with your project's identity.
 
 Optional variables: `OPENCTEM_FAIL_ON` (local gate threshold when the platform
 cannot decide), `OPENCTEM_SCAN_ARGS` (extra `openctem-ci scan` flags, e.g.
-`--target services/api`), `OPENCTEM_DISABLED` (`"true"` turns every job off).
-Full reference: [openctemio/ci docs/gitlab.md](https://github.com/openctemio/ci/blob/v0.5.0/docs/gitlab.md).
+`--target services/api`), `OPENCTEM_DISABLED` (`"true"` turns every job off),
+`OPENCTEM_CAPABILITIES` (the capabilities `openctem-gate` requires, default
+`sast,sca,secrets,iac`; a job left out of the pipeline must be left out here too)
+and `OPENCTEM_ON_UPLOAD_ERROR` (`fail` keeps a job failing when OpenCTEM cannot be
+reached; by default the job passes with a loud warning that its results were not
+uploaded, so set `fail` for a protected branch that must never pass unjudged).
+Full reference: [openctemio/ci docs/gitlab.md](https://github.com/openctemio/ci/blob/v0.6.0/docs/gitlab.md).
 
 What the jobs do: run the scanners on the checkout, convert the output to CTIS
 on the runner, exchange `OPENCTEM_ID_TOKEN` for a run token, upload the
@@ -144,7 +149,9 @@ run the pipeline on `main` first (push, or **Build > Pipelines > Run pipeline**)
 - **Discovery > CI/CD**: one row per project and workflow file (branches never
   add rows), with its last run, gate result and runner version.
   A pipeline is shown as Running, Fresh, Stale, Failing or Degraded, never
-  "offline".
+  "offline". A Degraded pipeline says which scanner failed, why and what to
+  do when you open it; the words are listed in
+  [A degraded pipeline](connect-ci-pipelines.md#a-degraded-pipeline).
 - Open the row for its runs, branches and gate trend; findings appear on the
   project's repository asset.
 - **Coverage** (CI pipelines): which repositories have fresh SAST, SCA and
@@ -189,9 +196,11 @@ once. Only approved projects are added to scope. An approval binds to the
 project and namespace ids that were seen: if the path changes hands
 afterwards, the new project's jobs are refused. A group lists at most 25
 pending projects; past that its new projects are refused without being
-listed until you decide some of them. "Protected branches and tags
-only" and "Notify me when a new group asks" are on by default for such a
-configuration.
+listed until you decide some of them. Creating such a configuration
+always switches on "Protected branches and tags only" and "Notify me when a
+new group asks" (one notice per new top-level group, at most a few an hour
+with a count of the held-back ones), whatever the form sends; an administrator
+can turn either off afterwards by editing the configuration.
 
 Approving a whole group trusts its name. A GitLab token carries no top-level
 group id, so if the group is renamed or deleted and its name is taken by
@@ -222,7 +231,10 @@ its rows.
   findings or assets, call any other API, or act on another run; it expires
   after 15 minutes and is renewed only for the same job.
 - **Budgets.** A run accepts at most 200 reports, and a pipeline may start at
-  most 300 runs an hour; beyond that the exchange is refused and audited.
+  most 300 runs an hour (every job is a run); beyond that the exchange is
+  refused (`CI_TOKEN_PIPELINE_RATE`) and audited. A busy repository raises its
+  connection's limit with `rules.max_runs_per_hour` (10 to 5,000) on the trust
+  configuration, or has its jobs share one run (aggregate).
 - **Secrets in results.** `openctem-ci` masks a secret before it leaves the job
   and sends a keyed hash of the raw value (`secretHMAC/v1`, under a key the
   exchange hands the job). The platform stores only a short masked preview and
@@ -234,7 +246,7 @@ its rows.
   pipeline, and count until approved.
 - **Pinned, verified images.** The templates run the per-tool images of the
   pinned `openctemio/ci` release; images are cosign-signed with SBOMs (see
-  [openctemio/ci docs/images.md](https://github.com/openctemio/ci/blob/v0.5.0/docs/images.md)).
+  [openctemio/ci docs/images.md](https://github.com/openctemio/ci/blob/v0.6.0/docs/images.md)).
 - **Minimum runner version.** A release older than the platform's minimum
   supported version is refused (`403 RUNNER_OUTDATED`): update the pinned tag.
 - **Enforce the gate.** If you started with `allow_failure: exit_codes: [1]`,
@@ -259,6 +271,21 @@ its rows.
 | "scan-only mode" in the log, nothing uploaded | `OPENCTEM_TENANT_ID` is not set in the job, or the pipeline runs for a fork merge request |
 | Self-managed: token refused with an issuer or key error | The Issuer URL does not match `iss`, or the API cannot reach your GitLab's keys (private address flag, certificate): allow it, or paste the keys in the trust |
 | `CI_TOKEN_UNKNOWN_KEY` | The trust uses pasted keys and GitLab signed the token with another key (a rotation): paste the current `https://<your GitLab>/oauth/discovery/keys` document |
+
+### The runner's environment
+
+| Symptom in the job log | Cause and fix |
+|---|---|
+| `the upload failed and no --fail-on threshold is set` or `the platform gate is unreachable` (exit 2) | The job could not reach OpenCTEM (`OPENCTEM_API_URL`). Check that the runner reaches it; behind a proxy set `HTTPS_PROXY` and `NO_PROXY` as CI/CD variables. With `OPENCTEM_FAIL_ON` set, a job that is its own gate (`sast.yml` and the other single templates) decides on its own results while OpenCTEM is down. The local reports (GitLab security reports, SARIF) are written in every case |
+| `x509: certificate signed by unknown authority` on the exchange or upload | OpenCTEM, or a TLS inspecting proxy, uses a certificate from a private CA. Set `SSL_CERT_FILE` (and `REQUESTS_CA_BUNDLE` for the sast engine) to a PEM bundle with that CA and the public roots, as CI/CD variables |
+| `include` fails: the remote template cannot be fetched | Your GitLab has no access to `raw.githubusercontent.com`. Copy the release's template file into the project (or a shared project) and `include: local` / `include: project` it; mirror the `ghcr.io/openctemio/ci-*` images by digest and change the `image:` lines |
+| `openctem-sca` fails with `failed to download vulnerability DB` (exit 2) | trivy downloads its vulnerability database when the job runs; the runner has no internet access. Mirror `mirror.gcr.io/aquasec/trivy-db:2` (and `trivy-java-db:1` for Java) into a registry the runner reaches and set `TRIVY_DB_REPOSITORY` (and `TRIVY_JAVA_DB_REPOSITORY`) on the job, or keep a populated cache volume outside the checkout in `TRIVY_CACHE_DIR`. `openctem-sast` (the rules pack is in its image), `openctem-secrets` and `openctem-iac` work without internet |
+| `mkdir /home/openctem/.cache: permission denied` (sca, iac) | The runner starts the image as another user than uid 1001 (OpenShift, a Kubernetes `runAsUser`). Set `TRIVY_CACHE_DIR` to a writable volume outside the checkout, or run the job as uid 1001 |
+| `create a private output directory: ... read-only file system` | The job's root file system is read-only (Kubernetes `readOnlyRootFilesystem`). Mount an `emptyDir` at `/tmp`, or set `TMPDIR` to a writable volume outside the checkout; sca needs about 1 GB there for trivy's database |
+| `no space left on device` in a tool error | The job's temporary directory or trivy's cache is full: give the job more ephemeral storage |
+| `full scan (the merge base is not in the clone: fetch more history)` | The clone is too shallow for a diff-aware scan of the merge request; raise `GIT_DEPTH` on the job (`all.yml` sets `0` for `openctem-sast`). The job still scans, in full |
+| `did not finish within 30m0s` (exit 2) | A very large repository: raise `--timeout` through `OPENCTEM_SCAN_ARGS`, scan a part with `--target`, and keep the job's own timeout above it |
+| A job is missing from `all.yml` after you removed it, and the pipeline does not start (`needs`) | `openctem-gate` needs every scan job of the template. Use the single-job templates (`sast.yml`, ...) for a subset |
 
 ## No API keys in CI
 

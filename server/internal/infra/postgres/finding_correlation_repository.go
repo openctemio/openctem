@@ -447,11 +447,15 @@ type Detection struct {
 }
 
 // Detections lists the primary and its active auto-correlated members;
-// related lists the "possibly related" suggestions naming it. Tenant scoped.
-func (r *FindingCorrelationRepository) Detections(ctx context.Context, tenantID, findingID shared.ID) (detections, related []Detection, err error) {
+// related lists the "possibly related" suggestions naming it. Tenant scoped,
+// and only findings the caller may see (findingVisibleCond: scope is the
+// caller's data scope, nil for an unrestricted one; the pentest rule follows
+// the finding viewer on ctx).
+func (r *FindingCorrelationRepository) Detections(ctx context.Context, tenantID, findingID shared.ID, scope *shared.DataScope) (detections, related []Detection, err error) {
+	visible, vArgs := findingVisibleCond(ctx, "f", "$1", scope, []any{tenantID.String(), findingID.String()})
 	q := `SELECT f.id, COALESCE(f.rule_id, ''), COALESCE(f.title, ''), COALESCE(ip.matched_url, f.file_path, ''), f.first_detected_at, %s
 		FROM findings f LEFT JOIN finding_injection_points ip ON ip.finding_id = f.id
-		WHERE f.tenant_id = $1 AND %s ORDER BY f.first_detected_at, f.id LIMIT 100`
+		WHERE f.tenant_id = $1 AND %s AND ` + visible + ` ORDER BY f.first_detected_at, f.id LIMIT 100`
 	scan := func(query string, args ...any) ([]Detection, error) {
 		rows, err := r.db.QueryContext(ctx, query, args...)
 		if err != nil {
@@ -470,9 +474,8 @@ func (r *FindingCorrelationRepository) Detections(ctx context.Context, tenantID,
 		}
 		return out, rows.Err()
 	}
-	t, id := tenantID.String(), findingID.String()
 	detections, err = scan(fmt.Sprintf(q, "f.id = $2", `(f.id = $2 OR f.id IN (SELECT member_id FROM finding_correlations
-		WHERE tenant_id = $1 AND primary_id = $2 AND state = 'active' AND tier = 'auto'))`), t, id)
+		WHERE tenant_id = $1 AND primary_id = $2 AND state = 'active' AND tier = 'auto'))`), vArgs...)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -480,7 +483,7 @@ func (r *FindingCorrelationRepository) Detections(ctx context.Context, tenantID,
 		detections = nil
 	}
 	related, err = scan(fmt.Sprintf(q, "FALSE", `f.id IN (SELECT CASE WHEN primary_id = $2 THEN member_id ELSE primary_id END
-		FROM finding_correlations WHERE tenant_id = $1 AND state = 'active' AND tier = 'suggested' AND (primary_id = $2 OR member_id = $2))`), t, id)
+		FROM finding_correlations WHERE tenant_id = $1 AND state = 'active' AND tier = 'suggested' AND (primary_id = $2 OR member_id = $2))`), vArgs...)
 	return detections, related, err
 }
 

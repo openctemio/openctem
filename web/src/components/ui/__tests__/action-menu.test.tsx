@@ -171,7 +171,10 @@ describe('ActionMenu from 768 px up', () => {
         title="Findings"
         label="Actions for Findings"
         trigger={<button aria-label="More actions">More</button>}
-        items={[{ id: 'import', label: 'Import results' }]}
+        items={[
+          { id: 'import', label: 'Import results' },
+          { id: 'export', label: 'Export results' },
+        ]}
       />
     )
     expect(html).toContain('aria-label="More actions"')
@@ -231,24 +234,45 @@ describe('ActionMenu from 768 px up', () => {
     expect(onSelect).toHaveBeenCalledOnce()
     expect(onRow).not.toHaveBeenCalled()
     expect(screen.queryByRole('menu')).toBeNull()
-    // Outside production it says so, naming the item.
-    expect(error).toHaveBeenCalledWith(expect.stringContaining('"Copy link" is the only item'))
+    // Handled here, so the page gets no dev warning for it.
+    expect(error).not.toHaveBeenCalled()
     error.mockRestore()
   })
 
-  it('keeps a one-item menu whose item has no icon, and says so outside production', async () => {
+  it('draws a lone item without an icon as a labelled button, never a menu', async () => {
+    const onSelect = vi.fn()
     const error = vi.spyOn(console, 'error').mockImplementation(() => {})
     render(
       <ActionMenu
+        title="Campaign"
+        label="Actions for Campaign"
+        trigger={<button aria-label="More actions">More</button>}
+        items={[{ id: 'export', label: 'Export findings (CSV)', onSelect }]}
+      />
+    )
+    expect(screen.queryByRole('button', { name: 'More actions' })).toBeNull()
+    const action = screen.getByRole('button', { name: 'Export findings (CSV)' })
+    expect(action).toHaveAttribute('data-sole-action')
+    expect(action).not.toHaveAttribute('aria-haspopup')
+    await userEvent.click(action)
+    expect(onSelect).toHaveBeenCalledOnce()
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(error).not.toHaveBeenCalled()
+    error.mockRestore()
+  })
+
+  it('keeps the trigger and menu for a lone item when the page asks (keepMenu)', async () => {
+    render(
+      <ActionMenu
+        keepMenu
         title="Findings"
         label="Actions for Findings"
         trigger={<button aria-label="More actions">More</button>}
-        items={[{ id: 'link', label: 'Copy link' }]}
+        items={[{ id: 'export', label: 'Export CSV', onSelect: vi.fn() }]}
       />
     )
-    expect(screen.getByRole('button', { name: 'More actions' })).toBeInTheDocument()
-    expect(error).toHaveBeenCalledWith(expect.stringContaining('"Copy link" is the only item'))
-    error.mockRestore()
+    expect(await screen.findByRole('button', { name: 'More actions' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Export CSV' })).toBeNull()
   })
 
   it('keeps a lone destructive item behind the trigger, without the one-item error', async () => {
@@ -513,5 +537,99 @@ describe('ActionMenu below 768 px, by fit', () => {
     await waitFor(() =>
       expect(within(sheet).getByRole('button', { name: 'Import results' })).toHaveFocus()
     )
+  })
+})
+
+describe('ActionMenu opened by the page (controlled)', () => {
+  const many: ActionMenuEntry[] = Array.from({ length: 9 }, (_, i) => ({
+    id: `a${i}`,
+    label: `Action ${i}`,
+    group: i < 5 ? 'First' : 'Second',
+  }))
+
+  function Controlled({ onOpenChange }: { onOpenChange?: (o: boolean) => void }) {
+    const [open, setOpen] = React.useState(false)
+    return (
+      <>
+        <button onClick={() => setOpen(true)}>ask</button>
+        <ActionMenu
+          title="Add asset"
+          label="Add asset"
+          items={many}
+          open={open}
+          onOpenChange={(o) => {
+            setOpen(o)
+            onOpenChange?.(o)
+          }}
+          trigger={<button aria-label="Add asset trigger">Add</button>}
+        />
+      </>
+    )
+  }
+
+  afterEach(() => setWidth(desktopWidth))
+
+  it('opens the anchored menu on a wide screen and reports closing', async () => {
+    setWidth(1024)
+    const seen = vi.fn()
+    render(<Controlled onOpenChange={seen} />)
+    await menuReady()
+    await userEvent.click(screen.getByRole('button', { name: 'ask' }))
+    expect(await screen.findByRole('menu')).toBeInTheDocument()
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(seen).toHaveBeenCalledWith(false))
+  })
+
+  it('opens the bottom sheet on a phone, and reports closing', async () => {
+    setWidth(390)
+    const seen = vi.fn()
+    render(<Controlled onOpenChange={seen} />)
+    await menuReady()
+    await userEvent.click(screen.getByRole('button', { name: 'ask' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Add asset' })
+    expect(screen.queryByRole('menu')).toBeNull()
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Close' }))
+    await waitFor(() => expect(seen).toHaveBeenCalledWith(false))
+  })
+
+  it('does not reopen when the user closes it, the items change and the page still says open', async () => {
+    setWidth(390)
+    function Stuck() {
+      const [n, setN] = React.useState(0)
+      // The page never lowers `open` and hands over a new items array each render.
+      const items = many.map((m) => ({ ...m }))
+      return (
+        <>
+          <button onClick={() => setN(n + 1)}>rerender</button>
+          <ActionMenu
+            title="Add asset"
+            label="Add asset"
+            items={items}
+            open
+            trigger={<button aria-label="Add asset trigger">Add</button>}
+          />
+        </>
+      )
+    }
+    render(<Stuck />)
+    await menuReady()
+    const sheet = await screen.findByRole('dialog', { name: 'Add asset' })
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Close' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await userEvent.click(screen.getByRole('button', { name: 'rerender' }))
+    await new Promise((r) => setTimeout(r, 50))
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('opens again for a second request after the page lowered the first', async () => {
+    setWidth(390)
+    render(<Controlled />)
+    await menuReady()
+    await userEvent.click(screen.getByRole('button', { name: 'ask' }))
+    const sheet = await screen.findByRole('dialog', { name: 'Add asset' })
+    await userEvent.click(within(sheet).getByRole('button', { name: 'Close' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await userEvent.click(screen.getByRole('button', { name: 'ask' }))
+    expect(await screen.findByRole('dialog', { name: 'Add asset' })).toBeInTheDocument()
   })
 })

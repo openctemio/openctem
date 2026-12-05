@@ -233,11 +233,15 @@ func (r *SensorPairingRepository) StartWithEnrollmentTokenUnscoped(ctx context.C
 }
 
 // ListPendingForTenant returns the tenant's open, revealed requests that
-// wait for an administrator.
+// wait for an administrator. A request started with a token that has since
+// been revoked or has expired is not listed: it can no longer be approved.
 func (r *SensorPairingRepository) ListPendingForTenant(ctx context.Context, tenantID shared.ID, now time.Time, limit int) ([]*sensordom.Pairing, error) {
 	rows, err := r.db.QueryContext(ctx, `SELECT `+sensorPairingColumns+`
 		FROM sensor_pairings
 		WHERE tenant_id = $1 AND status = 'pending' AND sensor_nonce IS NOT NULL AND expires_at > $2
+		  AND (enrollment_token_id IS NULL OR EXISTS (SELECT 1 FROM sensor_enrollment_tokens t
+		       WHERE t.id = sensor_pairings.enrollment_token_id AND t.tenant_id = sensor_pairings.tenant_id
+		         AND t.revoked_at IS NULL AND t.expires_at > $2))
 		ORDER BY created_at DESC LIMIT $3`, tenantID.String(), now, limit)
 	if err != nil {
 		return nil, fmt.Errorf("list pending pairings: %w", err)

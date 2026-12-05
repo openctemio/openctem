@@ -98,6 +98,7 @@ import en_severity from './en/severity.json'
 import en_userMenu from './en/userMenu.json'
 import en_validation from './en/validation.json'
 import en_vulnPage from './en/vulnPage.json'
+import en_toolNames from './en/toolNames.json'
 import en_webEvidence from './en/webEvidence.json'
 import en_workflowStages from './en/workflowStages.json'
 import en_remediationHub from './en/remediationHub.json'
@@ -210,6 +211,7 @@ export const enNamespaces: Record<string, Dictionary> = {
   userMenu: en_userMenu,
   validation: en_validation,
   vulnPage: en_vulnPage,
+  toolNames: en_toolNames,
   webEvidence: en_webEvidence,
   workflowStages: en_workflowStages,
   remediationHub: en_remediationHub,

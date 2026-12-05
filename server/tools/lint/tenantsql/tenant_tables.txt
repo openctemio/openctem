@@ -129,6 +129,7 @@ dash_asset_day
 dash_asset_rank
 dash_asset_state
 dash_dirty_assets
+dash_dirty_parked
 dash_fact_status
 dash_ingest_day
 dash_refresh_requests

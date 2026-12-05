@@ -60,15 +60,12 @@ func TestRejudgeRefusal(t *testing.T) {
 				t.Fatalf("after the rule change: %+v", got)
 			}
 
-			// Unchanged rules: still refused with kept claims; an old record
-			// proves nothing by a refusal (unknown).
+			// Unchanged rules: still refused. An old record kept the ref, so
+			// its refusal by the branch rule holds too.
 			cfg.Rules.Refs = []string{"main"}
 			got = RejudgeRefusal(rec, []TrustConfig{cfg}, now)
 			want := RejudgeRefused
-			if legacy {
-				want = RejudgeUnknown
-			}
-			if got.State != want {
+			if got.State != want || got.Reasons[0] != RefuseRef {
 				t.Fatalf("unchanged rules: %+v, want %s", got, want)
 			}
 
@@ -76,7 +73,7 @@ func TestRejudgeRefusal(t *testing.T) {
 			// refused, for the new cause.
 			cfg.Rules = Rules{Refs: []string{"feature/*"}, Events: []string{"push"}}
 			got = RejudgeRefusal(rec, []TrustConfig{cfg}, now)
-			if got.State != want || (!legacy && (len(got.Reasons) != 1 || got.Reasons[0] != RefuseEvent)) {
+			if got.State != want || len(got.Reasons) != 1 || got.Reasons[0] != RefuseEvent {
 				t.Fatalf("another cause now: %+v", got)
 			}
 
@@ -120,10 +117,14 @@ func TestRejudgeRefusal_OldRecordNeverOverAdmits(t *testing.T) {
 	}
 
 	// An old record is judged only by configurations that judged it (the
-	// audience was not kept).
+	// audience was not kept) while one of them is left; once none is, by
+	// the others of its provider and issuer.
 	fresh := rjConfig(Rules{Refs: []string{"feature/*"}})
-	if got := RejudgeRefusal(old, []TrustConfig{fresh}, now); got.State != RejudgeUnknown {
-		t.Fatalf("old record and a configuration that never judged it: %+v", got)
+	if got := RejudgeRefusal(old, []TrustConfig{cfg, fresh}, now); got.State != RejudgeUnknown {
+		t.Fatalf("old record, the configuration that judged it is left: %+v", got)
+	}
+	if got := RejudgeRefusal(old, []TrustConfig{fresh}, now); got.State != RejudgeAdmitted {
+		t.Fatalf("old record, the configuration that judged it is gone: %+v", got)
 	}
 	// Kept claims reach any configuration of the token's audience, not another audience.
 	if got := RejudgeRefusal(kept, []TrustConfig{fresh}, now); got.State != RejudgeAdmitted {
@@ -213,5 +214,78 @@ func TestAdmittingRule(t *testing.T) {
 		if rule, value := tc.rules.AdmittingRule(tc.code, c); rule != tc.rule || value != tc.value {
 			t.Errorf("%s %+v: %s %q, want %s %q", tc.code, tc.rules, rule, value, tc.rule, tc.value)
 		}
+	}
+}
+
+// Records written before the exchange kept the issuer and the configurations
+// that refused (before the issuer and configs metadata existed) name neither:
+// they must still be judged by the provider's configurations, or a refusal
+// whose cause a rule change removed stays "still refused" with a fix that is
+// already applied.
+func TestRejudgeRefusal_OldRecordWithoutIssuerOrConfigs(t *testing.T) {
+	now := time.Now()
+	c := ParseGitLabClaims(map[string]any{
+		"iss": rjIssuer, "jti": "j1", "project_path": "group-a/app", "ref": "feature/T-1-x", "ref_type": "branch",
+		"sha": "abc", "pipeline_source": "merge_request_event",
+	})
+	cfg := rjConfig(Rules{Owners: []string{"group-a", "group-b"}, Repositories: []string{"group-a/*", "group-b/**"},
+		Refs: []string{"feature/*", "feature/**", "develop"}})
+	old := rjRefusal(c, cfg, RefuseRef, true)
+	old.Issuer, old.Configs = "", nil
+	if got := RejudgeRefusal(old, []TrustConfig{cfg}, now); got.State != RejudgeAdmitted || got.Value != "feature/*" {
+		t.Fatalf("old record without issuer or configs, rules now admit it: %+v", got)
+	}
+
+	// The issuer is kept but the configuration that refused was deleted and
+	// created again (a new id).
+	gone := rjRefusal(c, rjConfig(Rules{Refs: []string{"main"}}), RefuseRef, true)
+	if got := RejudgeRefusal(gone, []TrustConfig{cfg}, now); got.State != RejudgeAdmitted {
+		t.Fatalf("old record whose configuration is gone: %+v", got)
+	}
+	// Recorded without configurations but with the issuer, with a trailing slash.
+	slash := old
+	slash.Issuer = rjIssuer + "/"
+	if got := RejudgeRefusal(slash, []TrustConfig{cfg}, now); got.State != RejudgeAdmitted {
+		t.Fatalf("issuer with a trailing slash: %+v", got)
+	}
+
+	// Without the issuer, two issuers of the provider make it ambiguous:
+	// unknown, never a guess.
+	other := rjConfig(Rules{Refs: []string{"feature/*"}})
+	other.Issuer = "https://gitlab.other.example.test"
+	if got := RejudgeRefusal(old, []TrustConfig{cfg, other}, now); got.State != RejudgeUnknown {
+		t.Fatalf("old record without issuer, two issuers: %+v", got)
+	}
+	// A disabled configuration of the other issuer does not count.
+	other.Enabled = false
+	if got := RejudgeRefusal(old, []TrustConfig{cfg, other}, now); got.State != RejudgeAdmitted {
+		t.Fatalf("old record without issuer, other issuer disabled: %+v", got)
+	}
+	// The rules still refuse its branch: the ref was kept, so still refused.
+	cfg.Rules.Refs = []string{"develop"}
+	if got := RejudgeRefusal(old, []TrustConfig{cfg}, now); got.State != RejudgeRefused || got.Reasons[0] != RefuseRef {
+		t.Fatalf("old record still refused by the branch rule: %+v", got)
+	}
+	// A rule on a value the record never kept (whether the ref is
+	// protected), or kept only since the issuer was (the environment):
+	// unknown, never a guess.
+	cfg.Rules = Rules{Refs: []string{"feature/*"}, RequireProtectedRef: true}
+	if got := RejudgeRefusal(old, []TrustConfig{cfg}, now); got.State != RejudgeUnknown {
+		t.Fatalf("old record under a protected-branch rule: %+v", got)
+	}
+	cfg.Rules = Rules{Refs: []string{"feature/*"}, Environments: []string{"prod"}}
+	if got := RejudgeRefusal(old, []TrustConfig{cfg}, now); got.State != RejudgeUnknown {
+		t.Fatalf("old record without the environment kept: %+v", got)
+	}
+	if got := RejudgeRefusal(slash, []TrustConfig{cfg}, now); got.State != RejudgeRefused || got.Reasons[0] != RefuseEnvironment {
+		t.Fatalf("record with the environment kept: %+v", got)
+	}
+	// A configuration that judged it and still exists keeps deciding alone:
+	// another configuration that admits it is not used (the audience was not
+	// kept, and the one that judged it saw the token).
+	judged := rjConfig(Rules{Refs: []string{"main"}})
+	rec := rjRefusal(c, judged, RefuseRef, true)
+	if got := RejudgeRefusal(rec, []TrustConfig{judged, rjConfig(Rules{Refs: []string{"feature/*"}})}, now); got.State != RejudgeRefused {
+		t.Fatalf("judged configuration still there: %+v", got)
 	}
 }

@@ -109,7 +109,7 @@ import {
   eraseMemberPersonalData,
   isDeactivated,
 } from '@/features/organization'
-import { PendingSetupBadge } from '@/features/shared'
+import { EmptyState, PendingSetupBadge } from '@/features/shared'
 import { FilterSelect } from '@/features/shared/components/filter-select'
 import { useUserRoles, useRoles, useSetUserRoles, type Role } from '@/features/access-control'
 import { createContext, useContext } from 'react'
@@ -1499,7 +1499,6 @@ export default function UsersPage() {
   return (
     <MemberRolesContext.Provider value={memberRolesMap}>
       <SettingsPage
-        wide
         title={t('org.membersPage.title', 'Members')}
         description={t(
           'org.membersPage.description',
@@ -1679,9 +1678,7 @@ export default function UsersPage() {
           {canManageRequests && (
             <TabsContent value="requests">
               {joinRequests.length === 0 ? (
-                <p className="text-body text-muted-foreground">
-                  {t('org.membersPage.noRequests', 'Nobody is waiting to join.')}
-                </p>
+                <EmptyState title={t('org.membersPage.noRequests', 'Nobody is waiting to join.')} />
               ) : (
                 <JoinRequestsCard canManage={canManageRequests} onChanged={refreshData} />
               )}

@@ -736,6 +736,9 @@ func (s *AssetGroupService) GetGroupAssets(ctx context.Context, tenantID string,
 	if err != nil {
 		return pagination.Result[*assetgroupdom.GroupAsset]{}, err
 	}
+	if s.dataScope != nil {
+		ctx = s.dataScope.WithFindingViewer(ctx)
+	}
 	page := pagination.New(pageNum, perPage)
 	return s.repo.GetGroupAssets(ctx, groupID, page, scope)
 }
@@ -746,6 +749,9 @@ func (s *AssetGroupService) GetGroupFindings(ctx context.Context, tenantID strin
 	scope, err := s.visibleGroup(ctx, tenantID, groupID)
 	if err != nil {
 		return pagination.Result[*assetgroupdom.GroupFinding]{}, err
+	}
+	if s.dataScope != nil {
+		ctx = s.dataScope.WithFindingViewer(ctx)
 	}
 	page := pagination.New(pageNum, perPage)
 	return s.repo.GetGroupFindings(ctx, groupID, page, scope)
