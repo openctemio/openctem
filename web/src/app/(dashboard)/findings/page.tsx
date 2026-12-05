@@ -286,6 +286,7 @@ import { useModuleEnabled } from '@/features/integrations/api/use-tenant-modules
 import { findingAssetType } from '@/features/findings/lib/finding-asset-type'
 import { maskedFindingLocation } from '@/features/findings/lib/finding-location'
 import { hasSecretMask, maskSensitiveText } from '@/lib/mask-sensitive'
+import { displayTitle } from '@/features/findings/lib/finding-display'
 import { FINDINGS_LEGACY_URL_ALIASES, migrateLegacyParams } from '@/lib/filters/url-codec'
 import {
   SavedViewsMenu,
@@ -335,6 +336,7 @@ function transformApiToUiFinding(api: ApiFinding): Finding {
     id: api.id,
     location: maskedFindingLocation(api),
     title: maskSensitiveText(api.title || api.rule_name || api.message),
+    message: api.message,
     description: api.description || api.snippet || api.message,
     severity: api.severity as Severity,
     status: api.status as FindingStatus,
@@ -1715,6 +1717,11 @@ function FindingsContent() {
           pin: 'start',
           label: t('findings.columns.title', 'Title'),
           primary: true,
+          // The product and what is wrong with it are the row's meaning, and
+          // the frozen title was held at 420 px while the frame had room.
+          maxWidth: 640,
+          sizeReason:
+            'a finding title names the product and the flaw; the frozen title was cut at 420 px while the frame had room',
         },
         enableSorting: false,
         enableHiding: false,
@@ -1735,9 +1742,10 @@ function FindingsContent() {
             // asset markers sit beside it there, the scanner is in the drawer.
             <div className="min-w-0">
               <FindingTitleCell
-                title={row.getValue('title')}
+                title={maskSensitiveText(displayTitle(row.original, t))}
                 onOpen={() => handleRowClick(row.original)}
                 findingId={row.original.id}
+                cve={row.original.cve}
                 openLabel={t('findings.list.openRow', '{title}, view details', {
                   title: toDisplayText(row.getValue('title'), 300),
                 })}

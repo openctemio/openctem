@@ -66,6 +66,19 @@ type CoverageQuery struct {
 	KeepInformational bool
 }
 
+// CIRunCoverageQuery selects what one tool of a judged CI run did not
+// report on the run's repository. The pipeline stands in for the scan
+// profile: the finding's last sighting must be a run of the same pipeline.
+type CIRunCoverageQuery struct {
+	RepositoryID shared.ID
+	ToolName     string
+	// Sources limits the query to findings of these sources (what the run's
+	// reports of the tool scanned); empty selects nothing.
+	Sources    []string
+	RunID      shared.ID
+	PipelineID shared.ID
+}
+
 // ErrReceiptIncomplete means the receipt that decides absence is missing or
 // does not list every finding the source reported (past its action cap): it
 // cannot prove that anything was not reported, so nothing is closed.

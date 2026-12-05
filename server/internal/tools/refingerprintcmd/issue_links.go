@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 
+	"github.com/openctemio/openctem/server/internal/app/contentrule"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
@@ -14,6 +15,14 @@ import (
 // runIssueLinks derives same-issue links of stored findings, per tenant.
 func runIssueLinks(ctx context.Context, db *sql.DB, tenantFlag string, apply, asJSON bool, batch int) int {
 	repo := postgres.NewFindingIssueLinkRepository(&postgres.DB{DB: db})
+	// Same-check families: the embedded template facts pack (the server
+	// applies the stable pack in force at ingest; the embedded one ships
+	// with this binary).
+	if facts, err := contentrule.BuiltinTemplateFacts(); err == nil {
+		repo.SetCheckFamilies(func(context.Context) func(string) string { return facts.Family })
+	} else {
+		fmt.Fprintf(os.Stderr, "links: same-check families not loaded: %v\n", err)
+	}
 	var tenants []shared.ID
 	if tenantFlag != "" {
 		id, err := shared.IDFromString(tenantFlag)

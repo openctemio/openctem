@@ -20,6 +20,11 @@ import (
 // import, an upload, a program feed) and a CI run keep the value their
 // trusted producer set.
 func principalSourceType(agt *sensor.Sensor, b Binding, claimed string) string {
+	// An edge page's report (RFC-159) is an integration's, whatever the
+	// edge wrote: the platform opened the page, no sensor chose the channel.
+	if b.Kind == BindingEdge {
+		return string(vulnerability.IngestChannelIntegration)
+	}
 	if agt == nil || agt.ID.IsZero() || b.Kind == BindingCIRun {
 		return claimed
 	}

@@ -45,6 +45,11 @@ describe('PageStack', () => {
     expect(stack.className).toContain(
       '[&>[data-slot=page-header]+[data-slot=tabs]]:mt-[calc(var(--sp-section)-var(--sp-page))]!'
     )
+    // Sibling route tabs keep one header height: the description over route
+    // tabs holds two lines from sm, so the strip does not move between tabs.
+    expect(stack.className).toContain(
+      'sm:[&>[data-slot=page-header]:has(+[data-slot=page-tabs])_[data-slot=page-header-description]>div]:min-h-[2lh]'
+    )
     const header = stack.firstElementChild as HTMLElement
     const tabs = screen.getByRole('navigation', { name: 'Scans sections' })
     expect(header).toHaveAttribute('data-slot', 'page-header')

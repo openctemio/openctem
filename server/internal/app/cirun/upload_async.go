@@ -413,6 +413,7 @@ func (s *Service) applyCTIS(ctx context.Context, run *cirun.Run, body []byte) (*
 	if err != nil {
 		return nil, err
 	}
+	relativizeWorkspacePaths(report, run.Repository)
 	out, err := s.applyReport(ctx, run, report)
 	if err != nil {
 		return nil, err
@@ -482,6 +483,7 @@ func (s *Service) applyExportSlots(ctx context.Context, run *cirun.Run, body []b
 		}
 		rep := c.Result.Report
 		if len(rep.Findings) > 0 || len(rep.Dependencies) > 0 {
+			relativizeWorkspacePaths(rep, run.Repository)
 			dropped, err := ScopeImported(rep, run)
 			res.FindingsDroppedOutOfScope += dropped
 			if err == nil && reports > 0 {

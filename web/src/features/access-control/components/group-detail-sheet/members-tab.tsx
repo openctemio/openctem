@@ -15,11 +15,12 @@ import {
   Globe,
 } from 'lucide-react'
 import { DataTableRowActions, EmptyState } from '@/features/shared'
-import { MemberRoleConfig, getInitials, type GroupMember } from '@/features/access-control'
+import { MemberRoleConfig, type GroupMember } from '@/features/access-control'
 import { useState, useEffect } from 'react'
 import { daysUntil, formatShortDate } from '@/features/organization/lib/external-access'
 import { ListSearch } from '@/features/shared/components/list-search'
 import { BreakText } from '@/features/shared/components/break-text'
+import { initials } from '@/lib/initials'
 
 interface MembersTabProps {
   members: GroupMember[]
@@ -140,7 +141,6 @@ export function MembersTab({
               t('org.teamMembers.unknown', 'Unknown member')
             const email = member.email || member.user_email || member.user?.email || ''
             const key = member.id || member.user_id || member.user?.id || `member-${index}`
-            const initials = getInitials(name)
 
             return (
               <div
@@ -149,7 +149,7 @@ export function MembersTab({
               >
                 <div className="flex min-w-0 items-center gap-3">
                   <Avatar className="h-9 w-9 shrink-0">
-                    <AvatarFallback className="text-xs">{initials}</AvatarFallback>
+                    <AvatarFallback className="text-xs">{initials(name)}</AvatarFallback>
                   </Avatar>
                   <div className="min-w-0">
                     <p className="text-sm font-medium break-words">{name}</p>

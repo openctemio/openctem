@@ -21,6 +21,7 @@ import { ConfirmDialog } from '@/components/confirm-dialog'
 import { confirmName } from '@/lib/confirm-name'
 import { useTranslation } from '@/context/i18n-provider'
 import { formatDate as localeFormatDate } from '@/lib/app-locale'
+import { DetailSectionBlock } from '@/features/shared/components/detail/detail-section-block'
 
 interface ManualEvidenceNotesSectionProps {
   findingId: string
@@ -181,23 +182,22 @@ export function ManualEvidenceNotesSection({ findingId }: ManualEvidenceNotesSec
     }
   }, [noteToDelete, deleteEvidence, mutate, t])
 
+  // A flat block of the Evidence tab (decision D5); its action adds a note,
+  // the thing the block lists.
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between">
-        <h3 className="flex items-center gap-2 font-semibold">
-          <FileText className="h-4 w-4" />
-          {notes.length > 0
-            ? t('findings.manualEvidence.notesCount', 'Notes ({count})', { count: notes.length })
-            : t('findings.manualEvidence.notes', 'Notes')}
-        </h3>
-        {canWrite && !showForm && (
+    <DetailSectionBlock
+      title={t('findings.manualEvidence.notes', 'Notes')}
+      count={notes.length > 0 ? notes.length : undefined}
+      className="space-y-4"
+      actions={
+        canWrite && !showForm ? (
           <Button size="sm" variant="outline" onClick={() => setShowForm(true)}>
             <Plus className="h-4 w-4" />
-            {t('findings.manualEvidence.addEvidence', 'Add Evidence')}
+            {t('findings.manualEvidence.addNote', 'Add note')}
           </Button>
-        )}
-      </div>
-
+        ) : undefined
+      }
+    >
       {canWrite && showForm && (
         <div className="space-y-3 rounded-lg border bg-muted/30 p-4">
           <div className="space-y-1.5">
@@ -308,6 +308,6 @@ export function ManualEvidenceNotesSection({ findingId }: ManualEvidenceNotesSec
         isLoading={isDeleting}
         handleConfirm={() => handleConfirmDelete()}
       />
-    </div>
+    </DetailSectionBlock>
   )
 }

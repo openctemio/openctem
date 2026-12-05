@@ -114,6 +114,7 @@ function CopyIdButton({ value }: { value: string }) {
         type="button"
         variant="ghost"
         size="sm"
+        iconOnlyBelow="md"
         // Phone: a 36 px square (icon 16, the check mark says "copied") with
         // a 44 x 44 touch area.
         className={cn(

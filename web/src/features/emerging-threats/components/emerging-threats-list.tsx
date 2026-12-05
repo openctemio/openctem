@@ -400,7 +400,13 @@ export function EmergingThreatsList() {
 
   return (
     <PageStack>
-      <MetricStrip items={strip} loading={isLoading && !data} listFirst />
+      <MetricStrip
+        items={strip}
+        loading={isLoading && !data}
+        // A failed read has no counts: "—" with the reason, never zeros.
+        error={error && !data ? t('common.table.countUnavailable', 'Could not count') : undefined}
+        listFirst
+      />
       {!neverAny && (
         <ListTitleRow
           title={t('emergingThreats.list.viewAll', 'All emerging threats')}

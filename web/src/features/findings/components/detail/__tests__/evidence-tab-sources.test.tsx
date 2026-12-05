@@ -100,3 +100,18 @@ describe('Evidence tab sources', () => {
     expect(retry).toHaveBeenCalled()
   })
 })
+
+describe('Evidence tab sections (D5: flat, one style)', () => {
+  it('draws each kind of evidence as a flat titled block, sentence case, count beside it', () => {
+    toolItems = [{ id: 'e1' }, { id: 'e2' }]
+    const { container } = renderTab(finding({ filePath: 'src/app/main.go', startLine: 12 }))
+    const blocks = [...container.querySelectorAll('[data-slot="detail-section-block"]')]
+    expect(blocks.length).toBeGreaterThanOrEqual(2)
+    // No framed cards, no separators of its own, no h3 headings mixed in.
+    expect(container.querySelector('[data-slot="card"]')).toBeNull()
+    expect(container.querySelector('[data-slot="separator"], [role="separator"]')).toBeNull()
+    expect(container.querySelector('h3')).toBeNull()
+    expect(screen.getByRole('heading', { name: /^Affected code$/ })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: /^Tool evidence/ })).toBeInTheDocument()
+  })
+})

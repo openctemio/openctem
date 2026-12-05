@@ -93,6 +93,7 @@ func (h *FindingActionsHandler) findingGroupsRoute() filterquery.Route {
 // @Param  branch_id  query  []string  false  "branch id: any of (comma list)"  collectionFormat(csv)
 // @Param  open_on_branch_id  query  []string  false  "open on branch id: any of (comma list)"  collectionFormat(csv)
 // @Param  fixed_on_branch_id  query  []string  false  "fixed on branch id: any of (comma list)"  collectionFormat(csv)
+// @Param  fixed_on_default_open_on_protected  query  boolean  false  "fixed on default open on protected equals"
 // @Param  branch_only  query  boolean  false  "branch only equals"
 // @Param  component_id  query  []string  false  "component id: any of (comma list)"  collectionFormat(csv)
 // @Param  component_id_not  query  []string  false  "component id: none of (comma list)"  collectionFormat(csv)
@@ -134,6 +135,7 @@ func (h *FindingActionsHandler) findingGroupsRoute() filterquery.Route {
 // @Param  compliance_level_lte  query  integer  false  "compliance level at most"
 // @Param  is_in_kev  query  boolean  false  "is in kev equals"
 // @Param  kev_ransomware  query  boolean  false  "kev ransomware equals"
+// @Param  kev_past_due  query  boolean  false  "kev past due equals"
 // @Param  is_reachable  query  boolean  false  "is reachable equals"
 // @Param  epss_score_gte  query  number  false  "epss score at least"
 // @Param  epss_score_lte  query  number  false  "epss score at most"
@@ -295,6 +297,7 @@ func (h *FindingActionsHandler) ListFindingGroups(w http.ResponseWriter, r *http
 // @Param  branch_id  query  []string  false  "branch id: any of (comma list)"  collectionFormat(csv)
 // @Param  open_on_branch_id  query  []string  false  "open on branch id: any of (comma list)"  collectionFormat(csv)
 // @Param  fixed_on_branch_id  query  []string  false  "fixed on branch id: any of (comma list)"  collectionFormat(csv)
+// @Param  fixed_on_default_open_on_protected  query  boolean  false  "fixed on default open on protected equals"
 // @Param  branch_only  query  boolean  false  "branch only equals"
 // @Param  component_id  query  []string  false  "component id: any of (comma list)"  collectionFormat(csv)
 // @Param  component_id_not  query  []string  false  "component id: none of (comma list)"  collectionFormat(csv)
@@ -336,6 +339,7 @@ func (h *FindingActionsHandler) ListFindingGroups(w http.ResponseWriter, r *http
 // @Param  compliance_level_lte  query  integer  false  "compliance level at most"
 // @Param  is_in_kev  query  boolean  false  "is in kev equals"
 // @Param  kev_ransomware  query  boolean  false  "kev ransomware equals"
+// @Param  kev_past_due  query  boolean  false  "kev past due equals"
 // @Param  is_reachable  query  boolean  false  "is reachable equals"
 // @Param  epss_score_gte  query  number  false  "epss score at least"
 // @Param  epss_score_lte  query  number  false  "epss score at most"
@@ -431,7 +435,7 @@ func (h *FindingActionsHandler) ListFindingGroups(w http.ResponseWriter, r *http
 // @Failure      503  {object}  apierror.Response  "QUERY_TIMEOUT: the read ran out of time; narrow the filters"
 // @Router       /findings/related-cves/{cveId} [get]
 func (h *FindingActionsHandler) GetRelatedCVEs(w http.ResponseWriter, r *http.Request) {
-	cveID := chi.URLParam(r, "cveId")
+	cveID := cveParam(chi.URLParam(r, "cveId"))
 	if cveID == "" {
 		apierror.BadRequest("cveId is required").WriteJSON(w)
 		return

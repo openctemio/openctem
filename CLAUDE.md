@@ -7,9 +7,22 @@ CLAUDE.md — read the one for the directory you are changing:
 - [`web/CLAUDE.md`](web/CLAUDE.md) — web console: patterns, style guide, i18n.
   Skills for web work live in `web/.claude/skills/` (picked up when working under `web/`).
 
+The maintainers' standing rules live in `.claude/rules/` (loaded with this
+file): `engineering.md` (security, never losing data, queries, migrations,
+contracts, wording, docs), `workflow.md` (branches, pushes, PRs, changelog)
+and `ui.md` (loaded for `web/`).
+
 Procedures live in skills under `.claude/skills/` (loaded when relevant):
 `pr-checklist` (before any commit or PR), `api-route` (routes, permissions,
-modules), `migration` (database migrations), `web-change` (web console).
+modules), `migration` (database migrations), `web-change` (web console),
+`ui-screenshot-review` (look at the UI yourself before calling it done),
+`fix-defect-class` (fix a reported defect everywhere, with a guard),
+`merge-queue` (how a PR lands, reading queue failures, ratchets) and
+`release` (release train, hotfix, after-release steps).
+
+`.claude/settings.json` allows the read-only commands used every day and
+denies reading `.env` files; put personal settings in
+`.claude/settings.local.json` (ignored by git).
 
 ## Rules that span both
 

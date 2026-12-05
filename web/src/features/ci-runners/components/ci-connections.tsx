@@ -10,7 +10,7 @@
  * provider". Writes need scans:ci:write; the API is the authority.
  */
 
-import { useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import {
   AlertTriangle,
@@ -47,9 +47,10 @@ import {
   useTrustRefusals,
 } from '../api/use-ci'
 import { PROVIDER_LABEL, joinList } from '../lib/ci'
-import { configNames, refusalsOf, type RefusalFix } from '../lib/connect'
+import { configNames, refusalsOf, type FixRules, type RefusalFix } from '../lib/connect'
 import type { CITokenRefusal, CITrustConfig } from '../types'
 import { CIRequireOIDC } from './ci-require-oidc'
+import { CINewRepositories } from './ci-new-repositories'
 import { CITrustScopeEntries, manageScopeSupported } from './ci-trust-scope'
 import { CITrustSigningKeysSummary } from './ci-trust-signing-keys'
 import {
@@ -60,11 +61,12 @@ import {
 } from './ci-refusals'
 import { groupRefusals, splitRefusals } from '../lib/refusal-groups'
 import { SnippetPanel, TrustConfigForm } from './ci-trust-form'
+import { CIUnverifiedRefusals } from './ci-unverified-refusals'
 
 type TFn = ReturnType<typeof useTranslation>['t']
 
 /** The tabs of a configuration's sheet. */
-export const TRUST_SHEET_TABS = ['health', 'rules', 'scope', 'snippet'] as const
+export const TRUST_SHEET_TABS = ['health', 'rules', 'newRepos', 'scope', 'snippet'] as const
 export type TrustSheetTab = (typeof TRUST_SHEET_TABS)[number]
 
 /** The rules of a configuration in one line. */
@@ -168,13 +170,18 @@ export function CIConnections() {
               <ConnectionRow
                 key={c.id}
                 config={c}
-                refused={canWrite ? recentRefusals(refusalsOf(c, refusedList), now).length : 0}
+                refused={
+                  canWrite
+                    ? recentRefusals(refusalsOf(c, refusedList), now, undefined, c.rules).length
+                    : 0
+                }
                 onOpen={() => openConfig(c)}
               />
             ))}
           </ul>
         </>
       )}
+      <CIUnverifiedRefusals canWrite={canWrite} />
       <OrganizationRules canWrite={canWrite} />
       {open && (
         <TrustSheet
@@ -209,6 +216,7 @@ export function CIConnections() {
             if (c) openConfig(c, 'rules', f)
           }}
           canFix={(r) => !!targetOf(r)}
+          rulesOf={(r) => targetOf(r)?.rules}
         />
       )}
     </div>
@@ -326,7 +334,10 @@ function ConnectionRow({
               </Badge>
             )}
           </span>
-          <span className="block truncate text-sm text-muted-foreground">
+          <span
+            className="block truncate text-sm text-muted-foreground"
+            title={`${PROVIDER_LABEL[c.provider ?? ''] ?? c.provider}${summary ? `, ${summary}` : ''}`}
+          >
             {PROVIDER_LABEL[c.provider ?? ''] ?? c.provider}
             {summary ? `, ${summary}` : ''}
           </span>
@@ -424,6 +435,11 @@ function TrustSheet({
   const tabs: { value: TrustSheetTab; label: string }[] = [
     { value: 'health', label: t('scans.ci.sheet.health', 'Health') },
     { value: 'rules', label: t('scans.ci.sheet.rules', 'Rules') },
+    // A connection that accepts every project of its GitLab: projects seen
+    // for the first time wait here for approval.
+    ...(config.rules?.all_repositories && canWrite
+      ? [{ value: 'newRepos' as const, label: t('scans.ci.newRepos.title', 'New repositories') }]
+      : []),
     ...(manageScopeSupported(config.provider)
       ? [{ value: 'scope' as const, label: t('scans.ci.sheet.scope', 'Scope') }]
       : []),
@@ -473,6 +489,7 @@ function TrustSheet({
             config={config}
             prefill={fix ?? undefined}
             onClose={() => onTab('health')}
+            onReloaded={onChanged}
             onSaved={() => {
               onChanged()
               onTab('health')
@@ -483,6 +500,8 @@ function TrustSheet({
             {rulesSummary(config, t) || t('scans.ci.sheet.noRules', 'No rule beyond the provider.')}
           </p>
         )
+      ) : shown === 'newRepos' ? (
+        <CINewRepositories config={config} canWrite={canWrite} onChanged={onChanged} />
       ) : shown === 'scope' ? (
         <div className="text-sm">
           <CITrustScopeEntries config={config} onChanged={onChanged} />
@@ -530,8 +549,8 @@ export function healthHeadline(
   now: number,
   t: TFn
 ): { ok: boolean; text: string } {
-  const { refused, allowed } = splitRefusals(refusals)
-  const kinds = groupRefusals(recentRefusals(refused, now)).length
+  const { refused, allowed, unknown } = splitRefusals(refusals, config.rules)
+  const kinds = groupRefusals(recentRefusals(refused, now, undefined, config.rules)).length
   if (kinds > 0)
     return {
       ok: false,
@@ -543,7 +562,7 @@ export function healthHeadline(
         { count: kinds, days: REFUSAL_NOTICE_DAYS }
       ),
     }
-  if (refused.length > 0)
+  if (refused.length > 0 || unknown.length > 0)
     return {
       ok: true,
       text: t(
@@ -581,6 +600,8 @@ function HealthPanel({
   // The clock is read once per mount; a render must not change the answer.
   const [now] = useState(() => Date.now())
   const headline = healthHeadline(config, refusals, now, t)
+  const rules = config.rules
+  const rulesOf = useCallback(() => rules, [rules])
   return (
     <div className="space-y-4">
       <div className="space-y-1">
@@ -626,6 +647,7 @@ function HealthPanel({
           <RefusalGroupList
             refusals={refusals}
             onFix={onFix ? (_r, f) => onFix(f) : undefined}
+            rulesOf={rulesOf}
             testId="ci-health-refusals"
           />
         </div>
@@ -640,11 +662,13 @@ function RefusedSheet({
   onClose,
   onFix,
   canFix,
+  rulesOf,
 }: {
   open: boolean
   onClose: () => void
   onFix: (refusal: CITokenRefusal, fix: RefusalFix) => void
   canFix: (refusal: CITokenRefusal) => boolean
+  rulesOf: (refusal: CITokenRefusal) => FixRules | undefined
 }) {
   const { t } = useTranslation()
   return (
@@ -658,7 +682,7 @@ function RefusedSheet({
         />
       }
     >
-      {open && <CITrustRefusals canWrite bare onFix={onFix} canFix={canFix} />}
+      {open && <CITrustRefusals canWrite bare onFix={onFix} canFix={canFix} rulesOf={rulesOf} />}
     </DetailSheet>
   )
 }

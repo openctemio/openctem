@@ -16,6 +16,18 @@ export interface AssetTechnology {
   source?: string
   first_seen_at: string
   last_seen_at: string
+  /**
+   * false when no current scan reading shows the technology and only its
+   * software keeps it: the probe no longer reports it, or a service banner
+   * named it.
+   */
+  still_reported?: boolean
+  /** Open findings matched on this technology's software (with findings:read). */
+  open_findings?: number
+  /** The software versions those findings were matched on (findings filter component_id). */
+  finding_component_ids?: string[]
+  /** The versions of finding_component_ids, same order. */
+  finding_versions?: string[]
 }
 
 /** Every technology detected on the asset, with confidence and sightings. */

@@ -1,7 +1,11 @@
 'use client'
 
+import { descriptionAddsInfo } from '@/features/findings/lib/description-adds-info'
 import { Tag } from '@/components/ui/tag'
 import { Counter } from '@/components/ui/counter'
+import { initials } from '@/lib/initials'
+import { MetricStrip } from '@/features/shared/components/metric-strip'
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { slaStateClass } from '@/lib/sla-colors'
 import { HealthStatus } from '@/components/ui/health-status'
 import { StatusLozenge } from '@/components/ui/status-lozenge'
@@ -78,9 +82,7 @@ import {
   Cloud,
   XCircle,
   Clock,
-  Package,
   FileCode,
-  Activity,
   TrendingUp,
   TrendingDown,
   Minus,
@@ -566,12 +568,12 @@ function transformToRepositoryView(asset: ApiAssetResponse): RepositoryView {
 
 import { cn, sanitizeExternalUrl } from '@/lib/utils'
 import { useModuleEnabled } from '@/features/integrations/api/use-tenant-modules'
-import { SEVERITY_DOT_COLORS, SEVERITY_TEXT_COLORS } from '@/lib/severity-colors'
+import { SEVERITY_DOT_COLORS } from '@/lib/severity-colors'
 import { copyToClipboard } from '@/lib/clipboard'
 import { Can, Permission, usePermissions } from '@/lib/permissions'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { safeAvatarSrc } from '@/lib/safe-href'
-import { SEVERITY_LEVELS, compareSeverity } from '@/lib/severity'
+import { SEVERITY_LEVELS } from '@/lib/severity'
 import type { CriticalityLevel } from '@/lib/criticality'
 import { formatDate } from '@/lib/app-locale'
 
@@ -706,12 +708,15 @@ function OverviewTab({
   findings,
   activities,
   onScan,
+  onOpenTab,
 }: {
   repository: Repository
   branches: BranchDetail[]
   findings: FindingDetail[]
   activities: ActivityLog[]
   onScan?: () => void
+  /** Opens another tab of the workspace (a figure's list). */
+  onOpenTab?: (tab: 'findings' | 'branches') => void
 }) {
   const { t } = useTranslation()
   const router = useRouter()
@@ -731,20 +736,16 @@ function OverviewTab({
   const highCount = sevCounts.high
   // The repo carries ingested findings but OpenCTEM hasn't mapped its branches yet.
   const neverScanned = !repository.last_scanned_at && branches.length === 0
-  // Real security posture always available from findings — used to fill the
-  // left card even before any branch is scanned (no more empty dead-space).
-  const topFindings = [...findings]
-    .sort((a, b) => compareSeverity(a.severity, b.severity))
-    .slice(0, 5)
 
   return (
     <div className="space-y-6">
       {neverScanned && (
-        <div className="flex items-center gap-3 rounded-xl border bg-card p-4">
+        // On a phone the button goes under the text instead of squeezing it.
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card p-4">
           <div className="bg-primary/10 text-primary flex h-9 w-9 shrink-0 items-center justify-center rounded-lg">
             <Play className="h-4 w-4" />
           </div>
-          <div className="min-w-0 flex-1">
+          <div className="min-w-0 flex-1 basis-56">
             <p className="text-sm font-medium">
               {t(
                 'assets.repository.notScannedYet',
@@ -766,120 +767,65 @@ function OverviewTab({
           )}
         </div>
       )}
-      {/* Key Metrics */}
-      <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription className="flex items-center gap-2">
-              <AlertTriangle className="h-4 w-4 text-muted-foreground" />
-              Critical/High
-            </CardDescription>
-            <CardTitle className={cn('text-3xl', SEVERITY_TEXT_COLORS.critical)}>
-              {criticalCount + highCount}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="pt-0">
-            <p className="text-xs text-muted-foreground">
-              {t(
-                'assets.repository.overview.totalFindings',
-                '{count, plural, one {# total finding} other {# total findings}}',
-                {
-                  count: findings.length,
-                }
-              )}
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card className={overdueFindingsCount > 0 ? 'border-destructive/50' : ''}>
-          <CardHeader className="pb-2">
-            <CardDescription className="flex items-center gap-2">
-              <Timer className="h-4 w-4 text-muted-foreground" />
-              {t('assets.repository.overview.slaOverdue', 'SLA overdue')}
-            </CardDescription>
-            <CardTitle
-              className={cn(
-                'text-3xl',
-                overdueFindingsCount > 0 ? 'text-destructive' : 'text-foreground'
-              )}
-            >
-              {overdueFindingsCount}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="pt-0">
-            <p className="text-xs text-muted-foreground">
-              {t(
-                'assets.repository.overview.warnings',
-                '{count, plural, one {# warning} other {# warnings}}',
-                {
-                  count: slaWarningsCount,
-                }
-              )}
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription className="flex items-center gap-2">
-              <GitBranch className="h-4 w-4 text-muted-foreground" />
-              {t('assets.repository.overview.branches', 'Branches')}
-            </CardDescription>
-            <CardTitle
-              className={cn('text-3xl', neverScanned ? 'text-muted-foreground' : 'text-foreground')}
-            >
-              {neverScanned ? '—' : branches.length}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="pt-0">
-            <p className="text-xs text-muted-foreground">
-              {neverScanned
-                ? t('assets.repository.overview.scanToMapBranches', 'scan to map branches')
-                : t('assets.repository.overview.passing', '{count} passing', {
-                    count: branches.filter((b) => b.scan_status === 'passed').length,
-                  })}
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription className="flex items-center gap-2">
-              <Package className="h-4 w-4 text-muted-foreground" />
-              {t('assets.repository.overview.components', 'Components')}
-            </CardDescription>
-            <CardTitle
-              className={cn(
-                'text-3xl',
-                !repository.components_summary?.total ? 'text-muted-foreground' : 'text-foreground'
-              )}
-            >
-              {repository.components_summary?.total ? repository.components_summary.total : '—'}
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="pt-0">
-            <p className="text-xs text-muted-foreground">
-              {repository.components_summary?.total
-                ? t('assets.repository.overview.vulnerable', '{count} vulnerable', {
-                    count: repository.components_summary?.vulnerable || 0,
-                  })
-                : t('assets.repository.overview.scanToBuildSbom', 'scan to build SBOM')}
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="pb-2">
-            <CardDescription className="flex items-center gap-2">
-              <Activity className="h-4 w-4 text-muted-foreground" />
-              {t('assets.overview2.riskScore', 'Risk score')}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="pt-0">
-            <RiskScoreBadge score={repository.risk_score} size="lg" />
-          </CardContent>
-        </Card>
-      </div>
+      {/* Key figures: the shared metric strip, each number opening the tab it counts. */}
+      <MetricStrip
+        items={[
+          {
+            key: 'critical-high',
+            label: t('assets.repository.overview.criticalHighShort', 'Critical and high'),
+            value: criticalCount + highCount,
+            tone: 'danger',
+            hint: t(
+              'assets.repository.overview.totalFindings',
+              '{count, plural, one {# total finding} other {# total findings}}',
+              { count: findings.length }
+            ),
+            onClick: onOpenTab ? () => onOpenTab('findings') : undefined,
+          },
+          {
+            key: 'sla-overdue',
+            label: t('assets.repository.overview.slaOverdue', 'SLA overdue'),
+            value: overdueFindingsCount,
+            tone: 'danger',
+            hint: t(
+              'assets.repository.overview.warnings',
+              '{count, plural, one {# warning} other {# warnings}}',
+              { count: slaWarningsCount }
+            ),
+            onClick: onOpenTab ? () => onOpenTab('findings') : undefined,
+          },
+          {
+            key: 'branches',
+            label: t('assets.repository.overview.branches', 'Branches'),
+            value: neverScanned ? <EmptyCell /> : branches.length,
+            hint: neverScanned
+              ? t('assets.repository.overview.scanToMapBranches', 'scan to map branches')
+              : t('assets.repository.overview.passing', '{count} passing', {
+                  count: branches.filter((b) => b.scan_status === 'passed').length,
+                }),
+            onClick: onOpenTab && !neverScanned ? () => onOpenTab('branches') : undefined,
+          },
+          {
+            key: 'components',
+            label: t('assets.repository.overview.components', 'Components'),
+            value: repository.components_summary?.total ? (
+              repository.components_summary.total
+            ) : (
+              <EmptyCell />
+            ),
+            hint: repository.components_summary?.total
+              ? t('assets.repository.overview.vulnerable', '{count} vulnerable', {
+                  count: repository.components_summary?.vulnerable || 0,
+                })
+              : t('assets.repository.overview.scanToBuildSbom', 'scan to build SBOM'),
+          },
+          {
+            key: 'risk',
+            label: t('assets.overview2.riskScore', 'Risk score'),
+            value: <RiskScoreBadge score={repository.risk_score} size="lg" />,
+          },
+        ]}
+      />
 
       {/* Two column layout */}
       <div className="grid gap-6 lg:grid-cols-2">
@@ -966,9 +912,7 @@ function OverviewTab({
                   <div className="flex items-center gap-3 p-3 rounded-lg bg-muted/50">
                     <Avatar className="h-8 w-8">
                       <AvatarImage src={safeAvatarSrc(defaultBranch.last_commit_author_avatar)} />
-                      <AvatarFallback>
-                        {defaultBranch.last_commit_author?.[0] || '?'}
-                      </AvatarFallback>
+                      <AvatarFallback>{initials(defaultBranch.last_commit_author)}</AvatarFallback>
                     </Avatar>
                     <div className="flex-1 min-w-0">
                       <p className="text-sm truncate">{defaultBranch.last_commit_message}</p>
@@ -1028,29 +972,6 @@ function OverviewTab({
                     </span>
                   </div>
                 </div>
-
-                {/* Top findings — replaces the previously-empty branch panel */}
-                {topFindings.length > 0 && (
-                  <div className="divide-y rounded-lg border">
-                    {topFindings.map((f) => {
-                      const dot: Record<Severity, string> = SEVERITY_DOT_COLORS
-                      return (
-                        <button
-                          key={f.id}
-                          type="button"
-                          onClick={() => router.push(`/findings/${f.id}`)}
-                          className="hover:bg-muted/50 flex w-full items-center gap-2.5 px-3 py-2 text-start"
-                        >
-                          <span className={cn('h-2 w-2 shrink-0 rounded-full', dot[f.severity])} />
-                          <span className="flex-1 truncate text-sm">{f.title}</span>
-                          <span className="text-muted-foreground shrink-0 text-xs capitalize">
-                            {f.severity}
-                          </span>
-                        </button>
-                      )
-                    })}
-                  </div>
-                )}
 
                 <p className="text-muted-foreground flex items-center gap-1.5 text-xs">
                   <GitBranch className="h-3.5 w-3.5" />
@@ -1132,7 +1053,7 @@ function OverviewTab({
                   {finding.assigned_to_name && (
                     <Avatar className="h-6 w-6">
                       <AvatarImage src={safeAvatarSrc(finding.assigned_to_avatar)} />
-                      <AvatarFallback>{finding.assigned_to_name[0]}</AvatarFallback>
+                      <AvatarFallback>{initials(finding.assigned_to_name)}</AvatarFallback>
                     </Avatar>
                   )}
                 </div>
@@ -1743,7 +1664,7 @@ function FindingsTab({
                     {/* Title leads; the raw UUID is dropped from the row (it's
                         machine noise — the row is clickable to the detail page). */}
                     <h4 className="font-medium leading-snug">{finding.title}</h4>
-                    {finding.description && finding.description !== finding.title && (
+                    {descriptionAddsInfo(finding.title, finding.description) && (
                       <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">
                         {finding.description}
                       </p>
@@ -1802,7 +1723,7 @@ function FindingsTab({
                         <Avatar className="h-5 w-5">
                           <AvatarImage src={safeAvatarSrc(finding.assigned_to_avatar)} />
                           <AvatarFallback className="text-xs">
-                            {finding.assigned_to_name[0]}
+                            {initials(finding.assigned_to_name)}
                           </AvatarFallback>
                         </Avatar>
                         <span className="text-xs text-muted-foreground">
@@ -2490,10 +2411,10 @@ export function RepositoryWorkspace({ repositoryId }: { repositoryId: string }) 
                     {STATUS_LABELS[repository.status]}
                   </Badge>
                 </div>
-                <p className="text-muted-foreground mb-2">
-                  {repository.description ||
-                    t('assets.repository.header.noDescription', 'No description')}
-                </p>
+                {/* No placeholder for a missing description: the header says nothing then. */}
+                {repository.description && (
+                  <p className="text-muted-foreground mb-2">{repository.description}</p>
+                )}
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
                   <span className="flex items-center gap-1">
                     {repository.visibility === 'private' ? (
@@ -2667,6 +2588,9 @@ export function RepositoryWorkspace({ repositoryId }: { repositoryId: string }) 
               findings={findings}
               activities={activities}
               onScan={() => setShowScanDialog(true)}
+              onOpenTab={(tab) => {
+                if (tab !== 'branches' || branchesEnabled) setActiveTab(tab)
+              }}
             />
           </TabsContent>
 

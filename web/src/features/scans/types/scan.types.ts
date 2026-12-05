@@ -18,27 +18,8 @@ import type { Status } from '@/features/shared/types'
 
 export type ScanType = 'full' | 'quick' | 'custom' | 'compliance'
 
-// ============================================
-// SCAN MODE (Single vs Workflow)
-// ============================================
-
+/** How a scan runs: one tool, or a scan workflow. */
 export type ScanMode = 'single' | 'workflow'
-
-export const SCAN_MODE_CONFIG: Record<
-  ScanMode,
-  { label: string; description: string; icon: string }
-> = {
-  single: {
-    label: 'Single Scan',
-    description: 'Run a one-time scan with custom configuration',
-    icon: 'radar',
-  },
-  workflow: {
-    label: 'Workflow Scan',
-    description: 'Use a predefined workflow with multiple scan tools',
-    icon: 'git-branch',
-  },
-}
 
 // ============================================
 // SENSOR PREFERENCE (Platform Sensor Selection)
@@ -293,22 +274,6 @@ export const DEFAULT_NEW_SCAN: NewScanFormData = {
 // ============================================
 
 export type SensorType = 'tenant' | 'platform'
-
-export const SENSOR_TYPE_CONFIG: Record<
-  SensorType,
-  { label: string; description: string; color: string }
-> = {
-  tenant: {
-    label: 'Your Sensor',
-    description: "Running on your organization's deployed sensor",
-    color: 'blue',
-  },
-  platform: {
-    label: 'Platform Sensor',
-    description: "Running on the platform's managed infrastructure",
-    color: 'purple',
-  },
-}
 
 // ============================================
 // SCAN ENTITY (for listing)

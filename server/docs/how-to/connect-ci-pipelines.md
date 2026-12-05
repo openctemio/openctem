@@ -85,8 +85,19 @@ its snippet. The fields:
   `pull_request_target`, `workflow_run` and `issue_comment` can run fork code
   with your repository's identity (a comment job that checks out the
   commented pull request), so they are refused while this is off.
-- **Default branch**: the baseline used until the platform learns the
-  repository's default branch.
+- **Default branch**: the fallback baseline. The run's default branch is,
+  in order: a default branch an administrator set on the repository asset
+  (never replaced automatically); else, for GitLab, the project's default
+  branch as the organization's GitLab connection reads it when a connected
+  group holds the project (see
+  [GitLab merge request feedback](gitlab-merge-request-feedback.md)), which
+  is then also recorded on the repository, replacing a default inferred from
+  earlier runs or imported; else the repository's stored default branch;
+  else this value. Without a stored default or a connection, set it to the
+  repositories' real default branch: a run of any other branch never counts
+  as a default-branch run, so a wrong value leaves the repository without a
+  baseline and without findings closed by CI. Repositories with different
+  default branches then need one trust configuration each.
 - **Audience**: default `openctem:tenant:<organization id>`. Every provider
   but Azure Pipelines (one fixed audience) must use an audience that contains
   the organization id, so a token minted for one organization is refused by
@@ -146,7 +157,8 @@ and a bundle image (`ghcr.io/openctemio/ci`), a GitHub Action, GitLab CI
 templates and examples for Azure Pipelines, Bitbucket Pipelines, CircleCI and
 Jenkins. Capabilities: `sast` (opengrep with the signed OpenCTEM rules pack), `sca` (trivy), `secrets`
 (betterleaks), `iac` (trivy), `container` (trivy). Pin a release tag (the
-examples use `v0.5.0`; v0.5.0 needs a platform release after v0.28.0, see
+examples use `v0.5.1`, the release the console's snippets pin; v0.5.0 and
+later need a platform release after v0.28.0, see
 the public docs' CI reference) or a commit, never a branch.
 
 ### GitHub Actions
@@ -160,7 +172,7 @@ on:
 
 jobs:
   openctem:
-    uses: openctemio/ci/.github/workflows/scan.yml@v0.5.0
+    uses: openctemio/ci/.github/workflows/scan.yml@v0.5.1
     with:
       capabilities: sast,sca,secrets,iac
       api-url: https://openctem.example.com
@@ -173,8 +185,8 @@ jobs:
 
 Each capability runs in its own job and reports into one OpenCTEM CI run; a
 final gate job asks the platform for the verdict. A single-job variant
-(`uses: openctemio/ci@v0.5.0`) and every input are documented in
-[openctemio/ci docs/github.md](https://github.com/openctemio/ci/blob/v0.5.0/docs/github.md).
+(`uses: openctemio/ci@v0.5.1`) and every input are documented in
+[openctemio/ci docs/github.md](https://github.com/openctemio/ci/blob/v0.5.1/docs/github.md).
 Fork pull requests get no OIDC token from GitHub; the scan then runs without
 uploading, which is intended.
 
@@ -182,7 +194,7 @@ uploading, which is intended.
 
 ```yaml
 include:
-  - remote: https://raw.githubusercontent.com/openctemio/ci/v0.5.0/gitlab/templates/all.yml
+  - remote: https://raw.githubusercontent.com/openctemio/ci/v0.5.1/gitlab/templates/all.yml
 
 variables:
   OPENCTEM_API_URL: https://openctem.example.com
@@ -191,7 +203,10 @@ variables:
 
 Each job requests an ID token with the audience
 `openctem:tenant:<organization id>`, which must equal the trust configuration's
-audience. Step by step: [Run OpenCTEM security scans in GitLab CI/CD](gitlab-ci.md).
+audience (GitLab 16.1 or later expands the variable in it). On a self-managed
+GitLab the trust's issuer is the job's `CI_SERVER_URL` exactly, with its port
+and path. Step by step, including older GitLab, private networks and
+pipelines without internet access: [Run OpenCTEM security scans in GitLab CI/CD](gitlab-ci.md).
 
 Merge requests from forks run in the fork's project by default, whose path does
 not match your rules. If you run them in the parent project, turn on
@@ -200,7 +215,7 @@ them.
 
 ### Azure Pipelines, Bitbucket Pipelines, CircleCI, Jenkins
 
-See the [examples in openctemio/ci](https://github.com/openctemio/ci/tree/v0.5.0/examples)
+See the [examples in openctemio/ci](https://github.com/openctemio/ci/tree/v0.5.1/examples)
 (`azure-devops`, `bitbucket`, `circleci`, `jenkins`). In the trust configuration each of these providers asks
 for what names your CI organization (Azure DevOps organization, Bitbucket
 workspace, CircleCI organization, Jenkins controller issuer); Jenkins needs its
@@ -236,6 +251,16 @@ counts them in `findings_dropped_out_of_scope`. A VEX document is stored on
 the repository's matching findings only and never closes a finding. Files
 are read under the same limits as a person's import (no XML entities, size,
 depth and archive limits).
+
+File paths are made relative to the repository before the findings are
+keyed, so a tool that writes the job's absolute paths keys the same finding
+as a scan of the same file from anywhere else: `./src/a.py` and `src\a.py`
+become `src/a.py`, and an absolute path is cut after the checkout directory,
+found by the repository's own path (GitLab `/builds/group/project/src/a.py`,
+also with a runner's `<runner>/<slot>/` directories; GitHub Actions
+`/srv/runner/work/api/api/src/a.py` or `D:\a\api\api\src\a.py`). An
+absolute path that names neither stays as it is: run the tool from the
+checkout with relative paths when the job clones somewhere else.
 
 ## 4. The verdict
 
@@ -307,7 +332,7 @@ says how it ran, never "offline":
 | Fresh | it ran within its expected cadence |
 | Stale | it missed two scheduled cycles, or has been silent for three times its usual interval (7 to 30 days) |
 | Failing | its last default-branch run failed the gate |
-| Degraded | scanners failed in its last run, or its runner is older than the minimum supported version |
+| Degraded | scanners failed in its last run, or its runner is older than the minimum supported version. Open the pipeline: it says which scanner failed, why, and what to do ([A degraded pipeline](#a-degraded-pipeline)) |
 | Archived · Revoked · Never | inactive: idle for 90 days, its trust configuration was disabled or deleted, or only fork runs so far. Hidden unless you show inactive rows; nothing is deleted, and the next run brings it back |
 
 Disabling or deleting a trust configuration revokes its pipelines and stops
@@ -354,3 +379,52 @@ A job refused for something no rule decides (a replayed token, missing claims, a
 | `legacy_audience` in Recent refused pipelines | During the 90 days, a pipeline that is new, or that already used the new audience once, requested the old audience: update it to the current snippet. After the 90 days the old audience no longer verifies at all, so nothing is listed and the job sees only `401` |
 | GitHub: "The nested job 'scan' is requesting 'security-events: write'" | Grant `security-events: write` to the job that calls the reusable workflow |
 | `401` on upload after a long scan | The 15-minute run token expired; shorten the time between the token exchange and the verdict |
+| The job cannot reach OpenCTEM, trivy cannot download its database, a private CA, a read-only file system or another user than the image's | The runner's environment: see [GitLab CI troubleshooting](gitlab-ci.md#the-runners-environment); the same variables apply to the other CI systems |
+
+### A degraded pipeline
+
+A pipeline is **Degraded** when its last evaluated run reported a scanner
+that did not finish cleanly, or when its runner is older than the minimum
+supported release. The list row names the reason; open the pipeline
+(**Overview**, **Execution issues**) or the run (**Scan failures**) for one
+line per problem:
+
+- `Scanner <capability> (<tool>) <what happened>: <why and what to do>`, for
+  each capability the job reported as not clean. The run's verdict carries the
+  same list (`scan_problems`), and the pipeline detail returns the last
+  evaluated run's (`GET /api/v1/ci/pipelines/{id}`, `scan_health`).
+- `Runner <version> is older than the minimum <min>; update the image from the
+  Pipeline snippet (recommended: <latest>)`. The pipeline returns both
+  versions (`min_version`, `latest_version`).
+
+What happened (`state`):
+
+| State | Meaning |
+|---|---|
+| `failed` | the scanner failed |
+| `partial` | it stopped part way; what it found before failing was uploaded, marked partial (never read as a clean scan) |
+| `not_uploaded` | it ran, but its results did not reach OpenCTEM |
+| `missing` | it did not run: the job recorded no result for it (for example the scan step was skipped or removed) |
+| `failed_earlier` | it failed in an earlier attempt of the same pipeline run, and no report of it arrived since |
+
+Why (`reason`, a fixed word the CI runner sends; the scanner's own message
+stays in the job log):
+
+| Reason | What to do |
+|---|---|
+| `scan_failed` | The scanner exited with an error. Open the job log for its message: a tool missing from the runner image, or a wrong scanner setting, shows there |
+| `timeout` | The scanner ran out of time. Raise the job timeout or narrow what it scans (paths, excluded folders) |
+| `redaction_failed` | Its output could not be cleaned of secrets, so nothing was sent. The job log names the file it stopped on |
+| `cache_in_checkout` | The scanner cache is inside the repository checkout. Move the cache folder outside the checkout |
+| `no_oidc` | The job has no OIDC token. GitLab: `id_tokens`; GitHub: `permissions: id-token: write`, as in the Pipeline snippet |
+| `not_configured` | Reporting to OpenCTEM is not set up in the job. Copy the variables from the Pipeline snippet |
+| `http_<status>` | OpenCTEM answered the upload with that status. The job log has the message |
+| `refused` | OpenCTEM refused the upload: check that the trust configuration admits the job, then run it again |
+| `network` | The upload could not reach OpenCTEM: check that the runner can reach the platform address |
+
+A runner that reports only a count of failed scanners (`scan_failures`)
+names none: the console then says so and points to the job log of the last
+run. Update the runner image to get one line per scanner. The state and
+reason words are labels the job sends: they are sanitized and capped
+(64 characters, 64 capabilities) and never carry file paths or scanner
+output.

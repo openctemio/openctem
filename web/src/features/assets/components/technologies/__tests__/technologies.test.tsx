@@ -118,4 +118,75 @@ describe('AssetTechnologiesTab', () => {
     wrap(<AssetTechnologiesTab assetId="a1" />)
     expect(await screen.findByText('No technologies detected')).toBeInTheDocument()
   })
+
+  it('links a technology to the open findings matched on its software', async () => {
+    api.get.mockResolvedValue({
+      data: [
+        {
+          name: 'PHP',
+          version: '7.4.33',
+          category: 'language',
+          kind: 'software',
+          confidence: 0,
+          source: 'httpx',
+          first_seen_at: '2026-10-27T00:00:00Z',
+          last_seen_at: '2026-10-27T00:00:00Z',
+          still_reported: false,
+          open_findings: 10,
+          finding_component_ids: ['v-1'],
+          finding_versions: ['7.4.33'],
+        },
+        {
+          name: 'nginx',
+          category: 'web_server',
+          kind: 'software',
+          confidence: 0,
+          source: 'httpx',
+          first_seen_at: '2026-10-27T00:00:00Z',
+          last_seen_at: '2026-11-09T00:00:00Z',
+          still_reported: true,
+        },
+      ],
+    })
+    wrap(<AssetTechnologiesTab assetId="a1" />)
+    const link = await screen.findByRole('link', { name: '10 open findings' })
+    const href = new URL(link.getAttribute('href') ?? '', 'http://x')
+    expect(href.pathname).toBe('/findings')
+    expect(href.searchParams.get('asset_id')).toBe('a1')
+    expect(href.searchParams.get('component_id')).toBe('v-1')
+    expect(href.searchParams.get('status')).toBe('new,confirmed,in_progress,fix_applied')
+    // Same version as shown: no "matched on version" note.
+    expect(screen.queryByText(/matched on version/)).not.toBeInTheDocument()
+    // The latest scan no longer reported PHP: said, not hidden.
+    expect(screen.getAllByText('Not in the latest scan')).toHaveLength(1)
+    expect(screen.getAllByText('Source: HTTP probe (httpx)')).toHaveLength(2)
+  })
+
+  it('names software a service banner found', async () => {
+    api.get.mockResolvedValue({
+      data: [
+        {
+          name: 'Apache HTTP Server',
+          version: '2.4.41',
+          category: 'web_server',
+          kind: 'software',
+          confidence: 0,
+          source: 'software:service',
+          first_seen_at: '2026-10-27T00:00:00Z',
+          last_seen_at: '2026-10-27T00:00:00Z',
+          still_reported: false,
+          open_findings: 2,
+          finding_component_ids: ['v-2', 'v-3'],
+          finding_versions: ['2.4.41', '2.4.40'],
+        },
+      ],
+    })
+    wrap(<AssetTechnologiesTab assetId="a1" />)
+    expect(await screen.findByText('Source: Service banner')).toBeInTheDocument()
+    expect(screen.getByText('(matched on version 2.4.40)')).toBeInTheDocument()
+    const link = screen.getByRole('link', { name: '2 open findings' })
+    expect(
+      new URL(link.getAttribute('href') ?? '', 'http://x').searchParams.get('component_id')
+    ).toBe('v-2,v-3')
+  })
 })

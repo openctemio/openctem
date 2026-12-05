@@ -97,6 +97,11 @@ sensor-protocol:
   - server/internal/infra/http/handler/sensor_v3_bridge.go
   - server/internal/app/sensorpairing/**
   - server/deploy/gateway/**
+  # External attack-surface sync: link keys, pairing, sealed objects from
+  # outside the network, and the relay's uploads.
+  - server/internal/app/edgesync/**
+  - server/internal/infra/http/handler/edge_link_handler.go
+  - server/internal/infra/http/handler/edge_sync_upload_handler.go
 
 # The scope gate: what may be scanned, approvals and attestations.
 scope-gate:

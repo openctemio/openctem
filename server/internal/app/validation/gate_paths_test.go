@@ -24,6 +24,7 @@ var commandProducers = map[string]string{
 	"internal/app/proxypool/test.go":            "proxy_test: no asset target; the sensor fetches the platform's own echo address through the pool under test",
 	"internal/app/tenablesc/service.go":         "connector_sync: no target; the sensor reads Tenable.sc, sends no traffic at an asset",
 	"internal/app/tenablesc/scan.go":            "connector_scan: targets from the scan trigger (resolveScanTargets + ResolveDispatchTargets in scan/connector.go) or the coverage Scheduler.gateBatch",
+	"internal/app/edgesync/sync.go":             "connector_sync: no asset target; a relay sensor of the organization ferries sealed pages to the mailbox, sends no traffic at an asset, and the sensor grant admits the payload",
 }
 
 // newCommandCall matches a call of the command domain constructor under any

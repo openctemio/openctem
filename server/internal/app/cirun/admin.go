@@ -38,6 +38,12 @@ type TrustConfigInput struct {
 	// SigningKeys: the provider's JWKS document, pasted (nil: none for a new
 	// trust, unchanged for an existing one; empty clears it).
 	SigningKeys *string
+	// ExpectedUpdatedAt (on a change) is the updated_at of the version the
+	// caller edited. When set and the stored configuration has changed since,
+	// the change is refused with cirun.ErrTrustConfigChanged. Nil: the change
+	// applies to the version read here (the repository still refuses it if
+	// another change lands in between).
+	ExpectedUpdatedAt *time.Time
 }
 
 // applySigningKeys sets the key source and the pasted keys from the input
@@ -127,6 +133,9 @@ func (s *Service) UpdateTrustConfig(ctx context.Context, tenantID, id shared.ID,
 	if err != nil {
 		return nil, err
 	}
+	if in.ExpectedUpdatedAt != nil && !in.ExpectedUpdatedAt.Equal(cur.UpdatedAt) {
+		return nil, cirun.ErrTrustConfigChanged
+	}
 	before := trustSnapshot(cur)
 	next := *cur
 	if in.Provider != "" && cirun.Provider(in.Provider) != cur.Provider {
@@ -138,6 +147,12 @@ func (s *Service) UpdateTrustConfig(ctx context.Context, tenantID, id shared.ID,
 	}
 	if in.ManageScope != nil {
 		next.ManageScope = *in.ManageScope
+	}
+	if next.Rules.AllRepositories && !cur.Rules.AllRepositories {
+		// Switched to every project of the GitLab: the same safe defaults
+		// as a new all-projects configuration (protected refs only, a notice
+		// per new group), which a later edit may turn off.
+		next.Rules.RequireProtectedRef, next.Rules.NotifyNewGroups = true, true
 	}
 	applySigningKeys(&next, in, s.now().UTC())
 	next.Normalize()

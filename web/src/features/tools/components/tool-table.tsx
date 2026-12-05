@@ -1,5 +1,6 @@
 'use client'
 
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 import type * as React from 'react'
 import { useMemo, useCallback } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
@@ -113,12 +114,12 @@ export function ToolTable({
                 <p className="flex items-center gap-1.5 truncate font-medium">
                   <span className="truncate">{toolDisplayName(item)}</span>
                   {item.tool && !item.tool.is_builtin && (
-                    <Badge variant="outline" className="text-[10px] font-normal">
+                    <Badge variant="outline" className="font-normal">
                       {t('scans.tools.badge.custom', 'Custom')}
                     </Badge>
                   )}
                   {!item.in_catalog && (
-                    <Badge variant="outline" className="text-[10px] font-normal">
+                    <Badge variant="outline" className="font-normal">
                       {t('scans.tools.badge.notInCatalog', 'Not in catalog')}
                     </Badge>
                   )}
@@ -150,7 +151,7 @@ export function ToolTable({
               {categoryDisplayName(row.original)}
             </Badge>
           ) : (
-            <span className="text-xs text-muted-foreground">–</span>
+            <EmptyCell />
           ),
       },
       {

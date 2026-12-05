@@ -42,6 +42,13 @@ const (
 	// repository; the report may change that repository asset and nothing
 	// else, and never resolves findings on a source's say-so.
 	BindingCIRun
+	// BindingEdge: a report an edge sensor wrote outside the network, in a
+	// page the platform opened and verified itself (RFC-159). Evidence,
+	// never authority: like an unsolicited report it creates assets and
+	// findings and updates open findings, but never changes an existing
+	// asset, never reopens a finding a person resolved, never resolves
+	// anything, and never moves another source's sighting (scan id, sensor).
+	BindingEdge
 )
 
 // Binding is the authority behind a report.
@@ -106,6 +113,19 @@ func CommandBinding(cmd *command.Command) Binding {
 // TrustedBinding is the binding of a server-side ingest.
 func TrustedBinding() Binding { return Binding{Kind: BindingTrusted} }
 
+// EdgeBinding is the binding of an edge page's report (RFC-159).
+func EdgeBinding() Binding { return Binding{Kind: BindingEdge} }
+
+// EdgeToolPrefix starts the tool name of every edge report ("edge:" and the
+// page's source adapter id). It is reserved: a report of any other binding
+// that names such a tool is refused, so the label cannot be borrowed.
+const EdgeToolPrefix = "edge:"
+
+// hasEdgeToolPrefix reports whether a tool name is an edge report's.
+func hasEdgeToolPrefix(tool string) bool {
+	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(tool)), EdgeToolPrefix)
+}
+
 // CIRunBinding binds a report to a CI run on one repository (RFC-051).
 func CIRunBinding(runID shared.ID, repository string) Binding {
 	id := runID
@@ -121,6 +141,8 @@ func (b Binding) String() string {
 		return "trusted"
 	case BindingCIRun:
 		return "ci_run"
+	case BindingEdge:
+		return "edge"
 	default:
 		return "unsolicited"
 	}
@@ -301,6 +323,9 @@ type alterScope struct {
 	// because its collector source owns them: their findings a person
 	// resolved stay resolved.
 	viaCollector map[shared.ID]bool
+	// evidenceOnly: an edge report (BindingEdge). Its sightings of existing
+	// findings keep their scan id, sensor and last-seen tool.
+	evidenceOnly bool
 }
 
 // dropUntrustedClaims clears, on an asset this report creates, the tracked
@@ -407,6 +432,8 @@ func newAlterScope(b Binding) *alterScope {
 		s.commandTool, s.commandType = b.Tool, b.CommandType
 	case BindingCIRun:
 		s.targets = newCoverTargets(b.Targets)
+	case BindingEdge:
+		s.evidenceOnly = true
 	}
 	return s
 }

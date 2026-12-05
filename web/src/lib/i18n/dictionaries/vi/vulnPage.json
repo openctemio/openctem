@@ -182,6 +182,7 @@
   "vulnPage.list.signal.emerging": "Mối đe dọa mới",
   "vulnPage.list.signal.exploit": "Có mã khai thác công khai",
   "vulnPage.list.signal.functional": "Có mã khai thác hoạt động",
+  "vulnPage.list.signal.label": "tín hiệu",
   "vulnPage.list.signal.more": "và {signals}",
   "vulnPage.list.signal.none": "Không có tín hiệu",
   "vulnPage.list.signal.pastSla": "{count} quá hạn SLA",

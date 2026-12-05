@@ -236,7 +236,7 @@ func (s *Service) judge(ctx context.Context, run *cirun.Run, in EvaluateInput, p
 		UploadsNotApplied:   in.uploadsNotApplied,
 		FindingsOverCap:     overCap,
 		MissingCapabilities: missing,
-		DefaultBranch:       run.IsDefaultBranch,
+		DefaultBranch:       defaultBranchRun(run),
 		Override:            override, Now: now, FindingURL: func(id shared.ID) string { return s.findingURL(run.TenantID, id) },
 	}
 	gv := cirun.Evaluate(gin)
@@ -275,6 +275,9 @@ func (s *Service) judge(ctx context.Context, run *cirun.Run, in EvaluateInput, p
 	}
 	s.refreshPipeline(ctx, run.TenantID, run.PipelineID)
 	s.auditVerdict(ctx, run, in, v)
+	// A clean, trusted run closes what it proved fixed (coverage_close.go).
+	s.closeCoveredFindings(ctx, run, runCloseInput{scanFailures: in.ScanFailures, failedCaps: len(failedCaps),
+		uploadsNotApplied: in.uploadsNotApplied, overCap: overCap})
 	return v, nil
 }
 
@@ -301,7 +304,7 @@ func (s *Service) storedVerdict(ctx context.Context, run *cirun.Run) (*Verdict, 
 // which the default list leaves out (docs/architecture/branch-only-findings.md).
 func gateFindingsPath(run *cirun.Run) string {
 	p := "/findings?asset_id=" + run.RepositoryAssetID.String()
-	if !run.IsDefaultBranch {
+	if !defaultBranchRun(run) {
 		p += "&branch_only=true"
 	}
 	return p
@@ -382,7 +385,7 @@ func (s *Service) newFindings(ctx context.Context, run *cirun.Run, findings []ci
 			}
 		}
 	}
-	if run.IsDefaultBranch {
+	if defaultBranchRun(run) {
 		cmp.branch = run.Branch
 		if baseline == nil {
 			return cmp, nil
@@ -461,7 +464,7 @@ func capabilityNames(cs []cirun.CapabilityState) []string {
 // only for a run whose branch and commit the provider signed, never for a
 // fork. nil when no baseline was recorded.
 func (s *Service) firstRunBaseline(ctx context.Context, run *cirun.Run) (*cirun.GateBaseline, error) {
-	if !run.IsDefaultBranch || !run.CommitVerified || run.Fork {
+	if !defaultBranchRun(run) || !run.CommitVerified {
 		return nil, nil //nolint:nilnil // no baseline recorded
 	}
 	b := &cirun.GateBaseline{TenantID: run.TenantID, RepositoryAssetID: run.RepositoryAssetID,
@@ -527,7 +530,7 @@ func (s *Service) baselineBranch(ctx context.Context, run *cirun.Run) (shared.ID
 //     organization's connection (the token signs none);
 //   - other providers: none, so the default branch is the baseline.
 func (s *Service) verifiedBaseRef(ctx context.Context, run *cirun.Run) string {
-	if run.PullRequest == "" || run.Fork {
+	if (run.PullRequest == "" && !gitlabMergeRequestEvent(run)) || run.Fork {
 		return ""
 	}
 	switch run.Provider {
@@ -545,13 +548,22 @@ func (s *Service) gitlabTargetBranch(ctx context.Context, run *cirun.Run) string
 	if s.gitlab == nil {
 		return ""
 	}
-	host, project, found := strings.Cut(strings.ToLower(run.Repository), "/")
-	iid, err := strconv.Atoi(run.PullRequest)
-	if !found || host == "" || project == "" || err != nil || iid <= 0 {
+	host, project, found := gitlabRunProject(run)
+	if !found || host == "" || project == "" {
 		return ""
 	}
 	api, _, err := s.gitlab.GitLabClientFor(ctx, run.TenantID, host, project)
 	if err != nil {
+		return ""
+	}
+	// A merge request pipeline whose token named only its source branch.
+	mrRun, err := gitlabMergeRequestRun(ctx, api, project, run)
+	if err != nil {
+		s.log.Debug("ci gate: merge request pipeline not read", "run_id", run.ID.String())
+		return ""
+	}
+	iid, err := strconv.Atoi(mrRun.PullRequest)
+	if err != nil || iid <= 0 {
 		return ""
 	}
 	mr, err := api.MergeRequest(ctx, project, iid)
@@ -675,7 +687,7 @@ func (s *Service) BaselineDiff(ctx context.Context, run *cirun.Run, fingerprints
 // and merged). Duplicates of an open request are skipped. Audited; best
 // effort: a failure is logged and never changes the verdict.
 func (s *Service) requestRepoExceptions(ctx context.Context, run *cirun.Run, exceptions []cirun.RepoException) {
-	if len(exceptions) == 0 || !run.IsDefaultBranch || run.Fork || !run.CommitVerified {
+	if len(exceptions) == 0 || !defaultBranchRun(run) || !run.CommitVerified {
 		return
 	}
 	actor := Actor{Email: ciActor(cirun.Claims{Provider: run.Provider, Actor: run.Actor})}

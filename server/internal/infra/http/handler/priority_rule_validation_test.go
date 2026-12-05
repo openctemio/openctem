@@ -24,7 +24,7 @@ func TestPriorityRuleWrite_RefusesInvalidConditions(t *testing.T) {
 		req := httptest.NewRequest(method, "/api/v1/priority-rules", bytes.NewBufferString(body))
 		req = req.WithContext(context.WithValue(req.Context(), middleware.TenantIDKey, tenant))
 		rr := httptest.NewRecorder()
-		fn(rr, req)
+		fn(rr, withPathID(req))
 		return rr.Code
 	}
 

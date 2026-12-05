@@ -5,7 +5,7 @@
 import { describe, expect, it } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import type { ColumnDef } from '@tanstack/react-table'
-import { DataTable } from '../data-table'
+import { CELL_CONTROL_WHOLE_CLASS, DataTable } from '../data-table'
 
 type Row = { id: string; name: string; due: string; owner: string }
 const columns: ColumnDef<Row>[] = [
@@ -134,5 +134,44 @@ describe('DataTable cut cells', () => {
     const cell = screen.getAllByText('alpha')[0].closest('td')!
     expect(cell.className).toContain('sticky')
     expect(cell.className).not.toContain('overflow-hidden')
+  })
+  it('keeps a switch whole in a one-line cell, with the box around it', () => {
+    // /scans Schedule at 1440 and 1280: the plain box around the switch (its
+    // spinner overlay) became a truncating box, shrank, and squeezed the
+    // switch to a half moon.
+    render(
+      <DataTable
+        columns={[
+          columns[0],
+          {
+            accessorKey: 'due',
+            header: 'Schedule',
+            meta: { kind: 'text', label: 'Schedule' },
+            cell: () => (
+              <div className="flex min-w-0 items-center gap-2">
+                <div className="relative">
+                  <button type="button" role="switch" aria-checked="true" aria-label="on" />
+                </div>
+                <span>Daily</span>
+              </div>
+            ),
+          },
+        ]}
+        data={rows}
+        getRowId={(r) => r.id}
+        pagination={{ pageIndex: 0, pageSize: 25 }}
+        onPaginationChange={() => {}}
+      />
+    )
+    const td = screen.getAllByRole('switch', { name: 'on' })[0].closest('td')!
+    for (const rule of CELL_CONTROL_WHOLE_CLASS.split(' ')) expect(td.className).toContain(rule)
+    // The rules name the control and the box that only wraps it.
+    expect(CELL_CONTROL_WHOLE_CLASS).toContain(
+      ':has(>:is([role=switch],[role=checkbox],[role=radio]))]:shrink-0'
+    )
+    expect(CELL_CONTROL_WHOLE_CLASS).toContain(
+      ':has(>:is([role=switch],[role=checkbox],[role=radio]))]:overflow-visible'
+    )
+    expect(CELL_CONTROL_WHOLE_CLASS).toContain('[role=radio])]:max-w-none')
   })
 })

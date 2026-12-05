@@ -196,7 +196,10 @@ no kind is `text`, even when it holds the name), and render it with `RowNameLink
 name is its title. Any other value (a description, an owner, an e-mail, a source, a list of scopes, a
 duration) goes in `CellText`: it wraps (an address at its separators), and past two lines it ends in an
 ellipsis with its full text as the title. `StackedCell truncate` holds each line to two lines the same
-way. A column header never ends in an ellipsis: it wraps. A date stays on one line (the `date` kind is
+way. A name with a description or a type beside it (a role and what it is for, a resource and its kind)
+stays on one line with `CellNameLine`: the name, its marks, then the note, muted, which takes only the
+room the name leaves and is cut first, its full text as the title. A list cell never stacks a second
+line under the name (decision D6). A column header never ends in an ellipsis: it wraps. A date stays on one line (the `date` kind is
 as wide as "25 thg 11, 2026"); a relative time wraps between its words in a column narrower than its
 kind.
 
@@ -330,6 +333,9 @@ Every page, top to bottom:
      `src/config/section-tabs.ts` and passed as the sidebar item's `sections`
      (the sidebar shows ONE row for the section; the command palette lists
      each tab; never a third sidebar level).
+     Each tab is its own page with its own description; over route tabs the
+     header's description holds two lines from sm (`PageStack`), so the strip
+     stays in place when switching tabs.
    - **In-page tabs** (`<Tabs>`, underline style only, active tab in the URL)
      on detail pages, drawers and dialogs, or on a page without section tabs.
    - **Never a second tab row**, and never a segmented control under the tabs.
@@ -884,19 +890,24 @@ reference.
      (the page anatomy holds it at 160 px and more from 1440 px; optional
      columns drop before it goes under).
   2. Spare room: a value longer than its cap grows to its whole length
-     (never cut meaning when there is room). A short title then reaches
-     240 px (`TITLE_COMFORT`), at most 48 px past its longest name. No other column grows past its content, and a
-     page's `minWidth` never holds a column wider than its content: the room
-     left goes to the row's end (the row menu column, end-aligned, else an
-     empty end column the table draws), so the columns sit side by side with
-     one gap and no blank room between them. A cell that folds its chips
+     (never cut meaning when there is room). Then the row's name (the first
+     `name` column) takes the room left, up to a page `maxWidth`: it is the
+     one column that flexes, so the other columns and the row menu sit
+     together at the row's end and a table of few columns leaves no blank
+     room before its row menu (decision D6). No other column grows past its
+     content, and a page's `minWidth` never holds a column wider than its
+     content. A table without a name column (or whose name reached its page
+     cap) gives the rest to the row's end (the row menu column, end-aligned,
+     else an empty end column the table draws). A cell that folds its chips
      (`useFitCount`) asks for the width of all of them (`data-fit-natural`),
      up to its cap, not for its folded self.
   3. Short room: optional columns drop first (`meta.dropOrder`: 1 drops first),
      while the title would get less than its content or 320 px; then the
-     flexible columns give way to their floor, the title only down to a
-     readable width (its names up to 240 px) until every other column is at
-     its floor, then to its own floor; a whole value
+     titles give way first, down to a readable width (their names up to
+     240 px, `TITLE_COMFORT`): no other column is cut while the name still
+     has room to give (D6); then the other flexible columns (free text,
+     chips) give way to their floor, then the other shrinkable ones; only
+     then the titles go to their own floor; a whole value
      (a chip, a date, a number, an id) never goes below its content, and
      neither does a column with a cell that cannot end in an ellipsis where
      its text sits (a time beside a badge in a flex row, a count after run
@@ -947,6 +958,14 @@ reference.
   the text beside it ends in its ellipsis first. Only when the frame has no
   room left after the drops does the status label end in its own ellipsis,
   its whole text in the cell's title; it is never cut bare.
+- **A cell with several chips is the shared `ChipList`** (signals, roles,
+  scopes, licenses, technologies, names; `LabelChips` for labels): one line,
+  as many whole chips as the cell holds (measured), then a "+N" that opens
+  the rest (click, tap or keyboard). A chip is never drawn across the cell's
+  edge. A chip that names a property of something else says whose it is
+  ("Asset: Medium", never a bare "Medium" beside a Severity column).
+  `chip-list-ratchet.test.ts` fails a `signals` or `tags` column built by hand;
+  the layout matrix's `chipCut` flags any chip across its column edge.
 - **A link in a one-line cell** that sits inside a box that truncates (a
   clamped line, a `truncate` box) ends in its own ellipsis; a link that is
   the cell's own line keeps its block box.
@@ -969,7 +988,10 @@ reference.
   fails a cell cut bare with no ellipsis (`cellClip`), an ellipsis while
   another column has the missing width unused (`needlessTruncation`), and a
   number column whose header and values sit at different sides
-  (`headerAlign`).
+  (`headerAlign`). It reports (report-only until a full sweep sets its debt)
+  a cell of any column but the name cut by its column on a content-sized
+  table while the name column is wider than its readable 240 px by at least
+  the missing width (`cutBesideName`, decision D6: the name gives way first).
 - **Density** (D14): `compact` (32px rows) or `comfortable` (40px). Single-line
   lists (findings, scans, sensors, single-line asset lists) default to
   compact; lists with multi-line rows (service rows, grouped cards on phones)
@@ -1134,8 +1156,8 @@ and no page rebuilds:
 ### Index pages
 
 An index page is an overview of links in groups (the settings overview, a
-section's overview). It is not a form, so it never sits in the reading
-column: `SettingsPage wide` (or the page's full width), the groups in
+section's overview). It sits in the same settings column as every other
+settings page (`SettingsPage`; the frame owns the one width), the groups in
 `IndexGroups` and each group's links in `IndexLinkList`
 (`@/features/shared`, `index-grid.tsx`):
 
@@ -1153,14 +1175,13 @@ Every settings page is built from the same parts (`@/features/shared`):
 
 - **`SettingsPage`** is the frame: `Main`, `PageStack`, the `PageHeader` (the
   only h1; the phone bar repeats it once it scrolls away) and one column of
-  sections at a reading width (`--settings-col`, class `max-w-settings`),
-  16px apart. It also draws the three states every page shares: `state="loading"`
+  sections at the one settings width (`--settings-col`, class `max-w-settings`),
+  16px apart, for forms and lists alike: a page never sets its own width. It also draws the three states every page shares: `state="loading"`
   (header and skeleton rows), `state="error"` (the failure with Retry; saved
   values are never replaced by defaults) and `readOnly` (the "View only"
   notice; the page disables its own controls). A settings page that is a list
-  passes `wide` and uses the list kit unchanged. The header shares the column:
-  on a form page it is as wide as the form (its actions end where the form
-  ends), on a `wide` list page both use the full width.
+  uses the list kit unchanged inside the same column. The header shares the
+  column: its actions end where the sections end.
 - **`SettingsSection framed`** is a section: no card and no fill, a hairline
   above every section but the first, the title (`text-section`), one line of
   description, an optional quiet `meta` note ("Last changed by ...") and
@@ -1680,7 +1701,10 @@ items (label, `onSelect` or `href`, optional `group`, `icon`, `destructive`,
 object's name (`title`) and the sheet's purpose (`label`).
 
 - A menu never holds one item: a single non-destructive action with an icon
-  renders as that button, in the trigger's place and size. A lone destructive
+  renders as that button, in the trigger's place and size; one without an icon
+  renders as a small outline button with its label (a disabled one names its
+  reason). The menu decides this itself, so a page never special-cases a lone
+  item and gets no development warning for it. A lone destructive
   action (Delete, Remove, Revoke, Disable) is exempt: it stays behind the "⋯"
   trigger, the one menu that may hold a single item, and a row's other direct
   action joins that menu. See `findings-list.md`, "More menu".
@@ -1695,6 +1719,10 @@ object's name (`title`) and the sheet's purpose (`label`).
   | At most 6 items (unavailable items count; dividers and a single heading do not), no submenu, no text field, every label within 2 lines, fits above or below the trigger unscrolled | Anchored menu: rows 44, 16 px gutter, placed like every anchored surface |
   | Anything else (more items, a submenu, a longer label, no room beside the trigger)                                                                                                  | Bottom sheet                                                             |
 
+- A page that opens a menu itself (the Add asset menu from `?new=asset` or the
+  "c a" chord) passes `open` and `onOpenChange` to `ActionMenu`; the menu is
+  then the anchored menu or the bottom sheet exactly as if it had been pressed.
+  A menu is never a hand-built dropdown on a phone.
 - The bottom sheet: the object's name as the title and a close button in a
   48 px header, rows 48 with 16 px text, no icons, groups split by a divider,
   the destructive group last in red, a submenu opened in place with a Back row,
@@ -1927,3 +1955,14 @@ user taps the field. With a mouse or trackpad the field gets focus on open.
   one control height per row, no English left in vi, no label without a value.
   Stored text shown as written (a dashboard's description) sits in an element
   with `translate="no"`, which the English check skips.
+
+### Route error screen
+
+Every route group's `error.tsx` renders `RouteErrorCard`
+(`features/shared/components/route-error-card.tsx`): a title and one sentence
+in plain words in the viewer's language (`errors.routeError.*`, en and vi), the
+error id, Try again (Reload after a deploy), Go back and Report a problem. It
+never names the internal route group. A boundary passes only the route for the
+error report, and a `back` target when the browser's history is the wrong way
+back. A tool id shown to people goes through `toolDisplayLabel`
+(`lib/tool-display-name.ts`, catalog `toolNames.*`), never raw.

@@ -1,5 +1,6 @@
 'use client'
 
+import { descriptionAddsInfo } from '@/features/findings/lib/description-adds-info'
 import { FindingTitleCell } from '@/features/findings/components/cells/finding-title-cell'
 import { findingLocation } from '@/features/findings/lib/finding-location'
 import * as React from 'react'
@@ -62,6 +63,12 @@ const typeConfig: Record<AssetFinding['type'], { label: string; icon: React.Elem
   exposure: { label: 'Exposure', icon: ExternalLink },
   secret: { label: 'Secret', icon: KeyRound },
   compliance: { label: 'Compliance', icon: Shield },
+}
+
+/** Whether a rule id and a CVE id name the same thing (case and spaces aside). */
+export function sameIdentifier(a?: string | null, b?: string | null): boolean {
+  if (!a || !b) return false
+  return a.trim().toUpperCase() === b.trim().toUpperCase()
 }
 
 /**
@@ -239,10 +246,11 @@ export function AssetFindings({
                     className="text-sm"
                     titleLines={2}
                     title={finding.title}
+                    cve={finding.cveId}
                     target={finding.place}
                     chips={<FindingStatusBadge status={finding.status} />}
                   />
-                  {finding.description && finding.description !== finding.title && (
+                  {descriptionAddsInfo(finding.title, finding.description) && (
                     <p className="mt-1 line-clamp-2 text-sm text-muted-foreground">
                       {finding.description}
                     </p>
@@ -256,7 +264,10 @@ export function AssetFindings({
                     </span>
                     {finding.cveId && <span className="font-mono">{finding.cveId}</span>}
                     {finding.cvssScore && <span>CVSS {finding.cvssScore}</span>}
-                    {finding.rule && <span className="font-mono break-all">{finding.rule}</span>}
+                    {/* A version match's rule id is its CVE id: name it once. */}
+                    {finding.rule && !sameIdentifier(finding.rule, finding.cveId) && (
+                      <span className="font-mono break-all">{finding.rule}</span>
+                    )}
                     <span>
                       {t('assets.findings.firstSeen', 'First seen {date}', {
                         date: formatDate(new Date(finding.firstSeen)),

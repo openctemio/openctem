@@ -193,7 +193,7 @@ export function ContentRulesPanel() {
                       </Badge>
                     </TableCell>
                     <TableCell>
-                      <RelativeTime date={r.updated_at} className="text-sm" />
+                      <RelativeTime date={r.updated_at} past className="text-sm" />
                     </TableCell>
                     <TableCell>
                       <Switch

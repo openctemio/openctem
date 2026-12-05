@@ -154,7 +154,11 @@ non-fork default-branch run, commit and base from the run. The ci_run
 binding then writes `findings` (one per tenant and fingerprint) and
 `finding_branch_occurrences` (see [shift-left-ci-scanning.md](shift-left-ci-scanning.md)
 and [branch-only-findings.md](branch-only-findings.md)); a CI run never
-resolves a finding. A tool export is converted by the worker
+resolves a finding. Before ingest every file path of the report (location,
+related locations, data flow, stack frames, dependency locations) is made
+repository-relative where the checkout directory can be found from the
+repository's path (`relativizeWorkspacePaths`, `workspace_paths.go`), so the
+runner's build directory never enters a finding key. A tool export is converted by the worker
 (`applyExport`, each further converted report takes its own slot, given
 back if the attempt fails). Permanent worker errors become fixed codes
 (`classifyUploadError`); transient ones are retried by the queue.
@@ -199,8 +203,9 @@ telling a stranger anything about the organization's configuration:
 
 | Refusal | Job (`POST /api/v1/ci/oidc/exchange`) | Organization |
 |---|---|---|
-| Token did not verify, or no enabled configuration has its issuer | `401 CI_TOKEN_NOT_TRUSTED`, generic text | Not in the audit log (an anonymous caller must not fill it). A bounded record per tenant, issuer and reason (`ci_unverified_refusals`): issuer (kept only when a plain https address of at most 255 characters and, for `no_configuration`, close to an issuer the tenant configured: same host or same path; any other issuer is stored as "" so made-up issuers share one row), reason `no_configuration` or `not_verified`, first and last time, count. Written only for a tenant that has a trust configuration, at most once per 30 seconds per (tenant, issuer, reason) per server (repeats are counted), at most 20 new keys per tenant and hour per server, at most 20 rows per tenant (a full tenant takes a new row only in place of one not seen for 7 days, so an anonymous caller cannot push a real record out). No token contents |
-| Issuer keys unavailable | `503 CI_ISSUER_UNAVAILABLE`. Self-managed issuer: `details.cause` and a message per class: `blocked_address`, `dns`, `tls`, `timeout`, `issuer_mismatch`, `http_status`, `key_not_found`, `unreachable`. Hosted issuer (`cirun.SharedIssuer`: GitHub, gitlab.com and the other shared services): a generic retry message, no class. Never an address | Same record, reason `keys_unavailable` with the cause |
+| Token did not verify, or no enabled configuration has its issuer | `401 CI_TOKEN_NOT_TRUSTED`, generic text | Not in the audit log (an anonymous caller must not fill it). A bounded record per tenant, issuer and reason (`ci_unverified_refusals`): issuer (kept only when a plain https address of at most 255 characters and, for `no_configuration`, close to an issuer the tenant configured: same host or same path; any other issuer is stored as "" so made-up issuers share one row), reason `no_configuration` or `not_verified` (with its cause, below), first and last time, count. Written only for a tenant that has a trust configuration, at most once per 30 seconds per (tenant, issuer, reason) per server (repeats are counted), at most 20 new keys per tenant and hour per server, at most 20 rows per tenant (a full tenant takes a new row only in place of one not seen for 7 days, so an anonymous caller cannot push a real record out). No token contents |
+| Token signed by the issuer but refused for its audience, times, lifetime or claims | Self-managed issuer: `401 CI_TOKEN_AUDIENCE_MISMATCH`, `CI_TOKEN_EXPIRED`, `CI_TOKEN_CLOCK_SKEW`, `CI_TOKEN_LIFETIME_TOO_LONG` or `CI_TOKEN_CLAIMS_MISSING`, with what to change and only the token's own values (its `aud`, `iat`, `exp`) and the platform's time, never the configured audience. These classes are decided only after the signature verified (`cirun.VerifyCause`), so only the issuer's own jobs learn them. Hosted issuer, a bad signature or any other failure: the generic `CI_TOKEN_NOT_TRUSTED` | Same record, reason `not_verified` with the cause: `audience`, `expired`, `not_yet_valid`, `lifetime`, `claims`, `signature` or `unknown` |
+| Issuer keys unavailable | `503 CI_ISSUER_UNAVAILABLE`. Self-managed issuer: `details.cause` and a message per class: `blocked_address`, `dns`, `tls`, `timeout`, `issuer_mismatch`, `discovery_invalid` (the issuer answered but its discovery document or key set is unusable: a `jwks_uri` that is not https or on another host or port, unreadable JSON, no usable key; usually GitLab's `external_url` behind a reverse proxy), `http_status`, `key_not_found`, `unreachable`. Hosted issuer (`cirun.SharedIssuer`: GitHub, gitlab.com and the other shared services): a generic retry message, no class. Never an address | Same record, reason `keys_unavailable` with the cause |
 | Verified, refused by a rule | `401 CI_TOKEN_NOT_TRUSTED`. Self-managed issuer: the rule in plain words and the token's own value that did not match (pipeline file, ref, repository, group, environment, event), `details.reasons`. Hosted issuer: the generic text only, no `details` (anyone can mint a verified token there, and the rule kinds would map the organization's trust rules). Never the configuration's name or listed values | Audit row `ci_run.token_refused` with the codes, the token's issuer, owner, environment and pipeline definition, and which configuration refused with which code (`configs`) |
 | After admission (binding, pin, cap, ...) | `401 CI_TOKEN_<reason>` | Audit row, as before |
 
@@ -224,13 +229,42 @@ API for the CI/CD page (CI write, `scans:ci:write`):
   the token's issuer, provider and audience, in the exchange's order. Older
   records (no `claims`) are rebuilt for GitHub and GitLab only, through the
   provider's claim parser, with unknown values taken at the value that admits
-  less, and only an admission is trusted (a refusal reads `unknown`). Causes
-  no rule decides (replay, missing claims, approvals, caps) are always
-  `unknown`.
+  less. They are judged by the configurations that refused them while one of
+  those is left; when none is (records written before `configs` and `issuer`
+  were kept, or a configuration deleted and created again), by every enabled
+  configuration of the provider and issuer, and a record without its issuer
+  takes the provider's one issuer (two or more issuers: `unknown`). An
+  admission is trusted; a refusal is trusted only when its rule reads what
+  the record kept (branch and tag, owner, repository, event, fork; the
+  environment and pipeline definition when the record has its issuer),
+  otherwise it reads `unknown` (for example a protected-branch rule, whose
+  input old records never kept). Causes no rule decides (replay, missing
+  claims, approvals, caps) are always `unknown`. The console lists only
+  `refused` jobs of the last 7 days under "Still refused"; older ones fold
+  under "Older", rule refusals it cannot judge again under "Cannot be checked
+  again", and admitted ones (or old records whose branch or project the
+  configuration's rules already admit) under "Allowed by the current rules".
+  A fix button never offers an entry the configuration's rules already hold
+  or already match (`refusalFixes` with the rules it edits).
 - `GET /api/v1/ci/trust-refusals/unverified`: `{data: [{issuer, reason, cause,
   first_seen, last_seen, count, nearest_issuer, difference}],
   configured_issuers: [{config_id, name, provider, issuer, enabled}]}`;
   `difference` is `trailing_slash`, `case`, `scheme`, `host` or `path`.
+  The console lists them under **Connections > Tokens refused before
+  verification**, one row per issuer, reason and cause with a plain-words
+  fix (an unknown reason or cause gets the reason's generic fix, never the raw
+  code), and for `no_configuration` the nearest configured issuer and how it
+  differs. A failed load shows an error, never "nothing refused".
+- `PUT /api/v1/ci/trust-configs/{id}` (step-up) takes `expected_updated_at`,
+  the `updated_at` the caller read. A change made from an older version is
+  refused with 409 and `details: {reason: "changed", current: <the
+  configuration now>}`, and nothing is written; the console shows "Someone
+  else changed this connection" with Reload. Every change of a configuration
+  (an edit, an "allow" fix, a new-repository decision) is also a guarded
+  read-modify-write: the stored update applies only while `updated_at` is
+  still the version that was read (`UPDATE ... WHERE tenant_id AND id AND
+  updated_at = $read`), so two changes racing never silently undo one
+  another. Another tenant's id answers 404, never 409.
 - `POST /api/v1/ci/trust-configs/{id}/allow` (step-up): `{refusal_id}` names
   a verified refusal (`GET /ci/trust-refusals`, `data[].id`), read for the
   session's tenant (another tenant's id is not found). Only when this
@@ -303,8 +337,10 @@ branches, so "protected branches only" does not stop them. Therefore:
   clears its pending rows; watch the held-back count in the notice.
 - Approval is never guessed from the namespace: a GitLab token does not say
   whether a namespace is a group or a personal namespace.
-- Saved with all_repositories, a new configuration turns on "Protected
-  branches and tags only" and "Notify me when a new group asks"
+- Saved with all_repositories, a new configuration always turns on
+  "Protected branches and tags only" and "Notify me when a new group asks",
+  whatever the request sends; so does an existing configuration when an edit
+  switches it to all_repositories (later edits may turn them off)
   (`notify_new_groups`: in the app and on the organization's channels
   subscribed to `ci.new_repository_group`, once per group, at most 10 per
   configuration and hour per server; the first notice after a busy hour says
@@ -318,6 +354,23 @@ branches, so "protected branches only" does not stop them. Therefore:
   draft does not approve is refused as pending approval, or admitted with
   `pending_approval` when the draft admits new repositories. The configuration's response carries a
   plain-words warning (`warnings`).
+
+Console: for a self-managed GitLab (any address but gitlab.com) the trust
+form has one switch, "Accept every project on this GitLab", for a new or an
+existing connection. Turning it on asks first (any user of the instance can
+create a project; new projects wait for approval; the two safe defaults are
+turned on) and explains the mode while it is on; owners and repositories
+become optional and hold what was approved. Turning it off keeps the
+approved names as the connection's list (at least one is needed). "Accept
+jobs of new projects before approval" (`admit_new_repositories`) and "Tell
+administrators when a project of a new group appears" (`notify_new_groups`)
+are folded under More rules. The API refuses the mode on a shared issuer
+whatever the form shows. The connection's sheet has a **New repositories**
+tab (CI write): pending projects by group, blocked items and the approved
+names; every decision asks first, with the full path (and, for a project,
+how many of its jobs were refused), and approving a whole group shows the
+group takeover warning above. A failed load shows an error, never
+"nothing waiting".
 
 API (CI write, `scans:ci:write`; decisions need a recent sign-in):
 
@@ -393,7 +446,9 @@ proxy, set the gateway's `OPENCTEM_TRUSTED_PROXIES` (and
 
 Budgets beyond the chains: at most 200 reports per run (`cirun.MaxRunReports`,
 `409`), at most 300 runs per pipeline per hour (`cirun.MaxPipelineRunsPerHour`,
-refused at the exchange and audited `pipeline_rate`), 100,000 recorded
+or the trust configuration's own `rules.max_runs_per_hour`, 10 to 5,000:
+`TrustConfig.RunsPerHourCap`; refused at the exchange and audited
+`pipeline_rate`, the job told the cap and the fix), 100,000 recorded
 findings per run (`cirun.MaxRunFindings`). A run that sights more is marked
 `ci_runs.findings_over_cap` and its gate fails with `too_many_findings`; it is
 never judged on the first 100,000 only. Warn mode and a break-glass still apply
@@ -564,9 +619,9 @@ sequenceDiagram
   participant DB as Postgres
   S->>S: PipelineKeyFromClaims (provider, issuer, repository id, workflow path)
   S->>DB: resolveRepositoryAsset (pipeline of that repo id, asset_repositories.repo_id on the host, host/path, else create)
-  S->>DB: GetDefaultBranch of the asset (else the trust default branch)
+  S->>DB: runDefaultBranch: an admin-set stored default; else GitLab's default_branch via the tenant's connection (2 s bound, per-process cache 1 h, failures 5 min), recorded on the repository (ReplaceDefaultBranch, source connection, audited; never over an admin default); else the stored default; else the trust default branch
   S->>DB: UpsertPipeline (pg_advisory_xact_lock per tenant, caps, adopts a legacy pipeline)
-  S->>DB: CountPipelineRunsSince 1 h, refuse pipeline_rate at 300
+  S->>DB: CountPipelineRunsSince 1 h, refuse pipeline_rate at RunsPerHourCap (300)
   alt aggregate
     S->>DB: OpenAggregateRun + AddRunToken (ci_run_tokens)
   else single job
@@ -575,6 +630,18 @@ sequenceDiagram
   S->>DB: RefreshPipeline (summary from its runs, fork runs excluded)
   S-->>S: ExchangeOutput (run, octci_ token)
 ```
+
+**Default branch source.** `repository_branches.default_source` records who
+made a branch the default: `admin` (the branch API; never replaced
+automatically), `provider` (a code host import), `connection` (the GitLab
+connection at a CI exchange) or `inferred` (a scan report or CI run flagged
+it; ingest sets a default only when the repository has none). NULL on a
+non-default branch and on defaults set before the column existed, which count
+as replaceable. `BranchRepository.ReplaceDefaultBranch` locks the repository's
+default row and the new one, refuses to replace an `admin` default, and only
+touches branches of that repository. The GitLab answer cache is per API
+process (an hour for an answer, five minutes after a failure): several
+replicas each ask GitLab once an hour per project.
 
 ### Inline ignore comments and scanner ignore files
 
@@ -659,7 +726,12 @@ A decision made on the platform holds on the next run of the same repository:
   `pull/<n>` (GitHub, Azure Pipelines, Bitbucket, CircleCI, Jenkins) or
   `merge-requests/<n>` (GitLab), never on its head branch's name, which the
   author picks and may equal a real branch (a fork's `main`, `release/1.x`).
-  A fork event records on `fork/pr-<n>`. Runs stored before this rule keep
+  A fork event records on `fork/pr-<n>`. A GitLab merge request pipeline
+  (`pipeline_source` `merge_request_event`: detached, merged results or a
+  merge train) whose token names only its source branch as `ref` records on
+  `merge-requests/source/<branch>` and is never a default-branch run
+  (`cirun.IsDefaultBranchRun`), whatever the source branch is called: it
+  sets no baseline, closes nothing and never counts as exposure. Runs stored before this rule keep
   their rows; new uploads to such a run go to the pull request scope.
 - A run's report changes only its repository asset; the baseline branch is
   decided server-side.
@@ -721,3 +793,12 @@ A trust with `manage_scope` adds the repositories it trusts to scope as reposito
   `manage_scope` needs `attack_surface:scope:write`.
 - **Dry run.** `ci-trust-scope-plan` (in the API image, read-only) counts per tenant what turning it on would do
   for trusts saved before the option existed. Nothing turns it on automatically.
+
+A token's `iss` (and the issuer's discovery document) may name the
+configured issuer exactly or with one trailing slash (configurations are
+stored without trailing slashes); host, scheme, path and any other spelling
+must match exactly (`oidc.workloadIssuerMatches`). The discovery cache is
+keyed on the configured issuer only, never on a token's spelling, so a
+caller cycling `iss` variants neither grows it nor makes the platform fetch.
+The `jwks_uri` must be on the issuer's host and port, where an absent port
+is 443.

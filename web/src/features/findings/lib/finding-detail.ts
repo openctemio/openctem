@@ -188,10 +188,14 @@ function mapProvenance(api: ApiFinding): FindingProvenance | undefined {
     lastSeenBranch: api.last_seen_branch,
     lastSeenCommit: api.last_seen_commit,
     lastSeenTool: api.last_seen_tool,
+    staleAfterDays: p?.stale_after_days,
     branches: (p?.branches ?? []).map((b) => ({
       name: b.name,
       isDefault: b.is_default,
+      isProtected: b.is_protected,
       status: b.status,
+      state: b.state,
+      resolvedAt: b.resolved_at,
       firstSeenAt: b.first_seen_at,
       lastSeenAt: b.last_seen_at,
       firstCommit: b.first_commit,
@@ -518,10 +522,12 @@ export function toFindingDetail(api: ApiFinding): FindingDetail {
 
 /**
  * The short name of a finding for breadcrumbs and tab titles: the CVE when
- * there is one ("CVE-2024-21538 · cross-spawn"), else the title.
+ * there is one, with its package in brackets ("CVE-2024-21538 (cross-spawn)"),
+ * else the title. Brackets, not a separator glyph: the same text is the
+ * browser tab's title, and it reads the same in every language.
  */
 export function findingShortName(f: Pick<FindingDetail, 'cve' | 'title' | 'component'>): string {
-  if (f.cve && f.component?.name) return `${f.cve} · ${f.component.name}`
+  if (f.cve && f.component?.name) return `${f.cve} (${f.component.name})`
   if (f.cve) return f.cve
   return f.title
 }

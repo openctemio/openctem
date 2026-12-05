@@ -784,7 +784,7 @@ function VulnerabilitiesListBody() {
           label: t('vulnPage.list.col.firstSeen', 'First seen'),
         },
         enableSorting: true,
-        cell: ({ row }) => <RelativeTime date={row.original.first_seen_at} />,
+        cell: ({ row }) => <RelativeTime date={row.original.first_seen_at} past />,
       },
       {
         id: 'last_seen',
@@ -795,7 +795,7 @@ function VulnerabilitiesListBody() {
           label: t('vulnPage.list.col.lastSeen', 'Last seen'),
         },
         enableSorting: true,
-        cell: ({ row }) => <RelativeTime date={row.original.last_seen_at} />,
+        cell: ({ row }) => <RelativeTime date={row.original.last_seen_at} past />,
       },
     ],
     [t, params]
@@ -1059,6 +1059,7 @@ function VulnerabilitiesListBody() {
   const moreMenu =
     moreItems.length > 0 ? (
       <ActionMenu
+        keepMenu
         title={viewTitle}
         label={t('common.actionMenu.label', 'Actions for {name}', { name: viewTitle })}
         items={moreItems}
@@ -1113,7 +1114,13 @@ function VulnerabilitiesListBody() {
             'One row per vulnerability across the assets you can see, sorted by risk: priority, known exploitation, emerging threats, EPSS, CVSS and reach.'
           )}
         />
-        <MetricStrip items={strip} loading={!data && !error} listFirst />
+        <MetricStrip
+          items={strip}
+          loading={!data && !error}
+          // A failed read has no counts: "—" with the reason, never zeros.
+          error={readError ? t('common.table.countUnavailable', 'Could not count') : undefined}
+          listFirst
+        />
         {titleRow}
         {noAccess ? (
           <NoAccessState title={t('vulnPage.list.subject', 'the vulnerabilities list')} />

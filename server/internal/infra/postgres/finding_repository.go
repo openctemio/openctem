@@ -854,11 +854,15 @@ func findingUpsertConflictSQL() string {
 			-- An agent's severity override stands: the reported severity
 			-- then moves source_severity only.
 			` + reportedSeveritySetSQL("findings.", "EXCLUDED.severity") + `,
-			scan_id = EXCLUDED.scan_id,
+			-- An edge report (tool "edge:<adapter>", a name only edge
+			-- ingests may use) is evidence: it never takes the
+			-- scan identity of the source that owns the finding.
+			scan_id = CASE WHEN EXCLUDED.tool_name LIKE 'edge:%' THEN findings.scan_id ELSE EXCLUDED.scan_id END,
 			-- The tool of the sighting moves with scan_id (interim
 			-- auto-resolve guard); tool_name stays the first reporter.
-			last_seen_tool = COALESCE(EXCLUDED.last_seen_tool, findings.last_seen_tool),
-			sensor_id = EXCLUDED.sensor_id,
+			last_seen_tool = CASE WHEN EXCLUDED.tool_name LIKE 'edge:%' THEN findings.last_seen_tool
+				ELSE COALESCE(EXCLUDED.last_seen_tool, findings.last_seen_tool) END,
+			sensor_id = CASE WHEN EXCLUDED.tool_name LIKE 'edge:%' THEN findings.sensor_id ELSE EXCLUDED.sensor_id END,
 			-- A sighting: a stale finding is present again.
 			observation_state = 'present',
 			-- Existing keys win, new keys are added. This path is only reached
@@ -1976,35 +1980,8 @@ func (r *FindingRepository) BackfillFindingBranches(ctx context.Context, tenantI
 // UpsertBranchOccurrences. Tool scoping prevents a scan from one tool resolving
 // another tool's occurrences on the same branch.
 func (r *FindingRepository) AutoResolveStaleBranchOccurrences(ctx context.Context, tenantID, branchID shared.ID, toolName, scanID string) (int64, error) {
-	// Guard: with an empty scan id the `last_seen_scan_id IS DISTINCT FROM $4`
-	// test matches occurrences last seen under any non-empty scan (and the ones
-	// this very scan just upserted as NULL via NULLIF), mass-resolving them.
-	// Resolve nothing without a scan identity.
-	if scanID == "" {
-		return 0, nil
-	}
-	// A re-fingerprint run is re-keying this tenant (RFC-043 D11): a finding
-	// whose old key this scan did not produce must not be closed as fixed.
-	if autoResolvePaused(ctx, r.db, tenantID.String()) {
-		return 0, nil
-	}
-	const query = `
-		UPDATE finding_branch_occurrences o
-		SET status = 'auto_fixed', resolved_at = NOW(), resolved_reason = 'not_seen_in_scan', updated_at = NOW()
-		FROM findings f
-		WHERE o.finding_id = f.id
-		  AND o.tenant_id = $1
-		  AND o.branch_id = $2
-		  AND o.status = 'open'
-		  AND COALESCE(f.last_seen_tool, f.tool_name) = $3
-		  AND o.last_seen_scan_id IS DISTINCT FROM $4
-	`
-	res, err := r.db.ExecContext(ctx, query, tenantID.String(), branchID.String(), toolName, scanID)
-	if err != nil {
-		return 0, fmt.Errorf("failed to auto-resolve stale branch occurrences: %w", err)
-	}
-	n, _ := res.RowsAffected()
-	return n, nil
+	ids, err := r.AutoFixStaleBranchOccurrences(ctx, tenantID, branchID, toolName, scanID)
+	return int64(len(ids)), err
 }
 
 // BranchCountsAsExposure reports whether a branch of the tenant may serve as
@@ -2250,7 +2227,7 @@ func (r *FindingRepository) UpdateScanIDBatchByFingerprints(ctx context.Context,
 	query := `
 		WITH ` + findingLockCTE("findings f", "f.tenant_id = $2 AND f.fingerprint = ANY($3)") + `
 		UPDATE findings f
-		SET scan_id = $1, updated_at = NOW(), last_seen_at = NOW(), observation_state = 'present',
+		SET scan_id = COALESCE(NULLIF($1, ''), f.scan_id), updated_at = NOW(), last_seen_at = NOW(), observation_state = 'present',
 			occurrence_count = f.occurrence_count + 1,` + decisionSightingSetSQL("f") + `,
 			last_seen_tool = COALESCE(NULLIF($4, ''), f.last_seen_tool)
 		FROM locked l

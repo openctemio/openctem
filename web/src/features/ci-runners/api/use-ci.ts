@@ -35,6 +35,9 @@ import type {
   CITokenRefusal,
   CIRepositorySettings,
   CIGateBaseline,
+  CIUnverifiedRefusals,
+  CINewRepositories,
+  CINewRepositoryDecision,
 } from '../types'
 import { pipelinesURL, type PipelineListFilters } from '../lib/pipeline'
 
@@ -405,5 +408,44 @@ export function useTrustRefusals({
     currentTenant && enabled ? CI_REFUSALS_URL : null,
     (url: string) => get<{ data?: CITokenRefusal[] }>(url),
     { refreshInterval }
+  )
+}
+
+/** The URL of the listing of tokens refused before they verified; exported for tests. */
+export const CI_UNVERIFIED_REFUSALS_URL = `${CI_BASE}/trust-refusals/unverified`
+
+/**
+ * CI tokens refused before they verified (unknown issuer, keys unavailable, a
+ * token that did not verify), per issuer, reason and cause (scans:ci:write).
+ */
+export function useUnverifiedRefusals({ enabled = true }: { enabled?: boolean } = {}) {
+  const { currentTenant } = useTenant()
+  return useSWR<CIUnverifiedRefusals>(
+    currentTenant && enabled ? CI_UNVERIFIED_REFUSALS_URL : null,
+    (url: string) => get<CIUnverifiedRefusals>(url)
+  )
+}
+
+/** The new repositories of an all-projects configuration; exported for tests. */
+export function newRepositoriesURL(configId: string): string {
+  return `${CI_BASE}/trust-configs/${encodeURIComponent(configId)}/new-repositories`
+}
+
+/** Pending, blocked and approved repositories of an all-projects configuration (scans:ci:write). */
+export function useNewRepositories(configId: string | null) {
+  const { currentTenant } = useTenant()
+  return useSWR<CINewRepositories>(
+    currentTenant && configId ? newRepositoriesURL(configId) : null,
+    (url: string) => get<CINewRepositories>(url)
+  )
+}
+
+/** Approve, block or unblock projects or groups (recent sign-in; audited). */
+export function useDecideNewRepositories(configId: string | null) {
+  const { currentTenant } = useTenant()
+  return useSWRMutation(
+    currentTenant && configId ? newRepositoriesURL(configId) : null,
+    async (url: string, { arg }: { arg: CINewRepositoryDecision }) =>
+      post<CINewRepositories>(`${url}/decisions`, arg)
   )
 }

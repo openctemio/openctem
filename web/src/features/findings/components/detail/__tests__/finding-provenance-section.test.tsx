@@ -62,7 +62,8 @@ describe('FindingProvenanceSection', () => {
     // Last seen comes from the newest branch occurrence, not the stale column.
     expect(s).toHaveTextContent('Last seenmain@0dacaf62')
     expect(s).toHaveTextContent('On 2 branches')
-    expect(s).toHaveTextContent('fixed here')
+    expect(s).toHaveTextContent('Open')
+    expect(s).toHaveTextContent('Fixed Oct 15, 2026')
     expect(within(s).getAllByRole('link', { name: '@67da69d5' })[0]).toHaveAttribute(
       'href',
       'https://gitlab.com/acme/django-nv/-/commit/67da69d5701fb12f'
@@ -109,6 +110,44 @@ describe('FindingProvenanceSection', () => {
     expect(s).toHaveTextContent('MR !12')
     expect(within(s).queryByRole('link', { name: /Pipeline #2101000023/ })).toBeNull()
     expect(s).toHaveTextContent('Pipeline #2101000023')
+  })
+
+  it('shows protected, the three states and the backport summary', () => {
+    const b = (name: string, over: Record<string, unknown>) => ({
+      name,
+      isDefault: false,
+      status: 'open',
+      firstSeenAt: '2026-10-01T00:00:00Z',
+      lastSeenAt: '2026-10-02T00:00:00Z',
+      ...over,
+    })
+    render(
+      <FindingProvenanceSection
+        finding={finding({
+          provenance: {
+            branches: [
+              b('main', {
+                isDefault: true,
+                isProtected: true,
+                status: 'resolved',
+                state: 'fixed',
+                resolvedAt: '2026-10-20T00:00:00Z',
+              }),
+              b('release/1.x', { isProtected: true, state: 'open' }),
+              b('release/0.x', { isProtected: true, state: 'not_scanned' }),
+              b('feat/x', { state: 'open' }),
+            ],
+            runs: [],
+          },
+        })}
+      />
+    )
+    const s = screen.getByRole('region', { name: 'Provenance' })
+    expect(s).toHaveTextContent('Fixed on main, still on release/1.x, release/0.x')
+    expect(s).not.toHaveTextContent('still on release/1.x, release/0.x, feat/x')
+    expect(within(s).getAllByText('protected')).toHaveLength(3)
+    expect(s).toHaveTextContent('Fixed Oct 20, 2026')
+    expect(s).toHaveTextContent('Not scanned since Oct 2, 2026')
   })
 
   it('renders nothing without provenance', () => {

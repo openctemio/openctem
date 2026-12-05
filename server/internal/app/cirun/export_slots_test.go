@@ -37,6 +37,7 @@ func (r *slotRepo) RecordRunTools(context.Context, shared.ID, shared.ID, []cirun
 func (r *slotRepo) ClearCarriedCapabilities(context.Context, shared.ID, shared.ID, string) error {
 	return nil
 }
+func (r *slotRepo) RecordRunCoverageGap(context.Context, shared.ID, shared.ID) error { return nil }
 
 // failSecond ingests the first report and fails the second.
 type failSecond struct{ calls int }

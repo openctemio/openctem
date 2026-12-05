@@ -62,11 +62,10 @@ import {
   PRESET_FILTERS,
 } from '../lib/filters'
 import {
+  VulnChips,
   EcosystemBadge,
   FixPill,
-  KevPill,
   LicenseList,
-  SeverityCountsCell,
   useRelationshipLabel,
   useScopeLabel,
   useSeverityLabel,
@@ -274,12 +273,7 @@ export function ComponentsListView() {
             title={t('components.col.vulns', 'Vulnerabilities')}
           />
         ),
-        cell: ({ row }) => (
-          <div className="flex min-w-0 items-center gap-1.5 overflow-hidden whitespace-nowrap">
-            <SeverityCountsCell counts={row.original.vulnerabilities} className="flex-nowrap" />
-            <KevPill count={row.original.kev} />
-          </div>
-        ),
+        cell: ({ row }) => <VulnChips item={row.original} />,
       },
       {
         id: 'risk',
@@ -324,7 +318,7 @@ export function ComponentsListView() {
             title={t('components.col.lastSeen', 'Last seen')}
           />
         ),
-        cell: ({ row }) => <RelativeTime date={row.original.last_seen_at} />,
+        cell: ({ row }) => <RelativeTime date={row.original.last_seen_at} past />,
       },
     ],
     [t, router]

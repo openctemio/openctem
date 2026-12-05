@@ -187,7 +187,7 @@ export function FindingIdentityView({ identity }: { identity: FindingIdentity })
             key: s.tool,
             label: s.tool,
             meta: s.last_seen_at ? (
-              <RelativeTime date={s.last_seen_at} className="text-xs" />
+              <RelativeTime date={s.last_seen_at} past className="text-xs" />
             ) : undefined,
           }))}
         />

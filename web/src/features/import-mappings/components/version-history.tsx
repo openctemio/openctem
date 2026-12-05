@@ -24,6 +24,7 @@ import type {
   MappingVersion,
   MappingVersionSummary,
 } from '../types/import-mapping.types'
+import { CodeBlock } from '@/features/shared/components/code-block'
 
 interface VersionHistoryProps {
   mappingId: string
@@ -76,7 +77,7 @@ export function VersionHistory({ mappingId, versions, latest, onLoad }: VersionH
                   </Badge>
                 )}
                 <span className="text-xs text-muted-foreground">
-                  <RelativeTime date={v.created_at} />
+                  <RelativeTime date={v.created_at} past />
                 </span>
               </div>
               {v.note && <p className="mt-1 break-words text-sm">{v.note}</p>}
@@ -113,9 +114,9 @@ export function VersionHistory({ mappingId, versions, latest, onLoad }: VersionH
             </DialogDescription>
           </DialogHeader>
           <DialogBody>
-            <pre className="whitespace-pre-wrap break-all rounded bg-muted p-3 text-xs">
+            <CodeBlock wrap className="rounded bg-muted p-3">
               {viewing ? JSON.stringify(viewing.mapping, null, 2) : ''}
-            </pre>
+            </CodeBlock>
           </DialogBody>
           <DialogFooter>
             <Button variant="outline" onClick={() => setViewing(null)}>

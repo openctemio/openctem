@@ -15,16 +15,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { useTranslation } from '@/context/i18n-provider'
-import {
-  ChevronLeft,
-  ChevronRight,
-  Copy,
-  ExternalLink,
-  FileText,
-  Link2,
-  ShieldCheck,
-  Ticket,
-} from 'lucide-react'
+import { ChevronLeft, ChevronRight, Copy, FileText, Link2, ShieldCheck, Ticket } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -33,7 +24,7 @@ import { DetailSection, DetailSections } from '@/features/shared/components/deta
 import {
   DetailHeader,
   DetailSheet,
-  DetailSheetFooter,
+  DetailSheetPageFooter,
   type DetailMenuItem,
 } from '@/features/shared/components/detail-sheet-layout'
 import type { Severity } from '@/features/shared/types'
@@ -84,7 +75,7 @@ import { complianceCheckOf, complianceDescriptionText } from '../lib/compliance-
 import type { EntityActivityHandle } from '@/features/activity/components/entity-activity'
 import { AIProposalBadge } from './ai-proposal-badge'
 import { toDisplayText } from '@/lib/untrusted-text'
-import { formatAbsoluteTime, formatRelativeTime } from '@/lib/format-metric'
+import { formatAbsoluteTime, formatTimeAgo } from '@/lib/format-metric'
 import { shareableLink } from '@/lib/org-link'
 import type { FindingListPosition } from '../hooks/use-drawer-navigation'
 
@@ -466,7 +457,7 @@ export function FindingDetailDrawer({
                             title={formatAbsoluteTime(a.created_at, locale)}
                             className="text-muted-foreground"
                           >
-                            {formatRelativeTime(a.created_at, locale)}
+                            {formatTimeAgo(a.created_at, locale)}
                           </time>
                         </div>
                         <p className="text-muted-foreground">
@@ -519,12 +510,10 @@ export function FindingDetailDrawer({
               urlParam={false}
             />
 
-            <DetailSheetFooter>
-              <Button className="w-full" onClick={() => openPage()}>
-                <ExternalLink className="h-4 w-4" />
-                {t('findings.drawer.openFullDetails', 'Open full details')}
-              </Button>
-            </DetailSheetFooter>
+            <DetailSheetPageFooter
+              onOpen={() => openPage()}
+              label={t('findings.drawer.openFullDetails', 'Open full details')}
+            />
           </div>
         )}
       </DetailSheet>

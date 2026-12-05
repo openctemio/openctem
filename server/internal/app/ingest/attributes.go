@@ -46,6 +46,14 @@ func reportSource(b Binding, opts Options, report *ctis.Report) (asset.SourceKin
 	if report != nil && report.Tool != nil {
 		name = report.Tool.Name
 	}
+	if b.Kind == BindingEdge {
+		// An edge link's claims weigh like an outside scan's (never an
+		// inventory system's), under the link's own name.
+		if opts.SourceName != "" {
+			name = opts.SourceName
+		}
+		return asset.SourceKindScan, name
+	}
 	if b.Kind == BindingTrusted {
 		switch opts.SourceKind {
 		case asset.SourceKindIntegration, asset.SourceKindImport, asset.SourceKindFeed:

@@ -101,6 +101,9 @@ const TechniqueSensorScan = "sensor_scan"
 // platform sensor id.
 const PlatformSensorSource = "sensor:platform"
 
+// TechniqueEdgeSync is the technique of an edge link's sighting (RFC-159).
+const TechniqueEdgeSync = "edge_sync"
+
 // TechniqueVerifiedDomain is the technique of the verified-root evidence a
 // scan-discovered name gets when it sits under a verified domain.
 const TechniqueVerifiedDomain = "verified_domain"
@@ -108,7 +111,7 @@ const TechniqueVerifiedDomain = "verified_domain"
 // StampScanned records evidence and attribution for the assets a sensor
 // report wrote.
 func (s *ScanStamper) StampScanned(ctx context.Context, tenantID shared.ID, assets []ingest.ScannedAsset, prov ingest.ScanProvenance) error {
-	if len(assets) == 0 || prov.SensorID.IsZero() {
+	if len(assets) == 0 || (prov.SensorID.IsZero() && prov.Edge == "") {
 		return nil
 	}
 	// New services, certificates and web endpoints follow their host (best
@@ -133,6 +136,12 @@ func (s *ScanStamper) StampScanned(ctx context.Context, tenantID shared.ID, asse
 	if prov.Platform {
 		source = PlatformSensorSource
 	}
+	// An edge link's report (RFC-159): every asset is edge_reported, a
+	// medium rule that never confirms on its own; nothing is "typed".
+	foundRule := attribution.RuleScanDiscovered
+	if prov.Edge != "" {
+		source, technique, foundRule = truncate(prov.Edge, 100), TechniqueEdgeSync, attribution.RuleEdgeReported
+	}
 
 	all := make([]string, 0, len(assets))
 	var typed, found []string
@@ -141,7 +150,7 @@ func (s *ScanStamper) StampScanned(ctx context.Context, tenantID shared.ID, asse
 		id := a.ID.String()
 		byID[id] = a
 		all = append(all, id)
-		if a.Typed {
+		if a.Typed && prov.Edge == "" {
 			typed = append(typed, id)
 		} else {
 			found = append(found, id)
@@ -150,7 +159,7 @@ func (s *ScanStamper) StampScanned(ctx context.Context, tenantID shared.ID, asse
 	if err := s.evidence(ctx, tenantID, typed, attribution.RuleTenantScanned, technique, source, observed); err != nil {
 		return err
 	}
-	if err := s.evidence(ctx, tenantID, found, attribution.RuleScanDiscovered, technique, source, observed); err != nil {
+	if err := s.evidence(ctx, tenantID, found, foundRule, technique, source, observed); err != nil {
 		return err
 	}
 
@@ -304,6 +313,10 @@ func (s *ScanStamper) observed(ctx context.Context, tenantID shared.ID, prov ing
 	if prov.Platform {
 		delete(observed, "sensor_id")
 		observed["platform"] = true
+	}
+	if prov.Edge != "" {
+		delete(observed, "sensor_id")
+		observed["edge_link"] = truncate(prov.Edge, 100)
 	}
 	if prov.CommandID != nil {
 		observed["command_id"] = prov.CommandID.String()

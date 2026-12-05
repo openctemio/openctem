@@ -182,6 +182,7 @@
   "vulnPage.list.signal.emerging": "Emerging threat",
   "vulnPage.list.signal.exploit": "Public exploit",
   "vulnPage.list.signal.functional": "Working exploit",
+  "vulnPage.list.signal.label": "signals",
   "vulnPage.list.signal.more": "and {signals}",
   "vulnPage.list.signal.none": "No signal",
   "vulnPage.list.signal.pastSla": "{count} past SLA",

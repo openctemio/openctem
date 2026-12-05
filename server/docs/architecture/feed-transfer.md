@@ -206,6 +206,11 @@ replaces them.
 
 ## Relay: feeds through a platform sensor (no outbound access)
 
+The same idea carries an organization's external attack-surface results in:
+[external attack-surface sync](external-asm-sync.md) (one of the
+organization's own sensors ferries sealed pages from a mailbox the platform
+never contacts).
+
 Design: [RFC-142](../rfcs/RFC-142-feed-relay.md). Code: `internal/app/feedrelay`
 (rounds, spool, controller `feed-relay`, status), `internal/app/vulnfeed/relay.go`
 (the planner), `internal/infra/postgres/feed_relay_round_repository.go`, sdk-go

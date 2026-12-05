@@ -57,6 +57,9 @@ const SAFE_CALLS = new Set([
   // features/assets/components/service-cells/issues-chip.tsx: `/findings?…`
   // with the asset id and fixed statuses in the query.
   'assetFindingsHref',
+  // features/assets/components/service-cells/open-findings-link.tsx: the same
+  // fixed `/findings?` path, the component ids URLSearchParams-encoded.
+  'technologyFindingsHref',
   'campaignHref',
   // features/components/lib/links.ts: `/components/` with the id URI-encoded
   // as one path segment.

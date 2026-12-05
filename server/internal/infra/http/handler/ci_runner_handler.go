@@ -152,7 +152,7 @@ func (h *CIRunnerHandler) SetSecretKeys(k SecretKeys) { h.secretKeys = k }
 // @Failure      401  {object}  apierror.Error
 // @Failure      403  {object}  apierror.Error "RUNNER_OUTDATED: the runner reports a version below the minimum supported one"
 // @Failure      429  {object}  apierror.Error
-// @Failure      503  {object}  apierror.Error "CI_ISSUER_UNAVAILABLE: the provider's keys cannot be fetched now; for a self-managed issuer details.cause names the class (blocked_address, dns, tls, timeout, issuer_mismatch, http_status, key_not_found, unreachable), for a hosted issuer no class; retry (Retry-After)"
+// @Failure      503  {object}  apierror.Error "CI_ISSUER_UNAVAILABLE: the provider's keys cannot be fetched now; for a self-managed issuer details.cause names the class (blocked_address, dns, tls, timeout, issuer_mismatch, discovery_invalid, http_status, key_not_found, unreachable), for a hosted issuer no class; retry (Retry-After)"
 // @Router       /ci/oidc/exchange [post]
 // runnerOutdatedMessage tells the job exactly which line to change: the
 // openctemio/ci release to pin, in each form a pipeline uses it.
@@ -173,6 +173,14 @@ func runnerOutdatedMessage(err error) string {
 
 // ciRefusalHelp points the job at the refusal list.
 const ciRefusalHelp = "See https://github.com/openctemio/ci/blob/main/docs/troubleshooting.md"
+
+// ciRunTokenRefusedMessage answers every run-token failure alike (unknown,
+// expired, another run's) and says how a long job gets a fresh one: a run
+// token lives cirun.TokenTTL, and the job's own OIDC token exchanged again
+// for the same run (reexchange.go) returns a new one.
+const ciRunTokenRefusedMessage = "Invalid or expired CI run token. A run token lives 15 minutes: when a scan runs " +
+	"longer, exchange the same job's OIDC token again (POST /api/v1/ci/oidc/exchange with the same id_token and the " +
+	"run_id) for a fresh run token, then retry the upload. " + ciRefusalHelp
 
 // ciIssuerUnavailableMessage answers a 503 on a hosted issuer: no class.
 const ciIssuerUnavailableMessage = "The CI provider's signing keys cannot be fetched right now; retry in 30 seconds. " +
@@ -288,7 +296,7 @@ func (h *CIRunnerHandler) AuthenticateRun(next http.Handler) http.Handler {
 			if !errors.Is(err, shared.ErrNotFound) {
 				h.logger.Error("ci run token lookup failed", "error", logger.SanitizeError(err))
 			}
-			apierror.Unauthorized("Invalid or expired CI run token").WriteJSON(w)
+			apierror.Unauthorized(ciRunTokenRefusedMessage).WriteJSON(w)
 			return
 		}
 		if id := r.PathValue("id"); id != "" && id != run.ID.String() {
@@ -332,7 +340,7 @@ func (h *CIRunnerHandler) UploadResults(w http.ResponseWriter, r *http.Request) 
 	if err != nil {
 		var mbe *http.MaxBytesError
 		if errors.As(err, &mbe) {
-			apierror.New(http.StatusRequestEntityTooLarge, "PAYLOAD_TOO_LARGE", "The upload is too large").WriteJSON(w)
+			apierror.New(http.StatusRequestEntityTooLarge, "PAYLOAD_TOO_LARGE", ciUploadTooLarge).WriteJSON(w)
 			return
 		}
 		apierror.BadRequest("Failed to read request body").WriteJSON(w)
@@ -383,10 +391,18 @@ func (h *CIRunnerHandler) UploadResults(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 		if errors.Is(err, cirunapp.ErrInvalidReport) {
-			apierror.BadRequest("Invalid JSON request body").WriteJSON(w)
+			apierror.BadRequest(ciInvalidReport).WriteJSON(w)
 			return
 		}
 		if writeBackpressure(w, err) {
+			return
+		}
+		switch {
+		case errors.Is(err, cirun.ErrRunEvaluated):
+			apierror.Conflict(ciRunEvaluated).WriteJSON(w)
+			return
+		case errors.Is(err, cirun.ErrRunReportCap):
+			apierror.Conflict(ciRunReportCap).WriteJSON(w)
 			return
 		}
 		h.writeErr(w, "upload CI results", err)
@@ -622,11 +638,27 @@ func (h *CIRunnerHandler) Evaluate(w http.ResponseWriter, r *http.Request) {
 	_ = json.NewEncoder(w).Encode(v)
 }
 
+// Refusals of a CI upload: what is wrong and what the job should change.
+const (
+	ciUploadTooLarge = "The upload is larger than the limit (50 MB as sent, 100 MB once a gzip or zstd body is decompressed). " +
+		"Upload each scanner's results separately, or send the body compressed (Content-Encoding: gzip)."
+	ciInvalidReport = "The body is neither a valid CTIS 2.0 report nor a tool output file the platform reads " +
+		"(SARIF 2.1.0, trivy, semgrep, grype, an SBOM, ... or a ZIP of them). Send the file the scanner wrote, unchanged and complete; " +
+		"a CTIS report must match the CTIS 2.0 schema (fields outside it are refused) and stay within the item limits."
+	ciReportOutOfScope = "A CI run may report only on its own repository. A CTIS report may name only the run's repository " +
+		"(and the container image it built): remove the other assets, or upload the tool's own output file instead, " +
+		"whose findings on other assets are dropped and counted."
+	ciRunEvaluated = "This CI run already has its verdict, so a later upload is not applied. Upload every scanner's results " +
+		"before the job that asks for the verdict (on GitLab, keep the gate job in the .post stage), or rerun the pipeline."
+	ciRunReportCap = "This CI run already has the most reports it accepts. Send a scanner's files in one upload " +
+		"(a directory or a ZIP is one upload) instead of one upload per file."
+)
+
 func (h *CIRunnerHandler) writeErr(w http.ResponseWriter, what string, err error) {
 	var de *shared.DomainError
 	switch {
 	case errors.Is(err, cirunapp.ErrReportOutOfScope):
-		apierror.New(http.StatusBadRequest, "REPORT_OUT_OF_SCOPE", "A CI run may report only on its own repository.").WriteJSON(w)
+		apierror.New(http.StatusBadRequest, "REPORT_OUT_OF_SCOPE", ciReportOutOfScope).WriteJSON(w)
 	case errors.As(err, &de) && de.Code == ingest.CodePayloadTooLarge:
 		apierror.New(http.StatusRequestEntityTooLarge, "PAYLOAD_TOO_LARGE", de.Message).WriteJSON(w)
 	case errors.Is(err, cirunapp.ErrUploadsPending):

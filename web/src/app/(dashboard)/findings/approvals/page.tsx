@@ -1,5 +1,6 @@
 'use client'
 
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { useState, useCallback, useMemo } from 'react'
 import Link from '@/components/link'
 import { type ColumnDef } from '@tanstack/react-table'
@@ -19,7 +20,7 @@ import { RefreshButton } from '@/components/list-page-parts'
 import { type ActionMenuEntry } from '@/components/ui/action-menu'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { toDisplayText } from '@/lib/untrusted-text'
-import { formatAbsoluteTime, formatCalendarDate, formatRelativeTime } from '@/lib/format-metric'
+import { formatAbsoluteTime, formatCalendarDate, formatTimeAgo } from '@/lib/format-metric'
 import { ApiClientError, getErrorMessage } from '@/lib/api/error-handler'
 import { accessStateOf } from '@/lib/api/access-state'
 import { Permission, usePermissions } from '@/lib/permissions'
@@ -147,7 +148,7 @@ function RelativeTime({ value, locale }: { value: string; locale: string }) {
       title={formatAbsoluteTime(value, locale)}
       className="text-muted-foreground text-sm whitespace-nowrap"
     >
-      {formatRelativeTime(value, locale)}
+      {formatTimeAgo(value, locale)}
     </time>
   )
 }
@@ -558,7 +559,6 @@ export default function ApprovalsPage() {
   // Under the Pending lens every row is pending: the Status column would say
   // one word down the whole table, so it shows on the other lenses only.
   const showStatusColumn = lens !== 'pending'
-  const selectable = !!bulkDecide.bulk
 
   const columns: ColumnDef<ApiApproval>[] = useMemo(() => {
     const label = {
@@ -682,7 +682,7 @@ export default function ApprovalsPage() {
               {formatCalendarDate(row.original.expires_at, locale)}
             </time>
           ) : (
-            <span className="text-sm text-muted-foreground">-</span>
+            <EmptyCell />
           ),
       },
       {
@@ -708,16 +708,7 @@ export default function ApprovalsPage() {
     return showStatusColumn
       ? all
       : all.filter((c) => !('accessorKey' in c && c.accessorKey === 'status'))
-  }, [
-    actionsCell,
-    currentUserId,
-    locale,
-    requestedCell,
-    selectable,
-    showStatusColumn,
-    statusCell,
-    t,
-  ])
+  }, [actionsCell, currentUserId, locale, requestedCell, showStatusColumn, statusCell, t])
 
   // ============================================
   // STATES

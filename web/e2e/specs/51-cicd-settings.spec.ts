@@ -16,8 +16,8 @@ import { layoutDefects, seriousAxe } from '../helpers/layout'
 
 /** Reads per tab: /me/bootstrap plus the tab's own resources. */
 const TABS: { tab: string; name: string; budget: number }[] = [
-  // bootstrap, CI settings, trust configurations, refused tokens
-  { tab: 'connections', name: 'Connections', budget: 4 },
+  // bootstrap, CI settings, trust configurations, refused tokens, tokens refused before they verified
+  { tab: 'connections', name: 'Connections', budget: 5 },
   // bootstrap, gate policies, repository names (one batch, only when a repository policy exists)
   { tab: 'gate', name: 'Gate', budget: 3 },
   // bootstrap, code-host apps

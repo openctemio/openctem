@@ -37,15 +37,3 @@ export const formatDate = (dateString: string): string => {
     day: 'numeric',
   })
 }
-
-/**
- * Get initials from a name
- */
-export const getInitials = (name: string): string => {
-  return name
-    .split(' ')
-    .map((n) => n[0])
-    .join('')
-    .toUpperCase()
-    .slice(0, 2)
-}
