@@ -54,9 +54,11 @@ describe('DataTableRowActions disabledReason', () => {
         ]}
       />
     )
-    await user.click(screen.getByRole('button', { name: /open row actions/i }))
-    const item = await screen.findByRole('menuitem', { name: /accept risk/i })
-    expect(item).toHaveAttribute('aria-disabled', 'true')
-    expect(screen.getByLabelText(/needs approval rights/i)).toBeInTheDocument()
+    // One action is a button, not a menu: disabled, and it says why.
+    const item = screen.getByRole('button', { name: /accept risk/i })
+    expect(item).toBeDisabled()
+    expect(screen.getByLabelText(/needs approval rights/i)).toBe(item)
+    await user.click(item)
+    expect(onClick).not.toHaveBeenCalled()
   })
 })

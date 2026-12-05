@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/outbox"
 	scmappsvc "github.com/openctemio/openctem/server/internal/app/scmapp"
@@ -14,6 +15,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/cirun"
 	"github.com/openctemio/openctem/server/pkg/domain/scmapp"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
 type fakePoster struct {
@@ -189,8 +191,38 @@ type fakeGitLabAPI struct {
 	mrSHA    string
 	mrState  string
 	head     *gitlabapi.Pipeline
+	pipeline *gitlabapi.Pipeline
+	target   string
 	statuses []string
 	notes    []string
+	// GetProject: the default branch, an error, a delay, and the calls.
+	defaultBranch string
+	projectErr    error
+	projectDelay  time.Duration
+	projectCalls  int
+}
+
+func (f *fakeGitLabAPI) GetProject(ctx context.Context, _ string) (*gitlabapi.Project, error) {
+	f.projectCalls++
+	if f.projectDelay > 0 {
+		select {
+		case <-time.After(f.projectDelay):
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
+	}
+	if f.projectErr != nil {
+		return nil, f.projectErr
+	}
+	return &gitlabapi.Project{ID: 1, DefaultBranch: f.defaultBranch}, nil
+}
+
+func (f *fakeGitLabAPI) GetPipeline(_ context.Context, _ string, id int64) (*gitlabapi.Pipeline, error) {
+	if f.pipeline == nil || f.pipeline.ID != id {
+		return nil, &gitlabapi.StatusError{Status: 404}
+	}
+	p := *f.pipeline
+	return &p, nil
 }
 
 func (f *fakeGitLabAPI) Token(context.Context) (*gitlabapi.TokenInfo, error)     { return nil, nil }
@@ -198,7 +230,7 @@ func (f *fakeGitLabAPI) CurrentUser(context.Context) (*gitlabapi.User, error)   
 func (f *fakeGitLabAPI) Group(context.Context, string) (*gitlabapi.Group, error) { return nil, nil }
 func (f *fakeGitLabAPI) GroupMember(context.Context, int64, int64) (bool, error) { return true, nil }
 func (f *fakeGitLabAPI) MergeRequest(context.Context, string, int) (*gitlabapi.MergeRequest, error) {
-	return &gitlabapi.MergeRequest{SHA: f.mrSHA, State: f.mrState, HeadPipeline: f.head}, nil
+	return &gitlabapi.MergeRequest{SHA: f.mrSHA, State: f.mrState, HeadPipeline: f.head, TargetBranch: f.target}, nil
 }
 func (f *fakeGitLabAPI) SetCommitStatus(_ context.Context, project, sha, state, name, _, _ string, pipelineID int64) error {
 	s := project + "@" + sha + ":" + state + ":" + name
@@ -518,5 +550,185 @@ func TestCheckJudgedOverEveryPipelineOnTheCommit(t *testing.T) {
 	gjob.SetGitLab(fakeGitLabClients{tenant: tenant, api: api})
 	if st, _ := gjob.decorate(ctx, &gl); st != cirun.DecorationPosted || api.statuses[0] != "acme/api@abc:failed:"+CheckName {
 		t.Fatalf("gitlab = %s %v", st, api.statuses)
+	}
+}
+
+// A GitLab merge request pipeline's token names the source branch, never the
+// merge request: GitLab names it from the signed pipeline id, so the note is
+// posted. A pipeline on another commit, or one GitLab does not file under a
+// merge request, posts the commit status only.
+func TestDecorateGitLabMergeRequestPipelineNamedByBranch(t *testing.T) {
+	tenant := shared.NewID()
+	ctx := context.Background()
+	run := cirun.Run{ID: shared.NewID(), TenantID: tenant, Provider: cirun.ProviderGitLab, Repository: "gitlab.example.com/acme/api",
+		Ref: "refs/heads/main", Branch: "main", IsDefaultBranch: true, Event: "merge_request_event", ExternalRunID: "601",
+		CommitSHA: "abc", CommitVerified: true, VerdictDetail: failingVerdict(t)}
+	job := NewDecorationJob(fakeDecorationRepo{}, fakeInstalls{}, nil, "https://c", nil)
+	for name, tc := range map[string]struct {
+		pipeline *gitlabapi.Pipeline
+		mrSHA    string
+		notes    int
+		status   string
+	}{
+		"detached":        {&gitlabapi.Pipeline{ID: 601, SHA: "abc", Ref: "refs/merge-requests/3/head", Source: "merge_request_event"}, "abc", 1, "acme/api@abc:failed:" + CheckName},
+		"merged results":  {&gitlabapi.Pipeline{ID: 601, SHA: "abc", Ref: "refs/merge-requests/3/merge", Source: "merge_request_event"}, "head", 1, "acme/api@abc:failed:" + CheckName + "#601"},
+		"other commit":    {&gitlabapi.Pipeline{ID: 601, SHA: "zzz", Ref: "refs/merge-requests/3/head", Source: "merge_request_event"}, "abc", 0, "acme/api@abc:failed:" + CheckName},
+		"branch pipeline": {&gitlabapi.Pipeline{ID: 601, SHA: "abc", Ref: "main"}, "abc", 0, "acme/api@abc:failed:" + CheckName},
+		"not a merge request source": {&gitlabapi.Pipeline{ID: 601, SHA: "abc", Ref: "refs/merge-requests/3/head", Source: "push"},
+			"abc", 0, "acme/api@abc:failed:" + CheckName},
+		"not found": {nil, "abc", 0, "acme/api@abc:failed:" + CheckName},
+	} {
+		api := &fakeGitLabAPI{mrSHA: tc.mrSHA, pipeline: tc.pipeline, head: &gitlabapi.Pipeline{ID: 601, SHA: "abc"}}
+		job.SetGitLab(fakeGitLabClients{tenant: tenant, api: api})
+		r := run
+		st, d := job.decorate(ctx, &r)
+		if st != cirun.DecorationPosted || len(api.notes) != tc.notes || len(api.statuses) != 1 || api.statuses[0] != tc.status {
+			t.Fatalf("%s: %s %s statuses=%v notes=%v", name, st, d, api.statuses, api.notes)
+		}
+		if r.PullRequest != "" {
+			t.Fatalf("%s: the queued run was changed", name)
+		}
+	}
+	// A merge request that moved on: nothing is posted.
+	api := &fakeGitLabAPI{mrSHA: "newer", pipeline: &gitlabapi.Pipeline{ID: 601, SHA: "abc", Ref: "refs/merge-requests/3/head", Source: "merge_request_event"}}
+	job.SetGitLab(fakeGitLabClients{tenant: tenant, api: api})
+	r := run
+	if st, _ := job.decorate(ctx, &r); st != cirun.DecorationSkipped || len(api.statuses) != 0 || len(api.notes) != 0 {
+		t.Fatalf("moved on: %s %v", st, api.statuses)
+	}
+	// HeadIsCurrent answers for it too.
+	api = &fakeGitLabAPI{mrSHA: "abc", mrState: "opened", pipeline: &gitlabapi.Pipeline{ID: 601, SHA: "abc", Ref: "refs/merge-requests/3/head", Source: "merge_request_event"}}
+	job.SetGitLab(fakeGitLabClients{tenant: tenant, api: api})
+	if ok, err := job.HeadIsCurrent(ctx, &r); err != nil || !ok {
+		t.Fatalf("head is current: %v %v", ok, err)
+	}
+	// A push pipeline of the default branch never is a merge request run.
+	push := run
+	push.Event = "push"
+	if ok, err := job.HeadIsCurrent(ctx, &push); err != nil || ok {
+		t.Fatalf("push run: %v %v", ok, err)
+	}
+}
+
+// A GitLab merge request pipeline never counts as a default-branch run for
+// the gate, whatever source branch its token names.
+func TestDefaultBranchRunExcludesGitLabMergeRequestPipelines(t *testing.T) {
+	r := cirun.Run{Provider: cirun.ProviderGitLab, IsDefaultBranch: true, Event: "push"}
+	if !defaultBranchRun(&r) {
+		t.Fatal("push on the default branch")
+	}
+	r.Event = "merge_request_event"
+	if defaultBranchRun(&r) {
+		t.Fatal("merge request pipeline named main counted as the default branch")
+	}
+	r = cirun.Run{Provider: cirun.ProviderGitHub, IsDefaultBranch: true, Fork: true}
+	if defaultBranchRun(&r) {
+		t.Fatal("fork")
+	}
+}
+
+// A GitLab merge request pipeline named by its source branch is compared
+// with the merge request's target as GitLab reports it.
+func TestVerifiedBaseRefOfGitLabMergeRequestPipelineNamedByBranch(t *testing.T) {
+	tenant := shared.NewID()
+	api := &fakeGitLabAPI{target: "release/2", pipeline: &gitlabapi.Pipeline{ID: 601, SHA: "abc", Ref: "refs/merge-requests/3/head", Source: "merge_request_event"}}
+	s := &Service{gitlab: fakeGitLabClients{tenant: tenant, api: api}, log: logger.NewNop()}
+	run := cirun.Run{ID: shared.NewID(), TenantID: tenant, Provider: cirun.ProviderGitLab, Repository: "gitlab.example.com/acme/api",
+		Branch: "feature", Event: "merge_request_event", ExternalRunID: "601", CommitSHA: "abc", CommitVerified: true}
+	if got := s.verifiedBaseRef(context.Background(), &run); got != "release/2" {
+		t.Fatalf("target = %q", got)
+	}
+	// Another tenant's connection is never used; a push run reads nothing.
+	other := run
+	other.TenantID = shared.NewID()
+	push := run
+	push.Event = "push"
+	wrong := run
+	wrong.CommitSHA = "zzz"
+	for name, r := range map[string]cirun.Run{"other tenant": other, "push": push, "other commit": wrong} {
+		if got := s.verifiedBaseRef(context.Background(), &r); got != "" {
+			t.Fatalf("%s: target = %q", name, got)
+		}
+	}
+}
+
+// A final code-host refusal says what to change, within the stored detail's
+// 255 characters; a rate limit and a server error are retried.
+func TestRefusalDetailSaysWhatToChange(t *testing.T) {
+	for status, want := range map[int]string{401: "expired or was revoked", 403: "api scope and at least the Developer role",
+		404: "connected group", 422: "no longer exist"} {
+		st, d := gitlabOutcome(&gitlabapi.StatusError{Status: status}, "post the merge request note")
+		if st != cirun.DecorationFailed || !strings.Contains(d, want) || len(d) > 255 {
+			t.Fatalf("gitlab %d: %s %q", status, st, d)
+		}
+	}
+	for _, status := range []int{429, 500, 502, 503} {
+		if st, d := gitlabOutcome(&gitlabapi.StatusError{Status: status}, "post the merge request note"); st != cirun.DecorationRetry {
+			t.Fatalf("gitlab %d: %s %q", status, st, d)
+		}
+	}
+	for status, want := range map[int]string{401: "Checks and Pull requests write", 403: "Checks and Pull requests write",
+		404: "not in the OpenCTEM GitHub App installation", 422: "no longer exists"} {
+		st, d := outcome(&githubapp.StatusError{Status: status}, "post the pull request comment")
+		if st != cirun.DecorationFailed || !strings.Contains(d, want) || len(d) > 255 {
+			t.Fatalf("github %d: %s %q", status, st, d)
+		}
+	}
+	if st, _ := outcome(&githubapp.StatusError{Status: 502}, "post"); st != cirun.DecorationRetry {
+		t.Fatalf("github 502: %s", st)
+	}
+}
+
+// Scanner text in a comment never mentions anybody and never starts a
+// quick action: an at sign is escaped and broken by a word joiner, and no
+// line starts with scanner text.
+func TestCommentTextCannotMentionOrAct(t *testing.T) {
+	v := &Verdict{GateVerdict: cirun.GateVerdict{Verdict: cirun.VerdictFail, Summary: cirun.GateSummary{Blocking: 1},
+		Reasons: []cirun.GateReason{{Code: cirun.ReasonSeverity, Severity: "high",
+			Title: "@all\n/merge\n/approve @owner", File: "a\n/close.go", Line: 3}}}}
+	v.Baseline.Branch = "main\n/unapprove"
+	run := &cirun.Run{ID: shared.NewID(), CommitSHA: "abc"}
+	body := buildComment(run, v, "https://c/r", "<!-- m -->", commitFailures{})
+	for _, line := range strings.Split(body, "\n") {
+		if strings.HasPrefix(strings.TrimSpace(line), "/") {
+			t.Fatalf("a line starts a quick action: %q", line)
+		}
+	}
+	for i := 0; i+1 < len(body); i++ {
+		if body[i] == '@' && !strings.HasPrefix(body[i+1:], string(wordJoiner)) {
+			t.Fatalf("a bare at sign: %q", body)
+		}
+	}
+}
+
+// A closed, merged or locked pull request gets the check run but no
+// comment (owner decision); an open one gets both.
+func TestDecorateGitHubNoCommentOnFinishedPullRequest(t *testing.T) {
+	tenant := shared.NewID()
+	ctx := context.Background()
+	mergedAt := "2026-12-04T08:00:00Z"
+	for name, tc := range map[string]struct {
+		set      func(*githubapp.PullRequest)
+		comments int
+	}{
+		"open":            {func(pr *githubapp.PullRequest) { pr.State = "open" }, 1},
+		"closed":          {func(pr *githubapp.PullRequest) { pr.State = "closed" }, 0},
+		"merged":          {func(pr *githubapp.PullRequest) { pr.State, pr.Merged = "closed", true }, 0},
+		"merged (listed)": {func(pr *githubapp.PullRequest) { pr.State, pr.MergedAt = "closed", &mergedAt }, 0},
+		"locked":          {func(pr *githubapp.PullRequest) { pr.State, pr.Locked = "open", true }, 0},
+	} {
+		p := &fakePoster{}
+		p.pr.MergeCommitSHA, p.pr.Head.SHA = "merge1", "head1"
+		tc.set(&p.pr)
+		run := cirun.Run{ID: shared.NewID(), TenantID: tenant, Repository: "github.com/acme/api", PullRequest: "7",
+			CommitSHA: "merge1", CommitVerified: true, VerdictDetail: failingVerdict(t)}
+		job := NewDecorationJob(fakeDecorationRepo{}, fakeInstalls{tenant: tenant}, p, "https://console.example", nil)
+		st, d := job.decorate(ctx, &run)
+		if st != cirun.DecorationPosted || len(p.checks) != 1 || len(p.comments) != tc.comments {
+			t.Fatalf("%s: %s %q checks=%d comments=%d", name, st, d, len(p.checks), len(p.comments))
+		}
+		if tc.comments == 0 && !strings.Contains(d, "no comment posted") {
+			t.Fatalf("%s: detail %q does not say why", name, d)
+		}
 	}
 }

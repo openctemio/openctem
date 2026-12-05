@@ -1,4 +1,5 @@
 import type { Sensor } from '@/lib/api/sensor-types'
+import { bodyAfterTitle } from '@/lib/repeated-text'
 
 import {
   contentAgeText,
@@ -189,11 +190,14 @@ export function sensorHealthIssues(
     const lifecycle = check.key === 'heartbeat' && (state === 'disabled' || state === 'revoked')
     if (check.status !== 'warning' && check.status !== 'critical' && !lifecycle) continue
     const error = check.key === 'error' ? check.text : undefined
+    const title = checkTitle(check, state, tr)
     issues.push({
       key: check.key,
       severity: lifecycle ? 'info' : check.status === 'critical' ? 'critical' : 'warning',
-      title: checkTitle(check, state, tr),
-      text: error ? shortContentError(error) : check.text,
+      title,
+      // The check's sentence often starts with the same words as the title
+      // ("Access revoked. The sensor can no longer connect."): say them once.
+      text: bodyAfterTitle(title, error ? shortContentError(error) : check.text),
       error: error && shortContentError(error) !== error ? error : undefined,
       since:
         check.key === 'heartbeat' && (state === 'late' || state === 'stale' || state === 'offline')

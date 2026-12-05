@@ -702,6 +702,7 @@ export default function CredentialsPage() {
   ]
   const narrowMore = (
     <ActionMenu
+      keepMenu
       title={viewTitle}
       label={t('common.actionMenu.label', 'Actions for {name}', { name: viewTitle })}
       items={moreItems}
