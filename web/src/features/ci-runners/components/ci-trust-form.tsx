@@ -255,7 +255,7 @@ function TrustConfigFields({
   const fields = (
     <div className="space-y-3">
       {conflict && (
-        <Alert data-testid="ci-trust-conflict" role="alert">
+        <Alert variant="destructive" data-testid="ci-trust-conflict">
           <AlertTitle>
             {t('scans.ci.trust.changedTitle', 'Someone else changed this connection')}
           </AlertTitle>
