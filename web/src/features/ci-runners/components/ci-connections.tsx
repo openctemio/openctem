@@ -50,6 +50,7 @@ import { PROVIDER_LABEL, joinList } from '../lib/ci'
 import { configNames, refusalsOf, type FixRules, type RefusalFix } from '../lib/connect'
 import type { CITokenRefusal, CITrustConfig } from '../types'
 import { CIRequireOIDC } from './ci-require-oidc'
+import { CINewRepositories } from './ci-new-repositories'
 import { CITrustScopeEntries, manageScopeSupported } from './ci-trust-scope'
 import { CITrustSigningKeysSummary } from './ci-trust-signing-keys'
 import {
@@ -65,7 +66,7 @@ import { CIUnverifiedRefusals } from './ci-unverified-refusals'
 type TFn = ReturnType<typeof useTranslation>['t']
 
 /** The tabs of a configuration's sheet. */
-export const TRUST_SHEET_TABS = ['health', 'rules', 'scope', 'snippet'] as const
+export const TRUST_SHEET_TABS = ['health', 'rules', 'newRepos', 'scope', 'snippet'] as const
 export type TrustSheetTab = (typeof TRUST_SHEET_TABS)[number]
 
 /** The rules of a configuration in one line. */
@@ -434,6 +435,11 @@ function TrustSheet({
   const tabs: { value: TrustSheetTab; label: string }[] = [
     { value: 'health', label: t('scans.ci.sheet.health', 'Health') },
     { value: 'rules', label: t('scans.ci.sheet.rules', 'Rules') },
+    // A connection that accepts every project of its GitLab: projects seen
+    // for the first time wait here for approval.
+    ...(config.rules?.all_repositories && canWrite
+      ? [{ value: 'newRepos' as const, label: t('scans.ci.newRepos.title', 'New repositories') }]
+      : []),
     ...(manageScopeSupported(config.provider)
       ? [{ value: 'scope' as const, label: t('scans.ci.sheet.scope', 'Scope') }]
       : []),
@@ -494,6 +500,8 @@ function TrustSheet({
             {rulesSummary(config, t) || t('scans.ci.sheet.noRules', 'No rule beyond the provider.')}
           </p>
         )
+      ) : shown === 'newRepos' ? (
+        <CINewRepositories config={config} canWrite={canWrite} onChanged={onChanged} />
       ) : shown === 'scope' ? (
         <div className="text-sm">
           <CITrustScopeEntries config={config} onChanged={onChanged} />
