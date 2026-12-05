@@ -33,7 +33,7 @@ import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useTranslation } from '@/context/i18n-provider'
 import { useBrand } from '@/context/brand-provider'
 import { useTenant } from '@/context/tenant-provider'
-import { getErrorMessage } from '@/lib/api/error-handler'
+import { ApiClientError, getErrorMessage } from '@/lib/api/error-handler'
 import { copyToClipboard } from '@/lib/clipboard'
 import { Permission, usePermissions } from '@/lib/permissions'
 import { useCIRunnerRelease, useSaveTrustConfig } from '../api/use-ci'
@@ -74,18 +74,7 @@ function runCap(v: string): { max_runs_per_hour?: number } {
   return Number.isFinite(n) && n > 0 ? { max_runs_per_hour: n } : {}
 }
 
-/**
- * A trust configuration's rules. In a dialog for a new configuration (the
- * connect flow's "Fill in every rule yourself"), inline in the
- * configuration's sheet for an existing one.
- */
-export function TrustConfigForm({
-  config,
-  prefill,
-  onClose,
-  onSaved,
-  inline = false,
-}: {
+type TrustConfigFormProps = {
   config: CITrustConfig | null
   /** A refused pipeline's fix: the change is shown here and saved only by Save. */
   prefill?: RefusalFix
@@ -93,8 +82,53 @@ export function TrustConfigForm({
   onSaved: (c: CITrustConfig) => void
   /** Render the fields and buttons in place (the configuration sheet's Rules tab). */
   inline?: boolean
-}) {
+  /** The form reloaded the configuration after someone else changed it. */
+  onReloaded?: () => void
+}
+
+/**
+ * The configuration as it is now, from a 409 refusing a change made from a
+ * stale version (details.current); null for any other error.
+ */
+export function changedConfig(e: unknown): CITrustConfig | null {
+  if (!(e instanceof ApiClientError) || e.statusCode !== 409) return null
+  const d = e.details as { reason?: string; current?: CITrustConfig } | undefined
+  return d?.reason === 'changed' && d.current ? d.current : null
+}
+
+/**
+ * A trust configuration's rules. In a dialog for a new configuration (the
+ * connect flow's "Fill in every rule yourself"), inline in the
+ * configuration's sheet for an existing one. A change names the version it
+ * was made from; when someone else saved in between, the API refuses it and
+ * the form offers to reload the current values (nothing is overwritten).
+ */
+export function TrustConfigForm(props: TrustConfigFormProps) {
+  const [base, setBase] = useState(props.config)
+  return (
+    <TrustConfigFields
+      key={base?.updated_at ?? 'new'}
+      {...props}
+      config={base}
+      onReload={(current) => {
+        setBase(current)
+        props.onReloaded?.()
+      }}
+    />
+  )
+}
+
+function TrustConfigFields({
+  config,
+  prefill,
+  onClose,
+  onSaved,
+  inline = false,
+  onReload,
+}: TrustConfigFormProps & { onReload: (current: CITrustConfig) => void }) {
   const { t } = useTranslation()
+  // Set when a save was refused because someone else changed the configuration.
+  const [conflict, setConflict] = useState<CITrustConfig | null>(null)
   const { currentTenant } = useTenant()
   const { trigger: save, isMutating } = useSaveTrustConfig()
   const initialProvider = (config?.provider as CIProvider) ?? 'github'
@@ -223,7 +257,10 @@ export function TrustConfigForm({
     if (noScope)
       return toast.error(t('scans.ci.trust.scopeRequired', 'Name at least one owner or repository'))
     try {
-      const saved = await save({ id: config?.id, body: body() })
+      const saved = await save({
+        id: config?.id,
+        body: config?.updated_at ? { ...body(), expected_updated_at: config.updated_at } : body(),
+      })
       toast.success(
         config
           ? t('scans.ci.trust.updated', 'CI trust updated')
@@ -231,6 +268,8 @@ export function TrustConfigForm({
       )
       onSaved(saved)
     } catch (e) {
+      const current = changedConfig(e)
+      if (current) return setConflict(current)
       toast.error(getErrorMessage(e))
     }
   }
@@ -252,6 +291,24 @@ export function TrustConfigForm({
     parseList(owners).length > 0 || parseList(repositories).some((r) => r.endsWith('*'))
   const fields = (
     <div className="space-y-3">
+      {conflict && (
+        <Alert variant="destructive" data-testid="ci-trust-conflict">
+          <AlertTitle>
+            {t('scans.ci.trust.changedTitle', 'Someone else changed this connection')}
+          </AlertTitle>
+          <AlertDescription className="space-y-2">
+            <p>
+              {t(
+                'scans.ci.trust.changedDesc',
+                'Your changes were not saved, so theirs are kept. Reload to see the current values, then make your change again.'
+              )}
+            </p>
+            <Button type="button" size="sm" variant="outline" onClick={() => onReload(conflict)}>
+              {t('scans.ci.trust.changedReload', 'Reload')}
+            </Button>
+          </AlertDescription>
+        </Alert>
+      )}
       {prefill && (
         <p className="rounded-md border p-3 text-sm" data-testid="ci-fix-note">
           {t('scans.ci.fix.review', '{fix}: check the change below, then save.', {
@@ -758,7 +815,7 @@ export function TrustConfigForm({
       </Button>
       <Button
         onClick={submit}
-        disabled={isMutating || noScope || needsIssuer || !keysReady || !name.trim()}
+        disabled={isMutating || !!conflict || noScope || needsIssuer || !keysReady || !name.trim()}
       >
         {config ? t('common.save', 'Save') : t('scans.ci.add', 'Add')}
       </Button>

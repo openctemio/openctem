@@ -548,7 +548,7 @@ func (s *Service) gitlabTargetBranch(ctx context.Context, run *cirun.Run) string
 	if s.gitlab == nil {
 		return ""
 	}
-	host, project, found := strings.Cut(strings.ToLower(run.Repository), "/")
+	host, project, found := gitlabRunProject(run)
 	if !found || host == "" || project == "" {
 		return ""
 	}
