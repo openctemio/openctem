@@ -265,13 +265,26 @@ type CITrustConfigRequest struct {
 	// private parameters is refused. Omitted on a change it stays; empty
 	// clears it (key_source must then be fetch).
 	SigningKeys *string `json:"signing_keys,omitempty"`
+	// ExpectedUpdatedAt (on a change) is the updated_at of the configuration
+	// as the caller read it. When the stored configuration has changed since,
+	// the change is refused with 409 and the current configuration in
+	// details.current, so the caller reloads instead of undoing the other
+	// change. Omitted: the change applies to the current version.
+	ExpectedUpdatedAt *time.Time `json:"expected_updated_at,omitempty"`
 }
 
 // input is the service input of a trust configuration request.
 func (req CITrustConfigRequest) input() cirunapp.TrustConfigInput {
 	return cirunapp.TrustConfigInput{Name: req.Name, Provider: req.Provider, Issuer: req.Issuer, Audience: req.Audience,
 		DefaultBranch: req.DefaultBranch, Rules: req.Rules, Enabled: req.Enabled, ManageScope: req.ManageScope,
-		KeySource: req.KeySource, SigningKeys: req.SigningKeys}
+		KeySource: req.KeySource, SigningKeys: req.SigningKeys, ExpectedUpdatedAt: req.ExpectedUpdatedAt}
+}
+
+// CITrustConfigChangedDetails is the details of a 409 on a change made from
+// a stale version: the configuration as it is now.
+type CITrustConfigChangedDetails struct {
+	Reason  string                `json:"reason" enums:"changed"`
+	Current CITrustConfigResponse `json:"current"`
 }
 
 // CITrustConfigListResponse lists trust configurations.
@@ -686,7 +699,7 @@ func (h *CIAdminHandler) CreateTrustConfig(w http.ResponseWriter, r *http.Reques
 
 // UpdateTrustConfig handles PUT /api/v1/ci/trust-configs/{id}
 // @Summary      Change a CI trust configuration
-// @Description  Replaces the configuration (the provider cannot change). Audited with before and after.
+// @Description  Replaces the configuration (the provider cannot change). Audited with before and after. Send expected_updated_at (the updated_at you read) to have a change made from a stale version refused with 409.
 // @Tags         CI
 // @Accept       json
 // @Produce      json
@@ -696,6 +709,7 @@ func (h *CIAdminHandler) CreateTrustConfig(w http.ResponseWriter, r *http.Reques
 // @Success      200  {object}  CITrustConfigResponse
 // @Failure      400  {object}  apierror.Error
 // @Failure      404  {object}  apierror.Error
+// @Failure      409  {object}  apierror.Error "expected_updated_at is not the current version (details: CITrustConfigChangedDetails), or the name is taken"
 // @Router       /ci/trust-configs/{id} [put]
 func (h *CIAdminHandler) UpdateTrustConfig(w http.ResponseWriter, r *http.Request) {
 	tenantID, ok := h.tenant(w, r)
@@ -713,6 +727,10 @@ func (h *CIAdminHandler) UpdateTrustConfig(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	c, err := h.svc.UpdateTrustConfig(r.Context(), tenantID, id, req.input(), h.actor(r))
+	if errors.Is(err, cirun.ErrTrustConfigChanged) {
+		h.writeTrustChanged(w, r, tenantID, id)
+		return
+	}
 	if err != nil {
 		h.writeErr(w, err, "change trust configuration", "CI trust configuration")
 		return
@@ -720,6 +738,21 @@ func (h *CIAdminHandler) UpdateTrustConfig(w http.ResponseWriter, r *http.Reques
 	resp := toCITrustResponse(c)
 	h.withScope(r.Context(), tenantID, &resp)
 	ciWriteJSON(w, http.StatusOK, resp)
+}
+
+// writeTrustChanged answers a change made from a stale version: 409 with the
+// configuration as it is now (read for the caller's tenant only), so the
+// console can reload it.
+func (h *CIAdminHandler) writeTrustChanged(w http.ResponseWriter, r *http.Request, tenantID, id shared.ID) {
+	cur, err := h.svc.GetTrustConfig(r.Context(), tenantID, id)
+	if err != nil {
+		h.writeErr(w, err, "get trust configuration", "CI trust configuration")
+		return
+	}
+	resp := toCITrustResponse(cur)
+	h.withScope(r.Context(), tenantID, &resp)
+	apierror.Conflict(ciErrMessage(cirun.ErrTrustConfigChanged)).
+		WithDetails(CITrustConfigChangedDetails{Reason: "changed", Current: resp}).WriteJSON(w)
 }
 
 // DeleteTrustConfig handles DELETE /api/v1/ci/trust-configs/{id}
