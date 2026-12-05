@@ -47,8 +47,9 @@ type CIUnverifiedRefusalResponse struct {
 	// fetched; cause says why), not_verified (signature, audience or expiry).
 	Reason string `json:"reason"`
 	// Cause (keys_unavailable): blocked_address, dns, tls, timeout,
-	// issuer_mismatch, http_status, key_not_found, unreachable. Never an
-	// address.
+	// issuer_mismatch, discovery_invalid, http_status, key_not_found,
+	// unreachable. Cause (not_verified): audience, expired, not_yet_valid,
+	// lifetime, claims, signature, unknown. Never an address.
 	Cause     string    `json:"cause,omitempty"`
 	FirstSeen time.Time `json:"first_seen"`
 	LastSeen  time.Time `json:"last_seen"`
