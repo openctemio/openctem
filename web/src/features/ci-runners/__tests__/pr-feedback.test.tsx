@@ -59,7 +59,7 @@ describe('Pull request feedback', () => {
     }
     render(<CIPRFeedback canWrite />)
     const el = screen.getByTitle(`gitlab.example.com:8443/${path}`)
-    expect(el).toHaveClass('break-all', 'min-w-0')
+    expect(el).toHaveClass('break-words', 'min-w-0')
   })
 
   it('starts the GitHub install with the link the API signed', async () => {

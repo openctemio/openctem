@@ -33,6 +33,7 @@ import { useTranslation } from '@/context/i18n-provider'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { safeHref } from '@/lib/safe-href'
 import { SafeExternalLink } from '@/components/safe-external-link'
+import { BreakText } from '@/features/shared/components/break-text'
 import { DOCS } from '@/lib/docs-links'
 import {
   useConnectGitLab,
@@ -143,7 +144,9 @@ export function CIPRFeedback({ canWrite }: { canWrite: boolean }) {
                 className="flex flex-wrap items-center justify-between gap-2 rounded-md border p-2"
               >
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="min-w-0 break-all font-medium">{i.account_login}</span>
+                  <span className="min-w-0 break-words font-medium">
+                    <BreakText>{i.account_login}</BreakText>
+                  </span>
                   <Badge variant={i.status === 'active' ? 'outline' : 'secondary'}>
                     {t(`scans.ci.feedback.status.${i.status}`, i.status ?? '')}
                   </Badge>
@@ -211,10 +214,10 @@ export function CIPRFeedback({ canWrite }: { canWrite: boolean }) {
                 <div className="flex flex-wrap items-center gap-2">
                   <GitPullRequest className="size-4 text-muted-foreground" aria-hidden />
                   <span
-                    className="min-w-0 break-all font-medium"
+                    className="min-w-0 break-words font-medium"
                     title={`${c.host}/${c.group_path}`}
                   >
-                    {c.host}/{c.group_path}
+                    <BreakText>{`${c.host}/${c.group_path}`}</BreakText>
                   </span>
                   {c.token_expires_at && (
                     <span className="text-muted-foreground">
