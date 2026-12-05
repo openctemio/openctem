@@ -8,7 +8,7 @@ import (
 
 // A CI job scans its checkout, and many tools write the file paths of their
 // results as the job saw them: absolute, under the runner's build directory
-// ("/builds/group/project/src/a.py", "/home/runner/work/api/api/src/a.py",
+// ("/builds/group/project/src/a.py", "/srv/runner/work/api/api/src/a.py",
 // "D:\a\api\api\src\a.py", "file:///builds/group/project/src/a.py"). The
 // finding key is built from the path, so the same result would be a new
 // finding whenever the build directory changes (a GitLab shell or docker

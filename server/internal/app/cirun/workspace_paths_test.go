@@ -26,10 +26,10 @@ func TestWorkspaceRelative_CICheckoutPaths(t *testing.T) {
 		{"backslashes", gitlab, `src\a.py`, "src/a.py"},
 		{"gitlab docker builds dir", gitlab, "/builds/group/sub/project/src/a.py", "src/a.py"},
 		{"gitlab file uri", gitlab, "file:///builds/group/sub/project/src/a.py", "src/a.py"},
-		{"gitlab shell runner slot 0", gitlab, "/home/gitlab-runner/builds/Ab12xY/0/group/sub/project/src/a.py", "src/a.py"},
-		{"gitlab shell runner slot 1", gitlab, "/home/gitlab-runner/builds/Ab12xY/1/group/sub/project/src/a.py", "src/a.py"},
+		{"gitlab shell runner slot 0", gitlab, "/srv/gitlab-runner/builds/Ab12xY/0/group/sub/project/src/a.py", "src/a.py"},
+		{"gitlab shell runner slot 1", gitlab, "/srv/gitlab-runner/builds/Ab12xY/1/group/sub/project/src/a.py", "src/a.py"},
 		{"gitlab windows runner", gitlab, `C:\GitLab-Runner\builds\Ab12xY\0\group\sub\project\src\a.py`, "src/a.py"},
-		{"github actions", github, "/home/runner/work/api/api/src/a.py", "src/a.py"},
+		{"github actions", github, "/srv/runner/work/api/api/src/a.py", "src/a.py"},
 		{"github actions windows", github, `D:\a\api\api\src\a.py`, "src/a.py"},
 		{"github actions windows other case", github, `D:\a\API\API\src\a.py`, "src/a.py"},
 		{"github org path", github, "/srv/ci/acme/api/src/a.py", "src/a.py"},
@@ -95,7 +95,7 @@ func TestRelativizeWorkspacePaths_EveryPathOfTheReport(t *testing.T) {
 func TestCIUpload_ExportPathsAreRepositoryRelative(t *testing.T) {
 	f := newCIMapFixture(t) // run on github.com/acme/web
 	sarif := []byte(`{"version":"2.1.0","$schema":"https://json.schemastore.org/sarif-2.1.0.json","runs":[{"tool":{"driver":{"name":"semgrep","rules":[{"id":"r1"}]}},"results":[` +
-		`{"ruleId":"r1","level":"error","message":{"text":"bad"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"file:///home/runner/work/web/web/src/a.py"},"region":{"startLine":3}}}]},` +
+		`{"ruleId":"r1","level":"error","message":{"text":"bad"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"file:///srv/runner/work/web/web/src/a.py"},"region":{"startLine":3}}}]},` +
 		`{"ruleId":"r1","level":"error","message":{"text":"bad"},"locations":[{"physicalLocation":{"artifactLocation":{"uri":"./src/b.py"},"region":{"startLine":4}}}]}]}]}`)
 	if _, err := f.svc.AcceptUpload(context.Background(), f.run, sarif, true, nil); err != nil {
 		t.Fatal(err)
@@ -133,7 +133,7 @@ func TestWorkspaceRelative_MultibytePaths(t *testing.T) {
 		{"U+023A many, short tail", github, "/" + strings.Repeat("\u023a", 40) + "/API/API/a", "a"},
 		{"U+0130 before the checkout", gitlab, "C:\\\u0130\u0130\\Group\\Project\\src\\a.py", "src/a.py"},
 		{"U+0130 in the checkout name is not ASCII-folded", gitlab, "/builds/Gro\u0130p/project/a.py", "/builds/Gro\u0130p/project/a.py"},
-		{"combining marks", github, "/home/runner/work/api/api/e\u0301\u0301/a\u0308.py", "e\u0301\u0301/a\u0308.py"},
+		{"combining marks", github, "/srv/runner/work/api/api/e\u0301\u0301/a\u0308.py", "e\u0301\u0301/a\u0308.py"},
 		{"Kelvin sign never matches k", checkoutMarkers("github.com/acme/kit"), "/w/\u212aIT/\u212aIT/a.py", "/w/\u212aIT/\u212aIT/a.py"},
 		{"invalid UTF-8 before the checkout", github, "/\xff\xfe/API/API/a.py", "a.py"},
 		{"invalid UTF-8 in the tail", github, "/w/api/api/\xc3(.py", "\xc3(.py"},
@@ -197,7 +197,7 @@ func FuzzWorkspaceRelative(f *testing.F) {
 // ScopeImported).
 func TestRelativizeWorkspacePaths_NeverChangesScope(t *testing.T) {
 	run := &cirun.Run{Repository: "github.com/acme/web"}
-	inCheckout := "/home/runner/work/web/web/src/a.go"
+	inCheckout := "/srv/runner/work/web/web/src/a.go"
 	ctisRep := func() *ctis.Report {
 		return &ctis.Report{
 			Assets: []ctis.Asset{{ID: "other", Type: ctis.AssetTypeRepository, Value: "github.com/evil/other"}},
@@ -241,7 +241,7 @@ func TestCIUpload_CTISPathRewriteKeepsScope(t *testing.T) {
 	f := newCIMapFixture(t) // run on github.com/acme/web
 	// Refused at accept, before the rewrite; the worker scopes again after
 	// it (TestRelativizeWorkspacePaths_NeverChangesScope).
-	if _, err := f.svc.AcceptUpload(context.Background(), f.run, report("github.com/evil/other", "/home/runner/work/web/web/a.go"), false, nil); !errors.Is(err, ErrReportOutOfScope) {
+	if _, err := f.svc.AcceptUpload(context.Background(), f.run, report("github.com/evil/other", "/srv/runner/work/web/web/a.go"), false, nil); !errors.Is(err, ErrReportOutOfScope) {
 		t.Fatalf("other repository: err %v, want ErrReportOutOfScope", err)
 	}
 	if len(f.ing.reports) != 0 {
