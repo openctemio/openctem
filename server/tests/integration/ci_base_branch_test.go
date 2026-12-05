@@ -39,6 +39,12 @@ func (fakeMRAPI) GroupMember(context.Context, int64, int64) (bool, error) { retu
 func (f fakeMRAPI) MergeRequest(_ context.Context, _ string, iid int) (*gitlabapi.MergeRequest, error) {
 	return &gitlabapi.MergeRequest{IID: iid, TargetBranch: f.target}, nil
 }
+func (fakeMRAPI) GetPipeline(context.Context, string, int64) (*gitlabapi.Pipeline, error) {
+	return nil, nil
+}
+func (fakeMRAPI) GetProject(context.Context, string) (*gitlabapi.Project, error) {
+	return &gitlabapi.Project{}, nil // no default branch: the trust configuration's applies
+}
 func (fakeMRAPI) SetCommitStatus(context.Context, string, string, string, string, string, string, int64) error {
 	return nil
 }
