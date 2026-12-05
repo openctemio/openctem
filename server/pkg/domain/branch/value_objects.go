@@ -116,3 +116,33 @@ func ParseQualityGateStatus(s string) QualityGateStatus {
 		return QualityGateNotComputed
 	}
 }
+
+// DefaultSource is who made a branch its repository's default branch.
+type DefaultSource string
+
+const (
+	// DefaultSourceAdmin: an administrator chose it (the branch API). It is
+	// never replaced automatically.
+	DefaultSourceAdmin DefaultSource = "admin"
+	// DefaultSourceProvider: a code host import (repository sync) named it.
+	DefaultSourceProvider DefaultSource = "provider"
+	// DefaultSourceConnection: the organization's code host connection
+	// read it from the project (GitLab's default_branch at a CI exchange).
+	DefaultSourceConnection DefaultSource = "connection"
+	// DefaultSourceInferred: a scan report or CI run flagged it.
+	DefaultSourceInferred DefaultSource = "inferred"
+)
+
+// Valid reports whether the source is one of the known values.
+func (s DefaultSource) Valid() bool {
+	switch s {
+	case DefaultSourceAdmin, DefaultSourceProvider, DefaultSourceConnection, DefaultSourceInferred:
+		return true
+	}
+	return false
+}
+
+// Replaceable reports whether a default set this way may be replaced by
+// the code host's own answer: anything but an administrator's choice. A
+// default stored before sources were kept ("") counts as replaceable.
+func (s DefaultSource) Replaceable() bool { return s != DefaultSourceAdmin }

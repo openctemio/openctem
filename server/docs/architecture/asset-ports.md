@@ -38,6 +38,31 @@ assets. Metrics: `openctem_asset_ports_queue_depth`,
 `openctem_asset_ports_refreshed_total`. The migration queues every live
 service asset once, so the worker fills the table after deploy.
 
+### A batch that cannot finish
+
+A batch claims, rewrites and deletes its queued assets in one transaction, so
+a batch that runs out of time is rolled back; claiming the same oldest rows
+again would stop again on every tick and nothing behind them would drain.
+This controller and `asset-domain-membership` share one drainer
+(`internal/infra/controller/bounded_queue.go`):
+
+- every batch's statements stop at the time left in the tick's budget (at
+  most 30 s here, 60 s for domain membership), never later than the tick
+  itself, and no batch starts with less than 1 s left;
+- a batch that stops is rolled back (nothing lost) and the next one claims a
+  quarter as many assets (500, 125, 31, 7, 1), doubling again after batches
+  that finish;
+- when a batch of one asset still stops, that asset is deferred: its
+  `enqueued_at` moves 5 minutes ahead, claims take only due rows, and the
+  rest of the queue drains. It is processed when due, like any other row.
+
+Counted in `openctem_asset_queue_batch_stops_total{queue}` and
+`openctem_asset_queue_deferred_total{queue}`; each deferral is logged
+(`asset queue: asset deferred`) with the tenant and asset. An asset deferred
+over and over is one whose dependents (for example a shared-hosting address
+with very many names) take longer than the bound: report it with the
+asset's relationship count.
+
 ## Isolation
 
 Both tables carry `tenant_id` with composite foreign keys to
