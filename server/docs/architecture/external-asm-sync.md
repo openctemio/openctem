@@ -205,7 +205,7 @@ Session only: organization API keys are refused on the console routes.
 - `server/internal/app/ingest/binding.go`, `channel.go`, `receipt.go`: the `edge` binding.
 - `server/internal/infra/http/handler/edge_link_handler.go`, `edge_sync_upload_handler.go`: the API.
 - `server/internal/infra/controller/edge_sync.go`: the controller.
-- `server/migrations/20261203044414_edge_links.up.sql`, `20261203051000_edge_links_validate.up.sql`.
+- `server/migrations/20261205040207_edge_links.up.sql`, `20261205040208_edge_links_validate.up.sql`.
 
 Related: [sensors](sensors.md), [sensor relay](sensor-relay.md), [feed transfer](feed-transfer.md),
 [EASM](easm.md), [outbound requests](outbound-requests.md), [result binding](sensor-result-binding.md).

@@ -13,9 +13,9 @@
 - Edge reports are evidence: channel `integration`, tool `edge:<adapter>` (reserved), new attribution rule
   `edge_reported` (0.60, medium, never confirms alone); the edge never changes an existing asset, never reopens or
   closes a finding, never moves another source's scan identity; "gone" marks only the edge's own source record stale.
-- Migration `20261203044414_edge_links`: tables `edge_links` and `edge_sync_objects`, columns
+- Migration `20261205040207_edge_links`: tables `edge_links` and `edge_sync_objects`, columns
   `finding_source_records.stale_at` and `stale_reason` (its CHECK is added NOT VALID, then validated by migration
-  `20261203051000_edge_links_validate`). The link keys are encrypted with `APP_ENCRYPTION_KEY` and are
+  `20261205040208_edge_links_validate`). The link keys are encrypted with `APP_ENCRYPTION_KEY` and are
   in the rekey registry.
 - Concurrency and lifecycle: every write of a link checks its row version (a slow controller pass can never undo a
   revoke or bring wiped keys back); revoking closes the open relay job; a link waiting for approval fails after 24

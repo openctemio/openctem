@@ -60,7 +60,7 @@ network, and want the results in the platform that runs inside the network. Thre
 - `finding_source_records.stale_at` / `stale_reason`: the edge's own record of a finding goes stale when the edge
   stops seeing it; a new sighting clears it.
 
-Migrations `20261203044414_edge_links` and `20261203051000_edge_links_validate` (validates the
+Migrations `20261205040207_edge_links` and `20261205040208_edge_links_validate` (validates the
 `stale_reason` CHECK that the first adds NOT VALID). `edge_links.version` is the optimistic-concurrency
 counter: every full-row write names the version it read, a revoked or failed link never changes again, and the
 controller re-reads a link right before each pass. A link waiting for approval fails after 24 hours. When the
