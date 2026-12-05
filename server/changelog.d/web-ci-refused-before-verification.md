@@ -7,3 +7,4 @@
 - Pipeline status descriptions state the server's thresholds: stale after two missed scheduled cycles plus an hour, or three times the usual interval within 7 to 30 days; archived after 90 idle days or when the repository was archived. A test keeps them equal to the server's constants.
 - GitLab connect form: the host field says it takes a host name and port, not a path.
 - Docs (gitlab-ci, connect-ci-pipelines, gitlab-merge-request-feedback, ci-runner-identity): GitLab 16.1 or later for the template's variable audience, with the override for 15.7 to 16.0 and custom audiences; the issuer is the job's `CI_SERVER_URL` with port and path; keep `test` in a custom `stages:` list; include the templates from a mirror when GitLab has no internet access; the new-repositories approval is API-only for now; the GitLab template release pinned is v0.6.0.
+- Docs: server/docs/how-to/connect-ci-pipelines.md, server/docs/how-to/gitlab-ci.md
