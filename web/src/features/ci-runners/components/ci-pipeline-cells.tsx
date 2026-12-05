@@ -6,6 +6,24 @@ import { cn } from '@/lib/utils'
 import { GATE_LABEL, isPipelineStatus, pipelineStatusMeta } from '../lib/pipeline'
 import { useTranslation } from '@/context/i18n-provider'
 
+/**
+ * Why a pipeline or run is degraded, one plain sentence per reason (which
+ * scanner failed and why, or which runner version to move to). Used by the
+ * pipeline drawer and the run detail.
+ */
+export function HealthLines({ lines, testId }: { lines: string[]; testId?: string }) {
+  if (lines.length === 0) return null
+  return (
+    <ul className="list-disc space-y-1 ps-4" data-testid={testId}>
+      {lines.map((line, i) => (
+        <li key={i} className="break-words">
+          {line}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 /** A CI pipeline's status as a pill (the API's combined badge). Never "offline". */
 export function PipelineStatusBadge({
   status,

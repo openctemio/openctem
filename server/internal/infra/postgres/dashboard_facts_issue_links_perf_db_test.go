@@ -43,7 +43,7 @@ func TestDashboardFacts_RecomputeLinkedAssetIsIndexed_DB(t *testing.T) {
 		    FROM findings WHERE tenant_id = $1 AND asset_id = $2
 		)
 		INSERT INTO finding_issue_links (tenant_id, primary_id, member_id, rule)
-		SELECT $1::uuid, p.id, m.id, 'dast_scheme'
+		SELECT $1::uuid, p.id, m.id, 'dast_same_check'
 		FROM f m JOIN f p ON p.n = m.n - m.n % 20
 		WHERE m.n % 20 <> 0`, tenant.String(), asset.String()); err != nil {
 		t.Fatal(err)

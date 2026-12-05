@@ -63,6 +63,7 @@ import { isAdminBypassRole } from '../lib/authz-reference'
 import { ListSearch } from '@/features/shared/components/list-search'
 import { formatDate as localeFormatDate } from '@/lib/app-locale'
 import { BreakText } from '@/features/shared/components/break-text'
+import { initials } from '@/lib/initials'
 
 interface RoleDetailSheetProps {
   role: Role | null
@@ -140,18 +141,6 @@ const formatDate = (dateString: string) => {
     month: 'short',
     day: 'numeric',
   })
-}
-
-function getInitials(name: string | undefined, email: string): string {
-  if (name) {
-    return name
-      .split(' ')
-      .map((n) => n[0])
-      .join('')
-      .toUpperCase()
-      .slice(0, 2)
-  }
-  return email.slice(0, 2).toUpperCase()
 }
 
 export function RoleDetailSheet({
@@ -664,7 +653,7 @@ export function RoleDetailSheet({
                     <li key={member.id} className="flex items-center gap-3 px-3 py-2.5">
                       <Avatar className="h-9 w-9 shrink-0">
                         <AvatarFallback className="bg-primary/10 text-xs font-medium text-primary">
-                          {getInitials(member.name, member.email || '')}
+                          {initials(member.name || member.email)}
                         </AvatarFallback>
                       </Avatar>
                       <div className="min-w-0 flex-1">

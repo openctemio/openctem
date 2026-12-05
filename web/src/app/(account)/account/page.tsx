@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useMemo, useState } from 'react'
+import { initials } from '@/lib/initials'
 import {
   KeyValueList,
   SETTINGS_SECTION_FRAME,
@@ -70,14 +71,7 @@ export default function ProfilePage() {
     }
   }
 
-  const initials = profile?.name
-    ? profile.name
-        .split(' ')
-        .map((n) => n[0])
-        .join('')
-        .toUpperCase()
-        .slice(0, 2)
-    : profile?.email?.charAt(0).toUpperCase() || 'U'
+  const avatarInitials = initials(profile?.name || profile?.email)
 
   if (isLoading) {
     return (
@@ -128,7 +122,7 @@ export default function ProfilePage() {
           <Avatar className="size-12 shrink-0">
             <AvatarImage src={safeAvatarSrc(profile?.avatar_url)} alt="" />
             <AvatarFallback className="bg-primary/10 text-body font-medium">
-              {initials}
+              {avatarInitials}
             </AvatarFallback>
           </Avatar>
           <div className="min-w-0 flex-1">
@@ -204,12 +198,6 @@ export default function ProfilePage() {
         <SettingsBlock>
           <KeyValueList
             items={[
-              {
-                key: 'id',
-                label: t('account.info.userId', 'User ID'),
-                value: profile?.id || '-',
-                token: true,
-              },
               {
                 key: 'provider',
                 label: t('account.info.authProvider', 'Sign-in method'),

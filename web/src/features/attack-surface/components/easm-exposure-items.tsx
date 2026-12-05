@@ -10,6 +10,7 @@
  * titles, summaries and asset names are scan output, shown as text.
  */
 
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { ListCount, ListTitleRow } from '@/features/shared/components/list-title-row'
 import { ListSettle, useSettleSignal } from '@/features/shared/components/settle-group'
 import { useCallback, useMemo, useState } from 'react'
@@ -281,13 +282,13 @@ function useItemColumns(h: RowHandlers): ColumnDef<ExposureItemRow>[] {
         id: 'first_seen',
         accessorFn: (r) => r.first_seen_at,
         header: t('attackSurface.exposures.col.firstSeen', 'First seen'),
-        cell: ({ row }) => <RelativeTime date={row.original.first_seen_at} />,
+        cell: ({ row }) => <RelativeTime date={row.original.first_seen_at} past />,
       },
       {
         id: 'last_seen',
         accessorFn: (r) => r.last_seen_at,
         header: t('attackSurface.exposures.col.lastSeen', 'Last seen'),
-        cell: ({ row }) => <RelativeTime date={row.original.last_seen_at} />,
+        cell: ({ row }) => <RelativeTime date={row.original.last_seen_at} past />,
       },
       {
         id: 'actions',
@@ -397,7 +398,7 @@ function useAssetColumns(): ColumnDef<ExposureAssetGroupRow>[] {
           row.original.top_severity ? (
             <SeverityBadge severity={row.original.top_severity} />
           ) : (
-            <span className="text-muted-foreground">-</span>
+            <EmptyCell />
           ),
       },
       {
@@ -424,7 +425,7 @@ function useAssetColumns(): ColumnDef<ExposureAssetGroupRow>[] {
         id: 'last_seen',
         header: t('attackSurface.exposures.col.lastSeen', 'Last seen'),
         enableSorting: false,
-        cell: ({ row }) => <RelativeTime date={row.original.last_seen_at} />,
+        cell: ({ row }) => <RelativeTime date={row.original.last_seen_at} past />,
       },
     ],
     [t, labels]

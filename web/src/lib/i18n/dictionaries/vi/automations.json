@@ -26,6 +26,8 @@
   "automations.builder.saving": "Đang lưu...",
   "automations.builder.title": "Trình dựng quy trình trực quan",
   "automations.canvas.addStep": "Thêm một bước",
+  "automations.canvas.connect.intoTrigger": "Trình kích hoạt bắt đầu một lần chạy; không gì có thể dẫn vào nó.",
+  "automations.canvas.connect.loop": "Kết nối này sẽ tạo vòng lặp; một lần chạy phải có điểm kết thúc.",
   "automations.canvas.findStep": "Tìm bước",
   "automations.canvas.kindAction": "Hành động",
   "automations.canvas.kindCondition": "Điều kiện rẽ nhánh",

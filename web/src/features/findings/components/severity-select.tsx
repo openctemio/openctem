@@ -12,6 +12,8 @@ import {
 import { ChevronDown, Loader2, Shield, Check } from 'lucide-react'
 import { SEVERITY_CONFIG } from '../types'
 import type { Severity } from '@/features/shared/types'
+import { cn } from '@/lib/utils'
+import { triageButtonSize, triageControlClass, type TriageControlSize } from './triage-control-size'
 
 /** The severity name in the active language; `none` has no shared key. */
 function severityLabel(
@@ -33,8 +35,8 @@ interface SeveritySelectProps {
   disabled?: boolean
   /** Show loading spinner */
   loading?: boolean
-  /** Button size */
-  size?: 'sm' | 'default'
+  /** `sm` (default) the kit's small control; `compact` a table cell's chip. */
+  size?: TriageControlSize
   /** Show CVSS score next to severity */
   cvss?: number
   /** Show check mark for current selection */
@@ -75,8 +77,13 @@ export function SeveritySelect({
       <DropdownMenuTrigger asChild>
         <Button
           variant="outline"
-          size={size}
-          className={`${size === 'sm' ? 'h-7 px-2 text-xs' : ''} min-h-[32px] ${currentConfig.bgColor} ${currentConfig.textColor} border-0 hover:opacity-80`}
+          size={triageButtonSize(size)}
+          className={cn(
+            triageControlClass(size),
+            currentConfig.bgColor,
+            currentConfig.textColor,
+            'border-0 hover:opacity-80'
+          )}
           disabled={disabled || loading}
         >
           {loading ? (
@@ -85,7 +92,7 @@ export function SeveritySelect({
             <Shield className="me-1 h-3 w-3" />
           ) : null}
           {severityLabel(t, value, currentConfig.label)}
-          {cvss !== undefined && <span className="ms-1 font-mono text-[10px]">({cvss})</span>}
+          {cvss !== undefined && <span className="ms-1 font-mono text-meta">({cvss})</span>}
           {!disabled && <ChevronDown className="ms-1 h-3 w-3" />}
         </Button>
       </DropdownMenuTrigger>

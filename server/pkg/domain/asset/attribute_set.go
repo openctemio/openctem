@@ -504,6 +504,10 @@ type SetApplyResult struct {
 	Changes  []SetChange
 	Events   int
 	Verdicts map[ObservationVerdict]int
+	// SoftwareGone are the assets whose software links an observation
+	// ended (a technology its source looked for and no longer saw); the
+	// version matcher was queued for their organization.
+	SoftwareGone []shared.ID
 }
 
 // SetElementRepository stores per-source set elements and applies the

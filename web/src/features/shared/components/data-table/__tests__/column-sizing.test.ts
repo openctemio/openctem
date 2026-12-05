@@ -73,20 +73,21 @@ describe('allocateColumnWidths', () => {
     expect(allocateColumnWidths([{ id: 'x', kind: 'text' }], 1000)).toBeNull()
   })
 
-  it('fills the frame exactly and gives the spare room to the row end, not the title', () => {
+  it('fills the frame exactly and gives the spare room to the name, no other column', () => {
     const w = allocateColumnWidths(findings(400, 200), 1800, 1920)!
     expect(sum(w)).toBe(1800)
     // Whole values keep their content width.
     expect(w.get('severity')).toBe(104)
     expect(w.get('status')).toBe(150)
     expect(w.get('created')).toBe(112)
-    // No column grows past its content (owner 2026-11-30): no blank room
-    // between columns; what is over goes to the last column.
-    expect(w.get('title')).toBe(400)
+    // No other column grows past its content (owner 2026-11-30); the name
+    // is the one column that flexes (D6), the row menu keeps its content.
     expect(w.get('asset')).toBe(200)
+    expect(w.get('actions')).toBe(44)
+    expect(w.get('title')).toBe(1800 - (40 + 60 + 200 + 104 + 150 + 120 + 112 + 44))
   })
 
-  it('gives the spare room to the row menu column when there is one', () => {
+  it('puts the row menu right after the last column: the name takes the room (D6)', () => {
     const cols: SizingColumn[] = [
       { id: 'name', kind: 'name', natural: 300 },
       { id: 'labels', kind: 'tags', natural: 200 },
@@ -95,9 +96,20 @@ describe('allocateColumnWidths', () => {
     ]
     const w = allocateColumnWidths(cols, 1400, 1440)!
     expect(sum(w)).toBe(1400)
-    expect(w.get('name')).toBe(300)
     expect(w.get('labels')).toBe(200)
     expect(w.get('findings')).toBe(80)
+    expect(w.get('actions')).toBe(48)
+    expect(w.get('name')).toBe(1400 - 328)
+  })
+
+  it('holds a name at its page cap; the row end takes what is still over', () => {
+    const cols: SizingColumn[] = [
+      { id: 'name', kind: 'name', natural: 300, max: 500 },
+      { id: 'findings', kind: 'number', natural: 80 },
+      { id: 'actions', kind: 'actions', natural: 48 },
+    ]
+    const w = allocateColumnWidths(cols, 1400, 1440)!
+    expect(w.get('name')).toBe(500)
     expect(w.get('actions')).toBe(1400 - 580)
   })
 
@@ -140,18 +152,17 @@ describe('allocateColumnWidths', () => {
     expect(allocateColumnWidths(cols, 700, 768)!.get('title')).toBe(260)
   })
 
-  it('lets a short title reach a readable width before the row end takes the rest', () => {
+  it('gives a second name column nothing: the first one flexes', () => {
     const cols: SizingColumn[] = [
       { id: 'name', kind: 'name', natural: 150 },
+      { id: 'other', kind: 'name', natural: 210 },
       { id: 'risk', kind: 'risk', natural: 90 },
       { id: 'actions', kind: 'actions', natural: 48 },
     ]
     const w = allocateColumnWidths(cols, 1200, 1440)!
-    // Up to 240, but no more than TITLE_SLACK (48) past its longest name.
-    expect(w.get('name')).toBe(150 + TITLE_SLACK)
-    expect(w.get('actions')).toBe(1200 - 198 - 90)
-    const longer = cols.map((c) => (c.id === 'name' ? { ...c, natural: 210 } : c))
-    expect(allocateColumnWidths(longer, 1200, 1440)!.get('name')).toBe(240)
+    // The second title reaches its comfort (240), never more.
+    expect(w.get('other')).toBe(240)
+    expect(w.get('name')).toBe(1200 - 240 - 90 - 48)
   })
 
   it('never holds a column open past its content with a page floor', () => {
@@ -166,7 +177,8 @@ describe('allocateColumnWidths', () => {
     expect(allocateColumnWidths(cols, 1400, 1440)!.get('service')).toBe(90)
     const full = cols.map((c) => (c.id === 'service' ? { ...c, natural: 520 } : c))
     // Short room: the floor of 268 holds while the facts line is longer.
-    expect(allocateColumnWidths(full, 560, 1440)!.get('service')).toBe(268)
+    expect(allocateColumnWidths(full, 560, 1440)!.get('service')).toBeGreaterThanOrEqual(268)
+    expect(allocateColumnWidths(full, 480, 1440)!.get('service')).toBe(268)
   })
 
   it('gives the room to the row menu when no column is flexible', () => {
@@ -328,7 +340,7 @@ describe('columnsToDrop', () => {
     // Room for the title's floor and the date, not for the whole title: the
     // date drops instead of the table scrolling sideways.
     expect([...columnsToDrop(set, 400, 1920)]).toEqual(['when'])
-    const widths = allocateColumnWidths([title], 400, 1920)!
+    const widths = allocateColumnWidths([title], 280, 1920)!
     expect(widths.get('title')).toBe(300)
   })
   it('drops ordered columns first, then the others from the row end; the title stays', () => {
@@ -345,16 +357,26 @@ describe('columnsToDrop', () => {
 })
 
 describe('content widths: no blank data column, no bare cut', () => {
-  it('gives the room over to an empty end column when there is no row menu', () => {
+  it('gives the room over to an empty end column when there is no name or row menu', () => {
+    const cols: SizingColumn[] = [
+      { id: 'note', kind: 'text', natural: 300 },
+      { id: 'when', kind: 'datetime-recent', natural: 120 },
+    ]
+    const w = allocateColumnWidths(cols, 1200, 1440)!
+    expect(w.get('note')).toBe(300)
+    expect(w.get('when')).toBe(120)
+    expect(w.get(END_FILLER)).toBe(1200 - 420)
+    expect(sum(w)).toBe(1200)
+  })
+
+  it('gives the room to the name, not an end column, when there is no row menu', () => {
     const cols: SizingColumn[] = [
       { id: 'name', kind: 'name', natural: 300 },
       { id: 'when', kind: 'datetime-recent', natural: 120 },
     ]
     const w = allocateColumnWidths(cols, 1200, 1440)!
-    expect(w.get('name')).toBe(300)
-    expect(w.get('when')).toBe(120)
-    expect(w.get(END_FILLER)).toBe(1200 - 420)
-    expect(sum(w)).toBe(1200)
+    expect(w.get('name')).toBe(1080)
+    expect(w.has(END_FILLER)).toBe(false)
   })
 
   it('adds no end column when the room is all used', () => {
@@ -425,5 +447,51 @@ describe('columnsToDrop as a last resort', () => {
       { id: 'owner', kind: 'status' as const, natural: 200, keep: true },
     ]
     expect(columnsToDrop(cols, 300, 1440).size).toBe(0)
+  })
+})
+
+describe('D6: no other column is cut while the name has room to give', () => {
+  // The scans list at 1440: a long name beside a type, a last run, a
+  // schedule (all text kind) and whole values (/scans, 2026-12-03: the
+  // type, the last run and the schedule cut beside a 520 px name).
+  const scans = (name: number): SizingColumn[] => [
+    { id: 'select', kind: 'select', fixed: 40 },
+    { id: 'name', kind: 'name', natural: name },
+    { id: 'type', kind: 'text', natural: 150 },
+    { id: 'intensity', kind: 'status', natural: 96 },
+    { id: 'last_run', kind: 'text', natural: 190 },
+    { id: 'recent', kind: 'signals', natural: 96 },
+    { id: 'runs', kind: 'number', natural: 64 },
+    { id: 'schedule', kind: 'text', natural: 150 },
+    { id: 'actions', kind: 'actions', natural: 44 },
+  ]
+
+  it('cuts the name first, down to its comfort, before any other column', () => {
+    for (const frame of [1116, 1200, 1300, 1400])
+      for (const name of [300, 520, 700, 1200]) {
+        const w = allocateColumnWidths(scans(name), frame, 1440)!
+        const comfort = Math.min(240, name + TITLE_SLACK)
+        for (const id of ['type', 'last_run', 'schedule'])
+          if (w.get(id)! < scans(name).find((c) => c.id === id)!.natural!)
+            expect(w.get('name'), `${id} cut at ${frame} with name ${name}`).toBeLessThanOrEqual(
+              comfort
+            )
+      }
+  })
+
+  it('keeps every text column whole at 1116 px (the settings frame)', () => {
+    const w = allocateColumnWidths(scans(560), 1116, 1440)!
+    expect(w.get('type')).toBe(150)
+    expect(w.get('last_run')).toBe(190)
+    expect(w.get('schedule')).toBe(150)
+    expect(w.get('name')).toBe(1116 - (40 + 150 + 96 + 190 + 96 + 64 + 150 + 44))
+    expect(sum(w)).toBe(1116)
+  })
+
+  it('then cuts the other flexible columns before the name goes under its comfort', () => {
+    const w = allocateColumnWidths(scans(560), 900, 1440)!
+    expect(w.get('name')).toBe(240)
+    expect(w.get('type')!).toBeLessThan(150)
+    expect(w.get('type')!).toBeGreaterThanOrEqual(96)
   })
 })

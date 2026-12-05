@@ -1,5 +1,6 @@
 'use client'
 
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { useState, useCallback, useEffect, useMemo, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import type { ColumnDef } from '@tanstack/react-table'
@@ -85,7 +86,7 @@ function buildColumns(t: Translate): ColumnDef<NotificationEventEntry>[] {
       header: t('notificationChannels.history.col.integration', 'Integration'),
       cell: ({ row }) => {
         const sendResult = row.original.send_results?.[0]
-        if (!sendResult) return <span className="text-muted-foreground">-</span>
+        if (!sendResult) return <EmptyCell />
         return (
           <div className="flex flex-col">
             <span>{sendResult.name}</span>

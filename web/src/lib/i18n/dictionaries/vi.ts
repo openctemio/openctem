@@ -98,6 +98,7 @@ import vi_severity from './vi/severity.json'
 import vi_userMenu from './vi/userMenu.json'
 import vi_validation from './vi/validation.json'
 import vi_vulnPage from './vi/vulnPage.json'
+import vi_toolNames from './vi/toolNames.json'
 import vi_webEvidence from './vi/webEvidence.json'
 import vi_workflowStages from './vi/workflowStages.json'
 import vi_remediationHub from './vi/remediationHub.json'
@@ -210,6 +211,7 @@ export const viNamespaces: Record<string, Dictionary> = {
   userMenu: vi_userMenu,
   validation: vi_validation,
   vulnPage: vi_vulnPage,
+  toolNames: vi_toolNames,
   webEvidence: vi_webEvidence,
   workflowStages: vi_workflowStages,
   remediationHub: vi_remediationHub,

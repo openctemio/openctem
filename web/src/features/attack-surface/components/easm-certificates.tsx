@@ -8,6 +8,7 @@
  * shown as text.
  */
 
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { ListCount, ListTitleRow } from '@/features/shared/components/list-title-row'
 import { useCallback, useMemo, useState } from 'react'
 import { AssetPeekLink } from '@/features/assets/components/asset-peek'
@@ -57,7 +58,7 @@ const PAGE_SIZES = [25, 50, 100]
 export function CopyableFingerprint({ value }: { value: string }) {
   const { t } = useTranslation()
   const [copied, setCopied] = useState(false)
-  if (!value) return <span className="text-muted-foreground">-</span>
+  if (!value) return <EmptyCell />
   const copy = async () => {
     if (await copyToClipboard(value)) {
       setCopied(true)
@@ -239,7 +240,7 @@ function useColumns(): ColumnDef<CertificateRow>[] {
         meta: { kind: 'datetime-recent', dropOrder: CERTIFICATE_DROP_ORDER.detected },
         header: t('attackSurface.certificates.col.detected', 'Detected'),
         enableSorting: false,
-        cell: ({ row }) => <RelativeTime date={row.original.first_seen} />,
+        cell: ({ row }) => <RelativeTime date={row.original.first_seen} past />,
       },
     ],
     [t]

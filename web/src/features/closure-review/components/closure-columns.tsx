@@ -1,5 +1,6 @@
 'use client'
 
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 import type { ColumnDef } from '@tanstack/react-table'
 
 import { SeverityBadge } from '@/components/ui/severity-badge'
@@ -54,7 +55,7 @@ export function ClosureMethod({ method, evidence }: { method: string; evidence: 
 /** A relative time with the absolute one on hover; a dash without a value. */
 export function ClosureTime({ value }: { value?: string }) {
   const { locale } = useTranslation()
-  if (!value) return <span className="text-muted-foreground">-</span>
+  if (!value) return <EmptyCell />
   return (
     <time
       dateTime={value}
@@ -129,7 +130,7 @@ export function closureColumns<T extends ClosureRow>(
             <CellText dir="auto">{toDisplayText(row.original.asset_name, 120)}</CellText>
           </div>
         ) : (
-          <span className="text-muted-foreground">-</span>
+          <EmptyCell />
         ),
     },
     {
@@ -160,7 +161,7 @@ export function closureColumns<T extends ClosureRow>(
         return tool ? (
           <span className="block truncate text-muted-foreground">{tool}</span>
         ) : (
-          <span className="text-muted-foreground">-</span>
+          <EmptyCell />
         )
       },
     },
@@ -183,7 +184,7 @@ export function closureColumns<T extends ClosureRow>(
             {scan.slice(0, 8)}
           </span>
         ) : (
-          <span className="text-muted-foreground">-</span>
+          <EmptyCell />
         )
       },
     },

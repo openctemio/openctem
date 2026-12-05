@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/lib/pq"
+
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/domain/webendpoint"
@@ -68,20 +70,51 @@ func (r *WebEndpointRepository) OriginEndpoints(ctx context.Context, tenantID, a
 	return out, false, nil
 }
 
-// openOnAsset is the open-finding predicate the asset's own count uses:
-// open status, not held for proof, not branch-only. Domain constants only,
-// never input.
-//
-//nolint:gosec // G202: fixed SQL fragments of the domain, no input
-var openOnAsset = `f.tenant_id = $1 AND f.asset_id = $2 AND NOT f.branch_only AND ` +
-	vulnerability.OpenStatusSQL("f.status") + ` AND ` + vulnerability.NotHeldSQL("f.verification_state")
+// The same-check fold (docs/architecture/deduplication.md, "Same issue
+// across tools"): two templates of one same-check family that found the
+// same thing at one place are linked (rule dast_same_check) and shown as one
+// item. A member of such a group whose primary is open on the asset is left
+// out of both the counts and the list; the primary carries the group's
+// worst severity and the titles of the other checks. Both reads apply the
+// same predicate, so a node's count is the number of items it lists.
 
-// openFindingsByLocation groups the open findings of one asset by location
-// key and severity (idx_findings_tenant_asset_status).
-//
-//nolint:gosec // G202: fixed SQL fragments and numbered placeholders only
-var openFindingsByLocation = `SELECT COALESCE(f.location_key, ''), f.severity, COUNT(*), COALESCE(e.path_template, ''), COALESCE(e.method, '')
-	FROM findings f` + findingEndpointJoin + ` WHERE ` + openOnAsset + ` GROUP BY 1, 2, 4, 5 LIMIT $3`
+// openFinding is the open-finding predicate of the asset for alias a, with
+// the member visibility rule when member is set.
+func openFinding(a string, member bool) string {
+	q := a + `.tenant_id = $1 AND ` + a + `.asset_id = $2 AND NOT ` + a + `.branch_only AND ` +
+		vulnerability.OpenStatusSQL(a+".status") + ` AND ` + vulnerability.NotHeldSQL(a+".verification_state")
+	if member {
+		q += ` AND ` + vulnerability.FindingMemberVisibilitySQL(a, "$1::uuid", "$4::uuid")
+	}
+	return q
+}
+
+// openAndGroups is the WITH clause both reads start from: the asset's open
+// findings the reader sees (op), the same-check links between two of them
+// (sc: the member is folded into its primary), and per primary the worst
+// severity and the titles of its folded members (g). The links are read
+// through the open findings' ids (idx_finding_issue_links_primary), never
+// the tenant's whole link table.
+func openAndGroups(member bool) string {
+	return `WITH op AS MATERIALIZED (
+		SELECT f.id, f.tenant_id, f.asset_id, f.location_key, f.severity, f.status, f.title, f.message
+		FROM findings f WHERE ` + openFinding("f", member) + `),
+	sc AS MATERIALIZED (
+		SELECT l.primary_id, l.member_id FROM op p
+		JOIN finding_issue_links l ON l.tenant_id = p.tenant_id AND l.primary_id = p.id AND l.state = 'active' AND l.rule = 'dast_same_check'
+		JOIN op m ON m.id = l.member_id),
+	g AS (
+		SELECT sc.primary_id, (array_agg(m.severity ORDER BY dash_severity_rank(m.severity), m.id))[1] AS worst,
+		       array_agg(COALESCE(NULLIF(m.title, ''), m.message) ORDER BY m.id) AS titles
+		FROM sc JOIN op m ON m.id = sc.member_id GROUP BY sc.primary_id) `
+}
+
+// groupSeverity is the severity a folded item shows: the worst of the
+// primary and its members.
+const groupSeverity = `CASE WHEN g.worst IS NOT NULL AND dash_severity_rank(g.worst) < dash_severity_rank(f.severity) THEN g.worst ELSE f.severity END`
+
+// notFolded leaves out the folded members.
+const notFolded = ` NOT EXISTS (SELECT 1 FROM sc WHERE sc.member_id = f.id)`
 
 // findingEndpointJoin links a finding to the endpoint of its web location,
 // when the endpoint belongs to the same tenant and the same origin asset
@@ -89,9 +122,34 @@ var openFindingsByLocation = `SELECT COALESCE(f.location_key, ''), f.severity, C
 const findingEndpointJoin = ` LEFT JOIN finding_web_locations w ON w.tenant_id = f.tenant_id AND w.finding_id = f.id
 	LEFT JOIN web_endpoints e ON e.tenant_id = w.tenant_id AND e.id = w.endpoint_id AND e.origin_asset_id = f.asset_id`
 
-// memberFindingRule is the findings list's member visibility rule for the
-// finding under alias f, with the member's user id as $4.
-var memberFindingRule = ` AND ` + vulnerability.FindingMemberVisibilitySQL("f", "$1::uuid", "$4::uuid")
+// openFindingsByLocationSQL groups the open findings of one asset by
+// location key and severity (idx_findings_tenant_asset_status), a
+// same-check group counted once at its worst severity.
+//
+//nolint:gosec // G202: fixed SQL fragments and numbered placeholders only
+func openFindingsByLocationSQL(member bool) string {
+	return openAndGroups(member) + `SELECT COALESCE(f.location_key, ''), ` + groupSeverity + `, COUNT(*), COALESCE(e.path_template, ''), COALESCE(e.method, '')
+	FROM op f` + findingEndpointJoin + ` LEFT JOIN g ON g.primary_id = f.id WHERE` + notFolded +
+		` GROUP BY 1, 2, 4, 5 LIMIT $3`
+}
+
+// openURLFindingsSQL lists the asset's open findings with a URL location or
+// a link to an endpoint, a same-check group as one row.
+//
+//nolint:gosec // G202: fixed SQL fragments and numbered placeholders only
+func openURLFindingsSQL(member bool) string {
+	return openAndGroups(member) + `SELECT f.id::text, COALESCE(NULLIF(f.title, ''), f.message), ` + groupSeverity + `, f.status, COALESCE(f.location_key, ''),
+	COALESCE(e.path_template, ''), COALESCE(e.method, ''), COALESCE(g.titles, '{}') FROM op f` + findingEndpointJoin +
+		` LEFT JOIN g ON g.primary_id = f.id WHERE` + notFolded +
+		` AND (f.location_key LIKE 'url:%' OR e.id IS NOT NULL) ORDER BY f.id LIMIT $3`
+}
+
+var (
+	openFindingsByLocation       = openFindingsByLocationSQL(false)
+	openFindingsByLocationMember = openFindingsByLocationSQL(true)
+	openURLFindings              = openURLFindingsSQL(false)
+	openURLFindingsMember        = openURLFindingsSQL(true)
+)
 
 // openFindingsByLocationAs and openURLFindingsAs are the two finding reads
 // of a path tree as v sees them, with their arguments.
@@ -101,9 +159,7 @@ func openFindingsByLocationAs(tenantID, assetID shared.ID, v webendpoint.Finding
 	if v.MemberUserID == "" {
 		return openFindingsByLocation, args
 	}
-	q := `SELECT COALESCE(f.location_key, ''), f.severity, COUNT(*), COALESCE(e.path_template, ''), COALESCE(e.method, '')
-	FROM findings f` + findingEndpointJoin + ` WHERE ` + openOnAsset + memberFindingRule + ` GROUP BY 1, 2, 4, 5 LIMIT $3`
-	return q, append(args, v.MemberUserID)
+	return openFindingsByLocationMember, append(args, v.MemberUserID)
 }
 
 func openURLFindingsAs(tenantID, assetID shared.ID, v webendpoint.FindingViewer) (string, []any) {
@@ -112,10 +168,7 @@ func openURLFindingsAs(tenantID, assetID shared.ID, v webendpoint.FindingViewer)
 	if v.MemberUserID == "" {
 		return openURLFindings, args
 	}
-	q := `SELECT f.id::text, COALESCE(NULLIF(f.title, ''), f.message), f.severity, f.status, COALESCE(f.location_key, ''),
-	COALESCE(e.path_template, ''), COALESCE(e.method, '') FROM findings f` + findingEndpointJoin + ` WHERE ` +
-		openOnAsset + memberFindingRule + ` AND (f.location_key LIKE 'url:%' OR e.id IS NOT NULL) ORDER BY f.id LIMIT $3`
-	return q, append(args, v.MemberUserID)
+	return openURLFindingsMember, append(args, v.MemberUserID)
 }
 
 // OriginOpenFindings groups the origin asset's open findings by location
@@ -149,14 +202,6 @@ func (r *WebEndpointRepository) OriginOpenFindings(ctx context.Context, tenantID
 	return out, nil
 }
 
-// openURLFindings lists the asset's open findings with a URL location or a
-// link to an endpoint.
-//
-//nolint:gosec // G202: fixed SQL fragments and numbered placeholders only
-var openURLFindings = `SELECT f.id::text, COALESCE(NULLIF(f.title, ''), f.message), f.severity, f.status, COALESCE(f.location_key, ''),
-	COALESCE(e.path_template, ''), COALESCE(e.method, '') FROM findings f` + findingEndpointJoin + ` WHERE ` +
-	openOnAsset + ` AND (f.location_key LIKE 'url:%' OR e.id IS NOT NULL) ORDER BY f.id LIMIT $3`
-
 // OriginURLFindings returns the origin asset's open findings with a URL
 // location (titles bounded by the column), at most MaxPathFindingRows.
 func (r *WebEndpointRepository) OriginURLFindings(ctx context.Context, tenantID, assetID shared.ID, v webendpoint.FindingViewer) ([]webendpoint.FindingRow, error) {
@@ -174,9 +219,11 @@ func (r *WebEndpointRepository) OriginURLFindings(ctx context.Context, tenantID,
 	out := make([]webendpoint.FindingRow, 0, 16)
 	for rows.Next() {
 		var f webendpoint.FindingRow
-		if err := rows.Scan(&f.ID, &f.Title, &f.Severity, &f.Status, &f.LocationKey, &f.Template, &f.Method); err != nil {
+		var also pq.StringArray
+		if err := rows.Scan(&f.ID, &f.Title, &f.Severity, &f.Status, &f.LocationKey, &f.Template, &f.Method, &also); err != nil {
 			return nil, fmt.Errorf("scan node finding: %w", err)
 		}
+		f.AlsoFoundBy = also
 		out = append(out, f)
 	}
 	if err := rows.Err(); err != nil {

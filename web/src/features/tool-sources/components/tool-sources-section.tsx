@@ -1,5 +1,8 @@
 'use client'
 
+import { EmptyCell } from '@/features/shared/components/empty-cell'
+import { Badge } from '@/components/ui/badge'
+import { ChipList } from '@/features/assets/components/service-cells'
 import { useMemo, useState } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
 import { KeyRound, Pencil, Trash2 } from 'lucide-react'
@@ -109,7 +112,7 @@ export function ToolSourcesSection() {
         aria-label={t('toolSources.enableAria', 'Use the key for {name}', { name: s.name })}
       />
     ) : (
-      <span className="text-muted-foreground">-</span>
+      <EmptyCell />
     )
 
   const rowMenu = (s: ToolSource) => {
@@ -168,7 +171,20 @@ export function ToolSourcesSection() {
         meta: { kind: 'tags', dropOrder: 3, label: toolsLabel },
         enableSorting: false,
         header: toolsLabel,
-        cell: ({ row }) => <CellText className="text-sm">{row.original.tools.join(', ')}</CellText>,
+        cell: ({ row }) => (
+          <ChipList
+            label={toolsLabel}
+            items={row.original.tools.map((tool) => ({
+              key: tool,
+              text: tool,
+              node: (
+                <Badge variant="secondary" className="max-w-48 truncate font-normal">
+                  {tool}
+                </Badge>
+              ),
+            }))}
+          />
+        ),
       },
       {
         id: 'key',
@@ -185,10 +201,10 @@ export function ToolSourcesSection() {
         header: updatedLabel,
         cell: ({ row }) => {
           const key = row.original.key
-          if (!key?.set || !key.updated_at) return <span className="text-muted-foreground">—</span>
+          if (!key?.set || !key.updated_at) return <EmptyCell />
           return (
             <div className="min-w-0 text-sm text-muted-foreground">
-              <RelativeTime date={key.updated_at} />
+              <RelativeTime date={key.updated_at} past />
               {key.updated_by_name && (
                 <CellText>
                   {t('toolSources.updatedBy', 'by {name}', { name: key.updated_by_name })}
@@ -237,7 +253,6 @@ export function ToolSourcesSection() {
 
   return (
     <SettingsPage
-      wide
       title={t('toolSources.title', 'Tool source keys')}
       description={t(
         'toolSources.desc',

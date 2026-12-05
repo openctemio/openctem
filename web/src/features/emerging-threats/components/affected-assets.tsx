@@ -22,6 +22,7 @@ import type {
   EmergingThreatHostService,
 } from '../types'
 import { BreakText } from '@/features/shared/components/break-text'
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 
 const TIER_ORDER: AssetTier[] = ['confirmed', 'likely', 'possible']
 const PAGE_SIZES = [25, 50, 100]
@@ -29,7 +30,7 @@ const PAGE_SIZES = [25, 50, 100]
 export type HostRow = EmergingThreatHost & { tier: AssetTier; key: string }
 
 function Dash() {
-  return <span className="text-muted-foreground">—</span>
+  return <EmptyCell />
 }
 
 /** The row's name: the host, and under it each service as a link to its asset. */

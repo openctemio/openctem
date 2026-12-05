@@ -170,7 +170,11 @@ function AddressHistoryDialog({
         header: t('assetAddresses.col.firstSeen', 'First seen'),
         meta: { kind: 'datetime-recent' },
         cell: ({ row }) => (
-          <RelativeTime date={row.original.first_seen} className="text-sm text-muted-foreground" />
+          <RelativeTime
+            date={row.original.first_seen}
+            past
+            className="text-sm text-muted-foreground"
+          />
         ),
       },
       {
@@ -178,7 +182,11 @@ function AddressHistoryDialog({
         header: t('assetAddresses.col.lastSeen', 'Last seen'),
         meta: { kind: 'datetime-recent' },
         cell: ({ row }) => (
-          <RelativeTime date={row.original.last_seen} className="text-sm text-muted-foreground" />
+          <RelativeTime
+            date={row.original.last_seen}
+            past
+            className="text-sm text-muted-foreground"
+          />
         ),
       },
       {

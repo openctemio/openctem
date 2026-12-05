@@ -276,7 +276,7 @@ function SortableStepCard(props: StepCardProps) {
                 {options.map((c) => (
                   <SelectItem key={c.key} value={c.key}>
                     <span>{c.name}</span>
-                    <span className="ms-2 text-[10px] text-muted-foreground">
+                    <span className="ms-2 text-xs text-muted-foreground">
                       {c.key}, {c.tier}
                     </span>
                   </SelectItem>
@@ -376,7 +376,7 @@ function SortableStepCard(props: StepCardProps) {
                     >
                       <span>{entry.tool.display_name || entry.tool.name}</span>
                       {reason && (
-                        <span className="ms-2 text-[10px] text-muted-foreground">{reason}</span>
+                        <span className="ms-2 text-xs text-muted-foreground">{reason}</span>
                       )}
                     </SelectItem>
                   )
@@ -414,7 +414,7 @@ function SortableStepCard(props: StepCardProps) {
               />
               <p
                 id={`${step.id}-key-help`}
-                className={`text-[11px] ${keyError ? 'text-destructive' : 'text-muted-foreground'}`}
+                className={`text-xs ${keyError ? 'text-destructive' : 'text-muted-foreground'}`}
               >
                 {keyError ??
                   (saved ? t('scans.workflowForm.keyFixed') : t('scans.workflowForm.keyDerived'))}

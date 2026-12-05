@@ -62,6 +62,7 @@ import { CreateTicketDialog } from '../create-ticket-dialog'
 import { useCanCreateTicket } from '../../hooks/use-can-create-ticket'
 import { MarkDuplicateDialog } from '../mark-duplicate-dialog'
 import { findingTypeText, HUMAN_SOURCES } from '../../lib/finding-detail'
+import { displayTitle } from '../../lib/finding-display'
 import { shareableLink } from '@/lib/org-link'
 
 /** The icon of each finding type: shape, not colour, names the kind. */
@@ -203,7 +204,7 @@ export function FindingHeader({
   return (
     <>
       <DetailPageHeader
-        title={finding.title}
+        title={displayTitle(finding, t)}
         parent={{ href: position.listHref, label: position.listLabel }}
         position={position.control}
         menu={menu}

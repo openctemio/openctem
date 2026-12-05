@@ -14,6 +14,7 @@ import { getMitreTechnique, mitreTechniqueUrl } from '@/features/pentest/lib/mit
 import type { AttackerProfileLite, Threat, ThreatFilters } from '../types'
 import { StatusLozenge } from '@/components/ui/status-lozenge'
 import { getThreatStatusStyle } from '../lib/threat-status'
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 
 interface ThreatModelTableProps {
   threats: Threat[]
@@ -153,7 +154,7 @@ export function ThreatModelTable({
           const name = row.original.mitigation_name
           const summary = row.original.mitigation_summary
           if (!id && !name) {
-            return <span className="text-muted-foreground text-xs">—</span>
+            return <EmptyCell />
           }
           // Prefer the human name; keep the Mxxxx id as a muted secondary label.
           const primary = name ?? id
@@ -231,7 +232,7 @@ export function ThreatModelTable({
               </Link>
             </Button>
           ) : (
-            <span className="text-muted-foreground text-xs">—</span>
+            <EmptyCell />
           ),
       },
     ],

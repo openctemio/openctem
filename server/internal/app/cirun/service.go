@@ -58,9 +58,14 @@ type RunnerOutdatedError struct {
 func (e *RunnerOutdatedError) Error() string { return ErrRunnerOutdated.Error() }
 func (e *RunnerOutdatedError) Unwrap() error { return ErrRunnerOutdated }
 
-// errPipelineRate is a pipeline over MaxPipelineRunsPerHour (refused as
-// ErrExchangeRefused, audited).
+// errPipelineRate is a pipeline over its configuration's runs-per-hour cap
+// (refused as ErrExchangeRefused, audited); pipelineRateError carries the cap.
 var errPipelineRate = errors.New("pipeline run rate exceeded")
+
+type pipelineRateError struct{ cap int }
+
+func (e *pipelineRateError) Error() string { return errPipelineRate.Error() }
+func (e *pipelineRateError) Unwrap() error { return errPipelineRate }
 
 // errAggregateNoRunID: an aggregate exchange whose token names no pipeline
 // run (the key every job of the run shares).
@@ -377,7 +382,16 @@ func (s *Service) Exchange(ctx context.Context, in ExchangeInput) (*ExchangeOutp
 			// in the administrator's record.
 			return nil, &IssuerUnavailableError{Cause: cause, Withheld: cirun.SharedIssuer(issuer)}
 		}
-		s.recordUnverified(ctx, tenantID, issuer, UnverifiedNotVerified, "")
+		// The administrator's record names the class. A class decided after
+		// the signature verified (audience, times, lifetime, claims) is told
+		// to the job on a self-managed issuer, where only the issuer's own
+		// jobs hold a signed token; on a hosted issuer anyone does, and the
+		// job gets the generic refusal.
+		cause := VerifyCause(err)
+		s.recordUnverified(ctx, tenantID, issuer, UnverifiedNotVerified, cause)
+		if verifyCauseSigned(cause) && !cirun.SharedIssuer(issuer) {
+			return nil, &RefusedError{Code: VerifyCauseCode(cause), Message: VerifyCauseMessage(cause, in.IDToken, s.now())}
+		}
 		return nil, ErrExchangeRefused
 	}
 
@@ -651,6 +665,9 @@ func (s *Service) verify(ctx context.Context, raw string, configs []cirun.TrustC
 				}
 				continue
 			}
+			// Downstream (admit, the replay record, the run) keys on the
+			// configuration's spelling of the issuer.
+			tok.Issuer = c.Issuer
 			claims := cirun.ParseClaims(c.Provider, tok.Claims)
 			// The replay key the verifier chose (the token's jti, or a hash of
 			// the token for a provider that sends none).
@@ -703,12 +720,7 @@ func (s *Service) createRun(ctx context.Context, tenantID shared.ID, cfg *cirun.
 	if err != nil {
 		return nil, err
 	}
-	defaultBranch := cfg.DefaultBranch
-	if s.branches != nil {
-		if b, err := s.branches.GetDefaultBranch(ctx, repoAsset.ID()); err == nil && b != nil && b.Name() != "" {
-			defaultBranch = b.Name()
-		}
-	}
+	defaultBranch := s.runDefaultBranch(ctx, tenantID, cfg, repoAsset.ID(), repoAsset.Name())
 	now := s.now().UTC()
 	cfgID := cfg.ID
 	templateRef, templateSHA := cirun.Template(cfg.Provider, cfg.Issuer, c)
@@ -726,8 +738,8 @@ func (s *Service) createRun(ctx context.Context, tenantID shared.ID, cfg *cirun.
 	if err != nil {
 		return nil, fmt.Errorf("count pipeline runs: %w", err)
 	}
-	if recent >= cirun.MaxPipelineRunsPerHour {
-		return nil, errPipelineRate
+	if limit := cfg.RunsPerHourCap(); recent >= limit {
+		return nil, &pipelineRateError{cap: limit}
 	}
 	sensorVersion := s.runnerVersion(userAgent)
 	token, hash, err := cirun.NewToken()
@@ -1206,12 +1218,26 @@ func (s *Service) applyReport(ctx context.Context, run *cirun.Run, report *ctis.
 		return nil, fmt.Errorf("%w: report is required", shared.ErrValidation)
 	}
 	image := scannedImage(report) // before scoping keeps only the repository
+	claimedFull := report.Metadata.CoverageType == ctis.CoverageFull
 	if err := ScopeReport(report, run); err != nil {
 		return nil, err
+	}
+	if claimedFull && s.protectedPushRun(ctx, run) {
+		// A whole-repository scan of a protected branch is trusted for
+		// that branch only: it may mark that branch's occurrences fixed.
+		report.Metadata.CoverageType = ctis.CoverageFull
 	}
 	out, err := s.ingester.IngestForCIRun(ctx, run.TenantID, run.ID, run.Repository, report)
 	if err != nil {
 		return nil, err
+	}
+	// A report that was not a trusted full scan, or that dropped an item,
+	// keeps the whole run from closing findings (coverage_close.go). Fail
+	// closed: the upload is retried when the count cannot be written.
+	if report.Metadata.CoverageType != ctis.CoverageFull || out.DroppedItems() {
+		if err := s.repo.RecordRunCoverageGap(ctx, run.TenantID, run.ID); err != nil {
+			return nil, fmt.Errorf("record run coverage gap: %w", err)
+		}
 	}
 	if err := s.repo.RecordRunReport(ctx, run.TenantID, run.ID, out.SightedFingerprints); err != nil {
 		if errors.Is(err, cirun.ErrRunEvaluated) {
@@ -1225,7 +1251,7 @@ func (s *Service) applyReport(ctx context.Context, run *cirun.Run, report *ctis.
 	// capped, never part of an identity.
 	if report.Tool != nil && report.Tool.Name != "" {
 		if err := s.repo.RecordRunTools(ctx, run.TenantID, run.ID,
-			[]cirun.ToolLabel{{Name: report.Tool.Name, Version: report.Tool.Version}}); err != nil {
+			[]cirun.ToolLabel{{Name: report.Tool.Name, Version: report.Tool.Version, Sources: ingest.ReportFindingSources(report)}}); err != nil {
 			s.log.Warn("ci run tools not recorded", "run_id", run.ID.String(), "error", logger.SanitizeError(err))
 		}
 		// A report of a capability that failed in an earlier attempt clears
@@ -1331,7 +1357,31 @@ func ScopeReport(report *ctis.Report, run *cirun.Run) error {
 	if n := parsePR(run.PullRequest); n > 0 {
 		report.Metadata.Branch.PullRequestNumber = n
 	}
+	// The job decides only what it scanned, never what its scan proves: a
+	// full scan closes branch occurrences, so the claim stands only on the
+	// default branch here. The service restores it for a protected branch
+	// (Service.protectedPushRun); any other branch's job could claim
+	// anything, so its report is partial.
+	if report.Metadata.CoverageType == ctis.CoverageFull && (!run.IsDefaultBranch || run.Fork) {
+		report.Metadata.CoverageType = ctis.CoveragePartial
+	}
 	return nil
+}
+
+// protectedPushRun reports whether the run is a push to a branch the
+// repository marks protected (from the code host or an administrator; never
+// from the name: anyone who can push can create "release/x"). A pull or
+// merge request run, a fork and an unknown branch are not. A lookup that
+// fails answers false (the report stays partial).
+func (s *Service) protectedPushRun(ctx context.Context, run *cirun.Run) bool {
+	if s.branches == nil || run.Fork || run.PullRequest != "" || run.Branch == "" || run.IsDefaultBranch {
+		return false
+	}
+	br, err := s.branches.GetByName(ctx, run.RepositoryAssetID, cirun.ReportBranchName(run.Branch, run.Event, run.PullRequest, run.Fork))
+	if err != nil || br == nil {
+		return false
+	}
+	return br.IsProtected() && !br.IsDefault()
 }
 
 func parsePR(s string) int {

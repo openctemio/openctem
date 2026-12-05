@@ -52,4 +52,27 @@ test.describe('layout matrix detector: chip lists', { tag: ['@shell'] }, () => {
     const found = await at(page, cell(360, chip('critical')))
     expect(found.chipOnlyOverflow).toEqual([])
   })
+
+  test('chipCut flags a chip across its column edge with no clipping box (Exposures Signals)', async ({
+    page,
+  }) => {
+    // The cell does not clip: the second pill is drawn over the next column.
+    const badge = (text: string) =>
+      `<span data-slot="badge" style="display:inline-flex;height:18px;padding:0 6px;border:1px solid #ccc;white-space:nowrap;flex:none">${text}</span>`
+    const found = await at(
+      page,
+      cell(150, `${badge('Internet-facing')}${badge('Asset: Medium')}`).replace(
+        'padding:0 6px;overflow:hidden',
+        'padding:0 6px'
+      )
+    )
+    expect(found.chipCut.join('\n')).toMatch(
+      /chip "Asset: Medium" in Labels of "payments\.example\.com": \d+px past its column's edge/
+    )
+  })
+
+  test('chipCut is quiet for whole chips inside their column', async ({ page }) => {
+    const found = await at(page, cell(360, `${chip('Internet-facing')}${chip('+1')}`))
+    expect(found.chipCut).toEqual([])
+  })
 })

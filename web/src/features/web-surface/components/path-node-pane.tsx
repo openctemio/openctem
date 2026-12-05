@@ -17,6 +17,8 @@
  *   and Show all paths.
  */
 
+import { EmptyCell } from '@/features/shared/components/empty-cell'
+import { ChipList } from '@/features/assets/components/service-cells'
 import { useMemo, type ReactNode } from 'react'
 import type { ColumnDef, SortingState } from '@tanstack/react-table'
 import { Bug, EyeOff, File, Folder, Globe, Radar, Route } from 'lucide-react'
@@ -112,7 +114,7 @@ function usePathColumns(node: string): ColumnDef<WebPathEndpoint>[] {
               severity={row.original.top_severity}
             />
           ) : (
-            <span className="text-muted-foreground">-</span>
+            <EmptyCell />
           ),
       },
       {
@@ -140,16 +142,20 @@ function usePathColumns(node: string): ColumnDef<WebPathEndpoint>[] {
         },
         cell: ({ row }) => {
           const tech = row.original.technologies ?? []
-          if (tech.length === 0) return <span className="text-muted-foreground">-</span>
+          if (tech.length === 0) return <EmptyCell />
           return (
-            <span className="flex min-w-0 items-center gap-1" title={tech.join(', ')}>
-              <Badge variant="secondary" className="min-w-0 truncate">
-                {tech[0]}
-              </Badge>
-              {tech.length > 1 && (
-                <span className="shrink-0 text-xs text-muted-foreground">+{tech.length - 1}</span>
-              )}
-            </span>
+            <ChipList
+              label={t('attackSurface.paths.technologiesLabel', 'technologies')}
+              items={tech.map((name) => ({
+                key: name,
+                text: name,
+                node: (
+                  <Badge variant="secondary" className="max-w-40 truncate" title={name}>
+                    {name}
+                  </Badge>
+                ),
+              }))}
+            />
           )
         },
       },
@@ -162,7 +168,7 @@ function usePathColumns(node: string): ColumnDef<WebPathEndpoint>[] {
           dropOrder: 1,
         },
         cell: ({ row }) => (
-          <RelativeTime date={row.original.first_seen_at} className="block truncate" />
+          <RelativeTime date={row.original.first_seen_at} past className="block truncate" />
         ),
       },
       {
@@ -174,7 +180,7 @@ function usePathColumns(node: string): ColumnDef<WebPathEndpoint>[] {
           dropOrder: 4,
         },
         cell: ({ row }) => (
-          <RelativeTime date={row.original.last_seen_at} className="block truncate" />
+          <RelativeTime date={row.original.last_seen_at} past className="block truncate" />
         ),
       },
     ],

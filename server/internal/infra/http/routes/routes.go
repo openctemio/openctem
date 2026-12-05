@@ -188,6 +188,8 @@ type Handlers struct {
 	AdminContentCatalog *handler.AdminContentCatalogHandler // nil if not initialized (no database)
 	SensorContentV2     *handler.SensorContentV2Handler     // content delivery to sensors; nil if not initialized
 	FeedRelay           *handler.FeedRelayHandler           // feed relay (RFC-142): sensor and admin routes; nil if not initialized
+	EdgeLink            *handler.EdgeLinkHandler            // edge sensor links (RFC-159): console routes; nil if not initialized
+	EdgeSyncUpload      *handler.EdgeSyncUploadHandler      // edge sync uploads (RFC-159): relay sensor route; nil if not initialized
 	LookupJobs          *handler.LookupJobHandler           // lookup jobs (lookup.ct@1) of platform sensors; nil if not initialized
 	AdminVersionCheck   *handler.AdminVersionCheckHandler   // release feed status and offline import (RFC-105)
 	AdminConfiguration  *handler.AdminConfigurationHandler  // Configuration page: setting sources (RFC-022 rev. 22)
@@ -808,6 +810,7 @@ func Register(
 	registerAISettingsRoutes(router, h.AISettings, h.AIMasking, authMiddleware, userSync)
 	registerEmergingThreatRoutes(router, h.EmergingThreat, authMiddleware, userSync, h.ModuleGate.RequireModule(moduledom.ModuleThreatIntel))
 	registerLicensePolicySettingsRoutes(router, h.Tenant, authMiddleware, userSync)
+	registerBranchStateSettingsRoutes(router, h.Tenant, authMiddleware, userSync)
 	registerScanGovernanceRoutes(router, h.ScanGovernance, authMiddleware, userSync)
 	registerScanApprovalRoutes(router, h.Scan.Approvals(), authMiddleware, userSync)
 	registerAssetReconciliationSettingsRoutes(router, h.Tenant, authMiddleware, userSync)
@@ -1023,7 +1026,7 @@ func Register(
 	// Integration routes (tenant from JWT token)
 	if h.Integration != nil {
 		registerIntegrationRoutes(router, h.Integration, h.JiraWebhook, h.DefectDojo, authMiddleware, userSync, h.ModuleGate.RequireModule(moduledom.ModuleIntegrations),
-			h.Scan, h.ModuleGate.RequireModule(moduledom.ModuleScans), h.TicketMapping)
+			h.Scan, h.ModuleGate.RequireModule(moduledom.ModuleScans), h.TicketMapping, h.EdgeLink)
 	}
 
 	// Asset Group routes (tenant from JWT token)
@@ -1112,6 +1115,9 @@ func Register(
 		}
 		if ctl != nil && h.FeedRelay != nil {
 			ctl.SetFeedRelay(h.FeedRelay)
+		}
+		if ctl != nil && h.EdgeSyncUpload != nil {
+			ctl.SetEdgeSync(h.EdgeSyncUpload)
 		}
 		if ctl != nil && h.LookupJobs != nil {
 			ctl.SetLookupJobs(h.LookupJobs)

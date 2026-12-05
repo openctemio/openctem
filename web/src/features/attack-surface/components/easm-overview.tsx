@@ -175,7 +175,11 @@ export function EASMTopRisks() {
                   </div>
                 </div>
                 {r.last_seen && (
-                  <RelativeTime date={r.last_seen} className="hidden shrink-0 text-xs sm:inline" />
+                  <RelativeTime
+                    date={r.last_seen}
+                    past
+                    className="hidden shrink-0 text-xs sm:inline"
+                  />
                 )}
               </li>
             ))}

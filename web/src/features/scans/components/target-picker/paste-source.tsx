@@ -289,7 +289,7 @@ export function PasteSource({
               )}
             </span>
             {kinds.map(([kind, n]) => (
-              <Badge key={kind} variant="secondary" className="text-[11px]">
+              <Badge key={kind} variant="secondary">
                 {n} {t(`scans.kind.${kind}`, TARGET_KIND_LABELS[kind])}
               </Badge>
             ))}

@@ -1311,9 +1311,10 @@ replaces bearer keys.
   `scans:write` see the real values, because they edit them. Sensors claim
   the stored command and are unaffected. As a guard, a `PUT /scans/{id}`
   whose `scanner_config` has `********` where the stored value would be
-  masked keeps the stored value instead of saving the mask. An export taken
-  by a reader holds the masks and must have its secrets re-entered before it
-  is imported.
+  masked keeps the stored value instead of saving the mask. An export
+  (`GET /scans/{id}/export`) holds the masks for every caller, writers
+  included, because the file leaves the platform; its secrets must be
+  re-entered before it is imported.
 
 ## Protocol v2 results ingest
 
@@ -1970,6 +1971,12 @@ Code: `pkg/domain/sensor/manifest.go`, `internal/app/sensor/manifest.go`,
 The Tools page, the scan builder and the workflow step pickers read the tools of the current manifests through one view, `GET /api/v1/tools?include=availability`. It joins them with the catalog per tenant and derives a status per tool: ready, no_sensor, offline_only, outdated or disabled. See [tool-availability.md](tool-availability.md).
 
 ## Collector sensors
+
+An **edge sensor** that scans the organization's public scope from the
+internet is not a sensor of the platform: it never authenticates to it. Its
+results reach the platform through a mailbox, carried by an organization
+sensor with a `collector:edge_sync` grant in signed `connector_sync` jobs
+(tool `edge_sync`); see [external attack-surface sync](external-asm-sync.md).
 
 A sensor of type `collector` (`sensor.SensorTypeCollector`) pulls asset
 inventory from an external system and submits it as CTIS assets. It runs

@@ -282,7 +282,10 @@ export interface FindingComponent {
 export interface FindingBranchSighting {
   name: string
   isDefault: boolean
+  isProtected?: boolean
   status: string
+  state?: 'open' | 'fixed' | 'not_scanned'
+  resolvedAt?: string
   firstSeenAt: string
   lastSeenAt: string
   firstCommit?: string
@@ -309,6 +312,7 @@ export interface FindingProvenance {
   lastSeenBranch?: string
   lastSeenCommit?: string
   lastSeenTool?: string
+  staleAfterDays?: number
   branches: FindingBranchSighting[]
   runs: FindingRunSighting[]
   firstRun?: FindingRunSighting
@@ -631,6 +635,8 @@ export type FindingSource =
 export interface Finding {
   id: string
   title: string
+  /** The raw finding message (the title falls back to it; a SAST title reads from it). */
+  message?: string
   description: string
   severity: Severity
   status: FindingStatus
@@ -1222,8 +1228,6 @@ export interface FindingDetail extends Finding {
   intel?: FindingIntel
   /** The CVE record, when the finding is an instance of one. */
   advisory?: FindingAdvisory
-  /** The raw finding message (the title falls back to it). */
-  message?: string
   commentsCount?: number
   similarFindings?: RelatedFinding[]
   linkedFindings?: RelatedFinding[]

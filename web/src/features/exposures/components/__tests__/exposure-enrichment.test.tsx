@@ -87,7 +87,14 @@ describe('ExposureThreatPills', () => {
     )
     expect(screen.getByText('KEV')).toBeInTheDocument()
     expect(screen.getByText('EPSS 12.3%')).toBeInTheDocument()
-    expect(screen.getByText('Critical')).toBeInTheDocument()
+    expect(screen.getByText('Asset: Critical')).toBeInTheDocument()
+  })
+
+  it("names the criticality pill as the asset's, never a bare level beside Severity", async () => {
+    const { ExposureThreatPills } = await import('../exposure-enrichment')
+    render(<ExposureThreatPills exposure={makeExposure({ effective_criticality: 'medium' })} />)
+    expect(screen.getByText('Asset: Medium')).toBeInTheDocument()
+    expect(screen.queryByText('Medium')).not.toBeInTheDocument()
   })
 
   it('collapses reachability to the attack-path pill when on a path', async () => {

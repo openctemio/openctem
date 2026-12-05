@@ -791,6 +791,11 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 	if svc.TenableSC != nil && integrationdom.TenableConnectorEnabled {
 		w.ControllerManager.Register(controller.NewTenableSCSyncController(repos.Integration, svc.TenableSC, log))
 	}
+	// Edge sync (RFC-159): settle finished relay jobs and queue the next
+	// pull of each edge link when due.
+	if svc.EdgeSync != nil {
+		w.ControllerManager.Register(controller.NewEdgeSyncController(repos.EdgeLink, svc.EdgeSync, log))
+	}
 
 	// RFC-013 Phase 2c: periodically pull due DefectDojo integrations so the
 	// co-existence sync is hands-off (nil-safe when the sync service is absent).
@@ -1094,10 +1099,12 @@ func NewWorkers(deps *WorkerDeps) (*Workers, error) {
 
 	// Domain membership of assets: drain the queue that database triggers
 	// fill on every asset and edge change (docs/architecture/asset-domain-membership.md).
-	w.ControllerManager.Register(controller.NewAssetDomainMembershipController(postgres.NewAssetDomainMembershipRepository(&postgres.DB{DB: deps.DB}), 0))
+	w.ControllerManager.Register(controller.NewAssetDomainMembershipController(postgres.NewAssetDomainMembershipRepository(&postgres.DB{DB: deps.DB}), 0,
+		log.With("controller", "asset-domain-membership")))
 	// Open ports of assets: drain the queue that database triggers fill on
 	// every port, address and edge change (docs/architecture/asset-ports.md).
-	w.ControllerManager.Register(controller.NewAssetPortsController(postgres.NewAssetPortRepository(&postgres.DB{DB: deps.DB}), 0))
+	w.ControllerManager.Register(controller.NewAssetPortsController(postgres.NewAssetPortRepository(&postgres.DB{DB: deps.DB}), 0,
+		log.With("controller", "asset-ports")))
 
 	// Durable jobs: ticket status sync and invitation e-mails, queued in the
 	// transaction of the change that needs them.

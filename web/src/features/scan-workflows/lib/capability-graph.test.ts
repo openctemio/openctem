@@ -1,7 +1,14 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { enTranslate } from '@/features/scans/lib/translate'
 import type { ScanWorkflowStep } from '@/lib/api'
-import { makeIsValidConnection, wouldCreateCycle } from '@/components/flow/connection-rules'
+import {
+  makeIsValidConnection,
+  wouldCreateCycle,
+  type ConnectionMessage,
+} from '@/components/flow/connection-rules'
+import { automationConnectionRule } from '@/features/workflows/lib/automation-graph'
 import {
   issueMessagesByStep,
   capabilityForStep,
@@ -140,9 +147,9 @@ describe('checkStepConnection', () => {
     const v = checkStepConnection(table, steps, [], 'subs', 'crawl')
     expect(v.ok).toBe(false)
     if (v.ok) return
-    expect(v.reason).toContain('crawl takes URL')
-    expect(v.reason).toContain('subs gives Hostname')
-    expect(v.reason).toContain('Insert HTTP probe')
+    expect(v.reason.text).toContain('crawl takes URL')
+    expect(v.reason.text).toContain('subs gives Hostname')
+    expect(v.reason.text).toContain('Insert HTTP probe')
     expect(v.adapter).toBe('probe.http')
   })
 
@@ -154,7 +161,7 @@ describe('checkStepConnection', () => {
   it('allows a step without a contract, with a warning that no data passes', () => {
     const v = checkStepConnection(table, steps, [], 'http', 'custom')
     expect(v).toMatchObject({ ok: true })
-    expect(v.ok && v.warning).toContain('passes no data')
+    expect(v.ok && v.warning && v.warning.text).toContain('passes no data')
   })
 
   it('refuses a loop', () => {
@@ -210,10 +217,12 @@ describe('flow kit', () => {
 
   it('isValidConnection keeps the last refusal to explain it', () => {
     const rule = makeIsValidConnection((s, t) =>
-      s === 'x' ? { ok: false, reason: `no ${t}`, adapter: 'probe.http' } : { ok: true }
+      s === 'x'
+        ? { ok: false, reason: { key: 'k', text: `no ${t}` }, adapter: 'probe.http' }
+        : { ok: true }
     )
     expect(rule.isValidConnection({ source: 'x', target: 'y' })).toBe(false)
-    expect(rule.lastRefusal()).toMatchObject({ reason: 'no y', adapter: 'probe.http' })
+    expect(rule.lastRefusal()).toMatchObject({ reason: { text: 'no y' }, adapter: 'probe.http' })
     expect(rule.isValidConnection({ source: 'a', target: 'y' })).toBe(true)
     expect(rule.lastRefusal()).toBeNull()
     expect(rule.isValidConnection({ source: null, target: 'y' })).toBe(false)
@@ -332,5 +341,64 @@ describe('describeEdge', () => {
     )
     const custom = { ...step('custom', 'my-scanner'), name: 'Custom' }
     expect(describeEdge(table, custom, http, enTranslate)?.label).toBe('order only')
+  })
+})
+
+// Guard: a connection message is shown through its i18n key. Every message a
+// rule gives has the key in the English and Vietnamese catalogs, and the
+// English catalog string filled with its variables is the message's own
+// English text, so the two never drift.
+describe('connection messages are translated', () => {
+  const dict = (lang: string, ns: string): Record<string, string> =>
+    JSON.parse(
+      readFileSync(join(process.cwd(), 'src/lib/i18n/dictionaries', lang, `${ns}.json`), 'utf8')
+    )
+  const steps = [
+    step('subs', 'subfinder'),
+    step('crawl', 'katana'),
+    step('http', 'httpx'),
+    step('custom', 'my-scanner'),
+    step('zap', 'zap'),
+  ]
+  const loopEdges = stepEdges([step('subs', 'subfinder'), step('http', 'httpx', ['subs'])])
+  const messages: ConnectionMessage[] = []
+  for (const [edges, s, t] of [
+    [[], 'subs', 'crawl'],
+    [[], 'http', 'custom'],
+    [loopEdges, 'http', 'subs'],
+    [[], 'http', 'zap'],
+    [[], 'nope', 'subs'],
+  ] as const) {
+    const v = checkStepConnection(table, steps, [...edges], s, t)
+    if (!v.ok) messages.push(v.reason)
+    else if (v.warning) messages.push(v.warning)
+  }
+  const noAdapter = { ...table, adapters: [] }
+  const v = checkStepConnection(noAdapter, steps, [], 'subs', 'crawl')
+  if (!v.ok) messages.push(v.reason)
+  const auto = automationConnectionRule(
+    [
+      { id: 'a', type: 'trigger' },
+      { id: 'b', type: 'action' },
+    ],
+    [{ source: 'a', target: 'b' }]
+  )
+  for (const [s, t] of [
+    ['b', 'a'],
+    ['b', 'b'],
+  ]) {
+    const r = auto(s, t)
+    if (!r.ok) messages.push(r.reason)
+  }
+
+  it('covers every kind of message', () => {
+    expect(new Set(messages.map((m) => m.key)).size).toBe(8)
+  })
+
+  it.each(messages.map((m) => [m.key, m] as const))('%s', (_key, m) => {
+    const ns = m.key.split('.')[0]
+    expect(dict('vi', ns)[m.key], 'missing from the Vietnamese catalog').toBeTruthy()
+    expect(dict('en', ns)[m.key], 'missing from the English catalog').toBeTruthy()
+    expect(enTranslate(m.key, undefined, m.vars)).toBe(m.text)
   })
 })

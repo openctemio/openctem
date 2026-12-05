@@ -82,6 +82,49 @@ describe('pager', () => {
     expect(screen.getByText(/of 10,000\+ findings/)).toBeInTheDocument()
   })
 
+  it('a server total past the deepest page the API answers stops there, Last page off', () => {
+    // The API refuses a page whose first row is at or past offset 10,000: the
+    // pager never offers one, whichever list passes the raw total.
+    render(<DataTable {...server(0, 25, { rowCount: 54_321 })} />)
+    const last = screen.getByRole('button', { name: 'Last page' })
+    expect(last).toBeDisabled()
+    expect(last).toHaveAccessibleDescription('More match than were counted. Narrow the list.')
+    expect(screen.getByText(/of 10,000\+ findings/)).toBeInTheDocument()
+  })
+
+  it('a server total at the reach keeps its last page', () => {
+    render(<DataTable {...server(0, 25, { rowCount: 10_000 })} />)
+    expect(screen.getByRole('button', { name: 'Last page' })).toBeEnabled()
+    expect(screen.getByText('Page 1 of 400')).toBeInTheDocument()
+  })
+
+  it('a page past the last one goes to the last page that has rows', () => {
+    const onPaginationChange = vi.fn()
+    // An old link: page 40 of a list of 750 (30 pages) answers no rows.
+    render(<DataTable {...server(39, 25, { data: [], rowCount: 750, onPaginationChange })} />)
+    expect(onPaginationChange).toHaveBeenCalledWith({ pageIndex: 29, pageSize: 25 })
+  })
+
+  it('a page past the reachable rows goes to the deepest page the server answers', () => {
+    const onPaginationChange = vi.fn()
+    render(<DataTable {...server(500, 25, { data: [], rowCount: 12_345, onPaginationChange })} />)
+    expect(onPaginationChange).toHaveBeenCalledWith({ pageIndex: 399, pageSize: 25 })
+  })
+
+  it('an empty page inside the list, a load or an empty list stays where it is', () => {
+    const onPaginationChange = vi.fn()
+    const { rerender } = render(
+      <DataTable {...server(3, 25, { data: [], rowCount: 418, onPaginationChange })} />
+    )
+    rerender(
+      <DataTable
+        {...server(39, 25, { data: [], rowCount: 750, isLoading: true, onPaginationChange })}
+      />
+    )
+    rerender(<DataTable {...server(39, 25, { data: [], rowCount: 0, onPaginationChange })} />)
+    expect(onPaginationChange).not.toHaveBeenCalled()
+  })
+
   it('a known total has Last page without a reason', () => {
     render(<DataTable {...server(1, 25)} />)
     const last = screen.getByRole('button', { name: 'Last page' })

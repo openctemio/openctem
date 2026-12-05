@@ -26,6 +26,8 @@
   "automations.builder.saving": "Saving...",
   "automations.builder.title": "Visual workflow builder",
   "automations.canvas.addStep": "Add a step",
+  "automations.canvas.connect.intoTrigger": "A trigger starts a run; nothing can lead into it.",
+  "automations.canvas.connect.loop": "This connection would make a loop; a run must end.",
   "automations.canvas.findStep": "Find a step",
   "automations.canvas.kindAction": "Action",
   "automations.canvas.kindCondition": "Condition",

@@ -1,5 +1,6 @@
 'use client'
 
+import { ChipList } from '@/features/assets/components/service-cells'
 import { useNow } from '@/hooks/use-now'
 import { useDisplayUser } from '@/hooks/use-display-user'
 import { useState, useMemo, useCallback, useEffect, useRef } from 'react'
@@ -51,7 +52,7 @@ import { formatCalendarDate } from '@/lib/format-metric'
 import { JoinRequestsCard } from '@/features/organization/components/join-requests-card'
 import { useJoinRequests } from '@/features/organization/api/use-domain-signup'
 import type { RowAction } from '@/features/shared/components/data-table-row-actions'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+
 import { toast } from 'sonner'
 import { copyToClipboard } from '@/lib/clipboard'
 import { cn } from '@/lib/utils'
@@ -108,7 +109,7 @@ import {
   eraseMemberPersonalData,
   isDeactivated,
 } from '@/features/organization'
-import { PendingSetupBadge } from '@/features/shared'
+import { EmptyState, PendingSetupBadge } from '@/features/shared'
 import { FilterSelect } from '@/features/shared/components/filter-select'
 import { useUserRoles, useRoles, useSetUserRoles, type Role } from '@/features/access-control'
 import { createContext, useContext } from 'react'
@@ -289,18 +290,16 @@ function UserRolesCell({ userId }: { userId: string }) {
     cachedRoles !== undefined ? roles.map(memberRBACRoleToRole) : (roles as Role[])
 
   return (
-    <div className="flex flex-wrap gap-1">
-      {displayRoles.slice(0, 2).map((role) => (
-        <Badge key={role.id} className={`${getRoleColor(role)} border-0 text-xs`}>
-          {roleName(t, role)}
-        </Badge>
-      ))}
-      {displayRoles.length > 2 && (
-        <Badge variant="secondary" className="text-xs">
-          +{displayRoles.length - 2}
-        </Badge>
-      )}
-    </div>
+    <ChipList
+      label={t('org.membersPage.rolesLabel', 'roles')}
+      items={displayRoles.map((role) => ({
+        key: role.id,
+        text: roleName(t, role),
+        node: (
+          <Badge className={`${getRoleColor(role)} border-0 text-xs`}>{roleName(t, role)}</Badge>
+        ),
+      }))}
+    />
   )
 }
 
@@ -1344,28 +1343,18 @@ export default function UsersPage() {
       .filter((r): r is NonNullable<typeof r> => r != null)
     if (invitedRoles.length > 0) {
       return (
-        <div className="flex flex-wrap items-center gap-1">
-          {invitedRoles.slice(0, 2).map((role) => (
-            <Badge key={role.id} className={`${getRoleColor(role)} border-0 text-xs`}>
-              {roleName(t, role)}
-            </Badge>
-          ))}
-          {invitedRoles.length > 2 && (
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Badge variant="secondary" className="text-xs cursor-pointer">
-                  +{invitedRoles.length - 2}
-                </Badge>
-              </TooltipTrigger>
-              <TooltipContent>
-                {invitedRoles
-                  .slice(2)
-                  .map((r) => roleName(t, r))
-                  .join(', ')}
-              </TooltipContent>
-            </Tooltip>
-          )}
-        </div>
+        <ChipList
+          label={t('org.membersPage.rolesLabel', 'roles')}
+          items={invitedRoles.map((role) => ({
+            key: role.id,
+            text: roleName(t, role),
+            node: (
+              <Badge className={`${getRoleColor(role)} border-0 text-xs`}>
+                {roleName(t, role)}
+              </Badge>
+            ),
+          }))}
+        />
       )
     }
     /* Invitations created before the RBAC role picker carry only the
@@ -1510,7 +1499,6 @@ export default function UsersPage() {
   return (
     <MemberRolesContext.Provider value={memberRolesMap}>
       <SettingsPage
-        wide
         title={t('org.membersPage.title', 'Members')}
         description={t(
           'org.membersPage.description',
@@ -1690,9 +1678,7 @@ export default function UsersPage() {
           {canManageRequests && (
             <TabsContent value="requests">
               {joinRequests.length === 0 ? (
-                <p className="text-body text-muted-foreground">
-                  {t('org.membersPage.noRequests', 'Nobody is waiting to join.')}
-                </p>
+                <EmptyState title={t('org.membersPage.noRequests', 'Nobody is waiting to join.')} />
               ) : (
                 <JoinRequestsCard canManage={canManageRequests} onChanged={refreshData} />
               )}
