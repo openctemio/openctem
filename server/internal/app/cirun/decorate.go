@@ -168,7 +168,7 @@ func (j *DecorationJob) decorate(ctx context.Context, run *cirun.Run) (string, s
 		return cirun.DecorationFailed, "the stored verdict cannot be read"
 	}
 
-	sha, prNumber := "", 0
+	sha, prNumber, prState := "", 0, ""
 	if run.PullRequest != "" {
 		n, err := strconv.Atoi(run.PullRequest)
 		if err != nil || n <= 0 {
@@ -189,7 +189,7 @@ func (j *DecorationJob) decorate(ctx context.Context, run *cirun.Run) (string, s
 		if !ok {
 			return cirun.DecorationSkipped, "the pull request has newer commits"
 		}
-		sha, prNumber = pr.Head.SHA, n
+		sha, prNumber, prState = pr.Head.SHA, n, githubPullRequestFinished(pr)
 	} else {
 		if !run.CommitVerified || run.CommitSHA == "" {
 			return cirun.DecorationSkipped, "no verified commit"
@@ -214,6 +214,13 @@ func (j *DecorationJob) decorate(ctx context.Context, run *cirun.Run) (string, s
 	if prNumber == 0 && run.IsDefaultBranch && !run.Fork {
 		j.checkUngatedMerge(ctx, run, inst.InstallationID, owner, repo, sha)
 	}
+	if prNumber > 0 && prState != "" {
+		// Owner decision: a closed, merged or locked pull request gets no
+		// comment; the check run above still records the verdict.
+		j.log.Info("pull request comment not posted: the pull request is "+prState,
+			"run_id", run.ID.String(), "pull_request", prNumber)
+		return cirun.DecorationPosted, "check run only: the pull request is " + prState + ", no comment posted"
+	}
 	if prNumber > 0 {
 		marker := commentMarker(run)
 		if err := j.github.UpsertIssueComment(ctx, inst.InstallationID, owner, repo, prNumber, marker,
@@ -222,6 +229,20 @@ func (j *DecorationJob) decorate(ctx context.Context, run *cirun.Run) (string, s
 		}
 	}
 	return cirun.DecorationPosted, ""
+}
+
+// githubPullRequestFinished names why a pull request gets no comment
+// ("merged", "closed", "locked"), or "" when it is open.
+func githubPullRequestFinished(pr *githubapp.PullRequest) string {
+	switch {
+	case pr.Merged || pr.MergedAt != nil:
+		return "merged"
+	case strings.EqualFold(pr.State, "closed"):
+		return "closed"
+	case pr.Locked:
+		return "locked"
+	}
+	return ""
 }
 
 // githubRunIsCurrent reports whether a pull request run judged the pull
@@ -252,14 +273,14 @@ func pullRequestNumber(s string) int {
 // merged request) is false: nothing is re-judged then. A code-host error is
 // returned so the re-judge is retried.
 func (j *DecorationJob) HeadIsCurrent(ctx context.Context, run *cirun.Run) (bool, error) {
-	if run == nil || run.PullRequest == "" || run.Fork || !run.CommitVerified || run.CommitSHA == "" {
-		return false, nil
-	}
-	n := pullRequestNumber(run.PullRequest)
-	if n <= 0 {
+	if run == nil || (run.PullRequest == "" && !gitlabMergeRequestEvent(run)) || run.Fork || !run.CommitVerified || run.CommitSHA == "" {
 		return false, nil
 	}
 	if owner, repo, ok := GitHubRepository(run.Repository); ok {
+		n := pullRequestNumber(run.PullRequest)
+		if n <= 0 {
+			return false, nil
+		}
 		if j.github == nil || j.installs == nil {
 			return false, nil
 		}
@@ -292,6 +313,13 @@ func (j *DecorationJob) HeadIsCurrent(ctx context.Context, run *cirun.Run) (bool
 	}
 	if err != nil {
 		return false, err
+	}
+	if run, err = gitlabMergeRequestRun(ctx, api, project, run); err != nil {
+		return false, err
+	}
+	n := pullRequestNumber(run.PullRequest)
+	if n <= 0 {
+		return false, nil
 	}
 	mr, err := api.MergeRequest(ctx, project, n)
 	if err != nil {
@@ -390,6 +418,11 @@ func (j *DecorationJob) decorateGitLab(ctx context.Context, run *cirun.Run) (str
 	}
 	if !run.CommitVerified || run.CommitSHA == "" {
 		return cirun.DecorationSkipped, "no verified commit"
+	}
+	// A merge request pipeline whose token named only its source branch:
+	// GitLab names the merge request.
+	if run, err = gitlabMergeRequestRun(ctx, api, project, run); err != nil {
+		return gitlabOutcome(err, "read the pipeline")
 	}
 	mrIID := 0
 	var pipelineID int64

@@ -205,9 +205,8 @@ describe('Platform scanning console page', () => {
     state.tab = 'queue'
     render(<PlatformScanningPage />)
     expect(screen.queryByRole('button', { name: /Pause/ })).not.toBeInTheDocument()
-    // The job's one action is in its row menu.
-    await userEvent.click(screen.getAllByRole('button', { name: /^Actions for the job of / })[0])
-    await userEvent.click(await screen.findByRole('menuitem', { name: 'Targets and logs' }))
+    // The job's one action is drawn as a button (a menu never holds one item).
+    await userEvent.click(screen.getAllByRole('button', { name: 'Targets and logs' })[0])
     await userEvent.type(screen.getByLabelText(/reason/i), 'abuse report 42 from the operator')
     await userEvent.click(screen.getByRole('button', { name: 'View' }))
     await waitFor(() =>

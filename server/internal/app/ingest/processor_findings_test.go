@@ -1608,6 +1608,7 @@ func TestRedactSecretSnippet_KeepsAMaskedLine(t *testing.T) {
 type defaultBranchStubRepo struct {
 	defaultBranch *branch.Branch
 	setCalls      []shared.ID
+	setSources    []branch.DefaultSource
 	getErr        error
 }
 
@@ -1620,8 +1621,9 @@ func (s *defaultBranchStubRepo) GetDefaultBranch(_ context.Context, _ shared.ID)
 	}
 	return s.defaultBranch, nil
 }
-func (s *defaultBranchStubRepo) SetDefaultBranch(_ context.Context, _ shared.ID, branchID shared.ID) error {
+func (s *defaultBranchStubRepo) SetDefaultBranch(_ context.Context, _ shared.ID, branchID shared.ID, src branch.DefaultSource) error {
 	s.setCalls = append(s.setCalls, branchID)
+	s.setSources = append(s.setSources, src)
 	return nil
 }
 func (s *defaultBranchStubRepo) Create(context.Context, *branch.Branch) error { return nil }
@@ -1657,6 +1659,7 @@ func TestMaybeSetDefaultBranch_SetsWhenNoneExists(t *testing.T) {
 
 	require.Len(t, stub.setCalls, 1, "should promote to default when repo has none")
 	assert.Equal(t, branchID, stub.setCalls[0])
+	assert.Equal(t, branch.DefaultSourceInferred, stub.setSources[0], "a scan report's default is inferred")
 }
 
 func TestMaybeSetDefaultBranch_DoesNotHijackExistingDefault(t *testing.T) {
