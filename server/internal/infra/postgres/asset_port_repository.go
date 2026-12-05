@@ -9,14 +9,16 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"time"
 
 	"github.com/lib/pq"
 
 	"github.com/openctemio/openctem/server/pkg/domain/assetport"
 )
 
-// assetPortTimeout bounds one batch statement.
-const assetPortTimeout = "30s"
+// assetPortTimeout is the most one batch statement may take; the controller
+// passes a shorter bound that ends before its tick does.
+const assetPortTimeout = 30 * time.Second
 
 // AssetPortRepository maintains asset_ports.
 type AssetPortRepository struct {
@@ -28,11 +30,13 @@ func NewAssetPortRepository(db *DB) *AssetPortRepository {
 	return &AssetPortRepository{db: db}
 }
 
-// ProcessQueue claims up to limit queued assets, oldest first, and rewrites
-// the rows of them and their dependents in one transaction. SKIP LOCKED lets
-// replicas run it side by side; a failure rolls the claim back.
-func (r *AssetPortRepository) ProcessQueue(ctx context.Context, limit int) (assetport.QueueResult, error) {
-	var res assetport.QueueResult
+// ProcessQueue claims up to limit due queued assets, oldest first, and
+// rewrites the rows of them and their dependents in one transaction. SKIP
+// LOCKED lets replicas run it side by side; a failure rolls the claim back.
+// Each statement stops at bound (at most assetPortTimeout); a batch stopped
+// by it returns an error wrapping shared.ErrQueryTimeout.
+func (r *AssetPortRepository) ProcessQueue(ctx context.Context, limit int, bound time.Duration) (res assetport.QueueResult, err error) {
+	defer func() { err = queueBatchTimeout(ctx, err) }()
 	if limit <= 0 {
 		return res, nil
 	}
@@ -41,7 +45,7 @@ func (r *AssetPortRepository) ProcessQueue(ctx context.Context, limit int) (asse
 		return res, fmt.Errorf("begin asset ports batch: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(ctx, "SET LOCAL statement_timeout = '"+assetPortTimeout+"'"); err != nil {
+	if err := setLocalStatementTimeout(ctx, tx, queueBound(bound, assetPortTimeout)); err != nil {
 		return res, fmt.Errorf("set asset ports timeout: %w", err)
 	}
 	byTenant, order, err := claimAssetPortQueue(ctx, tx, limit)
@@ -64,12 +68,13 @@ func (r *AssetPortRepository) ProcessQueue(ctx context.Context, limit int) (asse
 	return res, nil
 }
 
-// claimAssetPortQueue removes up to limit queued assets, oldest first,
-// grouped by tenant in claim order.
+// claimAssetPortQueue removes up to limit due queued assets (a deferred one
+// waits until its time), oldest first, grouped by tenant in claim order.
 func claimAssetPortQueue(ctx context.Context, tx *sql.Tx, limit int) (map[string][]string, []string, error) {
 	rows, err := tx.QueryContext(ctx, `
 		DELETE FROM asset_port_queue q
-		USING (SELECT asset_id FROM asset_port_queue ORDER BY enqueued_at LIMIT $1 FOR UPDATE SKIP LOCKED) due
+		USING (SELECT asset_id FROM asset_port_queue WHERE enqueued_at <= now()
+		       ORDER BY enqueued_at LIMIT $1 FOR UPDATE SKIP LOCKED) due
 		WHERE q.asset_id = due.asset_id
 		RETURNING q.tenant_id::text, q.asset_id::text`, limit)
 	if err != nil {
@@ -92,6 +97,15 @@ func claimAssetPortQueue(ctx context.Context, tx *sql.Tx, limit int) (map[string
 		return nil, nil, fmt.Errorf("iterate asset ports queue: %w", err)
 	}
 	return byTenant, order, nil
+}
+
+// DeferHead moves the oldest due queued asset (the one a batch of one
+// claims) delay into the future, so the rest of the queue drains past an
+// asset that cannot be processed within the bound. It keeps its place in no
+// other way: the asset is processed when it is due again. ok is false when
+// nothing is due.
+func (r *AssetPortRepository) DeferHead(ctx context.Context, delay time.Duration) (tenantID, assetID string, ok bool, err error) {
+	return deferQueueHead(ctx, r.db.DB, "asset_port_queue", delay)
 }
 
 // QueueDepth is the number of queued assets.
