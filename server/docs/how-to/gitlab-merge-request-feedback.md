@@ -51,6 +51,27 @@ GitLab Ultimate's **status checks** can also require it by name.
 - one note on the merge request, updated in place by later runs of the same
   pipeline.
 
+GitLab's CI ID token of a merge request pipeline names the merge request's
+source branch, not the merge request. OpenCTEM finds the merge request by
+asking GitLab for the pipeline the token signs (`pipeline_id`, read with the
+connected token): the merge request is the one GitLab files that pipeline
+under, and only when the pipeline is on the run's commit and GitLab reports
+it was started by a merge request (`source: merge_request_event`). Nothing the job
+sends chooses it. The same lookup gives the merge request's target branch,
+which the gate compares the findings with. A merge request pipeline never
+counts as a run of the default branch, even when its source branch (for
+example a fork's) has the default branch's name.
+
+The connection also gives each project's real default branch (read from
+GitLab when a run's token is exchanged, reused for an hour): a project whose
+default branch is `master` or `trunk` is judged against it even when the
+trust configuration says `main`. The answer is recorded on the repository
+(audited) and replaces a default branch OpenCTEM inferred from earlier scans or
+imported; a default branch an administrator set on the repository is kept and
+GitLab is not asked. Each API process reuses an answer for an hour, so a
+default branch changed in GitLab is picked up within the hour. When GitLab does not answer within two
+seconds, the trust configuration's default branch is used for that run.
+
 Scanner text is escaped and no secret appears.
 
 ## When nothing appears on the merge request

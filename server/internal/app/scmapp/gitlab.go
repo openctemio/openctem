@@ -32,6 +32,8 @@ type GitLabAPI interface {
 	Group(ctx context.Context, pathOrID string) (*gitlabapi.Group, error)
 	GroupMember(ctx context.Context, groupID, userID int64) (bool, error)
 	MergeRequest(ctx context.Context, projectPath string, iid int) (*gitlabapi.MergeRequest, error)
+	GetProject(ctx context.Context, projectPath string) (*gitlabapi.Project, error)
+	GetPipeline(ctx context.Context, projectPath string, id int64) (*gitlabapi.Pipeline, error)
 	SetCommitStatus(ctx context.Context, projectPath, sha, state, name, targetURL, description string, pipelineID int64) error
 	UpsertMergeRequestNote(ctx context.Context, projectPath string, iid int, authorID int64, marker, body string) error
 }

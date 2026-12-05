@@ -92,6 +92,62 @@ type Status struct {
 	Pending bool `json:"pending"`
 	// QueueDepth is the tenant's unprocessed change marks.
 	QueueDepth int `json:"queue_depth"`
+	// ParkedAssets is the tenant's assets whose changes could not be
+	// processed within the queue bound; they are retried on their own.
+	ParkedAssets int `json:"parked_assets"`
 	// NextRebuildAt is when a new rebuild request is accepted (nil = now).
 	NextRebuildAt *time.Time `json:"next_rebuild_at"`
+}
+
+// Reasons a batch stopped at its bound (and an asset was parked).
+const (
+	BoundStatementTimeout = "statement_timeout"
+	BoundLockTimeout      = "lock_timeout"
+)
+
+// ErrBatchBound is matched (errors.Is) by a BoundError.
+var ErrBatchBound = errors.New("dashboard change batch stopped at its bound")
+
+// BoundError is a claim of the change queue stopped by its statement or lock
+// timeout: the batch was rolled back and nothing was lost. Reason is
+// BoundStatementTimeout or BoundLockTimeout.
+type BoundError struct {
+	Reason string
+	Err    error
+}
+
+func (e *BoundError) Error() string { return ErrBatchBound.Error() + " (" + e.Reason + ")" }
+
+// Is lets errors.Is match ErrBatchBound.
+func (e *BoundError) Is(target error) bool { return target == ErrBatchBound }
+
+// Unwrap returns the database error.
+func (e *BoundError) Unwrap() error { return e.Err }
+
+// AsBound returns the BoundError in err's chain.
+func AsBound(err error) (*BoundError, bool) {
+	var e *BoundError
+	ok := errors.As(err, &e)
+	return e, ok
+}
+
+// ParkedAsset is an asset whose change marks wait outside the queue until
+// RetryAfter, because processing them did not finish within the bound.
+type ParkedAsset struct {
+	TenantID   shared.ID
+	AssetID    shared.ID
+	Attempts   int
+	RetryAfter time.Time
+}
+
+// QueueStats is the platform-wide state of the change queue.
+type QueueStats struct {
+	// Depth and Oldest cover the marks the queue can claim (parked assets
+	// excluded); Oldest is zero when there is none.
+	Depth  int
+	Oldest time.Time
+	// Parked is the number of parked assets; ParkedOldest is when the
+	// longest parked one was parked (zero when none).
+	Parked       int
+	ParkedOldest time.Time
 }

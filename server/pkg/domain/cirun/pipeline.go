@@ -445,6 +445,16 @@ const (
 	HealthUnknown  Health = "unknown"
 )
 
+// ScanHealth is what a pipeline's last evaluated run reported about its
+// scanners: the failure count and, from runners that send them, the
+// capabilities that were not clean with the scanner, state and reason word.
+// A runner that sends only the count leaves Problems empty.
+type ScanHealth struct {
+	RunID        shared.ID
+	ScanFailures int
+	Problems     []CapabilityState
+}
+
 // Health reasons.
 const (
 	ReasonScannerErrors = "scanner_errors"
@@ -512,6 +522,11 @@ type Assessment struct {
 	StaleAfter    time.Duration
 	StaleAt       *time.Time
 	VersionStatus sensor.VersionStatus
+	// MinVersion and LatestVersion are the release line VersionStatus was
+	// judged against (empty when unknown), so an outdated runner can say
+	// which version to move to.
+	MinVersion    string
+	LatestVersion string
 	// Scheduled: the pipeline has scheduled runs, so its cadence is the
 	// schedule's.
 	Scheduled bool
@@ -537,6 +552,7 @@ func (p *Pipeline) Assess(now time.Time, pol StatusPolicy) Assessment {
 	a := Assessment{Gate: gateOf(p.LastDefaultVerdict), PRGate: gateOf(p.LastPRVerdict), StaleAfter: p.StaleAfter(),
 		Scheduled: p.ScheduleInterval > 0, Health: HealthUnknown}
 	a.VersionStatus = sensor.ClassifyVersion(p.SensorVersion, pol.LatestVersion, pol.MinVersion)
+	a.MinVersion, a.LatestVersion = pol.MinVersion, pol.LatestVersion
 
 	switch {
 	case p.LastRunAt == nil:

@@ -15,6 +15,7 @@ type Branch struct {
 	name                   string
 	branchType             Type
 	isDefault              bool
+	defaultSource          DefaultSource
 	isProtected            bool
 	lastCommitSHA          string
 	lastCommitMessage      string
@@ -134,11 +135,19 @@ func Reconstitute(
 
 // Getters
 
-func (b *Branch) ID() shared.ID                        { return b.id }
-func (b *Branch) RepositoryID() shared.ID              { return b.repositoryID }
-func (b *Branch) Name() string                         { return b.name }
-func (b *Branch) Type() Type                           { return b.branchType }
-func (b *Branch) IsDefault() bool                      { return b.isDefault }
+func (b *Branch) ID() shared.ID           { return b.id }
+func (b *Branch) RepositoryID() shared.ID { return b.repositoryID }
+func (b *Branch) Name() string            { return b.name }
+func (b *Branch) Type() Type              { return b.branchType }
+func (b *Branch) IsDefault() bool         { return b.isDefault }
+
+// DefaultSource is who made the branch the repository's default ("" when
+// it is not the default, or was made the default before sources were kept).
+func (b *Branch) DefaultSource() DefaultSource { return b.defaultSource }
+
+// SetDefaultSource records who made the branch the default (read back from
+// storage; a write goes through Repository.SetDefaultBranch).
+func (b *Branch) SetDefaultSource(src DefaultSource)   { b.defaultSource = src }
 func (b *Branch) IsProtected() bool                    { return b.isProtected }
 func (b *Branch) LastCommitSHA() string                { return b.lastCommitSHA }
 func (b *Branch) LastCommitMessage() string            { return b.lastCommitMessage }
@@ -165,6 +174,9 @@ func (b *Branch) UpdatedAt() time.Time                 { return b.updatedAt }
 
 func (b *Branch) SetDefault(isDefault bool) {
 	b.isDefault = isDefault
+	if !isDefault {
+		b.defaultSource = ""
+	}
 	b.updatedAt = time.Now().UTC()
 }
 

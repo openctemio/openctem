@@ -62,6 +62,7 @@ func (s *BranchService) CreateBranch(ctx context.Context, input CreateBranchInpu
 
 	if input.IsDefault {
 		b.SetDefault(true)
+		b.SetDefaultSource(branchdom.DefaultSourceAdmin)
 	}
 
 	if input.IsProtected {
@@ -325,7 +326,7 @@ func (s *BranchService) SetDefaultBranch(ctx context.Context, branchID, reposito
 		return nil, shared.ErrNotFound
 	}
 
-	if err := s.repo.SetDefaultBranch(ctx, parsedRepositoryID, parsedID); err != nil {
+	if err := s.repo.SetDefaultBranch(ctx, parsedRepositoryID, parsedID, branchdom.DefaultSourceAdmin); err != nil {
 		return nil, fmt.Errorf("failed to set default branch: %w", err)
 	}
 

@@ -29,8 +29,9 @@ import (
 // (*postgres.DashboardFactsRepository).
 type DashboardFactQueueStore interface {
 	TenantsWithDirtyForPlatform(ctx context.Context, limit int) ([]shared.ID, error)
-	ProcessDirty(ctx context.Context, tenantID shared.ID, limit int) (dashboardfact.DirtyBatch, error)
-	QueueStatsForPlatform(ctx context.Context) (int, time.Time, error)
+	ProcessDirty(ctx context.Context, tenantID shared.ID, limit int, bound time.Duration) (dashboardfact.DirtyBatch, error)
+	ParkDirty(ctx context.Context, tenantID, assetID shared.ID, reason string) (dashboardfact.ParkedAsset, bool, error)
+	QueueStatsForPlatform(ctx context.Context) (dashboardfact.QueueStats, error)
 }
 
 const (
@@ -39,14 +40,32 @@ const (
 	dashboardFactsSlice      = 5 * time.Second
 	dashboardFactsClaim      = 500
 	dashboardFactsMaxTenants = 10000
+	// dashboardFactsBatchBound bounds one claim (statement timeout). It and
+	// the budget stay below the tick's context timeout (the interval), so a
+	// claim that runs out of time is stopped by the database as a timeout
+	// and handled here, never canceled with the tick.
+	dashboardFactsBatchBound = 5 * time.Second
+	// dashboardFactsMinBound: no claim starts with less time left.
+	dashboardFactsMinBound = time.Second
 )
 
 // DashboardFactsController drains the dashboard fact change queue.
+//
+// A claim that stops at its bound is rolled back, so claiming the same rows
+// again would stop again forever. Instead the tenant's claim size drops to a
+// quarter (500, 125, 31, 7, 1) and doubles back after each claim that
+// finishes; when a claim of one row stops, that row's asset is parked: its
+// marks leave the queue, the rest drains, and the reconcile controller
+// retries the asset on its own with a longer bound.
 type DashboardFactsController struct {
 	store  DashboardFactQueueStore
 	claim  int
 	budget time.Duration
 	slice  time.Duration
+	bound  time.Duration
+	// claims holds the reduced claim size of tenants whose claims stopped
+	// at their bound; a tenant at the full size has no entry.
+	claims map[shared.ID]int
 	// last is the tenant served last; the next tick starts after it.
 	last   shared.ID
 	now    func() time.Time
@@ -60,7 +79,7 @@ func NewDashboardFactsController(store DashboardFactQueueStore, log *logger.Logg
 	}
 	return &DashboardFactsController{
 		store: store, claim: dashboardFactsClaim, budget: dashboardFactsBudget, slice: dashboardFactsSlice,
-		now: time.Now, logger: log,
+		bound: dashboardFactsBatchBound, claims: map[shared.ID]int{}, now: time.Now, logger: log,
 	}
 }
 
@@ -81,6 +100,7 @@ func (c *DashboardFactsController) Reconcile(ctx context.Context) (int, error) {
 	if err != nil {
 		return 0, err
 	}
+	c.forgetClaims(tenants)
 	deadline := c.now().Add(c.budget)
 	processed := 0
 	var failed []error
@@ -88,7 +108,7 @@ func (c *DashboardFactsController) Reconcile(ctx context.Context) (int, error) {
 		if ctx.Err() != nil || !c.now().Before(deadline) {
 			break
 		}
-		n, drainErr := c.drainTenant(ctx, tid, minTime(c.now().Add(c.slice), deadline))
+		n, drainErr := c.drainTenant(ctx, tid, minTime(c.now().Add(c.slice), deadline), deadline)
 		processed += n
 		c.last = tid
 		if drainErr != nil {
@@ -102,43 +122,124 @@ func (c *DashboardFactsController) Reconcile(ctx context.Context) (int, error) {
 }
 
 // drainTenant claims batches of one tenant until its queue is empty or the
-// slice ends.
-func (c *DashboardFactsController) drainTenant(ctx context.Context, tid shared.ID, until time.Time) (int, error) {
+// slice ends. A claim starts only with at least dashboardFactsMinBound left
+// before deadline and is bounded by the time left, so it never outlives the
+// tick.
+func (c *DashboardFactsController) drainTenant(ctx context.Context, tid shared.ID, until, deadline time.Time) (int, error) {
 	processed := 0
-	for ctx.Err() == nil && c.now().Before(until) {
-		b, err := c.store.ProcessDirty(ctx, tid, c.claim)
+	for ctx.Err() == nil {
+		now := c.now()
+		if !now.Before(until) {
+			return processed, nil
+		}
+		bound := min(c.bound, deadline.Sub(now))
+		if bound < dashboardFactsMinBound {
+			return processed, nil
+		}
+		claim := c.claimOf(tid)
+		b, err := c.store.ProcessDirty(ctx, tid, claim, bound)
+		if be, ok := dashboardfact.AsBound(err); ok {
+			metrics.DashboardFactBatchStopsTotal.WithLabelValues(be.Reason).Inc()
+			if err := c.stopped(ctx, tid, claim, be.Reason); err != nil {
+				return processed, err
+			}
+			continue
+		}
 		if err != nil {
 			return processed, err
 		}
 		if b.Claimed == 0 {
 			return processed, nil
 		}
+		c.finished(tid, claim)
 		processed += b.Claimed
 		if !b.OldestMarkedAt.IsZero() {
 			metrics.DashboardFactLagSeconds.Observe(max(c.now().Sub(b.OldestMarkedAt).Seconds(), 0))
 		}
-		if b.Claimed < c.claim {
+		if b.Claimed < claim {
 			return processed, nil
 		}
 	}
 	return processed, nil
 }
 
+// stopped handles a claim of size claim that stopped at its bound: a larger
+// claim is cut to a quarter; a claim of one parks its asset.
+func (c *DashboardFactsController) stopped(ctx context.Context, tid shared.ID, claim int, reason string) error {
+	if claim > 1 {
+		c.claims[tid] = max(claim/4, 1)
+		c.logger.Warn("dashboard facts: change batch stopped at its bound, claiming fewer",
+			"tenant_id", tid.String(), "claim", claim, "next_claim", c.claims[tid], "reason", reason)
+		return nil
+	}
+	p, ok, err := c.store.ParkDirty(ctx, tid, shared.ID{}, reason)
+	if err != nil {
+		return err
+	}
+	if ok {
+		metrics.DashboardFactParksTotal.WithLabelValues(reason).Inc()
+		c.logger.Warn("dashboard facts: asset parked, its changes are retried on their own",
+			"tenant_id", tid.String(), "asset_id", p.AssetID.String(), "attempts", p.Attempts,
+			"retry_after", p.RetryAfter, "reason", reason)
+	}
+	return nil
+}
+
+// finished grows a reduced claim back (doubling) after a claim finished.
+func (c *DashboardFactsController) finished(tid shared.ID, claim int) {
+	if _, reduced := c.claims[tid]; !reduced {
+		return
+	}
+	if next := claim * 2; next < c.claim {
+		c.claims[tid] = next
+		return
+	}
+	delete(c.claims, tid)
+}
+
+func (c *DashboardFactsController) claimOf(tid shared.ID) int {
+	if n, ok := c.claims[tid]; ok {
+		return n
+	}
+	return c.claim
+}
+
+// forgetClaims drops the reduced claim of tenants whose queue is empty.
+func (c *DashboardFactsController) forgetClaims(tenants []shared.ID) {
+	if len(c.claims) == 0 {
+		return
+	}
+	keep := make(map[shared.ID]struct{}, len(tenants))
+	for _, t := range tenants {
+		keep[t] = struct{}{}
+	}
+	for t := range c.claims {
+		if _, ok := keep[t]; !ok {
+			delete(c.claims, t)
+		}
+	}
+}
+
 func (c *DashboardFactsController) publishQueueStats(ctx context.Context) {
 	if ctx.Err() != nil {
 		return
 	}
-	depth, oldest, err := c.store.QueueStatsForPlatform(ctx)
+	st, err := c.store.QueueStatsForPlatform(ctx)
 	if err != nil {
 		c.logger.Warn("dashboard facts: queue stats failed", "error", err)
 		return
 	}
-	metrics.DashboardFactQueueDepth.Set(float64(depth))
-	age := 0.0
-	if !oldest.IsZero() {
-		age = max(c.now().Sub(oldest).Seconds(), 0)
+	metrics.DashboardFactQueueDepth.Set(float64(st.Depth))
+	metrics.DashboardFactQueueOldestSeconds.Set(c.ageOf(st.Oldest))
+	metrics.DashboardFactParkedAssets.Set(float64(st.Parked))
+	metrics.DashboardFactParkedOldestSeconds.Set(c.ageOf(st.ParkedOldest))
+}
+
+func (c *DashboardFactsController) ageOf(t time.Time) float64 {
+	if t.IsZero() {
+		return 0
 	}
-	metrics.DashboardFactQueueOldestSeconds.Set(age)
+	return max(c.now().Sub(t).Seconds(), 0)
 }
 
 // rotateAfter returns ids (sorted ascending) starting with the first id
@@ -173,6 +274,9 @@ type DashboardFactRunStore interface {
 	AgedMarkingDueForPlatform(ctx context.Context, every time.Duration, limit int) ([]dashboardfact.AgedMarkingDue, error)
 	MarkAgedAssets(ctx context.Context, tenantID shared.ID, since, until time.Time) (int, error)
 	MaintainPartitionsForPlatform(ctx context.Context) (created, dropped, moved int, err error)
+	ParkedDueForPlatform(ctx context.Context, limit int) ([]dashboardfact.ParkedAsset, error)
+	ProcessParked(ctx context.Context, tenantID, assetID shared.ID, bound time.Duration) (int, error)
+	ParkDirty(ctx context.Context, tenantID, assetID shared.ID, reason string) (dashboardfact.ParkedAsset, bool, error)
 }
 
 const (
@@ -182,6 +286,10 @@ const (
 	dashboardDaily             = 24 * time.Hour
 	dashboardRunBatch          = 200
 	dashboardPendingLimit      = 100
+	// dashboardParkedBound bounds the retry of one parked asset; the retries
+	// of a tick use at most half its budget.
+	dashboardParkedBound = 2 * time.Minute
+	dashboardParkedLimit = 20
 )
 
 // DashboardFactReconcileController runs full runs, age-band marking and F2
@@ -229,6 +337,7 @@ func (c *DashboardFactReconcileController) Reconcile(ctx context.Context) (int, 
 	deadline := c.now().Add(c.budget)
 	c.maintainPartitions(ctx)
 	c.markAged(ctx)
+	c.retryParked(ctx, c.now().Add(c.budget/2))
 
 	pending, err := c.store.PendingRunsForPlatform(ctx, c.nightlyEvery, dashboardPendingLimit)
 	if err != nil {
@@ -294,6 +403,47 @@ func (c *DashboardFactReconcileController) maintainPartitions(ctx context.Contex
 	c.lastMaintain = c.now()
 	if created+dropped+moved > 0 {
 		c.logger.Info("dashboard facts: partitions", "created", created, "dropped", dropped, "rows_moved", moved)
+	}
+}
+
+// retryParked processes the parked assets whose retry time has come, each on
+// its own with a longer bound than the queue's. One that stops again is
+// parked again with a longer delay; the parked gauge and alert show it.
+func (c *DashboardFactReconcileController) retryParked(ctx context.Context, until time.Time) {
+	due, err := c.store.ParkedDueForPlatform(ctx, dashboardParkedLimit)
+	if err != nil {
+		c.logger.Error("dashboard facts: listing parked assets failed", "error", err)
+		return
+	}
+	for _, p := range due {
+		bound := min(dashboardParkedBound, until.Sub(c.now()))
+		if ctx.Err() != nil || bound < dashboardFactsMinBound {
+			return
+		}
+		n, err := c.store.ProcessParked(ctx, p.TenantID, p.AssetID, bound)
+		if be, ok := dashboardfact.AsBound(err); ok {
+			metrics.DashboardFactBatchStopsTotal.WithLabelValues(be.Reason).Inc()
+			again, parked, perr := c.store.ParkDirty(ctx, p.TenantID, p.AssetID, be.Reason)
+			if perr != nil {
+				c.logger.Error("dashboard facts: parking asset again failed", "tenant_id", p.TenantID.String(),
+					"asset_id", p.AssetID.String(), "error", perr)
+				continue
+			}
+			if parked {
+				metrics.DashboardFactParksTotal.WithLabelValues(be.Reason).Inc()
+				c.logger.Warn("dashboard facts: parked asset still exceeds its bound", "tenant_id", p.TenantID.String(),
+					"asset_id", p.AssetID.String(), "attempts", again.Attempts, "retry_after", again.RetryAfter,
+					"reason", be.Reason)
+			}
+			continue
+		}
+		if err != nil {
+			c.logger.Error("dashboard facts: parked asset retry failed", "tenant_id", p.TenantID.String(),
+				"asset_id", p.AssetID.String(), "error", err)
+			continue
+		}
+		c.logger.Info("dashboard facts: parked asset processed", "tenant_id", p.TenantID.String(),
+			"asset_id", p.AssetID.String(), "marks", n, "attempts", p.Attempts)
 	}
 }
 

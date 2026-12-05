@@ -28,8 +28,16 @@ const MaxRunReports = 200
 
 // MaxPipelineRunsPerHour caps the runs one pipeline may start in an hour
 // (every job of every pipeline run is a run; matrix builds included, this is
-// far above normal use). Beyond it the exchange is refused and audited.
+// far above normal use). Beyond it the exchange is refused and audited. A
+// trust configuration may set its own cap (Rules.MaxRunsPerHour) between
+// MinRunsPerHourCap and MaxRunsPerHourCap.
 const MaxPipelineRunsPerHour = 300
+
+// Bounds of a trust configuration's own runs-per-hour cap.
+const (
+	MinRunsPerHourCap = 10
+	MaxRunsPerHourCap = 5000
+)
 
 // ErrRunReportCap refuses a report beyond MaxRunReports.
 // ErrRunEvaluated: the run already has its verdict; the first verdict is final.
