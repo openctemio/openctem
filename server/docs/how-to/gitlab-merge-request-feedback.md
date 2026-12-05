@@ -62,7 +62,8 @@ GitLab Ultimate's **status checks** can also require it by name.
     attached to that pipeline, which is the one the merge request shows.
   - Merge train pipelines (`/train`) are not decorated yet;
 - one note on the merge request, updated in place by later runs of the same
-  pipeline.
+  pipeline. A merge request that is already closed or merged gets no note
+  (the commit status still records the verdict); the run's detail says so.
 
 GitLab's CI ID token of a merge request pipeline names the merge request's
 source branch, not the merge request. OpenCTEM finds the merge request by
@@ -85,7 +86,10 @@ GitLab is not asked. Each API process reuses an answer for an hour, so a
 default branch changed in GitLab is picked up within the hour. When GitLab does not answer within two
 seconds, the trust configuration's default branch is used for that run.
 
-Scanner text is escaped and no secret appears.
+Scanner text is escaped (including GitLab reference characters such as `%`,
+`$`, `#`, `!`, `~` and `&`, and `:`), so a finding title never links to
+another issue, milestone or snippet, never renders as math and never mentions
+anybody. No secret appears.
 
 ## When nothing appears on the merge request
 
@@ -98,6 +102,8 @@ The run's detail in OpenCTEM shows why its feedback was not posted:
 | GitLab answered 404 | the project is not in the connected group (or a subgroup of it), or was moved out of it |
 | no GitLab connection for this group | connect the group (or a parent group) that holds the project |
 | the merge request has newer commits | nothing to do: the merge request's latest pipeline posts its own result |
+| commit status only: the merge request is closed (or merged) | nothing to do: closed and merged merge requests get no note |
+| two GitLab connections on this host under different paths hold this project | two instances share a host (for example `example.com/a` and `example.com/b`) and both connections cover the project's group: remove the connection that does not serve it. A run whose token issuer names the instance's path uses the connection with that exact address |
 
 Rate limits (429) and GitLab server errors are retried with a growing delay
 for up to a day after the run.

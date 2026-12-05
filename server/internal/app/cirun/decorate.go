@@ -303,12 +303,12 @@ func (j *DecorationJob) HeadIsCurrent(ctx context.Context, run *cirun.Run) (bool
 	if run.Provider != cirun.ProviderGitLab || j.gitlab == nil {
 		return false, nil
 	}
-	host, project, found := strings.Cut(strings.ToLower(run.Repository), "/")
+	host, project, found := gitlabRunProject(run)
 	if !found || host == "" || project == "" {
 		return false, nil
 	}
 	api, _, err := j.gitlab.GitLabClientFor(ctx, run.TenantID, host, project)
-	if errors.Is(err, scmapp.ErrNotFound) {
+	if errors.Is(err, scmapp.ErrNotFound) || errors.Is(err, scmapp.ErrAmbiguousGitLab) {
 		return false, nil
 	}
 	if err != nil {
@@ -401,13 +401,19 @@ func (j *DecorationJob) checkUngatedMerge(ctx context.Context, run *cirun.Run, i
 // merge request the status goes on the merge request's head as GitLab
 // reports it, and only when that is the run's verified commit.
 func (j *DecorationJob) decorateGitLab(ctx context.Context, run *cirun.Run) (string, string) {
-	host, project, found := strings.Cut(strings.ToLower(run.Repository), "/")
+	host, project, found := gitlabRunProject(run)
 	if !found || host == "" || project == "" || j.gitlab == nil {
 		return cirun.DecorationSkipped, "no GitLab connection"
 	}
 	api, authorID, err := j.gitlab.GitLabClientFor(ctx, run.TenantID, host, project)
 	if errors.Is(err, scmapp.ErrNotFound) {
 		return cirun.DecorationSkipped, "no GitLab connection for this group"
+	}
+	if errors.Is(err, scmapp.ErrAmbiguousGitLab) {
+		j.log.Warn("ci decoration skipped: two GitLab connections on this host could serve the project",
+			"run_id", run.ID.String(), "host", host)
+		return cirun.DecorationSkipped, "two GitLab connections on this host under different paths hold this project " +
+			"and the run does not say which instance it came from: remove the connection that does not serve it"
 	}
 	if err != nil {
 		return cirun.DecorationRetry, "GitLab connection unavailable"
@@ -425,6 +431,7 @@ func (j *DecorationJob) decorateGitLab(ctx context.Context, run *cirun.Run) (str
 		return gitlabOutcome(err, "read the pipeline")
 	}
 	mrIID := 0
+	mrState := ""
 	var pipelineID int64
 	if run.PullRequest != "" {
 		n, err := strconv.Atoi(run.PullRequest)
@@ -439,7 +446,7 @@ func (j *DecorationJob) decorateGitLab(ctx context.Context, run *cirun.Run) (str
 		if !current {
 			return cirun.DecorationSkipped, "the merge request has newer commits"
 		}
-		mrIID, pipelineID = n, pid
+		mrIID, pipelineID, mrState = n, pid, mr.State
 	}
 	others, err := j.otherFailures(ctx, run, run.CommitSHA)
 	if err != nil {
@@ -453,6 +460,13 @@ func (j *DecorationJob) decorateGitLab(ctx context.Context, run *cirun.Run) (str
 	if err := api.SetCommitStatus(ctx, project, run.CommitSHA, state, CheckName, runURL, plain(commitTitle(&v, others), 250), pipelineID); err != nil {
 		return gitlabOutcome(err, "set the commit status")
 	}
+	if mrIID > 0 && gitlabMergeRequestFinished(mrState) {
+		// Owner decision: a closed or merged merge request gets no note (its
+		// readers moved on); the commit status above still records the verdict.
+		j.log.Info("merge request note not posted: the merge request is "+mrState,
+			"run_id", run.ID.String(), "merge_request", mrIID)
+		return cirun.DecorationPosted, "commit status only: the merge request is " + mrState + ", no note posted"
+	}
 	if mrIID > 0 {
 		marker := commentMarker(run)
 		if err := api.UpsertMergeRequestNote(ctx, project, mrIID, authorID, marker, buildComment(run, &v, runURL, marker, others)); err != nil {
@@ -460,6 +474,22 @@ func (j *DecorationJob) decorateGitLab(ctx context.Context, run *cirun.Run) (str
 		}
 	}
 	return cirun.DecorationPosted, ""
+}
+
+// gitlabMergeRequestFinished reports whether GitLab's merge request state
+// is one that never gets a note: closed, merged, or locked (being merged).
+func gitlabMergeRequestFinished(state string) bool {
+	switch state {
+	case "closed", "merged", "locked":
+		return true
+	}
+	return false
+}
+
+// gitlabRunProject splits a GitLab run's repository into the host to find
+// its connection by and the project path (gitlabHostProject).
+func gitlabRunProject(run *cirun.Run) (host, project string, ok bool) {
+	return gitlabHostProject(run.Repository, run.Issuer)
 }
 
 // gitlabRunIsCurrent reports whether a merge request run judged the merge
@@ -778,12 +808,15 @@ func buildComment(run *cirun.Run, v *Verdict, runURL, marker string, others comm
 // reads a mention ("@all", "@owner") from scanner text, whatever its
 // version does with an escaped one: a finding title must never notify
 // anybody. A quick action ("/merge") only acts at the start of a line, and
-// no line of the comment starts with scanner text.
+// no line of the comment starts with scanner text. '%' (a GitLab
+// milestone reference), '$' (a snippet reference, and inline math) and ':'
+// (an emoji, or a "scheme:" a renderer turns into a link) are escaped too,
+// so scanner text never links to another object or renders as math.
 func md(s string, n int) string {
 	s = plain(s, n)
 	var b strings.Builder
 	for _, r := range s {
-		if strings.ContainsRune("\\`*_{}[]()#+-.!|<>~@&", r) {
+		if strings.ContainsRune("\\`*_{}[]()#+-.!|<>~@&%$:", r) {
 			b.WriteByte('\\')
 		}
 		b.WriteRune(r)

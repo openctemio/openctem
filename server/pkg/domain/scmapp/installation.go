@@ -5,6 +5,7 @@ package scmapp
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -26,6 +27,11 @@ const (
 // Errors.
 var (
 	ErrNotFound = fmt.Errorf("%w: SCM app installation not found", shared.ErrNotFound)
+	// ErrAmbiguousGitLab: two of the tenant's GitLab connections on the same
+	// host under different URL paths hold the project, and the run does not
+	// say which instance it came from. Nothing is posted rather than
+	// guessing an instance.
+	ErrAmbiguousGitLab = errors.New("two GitLab connections on this host under different paths hold the project")
 	// ErrBoundElsewhere: the installation is bound to another organization.
 	// The message never names it.
 	ErrBoundElsewhere = fmt.Errorf("%w: this installation is already bound to an organization", shared.ErrConflict)
