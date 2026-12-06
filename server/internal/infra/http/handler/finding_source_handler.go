@@ -142,6 +142,9 @@ func cachedToFindingSourceResponse(cached *finding.CachedFindingSource, includeC
 
 // handleServiceError converts service errors to API errors.
 func (h *FindingSourceHandler) handleServiceError(w http.ResponseWriter, err error) {
+	if writeUniqueConflict(w, err) {
+		return
+	}
 	switch {
 	case errors.Is(err, findingsource.ErrFindingSourceNotFound):
 		apierror.NotFound("Finding Source").WriteJSON(w)

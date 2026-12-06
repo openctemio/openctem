@@ -345,6 +345,9 @@ func (h *SimulationHandler) DeleteControlTest(w http.ResponseWriter, r *http.Req
 // ─── Error Handling ───
 
 func (h *SimulationHandler) handleError(w http.ResponseWriter, err error) {
+	if writeUniqueConflict(w, err) {
+		return
+	}
 	switch {
 	case errors.Is(err, shared.ErrNotFound):
 		apierror.NotFound("resource not found").WriteJSON(w)

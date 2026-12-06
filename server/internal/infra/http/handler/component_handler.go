@@ -45,6 +45,9 @@ type ComponentListResponse struct {
 }
 
 func (h *ComponentHandler) handleServiceError(w http.ResponseWriter, err error) {
+	if writeUniqueConflict(w, err) {
+		return
+	}
 	switch {
 	case errors.Is(err, shared.ErrQueryTimeout):
 		// Counted and logged by the repository (by read name, no values).
