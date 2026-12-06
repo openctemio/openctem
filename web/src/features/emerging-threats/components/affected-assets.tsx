@@ -14,6 +14,7 @@ import Link from '@/components/link'
 import { Badge } from '@/components/ui/badge'
 import { useTranslation } from '@/context/i18n-provider'
 import { useIsMobile } from '@/hooks/use-mobile'
+import { getAssetTypeLabel } from '@/features/assets/lib/asset-type-icon'
 import { DataTable, KeyValueList, type KeyValueItem } from '@/features/shared'
 import type {
   AssetTier,
@@ -52,7 +53,9 @@ export function HostTitle({ row }: { row: HostRow }) {
         </span>
       )}
       {single ? (
-        <span className="text-xs text-muted-foreground">{single.asset_type}</span>
+        <span className="text-xs text-muted-foreground">
+          {getAssetTypeLabel(single.asset_type, t)}
+        </span>
       ) : (
         <ul
           aria-label={t('emergingThreats.assets.servicesOf', undefined, { host: row.host })}
