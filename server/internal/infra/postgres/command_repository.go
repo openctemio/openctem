@@ -601,6 +601,8 @@ func (r *CommandRepository) ClaimForSensor(ctx context.Context, tenantID, comman
 		    ` + clearProgressSQL + `,
 		    lease_expires_at = NOW() + make_interval(secs => $4)
 		WHERE id = $1 AND tenant_id = $2 AND status = 'pending'
+		  -- an expired command is the expiry pass's, never a sensor's
+		  AND (expires_at IS NULL OR expires_at > NOW())
 		  AND (sensor_id IS NULL OR sensor_id = $3)
 		  AND ` + tenantJobPredicate + `
 		  AND ` + zoneClaimPredicate("$3") + `

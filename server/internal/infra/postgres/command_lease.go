@@ -148,12 +148,19 @@ func (r *CommandRepository) CancelIfOpen(ctx context.Context, cmd *command.Comma
 func (r *CommandRepository) RequeueExpiredLeases(ctx context.Context) ([]command.RequeuedCommand, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		UPDATE commands c
-		SET status = 'pending', sensor_id = c.pinned_sensor_id,
+		SET status = 'pending',
+		    -- A pinned sensor removed meanwhile (sensor_id lost it through the
+		    -- foreign key; pinned_sensor_id has none) is not written back:
+		    -- the foreign key would refuse this whole statement, for every
+		    -- tenant, on every pass. The command expires instead (below).
+		    sensor_id = (SELECT s.id FROM sensors s WHERE s.id = c.pinned_sensor_id),
+		    expires_at = CASE WHEN `+pinnedGoneSQL+` THEN NOW() ELSE c.expires_at END,
 		    acknowledged_at = NULL, started_at = NULL,
 		    lease_expires_at = NULL,
 		    dispatch_attempts = c.dispatch_attempts + CASE WHEN `+offlineWaitSQL+` THEN 0 ELSE 1 END,
 		    `+requeueSQL("c.")+`,
-		    error_message = CASE WHEN `+offlineWaitSQL+` THEN format($2::text, expired.holder_name) ELSE $1 END,
+		    error_message = CASE WHEN `+pinnedGoneSQL+` THEN $3
+		                         WHEN `+offlineWaitSQL+` THEN format($2::text, expired.holder_name) ELSE $1 END,
 		    failed_on = CASE
 		        WHEN `+leaseLostRoutedSQL+`
 		         AND NOT (c.failed_on @> ARRAY[expired.old_sensor_id])
@@ -188,12 +195,16 @@ func (r *CommandRepository) RequeueExpiredLeases(ctx context.Context) ([]command
 		) expired
 		WHERE c.id = expired.id
 		RETURNING c.id, c.tenant_id, expired.old_sensor_id, expired.old_epoch`,
-		command.LeaseExpiredMessage, command.SensorOfflineWaitMessage)
+		command.LeaseExpiredMessage, command.SensorOfflineWaitMessage, command.PinnedSensorGoneMessage)
 	if err != nil {
 		return nil, fmt.Errorf("failed to re-queue commands with an expired lease: %w", err)
 	}
 	return r.collectRequeued(rows)
 }
+
+// pinnedGoneSQL is true for a command addressed to one sensor on purpose
+// whose sensor no longer exists.
+const pinnedGoneSQL = `(c.pinned_sensor_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM sensors s WHERE s.id = c.pinned_sensor_id))`
 
 // offlineWaitSQL is true for a routed command whose holder is offline and
 // that has waited fewer than command.MaxOfflineWaits times: its lost lease

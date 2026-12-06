@@ -192,7 +192,7 @@ func (s *Service) CreateScan(ctx context.Context, input CreateScanInput) (*scan.
 		return nil, err
 	}
 	sc.Description = input.Description
-	sc.SkippedTargets = skipped
+	sc.SetSkippedTargets(skipped)
 	if input.TargetOptions != nil {
 		if err := sc.SetTargetOptions(*input.TargetOptions); err != nil {
 			return nil, err
@@ -1173,6 +1173,9 @@ func (s *Service) UpdateScan(ctx context.Context, input UpdateScanInput) (*scan.
 	}
 
 	// Save to repository
+	if err := refuseUnreadableSettings(sc); err != nil {
+		return nil, err
+	}
 	if err := s.scanRepo.Update(ctx, sc); err != nil {
 		return nil, err
 	}
@@ -1242,6 +1245,10 @@ func (s *Service) ActivateScan(ctx context.Context, tenantID, scanID string) (*s
 		case OwnerStateInactive:
 			return nil, ErrScanOwnerInactive
 		}
+	}
+
+	if err := refuseUnreadableSettings(sc); err != nil {
+		return nil, err
 	}
 
 	previousStatus := string(sc.Status)
@@ -1555,4 +1562,17 @@ func updatedMessage(sc *scan.Scan, stepParamsChanged bool) string {
 		return msg + "; step params cleared"
 	}
 	return msg + "; step params set for " + strings.Join(keys, ", ")
+}
+
+// refuseUnreadableSettings refuses to activate, or save an edit of, a scan
+// whose stored settings could not be read until each one is supplied again:
+// otherwise the scan would run, or be saved, with defaults in their place
+// (its own step params, the targets it leaves out). Pausing and disabling
+// stay allowed.
+func refuseUnreadableSettings(sc *scan.Scan) error {
+	if sc.SettingsUnreadable == "" {
+		return nil
+	}
+	return fmt.Errorf("%w: this scan's saved settings (%s) could not be read; set them again before saving or activating it",
+		shared.ErrValidation, sc.SettingsUnreadable)
 }
