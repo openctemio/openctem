@@ -14,6 +14,18 @@ vi.mock('@/context/i18n-provider', () => ({
 }))
 
 describe('FindingRowId', () => {
+  it('is left out when the title is the id itself', () => {
+    const { container } = render(
+      <FindingRowId title="CVE-2023-4966" cve="cve-2023-4966" ruleId="citrix-bleed" />
+    )
+    expect(container.querySelector('[data-slot="finding-row-id"]')).toBeNull()
+  })
+
+  it('stays when the title says more than the id', () => {
+    render(<FindingRowId title="CVE-2023-4966 in NetScaler" cve="CVE-2023-4966" />)
+    expect(screen.getByRole('link', { name: /CVE-2023-4966/ })).toBeInTheDocument()
+  })
+
   it('a CVE is a link to its vulnerability page', () => {
     render(<FindingRowId cve="cve-2023-4966" ruleId="citrix-bleed" />)
     const link = screen.getByRole('link', { name: /CVE-2023-4966/ })

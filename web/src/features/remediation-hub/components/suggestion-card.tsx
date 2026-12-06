@@ -131,10 +131,14 @@ export const SuggestionCard = forwardRef<HTMLDivElement, SuggestionCardProps>(
                   }}
                   aria-keyshortcuts="Enter"
                 >
-                  {s.title}
+                  <span className="line-clamp-2" title={s.title} data-cut-tooltip="">
+                    {s.title}
+                  </span>
                 </button>
               ) : (
-                s.title
+                <span className="line-clamp-2" title={s.title} data-cut-tooltip="">
+                  {s.title}
+                </span>
               )}
             </h3>
             <p className="text-muted-foreground mt-1 text-sm">

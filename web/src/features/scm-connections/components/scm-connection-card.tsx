@@ -28,7 +28,7 @@ import { ProviderIcon, SCM_PROVIDER_COLORS } from './provider-icon'
 import { SyncRepositoriesDialog } from './sync-repositories-dialog'
 import { EditConnectionDialog } from './edit-connection-dialog'
 import type { Integration } from '@/features/integrations'
-import { SCM_PROVIDER_LABELS } from '@/features/assets/types/asset.types'
+import { providerLabel } from '@/lib/provider-label'
 import {
   useDeleteIntegrationApi,
   useTestIntegrationApi,
@@ -141,8 +141,7 @@ export function SCMConnectionCard({
               <div>
                 <CardTitle className="text-base">{connection.name}</CardTitle>
                 <CardDescription className="text-xs">
-                  {SCM_PROVIDER_LABELS[connection.provider as keyof typeof SCM_PROVIDER_LABELS] ||
-                    connection.provider}
+                  {providerLabel(connection.provider)}
                   {connection.scm_extension?.scm_organization &&
                     ` / ${connection.scm_extension.scm_organization}`}
                 </CardDescription>

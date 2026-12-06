@@ -665,7 +665,7 @@
   "assets.inventoryPage.linkCopied": "Đã sao chép liên kết",
   "assets.inventoryPage.moreActions": "Thao tác khác",
   "assets.inventoryPage.noAccess": "Bạn không có quyền truy cập tài sản",
-  "assets.inventoryPage.noAccessHint": "Hãy nhờ quản trị viên cấp quyền assets:read để xem kho tài sản.",
+  "assets.inventoryPage.noAccessHint": "Hãy nhờ quản trị viên cấp quyền “{permission}” để xem kho tài sản.",
   "assets.inventoryPage.refresh": "Làm mới",
   "assets.inventoryPage.search": "Tìm theo tên, mô tả hoặc bí danh…",
   "assets.inventoryPage.searchAria": "Tìm tài sản",

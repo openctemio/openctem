@@ -35,7 +35,7 @@ describe('transition reasons', () => {
   it('names the permission a move needs', () => {
     expect(
       transitionReason(t, { code: 'missing_permission', params: { permission: 'findings:verify' } })
-    ).toContain('findings:verify')
+    ).toContain('Verify findings')
   })
 
   it('splits a dry run into the movable ids and counted reasons', () => {
@@ -83,6 +83,6 @@ describe('transition reasons', () => {
         code: 'lifecycle_permission',
         params: { any_of: 'findings:verify,findings:triage' },
       })
-    ).toContain('findings:verify, findings:triage')
+    ).toContain('Verify findings, Triage findings')
   })
 })
