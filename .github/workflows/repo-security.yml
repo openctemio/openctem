@@ -323,6 +323,9 @@ jobs:
       # The pre-push hook of a linked worktree lints only the branch's changes.
       - name: Pre-push hook worktree self-test
         run: bash .github/scripts/pre-push-worktree.test.sh
+      # Every step of scripts/precheck.sh fails the precheck when it fails.
+      - name: Precheck step failures self-test
+        run: bash .github/scripts/precheck.test.sh
       # Which jobs a change runs (api/web/docs routing shared by every workflow).
       - name: Change routing self-test
         run: bash .github/scripts/changed.test.sh
