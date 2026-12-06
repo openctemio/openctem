@@ -11,6 +11,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
 // TagGovernor answers the governing tags of a tenant (*taggov.Governor).
@@ -30,6 +31,19 @@ type tagRefusal struct {
 	status  int
 	message string
 	changes []taggov.Change
+	// err is why the rules could not be read (status 503): logged, never
+	// shown to the caller.
+	err error
+}
+
+// logUnreadable records why the tag rules could not be read. The refusal
+// itself stays closed: a rule that cannot be read may govern the tag.
+func (ref *tagRefusal) logUnreadable(log *logger.Logger, tenantID string) {
+	if ref == nil || ref.err == nil || log == nil {
+		return
+	}
+	log.Error("tag change refused: the tag rules cannot be read", "tenant_id", tenantID,
+		"error", logger.SanitizeError(ref.err))
 }
 
 // checkTagChange decides whether the caller may change the tags of an
@@ -52,7 +66,7 @@ func checkTagChange(ctx context.Context, g TagGovernor, tenantID string, current
 	}
 	set, err := g.For(ctx, tid)
 	if err != nil {
-		return nil, &tagRefusal{status: http.StatusServiceUnavailable, message: "Tag rules cannot be checked right now; try again"}
+		return nil, &tagRefusal{status: http.StatusServiceUnavailable, message: "Tag rules cannot be checked right now; try again", err: err}
 	}
 	changes := set.Changes(added, removed)
 	if len(changes) == 0 {
@@ -81,6 +95,7 @@ func checkTagChange(ctx context.Context, g TagGovernor, tenantID string, current
 
 // refuseTagChange writes the refusal and records the attempt.
 func (h *AssetHandler) refuseTagChange(w http.ResponseWriter, r *http.Request, assetID, assetName string, ref *tagRefusal) {
+	ref.logUnreadable(h.logger, middleware.GetTenantID(r.Context()))
 	if ref.status == http.StatusForbidden && h.auditService != nil {
 		ev := auditapp.NewDeniedEvent(auditdom.ActionAssetGovernedTagsChanged, auditdom.ResourceTypeAsset, assetID, "governing tag change without the rule's permission").
 			WithMetadata("tags", governedNames(ref.changes))

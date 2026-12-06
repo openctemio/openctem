@@ -63,6 +63,13 @@ const LeaseExpiredMessage = "re-queued: the sensor holding it stopped renewing i
 // sensor's name (SQL format()).
 const SensorOfflineWaitMessage = "waiting for sensor %s to come back: it went offline while running this task; the task runs again when an eligible sensor is online, and the wait does not use up an attempt"
 
+// PinnedSensorGoneMessage is the error of a command addressed to one sensor
+// on purpose whose sensor was removed while it held the lease: it cannot
+// run where it was addressed, so its lease re-queue expires it at once and
+// the expiry pass ends it (and tells its scan run) instead of sending it to
+// another sensor.
+const PinnedSensorGoneMessage = "expired: the sensor this task was addressed to was removed"
+
 // MaxOfflineWaits is how many lost leases of offline holders one command
 // takes without using up a dispatch attempt. Past it, each one counts like
 // any lost lease: a command whose every run takes its sensor offline (it

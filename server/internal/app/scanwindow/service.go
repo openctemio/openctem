@@ -214,6 +214,12 @@ func (s *Service) Update(ctx context.Context, tenantID shared.ID, id string, mut
 	if err != nil {
 		return PolicyView{}, err
 	}
+	if p.Unreadable {
+		// Its saved windows could not be read and read as empty: an edit of
+		// another field would store them empty and quietly lift a blackout.
+		return PolicyView{}, fmt.Errorf("%w: this policy's saved windows cannot be read; create it again with its windows, then delete this one",
+			shared.ErrValidation)
+	}
 	before := describe(p)
 	spec := p.Spec()
 	mutate(&spec)

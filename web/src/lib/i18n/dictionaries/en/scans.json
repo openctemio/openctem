@@ -1876,6 +1876,7 @@
   "scans.missed.reason.generic": "the run was skipped because its time was missed",
   "scans.missed.reason.onceGraceExceeded": "the platform was unavailable and the one-off run was more than an hour late",
   "scans.missed.reason.platformUnavailable": "the platform was unavailable and the run was more than one interval late",
+  "scans.missed.reason.settingsUnreadable": "its saved step settings could not be read, so it stopped running on schedule; open the scan, check its steps and save it again",
   "scans.new.continuousProbeSensors": "Check sensors",
   "scans.new.continuousProbeWaiting": "Probing new assets will start when a sensor with port scan and HTTP probe connects.",
   "scans.new.continuousSecondFailed": "The passive discovery scan was saved, but the scan that probes new assets was not: {error}",

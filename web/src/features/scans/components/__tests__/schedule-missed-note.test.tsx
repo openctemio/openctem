@@ -46,6 +46,7 @@ describe('schedule missed mapping', () => {
   it('maps the reason codes and falls back for an unknown one', () => {
     expect(missedReasonLabel('platform_unavailable')).toMatch(/platform was unavailable/)
     expect(missedReasonLabel('once_grace_exceeded')).toMatch(/one-off/)
+    expect(missedReasonLabel('settings_unreadable')).toMatch(/could not be read/)
     expect(missedReasonLabel('something_new')).toMatch(/skipped/)
     expect(missedReasonLabel(undefined)).toMatch(/skipped/)
   })
