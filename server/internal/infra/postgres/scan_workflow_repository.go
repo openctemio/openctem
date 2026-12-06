@@ -288,9 +288,9 @@ func (r *ScanWorkflowRepository) Remove(ctx context.Context, tenantID, id shared
 	// included, would be refused. The row lock above makes a scan saved
 	// meanwhile wait for this transaction.
 	var inUse bool
-	if err := tx.QueryRowContext(ctx,
+	if err := scanNullAsZero(tx.QueryRowContext(ctx,
 		`SELECT EXISTS (SELECT 1 FROM scans WHERE tenant_id = $2 AND scan_workflow_id = $1)`,
-		id.String(), tenantID.String()).Scan(&inUse); err != nil {
+		id.String(), tenantID.String()), &inUse); err != nil {
 		return false, fmt.Errorf("failed to check scans: %w", err)
 	}
 	if inUse {
@@ -548,7 +548,7 @@ func (r *ScanWorkflowRepository) scanTemplate(row *sql.Row) (*scanworkflow.Workf
 		supName    sql.NullString
 	)
 
-	err := row.Scan(
+	err := scanNullAsZero(row,
 		&id,
 		&tenantID,
 		&t.Name,
@@ -627,7 +627,7 @@ func (r *ScanWorkflowRepository) scanTemplateFromRows(rows *sql.Rows) (*scanwork
 		supName    sql.NullString
 	)
 
-	err := rows.Scan(
+	err := scanNullAsZero(rows,
 		&id,
 		&tenantID,
 		&t.Name,
@@ -707,7 +707,7 @@ func scanStep(rows *sql.Rows) (*scanworkflow.Step, error) {
 		runPolicy      []byte
 	)
 
-	err := rows.Scan(
+	err := scanNullAsZero(rows,
 		&id,
 		&scanWorkflowID,
 		&s.StepKey,

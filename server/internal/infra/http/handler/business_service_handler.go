@@ -20,6 +20,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/filterspec"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/pagination"
+	"github.com/openctemio/openctem/server/pkg/sqlnull"
 )
 
 // BusinessServiceHandler handles business service CRUD endpoints.
@@ -629,7 +630,7 @@ func listBusinessServiceAssets(ctx context.Context, db *sql.DB, tenantID, servic
 	items := make([]BusinessServiceAssetLink, 0)
 	for rows.Next() {
 		var link BusinessServiceAssetLink
-		if err := rows.Scan(
+		if err := sqlnull.ScanAsZero(rows,
 			&link.AssetID, &link.DependencyType, &link.CreatedAt,
 			&link.AssetName, &link.AssetType,
 		); err != nil {
@@ -712,7 +713,7 @@ func scanBusinessService(s rowScanner) (BusinessServiceResponse, error) {
 		rpoMinutes, rtoMinutes                   sql.NullInt64
 	)
 
-	err := s.Scan(
+	err := sqlnull.ScanAsZero(s,
 		&bs.ID, &bs.Name, &desc, &criticality, &complianceScope,
 		&bs.HandlesPII, &bs.HandlesPHI, &bs.HandlesFinancial,
 		&availabilityTarget, &rpoMinutes, &rtoMinutes,

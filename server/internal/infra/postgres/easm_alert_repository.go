@@ -287,10 +287,10 @@ func (a *EASMAlerter) mergeDigest(ctx context.Context, tx *sql.Tx, tenantID shar
 	)
 	d := easmDigest{Digest: true, Channel: easmAlertChannel, DueAt: due.Format(time.RFC3339),
 		BySeverity: map[string]int{}, ByLabel: map[string]int{}}
-	err := tx.QueryRowContext(ctx, `
+	err := scanNullAsZero(tx.QueryRowContext(ctx, `
 		SELECT id, metadata, severity FROM notification_outbox
 		WHERE tenant_id = $1 AND aggregate_type = $2 AND aggregate_id = $3 AND status = 'pending'
-		FOR UPDATE`, tenantID.String(), easmDigestAggregate, aggID.String()).Scan(&rowID, &rawMeta, &severity)
+		FOR UPDATE`, tenantID.String(), easmDigestAggregate, aggID.String()), &rowID, &rawMeta, &severity)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		severity = "info"

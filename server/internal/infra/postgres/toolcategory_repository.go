@@ -50,7 +50,7 @@ func (r *ToolCategoryRepository) scanCategory(row interface{ Scan(...any) error 
 		updatedAt   sql.NullTime
 	)
 
-	err := row.Scan(
+	err := scanNullAsZero(row,
 		&id, &tenantID, &name, &displayName, &description,
 		&icon, &color, &isBuiltin, &sortOrder,
 		&createdBy, &createdAt, &updatedAt,

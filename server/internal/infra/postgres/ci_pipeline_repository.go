@@ -332,7 +332,7 @@ func (r *CIRunRepository) PipelineGateTrend(ctx context.Context, tenantID, pipel
 	for rows.Next() {
 		var g cirun.GatePoint
 		var id string
-		if err := rows.Scan(&id, &g.Verdict, &g.CommitSHA, &g.EvaluatedAt); err != nil {
+		if err := scanNullAsZero(rows, &id, &g.Verdict, &g.CommitSHA, &g.EvaluatedAt); err != nil {
 			return nil, err
 		}
 		g.RunID, _ = shared.IDFromString(id)

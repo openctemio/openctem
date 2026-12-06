@@ -47,7 +47,7 @@ func (r *SimulationRepository) scanSim(scan func(dest ...any) error) (*simulatio
 		createdAt, updatedAt                    sql.NullTime
 	)
 
-	err := scan(
+	err := scanNullAsZero(scanFunc(scan),
 		&id, &tenantID, &name, &description,
 		&simType, &status,
 		&mitreTactic, &mitreTechID, &mitreTechName,

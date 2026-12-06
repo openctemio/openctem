@@ -682,7 +682,7 @@ func (r *ToolRepository) scanTool(row *sql.Row) (*tool.Tool, error) {
 		minVersion     sql.NullString
 	)
 
-	err := row.Scan(
+	err := scanNullAsZero(row,
 		&id,
 		&tenantID,
 		&t.Name,
@@ -810,7 +810,7 @@ func (r *ToolRepository) scanToolFromRows(rows *sql.Rows) (*tool.Tool, error) {
 		minVersion     sql.NullString
 	)
 
-	err := rows.Scan(
+	err := scanNullAsZero(rows,
 		&id,
 		&tenantID,
 		&t.Name,

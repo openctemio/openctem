@@ -73,7 +73,7 @@ func (r *StoryRepository) ScanRuns(ctx context.Context, tenantID shared.ID, refs
 			stepID, scanID sql.NullString
 			at             time.Time
 		)
-		if err := rows.Scan(&runID, &stepID, &scanID, &s.ScanName, &s.RunStatus, &at, &s.StepName, &s.Capability, &s.Tool); err != nil {
+		if err := scanNullAsZero(rows, &runID, &stepID, &scanID, &s.ScanName, &s.RunStatus, &at, &s.StepName, &s.Capability, &s.Tool); err != nil {
 			return nil, fmt.Errorf("scan story run: %w", err)
 		}
 		if s.RunID, err = shared.IDFromString(runID); err != nil {
@@ -123,7 +123,7 @@ func (r *StoryRepository) AssetRuns(ctx context.Context, tenantID, assetID share
 			scanID sql.NullString
 			at     time.Time
 		)
-		if err := rows.Scan(&s.Role, &runID, &scanID, &s.ScanName, &s.RunStatus, &s.Relation, &at); err != nil {
+		if err := scanNullAsZero(rows, &s.Role, &runID, &scanID, &s.ScanName, &s.RunStatus, &s.Relation, &at); err != nil {
 			return nil, nil, fmt.Errorf("scan asset run: %w", err)
 		}
 		if s.RunID, err = shared.IDFromString(runID); err != nil {
