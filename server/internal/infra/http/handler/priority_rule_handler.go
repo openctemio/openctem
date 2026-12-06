@@ -20,6 +20,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/sqlnull"
 )
 
 // PriorityRuleHandler handles priority override rule CRUD endpoints.
@@ -45,12 +46,12 @@ func (h *PriorityRuleHandler) SetAuditService(a *auditapp.AuditService) { h.audi
 func (h *PriorityRuleHandler) ruleAuditView(ctx context.Context, tenantID, id string) *priorityRuleResponse {
 	var resp priorityRuleResponse
 	var createdAt, updatedAt time.Time
-	err := h.db.QueryRowContext(ctx, `
+	err := sqlnull.ScanAsZero(h.db.QueryRowContext(ctx, `
 		SELECT id, name, COALESCE(description,''), priority_class, conditions,
 			is_active, evaluation_order, created_at, updated_at
 		FROM priority_override_rules
 		WHERE tenant_id = $1 AND id = $2
-	`, tenantID, id).Scan(&resp.ID, &resp.Name, &resp.Description, &resp.PriorityClass,
+	`, tenantID, id), &resp.ID, &resp.Name, &resp.Description, &resp.PriorityClass,
 		&resp.Conditions, &resp.IsActive, &resp.EvaluationOrder, &createdAt, &updatedAt)
 	if err != nil {
 		return nil
@@ -192,7 +193,7 @@ func (h *PriorityRuleHandler) List(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var resp priorityRuleResponse
 		var createdAt, updatedAt time.Time
-		if err := rows.Scan(&resp.ID, &resp.Name, &resp.Description, &resp.PriorityClass,
+		if err := sqlnull.ScanAsZero(rows, &resp.ID, &resp.Name, &resp.Description, &resp.PriorityClass,
 			&resp.Conditions, &resp.IsActive, &resp.EvaluationOrder,
 			&createdAt, &updatedAt); err != nil {
 			h.logger.Error("scan priority rule", "error", err)
@@ -219,12 +220,12 @@ func (h *PriorityRuleHandler) Get(w http.ResponseWriter, r *http.Request) {
 
 	var resp priorityRuleResponse
 	var createdAt, updatedAt time.Time
-	err := h.db.QueryRowContext(r.Context(), `
+	err := sqlnull.ScanAsZero(h.db.QueryRowContext(r.Context(), `
 		SELECT id, name, COALESCE(description,''), priority_class, conditions,
 			is_active, evaluation_order, created_at, updated_at
 		FROM priority_override_rules
 		WHERE tenant_id = $1 AND id = $2
-	`, tenantID, id).Scan(&resp.ID, &resp.Name, &resp.Description, &resp.PriorityClass,
+	`, tenantID, id), &resp.ID, &resp.Name, &resp.Description, &resp.PriorityClass,
 		&resp.Conditions, &resp.IsActive, &resp.EvaluationOrder, &createdAt, &updatedAt)
 	if err != nil {
 		if err == sql.ErrNoRows {

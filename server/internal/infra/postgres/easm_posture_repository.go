@@ -213,7 +213,7 @@ func scanPostureFacts(rows *sql.Rows, total *posture.Sums) ([]postureFact, error
 		for i := range ev {
 			dest = append(dest, &ev[i])
 		}
-		if err := rows.Scan(dest...); err != nil {
+		if err := scanNullAsZero(rows, dest...); err != nil {
 			return nil, fmt.Errorf("scan posture fact: %w", err)
 		}
 		for i := 1; i < posture.NumCategories; i++ {
@@ -317,7 +317,7 @@ func (r *EASMPostureRepository) GroupsWhere(ctx context.Context, w *filterspec.W
 		for i := range g.Sums.Issues {
 			dest = append(dest, &g.Sums.Issues[i])
 		}
-		if err := rows.Scan(dest...); err != nil {
+		if err := scanNullAsZero(rows, dest...); err != nil {
 			return nil, fmt.Errorf("scan posture group: %w", err)
 		}
 		out = append(out, g)

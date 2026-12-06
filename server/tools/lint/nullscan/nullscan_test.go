@@ -27,6 +27,10 @@ const (
 	repoDir      = "../../../internal/infra/postgres"
 )
 
+// checkedDirs are the packages that read rows: the repositories, and the
+// handlers that still run their own SQL.
+var checkedDirs = []string{repoDir, "../../../internal/infra/http/handler"}
+
 func loadBaseline(t *testing.T) map[string]bool {
 	t.Helper()
 	f, err := os.Open(baselineFile)
@@ -58,9 +62,13 @@ func TestNoNewNullableScans(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	found, err := Check(repoDir, nullable)
-	if err != nil {
-		t.Fatal(err)
+	var found []Finding
+	for _, dir := range checkedDirs {
+		f, err := Check(dir, nullable)
+		if err != nil {
+			t.Fatal(err)
+		}
+		found = append(found, f...)
 	}
 	if os.Getenv("NULLSCAN_UPDATE") == "1" {
 		var b strings.Builder
@@ -216,6 +224,11 @@ func (r *R) List(where string) error {
 	return nil
 }
 
+func (r *R) Spread(extra ...any) error {
+	dest := append([]any{new(string)}, extra...)
+	return r.db.QueryRow("SELECT name FROM tools").Scan(dest...)
+}
+
 func (r *R) Tool() error {
 	var name string
 	var active bool
@@ -243,7 +256,8 @@ func (r *R) Tool() error {
 		got = append(got, x.Func+" "+x.Column+" "+x.Type)
 	}
 	want := []string{
-		"R.Tool tool_categories.created_at time.Time", // outer side of a LEFT JOIN
+		"R.Spread (destinations passed as a slice) []any", // types decided only at run time
+		"R.Tool tool_categories.created_at time.Time",     // outer side of a LEFT JOIN
 		"R.Tool tools.is_active bool",
 		"R.scanExcl scope_exclusions.status p.Status",
 	}

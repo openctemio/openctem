@@ -48,7 +48,7 @@ func scanSubscription(sc interface{ Scan(...any) error }, extra ...any) (partici
 		reason  string
 	)
 	dest := append([]any{&s.ID, &s.TenantID, &finding, &task, &s.UserID, &state, &reason, &added, &s.CreatedAt, &s.UpdatedAt}, extra...)
-	if err := sc.Scan(dest...); err != nil {
+	if err := scanNullAsZero(sc, dest...); err != nil {
 		return s, err
 	}
 	s.State, s.Reason = participation.State(state), participation.Reason(reason)
