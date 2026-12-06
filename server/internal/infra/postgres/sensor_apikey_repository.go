@@ -35,7 +35,7 @@ var _ sensordom.APIKeyRepository = (*SensorAPIKeyRepository)(nil)
 const sensorAPIKeyColumns = `
 	id, sensor_id, name, key_hash, key_prefix, scopes,
 	expires_at, last_used_at, host(last_used_ip), use_count,
-	is_active, revoked_at, revoked_reason, created_at`
+	COALESCE(is_active, false) AS is_active, revoked_at, revoked_reason, created_at`
 
 // Create inserts a new API key.
 func (r *SensorAPIKeyRepository) Create(ctx context.Context, key *sensordom.APIKey) error {

@@ -62,7 +62,7 @@ func (r *PermissionRepository) ListModulesWithPermissions(ctx context.Context) (
 
 	// Then get all permissions
 	permQuery := `
-		SELECT id, module_id, name, description, is_active
+		SELECT id, module_id, name, description, COALESCE(is_active, false) AS is_active
 		FROM permissions
 		WHERE is_active = TRUE
 		ORDER BY id ASC
@@ -99,7 +99,7 @@ func (r *PermissionRepository) ListModulesWithPermissions(ctx context.Context) (
 // ListPermissions returns all permissions.
 func (r *PermissionRepository) ListPermissions(ctx context.Context) ([]*role.Permission, error) {
 	query := `
-		SELECT id, module_id, name, description, is_active
+		SELECT id, module_id, name, description, COALESCE(is_active, false) AS is_active
 		FROM permissions
 		WHERE is_active = TRUE
 		ORDER BY module_id, id ASC
@@ -131,7 +131,7 @@ func (r *PermissionRepository) ListPermissions(ctx context.Context) ([]*role.Per
 // GetByID retrieves a permission by its ID.
 func (r *PermissionRepository) GetByID(ctx context.Context, id string) (*role.Permission, error) {
 	query := `
-		SELECT id, module_id, name, description, is_active
+		SELECT id, module_id, name, description, COALESCE(is_active, false) AS is_active
 		FROM permissions
 		WHERE id = $1
 	`

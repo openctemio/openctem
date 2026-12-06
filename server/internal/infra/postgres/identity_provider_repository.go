@@ -28,7 +28,7 @@ var _ identityprovider.Repository = (*IdentityProviderRepository)(nil)
 const ipSelectFields = `
 	id, tenant_id, provider, display_name, client_id, client_secret_encrypted,
 	issuer_url, tenant_identifier, scopes, allowed_domains,
-	auto_provision, default_role, is_active, metadata,
+	auto_provision, default_role, COALESCE(is_active, false) AS is_active, metadata,
 	created_at, updated_at, created_by
 `
 
