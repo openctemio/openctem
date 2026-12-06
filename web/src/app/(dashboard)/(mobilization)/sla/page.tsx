@@ -29,6 +29,7 @@ import { SEVERITY_DOT_COLORS, SEVERITY_ORDER, type SeverityLevel } from '@/lib/s
 import { useFindingsApi } from '@/features/findings/api/use-findings-api'
 import type { ApiFinding } from '@/features/findings/api/finding-api.types'
 import { useSlaCompliance } from '@/features/sla/api/use-sla-compliance'
+import { formatNumber } from '@/lib/app-locale'
 import {
   AGING_BUCKET_KEYS,
   PAST_DUE_STATUSES,
@@ -231,7 +232,9 @@ export default function SlaCompliancePage() {
                         />
                         <span className="text-sm">{t(`severity.${sev}`, sev)}</span>
                       </span>
-                      <span className="text-sm font-medium tabular-nums">{count}</span>
+                      <span className="text-sm font-medium tabular-nums">
+                        {formatNumber(count)}
+                      </span>
                     </Link>
                   ))}
                 </div>
@@ -255,7 +258,7 @@ export default function SlaCompliancePage() {
                     <div key={key} className="flex items-center justify-between">
                       <span className="text-sm text-muted-foreground">{agingLabel[key]}</span>
                       <span className="text-sm font-medium tabular-nums">
-                        {sla.aging[key] ?? '—'}
+                        {formatNumber(sla.aging[key])}
                       </span>
                     </div>
                   ))}

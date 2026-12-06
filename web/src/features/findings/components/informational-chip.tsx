@@ -5,6 +5,7 @@ import { EyeOff } from 'lucide-react'
 import { toast } from 'sonner'
 import { LockedChip, LockedChipAction } from '@/features/shared/components/filter-chips-row'
 import { useTranslation } from '@/context/i18n-provider'
+import { formatNumber } from '@/lib/app-locale'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { useUpdatePreferences } from '@/features/account/api/use-preferences'
 import { useFindingsCount } from '../api/use-findings-count'
@@ -84,7 +85,9 @@ export function InformationalChip({
         actionLabel={t('findings.informational.show', 'Show')}
         onAction={() => onChange(false)}
       >
-        {t('findings.informational.hiddenCount', 'Informational hidden ({count})', { count })}
+        {t('findings.informational.hiddenCount', 'Informational hidden ({count})', {
+          count: formatNumber(count),
+        })}
       </LockedChip>
     )
   }

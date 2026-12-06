@@ -69,6 +69,7 @@ import {
 } from '../lib/program-health'
 import { ShieldCheck, Lock } from 'lucide-react'
 import { useTranslation } from '@/context/i18n-provider'
+import { orderedOpenPoints } from '@/features/dashboard/lib/trend-points'
 
 // ============================================
 // LINKS
@@ -169,7 +170,7 @@ export function ProgramHealthView() {
   // The stored history, ending at today's live open count (the same figure
   // as the rest of the page), so the trend never ends on yesterday's snapshot.
   const openPoints = useMemo(() => {
-    const points = (riskTrend ?? []).map((p) => ({ date: p.date, open: p.findings_open }))
+    const points = orderedOpenPoints(riskTrend ?? [])
     if (!summary || summary.scoped) return summary?.scoped ? [] : points
     return points.length > 0
       ? [...points.slice(0, -1), { ...points[points.length - 1], open: summary.findings_total }]

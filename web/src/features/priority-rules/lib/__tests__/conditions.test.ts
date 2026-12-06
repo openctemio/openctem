@@ -47,4 +47,12 @@ describe('describeCondition', () => {
     const c = { field: 'new_field', operator: 'eq', value: 'x' } as unknown as Condition
     expect(describeCondition(c, translator('en'), 'en')).toBe('new_field is x')
   })
+
+  it('never reads a malformed stored condition as "undefined"', () => {
+    const bare = 'seedfull-0' as unknown as Condition
+    const noField = { op: 'eq', v: 1 } as unknown as Condition
+    expect(describeCondition(bare, translator('en'), 'en')).toBe('seedfull-0')
+    expect(describeCondition(noField, translator('en'), 'en')).toBe('{"op":"eq","v":1}')
+    expect(describeCondition(null as unknown as Condition, translator('en'), 'en')).toBe('')
+  })
 })
