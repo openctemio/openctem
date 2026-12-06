@@ -51,6 +51,7 @@ export function KpiStripViz({ result }: { result: KpisResult }) {
       ),
     }
   })
+  // metric-error-ok: the tiles come from the already loaded result prop; no read here
   return <MetricStrip items={items} embedded />
 }
 

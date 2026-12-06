@@ -193,7 +193,12 @@ export default function SlaCompliancePage() {
           />
         ) : null}
 
-        <MetricStrip loading={sla.isLoading} items={items} listFirst />
+        <MetricStrip
+          loading={sla.isLoading}
+          error={sla.error ?? list.error}
+          items={items}
+          listFirst
+        />
 
         <section className="grid grid-cols-1 gap-5 lg:grid-cols-2">
           <Card>

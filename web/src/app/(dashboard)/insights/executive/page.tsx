@@ -275,6 +275,7 @@ export default function ExecutiveSummaryPage() {
             onRetry={() => void retrySummary()}
           />
         ) : (
+          // metric-error-ok: a failed read with no data shows the error state above; a failed refresh keeps the numbers read
           <MetricStrip items={headline} />
         )}
 

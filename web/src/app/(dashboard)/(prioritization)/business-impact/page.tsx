@@ -202,6 +202,7 @@ export default function BusinessImpactPage() {
         ) : (
           <MetricStrip
             loading={isLoading}
+            error={statsError ?? assetStatsError}
             items={[
               {
                 key: 'assets',

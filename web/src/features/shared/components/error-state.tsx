@@ -1,5 +1,6 @@
 'use client'
 
+import { subjectText } from '@/lib/subject-text'
 import { AlertCircle, Copy, RefreshCw, SearchX } from 'lucide-react'
 import { toast } from 'sonner'
 import { copyToClipboard } from '@/lib/clipboard'
@@ -82,7 +83,7 @@ export function ErrorState({ title, error, onRetry }: ErrorStateProps) {
     return (
       <EmptyState
         icon={SearchX}
-        title={t('common.notFoundTitle', "Couldn't find {title}", { title })}
+        title={t('common.notFoundTitle', "Couldn't find {title}", { title: subjectText(title) })}
         description={t(
           'common.notFoundDescription',
           'It may have been deleted, or the link is out of date.'
@@ -93,7 +94,9 @@ export function ErrorState({ title, error, onRetry }: ErrorStateProps) {
   return (
     <Alert variant="destructive">
       <AlertCircle />
-      <AlertTitle>{t('common.failedToLoad', "Couldn't load {title}", { title })}</AlertTitle>
+      <AlertTitle>
+        {t('common.failedToLoad', "Couldn't load {title}", { title: subjectText(title) })}
+      </AlertTitle>
       <AlertDescription>
         <p>{errorMessage(error, t)}</p>
         {/* Ink, not the alert's red: these are ways on, not part of the error text. */}

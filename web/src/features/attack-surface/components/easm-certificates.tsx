@@ -376,7 +376,12 @@ export function EASMCertificates() {
 
   return (
     <>
-      <MetricStrip loading={stats.isLoading && !s} items={metrics} listFirst />
+      <MetricStrip
+        loading={stats.isLoading && !s}
+        error={stats.error && !s ? stats.error : undefined}
+        items={metrics}
+        listFirst
+      />
       <ListTitleRow
         title={t('attackSurface.certificates.viewAll', 'All certificates')}
         count={

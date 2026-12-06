@@ -85,7 +85,7 @@ export function TenableCoveragePanel({
   const { t } = useTranslation()
   const n = coverageNumbers(integration)
   const r = rotationProgress(integration)
-  const { data: freshness, isLoading } = useScanCoverage(30)
+  const { data: freshness, isLoading, error: freshnessError } = useScanCoverage(30)
   const notEnough = t('tenableSc.coverage.notEnoughData', 'Not enough data')
 
   if (!n.enabled) {
@@ -228,7 +228,11 @@ export function TenableCoveragePanel({
 
   return (
     <div className="space-y-3">
-      <MetricStrip items={items} loading={false} />
+      <MetricStrip
+        items={items}
+        loading={false}
+        error={freshnessError && !freshness ? freshnessError : undefined}
+      />
       <p className="text-muted-foreground text-sm" data-testid="tsc-rotation-line">
         {t('tenableSc.coverage.rotation', 'License rotation: {mode}', {
           mode: t(`tenableSc.dialog.rotationMode.${r.rotation}`, ROTATION_LABEL[r.rotation]),

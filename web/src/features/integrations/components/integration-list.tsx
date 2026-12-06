@@ -97,6 +97,7 @@ export function IntegrationList<T>({
   })
   const strip =
     groupOf && (isLoading || rows.length > 0) ? (
+      // metric-error-ok: a failed read returned the error state above, before this strip
       <MetricStrip
         loading={isLoading}
         listFirst

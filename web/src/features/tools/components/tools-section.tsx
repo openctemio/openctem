@@ -394,7 +394,7 @@ export function ToolsSection() {
         </Can>
       </PageHeader>
 
-      <MetricStrip loading={isLoading} items={metrics} listFirst />
+      <MetricStrip loading={isLoading} error={error} items={metrics} listFirst />
 
       {body}
 
