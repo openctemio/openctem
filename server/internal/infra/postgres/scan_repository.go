@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
+	"reflect"
 	"strings"
 	"time"
 
@@ -231,6 +233,9 @@ func (r *ScanRepository) List(ctx context.Context, filter scan.Filter, page pagi
 		}
 		scans = append(scans, s)
 	}
+	if err := rows.Err(); err != nil {
+		return result, fmt.Errorf("failed to list scans: %w", err)
+	}
 
 	return pagination.NewResult(scans, total, page), nil
 }
@@ -442,15 +447,51 @@ func (r *ScanRepository) ListDueForExecution(ctx context.Context, now time.Time)
 	defer rows.Close()
 
 	var scans []*scan.Scan
+	var unreadable []*scan.Scan
 	for rows.Next() {
 		s, err := r.scanFromRows(rows)
 		if err != nil {
 			return nil, err
 		}
+		if s.SettingsUnreadable != "" {
+			// One scan's unreadable settings must not stop the scheduler for
+			// every tenant, nor run with guessed settings: it is left out
+			// and parked below.
+			unreadable = append(unreadable, s)
+			continue
+		}
 		scans = append(scans, s)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("failed to list due scans: %w", err)
+	}
+	_ = rows.Close()
+	for _, u := range unreadable {
+		if err := r.parkUnreadable(ctx, u, now); err != nil {
+			return nil, err
+		}
 	}
 
 	return scans, nil
+}
+
+// parkUnreadable takes a scheduled scan whose stored settings cannot be read
+// out of the schedule instead of running it with guessed settings: its next
+// run is cleared and the missed occurrence is recorded with the reason
+// settings_unreadable (shown on the scan; the scheduler's start-up warning
+// lists scans with a schedule and no next run). Saving the scan again
+// recomputes the next run. Tenant-scoped.
+func (r *ScanRepository) parkUnreadable(ctx context.Context, u *scan.Scan, now time.Time) error {
+	_, err := r.db.ExecContext(ctx, `
+		UPDATE scans SET next_run_at = NULL, last_missed_at = $3, last_missed_reason = $4
+		WHERE id = $1 AND tenant_id = $2`,
+		u.ID.String(), u.TenantID.String(), now, scan.MissReasonSettingsUnreadable)
+	if err != nil {
+		return fmt.Errorf("failed to park scan %s with unreadable settings: %w", u.ID, err)
+	}
+	slog.WarnContext(ctx, "scheduled scan taken out of the schedule: its stored settings cannot be read; save it again",
+		"scan_id", u.ID.String(), "tenant_id", u.TenantID.String(), "field", u.SettingsUnreadable)
+	return nil
 }
 
 // UpdateNextRunAt updates the next run time for a scan.
@@ -911,19 +952,27 @@ func (r *ScanRepository) readScan(reader scanRowReader) (*scan.Scan, error) {
 		s.CreatedBy = &cid
 	}
 
-	if len(targetOptions) > 0 {
-		if err := json.Unmarshal(targetOptions, &s.TargetOptions); err != nil {
-			return nil, fmt.Errorf("scan %s target_options: %w", id, err)
+	// A stored setting whose shape this release cannot read leaves the
+	// field empty and names it in SettingsUnreadable: the scan still lists
+	// and opens (so it can be saved again), the scheduler parks it, and a
+	// trigger refuses it rather than run with guessed settings.
+	for _, f := range []struct {
+		name string
+		raw  []byte
+		dst  any
+	}{
+		{"target_options", targetOptions, &s.TargetOptions},
+		{"step_params", stepParams, &s.StepParams},
+		{"skipped_targets", skippedTargets, &s.SkippedTargets},
+	} {
+		if len(f.raw) == 0 || (f.name == "step_params" && string(f.raw) == "{}") {
+			continue
 		}
-	}
-	if len(stepParams) > 0 && string(stepParams) != "{}" {
-		if err := json.Unmarshal(stepParams, &s.StepParams); err != nil {
-			return nil, fmt.Errorf("scan %s step_params: %w", id, err)
-		}
-	}
-	if len(skippedTargets) > 0 {
-		if err := json.Unmarshal(skippedTargets, &s.SkippedTargets); err != nil {
-			return nil, fmt.Errorf("scan %s skipped_targets: %w", id, err)
+		if err := json.Unmarshal(f.raw, f.dst); err != nil {
+			reflect.ValueOf(f.dst).Elem().SetZero()
+			if s.SettingsUnreadable == "" {
+				s.SettingsUnreadable = f.name
+			}
 		}
 	}
 

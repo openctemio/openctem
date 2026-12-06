@@ -1,0 +1,22 @@
+### Fixed: one unreadable row no longer stops a background job or fails a whole list
+
+- **Scheduled scans:** a scan whose saved step settings this release cannot read stopped the scheduler for
+  every organization ("failed to list due scans"). The scheduler now leaves that scan out and takes it out
+  of its schedule. The scan shows a missed run with the reason "its saved step settings could not be read".
+  The scan still lists and opens, but it cannot be run until it is saved again, so it never runs with
+  guessed settings. Other scans run as usual.
+- **Sensor tasks:** a task addressed to one sensor whose sensor was removed while it held the task made
+  the lease re-queue fail with a foreign-key error on every pass, so no expired lease of any organization
+  was taken back. Such a task now expires and its scan run is told; no other sensor takes it. A sensor can
+  no longer claim an expired task by its id.
+- **Lists that read stored JSON:**
+  - An AI use case setting that cannot be read is off with public data only (never the default), instead
+    of failing the organization's AI settings.
+  - Import history shows unreadable stored detail as a `receipt_detail_unreadable` entry instead of a 500.
+  - A bug-bounty program whose pending scope change cannot be read lists without the pending change, so
+    nobody can accept an empty scope. The next sync fetches the change again.
+  - A scan approval request that cannot be read is shown as expired: it cannot be approved, and no run
+    relies on it.
+- **Tag edits:** when the tag rules cannot be read, the refusal ("try again") is now logged with its cause.
+  The refusal itself stays: a rule that cannot be read may govern the tag.
+- Docs: server/docs/architecture/scan-lifecycle.md
