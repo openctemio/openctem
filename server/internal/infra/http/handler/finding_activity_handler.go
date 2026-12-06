@@ -197,6 +197,9 @@ func (h *FindingActivityHandler) ListActivities(w http.ResponseWriter, r *http.R
 
 // handleServiceError handles errors from service layer.
 func (h *FindingActivityHandler) handleServiceError(w http.ResponseWriter, err error, resource string) {
+	if writeUniqueConflict(w, err) {
+		return
+	}
 	switch {
 	// FindingNotFoundError / scope-denied wrap shared.ErrNotFound; the activity
 	// repo still returns a bare "activity not found" error (legacy) — handle both.
