@@ -948,7 +948,7 @@
   "settings.overview.expand": "Hiện các trang của {group}",
   "settings.overview.pages": "{count, plural, other {# trang}}",
   "settings.page.loadFailed": "Không tải được {page}",
-  "settings.page.loadFailedHint": "Máy chủ không phản hồi. Không có gì bị thay đổi.",
+  "settings.page.loadFailedHint": "Máy chủ gặp sự cố. Không có gì bị thay đổi.",
   "settings.page.loading": "Đang tải {page}",
   "settings.page.sourceCredentials.description": "Thông tin xác thực được mã hóa mà các nguồn mẫu dùng để xác thực (token Git, khóa đám mây và các loại khác).",
   "settings.page.tools.description": "Các công cụ mà sensor của bạn báo cáo, và việc quét bằng từng công cụ có chạy được ngay không. Thêm công cụ tùy chỉnh cho bộ quét của riêng bạn.",

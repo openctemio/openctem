@@ -948,7 +948,7 @@
   "settings.overview.expand": "Show the pages of {group}",
   "settings.overview.pages": "{count, plural, one {# page} other {# pages}}",
   "settings.page.loadFailed": "Couldn't load {page}",
-  "settings.page.loadFailedHint": "The server did not answer. Nothing was changed.",
+  "settings.page.loadFailedHint": "The server ran into a problem. Nothing was changed.",
   "settings.page.loading": "Loading {page}",
   "settings.page.sourceCredentials.description": "Encrypted credentials that template sources use to authenticate (Git tokens, cloud keys and more).",
   "settings.page.tools.description": "The tools your sensors report, and whether a scan with each can run now. Add custom tools for your own scanners.",

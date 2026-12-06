@@ -312,7 +312,11 @@ export default function AttackSimulationPage() {
           }}
         />
 
-        <MetricStrip items={metrics} listFirst />
+        <MetricStrip
+          items={metrics}
+          listFirst
+          error={error ? t('common.metricsFailed', 'Could not read these numbers.') : undefined}
+        />
 
         {simulations.length === 0 && !error ? (
           <EmptyState
