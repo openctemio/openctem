@@ -70,7 +70,7 @@ func (r *ScopeTargetRepository) scanTarget(row interface{ Scan(...any) error }) 
 		supersededB sql.NullString
 	)
 
-	err := row.Scan(
+	err := scanNullAsZero(row,
 		&id, &tenantID, &targetType, &pattern, &description, &priority, &status, &tags,
 		&createdBy, &createdAt, &updatedAt,
 		&expiresAt, &reason, &maxTier, &approvals, &approvedAt, &rejectedBy, &rejectedAt, &origin, &discovery,
@@ -659,7 +659,7 @@ func scanStatusCounts(rows *sql.Rows) (map[scope.Status]int64, error) {
 	for rows.Next() {
 		var st string
 		var n int64
-		if err := rows.Scan(&st, &n); err != nil {
+		if err := scanNullAsZero(rows, &st, &n); err != nil {
 			return nil, fmt.Errorf("failed to read status counts: %w", err)
 		}
 		out[scope.Status(st)] = n

@@ -1148,7 +1148,7 @@ func (r *SyncStatusRepository) scanSyncStatus(row *sql.Row) (*threatintel.SyncSt
 		updatedAt         time.Time
 	)
 
-	err := row.Scan(&id, &sourceName, &lastSyncAt, &lastSyncStatus, &lastSyncError,
+	err := scanNullAsZero(row, &id, &sourceName, &lastSyncAt, &lastSyncStatus, &lastSyncError,
 		&recordsSynced, &syncDurationMs, &nextSyncAt, &syncIntervalHours,
 		&isEnabled, &metadataJSON, &createdAt, &updatedAt)
 	if err != nil {
@@ -1221,7 +1221,7 @@ func (r *SyncStatusRepository) scanSyncStatuses(rows *sql.Rows) ([]*threatintel.
 			updatedAt         time.Time
 		)
 
-		err := rows.Scan(&id, &sourceName, &lastSyncAt, &lastSyncStatus, &lastSyncError,
+		err := scanNullAsZero(rows, &id, &sourceName, &lastSyncAt, &lastSyncStatus, &lastSyncError,
 			&recordsSynced, &syncDurationMs, &nextSyncAt, &syncIntervalHours,
 			&isEnabled, &metadataJSON, &createdAt, &updatedAt)
 		if err != nil {

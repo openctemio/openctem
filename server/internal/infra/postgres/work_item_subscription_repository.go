@@ -268,7 +268,7 @@ func (r *WorkItemSubscriptionRepository) AssetOwners(ctx context.Context, tenant
 	var out []participation.AssetOwner
 	for rows.Next() {
 		var o participation.AssetOwner
-		if err := rows.Scan(&o.UserID, &o.Name, &o.AvatarURL, &o.Type); err != nil {
+		if err := scanNullAsZero(rows, &o.UserID, &o.Name, &o.AvatarURL, &o.Type); err != nil {
 			return nil, fmt.Errorf("scan asset owner: %w", err)
 		}
 		out = append(out, o)

@@ -922,14 +922,14 @@ func (r *ScanRunRepository) LatestRollover(ctx context.Context, tenantID, scanID
 		triggerType string
 		raw         []byte
 	)
-	err := r.db.QueryRowContext(ctx, `
+	err := scanNullAsZero(r.db.QueryRowContext(ctx, `
 		SELECT id, status, trigger_type, unfinished_targets
 		FROM scan_runs
 		WHERE tenant_id = $1 AND scan_id = $2
 		  AND status IN `+terminalRunStatusesSQL+`
 		ORDER BY completed_at DESC NULLS LAST, created_at DESC
 		LIMIT 1`,
-		tenantID.String(), scanID.String()).Scan(&id, &status, &triggerType, &raw)
+		tenantID.String(), scanID.String()), &id, &status, &triggerType, &raw)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -1486,7 +1486,7 @@ func (r *ScanRunRepository) scanRun(row *sql.Row) (*scanrun.Run, error) {
 	)
 
 	var triggeredBy, errorMessage sql.NullString
-	err := row.Scan(
+	err := scanNullAsZero(row,
 		&id,
 		&scanWorkflowID,
 		&tenantID,
@@ -1619,7 +1619,7 @@ func (r *ScanRunRepository) scanRunFromRows(rows *sql.Rows) (*scanrun.Run, error
 	)
 
 	var triggeredBy, errorMessage sql.NullString
-	err := rows.Scan(
+	err := scanNullAsZero(rows,
 		&id,
 		&scanWorkflowID,
 		&tenantID,
@@ -2252,7 +2252,7 @@ func (r *StepRunRepository) scanStepRun(rows *sql.Rows) (*scanrun.StepRun, error
 
 	var skipReason, errorMessage, errorCode sql.NullString
 
-	err := rows.Scan(
+	err := scanNullAsZero(rows,
 		&id,
 		&scanRunID,
 		&stepID,

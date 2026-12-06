@@ -341,9 +341,9 @@ func lockSensorKeys(ctx context.Context, tx *sql.Tx, sensorID shared.ID) (locked
 		s    lockedSensor
 		hash sql.NullString
 	)
-	err := tx.QueryRowContext(ctx,
+	err := scanNullAsZero(tx.QueryRowContext(ctx,
 		`SELECT status, api_key_hash, key_expires_at FROM sensors WHERE id = $1 FOR NO KEY UPDATE`,
-		sensorID.String()).Scan(&s.status, &hash, &s.inlineExpires)
+		sensorID.String()), &s.status, &hash, &s.inlineExpires)
 	if errors.Is(err, sql.ErrNoRows) {
 		return lockedSensor{}, sensordom.ErrSensorNotFound
 	}
@@ -442,7 +442,7 @@ func (r *SensorAPIKeyRepository) scan(s rowScanner) (*sensordom.APIKey, error) {
 		revokedAt  sql.NullTime
 		revoked    sql.NullString
 	)
-	if err := s.Scan(
+	if err := scanNullAsZero(s,
 		&id, &sensorID, &k.Name, &k.KeyHash, &k.KeyPrefix, &scopes,
 		&expiresAt, &lastUsedAt, &lastUsedIP, &k.UseCount,
 		&k.IsActive, &revokedAt, &revoked, &k.CreatedAt,

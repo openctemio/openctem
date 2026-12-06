@@ -1,0 +1,9 @@
+# Nullable columns scanned into a Go type that cannot hold NULL (string, bool,
+# a number, time.Time). One NULL row turns the read into a 500.
+# Format: file:Func:table.column  destination type
+#
+# This list only shrinks: TestNoNewNullableScans fails on a new entry AND on an
+# entry that no longer matches. Fix an entry by scanning with scanNullAsZero
+# (internal/infra/postgres/null_scan.go), selecting COALESCE(col, <the column
+# default>), scanning into a pointer or sql.Null* type, or making the column
+# NOT NULL in a migration (then regenerate nullable_columns.txt).

@@ -256,7 +256,7 @@ func (r *IntegrationNotificationExtensionRepository) scanNotificationExtension(r
 		grouping            integration.Grouping
 	)
 
-	err := row.Scan(
+	err := scanNullAsZero(row,
 		&integrationID,
 		&enabledSeveritiesDB, &enabledEventTypesDB,
 		&messageTemplate, &detailLevel, &minIntervalMinutes,
@@ -363,7 +363,7 @@ func (r *IntegrationNotificationExtensionRepository) scanIntegrationWithNotifica
 		grouping            integration.Grouping
 	)
 
-	err := rows.Scan(
+	err := scanNullAsZero(rows,
 		// Integration
 		&id, &tenantID, &name, &description, &category, &provider,
 		&status, &statusMessage, &statusCode, &authType, &baseURL, &credentialsEncrypted,

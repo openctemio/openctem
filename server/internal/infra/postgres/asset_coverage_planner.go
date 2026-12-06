@@ -312,7 +312,7 @@ func (r *AssetCoverageRepository) QueuedRuns(ctx context.Context, tenantID share
 			id         string
 			unfinished []byte
 		)
-		if err := rows.Scan(&id, &rs.Capability, &rs.Status, &rs.Error, &rs.Tool, &unfinished, &rs.QueuedAt, &rs.NoSensor, &rs.Unreachable); err != nil {
+		if err := scanNullAsZero(rows, &id, &rs.Capability, &rs.Status, &rs.Error, &rs.Tool, &unfinished, &rs.QueuedAt, &rs.NoSensor, &rs.Unreachable); err != nil {
 			return nil, err
 		}
 		if rs.RunID, err = shared.IDFromString(id); err != nil {
@@ -595,7 +595,7 @@ func (r *AssetCoverageRepository) RunTasks(ctx context.Context, tenantID, runID 
 			payload, result  []byte
 			zoneID, sensorID string
 		)
-		if err := rows.Scan(&t.Status, &t.Error, &payload, &result, &zoneID, &sensorID); err != nil {
+		if err := scanNullAsZero(rows, &t.Status, &t.Error, &payload, &result, &zoneID, &sensorID); err != nil {
 			return nil, err
 		}
 		t.Observer = coverage.ObserverKey(zoneID, sensorID)

@@ -44,7 +44,7 @@ func (r *PermissionRepository) ListModulesWithPermissions(ctx context.Context) (
 		var m role.Module
 		var description, icon sql.NullString
 
-		if err := moduleRows.Scan(&m.ID, &m.Name, &description, &icon, &m.DisplayOrder, &m.IsActive); err != nil {
+		if err := scanNullAsZero(moduleRows, &m.ID, &m.Name, &description, &icon, &m.DisplayOrder, &m.IsActive); err != nil {
 			return nil, fmt.Errorf("failed to scan module: %w", err)
 		}
 
@@ -139,7 +139,7 @@ func (r *PermissionRepository) GetByID(ctx context.Context, id string) (*role.Pe
 	var p role.Permission
 	var moduleID, description sql.NullString
 
-	err := r.db.QueryRowContext(ctx, query, id).Scan(&p.ID, &moduleID, &p.Name, &description, &p.IsActive)
+	err := scanNullAsZero(r.db.QueryRowContext(ctx, query, id), &p.ID, &moduleID, &p.Name, &description, &p.IsActive)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, role.ErrInvalidPermission

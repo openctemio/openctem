@@ -173,7 +173,7 @@ func (r *ThreatAlertRepository) cardCandidates(ctx context.Context, tenantID sha
 	for rows.Next() {
 		var a threatalert.Asset
 		var part, vendor, product string
-		if err := rows.Scan(&a.AssetID, &a.Name, &a.Type, &a.Product, &a.Version, &part, &vendor, &product,
+		if err := scanNullAsZero(rows, &a.AssetID, &a.Name, &a.Type, &a.Product, &a.Version, &part, &vendor, &product,
 			&a.InternetFacing, &a.Criticality); err != nil {
 			return nil, fmt.Errorf("card candidates: %w", err)
 		}
