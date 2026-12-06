@@ -665,7 +665,7 @@
   "assets.inventoryPage.linkCopied": "Link copied to clipboard",
   "assets.inventoryPage.moreActions": "More actions",
   "assets.inventoryPage.noAccess": "You don't have access to assets",
-  "assets.inventoryPage.noAccessHint": "Ask an administrator for the assets:read permission to view the inventory.",
+  "assets.inventoryPage.noAccessHint": "Ask an administrator for the “{permission}” permission to view the inventory.",
   "assets.inventoryPage.refresh": "Refresh",
   "assets.inventoryPage.search": "Search name, description or alias…",
   "assets.inventoryPage.searchAria": "Search assets",

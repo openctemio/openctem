@@ -61,7 +61,7 @@
   "scanDetail.metric.partial": "Partial",
   "scanDetail.metric.runs": "Runs",
   "scanDetail.metric.successful": "Successful",
-  "scanDetail.newScan.runNowNeedsExecute": "You can create scans but not run them. Ask an administrator for the scans:execute permission.",
+  "scanDetail.newScan.runNowNeedsExecute": "You can create scans but not run them. Ask an administrator for the “{permission}” permission.",
   "scanDetail.notFound.back": "Back to scans",
   "scanDetail.notFound.desc": "This scan does not exist, or you do not have access to it.",
   "scanDetail.notFound.title": "Scan not found",

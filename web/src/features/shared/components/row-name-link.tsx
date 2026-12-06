@@ -2,6 +2,8 @@
 
 import type { MouseEvent, ReactNode } from 'react'
 import Link from '@/components/link'
+import { useTranslation } from '@/context/i18n-provider'
+import { nameOrUntitled } from '@/lib/display-name'
 import { safeInternalHref } from '@/lib/safe-href'
 import { cn } from '@/lib/utils'
 import { plainText } from './cell-text'
@@ -60,7 +62,11 @@ export function RowNameLink({
   className,
   children,
 }: RowNameLinkProps) {
-  const full = title ?? plainText(children)
+  const { t } = useTranslation()
+  // A row with no name still gets a visible, named link.
+  const blank = children == null || (typeof children === 'string' && children.trim() === '')
+  const shown = blank ? nameOrUntitled(undefined, t) : children
+  const full = (blank ? undefined : title) || plainText(shown)
   return (
     <Link
       // A page of this app only: anything else leads nowhere.
@@ -85,7 +91,7 @@ export function RowNameLink({
         onOpen()
       }}
     >
-      {children}
+      {shown}
     </Link>
   )
 }
