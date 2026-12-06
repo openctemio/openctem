@@ -272,7 +272,8 @@ export async function findBreaks(
           for (const e of Array.from(root.querySelectorAll('[aria-label],[placeholder],[title]'))) {
             for (const a of ['aria-label', 'placeholder', 'title']) {
               const s = e.getAttribute(a)?.trim()
-              if (s && enSet.has(s) && !foreignLang(e)) untranslated.add(`@${a}: ${s}`)
+              if (s && enSet.has(s) && !e.closest('[translate="no"]') && !foreignLang(e))
+                untranslated.add(`@${a}: ${s}`)
             }
           }
         }
