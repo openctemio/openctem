@@ -1,6 +1,7 @@
 package postgres
 
 import (
+	"context"
 	"math"
 	"strings"
 	"testing"
@@ -21,7 +22,7 @@ func TestDashboardRecomputeGenericPlan_DB(t *testing.T) {
 	config := func(fn string) string {
 		t.Helper()
 		var cfg string
-		if err := db.QueryRow(`SELECT COALESCE(array_to_string(proconfig, ';'), '') FROM pg_proc WHERE oid = $1::regprocedure`,
+		if err := db.QueryRowContext(context.Background(), `SELECT COALESCE(array_to_string(proconfig, ';'), '') FROM pg_proc WHERE oid = $1::regprocedure`,
 			fn).Scan(&cfg); err != nil {
 			t.Fatal(err)
 		}
