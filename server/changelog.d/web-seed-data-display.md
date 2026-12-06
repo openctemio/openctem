@@ -6,4 +6,5 @@
 - Counts read with group separators on the Findings informational chip and SLA compliance breakdowns ("89,515", not "89515").
 - Program health draws open findings oldest first and leaves out snapshots dated after today, so the axis and the trend's direction are right.
 - A priority rule condition stored in a shape the page does not know reads as itself instead of "undefined undefined".
+- Asset types read in words ("Cloud account") on emerging threat detail, the duplicates queue and component usages, instead of the code.
 - Docs: none (display fixes; no setting or workflow changes)

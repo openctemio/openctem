@@ -14,6 +14,7 @@ import {
 import { NoAccessState } from '@/features/shared/components/no-access-state'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Badge } from '@/components/ui/badge'
+import { getAssetTypeLabel } from '@/features/assets/lib/asset-type-icon'
 import { useTranslation } from '@/context/i18n-provider'
 import { Permission, useHasPermission } from '@/lib/permissions'
 import { accessStateOf } from '@/lib/api/access-state'
@@ -150,7 +151,7 @@ export function DedupReviewQueue() {
               {row.original.normalized_name}
             </span>
             <span className="shrink-0 text-xs text-muted-foreground">
-              {row.original.asset_type}
+              {getAssetTypeLabel(row.original.asset_type, t)}
             </span>
           </span>
         ),
@@ -309,7 +310,7 @@ export function DedupReviewQueue() {
                     {review.normalized_name}
                   </span>
                   <span className="shrink-0 text-xs text-muted-foreground">
-                    {review.asset_type}
+                    {getAssetTypeLabel(review.asset_type, t)}
                   </span>
                 </span>
               }
