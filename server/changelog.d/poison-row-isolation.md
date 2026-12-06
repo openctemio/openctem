@@ -17,6 +17,10 @@
     nobody can accept an empty scope. The next sync fetches the change again.
   - A scan approval request that cannot be read is shown as expired: it cannot be approved, and no run
     relies on it.
+- **Scan windows:** a window policy whose saved windows, selector or one-off dates cannot be read is
+  listed instead of failing the organization's policy list and previews. It fails closed: such an allow
+  window is never open and such a blackout is always in force, for every target. It cannot be edited in
+  place (that would store its windows empty); create it again and delete the unreadable one.
 - **Tag edits:** when the tag rules cannot be read, the refusal ("try again") is now logged with its cause.
   The refusal itself stays: a rule that cannot be read may govern the tag.
 - Docs: server/docs/architecture/scan-lifecycle.md
