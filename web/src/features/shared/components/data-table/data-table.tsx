@@ -535,6 +535,9 @@ const STICKY_HEAD_PINNED_CLASS = 'z-[3]'
 const PINNED_START_EDGE_CLASS =
   "after:pointer-events-none after:absolute after:inset-y-0 after:-end-3 after:w-3 after:bg-gradient-to-r after:from-foreground/10 after:to-transparent after:opacity-0 after:transition-opacity after:content-[''] rtl:after:bg-gradient-to-l group-data-[hidden-start=true]/table:after:opacity-100"
 
+/** A pinned body cell's cut: clipped at its edge, its edge shadow (12 px outside) kept. */
+const PINNED_CUT_CLASS = 'overflow-clip [overflow-clip-margin:0.75rem] text-ellipsis'
+
 /** Soft edge before the end-pinned actions column, shown while content remains to scroll. */
 const PINNED_END_EDGE_CLASS =
   "before:pointer-events-none before:absolute before:inset-y-0 before:-start-3 before:w-3 before:bg-gradient-to-l before:from-foreground/10 before:to-transparent before:opacity-0 before:transition-opacity before:content-[''] rtl:before:bg-gradient-to-r group-data-[hidden-end=true]/table:before:opacity-100"
@@ -2107,6 +2110,18 @@ export function DataTable<TData, TValue>({
           layout.kind !== 'actions' &&
           layout.kind !== 'decisions' &&
           'overflow-hidden text-ellipsis',
+        // A pinned body cell is cut too, or a long value (a 4,000-character
+        // name in a table without column kinds) paints over the cells after
+        // it. `clip` with a margin keeps the edge shadow, which hangs 12 px
+        // past the cell; the ellipsis still ends the text at the cell's edge.
+        !head &&
+          pin.className &&
+          columnId !== 'actions' &&
+          layout.kind !== 'name' &&
+          layout.kind !== 'select' &&
+          layout.kind !== 'actions' &&
+          layout.kind !== 'decisions' &&
+          PINNED_CUT_CLASS,
         head && stickyHeader && STICKY_HEAD_CLASS,
         head && stickyHeader && pin.className && STICKY_HEAD_PINNED_CLASS,
         // The page's scroller is <main>, under the app header: top 0 sticks the
@@ -2124,7 +2139,8 @@ export function DataTable<TData, TValue>({
     const cells = tableWrapRef.current?.querySelectorAll<HTMLElement>('tbody td')
     cells?.forEach((td) => {
       const cut =
-        (td.classList.contains('overflow-hidden') && td.scrollWidth > td.clientWidth + 1) ||
+        ((td.classList.contains('overflow-hidden') || td.classList.contains('overflow-clip')) &&
+          td.scrollWidth > td.clientWidth + 1) ||
         ((td.dataset.columnKind === 'name' || td.querySelector(STATUS_IN_CELL) !== null) &&
           isTextCut(td))
       syncCutTitle(td, cut)
