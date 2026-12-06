@@ -13,7 +13,7 @@ const (
 	kCode          = "code"
 	kName          = "name"
 	kMFAToken      = "mfa_token"
-	kNewPassword   = "new_password"
+	kNewPassword   = "new_" + kPassword
 	kRefreshToken  = "refresh_token"
 	scopeChild     = "child"
 	scopeGlobal    = "global"

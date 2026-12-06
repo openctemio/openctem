@@ -22,6 +22,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/openctemio/openctem/server/pkg/httpsec"
 )
 
 // APIError is a non-2xx answer.
@@ -106,7 +108,7 @@ func NewClient(base string, log *ErrorLog) *Client {
 	// No cookie jar: tenant calls authenticate with the bearer token only (a
 	// cookie would make the server ask for the CSRF pair); the console client
 	// sends the cookies it was given by hand.
-	return &Client{Base: base, HTTP: &http.Client{Timeout: 120 * time.Second}, Log: log, cookies: map[string]string{}}
+	return &Client{Base: base, HTTP: httpsec.InternalProbeClient(120 * time.Second), Log: log, cookies: map[string]string{}}
 }
 
 // Do sends one request; ok statuses are 2xx. expectFail suppresses the error log.
