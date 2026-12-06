@@ -265,3 +265,47 @@ func (r *R) Tool() error {
 		t.Fatalf("got:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
 	}
 }
+
+// A column that decides access, scope or a limit is not left to the
+// NULL-as-zero helper: NULL would read as "", false or 0 (an exclusion that
+// stops protecting, an unlimited key). It states its fail-closed default.
+func TestCheckFindsBareGatingColumns(t *testing.T) {
+	src := `package p
+
+import "database/sql"
+
+type R struct{ db *sql.DB }
+
+func scanNullAsZero(s interface{ Scan(...any) error }, dest ...any) error { return nil }
+
+func (r *R) Bare() error {
+	var status string
+	var limit int
+	return scanNullAsZero(r.db.QueryRow("SELECT e.status, k.rate_limit FROM scope_exclusions e JOIN api_keys k ON k.id = e.id"), &status, &limit)
+}
+
+func (r *R) Stated() error {
+	var status string
+	var limit int
+	return scanNullAsZero(r.db.QueryRow("SELECT COALESCE(e.status, 'active'), COALESCE(k.rate_limit, 1000) FROM scope_exclusions e JOIN api_keys k ON k.id = e.id"), &status, &limit)
+}
+`
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, "/x/p.go", src, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	info := &types.Info{Types: map[ast.Expr]types.TypeAndValue{}, Defs: map[*ast.Ident]types.Object{}, Uses: map[*ast.Ident]types.Object{}}
+	if _, err := (&types.Config{Importer: importer.Default()}).Check("p", fset, []*ast.File{f}, info); err != nil {
+		t.Fatal(err)
+	}
+	nullable := map[string]bool{"scope_exclusions.status": true, "api_keys.rate_limit": true}
+	var got []string
+	for _, x := range check(fset, []*ast.File{f}, info, nullable) {
+		got = append(got, x.Func+" "+x.Column)
+	}
+	want := "R.Bare api_keys.rate_limit\nR.Bare scope_exclusions.status"
+	if strings.Join(got, "\n") != want {
+		t.Fatalf("got:\n%s\nwant:\n%s", strings.Join(got, "\n"), want)
+	}
+}

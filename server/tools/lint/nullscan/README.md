@@ -15,7 +15,9 @@ writers than the API, so a reader must not assume only the API writes them.
 
 ## What the check does
 
-`TestNoNewNullableScans` loads `internal/infra/postgres` with types and:
+`TestNoNewNullableScans` loads `internal/infra/postgres` and
+`internal/infra/http/handler` (handlers that still run their own SQL) with
+types and:
 
 1. folds the SQL each function sends to the driver (the evaluator of
    `tools/lint/tenantsql`);
@@ -40,6 +42,24 @@ migrated schema (Postgres tier). After a migration changes nullability:
 ```sh
 NULLSCAN_UPDATE=1 go test ./tools/lint/nullscan -run TestNullableColumnsMatchSchema
 ```
+
+## Columns that gate access, scope or a limit
+
+For most columns the zero value is a harmless reading of NULL. For a column
+that decides access, scope or a limit it is not: `scope_exclusions.status` read
+as `""` would stop the exclusion protecting its target, and `api_keys.rate_limit`
+read as `0` would mean "unlimited". `GatingDefaults` in `nullscan.go` lists these
+columns with the value NULL must read as, the one that fails closed. The check
+fails on such a column read bare through `scanNullAsZero` or
+`sqlnull.ScanAsZero`: select `COALESCE(col, <that default>)`, or make the
+column `NOT NULL`. Add a column there when it starts to gate something.
+
+## Destinations passed as a slice
+
+`row.Scan(dest...)` cannot be typed, so any destination may be a string or a
+number. Such a scan goes through `scanNullAsZero` (or `sqlnull.ScanAsZero`
+outside the repository package), which decides per value at run time; the
+check fails on a raw one.
 
 ## Fixing a finding
 

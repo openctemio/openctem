@@ -1589,7 +1589,7 @@ func (r *AccessControlRepository) CreateScopeRule(ctx context.Context, rule *acc
 func (r *AccessControlRepository) GetScopeRule(ctx context.Context, tenantID, id shared.ID) (*accesscontrol.ScopeRule, error) {
 	query := `
 		SELECT id, tenant_id, group_id, name, description, rule_type, match_tags, match_logic,
-			   match_asset_group_ids, ownership_type, priority, is_active, created_at, updated_at, created_by
+			   match_asset_group_ids, ownership_type, priority, COALESCE(is_active, false) AS is_active, created_at, updated_at, created_by
 		FROM group_asset_scope_rules
 		WHERE id = $1 AND tenant_id = $2
 	`
@@ -1658,7 +1658,7 @@ func (r *AccessControlRepository) DeleteScopeRule(ctx context.Context, tenantID,
 func (r *AccessControlRepository) ListScopeRules(ctx context.Context, tenantID, groupID shared.ID, filter accesscontrol.ScopeRuleFilter) ([]*accesscontrol.ScopeRule, error) {
 	query := `
 		SELECT id, tenant_id, group_id, name, description, rule_type, match_tags, match_logic,
-			   match_asset_group_ids, ownership_type, priority, is_active, created_at, updated_at, created_by
+			   match_asset_group_ids, ownership_type, priority, COALESCE(is_active, false) AS is_active, created_at, updated_at, created_by
 		FROM group_asset_scope_rules
 		WHERE group_id = $1 AND tenant_id = $2
 	`
@@ -1715,7 +1715,7 @@ func (r *AccessControlRepository) CountScopeRules(ctx context.Context, tenantID,
 func (r *AccessControlRepository) ListActiveScopeRulesByTenant(ctx context.Context, tenantID shared.ID) ([]*accesscontrol.ScopeRule, error) {
 	query := `
 		SELECT id, tenant_id, group_id, name, description, rule_type, match_tags, match_logic,
-			   match_asset_group_ids, ownership_type, priority, is_active, created_at, updated_at, created_by
+			   match_asset_group_ids, ownership_type, priority, COALESCE(is_active, false) AS is_active, created_at, updated_at, created_by
 		FROM group_asset_scope_rules
 		WHERE tenant_id = $1 AND is_active = TRUE
 		ORDER BY priority DESC, created_at ASC
@@ -1733,7 +1733,7 @@ func (r *AccessControlRepository) ListActiveScopeRulesByTenant(ctx context.Conte
 func (r *AccessControlRepository) ListActiveScopeRulesByGroup(ctx context.Context, tenantID, groupID shared.ID) ([]*accesscontrol.ScopeRule, error) {
 	query := `
 		SELECT id, tenant_id, group_id, name, description, rule_type, match_tags, match_logic,
-			   match_asset_group_ids, ownership_type, priority, is_active, created_at, updated_at, created_by
+			   match_asset_group_ids, ownership_type, priority, COALESCE(is_active, false) AS is_active, created_at, updated_at, created_by
 		FROM group_asset_scope_rules
 		WHERE group_id = $1 AND tenant_id = $2 AND is_active = TRUE
 		ORDER BY priority DESC, created_at ASC

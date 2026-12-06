@@ -84,7 +84,7 @@ func (r *APIKeyRepository) Create(ctx context.Context, key *apikey.APIKey) error
 func (r *APIKeyRepository) GetByID(ctx context.Context, id, tenantID apikey.ID) (*apikey.APIKey, error) {
 	query := `
 		SELECT id, tenant_id, user_id, name, description,
-			key_hash, key_prefix, scopes, rate_limit,
+			key_hash, key_prefix, scopes, COALESCE(rate_limit, 1000) AS rate_limit,
 			status, expires_at, last_used_at, last_used_ip, use_count,
 			created_by, created_at, updated_at, revoked_at, revoked_by
 		FROM api_keys WHERE id = $1 AND tenant_id = $2
@@ -97,7 +97,7 @@ func (r *APIKeyRepository) GetByID(ctx context.Context, id, tenantID apikey.ID) 
 func (r *APIKeyRepository) GetByHash(ctx context.Context, hash string) (*apikey.APIKey, error) {
 	query := `
 		SELECT id, tenant_id, user_id, name, description,
-			key_hash, key_prefix, scopes, rate_limit,
+			key_hash, key_prefix, scopes, COALESCE(rate_limit, 1000) AS rate_limit,
 			status, expires_at, last_used_at, last_used_ip, use_count,
 			created_by, created_at, updated_at, revoked_at, revoked_by
 		FROM api_keys WHERE key_hash = $1
@@ -212,7 +212,7 @@ func (r *APIKeyRepository) List(ctx context.Context, filter apikey.Filter) (apik
 
 	query := fmt.Sprintf(`
 		SELECT k.id, k.tenant_id, k.user_id, k.name, k.description,
-			k.key_hash, k.key_prefix, k.scopes, k.rate_limit,
+			k.key_hash, k.key_prefix, k.scopes, COALESCE(k.rate_limit, 1000) AS rate_limit,
 			k.status, k.expires_at, k.last_used_at, k.last_used_ip, k.use_count,
 			k.created_by, k.created_at, k.updated_at, k.revoked_at, k.revoked_by,
 			COALESCE(NULLIF(u.name, ''), u.email), u.kind

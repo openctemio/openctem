@@ -104,6 +104,7 @@ func Check(dir string, nullable map[string]bool) ([]Finding, error) {
 type scanCall struct {
 	call  *ast.CallExpr
 	owner *ast.FuncDecl
+	zero  bool // a scan through the NULL-as-zero helper
 }
 
 type posSQL struct {
@@ -117,6 +118,7 @@ type funcInfo struct {
 	sql    []string
 	all    []posSQL // every folded string, SELECT or not, with its position
 	scans  []*ast.CallExpr
+	zero   []*ast.CallExpr // scanNullAsZero(row, dest...) / sqlnull.ScanAsZero(row, dest...)
 	spread []*ast.CallExpr // x.Scan(dest...): destinations the check cannot type
 	calls  []string        // keys of package functions it calls
 }
@@ -142,7 +144,13 @@ func check(fset *token.FileSet, files []*ast.File, info *types.Info, nullable ma
 		}
 		for _, sc := range scansOf(fi, funcs) {
 			owner := funcs[objKey(info.Defs[sc.owner.Name])]
-			for _, f := range judgeScan(sc, statementsFor(sc.call, fi), nullable, info) {
+			var found []Finding
+			if sc.zero {
+				found = judgeZeroScan(sc.call, statementsFor(zeroAsScan(sc.call), fi), nullable)
+			} else {
+				found = judgeScan(sc, statementsFor(sc.call, fi), nullable, info)
+			}
+			for _, f := range found {
 				f.File, f.Func, f.Line = owner.file, tenantsql.FuncName(sc.owner), fset.Position(sc.call.Pos()).Line
 				if !seen[f.Key()] {
 					seen[f.Key()] = true
@@ -195,6 +203,9 @@ func indexFunc(fd *ast.FuncDecl, file string, globals, helpers map[string]ast.Ex
 		if !ok {
 			return true
 		}
+		if isZeroScanCall(ce) {
+			fi.zero = append(fi.zero, ce)
+		}
 		if isScanCall(ce, info) {
 			if ce.Ellipsis.IsValid() {
 				fi.spread = append(fi.spread, ce)
@@ -214,9 +225,12 @@ func indexFunc(fd *ast.FuncDecl, file string, globals, helpers map[string]ast.Ex
 // that scan but build no SQL of their own, called directly or through one
 // more helper.
 func scansOf(fi *funcInfo, funcs map[string]*funcInfo) []scanCall {
-	scans := make([]scanCall, 0, len(fi.scans))
+	scans := make([]scanCall, 0, len(fi.scans)+len(fi.zero))
 	for _, s := range fi.scans {
-		scans = append(scans, scanCall{s, fi.decl})
+		scans = append(scans, scanCall{s, fi.decl, false})
+	}
+	for _, s := range fi.zero {
+		scans = append(scans, scanCall{s, fi.decl, true})
 	}
 	visited := map[string]bool{}
 	var addHelpers func(keys []string, depth int)
@@ -228,7 +242,10 @@ func scansOf(fi *funcInfo, funcs map[string]*funcInfo) []scanCall {
 			}
 			visited[k] = true
 			for _, s := range h.scans {
-				scans = append(scans, scanCall{s, h.decl})
+				scans = append(scans, scanCall{s, h.decl, false})
+			}
+			for _, s := range h.zero {
+				scans = append(scans, scanCall{s, h.decl, true})
 			}
 			if depth < 2 {
 				addHelpers(h.calls, depth+1)
@@ -237,6 +254,33 @@ func scansOf(fi *funcInfo, funcs map[string]*funcInfo) []scanCall {
 	}
 	addHelpers(fi.calls, 1)
 	return scans
+}
+
+// zeroAsScan presents helper(row, dest...) as row.Scan(dest...) so the
+// statement pairing applies to it.
+func zeroAsScan(zc *ast.CallExpr) *ast.CallExpr {
+	return &ast.CallExpr{Fun: &ast.SelectorExpr{X: zc.Args[0], Sel: ast.NewIdent("Scan")},
+		Lparen: zc.Lparen, Args: zc.Args[1:], Rparen: zc.Rparen}
+}
+
+// judgeZeroScan returns the nullable gating columns a helper scan reads
+// without a stated default.
+func judgeZeroScan(zc *ast.CallExpr, stmts []string, nullable map[string]bool) []Finding {
+	var out []Finding
+	dests := zc.Args[1:]
+	for _, sql := range stmts {
+		items, from, where := parseSelectWhere(sql)
+		if items == nil || len(items) != len(dests) {
+			continue
+		}
+		for _, item := range items {
+			col, ok := resolve(item, from, nullable)
+			if ok && gatingColumn(col) && !filteredNotNull(item, where) {
+				out = append(out, Finding{Column: col, Type: "NULL as zero"})
+			}
+		}
+	}
+	return out
 }
 
 // judgeScan pairs one Scan with the statements it may read and returns the
@@ -288,6 +332,46 @@ func statementsFor(call *ast.CallExpr, fi *funcInfo) []string {
 		return fi.sql
 	}
 	return own
+}
+
+// isZeroScanCall: a scan through the NULL-as-zero helper.
+func isZeroScanCall(ce *ast.CallExpr) bool {
+	if len(ce.Args) < 2 || ce.Ellipsis.IsValid() {
+		return false
+	}
+	switch f := ce.Fun.(type) {
+	case *ast.Ident:
+		return f.Name == "scanNullAsZero"
+	case *ast.SelectorExpr:
+		return f.Sel.Name == "ScanAsZero"
+	}
+	return false
+}
+
+// defaultOff: a flag that grants or enables something reads as off.
+const defaultOff = "false"
+
+// GatingDefaults are the nullable columns that decide access, scope or a
+// limit, with the value NULL must read as: the one that fails closed. Read
+// through the NULL-as-zero helper, NULL would become "", false or 0, which
+// for these columns can mean "no limit" or "not excluded". Such a column is
+// selected as COALESCE(col, <its default here>), or the schema makes it NOT
+// NULL; the check fails on a bare one.
+var GatingDefaults = map[string]string{
+	"api_keys.rate_limit":                 "1000 (the schema default; 0 would be unlimited)",
+	"scope_exclusions.status":             "'active' (the exclusion keeps protecting its target)",
+	"scope_targets.status":                "'inactive' (not in scope)",
+	"sensor_api_keys.is_active":           defaultOff,
+	"tenant_identity_providers.is_active": defaultOff,
+	"permissions.is_active":               defaultOff,
+	"groups.is_active":                    defaultOff,
+	"group_asset_scope_rules.is_active":   defaultOff,
+	"group_members.role":                  "'member' (least privilege)",
+}
+
+func gatingColumn(col string) bool {
+	_, ok := GatingDefaults[col]
+	return ok
 }
 
 // isScanCall: x.Scan(dest...), or a call through a variable of type
