@@ -15,6 +15,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/openctemio/openctem/server/pkg/notifymsg"
+
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
 	scopedom "github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -151,7 +153,7 @@ func bulkTitle(n int) string {
 	if n == 1 {
 		return "Scope entry added"
 	}
-	return fmt.Sprintf("%d scope entries added", n)
+	return notifymsg.Count(n) + " scope entries added"
 }
 
 // bulkBody names up to ten of the entries a batch added.
@@ -162,11 +164,11 @@ func bulkBody(ts []*scopedom.Target) string {
 		if i == shown {
 			break
 		}
-		parts = append(parts, fmt.Sprintf("%s %s", t.TargetType(), t.Pattern()))
+		parts = append(parts, t.TargetType().Label()+" "+t.Pattern())
 	}
 	body := strings.Join(parts, ", ")
 	if len(ts) > shown {
-		body += fmt.Sprintf(" and %d more", len(ts)-shown)
+		body += " and " + notifymsg.Count(len(ts)-shown) + " more"
 	}
 	return body + " (permanent, added together)"
 }

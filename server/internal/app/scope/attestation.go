@@ -19,6 +19,8 @@ import (
 	"html"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/notifymsg"
+
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/integration"
@@ -207,9 +209,9 @@ func (s *Service) downgradeUnattested(ctx context.Context, store attestationStor
 // or drop t2 (in-app, email, channels) and audits the request.
 func (s *Service) requestAttestation(ctx context.Context, t *scopedom.Target, now time.Time) {
 	deadline := now.Add(scopedom.AttestationGrace).UTC().Format("2006-01-02")
-	title := "Keep T2 for " + t.Pattern() + "?"
-	body := fmt.Sprintf("The scope entry %s %s allows intrusive (T2) probes. Confirm by %s that it still should, or it falls back to non-intrusive (T1). Reason on record: %s",
-		t.TargetType(), t.Pattern(), deadline, t.Reason())
+	title := "Keep intrusive probes for " + t.Pattern() + "?"
+	body := fmt.Sprintf("The scope entry %s %s allows intrusive probes. Confirm by %s that it still should, or it falls back to safe active probes. Reason on record: %s",
+		t.TargetType().Label(), t.Pattern(), now.Add(scopedom.AttestationGrace).UTC().Format(noticeDateLayout), t.Reason())
 	s.NotifyAdminsMsg(ctx, t.TenantID(), title, body, notificationdom.Msg("scope.attestation_requested",
 		"pattern", t.Pattern(), "target_type", targetTypeMessage(t.TargetType()),
 		"deadline_at", now.Add(scopedom.AttestationGrace).UTC().Format(time.RFC3339), "reason", t.Reason()))
@@ -221,9 +223,9 @@ func (s *Service) requestAttestation(ctx context.Context, t *scopedom.Target, no
 
 // afterDowngrade tells everyone and audits the downgrade.
 func (s *Service) afterDowngrade(ctx context.Context, t *scopedom.Target) {
-	title := "Scope entry fell back to T1: " + t.Pattern()
-	body := fmt.Sprintf("Nobody confirmed within %d days that %s %s should keep intrusive (T2) probes, so it now allows non-intrusive (T1) probes only. The entry was not removed; raising it to T2 again needs an approval.",
-		int(scopedom.AttestationGrace.Hours()/24), t.TargetType(), t.Pattern())
+	title := "Scope entry fell back to safe active probes: " + t.Pattern()
+	body := fmt.Sprintf("Nobody confirmed within %s that %s %s should keep intrusive probes, so it now allows safe active probes only. The entry was not removed; allowing intrusive probes again needs an approval.",
+		notifymsg.Counted(int(scopedom.AttestationGrace.Hours()/24), "day", "days"), t.TargetType().Label(), t.Pattern())
 	s.NotifyAdminsMsg(ctx, t.TenantID(), title, body, notificationdom.Msg("scope.t2_downgraded",
 		"pattern", t.Pattern(), "target_type", targetTypeMessage(t.TargetType()),
 		"days", int(scopedom.AttestationGrace.Hours()/24)))
