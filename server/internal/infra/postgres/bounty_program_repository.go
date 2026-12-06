@@ -384,9 +384,10 @@ func scanProgram(row interface{ Scan(...any) error }) (*bountyprogram.Program, e
 	if err := json.Unmarshal(rules, &p.Rules); err != nil {
 		return nil, fmt.Errorf("decode program rules: %w", err)
 	}
-	if err := json.Unmarshal(items, &p.ScopeItems); err != nil {
-		return nil, fmt.Errorf("decode program items: %w", err)
-	}
+	// Rules stay strict: they carry the rate limit and identification the
+	// program's scans must honor, so a program whose rules cannot be read
+	// is not served (and its scans not run) rather than run without them.
+	p.ScopeItems = decodeProgramItems(items)
 	p.AcceptedBy, p.GroupID, p.CreatedBy = idPtr(acceptedBy), idPtr(groupID), idPtr(createdBy)
 	p.PublicProgramID = idPtr(publicID)
 	if acceptedAt.Valid {
@@ -576,4 +577,24 @@ func (r *BountyProgramRepository) PrivateProgramIDs(ctx context.Context, tenantI
 		}
 	}
 	return out, rows.Err()
+}
+
+// decodeProgramItems decodes the stored scope items one at a time and leaves
+// out an item this release cannot read, instead of failing the
+// organization's program list. The scope entries the program governs are
+// kept in scope_targets; the next sync compares against freshly fetched
+// items and writes the list again.
+func decodeProgramItems(raw []byte) []bountyprogram.Item {
+	var elems []json.RawMessage
+	if err := json.Unmarshal(raw, &elems); err != nil {
+		return nil
+	}
+	out := make([]bountyprogram.Item, 0, len(elems))
+	for _, e := range elems {
+		var it bountyprogram.Item
+		if err := json.Unmarshal(e, &it); err == nil {
+			out = append(out, it)
+		}
+	}
+	return out
 }
