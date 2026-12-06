@@ -931,7 +931,9 @@ export default function ControlTestingPage() {
         <MetricStrip
           items={metrics}
           listFirst
-          error={testsError ? t('common.metricsFailed', 'Could not read these numbers.') : undefined}
+          error={
+            testsError ? t('common.metricsFailed', 'Could not read these numbers.') : undefined
+          }
         />
 
         {/* Validation coverage KPI: how much exposure has been re-checked. */}
