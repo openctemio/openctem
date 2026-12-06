@@ -112,7 +112,7 @@ describe('RouteGuard', () => {
   it('names a settings page by its title and who holds the permission', () => {
     state.pathname = '/settings/audit-log'
     render(<RouteGuard>page</RouteGuard>)
-    expect(screen.getByText('You do not have access to Audit log')).toBeInTheDocument()
+    expect(screen.getByText('You do not have access to audit log')).toBeInTheDocument()
     expect(screen.getByText(/audit:read\. Owners and administrators have it\./)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Go to the dashboard/ })).toHaveAttribute('href', '/')
     expect(screen.queryByText(/Required permission/)).toBeNull()
