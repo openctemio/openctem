@@ -1062,7 +1062,7 @@ func (r *SensorRepository) scanSensorRow(row sensorRowScanner) (*sensor.Sensor, 
 		manifestPosture  []byte
 	)
 
-	err := row.Scan(
+	err := scanNullAsZero(row,
 		&id,
 		&tenantID,
 		&a.Name,

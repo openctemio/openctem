@@ -349,7 +349,7 @@ func (r *APIKeyRepository) scanAPIKey(row *sql.Row) (*apikey.APIKey, error) {
 		revokedBy             sql.NullString
 	)
 
-	err := row.Scan(
+	err := scanNullAsZero(row,
 		&id, &tenantID, &userID, &name, &description,
 		&keyHash, &keyPrefix, &scopes, &rateLimit,
 		&status, &expiresAt, &lastUsedAt, &lastUsedIP, &useCount,

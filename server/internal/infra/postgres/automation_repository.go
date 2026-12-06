@@ -385,7 +385,7 @@ func scanNode(rows *sql.Rows) (*automation.Node, error) {
 		config     []byte
 	)
 
-	err := rows.Scan(
+	err := scanNullAsZero(rows,
 		&id,
 		&workflowID,
 		&n.NodeKey,

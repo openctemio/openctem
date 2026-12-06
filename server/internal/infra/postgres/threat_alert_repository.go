@@ -716,7 +716,7 @@ func (r *ThreatAlertRepository) ActiveWindowVulns(ctx context.Context, tenantID 
 	var out []string
 	for rows.Next() {
 		var v string
-		if err := rows.Scan(&v); err != nil {
+		if err := scanNullAsZero(rows, &v); err != nil {
 			return nil, err
 		}
 		out = append(out, v)

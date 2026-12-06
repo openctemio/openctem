@@ -185,7 +185,7 @@ func (r *IdentityProviderRepository) scanIP(row *sql.Row) (*identityprovider.Ide
 		createdAt, updatedAt                                           sql.NullTime
 	)
 
-	err := row.Scan(
+	err := scanNullAsZero(row,
 		&id, &tenantID, &provider, &displayName, &clientID, &clientSecretEnc,
 		&issuerURL, &tenantIdentifier, &scopes, &allowedDomains,
 		&autoProvision, &defaultRole, &isActive, &metadataJSON,
@@ -218,7 +218,7 @@ func (r *IdentityProviderRepository) scanIPRow(rows *sql.Rows) (*identityprovide
 		createdAt, updatedAt                                           sql.NullTime
 	)
 
-	err := rows.Scan(
+	err := scanNullAsZero(rows,
 		&id, &tenantID, &provider, &displayName, &clientID, &clientSecretEnc,
 		&issuerURL, &tenantIdentifier, &scopes, &allowedDomains,
 		&autoProvision, &defaultRole, &isActive, &metadataJSON,

@@ -483,7 +483,7 @@ func (r *GroupRepository) ListMembersWithUserInfo(ctx context.Context, groupID s
 			external, service              bool
 		)
 
-		if err := rows.Scan(
+		if err := scanNullAsZero(rows,
 			&groupIDStr, &userIDStr, &roleStr, &joinedAt, &addedByStr,
 			&email, &name, &avatarURL, &lastLoginAt,
 			&addedByName, &expiresAt, &expiryReason,
@@ -677,7 +677,7 @@ func (r *GroupRepository) ListGroupsByUser(ctx context.Context, tenantID, userID
 			roleStr                                      string
 		)
 
-		err := rows.Scan(
+		err := scanNullAsZero(rows,
 			&idStr, &tenantIDStr, &name, &slug, &description, &groupTypeStr,
 			&externalID, &externalSource, &settingsJSON, &notifConfigJSON,
 			&metadataJSON, &isActive, &createdAt, &updatedAt,
@@ -828,7 +828,7 @@ func (r *GroupRepository) scanGroup(row *sql.Row) (*group.Group, error) {
 		createdAt, updatedAt                         time.Time
 	)
 
-	err := row.Scan(
+	err := scanNullAsZero(row,
 		&idStr, &tenantIDStr, &name, &slug, &description, &groupTypeStr,
 		&externalID, &externalSource, &settingsJSON, &notifConfigJSON,
 		&metadataJSON, &isActive, &createdAt, &updatedAt,
@@ -857,7 +857,7 @@ func (r *GroupRepository) scanGroupRow(rows *sql.Rows) (*group.Group, error) {
 		createdAt, updatedAt                         time.Time
 	)
 
-	err := rows.Scan(
+	err := scanNullAsZero(rows,
 		&idStr, &tenantIDStr, &name, &slug, &description, &groupTypeStr,
 		&externalID, &externalSource, &settingsJSON, &notifConfigJSON,
 		&metadataJSON, &isActive, &createdAt, &updatedAt,
@@ -925,7 +925,7 @@ func (r *GroupRepository) scanMember(row *sql.Row) (*group.Member, error) {
 		expiryReason                   string
 	)
 
-	err := row.Scan(&groupIDStr, &userIDStr, &roleStr, &joinedAt, &addedByStr, &expiresAt, &expiryReason)
+	err := scanNullAsZero(row, &groupIDStr, &userIDStr, &roleStr, &joinedAt, &addedByStr, &expiresAt, &expiryReason)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, group.ErrMemberNotFound
@@ -959,7 +959,7 @@ func (r *GroupRepository) scanMemberRow(rows *sql.Rows) (*group.Member, error) {
 		expiryReason                   string
 	)
 
-	err := rows.Scan(&groupIDStr, &userIDStr, &roleStr, &joinedAt, &addedByStr, &expiresAt, &expiryReason)
+	err := scanNullAsZero(rows, &groupIDStr, &userIDStr, &roleStr, &joinedAt, &addedByStr, &expiresAt, &expiryReason)
 	if err != nil {
 		return nil, fmt.Errorf("failed to scan member: %w", err)
 	}

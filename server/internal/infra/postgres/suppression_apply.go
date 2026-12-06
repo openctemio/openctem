@@ -221,7 +221,7 @@ func (r *SuppressionRepository) loadSample(ctx context.Context, tenantID shared.
 	for rows.Next() {
 		var f suppression.SampleFinding
 		var id, asset string
-		if err := rows.Scan(&id, &asset, &f.AssetName, &f.RuleID, &f.FilePath, &f.Title, &f.Severity, &f.Status); err != nil {
+		if err := scanNullAsZero(rows, &id, &asset, &f.AssetName, &f.RuleID, &f.FilePath, &f.Title, &f.Severity, &f.Status); err != nil {
 			return nil, fmt.Errorf("scan preview sample: %w", err)
 		}
 		f.ID, _ = shared.IDFromString(id)

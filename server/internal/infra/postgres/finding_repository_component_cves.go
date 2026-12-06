@@ -104,7 +104,7 @@ func (r *FindingRepository) ListComponentCVEPairs(
 			firstAt   time.Time
 			lastAt    time.Time
 		)
-		if err := rows.Scan(&compIDStr, &purl, &cveID, &vulnIDStr, &count, &sevRank, &firstAt, &lastAt); err != nil {
+		if err := scanNullAsZero(rows, &compIDStr, &purl, &cveID, &vulnIDStr, &count, &sevRank, &firstAt, &lastAt); err != nil {
 			return pagination.Result[*vulnerability.ComponentCVEPair]{}, fmt.Errorf("scan component-cve row: %w", err)
 		}
 		compID, err := shared.IDFromString(compIDStr)

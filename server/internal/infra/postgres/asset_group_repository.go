@@ -1026,7 +1026,7 @@ func (r *AssetGroupRepository) GetGroupFindings(ctx context.Context, groupID sha
 			discoveredAt sql.NullTime
 		)
 
-		if err := rows.Scan(&id, &title, &severity, &status, &assetID, &assetName, &assetType, &discoveredAt); err != nil {
+		if err := scanNullAsZero(rows, &id, &title, &severity, &status, &assetID, &assetName, &assetType, &discoveredAt); err != nil {
 			continue
 		}
 
