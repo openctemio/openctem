@@ -6,7 +6,7 @@
   "app/(dashboard)/(discovery)/scans/workflows/page.tsx": 1,
   "app/(dashboard)/(mobilization)/automations/page.tsx": 1,
   "app/(dashboard)/(mobilization)/exceptions/page.tsx": 1,
-  "app/(dashboard)/(mobilization)/sla/page.tsx": 3,
+  "app/(dashboard)/(mobilization)/sla/page.tsx": 2,
   "app/(dashboard)/(prioritization)/business-impact/page.tsx": 1,
   "app/(dashboard)/(scoping)/attack-surface/external/page.tsx": 2,
   "app/(dashboard)/(scoping)/business-services/page.tsx": 2,
