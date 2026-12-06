@@ -311,8 +311,14 @@ func (r *ScanRepository) Update(ctx context.Context, s *scan.Scan) error {
 		    tags = $18, run_on_tenant_runner = $19, sensor_preference = $20, profile_id = $21, timeout_seconds = $22,
 		    max_retries = $23, retry_backoff_seconds = $24, status = $25,
 		    updated_at = $26, scan_zone_id = $28, ad_hoc = $29, schedule_rrule = NULLIF($30, ''), schedule_run_at = $31,
-		    target_options = $32, intensity = $33, skipped_targets = $34, rule_sources = NULLIF($35, ''),
-		    depth = $36, step_params = $37
+		    intensity = $33, rule_sources = NULLIF($35, ''),
+		    depth = $36,
+		    -- A setting that could not be read is never written back (it is
+		    -- empty in memory): the stored value, and with it the
+		    -- unreadable mark, survive any other change to the scan.
+		    step_params = CASE WHEN $38 THEN step_params ELSE $37 END,
+		    target_options = CASE WHEN $39 THEN target_options ELSE $32 END,
+		    skipped_targets = CASE WHEN $40 THEN skipped_targets ELSE $34 END
 		WHERE id = $1 AND tenant_id = $27
 	`
 
@@ -347,13 +353,16 @@ func (r *ScanRepository) Update(ctx context.Context, s *scan.Scan) error {
 		nullableIDString(s.ScanZoneID),
 		s.AdHoc, // $29
 		s.ScheduleRRule,
-		s.ScheduleRunAt,                // $31
-		targetOptions,                  // $32
-		string(s.EffectiveIntensity()), // $33
-		skipped,                        // $34
-		string(s.RuleSources),          // $35
-		string(s.EffectiveDepth()),     // $36
-		stepParams,                     // $37
+		s.ScheduleRunAt,                        // $31
+		targetOptions,                          // $32
+		string(s.EffectiveIntensity()),         // $33
+		skipped,                                // $34
+		string(s.RuleSources),                  // $35
+		string(s.EffectiveDepth()),             // $36
+		stepParams,                             // $37
+		s.SettingUnreadable("step_params"),     // $38
+		s.SettingUnreadable("target_options"),  // $39
+		s.SettingUnreadable("skipped_targets"), // $40
 	)
 
 	if err != nil {
@@ -970,9 +979,7 @@ func (r *ScanRepository) readScan(reader scanRowReader) (*scan.Scan, error) {
 		}
 		if err := json.Unmarshal(f.raw, f.dst); err != nil {
 			reflect.ValueOf(f.dst).Elem().SetZero()
-			if s.SettingsUnreadable == "" {
-				s.SettingsUnreadable = f.name
-			}
+			s.MarkSettingUnreadable(f.name)
 		}
 	}
 
