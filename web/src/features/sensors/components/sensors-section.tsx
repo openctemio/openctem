@@ -1078,6 +1078,7 @@ export function SensorsSection({
       {!fleetEmpty && (
         <FleetHealthStrip
           loading={isLoading}
+          error={error ? t('common.metricsFailed', 'Could not read these numbers.') : undefined}
           summary={summary}
           channel={channel}
           notConnectedActive={notConnectedActive}
