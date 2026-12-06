@@ -1173,6 +1173,15 @@ linked finding (about 1.5 s per asset at 13.5k findings, 281 s for a claim of
 same claim), and the asset's findings are read with one index condition per
 case (with an asset, or the findings without one).
 
+Planning was the next cost: under the default plan cache mode PostgreSQL kept
+choosing a custom plan for the recompute statement, so every call planned it
+again. At 500k findings and 50k assets that was about 85 % of a claim (200
+assets: 2.9 s with custom plans, 0.45 s with the generic plan, same facts
+written). `dash_recompute_asset` and `compliance_posture_recompute` therefore
+run with `plan_cache_mode = force_generic_plan` (migration
+`dash_recompute_generic_plan`); a `CREATE OR REPLACE` of either function must
+repeat that setting, which `TestDashboardRecomputeGenericPlan_DB` checks.
+
 ### Full runs: `dashboard-facts-reconcile` (every minute, up to 4 minutes a tick)
 
 One run kind at a time per tenant, resumable across ticks (`run_kind`,
