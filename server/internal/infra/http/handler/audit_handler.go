@@ -182,6 +182,9 @@ func toAuditLogResponse(log *audit.AuditLog) AuditLogResponse {
 // =============================================================================
 
 func (h *AuditHandler) handleServiceError(w http.ResponseWriter, err error) {
+	if writeUniqueConflict(w, err) {
+		return
+	}
 	switch {
 	case errors.Is(err, shared.ErrNotFound):
 		apierror.NotFound("Audit log").WriteJSON(w)

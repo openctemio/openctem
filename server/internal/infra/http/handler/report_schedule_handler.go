@@ -284,6 +284,9 @@ func (h *ReportScheduleHandler) Toggle(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *ReportScheduleHandler) handleError(w http.ResponseWriter, err error) {
+	if writeUniqueConflict(w, err) {
+		return
+	}
 	switch {
 	case errors.Is(err, shared.ErrNotFound):
 		apierror.NotFound("Schedule").WriteJSON(w)
