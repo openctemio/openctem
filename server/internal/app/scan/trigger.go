@@ -213,6 +213,11 @@ func (s *Service) explainMissingReference(sc *scan.Scan, err error) error {
 // An error before the run exists is a refusal (TriggerScan records it as a
 // blocked run); one after is wrapped with afterRunCreated.
 func (s *Service) triggerLoadedScan(ctx context.Context, sc *scan.Scan, input TriggerScanExecInput) (*scanrun.Run, error) {
+	if sc.SettingsUnreadable != "" {
+		// Never run with guessed settings: the stored ones did not decode.
+		return nil, fmt.Errorf("%w: this scan's saved step settings could not be read; open it, check its steps and save it again",
+			shared.ErrValidation)
+	}
 	if !sc.CanTrigger() && !(input.Interactive && sc.Status == scan.StatusPaused) {
 		// Give the user a specific, actionable error message based on the current state.
 		var msg string

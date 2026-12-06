@@ -64,6 +64,10 @@ func PolicySource(p *Policy) Source {
 		OneOffs: slices.Clone(p.OneOffs), GraceMinutes: p.GraceMinutes, RateLimitRPS: p.RateLimitRPS,
 		MaxConcurrent: p.MaxConcurrent, Overridable: true,
 	}
+	if p.Unreadable {
+		s.Broken = true
+		return s
+	}
 	loc, err := time.LoadLocation(p.Timezone)
 	if err != nil {
 		s.Broken = true

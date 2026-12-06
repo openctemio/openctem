@@ -68,6 +68,20 @@ func TestBountyProgramRepository(t *testing.T) {
 		t.Fatalf("another tenant must not read the program: %v", err)
 	}
 
+	// Pending scope items of a shape this release cannot read: the program
+	// still lists and reads, without a pending change anyone could accept.
+	if _, err := db.ExecContext(ctx, `UPDATE bounty_programs SET pending_terms_sha256 = repeat('a', 64),
+		pending_scope_items = '["not an item"]' WHERE id = $1`, p.ID.String()); err != nil {
+		t.Fatal(err)
+	}
+	if list, err := repo.List(ctx, tenant, nil); err != nil || len(list) != 1 || list[0].Pending != nil {
+		t.Fatalf("list with unreadable pending items: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `UPDATE bounty_programs SET pending_terms_sha256 = NULL,
+		pending_scope_items = NULL WHERE id = $1`, p.ID.String()); err != nil {
+		t.Fatal(err)
+	}
+
 	// The entry keeps its source and program.
 	stored, err := targets.GetByID(ctx, tenant, e1.ID())
 	if err != nil || !stored.IsProgramEntry() || !stored.ProgramID().Equals(p.ID) || stored.Origin() != scope.OriginProgram {
