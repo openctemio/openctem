@@ -1,5 +1,7 @@
 'use client'
 
+import { permissionName } from '@/lib/permissions/permission-name'
+import { nameOrUntitled } from '@/lib/display-name'
 import { useState } from 'react'
 import { Plus, ScanSearch, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -53,7 +55,8 @@ export function ContentRulesPanel() {
   const atLimit = !!data && rules.length >= data.limit
   const noWrite = t(
     'contentRules.noWrite',
-    'You need the scans:content:write permission to change detection rules'
+    'You need the “{permission}” permission to change detection rules',
+    { permission: permissionName('scans:content:write', t) }
   )
   const kindLabel = (k: string) =>
     k === 'secret-rules'
@@ -169,10 +172,12 @@ export function ContentRulesPanel() {
                 <TableRow>
                   <TableHead>{t('contentRules.col.rule', 'Rule')}</TableHead>
                   <TableHead>{t('contentRules.col.kind', 'Kind')}</TableHead>
-                  <TableHead className="text-end">
+                  <TableHead className="text-end max-sm:hidden">
                     {t('contentRules.col.version', 'Version')}
                   </TableHead>
-                  <TableHead>{t('contentRules.col.updated', 'Updated')}</TableHead>
+                  <TableHead className="max-sm:hidden">
+                    {t('contentRules.col.updated', 'Updated')}
+                  </TableHead>
                   <TableHead>{t('contentRules.col.enabled', 'In use')}</TableHead>
                   <TableHead>
                     <span className="sr-only">{t('contentRules.col.actions', 'Actions')}</span>
@@ -183,16 +188,19 @@ export function ContentRulesPanel() {
                 {rules.map((r) => (
                   <TableRow key={r.id} data-testid="content-rule-row">
                     <TableCell>
-                      <div className="font-medium break-words">{r.name}</div>
+                      <div className="font-medium break-words">{nameOrUntitled(r.name, t)}</div>
                       <code className="text-xs text-muted-foreground break-all">{r.rule_id}</code>
+                      <div className="text-xs text-muted-foreground sm:hidden">
+                        {t('contentRules.versionValue', 'v{version}', { version: r.version })}
+                      </div>
                     </TableCell>
                     <TableCell>{kindLabel(r.kind)}</TableCell>
-                    <TableCell className="text-end">
+                    <TableCell className="text-end max-sm:hidden">
                       <Badge variant="secondary" className="font-normal tabular-nums">
                         {t('contentRules.versionValue', 'v{version}', { version: r.version })}
                       </Badge>
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="max-sm:hidden">
                       <RelativeTime date={r.updated_at} past className="text-sm" />
                     </TableCell>
                     <TableCell>
@@ -200,7 +208,9 @@ export function ContentRulesPanel() {
                         checked={r.enabled}
                         disabled={!canWrite || toggling === r.id}
                         onCheckedChange={(v) => void toggle(r, v)}
-                        aria-label={t('contentRules.toggleNamed', 'Use {name}', { name: r.name })}
+                        aria-label={t('contentRules.toggleNamed', 'Use {name}', {
+                          name: nameOrUntitled(r.name, t),
+                        })}
                       />
                     </TableCell>
                     <TableCell className="text-end">
@@ -221,7 +231,7 @@ export function ContentRulesPanel() {
                           size="sm"
                           className="text-destructive hover:text-destructive"
                           aria-label={t('contentRules.deleteNamed', 'Delete {name}', {
-                            name: r.name,
+                            name: nameOrUntitled(r.name, t),
                           })}
                           onClick={() => setDeleting(r)}
                         >

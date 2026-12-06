@@ -49,7 +49,7 @@
   "contentRules.matchers.remove": "Xóa bộ so khớp {n}",
   "contentRules.matchers.title": "Bộ so khớp",
   "contentRules.new": "Quy tắc mới",
-  "contentRules.noWrite": "Bạn cần quyền scans:content:write để thay đổi quy tắc phát hiện",
+  "contentRules.noWrite": "Bạn cần quyền “{permission}” để thay đổi quy tắc phát hiện",
   "contentRules.page.description": "Quy tắc đọc phản hồi web mà các lượt quét đã lấy về: quy tắc công nghệ nhận diện sản phẩm và phiên bản, quy tắc dữ liệu nhạy cảm tìm khóa, token và tên nội bộ. Bí mật tìm thấy chỉ được lưu ở dạng đã che, không bao giờ đầy đủ. Mỗi lượt quét ghi lại phiên bản quy tắc đã dùng.",
   "contentRules.platform.description": "Do nền tảng biên soạn và cập nhật. Mọi kết quả quét đều được đối chiếu với các quy tắc này và quy tắc của bạn.",
   "contentRules.platform.none": "Chưa cài gói quy tắc nào của nền tảng.",

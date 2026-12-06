@@ -51,12 +51,8 @@ import {
   IntegrationList,
   integrationStatusGroup,
 } from '@/features/integrations/components/integration-list'
-import {
-  NOTIFICATION_PROVIDER_LABELS,
-  NotificationSectionHeader,
-} from '@/features/integrations/components/notification-sections'
-
-const PROVIDER_LABELS = NOTIFICATION_PROVIDER_LABELS
+import { NotificationSectionHeader } from '@/features/integrations/components/notification-sections'
+import { providerLabel } from '@/lib/provider-label'
 
 function ProviderIcon({ provider, className }: { provider: string; className?: string }) {
   switch (provider) {
@@ -332,7 +328,7 @@ export default function NotificationIntegrationsPage() {
         ),
         cell: ({ row }) => (
           <Badge variant="outline" className="text-xs">
-            {PROVIDER_LABELS[row.original.provider] || row.original.provider}
+            {providerLabel(row.original.provider)}
           </Badge>
         ),
       },
@@ -582,7 +578,7 @@ export default function NotificationIntegrationsPage() {
                 mobileRow={(integration) => (
                   <PersonPhoneCard
                     title={toDisplayText(integration.name, 200)}
-                    address={PROVIDER_LABELS[integration.provider] || integration.provider}
+                    address={providerLabel(integration.provider)}
                     menu={rowActions(integration)}
                     facts={
                       <>

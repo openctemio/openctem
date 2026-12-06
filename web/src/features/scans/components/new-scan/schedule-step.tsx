@@ -8,6 +8,7 @@
 
 'use client'
 
+import { permissionName } from '@/lib/permissions/permission-name'
 import { useEffect } from 'react'
 import { Button } from '@/components/ui/button'
 import { FormField, FormRow, FormStack } from '@/features/shared/components/forms'
@@ -134,7 +135,8 @@ export function ScheduleStep({
                 <span className="block text-dense text-muted-foreground">
                   {t(
                     'scanDetail.newScan.runNowNeedsExecute',
-                    'You can create scans but not run them. Ask an administrator for the scans:execute permission.'
+                    'You can create scans but not run them. Ask an administrator for the “{permission}” permission.',
+                    { permission: permissionName('scans:execute', t) }
                   )}
                 </span>
               )}

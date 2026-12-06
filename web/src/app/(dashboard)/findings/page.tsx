@@ -1751,7 +1751,11 @@ function FindingsContent() {
                 })}
                 chips={
                   <>
-                    <FindingRowId cve={row.original.cve} ruleId={row.original.ruleId} />
+                    <FindingRowId
+                      title={row.original.title}
+                      cve={row.original.cve}
+                      ruleId={row.original.ruleId}
+                    />
                     <DuplicatesChip count={row.original.duplicatesMarked} interactive={false} />
                     {row.original.branchOnly && <BranchOnlyBadge />}
                     {hasDataFlow && (
