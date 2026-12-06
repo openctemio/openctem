@@ -163,7 +163,7 @@ func TestNotifier_LargeRunIsCoalescedPerWindow(t *testing.T) {
 	if summary.AggregateID != nil {
 		t.Fatal("multi-asset summary must not point at a single asset")
 	}
-	if !strings.HasPrefix(in.items[1].Title, "2000 new internet-facing assets") {
+	if !strings.HasPrefix(in.items[1].Title, "2,000 new internet-facing assets") {
 		t.Fatalf("summary title %q", in.items[1].Title)
 	}
 

@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/notifymsg"
+
 	"github.com/google/uuid"
 
 	"github.com/openctemio/openctem/server/internal/app/outbox"
@@ -215,10 +217,10 @@ func (p *Planner) sendImmediate(ctx context.Context, pol *policy, a *threatalert
 // overflow, or what quiet hours held.
 func (p *Planner) sendSummary(ctx context.Context, pol *policy, tenantID shared.ID, alerts []*threatalert.Alert, quiet bool) {
 	_ = pol
-	title := fmt.Sprintf("[Urgent] %d more emerging threats affect your hosts", len(alerts))
+	title := "[Urgent] " + notifymsg.Count(len(alerts)) + " more emerging threats affect your hosts"
 	code := "threat.summary_overflow"
 	if quiet {
-		title = fmt.Sprintf("[Urgent] %d emerging threats held during quiet hours", len(alerts))
+		title = "[Urgent] " + notifymsg.Count(len(alerts)) + " emerging threats held during quiet hours"
 		code = "threat.summary_quiet"
 	}
 	lines := make([]string, 0, 10)
@@ -226,7 +228,7 @@ func (p *Planner) sendSummary(ctx context.Context, pol *policy, tenantID shared.
 	more := 0
 	for i, a := range alerts {
 		if i == 10 {
-			lines = append(lines, fmt.Sprintf("and %d more", len(alerts)-10))
+			lines = append(lines, "and "+notifymsg.Count(len(alerts)-10)+" more")
 			more = len(alerts) - 10
 			break
 		}
@@ -341,13 +343,13 @@ func (p *Planner) digest(ctx context.Context, rs *runState, tenantID shared.ID) 
 // no asset names (the digest reaches external channels).
 func digestText(d threatalert.Digest, baseline bool) (string, string) {
 	if baseline {
-		title := fmt.Sprintf("Emerging threats: %d actively exploited vulnerabilities affect your hosts today", d.Exploited)
+		title := "Emerging threats: " + notifymsg.Counted(d.Exploited, "actively exploited vulnerability", "actively exploited vulnerabilities") + " " + affectVerb(d.Exploited) + " your hosts today"
 		return title, title + ". From now on you are told only about new ones. Open the list to see them."
 	}
-	title := fmt.Sprintf("Emerging threats: %d urgent, %d new to review", d.Immediate, d.Digest)
+	title := fmt.Sprintf("Emerging threats: %s urgent, %s new to review", notifymsg.Count(d.Immediate), notifymsg.Count(d.Digest))
 	var b strings.Builder
-	fmt.Fprintf(&b, "Since the last digest: %d urgent, %d to review, %d listed only, %d resolved. %d are in the CISA KEV catalog.",
-		d.Immediate, d.Digest, d.Listed, d.Resolved, d.KEV)
+	fmt.Fprintf(&b, "Since the last digest: %s urgent, %s to review, %s listed only, %s resolved. %s in the CISA KEV catalog.",
+		notifymsg.Count(d.Immediate), notifymsg.Count(d.Digest), notifymsg.Count(d.Listed), notifymsg.Count(d.Resolved), kevCount(d.KEV))
 	if len(d.Top) > 0 {
 		b.WriteString("\nTop by score:")
 		for _, it := range d.Top {
@@ -470,4 +472,20 @@ func digestMessage(d threatalert.Digest, baseline bool) *notificationdom.Message
 	}
 	return notificationdom.Lines("threat.digest", items, "urgent", d.Immediate, "review", d.Digest,
 		"listed", d.Listed, "resolved", d.Resolved, "kev", d.KEV)
+}
+
+// affectVerb agrees "affect" with a count.
+func affectVerb(n int) string {
+	if n == 1 {
+		return "affects"
+	}
+	return "affect"
+}
+
+// kevCount is "1 is" or "1,200 are", for "... in the CISA KEV catalog".
+func kevCount(n int) string {
+	if n == 1 {
+		return "1 is"
+	}
+	return notifymsg.Count(n) + " are"
 }
