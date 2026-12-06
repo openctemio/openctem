@@ -1,0 +1,16 @@
+-- findings: drop idx_findings_fix_applied, (tenant_id, updated_at DESC) for
+-- fix_applied findings, from the baseline.
+--
+-- It is the only index on findings that reads updated_at, and every update of
+-- a finding sets updated_at (trigger_findings_updated_at). An update that
+-- changes an indexed column cannot be a heap-only (HOT) update, so this one
+-- small, unread index forced every write to findings (priority stamps, comment
+-- counts, scoring times) to insert a new entry into all of the table's
+-- indexes. No query reads it: fix_applied findings are found through
+-- (tenant_id, status) and sorted in memory, and the planner never chose it on
+-- the 500k-finding volume dataset.
+--
+-- Live impact: dropped CONCURRENTLY (no lock that blocks reads or writes of
+-- findings); the only statement in this file because CONCURRENTLY cannot run
+-- inside a transaction. No data changes; the down builds it again.
+DROP INDEX CONCURRENTLY IF EXISTS idx_findings_fix_applied;
