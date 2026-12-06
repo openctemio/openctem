@@ -51,6 +51,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { getAssetTypeLabel } from '@/features/assets/lib/asset-type-icon'
 import { useTranslation } from '@/context/i18n-provider'
 import {
   DataTable,
@@ -642,7 +643,7 @@ function UsageRow({
           <Link href={assetDetailHref(u.asset_id)} className="font-medium hover:underline">
             {u.asset_name}
           </Link>
-          <div className="text-xs text-muted-foreground">{u.asset_type}</div>
+          <div className="text-xs text-muted-foreground">{getAssetTypeLabel(u.asset_type, t)}</div>
         </TableCell>
         <TableCell className="font-mono text-sm">{u.version}</TableCell>
         <TableCell>

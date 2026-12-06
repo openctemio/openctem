@@ -422,11 +422,12 @@ function IOCDetailSheet({
                 label={t('threatIntel.iocs.detail.sourceFinding', 'Source finding')}
                 full
               >
+                {/* A link to the finding, never its internal id as text. */}
                 <Link
                   href={`/findings/${ioc.source_finding_id}`}
-                  className="font-mono text-xs break-all text-primary hover:underline"
+                  className="text-primary hover:underline"
                 >
-                  {ioc.source_finding_id}
+                  {t('threatIntel.detections.untitledFinding', 'Open the finding')}
                 </Link>
               </DetailField>
             )}
@@ -487,7 +488,8 @@ function IOCMatchesSection({ iocId }: { iocId: string }) {
                   href={`/findings/${m.finding_id}`}
                   className="mt-1 inline-block break-words text-primary hover:underline"
                 >
-                  {m.finding_title || m.finding_id}
+                  {m.finding_title ||
+                    t('threatIntel.detections.untitledFinding', 'Open the finding')}
                 </Link>
               )}
             </li>
