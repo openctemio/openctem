@@ -20,6 +20,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/notifymsg"
+
 	"github.com/google/uuid"
 
 	"github.com/openctemio/openctem/server/internal/app/outbox"
@@ -181,8 +183,8 @@ func (s *Service) SelfApproveTarget(ctx context.Context, targetID, tenantID stri
 		return nil, err
 	}
 	title := "Scope entry approved by its own requester (no other approver)"
-	body := fmt.Sprintf("%s %s (%s, max tier %s) was approved by the owner who requested it, because no other approver exists. Reason: %s",
-		t.TargetType(), t.Pattern(), describeExpiry(t), t.MaxTier(), strings.TrimSpace(reason))
+	body := fmt.Sprintf("%s was approved by the owner who requested it, because no other approver exists. Reason: %s",
+		entryText(t), strings.TrimSpace(reason))
 	s.NotifyAdminsMsg(ctx, t.TenantID(), title, body,
 		entryMessage("scope.self_approved", t, "reason", strings.TrimSpace(reason)))
 	s.enqueueChannel(ctx, t, string(integration.EventTypeSecurityAlert), title, body, notificationdom.SeverityHigh)
@@ -242,8 +244,8 @@ func requestMessage(code string, t *scopedom.Target) *notificationdom.Message {
 }
 
 func requestBody(t *scopedom.Target) string {
-	return fmt.Sprintf("%s %s (%s, max tier %s) needs %d more approval(s). Reason: %s",
-		t.TargetType(), t.Pattern(), describeExpiry(t), t.MaxTier(), t.RemainingApprovals(), t.Reason())
+	return fmt.Sprintf("%s needs %s. Reason: %s",
+		entryText(t), notifymsg.Counted(t.RemainingApprovals(), "more approval", "more approvals"), t.Reason())
 }
 
 // notifyApprovers delivers an approval request to the eligible approvers

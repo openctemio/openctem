@@ -10,15 +10,16 @@ import (
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/notifymsg"
 )
 
 // The unreachable alert names the capability and a count, never a target.
 func TestDescribeCondition_Unreachable(t *testing.T) {
 	title, body, url, _ := describeAlert([]covdom.AlertCondition{{Capability: "probe.http", Kind: covdom.AlertUnreachable, Count: 7}})
-	if title != "Coverage: probe.http targets unreachable" {
+	if title != "Coverage: HTTP probe targets unreachable" {
 		t.Fatalf("title %q", title)
 	}
-	if !strings.HasPrefix(body, "7 assets did not answer probe.http from your sensors;") || !strings.Contains(body, "Check that a sensor") {
+	if !strings.HasPrefix(body, "7 assets did not answer HTTP probe from your sensors;") || !strings.Contains(body, "Check that a sensor") {
 		t.Fatalf("body %q", body)
 	}
 	if url != "/assets" {
@@ -112,5 +113,27 @@ func TestSendAlert_NotificationTimeIsEmissionTime(t *testing.T) {
 	}
 	if d := time.Since(rec.got[0].CreatedAt()); d < -time.Second || d > 5*time.Second {
 		t.Fatalf("notification time is %v away from emission time", d)
+	}
+}
+
+// The English text names capabilities and counts in plain words: never
+// "lookup.asn", "1 assets" or an ungrouped count.
+func TestDescribeCondition_PlainWords(t *testing.T) {
+	kinds := []string{covdom.AlertReadiness, covdom.AlertOutputDrop, covdom.AlertFailing, covdom.AlertUnreachable, covdom.AlertGap}
+	for _, kind := range kinds {
+		for _, n := range []int{1, 12500} {
+			for _, capability := range []string{"lookup.asn", "dns.email", "vuln.templates_info", "probe.http"} {
+				title, body := describeCondition(covdom.AlertCondition{Capability: capability, Kind: kind, Count: n, Reason: covdom.ReadyFeatureOff})
+				for _, s := range []string{title, body} {
+					if p := notifymsg.RawTextProblems(s); len(p) != 0 {
+						t.Errorf("%s %s %d: raw %q in %q", kind, capability, n, p, s)
+					}
+				}
+			}
+		}
+	}
+	title, _, _, _ := describeAlert([]covdom.AlertCondition{{Capability: "probe.http", Count: 1}, {Capability: "lookup.asn", Count: 2}})
+	if title != "Coverage: 2 changes" {
+		t.Errorf("digest title %q", title)
 	}
 }

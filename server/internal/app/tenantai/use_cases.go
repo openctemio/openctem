@@ -19,6 +19,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/openctemio/openctem/server/pkg/notifymsg"
+
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
@@ -164,7 +166,7 @@ func (s *Service) SaveUseCase(ctx context.Context, tenantID, useCase string, in 
 		WithSeverity(severity))
 	if len(loosened) > 0 && s.notifier != nil {
 		s.notifier.NotifyPolicyLoosenedWith(ctx, tenantID, actx, "settings.ai_use_case_widened", "AI use case widened",
-			fmt.Sprintf("AI use case %s: %s", uc, strings.Join(loosenedText(loosened, next), "; ")),
+			fmt.Sprintf("AI use case %s: %s", notifymsg.Words(string(uc)), strings.Join(loosenedText(loosened, next), "; ")),
 			"/settings/ai?tab=use-cases", "use_case", string(uc), "changes", loosenedMessage(loosened, next))
 	}
 	return UseCaseView{UseCase: uc, UseCaseSetting: next, Effective: next.Mode, Loosened: loosened}, nil
@@ -205,7 +207,7 @@ func loosenedText(reasons []string, next aidom.UseCaseSetting) []string {
 		case aidom.LoosenAutoApplyOn:
 			out = append(out, "results now apply without a person when they only add information")
 		case aidom.LoosenCeilingRaised:
-			out = append(out, fmt.Sprintf("data up to %s is now sent to the AI provider", next.Ceiling))
+			out = append(out, fmt.Sprintf("data up to %s is now sent to the AI provider", notifymsg.Words(string(next.Ceiling))))
 		case aidom.LoosenConfidenceLower:
 			out = append(out, fmt.Sprintf("results now apply on their own from confidence %.2f", next.MinConfidence))
 		}

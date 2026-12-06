@@ -467,8 +467,7 @@ func (s *Service) ExpireTargets(ctx context.Context) (int64, error) {
 
 // notifyWidened tells every administrator that scope grew.
 func (s *Service) notifyWidened(ctx context.Context, t *scopedom.Target, title, code string) {
-	body := fmt.Sprintf("%s %s (%s, max tier %s)", t.TargetType(), t.Pattern(), describeExpiry(t), t.MaxTier())
-	s.NotifyAdminsMsg(ctx, t.TenantID(), title, body, entryMessage(code, t))
+	s.NotifyAdminsMsg(ctx, t.TenantID(), title, entryText(t), entryMessage(code, t))
 }
 
 // targetTypeMessage is a scope entry kind as a nested message.
@@ -512,7 +511,19 @@ func describeExpiry(t *scopedom.Target) string {
 	if t.ExpiresAt() == nil {
 		return "permanent"
 	}
-	return "until " + t.ExpiresAt().UTC().Format(time.RFC3339)
+	return "until " + t.ExpiresAt().UTC().Format(noticeTimeLayout)
+}
+
+// noticeTimeLayout is how notice text writes a time: "6 Jan 2027 14:00 UTC".
+const noticeTimeLayout = "2 Jan 2006 15:04 UTC"
+
+// noticeDateLayout is how notice text writes a date: "6 Jan 2027".
+const noticeDateLayout = "2 Jan 2006"
+
+// entryText is a scope entry in the plain words of notice text: "IP address
+// 192.0.2.10 (permanent, up to safe active probes)".
+func entryText(t *scopedom.Target) string {
+	return fmt.Sprintf("%s %s (%s, up to %s)", t.TargetType().Label(), t.Pattern(), describeExpiry(t), t.MaxTier().Label())
 }
 
 // NotifyAdmins delivers an in-app notification to every active owner and

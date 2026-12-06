@@ -300,6 +300,8 @@ func TestHostCountsSentence(t *testing.T) {
 		{HostCounts{Likely: 2, Possible: 1}, "2 hosts likely, 1 possibly affected"},
 		{HostCounts{Possible: 1}, "1 host possibly affected"},
 		{HostCounts{Confirmed: 2, Likely: 1, Possible: 4, InternetFacing: 2}, "2 hosts confirmed, 1 likely, 4 possibly affected, 2 internet-facing"},
+		{HostCounts{Confirmed: 2147483647, Likely: 12000, InternetFacing: 1500}, "2,147,483,647 hosts confirmed, 12,000 likely, 1,500 internet-facing"},
+		{HostCounts{Confirmed: 1}, "1 host confirmed"},
 		{HostCounts{}, "no hosts affected"},
 	}
 	for _, c := range cases {
