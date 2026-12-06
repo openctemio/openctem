@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# Self-test: every step of scripts/precheck.sh fails the precheck when it fails.
+# The web steps once ran in one `( ... ) || fail=1` group without `set -e`, so
+# only the last command's status counted. Run: bash .github/scripts/precheck.test.sh
+set -euo pipefail
+src=$(cd "$(dirname "$0")/../.." && pwd)
+t=$(mktemp -d)
+trap 'rm -rf "$t"' EXIT
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
+git() { command git -c user.name=t -c user.email=t@example.com "$@"; }
+
+git init -q --bare "$t/origin.git"
+git init -q -b develop "$t/main"
+mkdir -p "$t/main/scripts" "$t/main/server" "$t/main/web/src" "$t/main/web/scripts" "$t/main/web/node_modules" \
+  "$t/main/web/src/lib/api/generated" "$t/main/web/src/config"
+cp "$src/scripts/precheck.sh" "$t/main/scripts/"
+: > "$t/main/web/src/lib/api/generated/api.types.ts"
+: > "$t/main/web/src/config/api-route-permissions.json"
+printf 'package pkg\n' > "$t/main/server/old.go"
+git -C "$t/main" add -A
+git -C "$t/main" commit -q -m base
+git -C "$t/main" remote add origin "$t/origin.git"
+git -C "$t/main" push -q origin develop
+git -C "$t/main" checkout -q -b feature
+printf 'export const a = 1\n' > "$t/main/web/src/a.ts"
+printf 'package pkg\n' > "$t/main/server/new.go"
+git -C "$t/main" add -A
+git -C "$t/main" commit -q -m change
+
+# Stubs: each tool exits 1 when its name is in $FAIL (the step it stands for).
+mkdir -p "$t/bin"
+stub() { printf '#!/usr/bin/env bash\ncase " $FAIL " in *" %s "*) exit 1 ;; esac\nexit 0\n' "$2" > "$t/bin/$1"; chmod +x "$t/bin/$1"; }
+cat > "$t/bin/npx" <<'S'
+#!/usr/bin/env bash
+case " $FAIL " in *" $2 "*) exit 1 ;; esac
+exit 0
+S
+stub npm type-check
+stub make lint
+stub gh none
+cat > "$t/bin/node" <<'S'
+#!/usr/bin/env bash
+case "$1 $2" in
+  scripts/check-copy.mjs*) w=copy ;;
+  *) w=i18n ;;
+esac
+case " $FAIL " in *" $w "*) exit 1 ;; esac
+exit 0
+S
+chmod +x "$t/bin/npx" "$t/bin/node"
+printf '#!/usr/bin/env bash\ncase " $FAIL " in *" separators "*) exit 1 ;; esac\n' > "$t/main/web/scripts/check-separators.sh"
+
+pass=0 failed=0
+run() { # <expect ok|fail> <name> <FAIL words>
+  local out got
+  out=$(cd "$t/main" && FAIL="$3" BASE=origin/develop PATH="$t/bin:$PATH" bash scripts/precheck.sh 2>&1) && got=ok || got=fail
+  if [ "$got" = ok ] && ! printf '%s' "$out" | grep -q 'precheck: ok'; then got="ok-without-message"; fi
+  if [ "$got" = fail ] && printf '%s' "$out" | grep -q 'precheck: ok'; then got="fail-but-printed-ok"; fi
+  if [ "$got" = "$1" ]; then echo "ok:   $2"; pass=$((pass + 1)); else echo "FAIL: $2 (want $1, got $got)"; failed=$((failed + 1)); fi
+}
+run ok   "every step passes" ""
+run fail "prettier fails (first web step)" "prettier"
+run fail "eslint fails (middle web step)" "eslint"
+run fail "type-check fails" "type-check"
+run fail "separators check fails" "separators"
+run fail "copy check fails" "copy"
+run fail "i18n sort check fails (last step)" "i18n"
+run fail "api lint fails" "lint"
+run fail "two steps fail" "eslint copy"
+printf 'package pkg\nfunc (\n' > "$t/main/server/new.go"
+git -C "$t/main" commit -qam "unparsable"
+run fail "gofmt cannot parse a file" ""
+echo "$pass passed, $failed failed"
+[ "$failed" = 0 ]
