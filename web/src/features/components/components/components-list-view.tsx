@@ -106,7 +106,7 @@ export function ComponentsListView() {
   })
   // The tiles are page-level (the whole inventory, whatever the filters), so a
   // tile's number is what its preset opens.
-  const { data: summary, isLoading: summaryLoading } = useComponentsSummary({})
+  const { data: summary, isLoading: summaryLoading, error: summaryError } = useComponentsSummary({})
   const [readAt, setReadAt] = useState<Date | undefined>(undefined)
   useEffect(() => {
     if (data) setReadAt(new Date())
@@ -527,6 +527,7 @@ export function ComponentsListView() {
         <ListSettle>
           <MetricStrip
             loading={summaryLoading && !summary}
+            error={summaryError && !summary ? summaryError : undefined}
             items={metrics}
             listFirst
             listEmpty={!!data && total === 0 && !narrowed}

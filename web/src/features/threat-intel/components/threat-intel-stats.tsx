@@ -16,6 +16,8 @@ interface ThreatIntelOverviewProps {
   /** Kept for callers; the page header already shows sync freshness. */
   lastSyncAt?: string
   isLoading?: boolean
+  /** The failed stats read, if any: the numbers show a dash with it as the reason. */
+  error?: unknown
   className?: string
 }
 
@@ -30,10 +32,11 @@ export function ThreatIntelOverview({
   epssStats,
   kevStats,
   isLoading,
+  error,
   className,
 }: ThreatIntelOverviewProps) {
   const { t } = useTranslation()
-  const loading = isLoading || !epssStats || !kevStats
+  const loading = isLoading || ((!epssStats || !kevStats) && !error)
 
   const kevOpen = kevStats?.tenant_open_count ?? 0
   const items: MetricStripItem[] = [
@@ -87,7 +90,7 @@ export function ThreatIntelOverview({
           <h2 className="text-base font-semibold">{t('threatIntel.landscape.yoursTitle')}</h2>
           <p className="text-sm text-muted-foreground">{t('threatIntel.landscape.yoursHint')}</p>
         </div>
-        <MetricStrip items={items} loading={loading} />
+        <MetricStrip items={items} loading={loading} error={error} />
       </section>
 
       <section className="space-y-1" aria-labelledby="threat-intel-catalogs">

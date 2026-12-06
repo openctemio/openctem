@@ -472,6 +472,7 @@ export function EASMTechnologies() {
     <ListSettle>
       <MetricStrip
         loading={stats.isLoading && !s}
+        error={stats.error && !s ? stats.error : undefined}
         items={metrics}
         listFirst
         listEmpty={

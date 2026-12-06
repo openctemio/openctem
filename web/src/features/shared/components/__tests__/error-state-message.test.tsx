@@ -10,6 +10,18 @@ function apiError(message: string, statusCode: number) {
   return Object.assign(new Error(message), { statusCode })
 }
 
+describe('ErrorState title', () => {
+  it('reads as a sentence, not "Couldn\'t load Programs"', () => {
+    render(<ErrorState title="Programs" error={apiError('internal', 500)} />)
+    expect(screen.getByText("Couldn't load programs")).toBeInTheDocument()
+  })
+
+  it('keeps an acronym', () => {
+    render(<ErrorState title="SLA compliance" error={apiError('internal', 500)} />)
+    expect(screen.getByText("Couldn't load SLA compliance")).toBeInTheDocument()
+  })
+})
+
 describe('ErrorState message', () => {
   it('replaces a bare code from the server with the plain sentence', () => {
     render(<ErrorState title="threats" error={apiError('internal', 500)} />)

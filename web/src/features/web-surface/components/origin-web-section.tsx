@@ -239,7 +239,11 @@ function OverviewTab({ assetId, assetName, properties, onOpenPaths }: OriginWebS
   const isUrl = !!assetName && /^https?:\/\//i.test(assetName)
   return (
     <div className="space-y-4">
-      <MetricStrip loading={stats.isLoading && !s} items={items} />
+      <MetricStrip
+        loading={stats.isLoading && !s}
+        error={stats.error && !s ? stats.error : undefined}
+        items={items}
+      />
       {isUrl && (
         <p className="text-sm">
           <SafeExternalLink href={assetName} className="break-words underline underline-offset-2">

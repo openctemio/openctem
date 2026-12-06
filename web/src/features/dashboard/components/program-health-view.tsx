@@ -118,6 +118,7 @@ function OverviewSkeleton() {
           <Skeleton className="mt-3 h-4 w-full" />
         </div>
       </div>
+      {/* metric-error-ok: the loading skeleton, no read */}
       <MetricStrip
         loading
         items={Array.from({ length: 5 }, (_, i) => ({ key: String(i), label: '', value: 0 }))}
@@ -600,6 +601,7 @@ export function ProgramHealthView() {
               />
             </div>
 
+            {/* metric-error-ok: a figure whose read failed shows its own Not measured tile; all reads failing shows the error state above */}
             <MetricStrip items={view.strip} />
 
             <section className="space-y-3">

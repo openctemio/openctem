@@ -246,6 +246,7 @@ export function ComponentDetailView({ id }: { id: string }) {
           </PageHeader>
         </div>
 
+        {/* metric-error-ok: every figure comes from the loaded package; a failed read returned the error state above */}
         <MetricStrip loading={isLoading && !pkg} items={metrics} />
 
         <Tabs value={tab} onValueChange={setTabParam}>
