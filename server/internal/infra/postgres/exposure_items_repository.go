@@ -112,7 +112,7 @@ func (r *ExposureRepository) ListItems(ctx context.Context, w *filterspec.Where,
 	for rows.Next() {
 		it := &exposure.Item{}
 		ev, err := r.doScan(func(dest ...any) error {
-			return rows.Scan(append(dest, &it.AssetName, &it.AssetType, &it.Primary, &it.MonitoringState)...)
+			return scanNullAsZero(rows, append(dest, &it.AssetName, &it.AssetType, &it.Primary, &it.MonitoringState)...)
 		})
 		if err != nil {
 			return empty, fmt.Errorf("scan exposure item: %w", err)

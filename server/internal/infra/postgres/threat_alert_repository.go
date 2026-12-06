@@ -416,7 +416,7 @@ func scanAlert(s interface{ Scan(...any) error }, extra ...any) (*threatalert.Al
 		&a.Confirmed, &a.Likely, &a.Possible, &a.InternetFacing, &a.LastEventKind, &sourceAt, &eventAt,
 		&a.NotifiedLevel, &a.NotifiedTier, &notifiedAt, &a.DigestPending, &a.Held, &a.Baseline, &a.PlannedAt,
 		&ackAt, &resolvedAt, &a.CreatedAt, &a.UpdatedAt}
-	if err := s.Scan(append(dest, extra...)...); err != nil {
+	if err := scanNullAsZero(s, append(dest, extra...)...); err != nil {
 		return nil, err
 	}
 	a.Level, a.Tier, a.State = threatalert.Level(level), threatalert.Tier(tier), threatalert.State(state)
@@ -716,7 +716,7 @@ func (r *ThreatAlertRepository) ActiveWindowVulns(ctx context.Context, tenantID 
 	var out []string
 	for rows.Next() {
 		var v string
-		if err := rows.Scan(&v); err != nil {
+		if err := scanNullAsZero(rows, &v); err != nil {
 			return nil, err
 		}
 		out = append(out, v)

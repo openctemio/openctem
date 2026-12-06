@@ -50,7 +50,7 @@ func (r *ThreatActorRepository) scanActor(scan func(dest ...any) error) (*threat
 		createdAt, updatedAt   sql.NullTime
 	)
 
-	err := scan(
+	err := scanNullAsZero(scanFunc(scan),
 		&id, &tenantID, &name, &aliases, &description, &actorType,
 		&sophistication, &motivation, &country,
 		&firstSeen, &lastSeen, &isActive, &mitreGroupID, &ttpsJSON,

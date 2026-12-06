@@ -310,7 +310,7 @@ func (r *FindingRepository) CountFacetsWhere(ctx context.Context, w *filterspec.
 	// The predicates and w.SQL come only from filterspec.CompileFacets
 	// (registry SQL, bound values).
 	query := "SELECT " + strings.Join(cols, ", ") + " FROM findings WHERE " + w.SQL //nolint:gosec // G202: see above
-	if err := tx.QueryRowContext(ctx, query, w.Args...).Scan(dest...); err != nil {
+	if err := scanNullAsZero(tx.QueryRowContext(ctx, query, w.Args...), dest...); err != nil {
 		var pqErr *pq.Error
 		if (errors.As(err, &pqErr) && pqErr.Code == "57014") || errors.Is(err, context.DeadlineExceeded) {
 			return nil, vulnerability.ErrFindingCountTimeout

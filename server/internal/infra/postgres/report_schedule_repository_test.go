@@ -49,6 +49,10 @@ func (f *fakeReportScanner) Scan(dest ...any) error {
 			*p = src.(int)
 		case *time.Time:
 			*p = src.(time.Time)
+		case sql.Scanner: // as database/sql does: the destination converts the value
+			if err := p.Scan(src); err != nil {
+				return err
+			}
 		}
 	}
 	return nil

@@ -59,7 +59,7 @@ func (r *ScopeCITrustLinkRepository) scan(ctx context.Context, withVisible bool,
 		if withVisible {
 			dest = append(dest, &visible)
 		}
-		if err := rows.Scan(dest...); err != nil {
+		if err := scanNullAsZero(rows, dest...); err != nil {
 			return nil, fmt.Errorf("scan ci trust scope link: %w", err)
 		}
 		l.TenantID, _ = shared.IDFromString(tid)

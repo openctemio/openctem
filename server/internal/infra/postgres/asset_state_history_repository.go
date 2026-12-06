@@ -641,7 +641,7 @@ func (r *AssetStateHistoryRepository) scanStateChange(row *sql.Row) (*asset.Asse
 		changedAt, createdAt  time.Time
 	)
 
-	err := row.Scan(
+	err := scanNullAsZero(row,
 		&id, &tenantID, &assetID,
 		&changeType, &field, &oldValue, &newValue,
 		&reason, &metadata, &source, &changedBy, &changedAt, &createdAt,
@@ -672,7 +672,7 @@ func (r *AssetStateHistoryRepository) scanStateChangeRow(rows *sql.Rows) (*asset
 		changedAt, createdAt  time.Time
 	)
 
-	err := rows.Scan(
+	err := scanNullAsZero(rows,
 		&id, &tenantID, &assetID,
 		&changeType, &field, &oldValue, &newValue,
 		&reason, &metadata, &source, &changedBy, &changedAt, &createdAt,

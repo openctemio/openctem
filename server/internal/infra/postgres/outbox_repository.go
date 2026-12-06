@@ -537,7 +537,7 @@ func (r *OutboxRepository) CountByStatus(ctx context.Context, tenantID shared.ID
 	for rows.Next() {
 		var status string
 		var count int64
-		if err := rows.Scan(&status, &count); err != nil {
+		if err := scanNullAsZero(rows, &status, &count); err != nil {
 			return nil, fmt.Errorf("scan status count: %w", err)
 		}
 		result[outbox.OutboxStatus(status)] = count
@@ -601,7 +601,7 @@ func (r *OutboxRepository) scanOutbox(row *sql.Row) (*outbox.Outbox, error) {
 		deliveries    []byte
 	)
 
-	err := row.Scan(
+	err := scanNullAsZero(row,
 		&id, &tenantID, &eventType, &aggregateType, &aggregateID,
 		&title, &body, &severity, &url, &metadata,
 		&status, &retryCount, &maxRetries, &lastError,
@@ -652,7 +652,7 @@ func (r *OutboxRepository) scanOutboxRows(rows *sql.Rows) ([]*outbox.Outbox, err
 			deliveries    []byte
 		)
 
-		err := rows.Scan(
+		err := scanNullAsZero(rows,
 			&id, &tenantID, &eventType, &aggregateType, &aggregateID,
 			&title, &body, &severity, &url, &metadata,
 			&status, &retryCount, &maxRetries, &lastError,

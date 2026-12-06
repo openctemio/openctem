@@ -2605,7 +2605,7 @@ func (r *FindingRepository) doScan(scan func(dest ...any) error) (*vulnerability
 	var decisionLastSeenAt sql.NullTime
 	dests = append(dests, &branchOnly, &rowVersion, &slaKEVCapped, &practice, &practiceReason, &verificationState, &holdReasons,
 		&decisionSeenCount, &decisionLastSeenAt, &hasDataFlow)
-	if err := scan(dests...); err != nil {
+	if err := scanNullAsZero(scanFunc(scan), dests...); err != nil {
 		return nil, err
 	}
 

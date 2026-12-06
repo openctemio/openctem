@@ -136,7 +136,7 @@ func scanVulnCatalogFact(sc interface{ Scan(...any) error }, extra ...any) (vuln
 	dest = append(dest, &f.CVEID, &f.Status, &f.Severity, &cvss, &f.CVSSVersion, &f.CVSSVector, &published, &modified,
 		pq.Array(&cwes), &isKEV, &kev.Name, &kev.VendorProject, &kev.Product, &added, &due, &ransomware, &epss, &pct)
 	dest = append(dest, extra...)
-	if err := sc.Scan(dest...); err != nil {
+	if err := scanNullAsZero(sc, dest...); err != nil {
 		return f, err
 	}
 	f.CVSSScore = nullFloatPtr(cvss)

@@ -44,7 +44,7 @@ func (r *ControlTestRepository) scanCT(scan func(dest ...any) error) (*simulatio
 		createdAt, updatedAt                   time.Time
 	)
 
-	err := scan(
+	err := scanNullAsZero(scanFunc(scan),
 		&id, &tenantID, &name, &description,
 		&framework, &controlID, &controlName, &cat,
 		&testProcedure, &expectedResult,
