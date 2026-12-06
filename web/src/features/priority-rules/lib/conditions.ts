@@ -160,6 +160,10 @@ function asList(value: unknown): string[] {
  * value, never as nothing.
  */
 export function describeCondition(c: Condition, t: Translate, locale: string): string {
+  // A stored value that is not a condition object (data written outside the
+  // API) reads as itself, never as "undefined undefined".
+  if (c === null || typeof c !== 'object') return String(c ?? '')
+  if (typeof c.field !== 'string' || !c.field) return JSON.stringify(c)
   const field = String(c.field)
   if (!isKnownField(field)) {
     const value = Array.isArray(c.value) ? c.value.join(', ') : String(c.value ?? '')

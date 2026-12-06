@@ -554,6 +554,11 @@ const SOURCE_LABELS: Record<string, string> = {
   vendor: 'Vendor assessment',
 }
 
+/** Whether `source` is a finding technique this build has words for. */
+export function isKnownFindingSource(source: string): boolean {
+  return Object.prototype.hasOwnProperty.call(SOURCE_LABELS, source)
+}
+
 /** "SCA", "Secret scan", "Pentest"… — how a finding was found. */
 export function findingSourceLabel(source: string | undefined): string {
   if (!source) return 'Unknown'

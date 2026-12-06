@@ -9,6 +9,7 @@
  * know (an import or an API client names its own) is shown as written.
  */
 import { isCredentialSource } from '@/features/credentials/components/credential-list-parts'
+import { findingSourceLabel, isKnownFindingSource } from '@/features/findings/lib/finding-detail'
 
 type T = (key: string, fallback?: string, vars?: Record<string, string | number>) => string
 
@@ -39,5 +40,8 @@ export function exposureSourceLabel(t: T, source: string | null | undefined): st
     const name = m[2]?.trim()
     return name ? t('exposures.source.named', '{kind}: {name}', { kind, name }) : kind
   }
+  // A technique code reads as the words the findings pages use, never as
+  // the code ("bug_bounty" is "Bug bounty").
+  if (isKnownFindingSource(text)) return t(`findings.source.${text}`, findingSourceLabel(text))
   return text
 }

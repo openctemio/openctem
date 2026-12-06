@@ -72,6 +72,7 @@
   "threatIntel.detections.search": "Search detections…",
   "threatIntel.detections.title": "Detections",
   "threatIntel.detections.tryAgain": "Please try again.",
+  "threatIntel.detections.untitledFinding": "Open the finding",
   "threatIntel.errorTitle": "threat intelligence",
   "threatIntel.freshness.banner.impact": "New vulnerabilities may not be shown. The platform administrators have been told.",
   "threatIntel.freshness.banner.neverLoaded": "Vulnerability data has not been loaded yet.",
