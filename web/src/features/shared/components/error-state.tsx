@@ -67,7 +67,7 @@ function errorMessage(error: unknown, t: Translate): string {
 function serverFailed(t: Translate): string {
   return t(
     'common.loadFailedPlain',
-    'The server did not answer. Nothing was changed. Try again; if it keeps failing, report the problem.'
+    'The server ran into a problem. Nothing was changed. Try again; if it keeps failing, report the problem.'
   )
 }
 
