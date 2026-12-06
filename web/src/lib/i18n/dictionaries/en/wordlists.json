@@ -26,7 +26,7 @@
   "wordlists.field.labels": "Labels",
   "wordlists.field.name": "Name",
   "wordlists.new": "New list",
-  "wordlists.noWrite": "You need the scans:content:write permission to change wordlists",
+  "wordlists.noWrite": "You need the “{permission}” permission to change wordlists",
   "wordlists.page.description": "Subdomain discovery asks DNS for likely names under your domains. Each run combines a platform list built from public sources, the words learned from the names you already have (with variants such as -uat2), and your own lists. Every run records the versions it used.",
   "wordlists.preview.cut": "(the first {kept} of {count} fit in one run)",
   "wordlists.preview.description": "See how many names a standard discovery run of a domain would try, and where they come from. Nothing is sent.",

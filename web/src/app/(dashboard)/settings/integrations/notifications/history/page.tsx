@@ -21,10 +21,8 @@ import {
 } from '@/features/shared'
 import type { Severity } from '@/features/shared/types'
 import { RefreshButton } from '@/components/list-page-parts'
-import {
-  NOTIFICATION_PROVIDER_LABELS,
-  NotificationSectionHeader,
-} from '@/features/integrations/components/notification-sections'
+import { NotificationSectionHeader } from '@/features/integrations/components/notification-sections'
+import { providerLabel } from '@/lib/provider-label'
 import { Can } from '@/lib/permissions'
 import {
   useNotificationIntegrationsApi,
@@ -231,7 +229,7 @@ function HistoryContent() {
       holdWidth={false}
       options={integrations.map((i) => ({
         value: i.id,
-        label: `${i.name} (${NOTIFICATION_PROVIDER_LABELS[i.provider] ?? i.provider})`,
+        label: `${i.name} (${providerLabel(i.provider)})`,
       }))}
       onChange={(id) => id && setPickedId(id)}
     />

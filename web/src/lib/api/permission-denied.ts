@@ -11,6 +11,7 @@
  * React get the page's language.
  */
 import { getDictionary, translate, type TranslateVars } from '@/lib/i18n'
+import { permissionNames } from '@/lib/permissions/permission-name'
 import { heldByKey, rolesGrantingAll } from '@/lib/permissions/who-can'
 
 export interface PermissionDeniedDetails {
@@ -65,7 +66,7 @@ export function describePermissionDenied(
   )
 
   if (missing.length > 0) {
-    const list = missing.join(', ')
+    const list = permissionNames(missing, t).join(', ')
     const need =
       missing.length === 1
         ? t('common.access.needPermission', 'You need the permission {list}.', { list })
@@ -74,7 +75,7 @@ export function describePermissionDenied(
   }
   if (anyOf.length > 0) {
     const need = t('common.access.needAnyOf', 'You need one of these permissions: {list}.', {
-      list: anyOf.join(', '),
+      list: permissionNames(anyOf, t).join(', '),
     })
     return `${need} ${describeHolders(anyOf, true, t)} ${ask}`
   }

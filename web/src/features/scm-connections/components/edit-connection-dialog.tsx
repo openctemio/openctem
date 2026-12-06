@@ -33,7 +33,7 @@ import { Input } from '@/components/ui/input'
 import { ProviderIcon } from './provider-icon'
 import type { Integration } from '@/features/integrations'
 import type { SCMConnection } from '@/features/repositories/types/repository.types'
-import { SCM_PROVIDER_LABELS } from '@/features/assets/types/asset.types'
+import { providerLabel } from '@/lib/provider-label'
 import {
   useUpdateIntegrationApi,
   useTestIntegrationApi,
@@ -204,8 +204,7 @@ export function EditConnectionDialog({
           </DialogTitle>
           <DialogDescription className="flex items-center gap-2">
             <ProviderIcon provider={connection.provider} className="h-4 w-4" />
-            {SCM_PROVIDER_LABELS[connection.provider as keyof typeof SCM_PROVIDER_LABELS] ||
-              connection.provider}
+            {providerLabel(connection.provider)}
           </DialogDescription>
         </DialogHeader>
 
