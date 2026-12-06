@@ -16,6 +16,8 @@ interface AIStatusStripProps {
   config?: AIConfig
   masking?: AIMaskingPolicy | null
   loading?: boolean
+  /** A failed read behind the tiles: they show a dash with this as the reason. */
+  error?: unknown
   onTab: (tab: AISettingsTab) => void
 }
 
@@ -26,7 +28,14 @@ interface AIStatusStripProps {
  * it, so the strip follows the page anatomy rule (every tile acts). A tile
  * is never marked as the open tab: the tab row below shows where you are.
  */
-export function AIStatusStrip({ settings, config, masking, loading, onTab }: AIStatusStripProps) {
+export function AIStatusStrip({
+  settings,
+  config,
+  masking,
+  loading,
+  error,
+  onTab,
+}: AIStatusStripProps) {
   const { t } = useTranslation()
   const on = settings?.enabled === true && settings?.source !== 'off'
   const missing = config?.reason === 'platform_not_configured'
@@ -87,5 +96,5 @@ export function AIStatusStrip({ settings, config, masking, loading, onTab }: AIS
     },
   ]
 
-  return <MetricStrip items={items} loading={loading} />
+  return <MetricStrip items={items} loading={loading} error={error} />
 }

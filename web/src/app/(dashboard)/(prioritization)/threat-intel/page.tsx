@@ -109,6 +109,7 @@ export default function ThreatIntelPage() {
                   kevStats={kevStats}
                   lastSyncAt={lastSync}
                   isLoading={isLoading}
+                  error={statsError}
                 />
               )}
 

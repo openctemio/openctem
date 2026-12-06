@@ -1120,7 +1120,12 @@ function ConfigurationsTab() {
           />
         </div>
       ) : (
-        <MetricStrip loading={isLoadingStats} items={metrics} listFirst />
+        <MetricStrip
+          loading={isLoadingStats}
+          error={statsError && !stats ? statsError : undefined}
+          items={metrics}
+          listFirst
+        />
       )}
 
       <ListTitleRow

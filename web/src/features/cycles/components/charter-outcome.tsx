@@ -31,6 +31,7 @@ export function CharterOutcome({ evaluation }: { evaluation: CharterEvaluation }
           Each criterion checked against the metrics measured between activation and close.
         </p>
       </div>
+      {/* metric-error-ok: the figures come from the evaluation prop of an already loaded cycle */}
       <MetricStrip
         items={[
           {

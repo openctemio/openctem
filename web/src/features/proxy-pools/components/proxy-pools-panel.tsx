@@ -46,6 +46,7 @@ export function ProxyPoolsPanel() {
   return (
     <PageStack data-testid="proxy-pools-panel">
       {s.total > 0 && (
+        // metric-error-ok: a failed read returned the error state above, before this strip
         <MetricStrip
           items={[
             {

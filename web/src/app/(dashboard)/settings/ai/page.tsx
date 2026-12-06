@@ -101,6 +101,11 @@ export default function AISettingsPage() {
     if (target !== tab) setUrlTab(target)
   }, [available, tab, setUrlTab])
 
+  // A refresh that fails keeps the numbers already read.
+  const statusError =
+    (settings.error && !settings.data ? settings.error : undefined) ??
+    (config.error && !config.data ? config.error : undefined) ??
+    (masking.error && !masking.data ? masking.error : undefined)
   const platformMissing = config.data?.reason === 'platform_not_configured'
   const enabled = settings.data?.enabled === true
 
@@ -129,6 +134,7 @@ export default function AISettingsPage() {
           config={config.data}
           masking={masking.data}
           loading={settings.isLoading}
+          error={statusError}
           onTab={setUrlTab}
         />
 

@@ -150,7 +150,7 @@ function OverviewSkeleton() {
 export default function AttackSurfacePage() {
   const { t } = useTranslation()
   const { stats, isLoading, error } = useAttackSurfaceStats()
-  const { summary, isLoading: summaryLoading } = useEASMSummary()
+  const { summary, isLoading: summaryLoading, error: summaryError } = useEASMSummary()
   const typeName = (type: string, singular = false) => {
     const plural = assetTypeNames[type]
     if (!plural) return type
@@ -206,6 +206,7 @@ export default function AttackSurfacePage() {
 
           <MetricStrip
             loading={isLoading || summaryLoading}
+            error={error ?? summaryError}
             items={[
               {
                 key: 'total',

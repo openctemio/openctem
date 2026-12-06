@@ -601,7 +601,7 @@ export default function CrownJewelsPage() {
             label={t('businessContext.sectionsLabel', 'Business context sections')}
           />
 
-          <MetricStrip loading={isLoading} items={metrics} listFirst />
+          <MetricStrip loading={isLoading} error={loadError} items={metrics} listFirst />
 
           <div>
             <DataTable
