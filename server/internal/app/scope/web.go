@@ -49,9 +49,9 @@ func (s *Service) notifyTestingChange(ctx context.Context, tenantID shared.ID, e
 		return
 	}
 	web := e.Web()
-	body := fmt.Sprintf("Testing of the excluded path %s on %s is now %s", web.PathPrefix, e.HostPattern(), web.Testing)
+	body := fmt.Sprintf("Testing of the excluded path %s on %s is now %s", web.PathPrefix, e.HostPattern(), web.Testing.Label())
 	if web.TestingUntil != nil {
-		body += " until " + web.TestingUntil.UTC().Format(time.RFC3339)
+		body += " until " + web.TestingUntil.UTC().Format(noticeTimeLayout)
 	}
 	s.NotifyAdminsMsg(ctx, tenantID, "Scope exclusion testing changed", body, testingChangeMessage(e.HostPattern(), web))
 }

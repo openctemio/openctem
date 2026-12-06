@@ -9,6 +9,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/notifymsg"
+
 	"github.com/google/uuid"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
@@ -370,7 +372,7 @@ func (c *SensorHealthController) notifyOffline(ctx context.Context, a *sensor.Se
 		"offline_after":      silentFor.String(),
 	}
 	if a.LastSeenAt != nil {
-		lastSeen = a.LastSeenAt.UTC().Format(time.RFC3339)
+		lastSeen = a.LastSeenAt.UTC().Format("2 Jan 2006 15:04 UTC")
 		metadata["last_seen_at"] = lastSeen
 	}
 	if a.Hostname != "" {
@@ -387,7 +389,7 @@ func (c *SensorHealthController) notifyOffline(ctx context.Context, a *sensor.Se
 		AggregateID:   &aggregateID,
 		Title:         fmt.Sprintf("Sensor offline: %s", a.Name),
 		Body: fmt.Sprintf("Sensor '%s' has not sent a heartbeat for more than %s (it heartbeats every %s; last seen: %s). "+
-			"Scans routed to it will not run until it reconnects.", a.Name, silentFor, pos.Interval, lastSeen),
+			"Scans routed to it will not run until it reconnects.", a.Name, notifymsg.DurationWords(silentFor), notifymsg.DurationWords(pos.Interval), lastSeen),
 		Severity: sensorOfflineSeverity,
 		URL:      "/sensors",
 		Metadata: metadata,

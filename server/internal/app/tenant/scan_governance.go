@@ -11,6 +11,8 @@ import (
 	"reflect"
 	"strings"
 
+	"github.com/openctemio/openctem/server/pkg/notifymsg"
+
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/scangov"
@@ -79,7 +81,7 @@ func (s *TenantService) UpdateScanGovernanceSettings(
 	switch {
 	case modeLowered:
 		s.notifyPolicyLoosenedWith(ctx, tenantID, actx, "settings.scan_approval_lowered", "Scan approval lowered",
-			fmt.Sprintf("scan approval from %s to %s (fewer scans wait for an approver)", before.EffectiveMode(), after.EffectiveMode()),
+			fmt.Sprintf("scan approval from %s to %s (fewer scans wait for an approver)", notifymsg.Words(string(before.EffectiveMode())), notifymsg.Words(string(after.EffectiveMode()))),
 			"/settings/scanning/scan-approval",
 			"from_mode", scanModeParam(before.EffectiveMode()), "to_mode", scanModeParam(after.EffectiveMode()))
 	case rulesLoosened:

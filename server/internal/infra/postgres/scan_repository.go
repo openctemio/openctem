@@ -13,6 +13,7 @@ import (
 
 	"github.com/openctemio/openctem/server/pkg/domain/scan"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/filterspec"
 	"github.com/openctemio/openctem/server/pkg/pagination"
 )
 
@@ -486,80 +487,59 @@ func (r *ScanRepository) SetOwner(ctx context.Context, tenantID, id shared.ID, p
 	return n == 1, nil
 }
 
-// GetStats returns aggregated statistics for scans.
+// GetStats returns the headline counts of the scans page. They count exactly
+// the rows the default scans list shows: the WHERE is compiled by
+// scan.CompileList with no request filter, the same builder the list uses,
+// so archived scans and unsaved quick scans are left out of both.
 func (r *ScanRepository) GetStats(ctx context.Context, tenantID shared.ID) (*scan.Stats, error) {
+	w, err := scan.CompileList(tenantID, &filterspec.Spec{}, false)
+	if err != nil {
+		return nil, fmt.Errorf("compile scan stats filter: %w", err)
+	}
+	if !strings.HasPrefix(w.SQL, scan.ListFields.TenantSQL+" = $") {
+		return nil, errUncompiledScanFilter
+	}
 	stats := &scan.Stats{
 		ByScheduleType: make(map[scan.ScheduleType]int64),
 		ByScanType:     make(map[scan.ScanType]int64),
 	}
 
-	// Get counts by status
-	query := `
-		SELECT
-			COUNT(*) as total,
-			COUNT(*) FILTER (WHERE status = 'active') as active,
-			COUNT(*) FILTER (WHERE status = 'paused') as paused,
-			COUNT(*) FILTER (WHERE status = 'disabled') as disabled
-		FROM scans
-		WHERE tenant_id = $1 AND ad_hoc = false
-	`
-	err := r.db.QueryRowContext(ctx, query, tenantID.String()).Scan(
+	// w.SQL comes from filterspec.Compile: registry constants and bound
+	// placeholders only.
+	query := `SELECT
+			COUNT(*),
+			COUNT(*) FILTER (WHERE status = 'active'),
+			COUNT(*) FILTER (WHERE status = 'paused'),
+			COUNT(*) FILTER (WHERE status = 'disabled')
+		FROM scans WHERE ` + w.SQL
+	if err := r.db.QueryRowContext(ctx, query, w.Args...).Scan(
 		&stats.Total, &stats.Active, &stats.Paused, &stats.Disabled,
-	)
-	if err != nil {
+	); err != nil {
 		return nil, fmt.Errorf("failed to get stats: %w", err)
 	}
 
-	// Get counts by schedule type
-	scheduleQuery := `
-		SELECT schedule_type, COUNT(*)
-		FROM scans
-		WHERE tenant_id = $1 AND ad_hoc = false
-		GROUP BY schedule_type
-	`
-	scheduleRows, err := r.db.QueryContext(ctx, scheduleQuery, tenantID.String())
-	if err != nil {
+	byColumn := func(col string, put func(key string, n int64)) error {
+		rows, err := r.db.QueryContext(ctx, "SELECT "+col+", COUNT(*) FROM scans WHERE "+w.SQL+" GROUP BY "+col, w.Args...)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			var key string
+			var n int64
+			if err := rows.Scan(&key, &n); err != nil {
+				return err
+			}
+			put(key, n)
+		}
+		return rows.Err()
+	}
+	if err := byColumn("schedule_type", func(k string, n int64) { stats.ByScheduleType[scan.ScheduleType(k)] = n }); err != nil {
 		return nil, fmt.Errorf("failed to get schedule stats: %w", err)
 	}
-	defer scheduleRows.Close()
-
-	for scheduleRows.Next() {
-		var scheduleType string
-		var count int64
-		if err := scheduleRows.Scan(&scheduleType, &count); err != nil {
-			return nil, err
-		}
-		stats.ByScheduleType[scan.ScheduleType(scheduleType)] = count
-	}
-	if err := scheduleRows.Err(); err != nil {
-		return nil, fmt.Errorf("failed to iterate schedule rows: %w", err)
-	}
-
-	// Get counts by scan type
-	scanTypeQuery := `
-		SELECT scan_type, COUNT(*)
-		FROM scans
-		WHERE tenant_id = $1 AND ad_hoc = false
-		GROUP BY scan_type
-	`
-	scanTypeRows, err := r.db.QueryContext(ctx, scanTypeQuery, tenantID.String())
-	if err != nil {
+	if err := byColumn("scan_type", func(k string, n int64) { stats.ByScanType[scan.ScanType(k)] = n }); err != nil {
 		return nil, fmt.Errorf("failed to get scan type stats: %w", err)
 	}
-	defer scanTypeRows.Close()
-
-	for scanTypeRows.Next() {
-		var scanType string
-		var count int64
-		if err := scanTypeRows.Scan(&scanType, &count); err != nil {
-			return nil, err
-		}
-		stats.ByScanType[scan.ScanType(scanType)] = count
-	}
-	if err := scanTypeRows.Err(); err != nil {
-		return nil, fmt.Errorf("failed to iterate scan type rows: %w", err)
-	}
-
 	return stats, nil
 }
 

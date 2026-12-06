@@ -1,9 +1,10 @@
 package threatalert
 
 import (
-	"fmt"
 	"net/url"
 	"strings"
+
+	"github.com/openctemio/openctem/server/pkg/notifymsg"
 
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
@@ -238,13 +239,6 @@ func HostNames(assets []Asset, limit int) []string {
 	return names
 }
 
-func plural(n int, one, many string) string {
-	if n == 1 {
-		return one
-	}
-	return many
-}
-
 // Sentence says the counts in the words the console uses, zero parts left
 // out: "3 hosts confirmed, 1 likely, 2 possibly affected, 2 internet-facing".
 // The first tier named carries the word "host".
@@ -255,10 +249,10 @@ func (c HostCounts) Sentence() string {
 			return
 		}
 		if len(parts) == 0 {
-			parts = append(parts, fmt.Sprintf("%d %s %s", n, plural(n, "host", "hosts"), word))
+			parts = append(parts, notifymsg.Counted(n, "host", "hosts")+" "+word)
 			return
 		}
-		parts = append(parts, fmt.Sprintf("%d %s", n, word))
+		parts = append(parts, notifymsg.Count(n)+" "+word)
 	}
 	tier(c.Confirmed, "confirmed")
 	tier(c.Likely, "likely")
@@ -267,7 +261,7 @@ func (c HostCounts) Sentence() string {
 		return "no hosts affected"
 	}
 	if c.InternetFacing > 0 {
-		parts = append(parts, fmt.Sprintf("%d internet-facing", c.InternetFacing))
+		parts = append(parts, notifymsg.Count(c.InternetFacing)+" internet-facing")
 	}
 	return strings.Join(parts, ", ")
 }

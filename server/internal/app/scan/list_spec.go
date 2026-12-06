@@ -27,11 +27,7 @@ func (s *Service) ListScansBySpec(ctx context.Context, tenantID string, spec *fi
 	if !ok {
 		return empty, errors.New("scan repository does not read by filter")
 	}
-	actor, err := filterspec.UserActor(filterspec.UserActorInput{TenantID: tid})
-	if err != nil {
-		return empty, err
-	}
-	w, err := filterspec.Compile(scan.WithListVisibility(spec, includeAdHoc), scan.ListFields, actor)
+	w, err := scan.CompileList(tid, spec, includeAdHoc)
 	if err != nil {
 		return empty, err
 	}

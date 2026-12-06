@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/openctemio/openctem/server/pkg/notifymsg"
+
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/threatalert"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -92,4 +94,30 @@ type namedAssets struct{ threatalert.PlannerStore }
 func (namedAssets) AffectedAssets(context.Context, shared.ID, string) ([]threatalert.Asset, error) {
 	return []threatalert.Asset{{AssetID: shared.NewID(), Name: "http://192.0.2.20", Kind: threatalert.MatchConfirmed},
 		{AssetID: shared.NewID(), Name: "https://192.0.2.20", Kind: threatalert.MatchConfirmed}}, nil
+}
+
+// Digest and summary text group large counts and agree nouns with them.
+func TestDigestTextPlainNumbers(t *testing.T) {
+	d := threatalert.Digest{Immediate: 1200, Digest: 1, Listed: 25000, Resolved: 0, KEV: 1, Top: []threatalert.DigestItem{
+		{VulnID: "CVE-2099-0001", Title: "CVE-2099-0001", ETS: 91, Confirmed: 2147483647, InternetFacing: 4096},
+	}}
+	title, body := digestText(d, false)
+	if title != "Emerging threats: 1,200 urgent, 1 new to review" {
+		t.Errorf("title %q", title)
+	}
+	for _, want := range []string{"1,200 urgent", "25,000 listed only", "1 is in the CISA KEV catalog",
+		"2,147,483,647 hosts confirmed, 4,096 internet-facing"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("body misses %q: %s", want, body)
+		}
+	}
+	for _, s := range []string{title, strings.ReplaceAll(body, "CVE-2099-0001", "the vulnerability")} {
+		if p := notifymsg.RawTextProblems(s); len(p) != 0 {
+			t.Errorf("raw %q in %q", p, s)
+		}
+	}
+	baseline, _ := digestText(threatalert.Digest{Exploited: 1}, true)
+	if baseline != "Emerging threats: 1 actively exploited vulnerability affects your hosts today" {
+		t.Errorf("baseline %q", baseline)
+	}
 }
