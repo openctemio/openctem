@@ -47,6 +47,9 @@ import (
 	"github.com/openctemio/openctem/server/tools/lint/tenantsql"
 )
 
+// spreadColumn is the Column of a Scan whose destinations are one slice.
+const spreadColumn = "(destinations passed as a slice)"
+
 // Finding is one nullable column scanned into a type that cannot hold NULL.
 type Finding struct {
 	File   string // base name of the file holding the Scan call
@@ -109,12 +112,13 @@ type posSQL struct {
 }
 
 type funcInfo struct {
-	decl  *ast.FuncDecl
-	file  string
-	sql   []string
-	all   []posSQL // every folded string, SELECT or not, with its position
-	scans []*ast.CallExpr
-	calls []string // keys of package functions it calls
+	decl   *ast.FuncDecl
+	file   string
+	sql    []string
+	all    []posSQL // every folded string, SELECT or not, with its position
+	scans  []*ast.CallExpr
+	spread []*ast.CallExpr // x.Scan(dest...): destinations the check cannot type
+	calls  []string        // keys of package functions it calls
 }
 
 func check(fset *token.FileSet, files []*ast.File, info *types.Info, nullable map[string]bool) []Finding {
@@ -122,6 +126,17 @@ func check(fset *token.FileSet, files []*ast.File, info *types.Info, nullable ma
 	var out []Finding
 	seen := map[string]bool{}
 	for _, fi := range funcs {
+		// Destinations passed as one slice cannot be typed here, so any of
+		// them may be a string or a number: such a scan goes through
+		// scanNullAsZero, which decides per value at run time.
+		for _, sc := range fi.spread {
+			f := Finding{File: fi.file, Func: tenantsql.FuncName(fi.decl), Column: spreadColumn,
+				Type: "[]any", Line: fset.Position(sc.Pos()).Line}
+			if !seen[f.Key()] {
+				seen[f.Key()] = true
+				out = append(out, f)
+			}
+		}
 		if len(fi.sql) == 0 {
 			continue
 		}
@@ -153,6 +168,9 @@ func indexFuncs(fset *token.FileSet, files []*ast.File, info *types.Info) map[st
 	globals, helpers := tenantsql.PackageStrings(byPath)
 	funcs := map[string]*funcInfo{}
 	for path, f := range byPath {
+		if filepath.Base(path) == "null_scan.go" { // the helper itself
+			continue
+		}
 		for _, d := range f.Decls {
 			if fd, ok := d.(*ast.FuncDecl); ok && fd.Body != nil {
 				funcs[objKey(info.Defs[fd.Name])] = indexFunc(fd, filepath.Base(path), globals, helpers, info)
@@ -178,7 +196,11 @@ func indexFunc(fd *ast.FuncDecl, file string, globals, helpers map[string]ast.Ex
 			return true
 		}
 		if isScanCall(ce, info) {
-			fi.scans = append(fi.scans, ce)
+			if ce.Ellipsis.IsValid() {
+				fi.spread = append(fi.spread, ce)
+			} else {
+				fi.scans = append(fi.scans, ce)
+			}
 		}
 		if k := calleeKey(ce, info); k != "" {
 			fi.calls = append(fi.calls, k)

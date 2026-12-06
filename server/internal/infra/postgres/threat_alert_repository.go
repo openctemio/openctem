@@ -416,7 +416,7 @@ func scanAlert(s interface{ Scan(...any) error }, extra ...any) (*threatalert.Al
 		&a.Confirmed, &a.Likely, &a.Possible, &a.InternetFacing, &a.LastEventKind, &sourceAt, &eventAt,
 		&a.NotifiedLevel, &a.NotifiedTier, &notifiedAt, &a.DigestPending, &a.Held, &a.Baseline, &a.PlannedAt,
 		&ackAt, &resolvedAt, &a.CreatedAt, &a.UpdatedAt}
-	if err := s.Scan(append(dest, extra...)...); err != nil {
+	if err := scanNullAsZero(s, append(dest, extra...)...); err != nil {
 		return nil, err
 	}
 	a.Level, a.Tier, a.State = threatalert.Level(level), threatalert.Tier(tier), threatalert.State(state)

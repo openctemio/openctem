@@ -15,6 +15,7 @@ import (
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/pagination"
+	"github.com/openctemio/openctem/server/pkg/sqlnull"
 )
 
 // invalidProfileTypeMsg is returned for a profile_type outside the set the
@@ -122,7 +123,7 @@ func scanAttackerProfile(scanner ctemRowScanner) (AttackerProfileResponse, error
 	var p AttackerProfileResponse
 	var desc, assumptions, createdBy sql.NullString
 	var capabilities []byte
-	if err := scanner.Scan(
+	if err := sqlnull.ScanAsZero(scanner,
 		&p.ID, &p.Name, &p.ProfileType, &desc, &capabilities, &assumptions,
 		&p.IsDefault, &createdBy, &p.CreatedAt, &p.UpdatedAt,
 	); err != nil {

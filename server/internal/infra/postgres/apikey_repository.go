@@ -392,7 +392,7 @@ func (r *APIKeyRepository) scanAPIKeyRow(rows *sql.Rows, extra ...any) (*apikey.
 		&status, &expiresAt, &lastUsedAt, &lastUsedIP, &useCount,
 		&createdBy, &createdAt, &updatedAt, &revokedAt, &revokedBy,
 	}, extra...)
-	err := rows.Scan(dest...)
+	err := scanNullAsZero(rows, dest...)
 	if err != nil {
 		return nil, fmt.Errorf("scan api key row: %w", err)
 	}

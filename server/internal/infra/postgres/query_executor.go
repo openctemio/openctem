@@ -110,7 +110,7 @@ func (e *QueryExecutor) Run(ctx context.Context, p *querylang.Plan) (*querylang.
 		for i := range vals {
 			ptrs[i] = &vals[i]
 		}
-		if err := rows.Scan(ptrs...); err != nil {
+		if err := scanNullAsZero(rows, ptrs...); err != nil {
 			return nil, fmt.Errorf("scan query row: %w", err)
 		}
 		for i, v := range vals {

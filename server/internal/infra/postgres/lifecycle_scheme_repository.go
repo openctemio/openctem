@@ -341,7 +341,7 @@ func (r *LifecycleSchemeRepository) SubStatusPublished(ctx context.Context, tena
 
 func scanLifecycleScheme(row rowScanner) (*findinglifecycle.Scheme, error) {
 	var d schemeRow
-	if err := row.Scan(d.targets()...); err != nil {
+	if err := scanNullAsZero(row, d.targets()...); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, err
 		}
@@ -352,7 +352,7 @@ func scanLifecycleScheme(row rowScanner) (*findinglifecycle.Scheme, error) {
 
 func scanLifecycleVersion(row rowScanner) (*findinglifecycle.Version, error) {
 	var d versionRow
-	if err := row.Scan(d.targets()...); err != nil {
+	if err := scanNullAsZero(row, d.targets()...); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, err
 		}
@@ -364,7 +364,7 @@ func scanLifecycleVersion(row rowScanner) (*findinglifecycle.Version, error) {
 func scanSchemeAndVersion(row rowScanner) (*findinglifecycle.Scheme, *findinglifecycle.Version, error) {
 	var s schemeRow
 	var v versionRow
-	if err := row.Scan(append(s.targets(), v.targets()...)...); err != nil {
+	if err := scanNullAsZero(row, append(s.targets(), v.targets()...)...); err != nil {
 		return nil, nil, fmt.Errorf("scan published lifecycle: %w", err)
 	}
 	scheme, err := s.scheme()

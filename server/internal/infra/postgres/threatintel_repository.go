@@ -449,7 +449,7 @@ func (r *EPSSRepository) CountTenantOpenAboveScores(ctx context.Context, tenantI
 	for i := range counts {
 		dest[i] = &counts[i]
 	}
-	if err := r.db.QueryRowContext(ctx, query, args...).Scan(dest...); err != nil {
+	if err := scanNullAsZero(r.db.QueryRowContext(ctx, query, args...), dest...); err != nil {
 		return nil, fmt.Errorf("failed to count tenant open findings above EPSS scores: %w", err)
 	}
 	return counts, nil

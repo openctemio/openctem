@@ -161,7 +161,7 @@ func scanSharedJob(row interface{ Scan(...any) error }, extra ...any) (sensorapp
 	)
 	dest := append([]any{&id, &tid, &j.TenantName, &j.Type, &j.Tool, &j.Status, &sensorID, &j.SensorName,
 		&j.CreatedAt, &started, &completed}, extra...)
-	if err := row.Scan(dest...); err != nil {
+	if err := scanNullAsZero(row, dest...); err != nil {
 		return j, err
 	}
 	var err error

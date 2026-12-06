@@ -71,7 +71,7 @@ func scanSummary(sc interface{ Scan(...any) error }, withComputed bool) (*explor
 	if withComputed {
 		dest = append(dest, &s.ComputedAt)
 	}
-	if err := sc.Scan(dest...); err != nil {
+	if err := scanNullAsZero(sc, dest...); err != nil {
 		return nil, err
 	}
 	if share.Valid {
