@@ -39,18 +39,11 @@ import {
 import type { SCMConnection } from '@/features/repositories/types/repository.types'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { useTranslation } from '@/context/i18n-provider'
+import { providerLabel } from '@/lib/provider-label'
 import {
   IntegrationList,
   integrationStatusGroup,
 } from '@/features/integrations/components/integration-list'
-
-// Only a problem (error) is coloured; the other states stay neutral.
-const PROVIDER_LABELS: Record<string, string> = {
-  github: 'GitHub',
-  gitlab: 'GitLab',
-  bitbucket: 'Bitbucket',
-  azure_devops: 'Azure DevOps',
-}
 
 export default function SCMConnectionsPage() {
   const { t } = useTranslation()
@@ -202,7 +195,7 @@ export default function SCMConnectionsPage() {
         ),
         cell: ({ row }) => (
           <Badge variant="outline" className="text-xs">
-            {PROVIDER_LABELS[row.original.provider] || row.original.provider}
+            {providerLabel(row.original.provider)}
           </Badge>
         ),
       },

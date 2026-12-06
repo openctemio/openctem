@@ -85,6 +85,7 @@ import {
   type IntegrationStatusGroup,
 } from '@/features/integrations/components/integration-list'
 import { useTranslation } from '@/context/i18n-provider'
+import { providerLabel } from '@/lib/provider-label'
 import { EmptyCell } from '@/features/shared/components/empty-cell'
 
 type TranslateFn = ReturnType<typeof useTranslation>['t']
@@ -112,15 +113,9 @@ function isInboundFindingStatus(s: string): boolean {
 // Provider helpers
 // ─────────────────────────────────────────────────────────
 
-const PROVIDER_LABELS: Record<string, string> = {
-  jira: 'Jira Cloud',
-  linear: 'Linear',
-  asana: 'Asana',
-}
-
 function getProviderLabel(provider: string, t: TranslateFn): string {
   if (provider === 'custom') return t('ticketingIntegration.provider.custom', 'Custom')
-  return PROVIDER_LABELS[provider] ?? provider
+  return providerLabel(provider)
 }
 
 /**

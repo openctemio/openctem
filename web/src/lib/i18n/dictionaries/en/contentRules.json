@@ -49,7 +49,7 @@
   "contentRules.matchers.remove": "Remove matcher {n}",
   "contentRules.matchers.title": "Matchers",
   "contentRules.new": "New rule",
-  "contentRules.noWrite": "You need the scans:content:write permission to change detection rules",
+  "contentRules.noWrite": "You need the “{permission}” permission to change detection rules",
   "contentRules.page.description": "Rules read the web responses your scans already fetch: technology rules name products and versions, sensitive-data rules find keys, tokens and internal names. A found secret is kept masked, never in full. Every scan records the rule versions it used.",
   "contentRules.platform.description": "Curated by the platform and updated with it. Every scan result is matched with them and with your rules.",
   "contentRules.platform.none": "No platform rule pack is installed yet.",

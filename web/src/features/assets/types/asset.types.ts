@@ -6,6 +6,7 @@
 
 import type { Status } from '@/features/shared/types'
 import type { CriticalityLevel } from '@/lib/criticality'
+import { SCM_LABELS } from '@/lib/provider-label'
 import {
   LEGACY_ASSET_CATEGORY_LABELS,
   type AssetPropertyKey,
@@ -662,14 +663,7 @@ export const REPO_VISIBILITY_LABELS: Record<RepoVisibility, string> = {
 export type SCMProvider =
   'github' | 'gitlab' | 'bitbucket' | 'azure_devops' | 'codecommit' | 'local'
 
-export const SCM_PROVIDER_LABELS: Record<SCMProvider, string> = {
-  github: 'GitHub',
-  gitlab: 'GitLab',
-  bitbucket: 'Bitbucket',
-  azure_devops: 'Azure DevOps',
-  codecommit: 'AWS CodeCommit',
-  local: 'Local',
-}
+export const SCM_PROVIDER_LABELS = SCM_LABELS as Record<SCMProvider, string>
 
 /**
  * RepositoryExtension represents extended data for repository assets.

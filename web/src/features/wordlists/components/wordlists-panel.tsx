@@ -1,5 +1,7 @@
 'use client'
 
+import { permissionName } from '@/lib/permissions/permission-name'
+import { nameOrUntitled } from '@/lib/display-name'
 import { useState } from 'react'
 import { ListPlus, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -54,7 +56,8 @@ export function WordlistsPanel() {
   const atLimit = !!data && lists.length >= data.limit
   const noWrite = t(
     'wordlists.noWrite',
-    'You need the scans:content:write permission to change wordlists'
+    'You need the “{permission}” permission to change wordlists',
+    { permission: permissionName('scans:content:write', t) }
   )
 
   if (error) {
@@ -127,10 +130,12 @@ export function WordlistsPanel() {
                 <TableRow>
                   <TableHead>{t('wordlists.col.name', 'Name')}</TableHead>
                   <TableHead className="text-end">{t('wordlists.col.labels', 'Labels')}</TableHead>
-                  <TableHead className="text-end">
+                  <TableHead className="text-end max-sm:hidden">
                     {t('wordlists.col.version', 'Version')}
                   </TableHead>
-                  <TableHead>{t('wordlists.col.updated', 'Updated')}</TableHead>
+                  <TableHead className="max-sm:hidden">
+                    {t('wordlists.col.updated', 'Updated')}
+                  </TableHead>
                   <TableHead>{t('wordlists.col.enabled', 'In use')}</TableHead>
                   <TableHead>
                     <span className="sr-only">{t('wordlists.col.actions', 'Actions')}</span>
@@ -141,7 +146,11 @@ export function WordlistsPanel() {
                 {lists.map((w) => (
                   <TableRow key={w.id} data-testid="wordlist-row">
                     <TableCell>
-                      <div className="font-medium break-words">{w.name}</div>
+                      <div className="font-medium break-words">{nameOrUntitled(w.name, t)}</div>
+                      {/* On a phone the Version and Updated columns give way to the switch and the actions. */}
+                      <div className="text-xs text-muted-foreground sm:hidden">
+                        {t('wordlists.versionValue', 'v{version}', { version: w.version })}
+                      </div>
                       {w.description && (
                         <div className="text-xs text-muted-foreground break-words">
                           {w.description}
@@ -149,12 +158,12 @@ export function WordlistsPanel() {
                       )}
                     </TableCell>
                     <TableCell className="text-end tabular-nums">{formatNumber(w.lines)}</TableCell>
-                    <TableCell className="text-end">
+                    <TableCell className="text-end max-sm:hidden">
                       <Badge variant="secondary" className="font-normal tabular-nums">
                         {t('wordlists.versionValue', 'v{version}', { version: w.version })}
                       </Badge>
                     </TableCell>
-                    <TableCell>
+                    <TableCell className="max-sm:hidden">
                       <RelativeTime date={w.updated_at} past className="text-sm" />
                     </TableCell>
                     <TableCell>

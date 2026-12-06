@@ -41,7 +41,14 @@ import { openFormHref } from '@/lib/open-form'
 import { safeInternalHref } from '@/lib/safe-href'
 import type { WidgetValue } from '../api/widget-data'
 import type { VizType, WidgetSpec } from '../api/widget-spec'
-import { reasonKeyOf, specOf, unitOf, widgetModel, type WidgetModel } from '../api/widget-adapter'
+import {
+  legacyTileTitle,
+  reasonKeyOf,
+  specOf,
+  unitOf,
+  widgetModel,
+  type WidgetModel,
+} from '../api/widget-adapter'
 import {
   defaultWidgetTitle,
   kitPolarity,
@@ -220,7 +227,7 @@ export function WidgetView({
       ? t('dashboards.widget.note', 'Note')
       : metric
         ? (defaultWidgetTitle(spec, t) ?? t(metricNameKey(metric), metric))
-        : t('dashboards.widget.legacy', 'Earlier tile'))
+        : legacyTileTitle(widget.widget_type, t))
 
   if (spec?.data.kind === 'note') {
     return (
