@@ -107,6 +107,10 @@ export function hasHiddenCharacters(value: string): boolean {
   return (
     /\r|\n/.test(value) ||
     new RegExp(BIDI_CONTROLS.source).test(value) ||
-    new RegExp(OTHER_CONTROLS.source).test(value.replace(OTHER_CONTROLS, (ch, offset: number, all: string) => (isEmojiJoiner(ch, offset, all) ? '' : ch)))
+    new RegExp(OTHER_CONTROLS.source).test(
+      value.replace(OTHER_CONTROLS, (ch, offset: number, all: string) =>
+        isEmojiJoiner(ch, offset, all) ? '' : ch
+      )
+    )
   )
 }

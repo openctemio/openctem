@@ -9,7 +9,7 @@
  * know (an import or an API client names its own) is shown as written.
  */
 import { isCredentialSource } from '@/features/credentials/components/credential-list-parts'
-import { findingSourceLabel, isKnownFindingSource } from '@/features/findings/lib/finding-detail'
+import { findingSourceLabel, isKnownFindingSource } from '@/features/findings/lib/source-labels'
 
 type T = (key: string, fallback?: string, vars?: Record<string, string | number>) => string
 

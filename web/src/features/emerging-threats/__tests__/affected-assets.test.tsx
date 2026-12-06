@@ -113,10 +113,10 @@ describe('AffectedAssets', () => {
     const vn = screen.getByText('example.com.vn').closest('tr') as HTMLElement
     expect(hrefs(vn)).toEqual(['https:8443 /assets/s-vn'])
 
-    // An asset that is not named by a URL keeps its own row and link.
+    // An asset that is not named by a URL keeps its own row and link, its type in words.
     const plain = screen.getByRole('link', { name: 'web-01' })
     expect(plain).toHaveAttribute('href', '/assets/h1')
-    expect(within(plain.closest('tr') as HTMLElement).getByText('host')).toBeInTheDocument()
+    expect(within(plain.closest('tr') as HTMLElement).getByText('Host')).toBeInTheDocument()
   })
 
   it('says so when no asset is confirmed or likely, and still lists the possible ones', () => {

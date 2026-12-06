@@ -6,7 +6,7 @@
  */
 export function orderedOpenPoints(
   trend: readonly { date: string; findings_open: number }[],
-  now: number
+  now: number = Date.now()
 ): { date: string; open: number }[] {
   return trend
     .map((p) => ({ date: p.date, open: p.findings_open, at: Date.parse(p.date) }))

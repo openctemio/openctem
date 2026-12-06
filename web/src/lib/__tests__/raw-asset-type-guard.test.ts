@@ -25,7 +25,9 @@ describe('raw asset type in JSX', () => {
       readFileSync(file, 'utf8')
         .split('\n')
         .map((line, i) => ({ line, i }))
-        .filter(({ line }) => /^\s*\{[\w.?]+\.asset_type\}\s*$|>\{[\w.?]+\.asset_type\}</.test(line))
+        .filter(({ line }) =>
+          /^\s*\{[\w.?]+\.asset_type\}\s*$|>\{[\w.?]+\.asset_type\}</.test(line)
+        )
         .map(({ i }) => `${relative(SRC, file)}:${i + 1}`)
     )
     expect(offenders).toEqual([])

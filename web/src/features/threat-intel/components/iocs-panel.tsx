@@ -488,7 +488,8 @@ function IOCMatchesSection({ iocId }: { iocId: string }) {
                   href={`/findings/${m.finding_id}`}
                   className="mt-1 inline-block break-words text-primary hover:underline"
                 >
-                  {m.finding_title || t('threatIntel.detections.untitledFinding', 'Open the finding')}
+                  {m.finding_title ||
+                    t('threatIntel.detections.untitledFinding', 'Open the finding')}
                 </Link>
               )}
             </li>

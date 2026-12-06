@@ -170,7 +170,7 @@ export function ProgramHealthView() {
   // The stored history, ending at today's live open count (the same figure
   // as the rest of the page), so the trend never ends on yesterday's snapshot.
   const openPoints = useMemo(() => {
-    const points = orderedOpenPoints(riskTrend ?? [], Date.now())
+    const points = orderedOpenPoints(riskTrend ?? [])
     if (!summary || summary.scoped) return summary?.scoped ? [] : points
     return points.length > 0
       ? [...points.slice(0, -1), { ...points[points.length - 1], open: summary.findings_total }]
