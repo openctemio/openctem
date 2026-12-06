@@ -207,6 +207,14 @@ WHERE n.oid IN (SELECT oid FROM app_schemas)
 -- -----------------------------------------------------------------------------
 -- 5. What the app may do, on today's objects...
 -- -----------------------------------------------------------------------------
+-- Sections 5 to 8 run as ONE transaction. The script runs again on every
+-- start, with the API already connected: run statement by statement, the
+-- REVOKE ALL below would leave the app with no table privilege until the
+-- GRANT after it (a running API's queries then fail with "permission
+-- denied"), and the app would hold write on the console identity tables until
+-- section 8 takes it back. Other sessions see the privileges before or after
+-- this block, never in between; a failed check rolls all of it back.
+BEGIN;
 SELECT format('REVOKE ALL ON ALL TABLES IN SCHEMA %I FROM %I', nspname, :'app_user') FROM app_schemas \gexec
 SELECT format('GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA %I TO %I', nspname, :'app_user') FROM app_schemas \gexec
 -- The migration tracking tables are read (the startup schema check, the
@@ -458,3 +466,5 @@ END
 $$;
 \echo 'least-privilege roles: ' :admin_user ' writes the console identity tables; ' :app_user ' no longer does'
 \endif
+
+COMMIT;
