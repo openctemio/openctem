@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
 	"time"
 
@@ -398,6 +399,8 @@ func scanRequest(row rowScanner) (*scangov.Request, error) {
 		dst any
 	}{{def, &q.Definition}, {ch, &q.Changes}, {ev, &q.Evaluation}, {ap, &q.Approvals}} {
 		if err := json.Unmarshal(d.raw, d.dst); err != nil {
+			slog.Warn("scan approval request reads as expired: its stored detail cannot be read",
+				"request_id", id, "tenant_id", tid, "scan_id", sid, "error", err)
 			// A request this release cannot read cannot be decided or
 			// relied on: it reads as expired (fail closed: no approval,
 			// no run on it), with what it holds left empty, instead of

@@ -108,10 +108,13 @@ type Scan struct {
 	LastMissedAt     *time.Time
 	LastMissedReason string
 
-	// SettingsUnreadable names a stored setting (step_params, target_options,
-	// skipped_targets) this release could not read: the field is empty, the
-	// scheduler takes the scan out of the schedule, and a trigger refuses it
-	// until it is saved again. Read-only; never stored.
+	// SettingsUnreadable lists, comma-separated, the stored settings
+	// (step_params, target_options, skipped_targets) this release could not
+	// read. Those fields are empty in memory; the repository never writes
+	// them back (the stored value and the flag survive any save), the
+	// scheduler takes the scan out of the schedule, and triggering or
+	// activating it is refused until each setting is supplied again
+	// (SetStepParams, SetTargetOptions, SetSkippedTargets). Never stored.
 	SettingsUnreadable string
 	TotalRuns          int
 	SuccessfulRuns     int
@@ -770,6 +773,45 @@ func (s *Scan) Disable() error {
 	s.NextRunAt = nil
 	s.UpdatedAt = time.Now()
 	return nil
+}
+
+// SettingUnreadable reports whether the stored setting name could not be read.
+func (s *Scan) SettingUnreadable(name string) bool {
+	for _, n := range strings.Split(s.SettingsUnreadable, ",") {
+		if n == name {
+			return true
+		}
+	}
+	return false
+}
+
+// MarkSettingUnreadable records that the stored setting name could not be read.
+func (s *Scan) MarkSettingUnreadable(name string) {
+	if s.SettingUnreadable(name) {
+		return
+	}
+	if s.SettingsUnreadable == "" {
+		s.SettingsUnreadable = name
+		return
+	}
+	s.SettingsUnreadable += "," + name
+}
+
+// settingSupplied clears the unreadable mark of a setting given again.
+func (s *Scan) settingSupplied(name string) {
+	var keep []string
+	for _, n := range strings.Split(s.SettingsUnreadable, ",") {
+		if n != "" && n != name {
+			keep = append(keep, n)
+		}
+	}
+	s.SettingsUnreadable = strings.Join(keep, ",")
+}
+
+// SetSkippedTargets replaces the targets the scan leaves out.
+func (s *Scan) SetSkippedTargets(t []SkippedTarget) {
+	s.SkippedTargets = t
+	s.settingSupplied("skipped_targets")
 }
 
 // Reason codes of a missed scheduled occurrence (scans.last_missed_reason).

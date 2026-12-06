@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/lib/pq"
@@ -375,6 +376,9 @@ func scanProgram(row interface{ Scan(...any) error }) (*bountyprogram.Program, e
 		// the next sync fetches the change again.
 		if err := json.Unmarshal(pendingItems, &pending.Items); err == nil {
 			p.Pending = pending
+		} else {
+			slog.Warn("bounty program: pending scope change not offered, its stored items cannot be read",
+				"program_id", id, "tenant_id", tenantID, "error", err)
 		}
 	}
 	p.ID, _ = shared.IDFromString(id)
@@ -387,7 +391,7 @@ func scanProgram(row interface{ Scan(...any) error }) (*bountyprogram.Program, e
 	// Rules stay strict: they carry the rate limit and identification the
 	// program's scans must honor, so a program whose rules cannot be read
 	// is not served (and its scans not run) rather than run without them.
-	p.ScopeItems = decodeProgramItems(items)
+	p.ScopeItems = decodeProgramItems(items, id)
 	p.AcceptedBy, p.GroupID, p.CreatedBy = idPtr(acceptedBy), idPtr(groupID), idPtr(createdBy)
 	p.PublicProgramID = idPtr(publicID)
 	if acceptedAt.Valid {
@@ -584,17 +588,21 @@ func (r *BountyProgramRepository) PrivateProgramIDs(ctx context.Context, tenantI
 // organization's program list. The scope entries the program governs are
 // kept in scope_targets; the next sync compares against freshly fetched
 // items and writes the list again.
-func decodeProgramItems(raw []byte) []bountyprogram.Item {
+func decodeProgramItems(raw []byte, programID string) []bountyprogram.Item {
 	var elems []json.RawMessage
 	if err := json.Unmarshal(raw, &elems); err != nil {
+		slog.Warn("bounty program: stored scope items cannot be read", "program_id", programID, "error", err)
 		return nil
 	}
 	out := make([]bountyprogram.Item, 0, len(elems))
 	for _, e := range elems {
 		var it bountyprogram.Item
-		if err := json.Unmarshal(e, &it); err == nil {
-			out = append(out, it)
+		if err := json.Unmarshal(e, &it); err != nil {
+			slog.Warn("bounty program: a stored scope item cannot be read and is left out",
+				"program_id", programID, "error", err)
+			continue
 		}
+		out = append(out, it)
 	}
 	return out
 }
