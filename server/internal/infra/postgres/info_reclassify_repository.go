@@ -114,7 +114,7 @@ func (r *InfoReclassifyRepository) InfoFindings(ctx context.Context, tenantID sh
 			first, last sql.NullTime
 			tags        pq.StringArray
 		)
-		if err := rows.Scan(&id, &asset, &f.Tool, &f.RuleID, &f.Title, &f.Matcher, &f.URL, &f.Severity,
+		if err := scanNullAsZero(rows, &id, &asset, &f.Tool, &f.RuleID, &f.Title, &f.Matcher, &f.URL, &f.Severity,
 			&tags, &first, &last, &f.Held); err != nil {
 			return nil, fmt.Errorf("scan info finding: %w", err)
 		}

@@ -579,7 +579,7 @@ func (r *DashboardRepository) GetRiskTrend(ctx context.Context, tenantID shared.
 		var p module.RiskTrendPoint
 		var d time.Time
 		var rv, pv sql.NullInt64
-		if err := rows.Scan(&d, &p.RiskScoreAvg, &p.FindingsOpen, &p.SLACompliancePct,
+		if err := scanNullAsZero(rows, &d, &p.RiskScoreAvg, &p.FindingsOpen, &p.SLACompliancePct,
 			&p.P0Open, &p.P1Open, &p.P2Open, &p.P3Open, &rv, &pv); err != nil {
 			return nil, fmt.Errorf("scan risk trend: %w", err)
 		}

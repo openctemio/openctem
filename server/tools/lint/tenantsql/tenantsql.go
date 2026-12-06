@@ -466,3 +466,26 @@ func singleReturn(fd *ast.FuncDecl) ast.Expr {
 	}
 	return r.Results[0]
 }
+
+// PackageStrings is packageStrings for other checks over the same package
+// (tools/lint/nullscan): the package-level strings and query helpers.
+func PackageStrings(files map[string]*ast.File) (globals, funcs map[string]ast.Expr) {
+	return packageStrings(files)
+}
+
+// FuncSQL folds the SQL text one function sends to the driver, as the
+// tenantless check sees it, and reports every string value in source order.
+func FuncSQL(fd *ast.FuncDecl, globals, funcs map[string]ast.Expr, report func(sql string, pos token.Pos)) {
+	if fd.Body == nil {
+		return
+	}
+	ev := &evaluator{globals: globals, funcs: funcs, locals: map[string]string{}}
+	if fd.Recv != nil && len(fd.Recv.List) > 0 && len(fd.Recv.List[0].Names) > 0 {
+		ev.recv = fd.Recv.List[0].Names[0].Name
+		ev.recvType = strings.TrimSuffix(funcName(fd), "."+fd.Name.Name)
+	}
+	ev.walk(fd.Body, report)
+}
+
+// FuncName is the "Type.Method" or "func" key the checks use.
+func FuncName(fd *ast.FuncDecl) string { return funcName(fd) }

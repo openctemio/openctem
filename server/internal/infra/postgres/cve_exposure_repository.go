@@ -339,7 +339,7 @@ func (r *FindingRepository) cveExposureIntel(ctx context.Context, tx *sql.Tx, q 
 	defer rows.Close()
 	for rows.Next() {
 		var a vulnerability.CVEAlias
-		if err := rows.Scan(&a.ID, &a.Source, &a.SyncedAt); err != nil {
+		if err := scanNullAsZero(rows, &a.ID, &a.Source, &a.SyncedAt); err != nil {
 			return fmt.Errorf("scan cve alias: %w", err)
 		}
 		out.Intel.Aliases = append(out.Intel.Aliases, a)

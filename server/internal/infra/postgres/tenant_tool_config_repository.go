@@ -527,7 +527,7 @@ func (r *TenantToolConfigRepository) scanToolWithConfig(rows *sql.Rows) (*tool.T
 		minVersion     sql.NullString
 	)
 
-	err := rows.Scan(
+	err := scanNullAsZero(rows,
 		&toolID, &toolTenantID, &t.Name, &t.DisplayName, &description, &logoURL,
 		&categoryID, &installMethod, &installCmd, &updateCmd,
 		&versionCmd, &versionRegex, &currentVersion, &latestVersion,
@@ -699,7 +699,7 @@ func (r *TenantToolConfigRepository) scanConfig(row *sql.Row) (*tool.TenantToolC
 		updatedBy       sql.NullString
 	)
 
-	err := row.Scan(
+	err := scanNullAsZero(row,
 		&id,
 		&tenantID,
 		&toolID,
@@ -758,7 +758,7 @@ func (r *TenantToolConfigRepository) scanConfigFromRows(rows *sql.Rows) (*tool.T
 		updatedBy       sql.NullString
 	)
 
-	err := rows.Scan(
+	err := scanNullAsZero(rows,
 		&id,
 		&tenantID,
 		&toolID,

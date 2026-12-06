@@ -816,7 +816,7 @@ func (r *ScanRepository) readScan(reader scanRowReader) (*scan.Scan, error) {
 		managedBy           string
 	)
 
-	err := reader.Scan(
+	err := scanNullAsZero(reader,
 		&id,
 		&tenantID,
 		&s.Name,

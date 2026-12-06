@@ -1026,8 +1026,8 @@ func (r *AssetGroupRepository) GetGroupFindings(ctx context.Context, groupID sha
 			discoveredAt sql.NullTime
 		)
 
-		if err := rows.Scan(&id, &title, &severity, &status, &assetID, &assetName, &assetType, &discoveredAt); err != nil {
-			continue
+		if err := scanNullAsZero(rows, &id, &title, &severity, &status, &assetID, &assetName, &assetType, &discoveredAt); err != nil {
+			return pagination.Result[*assetgroup.GroupFinding]{}, fmt.Errorf("failed to scan asset group finding: %w", err)
 		}
 
 		fid, _ := shared.IDFromString(id)

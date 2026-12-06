@@ -449,7 +449,7 @@ func (r *EPSSRepository) CountTenantOpenAboveScores(ctx context.Context, tenantI
 	for i := range counts {
 		dest[i] = &counts[i]
 	}
-	if err := r.db.QueryRowContext(ctx, query, args...).Scan(dest...); err != nil {
+	if err := scanNullAsZero(r.db.QueryRowContext(ctx, query, args...), dest...); err != nil {
 		return nil, fmt.Errorf("failed to count tenant open findings above EPSS scores: %w", err)
 	}
 	return counts, nil
@@ -1148,7 +1148,7 @@ func (r *SyncStatusRepository) scanSyncStatus(row *sql.Row) (*threatintel.SyncSt
 		updatedAt         time.Time
 	)
 
-	err := row.Scan(&id, &sourceName, &lastSyncAt, &lastSyncStatus, &lastSyncError,
+	err := scanNullAsZero(row, &id, &sourceName, &lastSyncAt, &lastSyncStatus, &lastSyncError,
 		&recordsSynced, &syncDurationMs, &nextSyncAt, &syncIntervalHours,
 		&isEnabled, &metadataJSON, &createdAt, &updatedAt)
 	if err != nil {
@@ -1221,7 +1221,7 @@ func (r *SyncStatusRepository) scanSyncStatuses(rows *sql.Rows) ([]*threatintel.
 			updatedAt         time.Time
 		)
 
-		err := rows.Scan(&id, &sourceName, &lastSyncAt, &lastSyncStatus, &lastSyncError,
+		err := scanNullAsZero(rows, &id, &sourceName, &lastSyncAt, &lastSyncStatus, &lastSyncError,
 			&recordsSynced, &syncDurationMs, &nextSyncAt, &syncIntervalHours,
 			&isEnabled, &metadataJSON, &createdAt, &updatedAt)
 		if err != nil {

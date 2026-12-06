@@ -322,7 +322,7 @@ func (r *VEXStatementRepository) queryFindingRefs(ctx context.Context, query str
 			ids                pq.StringArray
 			f                  vex.FindingRef
 		)
-		if err := rows.Scan(&id, &asset, &product, &f.Version, &f.Status, &f.Source, &f.ClosureReason, &f.Verification,
+		if err := scanNullAsZero(rows, &id, &asset, &product, &f.Version, &f.Status, &f.Source, &f.ClosureReason, &f.Verification,
 			&stmt, &vexAt, &ids); err != nil {
 			return nil, fmt.Errorf("scan vex finding: %w", err)
 		}

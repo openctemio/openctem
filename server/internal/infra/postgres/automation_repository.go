@@ -347,7 +347,7 @@ func scanAutomationWith(row interface{ Scan(dest ...any) error }, extra ...any) 
 		&publishedVer,
 		&w.MaxChangesPerRun,
 	}
-	if err := row.Scan(append(dest, extra...)...); err != nil {
+	if err := scanNullAsZero(row, append(dest, extra...)...); err != nil {
 		return nil, err
 	}
 	w.Mode = automation.Mode(mode)
@@ -385,7 +385,7 @@ func scanNode(rows *sql.Rows) (*automation.Node, error) {
 		config     []byte
 	)
 
-	err := rows.Scan(
+	err := scanNullAsZero(rows,
 		&id,
 		&workflowID,
 		&n.NodeKey,

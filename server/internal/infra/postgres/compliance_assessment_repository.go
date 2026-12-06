@@ -209,7 +209,7 @@ func (r *ComplianceAssessmentRepository) scanAssessment(scan func(dest ...any) e
 		createdAt, updatedAt                             time.Time
 	)
 
-	err := scan(
+	err := scanNullAsZero(scanFunc(scan),
 		&idStr, &tenantIDStr, &frameworkIDStr, &controlIDStr,
 		&status, &priority, &owner,
 		&notes, &evidenceType,
