@@ -274,6 +274,7 @@ func TestLeastPrivilegeRoles(t *testing.T) {
 			t.Errorf("app role was allowed on the console's tables: %s", q)
 		}
 	}
+	rerunIsAtomic(ctx, t, scratchAdmin, app, func() (string, error) { return run(adminVars...) })
 	adm := open(t, withUser(t, scratchAdmin, admRole, admPass))
 	exec1(ctx, t, adm, `INSERT INTO admin_users (user_id) VALUES (NULL)`)
 	exec1(ctx, t, adm, `INSERT INTO admin_sessions DEFAULT VALUES`)
@@ -488,4 +489,84 @@ func extensionMigratedLater(ctx context.Context, t *testing.T, migratorURL strin
 	if !dml {
 		t.Error("the extension's own table lost the app's DML (default privileges)")
 	}
+}
+
+// rerunIsAtomic: the script runs again on every start while the API is
+// connected. A superuser transaction holds the catalog row of a sequence, so
+// the re-run stops at its sequence grants, after the table REVOKE ALL and
+// GRANT. While it waits, the app must still see the privileges it had before
+// the run: it reads its tables (no window without privileges, which failed a
+// running API's queries with "permission denied") and still cannot write the
+// console's identity tables (no window with the full DML grant before section
+// 8 takes it back).
+func rerunIsAtomic(ctx context.Context, t *testing.T, scratchAdmin string, app *sql.DB, rerun func() (string, error)) {
+	t.Helper()
+	root := open(t, scratchAdmin)
+	holder, err := root.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = holder.Rollback() }()
+	var holderPID int
+	if err := holder.QueryRowContext(ctx, `SELECT pg_backend_pid()`).Scan(&holderPID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := holder.ExecContext(ctx, `GRANT SELECT ON SEQUENCE admin_users_id_seq TO PUBLIC`); err != nil {
+		t.Fatal(err)
+	}
+
+	type result struct {
+		out string
+		err error
+	}
+	done := make(chan result, 1)
+	go func() {
+		out, err := rerun()
+		done <- result{out, err}
+	}()
+
+	// Wait until the re-run is blocked behind the holder.
+	waiting := false
+	for deadline := time.Now().Add(30 * time.Second); time.Now().Before(deadline); time.Sleep(50 * time.Millisecond) {
+		if err := root.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM pg_stat_activity
+			WHERE datname = current_database() AND $1 = ANY(pg_blocking_pids(pid)))`, holderPID).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		if waiting {
+			break
+		}
+		select {
+		case r := <-done:
+			t.Fatalf("re-run finished without reaching the sequence grants: %v\n%s", r.err, r.out)
+		default:
+		}
+	}
+	if !waiting {
+		t.Fatal("re-run never blocked on the held sequence")
+	}
+
+	if _, err := app.ExecContext(ctx, `SELECT count(*) FROM findings`); err != nil {
+		t.Errorf("app lost its table privileges while the script re-ran: %v", err)
+	}
+	tx, err := app.BeginTx(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO admin_users (user_id) VALUES (NULL)`); err == nil {
+		t.Error("app could write admin_users while the script re-ran")
+	}
+	_ = tx.Rollback()
+
+	if err := holder.Rollback(); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case r := <-done:
+		if r.err != nil {
+			t.Fatalf("re-run failed: %v\n%s", r.err, r.out)
+		}
+	case <-time.After(time.Minute):
+		t.Fatal("re-run did not finish after the holder let go")
+	}
+	exec1(ctx, t, app, `SELECT count(*) FROM findings`)
 }

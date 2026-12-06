@@ -84,6 +84,13 @@ It is idempotent. It:
    it creates back from every role but their owner, on every run);
 7. verifies all of the above and fails (non-zero exit) if anything is off.
 
+Steps 5 to 7, and the console role's grants below, run as one transaction. The
+script runs on every `up` while the API may already be connected: other
+sessions see the privileges from before the run or after it, never the moment
+between the revoke and the grant (which failed the running API's queries with
+"permission denied" and briefly let the app write the console's tables). A
+failed check rolls the whole block back.
+
 Run it again after restoring a dump, or after someone applied a migration as a
 different role. That repairs ownership and grants.
 
