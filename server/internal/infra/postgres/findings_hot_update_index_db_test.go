@@ -1,6 +1,7 @@
 package postgres
 
 import (
+	"context"
 	"math"
 	"testing"
 
@@ -19,7 +20,7 @@ func TestFindingsNoIndexReadsUpdatedAt_DB(t *testing.T) {
 
 	indexes := func() []string {
 		t.Helper()
-		rows, err := db.Query(`
+		rows, err := db.QueryContext(context.Background(), `
 			SELECT i.relname
 			FROM pg_index x
 			JOIN pg_class i ON i.oid = x.indexrelid
