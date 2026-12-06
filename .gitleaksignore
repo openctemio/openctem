@@ -7,3 +7,5 @@ a3259a357b33a44c832ab98a2d2c9bfc137c3191:.github/workflows/ci.yml:generic-api-ke
 # Test fixture: fake credentials the all-in-one child-env test feeds in to prove they are scrubbed.
 e67b6f4f0a6ac8ca782a20aa102689d63558be44:deploy/allinone/child-env.test.sh:postgresql-connection-string:11
 e67b6f4f0a6ac8ca782a20aa102689d63558be44:deploy/allinone/child-env.test.sh:generic-credential-uri:13
+# Key name of a JSON field in the seed generator ("new_password"), not a credential; the next commit builds it from kPassword.
+8b239543a7f3ed18625e982da5a016a9459d4ee5:server/cmd/seed/consts.go:generic-password:16

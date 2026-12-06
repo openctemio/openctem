@@ -1942,6 +1942,11 @@ vars:
     type: string
     secret: true
     description: "Platform key for the `openai` provider."
+  - name: SEED_BOOTSTRAP_OUT
+    component: tool
+    group: "Administration tools"
+    type: path
+    description: "`seed`: path of a saved `bootstrap-admin -print-secrets` output. The synthetic-data generator reads the administrators' temporary passwords and the first owner's set-password link from it once, to sign in as them. Unset: the generator creates no console sign-ins."
   - name: BOOTSTRAP_SMTP_HOST
     component: tool
     group: "Administration tools"
