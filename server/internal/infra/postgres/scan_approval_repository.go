@@ -398,7 +398,14 @@ func scanRequest(row rowScanner) (*scangov.Request, error) {
 		dst any
 	}{{def, &q.Definition}, {ch, &q.Changes}, {ev, &q.Evaluation}, {ap, &q.Approvals}} {
 		if err := json.Unmarshal(d.raw, d.dst); err != nil {
-			return nil, fmt.Errorf("decode scan approval request: %w", err)
+			// A request this release cannot read cannot be decided or
+			// relied on: it reads as expired (fail closed: no approval,
+			// no run on it), with what it holds left empty, instead of
+			// failing the organization's whole list with a 500. A new
+			// request for the scan replaces it.
+			q.Definition, q.Changes, q.Evaluation, q.Approvals = scangov.Definition{}, nil, scangov.Evaluation{}, nil
+			q.Status = scangov.StatusExpired
+			break
 		}
 	}
 	q.RequestedBy, q.DecidedBy = requestedBy.String, decidedBy.String

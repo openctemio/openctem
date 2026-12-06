@@ -107,9 +107,15 @@ type Scan struct {
 	// code (MissReason*). Both clear when a later scheduled run starts.
 	LastMissedAt     *time.Time
 	LastMissedReason string
-	TotalRuns        int
-	SuccessfulRuns   int
-	FailedRuns       int
+
+	// SettingsUnreadable names a stored setting (step_params, target_options,
+	// skipped_targets) this release could not read: the field is empty, the
+	// scheduler takes the scan out of the schedule, and a trigger refuses it
+	// until it is saved again. Read-only; never stored.
+	SettingsUnreadable string
+	TotalRuns          int
+	SuccessfulRuns     int
+	FailedRuns         int
 	// PartialRuns counts runs that kept results but lost some work; neither a success nor a failure.
 	PartialRuns int
 	// BlockedRuns counts triggers that were refused before anything was
@@ -770,6 +776,9 @@ func (s *Scan) Disable() error {
 const (
 	MissReasonPlatformUnavailable = "platform_unavailable"
 	MissReasonOnceGraceExceeded   = "once_grace_exceeded"
+	// The scan's stored settings could not be read; it is taken out of the
+	// schedule until it is saved again.
+	MissReasonSettingsUnreadable = "settings_unreadable"
 )
 
 // RecordRun records the result of a scan run.

@@ -368,9 +368,13 @@ func scanProgram(row interface{ Scan(...any) error }) (*bountyprogram.Program, e
 		p.Sync.LastSyncedAt = &t
 	}
 	if pendingTerms.Valid {
-		p.Pending = &bountyprogram.PendingTerms{TermsSHA256: pendingTerms.String}
-		if err := json.Unmarshal(pendingItems, &p.Pending.Items); err != nil {
-			return nil, fmt.Errorf("decode pending items: %w", err)
+		pending := &bountyprogram.PendingTerms{TermsSHA256: pendingTerms.String}
+		// Pending scope items this release cannot read are not offered: the
+		// program reads without a pending change (so the list does not fail
+		// with a 500, and nobody can accept an empty or partial scope), and
+		// the next sync fetches the change again.
+		if err := json.Unmarshal(pendingItems, &pending.Items); err == nil {
+			p.Pending = pending
 		}
 	}
 	p.ID, _ = shared.IDFromString(id)
