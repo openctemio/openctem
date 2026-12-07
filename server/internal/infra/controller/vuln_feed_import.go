@@ -24,6 +24,12 @@ type CorpusEventEmitter interface {
 	Prune(ctx context.Context) (int64, error)
 }
 
+// SSVCEventEmitter is the optional part of the emitter that reports CISA SSVC
+// exploitation rises after an import.
+type SSVCEventEmitter interface {
+	EmitSSVC(ctx context.Context) (int, error)
+}
+
 // SetEventEmitter wires the vulnerability event log (nil: no events).
 func (c *VulnFeedImportController) SetEventEmitter(e CorpusEventEmitter) { c.events = e }
 
@@ -85,6 +91,13 @@ func (c *VulnFeedImportController) Reconcile(ctx context.Context) (int, error) {
 	if c.events != nil {
 		if _, eerr := c.events.EmitCorpus(ctx); eerr != nil {
 			c.logger.Warn("vulnerability events not emitted", "source", "corpus", "error", eerr)
+		}
+		// The CISA SSVC stream is applied by the import itself; its events are
+		// compared after the corpus ones so a CVE the import just added is tracked.
+		if se, ok := c.events.(SSVCEventEmitter); ok {
+			if _, eerr := se.EmitSSVC(ctx); eerr != nil {
+				c.logger.Warn("vulnerability events not emitted", "source", "ssvc", "error", eerr)
+			}
 		}
 		if _, perr := c.events.Prune(ctx); perr != nil {
 			c.logger.Warn("vulnerability events not pruned", "error", perr)

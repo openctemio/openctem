@@ -186,3 +186,23 @@ queue the priority recompute, reconcile the KEV flags, emit events), not only th
 - A release's copy the collector read longer ago than the feed's stale limit is a failed check (`source_stale`).
 
 Shipped: KEV and EPSS only from the signed release (see the flow above and [feed-transfer.md](feed-transfer.md), "KEV and EPSS"); the platform no longer fetches them itself.
+
+### CISA SSVC (the `ssvc` stream)
+
+The same signed intel manifest carries a third stream, `ssvc`: the SSVC decision points the CISA ADP
+container publishes in the CVE List records (CISA Vulnrichment): `exploitation` (`none`, `poc`, `active`),
+`automatable`, `technical_impact` and the container's date. Shipped:
+
+- The importer (`internal/app/vulnfeed`) reads the stream when it is newer than the copy held
+  (`vuln_ssvc_state.as_of`), parses it strictly (`vulnbundle.ParseIntelSSVC`: unknown exploitation values refuse
+  the stream, ids ascending, count as the manifest states) and replaces the global table `vuln_ssvc` in one
+  transaction (changed rows upserted, CVEs CISA dropped removed). A copy under 90 % of the stored rows is refused
+  (`ErrSSVCShrunk`). A release without the stream (an older collector) leaves the held copy untouched.
+- The alert planner reads `vuln_ssvc` next to KEV and EPSS: `active` scores 40 points with the basis
+  "exploited (CISA SSVC)", `poc` scores 20 with the basis `poc_public`; the strongest evidence wins and the
+  value counts as a public exploit for the possible-match check.
+- `EmitSSVC` writes an `ssvc_raised` event when a tracked CVE's value rises. The first apply is a baseline and
+  emits nothing.
+- Not in the findings priority score yet (it reads KEV and EPSS only); the stream shows in the vulnfeed status
+  metadata (`ssvc_as_of`, `ssvc_records`, `ssvc_sequence`), not as a feed card of its own.
+- Tables: `vuln_ssvc`, `vuln_ssvc_state`, global reference data with no tenant column.

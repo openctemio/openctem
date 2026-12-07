@@ -213,6 +213,7 @@ func (r *ThreatAlertRepository) Vuln(ctx context.Context, vulnID string, eventsS
 func (r *ThreatAlertRepository) cveVuln(ctx context.Context, vulnID string, eventsSince time.Time) (*threatalert.Vuln, error) {
 	v := threatalert.Vuln{ID: vulnID}
 	var sev, vector, desc, status, ransomware, lastKind sql.NullString
+	var ssvcExpl sql.NullString
 	var score, epss sql.NullFloat64
 	var published, kevAdded, lastAt, lastSource sql.NullTime
 	var inKEV, known bool
@@ -220,15 +221,16 @@ func (r *ThreatAlertRepository) cveVuln(ctx context.Context, vulnID string, even
 		SELECT r.cve_id IS NOT NULL OR k.cve_id IS NOT NULL OR e.cve_id IS NOT NULL OR ev.kind IS NOT NULL,
 			r.severity, r.cvss_vector, r.description, r.status, r.cvss_score, r.published_at,
 			k.cve_id IS NOT NULL, k.date_added::timestamptz, k.known_ransomware_campaign_use,
-			e.epss_score::float8, ev.kind, ev.at, ev.source_at
+			e.epss_score::float8, ev.kind, ev.at, ev.source_at, ss.exploitation
 		FROM (SELECT $1::text AS id) x
 		LEFT JOIN cve_records r ON r.cve_id = x.id
 		LEFT JOIN kev_catalog k ON k.cve_id = x.id
 		LEFT JOIN epss_scores e ON e.cve_id = x.id
+		LEFT JOIN vuln_ssvc ss ON ss.cve_id = x.id
 		LEFT JOIN LATERAL (
 			SELECT kind, at, source_at FROM vuln_events WHERE vuln_id = x.id AND at >= $2 ORDER BY at DESC, id DESC LIMIT 1
 		) ev ON true`, vulnID, eventsSince).
-		Scan(&known, &sev, &vector, &desc, &status, &score, &published, &inKEV, &kevAdded, &ransomware, &epss, &lastKind, &lastAt, &lastSource)
+		Scan(&known, &sev, &vector, &desc, &status, &score, &published, &inKEV, &kevAdded, &ransomware, &epss, &lastKind, &lastAt, &lastSource, &ssvcExpl)
 	if err != nil {
 		return nil, fmt.Errorf("vuln %s: %w", vulnID, err)
 	}
@@ -246,6 +248,7 @@ func (r *ThreatAlertRepository) cveVuln(ctx context.Context, vulnID string, even
 		v.Published = &t
 	}
 	v.InKEV = inKEV
+	v.SSVCExploitation = ssvcExpl.String
 	v.KEVRansomware = strings.EqualFold(ransomware.String, "Known")
 	if kevAdded.Valid {
 		t := kevAdded.Time

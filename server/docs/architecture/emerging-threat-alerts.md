@@ -83,7 +83,7 @@ stateDiagram-v2
 
 ```mermaid
 flowchart TD
-  B["Score: (exploitation + severity + exposure + freshness) x confidence<br/>confidence 1.0 confirmed, 0.8 likely, 0.5 possible, max 100<br/>exploitation: KEV or card vendor-confirmed / in the wild 40, card weaponised 30,<br/>card public PoC or EPSS >= 0.5 20, EPSS >= 0.1 10"] --> I{"Total >= immediate_threshold (70)<br/>and Exploitation >= 20?"}
+  B["Score: (exploitation + severity + exposure + freshness) x confidence<br/>confidence 1.0 confirmed, 0.8 likely, 0.5 possible, max 100<br/>exploitation: KEV, CISA SSVC active, or card vendor-confirmed / in the wild 40, card weaponised 30,<br/>card public PoC, CISA SSVC poc or EPSS >= 0.5 20, EPSS >= 0.1 10"] --> I{"Total >= immediate_threshold (70)<br/>and Exploitation >= 20?"}
   I -- yes --> T{"tier confirmed, or include_possible_in_immediate,<br/>or KEV on an internet-facing possible asset?"}
   T -- yes --> IM["immediate"]
   T -- no --> C
@@ -137,6 +137,11 @@ The importer's status metadata reports a refused cards stream in
     `kev_added`; removals are recorded without an event.
   - `EmitEPSS` after every EPSS refresh: tracked CVEs whose band (0.1, 0.5)
     rose emit `epss_crossed`.
+  - `EmitSSVC` after every import (the import controller): tracked CVEs whose
+    CISA SSVC exploitation rank rose (none 0, poc 1, active 2) emit
+    `ssvc_raised`. Nothing happens until a stream was applied, the first call
+    after that only records the ranks (the baseline), and a later call runs
+    only when a newer stream was applied since.
   - `Prune`: events older than two years.
 - The emitter compares stored state, so a sync an operator runs by hand is
   picked up by the next scheduled run, and a replay emits nothing.
