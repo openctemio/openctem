@@ -10,6 +10,7 @@ import (
 	vulneventapp "github.com/openctemio/openctem/server/internal/app/vulnevent"
 	"github.com/openctemio/openctem/server/pkg/domain/cvecorpus"
 	"github.com/openctemio/openctem/server/pkg/domain/threatintel"
+	"github.com/openctemio/openctem/server/pkg/domain/vulnmatch"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -44,7 +45,11 @@ func TestSSVCStoreAndEvents_DB(t *testing.T) {
 	// Ten tracked CVEs in the corpus; the emitter records their state.
 	cves := make([]cvecorpus.CVE, 0, 10)
 	for i := 1; i <= 10; i++ {
-		cves = append(cves, cvecorpus.CVE{ID: fmt.Sprintf("CVE-2097-%04d", i), Status: "Analyzed", Published: &published, Severity: "high"})
+		// A record without a range is not stored (ApplyPage skips it), so each carries one.
+		id := fmt.Sprintf("CVE-2097-%04d", i)
+		cves = append(cves, cvecorpus.CVE{ID: id, Status: "Analyzed", Published: &published, Severity: "high",
+			Ranges: []cvecorpus.Range{{Product: vulnmatch.CPE{Part: "a", Vendor: "acme-ssvc", Product: "widget"},
+				Range: vulnmatch.Range{VulnID: id, Scheme: vulnmatch.SchemeSemver, End: "1.0.0"}}}})
 	}
 	if _, err := corpus.ApplyPage(ctx, cves); err != nil {
 		t.Fatal(err)
