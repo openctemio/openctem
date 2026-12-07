@@ -68,7 +68,9 @@ Every writer is covered without code in the writer:
   keys of each one and of the assets that read it, up to two edges out (the
   addresses a name resolves to and the services on them), in one transaction.
   More than 5,000 assets in one tenant's batch go back to the queue for the
-  next batch, never dropped.
+  next batch, never dropped. Batches running side by side take the assets
+  they share in one order
+  ([asset ports](asset-ports.md#replicas-side-by-side), same lock).
 
 A change is visible to the filter after the next worker run (10 s by
 default). A soft-deleted asset has no keys. The queue depth is the gauge
