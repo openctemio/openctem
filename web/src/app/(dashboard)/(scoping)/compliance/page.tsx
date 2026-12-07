@@ -582,6 +582,7 @@ export default function CompliancePage() {
               />
             ) : (
               <MetricStrip
+                error={statsError && !apiStats ? statsError : undefined}
                 items={metrics}
                 listFirst
                 listEmpty={!loadingFrameworks && !frameworksError && frameworks.length === 0}

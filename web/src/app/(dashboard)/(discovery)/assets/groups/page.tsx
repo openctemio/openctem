@@ -122,7 +122,7 @@ export default function AssetGroupsPage() {
   const isPhone = useIsMobile()
 
   // Data hooks
-  const { data: stats, isLoading: statsLoading } = useAssetGroupStats()
+  const { data: stats, isLoading: statsLoading, isError: statsError } = useAssetGroupStats()
   const createAssetGroup = useCreateAssetGroup()
   const bulkOperations = useBulkAssetGroupOperations()
 
@@ -865,7 +865,12 @@ export default function AssetGroupsPage() {
 
           {/* On a phone the list starts sooner: both numbers are reachable there
               (the count in the title row, Criticality in the Filters sheet). */}
-          <MetricStrip loading={statsLoading} items={metrics} className="max-md:hidden" />
+          <MetricStrip
+            loading={statsLoading}
+            error={statsError}
+            items={metrics}
+            className="max-md:hidden"
+          />
 
           {/* The list's title row: its name and its one count (the groups the
               list shows, filters and search applied), then the list's actions. */}

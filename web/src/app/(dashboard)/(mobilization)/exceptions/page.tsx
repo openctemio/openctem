@@ -582,7 +582,12 @@ export default function ExceptionsPage() {
             )}
           />
 
-          <MetricStrip loading={isInitialLoading} items={metrics} listFirst />
+          <MetricStrip
+            loading={isInitialLoading}
+            error={error && !data ? error : undefined}
+            items={metrics}
+            listFirst
+          />
 
           <DataTable
             columns={columns}

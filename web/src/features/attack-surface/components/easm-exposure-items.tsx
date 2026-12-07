@@ -790,7 +790,12 @@ export function EASMExposureItems() {
 
   return (
     <ListSettle>
-      <MetricStrip loading={stats.isLoading && !s} items={metrics} listFirst />
+      <MetricStrip
+        loading={stats.isLoading && !s}
+        error={stats.error && !s ? stats.error : undefined}
+        items={metrics}
+        listFirst
+      />
       <ExposureTypeSummary
         counts={s?.by_category}
         selected={categories}

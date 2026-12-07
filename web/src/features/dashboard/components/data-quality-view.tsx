@@ -316,6 +316,7 @@ export function DataQualityView() {
                   )}
                 </p>
               </div>
+              {/* metric-error-ok: the figures come from the loaded scorecard; a failed first read shows the error state above */}
               <MetricStrip
                 items={[
                   {

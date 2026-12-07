@@ -5,6 +5,7 @@ import Link from '@/components/link'
 import { Delta, type DeltaTone } from '@/components/ui/delta'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Sparkline } from '@/components/ui/sparkline'
+import { useTranslation } from '@/context/i18n-provider'
 import { safeHref } from '@/lib/safe-href'
 import { cn } from '@/lib/utils'
 import { formatNumber } from '@/lib/app-locale'
@@ -118,6 +119,12 @@ export function phoneSpan(count: number, index: number, detailed = false): 2 | 3
 
 const PHONE_SPAN_CLASS = { 2: 'col-span-2', 3: 'col-span-3', 6: 'col-span-6' } as const
 
+/** The tooltip of a failed strip: a given reason text, else the standard one; none when nothing failed. */
+export function metricsFailure(error: unknown, standard: string): string | undefined {
+  if (!error) return undefined
+  return typeof error === 'string' && error.trim() !== '' ? error : standard
+}
+
 /**
  * A page's headline numbers as one divided strip (no corner icons, no card per
  * number); the list below stays the focus. Plain elements, not a definition
@@ -145,7 +152,7 @@ const PHONE_SPAN_CLASS = { 2: 'col-span-2', 3: 'col-span-3', 6: 'col-span-6' } a
 export function MetricStrip({
   items,
   loading = false,
-  error,
+  error: errorProp,
   embedded = false,
   listFirst = false,
   listEmpty = false,
@@ -153,8 +160,13 @@ export function MetricStrip({
 }: {
   items: MetricStripItem[]
   loading?: boolean
-  /** The numbers could not be read: the reason, shown as each value's tooltip. */
-  error?: string
+  /**
+   * The numbers could not be read. Pass the failed read's error (or a reason
+   * text): each value shows "—" with the reason as its tooltip. Pass it for
+   * every strip whose numbers come from a read that can fail; a strip over a
+   * failed list otherwise shows zeros that look like data.
+   */
+  error?: unknown
   /**
    * The strip sits inside another frame (a dashboard widget) that already
    * draws the border, fill and padding: no outer border or fill, the strip
@@ -178,6 +190,11 @@ export function MetricStrip({
   listEmpty?: boolean
   className?: string
 }) {
+  const { t } = useTranslation()
+  const error = metricsFailure(
+    errorProp,
+    t('common.metricsFailed', 'Could not read these numbers.')
+  )
   useSettleSignal(loading)
   if (process.env.NODE_ENV !== 'production' && items.length > METRIC_STRIP_MAX) {
     console.warn(

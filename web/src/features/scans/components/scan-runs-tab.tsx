@@ -239,6 +239,7 @@ function ScanRunsTable() {
   const {
     data: overview,
     isLoading: isLoadingStats,
+    error: statsError,
     isValidating: isValidatingStats,
     mutate: mutateStats,
   } = useScanManagementStats({
@@ -711,7 +712,14 @@ function ScanRunsTable() {
   const moreLabel = t('scans.runs.more', 'More actions')
 
   const noAccess = accessStateOf(error) === 'no_access'
-  const strip = <MetricStrip loading={isLoadingStats} items={metrics} listFirst />
+  const strip = (
+    <MetricStrip
+      loading={isLoadingStats}
+      error={statsError && !overview ? statsError : undefined}
+      items={metrics}
+      listFirst
+    />
+  )
   const total = data?.total ?? 0
 
   return (

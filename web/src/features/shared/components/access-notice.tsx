@@ -4,6 +4,7 @@ import type { ReactNode } from 'react'
 import { Lock, PackageX } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { useTranslation } from '@/context/i18n-provider'
+import { subjectText } from '@/lib/subject-text'
 import { describePermissionDenied } from '@/lib/api/permission-denied'
 
 export type AccessNoticeKind = 'no_access' | 'module_off' | 'module_unavailable'
@@ -45,7 +46,7 @@ export function AccessNotice({
   const { t } = useTranslation()
   const heading =
     kind === 'no_access'
-      ? t('common.noAccessTo', 'You do not have access to {title}', { title })
+      ? t('common.noAccessTo', 'You do not have access to {title}', { title: subjectText(title) })
       : kind === 'module_off'
         ? t('common.moduleOffFor', '{title} is not enabled for this organization', { title })
         : t('limits.access.unavailableTitle', 'Not available for this organization')

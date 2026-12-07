@@ -327,6 +327,10 @@ export function FixPlan() {
   const stripLoading = [isDefault ? list : openQ, overdueQ, mineQ].some(
     (q) => q.isLoading && !q.data
   )
+  // A refresh that fails keeps the numbers already read.
+  const stripError = [isDefault ? list : openQ, overdueQ, mineQ].find(
+    (q) => q.error && !q.data
+  )?.error
 
   const filtered = view !== 'open' || mine || overdue || campaignId !== '' || searchTerm !== ''
   const clearFilters = useCallback(() => setOnly({}), [setOnly])
@@ -406,7 +410,7 @@ export function FixPlan() {
 
   return (
     <>
-      <MetricStrip items={metrics} loading={stripLoading} listFirst />
+      <MetricStrip items={metrics} loading={stripLoading} error={stripError} listFirst />
       <DataTable
         columns={columns}
         data={rows}
