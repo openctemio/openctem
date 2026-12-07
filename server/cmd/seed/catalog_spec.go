@@ -37,13 +37,16 @@ const (
 	feedVuln        = "vulnfeed"
 	wordRefused     = "refused"
 	cvssV31         = "3.1"
+	cweXSS          = "CWE-79"
+	wordReviewed    = "reviewed"
+	wordNone        = "none"
 	catalogCVEBase  = 40000
 	catalogCVECount = 48 // one full cycle of every edge case below
 	catalogCVEYear  = "CVE-2099-"
 )
 
 var (
-	cveSeverities = []string{"none", critLow, "medium", critHigh, modCritical}
+	cveSeverities = []string{wordNone, critLow, critMedium, critHigh, modCritical}
 	cveStatuses   = []string{"Analyzed", "Modified", "Awaiting Analysis", "Undergoing Analysis", "Received", "Deferred", cveRejected}
 	cveVectors    = map[string]string{
 		cvssV31: "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:H/A:H",
@@ -51,7 +54,7 @@ var (
 		"4.0":   "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
 		"2.0":   "AV:N/AC:L/Au:N/C:P/I:P/A:P",
 	}
-	cweIDs = []string{"CWE-79", "CWE-89", cweInput, "CWE-22", "CWE-78", "CWE-119", "CWE-125", "CWE-287", "CWE-352", "CWE-416", "CWE-434", "CWE-502", "CWE-787", "CWE-918", "NVD-CWE-Other", "NVD-CWE-noinfo"}
+	cweIDs = []string{cweXSS, "CWE-89", cweInput, "CWE-22", "CWE-78", "CWE-119", "CWE-125", "CWE-287", "CWE-352", "CWE-416", "CWE-434", "CWE-502", "CWE-787", "CWE-918", "NVD-CWE-Other", "NVD-CWE-noinfo"}
 	// ghsaAlphabet is the alphabet GHSA ids use (the card validator's too).
 	ghsaAlphabet = "23456789cfghjmpqrvwx"
 )
@@ -174,16 +177,16 @@ func buildCVE(id string, now time.Time, seq int64) cveSpec {
 		c.Description = fmt.Sprintf("Synthetic weakness in example product %d: a remote attacker on a reachable example.com service can trigger the flaw (%s severity). Fixed in 2.%d.%d.", n%97, sev, n%9, n%5)
 	}
 	// Score by severity band; none is 0.0, critical reaches 10.0.
-	base := map[string]float64{"none": 0, critLow: 2.1, "medium": 5.4, critHigh: 7.6, modCritical: 9.3}[sev]
+	base := map[string]float64{wordNone: 0, critLow: 2.1, critMedium: 5.4, critHigh: 7.6, modCritical: 9.3}[sev]
 	score := base + float64(n%6)/10
 	switch {
 	case k == 5:
 		score, sev = 10.0, modCritical
-	case sev == "none":
+	case sev == wordNone:
 		score = 0.0
 	case sev == critLow && score >= 4:
 		score = 3.9
-	case sev == "medium" && score >= 7:
+	case sev == critMedium && score >= 7:
 		score = 6.9
 	case sev == critHigh && score >= 9:
 		score = 8.9

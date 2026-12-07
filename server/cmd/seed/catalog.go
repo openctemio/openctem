@@ -426,7 +426,7 @@ func (c *Catalog) writeEvents(ctx context.Context, specs []cveSpec) error {
 			case "epss_crossed":
 				detail["band"], detail["score"] = 2, s.EPSS
 			case "severity_up":
-				detail["from"], detail["to"] = "medium", critHigh
+				detail["from"], detail["to"] = critMedium, critHigh
 			}
 			if s.N%catalogCVECount == 30 {
 				detail["note"] = Truncate(MaxText(1800), 1800) // near the 2048-byte cap
@@ -471,7 +471,7 @@ type taxEntry struct {
 
 func taxonomyEntries() []taxEntry {
 	out := make([]taxEntry, 0, len(cweIDs)+16)
-	cwe := map[string]string{"CWE-79": "Cross-site Scripting", "CWE-89": "SQL Injection", cweInput: "Improper Input Validation", "CWE-22": "Path Traversal",
+	cwe := map[string]string{cweXSS: "Cross-site Scripting", "CWE-89": "SQL Injection", cweInput: "Improper Input Validation", "CWE-22": "Path Traversal",
 		"CWE-78": "OS Command Injection", "CWE-119": "Memory Buffer Bounds", "CWE-125": "Out-of-bounds Read", "CWE-287": "Improper Authentication",
 		"CWE-352": "Cross-Site Request Forgery", "CWE-416": "Use After Free", "CWE-434": "Unrestricted File Upload", "CWE-502": "Deserialization of Untrusted Data",
 		"CWE-787": "Out-of-bounds Write", "CWE-918": "Server-Side Request Forgery"}
@@ -605,14 +605,14 @@ func cardSpecs(cves []string) []cardSpec {
 		return dedupeStrings(out)
 	}
 	return []cardSpec{
-		{Num: 1, Level: modCritical, Exploit: "exploited_itw", State: "reviewed", Mode: "two_person", Vulns: pick(0, 2), ProdIdx: []int{0, 1}},
+		{Num: 1, Level: modCritical, Exploit: "exploited_itw", State: wordReviewed, Mode: modeTwoPerson, Vulns: pick(0, 2), ProdIdx: []int{0, 1}},
 		{Num: 2, Level: critHigh, Exploit: "poc_public", State: wordReported, Vulns: pick(1, 1), ProdIdx: []int{2}},
-		{Num: 3, Level: critHigh, Exploit: "weaponised", State: "reviewed", Mode: "single_review", Vulns: pick(2, 3), ProdIdx: []int{4, 5}},
-		{Num: 4, Level: "medium", Exploit: "vendor_confirmed_exploited", State: "reviewed", Mode: "two_person", Vulns: pick(3, 2), ProdIdx: []int{6}},
-		{Num: 5, Level: critLow, Exploit: "none", State: "reviewed", Mode: "two_person", Vulns: pick(4, 1), ProdIdx: []int{8}},
-		{Num: 6, Level: modCritical, Exploit: "weaponised", State: wordWithdrawn, Mode: "two_person", Vulns: pick(5, 2), ProdIdx: []int{9, 10}, Revisions: 3},
-		{Num: 7, Level: modCritical, Exploit: "exploited_itw", State: "reviewed", Mode: "two_person", Vulns: pick(6, 4), ProdIdx: []int{0, 2, 4, 5}, Long: true},
-		{Num: 8, Level: "medium", Exploit: "poc_public", State: wordReported, Vulns: pick(7, 2), ProdIdx: []int{12, 13}},
+		{Num: 3, Level: critHigh, Exploit: "weaponised", State: wordReviewed, Mode: "single_review", Vulns: pick(2, 3), ProdIdx: []int{4, 5}},
+		{Num: 4, Level: critMedium, Exploit: "vendor_confirmed_exploited", State: wordReviewed, Mode: modeTwoPerson, Vulns: pick(3, 2), ProdIdx: []int{6}},
+		{Num: 5, Level: critLow, Exploit: wordNone, State: wordReviewed, Mode: modeTwoPerson, Vulns: pick(4, 1), ProdIdx: []int{8}},
+		{Num: 6, Level: modCritical, Exploit: "weaponised", State: wordWithdrawn, Mode: modeTwoPerson, Vulns: pick(5, 2), ProdIdx: []int{9, 10}, Revisions: 3},
+		{Num: 7, Level: modCritical, Exploit: "exploited_itw", State: wordReviewed, Mode: modeTwoPerson, Vulns: pick(6, 4), ProdIdx: []int{0, 2, 4, 5}, Long: true},
+		{Num: 8, Level: critMedium, Exploit: "poc_public", State: wordReported, Vulns: pick(7, 2), ProdIdx: []int{12, 13}},
 	}
 }
 
@@ -682,7 +682,7 @@ func buildCard(sp cardSpec, rev int, now time.Time) *advisory.Card {
 	}
 	state := sp.State
 	if sp.Revisions == 3 {
-		state = []string{wordReported, "reviewed", wordWithdrawn}[rev-1]
+		state = []string{wordReported, wordReviewed, wordWithdrawn}[rev-1]
 	}
 	c.Review = advisory.Review{State: state, Author: "author1"}
 	if state != wordReported {
@@ -801,7 +801,7 @@ func (c *Catalog) writeFeedState(ctx context.Context) error {
 	}{
 		{nil, nil, ptr("sha256:" + hexd("bad-1")), modCritical, "Digest revoked: the package carried a vulnerable dependency.", 1},
 		{ptr("example/content-pack"), ptr("1.2.0"), nil, critHigh, EdgeText(0, 400), 2},
-		{ptr(strings.Repeat("p", 81)), ptr(strings.Repeat("9", 64)), nil, "medium", MaxText(2000), 3},
+		{ptr(strings.Repeat("p", 81)), ptr(strings.Repeat("9", 64)), nil, critMedium, MaxText(2000), 3},
 		{ptr("example/old-pack"), nil, nil, critLow, "The whole package is retired.", 4},
 	}
 	for _, r := range rev {
@@ -813,7 +813,7 @@ func (c *Catalog) writeFeedState(ctx context.Context) error {
 	}
 	feed := releasefeed.Feed{Kind: releasefeed.FeedKind, Sequence: 12, IssuedAt: c.Now.Add(-6 * time.Hour), ExpiresAt: c.Now.AddDate(0, 1, 0),
 		Releases:   []releasefeed.Release{{Version: "0.20.0", PublishedAt: c.Now.AddDate(0, -2, 0), NotesURL: "https://www.example.com/releases/0.20.0"}},
-		Advisories: []releasefeed.Advisory{{ID: "OCSA-2099-0001", Severity: "medium", Title: "Example advisory for an old release", Introduced: "0.1.0", FixedIn: "0.2.0", PublishedAt: c.Now.AddDate(0, -3, 0), URL: "https://www.example.com/advisories/OCSA-2099-0001"}},
+		Advisories: []releasefeed.Advisory{{ID: "OCSA-2099-0001", Severity: critMedium, Title: "Example advisory for an old release", Introduced: "0.1.0", FixedIn: "0.2.0", PublishedAt: c.Now.AddDate(0, -3, 0), URL: "https://www.example.com/advisories/OCSA-2099-0001"}},
 		Components: []releasefeed.Component{{Component: "sensor", Version: "0.20.0", PublishedAt: c.Now.AddDate(0, -2, 0), NotesURL: "https://www.example.com/releases/sensor-0.20.0", Digest: "sha256:" + hexd("sensor")}}}
 	fb, _ := json.Marshal(feed)
 	if err := c.exec(ctx, "version_check_state", `
