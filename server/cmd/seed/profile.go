@@ -52,7 +52,7 @@ type ProfileOptions struct {
 
 func registerProfileFlags() *ProfileOptions {
 	o := &ProfileOptions{}
-	flag.StringVar(&o.Profile, "profile", "", "full | volume | fill | probe | report (empty: run the -file SQL seed)")
+	flag.StringVar(&o.Profile, "profile", "", "full | volume | fill | catalog | probe | report (empty: run the -file SQL seed)")
 	flag.StringVar(&o.TenantSlug, scopeTenant, "seedfull-synthetic", "synthetic tenant for full/fill (must start with seedfull-)")
 	flag.StringVar(&o.VolumeSlug, "volume-tenant", "seedfull-volume", "synthetic tenant for volume")
 	flag.StringVar(&o.PeerSlug, "peer-tenant", "seedfull-peer", "second synthetic tenant (cross-tenant checks)")
@@ -174,10 +174,20 @@ func runProfile(o *ProfileOptions) error {
 				logf("api steps stopped: %v", err)
 			}
 		}
+		if err := runCatalog(ctx, db, o, logf); err != nil {
+			logf("catalog: %v", err)
+		}
 		if o.SkipFill {
 			break
 		}
 		if err := runFill(ctx, db, o, o.TenantSlug, logf); err != nil {
+			return err
+		}
+	case "catalog":
+		if err := runCatalog(ctx, db, o, logf); err != nil {
+			return err
+		}
+		if err := runReport(ctx, db, o, nil, logf); err != nil {
 			return err
 		}
 	case "fill":
@@ -299,4 +309,22 @@ func nonSynthetic(emails []string) []string {
 		}
 	}
 	return bad
+}
+
+// runCatalog writes the catalog and intel tables (reserved CVE-2099-* ids).
+func runCatalog(ctx context.Context, db *sql.DB, o *ProfileOptions, logf func(string, ...any)) error {
+	tid, err := tenantGuard(ctx, db, o.TenantSlug)
+	if err != nil {
+		return err
+	}
+	c := &Catalog{DB: db, Now: time.Now().UTC(), TenantID: tid, Log: logf}
+	start := time.Now()
+	err = c.Run(ctx)
+	for _, t := range catalogTables {
+		if n := c.Inserted[t]; n > 0 {
+			logf("catalog %-32s +%d", t, n)
+		}
+	}
+	logf("catalog done in %s", time.Since(start).Round(time.Second))
+	return err
 }
