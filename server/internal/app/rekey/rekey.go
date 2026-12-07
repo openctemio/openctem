@@ -70,6 +70,13 @@ type Options struct {
 	// Sweep scans every text/bytea/jsonb column for OLD-key ciphertext the
 	// registry does not cover.
 	Sweep bool
+	// SigningKeys are the server's APP_CONTENT_SIGNING_KEY and
+	// APP_TEMPLATE_SIGNING_KEY ("" = unset, derived from the encryption key).
+	SigningKeys SigningKeys
+	// AcceptSensorRePair lets an apply go ahead although it changes signing
+	// keys paired sensors hold (they must be paired again, or their template
+	// keys updated, afterwards).
+	AcceptSensorRePair bool
 }
 
 // Count is the outcome for one location.
@@ -98,6 +105,8 @@ type Report struct {
 	Failures  []Failure
 	NotCipher []Failure // values that are not ciphertext at all (left unchanged)
 	Unlisted  []Failure // sweep: OLD-key ciphertext outside the registry
+	// Pinned says which keys sensors hold change with this rotation.
+	Pinned    *PinnedReport
 	Committed bool
 }
 
@@ -199,6 +208,13 @@ func Run(ctx context.Context, db *sql.DB, k Keys, opt Options) (*Report, error) 
 	defer func() { _ = tx.Rollback() }()
 
 	rep := &Report{}
+	rep.Pinned, err = checkPinned(ctx, tx, k, opt.SigningKeys)
+	if err != nil {
+		return nil, fmt.Errorf("rekey: %w", err)
+	}
+	if opt.Apply && !opt.AcceptSensorRePair && len(rep.Pinned.Blocking()) > 0 {
+		return rep, ErrSensorKeysChange
+	}
 	for _, loc := range registry {
 		c, fails, err := loc.run(ctx, tx, ks)
 		if err != nil {

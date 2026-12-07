@@ -1,6 +1,6 @@
 // Command rekey re-encrypts every value stored under APP_ENCRYPTION_KEY with a
 // new key, in one database transaction. See internal/app/rekey for the list of
-// locations and docs/operations/encryption-key-rotation.md for the runbook.
+// locations and docs/deployment/encryption-key-rotation.md for the runbook.
 //
 // The keys are read from the environment only, never from flags, so they do
 // not appear in shell history or the process list, and they are never printed:
@@ -14,11 +14,22 @@
 //	REKEY_NEW_KEY    the key to re-encrypt them with
 //	REKEY_OLD_KEY_FORMAT / REKEY_NEW_KEY_FORMAT  optional: hex|base64|raw
 //	                 (default: detected from the length, like the server)
+//	APP_CONTENT_SIGNING_KEY, APP_TEMPLATE_SIGNING_KEY  the server's values,
+//	                 as set in the API container; unset means the keys are
+//	                 derived from the encryption key and change with it
 //
 // Usage:
 //
 //	rekey            dry run: re-encrypt inside a transaction, report, roll back
-//	rekey -apply     the same, then commit
+//	rekey -apply     the same, then commit. Refused while sensors hold
+//	                 signing keys that would change with the encryption key
+//	                 (APP_CONTENT_SIGNING_KEY or APP_TEMPLATE_SIGNING_KEY
+//	                 unset), unless -accept-sensor-re-pair is given
+//	rekey -write-signing-keys DIR
+//	                 write the signing keys the old key derives today
+//	                 (REKEY_OLD_KEY) into DIR, one file per unset variable,
+//	                 mode 600, never printed; set them on the API before the
+//	                 rotation so paired sensors keep working. No database.
 //	rekey -status    count the active API keys, SCIM tokens and sensor keys
 //	                 not yet re-hashed under the current key (reads the
 //	                 server's APP_ENCRYPTION_KEY and SENSOR_KEY_PEPPER). They
@@ -27,7 +38,9 @@
 //	                 while it is not.
 //
 // Exit status: 0 success, 1 a value neither key opens (or OLD-key ciphertext
-// outside the known locations; nothing committed), 2 usage or connection error.
+// outside the known locations; nothing committed), 2 usage or connection error,
+// 4 refused because paired sensors hold keys the rotation would change
+// (nothing written).
 package main
 
 import (
@@ -56,10 +69,16 @@ func main() {
 	sweep := flag.Bool("sweep", true, "also scan every text/bytea/jsonb column for OLD-key ciphertext outside the known locations")
 	timeout := flag.Duration("timeout", 10*time.Minute, "overall time limit")
 	status := flag.Bool("status", false, "count tokens still hashed with a previous key and exit")
+	acceptRePair := flag.Bool("accept-sensor-re-pair", false,
+		"apply although paired sensors hold signing keys derived from the old key; every such sensor must be paired again (and its template keys updated) afterwards")
+	writeKeys := flag.String("write-signing-keys", "", "write the signing keys REKEY_OLD_KEY derives into this directory (mode 600) and exit")
 	flag.Parse()
 
 	if *status {
 		os.Exit(runStatus(*timeout))
+	}
+	if *writeKeys != "" {
+		os.Exit(runWriteSigningKeys(*writeKeys))
 	}
 
 	if *apply && *dryRun {
@@ -91,9 +110,21 @@ func main() {
 	}
 	fmt.Printf("rekey: %s\n\n", mode)
 
-	rep, err := rekey.Run(ctx, db, keys, rekey.Options{Apply: *apply, Sweep: *sweep})
+	rep, err := rekey.Run(ctx, db, keys, rekey.Options{
+		Apply: *apply, Sweep: *sweep, AcceptSensorRePair: *acceptRePair,
+		SigningKeys: rekey.SigningKeys{
+			Content:  os.Getenv("APP_CONTENT_SIGNING_KEY"),
+			Template: os.Getenv("APP_TEMPLATE_SIGNING_KEY"),
+		},
+	})
+	if errors.Is(err, rekey.ErrSensorKeysChange) {
+		printPinned(os.Stderr, rep.Pinned)
+		printRefusal(rep.Pinned)
+		os.Exit(4)
+	}
 	if rep != nil {
 		printReport(rep)
+		printPinned(os.Stdout, rep.Pinned)
 	}
 	switch {
 	case errors.Is(err, rekey.ErrFailures):
