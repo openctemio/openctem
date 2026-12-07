@@ -66,3 +66,61 @@ func TestCITrustList_ScopeEntriesOneReadWithDataScope(t *testing.T) {
 		t.Fatalf("entries per trust: %v", got)
 	}
 }
+
+// A pattern another pattern of the same trust covers has no entry of its
+// own; the trust lists it as covered by the wider pattern, and a link that
+// still holds its own entry (a person's) is listed as it is.
+func TestCITrustList_CoveredPatterns(t *testing.T) {
+	tenant := shared.NewID()
+	a, b := shared.NewID(), shared.NewID()
+	wide, narrow, person := shared.NewID(), shared.NewID(), shared.NewID()
+	issuer := "https://git.example.com"
+	f := &trustScopeFake{
+		configs: []cirun.TrustConfig{
+			{ID: a, Name: "a", Provider: cirun.ProviderGitLab, Issuer: issuer, Enabled: true, ManageScope: true,
+				Rules: cirun.Rules{Repositories: []string{"team/*", "team/sub/app", "team/old/app"}}},
+			{ID: b, Name: "b", Provider: cirun.ProviderGitLab, Issuer: issuer, Enabled: true, ManageScope: true,
+				Rules: cirun.Rules{Repositories: []string{"beta/*", "beta/app"}}},
+		},
+		links: map[string][]scopedom.CITrustLink{
+			a.String(): {
+				{TrustConfigID: a, Pattern: "git.example.com/team/*", TargetID: &wide},
+				{TrustConfigID: a, Pattern: "git.example.com/team/old/app", TargetID: &narrow}, // not retired yet
+			},
+			// b: the wide pattern's entry was deleted by a person, so the
+			// narrow one is not covered; it keeps its own (person's) entry.
+			b.String(): {
+				{TrustConfigID: b, Pattern: "git.example.com/beta/*"},
+				{TrustConfigID: b, Pattern: "git.example.com/beta/app", TargetID: &person},
+			},
+		},
+	}
+	h := NewCIAdminHandler(f, nil, logger.NewNop())
+	w := httptest.NewRecorder()
+	h.ListTrustConfigs(w, tenantRequest(http.MethodGet, "/api/v1/ci/trust-configs", "", tenant))
+	var out CITrustConfigListResponse
+	if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil || w.Code != http.StatusOK {
+		t.Fatalf("%d %s", w.Code, w.Body.String())
+	}
+	got := map[string]map[string]CITrustScopeEntry{}
+	for _, d := range out.Data {
+		got[d.ID] = map[string]CITrustScopeEntry{}
+		for _, e := range d.ScopeEntries {
+			got[d.ID][e.Pattern] = e
+		}
+	}
+	ga := got[a.String()]
+	if len(ga) != 3 || ga["git.example.com/team/*"].ScopeTargetID != wide.String() || ga["git.example.com/team/*"].CoveredBy != "" {
+		t.Fatalf("trust a: %+v", ga)
+	}
+	if e := ga["git.example.com/team/sub/app"]; e.CoveredBy != "git.example.com/team/*" || e.ScopeTargetID != "" {
+		t.Fatalf("covered pattern: %+v", e)
+	}
+	if e := ga["git.example.com/team/old/app"]; e.ScopeTargetID != narrow.String() || e.CoveredBy != "" {
+		t.Fatalf("a pattern that still holds its entry: %+v", e)
+	}
+	gb := got[b.String()]
+	if len(gb) != 2 || gb["git.example.com/beta/app"].CoveredBy != "" || gb["git.example.com/beta/app"].ScopeTargetID != person.String() {
+		t.Fatalf("trust b: %+v", gb)
+	}
+}
