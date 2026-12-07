@@ -1338,9 +1338,7 @@ func (r *SSVCRepository) Replace(ctx context.Context, snap threatintel.SSVCSnaps
 	if stored > 0 && float64(len(snap.Entries)) < ssvcShrinkFloor*float64(stored) {
 		return false, fmt.Errorf("%w (%d entries, %d stored)", threatintel.ErrSSVCShrunk, len(snap.Entries), stored)
 	}
-	if _, err := tx.ExecContext(ctx, `CREATE TEMP TABLE ssvc_in (cve_id varchar(30) PRIMARY KEY) ON COMMIT DROP`); err != nil {
-		return false, fmt.Errorf("ssvc temp: %w", err)
-	}
+	keep := make([]string, 0, len(snap.Entries))
 	for i := 0; i < len(snap.Entries); i += ssvcBatch {
 		part := snap.Entries[i:min(i+ssvcBatch, len(snap.Entries))]
 		ids := make([]string, len(part))
@@ -1351,9 +1349,7 @@ func (r *SSVCRepository) Replace(ctx context.Context, snap threatintel.SSVCSnaps
 		for j, e := range part {
 			ids[j], expl[j], auto[j], impact[j], upd[j] = e.CVEID, e.Exploitation, e.Automatable, e.TechnicalImpact, e.Updated
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO ssvc_in (cve_id) SELECT unnest($1::text[])`, pq.Array(ids)); err != nil {
-			return false, fmt.Errorf("ssvc ids: %w", err)
-		}
+		keep = append(keep, ids...)
 		// Only rows that differ are written, so an hourly stream that changed a
 		// few hundred values does not rewrite the whole set.
 		if _, err := tx.ExecContext(ctx, `
@@ -1368,7 +1364,7 @@ func (r *SSVCRepository) Replace(ctx context.Context, snap threatintel.SSVCSnaps
 			return false, fmt.Errorf("ssvc upsert: %w", err)
 		}
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM vuln_ssvc s WHERE NOT EXISTS (SELECT 1 FROM ssvc_in i WHERE i.cve_id = s.cve_id)`); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM vuln_ssvc WHERE NOT (cve_id = ANY($1::text[]))`, pq.Array(keep)); err != nil {
 		return false, fmt.Errorf("ssvc removals: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, `
