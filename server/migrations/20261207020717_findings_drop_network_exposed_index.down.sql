@@ -1,0 +1,1 @@
+CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_findings_network_exposed ON findings USING btree (tenant_id) WHERE ((is_network_accessible = true) AND ((status)::text = ANY ((ARRAY['new'::character varying, 'confirmed'::character varying, 'in_progress'::character varying])::text[])));
