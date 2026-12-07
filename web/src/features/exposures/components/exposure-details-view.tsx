@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/context/i18n-provider'
 import { LeakedSecretField } from '@/features/credentials'
 import { copyToClipboard } from '@/lib/clipboard'
+import { detailLabel } from '../lib/detail-labels'
 import { cn } from '@/lib/utils'
 
 /**
@@ -18,43 +19,9 @@ import { cn } from '@/lib/utils'
  */
 export const REDACTED_VALUE = '********'
 
-/** `source_url` → `Source url` when there is no explicit label. */
-function humanizeKey(key: string): string {
-  const text = key.replace(/_/g, ' ')
-  return text.charAt(0).toUpperCase() + text.slice(1)
-}
-
 // A leaked credential's secret is served only as a mask and a keyed
 // fingerprint; both are rendered by LeakedSecretField, not in the grid.
 const LEAKED_SECRET_FIELDS = ['secret_value', 'secret_masked', 'secret_fingerprint']
-
-// Field labels mapping
-const FIELD_LABELS: Record<string, string> = {
-  credential_type: 'Type',
-  source_type: 'Source type',
-  source_url: 'Source URL',
-  source_name: 'Source',
-  database_host: 'Host',
-  database_name: 'Database',
-  database_port: 'Port',
-  database_type: 'Type',
-  username: 'Username',
-  email: 'Email',
-  domain: 'Domain',
-  identifier: 'Identifier',
-  ip_address: 'IP address',
-  file_path: 'File',
-  repository: 'Repository',
-  commit_hash: 'Commit',
-  branch: 'Branch',
-  line_number: 'Line',
-  breach_name: 'Breach',
-  breach_date: 'Date',
-  is_verified: 'Verified',
-  is_revoked: 'Revoked',
-  discovered_at: 'Discovered',
-  classification: 'Classification',
-}
 
 // Group fields by category
 const FIELD_GROUPS: Record<string, { icon: typeof Key; fields: string[] }> = {
@@ -203,7 +170,7 @@ export function ExposureDetailsView({
             </div>
             <div className="divide-y">
               {groupItems.map(({ key, value }) => (
-                <DetailRow key={key} label={FIELD_LABELS[key] || humanizeKey(key)} value={value} />
+                <DetailRow key={key} label={detailLabel(key)} value={value} />
               ))}
             </div>
           </div>
@@ -217,7 +184,7 @@ export function ExposureDetailsView({
           </div>
           <div className="divide-y">
             {ungroupedDetails.map(({ key, value }) => (
-              <DetailRow key={key} label={FIELD_LABELS[key] || humanizeKey(key)} value={value} />
+              <DetailRow key={key} label={detailLabel(key)} value={value} />
             ))}
           </div>
         </div>

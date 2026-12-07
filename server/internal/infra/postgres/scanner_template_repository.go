@@ -429,7 +429,7 @@ func (r *ScannerTemplateRepository) scanTemplate(row *sql.Row) (*scannertemplate
 		contentAuthor   sql.NullString
 	)
 
-	err := row.Scan(
+	err := scanNullAsZero(row,
 		&id,
 		&tenantID,
 		&sourceID,
@@ -524,7 +524,7 @@ func (r *ScannerTemplateRepository) scanTemplateFromRows(rows *sql.Rows) (*scann
 		contentAuthor   sql.NullString
 	)
 
-	err := rows.Scan(
+	err := scanNullAsZero(rows,
 		&id,
 		&tenantID,
 		&sourceID,

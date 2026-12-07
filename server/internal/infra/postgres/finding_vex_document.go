@@ -70,7 +70,7 @@ func (r *FindingRepository) MatchVEXDocument(ctx context.Context, tenantID share
 	var out []vulnerability.VEXCandidate
 	for rows.Next() {
 		var id, asset, status, source string
-		if err := rows.Scan(&id, &asset, &status, &source); err != nil {
+		if err := scanNullAsZero(rows, &id, &asset, &status, &source); err != nil {
 			return nil, fmt.Errorf("scan vex candidate: %w", err)
 		}
 		fid, err1 := shared.IDFromString(id)

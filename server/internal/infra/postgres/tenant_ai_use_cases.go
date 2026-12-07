@@ -51,6 +51,12 @@ func (j useCaseJSON) setting() aidom.UseCaseSetting {
 	}
 }
 
+// unreadableUseCaseSetting is a stored use case setting that did not decode:
+// off, with the narrowest data ceiling. Saving the use case replaces it.
+func unreadableUseCaseSetting() aidom.UseCaseSetting {
+	return aidom.UseCaseSetting{Mode: aidom.UseCaseOff, Ceiling: aidom.DataClassPublic, MinConfidence: aidom.DefaultMinConfidence}
+}
+
 // GetUseCases returns the organization's stored use case settings; a use
 // case it never saved is absent (the caller applies the default).
 func (r *TenantAISettingsRepository) GetUseCases(ctx context.Context, tenantID shared.ID) (aidom.UseCasePolicy, error) {
@@ -62,15 +68,24 @@ func (r *TenantAISettingsRepository) GetUseCases(ctx context.Context, tenantID s
 	if err != nil {
 		return nil, fmt.Errorf("read AI use cases: %w", err)
 	}
-	var stored map[string]useCaseJSON
+	var stored map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &stored); err != nil {
 		return nil, fmt.Errorf("decode AI use cases: %w", err)
 	}
 	out := make(aidom.UseCasePolicy, len(stored))
-	for k, v := range stored {
+	for k, rawSetting := range stored {
 		uc, err := aidom.ParseUseCase(k)
 		if err != nil {
 			continue // a retired use case: ignored
+		}
+		var v useCaseJSON
+		if err := json.Unmarshal(rawSetting, &v); err != nil {
+			// One use case's setting this release cannot read fails closed
+			// (off, public data only) instead of failing the organization's
+			// whole AI settings, and never falls back to the default (which
+			// could send more data than the organization allowed).
+			out[uc] = unreadableUseCaseSetting()
+			continue
 		}
 		out[uc] = v.setting()
 	}

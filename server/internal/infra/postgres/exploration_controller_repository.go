@@ -170,7 +170,7 @@ func (r *ExplorationControllerRepository) Runs(ctx context.Context, tenantID sha
 		var id shared.ID
 		var f exploration.RunFacts
 		var started, completed sql.NullTime
-		if err := rows.Scan(&id, &f.Status, &f.CreatedAt, &started, &completed); err != nil {
+		if err := scanNullAsZero(rows, &id, &f.Status, &f.CreatedAt, &started, &completed); err != nil {
 			return nil, err
 		}
 		if started.Valid {

@@ -448,7 +448,7 @@ func scanChange(r rowScanner, withDiff bool) (pagemon.Change, error) {
 	if withDiff {
 		dest = append(dest, &diff)
 	}
-	if err := r.Scan(dest...); err != nil {
+	if err := scanNullAsZero(r, dest...); err != nil {
 		return c, err
 	}
 	c.Severity = pagemon.Severity(sev)

@@ -63,7 +63,7 @@ func scanLivenessEvidence(rs rowScanner, extra ...any) (shared.ID, liveness.Evid
 		&kind, &e.LastCapability, &e.LastOutcome, &alive, &resolved,
 		&e.ReachFails, &rfs, &rfl, pq.Array(&reachObs),
 		&e.DNSFails, &dfs, &dfl, &e.NXCount, &nxs, &nxl, pq.Array(&nxObs))
-	if err := rs.Scan(append(dest, extra...)...); err != nil {
+	if err := scanNullAsZero(rs, append(dest, extra...)...); err != nil {
 		return shared.ID{}, e, err
 	}
 	aid, err := shared.IDFromString(id)

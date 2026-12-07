@@ -90,7 +90,7 @@ func (s *Service) applyTargetEdit(ctx context.Context, sc *scan.Scan, in UpdateS
 	}
 	// Targets skipped when the scan was saved no longer describe it.
 	if in.Targets != nil || in.AssetIDs != nil {
-		sc.SkippedTargets = nil
+		sc.SetSkippedTargets(nil)
 	}
 	return nil
 }

@@ -278,6 +278,9 @@ func (h *ScopeRuleHandler) ReconcileGroup(w http.ResponseWriter, r *http.Request
 
 // handleServiceError maps service errors to HTTP responses.
 func (h *ScopeRuleHandler) handleServiceError(w http.ResponseWriter, err error) {
+	if writeUniqueConflict(w, err) {
+		return
+	}
 	switch {
 	case shared.IsNotFound(err):
 		apierror.NotFound("Scope rule").WriteJSON(w)

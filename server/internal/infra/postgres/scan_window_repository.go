@@ -174,14 +174,18 @@ func scanWindowPolicy(row swRowScanner) (*swdom.Policy, error) {
 	}
 	p.Kind = swdom.Kind(kind)
 	p.GraceMinutes, p.RateLimitRPS, p.MaxConcurrent = grace, rate, maxConcur
+	// A stored setting of a shape this release cannot read leaves that field
+	// empty and marks the policy Unreadable (it then fails closed when
+	// evaluated) instead of failing the organization's whole list. An empty
+	// selector selects every target, so an unreadable one governs everything.
 	if err := json.Unmarshal(sel, &p.Selector); err != nil {
-		return nil, fmt.Errorf("scan window policy selector: %w", err)
+		p.Selector, p.Unreadable = swdom.Selector{}, true
 	}
 	if err := json.Unmarshal(slots, &p.Slots); err != nil {
-		return nil, fmt.Errorf("scan window policy slots: %w", err)
+		p.Slots, p.Unreadable = nil, true
 	}
 	if err := json.Unmarshal(oneOffs, &p.OneOffs); err != nil {
-		return nil, fmt.Errorf("scan window policy one-offs: %w", err)
+		p.OneOffs, p.Unreadable = nil, true
 	}
 	if createdBy.Valid {
 		if uid, err := shared.IDFromString(createdBy.String); err == nil {

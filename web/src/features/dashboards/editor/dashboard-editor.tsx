@@ -52,7 +52,7 @@ import type { Dashboard, DashboardKind, DashboardWidget } from '../api/dashboard
 import { updateDashboard, updateOrgDashboard } from '../api/use-dashboards-api'
 import type { DashboardData, WidgetValue } from '../api/widget-data'
 import type { CatalogMetric, WidgetSpec } from '../api/widget-spec'
-import { specOf } from '../api/widget-adapter'
+import { legacyTileTitle, specOf } from '../api/widget-adapter'
 import { rowsOnView } from '../components/dashboard-view'
 import { WidgetView } from '../components/widget-view'
 import {
@@ -174,7 +174,7 @@ export function DashboardEditor({ dashboard, kind, data, onExit }: DashboardEdit
       if (spec?.data.kind === 'note') return t('dashboards.widget.note', 'Note')
       if (spec?.data.metric)
         return defaultWidgetTitle(spec, t) ?? t(metricNameKey(spec.data.metric), spec.data.metric)
-      return t('dashboards.widget.legacy', 'Earlier tile')
+      return legacyTileTitle(w.widget_type, t)
     },
     [t]
   )

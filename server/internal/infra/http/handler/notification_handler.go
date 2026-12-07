@@ -374,6 +374,9 @@ func (h *NotificationHandler) extractTenantAndUser(w http.ResponseWriter, r *htt
 
 // handleServiceError maps domain/service errors to HTTP error responses.
 func (h *NotificationHandler) handleServiceError(w http.ResponseWriter, err error) {
+	if writeUniqueConflict(w, err) {
+		return
+	}
 	switch {
 	case errors.Is(err, notification.ErrNotificationNotFound):
 		apierror.NotFound("notification").WriteJSON(w)

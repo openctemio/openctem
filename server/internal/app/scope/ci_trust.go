@@ -28,6 +28,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/notifymsg"
+
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
 	scopedom "github.com/openctemio/openctem/server/pkg/domain/scope"
@@ -305,12 +307,12 @@ func (s *Service) activateProvenEntry(ctx context.Context, tenantID, targetID sh
 	}
 	msg := fmt.Sprintf("Scope entry %s put into effect by a verified CI run", t.Pattern())
 	if approvals > 0 {
-		msg = fmt.Sprintf("Scope entry %s proven by a verified CI run; it waits for %d approval(s)", t.Pattern(), approvals)
+		msg = fmt.Sprintf("Scope entry %s proven by a verified CI run; it waits for %s", t.Pattern(), notifymsg.Counted(approvals, "approval", "approvals"))
 	}
 	s.auditSystem(ctx, t, auditdom.ActionScopeTargetActivated, auditdom.SeverityMedium, msg, ciTrustAuditMeta(t, "", ""))
 	if approvals > 0 {
 		s.NotifyAdminsMsg(ctx, tenantID, "A CI scope entry waits for approval",
-			fmt.Sprintf("A verified pipeline ran under %s; it waits for %d approval(s) before it is in scope.", t.Pattern(), approvals),
+			fmt.Sprintf("A verified pipeline ran under %s; it waits for %s before it is in scope.", t.Pattern(), notifymsg.Counted(approvals, "approval", "approvals")),
 			notificationdom.Msg("scope.ci_entry_waiting", "pattern", t.Pattern(), "count", approvals))
 		s.logger.Info("proven ci scope entry waits for approval", "id", targetID.String(), "approvals", approvals)
 		return nil

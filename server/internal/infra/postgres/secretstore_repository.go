@@ -314,7 +314,7 @@ func (r *SecretStoreRepository) scanCredential(row *sql.Row) (*secretstore.Crede
 	var createdBy sql.NullString
 	var lastUsedAt, lastRotatedAt, expiresAt sql.NullTime
 
-	err := row.Scan(
+	err := scanNullAsZero(row,
 		&id,
 		&tenantID,
 		&c.Name,
@@ -361,7 +361,7 @@ func (r *SecretStoreRepository) scanCredentialRow(rows *sql.Rows) (*secretstore.
 	var createdBy sql.NullString
 	var lastUsedAt, lastRotatedAt, expiresAt sql.NullTime
 
-	err := rows.Scan(
+	err := scanNullAsZero(rows,
 		&id,
 		&tenantID,
 		&c.Name,

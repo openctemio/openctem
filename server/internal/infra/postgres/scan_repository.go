@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
+	"reflect"
 	"strings"
 	"time"
 
@@ -13,6 +15,7 @@ import (
 
 	"github.com/openctemio/openctem/server/pkg/domain/scan"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/filterspec"
 	"github.com/openctemio/openctem/server/pkg/pagination"
 )
 
@@ -231,6 +234,9 @@ func (r *ScanRepository) List(ctx context.Context, filter scan.Filter, page pagi
 		}
 		scans = append(scans, s)
 	}
+	if err := rows.Err(); err != nil {
+		return result, fmt.Errorf("failed to list scans: %w", err)
+	}
 
 	return pagination.NewResult(scans, total, page), nil
 }
@@ -306,8 +312,14 @@ func (r *ScanRepository) Update(ctx context.Context, s *scan.Scan) error {
 		    tags = $18, run_on_tenant_runner = $19, sensor_preference = $20, profile_id = $21, timeout_seconds = $22,
 		    max_retries = $23, retry_backoff_seconds = $24, status = $25,
 		    updated_at = $26, scan_zone_id = $28, ad_hoc = $29, schedule_rrule = NULLIF($30, ''), schedule_run_at = $31,
-		    target_options = $32, intensity = $33, skipped_targets = $34, rule_sources = NULLIF($35, ''),
-		    depth = $36, step_params = $37
+		    intensity = $33, rule_sources = NULLIF($35, ''),
+		    depth = $36,
+		    -- A setting that could not be read is never written back (it is
+		    -- empty in memory): the stored value, and with it the
+		    -- unreadable mark, survive any other change to the scan.
+		    step_params = CASE WHEN $38 THEN step_params ELSE $37 END,
+		    target_options = CASE WHEN $39 THEN target_options ELSE $32 END,
+		    skipped_targets = CASE WHEN $40 THEN skipped_targets ELSE $34 END
 		WHERE id = $1 AND tenant_id = $27
 	`
 
@@ -342,13 +354,16 @@ func (r *ScanRepository) Update(ctx context.Context, s *scan.Scan) error {
 		nullableIDString(s.ScanZoneID),
 		s.AdHoc, // $29
 		s.ScheduleRRule,
-		s.ScheduleRunAt,                // $31
-		targetOptions,                  // $32
-		string(s.EffectiveIntensity()), // $33
-		skipped,                        // $34
-		string(s.RuleSources),          // $35
-		string(s.EffectiveDepth()),     // $36
-		stepParams,                     // $37
+		s.ScheduleRunAt,                        // $31
+		targetOptions,                          // $32
+		string(s.EffectiveIntensity()),         // $33
+		skipped,                                // $34
+		string(s.RuleSources),                  // $35
+		string(s.EffectiveDepth()),             // $36
+		stepParams,                             // $37
+		s.SettingUnreadable("step_params"),     // $38
+		s.SettingUnreadable("target_options"),  // $39
+		s.SettingUnreadable("skipped_targets"), // $40
 	)
 
 	if err != nil {
@@ -442,15 +457,51 @@ func (r *ScanRepository) ListDueForExecution(ctx context.Context, now time.Time)
 	defer rows.Close()
 
 	var scans []*scan.Scan
+	var unreadable []*scan.Scan
 	for rows.Next() {
 		s, err := r.scanFromRows(rows)
 		if err != nil {
 			return nil, err
 		}
+		if s.SettingsUnreadable != "" {
+			// One scan's unreadable settings must not stop the scheduler for
+			// every tenant, nor run with guessed settings: it is left out
+			// and parked below.
+			unreadable = append(unreadable, s)
+			continue
+		}
 		scans = append(scans, s)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("failed to list due scans: %w", err)
+	}
+	_ = rows.Close()
+	for _, u := range unreadable {
+		if err := r.parkUnreadable(ctx, u, now); err != nil {
+			return nil, err
+		}
 	}
 
 	return scans, nil
+}
+
+// parkUnreadable takes a scheduled scan whose stored settings cannot be read
+// out of the schedule instead of running it with guessed settings: its next
+// run is cleared and the missed occurrence is recorded with the reason
+// settings_unreadable (shown on the scan; the scheduler's start-up warning
+// lists scans with a schedule and no next run). Saving the scan again
+// recomputes the next run. Tenant-scoped.
+func (r *ScanRepository) parkUnreadable(ctx context.Context, u *scan.Scan, now time.Time) error {
+	_, err := r.db.ExecContext(ctx, `
+		UPDATE scans SET next_run_at = NULL, last_missed_at = $3, last_missed_reason = $4
+		WHERE id = $1 AND tenant_id = $2`,
+		u.ID.String(), u.TenantID.String(), now, scan.MissReasonSettingsUnreadable)
+	if err != nil {
+		return fmt.Errorf("failed to park scan %s with unreadable settings: %w", u.ID, err)
+	}
+	slog.WarnContext(ctx, "scheduled scan taken out of the schedule: its stored settings cannot be read; save it again",
+		"scan_id", u.ID.String(), "tenant_id", u.TenantID.String(), "field", u.SettingsUnreadable)
+	return nil
 }
 
 // UpdateNextRunAt updates the next run time for a scan.
@@ -486,80 +537,59 @@ func (r *ScanRepository) SetOwner(ctx context.Context, tenantID, id shared.ID, p
 	return n == 1, nil
 }
 
-// GetStats returns aggregated statistics for scans.
+// GetStats returns the headline counts of the scans page. They count exactly
+// the rows the default scans list shows: the WHERE is compiled by
+// scan.CompileList with no request filter, the same builder the list uses,
+// so archived scans and unsaved quick scans are left out of both.
 func (r *ScanRepository) GetStats(ctx context.Context, tenantID shared.ID) (*scan.Stats, error) {
+	w, err := scan.CompileList(tenantID, &filterspec.Spec{}, false)
+	if err != nil {
+		return nil, fmt.Errorf("compile scan stats filter: %w", err)
+	}
+	if !strings.HasPrefix(w.SQL, scan.ListFields.TenantSQL+" = $") {
+		return nil, errUncompiledScanFilter
+	}
 	stats := &scan.Stats{
 		ByScheduleType: make(map[scan.ScheduleType]int64),
 		ByScanType:     make(map[scan.ScanType]int64),
 	}
 
-	// Get counts by status
-	query := `
-		SELECT
-			COUNT(*) as total,
-			COUNT(*) FILTER (WHERE status = 'active') as active,
-			COUNT(*) FILTER (WHERE status = 'paused') as paused,
-			COUNT(*) FILTER (WHERE status = 'disabled') as disabled
-		FROM scans
-		WHERE tenant_id = $1 AND ad_hoc = false
-	`
-	err := r.db.QueryRowContext(ctx, query, tenantID.String()).Scan(
+	// w.SQL comes from filterspec.Compile: registry constants and bound
+	// placeholders only.
+	query := `SELECT
+			COUNT(*),
+			COUNT(*) FILTER (WHERE status = 'active'),
+			COUNT(*) FILTER (WHERE status = 'paused'),
+			COUNT(*) FILTER (WHERE status = 'disabled')
+		FROM scans WHERE ` + w.SQL
+	if err := r.db.QueryRowContext(ctx, query, w.Args...).Scan(
 		&stats.Total, &stats.Active, &stats.Paused, &stats.Disabled,
-	)
-	if err != nil {
+	); err != nil {
 		return nil, fmt.Errorf("failed to get stats: %w", err)
 	}
 
-	// Get counts by schedule type
-	scheduleQuery := `
-		SELECT schedule_type, COUNT(*)
-		FROM scans
-		WHERE tenant_id = $1 AND ad_hoc = false
-		GROUP BY schedule_type
-	`
-	scheduleRows, err := r.db.QueryContext(ctx, scheduleQuery, tenantID.String())
-	if err != nil {
+	byColumn := func(col string, put func(key string, n int64)) error {
+		rows, err := r.db.QueryContext(ctx, "SELECT "+col+", COUNT(*) FROM scans WHERE "+w.SQL+" GROUP BY "+col, w.Args...)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = rows.Close() }()
+		for rows.Next() {
+			var key string
+			var n int64
+			if err := rows.Scan(&key, &n); err != nil {
+				return err
+			}
+			put(key, n)
+		}
+		return rows.Err()
+	}
+	if err := byColumn("schedule_type", func(k string, n int64) { stats.ByScheduleType[scan.ScheduleType(k)] = n }); err != nil {
 		return nil, fmt.Errorf("failed to get schedule stats: %w", err)
 	}
-	defer scheduleRows.Close()
-
-	for scheduleRows.Next() {
-		var scheduleType string
-		var count int64
-		if err := scheduleRows.Scan(&scheduleType, &count); err != nil {
-			return nil, err
-		}
-		stats.ByScheduleType[scan.ScheduleType(scheduleType)] = count
-	}
-	if err := scheduleRows.Err(); err != nil {
-		return nil, fmt.Errorf("failed to iterate schedule rows: %w", err)
-	}
-
-	// Get counts by scan type
-	scanTypeQuery := `
-		SELECT scan_type, COUNT(*)
-		FROM scans
-		WHERE tenant_id = $1 AND ad_hoc = false
-		GROUP BY scan_type
-	`
-	scanTypeRows, err := r.db.QueryContext(ctx, scanTypeQuery, tenantID.String())
-	if err != nil {
+	if err := byColumn("scan_type", func(k string, n int64) { stats.ByScanType[scan.ScanType(k)] = n }); err != nil {
 		return nil, fmt.Errorf("failed to get scan type stats: %w", err)
 	}
-	defer scanTypeRows.Close()
-
-	for scanTypeRows.Next() {
-		var scanType string
-		var count int64
-		if err := scanTypeRows.Scan(&scanType, &count); err != nil {
-			return nil, err
-		}
-		stats.ByScanType[scan.ScanType(scanType)] = count
-	}
-	if err := scanTypeRows.Err(); err != nil {
-		return nil, fmt.Errorf("failed to iterate scan type rows: %w", err)
-	}
-
 	return stats, nil
 }
 
@@ -786,7 +816,7 @@ func (r *ScanRepository) readScan(reader scanRowReader) (*scan.Scan, error) {
 		managedBy           string
 	)
 
-	err := reader.Scan(
+	err := scanNullAsZero(reader,
 		&id,
 		&tenantID,
 		&s.Name,
@@ -911,19 +941,25 @@ func (r *ScanRepository) readScan(reader scanRowReader) (*scan.Scan, error) {
 		s.CreatedBy = &cid
 	}
 
-	if len(targetOptions) > 0 {
-		if err := json.Unmarshal(targetOptions, &s.TargetOptions); err != nil {
-			return nil, fmt.Errorf("scan %s target_options: %w", id, err)
+	// A stored setting whose shape this release cannot read leaves the
+	// field empty and names it in SettingsUnreadable: the scan still lists
+	// and opens (so it can be saved again), the scheduler parks it, and a
+	// trigger refuses it rather than run with guessed settings.
+	for _, f := range []struct {
+		name string
+		raw  []byte
+		dst  any
+	}{
+		{"target_options", targetOptions, &s.TargetOptions},
+		{"step_params", stepParams, &s.StepParams},
+		{"skipped_targets", skippedTargets, &s.SkippedTargets},
+	} {
+		if len(f.raw) == 0 || (f.name == "step_params" && string(f.raw) == "{}") {
+			continue
 		}
-	}
-	if len(stepParams) > 0 && string(stepParams) != "{}" {
-		if err := json.Unmarshal(stepParams, &s.StepParams); err != nil {
-			return nil, fmt.Errorf("scan %s step_params: %w", id, err)
-		}
-	}
-	if len(skippedTargets) > 0 {
-		if err := json.Unmarshal(skippedTargets, &s.SkippedTargets); err != nil {
-			return nil, fmt.Errorf("scan %s skipped_targets: %w", id, err)
+		if err := json.Unmarshal(f.raw, f.dst); err != nil {
+			reflect.ValueOf(f.dst).Elem().SetZero()
+			s.MarkSettingUnreadable(f.name)
 		}
 	}
 

@@ -52,7 +52,7 @@ func (r *RemediationCampaignRepository) scanCampaign(scan func(dest ...any) erro
 		createdAt, updatedAt            time.Time
 		version                         int
 	)
-	if err := scan(&id, &tenantID, &name, &description, &status, &priority,
+	if err := scanNullAsZero(scanFunc(scan), &id, &tenantID, &name, &description, &status, &priority,
 		&assignedTo, &assignedTeam, &startDate, &dueDate, &completedAt,
 		&tags, &createdBy, &createdAt, &updatedAt, &version); err != nil {
 		return nil, err

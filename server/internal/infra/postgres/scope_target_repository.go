@@ -26,7 +26,7 @@ func NewScopeTargetRepository(db *DB) *ScopeTargetRepository {
 }
 
 const scopeTargetSelectQuery = `
-	SELECT id, tenant_id, target_type, pattern, description, priority, status, tags,
+	SELECT id, tenant_id, target_type, pattern, description, priority, COALESCE(status, 'inactive') AS status, tags,
 	       created_by, created_at, updated_at,
 	       expires_at, reason, max_tier, approvals_required, approved_at, rejected_by, rejected_at, origin, discovery,
 	       authorization_source, program_id, letter_id,
@@ -70,7 +70,7 @@ func (r *ScopeTargetRepository) scanTarget(row interface{ Scan(...any) error }) 
 		supersededB sql.NullString
 	)
 
-	err := row.Scan(
+	err := scanNullAsZero(row,
 		&id, &tenantID, &targetType, &pattern, &description, &priority, &status, &tags,
 		&createdBy, &createdAt, &updatedAt,
 		&expiresAt, &reason, &maxTier, &approvals, &approvedAt, &rejectedBy, &rejectedAt, &origin, &discovery,
@@ -642,10 +642,10 @@ func (r *ScopeTargetRepository) CountByStatus(ctx context.Context, filter scope.
 		return nil, fmt.Errorf("%w: tenant required", shared.ErrValidation)
 	}
 	rows, err := r.db.QueryContext(ctx, `
-		SELECT status, COUNT(*) FROM scope_targets
+		SELECT COALESCE(status, 'inactive'), COUNT(*) FROM scope_targets
 		WHERE tenant_id = $1
 		  AND (cardinality($2::uuid[]) = 0 OR program_id IS NULL OR NOT (program_id = ANY($2::uuid[])))
-		GROUP BY status`, *filter.TenantID, pq.StringArray(filter.ExcludeProgramIDs))
+		GROUP BY 1`, *filter.TenantID, pq.StringArray(filter.ExcludeProgramIDs))
 	if err != nil {
 		return nil, fmt.Errorf("failed to count scope targets by status: %w", err)
 	}
@@ -659,7 +659,7 @@ func scanStatusCounts(rows *sql.Rows) (map[scope.Status]int64, error) {
 	for rows.Next() {
 		var st string
 		var n int64
-		if err := rows.Scan(&st, &n); err != nil {
+		if err := scanNullAsZero(rows, &st, &n); err != nil {
 			return nil, fmt.Errorf("failed to read status counts: %w", err)
 		}
 		out[scope.Status(st)] = n

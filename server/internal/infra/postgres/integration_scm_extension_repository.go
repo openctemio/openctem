@@ -247,7 +247,7 @@ func (r *IntegrationSCMExtensionRepository) scanSCMExtension(row *sql.Row) (*int
 		lastRepoSyncAt         sql.NullTime
 	)
 
-	err := row.Scan(
+	err := scanNullAsZero(row,
 		&integrationID, &scmOrganization, &repositoryCount,
 		&webhookID, &webhookSecretEncrypted, &webhookURL,
 		&defaultBranchPattern, &autoImportRepos,
@@ -326,7 +326,7 @@ func (r *IntegrationSCMExtensionRepository) scanIntegrationWithSCMRow(rows *sql.
 		lastRepoSyncAt         sql.NullTime
 	)
 
-	err := rows.Scan(
+	err := scanNullAsZero(rows,
 		// Integration
 		&id, &tenantID, &name, &description, &category, &provider,
 		&status, &statusMessage, &statusCode, &authType, &baseURL, &credentialsEncrypted,

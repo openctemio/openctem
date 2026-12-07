@@ -26,7 +26,7 @@ func NewScopeExclusionRepository(db *DB) *ScopeExclusionRepository {
 }
 
 const scopeExclusionSelectQuery = `
-	SELECT id, tenant_id, exclusion_type, pattern, reason, status, expires_at,
+	SELECT id, tenant_id, exclusion_type, pattern, reason, COALESCE(status, 'active') AS status, expires_at,
 	       approved_by, approved_at, created_by, created_at, updated_at,
 	       rejected_by, rejected_at, origin,
 	       path_prefix, methods, testing, testing_until, testing_changed_by, testing_changed_at, kind
@@ -59,7 +59,7 @@ func (r *ScopeExclusionRepository) scanExclusion(row interface{ Scan(...any) err
 		kind          string
 	)
 
-	err := row.Scan(
+	err := scanNullAsZero(row,
 		&id, &tenantID, &exclusionType, &pattern, &reason, &status, &expiresAt,
 		&approvedBy, &approvedAt, &createdBy, &createdAt, &updatedAt,
 		&rejectedBy, &rejectedAt, &origin,
@@ -365,7 +365,8 @@ func (r *ScopeExclusionRepository) List(ctx context.Context, filter scope.Exclus
 func (r *ScopeExclusionRepository) ListActive(ctx context.Context, tenantID shared.ID) ([]*scope.Exclusion, error) {
 	query := scopeExclusionSelectQuery + `
 		WHERE tenant_id = $1
-		AND status = 'active'
+		-- an exclusion whose status was lost keeps protecting its target
+		AND COALESCE(status, 'active') = 'active'
 		AND approved_at IS NOT NULL
 		AND (expires_at IS NULL OR expires_at > NOW())
 		ORDER BY created_at DESC`
@@ -432,7 +433,7 @@ func (r *ScopeExclusionRepository) CountByStatus(ctx context.Context, filter sco
 		return nil, fmt.Errorf("%w: tenant required", shared.ErrValidation)
 	}
 	rows, err := r.db.QueryContext(ctx,
-		`SELECT status, COUNT(*) FROM scope_exclusions WHERE tenant_id = $1 GROUP BY status`, *filter.TenantID)
+		`SELECT COALESCE(status, 'active'), COUNT(*) FROM scope_exclusions WHERE tenant_id = $1 GROUP BY 1`, *filter.TenantID)
 	if err != nil {
 		return nil, fmt.Errorf("failed to count scope exclusions by status: %w", err)
 	}

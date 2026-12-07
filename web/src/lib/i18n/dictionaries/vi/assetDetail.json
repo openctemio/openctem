@@ -14,7 +14,7 @@
   "assetDetail.loading": "Đang tải tài sản",
   "assetDetail.moreProperties": "ID, mô tả và thẻ",
   "assetDetail.noAccess": "Bạn không có quyền truy cập tài sản",
-  "assetDetail.noAccessHint": "Hãy nhờ quản trị viên nhóm cấp quyền assets:read.",
+  "assetDetail.noAccessHint": "Hãy nhờ quản trị viên nhóm cấp quyền “{permission}”.",
   "assetDetail.notFound": "Không tìm thấy tài sản",
   "assetDetail.notFoundHint": "Tài sản có thể đã bị xóa hoặc bạn không có quyền truy cập.",
   "assetDetail.notFoundTitle": "Không có tài sản nào với ID này",

@@ -520,7 +520,7 @@ func (r *AssetDedupRepository) GetMergeLog(ctx context.Context, tenantID, assetI
 		for i := range values {
 			ptrs[i] = &values[i]
 		}
-		if err := rows.Scan(ptrs...); err != nil {
+		if err := scanNullAsZero(rows, ptrs...); err != nil {
 			return nil, 0, err
 		}
 		row := make(map[string]any)

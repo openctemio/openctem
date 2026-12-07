@@ -1,5 +1,6 @@
 'use client'
 
+import { permissionName } from '@/lib/permissions/permission-name'
 import { useState } from 'react'
 import { Plus, Waypoints } from 'lucide-react'
 import { toast } from 'sonner'
@@ -31,11 +32,13 @@ export function MorePoolsSection({ pools, canWrite, canDelete, filter }: MorePoo
   const [deleting, setDeleting] = useState<ProxyPool | null>(null)
   const noWrite = t(
     'proxyPools.noWrite',
-    'You need the sensors:egress:write permission to change pools'
+    'You need the “{permission}” permission to change pools',
+    { permission: permissionName('sensors:egress:write', t) }
   )
   const noDelete = t(
     'proxyPools.noDelete',
-    'You need the sensors:egress:delete permission to delete pools'
+    'You need the “{permission}” permission to delete pools',
+    { permission: permissionName('sensors:egress:delete', t) }
   )
 
   const inUse = t(

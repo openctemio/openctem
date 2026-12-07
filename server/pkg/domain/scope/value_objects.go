@@ -635,3 +635,25 @@ func bindWildScheme(pattern, value string) (string, bool) {
 	}
 	return s + "://" + rest, true
 }
+
+// targetTypeLabels are the plain words of each target type, as server-side
+// English text (notifications, e-mail) writes them; the web console words the
+// same codes from its own catalog.
+var targetTypeLabels = map[TargetType]string{
+	TargetTypeDomain: "domain", TargetTypeSubdomain: "subdomain", TargetTypeIPAddress: "IP address",
+	TargetTypeIPRange: "IP range", TargetTypeCIDR: "CIDR range", TargetTypeURL: "URL", TargetTypeAPI: "API",
+	TargetTypeWebsite: "website", TargetTypeRepository: "repository", TargetTypeProject: "project",
+	TargetTypeCloudAccount: "cloud account", TargetTypeCloudResource: "cloud resource",
+	TargetTypeContainer: "container", TargetTypeHost: "host", TargetTypeDatabase: "database",
+	TargetTypeNetwork: "network", TargetTypeCertificate: "certificate", TargetTypeMobileApp: "mobile app",
+	TargetTypeEmailDomain: "email domain",
+}
+
+// Label is the target type in plain words ("IP address"); an unknown type
+// is "entry".
+func (t TargetType) Label() string {
+	if l, ok := targetTypeLabels[t]; ok {
+		return l
+	}
+	return "entry"
+}

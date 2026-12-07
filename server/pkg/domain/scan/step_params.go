@@ -125,6 +125,7 @@ func (s *Scan) SetStepParams(p StepParams) error {
 		p = nil
 	}
 	s.StepParams = p
+	s.settingSupplied("step_params")
 	s.UpdatedAt = time.Now()
 	return nil
 }

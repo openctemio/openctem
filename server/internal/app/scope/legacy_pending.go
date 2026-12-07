@@ -14,6 +14,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/notifymsg"
+
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
@@ -58,7 +60,7 @@ func (s *Service) ActivateLeftoverPending(ctx context.Context) (int, error) {
 		}
 		if n > 0 {
 			s.NotifyAdminsMsg(ctx, tid, "Scope changes waiting for approval are now in effect",
-				fmt.Sprintf("%d scope change(s) submitted while your organization required approvals are now in effect: it no longer requires approvals for scope changes.", n),
+				notifymsg.Counted(n, "scope change", "scope changes")+" submitted while your organization required approvals are now in effect: it no longer requires approvals for scope changes.",
 				notificationdom.Msg("scope.pending_settled", "count", n))
 			s.scheduleJoin(tid)
 		}
