@@ -22,6 +22,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/notifymsg"
+
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -243,19 +245,16 @@ func digestMessage(n digestCounts, items, aloneItems []*notificationdom.Message)
 
 func (s *VulnerabilityService) deliverDigest(ctx context.Context, tid, uid shared.ID, email string, n digestCounts, names, aloneNames []string, msg *notificationdom.Message) {
 	total, soon := n.pending, n.soon
-	title := fmt.Sprintf("%d finding request(s) wait for your decision", total)
-	if total == 0 {
-		title = fmt.Sprintf("%d finding decision(s) were made by one person", n.alone)
-	}
+	title := digestTitle(total, n.alone)
 	body := title + "."
 	if total > 0 && soon > 0 {
-		body += fmt.Sprintf(" %d expire within two days.", soon)
+		body += " " + notifymsg.Count(soon) + " expire within two days."
 	}
 	if len(names) > 0 {
 		body += " " + strings.Join(names, "; ") + "."
 	}
 	if total > 0 && n.alone > 0 {
-		body += fmt.Sprintf(" %d decision(s) were made by one person in the last day.", n.alone)
+		body += " " + decisionsMadeByOne(n.alone) + " in the last day."
 	}
 	if len(aloneNames) > 0 {
 		body += " Decided by one person: " + strings.Join(aloneNames, "; ") + "."
@@ -283,7 +282,7 @@ func (s *VulnerabilityService) deliverDigest(ctx context.Context, tid, uid share
 	}
 	expiring := ""
 	if soon > 0 {
-		expiring = fmt.Sprintf("<p>%d of them expire within two days if nobody decides.</p>", soon)
+		expiring = fmt.Sprintf("<p>%s of them expire within two days if nobody decides.</p>", notifymsg.Count(soon))
 	}
 	decided := ""
 	if n.alone > 0 {
@@ -291,17 +290,41 @@ func (s *VulnerabilityService) deliverDigest(ctx context.Context, tid, uid share
 		for _, nm := range aloneNames {
 			ai.WriteString("<li>" + html.EscapeString(nm) + "</li>")
 		}
-		decided = fmt.Sprintf("<p>%d decision(s) were made by one person in the last day, under the organization's approval levels or as its only member.</p>", n.alone)
+		decided = "<p>" + decisionsMadeByOne(n.alone) + " in the last day, under the organization's approval levels or as its only member.</p>"
 		if ai.Len() > 0 {
 			decided += "<ul>" + ai.String() + "</ul>"
 		}
 	}
 	waiting := ""
 	if total > 0 {
-		waiting = fmt.Sprintf("<p>%d finding request(s) wait for your decision.</p>", total)
+		waiting = "<p>" + requestsWait(total) + ".</p>"
 	}
 	mailBody := fmt.Sprintf(`%s%s%s%s
 <p>Review them: <a href="%s">%s</a> (sign-in required). To stop this daily summary, mute "Approvals digest" in your notification settings.</p>`,
 		waiting, expiring, list, decided, html.EscapeString(link), html.EscapeString(link))
 	s.approvalMail.SendFindingApprovalMail(ctx, tid.String(), []string{email}, "[Findings] "+title, mailBody)
+}
+
+// requestsWait is the count of requests that wait, with an agreeing verb:
+// "1 finding request waits for your decision".
+func requestsWait(n int) string {
+	if n == 1 {
+		return "1 finding request waits for your decision"
+	}
+	return notifymsg.Count(n) + " finding requests wait for your decision"
+}
+
+// decisionsMadeByOne is "1 decision was made by one person".
+func decisionsMadeByOne(n int) string {
+	if n == 1 {
+		return "1 decision was made by one person"
+	}
+	return notifymsg.Count(n) + " decisions were made by one person"
+}
+
+func digestTitle(pending, alone int) string {
+	if pending == 0 {
+		return decisionsMadeByOne(alone)
+	}
+	return requestsWait(pending)
 }

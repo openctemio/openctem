@@ -70,3 +70,23 @@ func TestRawTextProblems(t *testing.T) {
 		}
 	}
 }
+
+func TestTimeDateList(t *testing.T) {
+	at := time.Date(2027, 1, 6, 14, 5, 0, 0, time.FixedZone("x", 3600))
+	if got := Time(at); got != "6 Jan 2027 13:05 UTC" {
+		t.Errorf("Time = %q", got)
+	}
+	if got := Date(at); got != "6 Jan 2027" {
+		t.Errorf("Date = %q", got)
+	}
+	for in, want := range map[string][]string{"": nil, "a": {"a"}, "a and b": {"a", "b"}, "a, b and c": {"a", "b", "c"}} {
+		if got := List(want); got != in {
+			t.Errorf("List(%v) = %q, want %q", want, got, in)
+		}
+	}
+	for _, raw := range []string{"until 2027-01-06T14:00:00Z", "user 0b5b3a9e-6a6e-4f55-9d1c-1f0f6a8a2c11 joined"} {
+		if len(RawTextProblems(raw)) == 0 {
+			t.Errorf("%q: no problem found", raw)
+		}
+	}
+}
