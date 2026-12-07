@@ -24,14 +24,14 @@ func TestSSVCStoreAndEvents_DB(t *testing.T) {
 	reset := `DELETE FROM vuln_events WHERE vuln_id LIKE 'CVE-2097-%'; DELETE FROM vuln_event_state WHERE vuln_id LIKE 'CVE-2097-%';
 		DELETE FROM vuln_event_cursors WHERE name = 'ssvc'; DELETE FROM vuln_ssvc; DELETE FROM vuln_ssvc_state;
 		DELETE FROM vulnerability_affected WHERE cve_id LIKE 'CVE-2097-%'; DELETE FROM cve_records WHERE cve_id LIKE 'CVE-2097-%'`
-	if _, err := db.Exec(reset); err != nil {
+	if _, err := db.ExecContext(ctx, reset); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _, _ = db.Exec(reset) })
+	t.Cleanup(func() { _, _ = db.ExecContext(context.Background(), reset) })
 
 	for _, tbl := range []string{"vuln_ssvc", "vuln_ssvc_state"} {
 		var n int
-		if err := db.QueryRow(`SELECT count(*) FROM information_schema.columns WHERE table_name = $1 AND column_name LIKE '%tenant%'`, tbl).
+		if err := db.QueryRowContext(ctx, `SELECT count(*) FROM information_schema.columns WHERE table_name = $1 AND column_name LIKE '%tenant%'`, tbl).
 			Scan(&n); err != nil || n != 0 {
 			t.Fatalf("%s has tenant columns: %d %v", tbl, n, err)
 		}
@@ -94,7 +94,7 @@ func TestSSVCStoreAndEvents_DB(t *testing.T) {
 		t.Fatalf("truncated: %v", err)
 	}
 	var n int
-	if err := db.QueryRow(`SELECT count(*) FROM vuln_ssvc`).Scan(&n); err != nil || n != 10 {
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM vuln_ssvc`).Scan(&n); err != nil || n != 10 {
 		t.Fatalf("rows after a refused stream: %d %v", n, err)
 	}
 
@@ -118,13 +118,13 @@ func TestSSVCStoreAndEvents_DB(t *testing.T) {
 	if ok, err := store.Replace(ctx, next); err != nil || !ok {
 		t.Fatalf("second apply: %v %v", ok, err)
 	}
-	if err := db.QueryRow(`SELECT count(*) FROM vuln_ssvc`).Scan(&n); err != nil || n != 9 {
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM vuln_ssvc`).Scan(&n); err != nil || n != 9 {
 		t.Fatalf("a CVE dropped by the stream must leave the table: %d %v", n, err)
 	}
 	if n, err := em.EmitSSVC(ctx); err != nil || n != 2 {
 		t.Fatalf("two rises (CVE-2097-0002, CVE-2097-0004): %d %v", n, err)
 	}
-	rows, err := db.Query(`SELECT vuln_id, detail->>'from', detail->>'to' FROM vuln_events WHERE kind = 'ssvc_raised' ORDER BY vuln_id`)
+	rows, err := db.QueryContext(ctx, `SELECT vuln_id, detail->>'from', detail->>'to' FROM vuln_events WHERE kind = 'ssvc_raised' ORDER BY vuln_id`)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -226,9 +226,11 @@ func (im *Importer) applySSVC(ctx context.Context, f smallFetcher, s *vulnbundle
 		return err
 	}
 	im.logger.Info("vulnfeed: SSVC applied", "records", len(entries), "as_of", s.AsOf, "sequence", sequence)
-	st, err := im.status.GetBySource(ctx, SourceName)
-	if err != nil {
-		return nil // the data is applied; the note is best effort
+	// The data is applied; the status note is best effort.
+	st, serr := im.status.GetBySource(ctx, SourceName)
+	if serr != nil {
+		im.logger.Warn("vulnfeed: SSVC status not read", "error", serr)
+		return nil
 	}
 	meta := st.Metadata()
 	meta["ssvc_as_of"] = s.AsOf.UTC().Format(time.RFC3339)
