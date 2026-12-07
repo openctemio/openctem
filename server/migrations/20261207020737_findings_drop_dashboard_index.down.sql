@@ -1,0 +1,1 @@
+CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_findings_dashboard ON findings USING btree (tenant_id, status) WHERE ((status)::text <> ALL ((ARRAY['draft'::character varying, 'in_review'::character varying])::text[]));
