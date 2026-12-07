@@ -15,9 +15,9 @@
 #    code (`make -C server lint-ci`). Web: prettier, eslint on changed files,
 #    tsc, the separator gate and sorted message catalogs.
 #
-# --verify (the pre-push hook): never changes the branch; fails when a branch
-# not pushed yet is behind its base, or a pushed one conflicts with it, and
-# tells you to run `make precheck`.
+# --verify (the pre-push hook): never changes the branch; fails only when the
+# branch conflicts with its base (pushed or not), and tells you to run
+# `make precheck`. A branch that is merely behind but merges cleanly passes.
 set -euo pipefail
 top=$(git rev-parse --show-toplevel)
 cd "$top"
@@ -48,6 +48,13 @@ if ! git merge-base --is-ancestor "$base" HEAD; then
   if [ "$pushed" = 1 ] && git merge-tree --write-tree HEAD "$base" >/dev/null 2>&1; then
     echo "precheck: $branch is behind $base but merges cleanly; not merging (the merge queue tests it on top of $base)"
     need_sync=0
+  # The pre-push check of a branch not pushed yet: `make precheck` rebased it
+  # just before, but the checks take long enough that the base often moves
+  # again before the push. Refusing then sends the author round the same loop
+  # forever; a clean merge is all the queue needs, so only a conflict refuses.
+  elif [ "$verify" = 1 ] && git merge-tree --write-tree HEAD "$base" >/dev/null 2>&1; then
+    echo "pre-push: $branch is behind $base but merges cleanly; pushing (the merge queue tests it on top of $base)"
+    need_sync=0
   fi
 fi
 if [ "$need_sync" = 1 ]; then
@@ -55,7 +62,7 @@ if [ "$need_sync" = 1 ]; then
     if [ "$pushed" = 1 ]; then
       echo "pre-push: $branch conflicts with $base. Run: make precheck (it merges, then checks)"
     else
-      echo "pre-push: $branch is behind $base. Run: make precheck (it rebases, then checks)"
+      echo "pre-push: $branch conflicts with $base. Run: make precheck (it rebases, then checks)"
     fi
     exit 1
   fi
