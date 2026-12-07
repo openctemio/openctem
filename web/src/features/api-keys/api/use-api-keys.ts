@@ -10,6 +10,7 @@ import { mutate as globalMutate } from '@/lib/swr-mutate'
 import useSWRMutation from 'swr/mutation'
 import { get, post, put, del } from '@/lib/api/client'
 import { useTenant } from '@/context/tenant-provider'
+import { normalizeApiKey, normalizeApiKeyList } from '../lib/normalize-api-key'
 import type { APIKey, CreateAPIKeyRequest, CreateAPIKeyResponse } from '../types/api-key.types'
 
 const BASE_URL = '/api/v1/api-keys'
@@ -58,7 +59,7 @@ function revalidateApiKeyLists() {
 export function useApiKeys(params: APIKeyListParams = {}) {
   const { currentTenant } = useTenant()
   return useSWR<APIKeyListResponse>(currentTenant ? apiKeysListKey(params) : null, (url: string) =>
-    get<APIKeyListResponse>(url)
+    get<APIKeyListResponse>(url).then(normalizeApiKeyList)
   )
 }
 
@@ -69,7 +70,7 @@ export function useCreateApiKey() {
     async (url: string, { arg }: { arg: CreateAPIKeyRequest }) => {
       const res = await post<CreateAPIKeyResponse>(url, arg)
       void revalidateApiKeyLists()
-      return res
+      return normalizeApiKey(res)
     }
   )
 }
