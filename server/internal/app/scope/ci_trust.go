@@ -75,21 +75,47 @@ func (s *Service) SyncCITrust(ctx context.Context, tenantID shared.ID, in CITrus
 	if err != nil {
 		return nil, err
 	}
-	want := make([]string, 0, len(in.Patterns))
-	wanted := map[string]bool{}
-	for _, p := range in.Patterns {
-		if p = scopedom.NormalizeRepositoryPattern(p); p != "" && !wanted[p] {
-			wanted[p] = true
-			want = append(want, p)
-		}
-	}
-	out := make([]scopedom.CITrustSyncOutcome, 0, len(want)+len(links))
-	have := map[string]scopedom.CITrustLink{}
-	for _, l := range links {
-		if wanted[l.Pattern] {
-			have[l.Pattern] = l
+	w := ciTrustWanted(in.Patterns)
+	have, drop := w.split(links)
+	held := map[string]ciTrustHold{}
+	res := make(map[string]scopedom.CITrustSyncOutcome, len(w.patterns))
+	var requiresProof *bool
+	for _, p := range w.order {
+		l, linked := have[p]
+		if cover, h, ok := w.covering(held, p); ok {
+			o, err := s.syncCoveredCITrust(ctx, tenantID, in.TrustID, p, l, linked, cover, h)
+			if err != nil {
+				return w.outcomes(res), err
+			}
+			res[p], held[p] = o, coveredHold(o, h)
 			continue
 		}
+		if linked {
+			action := scopedom.CITrustKept
+			if l.TargetID == nil {
+				action = scopedom.CITrustRemoved // a person deleted it: not again
+			}
+			o := scopedom.CITrustSyncOutcome{Pattern: p, Action: action, TargetID: l.TargetID}
+			res[p], held[p] = o, outcomeHold(o)
+			continue
+		}
+		if requiresProof == nil {
+			v, err := s.ciScopeRequiresProof(ctx, tenantID)
+			if err != nil {
+				return w.outcomes(res), err
+			}
+			requiresProof = &v
+		}
+		o, err := s.ensureCITrustEntry(ctx, tenantID, in, p, *requiresProof)
+		if err != nil {
+			return w.outcomes(res), err
+		}
+		res[p], held[p] = o, outcomeHold(o)
+	}
+	out := w.outcomes(res)
+	// Patterns the trust no longer claims retire last, once the entries
+	// that may replace them (a wider or narrower pattern) exist.
+	for _, l := range drop {
 		if err := s.ciTrustLinks.Delete(ctx, tenantID, in.TrustID, l.Pattern); err != nil {
 			return out, err
 		}
@@ -97,29 +123,6 @@ func (s *Service) SyncCITrust(ctx context.Context, tenantID shared.ID, in CITrus
 			return out, err
 		}
 		out = append(out, scopedom.CITrustSyncOutcome{Pattern: l.Pattern, Action: scopedom.CITrustRetired, TargetID: l.TargetID})
-	}
-	var requiresProof *bool
-	for _, p := range want {
-		if l, ok := have[p]; ok {
-			action := scopedom.CITrustKept
-			if l.TargetID == nil {
-				action = scopedom.CITrustRemoved // a person deleted it: not again
-			}
-			out = append(out, scopedom.CITrustSyncOutcome{Pattern: p, Action: action, TargetID: l.TargetID})
-			continue
-		}
-		if requiresProof == nil {
-			v, err := s.ciScopeRequiresProof(ctx, tenantID)
-			if err != nil {
-				return out, err
-			}
-			requiresProof = &v
-		}
-		o, err := s.ensureCITrustEntry(ctx, tenantID, in, p, *requiresProof)
-		if err != nil {
-			return out, err
-		}
-		out = append(out, o)
 	}
 	s.notifyCITrustAdded(ctx, tenantID, in, out)
 	return out, nil
@@ -266,19 +269,6 @@ func (s *Service) CITrustSeen(ctx context.Context, tenantID shared.ID, in CITrus
 		}
 	}
 	return nil
-}
-
-func linksCover(links []scopedom.CITrustLink, patterns []string) bool {
-	have := map[string]bool{}
-	for _, l := range links {
-		have[l.Pattern] = true
-	}
-	for _, p := range patterns {
-		if !have[scopedom.NormalizeRepositoryPattern(p)] {
-			return false
-		}
-	}
-	return true
 }
 
 // activateProvenEntry puts into effect a trust's entry that waited for its

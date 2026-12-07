@@ -1137,6 +1137,8 @@
   "scans.ci.trust.runsPerHourHint": "Each CI job is a run. Raise it for busy repositories with many scan jobs. Empty uses the default of 300; allowed from 10 to 5000.",
   "scans.ci.trust.scope.adopt": "Add these repositories to scope",
   "scans.ci.trust.scope.adopted": "Repositories added to scope",
+  "scans.ci.trust.scope.covered": "Inside {pattern}",
+  "scans.ci.trust.scope.coveredHint": "Already in scope through {pattern}, so it needs no entry of its own. Verified pipelines from it are shown on {pattern}.",
   "scans.ci.trust.scope.disabled": "Scope: none while the trust is disabled.",
   "scans.ci.trust.scope.missing": "Not in scope: the entry could not be added (see the audit log) or is waiting for approval.",
   "scans.ci.trust.scope.notSeen": "No verified pipeline yet",

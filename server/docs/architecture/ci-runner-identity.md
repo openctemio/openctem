@@ -787,9 +787,14 @@ A trust with `manage_scope` adds the repositories it trusts to scope as reposito
     It does so on create, change and delete, as the person saving the trust (`Actor.ScopeWrite` and
     `Actor.ScopeApprove` come from their permissions).
   - `scope_target_ci_trusts` holds one link per pattern (`internal/infra/postgres/scope_ci_trust_link_repository.go`).
+  - A pattern a wider pattern of the same trust covers has no link or entry of its own (outcome `covered`,
+    `internal/app/scope/ci_trust_covered.go`; `scope.RepositoryCoverers` decides coverage). The sync walks wider
+    patterns first and retires patterns the trust no longer claims last, so no repository leaves scope during a
+    sync; `PlanCITrust` shares the same walk.
 - **Runs.** A verified, tenant-bound exchange calls `CITrustSeen`, which records the evidence on the link. It may
   link an existing equal entry and never creates one.
-- **API.** The trust API answers `manage_scope` and `scope_entries[]`, and the scope API answers `managed_by[]`.
+- **API.** The trust API answers `manage_scope` and `scope_entries[]` (a covered pattern with `covered_by`), and
+  the scope API answers `managed_by[]`.
   `manage_scope` needs `attack_surface:scope:write`.
 - **Dry run.** `ci-trust-scope-plan` (in the API image, read-only) counts per tenant what turning it on would do
   for trusts saved before the option existed. Nothing turns it on automatically.
