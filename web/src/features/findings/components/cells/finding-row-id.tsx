@@ -14,15 +14,33 @@ import { cn } from '@/lib/utils'
  * address a scanner put in it never shows), escaped and shown as React text
  * only.
  */
+/** The id a row shows after its title, or null when there is none. */
+export function findingRowId(p: {
+  title?: string | null
+  cve?: string | null
+  ruleId?: string | null
+}): string | null {
+  const c = (p.cve ?? '').trim()
+  const id = isCveId(c) ? c : (p.ruleId ?? '').trim() || c
+  if (!id) return null
+  // A title that is the id already says it: showing it again is noise.
+  if ((p.title ?? '').trim().toLowerCase() === id.toLowerCase()) return null
+  return id
+}
+
 export function FindingRowId({
   cve,
   ruleId,
+  title,
   className,
 }: {
   cve?: string | null
   ruleId?: string | null
+  /** The row's title: the id is left out when it is the same text. */
+  title?: string | null
   className?: string
 }) {
+  if (!findingRowId({ title, cve, ruleId })) return null
   const base = cn(
     'max-w-[45%] shrink-0 truncate font-mono text-xs text-muted-foreground',
     className

@@ -144,7 +144,7 @@ func scanSensorResultItem(sc interface{ Scan(...any) error }, extra ...any) (*se
 		&it.ReportID, &segment, &it.ToolName, &reason, &it.AssetsCount, &it.FindingsCount, &it.PayloadSize, &status,
 		&it.CreatedAt, &reviewedBy, &reviewedAt, &result}
 	dest = append(dest, extra...)
-	if err := sc.Scan(dest...); err != nil {
+	if err := scanNullAsZero(sc, dest...); err != nil {
 		return nil, err
 	}
 	var err error

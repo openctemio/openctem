@@ -204,7 +204,7 @@ func (r *DashboardWidgetRepository) CountOpen(ctx context.Context, scope dashboa
 		}
 		var n int64
 		dest = append(dest, &n)
-		if err := rows.Scan(dest...); err != nil {
+		if err := scanNullAsZero(rows, dest...); err != nil {
 			return nil, fmt.Errorf("scan open count: %w", err)
 		}
 		out = append(out, dashboard.CountRow{Keys: keys, Count: n})

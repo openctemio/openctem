@@ -1876,6 +1876,7 @@
   "scans.missed.reason.generic": "lần chạy bị bỏ qua vì đã lỡ giờ",
   "scans.missed.reason.onceGraceExceeded": "nền tảng không khả dụng và lần chạy một lần trễ hơn một giờ",
   "scans.missed.reason.platformUnavailable": "nền tảng không khả dụng và lần chạy trễ hơn một chu kỳ",
+  "scans.missed.reason.settingsUnreadable": "không đọc được cài đặt bước đã lưu nên bản quét đã ngừng chạy theo lịch; hãy mở bản quét, kiểm tra các bước và lưu lại",
   "scans.new.continuousProbeSensors": "Kiểm tra sensor",
   "scans.new.continuousProbeWaiting": "Việc thăm dò tài sản mới sẽ bắt đầu khi có sensor hỗ trợ quét cổng và thăm dò HTTP kết nối.",
   "scans.new.continuousSecondFailed": "Đã lưu lượt quét khám phá thụ động, nhưng chưa lưu được lượt quét thăm dò tài sản mới: {error}",

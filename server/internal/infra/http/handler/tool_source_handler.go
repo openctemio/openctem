@@ -196,6 +196,9 @@ func decodeToolSourceBody(w http.ResponseWriter, r *http.Request, v any) bool {
 }
 
 func (h *ToolSourceHandler) handleError(w http.ResponseWriter, err error) {
+	if writeUniqueConflict(w, err) {
+		return
+	}
 	var de *shared.DomainError
 	switch {
 	case errors.Is(err, shared.ErrNotFound):

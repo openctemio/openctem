@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/openctemio/openctem/server/pkg/brand"
@@ -38,40 +39,36 @@ func (h *DocsHandler) ServeOpenAPISpec(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	// Determine current host (scheme detection available but not currently used)
 	_ = schemeHTTP // Constants available for future scheme replacement
-	host := r.Host
-
-	// Replace host and schemes in the content
-	// This allows "Try it out" to work regardless of where the API is hosted
-	yamlStr := string(content)
-
-	// Simple string replacement for standard swag output
-	// Note: a more robust approach would be parsing YAML, but that adds overhead/deps.
-	// We assume strictly generated format here.
-
-	// Replace host (assuming "host: localhost:8080" format)
-	// We use regex-like replacement by finding line start
-	lines := strings.Split(yamlStr, "\n")
-	for i, line := range lines {
-		trimmed := strings.TrimSpace(line)
-		if strings.HasPrefix(trimmed, "host: ") {
-			lines[i] = "host: " + host
-		}
-		// Note: schemes handling is not implemented yet - the swagger client
-		// infers the scheme from the current access method.
-	}
-
-	// Reassemble
-	modifiedContent := strings.Join(lines, "\n")
-
-	// Also ensure scheme matches current access method if not present?
-	// If swagger.yaml has 'schemes: [http]' and we access via https, 'Try it out' might fail.
-	// But valid solution for now is updating Host.
+	// "Try it out" sends requests to the spec's host, so it is set to the
+	// host the spec was fetched from.
+	modifiedContent := withSpecHost(string(content), r.Host)
 
 	w.Header().Set("Content-Type", "application/yaml")
 	w.Header().Set("Cache-Control", "no-cache") // Disable cache so it updates with host
 	w.Write([]byte(modifiedContent))
+}
+
+// specHostRe is a plain host[:port] (a name, IPv4 or bracketed IPv6): anything
+// else in the Host header is not written into the spec.
+var specHostRe = regexp.MustCompile(`^(\[[0-9A-Fa-f:.]+\]|[A-Za-z0-9.-]+)(:[0-9]{1,5})?$`)
+
+// withSpecHost replaces the value of the spec's top-level host key only: the
+// one line that starts with "host: " at column 0. A line inside a
+// description or an example that reads "host: ..." is text and stays as it
+// is (rewriting every such line made the served spec invalid YAML).
+func withSpecHost(spec, host string) string {
+	if !specHostRe.MatchString(host) {
+		return spec
+	}
+	lines := strings.Split(spec, "\n")
+	for i, line := range lines {
+		if strings.HasPrefix(line, "host: ") {
+			lines[i] = "host: " + host
+			break
+		}
+	}
+	return strings.Join(lines, "\n")
 }
 
 // Spec paths the documentation pages load. The public pair exists outside

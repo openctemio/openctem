@@ -552,6 +552,9 @@ func (h *ScanWindowHandler) RevokeOverride(w http.ResponseWriter, r *http.Reques
 }
 
 func (h *ScanWindowHandler) handleError(w http.ResponseWriter, err error) {
+	if writeUniqueConflict(w, err) {
+		return
+	}
 	var de *shared.DomainError
 	code := func(fallback apierror.Code) apierror.Code {
 		if errors.As(err, &de) && de.Code != "" {

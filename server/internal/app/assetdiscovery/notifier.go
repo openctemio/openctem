@@ -32,6 +32,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/notifymsg"
+
 	"github.com/google/uuid"
 
 	"github.com/openctemio/openctem/server/internal/app/outbox"
@@ -490,11 +492,12 @@ func (n *Notifier) send(tenantID shared.ID, b batch) {
 }
 
 func describe(listed []assetRef, count, exposed, sharedCount int, edge string) (title, body string) {
+	n := notifymsg.Count(count)
 	if sharedCount > 0 && sharedCount >= count {
 		// Not the organization's assets: the addresses of a provider's
 		// shared edge that the organization's names resolve to.
 		names := assetNames(listed, count)
-		return fmt.Sprintf("%d new addresses on a shared provider edge (%s)", count, edge),
+		return fmt.Sprintf("%s on a shared provider edge (%s)", notifymsg.Counted(count, "new address", "new addresses"), edge),
 			fmt.Sprintf("These addresses belong to %s and are shared by many customers; they are not your assets: %s.", edge, names)
 	}
 	if count == 1 {
@@ -504,23 +507,32 @@ func describe(listed []assetRef, count, exposed, sharedCount int, edge string) (
 				fmt.Sprintf("A known %s is now reachable from the internet according to the latest scan (exposure: %s).", humanType(a.typ), a.exposure)
 		}
 		return fmt.Sprintf("New internet-facing asset: %s", a.name),
-			fmt.Sprintf("A %s was discovered and is reachable from the internet (exposure: %s).", humanType(a.typ), a.exposure)
+			fmt.Sprintf("%s was discovered and is reachable from the internet (exposure: %s).", withArticle(humanType(a.typ)), a.exposure)
 	}
 	list := assetNames(listed, count)
 	if sharedCount > 0 {
-		list += fmt.Sprintf(" (%d of them on a shared provider edge, %s)", sharedCount, edge)
+		list += fmt.Sprintf(" (%s of them on a shared provider edge, %s)", notifymsg.Count(sharedCount), edge)
 	}
 	switch {
 	case exposed == 0:
-		return fmt.Sprintf("%d new internet-facing assets discovered", count),
-			fmt.Sprintf("%d new internet-facing assets were discovered, including: %s.", count, list)
+		return n + " new internet-facing assets discovered",
+			fmt.Sprintf("%s new internet-facing assets were discovered, including: %s.", n, list)
 	case exposed == count:
-		return fmt.Sprintf("%d assets became internet-facing", count),
-			fmt.Sprintf("%d known assets are now reachable from the internet, including: %s.", count, list)
+		return n + " assets became internet-facing",
+			fmt.Sprintf("%s known assets are now reachable from the internet, including: %s.", n, list)
 	default:
-		return fmt.Sprintf("%d assets newly exposed to the internet", count),
-			fmt.Sprintf("%d new and %d existing assets are now reachable from the internet, including: %s.", count-exposed, exposed, list)
+		return n + " assets newly exposed to the internet",
+			fmt.Sprintf("%s new and %s existing %s now reachable from the internet, including: %s.",
+				notifymsg.Count(count-exposed), notifymsg.Count(exposed), isAre(exposed), list)
 	}
+}
+
+// isAre agrees the verb with the last count named.
+func isAre(n int) string {
+	if n == 1 {
+		return "asset is"
+	}
+	return "assets are"
 }
 
 // assetNames lists the names, sorted, with "and N more".
@@ -532,16 +544,34 @@ func assetNames(listed []assetRef, count int) string {
 	sort.Strings(names)
 	list := strings.Join(names, ", ")
 	if more := count - len(listed); more > 0 {
-		list += fmt.Sprintf(" and %d more", more)
+		list += " and " + notifymsg.Count(more) + " more"
 	}
 	return list
 }
 
+// humanType is the asset type in the words of a sentence ("IP address").
 func humanType(t string) string {
 	if t == "" {
 		return "asset"
 	}
-	return strings.ReplaceAll(t, "_", " ")
+	return asset.TypeWords(asset.AssetType(t))
+}
+
+// withArticle puts "A" or "An" before words. An acronym is read letter by
+// letter ("an HTTP service", "an S3 bucket").
+func withArticle(words string) string {
+	if words == "" {
+		return "An asset"
+	}
+	first, _, _ := strings.Cut(words, " ")
+	vowels := "AEIOUaeiou"
+	if len(first) > 1 && strings.ToUpper(first) == first {
+		vowels = "AEFHILMNORSX"
+	}
+	if strings.ContainsRune(vowels, rune(words[0])) {
+		return "An " + words
+	}
+	return "A " + words
 }
 
 func metadata(listed []assetRef, b batch) map[string]any {

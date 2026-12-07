@@ -61,12 +61,3 @@ export function NotificationSectionHeader({ children }: { children?: ReactNode }
     </>
   )
 }
-
-/** A notification channel's provider by its product name (never the raw "slack"). */
-export const NOTIFICATION_PROVIDER_LABELS: Readonly<Record<string, string>> = {
-  slack: 'Slack',
-  teams: 'Microsoft Teams',
-  telegram: 'Telegram',
-  webhook: 'Webhook',
-  email: 'Email',
-}

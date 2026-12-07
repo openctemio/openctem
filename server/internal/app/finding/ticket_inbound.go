@@ -405,7 +405,7 @@ func (s *VulnerabilityService) recordTicketRequest(ctx context.Context, tenantID
 			EventType:     "approval_requested",
 			AggregateType: "approval",
 			AggregateID:   &approvalUUID,
-			Title:         "A linked ticket requests: " + approval.RequestedStatus,
+			Title:         "A linked ticket requests: " + statusLabel(approval.RequestedStatus),
 			Body:          "A linked ticket was closed without a fix. A person must approve or reject the request.",
 			Severity:      "low",
 		}); err != nil {

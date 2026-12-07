@@ -33,7 +33,7 @@ describe('ScheduleStep run now', () => {
     granted = ['scans:write']
     render(<Harness />)
     expect(screen.getByRole('radio', { name: /Run immediately/ })).toBeDisabled()
-    expect(screen.getByText(/scans:execute/)).toBeInTheDocument()
+    expect(screen.getByText(/Run scans/)).toBeInTheDocument()
     expect(screen.getByTestId('mode')).toHaveTextContent('save')
   })
 

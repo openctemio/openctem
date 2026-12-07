@@ -84,7 +84,7 @@ describe('RouteGuard', () => {
     // a member without sensors:read has no "sensors" module either.
     render(<RouteGuard>page</RouteGuard>)
     expect(screen.getByText('You do not have access to this page')).toBeInTheDocument()
-    expect(screen.getByText(/You need the permission sensors:read\./)).toBeInTheDocument()
+    expect(screen.getByText(/You need the permission View sensors\./)).toBeInTheDocument()
     expect(screen.getByText(/Ask an owner or administrator/)).toBeInTheDocument()
     expect(screen.queryByText(/not enabled/)).toBeNull()
     expect(screen.queryByText('page')).toBeNull()
@@ -113,7 +113,9 @@ describe('RouteGuard', () => {
     state.pathname = '/settings/audit-log'
     render(<RouteGuard>page</RouteGuard>)
     expect(screen.getByText('You do not have access to audit log')).toBeInTheDocument()
-    expect(screen.getByText(/audit:read\. Owners and administrators have it\./)).toBeInTheDocument()
+    expect(
+      screen.getByText(/View the audit log\. Owners and administrators have it\./)
+    ).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Go to the dashboard/ })).toHaveAttribute('href', '/')
     expect(screen.queryByText(/Required permission/)).toBeNull()
   })

@@ -557,7 +557,7 @@ func scanUsage(row rowScanner) (component.Usage, error) {
 	var depth sql.NullInt64
 	var lic pq.StringArray
 	var ptype string
-	if err := row.Scan(&u.LinkID, &u.AssetID, &u.AssetName, &u.AssetType, &u.Criticality, &u.ProductID, &u.Name,
+	if err := scanNullAsZero(row, &u.LinkID, &u.AssetID, &u.AssetName, &u.AssetType, &u.Criticality, &u.ProductID, &u.Name,
 		&ptype, &u.VersionID, &u.Version, &u.PURL, &u.Relationship, &u.Scope, &u.Location, &depth, &u.Channel,
 		&lic, &u.OpenFindings, &u.FirstSeenAt, &u.LastSeenAt); err != nil {
 		return u, fmt.Errorf("scan package usage: %w", err)
@@ -734,7 +734,7 @@ func (r *ComponentRepository) loadGraphNodes(ctx context.Context, tenantID, asse
 		var n component.GraphNode
 		var depth sql.NullInt64
 		var ptype string
-		if err := rows.Scan(&n.ID, &n.ProductID, &n.VersionID, &n.Name, &n.Version, &n.PURL, &ptype, &n.Relationship,
+		if err := scanNullAsZero(rows, &n.ID, &n.ProductID, &n.VersionID, &n.Name, &n.Version, &n.PURL, &ptype, &n.Relationship,
 			&n.Scope, &n.Location, &depth, &n.Vulnerabilities.Critical, &n.Vulnerabilities.High,
 			&n.Vulnerabilities.Medium, &n.Vulnerabilities.Low, &n.KEV); err != nil {
 			return nil, fmt.Errorf("scan graph node: %w", err)
@@ -930,7 +930,7 @@ func (r *ComponentRepository) ListSBOMEntries(ctx context.Context, tenantID shar
 		var e component.SBOMEntry
 		var ptype string
 		var lic pq.StringArray
-		if err := rows.Scan(&e.ID, &e.Name, &e.Version, &ptype, &e.PURL, &lic, &e.VulnerabilityCount); err != nil {
+		if err := scanNullAsZero(rows, &e.ID, &e.Name, &e.Version, &ptype, &e.PURL, &lic, &e.VulnerabilityCount); err != nil {
 			return nil, fmt.Errorf("scan sbom entry: %w", err)
 		}
 		e.Ecosystem = software.EcosystemForType(ptype)

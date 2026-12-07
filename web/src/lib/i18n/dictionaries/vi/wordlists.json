@@ -26,7 +26,7 @@
   "wordlists.field.labels": "Nhãn",
   "wordlists.field.name": "Tên",
   "wordlists.new": "Danh sách mới",
-  "wordlists.noWrite": "Bạn cần quyền scans:content:write để thay đổi danh sách từ",
+  "wordlists.noWrite": "Bạn cần quyền “{permission}” để thay đổi danh sách từ",
   "wordlists.page.description": "Khám phá tên miền con hỏi DNS các tên có khả năng tồn tại dưới tên miền của bạn. Mỗi lần chạy kết hợp danh sách của nền tảng xây dựng từ nguồn công khai, các từ học được từ tên bạn đã có (kèm biến thể như -uat2) và danh sách riêng của bạn. Mỗi lần chạy ghi lại các phiên bản đã dùng.",
   "wordlists.preview.cut": "(chỉ {kept} trên {count} nhãn đầu tiên vừa một lần chạy)",
   "wordlists.preview.description": "Xem một lần khám phá tiêu chuẩn của một tên miền sẽ thử bao nhiêu tên và chúng đến từ đâu. Không gửi gì đi.",

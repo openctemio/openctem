@@ -489,6 +489,7 @@ Read by the command-line tools shipped with the server (`bootstrap-admin`, `reke
 
 | Variable | Type | Default | Required | Secret | Description |
 |---|---|---|---|---|---|
+| `SEED_BOOTSTRAP_OUT` | path | empty |  |  | `seed`: path of a saved `bootstrap-admin -print-secrets` output. The synthetic-data generator reads the administrators' temporary passwords and the first owner's set-password link from it once, to sign in as them. Unset: the generator creates no console sign-ins. |
 | `BOOTSTRAP_SMTP_HOST` | string | empty |  |  | `bootstrap-admin`: SMTP server stored as the platform e-mail setting when none is stored (headless installs). Change it later in the admin console (Console > Settings > E-mail). |
 | `BOOTSTRAP_SMTP_PORT` | string | empty |  |  | `bootstrap-admin`: SMTP port (default 587). |
 | `BOOTSTRAP_SMTP_USER` | string | empty |  |  | `bootstrap-admin`: SMTP user name. |

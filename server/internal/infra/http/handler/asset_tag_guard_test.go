@@ -1,6 +1,7 @@
 package handler
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/taggov"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
 type govByTenant struct {
@@ -67,10 +69,18 @@ func TestCheckTagChange(t *testing.T) {
 	if _, ref := checkTagChange(writer, g, tb.String(), []string{"production"}, nil); ref != nil {
 		t.Fatalf("tenant A's rules applied to tenant B: %+v", ref)
 	}
-	// Fail closed when the rules cannot be read.
+	// Fail closed when the rules cannot be read, and say why in the log
+	// (the caller only sees "try again").
 	bad := govByTenant{err: errors.New("db down")}
-	if _, ref := checkTagChange(writer, bad, ta.String(), nil, []string{"anything"}); ref == nil || ref.status != http.StatusServiceUnavailable {
+	badChanges, ref := checkTagChange(writer, bad, ta.String(), nil, []string{"anything"})
+	if ref == nil || ref.status != http.StatusServiceUnavailable || badChanges != nil {
 		t.Fatalf("must fail closed: %+v", ref)
+	}
+	var logged bytes.Buffer
+	ref.logUnreadable(logger.New(logger.Config{Level: "info", Format: "json", Output: &logged}), ta.String())
+	if !strings.Contains(logged.String(), "tag rules cannot be read") || !strings.Contains(logged.String(), "db down") ||
+		strings.Contains(ref.message, "db down") {
+		t.Fatalf("the cause is logged, never returned: log %q message %q", logged.String(), ref.message)
 	}
 	// No governor wired (tests, stubs): no extra check.
 	if _, ref := checkTagChange(writer, nil, ta.String(), []string{"production"}, nil); ref != nil {

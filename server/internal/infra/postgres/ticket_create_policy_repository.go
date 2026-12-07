@@ -251,7 +251,7 @@ func (r *TicketCreatePolicyRepository) DueHolds(ctx context.Context, limit int, 
 			pCap          sql.NullInt64
 			pAt           sql.NullTime
 		)
-		if err := rows.Scan(&tid, &iid, &fid, &c.Reason, &c.Detail, &c.HeldAt, &c.CheckedAt,
+		if err := scanNullAsZero(rows, &tid, &iid, &fid, &c.Reason, &c.Detail, &c.HeldAt, &c.CheckedAt,
 			&c.Signals.Severity, &c.Signals.PriorityClass, &c.Signals.InKEV, &c.Signals.Open, &c.Signals.Held, &c.Linked,
 			&pSev, &pCls, &pKEV, &pCap, &pAt); err != nil {
 			return nil, fmt.Errorf("scan due ticket hold: %w", err)

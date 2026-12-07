@@ -874,20 +874,23 @@ func scanReceipt(s receiptScanner) (*ingestreceipt.Receipt, error) {
 		t := finished.Time
 		rec.FinishedAt = &t
 	}
+	// Stored detail this release cannot read (an older or foreign shape) is
+	// shown as an "unreadable" entry instead of failing the whole list of
+	// imports with a 500. The stored value is not changed.
 	if len(errs) > 0 {
-		if err := json.Unmarshal(errs, &rec.Errors); err != nil {
-			return nil, fmt.Errorf("receipt errors: %w", err)
-		}
+		rec.Errors = decodeReceiptErrors(errs)
 	}
 	if len(outcomes) > 0 {
 		if err := json.Unmarshal(outcomes, &rec.Outcomes); err != nil {
-			return nil, fmt.Errorf("receipt outcomes: %w", err)
+			rec.Outcomes = nil
+			rec.Errors = append(rec.Errors, ingestreceipt.ErrorEntry{Index: -1, Code: receiptDetailUnreadable})
 		}
 	}
 	if len(closing) > 0 {
 		c := ingestreceipt.NewClosing()
 		if err := json.Unmarshal(closing, c); err != nil {
-			return nil, fmt.Errorf("receipt closing: %w", err)
+			c = nil
+			rec.Errors = append(rec.Errors, ingestreceipt.ErrorEntry{Index: -1, Code: receiptDetailUnreadable})
 		}
 		rec.Closing = c
 	}
@@ -988,6 +991,28 @@ func nonEmptyUnique(in []string) []string {
 		if s != "" {
 			out = append(out, s)
 		}
+	}
+	return out
+}
+
+// receiptDetailUnreadable is the error code shown for stored receipt detail
+// that does not decode.
+const receiptDetailUnreadable = "receipt_detail_unreadable"
+
+// decodeReceiptErrors decodes the stored error list one entry at a time: an
+// entry that does not decode reads as an unreadable entry at its position.
+func decodeReceiptErrors(raw []byte) []ingestreceipt.ErrorEntry {
+	var items []json.RawMessage
+	if err := json.Unmarshal(raw, &items); err != nil {
+		return []ingestreceipt.ErrorEntry{{Index: -1, Code: receiptDetailUnreadable}}
+	}
+	out := make([]ingestreceipt.ErrorEntry, 0, len(items))
+	for i, it := range items {
+		var e ingestreceipt.ErrorEntry
+		if err := json.Unmarshal(it, &e); err != nil {
+			e = ingestreceipt.ErrorEntry{Index: i, Code: receiptDetailUnreadable}
+		}
+		out = append(out, e)
 	}
 	return out
 }

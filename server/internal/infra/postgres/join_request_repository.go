@@ -147,7 +147,7 @@ func scanJoinRequest(s rowScanner, withUser bool) (*joinrequest.Request, error) 
 	if withUser {
 		dest = append(dest, &jr.Email, &jr.Name, &jr.EmailVerified)
 	}
-	if err := s.Scan(dest...); err != nil {
+	if err := scanNullAsZero(s, dest...); err != nil {
 		return nil, err
 	}
 	jr.ID, jr.TenantID, jr.UserID = shared.MustIDFromString(id), shared.MustIDFromString(tenantID), shared.MustIDFromString(userID)

@@ -159,7 +159,7 @@ func (r *ComplianceFrameworkRepository) scanFramework(scan func(dest ...any) err
 		createdAt, updatedAt                    time.Time
 	)
 
-	err := scan(&idStr, &tenantIDStr, &name, &slug, &version, &description, &category,
+	err := scanNullAsZero(scanFunc(scan), &idStr, &tenantIDStr, &name, &slug, &version, &description, &category,
 		&totalControls, &isSystem, &isActive, &metaJSON, &createdAt, &updatedAt)
 	if err != nil {
 		return nil, err

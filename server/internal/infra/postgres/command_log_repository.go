@@ -58,14 +58,15 @@ func (r *CommandLogRepository) Append(ctx context.Context, b commandlog.Batch, a
 			closed bool
 			epoch  int
 		)
-		err := tx.QueryRowContext(ctx, `
-			SELECT status, lease_epoch,
-			       status IN ('completed', 'failed', 'canceled', 'expired')
-			         AND COALESCE(completed_at, created_at) < NOW() - make_interval(secs => $4)
+		err := scanNullAsZero(tx.QueryRowContext(ctx, `
+			SELECT COALESCE(status, ''), lease_epoch,
+			       -- a command whose state is unknown takes no more lines
+			       status IS NULL
+			         OR (status IN ('completed', 'failed', 'canceled', 'expired')
+			             AND COALESCE(completed_at, created_at) < NOW() - make_interval(secs => $4))
 			FROM commands
 			WHERE tenant_id = $1 AND id = $2 AND sensor_id = $3`,
-			b.TenantID.String(), b.CommandID.String(), b.SensorID.String(), acceptAfterFinish.Seconds()).
-			Scan(&status, &epoch, &closed)
+			b.TenantID.String(), b.CommandID.String(), b.SensorID.String(), acceptAfterFinish.Seconds()), &status, &epoch, &closed)
 		if errors.Is(err, sql.ErrNoRows) {
 			return commandlog.ErrNotFound
 		}

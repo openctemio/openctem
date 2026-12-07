@@ -234,7 +234,7 @@ func (r *ComplianceCheckRepository) FindingControlHistory(ctx context.Context, t
 			res, prev string
 			evidence  []byte
 		)
-		if err := rows.Scan(&res, &prev, &evidence, &e.BenchmarkVersion, &e.ToolName, &e.Source, &e.ObservedAt, &e.RecordedAt); err != nil {
+		if err := scanNullAsZero(rows, &res, &prev, &evidence, &e.BenchmarkVersion, &e.ToolName, &e.Source, &e.ObservedAt, &e.RecordedAt); err != nil {
 			return nil, err
 		}
 		e.Result, e.PreviousResult = compliancecheck.Result(res), compliancecheck.Result(prev)

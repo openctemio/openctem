@@ -161,7 +161,7 @@ func scanApprovalFields(s rowScanner, withEmails bool) (*admin.Approval, error) 
 	if withEmails {
 		dest = append(dest, &a.RequestedByEmail, &a.DecidedByEmail)
 	}
-	if err := s.Scan(dest...); err != nil {
+	if err := scanNullAsZero(s, dest...); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, err
 		}

@@ -281,7 +281,13 @@ export default function AuditLogPage() {
           return (
             <CellNameLine
               name={
-                <span className="block truncate text-sm" title={text} dir="auto">
+                <span
+                  className="block truncate text-sm"
+                  title={text}
+                  dir="auto"
+                  // A stored name is content, not catalog copy.
+                  translate={row.original.resource_name ? 'no' : undefined}
+                >
                   {text}
                 </span>
               }

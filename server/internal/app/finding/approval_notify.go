@@ -21,6 +21,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/notifymsg"
+
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -236,14 +238,32 @@ func (s *VulnerabilityService) findingAssetName(ctx context.Context, f *vulnerab
 	return a.Name()
 }
 
+// statusLabel is a finding status in plain words. Every status has one; an
+// unknown value reads as its words, never as the code.
 func statusLabel(status string) string {
 	switch vulnerability.FindingStatus(status) {
+	case vulnerability.FindingStatusNew:
+		return "new"
+	case vulnerability.FindingStatusConfirmed:
+		return "confirmed"
+	case vulnerability.FindingStatusInProgress:
+		return "in progress"
+	case vulnerability.FindingStatusFixApplied:
+		return "fix applied"
+	case vulnerability.FindingStatusResolved:
+		return "resolved"
 	case vulnerability.FindingStatusFalsePositive:
 		return "false positive"
 	case vulnerability.FindingStatusAccepted:
 		return "accepted risk"
+	case vulnerability.FindingStatusDuplicate:
+		return "duplicate"
+	case vulnerability.FindingStatusDraft:
+		return "draft"
+	case vulnerability.FindingStatusInReview:
+		return "in review"
 	}
-	return status
+	return notifymsg.Words(status)
 }
 
 // approvalSummary is the plain-text body of an in-app notification: the
@@ -452,12 +472,12 @@ func (s *VulnerabilityService) NotifyVEXRequests(ctx context.Context, tenantID s
 				names = append(names, t)
 			}
 		}
-		title := fmt.Sprintf("%d false-positive request(s) from VEX statements await a decision", len(visible))
+		title := notifymsg.Counted(len(visible), "false-positive request", "false-positive requests") + " from VEX statements " + awaitVerb(len(visible)) + " a decision"
 		body := "A VEX statement in a scan report says the component is not affected; a person decides."
 		if len(names) > 0 {
 			body += " " + strings.Join(names, "; ")
 			if len(visible) > len(names) {
-				body += fmt.Sprintf(" and %d more", len(visible)-len(names))
+				body += " and " + notifymsg.Count(len(visible)-len(names)) + " more"
 			}
 			body += "."
 		}
@@ -637,7 +657,7 @@ func (s *VulnerabilityService) notifyBatchRequesterDecided(ctx context.Context, 
 			return
 		}
 	}
-	n := fmt.Sprintf("%d findings", len(members))
+	n := notifymsg.Counted(len(members), "finding", "findings")
 	if len(members) == 1 {
 		n = "1 finding"
 	}
@@ -645,4 +665,12 @@ func (s *VulnerabilityService) notifyBatchRequesterDecided(ctx context.Context, 
 		fmt.Sprintf("Your %s group request was %s", statusLabel(string(b.RequestedStatus)), outcome), n, "/findings/approvals",
 		notificationdom.Msg("finding.approval.batch_decided", "subject", approvalSubject(statusLabel(string(b.RequestedStatus))),
 			"outcome", decisionOutcomeMsg(outcome), "count", len(members)))
+}
+
+// awaitVerb agrees "await" with a count.
+func awaitVerb(n int) string {
+	if n == 1 {
+		return "awaits"
+	}
+	return "await"
 }

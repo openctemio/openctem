@@ -428,7 +428,7 @@ func (r *ScanProfileRepository) scanProfile(row *sql.Row) (*scanprofile.ScanProf
 		ruleSources string
 	)
 
-	err := row.Scan(
+	err := scanNullAsZero(row,
 		&id,
 		&tenantID,
 		&p.Name,
@@ -502,7 +502,7 @@ func (r *ScanProfileRepository) scanProfileFromRows(rows *sql.Rows) (*scanprofil
 		ruleSources string
 	)
 
-	err := rows.Scan(
+	err := scanNullAsZero(rows,
 		&id,
 		&tenantID,
 		&p.Name,
