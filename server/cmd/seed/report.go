@@ -39,6 +39,7 @@ type Report struct {
 	Filler      []*TableResult   `json:"filler,omitempty"`
 	SlowQueries []SlowQuery      `json:"slow_queries,omitempty"`
 	TopTables   []string         `json:"largest_tables,omitempty"`
+	Catalog     []*TableCoverage `json:"catalog,omitempty"`
 }
 
 // BuildReport counts the synthetic tenants' rows and filled columns per table.
@@ -99,6 +100,7 @@ func BuildReport(ctx context.Context, db *sql.DB, s *Schema, f *Filler, tenantID
 			r.Filler = append(r.Filler, fr)
 		}
 	}
+	r.Catalog = catalogCoverage(ctx, db, s)
 	_ = eachRow(ctx, db, qSlow, nil, func(rows *sql.Rows) error {
 		var q SlowQuery
 		if err := rows.Scan(&q.MeanMs, &q.MaxMs, &q.Calls, &q.Query); err != nil {
@@ -150,6 +152,7 @@ func (r *Report) WriteMarkdown(w io.Writer) {
 			_, _ = fmt.Fprintf(w, "- %s: %d\n", t.Table, t.Rows)
 		}
 	}
+	r.writeCatalog(w)
 	_, _ = fmt.Fprintln(w, "\n## Filler refusals")
 	for _, fr := range r.Filler {
 		if fr.Failed > 0 {
@@ -173,3 +176,55 @@ SELECT c.relname || ' ' || pg_size_pretty(pg_total_relation_size(c.oid))
 FROM pg_class c WHERE c.relnamespace = 'public'::regnamespace AND c.relkind IN ('r','p')
 ORDER BY pg_total_relation_size(c.oid) DESC LIMIT 15`
 )
+
+// catalogCoverage counts rows and filled columns of the catalog and intel
+// tables over the whole table (they are platform-wide).
+func catalogCoverage(ctx context.Context, db *sql.DB, s *Schema) []*TableCoverage {
+	out := make([]*TableCoverage, 0, len(catalogTables))
+	for _, name := range catalogTables {
+		t := s.Tables[name]
+		if t == nil {
+			continue
+		}
+		tc := &TableCoverage{Table: name, Scope: scopeGlobal, Columns: len(t.Columns)}
+		out = append(out, tc)
+		parts := []string{"count(*)"}
+		for _, c := range t.Columns {
+			parts = append(parts, fmt.Sprintf("count(%s)", quoteIdent(c.Name)))
+		}
+		vals := make([]int64, len(parts))
+		ptrs := make([]any, len(parts))
+		for i := range vals {
+			ptrs[i] = &vals[i]
+		}
+		//nolint:gosec // G201: identifiers come from the catalog and are quoted
+		if err := db.QueryRowContext(ctx, fmt.Sprintf("SELECT %s FROM %s", strings.Join(parts, ", "), quoteIdent(name))).Scan(ptrs...); err != nil {
+			continue
+		}
+		tc.Rows = vals[0]
+		for i, c := range t.Columns {
+			if vals[i+1] > 0 {
+				tc.Filled++
+			} else {
+				tc.EmptyCols = append(tc.EmptyCols, c.Name)
+			}
+		}
+	}
+	return out
+}
+
+func (r *Report) writeCatalog(w io.Writer) {
+	if len(r.Catalog) == 0 {
+		return
+	}
+	withRows := 0
+	for _, t := range r.Catalog {
+		if t.Rows > 0 {
+			withRows++
+		}
+	}
+	_, _ = fmt.Fprintf(w, "\n## Catalog and intel tables\n\nTables with rows: %d of %d.\n\n| Table | Rows | Columns filled | Empty columns |\n|---|---:|---:|---|\n", withRows, len(r.Catalog))
+	for _, t := range r.Catalog {
+		_, _ = fmt.Fprintf(w, "| %s | %d | %d/%d | %s |\n", t.Table, t.Rows, t.Filled, t.Columns, strings.Join(t.EmptyCols, ", "))
+	}
+}
