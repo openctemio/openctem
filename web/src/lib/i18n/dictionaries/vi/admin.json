@@ -3217,6 +3217,7 @@
   "admin.versionCheck.error.not_published": "Chưa có nguồn phát hành nào tại địa chỉ này. Thông tin phát hành lấy từ phiên bản đi kèm bản phát hành này; hãy nhập tệp nguồn phát hành để cập nhật.",
   "admin.versionCheck.error.rollback": "Cũ hơn thông tin phát hành đã áp dụng.",
   "admin.versionCheck.error.too_large": "Tệp lớn hơn giới hạn của nguồn phát hành.",
+  "admin.versionCheck.error.unknown": "Lần kiểm tra gần nhất không thành công. Hãy kiểm tra kết nối tới nguồn phát hành rồi thử lại.",
   "admin.versionCheck.error.unreachable": "Không kết nối được đến nguồn phát hành (không có internet?).",
   "admin.versionCheck.errorSubject": "thông tin phát hành",
   "admin.versionCheck.import.done": "Đã nhập thông tin phát hành.",
