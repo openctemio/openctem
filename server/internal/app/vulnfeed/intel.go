@@ -12,6 +12,11 @@ package vulnfeed
 // name this platform does not know is skipped and reported (the manifest is
 // signed, so skipping is safe).
 //
+// The ssvc stream (the SSVC decision points of the CISA ADP container of the
+// CVE List records) is applied when a store is wired, only when its data
+// date is newer than the copy held; a release without the stream (an older
+// collector) leaves the held copy as it is.
+//
 // The cards stream (advisory cards) is applied the same way when a card
 // store is wired: only when its data date is newer than the newest card the
 // platform holds.
@@ -44,6 +49,13 @@ func (im *Importer) WithIntel(a IntelApplier) *Importer {
 	return im
 }
 
+// WithSSVC wires the store of the CISA SSVC values (nil: the ssvc stream is
+// skipped as unknown).
+func (im *Importer) WithSSVC(s threatintel.SSVCStore) *Importer {
+	im.ssvc = s
+	return im
+}
+
 // WithCards wires the advisory card store (nil: the cards stream is
 // skipped as unknown).
 func (im *Importer) WithCards(s advisory.Store) *Importer {
@@ -55,7 +67,7 @@ func (im *Importer) WithCards(s advisory.Store) *Importer {
 var intelSources = map[string]string{vulnbundle.IntelStreamKEV: "kev", vulnbundle.IntelStreamEPSS: "epss"}
 
 func (im *Importer) syncIntel(ctx context.Context, f smallFetcher, sequence, minKeySet uint64) {
-	if (im.intel == nil && im.cards == nil) || sequence == 0 {
+	if (im.intel == nil && im.cards == nil && im.ssvc == nil) || sequence == 0 {
 		return
 	}
 	skipped, err := im.applyIntel(ctx, f, sequence, minKeySet)
@@ -111,6 +123,15 @@ func (im *Importer) applyIntel(ctx context.Context, f smallFetcher, sequence, mi
 		if s.Name == vulnbundle.IntelStreamCards && im.cards != nil {
 			if err := im.applyCards(ctx, f, s, sequence); err != nil {
 				im.logger.Warn("vulnfeed: advisory cards refused", "sequence", sequence, "error", err)
+				if first == nil {
+					first = fmt.Errorf("%s: %w", s.Name, err)
+				}
+			}
+			continue
+		}
+		if s.Name == vulnbundle.IntelStreamSSVC && im.ssvc != nil {
+			if err := im.applySSVC(ctx, f, s, sequence); err != nil {
+				im.logger.Warn("vulnfeed: SSVC stream refused", "sequence", sequence, "error", err)
 				if first == nil {
 					first = fmt.Errorf("%s: %w", s.Name, err)
 				}
@@ -178,6 +199,46 @@ func (im *Importer) applyIntelStream(ctx context.Context, f smallFetcher, source
 	}
 	_, err = im.intel.ApplyBundleEPSS(ctx, st, scores)
 	return err
+}
+
+// applySSVC applies the ssvc stream when its data date is newer than the copy
+// held (an older or carried-forward copy is not downloaded). The store
+// refuses a copy far smaller than what it holds. The outcome is noted in the
+// feed's status metadata.
+func (im *Importer) applySSVC(ctx context.Context, f smallFetcher, s *vulnbundle.IntelStream, sequence uint64) error {
+	held, ok, err := im.ssvc.Held(ctx)
+	if err != nil {
+		return err
+	}
+	if ok && !s.AsOf.After(held) {
+		return nil
+	}
+	gz, err := f.Small(ctx, s.File.Name, vulnbundle.MaxIntelSSVCBytes)
+	if err != nil {
+		return fmt.Errorf("entries: %w", err)
+	}
+	entries, err := vulnbundle.ParseIntelSSVC(gz, s)
+	if err != nil {
+		return err
+	}
+	applied, err := im.ssvc.Replace(ctx, threatintel.SSVCSnapshot{AsOf: s.AsOf, Sequence: sequence, Entries: entries})
+	if err != nil || !applied {
+		return err
+	}
+	im.logger.Info("vulnfeed: SSVC applied", "records", len(entries), "as_of", s.AsOf, "sequence", sequence)
+	st, err := im.status.GetBySource(ctx, SourceName)
+	if err != nil {
+		return nil // the data is applied; the note is best effort
+	}
+	meta := st.Metadata()
+	meta["ssvc_as_of"] = s.AsOf.UTC().Format(time.RFC3339)
+	meta["ssvc_records"] = len(entries)
+	meta["ssvc_sequence"] = sequence
+	st.SetMetadata(meta)
+	if uerr := im.status.Update(ctx, st); uerr != nil {
+		im.logger.Warn("vulnfeed: SSVC status not updated", "error", uerr)
+	}
+	return nil
 }
 
 // applyCards applies the cards stream whenever its file differs from the

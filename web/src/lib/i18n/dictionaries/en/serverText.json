@@ -625,6 +625,7 @@
   "serverText.threat.digest_baseline.body": "{count} actively exploited vulnerabilities affect your hosts today. From now on you are told only about new ones. Open the list to see them.",
   "serverText.threat.digest_baseline.title": "Emerging threats: {count} actively exploited vulnerabilities affect your hosts today",
   "serverText.threat.exploitation.exploited_itw": "exploited in the wild",
+  "serverText.threat.exploitation.exploited_ssvc": "exploited (CISA SSVC)",
   "serverText.threat.exploitation.poc_public": "a proof of concept is public",
   "serverText.threat.exploitation.vendor_confirmed_exploited": "exploitation confirmed by the vendor",
   "serverText.threat.exploitation.weaponised": "a weaponised exploit is public",

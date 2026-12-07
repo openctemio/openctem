@@ -20,6 +20,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/advisory"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
+	"github.com/openctemio/openctem/server/pkg/domain/threatintel"
 )
 
 // Level decides delivery.
@@ -191,6 +192,9 @@ type Vuln struct {
 	KEVRansomware bool
 	KEVDateAdded  *time.Time
 	EPSS          *float64
+	// SSVCExploitation is the exploitation value of the CISA ADP's SSVC
+	// decision points (none, poc, active; empty: no entry).
+	SSVCExploitation string
 	// Exploitation is the strongest status a reviewed advisory card states
 	// (none when no card names the vulnerability); ExploitationSources are
 	// the public sources the card cites for it.
@@ -271,13 +275,16 @@ const (
 	BasisInTheWild       = "exploited_itw"
 	BasisWeaponised      = "weaponised"
 	BasisPoCPublic       = "poc_public"
-	BasisEPSSHigh        = "epss_high"
-	BasisEPSS            = "epss"
+	// BasisSSVCActive: CISA's SSVC says exploitation is active (shown as
+	// "exploited (CISA SSVC)"). A CISA "poc" is scored as BasisPoCPublic.
+	BasisSSVCActive = "exploited_ssvc"
+	BasisEPSSHigh   = "epss_high"
+	BasisEPSS       = "epss"
 )
 
-// exploitationPoints scores the strongest exploitation evidence: KEV or a
-// reviewed card saying exploitation was confirmed by the vendor or seen in
-// the wild 40, a weaponised exploit 30, a public proof of concept or EPSS at
+// exploitationPoints scores the strongest exploitation evidence: KEV, CISA's
+// SSVC saying exploitation is active, or a reviewed card saying exploitation
+// was confirmed by the vendor or seen in the wild 40, a weaponised exploit 30, a public proof of concept (a card, or CISA's SSVC "poc") or EPSS at
 // least 0.5 20, EPSS at least 0.1 10; KEV ransomware use adds 5. A day-0
 // vulnerability has no KEV entry and no EPSS score, so the card is what
 // lets it count.
@@ -297,6 +304,8 @@ func exploitationPoints(v Vuln) (int, string) {
 	try(v.Exploitation == advisory.ExploitInTheWild, 40, BasisInTheWild)
 	try(v.Exploitation == advisory.ExploitWeaponised, 30, BasisWeaponised)
 	try(v.Exploitation == advisory.ExploitPoCPublic, 20, BasisPoCPublic)
+	try(v.SSVCExploitation == threatintel.SSVCExploitationActive, 40, BasisSSVCActive)
+	try(v.SSVCExploitation == threatintel.SSVCExploitationPoC, 20, BasisPoCPublic)
 	try(v.EPSS != nil && *v.EPSS >= 0.5, 20, BasisEPSSHigh)
 	try(v.EPSS != nil && *v.EPSS >= 0.1, 10, BasisEPSS)
 	if v.InKEV && v.KEVRansomware {
@@ -308,7 +317,9 @@ func exploitationPoints(v Vuln) (int, string) {
 // PublicExploit reports whether working exploitation of the vulnerability
 // is public: KEV, or a reviewed card stating a public proof of concept or
 // stronger. EPSS alone is a prediction, not evidence.
-func (v Vuln) PublicExploit() bool { return v.InKEV || v.Exploitation.PublicExploit() }
+func (v Vuln) PublicExploit() bool {
+	return v.InKEV || v.Exploitation.PublicExploit() || threatintel.SSVCRank(v.SSVCExploitation) > 0
+}
 
 func severityPoints(v Vuln) int {
 	p := 0

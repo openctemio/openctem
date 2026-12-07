@@ -625,6 +625,7 @@
   "serverText.threat.digest_baseline.body": "Hôm nay có {count} lỗ hổng đang bị khai thác ảnh hưởng đến máy chủ của bạn. Từ giờ bạn chỉ được báo về các lỗ hổng mới. Mở danh sách để xem.",
   "serverText.threat.digest_baseline.title": "Mối đe dọa mới nổi: hôm nay có {count} lỗ hổng đang bị khai thác ảnh hưởng đến máy chủ của bạn",
   "serverText.threat.exploitation.exploited_itw": "đang bị khai thác ngoài thực tế",
+  "serverText.threat.exploitation.exploited_ssvc": "đang bị khai thác (CISA SSVC)",
   "serverText.threat.exploitation.poc_public": "đã có mã minh họa công khai",
   "serverText.threat.exploitation.vendor_confirmed_exploited": "nhà cung cấp xác nhận đã bị khai thác",
   "serverText.threat.exploitation.weaponised": "đã có mã khai thác hoàn chỉnh công khai",

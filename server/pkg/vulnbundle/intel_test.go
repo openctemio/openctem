@@ -190,3 +190,54 @@ func TestVerifyIntelManifest(t *testing.T) {
 		}
 	}
 }
+
+const (
+	ssvcLine1 = `{"cve":"CVE-2024-10001","exploitation":"active","automatable":"yes","technical_impact":"total","updated":"2024-05-02T10:00:00Z"}`
+	ssvcLine2 = `{"cve":"CVE-2024-10004","exploitation":"poc","updated":"2024-05-01T00:00:00Z"}`
+)
+
+func TestParseIntelSSVC(t *testing.T) {
+	gz, s := intelGz(t, "ssvc", ssvcLine1, ssvcLine2)
+	got, err := ParseIntelSSVC(gz, s)
+	if err != nil || len(got) != 2 {
+		t.Fatal(got, err)
+	}
+	if got[0].CVEID != "CVE-2024-10001" || got[0].Exploitation != "active" || got[0].Automatable != "yes" ||
+		got[0].TechnicalImpact != "total" || got[0].Updated.Format(time.RFC3339) != "2024-05-02T10:00:00Z" {
+		t.Fatalf("%+v", got[0])
+	}
+	if got[1].Exploitation != "poc" || got[1].Automatable != "" {
+		t.Fatalf("%+v", got[1])
+	}
+}
+
+func TestParseIntelSSVCRefusals(t *testing.T) {
+	cases := map[string]struct {
+		lines []string
+		mut   func(*IntelStream)
+	}{
+		"unknown field":      {[]string{strings.Replace(ssvcLine1, `"updated"`, `"extra":1,"updated"`, 1)}, nil},
+		"unknown value":      {[]string{strings.Replace(ssvcLine1, `"active"`, `"weaponised"`, 1)}, nil},
+		"upper-case value":   {[]string{strings.Replace(ssvcLine1, `"active"`, `"Active"`, 1)}, nil},
+		"empty exploitation": {[]string{strings.Replace(ssvcLine1, `"active"`, `""`, 1)}, nil},
+		"bad automatable":    {[]string{strings.Replace(ssvcLine1, `"yes"`, `"maybe"`, 1)}, nil},
+		"bad impact":         {[]string{strings.Replace(ssvcLine1, `"total"`, `"huge"`, 1)}, nil},
+		"bad cve":            {[]string{strings.Replace(ssvcLine1, "CVE-2024-10001", "GHSA-1", 1)}, nil},
+		"unordered":          {[]string{ssvcLine2, ssvcLine1}, nil},
+		"duplicate":          {[]string{ssvcLine1, ssvcLine1}, nil},
+		"bad date":           {[]string{strings.Replace(ssvcLine1, "2024-05-02T10:00:00Z", "yesterday", 1)}, nil},
+		"more than said":     {[]string{ssvcLine1, ssvcLine2}, func(s *IntelStream) { s.File.Records = 1 }},
+		"fewer than said":    {[]string{ssvcLine1}, func(s *IntelStream) { s.File.Records = 2 }},
+		"hash":               {[]string{ssvcLine1}, func(s *IntelStream) { s.File.SHA256 = strings.Repeat("0", 64) }},
+		"over the cap":       {[]string{ssvcLine1}, func(s *IntelStream) { s.File.Records = MaxIntelSSVCRecords + 1 }},
+	}
+	for name, c := range cases {
+		gz, s := intelGz(t, "ssvc", c.lines...)
+		if c.mut != nil {
+			c.mut(s)
+		}
+		if _, err := ParseIntelSSVC(gz, s); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
