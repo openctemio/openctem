@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { render } from '@testing-library/react'
 import type { ColumnDef } from '@tanstack/react-table'
 import { DataTable } from '../data-table'
+import { StackedCell } from '../../stacked-cell'
 
 type Row = { id: string; name: string; seen: string; owner: string }
 
@@ -106,5 +107,33 @@ describe('automatic phone card: plain values and labels are not cut', () => {
     expect(field(container, 'owner')?.className).not.toContain('col-span-2')
     // Shown fields have no fixed line height: a longer value would wrap.
     expect(container.querySelector('[data-slot="mobile-card"] dl')?.className).not.toContain('h-5')
+  })
+})
+
+describe('automatic phone card: a stacked name is not cut by height', () => {
+  it('clamps each line of the title and sets no height cap', () => {
+    const cols: ColumnDef<Row>[] = [
+      {
+        accessorKey: 'name',
+        header: 'Name',
+        meta: { kind: 'name', label: 'Name' },
+        cell: ({ row }) => (
+          <StackedCell primary={row.original.name} secondary={row.original.owner} />
+        ),
+      },
+    ]
+    const { container } = render(
+      <DataTable
+        columns={cols}
+        data={[{ id: '1', name: 'A long policy name', seen: '', owner: 'owner@example.com' }]}
+        getRowId={(r) => r.id}
+      />
+    )
+    const title = container.querySelector<HTMLElement>('[data-slot="mobile-card-title"]')!
+    expect(title.className).not.toMatch(/max-h-|(^|\s)h-\d|overflow-hidden/)
+    expect(title.className).toContain('[&_[data-slot=stacked-cell-primary]]:line-clamp-2')
+    expect(title.className).toContain('[&_[data-slot=stacked-cell-secondary]]:line-clamp-2')
+    expect(title.querySelector('[data-slot="stacked-cell-primary"]')).not.toBeNull()
+    expect(title.querySelector('[data-slot="stacked-cell-secondary"]')).not.toBeNull()
   })
 })

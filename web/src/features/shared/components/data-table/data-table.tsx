@@ -732,12 +732,14 @@ function columnHasName<TData>(
 
 /**
  * The phone card's title: the name cell as drawn in the table, allowed to
- * wrap to two lines (then cut) instead of being cut on one. Widths a table
+ * wrap to two lines (then end in an ellipsis) instead of being cut on one.
+ * No height cap: a cap cut a stacked name and its second line mid-text with
+ * no ellipsis; each line of the cell clamps itself. Widths a table
  * cell sets for its column (`w-0 min-w-full`, a fixed `max-w-*`) give way
  * to the card's width, so the name is never squeezed out of sight.
  */
 const CARD_TITLE_CLASS =
-  'max-h-10 overflow-hidden text-sm leading-5 font-medium [overflow-wrap:anywhere] [&_*]:whitespace-normal [&_.flex]:flex-nowrap [&_a]:line-clamp-2 [&>*]:w-auto [&>*]:max-w-full [&_span.truncate]:whitespace-nowrap'
+  'text-sm leading-5 font-medium [overflow-wrap:anywhere] [&_*]:whitespace-normal [&_.flex]:flex-nowrap [&_a]:line-clamp-2 [&_[data-slot=stacked-cell-primary]]:line-clamp-2 [&_[data-slot=stacked-cell-secondary]]:line-clamp-2 [&>*]:w-auto [&>*]:max-w-full [&_span.truncate]:whitespace-nowrap'
 
 /**
  * A control in the card's title line (a chip that opens a popover beside the
