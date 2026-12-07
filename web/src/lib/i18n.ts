@@ -133,7 +133,7 @@ const COUNT_NAMES = ['count', 'total']
 function pluralNames(str: string): Set<string> {
   const names = new Set<string>()
   if (!str.includes('plural,')) return names
-  for (const m of str.matchAll(PLURAL_BLOCK)) names.add(m[1])
+  for (const b of pluralBlocks(str)) names.add(b.name)
   return names
 }
 
@@ -145,15 +145,70 @@ function localeOf(dict: Dictionary): string {
 
 // ICU plural blocks: `{n, plural, one {# finding} other {# findings}}`.
 // Branches are `=N` or a CLDR category (zero one two few many other); `#` is
-// the number, grouped in the reader's locale ("12,840" / "12.840"). Branch
-// text holds no braces. Vietnamese has only `other`, so one rule set
-// (English) selects correctly for both shipped catalogs. A count passed as
-// text ("12,840", "99+") still selects a branch, and `#` shows that text.
-// `plural-strings.test.ts` fails on an English string that puts a count
-// before a plural noun without a plural block.
-const PLURAL_BLOCK = /\{(\w+),\s*plural,((?:\s*(?:=\d+|\w+)\s*\{[^{}]*\})+)\s*\}/g
-const PLURAL_BRANCH = /(=\d+|\w+)\s*\{([^{}]*)\}/g
+// the number, grouped in the reader's locale ("12,840" / "12.840"). A branch
+// may hold `{name}` placeholders and nested plural blocks: braces are matched
+// by depth, so ` ({shared_count} of them on a shared edge)` is a branch like
+// any other. A nested block's `#` is its own count. Vietnamese has only
+// `other`, so one rule set (English) selects correctly for both shipped
+// catalogs. A count passed as text ("12,840", "99+") still selects a branch,
+// and `#` shows that text. `plural-strings.test.ts` fails on an English
+// string that puts a count before a plural noun without a plural block.
+const PLURAL_HEAD = /\{(\w+),\s*plural,\s*/y
+const PLURAL_SELECTOR = /(=\d+|\w+)\s*/y
 const pluralRules = new Intl.PluralRules('en')
+
+/** A parsed `{name, plural, ...}` block: where it ends and its branch texts. */
+export interface PluralBlock {
+  name: string
+  end: number
+  branches: Map<string, string>
+}
+
+/** Index after the `}` closing the `{` at `open`, or -1 when it never closes. */
+function closingBrace(str: string, open: number): number {
+  let depth = 0
+  for (let i = open; i < str.length; i++) {
+    if (str[i] === '{') depth++
+    else if (str[i] === '}' && --depth === 0) return i + 1
+  }
+  return -1
+}
+
+/** Parses the plural block starting at `at` (a `{`), or null when it is not one. */
+export function parsePluralAt(str: string, at: number): PluralBlock | null {
+  PLURAL_HEAD.lastIndex = at
+  const head = PLURAL_HEAD.exec(str)
+  if (!head) return null
+  let i = PLURAL_HEAD.lastIndex
+  const branches = new Map<string, string>()
+  for (;;) {
+    if (str[i] === '}') return branches.size > 0 ? { name: head[1], end: i + 1, branches } : null
+    PLURAL_SELECTOR.lastIndex = i
+    const sel = PLURAL_SELECTOR.exec(str)
+    if (!sel) return null
+    i = PLURAL_SELECTOR.lastIndex
+    if (str[i] !== '{') return null
+    const end = closingBrace(str, i)
+    if (end < 0) return null
+    branches.set(sel[1], str.slice(i + 1, end - 1))
+    i = end
+    while (/\s/.test(str[i] ?? '')) i++
+  }
+}
+
+/** Every top-level plural block in a string, nested ones included through their branches. */
+export function pluralBlocks(str: string): PluralBlock[] {
+  const out: PluralBlock[] = []
+  if (!str.includes('plural,')) return out
+  for (let i = str.indexOf('{'); i >= 0; i = str.indexOf('{', i + 1)) {
+    const block = parsePluralAt(str, i)
+    if (!block) continue
+    out.push(block)
+    for (const text of block.branches.values()) out.push(...pluralBlocks(text))
+    i = block.end - 1
+  }
+  return out
+}
 
 function groupedNumber(n: number, locale: string): string {
   return formatNumber(n, undefined, locale)
@@ -166,15 +221,26 @@ function countOf(raw: string | number): number {
 
 function applyPlurals(str: string, vars: TranslateVars, locale: string): string {
   if (!str.includes('plural,')) return str
-  return str.replace(PLURAL_BLOCK, (whole, name: string, branches: string) => {
-    const raw = vars[name]
-    if (raw === undefined) return whole
+  let out = ''
+  let last = 0
+  for (let i = str.indexOf('{'); i >= 0; i = str.indexOf('{', i + 1)) {
+    const block = parsePluralAt(str, i)
+    if (!block) continue
+    const raw = vars[block.name]
+    if (raw === undefined) continue
     const n = countOf(raw)
-    const byKey = new Map<string, string>()
-    for (const m of branches.matchAll(PLURAL_BRANCH)) byKey.set(m[1], m[2])
     const category = Number.isNaN(n) ? 'other' : pluralRules.select(n)
-    const text = byKey.get(`=${n}`) ?? byKey.get(category) ?? byKey.get('other') ?? ''
+    const branch =
+      block.branches.get(`=${n}`) ??
+      block.branches.get(category) ??
+      block.branches.get('other') ??
+      ''
     const shown = typeof raw === 'number' ? groupedNumber(raw, locale) : raw
-    return text.split('#').join(shown)
-  })
+    // Nested blocks first: their `#` is theirs, the one left is this block's.
+    const text = applyPlurals(branch, vars, locale).split('#').join(shown)
+    out += str.slice(last, i) + text
+    last = block.end
+    i = block.end - 1
+  }
+  return out + str.slice(last)
 }

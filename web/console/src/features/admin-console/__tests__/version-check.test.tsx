@@ -283,4 +283,19 @@ describe('SoftwareUpdatesPanel feed state', () => {
     )
     expect(screen.getByText(/No release feed is published at this address yet/)).toBeInTheDocument()
   })
+
+  it('shows a plain sentence, not a missing key, for an error text that is no code', () => {
+    render(
+      <SoftwareUpdatesPanel
+        status={status({
+          last_error: 'fetch failed: dial tcp' as unknown as VersionCheckStatus['last_error'],
+          last_attempt_at: '2026-10-18T00:00:00Z',
+        })}
+        canImport={false}
+        onChanged={() => {}}
+      />
+    )
+    expect(screen.getByText(/The last check failed/)).toBeInTheDocument()
+    expect(screen.queryByText(/admin\.versionCheck\.error/)).not.toBeInTheDocument()
+  })
 })

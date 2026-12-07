@@ -3221,6 +3221,7 @@
   "scans.templates.status.deprecated": "Deprecated",
   "scans.templates.status.pending_review": "Pending review",
   "scans.templates.status.revoked": "Revoked",
+  "scans.templates.status.unknown": "Unknown",
   "scans.templates.title": "Scanner templates",
   "scans.templates.upload": "Upload template",
   "scans.templates.uploaded": "Uploaded here",
