@@ -138,6 +138,15 @@ export function SoftwareUpdatesPanel({ status, canImport, onChanged }: Props) {
   }
 
   const errorText = (code: VersionCheckErrorCode) => t(`admin.versionCheck.error.${code}`)
+  // The server reports a code from the list above, but an older or newer
+  // server may send other text: show a generic sentence, never a missing key.
+  const lastErrorText = (value: string) =>
+    ERROR_CODES.has(value)
+      ? errorText(value as VersionCheckErrorCode)
+      : t(
+          'admin.versionCheck.error.unknown',
+          'The last check failed. Check the connection to the release feed and try again.'
+        )
 
   // A component the console has no name for (a product added later) shows
   // its id.
@@ -302,7 +311,9 @@ export function SoftwareUpdatesPanel({ status, canImport, onChanged }: Props) {
                   <Field label={t('admin.versionCheck.lastCheck', 'Last check')}>
                     {status.last_attempt_at && <RelativeTime date={status.last_attempt_at} />}
                     {status.last_error && (
-                      <span className="block text-destructive">{errorText(status.last_error)}</span>
+                      <span className="block text-destructive">
+                        {lastErrorText(status.last_error)}
+                      </span>
                     )}
                   </Field>
                 )}
