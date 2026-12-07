@@ -767,7 +767,12 @@ export default function ExposuresPage() {
                     onRetry={() => refreshStats()}
                   />
                 ) : (
-                  <MetricStrip loading={statsLoading} items={metrics} listFirst />
+                  <MetricStrip
+                    loading={statsLoading}
+                    error={statsError}
+                    items={metrics}
+                    listFirst
+                  />
                 )}
 
                 {/* On a phone the list comes first: the tiles follow it. */}

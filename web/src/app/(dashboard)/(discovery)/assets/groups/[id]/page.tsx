@@ -772,6 +772,7 @@ function AssetGroupDetailContent({ params }: PageProps) {
             />
           </PageHeader>
 
+          {/* metric-error-ok: both numbers are the loaded group's own counts (a failed load shows the error state instead) */}
           <MetricStrip
             items={[
               {

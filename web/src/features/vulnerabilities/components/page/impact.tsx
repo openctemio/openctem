@@ -88,6 +88,7 @@ export function ImpactStrip({ cve, exposure }: { cve: string; exposure: CveExpos
   ]
   return (
     <section aria-label={t('vulnPage.impact.label', 'Impact in your scope')}>
+      {/* metric-error-ok: the figures come from the loaded exposure prop; no read here */}
       <MetricStrip items={items} />
     </section>
   )

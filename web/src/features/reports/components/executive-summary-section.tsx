@@ -85,6 +85,7 @@ export function ExecutiveSummarySection() {
       {!summary && error ? (
         <WidgetError onRetry={() => void retry()} className="rounded-lg border py-6" />
       ) : (
+        // metric-error-ok: a failed read with no data shows the error state above; a failed refresh keeps the numbers read
         <MetricStrip
           loading={isLoading}
           items={[

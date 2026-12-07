@@ -183,8 +183,8 @@ const EMPTY_FORM: FormState = {
 
 /** A count from the assets API: one row is fetched, only `total` is used. */
 function useAssetCount(filters: AssetSearchFilters) {
-  const { total, isLoading } = useAssets({ ...filters, page: 1, pageSize: 1 })
-  return { total, isLoading }
+  const { total, isLoading, error } = useAssets({ ...filters, page: 1, pageSize: 1 })
+  return { total, isLoading, error }
 }
 
 export default function ExternalSurfacePage() {
@@ -815,7 +815,12 @@ export default function ExternalSurfacePage() {
             </Can>
           </PageHeader>
 
-          <MetricStrip loading={metricsLoading} items={metrics} listFirst />
+          <MetricStrip
+            loading={metricsLoading}
+            error={allCount.error ?? criticalCount.error ?? withFindingsCount.error}
+            items={metrics}
+            listFirst
+          />
 
           {error && !isLoading ? (
             <ErrorState

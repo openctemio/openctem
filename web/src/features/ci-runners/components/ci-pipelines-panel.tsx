@@ -242,7 +242,13 @@ export function CIPipelinesPanel() {
   return (
     <PageStack>
       <CIRefusalNotice canWrite={canWrite} />
-      {!empty && <MetricStrip loading={isLoading && !data} items={metrics} />}
+      {!empty && (
+        <MetricStrip
+          loading={isLoading && !data}
+          error={error && !data ? error : undefined}
+          items={metrics}
+        />
+      )}
       {error ? (
         <ErrorState
           title={t('scans.ci.metric.pipelines', 'CI pipelines')}

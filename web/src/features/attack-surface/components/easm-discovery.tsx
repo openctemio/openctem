@@ -452,6 +452,7 @@ export function EASMDiscovery() {
         )}
       </PageHeader>
       <AttackSurfaceSectionTabs />
+      {/* metric-error-ok: a failed read without data returned the error state above, before this strip */}
       <MetricStrip loading={isLoading && !overview} items={metrics} />
       {/* Four across only where a card keeps room for its facts (a 1280 screen
           with the sidebar open broke "Never" letter by letter in Vietnamese). */}
