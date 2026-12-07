@@ -1,0 +1,11 @@
+-- findings: drop idx_findings_component_id, from the baseline.
+-- idx_findings_component_tenant (component_id, tenant_id) WHERE component_id
+-- IS NOT NULL serves every lookup by component_id, including the foreign key
+-- check when a software version is deleted (ON DELETE SET NULL), and is the
+-- one the planner already chose.
+-- Every insert, and every non-HOT update, of a row it covers wrote to it.
+--
+-- Live impact: dropped CONCURRENTLY (no lock that blocks reads or writes of
+-- findings); the only statement in this file because CONCURRENTLY cannot run
+-- inside a transaction. No data changes; the down builds it again.
+DROP INDEX CONCURRENTLY IF EXISTS idx_findings_component_id;

@@ -1,0 +1,1 @@
+CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_findings_misconfig_type_policy ON findings USING btree (misconfig_resource_type, misconfig_policy_id) WHERE ((finding_type)::text = 'misconfiguration'::text);
