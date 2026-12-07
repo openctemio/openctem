@@ -112,6 +112,17 @@ func (e *Emitter) EmitEPSS(ctx context.Context) (int, error) {
 	return n, err
 }
 
+// EmitSSVC reports the tracked CVEs whose CISA SSVC exploitation rose to
+// poc or active since the last call (nothing on the first call, which only
+// records the state).
+func (e *Emitter) EmitSSVC(ctx context.Context) (int, error) {
+	n, err := e.store.SyncSSVC(ctx)
+	if err == nil && n > 0 {
+		e.logger.Info("vulnerability events emitted", "source", "ssvc", "events", n)
+	}
+	return n, err
+}
+
 // Prune deletes events past the retention.
 func (e *Emitter) Prune(ctx context.Context) (int64, error) {
 	return e.store.Prune(ctx, e.now().Add(-Retention))

@@ -32,6 +32,7 @@ const (
 	cursorCorpus = "corpus"
 	cursorKEV    = "kev"
 	cursorEPSS   = "epss"
+	cursorSSVC   = "ssvc"
 )
 
 // currentStateSQL is the state of each CVE record (alias r): its products
@@ -375,6 +376,77 @@ func (r *VulnEventRepository) SyncEPSS(ctx context.Context) (int, error) {
 		return 0, fmt.Errorf("epss state: %w", err)
 	}
 	if err := setCursor(ctx, tx, cursorEPSS, time.Now().UTC(), ""); err != nil {
+		return 0, err
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, fmt.Errorf("commit: %w", err)
+	}
+	return n, nil
+}
+
+// ssvcRankSQL maps the exploitation of vuln_ssvc v to its rank
+// (threatintel.SSVCRank).
+const ssvcRankSQL = `(CASE v.exploitation WHEN 'active' THEN 2 WHEN 'poc' THEN 1 ELSE 0 END)`
+
+// SyncSSVC (see vulnevent.Store). Only CVEs the emitter tracks (records of
+// the corpus, KEV entries) are compared. Nothing happens until a stream was
+// applied; the first call afterwards records the ranks without events, and
+// a later call runs only when a newer stream was applied since.
+func (r *VulnEventRepository) SyncSSVC(ctx context.Context) (int, error) {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, fmt.Errorf("begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := setLocalStatementTimeout(ctx, tx, timeoutHeavy); err != nil {
+		return 0, err
+	}
+	var applied time.Time
+	switch err := tx.QueryRowContext(ctx, `SELECT applied_at FROM vuln_ssvc_state WHERE singleton`).Scan(&applied); {
+	case errors.Is(err, sql.ErrNoRows):
+		return 0, nil
+	case err != nil:
+		return 0, fmt.Errorf("ssvc state: %w", err)
+	}
+	var last sql.NullTime
+	switch err := tx.QueryRowContext(ctx, `SELECT at FROM vuln_event_cursors WHERE name = $1`, cursorSSVC).Scan(&last); {
+	case errors.Is(err, sql.ErrNoRows):
+	case err != nil:
+		return 0, fmt.Errorf("ssvc cursor: %w", err)
+	case last.Valid && !applied.After(last.Time):
+		return 0, nil
+	}
+	n := 0
+	if last.Valid {
+		if err := tx.QueryRowContext(ctx, `
+			WITH up AS (
+				SELECT s.vuln_id, s.ssvc_rank AS from_rank, `+ssvcRankSQL+` AS to_rank, v.automatable, v.technical_impact, v.updated_at
+				FROM vuln_event_state s JOIN vuln_ssvc v ON v.cve_id = s.vuln_id
+				WHERE `+ssvcRankSQL+` > s.ssvc_rank
+			), ins AS (
+				INSERT INTO vuln_events (vuln_id, kind, source_at, detail)
+				SELECT vuln_id, 'ssvc_raised', updated_at,
+					jsonb_build_object('from', CASE from_rank WHEN 1 THEN 'poc' ELSE 'none' END,
+						'to', CASE to_rank WHEN 2 THEN 'active' ELSE 'poc' END,
+						'automatable', automatable, 'technical_impact', technical_impact)
+				FROM up RETURNING 1
+			) SELECT count(*) FROM ins`).Scan(&n); err != nil {
+			return 0, fmt.Errorf("ssvc events: %w", err)
+		}
+	}
+	// Ranks move both ways: a lowered value is recorded without an event, so a
+	// later rise is reported again.
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE vuln_event_state s SET ssvc_rank = `+ssvcRankSQL+`, updated_at = now()
+		FROM vuln_ssvc v WHERE v.cve_id = s.vuln_id AND s.ssvc_rank <> `+ssvcRankSQL); err != nil {
+		return 0, fmt.Errorf("ssvc state: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE vuln_event_state s SET ssvc_rank = 0, updated_at = now()
+		WHERE s.ssvc_rank <> 0 AND NOT EXISTS (SELECT 1 FROM vuln_ssvc v WHERE v.cve_id = s.vuln_id)`); err != nil {
+		return 0, fmt.Errorf("ssvc removals: %w", err)
+	}
+	if err := setCursor(ctx, tx, cursorSSVC, applied, ""); err != nil {
 		return 0, err
 	}
 	if err := tx.Commit(); err != nil {

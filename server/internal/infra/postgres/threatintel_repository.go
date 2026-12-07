@@ -1280,3 +1280,106 @@ func (r *SyncStatusRepository) scanSyncStatuses(rows *sql.Rows) ([]*threatintel.
 }
 
 // Note: nullTime helper is already defined in helpers.go
+
+// SSVCRepository holds the CISA SSVC values (tables vuln_ssvc and
+// vuln_ssvc_state; global reference data, no tenant column). The release
+// importer is its only writer.
+type SSVCRepository struct {
+	db *DB
+}
+
+var _ threatintel.SSVCStore = (*SSVCRepository)(nil)
+
+// SSVC returns the store of the CISA SSVC values.
+func (r *ThreatIntelRepository) SSVC() threatintel.SSVCStore { return &SSVCRepository{db: r.db} }
+
+const (
+	ssvcShrinkFloor = 0.90
+	ssvcBatch       = 2000
+)
+
+// Held (see threatintel.SSVCStore).
+func (r *SSVCRepository) Held(ctx context.Context) (time.Time, bool, error) {
+	var asOf time.Time
+	err := r.db.QueryRowContext(ctx, `SELECT as_of FROM vuln_ssvc_state WHERE singleton`).Scan(&asOf)
+	if errors.Is(err, sql.ErrNoRows) {
+		return time.Time{}, false, nil
+	}
+	if err != nil {
+		return time.Time{}, false, fmt.Errorf("ssvc state: %w", err)
+	}
+	return asOf, true, nil
+}
+
+// Replace (see threatintel.SSVCStore). One transaction: changed rows are
+// upserted, rows the stream no longer has are removed, the state row moves.
+func (r *SSVCRepository) Replace(ctx context.Context, snap threatintel.SSVCSnapshot) (bool, error) {
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return false, fmt.Errorf("begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := setLocalStatementTimeout(ctx, tx, timeoutHeavy); err != nil {
+		return false, err
+	}
+	// The state row is the gate; locking it serialises two importers.
+	var held time.Time
+	switch err := tx.QueryRowContext(ctx, `SELECT as_of FROM vuln_ssvc_state WHERE singleton FOR UPDATE`).Scan(&held); {
+	case errors.Is(err, sql.ErrNoRows):
+	case err != nil:
+		return false, fmt.Errorf("ssvc state: %w", err)
+	case !snap.AsOf.After(held):
+		return false, nil
+	}
+	var stored int
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM vuln_ssvc`).Scan(&stored); err != nil {
+		return false, fmt.Errorf("ssvc count: %w", err)
+	}
+	if stored > 0 && float64(len(snap.Entries)) < ssvcShrinkFloor*float64(stored) {
+		return false, fmt.Errorf("%w (%d entries, %d stored)", threatintel.ErrSSVCShrunk, len(snap.Entries), stored)
+	}
+	if _, err := tx.ExecContext(ctx, `CREATE TEMP TABLE ssvc_in (cve_id varchar(30) PRIMARY KEY) ON COMMIT DROP`); err != nil {
+		return false, fmt.Errorf("ssvc temp: %w", err)
+	}
+	for i := 0; i < len(snap.Entries); i += ssvcBatch {
+		part := snap.Entries[i:min(i+ssvcBatch, len(snap.Entries))]
+		ids := make([]string, len(part))
+		expl := make([]string, len(part))
+		auto := make([]string, len(part))
+		impact := make([]string, len(part))
+		upd := make([]time.Time, len(part))
+		for j, e := range part {
+			ids[j], expl[j], auto[j], impact[j], upd[j] = e.CVEID, e.Exploitation, e.Automatable, e.TechnicalImpact, e.Updated
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO ssvc_in (cve_id) SELECT unnest($1::text[])`, pq.Array(ids)); err != nil {
+			return false, fmt.Errorf("ssvc ids: %w", err)
+		}
+		// Only rows that differ are written, so an hourly stream that changed a
+		// few hundred values does not rewrite the whole set.
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO vuln_ssvc (cve_id, exploitation, automatable, technical_impact, updated_at)
+			SELECT id, e, a, ti, u
+			FROM unnest($1::text[], $2::text[], $3::text[], $4::text[], $5::timestamptz[]) AS t(id, e, a, ti, u)
+			ON CONFLICT (cve_id) DO UPDATE SET exploitation = EXCLUDED.exploitation, automatable = EXCLUDED.automatable,
+				technical_impact = EXCLUDED.technical_impact, updated_at = EXCLUDED.updated_at, synced_at = now()
+			WHERE (vuln_ssvc.exploitation, vuln_ssvc.automatable, vuln_ssvc.technical_impact, vuln_ssvc.updated_at)
+				IS DISTINCT FROM (EXCLUDED.exploitation, EXCLUDED.automatable, EXCLUDED.technical_impact, EXCLUDED.updated_at)`,
+			pq.Array(ids), pq.Array(expl), pq.Array(auto), pq.Array(impact), pq.Array(upd)); err != nil {
+			return false, fmt.Errorf("ssvc upsert: %w", err)
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM vuln_ssvc s WHERE NOT EXISTS (SELECT 1 FROM ssvc_in i WHERE i.cve_id = s.cve_id)`); err != nil {
+		return false, fmt.Errorf("ssvc removals: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO vuln_ssvc_state (singleton, as_of, sequence, records, applied_at) VALUES (true, $1, $2, $3, now())
+		ON CONFLICT (singleton) DO UPDATE SET as_of = EXCLUDED.as_of, sequence = EXCLUDED.sequence,
+			records = EXCLUDED.records, applied_at = now()`,
+		snap.AsOf, int64(snap.Sequence), len(snap.Entries)); err != nil { //nolint:gosec // a release sequence is far below int64
+		return false, fmt.Errorf("ssvc state: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return false, fmt.Errorf("commit: %w", err)
+	}
+	return true, nil
+}
