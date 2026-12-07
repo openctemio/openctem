@@ -56,7 +56,7 @@ export function StackedCell({
   const bottom = clamp(secondary, 2)
   return (
     <div className={cn('min-w-0', className)}>
-      <div {...top} className={cn('font-medium', top.className)}>
+      <div {...top} data-slot="stacked-cell-primary" className={cn('font-medium', top.className)}>
         {primary}
       </div>
       {hasSecondary && (

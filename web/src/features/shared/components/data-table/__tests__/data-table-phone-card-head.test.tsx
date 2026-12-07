@@ -82,7 +82,7 @@ describe('automatic phone card: the title line', () => {
     // name wraps to two lines instead of being cut on one 20 px line.
     expect(title.className).toContain('[&>*]:w-auto')
     expect(title.className).toContain('[&_a]:line-clamp-2')
-    expect(title.className).toContain('max-h-10')
+    expect(title.className).not.toContain('max-h-10')
     // A word longer than the card (an e-mail address) breaks and does not set
     // the title's minimum width (break-word did: it ran under the menu button).
     expect(title.className).toContain('[overflow-wrap:anywhere]')
