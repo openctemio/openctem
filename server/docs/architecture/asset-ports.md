@@ -38,6 +38,21 @@ assets. Metrics: `openctem_asset_ports_queue_depth`,
 `openctem_asset_ports_refreshed_total`. The migration queues every live
 service asset once, so the worker fills the table after deploy.
 
+### Replicas side by side
+
+Two batches never claim the same queued asset, but the assets they rewrite
+overlap: ports on one address share that address and the names that resolve
+to it. A batch therefore first lists every asset it will rewrite, in every
+tenant it claimed, and takes their transaction locks in a single statement
+ordered by the lock key (each (tenant, asset) maps to one of 256 lock
+buckets, so a batch never holds more than 256 locks); only then does it
+delete and write rows. Every batch takes the shared assets in the same
+order, so two batches wait for each other instead of deadlocking; batches
+whose assets share no bucket still run side by side. The domain membership worker
+does the same (`internal/infra/postgres/queue_lock.go`), and it puts an
+overflow asset back in its queue only when no row for it is there, so it
+never waits on another batch's claim.
+
 ### A batch that cannot finish
 
 A batch claims, rewrites and deletes its queued assets in one transaction, so

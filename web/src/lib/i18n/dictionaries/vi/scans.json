@@ -3221,6 +3221,7 @@
   "scans.templates.status.deprecated": "Ngừng dùng",
   "scans.templates.status.pending_review": "Chờ xem xét",
   "scans.templates.status.revoked": "Đã thu hồi",
+  "scans.templates.status.unknown": "Không rõ",
   "scans.templates.title": "Mẫu trình quét",
   "scans.templates.upload": "Tải mẫu lên",
   "scans.templates.uploaded": "Tải lên tại đây",
