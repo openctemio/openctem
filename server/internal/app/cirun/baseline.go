@@ -9,6 +9,8 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/openctemio/openctem/server/pkg/notifymsg"
+
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
@@ -66,8 +68,8 @@ func (s *Service) SetGateBaseline(ctx context.Context, tenantID, assetID shared.
 	s.alertAdmins(ctx, tenantID, breakGlassAlert(AdminAlert{
 		Message: notificationdom.Msg("ci.baseline_recorded", "by", adminActorParam(a.Email), "repository", name, "count", b.FindingsCount),
 		Title:   "CI gate baseline recorded: " + name,
-		Body: fmt.Sprintf("%s recorded the CI gate baseline of %s: its %d open findings no longer fail default-branch runs.",
-			nonEmpty(a.Email, "an administrator"), name, b.FindingsCount),
+		Body: fmt.Sprintf("%s recorded the CI gate baseline of %s: its %s no longer fail default-branch runs.",
+			nonEmpty(a.Email, "an administrator"), name, notifymsg.Counted(b.FindingsCount, "open finding", "open findings")),
 		URL: "/ci-cd", Aggregate: "ci_gate_baseline", AggregateID: &aid,
 		Metadata: map[string]any{"action": "baseline_set", "repository": name, "findings": b.FindingsCount},
 	}))

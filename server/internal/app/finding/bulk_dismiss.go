@@ -41,6 +41,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/notifymsg"
+
 	"github.com/google/uuid"
 
 	"github.com/openctemio/openctem/server/internal/app/datascope"
@@ -1008,9 +1010,9 @@ func bulkDismissLabel(n int, filterSummary string) string {
 // and the organization's channels as a security alert). Best effort: the
 // decisions are saved and audited already.
 func (s *VulnerabilityService) announceBulkDismiss(ctx context.Context, row *BulkDismissal, out *BulkDismissResult) {
-	title := fmt.Sprintf("%d findings marked %s by one person in one action", out.Counts.Decided, statusLabel(row.RequestedStatus))
-	body := fmt.Sprintf("Decided alone under the organization's approval level: %d; sent for approval: %d; skipped: %d. Review them under Findings.",
-		out.Counts.Decided, out.Counts.Grouped, out.Counts.Skipped)
+	title := notifymsg.Counted(out.Counts.Decided, "finding", "findings") + " marked " + statusLabel(row.RequestedStatus) + " by one person in one action"
+	body := fmt.Sprintf("Decided alone under the organization's approval level: %s; sent for approval: %s; skipped: %s. Review them under Findings.",
+		notifymsg.Count(out.Counts.Decided), notifymsg.Count(out.Counts.Grouped), notifymsg.Count(out.Counts.Skipped))
 	if s.notificationService != nil {
 		agg, _ := uuid.Parse(row.ID.String())
 		if err := s.notificationService.Enqueue(ctx, outbox.EnqueueParams{

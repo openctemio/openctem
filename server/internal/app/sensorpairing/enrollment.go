@@ -163,7 +163,7 @@ func (s *Service) CreateEnrollmentToken(ctx context.Context, actor Actor, in Cre
 	s.notifyAdminsMsg(ctx, actor.TenantID,
 		notificationdom.Msg("sensor.enrollment_token_created", "token", t.Name, "uses", t.MaxUses,
 			"expires_at", t.ExpiresAt.Format(time.RFC3339), "approval", notificationdom.Msg("sensor.approval."+approval), "by", actor.Email),
-		"Sensor enrollment token created: "+t.Name, msg+" (by "+actor.Email+")", "high")
+		"Sensor enrollment token created: "+t.Name, tokenCreatedNoticeBody(t.Name, t.MaxUses, t.ExpiresAt, approval, actor.Email), "high")
 	v := s.tokenView(t)
 	v.Token = token
 	return v, nil
@@ -369,8 +369,7 @@ func (s *Service) approveEnrollment(ctx context.Context, p *sensordom.Pairing) e
 		s.notifyAdminsMsg(ctx, t.TenantID,
 			notificationdom.Msg("sensor.waits_for_approval", "sensor", name, "token", t.Name, "from", enrollFromParam(from), "sas", p.SAS),
 			"Sensor waits for approval: "+name,
-			fmt.Sprintf("Sensor %q enrolled with token %q from %s; fingerprint %s. Compare it and approve under Sensors > Enrollment tokens.",
-				name, t.Name, from, p.SAS), "high")
+			waitsNoticeBody(name, t.Name, from, p.SAS), "high")
 		return nil
 	}
 	if t.CreatedBy == nil {
@@ -414,7 +413,8 @@ func (s *Service) approveEnrollment(ctx context.Context, p *sensordom.Pairing) e
 	s.notifyAdminsMsg(ctx, t.TenantID,
 		notificationdom.Msg("sensor.enrolled", "sensor", name, "token", t.Name, "from", enrollFromParam(from), "sas", res.Pairing.SAS,
 			"key_fingerprint", pairing.KeyFingerprint(p.Thumbprint), "profile", sensorProfileMessage(profile)),
-		"Sensor enrolled: "+name, msg, "high")
+		"Sensor enrolled: "+name,
+		enrolledNoticeBody(name, t.Name, from, res.Pairing.SAS, pairing.KeyFingerprint(p.Thumbprint), profile), "high")
 	return nil
 }
 
