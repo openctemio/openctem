@@ -77,7 +77,7 @@
     "@radix-ui/react-tooltip": "^1.4.1",
     "@sentry/nextjs": "^10.78.0",
     "@tanstack/react-table": "^8.21.3",
-    "@uiw/react-md-editor": "^4.2.4",
+    "@uiw/react-md-editor": "^4.2.6",
     "@xyflow/react": "^12.12.1",
     "ae-cvss-calculator": "1.0.13",
     "class-variance-authority": "^0.7.1",
@@ -98,7 +98,7 @@
     "react-hook-form": "^7.92.0",
     "react-markdown": "^10.1.0",
     "react-resizable-panels": "^3.0.6",
-    "recharts": "^3.11.0",
+    "recharts": "^3.11.3",
     "sonner": "^2.0.8",
     "swr": "^2.5.1",
     "tailwind-merge": "^3.7.1",
@@ -139,7 +139,7 @@
   "overrides": {
     "postcss": "^8.5.20",
     "sharp": "^0.35.5",
-    "glob": "^14.0.6",
+    "glob": "^14.0.8",
     "@typescript-eslint/typescript-estree": {
       "minimatch": "^11.0.7"
     }
