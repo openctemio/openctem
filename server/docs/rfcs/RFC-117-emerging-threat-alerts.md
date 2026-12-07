@@ -43,6 +43,7 @@ written by the platform only:
 | `severity_up` | the severity band rises, or CVSS crosses 9.0 within the band |
 | `kev_added` | the CVE enters the CISA KEV catalog (`detail.ransomware`) |
 | `epss_crossed` | the EPSS score rises into a higher band (0.1, 0.5) |
+| `ssvc_raised` | CISA's SSVC exploitation value for a tracked CVE rises to `poc` or `active` (`detail.from`, `detail.to`); the first apply of the stream emits nothing |
 | `rejected` | the CVE record is rejected or withdrawn |
 
 Not material: description and reference edits, a CVSS move inside its band,

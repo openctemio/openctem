@@ -125,6 +125,7 @@ var exploitationWords = map[string]string{
 	threatalert.BasisInTheWild:       "exploited in the wild",
 	threatalert.BasisWeaponised:      "a weaponised exploit is public",
 	threatalert.BasisPoCPublic:       "a proof of concept is public",
+	threatalert.BasisSSVCActive:      "exploited (CISA SSVC)",
 }
 
 func whyNow(a *threatalert.Alert) string {

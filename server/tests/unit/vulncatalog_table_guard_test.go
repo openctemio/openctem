@@ -19,7 +19,7 @@ import (
 )
 
 var vulnCatalogTableRe = regexp.MustCompile(`\b(cve_records|vulnerability_affected|kev_catalog|epss_scores|` +
-	`epss_percentile_curve|epss_score_history|vuln_id_aliases|vuln_events|vuln_event_state|cve_feed_products)\b`)
+	`epss_percentile_curve|epss_score_history|vuln_id_aliases|vuln_events|vuln_event_state|cve_feed_products|vuln_ssvc)\b`)
 
 var vulnCatalogTableFiles = map[string]bool{
 	// The reader itself.

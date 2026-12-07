@@ -83,6 +83,9 @@ func newFeedControllers(cfg *config.Config, svc *Services, repos *Repositories, 
 		// and event log as after a direct sync.
 		if svc.ThreatIntel != nil {
 			im.WithIntel(svc.ThreatIntel)
+			// The CISA SSVC stream rides the same manifest; its store is the
+			// repository's own (global catalog table).
+			im.WithSSVC(repos.ThreatIntel.SSVC())
 			svc.ThreatIntel.SetAfterBundleApply(func(ctx context.Context, source string) {
 				switch source {
 				case "kev":

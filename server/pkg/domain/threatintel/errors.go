@@ -19,6 +19,10 @@ var (
 	// ErrSyncAlreadyRunning is returned when a sync is already in progress.
 	ErrSyncAlreadyRunning = errors.New("sync already running")
 
+	// ErrSSVCShrunk is returned for an SSVC snapshot far smaller than the
+	// stored set (a truncated stream is refused, never applied).
+	ErrSSVCShrunk = errors.New("the SSVC stream is much smaller than the stored set")
+
 	// ErrSyncDisabled is returned when sync is disabled for a source.
 	ErrSyncDisabled = errors.New("sync is disabled for this source")
 
