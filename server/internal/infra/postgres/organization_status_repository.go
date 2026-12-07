@@ -176,7 +176,10 @@ func (r *OrganizationStatusRepository) Cancel(ctx context.Context, tenantID shar
 	var status string
 	err = r.db.QueryRowContext(ctx, `SELECT status FROM tenants WHERE id = $1`, tenantID.String()).Scan(&status)
 	if errors.Is(err, sql.ErrNoRows) {
-		return tenantdom.CancelNotPending, nil
+		// The caller read the organization before calling (owner check,
+		// name), so a row gone now was purged between the UPDATE and this
+		// read: the deletion started, it was not "never scheduled".
+		return tenantdom.CancelPurgeStarted, nil
 	}
 	if err != nil {
 		return tenantdom.CancelNotPending, fmt.Errorf("read organization status: %w", err)
