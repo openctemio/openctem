@@ -1322,7 +1322,7 @@ func (r *SSVCRepository) Replace(ctx context.Context, snap threatintel.SSVCSnaps
 	if err := setLocalStatementTimeout(ctx, tx, timeoutHeavy); err != nil {
 		return false, err
 	}
-	// The state row is the gate; locking it serialises two importers.
+	// The state row is the gate; locking it serializes two importers.
 	var held time.Time
 	switch err := tx.QueryRowContext(ctx, `SELECT as_of FROM vuln_ssvc_state WHERE singleton FOR UPDATE`).Scan(&held); {
 	case errors.Is(err, sql.ErrNoRows):
