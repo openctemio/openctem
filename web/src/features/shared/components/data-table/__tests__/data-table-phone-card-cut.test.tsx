@@ -10,6 +10,7 @@ import { render } from '@testing-library/react'
 import type { ColumnDef } from '@tanstack/react-table'
 import { DataTable } from '../data-table'
 import { StackedCell } from '../../stacked-cell'
+import { BreakText } from '../../break-text'
 
 type Row = { id: string; name: string; seen: string; owner: string }
 
@@ -135,5 +136,26 @@ describe('automatic phone card: a stacked name is not cut by height', () => {
     expect(title.className).toContain('[&_[data-slot=stacked-cell-secondary]]:line-clamp-2')
     expect(title.querySelector('[data-slot="stacked-cell-primary"]')).not.toBeNull()
     expect(title.querySelector('[data-slot="stacked-cell-secondary"]')).not.toBeNull()
+  })
+
+  it('flows e-mail parts as inline text so the line clamp counts their lines', () => {
+    const cols: ColumnDef<Row>[] = [
+      {
+        accessorKey: 'name',
+        header: 'Name',
+        meta: { kind: 'name', label: 'Name' },
+        cell: ({ row }) => <BreakText>{row.original.owner}</BreakText>,
+      },
+    ]
+    const { container } = render(
+      <DataTable
+        columns={cols}
+        data={[{ id: '1', name: 'x', seen: '', owner: 'a.long-name@subsidiary.example.com.vn' }]}
+        getRowId={(r) => r.id}
+      />
+    )
+    const title = container.querySelector<HTMLElement>('[data-slot="mobile-card-title"]')!
+    expect(title.querySelector('[data-email-part]')).not.toBeNull()
+    expect(title.className).toContain('[&_[data-email-part]]:inline')
   })
 })
