@@ -55,8 +55,21 @@ func (r *AssetPortRepository) ProcessQueue(ctx context.Context, limit int, bound
 	for _, ids := range byTenant {
 		res.Claimed += len(ids)
 	}
+	// Every asset the batch rewrites is named and locked before the first
+	// write, in one order for every batch (queue_lock.go).
+	subjects := make(map[string][]string, len(order))
 	for _, tid := range order {
-		n, err := refreshAssetPorts(ctx, tx, tid, byTenant[tid])
+		s, err := assetPortSubjects(ctx, tx, tid, byTenant[tid])
+		if err != nil {
+			return res, err
+		}
+		subjects[tid] = s
+	}
+	if err := lockQueueSubjects(ctx, tx, assetPortsTable, subjects); err != nil {
+		return res, err
+	}
+	for _, tid := range order {
+		n, err := refreshAssetPorts(ctx, tx, tid, subjects[tid])
 		if err != nil {
 			return res, err
 		}
@@ -165,14 +178,11 @@ const assetPortRowsSQL = `
 	WHERE COALESCE(p.properties ->> 'port', '') ~ '^[0-9]{1,5}$' AND (p.properties ->> 'port')::int <= 65535
 	ON CONFLICT DO NOTHING`
 
-// refreshAssetPorts rewrites the rows of the claimed assets of one tenant
-// and of the assets that depend on them, in chunks of
-// assetport.RefreshChunk assets.
-func refreshAssetPorts(ctx context.Context, tx *sql.Tx, tenantID string, ids []string) (int, error) {
-	subjects, err := assetPortSubjects(ctx, tx, tenantID, ids)
-	if err != nil {
-		return 0, err
-	}
+// refreshAssetPorts rewrites the rows of subjects of one tenant (the
+// claimed assets and the assets that depend on them, assetPortSubjects,
+// already locked by lockQueueSubjects), in chunks of assetport.RefreshChunk
+// assets.
+func refreshAssetPorts(ctx context.Context, tx *sql.Tx, tenantID string, subjects []string) (int, error) {
 	for start := 0; start < len(subjects); start += assetport.RefreshChunk {
 		chunk := subjects[start:min(start+assetport.RefreshChunk, len(subjects))]
 		if _, err := tx.ExecContext(ctx, `DELETE FROM asset_ports WHERE tenant_id = $1 AND asset_id = ANY($2::uuid[])`,
