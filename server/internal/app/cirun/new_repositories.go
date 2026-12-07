@@ -18,6 +18,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/notifymsg"
+
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/cirun"
@@ -174,7 +176,7 @@ func (s *Service) noticeNewGroup(ctx context.Context, tenantID shared.ID, cfg *c
 		"on its GitLab. Approve the project or its whole group, or block it, under Discovery > CI/CD > Connections, in the connection's New repositories tab.",
 		project, group, cfg.Name)
 	if held > 0 {
-		body += fmt.Sprintf(" %d more new groups asked since the last notice; they are in the same list.", held)
+		body += " " + notifymsg.Counted(held, "more new group asked", "more new groups asked") + " since the last notice; they are in the same list."
 	}
 	msg := notificationdom.Msg("ci.new_group_asks", "group", group, "project", project, "trust", cfg.Name)
 	if held > 0 {

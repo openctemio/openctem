@@ -15,6 +15,7 @@ import (
 	remediationdom "github.com/openctemio/openctem/server/pkg/domain/remediation"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/notifymsg"
 )
 
 // SetNotifier wires the in-app notices to task owners (*notification service).
@@ -58,15 +59,11 @@ func (s *TaskService) notifyMoveOwners(ctx context.Context, ev remediationdom.Ta
 	if s.notifier == nil || ev.Findings <= 0 {
 		return
 	}
-	n := fmt.Sprintf("%d finding", ev.Findings)
-	if ev.Findings != 1 {
-		n += "s"
-	}
 	if src, err := s.repo.GetTask(ctx, ev.TenantID, ev.FromTaskID); err == nil {
-		body := fmt.Sprintf("%s taken out of task %q.", n, src.Title)
+		body := leftTaskBody(ev.Findings, src.Title, "", false)
 		leftMsg := notificationdom.Msg("remediation.findings_taken_out", "count", ev.Findings, "task", src.Title)
 		if ev.ToTaskID != nil {
-			body = fmt.Sprintf("%s moved from task %q to %q.", n, src.Title, ev.ToTitle)
+			body = leftTaskBody(ev.Findings, src.Title, ev.ToTitle, true)
 			leftMsg = notificationdom.Msg("remediation.findings_moved", "count", ev.Findings, "task", src.Title, "to_task", ev.ToTitle)
 		}
 		s.notifyOwners(ctx, ev.TenantID, src.ID, src.AssigneeUserID, src.AssigneeGroupID, ev.ActorID,
@@ -77,7 +74,21 @@ func (s *TaskService) notifyMoveOwners(ctx context.Context, ev remediationdom.Ta
 	}
 	if dst, err := s.repo.GetTask(ctx, ev.TenantID, *ev.ToTaskID); err == nil {
 		s.notifyOwners(ctx, ev.TenantID, dst.ID, dst.AssigneeUserID, dst.AssigneeGroupID, ev.ActorID,
-			"Findings joined your remediation task", fmt.Sprintf("%s joined task %q from %q.", n, dst.Title, ev.FromTitle),
+			"Findings joined your remediation task", joinedTaskBody(ev.Findings, dst.Title, ev.FromTitle),
 			notificationdom.Msg("remediation.findings_joined", "count", ev.Findings, "task", dst.Title, "from_task", ev.FromTitle))
 	}
+}
+
+// leftTaskBody words the notice to the owners of the task findings left.
+func leftTaskBody(count int, src, to string, moved bool) string {
+	n := notifymsg.Counted(count, "finding", "findings")
+	if moved {
+		return fmt.Sprintf("%s moved from task %q to %q.", n, src, to)
+	}
+	return fmt.Sprintf("%s taken out of task %q.", n, src)
+}
+
+// joinedTaskBody words the notice to the owners of the task findings joined.
+func joinedTaskBody(count int, dst, from string) string {
+	return fmt.Sprintf("%s joined task %q from %q.", notifymsg.Counted(count, "finding", "findings"), dst, from)
 }

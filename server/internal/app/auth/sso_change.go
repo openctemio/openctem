@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/notifymsg"
+
 	"github.com/openctemio/openctem/server/pkg/weblink"
 
 	identityproviderdom "github.com/openctemio/openctem/server/pkg/domain/identityprovider"
@@ -310,7 +312,7 @@ func (s *SSOChangeService) notifyOwners(ctx context.Context, c *ssochange.Change
 		"summary", describeSSOChangeMessage(c), "expires_at", c.ExpiresAt.UTC().Format(time.RFC3339))
 	body := fmt.Sprintf("A platform administrator (%s) proposed this SSO change for %s: %s. "+
 		"It does not take effect until an owner approves it, and expires on %s.",
-		requester, orgName, summary, c.ExpiresAt.UTC().Format("2006-01-02 15:04 MST"))
+		requester, orgName, summary, notifymsg.Time(c.ExpiresAt))
 	changeID := c.ID
 	for _, o := range owners {
 		uid := o.UserID

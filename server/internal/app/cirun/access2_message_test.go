@@ -88,7 +88,7 @@ func TestAnnounceLoosened_AlertMessage(t *testing.T) {
 	s.announceLoosened(context.Background(), tenant, Actor{Email: "ann@example.com"}, p, []string{"mode", "fail_on_kev"})
 	m := a2Msg(t, al)
 	if m.Code != "ci.policy_loosened" || m.Params["by"] != "ann@example.com" || m.Params["scope"] != cirun.ScopeTenant ||
-		m.Params["what"] != "mode, fail_on_kev" {
+		m.Params["what"] != "the gate no longer blocks, known exploited vulnerabilities no longer fail a run" {
 		t.Errorf("message = %+v", m)
 	}
 }

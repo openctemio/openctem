@@ -14,6 +14,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/notifymsg"
+
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
 
 	bp "github.com/openctemio/openctem/server/pkg/domain/bountyprogram"
@@ -206,7 +208,7 @@ func (s *Service) sync(ctx context.Context, p *bp.Program, actor shared.ID) (*Sy
 			p.Pending = &bp.PendingTerms{TermsSHA256: terms, Items: items}
 			if s.notifier != nil {
 				s.notifier.NotifyAdminsMsg(ctx, p.TenantID, "Program scope changed",
-					fmt.Sprintf("%s lists %d new in-scope targets; a member must accept the new terms before they are scanned", p.Name, len(diff.AddedEntries)),
+					newTargetsBody(p.Name, len(diff.AddedEntries), ""),
 					notificationdom.Msg("program.scope_changed", "program", p.Name, "count", len(diff.AddedEntries)))
 			}
 		}
@@ -333,3 +335,8 @@ func (s *Service) Accept(ctx context.Context, tenantID, actor, id shared.ID, acc
 
 // IsSyncError reports a failed source read (the handler answers 502).
 func IsSyncError(err error) bool { return errors.Is(err, bp.ErrSyncFailed) }
+
+func newTargetsBody(program string, added int, how string) string {
+	return fmt.Sprintf("%s lists %s; a member must accept the new terms before they are scanned%s",
+		program, notifymsg.Counted(added, "new in-scope target", "new in-scope targets"), how)
+}

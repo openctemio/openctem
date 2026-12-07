@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/notifymsg"
+
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/cirun"
@@ -488,8 +490,8 @@ func (s *Service) firstRunBaseline(ctx context.Context, run *cirun.Run) (*cirun.
 	s.alertAdmins(ctx, run.TenantID, breakGlassAlert(AdminAlert{
 		Message: notificationdom.Msg("ci.baseline_established", "repository", run.Repository, "count", b.FindingsCount),
 		Title:   "CI gate baseline established: " + run.Repository,
-		Body: fmt.Sprintf("The first default-branch run of %s recorded its %d open findings as the CI gate baseline: they no longer fail default-branch runs.",
-			run.Repository, b.FindingsCount),
+		Body: fmt.Sprintf("The first default-branch run of %s recorded its %s as the CI gate baseline: they no longer fail default-branch runs.",
+			run.Repository, notifymsg.Counted(b.FindingsCount, "open finding", "open findings")),
 		URL: RunPath(run.ID), Aggregate: "ci_gate_baseline", AggregateID: &aid,
 		Metadata: map[string]any{"action": "baseline_established", "repository": run.Repository, "findings": b.FindingsCount},
 	}))
@@ -618,8 +620,8 @@ func (s *Service) auditVerdict(ctx context.Context, run *cirun.Run, in EvaluateI
 			Message: notificationdom.Msg("ci.break_glass_used", "repository", run.Repository,
 				"commit", shortSHA(run.CommitSHA), "blocking", v.Summary.Blocking),
 			Title: "CI break-glass used: " + run.Repository,
-			Body: fmt.Sprintf("Break-glass let %s at %s pass the CI gate with %d blocking finding(s).",
-				run.Repository, shortSHA(run.CommitSHA), v.Summary.Blocking),
+			Body: fmt.Sprintf("Break-glass let %s at %s pass the CI gate with %s.",
+				run.Repository, shortSHA(run.CommitSHA), notifymsg.Counted(v.Summary.Blocking, "blocking finding", "blocking findings")),
 			URL: RunPath(run.ID), Aggregate: "ci_gate_override", AggregateID: oid,
 			Metadata: map[string]any{"action": "used", "repository": run.Repository, "commit_sha": run.CommitSHA,
 				"run_id": run.ID.String(), "blocking": v.Summary.Blocking},

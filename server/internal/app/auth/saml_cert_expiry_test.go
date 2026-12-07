@@ -15,6 +15,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/notifymsg"
+
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
 	samldom "github.com/openctemio/openctem/server/pkg/domain/samlprovider"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -131,7 +133,7 @@ func TestSAMLCertExpirySweep(t *testing.T) {
 	if len(mail.to) != 1 || mail.to[0] != "owner@acme.example.com" {
 		t.Fatalf("owner email: %v", mail.to)
 	}
-	if !strings.Contains(inApp.got[0].Body, now.Add(20*24*time.Hour).UTC().Format("2006-01-02")) {
+	if !strings.Contains(inApp.got[0].Body, notifymsg.Date(now.Add(20*24*time.Hour))) {
 		t.Fatalf("alert must name the expiry date: %q", inApp.got[0].Body)
 	}
 

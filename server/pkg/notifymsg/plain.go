@@ -72,6 +72,23 @@ func DurationWords(d time.Duration) string {
 	}
 }
 
+// Time writes a moment the way people read it, in UTC: "6 Jan 2027 14:00 UTC".
+func Time(t time.Time) string { return t.UTC().Format("2 Jan 2006 15:04 UTC") }
+
+// Date writes a day the way people read it: "6 Jan 2027".
+func Date(t time.Time) string { return t.UTC().Format("2 Jan 2006") }
+
+// List joins items the way a sentence does: "a", "a and b", "a, b and c".
+func List(items []string) string {
+	switch len(items) {
+	case 0:
+		return ""
+	case 1:
+		return items[0]
+	}
+	return strings.Join(items[:len(items)-1], ", ") + " and " + items[len(items)-1]
+}
+
 var (
 	// snake_case or dotted lower-case identifiers: ip_address, lookup.asn.
 	rawSnake = regexp.MustCompile(`\b[a-z][a-z0-9]*(?:[_.][a-z0-9]+)+\b`)
@@ -84,6 +101,8 @@ var (
 	rawDuration = regexp.MustCompile(`\b\d+d\b|\b\d+h\d+m\d+(?:\.\d+)?s\b|\b\d+m\d+(?:\.\d+)?s\b`)
 	rawTier     = regexp.MustCompile(`\(t[0-3]\)|\btier t[0-3]\b`)
 	rawPlural   = regexp.MustCompile(`\w\(s\)`)
+	rawStamp    = regexp.MustCompile(`\b\d{4}-\d\d-\d\dT\d\d:\d\d`)
+	rawUUID     = regexp.MustCompile(`\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b`)
 	oneMany     = regexp.MustCompile(`(?:^|[^\d,.])1 (?:findings|assets|hosts|entries|scope entries|changes|approvals|days|targets|members)\b`)
 )
 
@@ -95,7 +114,7 @@ var (
 // values of their own.
 func RawTextProblems(s string) []string {
 	var out []string
-	for _, re := range []*regexp.Regexp{rawSnake, rawDuration, rawTier, rawPlural, oneMany} {
+	for _, re := range []*regexp.Regexp{rawSnake, rawDuration, rawTier, rawPlural, oneMany, rawStamp, rawUUID} {
 		out = append(out, re.FindAllString(s, -1)...)
 	}
 	for _, m := range rawNumber.FindAllStringSubmatch(s, -1) {
