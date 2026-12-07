@@ -4,12 +4,14 @@
  * The repository scope entries a CI trust adds ("Trust and add to scope").
  * Each pattern links to its scope entry and shows whether a verified
  * pipeline run under it has been seen (evidence, never required unless the
- * organization asks for proof in Scoping › Settings). A trust that does not
+ * organization asks for proof in Scoping › Settings). A pattern that a wider
+ * pattern of the same trust already covers has no entry of its own and is
+ * shown as inside that pattern, whose entry carries the evidence. A trust that does not
  * add its repositories (one saved before the option existed) offers it to
  * someone who may change scope.
  */
 
-import { BadgeCheck, CircleDashed } from 'lucide-react'
+import { BadgeCheck, CircleDashed, CornerDownRight } from 'lucide-react'
 import { toast } from 'sonner'
 import Link from '@/components/link'
 import { Badge } from '@/components/ui/badge'
@@ -98,12 +100,27 @@ export function CITrustScopeEntries({
         {entries.map((e) => (
           <li key={e.pattern} className="flex flex-wrap items-center gap-2 text-sm">
             <Link
-              href={`/scope?search=${encodeURIComponent(e.pattern ?? '')}`}
+              // A covered pattern has no entry of its own: open the one that covers it.
+              href={`/scope?search=${encodeURIComponent(e.covered_by || e.pattern || '')}`}
               className="break-all font-mono text-xs underline-offset-2 hover:underline"
             >
               {e.pattern}
             </Link>
-            {e.seen_at ? (
+            {e.covered_by ? (
+              <Badge
+                variant="secondary"
+                className="gap-1"
+                data-testid="ci-trust-scope-covered"
+                title={t(
+                  'scans.ci.trust.scope.coveredHint',
+                  'Already in scope through {pattern}, so it needs no entry of its own. Verified pipelines from it are shown on {pattern}.',
+                  { pattern: e.covered_by }
+                )}
+              >
+                <CornerDownRight className="size-3.5" aria-hidden />
+                {t('scans.ci.trust.scope.covered', 'Inside {pattern}', { pattern: e.covered_by })}
+              </Badge>
+            ) : e.seen_at ? (
               <Badge
                 variant="outline"
                 className="gap-1"
@@ -135,7 +152,7 @@ export function CITrustScopeEntries({
                 {t('scans.ci.trust.scope.notSeen', 'No verified pipeline yet')}
               </Badge>
             )}
-            {!e.scope_target_id && e.removed_at && (
+            {!e.covered_by && !e.scope_target_id && e.removed_at && (
               <span className="text-xs text-muted-foreground">
                 {t(
                   'scans.ci.trust.scope.removed',
@@ -144,7 +161,7 @@ export function CITrustScopeEntries({
                 )}
               </span>
             )}
-            {!e.scope_target_id && !e.removed_at && (
+            {!e.covered_by && !e.scope_target_id && !e.removed_at && (
               <span className="text-xs text-warning">
                 {t(
                   'scans.ci.trust.scope.missing',
