@@ -3217,6 +3217,7 @@
   "admin.versionCheck.error.not_published": "No release feed is published at this address yet. Release information comes from the version built into this release; import a feed file to update it.",
   "admin.versionCheck.error.rollback": "Older than the release information already applied.",
   "admin.versionCheck.error.too_large": "The file is larger than a release feed can be.",
+  "admin.versionCheck.error.unknown": "The last check failed. Check the connection to the release feed and try again.",
   "admin.versionCheck.error.unreachable": "The release feed could not be reached (no internet access?).",
   "admin.versionCheck.errorSubject": "the release information",
   "admin.versionCheck.import.done": "Release information imported.",

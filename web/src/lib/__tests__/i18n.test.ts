@@ -77,3 +77,66 @@ describe('i18n plurals', () => {
     expect(translate(dict, 'a')).toContain('plural')
   })
 })
+
+describe('plural blocks with placeholders in a branch', () => {
+  const key = 'serverText.asset.discovered_many.body'
+  const vars = { count: 25, names: 'a.example.com, b.example.com', edge: 'edge.example.net' }
+
+  it('renders the real server message without leftover braces (en)', () => {
+    const out = translate(en, key, undefined, { ...vars, more: 20, shared_count: 3 }, 'en')
+    expect(out).toBe(
+      '25 new internet-facing assets were discovered, including: a.example.com, b.example.com and 20 more (3 of them on a shared provider edge, edge.example.net).'
+    )
+  })
+
+  it('renders the real server message without leftover braces (vi)', () => {
+    const out = translate(vi, key, undefined, { ...vars, more: 20, shared_count: 3 }, 'vi')
+    expect(out).toContain('và 20 tài sản khác')
+    expect(out).toContain('(3 tài sản nằm trên biên dùng chung của nhà cung cấp, edge.example.net)')
+    expect(out).not.toMatch(/[{}]|plural/)
+  })
+
+  it('drops the empty =0 branches', () => {
+    const out = translate(en, key, undefined, { ...vars, more: 0, shared_count: 0 }, 'en')
+    expect(out).toBe(
+      '25 new internet-facing assets were discovered, including: a.example.com, b.example.com.'
+    )
+  })
+
+  it('keeps # for the block it belongs to, also when blocks nest', () => {
+    const dict = {
+      k: '{a, plural, one {# row} other {# rows, {b, plural, one {# bad} other {# bad ones}}}}',
+    }
+    expect(translate(dict, 'k', undefined, { a: 4, b: 1 }, 'en')).toBe('4 rows, 1 bad')
+    expect(translate(dict, 'k', undefined, { a: 1, b: 1 }, 'en')).toBe('1 row')
+  })
+
+  it('leaves a block whose count is not passed, and a broken block, as they are', () => {
+    expect(translate({ k: '{n, plural, other {# x}}' }, 'k', undefined, {}, 'en')).toBe(
+      '{n, plural, other {# x}}'
+    )
+  })
+})
+
+// Guard: no catalogue string may show a template to the reader once its
+// variables are filled. Every name used in a string gets a sample value.
+describe('every catalogue string renders without leftover templates', () => {
+  const LITERAL = new Set(['importMappings.transform.noVars'])
+  for (const [code, dict] of [
+    ['en', en],
+    ['vi', vi],
+  ] as const) {
+    it(`${code}: no plural block or placeholder survives`, () => {
+      const bad: string[] = []
+      for (const [key, str] of Object.entries(dict)) {
+        if (LITERAL.has(key)) continue
+        const names = new Set([...str.matchAll(/\{(\w+)[,}]/g)].map((m) => m[1]))
+        const vars: Record<string, string | number> = {}
+        for (const n of names) vars[n] = 3
+        const out = translate(dict, key, undefined, vars, code)
+        if (/\{\w+(,|\})|plural,/.test(out)) bad.push(`${key}: ${out.slice(0, 120)}`)
+      }
+      expect(bad).toEqual([])
+    })
+  }
+})
