@@ -19,6 +19,47 @@
    social sign-in in flight). To rotate the encryption key without that, set
    `AUTH_JWT_SECRET` to its own value (`openssl rand -hex 64`) before the
    rotation; it then no longer follows the key.
+4. **It is the source of keys that sensors hold.** Three keys the platform
+   uses towards sensors are derived from it, and sensors keep a copy outside
+   the platform. A new encryption key gives them new values, and nothing on
+   the platform tells you a sensor stopped trusting it. See
+   [Keys sensors hold](#keys-sensors-hold) below; `rekey -apply` refuses to
+   change them while sensors hold them.
+
+## Keys sensors hold
+
+| Key | Kept by | What a sensor does with it | If it changes |
+|---|---|---|---|
+| Content signing keys (one for the platform, one per organization) | `APP_CONTENT_SIGNING_KEY` | Every paired sensor receives them when it is paired and accepts a content pack only when one of them signed it. | Every paired sensor refuses new content packs until it is paired again. |
+| Template signing keys (one per organization) | `APP_TEMPLATE_SIGNING_KEY` | An operator copies the organization's key into `SENSOR_TEMPLATE_SIGNING_KEYS` on a sensor that does not verify signed jobs; that sensor accepts custom templates only when the key signed them. | Those sensors refuse custom templates until the setting is updated. |
+| Sensor pairing key | nothing yet: it always follows the encryption key | A sensor checks it while pairing; a sensor started with `SENSOR_PLATFORM_KEY` pairs only with that key. | Paired sensors keep working. Pairing requests in progress must start again, and `SENSOR_PLATFORM_KEY` must be updated where it is set before that sensor pairs again. |
+
+While `APP_CONTENT_SIGNING_KEY` or `APP_TEMPLATE_SIGNING_KEY` is unset, its
+keys are derived from `APP_ENCRYPTION_KEY`. Keep them before the rotation by
+setting both variables to the values the current key derives (step 0 of the
+runbook): the keys stay exactly the same, so sensors notice nothing, and from
+then on they no longer follow the encryption key.
+
+`rekey -apply` checks this before it writes anything. It refuses (exit 4)
+when a sensor holds a key that the rotation would change and that its
+variable could keep:
+
+- the content keys, while `APP_CONTENT_SIGNING_KEY` is unset (or not a valid
+  key) and a paired sensor that is not revoked exists;
+- the template keys, while `APP_TEMPLATE_SIGNING_KEY` is unset (or not a
+  valid key) and a sensor that is not revoked belongs to an organization with
+  custom templates.
+
+The refusal names the keys and the steps below. The dry run prints the same
+list without refusing, and so does an apply that goes ahead. The pairing key
+is listed but never refuses, since no variable can keep it yet.
+
+To rotate anyway, accepting that every listed sensor must be paired again
+(and `SENSOR_TEMPLATE_SIGNING_KEYS` updated where it is set), add
+`-accept-sensor-re-pair` to `rekey -apply`.
+
+`rekey` reads both variables from its own environment. Run inside the API
+container, as below, it sees the values the API runs with.
 
 ## What is covered
 
@@ -102,6 +143,24 @@ The keys are passed through the environment only. Never put them in
 arguments, and never echo them. `rekey` reads the server's `DB_*` variables
 when `DATABASE_URL` is unset, so it runs unchanged inside the API container.
 
+0. **Keep the keys sensors hold.** Skip this when `APP_CONTENT_SIGNING_KEY`
+   and `APP_TEMPLATE_SIGNING_KEY` are both set already. With the tool from
+   step 3:
+
+   ```sh
+   export REKEY_OLD_KEY=...                        # the current key; in your shell, not in history
+   mkdir -m 700 /root/signing-keys
+   /tmp/rekey -write-signing-keys /root/signing-keys
+   ```
+
+   It needs no database. For each of the two variables that is unset it
+   writes the value the current key derives into a file of that name (mode
+   600, never overwritten) and prints only the file names. Add each value to
+   the same mode-600 `.env` as the other secrets
+   (`APP_CONTENT_SIGNING_KEY=<file content>`, `APP_TEMPLATE_SIGNING_KEY=...`),
+   recreate the API, check that a content pack still reaches a sensor, then
+   delete the files (or keep them as protected as the encryption key). The
+   keys are the same as before, so nothing changes for sensors.
 1. **Back up the database** (`pg_dump -Fc`), and keep the old key somewhere
    safe until step 7.
 2. **Generate the new key**: `openssl rand -hex 32`. Store it the way the
@@ -118,8 +177,11 @@ when `DATABASE_URL` is unset, so it runs unchanged inside the API container.
    ```
 
    Check that every location shows the expected count and that `FAILED` and
-   `UNLISTED` are empty. Exit status 0 means it would commit.
-5. **Apply**: the same command with `-apply`.
+   `UNLISTED` are empty, and read the list of keys sensors hold that would
+   change (none after step 0). Exit status 0 means it would commit.
+5. **Apply**: the same command with `-apply`. Exit status 4 means it refused
+   because sensors hold keys the rotation would change (see
+   [Keys sensors hold](#keys-sensors-hold)); nothing was written.
 6. **Switch the server.** Set `APP_ENCRYPTION_KEY=<new>` and
    `APP_ENCRYPTION_KEY_PREVIOUS=<old>`, then recreate the API container.
    - With the previous key listed, values the old key encrypted stay
@@ -128,7 +190,8 @@ when `DATABASE_URL` is unset, so it runs unchanged inside the API container.
    - The server logs a warning while a previous key is configured.
    - Verify each item: integrations test-connect, admin console TOTP sign-in,
      user 2FA, SSO sign-in, stored credentials (template-source sync),
-     leaked-credential reveal, a sensor heartbeat and an `oct_` API key.
+     leaked-credential reveal, a sensor heartbeat, a content pack reaching a
+     paired sensor and an `oct_` API key.
 7. **Let the tokens move over, then drop the old key.**
    - An API key, SCIM token or sensor key that authenticates through the
      previous key is **re-hashed with the current key on that request**.

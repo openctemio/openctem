@@ -68,14 +68,21 @@ func NewSigner(master []byte) (*Signer, error) {
 // encryption key under the content label, for deployments that set no
 // APP_CONTENT_SIGNING_KEY.
 func NewSignerFromEncryptionKey(encryptionKey []byte) (*Signer, error) {
-	if len(encryptionKey) != 32 {
-		return nil, fmt.Errorf("encryption key must be 32 bytes, got %d", len(encryptionKey))
-	}
-	master, err := hkdf.Key(sha256.New, encryptionKey, nil, masterFromEncryptionInfo, 32)
+	master, err := MasterFromEncryptionKey(encryptionKey)
 	if err != nil {
 		return nil, err
 	}
 	return NewSigner(master)
+}
+
+// MasterFromEncryptionKey is the master an unset APP_CONTENT_SIGNING_KEY
+// stands for: the value that, set as APP_CONTENT_SIGNING_KEY, keeps the
+// same content keys when the encryption key changes.
+func MasterFromEncryptionKey(encryptionKey []byte) ([]byte, error) {
+	if len(encryptionKey) != 32 {
+		return nil, fmt.Errorf("encryption key must be 32 bytes, got %d", len(encryptionKey))
+	}
+	return hkdf.Key(sha256.New, encryptionKey, nil, masterFromEncryptionInfo, 32)
 }
 
 func (s *Signer) tenantKey(tenantID string) (ed25519.PrivateKey, error) {

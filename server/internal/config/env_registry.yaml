@@ -477,13 +477,13 @@ vars:
     group: "Encryption keys"
     type: string
     secret: true
-    description: "Master secret the per-organization signing keys of custom scanner templates are derived from. Same formats as `APP_ENCRYPTION_KEY` and must differ from it. Set it to rotate template keys independently of the encryption key. Unset: derived from `APP_ENCRYPTION_KEY`."
+    description: "Master secret the per-organization signing keys of custom scanner templates are derived from. Same formats as `APP_ENCRYPTION_KEY` and must differ from it. Set it to rotate template keys independently of the encryption key. Unset: derived from `APP_ENCRYPTION_KEY`. Sensors given the key in `SENSOR_TEMPLATE_SIGNING_KEYS` refuse custom templates when it changes; set it before rotating the encryption key (`rekey -write-signing-keys` writes the current value)."
   - name: APP_CONTENT_SIGNING_KEY
     component: api
     group: "Encryption keys"
     type: string
     secret: true
-    description: "Master secret of each organization's content pack signing key (Ed25519). Same formats as `APP_ENCRYPTION_KEY` and must differ from it and from `APP_TEMPLATE_SIGNING_KEY`. Unset: derived from `APP_ENCRYPTION_KEY` under its own label."
+    description: "Master secret of each organization's content pack signing key (Ed25519). Same formats as `APP_ENCRYPTION_KEY` and must differ from it and from `APP_TEMPLATE_SIGNING_KEY`. Unset: derived from `APP_ENCRYPTION_KEY` under its own label, so it changes when that key is rotated and every paired sensor then refuses new content packs; set it before a rotation (`rekey -write-signing-keys` writes the current value)."
   - name: FINGERPRINT_KEY
     component: api
     group: "Encryption keys"
