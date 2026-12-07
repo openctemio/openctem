@@ -359,7 +359,7 @@ func (g *AssetRiskGovernance) notifyApprovers(ctx context.Context, a *asset.Asse
 		return
 	}
 	title := "Asset risk change waiting for approval"
-	body := fmt.Sprintf("%s: lowers %s", oneLineTitle(a.Name()), strings.Join(req.Lowered, ", "))
+	body := fmt.Sprintf("%s: lowers %s", oneLineTitle(a.Name()), riskFieldWords(req.Lowered))
 	url := "/assets/" + a.ID().String()
 	for _, uid := range eligible {
 		if req.RequestedBy != nil && uid == *req.RequestedBy {
@@ -636,4 +636,22 @@ func (g *AssetRiskGovernance) closeRequest(ctx context.Context, a *asset.Asset, 
 		return nil, err
 	}
 	return &RiskDecisionResult{Request: closed}, nil
+}
+
+// riskFieldWords names the lowered risk inputs the way the console does.
+func riskFieldWords(fields []string) string {
+	out := make([]string, 0, len(fields))
+	for _, f := range fields {
+		switch codeSegment(f) {
+		case "criticality":
+			out = append(out, "criticality")
+		case "crown_jewel":
+			out = append(out, "crown jewel")
+		case "exposure":
+			out = append(out, "exposure")
+		default:
+			out = append(out, "other")
+		}
+	}
+	return strings.Join(out, ", ")
 }

@@ -9,6 +9,8 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/openctemio/openctem/server/pkg/notifymsg"
+
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
@@ -615,12 +617,13 @@ func (s *Service) announceLoosened(ctx context.Context, tenantID shared.ID, a Ac
 	if len(loosened) == 0 {
 		return
 	}
-	what := strings.Join(loosened, ", ")
+	what := loosenedWords(loosened)
+	codes := strings.Join(loosened, ", ")
 	s.logAudit(ctx, tenantID, a, auditapp.NewSuccessEvent(auditdom.ActionCIGatePolicyLoosened, auditdom.ResourceTypeCIGatePolicy, p.ID.String()).
 		WithResourceName(policyName(p)).
 		WithSeverity(auditdom.SeverityHigh).
 		WithMessage("CI gate policy for "+policyName(p)+" loosened: "+what).
-		WithMetadata("loosened", what))
+		WithMetadata("loosened", codes))
 	pid := p.ID
 	s.alertAdmins(ctx, tenantID, breakGlassAlert(AdminAlert{
 		Message: notificationdom.Msg("ci.policy_loosened", "by", adminActorParam(a.Email), "scope", policyName(p), "what", what),
@@ -725,7 +728,7 @@ func (s *Service) CreateOverride(ctx context.Context, tenantID shared.ID, in Ove
 			"repository", repo.Name(), "expires_at", o.ExpiresAt.Format(time.RFC3339), "reason", o.Reason),
 		Title: "CI break-glass created: " + repo.Name(),
 		Body: fmt.Sprintf("%s let commit %s of %s pass the CI gate until %s. Reason: %s",
-			nonEmpty(a.Email, "an administrator"), shortSHA(o.CommitSHA), repo.Name(), o.ExpiresAt.Format(time.RFC3339), o.Reason),
+			nonEmpty(a.Email, "an administrator"), shortSHA(o.CommitSHA), repo.Name(), notifymsg.Time(o.ExpiresAt), o.Reason),
 		URL: "/ci-cd?tab=setup", Aggregate: "ci_gate_override", AggregateID: &oid,
 		Metadata: map[string]any{"action": "created", "repository": repo.Name(), "commit_sha": o.CommitSHA,
 			"expires_at": o.ExpiresAt.Format(time.RFC3339)},
@@ -764,4 +767,33 @@ func (s *Service) RevokeOverride(ctx context.Context, tenantID, id shared.ID, a 
 		WithMetadata("repository_asset_id", o.RepositoryAssetID.String()).
 		WithMetadata("commit_sha", o.CommitSHA))
 	return nil
+}
+
+var loosenedLabels = map[string]string{
+	"mode":                   "the gate no longer blocks",
+	"fail_on_severity":       "the lowest severity that fails a run",
+	"new_findings_only":      "only new findings fail a run",
+	"fail_on_kev":            "known exploited vulnerabilities no longer fail a run",
+	"epss_threshold":         "the exploit prediction score that fails a run",
+	"fixable_only":           "only findings with a fix fail a run",
+	"baseline_on_first_run":  "the first run sets a baseline",
+	"baseline_grace_days":    "how long a baseline is kept",
+	"baseline_secrets_block": "secrets in the baseline no longer block",
+	"allow_repo_policy":      "the repository's own policy file may apply",
+	"modes":                  "what each check does",
+	"locked_fields":          "locked settings",
+	"expires_at":             "when the policy expires",
+}
+
+// loosenedWords names the loosened settings the way a person reads them.
+func loosenedWords(codes []string) string {
+	out := make([]string, 0, len(codes))
+	for _, c := range codes {
+		if w, ok := loosenedLabels[c]; ok {
+			out = append(out, w)
+		} else {
+			out = append(out, notifymsg.Words(c))
+		}
+	}
+	return strings.Join(out, ", ")
 }
