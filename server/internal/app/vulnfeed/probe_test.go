@@ -113,8 +113,11 @@ func TestProbe_AnswerCarriesNoCause(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The origin echoes the test server's random port, which can contain "502"
+	// (127.0.0.1:35023): look for leaks in the rest of the answer only.
+	answer := strings.ReplaceAll(string(b), broken.URL, "ORIGIN")
 	for _, leak := range []string{"502", "http_error", "http_status", "cause", "not_found"} {
-		if strings.Contains(string(b), leak) {
+		if strings.Contains(answer, leak) {
 			t.Fatalf("answer leaks %q: %s", leak, b)
 		}
 	}
