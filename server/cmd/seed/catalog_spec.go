@@ -40,6 +40,7 @@ const (
 	cweXSS          = "CWE-79"
 	wordReviewed    = "reviewed"
 	wordNone        = "none"
+	modeTwoPerson   = "two_person"
 	catalogCVEBase  = 40000
 	catalogCVECount = 48 // one full cycle of every edge case below
 	catalogCVEYear  = "CVE-2099-"
