@@ -412,10 +412,11 @@ stays in the job log):
 
 | Reason | What to do |
 |---|---|
-| `scan_failed` | The scanner exited with an error. Open the job log for its message: a tool missing from the runner image, or a wrong scanner setting, shows there |
+| `scan_failed` | The scanner exited with an error. Open the job log for its message: a wrong scanner setting, for example, shows there |
 | `timeout` | The scanner ran out of time. Raise the job timeout or narrow what it scans (paths, excluded folders) |
 | `redaction_failed` | Its output could not be cleaned of secrets, so nothing was sent. The job log names the file it stopped on |
 | `cache_in_checkout` | The scanner cache is inside the repository checkout. Move the cache folder outside the checkout |
+| `tool_missing` | The capability's tool is not installed on the runner. Use the capability's image from the Pipeline snippet (each capability has its own), or install the tool in your own image. Runners released after v0.6.0 send it; older ones send `scan_failed` |
 | `no_oidc` | The job has no OIDC token. GitLab: `id_tokens`; GitHub: `permissions: id-token: write`, as in the Pipeline snippet |
 | `not_configured` | Reporting to OpenCTEM is not set up in the job. Copy the variables from the Pipeline snippet |
 | `http_<status>` | OpenCTEM answered the upload with that status. The job log has the message |
