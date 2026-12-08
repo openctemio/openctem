@@ -68,7 +68,7 @@ export function OwnerInvitationAcceptAddress({ url }: { url?: string }) {
   return (
     <div className="flex min-w-0 items-center gap-2">
       <code
-        className="min-w-0 flex-1 rounded bg-muted px-2 py-1.5 font-mono text-xs [overflow-wrap:anywhere] select-all"
+        className="min-w-0 flex-1 rounded bg-muted px-2 py-1.5 font-mono text-code [overflow-wrap:anywhere] select-all"
         data-testid="owner-invitation-accept-url"
       >
         <BreakText>{url}</BreakText>
