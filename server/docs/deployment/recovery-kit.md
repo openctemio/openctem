@@ -19,6 +19,7 @@ of the install, and by `./openctem recovery-kit create` after any key change.
 | `signer-keys/` | the `signer-keys` volume | the job signer's key (and a root, if one is kept there); sensors refuse jobs signed by any other key |
 | `gateway-ca/root.crt`, `root.key` | the `gateway-data` volume | the platform CA in TLS mode `internal`; sensors pin it. The gateway renews its intermediate by itself, so only the root is kept |
 | `sensor-ca/sensor-ca.pem` | the `api-data` volume | the sensor mTLS CA (protocol v3 client certificates) |
+| `secrets/` | the Ansible kit's secret files (`recovery-kit create -secrets-dir`) | the same keys and passwords, for installations that keep them as one file each instead of a `.env` |
 | `backup-secrets/cipher_pass` | `backup-secrets/` | the key of the off-host backups (`docker-compose.backup.yml`); the installer creates it |
 | `MANIFEST.json` | | the format, when and for which host and release it was made, the SHA-256 of every file, the names (not values) of the `.env` settings, a keyed check value of each encryption and fingerprint key, and the 6-character check code |
 
@@ -30,7 +31,8 @@ example) is recorded as absent.
 - **age**, with a scrypt recipient (the passphrase): the same tool and format
   `backup.sh` uses for its archives. The kit is a standard age file, so
   `age -d kit.age | tar -x` opens it on any machine without OpenCTEM.
-  The Ansible kit can instead encrypt it to an age public key.
+  The Ansible kit can instead encrypt it to an age public key
+  (`-recipient age1...`); a post-quantum hybrid key is accepted as well.
 - The archive is built in memory and streamed through age; no plaintext copy is
   written. The file is created with mode 0600 under a temporary name and
   renamed when complete, and an existing file is never overwritten.

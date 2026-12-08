@@ -62,16 +62,24 @@ const (
 	PartGatewayCA     = "gateway-ca"
 	PartSensorCA      = "sensor-ca"
 	PartBackupSecrets = "backup-secrets"
+	PartSecrets       = "secrets"
 )
 
 // The .env settings whose keyed check value goes into the manifest: the two
 // keys stored data depends on (and the previous encryption key during a
 // rotation). Other secrets are carried in the .env and listed by name only.
-var checkedKeys = []string{"APP_ENCRYPTION_KEY", "APP_ENCRYPTION_KEY_PREVIOUS", "FINGERPRINT_KEY"}
+var checkedKeys = []string{keyEncryption, keyEncryptionPrevious, keyFingerprint}
+
+const (
+	keyEncryption         = "APP_ENCRYPTION_KEY"
+	keyEncryptionPrevious = "APP_ENCRYPTION_KEY_PREVIOUS"
+	keyFingerprint        = "FINGERPRINT_KEY"
+)
 
 // Sources are the paths a kit is made from. Empty paths are skipped.
 type Sources struct {
-	EnvFile          string // the deployment's .env (required)
+	EnvFile          string // the deployment's .env
+	SecretsDir       string // a directory of one file per secret (the Ansible kit)
 	SignerKeysDir    string // the signer-keys volume
 	GatewayPKIDir    string // the gateway's local CA (caddy/pki/authorities/local)
 	SensorCADir      string // the API's sensor mTLS CA directory
@@ -142,8 +150,8 @@ func NormalizeCode(s string) string {
 }
 
 // Collect reads the sources into a manifest (without its check code) and
-// files. The .env with APP_ENCRYPTION_KEY is required; a missing optional
-// part is recorded as absent.
+// files. APP_ENCRYPTION_KEY is required, from the .env or the secrets
+// directory; a missing optional part is recorded as absent.
 func Collect(src Sources, host, version string, now time.Time) (Manifest, []File, error) {
 	m := Manifest{Format: Format, CreatedAt: now.UTC().Truncate(time.Second), Host: host, Version: version,
 		Parts: map[string]bool{}, KeyChecks: map[string]string{}}
@@ -164,45 +172,54 @@ func Collect(src Sources, host, version string, now time.Time) (Manifest, []File
 		return nil
 	}
 
-	if src.EnvFile == "" {
-		return m, nil, errors.New("the .env file is required")
+	m.Parts[PartEnv] = false
+	vals := map[string]string{}
+	if src.EnvFile != "" {
+		env, err := readSmall(src.EnvFile)
+		switch {
+		case err == nil:
+			vals = ParseEnv(env)
+			for name := range vals {
+				m.EnvNames = append(m.EnvNames, name)
+			}
+			sort.Strings(m.EnvNames)
+			if err := add(PartEnv, ".env", 0o600, env); err != nil {
+				return m, nil, err
+			}
+		case src.SecretsDir == "" || !errors.Is(err, fs.ErrNotExist):
+			return m, nil, fmt.Errorf(".env: %w", err)
+		}
 	}
-	env, err := readSmall(src.EnvFile)
+	secretVals, err := secretFileValues(src.SecretsDir)
 	if err != nil {
-		return m, nil, fmt.Errorf(".env: %w", err)
+		return m, nil, fmt.Errorf("secrets: %w", err)
 	}
-	vals := ParseEnv(env)
-	if vals["APP_ENCRYPTION_KEY"] == "" {
-		return m, nil, errors.New(".env has no APP_ENCRYPTION_KEY: there is nothing to recover the stored credentials with")
-	}
-	for name := range vals {
-		m.EnvNames = append(m.EnvNames, name)
-	}
-	sort.Strings(m.EnvNames)
 	for _, name := range checkedKeys {
-		if v := vals[name]; v != "" {
+		v := vals[name]
+		if v == "" {
+			v = secretVals[name]
+		}
+		if v != "" {
 			m.KeyChecks[name] = KeyCheck(name, v)
 		}
 	}
-	if err := add(PartEnv, ".env", 0o600, env); err != nil {
-		return m, nil, err
+	if m.KeyChecks[keyEncryption] == "" {
+		return m, nil, errors.New("no APP_ENCRYPTION_KEY (in .env or the secrets directory): there is nothing to recover the stored credentials with")
 	}
 
-	dirs := []struct {
-		part, dir string
-		only      map[string]bool
-	}{
-		{PartSignerKeys, src.SignerKeysDir, nil},
-		{PartGatewayCA, src.GatewayPKIDir, partOnly[PartGatewayCA]},
-		{PartSensorCA, src.SensorCADir, partOnly[PartSensorCA]},
-		{PartBackupSecrets, src.BackupSecretsDir, partOnly[PartBackupSecrets]},
+	dirs := []struct{ part, dir string }{
+		{PartSecrets, src.SecretsDir},
+		{PartSignerKeys, src.SignerKeysDir},
+		{PartGatewayCA, src.GatewayPKIDir},
+		{PartSensorCA, src.SensorCADir},
+		{PartBackupSecrets, src.BackupSecretsDir},
 	}
 	for _, d := range dirs {
 		m.Parts[d.part] = false
 		if d.dir == "" {
 			continue
 		}
-		got, err := readDir(d.dir, d.only)
+		got, err := readDir(d.dir, d.part)
 		if err != nil {
 			return m, nil, fmt.Errorf("%s: %w", d.part, err)
 		}
@@ -217,9 +234,48 @@ func Collect(src Sources, host, version string, now time.Time) (Manifest, []File
 	return m, files, nil
 }
 
-// readDir reads the regular files under dir (recursively, symbolic links
-// skipped); a directory that does not exist yields nothing.
-func readDir(dir string, only map[string]bool) ([]File, error) {
+// keepFile reports whether a file of a part belongs in the kit: the
+// gateway's root (its intermediate is renewed by the gateway on its own every
+// few days), the sensor CA file, the backup cipher_pass, and the secret files
+// of a secrets directory (not the env files and configs rendered from them).
+func keepFile(part, rel string) bool {
+	switch part {
+	case PartGatewayCA:
+		return rel == "root.crt" || rel == "root.key"
+	case PartSensorCA:
+		return rel == "sensor-ca.pem"
+	case PartBackupSecrets:
+		return rel == "cipher_pass"
+	case PartSecrets:
+		return !strings.Contains(rel, "/") && !strings.HasPrefix(rel, ".") &&
+			!strings.HasSuffix(rel, ".env") && !strings.HasSuffix(rel, ".conf") && !strings.HasSuffix(rel, ".tmp")
+	}
+	return true
+}
+
+// secretFileValues reads the checked keys from a secrets directory: the file
+// named after the setting in lower case (app_encryption_key).
+func secretFileValues(dir string) (map[string]string, error) {
+	out := map[string]string{}
+	if dir == "" {
+		return out, nil
+	}
+	for _, name := range checkedKeys {
+		b, err := readSmall(filepath.Join(dir, strings.ToLower(name)))
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		out[name] = strings.TrimSpace(string(b))
+	}
+	return out, nil
+}
+
+// readDir reads the regular files of a part under dir (recursively, symbolic
+// links skipped); a directory that does not exist yields nothing.
+func readDir(dir, part string) ([]File, error) {
 	if _, err := os.Stat(dir); errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	}
@@ -236,7 +292,7 @@ func readDir(dir string, only map[string]bool) ([]File, error) {
 			return err
 		}
 		rel = filepath.ToSlash(rel)
-		if only != nil && !only[rel] {
+		if !keepFile(part, rel) {
 			return nil
 		}
 		info, err := d.Info()
@@ -350,7 +406,7 @@ off-host backup's cipher_pass (backup-secrets/), when the installation has them.
 A database backup cannot be read without this kit. Keep it off the server,
 with the passphrase stored apart from it.
 
-Restore: docs.openctem.io/operations/backup-and-restore/ (Recovery kit).
+Restore: docs.openctem.io/operations/backup-restore/ (Recovery kit).
 `, m.Format, m.CreatedAt.Format(time.RFC3339), orNone(m.Host), orNone(m.Version), m.CheckCode)
 }
 

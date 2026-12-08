@@ -292,6 +292,59 @@ func TestVerify_EmptyHostIsInformational(t *testing.T) {
 	}
 }
 
+// The Ansible kit keeps one file per secret instead of a .env: the kit takes
+// the secret files (not the env files rendered from them) and checks the
+// keys from them.
+func TestSecretsDir_RoundTrip(t *testing.T) {
+	f := newInstall(t)
+	sec := filepath.Join(f.root, "secrets")
+	enc := randHex(t, 32)
+	writeFile(t, filepath.Join(sec, "app_encryption_key"), enc+"\n")
+	fp := randHex(t, 32)
+	writeFile(t, filepath.Join(sec, "fingerprint_key"), fp)
+	writeFile(t, filepath.Join(sec, "db_app_password"), randHex(t, 24))
+	writeFile(t, filepath.Join(sec, "api.env"), "APP_ENCRYPTION_KEY="+enc+"\nLOG_LEVEL=info\n")
+	writeFile(t, filepath.Join(sec, "redis.conf"), "requirepass x")
+	src := f.src
+	src.EnvFile = filepath.Join(f.root, "no-such.env")
+	src.SecretsDir = sec
+	m, files, err := Collect(src, "", "", time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, fl := range files {
+		if strings.HasSuffix(fl.Path, ".env") || strings.HasSuffix(fl.Path, ".conf") {
+			t.Fatalf("rendered file %s taken", fl.Path)
+		}
+	}
+	if m.KeyChecks["APP_ENCRYPTION_KEY"] != KeyCheck("APP_ENCRYPTION_KEY", enc) {
+		t.Fatal("encryption key check not taken from the secret file")
+	}
+	r, id := scrypt(t, testPass)
+	var buf bytes.Buffer
+	if _, err := Write(&buf, m, files, r); err != nil {
+		t.Fatal(err)
+	}
+	k, err := Open(bytes.NewReader(buf.Bytes()), id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A rendered env file changing (a setting) does not make the kit stale.
+	writeFile(t, filepath.Join(sec, "api.env"), "LOG_LEVEL=debug\n")
+	checks := Verify(k, src, map[string]string{"APP_ENCRYPTION_KEY": KeyCheck("APP_ENCRYPTION_KEY", enc),
+		"FINGERPRINT_KEY": KeyCheck("FINGERPRINT_KEY", fp)})
+	if !Passed(checks) {
+		t.Fatalf("%+v", checks)
+	}
+	if c := statusOf(checks, "APP_ENCRYPTION_KEY"); !strings.Contains(c.Detail, "secret files") {
+		t.Fatalf("%+v", c)
+	}
+	writeFile(t, filepath.Join(sec, "db_app_password"), randHex(t, 24))
+	if c := statusOf(Verify(k, src, nil), "secret files"); c.Status != Fail {
+		t.Fatalf("a changed secret file passed: %+v", c)
+	}
+}
+
 func TestCollect_RequiresTheEncryptionKey(t *testing.T) {
 	f := newInstall(t)
 	writeFile(t, f.src.EnvFile, "OPENCTEM_HOSTNAME=ctem.example.com\n")
