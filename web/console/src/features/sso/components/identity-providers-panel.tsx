@@ -284,7 +284,7 @@ export function IdentityProvidersPanel({
                         </Badge>
                       ) : (
                         <Badge variant="outline" className="text-muted-foreground">
-                          {t('admin.identityProvidersPanel.notConfigured', 'Not configured')}
+                          {t('admin.identityProvidersPanel.notSetUp', 'Not set up')}
                         </Badge>
                       )}
                       <ChevronDown

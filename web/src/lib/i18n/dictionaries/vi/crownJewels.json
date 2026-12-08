@@ -55,6 +55,7 @@
   "crownJewels.metric.exposed": "Lộ ra internet",
   "crownJewels.metric.total": "Tài sản trọng yếu",
   "crownJewels.no": "Không",
+  "crownJewels.noSeverityTitle": "Chưa có phát hiện nào gắn với tài sản trọng yếu này",
   "crownJewels.none": "Không có",
   "crownJewels.notExposed": "Không lộ ra ngoài",
   "crownJewels.search.aria": "Tìm tài sản trọng yếu",
