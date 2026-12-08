@@ -53,6 +53,7 @@
   "automations.columns.started": "Started",
   "automations.columns.status": "Status",
   "automations.columns.steps": "Steps",
+  "automations.columns.stepsLabel": "steps",
   "automations.columns.trigger": "Trigger",
   "automations.columns.workflow": "Workflow",
   "automations.copyName": "{name} (copy)",

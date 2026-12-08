@@ -219,6 +219,7 @@ export default function CompensatingControlsPage() {
     () => [
       {
         accessorKey: 'name',
+        meta: { kind: 'name' },
         header: ({ column }) => (
           <DataTableColumnHeader
             column={column}
@@ -229,6 +230,7 @@ export default function CompensatingControlsPage() {
       },
       {
         accessorKey: 'control_type',
+        meta: { kind: 'status' },
         header: ({ column }) => (
           <DataTableColumnHeader
             column={column}
@@ -246,6 +248,7 @@ export default function CompensatingControlsPage() {
       },
       {
         accessorKey: 'status',
+        meta: { kind: 'status' },
         header: ({ column }) => (
           <DataTableColumnHeader
             column={column}
@@ -266,6 +269,7 @@ export default function CompensatingControlsPage() {
       },
       {
         accessorKey: 'reduction_factor',
+        meta: { kind: 'number' },
         header: ({ column }) => (
           <DataTableColumnHeader
             column={column}
@@ -283,6 +287,7 @@ export default function CompensatingControlsPage() {
       },
       {
         accessorKey: 'last_tested_at',
+        meta: { kind: 'date' },
         header: ({ column }) => (
           <DataTableColumnHeader
             column={column}
@@ -299,6 +304,7 @@ export default function CompensatingControlsPage() {
       },
       {
         accessorKey: 'test_result',
+        meta: { kind: 'status' },
         header: ({ column }) => (
           <DataTableColumnHeader
             column={column}
@@ -322,6 +328,7 @@ export default function CompensatingControlsPage() {
       },
       {
         id: 'actions',
+        meta: { kind: 'actions' },
         enableSorting: false,
         enableHiding: false,
         cell: ({ row }) => {
