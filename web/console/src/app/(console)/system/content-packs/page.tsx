@@ -48,6 +48,7 @@ import {
 import { ContentLintReportView } from '@console/features/admin-console/components/content-lint-report'
 import { adminHas } from '@console/features/admin-console/types'
 import { safeHref } from '@/lib/safe-href'
+import { BreakText } from '@/features/shared/components/break-text'
 
 const CHANNELS = ['stable', 'canary'] as const
 
@@ -338,11 +339,13 @@ export default function ContentPacksPage() {
             <>
               <p className="text-body text-muted-foreground">
                 {key.data.algorithm}, {t('admin.cp.keyId', 'key id')}{' '}
-                <code className="text-code break-all">{key.data.key_id}</code>
+                <code className="text-code [overflow-wrap:anywhere]">
+                  <BreakText>{key.data.key_id}</BreakText>
+                </code>
               </p>
               <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
-                <code className="block min-w-0 flex-1 rounded bg-muted p-2 text-code break-all select-all">
-                  {key.data.public_key}
+                <code className="block min-w-0 flex-1 rounded bg-muted p-2 text-code [overflow-wrap:anywhere] select-all">
+                  <BreakText>{key.data.public_key}</BreakText>
                 </code>
                 <Button
                   variant="outline"
@@ -419,7 +422,9 @@ export default function ContentPacksPage() {
               </div>
               <DetailFieldGrid>
                 <DetailField label={t('admin.cp.digest', 'Digest')} full>
-                  <code className="text-xs break-all select-all">{opened.digest}</code>
+                  <code className="text-xs [overflow-wrap:anywhere] select-all">
+                    <BreakText>{opened.digest}</BreakText>
+                  </code>
                 </DetailField>
                 <DetailField label={t('admin.cp.size', 'Size')}>
                   {formatBytes(opened.size_bytes)}

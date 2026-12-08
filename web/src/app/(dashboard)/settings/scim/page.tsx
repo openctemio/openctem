@@ -57,6 +57,7 @@ import { usePermissions } from '@/lib/permissions'
 import { useTranslation } from '@/context/i18n-provider'
 import { ExtensionSlot } from '@/lib/extension/slot'
 import { formatDate } from '@/lib/app-locale'
+import { BreakText } from '@/features/shared/components/break-text'
 
 function scimOwnerOnlyReason(tr: ReturnType<typeof useTranslation>['t']): string {
   return tr(
@@ -204,7 +205,9 @@ function RevealTokenDialog({ value, onClose }: { value: string; onClose: () => v
         </DialogHeader>
         <DialogBody>
           <div className="bg-muted flex items-center gap-2 rounded-md p-3">
-            <code className="flex-1 break-all text-xs">{value}</code>
+            <code className="flex-1 [overflow-wrap:anywhere] text-xs">
+              <BreakText>{value}</BreakText>
+            </code>
             <Button
               size="icon"
               variant="ghost"
@@ -259,7 +262,9 @@ function ScimEndpointCard() {
     >
       <SettingsBlock>
         <div className="flex min-w-0 items-center gap-2">
-          <code className="min-w-0 flex-1 break-all text-dense">{baseURL || '…'}</code>
+          <code className="min-w-0 flex-1 [overflow-wrap:anywhere] text-dense">
+            <BreakText>{baseURL || '…'}</BreakText>
+          </code>
           <Button
             size="icon"
             variant="ghost"

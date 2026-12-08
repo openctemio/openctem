@@ -34,12 +34,16 @@ import { toDisplayText } from '@/lib/untrusted-text'
 import { cn } from '@/lib/utils'
 import { toSeverity } from './easm-overview'
 import { usePageChange, type PageScriptRef } from '../hooks/use-page-monitor'
+import { BreakText } from '@/features/shared/components/break-text'
 
 /** A value from the fetched page as one safe line of text. */
 export function Untrusted({ value, className }: { value: string; className?: string }) {
   return (
-    <span dir="ltr" className={cn('break-all font-mono text-xs [unicode-bidi:isolate]', className)}>
-      {toDisplayText(value, 600)}
+    <span
+      dir="ltr"
+      className={cn('[overflow-wrap:anywhere] font-mono text-xs [unicode-bidi:isolate]', className)}
+    >
+      <BreakText>{toDisplayText(value, 600)}</BreakText>
     </span>
   )
 }
