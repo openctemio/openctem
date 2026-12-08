@@ -32,6 +32,7 @@ import {
   ErrorState,
   PageHeader,
   PageStack,
+  StackedCell,
 } from '@/features/shared'
 import { AddCredentialDialog } from './add-credential-dialog'
 import { EditCredentialDialog } from './edit-credential-dialog'
@@ -161,17 +162,11 @@ export function SecretStoreSection() {
           return (
             <div className="flex min-w-0 items-center gap-3">
               <Icon className="h-4 w-4 shrink-0 text-muted-foreground" />
-              <div className="min-w-0">
-                <div className="truncate font-medium">{credential.name}</div>
-                {credential.description && (
-                  <p
-                    className="max-w-xs truncate text-sm text-muted-foreground"
-                    title={credential.description}
-                  >
-                    {credential.description}
-                  </p>
-                )}
-              </div>
+              <StackedCell
+                truncate
+                primary={credential.name}
+                secondary={credential.description || undefined}
+              />
             </div>
           )
         },
