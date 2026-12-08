@@ -178,7 +178,8 @@ func (c cli) recipient(public string) (age.Recipient, error) {
 			return r, nil
 		}
 		// The backup recipients of existing installations are X25519 keys.
-		r, err := age.ParseX25519Recipient(public) //nolint:staticcheck // accepted alongside hybrid keys on purpose
+		//lint:ignore SA1019 X25519 keys are accepted alongside hybrid keys on purpose
+		r, err := age.ParseX25519Recipient(public) //nolint:staticcheck // as above
 		if err != nil {
 			return nil, errors.New("-recipient is not an age public key (age1...)")
 		}
