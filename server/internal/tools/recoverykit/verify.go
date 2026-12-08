@@ -23,20 +23,12 @@ type Check struct {
 	Detail string
 }
 
-// partOnly limits a part to the files a restore needs: the gateway's root
-// (its intermediate is renewed by the gateway on its own every few days),
-// the sensor CA file, and the backup cipher_pass.
-var partOnly = map[string]map[string]bool{
-	PartGatewayCA:     {"root.crt": true, "root.key": true},
-	PartSensorCA:      {"sensor-ca.pem": true},
-	PartBackupSecrets: {"cipher_pass": true},
-}
-
 var partLabel = map[string]string{
 	PartSignerKeys:    "job signer key",
 	PartGatewayCA:     "platform CA (gateway)",
 	PartSensorCA:      "sensor CA",
 	PartBackupSecrets: "backup cipher_pass",
+	PartSecrets:       "secret files",
 }
 
 // secretName reports whether a .env setting holds a secret, by the naming
@@ -47,7 +39,7 @@ func secretName(n string) bool {
 			return true
 		}
 	}
-	return n == "APP_ENCRYPTION_KEY_PREVIOUS" || n == "SENSOR_KEY_PEPPER_PREVIOUS"
+	return n == keyEncryptionPrevious || n == "SENSOR_KEY_PEPPER_PREVIOUS"
 }
 
 // Verify compares an opened kit with an installation: the live sources (any
@@ -65,92 +57,109 @@ func Verify(k *Kit, live Sources, running map[string]string) []Check {
 			liveEnv = ParseEnv(b)
 		}
 	}
-	kitEnv := ParseEnv(k.Files[PartEnv+"/.env"])
-
+	// The keys of this installation: its .env, else its secrets directory.
+	liveKeys, where := liveEnv, "this host's .env"
+	if liveKeys == nil && live.SecretsDir != "" {
+		if _, err := os.Stat(live.SecretsDir); err == nil {
+			if vals, err := secretFileValues(live.SecretsDir); err == nil {
+				liveKeys, where = vals, "this host's secret files"
+			}
+		}
+	}
 	for _, name := range checkedKeys {
-		kitCheck, inKit := k.Manifest.KeyChecks[name]
-		liveVal := liveEnv[name]
-		runCheck, runOK := running[name]
-		switch {
-		case !inKit && liveVal == "" && (!runOK || runCheck == ""):
-			if name != "APP_ENCRYPTION_KEY_PREVIOUS" {
-				checks = append(checks, Check{name, Info, "not set here or in the kit"})
-			}
-			continue
-		case !inKit:
-			checks = append(checks, Check{name, Fail, "set on this installation but not in the kit: make a new kit"})
-			continue
-		}
-		if liveEnv == nil && running == nil {
-			checks = append(checks, Check{name, Info, "in the kit; no installation here to compare with"})
-			continue
-		}
-		var problems, matched []string
-		switch {
-		case liveEnv == nil:
-		case liveVal == "":
-			problems = append(problems, "not in this host's .env")
-		case KeyCheck(name, liveVal) != kitCheck:
-			problems = append(problems, "DIFFERS from this host's .env")
-		default:
-			matched = append(matched, "this host's .env")
-		}
-		if running != nil {
-			switch {
-			case !runOK || runCheck == "":
-				problems = append(problems, "the running API has none")
-			case runCheck != kitCheck:
-				problems = append(problems, "DIFFERS from the running API")
-			default:
-				matched = append(matched, "the running API")
-			}
-		}
-		if len(problems) > 0 {
-			checks = append(checks, Check{name, Fail, strings.Join(problems, "; ")})
-		} else {
-			checks = append(checks, Check{name, Pass, "matches " + strings.Join(matched, " and ")})
+		if c, ok := checkKey(k, name, liveKeys, where, running); ok {
+			checks = append(checks, c)
 		}
 	}
-
-	// Other secrets: a changed one means the kit is older than this .env.
 	if liveEnv != nil {
-		var changed, missing []string
-		for n, v := range liveEnv {
-			if !secretName(n) || v == "" || containsKey(checkedKeys, n) {
-				continue
-			}
-			kv, ok := kitEnv[n]
-			switch {
-			case !ok:
-				missing = append(missing, n)
-			case kv != v:
-				changed = append(changed, n)
-			}
-		}
-		sort.Strings(changed)
-		sort.Strings(missing)
-		switch {
-		case len(changed)+len(missing) == 0:
-			checks = append(checks, Check{"other .env secrets", Pass, "the same as this host's .env"})
-		default:
-			var d []string
-			if len(changed) > 0 {
-				d = append(d, "changed since the kit: "+strings.Join(changed, ", "))
-			}
-			if len(missing) > 0 {
-				d = append(d, "not in the kit: "+strings.Join(missing, ", "))
-			}
-			checks = append(checks, Check{"other .env secrets", Fail, strings.Join(d, "; ") + " (make a new kit)"})
-		}
+		checks = append(checks, checkOtherEnv(ParseEnv(k.Files[PartEnv+"/.env"]), liveEnv))
 	}
-
 	for _, p := range []struct{ part, dir string }{
-		{PartSignerKeys, live.SignerKeysDir}, {PartGatewayCA, live.GatewayPKIDir},
+		{PartSecrets, live.SecretsDir}, {PartSignerKeys, live.SignerKeysDir}, {PartGatewayCA, live.GatewayPKIDir},
 		{PartSensorCA, live.SensorCADir}, {PartBackupSecrets, live.BackupSecretsDir},
 	} {
-		checks = append(checks, comparePart(k, p.part, p.dir))
+		c := comparePart(k, p.part, p.dir)
+		if p.part == PartSecrets && c.Status == Info && len(k.PartFiles(PartSecrets)) == 0 {
+			continue // a Compose installation keeps its secrets in .env
+		}
+		checks = append(checks, c)
 	}
 	return checks
+}
+
+// checkKey compares one checked key of the kit with this installation's copy
+// (liveKeys, nil when there is none) and the running API's check value.
+// ok is false when there is nothing to report.
+func checkKey(k *Kit, name string, liveKeys map[string]string, where string, running map[string]string) (Check, bool) {
+	kitCheck, inKit := k.Manifest.KeyChecks[name]
+	liveVal := liveKeys[name]
+	runCheck, runOK := running[name]
+	switch {
+	case !inKit && liveVal == "" && (!runOK || runCheck == ""):
+		if name == keyEncryptionPrevious {
+			return Check{}, false
+		}
+		return Check{name, Info, "not set here or in the kit"}, true
+	case !inKit:
+		return Check{name, Fail, "set on this installation but not in the kit: make a new kit"}, true
+	case liveKeys == nil && running == nil:
+		return Check{name, Info, "in the kit; no installation here to compare with"}, true
+	}
+	var problems, matched []string
+	switch {
+	case liveKeys == nil:
+	case liveVal == "":
+		problems = append(problems, "not in "+where)
+	case KeyCheck(name, liveVal) != kitCheck:
+		problems = append(problems, "DIFFERS from "+where)
+	default:
+		matched = append(matched, where)
+	}
+	if running != nil {
+		switch {
+		case !runOK || runCheck == "":
+			problems = append(problems, "the running API has none")
+		case runCheck != kitCheck:
+			problems = append(problems, "DIFFERS from the running API")
+		default:
+			matched = append(matched, "the running API")
+		}
+	}
+	if len(problems) > 0 {
+		return Check{name, Fail, strings.Join(problems, "; ")}, true
+	}
+	return Check{name, Pass, "matches " + strings.Join(matched, " and ")}, true
+}
+
+// checkOtherEnv: a changed secret in .env means the kit is older than it.
+func checkOtherEnv(kitEnv, liveEnv map[string]string) Check {
+	const item = "other .env secrets"
+	var changed, missing []string
+	for n, v := range liveEnv {
+		if !secretName(n) || v == "" || containsKey(checkedKeys, n) {
+			continue
+		}
+		kv, ok := kitEnv[n]
+		switch {
+		case !ok:
+			missing = append(missing, n)
+		case kv != v:
+			changed = append(changed, n)
+		}
+	}
+	if len(changed)+len(missing) == 0 {
+		return Check{item, Pass, "the same as this host's .env"}
+	}
+	sort.Strings(changed)
+	sort.Strings(missing)
+	var d []string
+	if len(changed) > 0 {
+		d = append(d, "changed since the kit: "+strings.Join(changed, ", "))
+	}
+	if len(missing) > 0 {
+		d = append(d, "not in the kit: "+strings.Join(missing, ", "))
+	}
+	return Check{item, Fail, strings.Join(d, "; ") + " (make a new kit)"}
 }
 
 func comparePart(k *Kit, part, dir string) Check {
@@ -159,7 +168,7 @@ func comparePart(k *Kit, part, dir string) Check {
 	var liveFiles map[string][]byte
 	if dir != "" {
 		if _, err := os.Stat(dir); err == nil {
-			got, err := readDir(dir, partOnly[part])
+			got, err := readDir(dir, part)
 			if err != nil {
 				return Check{label, Fail, "cannot read this installation's copy: " + err.Error()}
 			}
@@ -174,7 +183,7 @@ func comparePart(k *Kit, part, dir string) Check {
 		return Check{label, Info, "not used here and not in the kit"}
 	case len(kitFiles) == 0:
 		return Check{label, Fail, "exists on this installation but not in the kit: make a new kit"}
-	case liveFiles == nil || len(liveFiles) == 0:
+	case len(liveFiles) == 0:
 		return Check{label, Info, "in the kit; not on this host (restore it from the kit)"}
 	case equalFiles(kitFiles, liveFiles):
 		return Check{label, Pass, "matches this installation"}

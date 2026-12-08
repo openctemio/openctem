@@ -33,7 +33,8 @@ const usage = `recovery-kit: the installation's recovery kit (encrypted with age
       FINGERPRINT_KEY, for verify -running (never the keys themselves).
 
 Paths (defaults: the recovery-kit service of the Compose deployment):
-  -root DIR (/kit): -env DIR/env/.env, -signer-keys DIR/signer-keys,
+  -root DIR (/kit): -env DIR/env/.env, -secrets-dir DIR/secrets (when it
+  exists; the secret files of the Ansible kit), -signer-keys DIR/signer-keys,
   -gateway-pki DIR/gateway-data/caddy/pki/authorities/local,
   -sensor-ca DIR/api-data/sensor-ca, -backup-secrets DIR/backup-secrets
 
@@ -51,13 +52,14 @@ func Main() {
 }
 
 type sourceFlags struct {
-	root, env, signer, gateway, sensorCA, backup *string
+	root, env, secrets, signer, gateway, sensorCA, backup *string
 }
 
 func addSourceFlags(fs *flag.FlagSet) sourceFlags {
 	return sourceFlags{
 		root:     fs.String("root", "/kit", "base directory of the default paths"),
 		env:      fs.String("env", "", "the deployment's .env"),
+		secrets:  fs.String("secrets-dir", "", "a directory of one file per secret (instead of or besides .env)"),
 		signer:   fs.String("signer-keys", "", "the job signer's key directory"),
 		gateway:  fs.String("gateway-pki", "", "the gateway's local CA directory"),
 		sensorCA: fs.String("sensor-ca", "", "the sensor CA directory"),
@@ -72,13 +74,40 @@ func (s sourceFlags) sources() Sources {
 		}
 		return filepath.Join(*s.root, def)
 	}
+	secrets := *s.secrets
+	if secrets == "" {
+		if _, err := os.Stat(filepath.Join(*s.root, "secrets")); err == nil {
+			secrets = filepath.Join(*s.root, "secrets")
+		}
+	}
 	return Sources{
 		EnvFile:          or(*s.env, "env/.env"),
+		SecretsDir:       secrets,
 		SignerKeysDir:    or(*s.signer, "signer-keys"),
 		GatewayPKIDir:    or(*s.gateway, "gateway-data/caddy/pki/authorities/local"),
 		SensorCADir:      or(*s.sensorCA, "api-data/sensor-ca"),
 		BackupSecretsDir: or(*s.backup, "backup-secrets"),
 	}
+}
+
+// Subcommands.
+const (
+	cmdCreate   = "create"
+	cmdVerify   = "verify"
+	cmdExtract  = "extract"
+	cmdKeyCheck = "key-check"
+)
+
+// cli is one invocation: its streams and the error printer.
+type cli struct {
+	in     *bufio.Reader
+	stdout io.Writer
+	stderr io.Writer
+}
+
+func (c cli) fail(code int, format string, a ...any) int {
+	_, _ = fmt.Fprintf(c.stderr, "recovery-kit: "+format+"\n", a...)
+	return code
 }
 
 func run(args []string, stdin io.Reader, stdout io.Writer, stderr io.Writer) int {
@@ -89,114 +118,16 @@ func run(args []string, stdin io.Reader, stdout io.Writer, stderr io.Writer) int
 		}
 		return 0
 	}
-	fail := func(code int, format string, a ...any) int {
-		_, _ = fmt.Fprintf(stderr, "recovery-kit: "+format+"\n", a...)
-		return code
-	}
+	c := cli{in: bufio.NewReaderSize(stdin, 64<<10), stdout: stdout, stderr: stderr}
 	cmd, rest := args[0], args[1:]
 	fs := flag.NewFlagSet("recovery-kit "+cmd, flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	in := bufio.NewReaderSize(stdin, 64<<10)
 	switch cmd {
-	case "create":
-		src := addSourceFlags(fs)
-		host := fs.String("host", "", "the installation's host name (recorded in the kit)")
-		version := fs.String("version", "", "the installation's release (recorded in the kit)")
-		recipient := fs.String("recipient", "", "an age public key (age1...) instead of a passphrase")
-		if err := fs.Parse(rest); err != nil {
-			return 2
-		}
-		if isTerminal(stdout) {
-			return fail(2, "the kit is binary: redirect stdout to a file")
-		}
-		var r age.Recipient
-		if *recipient != "" {
-			x, err := age.ParseX25519Recipient(strings.TrimSpace(*recipient))
-			if err != nil {
-				return fail(2, "-recipient is not an age public key (age1...)")
-			}
-			r = x
-		} else {
-			pass, err := readPassphrase(in)
-			if err != nil {
-				return fail(2, "%v", err)
-			}
-			if len([]rune(pass)) < MinPassphraseLen {
-				return fail(2, "the passphrase must be at least %d characters", MinPassphraseLen)
-			}
-			s, err := age.NewScryptRecipient(pass)
-			if err != nil {
-				return fail(2, "passphrase: %v", err)
-			}
-			if scryptWorkFactor > 0 {
-				s.SetWorkFactor(scryptWorkFactor)
-			}
-			r = s
-		}
-		m, files, err := Collect(src.sources(), *host, *version, time.Now())
-		if err != nil {
-			return fail(1, "%v", err)
-		}
-		m, err = Write(stdout, m, files, r)
-		if err != nil {
-			return fail(1, "writing the kit: %v", err)
-		}
-		_, _ = fmt.Fprintf(stderr, "recovery kit: %d files (%s)\n", len(m.Files), describeParts(m))
-		_, _ = fmt.Fprintf(stderr, "check_code: %s\n", m.CheckCode)
-		return 0
-
-	case "verify", "extract":
-		var src sourceFlags
-		if cmd == "verify" {
-			src = addSourceFlags(fs)
-		}
-		identity := fs.String("identity", "", "an age identity file instead of a passphrase")
-		runningFlag := fs.String("running", "", "NAME=CHECK,... from key-check in the running API")
-		if err := fs.Parse(rest); err != nil {
-			return 2
-		}
-		if cmd == "extract" && isTerminal(stdout) {
-			return fail(2, "extract writes a tar archive: redirect stdout to a file or pipe it to tar")
-		}
-		ids, err := identities(in, *identity)
-		if err != nil {
-			return fail(2, "%v", err)
-		}
-		k, err := Open(in, ids...)
-		if err != nil {
-			return fail(2, "%v", err)
-		}
-		if cmd == "extract" {
-			if err := k.Tar(stdout); err != nil {
-				return fail(1, "%v", err)
-			}
-			_, _ = fmt.Fprintf(stderr, "check_code: %s\n", k.Manifest.CheckCode)
-			return 0
-		}
-		var running map[string]string
-		if *runningFlag != "" {
-			running = map[string]string{}
-			for _, kv := range strings.Split(*runningFlag, ",") {
-				if n, v, ok := strings.Cut(kv, "="); ok && n != "" {
-					running[n] = v
-				}
-			}
-		}
-		m := k.Manifest
-		_, _ = fmt.Fprintf(stdout, "recovery kit made %s for %s, release %s\ncheck code: %s\n",
-			m.CreatedAt.Format(time.RFC3339), orNone(m.Host), orNone(m.Version), m.CheckCode)
-		checks := Verify(k, src.sources(), running)
-		for _, c := range checks {
-			_, _ = fmt.Fprintf(stdout, "  %-4s  %-24s %s\n", c.Status, c.Item, c.Detail)
-		}
-		if Passed(checks) {
-			_, _ = fmt.Fprintln(stdout, "result: PASS")
-			return 0
-		}
-		_, _ = fmt.Fprintln(stdout, "result: FAIL (see the FAIL lines)")
-		return 1
-
-	case "key-check":
+	case cmdCreate:
+		return c.create(fs, rest)
+	case cmdVerify, cmdExtract:
+		return c.open(fs, cmd, rest)
+	case cmdKeyCheck:
 		if err := fs.Parse(rest); err != nil {
 			return 2
 		}
@@ -209,7 +140,122 @@ func run(args []string, stdin io.Reader, stdout io.Writer, stderr io.Writer) int
 		_, _ = fmt.Fprintln(stdout, strings.Join(parts, ","))
 		return 0
 	}
-	return fail(2, "unknown command %q (create, verify, extract, key-check)", cmd)
+	return c.fail(2, "unknown command %q (create, verify, extract, key-check)", cmd)
+}
+
+func (c cli) create(fs *flag.FlagSet, args []string) int {
+	src := addSourceFlags(fs)
+	host := fs.String("host", "", "the installation's host name (recorded in the kit)")
+	version := fs.String("version", "", "the installation's release (recorded in the kit)")
+	recipient := fs.String("recipient", "", "an age public key (age1...) instead of a passphrase")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if isTerminal(c.stdout) {
+		return c.fail(2, "the kit is binary: redirect stdout to a file")
+	}
+	r, err := c.recipient(*recipient)
+	if err != nil {
+		return c.fail(2, "%v", err)
+	}
+	m, files, err := Collect(src.sources(), *host, *version, time.Now())
+	if err != nil {
+		return c.fail(1, "%v", err)
+	}
+	m, err = Write(c.stdout, m, files, r)
+	if err != nil {
+		return c.fail(1, "writing the kit: %v", err)
+	}
+	_, _ = fmt.Fprintf(c.stderr, "recovery kit: %d files (%s)\n", len(m.Files), describeParts(m))
+	_, _ = fmt.Fprintf(c.stderr, "check_code: %s\n", m.CheckCode)
+	return 0
+}
+
+// recipient is the age public key given, else the passphrase on stdin.
+func (c cli) recipient(public string) (age.Recipient, error) {
+	if public = strings.TrimSpace(public); public != "" {
+		if r, err := age.ParseHybridRecipient(public); err == nil {
+			return r, nil
+		}
+		// The backup recipients of existing installations are X25519 keys.
+		r, err := age.ParseX25519Recipient(public) //nolint:staticcheck // accepted alongside hybrid keys on purpose
+		if err != nil {
+			return nil, errors.New("-recipient is not an age public key (age1...)")
+		}
+		return r, nil
+	}
+	pass, err := readPassphrase(c.in)
+	if err != nil {
+		return nil, err
+	}
+	if len([]rune(pass)) < MinPassphraseLen {
+		return nil, fmt.Errorf("the passphrase must be at least %d characters", MinPassphraseLen)
+	}
+	s, err := age.NewScryptRecipient(pass)
+	if err != nil {
+		return nil, fmt.Errorf("passphrase: %w", err)
+	}
+	if scryptWorkFactor > 0 {
+		s.SetWorkFactor(scryptWorkFactor)
+	}
+	return s, nil
+}
+
+func (c cli) open(fs *flag.FlagSet, cmd string, args []string) int {
+	var src sourceFlags
+	if cmd == cmdVerify {
+		src = addSourceFlags(fs)
+	}
+	identity := fs.String("identity", "", "an age identity file instead of a passphrase")
+	runningFlag := fs.String("running", "", "NAME=CHECK,... from key-check in the running API")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	if cmd == cmdExtract && isTerminal(c.stdout) {
+		return c.fail(2, "extract writes a tar archive: redirect stdout to a file or pipe it to tar")
+	}
+	ids, err := identities(c.in, *identity)
+	if err != nil {
+		return c.fail(2, "%v", err)
+	}
+	k, err := Open(c.in, ids...)
+	if err != nil {
+		return c.fail(2, "%v", err)
+	}
+	if cmd == cmdExtract {
+		if err := k.Tar(c.stdout); err != nil {
+			return c.fail(1, "%v", err)
+		}
+		_, _ = fmt.Fprintf(c.stderr, "check_code: %s\n", k.Manifest.CheckCode)
+		return 0
+	}
+	m := k.Manifest
+	_, _ = fmt.Fprintf(c.stdout, "recovery kit made %s for %s, release %s\ncheck code: %s\n",
+		m.CreatedAt.Format(time.RFC3339), orNone(m.Host), orNone(m.Version), m.CheckCode)
+	checks := Verify(k, src.sources(), parseRunning(*runningFlag))
+	for _, ck := range checks {
+		_, _ = fmt.Fprintf(c.stdout, "  %-4s  %-24s %s\n", ck.Status, ck.Item, ck.Detail)
+	}
+	if Passed(checks) {
+		_, _ = fmt.Fprintln(c.stdout, "result: PASS")
+		return 0
+	}
+	_, _ = fmt.Fprintln(c.stdout, "result: FAIL (see the FAIL lines)")
+	return 1
+}
+
+// parseRunning reads NAME=CHECK,...; empty means the API was not asked.
+func parseRunning(s string) map[string]string {
+	if s == "" {
+		return nil
+	}
+	out := map[string]string{}
+	for _, kv := range strings.Split(s, ",") {
+		if n, v, ok := strings.Cut(kv, "="); ok && n != "" {
+			out[n] = v
+		}
+	}
+	return out
 }
 
 // readPassphrase reads the first line of stdin: the passphrase, without its
@@ -254,10 +300,13 @@ func identities(in *bufio.Reader, file string) ([]age.Identity, error) {
 
 func describeParts(m Manifest) string {
 	var have, absent []string
-	for _, p := range []string{PartEnv, PartSignerKeys, PartGatewayCA, PartSensorCA, PartBackupSecrets} {
+	for _, p := range []string{PartEnv, PartSecrets, PartSignerKeys, PartGatewayCA, PartSensorCA, PartBackupSecrets} {
 		label := partLabel[p]
 		if p == PartEnv {
 			label = ".env"
+		}
+		if (p == PartEnv || p == PartSecrets) && !m.Parts[p] {
+			continue // one of the two holds the settings
 		}
 		if m.Parts[p] {
 			have = append(have, label)
