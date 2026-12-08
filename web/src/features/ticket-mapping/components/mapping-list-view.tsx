@@ -9,7 +9,14 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent } from '@/components/ui/card'
 import { Skeleton } from '@/components/ui/skeleton'
-import { EmptyState, ErrorState, PageHeader, RelativeTime, PageStack } from '@/features/shared'
+import {
+  EmptyState,
+  ErrorState,
+  NameOrUntitled,
+  PageHeader,
+  RelativeTime,
+  PageStack,
+} from '@/features/shared'
 import { Can, Permission, usePermissions } from '@/lib/permissions'
 import { useTranslation } from '@/context/i18n-provider'
 import { useMappingProfiles } from '../api/use-ticket-mapping-api'
@@ -105,7 +112,10 @@ export function MappingListView() {
                         href={`/settings/integrations/ticketing/mappings/${p.id}`}
                         className="font-medium hover:underline"
                       >
-                        {p.name}
+                        <NameOrUntitled
+                          name={p.name}
+                          fallback={t('ticketMapping.list.untitled', 'Untitled mapping')}
+                        />
                       </Link>
                       <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                         <span>

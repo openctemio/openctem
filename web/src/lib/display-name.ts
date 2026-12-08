@@ -5,7 +5,12 @@
  */
 type Translate = (key: string, fallback?: string) => string
 
-export function nameOrUntitled(name: string | null | undefined, t: Translate): string {
+export function nameOrUntitled(
+  name: string | null | undefined,
+  t: Translate,
+  /** The page's own words for the kind of record ("Untitled rule"). */
+  fallback?: string
+): string {
   if (typeof name === 'string' && name.trim() !== '') return name
-  return t('common.untitled', 'Untitled')
+  return fallback || t('common.untitled', 'Untitled')
 }

@@ -53,6 +53,7 @@ import {
 } from '@/lib/api/secret-store-types'
 import { useTranslation } from '@/context/i18n-provider'
 import { formatRelative } from '@/lib/format-date'
+import { nameOrUntitled } from '@/lib/display-name'
 
 const CREDENTIAL_TYPE_ICONS: Record<CredentialType, React.ElementType> = {
   api_key: Key,
@@ -166,6 +167,7 @@ export function SecretStoreSection() {
                 truncate
                 primary={credential.name}
                 secondary={credential.description || undefined}
+                fallback={t('scans.credentials.untitled', 'Untitled credential')}
               />
             </div>
           )
@@ -211,7 +213,11 @@ export function SecretStoreSection() {
         cell: ({ row }) => (
           <Can permission={[Permission.SecretStoreWrite, Permission.SecretStoreDelete]}>
             <DataTableRowActions
-              title={row.original.name}
+              title={nameOrUntitled(
+                row.original.name,
+                t,
+                t('scans.credentials.untitled', 'Untitled credential')
+              )}
               label={t('common.rowActions.actionsFor', 'Actions for {name}', {
                 name: row.original.name,
               })}

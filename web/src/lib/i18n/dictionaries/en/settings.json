@@ -1140,6 +1140,7 @@
   "settings.pentest.templates.selectRow": "Select row",
   "settings.pentest.templates.selectedNoun": "{count, plural, one {template selected} other {templates selected}}",
   "settings.pentest.templates.tableView": "Table view",
+  "settings.pentest.templates.untitled": "Untitled template",
   "settings.pentest.templates.use": "Use template",
   "settings.pentest.templates.uses": "{count} uses",
   "settings.pentest.templates.view": "View",
