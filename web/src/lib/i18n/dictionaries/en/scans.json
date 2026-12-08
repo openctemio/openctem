@@ -1428,6 +1428,7 @@
   "scans.credentials.type.basic_auth.description": "Username and password for HTTP basic authentication",
   "scans.credentials.type.bearer_token.description": "Bearer token for Git providers (GitHub, GitLab, etc.)",
   "scans.credentials.type.ssh_key.description": "SSH private key for Git SSH access",
+  "scans.credentials.untitled": "Untitled credential",
   "scans.day.0": "Sunday",
   "scans.day.1": "Monday",
   "scans.day.2": "Tuesday",

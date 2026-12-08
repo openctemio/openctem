@@ -1428,6 +1428,7 @@
   "scans.credentials.type.basic_auth.description": "Tên đăng nhập và mật khẩu cho xác thực HTTP Basic",
   "scans.credentials.type.bearer_token.description": "Bearer token cho các nhà cung cấp Git (GitHub, GitLab, v.v.)",
   "scans.credentials.type.ssh_key.description": "Khóa riêng SSH để truy cập Git qua SSH",
+  "scans.credentials.untitled": "Thông tin đăng nhập chưa có tên",
   "scans.day.0": "Chủ nhật",
   "scans.day.1": "Thứ hai",
   "scans.day.2": "Thứ ba",

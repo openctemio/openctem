@@ -874,6 +874,7 @@
   "org.rolesPage.type.systemRoles": "Vai trò hệ thống",
   "org.rolesPage.typeLabel": "Loại vai trò",
   "org.rolesPage.unknownError": "Lỗi không xác định",
+  "org.rolesPage.untitled": "Vai trò chưa có tên",
   "org.rolesPage.viewDetails": "Xem chi tiết",
   "org.ruleDetail.activate": "Bật",
   "org.ruleDetail.activated": "Đã bật quy tắc",
