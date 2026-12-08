@@ -41,16 +41,16 @@ func TestVulnFeedChunkLedger(t *testing.T) {
 	ctx := context.Background()
 	reset := `DELETE FROM feed_checkpoints WHERE feed = 'vulnfeed'; DELETE FROM vuln_catalog_chunks; DELETE FROM vuln_catalog_pending_removals;
 		UPDATE threat_intel_sync_status SET is_enabled = true, metadata = '{}'::jsonb WHERE source_name = 'vulnfeed'`
-	_, err := db.Exec(reset)
+	_, err := db.ExecContext(ctx, reset)
 	require.NoError(t, err)
 	t.Cleanup(func() {
-		_, _ = db.Exec(`DELETE FROM feed_checkpoints WHERE feed = 'vulnfeed'; DELETE FROM vuln_catalog_chunks; DELETE FROM vuln_catalog_pending_removals;
+		_, _ = db.ExecContext(ctx, `DELETE FROM feed_checkpoints WHERE feed = 'vulnfeed'; DELETE FROM vuln_catalog_chunks; DELETE FROM vuln_catalog_pending_removals;
 			UPDATE threat_intel_sync_status SET is_enabled = false, metadata = '{}'::jsonb WHERE source_name = 'vulnfeed'`)
 	})
 
 	// Public bookkeeping: no tenant column on the ledger tables.
 	var tenantCols int
-	require.NoError(t, db.QueryRow(`SELECT count(*) FROM information_schema.columns
+	require.NoError(t, db.QueryRowContext(ctx, `SELECT count(*) FROM information_schema.columns
 		WHERE table_name IN ('vuln_catalog_chunks', 'vuln_catalog_pending_removals') AND column_name LIKE '%tenant%'`).Scan(&tenantCols))
 	assert.Zero(t, tenantCols)
 
@@ -102,7 +102,7 @@ func TestVulnFeedChunkLedger(t *testing.T) {
 	vulnfeed.SetRemovalLimitForTest(im, 0, 1<<30)
 
 	var o uint64
-	require.NoError(t, db.QueryRow(`SELECT GREATEST((SELECT COALESCE(max(feed_sequence), 0) FROM cve_records),
+	require.NoError(t, db.QueryRowContext(ctx, `SELECT GREATEST((SELECT COALESCE(max(feed_sequence), 0) FROM cve_records),
 		(SELECT COALESCE(max(feed_sequence), 0) FROM vulnerability_affected),
 		(SELECT COALESCE(max(feed_sequence), 0) FROM cve_feed_products))`).Scan(&o))
 
@@ -121,15 +121,17 @@ func TestVulnFeedChunkLedger(t *testing.T) {
 			{`SELECT 'fp:' || product_key, xmin::text FROM cve_feed_products WHERE product_key LIKE 'cpe:a:' || $1 || ':%'`, vendor},
 			{`SELECT 'p:' || cpe_product, xmin::text FROM software_products WHERE tenant_id IS NULL AND cpe_vendor = $1`, vendor},
 		} {
-			rows, err := db.Query(q.sql, q.arg)
-			require.NoError(t, err)
-			for rows.Next() {
-				var k, v string
-				require.NoError(t, rows.Scan(&k, &v))
-				out[k] = v
-			}
-			require.NoError(t, rows.Err())
-			rows.Close()
+			func() {
+				rows, err := db.QueryContext(ctx, q.sql, q.arg)
+				require.NoError(t, err)
+				defer rows.Close()
+				for rows.Next() {
+					var k, v string
+					require.NoError(t, rows.Scan(&k, &v))
+					out[k] = v
+				}
+				require.NoError(t, rows.Err())
+			}()
 		}
 		return out
 	}
@@ -146,13 +148,13 @@ func TestVulnFeedChunkLedger(t *testing.T) {
 		assert.Equal(t, want, got, "ranges")
 		for _, v := range s.vulns {
 			var desc, status string
-			require.NoError(t, db.QueryRow(`SELECT description, status FROM cve_records WHERE cve_id = $1`, v.ID).Scan(&desc, &status))
+			require.NoError(t, db.QueryRowContext(ctx, `SELECT description, status FROM cve_records WHERE cve_id = $1`, v.ID).Scan(&desc, &status))
 			assert.Equal(t, v.Description, desc, v.ID)
 			assert.Equal(t, "Analyzed", status, v.ID)
 		}
 		for _, id := range withdrawn {
 			var status string
-			require.NoError(t, db.QueryRow(`SELECT status FROM cve_records WHERE cve_id = $1`, id).Scan(&status))
+			require.NoError(t, db.QueryRowContext(ctx, `SELECT status FROM cve_records WHERE cve_id = $1`, id).Scan(&status))
 			assert.Equal(t, "Withdrawn", status, id)
 		}
 	}
@@ -172,7 +174,7 @@ func TestVulnFeedChunkLedger(t *testing.T) {
 		assert.Equal(t, chunkCount, store.applied)
 		holds(t, all)
 		var ledger int
-		require.NoError(t, db.QueryRow(`SELECT count(*) FROM vuln_catalog_chunks WHERE seen_seq = $1`, o+1).Scan(&ledger))
+		require.NoError(t, db.QueryRowContext(ctx, `SELECT count(*) FROM vuln_catalog_chunks WHERE seen_seq = $1`, o+1).Scan(&ledger))
 		assert.Equal(t, chunkCount, ledger)
 	})
 
@@ -245,7 +247,7 @@ func TestVulnFeedChunkLedger(t *testing.T) {
 	})
 
 	t.Run("a chunk older than the ledger trusts is applied again, writing nothing", func(t *testing.T) {
-		_, err := db.Exec(`UPDATE vuln_catalog_chunks SET applied_at = now() - interval '8 days' WHERE stream = 'vulns' AND first_id = $1`,
+		_, err := db.ExecContext(ctx, `UPDATE vuln_catalog_chunks SET applied_at = now() - interval '8 days' WHERE stream = 'vulns' AND first_id = $1`,
 			edited.vulns[0].ID)
 		require.NoError(t, err)
 		before := versions()
@@ -259,7 +261,7 @@ func TestVulnFeedChunkLedger(t *testing.T) {
 		_, err := corpus.ApplyPage(ctx, nil)
 		require.NoError(t, err)
 		var ledger int
-		require.NoError(t, db.QueryRow(`SELECT count(*) FROM vuln_catalog_chunks`).Scan(&ledger))
+		require.NoError(t, db.QueryRowContext(ctx, `SELECT count(*) FROM vuln_catalog_chunks`).Scan(&ledger))
 		assert.Zero(t, ledger)
 		before := versions()
 		run(t, o+7, edited, nil)
@@ -282,7 +284,7 @@ func TestVulnFeedChunkLedger(t *testing.T) {
 		_, err := im.Run(ctx)
 		require.Error(t, err)
 		// As if a chunk had been applied by an importer without the ledger.
-		_, err = db.Exec(`DELETE FROM vuln_catalog_chunks WHERE stream = 'vulns' AND seen_seq = $1 AND first_id = $2`, o+8, smaller.vulns[0].ID)
+		_, err = db.ExecContext(ctx, `DELETE FROM vuln_catalog_chunks WHERE stream = 'vulns' AND seen_seq = $1 AND first_id = $2`, o+8, smaller.vulns[0].ID)
 		require.NoError(t, err)
 		_, err = im.Run(ctx)
 		require.ErrorIs(t, err, cvecorpus.ErrLedgerIncomplete)
@@ -299,14 +301,14 @@ func TestVulnFeedChunkLedger(t *testing.T) {
 		next := edited
 		next.vulns = append(append([]v2Vuln{}, edited.vulns...), v2Vuln{ID: added, Status: "Analyzed", Description: "crash"})
 		next.ranges = append(append([]v2Range{}, edited.ranges...), rg(added, products[2], "4.0"))
-		_, err := db.Exec(`CREATE OR REPLACE FUNCTION t143_ledger_fail() RETURNS trigger LANGUAGE plpgsql AS $$
+		_, err := db.ExecContext(ctx, `CREATE OR REPLACE FUNCTION t143_ledger_fail() RETURNS trigger LANGUAGE plpgsql AS $$
 			BEGIN IF NEW.first_id = TG_ARGV[0] THEN RAISE EXCEPTION 'injected ledger failure'; END IF; RETURN NEW; END $$`)
 		require.NoError(t, err)
-		_, err = db.Exec(`CREATE TRIGGER t143_ledger_fail BEFORE INSERT OR UPDATE ON vuln_catalog_chunks
-			FOR EACH ROW EXECUTE FUNCTION t143_ledger_fail('` + added + `')`)
+		_, err = db.ExecContext(ctx, `CREATE TRIGGER t143_ledger_fail BEFORE INSERT OR UPDATE ON vuln_catalog_chunks
+			FOR EACH ROW EXECUTE FUNCTION t143_ledger_fail('`+added+`')`)
 		require.NoError(t, err)
 		dropTrigger := func() {
-			_, _ = db.Exec(`DROP TRIGGER IF EXISTS t143_ledger_fail ON vuln_catalog_chunks; DROP FUNCTION IF EXISTS t143_ledger_fail()`)
+			_, _ = db.ExecContext(ctx, `DROP TRIGGER IF EXISTS t143_ledger_fail ON vuln_catalog_chunks; DROP FUNCTION IF EXISTS t143_ledger_fail()`)
 		}
 		t.Cleanup(dropTrigger)
 
@@ -316,9 +318,9 @@ func TestVulnFeedChunkLedger(t *testing.T) {
 		require.Error(t, err)
 
 		var stored, ledger int
-		require.NoError(t, db.QueryRow(`SELECT count(*) FROM cve_records WHERE cve_id = $1`, added).Scan(&stored))
+		require.NoError(t, db.QueryRowContext(ctx, `SELECT count(*) FROM cve_records WHERE cve_id = $1`, added).Scan(&stored))
 		assert.Zero(t, stored, "the chunk's records rolled back with its ledger row")
-		require.NoError(t, db.QueryRow(`SELECT count(*) FROM vuln_catalog_chunks WHERE first_id = $1`, added).Scan(&ledger))
+		require.NoError(t, db.QueryRowContext(ctx, `SELECT count(*) FROM vuln_catalog_chunks WHERE first_id = $1`, added).Scan(&ledger))
 		assert.Zero(t, ledger, "the ledger does not claim the chunk")
 
 		// The fault clears: the run resumes, applies the chunk and finishes.
@@ -328,7 +330,7 @@ func TestVulnFeedChunkLedger(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, o+9, res.Sequence)
 		holds(t, next)
-		require.NoError(t, db.QueryRow(`SELECT count(*) FROM vuln_catalog_chunks WHERE first_id = $1`, added).Scan(&ledger))
+		require.NoError(t, db.QueryRowContext(ctx, `SELECT count(*) FROM vuln_catalog_chunks WHERE first_id = $1`, added).Scan(&ledger))
 		assert.Equal(t, 1, ledger)
 	})
 }
