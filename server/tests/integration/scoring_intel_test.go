@@ -265,3 +265,75 @@ func TestScoringIntel_KEVRemovalClearsFlag(t *testing.T) {
 		t.Error("asset queued again by an unchanged feed after leaving KEV")
 	}
 }
+
+// CISA SSVC exploitation follows the feed like KEV: "active" puts the
+// finding under the exploitation floor and is stored with its source beside
+// the scanner verdict (kept), and when CISA drops the value the finding loses
+// it, the next sweep queues the asset once, and an unchanged feed queues
+// nothing.
+func TestScoringIntel_SSVCExploitationFollowsTheFeed(t *testing.T) {
+	fx := newScoringFixture(t)
+	ctx := context.Background()
+	tid := fx.newTenant(t)
+	sfx := strings.ToUpper(strings.ReplaceAll(uuid.NewString()[:8], "-", ""))
+	cve := "CVE-2096-" + sfx
+	t.Cleanup(func() { _, _ = fx.db.Exec(`DELETE FROM vuln_ssvc WHERE cve_id = $1`, cve) })
+
+	aid := fx.newAsset(t, tid, "github.com/acme/intel-ssvc-"+strings.ToLower(sfx))
+	fid := fx.newFinding(t, tid, aid, vulnerability.SeverityMedium, "intel-ssvc")
+	if _, err := fx.db.Exec(`INSERT INTO vuln_ssvc (cve_id, exploitation, updated_at, synced_at)
+		VALUES ($1, 'active', now() - interval '1 day', now())`, cve); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fx.db.Exec(`UPDATE findings SET cve_id = $3, exploit_available = true WHERE tenant_id = $1 AND id = $2`,
+		tid.String(), fid.String(), cve); err != nil {
+		t.Fatal(err)
+	}
+	fx.drain(t, aid)
+	feed := func() (string, string, bool) {
+		t.Helper()
+		var v, src sql.NullString
+		var scanner bool
+		if err := fx.db.QueryRow(`SELECT exploit_feed, exploit_feed_source, COALESCE(exploit_available, false)
+			FROM findings WHERE tenant_id = $1 AND id = $2`, tid.String(), fid.String()).Scan(&v, &src, &scanner); err != nil {
+			t.Fatal(err)
+		}
+		return v.String, src.String, scanner
+	}
+	if v, src, scanner := feed(); v != "active" || src != "cisa_ssvc" || !scanner {
+		t.Fatalf("stored feed = %q/%q scanner=%v, want active/cisa_ssvc with the scanner verdict kept", v, src, scanner)
+	}
+	if c := fx.row(t, tid, fid).class; c != "P0" && c != "P1" {
+		t.Fatalf("class = %q for a CVE exploited in the wild, want P0 or P1", c)
+	}
+	if _, err := fx.scoring.EnqueueIntelChanges(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if fx.queued(t, aid) {
+		t.Fatal("asset queued although the stored value matches the feed")
+	}
+
+	// CISA drops the value.
+	if _, err := fx.db.Exec(`DELETE FROM vuln_ssvc WHERE cve_id = $1`, cve); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := fx.scoring.EnqueueIntelChanges(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if !fx.queued(t, aid) {
+		t.Fatal("a dropped SSVC value did not queue the asset")
+	}
+	fx.drain(t, aid)
+	if v, src, scanner := feed(); v != "" || src != "" || !scanner {
+		t.Fatalf("after the drop feed = %q/%q scanner=%v, want empty with the scanner verdict kept", v, src, scanner)
+	}
+	if c := fx.row(t, tid, fid).class; c == "P0" || c == "P1" {
+		t.Errorf("class = %q after the feed dropped the value, want the medium finding's own class", c)
+	}
+	if _, err := fx.scoring.EnqueueIntelChanges(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if fx.queued(t, aid) {
+		t.Error("asset queued again by an unchanged feed")
+	}
+}
