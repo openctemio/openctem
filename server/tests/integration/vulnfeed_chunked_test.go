@@ -364,16 +364,18 @@ func TestVulnFeedChunked(t *testing.T) {
 		st := checkpoint()
 		assert.Equal(t, o+1, st.Applied)
 		assert.Equal(t, o+2, st.InProgress)
-		// Every chunk is in: X holds its new ranges and still its old one;
+		// Every chunk is in: X holds its new range and still its old one;
 		// Z (not in the snapshot) is untouched until the finish step.
-		assert.Equal(t, sortedCopy(append(keys(o+1, x2), keys(o+2, x1, x3, x4)...)), rangesOf(X))
+		// Unchanged ranges are not rewritten: they keep the sequence that
+		// wrote them (their chunks were skipped).
+		assert.Equal(t, sortedCopy(append(keys(o+1, x1, x2, x3), keys(o+2, x4)...)), rangesOf(X))
 		assert.Equal(t, keys(o+1, z1), rangesOf(Z))
 
 		res, err := im.Run(ctx)
 		require.NoError(t, err)
 		assert.Equal(t, o+2, res.Sequence)
-		assert.Equal(t, keys(o+2, x1, x3, x4), rangesOf(X))
-		assert.Equal(t, keys(o+2, y1), rangesOf(Y))
+		assert.Equal(t, sortedCopy(append(keys(o+1, x1, x3), keys(o+2, x4)...)), rangesOf(X))
+		assert.Equal(t, keys(o+1, y1), rangesOf(Y))
 		assert.Empty(t, rangesOf(Z))
 		var zStatus string
 		require.NoError(t, db.QueryRow(`SELECT status FROM cve_records WHERE cve_id = $1`, Z).Scan(&zStatus))
@@ -405,7 +407,7 @@ func TestVulnFeedChunked(t *testing.T) {
 		_, err := im.Run(ctx)
 		require.ErrorIs(t, err, cvecorpus.ErrRemovalLimit)
 		assert.Equal(t, o+2, checkpoint().Applied)
-		assert.Equal(t, keys(o+2, x1, x3, x4), rangesOf(X), "a refused finish removes nothing")
+		assert.Equal(t, sortedCopy(append(keys(o+1, x1, x3), keys(o+2, x4)...)), rangesOf(X), "a refused finish removes nothing")
 
 		vulnfeed.SetRemovalLimitForTest(im, 0, 3)
 		res, err := im.Run(ctx)
@@ -413,7 +415,7 @@ func TestVulnFeedChunked(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, bundle.KindDelta, res.Kind)
 		assert.Empty(t, rangesOf(X))
-		assert.Equal(t, keys(o+2, y1), rangesOf(Y), "a delta leaves the CVEs it does not hold")
+		assert.Equal(t, keys(o+1, y1), rangesOf(Y), "a delta leaves the CVEs it does not hold")
 	})
 
 	t.Run("replay and wrong root refused", func(t *testing.T) {
@@ -437,7 +439,7 @@ func TestVulnFeedChunked(t *testing.T) {
 		_, err := im.Run(ctx)
 		require.Error(t, err)
 		assert.Equal(t, o+3, checkpoint().Applied)
-		assert.Equal(t, keys(o+2, y1), rangesOf(Y))
+		assert.Equal(t, keys(o+1, y1), rangesOf(Y))
 	})
 
 	t.Run("v1 fallback", func(t *testing.T) {
