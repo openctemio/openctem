@@ -297,6 +297,7 @@
   "prioritization.rules.toast.unknownField": "Trường điều kiện \"{field}\" không xác định. Hãy xóa trước khi lưu.",
   "prioritization.rules.toast.updated": "Đã cập nhật quy tắc ưu tiên",
   "prioritization.rules.tune": "Tinh chỉnh chấm điểm rủi ro",
+  "prioritization.rules.untitled": "Quy tắc chưa có tên",
   "prioritization.rules.value.false": "Sai",
   "prioritization.rules.value.select": "Chọn",
   "prioritization.rules.value.true": "Đúng",

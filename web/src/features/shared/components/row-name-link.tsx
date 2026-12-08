@@ -2,11 +2,10 @@
 
 import type { MouseEvent, ReactNode } from 'react'
 import Link from '@/components/link'
-import { useTranslation } from '@/context/i18n-provider'
-import { nameOrUntitled } from '@/lib/display-name'
 import { safeInternalHref } from '@/lib/safe-href'
 import { cn } from '@/lib/utils'
 import { plainText } from './cell-text'
+import { isBlankName, NameOrUntitled, useUntitledLabel } from './name-or-untitled'
 
 /**
  * Whether a click is the plain one (primary button, no modifier key). A
@@ -39,6 +38,11 @@ export interface RowNameLinkProps {
   lines?: 1 | 2
   /** `data-slot` of the link. Default "row-name-link". */
   slot?: string
+  /**
+   * Muted words shown when the name is blank, naming the kind of record
+   * ("Untitled rule"). Default: "Untitled".
+   */
+  fallback?: string
   className?: string
   /** The name, already escaped where it is untrusted text (`toDisplayText`). */
   children: ReactNode
@@ -59,14 +63,14 @@ export function RowNameLink({
   title,
   lines = 1,
   slot = 'row-name-link',
+  fallback,
   className,
   children,
 }: RowNameLinkProps) {
-  const { t } = useTranslation()
   // A row with no name still gets a visible, named link.
-  const blank = children == null || (typeof children === 'string' && children.trim() === '')
-  const shown = blank ? nameOrUntitled(undefined, t) : children
-  const full = (blank ? undefined : title) || plainText(shown)
+  const untitled = useUntitledLabel(fallback)
+  const blank = isBlankName(children)
+  const full = blank ? untitled : title || plainText(children)
   return (
     <Link
       // A page of this app only: anything else leads nowhere.
@@ -91,7 +95,7 @@ export function RowNameLink({
         onOpen()
       }}
     >
-      {shown}
+      {blank ? <NameOrUntitled name={null} fallback={untitled} /> : children}
     </Link>
   )
 }

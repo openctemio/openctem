@@ -146,6 +146,7 @@
   "ticketMapping.list.project": "Dự án {key}",
   "ticketMapping.list.published": "Đã xuất bản v{v}",
   "ticketMapping.list.title": "Ánh xạ trường phiếu",
+  "ticketMapping.list.untitled": "Ánh xạ chưa có tên",
   "ticketMapping.list.updated": "Cập nhật",
   "ticketMapping.minimization.full": "Đầy đủ",
   "ticketMapping.minimization.summary": "Tóm tắt",
