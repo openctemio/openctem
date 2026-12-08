@@ -77,6 +77,7 @@ import { getErrorMessage } from '@/lib/api/error-handler'
 import { useScanConfig, useScanRuns } from '@/lib/api/scan-hooks'
 import { safeHref } from '@/lib/safe-href'
 import type { ScanRun } from '@/lib/api/scan-types'
+import { formatNumber } from '@/lib/app-locale'
 
 type Translate = ReturnType<typeof useTranslation>['t']
 
@@ -313,7 +314,7 @@ export default function ScanDetailPage() {
       enableSorting: false,
       cell: ({ row }) =>
         row.original.total_findings > 0 ? (
-          <span className="tabular-nums">{row.original.total_findings}</span>
+          <span className="tabular-nums">{formatNumber(row.original.total_findings)}</span>
         ) : (
           <EmptyCell />
         ),

@@ -32,6 +32,7 @@ import {
 } from '@/features/shared'
 import { toDisplayText } from '@/lib/untrusted-text'
 import { cn } from '@/lib/utils'
+import { formatBytes } from '@/lib/format-metric'
 import { toSeverity } from './easm-overview'
 import { usePageChange, type PageScriptRef } from '../hooks/use-page-monitor'
 
@@ -42,13 +43,6 @@ export function Untrusted({ value, className }: { value: string; className?: str
       {toDisplayText(value, 600)}
     </span>
   )
-}
-
-export function formatBytes(n: number, locale: string): string {
-  const fmt = new Intl.NumberFormat(locale, { maximumFractionDigits: 1 })
-  if (n < 1024) return `${fmt.format(n)} B`
-  if (n < 1024 * 1024) return `${fmt.format(n / 1024)} KiB`
-  return `${fmt.format(n / (1024 * 1024))} MiB`
 }
 
 function ScriptList({ scripts, testId }: { scripts: PageScriptRef[]; testId: string }) {

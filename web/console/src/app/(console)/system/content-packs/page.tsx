@@ -1,6 +1,7 @@
 'use client'
 
 import { humanizeIdentifier } from '@/lib/humanize-identifier'
+import { formatBytes } from '@/lib/format-metric'
 import { useMemo, useState } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
 import { ChevronRight, Copy, Download, Info } from 'lucide-react'
@@ -53,12 +54,6 @@ const CHANNELS = ['stable', 'canary'] as const
 
 function shortDigest(d: string): string {
   return `${d.slice(0, 15)}…`
-}
-
-function formatBytes(n?: number): string {
-  if (!n) return '-'
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(0)} KiB`
-  return `${(n / 1024 / 1024).toFixed(1)} MiB`
 }
 
 /** Plain labels for a pack's kind, trust tier and channel (unknown values read as words). */
@@ -422,7 +417,7 @@ export default function ContentPacksPage() {
                   <code className="text-xs break-all select-all">{opened.digest}</code>
                 </DetailField>
                 <DetailField label={t('admin.cp.size', 'Size')}>
-                  {formatBytes(opened.size_bytes)}
+                  {opened.size_bytes ? formatBytes(opened.size_bytes) : '-'}
                 </DetailField>
                 <DetailField label={t('admin.cp.fileCount', 'Files')}>
                   <span className="tabular-nums">{opened.file_count}</span>

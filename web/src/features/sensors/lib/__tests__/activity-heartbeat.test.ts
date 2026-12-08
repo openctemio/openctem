@@ -23,7 +23,7 @@ describe('describeSensorActivity: heartbeat_recovered (RFC-035)', () => {
   it('names the step the sensor had reached and the gap', () => {
     const v = describeSensorActivity(item({ was: 'stale', gap_seconds: 95 }), t, 'en')
     expect(v.title).toBe('Heartbeats back on time (was stale)')
-    expect(v.details).toEqual(['No heartbeat for 1m'])
+    expect(v.details).toEqual(['No heartbeat for 1m 35s'])
     expect(v.tone).toBe('success')
   })
 
