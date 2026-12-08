@@ -380,8 +380,9 @@ decision point (the `ssvc` stream, [intelligence-feeds.md](intelligence-feeds.md
   proof of concept adds "raised to P1: public proof-of-concept exploit
   (CISA SSVC)". The composite score's likelihood is 5 for `active` and at
   least 3 for `poc`.
-- **Writes only on change.** The worker's pass reads `vuln_ssvc` for the
-  batch's CVEs (one query), puts the value on the finding, and persists a
+- **Writes only on change.** The worker's pass reads the batch's CVEs through the
+  vulnerability catalog reader (`vulncatalog.Reader.SSVC`, one query per
+  1,000 CVEs), puts the value on the finding, and persists a
   finding only when its class, reason, enrichment or deadline moved
   (`classSnapshot` includes the feed value). An unchanged value keeps its
   stored date, so a re-dated CISA record never rewrites a row. A failed
