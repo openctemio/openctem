@@ -26,7 +26,7 @@ func (g groupKeys) AssetGroupKeys(context.Context, shared.ID, shared.ID) ([]stri
 }
 
 // An asset_group rule matches the asset's group by name or id once groups
-// are read; without a reader it never matches (the earlier behaviour).
+// are read; without a reader it never matches (the earlier behavior).
 func TestAssetRouteResolver_Groups(t *testing.T) {
 	a, err := asset.NewAssetWithTenant(shared.NewID(), "pay.example.com", asset.AssetTypeDomain, asset.CriticalityHigh)
 	if err != nil {

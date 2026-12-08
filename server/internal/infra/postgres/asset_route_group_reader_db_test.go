@@ -16,7 +16,7 @@ func TestAssetRouteGroupReader_DB(t *testing.T) {
 	db := testdb.PrivateDatabase(t, "asset_route_groups", dir)
 	exec := func(q string, args ...any) {
 		t.Helper()
-		if _, err := db.Exec(q, args...); err != nil {
+		if _, err := db.ExecContext(context.Background(), q, args...); err != nil {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
