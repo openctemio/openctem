@@ -64,9 +64,10 @@ func ticketRouteFail(w http.ResponseWriter, log *logger.Logger, err error) {
 	case errors.Is(err, shared.ErrConflict):
 		apierror.Conflict("the ticket routes were changed by someone else; reload and try again").WriteJSON(w)
 	case errors.Is(err, shared.ErrValidation):
-		// The messages are the platform's own (positions, enum names,
-		// project keys checked against the tracker), never request text.
-		apierror.BadRequest(err.Error()).WriteJSON(w)
+		// The cause names positions, enum values and tracker project keys:
+		// it goes to the log, the person reads a fixed sentence.
+		log.Warn("ticket routes rejected", "error", logger.SanitizeValue(err.Error()))
+		apierror.BadRequest("the ticket routes are not valid; check each route's conditions and destination").WriteJSON(w)
 	default:
 		log.Error("ticket route request failed", "error", logger.SanitizeValue(err.Error()))
 		apierror.InternalServerError("internal server error").WriteJSON(w)
