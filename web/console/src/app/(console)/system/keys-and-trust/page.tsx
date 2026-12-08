@@ -20,6 +20,7 @@ import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { ListCount, ListTitleRow } from '@/features/shared/components/list-title-row'
 import { TonePill } from '@/features/shared/components/tone-pill'
 import { useTranslation } from '@/context/i18n-provider'
+import { formatNumber } from '@/lib/app-locale'
 import { useKeyInventory } from '@console/features/admin-console/api/use-key-inventory'
 import { useAdmin } from '@console/features/admin-console/components/admin-console-shell'
 import { RoleRequiredNotice } from '@console/features/admin-console/components/role-required-notice'
@@ -132,7 +133,7 @@ export default function KeysAndTrustPage() {
         },
         cell: ({ row }) =>
           row.original.followed_by ? (
-            <span className="tabular-nums">{row.original.followed_by.sensors}</span>
+            <span className="tabular-nums">{formatNumber(row.original.followed_by.sensors)}</span>
           ) : (
             <EmptyCell title={t('admin.trust.noFollowers', 'Sensors do not use it')} />
           ),
@@ -276,7 +277,7 @@ function KeyDetailSheet({
             </DetailField>
             {entry.count != null && (
               <DetailField label={t('admin.trust.field.count', 'How many')}>
-                <span className="tabular-nums">{entry.count}</span>
+                <span className="tabular-nums">{formatNumber(entry.count)}</span>
               </DetailField>
             )}
             {entry.followed_by && (
@@ -285,7 +286,10 @@ function KeyDetailSheet({
                   {t(
                     'admin.trust.followers',
                     '{total, plural, one {# sensor} other {# sensors}}, {online} online',
-                    { total: entry.followed_by.sensors, online: entry.followed_by.sensors_online }
+                    {
+                      total: entry.followed_by.sensors,
+                      online: formatNumber(entry.followed_by.sensors_online),
+                    }
                   )}
                 </span>
               </DetailField>
