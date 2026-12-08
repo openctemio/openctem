@@ -1,0 +1,8 @@
+### Added: one ticket route table per organization across its Jira sites
+
+- Settings API `GET/PUT /api/v1/integrations/ticket-routes`: an ordered table of routes, each with conditions (severity, priority class, KEV, source, finding type, tool, CWE, tag, asset scope, criticality, type, the asset, its asset groups, its owner teams), a destination (integration, project, optional issue type), a mode (`suggest` or `never`) and an optional restriction to that destination. The first enabled match wins.
+- Every finding create (a person's Create ticket, a workflow's `create_ticket`, the hold release job) follows the matched route; the create policy, daily cap and holds are those of the destination integration. A `never` route, a restricted route asked for another destination, or a route whose integration was deleted refuses the create instead of sending it elsewhere.
+- `GET /api/v1/findings/{id}/ticket-route` says where a finding's issue would go and why; `POST .../ticket-route/test` tries draft routes (also needs `integrations:manage`).
+- Saving checks each destination against Jira with the integration's own credentials (the project exists; the issue type, by id or name, exists in that project and is not a sub-task type; its required fields are filled by the built-in create or a published mapping profile) and is audited (`ticket_routes.updated`, before and after); a stale revision answers 409.
+- Upgrade: migration `20261130100116_ticket_routes` adds two empty tables. Nothing changes until an organization saves its table: the per-integration routing applies as before, and the table starts from those rules.
+- Docs: none yet (the console editor is planned; the public settings guide is updated with it)

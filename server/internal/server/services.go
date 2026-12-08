@@ -980,6 +980,9 @@ type Services struct {
 	// the automatic and manual finding → issue paths (nil without its
 	// repository).
 	TicketPolicy *jira.PolicyGate
+	// TicketRoutes is the organization's ticket route table (nil without
+	// its repository).
+	TicketRoutes *jira.RouteService
 	// TicketMapping manages ticket field and status mapping profiles.
 	TicketMapping *appticketmap.Service
 	// ImportMapping manages the organization's import mappings (RFC-126).
@@ -2299,6 +2302,13 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.Pentest.SetCampaignTicketing(pentestJiraTicketing{svc: s.JiraSync})
 	if repos.TicketCreatePolicy != nil {
 		s.TicketPolicy = jira.NewPolicyGate(s.JiraSync, repos.TicketCreatePolicy, repos.Integration, log)
+	}
+	// The organization's ticket route table across its Jira integrations:
+	// it picks the integration, project and issue type of a finding create
+	// that names none (docs/architecture/ticket-routing.md).
+	if repos.TicketRoute != nil {
+		s.JiraSync.SetTicketRoutes(repos.TicketRoute)
+		s.TicketRoutes = jira.NewRouteService(repos.TicketRoute, repos.Integration, jiraResolver, s.JiraSync)
 	}
 	// Ticket field and status mapping profiles: the editor reads the
 	// integration's own Jira site; previews load objects through the caller's

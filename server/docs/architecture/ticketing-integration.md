@@ -458,6 +458,13 @@ own names via `config.ticketing`.
 
 #### Routing rules
 
+> Once an organization saves its [ticket route table](ticket-routing.md)
+> (one ordered table across every Jira integration, with site, project and
+> issue type per route), that table decides the destination and the
+> per-integration `routing` below is no longer read for creates. Until then
+> it applies unchanged, and the route editor offers these rules as the
+> starting table.
+
 `routing` is how "each Jira project = a team / business unit" is expressed
 **without making a project an asset**. Each rule has a `match` block and a
 target `project_key` (+ optional `issue_type`):
