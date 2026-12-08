@@ -1114,7 +1114,7 @@ GHCR, authenticated with the job's `GITHUB_TOKEN`:
   without editing the list, and never moves a tag something else pins. The
   sensor and asset-collector builds (CI, image smoke test and Docker Publish)
   swap each base for its mirror copy through buildx named contexts
-  (`scripts/ci-mirror-contexts.sh` there) and fall back to the upstream while a
+  (a script in each of those repositories) and fall back to the upstream while a
   digest is not mirrored yet. asset-collector is private (the job token cannot
   read it), so its bases are in the list.
 - Service containers (`api-ci.yml`, `allinone-ci.yml`, `docker-publish.yml`), the
