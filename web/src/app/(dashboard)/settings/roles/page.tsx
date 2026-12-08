@@ -17,6 +17,8 @@ import {
 import { AddFilterPanel } from '@/features/shared/components/add-filter-panel'
 import { FilterChipsRow } from '@/features/shared/components/filter-chips-row'
 import { RemovableFilterChip } from '@/features/shared/components/removable-filter-chip'
+import { NameOrUntitled } from '@/features/shared/components/name-or-untitled'
+import { nameOrUntitled } from '@/lib/display-name'
 import { RowNameLink } from '@/features/shared/components/row-name-link'
 import { PersonPhoneCard } from '@/features/organization/components/person-phone-card'
 import { Button } from '@/components/ui/button'
@@ -141,7 +143,11 @@ export default function RolesPage() {
   const roleMenu = useCallback(
     (role: Role) => {
       if (role.is_system || !(canEditRole || canDeleteRole)) return null
-      const name = toDisplayText(role.name, 120)
+      const name = nameOrUntitled(
+        toDisplayText(role.name, 120),
+        t,
+        t('org.rolesPage.untitled', 'Untitled role')
+      )
       const actions: RowAction[] = [
         {
           label: t('org.rolesPage.viewDetails', 'View details'),
@@ -215,7 +221,12 @@ export default function RolesPage() {
         return (
           <CellNameLine
             name={
-              <RowNameLink href={roleHref(role.id)} onOpen={() => openRole(role)} title={name}>
+              <RowNameLink
+                href={roleHref(role.id)}
+                onOpen={() => openRole(role)}
+                title={name}
+                fallback={t('org.rolesPage.untitled', 'Untitled role')}
+              >
                 {name}
               </RowNameLink>
             }
@@ -474,7 +485,12 @@ export default function RolesPage() {
             <PersonPhoneCard
               title={
                 <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                  <span className="min-w-0">{toDisplayText(roleDisplayName(t, role), 200)}</span>
+                  <span className="min-w-0">
+                    <NameOrUntitled
+                      name={toDisplayText(roleDisplayName(t, role), 200)}
+                      fallback={t('org.rolesPage.untitled', 'Untitled role')}
+                    />
+                  </span>
                   {role.is_system && systemBadge}
                 </span>
               }

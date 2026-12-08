@@ -77,7 +77,8 @@ describe('automatic phone card: the title line', () => {
 
   it('gives a name cell sized for the table the card width and two lines', () => {
     const { container } = render(<DataTable columns={columns(menu)} data={[row]} />)
-    const title = slot(container, 'title')!
+    // The rules sit on the box the cell is drawn in, inside the title.
+    const title = slot(container, 'title-text')!
     // The cell's own w-0 gives way to the card (it hid the name), and the
     // name wraps to two lines instead of being cut on one 20 px line.
     expect(title.className).toContain('[&>*]:w-auto')

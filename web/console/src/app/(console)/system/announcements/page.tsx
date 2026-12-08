@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { DataTable, ErrorState, PageHeader, PageStack } from '@/features/shared'
 import { TonePill, type PillTone } from '@/features/shared/components/tone-pill'
 import { useTranslation } from '@/context/i18n-provider'
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 import {
   cancelAnnouncement,
   useAdminAnnouncements,
@@ -25,8 +26,8 @@ const STATE_TONE: Record<AdminAnnouncement['state'], PillTone> = {
   ended: 'muted',
 }
 
-function when(iso?: string): string {
-  return iso ? formatDateTime(new Date(iso)) : '-'
+function when(iso: string | undefined, empty: string): React.ReactNode {
+  return iso ? formatDateTime(new Date(iso)) : <EmptyCell title={empty} />
 }
 
 export default function AdminAnnouncementsPage() {
@@ -59,7 +60,8 @@ export default function AdminAnnouncementsPage() {
         header: t('admin.ann.window', 'Shown'),
         cell: ({ row }) => (
           <span className="text-sm whitespace-nowrap tabular-nums">
-            {when(row.original.starts_at)} → {when(row.original.ends_at)}
+            {when(row.original.starts_at, t('admin.ann.noStart', 'No start time set'))} →{' '}
+            {when(row.original.ends_at, t('admin.ann.noEnd', 'No end time set'))}
           </span>
         ),
       },

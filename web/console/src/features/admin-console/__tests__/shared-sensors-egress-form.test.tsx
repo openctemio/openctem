@@ -56,7 +56,7 @@ describe('SharedSensorsEgressForm', () => {
   it('refuses a region with addresses but no name, and a region listed twice', () => {
     render(<SharedSensorsEgressForm global={[]} regions={{}} canEdit onSave={vi.fn()} />)
     fireEvent.click(screen.getByRole('button', { name: 'Add a region' }))
-    fireEvent.change(screen.getByLabelText('Addresses of region -'), {
+    fireEvent.change(screen.getByLabelText('Addresses of region without a name'), {
       target: { value: '203.0.113.1' },
     })
     expect(screen.getByText('Name every region that has addresses.')).toBeInTheDocument()

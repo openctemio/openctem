@@ -46,6 +46,15 @@ The script asks a few questions (every default is one Enter), starts the stack a
 prints how to sign in. Details are in [Deploying](#deploying) below. Documentation:
 [docs.openctem.io](https://docs.openctem.io). Website: [openctem.io](https://openctem.io).
 
+## How it fits together
+
+![How OpenCTEM fits together: users and tools reach a gateway on your server, the gateway routes to the web apps and the API server, the API server uses PostgreSQL, Redis and a signer with no network, and sensors near your assets connect out, run signed jobs and scan your assets](docs/assets/readme/architecture.svg)
+
+The platform runs on one server. Sensors run near the assets you want to test and connect out
+to the platform, so the platform needs no route into your networks. Each job a sensor runs is
+signed by the signer, a separate process with no network access. More detail:
+[architecture overview](server/docs/architecture/overview.md).
+
 ## What is in this repository
 
 This repository holds the parts that ship together:
@@ -156,7 +165,6 @@ Installation, configuration and operations are documented at
 ## Releases
 
 One tag, `vX.Y.Z`, releases every image from the same commit: `openctem-server`,
-`openctem-web`, `openctem` (all-in-one), `openctem-gateway`, `migrations`, `seed`, all
 `openctem-web`, `openctem-console`, `openctem` (all-in-one), `openctem-gateway`, `migrations`, `seed`, `admin-cli`, all
 multi-arch (amd64, arm64), signed with cosign, with a signed SPDX SBOM
 attestation (also attached to the release) and a signed SLSA build provenance
