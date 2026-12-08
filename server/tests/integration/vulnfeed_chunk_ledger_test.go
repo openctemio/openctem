@@ -343,17 +343,17 @@ func TestVulnIDAliases_WriteOnlyChanges(t *testing.T) {
 	repo := postgres.NewCVECorpusRepository(&postgres.DB{DB: db})
 	ctx := context.Background()
 	g1, g2, c1, c2 := randomGHSA(t), randomGHSA(t), randomCVE(t), randomCVE(t)
-	if _, err := db.Exec(`DELETE FROM vuln_id_aliases`); err != nil {
+	if _, err := db.ExecContext(ctx, `DELETE FROM vuln_id_aliases`); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _, _ = db.Exec(`DELETE FROM vuln_id_aliases WHERE alias_id IN ($1, $2)`, g1, g2) })
+	t.Cleanup(func() { _, _ = db.ExecContext(ctx, `DELETE FROM vuln_id_aliases WHERE alias_id IN ($1, $2)`, g1, g2) })
 	m := []vulnerability.VulnIDAlias{{ID: g1, CVE: c1, Source: "ghsa"}, {ID: g2, CVE: c2, Source: "ghsa"}}
 	res, err := repo.ApplyVulnIDAliases(ctx, m, 1, 0.05, 500)
 	require.NoError(t, err)
 	assert.Equal(t, 2, res.Written)
 	xmin := func(id string) string {
 		var v string
-		require.NoError(t, db.QueryRow(`SELECT xmin::text FROM vuln_id_aliases WHERE alias_id = $1`, id).Scan(&v))
+		require.NoError(t, db.QueryRowContext(ctx, `SELECT xmin::text FROM vuln_id_aliases WHERE alias_id = $1`, id).Scan(&v))
 		return v
 	}
 	x1, x2 := xmin(g1), xmin(g2)
