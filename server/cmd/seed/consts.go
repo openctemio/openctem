@@ -1,5 +1,11 @@
 package main
 
+import tenantdom "github.com/openctemio/openctem/server/pkg/domain/tenant"
+
+// systemTenantID is the platform system tenant: the seed never writes its
+// rows nor picks them as parents.
+const systemTenantID = tenantdom.SystemTenantID
+
 // Literals used in several places of the seed.
 const (
 	seedWord       = "seedfull"
@@ -40,4 +46,6 @@ const (
 	kVersion       = "version"
 	udtTimestamp   = "timestamp"
 	udtTimestamptz = "timestamptz"
+	udtBool        = "bool"
+	profileFull    = "full"
 )

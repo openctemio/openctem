@@ -71,12 +71,21 @@ time near a whole second usually includes such a wait.
 The seed writes synthetic data, so the risk is writing into a real organization or a
 real database. Guards:
 
+- the profiles that write (`full`, `fill`, `volume`, `catalog`) refuse a database that holds
+  any organization other than the system tenant and `seedfull-*` ones (`databaseGuard`):
+  use a disposable database, never one with real organizations;
 - the tenants must be named `seedfull-*` (`CheckSlug`), and every member of the tenant
   the filler writes to must have an `@seedfull.example.com` address (`tenantGuard`);
 - the database must be on a loopback address or a socket unless `-allow-remote-db`;
 - every filler and volume row carries the synthetic tenant's id, or points at a row that
   does (child tables); foreign keys to `tenants` and `users` only take the synthetic
   tenant and its members. Platform-wide tables are only read;
+- the filler never changes platform rows (no tenant, such as the built-in roles, or the system tenant):
+  a table without its own `tenant_id` (a role's permissions, a framework's
+  controls, a tool's capabilities) only points at the synthetic tenant's rows, and generated
+  values never set a system, built-in, global or platform flag nor a platform scope
+  (`scope = 'instance'`). `TestFillLeavesPlatformRowsAlone` fingerprints every platform row
+  and the built-in roles' permissions before and after a full fill;
 - data is synthetic: names under `example.com/.org/.net` and `.test` (RFC 2606), addresses
   in RFC 5737/3849 ranges, CVE ids in the unused 2099 range, no real people, companies or
   products; secrets are hashes of fixed strings;
