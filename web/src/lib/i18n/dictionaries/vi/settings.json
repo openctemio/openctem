@@ -1140,6 +1140,7 @@
   "settings.pentest.templates.selectRow": "Chọn dòng",
   "settings.pentest.templates.selectedNoun": "mẫu được chọn",
   "settings.pentest.templates.tableView": "Dạng bảng",
+  "settings.pentest.templates.untitled": "Mẫu chưa có tên",
   "settings.pentest.templates.use": "Dùng mẫu",
   "settings.pentest.templates.uses": "{count} lượt dùng",
   "settings.pentest.templates.view": "Xem",

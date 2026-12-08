@@ -27,6 +27,8 @@
   "toolSources.errorTitle": "khóa nguồn công cụ",
   "toolSources.keySet": "Đã đặt",
   "toolSources.neverUsed": "Chưa dùng",
+  "toolSources.noKeyToEnable": "Chưa đặt khóa nên không có gì để bật",
+  "toolSources.noKeyUpdated": "Chưa đặt khóa",
   "toolSources.notSet": "Chưa đặt",
   "toolSources.remove": "Xóa khóa",
   "toolSources.removeFailed": "Không thể xóa khóa",

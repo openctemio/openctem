@@ -256,6 +256,8 @@
   "findings.approvals.justificationLabel": "Lý do",
   "findings.approvals.lens.status": "Trạng thái",
   "findings.approvals.loading": "Đang tải yêu cầu phê duyệt…",
+  "findings.approvals.noJustification": "Không nêu lý do",
+  "findings.approvals.noTier": "Không ghi nhận cấp phê duyệt",
   "findings.approvals.openFinding": "Mở phát hiện trong thẻ mới",
   "findings.approvals.ownRequestHint": "Yêu cầu của bạn phải do một người phê duyệt khác quyết định.",
   "findings.approvals.ownRequestShort": "Yêu cầu của bạn",

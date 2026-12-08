@@ -874,6 +874,7 @@
   "org.rolesPage.type.systemRoles": "System roles",
   "org.rolesPage.typeLabel": "Role type",
   "org.rolesPage.unknownError": "Unknown error",
+  "org.rolesPage.untitled": "Untitled role",
   "org.rolesPage.viewDetails": "View details",
   "org.ruleDetail.activate": "Activate",
   "org.ruleDetail.activated": "Rule activated",

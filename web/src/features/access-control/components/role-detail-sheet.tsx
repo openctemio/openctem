@@ -382,6 +382,7 @@ export function RoleDetailSheet({
         header={
           <DetailHeader
             title={roleDisplayName(t, role)}
+            titleFallback={t('org.rolesPage.untitled', 'Untitled role')}
             badges={
               <>
                 {role.is_system ? (
