@@ -126,6 +126,11 @@ func (r *CVECorpusRepository) ApplyPage(ctx context.Context, cves []cvecorpus.CV
 		return res, fmt.Errorf("begin: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
+	// A v1 page writes outside the chunk ledger: the next snapshot applies
+	// every chunk again.
+	if err := resetLedger(ctx, tx); err != nil {
+		return res, err
+	}
 	created := map[string]string{}
 	for _, c := range cves {
 		var exists bool
@@ -281,6 +286,13 @@ func (r *CVECorpusRepository) globalProduct(ctx context.Context, tx *sql.Tx, c v
 	err := tx.QueryRowContext(ctx, `
 		SELECT a.product_id FROM software_product_aliases a
 		WHERE a.tenant_id IS NULL AND a.kind = 'cpe' AND a.value = $1`, key).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		// Read first, insert only when missing: an upsert's DO UPDATE wrote
+		// a new row version of every known product on every snapshot.
+		err = tx.QueryRowContext(ctx, `
+			SELECT id FROM software_products
+			WHERE tenant_id IS NULL AND part = $1 AND cpe_vendor = $2 AND cpe_product = $3`, c.Part, c.Vendor, c.Product).Scan(&id)
+	}
 	if errors.Is(err, sql.ErrNoRows) {
 		err = tx.QueryRowContext(ctx, `
 			INSERT INTO software_products (part, vendor, name, cpe_vendor, cpe_product, source)
