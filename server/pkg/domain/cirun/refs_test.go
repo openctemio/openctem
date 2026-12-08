@@ -138,7 +138,7 @@ func TestRefsAllCases(t *testing.T) {
 func TestRefsPullAndMergeRequests(t *testing.T) {
 	pr := githubClaims(map[string]any{"ref": "refs/pull/17/merge", "head_ref": "feature/x", "base_ref": "main", "event_name": "pull_request"})
 	mr := ParseGitLabClaims(map[string]any{"project_path": "acme/api", "ref": "refs/merge-requests/5/head", "sha": "s", "jti": "j", "pipeline_source": "merge_request_event"})
-	src := ParseGitLabClaims(map[string]any{"project_path": "acme/api", "ref": "feature/SDLCLAB-7-template-mr", "ref_type": "branch", "sha": "s", "jti": "j", "pipeline_source": "merge_request_event"})
+	src := ParseGitLabClaims(map[string]any{"project_path": "acme/api", "ref": "feature/PROJ-7-template-mr", "ref_type": "branch", "sha": "s", "jti": "j", "pipeline_source": "merge_request_event"})
 	for _, tc := range []struct {
 		name string
 		c    Claims
@@ -150,7 +150,7 @@ func TestRefsPullAndMergeRequests(t *testing.T) {
 		{"github pr is not matched on base_ref", pr, []string{"main"}, false},
 		{"gitlab detached mr by number", mr, []string{"merge-requests/*"}, true},
 		{"gitlab detached mr is not a feature branch", mr, []string{"feature/**"}, false},
-		{"gitlab mr whose ref is the source branch", src, []string{"feature/SDLCLAB-*"}, true},
+		{"gitlab mr whose ref is the source branch", src, []string{"feature/PROJ-*"}, true},
 		{"gitlab mr source branch not listed", src, []string{"main"}, false},
 	} {
 		r := Rules{Owners: []string{"acme"}, Refs: tc.refs, AllowForkPullRequests: true}
