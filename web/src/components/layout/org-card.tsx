@@ -239,7 +239,7 @@ export function OrgCard({
             <CopyIdButton value={current.id} />
           </div>
           <dd
-            className="font-mono text-xs [overflow-wrap:anywhere] text-foreground select-all"
+            className="font-mono text-code [overflow-wrap:anywhere] text-foreground select-all"
             data-testid="org-card-id"
           >
             <BreakText>{current.id}</BreakText>

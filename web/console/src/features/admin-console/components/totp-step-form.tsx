@@ -109,7 +109,7 @@ export function TotpStepForm({
               <p className="text-xs text-muted-foreground">
                 {t('admin.login.setupKey', 'Setup key')}
               </p>
-              <code className="block rounded bg-muted px-2 py-1 text-sm tracking-wider [overflow-wrap:anywhere] select-all">
+              <code className="block rounded bg-muted px-2 py-1 text-body tracking-wider [overflow-wrap:anywhere] select-all">
                 <BreakText>{step.secret.match(/.{1,4}/g)?.join(' ')}</BreakText>
               </code>
             </div>

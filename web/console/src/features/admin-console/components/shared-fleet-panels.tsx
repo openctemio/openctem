@@ -702,7 +702,7 @@ export function SharedQueuePanel() {
               <h3 className="text-sm font-medium">{t('admin.sharedFleet.targets')}</h3>
               <ul className="mt-1 space-y-0.5">
                 {(detail?.targets ?? []).map((target) => (
-                  <li key={target} className="font-mono text-xs [overflow-wrap:anywhere]">
+                  <li key={target} className="font-mono text-code [overflow-wrap:anywhere]">
                     <BreakText>{target}</BreakText>
                   </li>
                 ))}

@@ -162,7 +162,7 @@ export function CreateAdminDialog({ onCreated }: { onCreated: () => void }) {
                       {t('admin.createAdminDialog.invitationLink', 'Invitation link')}
                     </dt>
                     <dd className="flex min-w-0 items-center gap-2">
-                      <code className="min-w-0 flex-1 rounded bg-muted px-2 py-1.5 text-xs [overflow-wrap:anywhere] select-all">
+                      <code className="min-w-0 flex-1 rounded bg-muted px-2 py-1.5 text-code [overflow-wrap:anywhere] select-all">
                         <BreakText>{created.link}</BreakText>
                       </code>
                       <Button
