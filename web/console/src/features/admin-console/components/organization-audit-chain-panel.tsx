@@ -352,7 +352,7 @@ export function OrganizationAuditChainPanel({
                             <TableCell>
                               <ClassBadge value={s.class} />
                             </TableCell>
-                            <TableCell className="text-sm">
+                            <TableCell className="text-body">
                               {s.action || (
                                 <EmptyCell
                                   title={t('admin.org.auditChain.noAction', 'No action recorded')}
