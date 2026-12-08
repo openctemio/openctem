@@ -8,6 +8,7 @@
 import { Badge } from '@/components/ui/badge'
 import { useTranslation } from '@/context/i18n-provider'
 import { cn } from '@/lib/utils'
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { tierHelp, tierLabel } from '../lib/approval-policy'
 
 export interface TierProgress {
@@ -29,7 +30,8 @@ export function ApprovalTierCell({
   inline?: boolean
 }) {
   const { t } = useTranslation()
-  if (!approval.tier) return <span className="text-sm text-muted-foreground">-</span>
+  if (!approval.tier)
+    return <EmptyCell title={t('findings.approvals.noTier', 'No approval tier recorded')} />
   const required = approval.approvals_required ?? 0
   const collected = approval.approvals_collected ?? 0
   const progress = t('findings.approvals.progress', '{collected} of {required} approvals', {

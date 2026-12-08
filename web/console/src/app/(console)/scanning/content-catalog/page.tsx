@@ -27,6 +27,7 @@ import {
 } from '@/features/shared'
 import { ListCount, ListToolbarTitle } from '@/features/shared/components/list-title-row'
 import { useTranslation } from '@/context/i18n-provider'
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { useListParams } from '@/hooks/use-list-params'
 import { TrustBanner } from '@/features/content-catalog/components/trust-banner'
 import { CONTENT_TYPES, trustBanner } from '@/features/content-catalog/lib'
@@ -379,14 +380,24 @@ export default function ContentCatalogPage() {
                         <dt className="text-muted-foreground">
                           {t('admin.catalog.keyset', 'Key set version')}
                         </dt>
-                        <dd className="font-mono">{tr.keyset_version || '—'}</dd>
+                        <dd className="font-mono">
+                          {tr.keyset_version || (
+                            <EmptyCell
+                              title={t('admin.catalog.noKeyset', 'No key set loaded yet')}
+                            />
+                          )}
+                        </dd>
                       </div>
                       <div>
                         <dt className="text-muted-foreground">
                           {t('admin.catalog.index', 'Signed index')}
                         </dt>
                         <dd className="font-mono">
-                          {tr.index_sequence || '—'}
+                          {tr.index_sequence || (
+                            <EmptyCell
+                              title={t('admin.catalog.noIndex', 'No signed index read yet')}
+                            />
+                          )}
                           {tr.index_expires_at && (
                             <span className="ms-2 font-sans text-xs text-muted-foreground">
                               {tr.index_expired
@@ -460,7 +471,9 @@ export default function ContentCatalogPage() {
                     <p className="text-xs text-muted-foreground">
                       {v.revoked
                         ? t('admin.catalog.revokedReason', 'Revoked: {reason}', {
-                            reason: v.revoke_reason || '—',
+                            reason:
+                              v.revoke_reason ||
+                              t('admin.catalog.noRevokeReason', 'no reason given'),
                           })
                         : v.signatures.join(' + ')}
                     </p>
