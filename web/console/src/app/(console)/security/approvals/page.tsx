@@ -18,6 +18,7 @@ import {
   StackedCell,
 } from '@/features/shared'
 import { ListCount, ListToolbarTitle } from '@/features/shared/components/list-title-row'
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { useTranslation } from '@/context/i18n-provider'
 import {
   approveAdminApproval,
@@ -89,7 +90,14 @@ export default function AdminApprovalsPage() {
             <div>
               {row.original.mine
                 ? t('admin.approvals.you', 'You')
-                : row.original.requested_by_email || '-'}
+                : row.original.requested_by_email || (
+                    <EmptyCell
+                      title={t(
+                        'admin.approvals.noRequester',
+                        'The account that asked is not recorded'
+                      )}
+                    />
+                  )}
             </div>
             <RelativeTime
               date={row.original.requested_at}
@@ -319,7 +327,9 @@ export default function AdminApprovalsPage() {
                   'admin.approvals.decideWhat',
                   '{email} asks: {action} ({target}). Reason: {reason}',
                   {
-                    email: deciding.approval.requested_by_email || '-',
+                    email:
+                      deciding.approval.requested_by_email ||
+                      t('admin.approvals.unknownRequester', 'An account not recorded'),
                     action: approvalActionLabel(deciding.approval.action, t),
                     target: approvalTargetLabel(deciding.approval, t),
                     reason: deciding.approval.reason,

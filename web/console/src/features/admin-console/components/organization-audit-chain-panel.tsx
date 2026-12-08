@@ -41,6 +41,7 @@ import {
   useAuditChainStatus,
 } from '../api/use-admin-audit-chain'
 import { useTranslation } from '@/context/i18n-provider'
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { ReasonAndCodeFields, useReasonAndCode } from './step-up-code-hint'
 
 const CLASS_KEY: Record<AuditChainClass, string> = {
@@ -351,7 +352,13 @@ export function OrganizationAuditChainPanel({
                             <TableCell>
                               <ClassBadge value={s.class} />
                             </TableCell>
-                            <TableCell className="text-sm">{s.action || '—'}</TableCell>
+                            <TableCell className="text-sm">
+                              {s.action || (
+                                <EmptyCell
+                                  title={t('admin.org.auditChain.noAction', 'No action recorded')}
+                                />
+                              )}
+                            </TableCell>
                             <TableCell>
                               <RelativeTime date={s.logged_at} />
                             </TableCell>

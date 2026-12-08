@@ -8,6 +8,7 @@
   "scmIntegration.actions.testing": "Testing...",
   "scmIntegration.col.connection": "Connection",
   "scmIntegration.col.lastVerified": "Last verified",
+  "scmIntegration.col.noOrganization": "Not limited to one organization",
   "scmIntegration.col.organization": "Organization",
   "scmIntegration.col.provider": "Provider",
   "scmIntegration.col.repositories": "Repositories",

@@ -38,6 +38,7 @@ import {
 } from '@/features/repositories/hooks/use-repositories'
 import type { SCMConnection } from '@/features/repositories/types/repository.types'
 import { getErrorMessage } from '@/lib/api/error-handler'
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { useTranslation } from '@/context/i18n-provider'
 import { providerLabel } from '@/lib/provider-label'
 import {
@@ -207,7 +208,14 @@ export default function SCMConnectionsPage() {
             title={t('scmIntegration.col.organization', 'Organization')}
           />
         ),
-        cell: ({ row }) => <span className="text-sm">{row.original.scmOrganization || '-'}</span>,
+        cell: ({ row }) =>
+          row.original.scmOrganization ? (
+            <span className="text-sm">{row.original.scmOrganization}</span>
+          ) : (
+            <EmptyCell
+              title={t('scmIntegration.col.noOrganization', 'Not limited to one organization')}
+            />
+          ),
       },
       {
         accessorKey: 'status',
