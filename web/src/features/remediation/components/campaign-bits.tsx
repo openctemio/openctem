@@ -4,6 +4,7 @@
 
 import { useCallback } from 'react'
 import { useTranslation } from '@/context/i18n-provider'
+import { EmptyDue } from '@/features/shared/components/empty-due'
 import { useOwnerNames } from '@/features/remediation-hub/api/use-owner-names'
 import { cn } from '@/lib/utils'
 import { ProgressCell } from '@/features/shared/components/progress-cell'
@@ -59,7 +60,7 @@ export function CampaignDue({
 }) {
   const { t, locale } = useTranslation()
   if (!campaign.due_date) {
-    return <span className="text-muted-foreground">{t('remediationCampaigns.due.none')}</span>
+    return <EmptyDue />
   }
   const late = isLate(campaign)
   const days = daysUntil(campaign.due_date)

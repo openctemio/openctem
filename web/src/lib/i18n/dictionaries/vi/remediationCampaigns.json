@@ -77,7 +77,6 @@
   "remediationCampaigns.due.daysAgo.other": "{count} ngày trước",
   "remediationCampaigns.due.inDays.one": "còn 1 ngày",
   "remediationCampaigns.due.inDays.other": "còn {count} ngày",
-  "remediationCampaigns.due.none": "Không có hạn chót",
   "remediationCampaigns.due.overdue": "quá hạn",
   "remediationCampaigns.due.overdueDays": "Trễ {count} ngày",
   "remediationCampaigns.due.overdueHours": "Trễ {count} giờ",

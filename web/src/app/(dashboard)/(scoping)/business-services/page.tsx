@@ -58,6 +58,7 @@ import {
   type RatedCriticality,
 } from '@/lib/criticality'
 import { useTranslation } from '@/context/i18n-provider'
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { confirmName } from '@/lib/confirm-name'
 
 type Criticality = RatedCriticality
@@ -305,7 +306,7 @@ export default function BusinessServicesPage() {
         ),
         cell: ({ row }) => (
           <StackedCell
-            primary={row.original.owner_name || '—'}
+            primary={row.original.owner_name || t('businessContext.unassigned', 'Unassigned')}
             secondary={row.original.owner_email}
           />
         ),
@@ -340,9 +341,16 @@ export default function BusinessServicesPage() {
           />
         ),
         cell: ({ row }) =>
-          row.original.availability_target != null
-            ? `${row.original.availability_target.toFixed(2)}%`
-            : '—',
+          row.original.availability_target != null ? (
+            `${row.original.availability_target.toFixed(2)}%`
+          ) : (
+            <EmptyCell
+              title={t(
+                'businessContext.services.noAvailabilityTitle',
+                'No availability target is set'
+              )}
+            />
+          ),
       },
       {
         id: 'actions',

@@ -116,7 +116,7 @@ export function OrganizationSummary({
           ) : org.owner_emails.length === 0 ? (
             <span className="flex items-center gap-1.5 font-medium text-warning">
               <AlertTriangle className="size-4" aria-hidden="true" />
-              {t('admin.org.noOwner', 'No owner')}
+              {t('admin.org.unassigned', 'Unassigned')}
             </span>
           ) : (
             <ul className="space-y-0.5">

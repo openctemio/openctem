@@ -22,6 +22,7 @@ import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
 import { DangerZone, DangerZoneItem } from '@/features/shared/components/danger-zone'
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import {
   assignSensorToZone,
@@ -118,22 +119,41 @@ function AboutSensor({ sensor }: { sensor: Sensor }) {
   const version = normalizeSensorVersion(sensor.version)
   const p = sensor.protocol
   const platform = [sensor.reported?.os, sensor.reported?.arch].filter(Boolean).join('/')
-  const facts: { label: string; value: string }[] = [
+  const facts: { label: string; value: ReactNode }[] = [
     {
       label: t('sensors.edit.about.version'),
-      value: version ?? t('sensors.edit.about.notReported'),
+      value: version ?? (
+        <EmptyCell
+          title={t('sensors.edit.about.noVersion', 'The sensor has not reported its version')}
+        />
+      ),
     },
     {
       label: t('sensors.edit.about.sdk'),
-      value: normalizeSensorVersion(sensor.sdk_version) ?? '—',
+      value: normalizeSensorVersion(sensor.sdk_version) ?? (
+        <EmptyCell
+          title={t('sensors.edit.about.noSdk', 'The sensor has not reported its SDK version')}
+        />
+      ),
     },
     {
       label: t('sensors.edit.about.protocol'),
-      value: p
-        ? `v${p.version}${p.deprecated || p.version < 2 ? ` (${t('sensors.edit.about.deprecated')})` : ''}`
-        : '—',
+      value: p ? (
+        `v${p.version}${p.deprecated || p.version < 2 ? ` (${t('sensors.edit.about.deprecated')})` : ''}`
+      ) : (
+        <EmptyCell
+          title={t('sensors.edit.about.noProtocol', 'The sensor has not reported its protocol')}
+        />
+      ),
     },
-    { label: t('sensors.edit.about.platform'), value: platform || '—' },
+    {
+      label: t('sensors.edit.about.platform'),
+      value: platform || (
+        <EmptyCell
+          title={t('sensors.edit.about.noPlatform', 'The sensor has not reported its system')}
+        />
+      ),
+    },
     {
       label: t('sensors.edit.about.lastSeen'),
       value: lastSeen(sensor.last_seen_at, t),
