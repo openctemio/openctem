@@ -72,6 +72,12 @@ const (
 	GroupSignIn       Group = "sign_in"
 )
 
+// Algorithm names shown for keys that are not certificates.
+const (
+	algHMAC    = "HMAC-SHA256"
+	algEd25519 = "Ed25519"
+)
+
 // Warning windows: a certificate or root is "expires soon" inside them.
 const (
 	CertificateWarnWithin = 30 * 24 * time.Hour
@@ -108,7 +114,7 @@ type Entry struct {
 	ExpiresAt  *time.Time `json:"expires_at,omitempty"`
 	Status     Status     `json:"status"`
 	// NeverRotate marks a key whose change would make stored data unreadable
-	// or unrecognisable; the console shows a lock and the reason.
+	// or unrecognizable; the console shows a lock and the reason.
 	NeverRotate bool `json:"never_rotate"`
 	// Count is how many items an aggregate entry stands for (one key per
 	// organization, the organizations' sign-in certificates).
@@ -269,35 +275,35 @@ func (s *Service) installation(_ time.Time) []Entry {
 			Configured: enc, Status: healthy(enc), NeverRotate: true,
 		},
 		{
-			ID: "fingerprint_key", Group: GroupInstallation, Kind: KindSecret, Algorithm: "HMAC-SHA256",
-			Purpose: "Recognises the same secret finding across scans",
+			ID: "fingerprint_key", Group: GroupInstallation, Kind: KindSecret, Algorithm: algHMAC,
+			Purpose: "Recognizes the same secret finding across scans",
 			Source:  fpSource, Setting: "FINGERPRINT_KEY",
 			Configured: fpSet, Status: healthy(fpSet), NeverRotate: true,
 		},
 		{
-			ID: "credential_fingerprint_key", Group: GroupInstallation, Kind: KindSecret, Algorithm: "HMAC-SHA256",
-			Purpose: "Recognises the same leaked credential, one key per organization",
+			ID: "credential_fingerprint_key", Group: GroupInstallation, Kind: KindSecret, Algorithm: algHMAC,
+			Purpose: "Recognizes the same leaked credential, one key per organization",
 			Source:  SourceDerived, Configured: enc, Status: healthy(enc), NeverRotate: true,
 		},
 		{
-			ID: "session_key", Group: GroupInstallation, Kind: KindSecret, Algorithm: "HMAC-SHA256",
+			ID: "session_key", Group: GroupInstallation, Kind: KindSecret, Algorithm: algHMAC,
 			Purpose: "Signs sign-in sessions",
 			Source:  secretSource(f.SessionKeySet && !f.SessionKeyDerived), Setting: "AUTH_JWT_SECRET",
 			Configured: f.SessionKeySet, Status: healthy(f.SessionKeySet),
 		},
 		{
-			ID: "oauth_state_key", Group: GroupInstallation, Kind: KindSecret, Algorithm: "HMAC-SHA256",
+			ID: "oauth_state_key", Group: GroupInstallation, Kind: KindSecret, Algorithm: algHMAC,
 			Purpose: "Protects the return step of social sign-in",
 			Source:  secretSource(f.OAuthStateSet && !f.OAuthStateDerived), Setting: "OAUTH_STATE_SECRET",
 			Configured: f.OAuthStateSet, Status: healthy(f.OAuthStateSet),
 		},
 		{
-			ID: "token_pepper", Group: GroupInstallation, Kind: KindSecret, Algorithm: "HMAC-SHA256",
+			ID: "token_pepper", Group: GroupInstallation, Kind: KindSecret, Algorithm: algHMAC,
 			Purpose: "Protects stored API keys, SCIM tokens and AI application tokens",
 			Source:  SourceDerived, Configured: enc, Status: healthy(enc),
 		},
 		{
-			ID: "sensor_key_pepper", Group: GroupInstallation, Kind: KindSecret, Algorithm: "HMAC-SHA256",
+			ID: "sensor_key_pepper", Group: GroupInstallation, Kind: KindSecret, Algorithm: algHMAC,
 			Purpose: "Protects stored sensor keys and pairing codes",
 			Source:  secretSource(f.SensorPepperFromEnvironment), Setting: "SENSOR_KEY_PEPPER",
 			Configured: enc || f.SensorPepperFromEnvironment, Status: healthy(enc || f.SensorPepperFromEnvironment),
@@ -317,7 +323,7 @@ func (s *Service) sensorTrust(ctx context.Context, now time.Time, follow *Follow
 	out = append(out, s.sensorCA(now, follow))
 
 	pairing := Entry{
-		ID: "sensor_pairing_key", Group: GroupSensors, Kind: KindSigningKey, Algorithm: "Ed25519",
+		ID: "sensor_pairing_key", Group: GroupSensors, Kind: KindSigningKey, Algorithm: algEd25519,
 		Purpose: "Signs the pairing answer every sensor checks and keeps when it is paired",
 		Source:  SourceDerived, Configured: f.PairingConfigured, FollowedBy: follow,
 	}
@@ -330,7 +336,7 @@ func (s *Service) sensorTrust(ctx context.Context, now time.Time, follow *Follow
 	out = append(out, pairing)
 
 	content := Entry{
-		ID: "content_signing_key", Group: GroupSensors, Kind: KindSigningKey, Algorithm: "Ed25519",
+		ID: "content_signing_key", Group: GroupSensors, Kind: KindSigningKey, Algorithm: algEd25519,
 		Purpose: "Signs content packs sent to sensors (one platform key, one key per organization); sensors keep it from pairing",
 		Source:  secretSource(f.ContentKeyFromEnvironment), Setting: "APP_CONTENT_SIGNING_KEY",
 		Configured: f.ContentKeyConfigured, FollowedBy: follow,
@@ -342,23 +348,20 @@ func (s *Service) sensorTrust(ctx context.Context, now time.Time, follow *Follow
 		}
 	}
 	content.Status = healthy(content.Configured)
-	out = append(out, content)
-
-	out = append(out, Entry{
-		ID: "template_signing_keys", Group: GroupSensors, Kind: KindSigningKey, Algorithm: "Ed25519",
+	templates := Entry{
+		ID: "template_signing_keys", Group: GroupSensors, Kind: KindSigningKey, Algorithm: algEd25519,
 		Purpose: "Signs custom scan templates, one key per organization",
 		Source:  secretSource(f.TemplateKeyFromEnvironment), Setting: "APP_TEMPLATE_SIGNING_KEY",
 		Configured: f.TemplateKeyConfigured, Status: healthy(f.TemplateKeyConfigured),
-	})
-	out = append(out, s.platformCA(now, follow))
-	return out
+	}
+	return append(out, content, templates, s.platformCA(now, follow))
 }
 
 // jobSigner lists the online job-signing keys and, when the signer serves a
 // key set, the root that signs it.
 func (s *Service) jobSigner(ctx context.Context, now time.Time, follow *FollowedBy) []Entry {
 	key := Entry{
-		ID: "job_signing_key", Group: GroupSensors, Kind: KindSigningKey, Algorithm: "Ed25519",
+		ID: "job_signing_key", Group: GroupSensors, Kind: KindSigningKey, Algorithm: algEd25519,
 		Purpose: "Signs every job sent to sensors",
 		Source:  SourceGenerated, Setting: "SIGNER_SOCKET", Configured: s.cfg.JobsSigned, FollowedBy: follow,
 	}
@@ -374,7 +377,8 @@ func (s *Service) jobSigner(ctx context.Context, now time.Time, follow *Followed
 		known = len(keys) > 0
 	}
 	key.Status = ComputeStatus(now, key.Configured, known, nil, 0)
-	out := []Entry{key}
+	out := make([]Entry, 0, 2)
+	out = append(out, key)
 
 	if !s.cfg.JobsSigned || s.deps.SignerKeySet == nil {
 		return out
@@ -384,7 +388,7 @@ func (s *Service) jobSigner(ctx context.Context, now time.Time, follow *Followed
 		return out
 	}
 	root := Entry{
-		ID: "job_signing_root", Group: GroupSensors, Kind: KindRoot, Algorithm: "Ed25519",
+		ID: "job_signing_root", Group: GroupSensors, Kind: KindRoot, Algorithm: algEd25519,
 		Purpose: "Signs the list of job-signing keys sensors accept",
 		Source:  SourceGenerated, Configured: true, FollowedBy: follow,
 	}
@@ -572,7 +576,7 @@ func publicKeyAlgorithm(cert *x509.Certificate) string {
 	case *rsa.PublicKey:
 		return fmt.Sprintf("RSA %d", k.N.BitLen())
 	case ed25519.PublicKey:
-		return "Ed25519"
+		return algEd25519
 	default:
 		return cert.PublicKeyAlgorithm.String()
 	}
