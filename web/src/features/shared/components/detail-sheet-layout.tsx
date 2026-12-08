@@ -75,6 +75,7 @@ import { useIsMobile } from '@/hooks/use-mobile'
 import { useUrlFilter } from '@/hooks/use-url-param'
 import { safeHref } from '@/lib/safe-href'
 import { cn } from '@/lib/utils'
+import { breakLongWords } from './break-text'
 import { keepIdsWhole } from './keep-ids-whole'
 import { MetaLine } from './text-layout'
 
@@ -538,7 +539,7 @@ export function DetailHeader({
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
             <SheetTitle className="min-w-0 text-lg leading-tight font-semibold break-words">
-              {typeof title === 'string' ? keepIdsWhole(title) : title}
+              {typeof title === 'string' ? keepIdsWhole(title, breakLongWords) : title}
             </SheetTitle>
             {!badgesBelow && badges}
           </div>

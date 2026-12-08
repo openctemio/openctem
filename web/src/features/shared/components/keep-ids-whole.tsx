@@ -9,16 +9,20 @@ import * as React from 'react'
  */
 const ID_TOKEN = /(CVE-\d{4}-\d{4,}|GHSA(?:-[0-9a-z]{4}){3}|CWE-\d+|CAPEC-\d+)/gi
 
-export function keepIdsWhole(text: string): React.ReactNode {
+export function keepIdsWhole(
+  text: string,
+  /** How the text around the ids is drawn (a title passes `breakLongWords`). */
+  rest: (part: string) => React.ReactNode = (part) => part
+): React.ReactNode {
   const parts = text.split(ID_TOKEN)
-  if (parts.length === 1) return text
+  if (parts.length === 1) return rest(text)
   return parts.map((part, i) =>
     i % 2 === 1 ? (
       <span key={i} data-slot="id-token" className="whitespace-nowrap">
         {part}
       </span>
     ) : (
-      part
+      <React.Fragment key={i}>{rest(part)}</React.Fragment>
     )
   )
 }

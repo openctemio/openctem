@@ -16,6 +16,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslation } from '@/context/i18n-provider'
 import { copyToClipboard } from '@/lib/clipboard'
 import { cn } from '@/lib/utils'
+import { BreakText } from '../break-text'
 
 export interface IdValueProps {
   value: string
@@ -49,11 +50,11 @@ export function IdValue({
       className={cn('inline-flex max-w-full items-center gap-1', className)}
     >
       <code
-        className={cn('font-mono text-xs', full ? 'break-all' : 'whitespace-nowrap')}
+        className={cn('font-mono text-xs', full ? '[overflow-wrap:anywhere]' : 'whitespace-nowrap')}
         title={cut ? value : undefined}
         aria-label={cut ? value : undefined}
       >
-        {shown}
+        {full ? <BreakText>{shown}</BreakText> : shown}
       </code>
       <Tooltip>
         <TooltipTrigger asChild>

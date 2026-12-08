@@ -57,6 +57,7 @@ import {
 } from '@console/features/admin-console/components/type-to-confirm-field'
 import { AdminConfirmDialog } from '@console/features/admin-console/components/admin-confirm-dialog'
 import { adminHas } from '@console/features/admin-console/types'
+import { BreakText } from '@/features/shared/components/break-text'
 
 const JOB_STATUSES = [
   'pending',
@@ -701,8 +702,8 @@ export function SharedQueuePanel() {
               <h3 className="text-sm font-medium">{t('admin.sharedFleet.targets')}</h3>
               <ul className="mt-1 space-y-0.5">
                 {(detail?.targets ?? []).map((target) => (
-                  <li key={target} className="font-mono text-xs break-all">
-                    {target}
+                  <li key={target} className="font-mono text-xs [overflow-wrap:anywhere]">
+                    <BreakText>{target}</BreakText>
                   </li>
                 ))}
               </ul>

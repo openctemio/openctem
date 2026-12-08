@@ -23,6 +23,7 @@ import {
 import { type ConfigurationItem, adminHas } from '@console/features/admin-console/types'
 import { useAdmin } from '@console/features/admin-console/components/admin-console-shell'
 import { DeploymentRegionCard } from '@console/features/admin-console/components/deployment-region-card'
+import { BreakText } from '@/features/shared/components/break-text'
 
 /**
  * Settings -> Configuration (RFC-022 revision 22): every operator setting,
@@ -145,7 +146,11 @@ function ConfigRow({ item }: { item: ConfigurationItem }) {
             </span>
           )}
         </p>
-        {value !== null && <p className="break-all font-mono text-xs">{value}</p>}
+        {value !== null && (
+          <p className="[overflow-wrap:anywhere] font-mono text-xs">
+            <BreakText>{value}</BreakText>
+          </p>
+        )}
       </div>
       <div className="flex shrink-0 flex-wrap items-center gap-2">
         <TonePill

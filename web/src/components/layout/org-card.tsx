@@ -30,6 +30,7 @@ import { orgInitials } from './org-initials'
 import { OrgAvatar } from './org-avatar'
 import { PHONE_TOUCH_SQUARE } from './header-controls'
 import { blockedReasonText, formatShortDate } from '@/features/organization/lib/external-access'
+import { BreakText } from '@/features/shared/components/break-text'
 
 export { orgInitials }
 
@@ -238,10 +239,10 @@ export function OrgCard({
             <CopyIdButton value={current.id} />
           </div>
           <dd
-            className="font-mono text-xs break-all text-foreground select-all"
+            className="font-mono text-xs [overflow-wrap:anywhere] text-foreground select-all"
             data-testid="org-card-id"
           >
-            {current.id}
+            <BreakText>{current.id}</BreakText>
           </dd>
         </div>
       </dl>
