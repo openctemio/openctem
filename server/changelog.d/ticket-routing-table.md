@@ -5,4 +5,4 @@
 - `GET /api/v1/findings/{id}/ticket-route` says where a finding's issue would go and why; `POST .../ticket-route/test` tries draft routes (also needs `integrations:manage`).
 - Saving checks each destination against Jira with the integration's own credentials (the project exists; the issue type, by id or name, exists in that project and is not a sub-task type; its required fields are filled by the built-in create or a published mapping profile) and is audited (`ticket_routes.updated`, before and after); a stale revision answers 409.
 - Upgrade: migration `20261130100116_ticket_routes` adds two empty tables. Nothing changes until an organization saves its table: the per-integration routing applies as before, and the table starts from those rules.
-- Docs: none yet (the console editor is planned; the public settings guide is updated with it)
+- Docs: server/docs/architecture/ticket-routing.md
