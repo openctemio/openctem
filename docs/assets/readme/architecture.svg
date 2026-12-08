@@ -1,0 +1,112 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1010" viewBox="0 0 1600 1010" font-family="Inter, Segoe UI, Helvetica, Arial, sans-serif" role="img" aria-labelledby="t d">
+<title id="t">How OpenCTEM fits together</title>
+<desc id="d">Users and tools reach a gateway on the server; the gateway sends browsers to the web apps and API traffic to the API server, which uses PostgreSQL, Redis and a network-less signer. Sensors near your assets connect out to the platform, run signed jobs and scan your assets. A sensor relays the signed vulnerability intel feed.</desc>
+<defs><marker id="h" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 L10 5 L0 10 z" fill="#64748B"/></marker></defs>
+<rect width="1600" height="1010" fill="#FFFFFF"/>
+<text x="40" y="62" font-size="28" fill="#0A1628" font-weight="700" text-anchor="start">How OpenCTEM fits together</text>
+<text x="40" y="92" font-size="15" fill="#475569" font-weight="400" text-anchor="start">A Docker Compose install on one server. The all-in-one image, the Ansible kit and the Helm chart run the same parts.</text>
+<rect x="320" y="132" width="860" height="728" rx="12" fill="#F8FAFC" stroke="#94A3B8" stroke-width="1.4" stroke-dasharray="7 5"/>
+<text x="340" y="160" font-size="12" fill="#475569" font-weight="700" text-anchor="start">YOUR SERVER</text>
+<rect x="40" y="180" width="240" height="70" rx="8" fill="#FFFFFF" stroke="#C5CED9" stroke-width="1.2"/>
+<text x="56" y="208" font-size="15" fill="#0A1628" font-weight="700" text-anchor="start">Your team</text>
+<text x="56" y="230" font-size="13" fill="#475569" font-weight="400" text-anchor="start">Web browser</text>
+<rect x="40" y="290" width="240" height="70" rx="8" fill="#FFFFFF" stroke="#C5CED9" stroke-width="1.2"/>
+<text x="56" y="318" font-size="15" fill="#0A1628" font-weight="700" text-anchor="start">Platform admins</text>
+<text x="56" y="340" font-size="13" fill="#475569" font-weight="400" text-anchor="start">Web browser, private network</text>
+<rect x="40" y="400" width="240" height="100" rx="8" fill="#FFFFFF" stroke="#C5CED9" stroke-width="1.2"/>
+<text x="56" y="428" font-size="15" fill="#0A1628" font-weight="700" text-anchor="start">Tools and scripts</text>
+<text x="56" y="450" font-size="13" fill="#475569" font-weight="400" text-anchor="start">API keys, MCP clients,</text>
+<text x="56" y="469" font-size="13" fill="#475569" font-weight="400" text-anchor="start">CI pipelines, SCIM</text>
+<line x1="280" y1="215" x2="358" y2="215" stroke="#64748B" stroke-width="1.6" marker-end="url(#h)"/>
+<line x1="280" y1="325" x2="358" y2="325" stroke="#64748B" stroke-width="1.6" marker-end="url(#h)"/>
+<line x1="280" y1="450" x2="358" y2="450" stroke="#64748B" stroke-width="1.6" marker-end="url(#h)"/>
+<rect x="360" y="180" width="180" height="310" rx="8" fill="#FFFFFF" stroke="#0A1628" stroke-width="1.6"/>
+<text x="376" y="208" font-size="15" fill="#0A1628" font-weight="700" text-anchor="start">Gateway</text>
+<text x="376" y="230" font-size="13" fill="#475569" font-weight="400" text-anchor="start">Caddy</text>
+<text x="376" y="249" font-size="13" fill="#475569" font-weight="400" text-anchor="start">HTTPS on 443</text>
+<text x="376" y="268" font-size="13" fill="#475569" font-weight="400" text-anchor="start">Console on 8443</text>
+<text x="376" y="287" font-size="13" fill="#475569" font-weight="400" text-anchor="start"></text>
+<text x="376" y="306" font-size="13" fill="#475569" font-weight="400" text-anchor="start">Sends each request</text>
+<text x="376" y="325" font-size="13" fill="#475569" font-weight="400" text-anchor="start">to the right service</text>
+<rect x="620" y="180" width="240" height="80" rx="8" fill="#FFFFFF" stroke="#C5CED9" stroke-width="1.2"/>
+<text x="636" y="208" font-size="15" fill="#0A1628" font-weight="700" text-anchor="start">Web app</text>
+<text x="636" y="230" font-size="13" fill="#475569" font-weight="400" text-anchor="start">Next.js, for your team</text>
+<rect x="620" y="290" width="240" height="80" rx="8" fill="#FFFFFF" stroke="#C5CED9" stroke-width="1.2"/>
+<text x="636" y="318" font-size="15" fill="#0A1628" font-weight="700" text-anchor="start">Platform console</text>
+<text x="636" y="340" font-size="13" fill="#475569" font-weight="400" text-anchor="start">Next.js, for platform admins</text>
+<rect x="900" y="180" width="250" height="310" rx="8" fill="#FFFFFF" stroke="#0A1628" stroke-width="1.6"/>
+<text x="916" y="208" font-size="15" fill="#0A1628" font-weight="700" text-anchor="start">API server</text>
+<text x="916" y="230" font-size="13" fill="#475569" font-weight="400" text-anchor="start">Go</text>
+<text x="916" y="249" font-size="13" fill="#475569" font-weight="400" text-anchor="start">REST API, WebSocket, MCP</text>
+<text x="916" y="268" font-size="13" fill="#475569" font-weight="400" text-anchor="start">Sign-in, SSO, SCIM, roles</text>
+<text x="916" y="287" font-size="13" fill="#475569" font-weight="400" text-anchor="start">Each request is scoped</text>
+<text x="916" y="306" font-size="13" fill="#475569" font-weight="400" text-anchor="start">to one organization</text>
+<text x="916" y="325" font-size="13" fill="#475569" font-weight="400" text-anchor="start"></text>
+<text x="916" y="344" font-size="13" fill="#475569" font-weight="400" text-anchor="start">Background workers: scans,</text>
+<text x="916" y="363" font-size="13" fill="#475569" font-weight="400" text-anchor="start">retests, intel matching,</text>
+<text x="916" y="382" font-size="13" fill="#475569" font-weight="400" text-anchor="start">dashboards, alerts</text>
+<line x1="540" y1="220" x2="618" y2="220" stroke="#64748B" stroke-width="1.6" marker-end="url(#h)"/>
+<line x1="540" y1="330" x2="618" y2="330" stroke="#64748B" stroke-width="1.6" marker-end="url(#h)"/>
+<line x1="540" y1="450" x2="898" y2="450" stroke="#64748B" stroke-width="1.6" marker-end="url(#h)"/>
+<text x="720" y="440" font-size="12" fill="#475569" font-weight="400" text-anchor="middle">API keys, MCP, webhooks, sensors</text>
+<line x1="860" y1="220" x2="898" y2="220" stroke="#64748B" stroke-width="1.6" marker-end="url(#h)"/>
+<line x1="860" y1="330" x2="898" y2="330" stroke="#64748B" stroke-width="1.6" marker-end="url(#h)"/>
+<line x1="1025" y1="490" x2="1025" y2="545" stroke="#64748B" stroke-width="1.6"/>
+<line x1="480" y1="545" x2="1025" y2="545" stroke="#64748B" stroke-width="1.6"/>
+<line x1="480" y1="545" x2="480" y2="598" stroke="#64748B" stroke-width="1.6" marker-end="url(#h)"/>
+<line x1="750" y1="545" x2="750" y2="598" stroke="#64748B" stroke-width="1.6" marker-end="url(#h)"/>
+<line x1="1025" y1="545" x2="1025" y2="598" stroke="#64748B" stroke-width="1.6" marker-end="url(#h)"/>
+<rect x="360" y="600" width="240" height="112" rx="8" fill="#FFFFFF" stroke="#C5CED9" stroke-width="1.2"/>
+<text x="376" y="628" font-size="15" fill="#0A1628" font-weight="700" text-anchor="start">PostgreSQL</text>
+<text x="376" y="650" font-size="13" fill="#475569" font-weight="400" text-anchor="start">All data and job queues</text>
+<text x="376" y="669" font-size="13" fill="#475569" font-weight="400" text-anchor="start">Audit log with hash chain</text>
+<text x="376" y="688" font-size="13" fill="#475569" font-weight="400" text-anchor="start">TLS, not exposed</text>
+<rect x="630" y="600" width="240" height="112" rx="8" fill="#FFFFFF" stroke="#C5CED9" stroke-width="1.2"/>
+<text x="646" y="628" font-size="15" fill="#0A1628" font-weight="700" text-anchor="start">Redis</text>
+<text x="646" y="650" font-size="13" fill="#475569" font-weight="400" text-anchor="start">Cache, rate limits,</text>
+<text x="646" y="669" font-size="13" fill="#475569" font-weight="400" text-anchor="start">task queue, live updates</text>
+<text x="646" y="688" font-size="13" fill="#475569" font-weight="400" text-anchor="start">TLS, not exposed</text>
+<rect x="900" y="600" width="250" height="112" rx="8" fill="#FFFFFF" stroke="#C5CED9" stroke-width="1.2"/>
+<text x="916" y="628" font-size="15" fill="#0A1628" font-weight="700" text-anchor="start">Signer</text>
+<text x="916" y="650" font-size="13" fill="#475569" font-weight="400" text-anchor="start">No network, Unix socket</text>
+<text x="916" y="669" font-size="13" fill="#475569" font-weight="400" text-anchor="start">Signs every job sent</text>
+<text x="916" y="688" font-size="13" fill="#475569" font-weight="400" text-anchor="start">to a sensor</text>
+<rect x="360" y="752" width="510" height="90" rx="8" fill="#FFFFFF" stroke="#C5CED9" stroke-width="1.2"/>
+<text x="376" y="780" font-size="15" fill="#0A1628" font-weight="700" text-anchor="start">Files</text>
+<text x="376" y="802" font-size="13" fill="#475569" font-weight="400" text-anchor="start">Uploads on local disk or S3-compatible storage, optional virus scan</text>
+<rect x="900" y="752" width="250" height="90" rx="8" fill="#FFFFFF" stroke="#C5CED9" stroke-width="1.2"/>
+<text x="916" y="780" font-size="15" fill="#0A1628" font-weight="700" text-anchor="start">Monitoring (optional)</text>
+<text x="916" y="802" font-size="13" fill="#475569" font-weight="400" text-anchor="start">Prometheus, Alertmanager,</text>
+<text x="916" y="821" font-size="13" fill="#475569" font-weight="400" text-anchor="start">Grafana</text>
+<rect x="1240" y="180" width="320" height="112" rx="8" fill="#FFFFFF" stroke="#C5CED9" stroke-width="1.2"/>
+<text x="1256" y="208" font-size="15" fill="#0A1628" font-weight="700" text-anchor="start">Vulnerability intel feed</text>
+<text x="1256" y="230" font-size="13" fill="#475569" font-weight="400" text-anchor="start">Signed bundles, every hour:</text>
+<text x="1256" y="249" font-size="13" fill="#475569" font-weight="400" text-anchor="start">CVE, KEV, EPSS, SSVC, advisories</text>
+<line x1="1400" y1="292" x2="1400" y2="358" stroke="#64748B" stroke-width="1.6" marker-end="url(#h)"/>
+<text x="1412" y="330" font-size="12" fill="#475569" font-weight="400" text-anchor="start">via a relay sensor</text>
+<rect x="1240" y="360" width="320" height="250" rx="8" fill="#FFFFFF" stroke="#C5CED9" stroke-width="1.2"/>
+<text x="1256" y="388" font-size="15" fill="#0A1628" font-weight="700" text-anchor="start">Sensors</text>
+<text x="1256" y="410" font-size="13" fill="#475569" font-weight="400" text-anchor="start">Placed near your assets: cloud,</text>
+<text x="1256" y="429" font-size="13" fill="#475569" font-weight="400" text-anchor="start">office or data center</text>
+<text x="1256" y="448" font-size="13" fill="#475569" font-weight="400" text-anchor="start"></text>
+<text x="1256" y="467" font-size="13" fill="#475569" font-weight="400" text-anchor="start">Connect out over mTLS through</text>
+<text x="1256" y="486" font-size="13" fill="#475569" font-weight="400" text-anchor="start">the gateway; no inbound port</text>
+<text x="1256" y="505" font-size="13" fill="#475569" font-weight="400" text-anchor="start"></text>
+<text x="1256" y="524" font-size="13" fill="#475569" font-weight="400" text-anchor="start">Run only jobs with a valid signature</text>
+<text x="1256" y="543" font-size="13" fill="#475569" font-weight="400" text-anchor="start"></text>
+<text x="1256" y="562" font-size="13" fill="#475569" font-weight="400" text-anchor="start">Tools: nuclei, subfinder, dnsx,</text>
+<text x="1256" y="581" font-size="13" fill="#475569" font-weight="400" text-anchor="start">naabu, httpx, katana</text>
+<line x1="1240" y1="450" x2="1152" y2="450" stroke="#64748B" stroke-width="1.6" marker-end="url(#h)"/>
+<line x1="1400" y1="610" x2="1400" y2="668" stroke="#64748B" stroke-width="1.6" marker-end="url(#h)"/>
+<text x="1412" y="644" font-size="12" fill="#475569" font-weight="400" text-anchor="start">scan</text>
+<rect x="1240" y="670" width="320" height="80" rx="8" fill="#FFFFFF" stroke="#C5CED9" stroke-width="1.2"/>
+<text x="1256" y="698" font-size="15" fill="#0A1628" font-weight="700" text-anchor="start">Your assets</text>
+<text x="1256" y="720" font-size="13" fill="#475569" font-weight="400" text-anchor="start">Domains, hosts, web apps, cloud</text>
+<rect x="1240" y="782" width="320" height="90" rx="8" fill="#FFFFFF" stroke="#C5CED9" stroke-width="1.2"/>
+<text x="1256" y="810" font-size="15" fill="#0A1628" font-weight="700" text-anchor="start">Integrations</text>
+<text x="1256" y="832" font-size="13" fill="#475569" font-weight="400" text-anchor="start">Jira, GitHub Issues, Slack, Teams,</text>
+<text x="1256" y="851" font-size="13" fill="#475569" font-weight="400" text-anchor="start">email, webhooks, scanner imports</text>
+<text x="40" y="900" font-size="15" fill="#475569"><tspan font-weight="700" fill="#0A1628">The platform never connects into your networks.</tspan> Sensors connect out to it and pull their jobs.</text>
+<text x="40" y="930" font-size="15" fill="#475569"><tspan font-weight="700" fill="#0A1628">Every sensor job is signed by the signer,</tspan> which has no network access, and the sensor checks it before running.</text>
+<text x="40" y="960" font-size="15" fill="#475569"><tspan font-weight="700" fill="#0A1628">PostgreSQL and Redis use TLS</tspan> and stay inside the server network; only the gateway is published.</text>
+</svg>
