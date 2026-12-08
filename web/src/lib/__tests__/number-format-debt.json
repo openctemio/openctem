@@ -1,6 +1,5 @@
 {
   "rawCount": {
-    "console/src/app/(console)/system/content-packs/page.tsx": 1,
     "console/src/features/admin-console/components/support-session-view.tsx": 2,
     "src/app/(dashboard)/(mobilization)/automations/page.tsx": 1,
     "src/app/(dashboard)/(prioritization)/business-impact/page.tsx": 2,

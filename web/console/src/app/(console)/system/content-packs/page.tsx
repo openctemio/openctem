@@ -2,6 +2,7 @@
 
 import { humanizeIdentifier } from '@/lib/humanize-identifier'
 import { formatBytes } from '@/lib/format-metric'
+import { formatNumber } from '@/lib/app-locale'
 import { useMemo, useState } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
 import { ChevronRight, Copy, Download, Info } from 'lucide-react'
@@ -417,10 +418,10 @@ export default function ContentPacksPage() {
                   <code className="text-xs break-all select-all">{opened.digest}</code>
                 </DetailField>
                 <DetailField label={t('admin.cp.size', 'Size')}>
-                  {opened.size_bytes ? formatBytes(opened.size_bytes) : '-'}
+                  {opened.size_bytes ? formatBytes(opened.size_bytes) : <EmptyCell />}
                 </DetailField>
                 <DetailField label={t('admin.cp.fileCount', 'Files')}>
-                  <span className="tabular-nums">{opened.file_count}</span>
+                  <span className="tabular-nums">{formatNumber(opened.file_count)}</span>
                 </DetailField>
                 <DetailField label={t('admin.cp.source', 'Source')} full>
                   {opened.source === 'https' ? (
