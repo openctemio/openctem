@@ -24,7 +24,7 @@ func TestFeedExploitation_DB(t *testing.T) {
 	ctx := context.Background()
 	sfx := strings.ToUpper(strings.ReplaceAll(uuid.NewString()[:8], "-", ""))
 	cveX, cveY := "CVE-2096-"+sfx+"1", "CVE-2096-"+sfx+"2"
-	t.Cleanup(func() { _, _ = db.Exec(`DELETE FROM vuln_ssvc WHERE cve_id LIKE $1`, "CVE-2096-"+sfx+"%") })
+	t.Cleanup(func() { _, _ = db.ExecContext(ctx, `DELETE FROM vuln_ssvc WHERE cve_id LIKE $1`, "CVE-2096-"+sfx+"%") })
 
 	assets := NewAssetRepository(pdb)
 	findings := NewFindingRepository(pdb)
@@ -32,9 +32,9 @@ func TestFeedExploitation_DB(t *testing.T) {
 	ta, tb := seedBatchTenant(t, db), seedBatchTenant(t, db)
 	t.Cleanup(func() {
 		for _, tid := range []shared.ID{ta, tb} {
-			_, _ = db.Exec(`DELETE FROM finding_priority_queue WHERE tenant_id = $1`, tid.String())
-			_, _ = db.Exec(`DELETE FROM findings WHERE tenant_id = $1`, tid.String())
-			_, _ = db.Exec(`DELETE FROM assets WHERE tenant_id = $1`, tid.String())
+			_, _ = db.ExecContext(ctx, `DELETE FROM finding_priority_queue WHERE tenant_id = $1`, tid.String())
+			_, _ = db.ExecContext(ctx, `DELETE FROM findings WHERE tenant_id = $1`, tid.String())
+			_, _ = db.ExecContext(ctx, `DELETE FROM assets WHERE tenant_id = $1`, tid.String())
 		}
 	})
 	newAsset := func(tid shared.ID, name string) shared.ID {
@@ -62,7 +62,7 @@ func TestFeedExploitation_DB(t *testing.T) {
 		if _, err := findings.CreateBatchWithResult(ctx, []*vulnerability.Finding{f}); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := db.Exec(`UPDATE findings SET status = $3 WHERE tenant_id = $1 AND id = $2`, tid.String(), f.ID().String(), status); err != nil {
+		if _, err := db.ExecContext(ctx, `UPDATE findings SET status = $3 WHERE tenant_id = $1 AND id = $2`, tid.String(), f.ID().String(), status); err != nil {
 			t.Fatal(err)
 		}
 		return f
@@ -78,7 +78,7 @@ func TestFeedExploitation_DB(t *testing.T) {
 	fB := newFinding(tb, aB, "feed-b", cveX, "new")
 	clearQueue := func() {
 		t.Helper()
-		if _, err := db.Exec(`DELETE FROM finding_priority_queue WHERE tenant_id = ANY($1::uuid[])`,
+		if _, err := db.ExecContext(ctx, `DELETE FROM finding_priority_queue WHERE tenant_id = ANY($1::uuid[])`,
 			"{"+ta.String()+","+tb.String()+"}"); err != nil {
 			t.Fatal(err)
 		}
@@ -86,7 +86,7 @@ func TestFeedExploitation_DB(t *testing.T) {
 	queuedTenant := func(aid shared.ID) string {
 		t.Helper()
 		var tid string
-		err := db.QueryRow(`SELECT tenant_id FROM finding_priority_queue WHERE asset_id = $1`, aid.String()).Scan(&tid)
+		err := db.QueryRowContext(ctx, `SELECT tenant_id FROM finding_priority_queue WHERE asset_id = $1`, aid.String()).Scan(&tid)
 		if err == sql.ErrNoRows { //nolint:errorlint // database/sql returns the sentinel itself
 			return ""
 		}
@@ -110,7 +110,7 @@ func TestFeedExploitation_DB(t *testing.T) {
 	// The feed says CVE X is exploited: both tenants' open findings of X are
 	// queued, each on its own tenant; the closed one and CVE Y are not.
 	updated := time.Date(2026, 2, 3, 0, 0, 0, 0, time.UTC)
-	if _, err := db.Exec(`INSERT INTO vuln_ssvc (cve_id, exploitation, updated_at) VALUES ($1, 'active', $2)`, cveX, updated); err != nil {
+	if _, err := db.ExecContext(ctx, `INSERT INTO vuln_ssvc (cve_id, exploitation, updated_at) VALUES ($1, 'active', $2)`, cveX, updated); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := scoring.EnqueueIntelChanges(ctx); err != nil {
@@ -141,7 +141,7 @@ func TestFeedExploitation_DB(t *testing.T) {
 		t.Fatalf("stored feed value %+v", e)
 	}
 	var stored sql.NullString
-	if err := db.QueryRow(`SELECT exploit_feed FROM findings WHERE tenant_id = $1 AND id = $2`, tb.String(), fB.ID().String()).Scan(&stored); err != nil {
+	if err := db.QueryRowContext(ctx, `SELECT exploit_feed FROM findings WHERE tenant_id = $1 AND id = $2`, tb.String(), fB.ID().String()).Scan(&stored); err != nil {
 		t.Fatal(err)
 	}
 	if stored.Valid {
@@ -159,7 +159,7 @@ func TestFeedExploitation_DB(t *testing.T) {
 	clearQueue()
 
 	// A re-dated but unchanged value queues nothing.
-	if _, err := db.Exec(`UPDATE vuln_ssvc SET updated_at = updated_at + interval '1 day' WHERE cve_id = $1`, cveX); err != nil {
+	if _, err := db.ExecContext(ctx, `UPDATE vuln_ssvc SET updated_at = updated_at + interval '1 day' WHERE cve_id = $1`, cveX); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := scoring.EnqueueIntelChanges(ctx); err != nil {
@@ -189,7 +189,7 @@ func TestFeedExploitation_DB(t *testing.T) {
 	}
 
 	// The feed drops the CVE: the stored value now differs and is queued.
-	if _, err := db.Exec(`DELETE FROM vuln_ssvc WHERE cve_id = $1`, cveX); err != nil {
+	if _, err := db.ExecContext(ctx, `DELETE FROM vuln_ssvc WHERE cve_id = $1`, cveX); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := scoring.EnqueueIntelChanges(ctx); err != nil {
@@ -207,21 +207,21 @@ func TestSSVCLookup_Baseline_DB(t *testing.T) {
 	ctx := context.Background()
 	sfx := strings.ToUpper(strings.ReplaceAll(uuid.NewString()[:8], "-", ""))
 	old, later := "CVE-2096-"+sfx+"7", "CVE-2096-"+sfx+"8"
-	t.Cleanup(func() { _, _ = db.Exec(`DELETE FROM vuln_ssvc WHERE cve_id LIKE $1`, "CVE-2096-"+sfx+"%") })
+	t.Cleanup(func() { _, _ = db.ExecContext(ctx, `DELETE FROM vuln_ssvc WHERE cve_id LIKE $1`, "CVE-2096-"+sfx+"%") })
 
-	res, err := db.Exec(`INSERT INTO vuln_ssvc_state (singleton, as_of, sequence, records, first_applied_at)
+	res, err := db.ExecContext(ctx, `INSERT INTO vuln_ssvc_state (singleton, as_of, sequence, records, first_applied_at)
 		VALUES (true, now(), 1, 0, now()) ON CONFLICT (singleton) DO NOTHING`)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if n, _ := res.RowsAffected(); n == 1 {
-		t.Cleanup(func() { _, _ = db.Exec(`DELETE FROM vuln_ssvc_state`) })
+		t.Cleanup(func() { _, _ = db.ExecContext(ctx, `DELETE FROM vuln_ssvc_state`) })
 	}
 	var first time.Time
-	if err := db.QueryRow(`SELECT COALESCE(first_applied_at, applied_at) FROM vuln_ssvc_state`).Scan(&first); err != nil {
+	if err := db.QueryRowContext(ctx, `SELECT COALESCE(first_applied_at, applied_at) FROM vuln_ssvc_state`).Scan(&first); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := db.Exec(`INSERT INTO vuln_ssvc (cve_id, exploitation, updated_at, synced_at) VALUES
+	if _, err := db.ExecContext(ctx, `INSERT INTO vuln_ssvc (cve_id, exploitation, updated_at, synced_at) VALUES
 		($1, 'poc', now(), $3::timestamptz - interval '1 minute'), ($2, 'active', now(), $3::timestamptz + interval '1 minute')`,
 		old, later, first); err != nil {
 		t.Fatal(err)
