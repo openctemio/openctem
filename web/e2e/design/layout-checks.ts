@@ -82,11 +82,17 @@ export function layoutIssues(): LayoutIssue[] {
     const s = getComputedStyle(e)
     return /absolute|fixed/.test(s.position) && e.clientWidth <= 1 && e.clientHeight <= 1
   }
-  /** True when `el` draws text of its own: text outside its screen-reader-only labels. */
+  /**
+   * True when `el` draws text of its own: rendered text outside its
+   * screen-reader-only labels.
+   */
   const drawnText = (el: Element): boolean => {
     const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
     for (let n = walk.nextNode(); n; n = walk.nextNode()) {
-      if (!n.textContent?.trim()) continue
+      const parent = n.parentElement
+      if (!n.textContent?.trim() || !parent) continue
+      if (!parent.getClientRects().length || getComputedStyle(parent).visibility !== 'visible')
+        continue
       let hidden = false
       for (let p = n.parentElement; p && p !== el && !hidden; p = p.parentElement)
         hidden = srOnlyBox(p)
@@ -194,7 +200,7 @@ export function layoutIssues(): LayoutIssue[] {
       issues.push({ kind: 'clipped', detail: `${label(el)} is squeezed narrower than it draws` })
     } else if (hides && !truncates && (wide || tall) && ownText(el)) {
       issues.push({ kind: 'clipped', detail: `${label(el)} cuts its text off` })
-    } else if (!hides && wide && el.matches(controls) && drawnText(el)) {
+    } else if (!hides && wide && el.matches(controls) && el.innerText.trim() && drawnText(el)) {
       // The label may sit in a child (an icon and a <span>): a square button
       // holding "Override" spills it past its own box. A label only screen
       // readers get (an icon button's sr-only name) draws nothing to spill.
