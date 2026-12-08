@@ -112,7 +112,7 @@ export function ToolSourcesSection() {
         aria-label={t('toolSources.enableAria', 'Use the key for {name}', { name: s.name })}
       />
     ) : (
-      <EmptyCell />
+      <EmptyCell title={t('toolSources.noKeyToEnable', 'No key set, so nothing to turn on')} />
     )
 
   const rowMenu = (s: ToolSource) => {
@@ -201,7 +201,8 @@ export function ToolSourcesSection() {
         header: updatedLabel,
         cell: ({ row }) => {
           const key = row.original.key
-          if (!key?.set || !key.updated_at) return <EmptyCell />
+          if (!key?.set || !key.updated_at)
+            return <EmptyCell title={t('toolSources.noKeyUpdated', 'No key set')} />
           return (
             <div className="min-w-0 text-sm text-muted-foreground">
               <RelativeTime date={key.updated_at} past />

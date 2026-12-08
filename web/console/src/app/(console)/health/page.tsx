@@ -249,7 +249,7 @@ function HostSections({ s, o }: { s: AdminSystem; o?: AdminOperations }) {
                         {
                           inUse: o.database.in_use,
                           open: o.database.open_connections,
-                          max: o.database.max_open || '-',
+                          max: o.database.max_open || t('admin.ops.noLimit', 'none set'),
                         }
                       )}
                     </span>
@@ -390,10 +390,12 @@ function HostSections({ s, o }: { s: AdminSystem; o?: AdminOperations }) {
               <Row label={t('admin.ops.schema', 'Database schema')}>
                 <span className="text-muted-foreground">
                   {t('admin.ops.applied', 'Applied {v}', {
-                    v: o.schema.known ? o.schema.applied : '-',
+                    v: o.schema.known ? o.schema.applied : t('admin.ops.versionUnknown', 'unknown'),
                   })}
                   {', '}
-                  {t('admin.ops.shipped', 'This release ships {v}', { v: o.schema.shipped || '-' })}
+                  {t('admin.ops.shipped', 'This release ships {v}', {
+                    v: o.schema.shipped || t('admin.ops.versionUnknown', 'unknown'),
+                  })}
                 </span>
                 <TonePill
                   tone={SCHEMA_TONE[schemaState(o)]}

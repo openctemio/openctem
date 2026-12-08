@@ -25,6 +25,7 @@ import {
 } from '@/features/shared'
 import { ListCount, ListToolbarTitle } from '@/features/shared/components/list-title-row'
 import { useTranslation } from '@/context/i18n-provider'
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { useListParams } from '@/hooks/use-list-params'
 import {
   contentPackDownloadUrl,
@@ -51,8 +52,8 @@ import { BreakText } from '@/features/shared/components/break-text'
 
 const CHANNELS = ['stable', 'canary'] as const
 
-function shortDigest(d?: string): string {
-  return d ? `${d.slice(0, 15)}…` : '-'
+function shortDigest(d: string): string {
+  return `${d.slice(0, 15)}…`
 }
 
 function formatBytes(n?: number): string {
@@ -198,11 +199,14 @@ export default function ContentPacksPage() {
         // The digest is on the pack's sheet too: it gives way first on a tablet.
         // "sha256:" and the digest's first 8 characters, whole.
         meta: { kind: 'id', dropOrder: 2 },
-        cell: ({ row }) => (
-          <span className="font-mono text-xs" title={row.original.digest}>
-            {shortDigest(row.original.digest)}
-          </span>
-        ),
+        cell: ({ row }) =>
+          row.original.digest ? (
+            <span className="font-mono text-xs" title={row.original.digest}>
+              {shortDigest(row.original.digest)}
+            </span>
+          ) : (
+            <EmptyCell title={t('admin.cp.noDigest', 'No digest recorded')} />
+          ),
       },
       {
         accessorKey: 'updated_at',
