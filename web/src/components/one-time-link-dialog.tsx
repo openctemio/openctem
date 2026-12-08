@@ -17,6 +17,7 @@ import {
 import { useTranslation } from '@/context/i18n-provider'
 import { copyToClipboard } from '@/lib/clipboard'
 import { formatDateTime } from '@/lib/app-locale'
+import { BreakText } from '@/features/shared/components/break-text'
 
 interface OneTimeLinkDialogProps {
   open: boolean
@@ -77,10 +78,10 @@ export function OneTimeLinkDialog({
           <div className="space-y-3 py-2">
             <div className="flex min-w-0 items-center gap-2">
               <code
-                className="bg-muted min-w-0 flex-1 rounded px-2 py-1.5 font-mono text-xs break-all select-all"
+                className="bg-muted min-w-0 flex-1 rounded px-2 py-1.5 font-mono text-xs [overflow-wrap:anywhere] select-all"
                 data-testid="one-time-link"
               >
-                {link}
+                <BreakText>{link}</BreakText>
               </code>
               <Button
                 type="button"

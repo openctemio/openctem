@@ -15,6 +15,7 @@ import { Check, Copy } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/context/i18n-provider'
 import { copyToClipboard } from '@/lib/clipboard'
+import { BreakText } from '@/features/shared/components/break-text'
 
 /** The installer kit's inventory switch (relay on the platform server). */
 export const KIT_RELAY_SWITCH = 'openctem_feed_relay_sensor: true'
@@ -31,8 +32,8 @@ function CommandLine({ text, label }: { text: string; label: string }) {
   return (
     <div className="flex min-w-0 items-center gap-2">
       <span className="w-20 shrink-0 text-muted-foreground">{label}</span>
-      <code className="min-w-0 flex-1 rounded bg-muted px-2 py-1.5 text-code break-all select-all">
-        {text}
+      <code className="min-w-0 flex-1 rounded bg-muted px-2 py-1.5 text-code [overflow-wrap:anywhere] select-all">
+        <BreakText>{text}</BreakText>
       </code>
       <Button
         type="button"

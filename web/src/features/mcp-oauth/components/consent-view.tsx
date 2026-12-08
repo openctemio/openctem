@@ -44,6 +44,7 @@ import {
 import { TERMINAL_CLIENT_ID } from '../lib/client-snippets'
 import { useMcpLabels } from '../lib/use-mcp-labels'
 import { formatDateTime } from '@/lib/app-locale'
+import { BreakText } from '@/features/shared/components/break-text'
 
 interface ConsentViewProps {
   requestId: string | null
@@ -369,7 +370,9 @@ export function ConsentView({ requestId }: ConsentViewProps) {
             <h2 id="consent-return" className="text-sm font-medium">
               {t('mcp.consent.returnTo', 'You will be sent back to')}
             </h2>
-            <p className="break-all font-mono text-sm">{request.redirect_host}</p>
+            <p className="[overflow-wrap:anywhere] font-mono text-sm">
+              <BreakText>{request.redirect_host}</BreakText>
+            </p>
           </section>
         )}
         {device && (

@@ -9,6 +9,7 @@ import { adminVerifyMFA } from '../api/use-admin-session'
 import { AdminApiError, WEBAUTHN_REQUIRED } from '@console/lib/admin-api/client'
 import { TotpQrCode } from './totp-qr-code'
 import type { AdminIdentity } from '../types'
+import { BreakText } from '@/features/shared/components/break-text'
 
 export interface TotpStep {
   status: 'mfa_required' | 'mfa_enrollment_required'
@@ -108,8 +109,8 @@ export function TotpStepForm({
               <p className="text-xs text-muted-foreground">
                 {t('admin.login.setupKey', 'Setup key')}
               </p>
-              <code className="block rounded bg-muted px-2 py-1 text-sm tracking-wider break-all select-all">
-                {step.secret.match(/.{1,4}/g)?.join(' ')}
+              <code className="block rounded bg-muted px-2 py-1 text-sm tracking-wider [overflow-wrap:anywhere] select-all">
+                <BreakText>{step.secret.match(/.{1,4}/g)?.join(' ')}</BreakText>
               </code>
             </div>
           )}

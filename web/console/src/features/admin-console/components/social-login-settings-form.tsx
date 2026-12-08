@@ -28,6 +28,7 @@ import {
   handleSaveConflict,
   secretPatch,
 } from './console-setting-parts'
+import { BreakText } from '@/features/shared/components/break-text'
 
 const NAMES: Record<SocialProvider['provider'], string> = {
   google: 'Google',
@@ -45,8 +46,11 @@ function CopyField({ label, value }: { label: string; value: string }) {
         {label}
       </p>
       <div className="flex min-w-0 items-center gap-2">
-        <code aria-labelledby={id} className="min-w-0 flex-1 break-all font-mono text-dense">
-          {value}
+        <code
+          aria-labelledby={id}
+          className="min-w-0 flex-1 [overflow-wrap:anywhere] font-mono text-dense"
+        >
+          <BreakText>{value}</BreakText>
         </code>
         <Button
           type="button"
