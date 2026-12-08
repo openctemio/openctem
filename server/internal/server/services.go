@@ -2277,7 +2277,13 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.JiraSync.SetMappingResolver(jiraResolver)
 	// Routing rules can match on a finding's asset scope/criticality — resolve
 	// that context from the asset repository.
-	s.JiraSync.SetAssetRouteResolver(infrajira.NewAssetRouteResolver(repos.Asset))
+	// Asset groups too, so an asset_group rule matches the asset's groups by
+	// id or name.
+	assetRoutes := infrajira.NewAssetRouteResolver(repos.Asset)
+	if repos.AssetRouteGroups != nil {
+		assetRoutes.SetGroupReader(repos.AssetRouteGroups)
+	}
+	s.JiraSync.SetAssetRouteResolver(assetRoutes)
 	// Inbound status changes are recorded with the integration as the actor.
 	s.JiraSync.SetActivityRecorder(s.FindingActivity)
 	// Inbound status changes go through the finding service rules (transition
