@@ -15,8 +15,11 @@
 #      is reused and never overwritten
 #   5. the image signatures (keyless cosign, in a container pinned by digest)
 #   6. pull, configuration check, start, wait until healthy
-#   7. the first platform administrator (bootstrap-admin, credentials shown once)
-#   8. the bundled sensor's enrollment, and a summary with the URLs
+#   7. the recovery kit: one file encrypted to a recovery passphrase you set,
+#      with what a restore needs besides the database (the keys in .env, the
+#      job signer's key, the CAs); you type back its 6-character check code
+#   8. the first platform administrator (bootstrap-admin, credentials shown once)
+#   9. the bundled sensor's enrollment, and a summary with the URLs
 #
 # docker-compose.override.yml: put your own Compose changes there. When that
 # file exists next to this script, it is added at the end of COMPOSE_FILE in
@@ -40,6 +43,16 @@
 #   --credentials-file PATH      without a terminal: write the administrators'
 #                                one-time credentials to this new file (0600)
 #                                (OPENCTEM_INSTALL_CREDENTIALS_FILE)
+#   --recovery-kit-out PATH      where the recovery kit is written (a new file;
+#                                default ~/openctem-recovery-kit-<host>-<date>.age)
+#                                (OPENCTEM_INSTALL_RECOVERY_KIT_OUT)
+#   --recovery-passphrase-file PATH
+#                                without a terminal: the recovery passphrase is
+#                                the first line of this file (at least 12
+#                                characters; delete the file afterwards)
+#                                (OPENCTEM_INSTALL_RECOVERY_PASSPHRASE_FILE).
+#                                Without it, an install with no terminal writes
+#                                no kit and says so loudly
 #   --version vX.Y.Z             the release (default: this bundle's VERSION)
 #   --set NAME=VALUE             any other .env setting for a new .env (repeatable)
 #   --admin-site, --admin-host, --admin-port, --admin-cidrs, --admin-public
@@ -54,7 +67,8 @@
 #
 # Without a terminal on stdin it never asks: give every answer as an option
 # or a variable. It never prints a secret; the administrators' one-time
-# credentials appear once, on the terminal (or in --credentials-file).
+# credentials appear once, on the terminal (or in --credentials-file). The
+# recovery passphrase is never echoed and never put on a command line.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd -P)"
@@ -63,6 +77,8 @@ state_file="$here/.install-state"
 oc_prog=install
 # shellcheck source=lib/common.sh
 . "$here/lib/common.sh"
+# shellcheck source=lib/recovery-kit.sh
+. "$here/lib/recovery-kit.sh"
 
 MIN_DOCKER=24.0.0
 MIN_COMPOSE=2.24.0
@@ -79,6 +95,8 @@ org_name="${OPENCTEM_INSTALL_ORG_NAME:-}"
 org_owner="${OPENCTEM_INSTALL_ORG_OWNER_EMAIL:-}"
 sensor="${OPENCTEM_INSTALL_SENSOR:-}"
 cred_file="${OPENCTEM_INSTALL_CREDENTIALS_FILE:-}"
+kit_out="${OPENCTEM_INSTALL_RECOVERY_KIT_OUT:-}"
+kit_pass_file="${OPENCTEM_INSTALL_RECOVERY_PASSPHRASE_FILE:-}"
 timeout="${OPENCTEM_INSTALL_TIMEOUT:-900}"
 version="${OPENCTEM_VERSION:-}"
 yes="" force="" no_verify="" install_docker=""
@@ -96,6 +114,8 @@ while [[ $# -gt 0 ]]; do
 	--sensor) sensor=yes ;;
 	--no-sensor) sensor=no ;;
 	--credentials-file) need_arg "$@"; cred_file="$2"; shift ;;
+	--recovery-kit-out) need_arg "$@"; kit_out="$2"; shift ;;
+	--recovery-passphrase-file) need_arg "$@"; kit_pass_file="$2"; shift ;;
 	--version) need_arg "$@"; version="$2"; shift ;;
 	--set)
 		need_arg "$@"
@@ -307,6 +327,15 @@ if [[ -n "$interactive" ]]; then
 		y | Y | yes) sensor=yes ;; *) sensor=no ;;
 		esac
 	fi
+	# The recovery kit cannot be skipped at a terminal: the passphrase now,
+	# the kit once the stack has made its keys.
+	if ! state_done recovery_kit; then
+		say ""
+		[[ -n "$kit_pass_file" ]] || rk_ask_passphrase
+		[[ -n "$kit_out" ]] || kit_out="$(ask "File for the recovery kit (keep it off this server)" "$(rk_default_out "$host")")"
+		# shellcheck disable=SC2088 # a typed "~/" is expanded here, by hand
+		[[ "$kit_out" != "~/"* ]] || kit_out="$HOME/${kit_out#"~/"}"
+	fi
 fi
 
 # Required answers, and what the questions would have checked.
@@ -329,6 +358,23 @@ if [[ -z "$sensor" ]]; then
 fi
 [[ "$sensor" == no ]] || ! is_ipv4 "$host" ||
 	warn "the bundled sensor reaches the platform by its host name; with an IP address it works only when port 443 of $host is reachable from containers"
+
+# The recovery kit: written after the stack is up (its keys exist then).
+# write: passphrase known; skipped: no terminal and no passphrase file (one
+# loud warning in the summary); empty: made by an earlier run.
+kit_mode=""
+if ! state_done recovery_kit; then
+	[[ -z "$kit_pass_file" ]] || rk_passphrase_from_file "$kit_pass_file"
+	if [[ -n "$rk_pass" ]]; then
+		kit_out="${kit_out:-$(rk_default_out "$host")}"
+		rk_check_out "$kit_out"
+		kit_mode="write"
+	elif [[ -n "$kit_out" ]]; then
+		die "--recovery-kit-out needs the passphrase: --recovery-passphrase-file <file> (there is no terminal to ask)"
+	else
+		kit_mode=skipped
+	fi
+fi
 
 # The one-time credentials are shown once: on a terminal, or in a new file.
 bootstrap_mode=""
@@ -392,6 +438,7 @@ if [[ -n "$interactive" ]]; then
 	say "  Release:   ${version:-the one this directory is (VERSION)}"
 	say "  Address:   $public_url ($([[ -n "$acme" ]] && printf "Let's Encrypt" || printf 'TLS from the built-in CA'))"
 	[[ -n "$admin_email" ]] && say "  Admins:    $admin_email, break-glass $backup_email"
+	[[ "$kit_mode" == write ]] && say "  Recovery:  kit written to $kit_out"
 	say "  Sensor:    $sensor"
 	say "  Directory: $here"
 	case "$(ask "Install now? Y/n" Y)" in y | Y | yes) ;; *) die "stopped; nothing was changed" ;; esac
@@ -505,6 +552,7 @@ if [[ -z "$reuse" ]]; then
 	out="$(bash "$here/setup.sh" "${args[@]}")" || exit 1
 	printf '%s\n' "$out" | sed '/^$/q' | sed '/^$/d'
 	version="$(env_get "$env_file" OPENCTEM_VERSION)"
+	rk_ensure_cipher_pass
 else
 	info "reusing $env_file (never overwritten), release $version"
 	# Older .env files have no COMPOSE_FILE: add it (backed up, printed).
@@ -514,6 +562,7 @@ else
 	if [[ "$sensor" == yes && ! -e "$here/sensor/sensor-policy.yaml" ]]; then
 		install -m 0644 "$here/sensor/sensor-policy.example.yaml" "$here/sensor/sensor-policy.yaml"
 	fi
+	rk_ensure_cipher_pass
 fi
 
 # Every docker compose call below reads this directory's .env (COMPOSE_FILE
@@ -617,7 +666,24 @@ if command -v curl >/dev/null 2>&1; then
 fi
 
 # ---------------------------------------------------------------------------
-# 7. The first platform administrator
+# 7. The recovery kit
+# ---------------------------------------------------------------------------
+if [[ "$kit_mode" == write ]]; then
+	if rk_available; then
+		info "writing the recovery kit (encrypted with age to your passphrase)"
+		rk_create "$kit_out" "$host" "$version" ||
+			die "the recovery kit was not written (above). The stack runs; run ./install.sh again to retry, or ./openctem recovery-kit create"
+		rk_pass=""
+		rk_show_and_confirm "$kit_out" "$interactive"
+		mark_done recovery_kit
+	else
+		kit_mode=unsupported
+	fi
+fi
+rk_pass=""
+
+# ---------------------------------------------------------------------------
+# 8. The first platform administrator
 # ---------------------------------------------------------------------------
 bootstrap_cmd=(bootstrap-admin "-email=$admin_email" "-backup-email=$backup_email")
 [[ -z "$org_name" ]] || bootstrap_cmd+=("-org-name=$org_name")
@@ -640,7 +706,7 @@ file)
 esac
 
 # ---------------------------------------------------------------------------
-# 8. The bundled sensor
+# 9. The bundled sensor
 # ---------------------------------------------------------------------------
 sensor_state=""
 if [[ "$sensor" == yes ]]; then
@@ -721,9 +787,24 @@ else
 	fi
 fi
 say "  Setup guide: docs.openctem.io/operations/vulnerability-feed-setup/"
-say "Settings and secrets: $env_file (mode 0600). Back up APP_ENCRYPTION_KEY from it now:"
-say "  without it the stored credentials cannot be decrypted."
+say "Settings and secrets: $env_file (mode 0600)."
+case "$kit_mode" in
+write)
+	say "Recovery kit: $kit_out (check code $rk_code). Keep it off this server, the passphrase"
+	say "  apart from it. After a key change make a new one: ./openctem recovery-kit create" ;;
+skipped)
+	warn "NO RECOVERY KIT WAS WRITTEN (no terminal, and no --recovery-passphrase-file).
+  Without it, losing this server or its .env makes every backup unreadable: the
+  encryption key, the job signer's key and the CAs exist only here. Write it now:
+    cd $here && ./openctem recovery-kit create" ;;
+unsupported)
+	warn "release $version cannot write a recovery kit (its image has no recovery-kit command).
+  Back up $env_file (APP_ENCRYPTION_KEY, FINGERPRINT_KEY) and the signer-keys and gateway-data
+  volumes off this server now: without them the stored credentials cannot be decrypted." ;;
+*) say "Recovery kit: made by an earlier run. Check it: ./openctem recovery-kit verify <kit>" ;;
+esac
 say "Day 2 (in $here):"
 say "  docker compose ps                  status; logs: docker compose logs -f api"
 say "  ./backup.sh backup                 encrypted backup (docs: backup-and-restore)"
+say "  ./openctem recovery-kit verify <kit>   restore drill of the recovery kit"
 say "  upgrade                            docs.openctem.io/install/docker-compose/#upgrading-to-a-new-release"
