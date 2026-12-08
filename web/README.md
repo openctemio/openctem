@@ -16,7 +16,7 @@ talks to is [`../server/`](../server/). User documentation is at
 | Framework | Next.js 16 (App Router, Turbopack)                                                                  |
 | UI        | React 19, TypeScript 5 (strict), shadcn/ui, Tailwind CSS 4                                          |
 | State     | Zustand (auth), React Context (theme, direction, layout)                                            |
-| Data      | SWR (client fetching), Server Components                                                            |
+| Data      | SWR (client fetching); Server Actions only for sign-in and SSO cookies                                                            |
 | Forms     | React Hook Form + Zod                                                                               |
 | Auth      | Local accounts (JWT), OAuth (Google, GitHub, Microsoft), OIDC/Entra ID and SAML SSO through the API |
 | i18n      | English and Vietnamese (`supportedLocales` in `src/lib/i18n.ts`)                                    |
@@ -31,7 +31,6 @@ web/src/
 │   ├── (dashboard)/        # Signed-in console, grouped by CTEM stage:
 │   │   ├── (scoping)/ (discovery)/ (prioritization)/ (validation)/ (mobilization)/
 │   │   └── findings/ insights/ reports/ settings/ ...
-│   ├── (admin-console)/    # Platform admin console
 │   └── api/                # Same-origin API proxy (/api/v1/*) and route handlers
 ├── features/               # Feature modules (components, hooks, api, types per feature)
 ├── components/             # Shared components (ui/ = shadcn/ui, layout/)
@@ -41,9 +40,12 @@ web/src/
 └── hooks/                  # Global hooks
 ```
 
-Asset type pages (`src/app/(dashboard)/(discovery)/assets/<type>/`) are a
-`page.tsx` that renders the shared `AssetPage` with a per-type `AssetPageConfig`
-(`config.tsx` next to it; type in `src/features/assets/types/page-config.types.ts`).
+The platform admin console is a separate Next.js app in `web/console/`
+(`web/console/src/app/(console)/`, `npm run dev:console` on port 3001, image
+`openctem-console`); it shares `web/src` code through the `@/` alias.
+
+The asset pages are under `src/app/(dashboard)/(discovery)/assets/`; their
+components, hooks and API calls are in `src/features/assets/`.
 
 ## Quick start
 
