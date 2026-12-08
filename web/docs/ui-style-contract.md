@@ -882,7 +882,12 @@ reference.
   | `signals`              | 80             | 240      | 0      | never (folds)     |
   | `masked`               | 160            | 280      | 0      | never             |
   | `select`               | 40             | 40       | 0      | never             |
-  | `actions`, `decisions` | content        | 200, 400 | 0      | never             |
+  | `actions`, `decisions` | content        | none     | 0      | never (reserved)  |
+  0. The row's controls (`actions`, `decisions`) are reserved first: their
+     column is exactly as wide as its measured buttons, with no cap, and never
+     gives way; the other columns are fitted in what is left. A button cell
+     cannot end in an ellipsis, and held under its content its buttons were
+     drawn over the cell before them.
   1. Each column asks for its content (widest cell or header, padding
      included), up to its cap. The floor only bounds how far it may give
      way; it never widens a column past what it holds, except the row's
