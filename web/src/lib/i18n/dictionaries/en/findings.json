@@ -256,6 +256,8 @@
   "findings.approvals.justificationLabel": "Justification",
   "findings.approvals.lens.status": "Status",
   "findings.approvals.loading": "Loading approvals…",
+  "findings.approvals.noJustification": "No reason given",
+  "findings.approvals.noTier": "No approval tier recorded",
   "findings.approvals.openFinding": "Open finding in a new tab",
   "findings.approvals.ownRequestHint": "Another approver must decide your own request.",
   "findings.approvals.ownRequestShort": "Your request",

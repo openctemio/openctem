@@ -557,7 +557,7 @@ export function SharedQueuePanel() {
                 <ul className="divide-y text-sm">
                   {(queue.data?.lanes ?? []).map((l) => (
                     <li
-                      key={l.tool || '-'}
+                      key={l.tool || 'any'}
                       className="flex items-center justify-between gap-2 py-2"
                     >
                       <span className="font-mono text-xs">

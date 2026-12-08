@@ -110,6 +110,7 @@ function parseApprovalLens(raw: string): ApprovalLens {
  * Model or member input: plain text, capped, bidi-isolated.
  */
 function JustificationCell({ approval, lines = 1 }: { approval: ApiApproval; lines?: 1 | 2 }) {
+  const { t } = useTranslation()
   const text = toDisplayText(approval.justification, 500)
   return (
     // In a row the text takes the room the column has and never widens it
@@ -127,14 +128,23 @@ function JustificationCell({ approval, lines = 1 }: { approval: ApiApproval; lin
         // none). A phone card gets two lines. The full text is the title.
         data-cut-tooltip=""
         className={cn(
-          'text-sm text-muted-foreground [unicode-bidi:isolate]',
+          'text-sm text-muted-foreground [unicode-bidi:isolate] empty:hidden',
           lines === 1 ? 'min-w-8 flex-1 truncate' : 'line-clamp-2 break-words'
         )}
-        title={text}
+        title={text || undefined}
       >
         {/* On a card, with no column header over it, the note is quoted: the
-            requester's words, never a bare value ("False") of unclear meaning. */}
-        {lines === 2 ? <q>{text}</q> : text}
+            requester's words, never a bare value ("False") of unclear meaning.
+            No reason: the row shows the empty mark, the card leaves it out. */}
+        {text ? (
+          lines === 2 ? (
+            <q>{text}</q>
+          ) : (
+            text
+          )
+        ) : lines === 1 ? (
+          <EmptyCell title={t('findings.approvals.noJustification', 'No reason given')} />
+        ) : null}
       </span>
     </div>
   )

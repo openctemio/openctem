@@ -8,6 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Skeleton } from '@/components/ui/skeleton'
 import { ErrorState } from '@/features/shared'
 import { useTranslation } from '@/context/i18n-provider'
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { formatDateSafe } from '@/lib/format-date'
 import { AdminApiError } from '@console/lib/admin-api/client'
 import { rebuildDashboardData, useDashboardDataStatus } from '../api/use-admin-dashboard-data'
@@ -79,7 +80,11 @@ export function OrganizationDashboardDataPanel({ tenantId, canRebuild }: Props) 
             <dt className="text-muted-foreground">
               {t('admin.org.dashboardData.lastDrift', 'Fixed in last check')}
             </dt>
-            <dd>{data.last_drift ?? '—'}</dd>
+            <dd>
+              {data.last_drift ?? (
+                <EmptyCell title={t('admin.org.dashboardData.noCheck', 'No check has run yet')} />
+              )}
+            </dd>
           </div>
           <div>
             <dt className="text-muted-foreground">
