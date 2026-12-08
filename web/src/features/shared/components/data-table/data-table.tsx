@@ -733,17 +733,40 @@ function columnHasName<TData>(
 
 /**
  * The phone card's title: the name cell as drawn in the table, allowed to
- * wrap to two lines (then end in an ellipsis) instead of being cut on one.
- * No height cap: a cap cut a stacked name and its second line mid-text with
- * no ellipsis; each line of the cell clamps itself. An e-mail's parts flow
- * as inline text there: as inline-blocks they wrap inside themselves as one
- * atom, a line clamp never counts those lines, and the domain showed broken
- * mid-word on a third line. Widths a table
- * cell sets for its column (`w-0 min-w-full`, a fixed `max-w-*`) give way
- * to the card's width, so the name is never squeezed out of sight.
+ * wrap (then end in an ellipsis) instead of being cut on one line. It is
+ * bounded by lines, never by height: a height cap cut a stacked name and its
+ * second line mid-glyph with no ellipsis.
+ *
+ * The cell is drawn inside one box (`mobile-card-title-text`) that is itself
+ * a line clamp, so no shape of cell can run on: bare text, a span, a
+ * paragraph, a block, a `.truncate` the table cuts on one line, a link, a
+ * StackedCell, an e-mail. A line clamp counts the lines of the blocks inside
+ * it, so the box ends after two lines when the cell is one line of text and
+ * after four (two title lines) when it stacks blocks. Inside it every line
+ * clamps itself to two (CARD_TITLE_LINE_SELECTOR, in globals.css), so a long
+ * name never pushes its second line out. An e-mail's parts flow as inline
+ * text: as inline-blocks they wrap inside themselves as one atom that a line
+ * clamp never counts. Widths a table cell sets for its column
+ * (`w-0 min-w-full`, a fixed `max-w-*`) give way to the card's width, so the
+ * name is never squeezed out of sight.
  */
-const CARD_TITLE_CLASS =
-  'text-sm leading-5 font-medium [overflow-wrap:anywhere] [&_*]:whitespace-normal [&_.flex]:flex-nowrap [&_a]:line-clamp-2 [&_[data-email-part]]:inline [&_[data-slot=stacked-cell-primary]]:line-clamp-2 [&_[data-slot=stacked-cell-secondary]]:line-clamp-2 [&>*]:w-auto [&>*]:max-w-full [&_span.truncate]:whitespace-nowrap'
+const CARD_TITLE_CLASS = 'text-sm leading-5 font-medium'
+const CARD_TITLE_TEXT_CLASS = cn(
+  'line-clamp-4 [&:not(:has(div,p))]:line-clamp-2',
+  '[overflow-wrap:anywhere] [&_*]:whitespace-normal [&_.flex]:flex-nowrap [&_span.truncate]:whitespace-nowrap',
+  // A line that sets its own clamp (a link, a StackedCell line held to one
+  // line in the table) takes two here too.
+  '[&_a]:line-clamp-2 [&_[data-slot=stacked-cell-primary]]:line-clamp-2 [&_[data-slot=stacked-cell-secondary]]:line-clamp-2',
+  '[&_[data-email-part]]:inline [&>*]:w-auto [&>*]:max-w-full'
+)
+
+/**
+ * A line of the phone card's title: a block or paragraph holding text, or a
+ * text beside an icon in a row. globals.css clamps it to two lines; the
+ * selector is kept here for the test that holds every title shape to it.
+ */
+export const CARD_TITLE_LINE_SELECTOR =
+  ':is(div, p, .flex > span):not(.flex, .inline-flex, .grid, :has(div, p))'
 
 /**
  * A control in the card's title line (a chip that opens a popover beside the
@@ -1082,11 +1105,13 @@ function AutoMobileCard<TData>({
             data-column-kind="name"
             className={cn('min-w-0 flex-1', CARD_TITLE_CLASS)}
           >
-            {pick?.blankTitle ? (
-              <NameOrUntitled name={null} />
-            ) : (
-              flexRender(title.column.columnDef.cell, title.getContext())
-            )}
+            <div data-slot="mobile-card-title-text" className={CARD_TITLE_TEXT_CLASS}>
+              {pick?.blankTitle ? (
+                <NameOrUntitled name={null} />
+              ) : (
+                flexRender(title.column.columnDef.cell, title.getContext())
+              )}
+            </div>
           </div>
         )}
         {status && !pick?.statusLine && (
