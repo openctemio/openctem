@@ -203,6 +203,9 @@ container publishes in the CVE List records (CISA Vulnrichment): `exploitation` 
   value counts as a public exploit for the possible-match check.
 - `EmitSSVC` writes an `ssvc_raised` event when a tracked CVE's value rises. The first apply is a baseline and
   emits nothing.
-- Not in the findings priority score yet (it reads KEV and EPSS only); the stream shows in the vulnfeed status
-  metadata (`ssvc_as_of`, `ssvc_records`, `ssvc_sequence`), not as a feed card of its own.
+- Finding priority: `active` gets the CISA KEV treatment and `poc` raises the class one level; the value is
+  stored on the finding (`exploit_feed`, source `cisa_ssvc`) beside the scanner's own verdict, and the first
+  apply is a quiet baseline (`vuln_ssvc_state.first_applied_at`). See
+  [scoring-versions.md](scoring-versions.md), "Feed exploitation evidence". The stream shows in the vulnfeed
+  status metadata (`ssvc_as_of`, `ssvc_records`, `ssvc_sequence`), not as a feed card of its own.
 - Tables: `vuln_ssvc`, `vuln_ssvc_state`, global reference data with no tenant column.

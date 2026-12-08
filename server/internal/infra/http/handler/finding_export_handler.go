@@ -38,43 +38,48 @@ import (
 // TestFindingExportRow_EveryResponseFieldDecided fails when FindingResponse
 // gains a field that is neither exported nor excluded here.
 type FindingExportRow struct {
-	ID               string     `json:"id"`
-	Title            string     `json:"title"`
-	DisplayTitle     string     `json:"display_title"` // "<title> on <target>"; the asset is also its own columns
-	Severity         string     `json:"severity"`
-	Status           string     `json:"status"`
-	PriorityClass    string     `json:"priority_class"`
-	Source           string     `json:"source"`
-	FindingType      string     `json:"finding_type"`
-	Practice         string     `json:"practice"`
-	ToolName         string     `json:"tool_name"`
-	RuleID           string     `json:"rule_id"`
-	RuleName         string     `json:"rule_name"`
-	CVEID            string     `json:"cve_id"`
-	CVEIDs           []string   `json:"cve_ids"`
-	CWEIDs           []string   `json:"cwe_ids"`
-	CVSSScore        *float64   `json:"cvss_score"`
-	CVSSVector       string     `json:"cvss_vector"`
-	EPSSScore        *float64   `json:"epss_score"`
-	EPSSPercentile   *float64   `json:"epss_percentile"`
-	IsInKEV          bool       `json:"is_in_kev"`
-	ExploitAvailable bool       `json:"exploit_available"`
-	IsReachable      bool       `json:"is_reachable"`
-	SLAStatus        string     `json:"sla_status"`
-	SLADeadline      *time.Time `json:"sla_deadline"`
-	AssetID          string     `json:"asset_id"`
-	AssetName        string     `json:"asset_name"`
-	AssetType        string     `json:"asset_type"`
-	FilePath         string     `json:"file_path"`
-	StartLine        int        `json:"start_line"`
-	EndLine          int        `json:"end_line"`
-	NetworkPort      int        `json:"network_port"`
-	NetworkTransport string     `json:"network_transport"`
-	NetworkService   string     `json:"network_service"`
-	Family           string     `json:"family"`
-	AssignedTo       string     `json:"assigned_to"`
-	Observation      string     `json:"observation"`
-	Validation       string     `json:"validation"`
+	ID               string   `json:"id"`
+	Title            string   `json:"title"`
+	DisplayTitle     string   `json:"display_title"` // "<title> on <target>"; the asset is also its own columns
+	Severity         string   `json:"severity"`
+	Status           string   `json:"status"`
+	PriorityClass    string   `json:"priority_class"`
+	Source           string   `json:"source"`
+	FindingType      string   `json:"finding_type"`
+	Practice         string   `json:"practice"`
+	ToolName         string   `json:"tool_name"`
+	RuleID           string   `json:"rule_id"`
+	RuleName         string   `json:"rule_name"`
+	CVEID            string   `json:"cve_id"`
+	CVEIDs           []string `json:"cve_ids"`
+	CWEIDs           []string `json:"cwe_ids"`
+	CVSSScore        *float64 `json:"cvss_score"`
+	CVSSVector       string   `json:"cvss_vector"`
+	EPSSScore        *float64 `json:"epss_score"`
+	EPSSPercentile   *float64 `json:"epss_percentile"`
+	IsInKEV          bool     `json:"is_in_kev"`
+	ExploitAvailable bool     `json:"exploit_available"`
+	// The feed's exploitation value, its source and date, beside the
+	// scanner verdict above.
+	ExploitFeed       string     `json:"exploit_feed"`
+	ExploitFeedSource string     `json:"exploit_feed_source"`
+	ExploitFeedAt     *time.Time `json:"exploit_feed_at"`
+	IsReachable       bool       `json:"is_reachable"`
+	SLAStatus         string     `json:"sla_status"`
+	SLADeadline       *time.Time `json:"sla_deadline"`
+	AssetID           string     `json:"asset_id"`
+	AssetName         string     `json:"asset_name"`
+	AssetType         string     `json:"asset_type"`
+	FilePath          string     `json:"file_path"`
+	StartLine         int        `json:"start_line"`
+	EndLine           int        `json:"end_line"`
+	NetworkPort       int        `json:"network_port"`
+	NetworkTransport  string     `json:"network_transport"`
+	NetworkService    string     `json:"network_service"`
+	Family            string     `json:"family"`
+	AssignedTo        string     `json:"assigned_to"`
+	Observation       string     `json:"observation"`
+	Validation        string     `json:"validation"`
 	// VerificationState and HoldReasons show which findings are held and
 	// why (docs/architecture/held-findings.md): an export never loses that.
 	VerificationState string     `json:"verification_state"`
@@ -120,6 +125,7 @@ func toFindingExportRow(f FindingResponse) FindingExportRow {
 		CVEID: f.CVEID, CVEIDs: f.CVEIDs, CWEIDs: f.CWEIDs, CVSSScore: f.CVSSScore, CVSSVector: f.CVSSVector,
 		EPSSScore: f.EPSSScore, EPSSPercentile: f.EPSSPercentile, IsInKEV: f.IsInKEV,
 		ExploitAvailable: f.ExploitAvailable, IsReachable: f.IsReachable,
+		ExploitFeed: f.ExploitFeed, ExploitFeedSource: f.ExploitFeedSource, ExploitFeedAt: f.ExploitFeedAt,
 		SLAStatus: f.SLAStatus, SLADeadline: f.SLADeadline, AssetID: f.AssetID,
 		FilePath: f.FilePath, StartLine: f.StartLine, EndLine: f.EndLine,
 		NetworkPort: f.NetworkPort, NetworkTransport: f.NetworkTransport, NetworkService: f.NetworkService,
@@ -172,7 +178,8 @@ func (row FindingExportRow) csvCells() []string {
 		row.ID, row.Title, row.DisplayTitle, row.Severity, row.Status, row.PriorityClass, row.Source, row.FindingType, row.Practice, row.ToolName,
 		row.RuleID, row.RuleName, row.CVEID, strings.Join(row.CVEIDs, ";"), strings.Join(row.CWEIDs, ";"),
 		num(row.CVSSScore), row.CVSSVector, num(row.EPSSScore), num(row.EPSSPercentile),
-		strconv.FormatBool(row.IsInKEV), strconv.FormatBool(row.ExploitAvailable), strconv.FormatBool(row.IsReachable),
+		strconv.FormatBool(row.IsInKEV), strconv.FormatBool(row.ExploitAvailable),
+		row.ExploitFeed, row.ExploitFeedSource, tsp(row.ExploitFeedAt), strconv.FormatBool(row.IsReachable),
 		row.SLAStatus, tsp(row.SLADeadline), row.AssetID, row.AssetName, row.AssetType, row.FilePath,
 		intOrEmpty(row.StartLine), intOrEmpty(row.EndLine), intOrEmpty(row.NetworkPort), row.NetworkTransport,
 		row.NetworkService, row.Family, row.AssignedTo, row.Observation, row.Validation,

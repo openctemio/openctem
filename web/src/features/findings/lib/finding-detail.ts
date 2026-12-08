@@ -330,6 +330,13 @@ export function toFindingDetail(api: ApiFinding): FindingDetail {
     branchOnly: api.branch_only || false,
     kevDueDate: api.kev_due_date || v?.cisa_kev?.due_date,
     kevRansomware: api.kev_ransomware,
+    exploitFeed: api.exploit_feed
+      ? {
+          exploitation: api.exploit_feed,
+          source: api.exploit_feed_source || '',
+          at: api.exploit_feed_at || undefined,
+        }
+      : undefined,
 
     priorityClass: api.priority_class as PriorityClass | undefined,
     priorityClassReason: api.priority_class_reason,

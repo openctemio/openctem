@@ -520,6 +520,15 @@ export interface ApiFinding {
   patch_published_at?: string
   /** The scanner reported a public exploit (findings.exploit_available). */
   exploit_available?: boolean
+  /**
+   * Exploitation of the CVE according to the vulnerability feed (CISA SSVC):
+   * none, poc or active. Kept apart from the scanner verdict above; both are shown.
+   */
+  exploit_feed?: 'none' | 'poc' | 'active'
+  /** Source of exploit_feed (cisa_ssvc). */
+  exploit_feed_source?: string
+  /** Publisher date of the exploit_feed value. */
+  exploit_feed_at?: string
   network_port?: number
   network_transport?: string
   network_service?: string

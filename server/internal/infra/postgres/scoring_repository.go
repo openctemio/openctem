@@ -388,8 +388,9 @@ func scanDueSummaries(ctx context.Context, tx *sql.Tx, q string, limit int) ([]s
 // EnqueueIntelChanges queues, after a threat-intel refresh, only the assets
 // of open findings whose intel moved in a way a model can see: the catalog
 // EPSS crossed a threshold the classifier or one of the tenant's active
-// priority rules uses (relative to the EPSS stored on the finding), or the
-// CVE entered or left the KEV catalog. Never a whole tenant. Each finding's
+// priority rules uses (relative to the EPSS stored on the finding), the
+// CVE entered or left the KEV catalog, or its CISA SSVC exploitation value
+// differs from the one stored on the finding. Never a whole tenant. Each finding's
 // own tenant_id goes on its queue row.
 func (r *ScoringRepository) EnqueueIntelChanges(ctx context.Context) (int64, error) {
 	open := vulnerability.OpenStatusSQL("f.status")
@@ -444,12 +445,60 @@ func (r *ScoringRepository) EnqueueIntelChanges(ctx context.Context) (int64, err
 		n, _ := res.RowsAffected()
 		total += n
 	}
+	n, err := r.enqueueFeedExploitationChanges(ctx)
+	total += n
+	if err != nil {
+		return total, err
+	}
+	return total, nil
+}
+
+// enqueueFeedExploitationChanges queues, tenant by tenant, the assets of
+// open findings whose stored feed exploitation value (exploit_feed) differs
+// from the CISA SSVC value of their CVE: a new value, a changed one, or one
+// the feed dropped. Only the value is compared, not the publisher's date, so
+// a re-dated but unchanged value queues nothing. The worker then writes the
+// rows whose derived values changed (SavePriorities).
+func (r *ScoringRepository) enqueueFeedExploitationChanges(ctx context.Context) (int64, error) {
+	tenants, err := r.tenantIDs(ctx)
+	if err != nil {
+		return 0, err
+	}
+	q := `
+		INSERT INTO finding_priority_queue (asset_id, tenant_id, reason)
+		SELECT DISTINCT f.asset_id, f.tenant_id, '` + scoring.ReasonIntel + `'
+		FROM findings f
+		JOIN assets a ON a.id = f.asset_id AND a.tenant_id = f.tenant_id AND a.deleted_at IS NULL
+		LEFT JOIN vuln_ssvc s ON s.cve_id = f.cve_id
+		WHERE f.tenant_id = $1 AND ` + vulnerability.OpenStatusSQL("f.status") + `
+		  AND f.cve_id IS NOT NULL AND f.cve_id <> ''
+		  AND (s.cve_id IS NOT NULL OR f.exploit_feed IS NOT NULL)
+		  AND f.exploit_feed IS DISTINCT FROM s.exploitation
+		ORDER BY f.asset_id
+		ON CONFLICT (asset_id) DO UPDATE SET enqueued_at = EXCLUDED.enqueued_at
+			WHERE finding_priority_queue.enqueued_at > EXCLUDED.enqueued_at`
+	var total int64
+	for _, tid := range tenants {
+		var res sql.Result
+		for attempt := 0; attempt < 3; attempt++ {
+			res, err = execWithTimeout(ctx, r.db.DB, timeoutHeavy, q, tid)
+			if !isForeignKeyViolation(err) {
+				break
+			}
+		}
+		if err != nil {
+			return total, fmt.Errorf("enqueue feed exploitation changes: %w", err)
+		}
+		n, _ := res.RowsAffected()
+		total += n
+	}
 	return total, nil
 }
 
 // SavePriorities writes what a finding-priority pass computed, and only
 // that: class and reason (unless a person overrode the class), derived
-// reachability, the EPSS / KEV enrichment and the SLA deadline and status.
+// reachability, the EPSS / KEV / feed exploitation enrichment and the SLA
+// deadline and status.
 // The deadline only tightens (min of the stored and the computed one, a
 // missing computation keeps the stored one), so a pass that read the row
 // before a concurrent tightening cannot undo it; the findings trigger
@@ -485,20 +534,23 @@ func (r *ScoringRepository) SavePriorities(ctx context.Context, tenantID shared.
 			n := len(args)
 			values = append(values, fmt.Sprintf(
 				"($%d::uuid, $%d::varchar, $%d::text, $%d::boolean, $%d::integer, $%d::numeric, $%d::numeric, "+
-					"$%d::boolean, $%d::date, $%d::timestamptz, $%d::varchar, $%d::boolean)",
-				n+1, n+2, n+3, n+4, n+5, n+6, n+7, n+8, n+9, n+10, n+11, n+12))
+					"$%d::boolean, $%d::date, $%d::timestamptz, $%d::varchar, $%d::boolean, "+
+					"$%d::text, $%d::text, $%d::timestamptz)",
+				n+1, n+2, n+3, n+4, n+5, n+6, n+7, n+8, n+9, n+10, n+11, n+12, n+13, n+14, n+15))
 			args = append(args, f.ID().String(),
 				nullPriorityClass(f.PriorityClass()), nullString(f.PriorityClassReason()),
 				f.IsReachable(), f.ReachableFromCount(),
 				nullFloat64(f.EPSSScore()), nullFloat64(f.EPSSPercentile()), f.IsInKEV(), nullTime(f.KEVDueDate()),
 				nullTime(f.SLADeadline()), string(f.SLAStatus()), f.SLAKEVCapped())
+			args = append(args, findingExploitFeedArgs(f)...)
 		}
 		// The rows are locked first in the global order of findings rows
 		// (finding_lock_order.go), so a pass never deadlocks with an ingest
 		// writing the same findings.
 		open := `f.tenant_id = $1 AND f.id = v.id AND ` + vulnerability.OpenStatusSQL("f.status")
 		q := `
-		WITH v(id, class, reason, reachable, reach_from, epss, epss_pct, kev, kev_due, sla, sla_status, sla_kev) AS (
+		WITH v(id, class, reason, reachable, reach_from, epss, epss_pct, kev, kev_due, sla, sla_status, sla_kev,
+			feed, feed_source, feed_at) AS (
 			VALUES ` + strings.Join(values, ", ") + `
 		), ` + findingLockCTE("findings f, v", open) + `
 		UPDATE findings f SET
@@ -506,6 +558,7 @@ func (r *ScoringRepository) SavePriorities(ctx context.Context, tenantID shared.
 			priority_class_reason = CASE WHEN f.priority_class_override THEN f.priority_class_reason ELSE v.reason END,
 			is_reachable = v.reachable, reachable_from_count = v.reach_from,
 			epss_score = v.epss, epss_percentile = v.epss_pct, is_in_kev = v.kev, kev_due_date = v.kev_due,
+			exploit_feed = v.feed, exploit_feed_source = v.feed_source, exploit_feed_at = v.feed_at,
 			sla_deadline = CASE
 				WHEN v.sla IS NULL THEN f.sla_deadline
 				WHEN f.sla_deadline IS NULL THEN v.sla
@@ -541,7 +594,7 @@ func (r *ScoringRepository) SavePriorities(ctx context.Context, tenantID shared.
 // savePriorityParams is the bind parameters per finding in SavePriorities;
 // savePriorityBatch caps the findings per statement (rows locked at once).
 const (
-	savePriorityParams = 12
+	savePriorityParams = 15
 	savePriorityBatch  = 1000
 )
 

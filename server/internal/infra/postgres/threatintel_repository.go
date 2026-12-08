@@ -1368,7 +1368,8 @@ func (r *SSVCRepository) Replace(ctx context.Context, snap threatintel.SSVCSnaps
 		return false, fmt.Errorf("ssvc removals: %w", err)
 	}
 	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO vuln_ssvc_state (singleton, as_of, sequence, records, applied_at) VALUES (true, $1, $2, $3, now())
+		INSERT INTO vuln_ssvc_state (singleton, as_of, sequence, records, applied_at, first_applied_at)
+		VALUES (true, $1, $2, $3, now(), now())
 		ON CONFLICT (singleton) DO UPDATE SET as_of = EXCLUDED.as_of, sequence = EXCLUDED.sequence,
 			records = EXCLUDED.records, applied_at = now()`,
 		snap.AsOf, int64(snap.Sequence), len(snap.Entries)); err != nil { //nolint:gosec // a release sequence is far below int64

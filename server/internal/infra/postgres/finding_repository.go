@@ -248,7 +248,8 @@ var findingCreateSQL = `
 			` + findingSLAKEVColumnsSQL + `,
 			` + findingObservedColumnsSQL + `,
 			` + findingPracticeColumnsSQL + `,
-			` + findingVerificationColumnsSQL + `
+			` + findingVerificationColumnsSQL + `,
+			` + findingExploitFeedColumnsSQL + `
 		)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28, $29, $30, $31, $32, $33, $34,
 			$35, $36, $37, $38, $39, $40, $41, $42, $43, $44, $45, $46, $47, $48, $49, $50,
@@ -262,7 +263,8 @@ var findingCreateSQL = `
 	findingSLAKEVPlaceholders(95+findingTypeColumnCount+findingNetworkColumnCount+findingScannerColumnCount+findingIdentityColumnCount) +
 	findingObservedPlaceholders(95+findingTypeColumnCount+findingNetworkColumnCount+findingScannerColumnCount+findingIdentityColumnCount+findingSLAKEVColumnCount) +
 	findingPracticePlaceholders(95+findingTypeColumnCount+findingNetworkColumnCount+findingScannerColumnCount+findingIdentityColumnCount+findingSLAKEVColumnCount+findingObservedColumnCount) +
-	findingVerificationPlaceholders(95+findingTypeColumnCount+findingNetworkColumnCount+findingScannerColumnCount+findingIdentityColumnCount+findingSLAKEVColumnCount+findingObservedColumnCount+findingPracticeColumnCount) + `)
+	findingVerificationPlaceholders(95+findingTypeColumnCount+findingNetworkColumnCount+findingScannerColumnCount+findingIdentityColumnCount+findingSLAKEVColumnCount+findingObservedColumnCount+findingPracticeColumnCount) +
+	findingExploitFeedPlaceholders(95+findingTypeColumnCount+findingNetworkColumnCount+findingScannerColumnCount+findingIdentityColumnCount+findingSLAKEVColumnCount+findingObservedColumnCount+findingPracticeColumnCount+findingVerificationColumnCount) + `)
 	`
 
 // findingCreateArgs is the argument list for findingCreateSQL. metadata is
@@ -395,6 +397,7 @@ func findingCreateArgs(finding *vulnerability.Finding, metadata []byte) ([]any, 
 	args = append(args, findingObservedArgs(finding)...)
 	args = append(args, findingPracticeArgs(finding)...)
 	args = append(args, findingVerificationArgs(finding)...)
+	args = append(args, findingExploitFeedArgs(finding)...)
 	return args, nil
 }
 
@@ -816,7 +819,8 @@ func findingInsertColumnsSQL() string {
 			` + findingSLAKEVColumnsSQL + `,
 			` + findingObservedColumnsSQL + `,
 			` + findingPracticeColumnsSQL + `,
-			` + findingVerificationColumnsSQL + `
+			` + findingVerificationColumnsSQL + `,
+			` + findingExploitFeedColumnsSQL + `
 		)`
 }
 
@@ -959,7 +963,7 @@ func findingUpsertConflictSQL() string {
 			tags = ` + findingTagsMergeSQL("findings.tags", "EXCLUDED.tags") + `,
 			-- Rule name: first non-empty one wins, as in EnrichFrom.
 			rule_name = COALESCE(NULLIF(findings.rule_name, ''), EXCLUDED.rule_name)` +
-		findingTypeConflictSQL() + findingNetworkConflictSQL() + findingScannerConflictSQL() + findingIdentityConflictSQL() + findingSLAKEVConflictSQL() + findingPracticeConflictSQL() + findingVerificationConflictSQL() + "\n\t"
+		findingTypeConflictSQL() + findingNetworkConflictSQL() + findingScannerConflictSQL() + findingIdentityConflictSQL() + findingSLAKEVConflictSQL() + findingPracticeConflictSQL() + findingVerificationConflictSQL() + findingExploitFeedConflictSQL() + "\n\t"
 }
 
 // primaryToolSQL is true when the incoming row comes from the stored
@@ -1011,7 +1015,7 @@ func (r *FindingRepository) execFindingInsert(ctx context.Context, stmt *sql.Stm
 // findingInsertColumnCount is the number of columns in the findings INSERT.
 // It MUST stay in sync with findingInsertColumnsSQL and findingInsertArgs.
 const findingInsertColumnCount = 94 + findingTypeColumnCount + findingNetworkColumnCount + findingScannerColumnCount + findingIdentityColumnCount + findingSLAKEVColumnCount +
-	findingObservedColumnCount + findingPracticeColumnCount + findingVerificationColumnCount
+	findingObservedColumnCount + findingPracticeColumnCount + findingVerificationColumnCount + findingExploitFeedColumnCount
 
 // findingInsertArgs returns the ordered argument list for a single findings
 // INSERT row. Shared by the single-row prepared-statement path and the
@@ -1146,7 +1150,7 @@ func findingInsertArgs(finding *vulnerability.Finding) ([]any, error) {
 		// Identity recipe version and tuple (RFC-043 §6).
 		finding.FingerprintVersion(),
 		nullJSON(finding.IdentityKey()),
-	}, append(append(append(append(append(append(findingTypeArgs(finding), findingNetworkArgs(finding)...), findingScannerArgs(finding)...), findingIdentityArgs(finding)...), findingSLAKEVArgs(finding)...), findingObservedArgs(finding)...), append(findingPracticeArgs(finding), findingVerificationArgs(finding)...)...)...), nil
+	}, append(append(append(append(append(append(findingTypeArgs(finding), findingNetworkArgs(finding)...), findingScannerArgs(finding)...), findingIdentityArgs(finding)...), findingSLAKEVArgs(finding)...), findingObservedArgs(finding)...), append(append(findingPracticeArgs(finding), findingVerificationArgs(finding)...), findingExploitFeedArgs(finding)...)...)...), nil
 }
 
 // PentestCampaignRole returns the user's role in a pentest campaign of the
@@ -1322,6 +1326,10 @@ func (r *FindingRepository) Update(ctx context.Context, finding *vulnerability.F
 	args = append(args, findingVerificationArgs(finding)...)
 	query = strings.Replace(query, "\n\t\tWHERE id = $1 AND tenant_id = $20",
 		fmt.Sprintf(",\n\t\t\tverification_state = $%d, hold_reasons = $%d\n\t\tWHERE id = $1 AND tenant_id = $20", len(args)-1, len(args)), 1)
+	// The feed exploitation value travels with the row.
+	args = append(args, findingExploitFeedArgs(finding)...)
+	query = strings.Replace(query, "\n\t\tWHERE id = $1 AND tenant_id = $20",
+		",\n\t\t\t"+findingExploitFeedUpdateSQL(len(args)-2)+"\n\t\tWHERE id = $1 AND tenant_id = $20", 1)
 	if !strings.Contains(query, "sub_status_id = $") {
 		return errors.New("finding update: the sub-status column was not bound")
 	}
@@ -2420,6 +2428,7 @@ func (r *FindingRepository) selectQuery() string {
 			branch_only, row_version, sla_kev_capped, ` + findingPracticeColumnsSQL + `,
 			` + findingVerificationColumnsSQL + `,
 			decision_seen_count, decision_last_seen_at,
+			` + findingExploitFeedColumnsSQL + `,
 			EXISTS(SELECT 1 FROM finding_data_flows df WHERE df.finding_id = findings.id) AS has_data_flow
 		FROM findings
 	`
@@ -2603,8 +2612,11 @@ func (r *FindingRepository) doScan(scan func(dest ...any) error) (*vulnerability
 	var holdReasons pq.StringArray
 	var decisionSeenCount int
 	var decisionLastSeenAt sql.NullTime
+	var feedCols findingExploitFeedScan
 	dests = append(dests, &branchOnly, &rowVersion, &slaKEVCapped, &practice, &practiceReason, &verificationState, &holdReasons,
-		&decisionSeenCount, &decisionLastSeenAt, &hasDataFlow)
+		&decisionSeenCount, &decisionLastSeenAt)
+	dests = append(dests, feedCols.dests()...)
+	dests = append(dests, &hasDataFlow)
 	if err := scanNullAsZero(scanFunc(scan), dests...); err != nil {
 		return nil, err
 	}
@@ -2658,6 +2670,7 @@ func (r *FindingRepository) doScan(scan func(dest ...any) error) (*vulnerability
 	f.RestoreVerification(vulnerability.VerificationState(verificationState), holdReasons)
 	f.RestoreRowVersion(rowVersion)
 	f.RestoreDecisionSightings(decisionSeenCount, optTime(decisionLastSeenAt))
+	f.RestoreExploitFeed(feedCols.feed())
 	return f, nil
 }
 
@@ -4092,6 +4105,7 @@ func (r *FindingRepository) selectQueryForEnrichment() string {
 			branch_only, row_version, sla_kev_capped, ` + findingPracticeColumnsSQL + `,
 			` + findingVerificationColumnsSQL + `,
 			decision_seen_count, decision_last_seen_at,
+			` + findingExploitFeedColumnsSQL + `,
 			FALSE AS has_data_flow
 		FROM findings
 	`

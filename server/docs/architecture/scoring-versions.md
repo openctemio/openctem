@@ -328,7 +328,13 @@ see, never a whole tenant (`ScoringRepository.EnqueueIntelChanges`):
   tenant's own active priority rules uses (`epss_score` conditions). Daily
   decimal drift that crosses nothing queues nothing, and another tenant's
   rule thresholds never queue this tenant's findings;
-- KEV: the CVE entered or left the catalog (compared with `is_in_kev`).
+- KEV: the CVE entered or left the catalog (compared with `is_in_kev`);
+- feed exploitation: the CISA SSVC exploitation value of the CVE
+  (`vuln_ssvc.exploitation`) differs from the one stored on the finding
+  (`exploit_feed`): a new value, a changed one, or one CISA dropped. Only the
+  value is compared, never the publisher's date, so a re-dated unchanged
+  value queues nothing. This statement runs tenant by tenant
+  (see "Feed exploitation evidence").
 
 The worker's pass re-reads both catalogs and stores the new values on the
 finding, so the next refresh with the same feeds queues nothing. The KEV
@@ -349,8 +355,64 @@ model threshold). The refresh runs only after a successful queueing, because
 the crossings are found by comparing the stored score with the catalog.
 Closed findings keep the values they had when closed.
 
+## Feed exploitation evidence
+
+The vulnerability feed's exploitation value for a finding's CVE is a third
+intel input next to EPSS and KEV. Today it is the CISA SSVC "Exploitation"
+decision point (the `ssvc` stream, [intelligence-feeds.md](intelligence-feeds.md)):
+
+| Value | Meaning | Effect on the priority class |
+|---|---|---|
+| `active` | exploited in the wild | the same treatment as CISA KEV: P0 when reachable or on a crown jewel, P1 when reachability is unknown, the exploitation floor (at least P1), and a compensating control never takes it below P1 |
+| `poc` | public proof-of-concept exploit | raises a P3 or P2 class one level (`applyFeedPoCBump`); never into P0, no effect when the CVE is exploited in the wild |
+| `none` | no known exploitation | none |
+
+- **Kept apart, both shown.** The value is stored on the finding in
+  `exploit_feed`, with its source (`exploit_feed_source = cisa_ssvc`) and the
+  publisher's date when it was first recorded (`exploit_feed_at`), separate
+  from the scanner's own verdict `exploit_available`, which is never
+  overwritten. The finding detail shows both, each with its source; the
+  export carries both; the priority explanation lists the feed value. The
+  scanner verdict is not a priority input (unchanged).
+- **Reasons.** A KEV finding keeps exactly its KEV reason (no churn for
+  findings already classified); a finding exploited only according to the
+  feed reads "Exploited in the wild (CISA SSVC) and reachable ...", and a
+  proof of concept adds "raised to P1: public proof-of-concept exploit
+  (CISA SSVC)". The composite score's likelihood is 5 for `active` and at
+  least 3 for `poc`.
+- **Writes only on change.** The worker's pass reads `vuln_ssvc` for the
+  batch's CVEs (one query), puts the value on the finding, and persists a
+  finding only when its class, reason, enrichment or deadline moved
+  (`classSnapshot` includes the feed value). An unchanged value keeps its
+  stored date, so a re-dated CISA record never rewrites a row. A failed
+  lookup keeps the stored value (never cleared on an error). Ingest
+  classifies new findings with the value and writes it with the row; a
+  re-sighting without a value keeps the stored one.
+- **No notification storm on the first import.** The stream's first apply is
+  the baseline (`vuln_ssvc_state.first_applied_at`; a copy held when this
+  shipped counts as the baseline). A finding that gets its first value, one
+  the baseline already had, changes class like a scoring change: no
+  per-finding event, except a move into P0, which still sends its own event
+  (bounded by the priority flood guard), as in "No alert storms". A value
+  that is new or changed after the baseline sends the usual per-finding
+  event.
+- **No model version bump.** A finding without a feed value is classified
+  exactly as before, so no whole-estate recompute is needed; the intel sweep
+  queues only the findings whose stored value differs from the feed.
+- **Left out on purpose.** The SLA known-exploited deadline cap stays KEV
+  only (CISA SSVC carries no due date); tenant priority rules have no
+  condition on the feed value yet; other exploit evidence sources (exploit
+  databases, PoC repositories) are planned and would reuse these columns with
+  their own source.
+
 ## Security
 
+- Feed exploitation evidence: `vuln_ssvc` is global reference data keyed by
+  the CVE id (natural key, no tenant column, filled only from the signed
+  release); every query that reads or writes findings for it filters on the
+  finding's `tenant_id`, and a queue row carries the finding's own tenant.
+  Poisoning risk is bounded by the signed stream (only CISA ADP values) and
+  the evidence shown with its source.
 - Settings are a security control: they decide what is P0 and when work is
   overdue. Changes are made through the settings routes (team admin with
   `settings:write`) and every one leaves a `scoring_changes` row.
@@ -374,6 +436,9 @@ per finding.
 
 Shipped here: recompute scoped to the CVEs whose EPSS or KEV status changed.
 
+Shipped here: CISA SSVC exploitation as a priority input, stored on the
+finding beside the scanner verdict, with a quiet baseline.
+
 Planned: the "why this priority / score" panels showing the version and
 "changed on <date> because <change>".
 
@@ -392,6 +457,9 @@ Planned: the "why this priority / score" panels showing the version and
 - `web/src/features/organization/components/scoring-impact-dialog.tsx`
 - `web/src/features/dashboard/components/ctem/scoring-change-note.tsx`
 - `internal/app/finding/scoring_summary.go`, `migrations/*_scoring_change_impacts.up.sql`
+- `pkg/domain/vulnerability/exploit_feed.go`, `internal/app/finding/exploit_feed.go`,
+  `internal/infra/postgres/ssvc_lookup.go`, `internal/infra/postgres/finding_exploit_feed_columns.go`,
+  `migrations/*_finding_exploit_feed.up.sql`, `internal/infra/postgres/scoring_feed_db_test.go`
 - `tests/integration/scoring_versions_test.go`, `tests/integration/sla_tighten_only_test.go`,
   `tests/integration/scoring_preview_test.go`, `tests/integration/scoring_trend_test.go`,
   `tests/integration/scoring_summary_test.go`, `tests/integration/scoring_intel_test.go`

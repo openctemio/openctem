@@ -1751,6 +1751,8 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	)
 	// Wire compensating controls into priority classification (RFC-005 Gap 6)
 	s.PriorityClassification.SetDataScope(s.DataScope)
+	// Feed exploitation evidence (CISA SSVC) as a priority input.
+	s.PriorityClassification.SetSSVCLookup(postgres.NewSSVCLookup(deps.DB))
 	s.PriorityClassification.SetControlLookup(postgres.NewCompensatingControlLookupRepo(deps.DB))
 
 	// Business-aligned prioritization: raise an asset's effective criticality to

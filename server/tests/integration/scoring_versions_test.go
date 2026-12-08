@@ -63,6 +63,7 @@ func newScoringFixture(t *testing.T) scoringFixture {
 		postgres.NewEPSSAdapter(ti.EPSS().(*postgres.EPSSRepository)),
 		postgres.NewKEVAdapter(ti.KEV().(*postgres.KEVRepository)),
 		postgres.NewPriorityRuleRepository(pdb), postgres.NewPriorityAuditRepository(pdb), logger.NewNop())
+	cls.SetSSVCLookup(postgres.NewSSVCLookup(db))
 	fx.cls = cls
 	fx.recl = reclassify.NewReclassifier(fx.findings, fx.assets, cls, logger.NewNop())
 	fx.recl.SetQueue(fx.scoring, fx.scoring)
