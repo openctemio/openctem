@@ -23,6 +23,7 @@ import { FieldError, fieldErrorProps } from '@/features/shared/components/forms/
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
+import { ChipList } from '@/features/assets/components/service-cells'
 import { Switch } from '@/components/ui/switch'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -333,6 +334,7 @@ export default function PriorityRulesPage() {
     () => [
       {
         accessorKey: 'name',
+        meta: { kind: 'name' },
         header: ({ column }) => (
           <DataTableColumnHeader
             column={column}
@@ -345,6 +347,7 @@ export default function PriorityRulesPage() {
       },
       {
         accessorKey: 'priority_class',
+        meta: { kind: 'priority' },
         header: ({ column }) => (
           <DataTableColumnHeader
             column={column}
@@ -357,29 +360,31 @@ export default function PriorityRulesPage() {
       },
       {
         id: 'conditions',
+        meta: { kind: 'tags' },
         header: t('prioritization.rules.col.conditions', 'Conditions'),
         enableSorting: false,
         cell: ({ row }) => {
           const conditions = row.original.conditions ?? []
+          if (conditions.length === 0)
+            return (
+              <span className="text-xs text-destructive">
+                {t('prioritization.rules.noConditions', 'No conditions: add one before enabling')}
+              </span>
+            )
           return (
-            <div className="flex flex-wrap gap-1">
-              {conditions.length === 0 ? (
-                <span className="text-xs text-destructive">
-                  {t('prioritization.rules.noConditions', 'No conditions: add one before enabling')}
-                </span>
-              ) : (
-                conditions.map((c, i) => (
-                  <Badge key={i} variant="outline">
-                    {describeCondition(c, t, locale)}
-                  </Badge>
-                ))
-              )}
-            </div>
+            <ChipList
+              label={t('prioritization.rules.conditionsLabel', 'conditions')}
+              items={conditions.map((c, i) => {
+                const text = describeCondition(c, t, locale)
+                return { key: `${i}`, text, node: <Badge variant="outline">{text}</Badge> }
+              })}
+            />
           )
         },
       },
       {
         accessorKey: 'evaluation_order',
+        meta: { kind: 'number' },
         header: ({ column }) => (
           <DataTableColumnHeader
             column={column}
@@ -390,6 +395,7 @@ export default function PriorityRulesPage() {
       },
       {
         id: 'active',
+        meta: { kind: 'status-edit' },
         header: t('prioritization.rules.col.active', 'Active'),
         enableSorting: false,
         cell: ({ row }) => (
@@ -406,6 +412,7 @@ export default function PriorityRulesPage() {
       },
       {
         id: 'actions',
+        meta: { kind: 'actions' },
         header: '',
         enableSorting: false,
         enableHiding: false,

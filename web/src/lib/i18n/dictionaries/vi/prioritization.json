@@ -235,6 +235,7 @@
   "prioritization.rules.cond.removeUnknown": "Xóa điều kiện không xác định",
   "prioritization.rules.cond.unknown": "Trường điều kiện không xác định: {field}. Hãy xóa điều kiện này để sửa quy tắc.",
   "prioritization.rules.cond.value": "Giá trị",
+  "prioritization.rules.conditionsLabel": "điều kiện",
   "prioritization.rules.create": "Tạo quy tắc",
   "prioritization.rules.description": "Tạo quy tắc để thay đổi mức ưu tiên được tính cho phát hiện, dựa trên điều kiện.",
   "prioritization.rules.dialog.createTitle": "Tạo quy tắc ưu tiên",

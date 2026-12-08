@@ -53,6 +53,7 @@
   "automations.columns.started": "Bắt đầu",
   "automations.columns.status": "Trạng thái",
   "automations.columns.steps": "Các bước",
+  "automations.columns.stepsLabel": "bước",
   "automations.columns.trigger": "Điều kiện kích hoạt",
   "automations.columns.workflow": "Quy trình",
   "automations.copyName": "{name} (bản sao)",
