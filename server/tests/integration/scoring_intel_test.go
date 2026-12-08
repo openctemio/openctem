@@ -277,15 +277,15 @@ func TestScoringIntel_SSVCExploitationFollowsTheFeed(t *testing.T) {
 	tid := fx.newTenant(t)
 	sfx := strings.ToUpper(strings.ReplaceAll(uuid.NewString()[:8], "-", ""))
 	cve := "CVE-2096-" + sfx
-	t.Cleanup(func() { _, _ = fx.db.Exec(`DELETE FROM vuln_ssvc WHERE cve_id = $1`, cve) })
+	t.Cleanup(func() { _, _ = fx.db.ExecContext(ctx, `DELETE FROM vuln_ssvc WHERE cve_id = $1`, cve) })
 
 	aid := fx.newAsset(t, tid, "github.com/acme/intel-ssvc-"+strings.ToLower(sfx))
 	fid := fx.newFinding(t, tid, aid, vulnerability.SeverityMedium, "intel-ssvc")
-	if _, err := fx.db.Exec(`INSERT INTO vuln_ssvc (cve_id, exploitation, updated_at, synced_at)
+	if _, err := fx.db.ExecContext(ctx, `INSERT INTO vuln_ssvc (cve_id, exploitation, updated_at, synced_at)
 		VALUES ($1, 'active', now() - interval '1 day', now())`, cve); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := fx.db.Exec(`UPDATE findings SET cve_id = $3, exploit_available = true WHERE tenant_id = $1 AND id = $2`,
+	if _, err := fx.db.ExecContext(ctx, `UPDATE findings SET cve_id = $3, exploit_available = true WHERE tenant_id = $1 AND id = $2`,
 		tid.String(), fid.String(), cve); err != nil {
 		t.Fatal(err)
 	}
@@ -294,7 +294,7 @@ func TestScoringIntel_SSVCExploitationFollowsTheFeed(t *testing.T) {
 		t.Helper()
 		var v, src sql.NullString
 		var scanner bool
-		if err := fx.db.QueryRow(`SELECT exploit_feed, exploit_feed_source, COALESCE(exploit_available, false)
+		if err := fx.db.QueryRowContext(ctx, `SELECT exploit_feed, exploit_feed_source, COALESCE(exploit_available, false)
 			FROM findings WHERE tenant_id = $1 AND id = $2`, tid.String(), fid.String()).Scan(&v, &src, &scanner); err != nil {
 			t.Fatal(err)
 		}
@@ -314,7 +314,7 @@ func TestScoringIntel_SSVCExploitationFollowsTheFeed(t *testing.T) {
 	}
 
 	// CISA drops the value.
-	if _, err := fx.db.Exec(`DELETE FROM vuln_ssvc WHERE cve_id = $1`, cve); err != nil {
+	if _, err := fx.db.ExecContext(ctx, `DELETE FROM vuln_ssvc WHERE cve_id = $1`, cve); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := fx.scoring.EnqueueIntelChanges(ctx); err != nil {

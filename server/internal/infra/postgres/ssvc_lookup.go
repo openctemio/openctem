@@ -33,33 +33,38 @@ const ssvcLookupMax = 10000
 func (l *SSVCLookup) GetByCVEIDs(ctx context.Context, cveIDs []string) (map[string]finding.SSVCData, error) {
 	out := make(map[string]finding.SSVCData)
 	for start := 0; start < len(cveIDs); start += ssvcLookupMax {
-		part := cveIDs[start:min(start+ssvcLookupMax, len(cveIDs))]
-		rows, err := l.db.QueryContext(ctx, `
-			SELECT s.cve_id, s.exploitation, s.updated_at,
-			       COALESCE(s.synced_at <= st.first_applied_at, false)
-			FROM vuln_ssvc s
-			LEFT JOIN vuln_ssvc_state st ON st.singleton
-			WHERE s.cve_id = ANY($1::text[])`, pq.Array(part))
-		if err != nil {
-			return nil, fmt.Errorf("ssvc lookup: %w", err)
-		}
-		for rows.Next() {
-			var (
-				id, expl string
-				upd      time.Time
-				baseline bool
-			)
-			if err := rows.Scan(&id, &expl, &upd, &baseline); err != nil {
-				_ = rows.Close()
-				return nil, fmt.Errorf("ssvc lookup scan: %w", err)
-			}
-			out[id] = finding.SSVCData{Exploitation: expl, Updated: upd, Baseline: baseline}
-		}
-		err = rows.Err()
-		_ = rows.Close()
-		if err != nil {
-			return nil, fmt.Errorf("ssvc lookup rows: %w", err)
+		if err := l.lookupPart(ctx, cveIDs[start:min(start+ssvcLookupMax, len(cveIDs))], out); err != nil {
+			return nil, err
 		}
 	}
 	return out, nil
+}
+
+// lookupPart reads one bounded slice of CVE ids into out.
+func (l *SSVCLookup) lookupPart(ctx context.Context, part []string, out map[string]finding.SSVCData) error {
+	rows, err := l.db.QueryContext(ctx, `
+		SELECT s.cve_id, s.exploitation, s.updated_at,
+		       COALESCE(s.synced_at <= st.first_applied_at, false)
+		FROM vuln_ssvc s
+		LEFT JOIN vuln_ssvc_state st ON st.singleton
+		WHERE s.cve_id = ANY($1::text[])`, pq.Array(part))
+	if err != nil {
+		return fmt.Errorf("ssvc lookup: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		var (
+			id, expl string
+			upd      time.Time
+			baseline bool
+		)
+		if err := rows.Scan(&id, &expl, &upd, &baseline); err != nil {
+			return fmt.Errorf("ssvc lookup scan: %w", err)
+		}
+		out[id] = finding.SSVCData{Exploitation: expl, Updated: upd, Baseline: baseline}
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("ssvc lookup rows: %w", err)
+	}
+	return nil
 }
