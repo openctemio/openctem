@@ -138,9 +138,9 @@ curl -X POST "$API/api/v1/ci/trust-configs" -H "Authorization: Bearer $SESSION" 
 |---|---|
 | One branch | `main` |
 | A family of branches | `release/*`, `feature/*` |
-| Ticket-key branches | `feature/SDLCLAB-*` |
+| Ticket-key branches | `feature/PROJ-*` |
 | Nested branches, any depth | `feature/**` (admits `feature/a` and `feature/team/x`, not `feature` itself) |
-| A pattern in the middle | `feature/SDLCLAB-*/**`, `team/*/feature/**`, `**/hotfix-*` |
+| A pattern in the middle | `feature/PROJ-*/**`, `team/*/feature/**`, `**/hotfix-*` |
 | Every branch and tag | leave empty, or `**` |
 | Every branch, no tags | `refs/heads/**` |
 | Every tag | `refs/tags/**` |
@@ -354,7 +354,7 @@ Open a configuration under **Connections**: **Health** says in one line how it i
 
 Every refused job is checked again against the rules as they are now. This is display only: nothing is admitted or re-run, and the next run is judged by the exchange as always. Identical jobs (same repository, branch or tag, event and reason) are one row with how many jobs and when the first and last came.
 
-- **Still refused**: jobs the current rules would still refuse, with the reason they would get now and a fix. A fix opens **Rules** with the change filled in and changes nothing until you save. For a branch in a folder you can allow the exact branch (`feature/SDLCLAB-7-template-mr`) or its family (`feature/*`).
+- **Still refused**: jobs the current rules would still refuse, with the reason they would get now and a fix. A fix opens **Rules** with the change filled in and changes nothing until you save. For a branch in a folder you can allow the exact branch (`feature/PROJ-7-template-mr`) or its family (`feature/*`).
 - **Allowed by the current rules** (folded): jobs refused before a rule change that the rules now let in, each with the entry that admits it ("Now allowed by feature/*"). They no longer count as refused anywhere on the page.
 
 A job refused for something no rule decides (a replayed token, missing claims, a pending repository approval, a run cap) stays under Still refused. A refusal recorded before this check existed is checked only for GitHub and GitLab, and moves to Allowed only when the rules certainly admit it. A GitLab merge request pipeline is checked on its source branch (`refs/heads/<source>`), as the exchange does.
