@@ -174,7 +174,7 @@ describe('TenableConnectorView', () => {
     const panel = screen.getByRole('region', { name: 'Coverage' })
     expect(within(panel).getByText('420 / 1000')).toBeTruthy()
     expect(
-      within(panel).getByRole('meter', { name: '420 of 1000 licensed IPs in use' })
+      within(panel).getByRole('meter', { name: '420 of 1,000 licensed IPs in use' })
     ).toBeTruthy()
     expect(within(panel).getByText('Running')).toBeTruthy()
     expect(within(panel).getByText('After the current batch')).toBeTruthy()

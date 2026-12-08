@@ -14,6 +14,7 @@ describe('formatDurationShort', () => {
     [3 * 86400 + 4 * 3600, '3d 4h'],
     [86400, '1d'],
     [-5, '0s'],
+    [640500 * 3600, '73y 42d'],
   ])('%i -> %s', (s, want) => {
     expect(formatDurationShort(s)).toBe(want)
   })
@@ -35,5 +36,6 @@ describe('formatBytes', () => {
     expect(formatBytes(512)).toBe('512 B')
     expect(formatBytes(123456)).toBe('121 KB')
     expect(formatBytes(1.5 * 1024 * 1024)).toBe('1.5 MB')
+    expect(formatBytes(8589934592)).toBe('8 GB')
   })
 })
