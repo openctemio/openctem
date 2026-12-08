@@ -433,7 +433,7 @@ func Open(r io.Reader, identities ...age.Identity) (*Kit, error) {
 		if errors.As(err, &noMatch) {
 			return nil, ErrWrongKey
 		}
-		return nil, fmt.Errorf("%w: %w", ErrDamaged, err)
+		return nil, fmt.Errorf("%w: not a readable age file", ErrDamaged)
 	}
 	k := &Kit{Files: map[string][]byte{}}
 	tr := tar.NewReader(dec)
@@ -445,7 +445,7 @@ func Open(r io.Reader, identities ...age.Identity) (*Kit, error) {
 			break
 		}
 		if err != nil {
-			return nil, fmt.Errorf("%w: %w", ErrDamaged, err)
+			return nil, fmt.Errorf("%w: the archive inside is cut short or changed", ErrDamaged)
 		}
 		if h.Typeflag != tar.TypeReg || h.Size > maxFileSize || !validName(h.Name) {
 			return nil, fmt.Errorf("%w: unexpected entry %q", ErrDamaged, h.Name)
@@ -456,7 +456,7 @@ func Open(r io.Reader, identities ...age.Identity) (*Kit, error) {
 		}
 		b, err := io.ReadAll(io.LimitReader(tr, maxFileSize+1))
 		if err != nil {
-			return nil, fmt.Errorf("%w: %w", ErrDamaged, err)
+			return nil, fmt.Errorf("%w: %s is cut short or changed", ErrDamaged, h.Name)
 		}
 		switch h.Name {
 		case "MANIFEST.json":
@@ -473,7 +473,7 @@ func Open(r io.Reader, identities ...age.Identity) (*Kit, error) {
 		return nil, fmt.Errorf("%w: no manifest", ErrDamaged)
 	}
 	if err := json.Unmarshal(manifest, &k.Manifest); err != nil {
-		return nil, fmt.Errorf("%w: manifest: %w", ErrDamaged, err)
+		return nil, fmt.Errorf("%w: the manifest is not valid", ErrDamaged)
 	}
 	if k.Manifest.Format != Format {
 		return nil, fmt.Errorf("%w: format %q is not %s", ErrDamaged, k.Manifest.Format, Format)
