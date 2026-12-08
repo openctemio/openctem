@@ -130,8 +130,9 @@ describe('automatic phone card: a stacked name is not cut by height', () => {
         getRowId={(r) => r.id}
       />
     )
-    const title = container.querySelector<HTMLElement>('[data-slot="mobile-card-title"]')!
-    expect(title.className).not.toMatch(/max-h-|(^|\s)h-\d|overflow-hidden/)
+    const title = container.querySelector<HTMLElement>('[data-slot="mobile-card-title-text"]')!
+    // A line clamp (its own overflow), never a height cap.
+    expect(title.className).not.toMatch(/max-h-|(^|\s)h-\d/)
     expect(title.className).toContain('[&_[data-slot=stacked-cell-primary]]:line-clamp-2')
     expect(title.className).toContain('[&_[data-slot=stacked-cell-secondary]]:line-clamp-2')
     expect(title.querySelector('[data-slot="stacked-cell-primary"]')).not.toBeNull()
@@ -154,7 +155,7 @@ describe('automatic phone card: a stacked name is not cut by height', () => {
         getRowId={(r) => r.id}
       />
     )
-    const title = container.querySelector<HTMLElement>('[data-slot="mobile-card-title"]')!
+    const title = container.querySelector<HTMLElement>('[data-slot="mobile-card-title-text"]')!
     expect(title.querySelector('[data-email-part]')).not.toBeNull()
     expect(title.className).toContain('[&_[data-email-part]]:inline')
   })
