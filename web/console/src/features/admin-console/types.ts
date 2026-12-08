@@ -849,6 +849,40 @@ export interface VersionCheckStatus {
   stale: boolean
 }
 
+/** Status of one key, certificate or signature root (GET /admin/keys). */
+export type KeyStatus = 'healthy' | 'expires_soon' | 'expired' | 'unknown'
+/** Where a key comes from. */
+export type KeySource = 'generated' | 'environment' | 'console' | 'derived'
+
+/** One entry of the installation's key inventory: public facts only, never key material. */
+export interface KeyInventoryEntry {
+  /** Stable id; the page translates by it. */
+  id: string
+  group: 'installation' | 'sensors' | 'sign_in'
+  /** Plain-words English purpose (the page's fallback text). */
+  purpose: string
+  kind: 'secret' | 'signing_key' | 'signature_root' | 'certificate_authority' | 'certificate'
+  algorithm?: string
+  key_ids?: string[]
+  fingerprint?: string
+  source: KeySource
+  /** The server setting that sets or overrides it. */
+  setting?: string
+  configured: boolean
+  created_at?: string
+  expires_at?: string
+  status: KeyStatus
+  never_rotate: boolean
+  count?: number
+  followed_by?: { sensors: number; sensors_online: number }
+}
+
+/** GET /admin/keys: the Keys and trust page (read-only). */
+export interface KeyInventory {
+  generated_at: string
+  items: KeyInventoryEntry[]
+}
+
 /** GET /admin/system: service health, storage, backup, certificates and version (any admin role, read-only; RFC-114). */
 export interface AdminSystem {
   services: {
