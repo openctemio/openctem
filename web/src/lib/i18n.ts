@@ -113,21 +113,55 @@ export function translate(
   // A page loads one catalog, so on a Vietnamese page the English string is
   // usually not there and the call's English fallback may predate its plural
   // block: then the usual count names are counts too.
+  // Any other whole number of four digits or more is a quantity too ("{done}
+  // of {total} steps", "{loaded} of {total}"), so a raw 2147483647 never
+  // lands in a sentence beside a grouped 2,147,483,647; numbers that name
+  // something (a port, a year, a version) are written as they are.
   const english = loaded.en?.[key]
   const counts = pluralNames(english ?? fallback ?? '')
-  if (english === undefined) for (const name of COUNT_NAMES) counts.add(name)
+  for (const name of COUNT_NAMES) counts.add(name)
   for (const [name, value] of Object.entries(all)) {
-    const shown =
-      typeof value === 'number' && counts.has(name) && Number.isFinite(value)
-        ? groupedNumber(value, locale)
-        : String(value)
-    str = str.split(`{${name}}`).join(shown)
+    str = str.split(`{${name}}`).join(shownVar(name, value, counts, locale))
   }
   return str
 }
 
 /** Variable names that hold a count wherever they appear. */
 const COUNT_NAMES = ['count', 'total']
+
+/**
+ * Variable names whose number is an identifier, not a quantity: grouping
+ * would turn port 8080 into "8,080" or the year 2026 into "2,026".
+ */
+const NOT_QUANTITY = new Set([
+  'port',
+  'year',
+  'version',
+  'v',
+  'minVersion',
+  'id',
+  'code',
+  'pid',
+  'seq',
+  'kid',
+  'cve',
+  'asn',
+])
+
+/** How one variable is written into a string. */
+function shownVar(
+  name: string,
+  value: string | number,
+  counts: Set<string>,
+  locale: string
+): string {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return String(value)
+  if (counts.has(name)) return groupedNumber(value, locale)
+  if (Number.isInteger(value) && Math.abs(value) >= 1000 && !NOT_QUANTITY.has(name)) {
+    return groupedNumber(value, locale)
+  }
+  return String(value)
+}
 
 /** The variables a string selects plural branches with. */
 function pluralNames(str: string): Set<string> {

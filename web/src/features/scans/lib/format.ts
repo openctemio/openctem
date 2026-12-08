@@ -1,5 +1,6 @@
 import { successRate } from './run-history'
 import { formatDate } from '@/lib/app-locale'
+import { formatDuration } from '@/lib/format-metric'
 
 /** "Oct 2, 03:41 PM"; "-" without a date. */
 export function formatScanDate(dateString?: string): string {
@@ -12,15 +13,10 @@ export function formatScanDate(dateString?: string): string {
   })
 }
 
-/** A run's duration in the largest two units (e.g. "3m 12s"); "-" without one. */
+/** A run's duration in the largest two units (e.g. "3m 12s", "2d 4h"); "-" without one. */
 export function formatScanDuration(ms?: number): string {
   if (!ms) return '-'
-  const seconds = Math.floor(ms / 1000)
-  const minutes = Math.floor(seconds / 60)
-  const hours = Math.floor(minutes / 60)
-  if (hours > 0) return `${hours}h ${minutes % 60}m`
-  if (minutes > 0) return `${minutes}m ${seconds % 60}s`
-  return `${seconds}s`
+  return formatDuration(ms, { from: 'ms', parts: 2 })
 }
 
 /**

@@ -4,6 +4,13 @@
  * `@/lib/format-date`), never with the browser's or a hard-coded locale.
  * A raw `toLocaleString()` printed "12840" or "Nov 18, 2026" on a Vietnamese
  * page.
+ *
+ * Counts, sizes and durations go through one formatter each: `formatNumber`
+ * (exact, grouped) or `formatCount` (headline, compact), `formatBytes` and
+ * `formatDuration`. A count printed straight into JSX showed "2147483647"
+ * beside "2,147,483,647"; a hand-rolled size stopped at MB ("8589934592.0
+ * MB") and a hand-rolled duration at hours ("640500h 15m"). The places not
+ * moved yet are listed in `number-format-debt.json`; that list only goes down.
  */
 import { describe, it, expect } from 'vitest'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
@@ -15,6 +22,7 @@ import {
   formatTime,
   setAppLocale,
 } from '@/lib/app-locale'
+import debt from './number-format-debt.json'
 
 const ROOTS = [join(process.cwd(), 'src'), join(process.cwd(), 'console', 'src')]
 const HELPERS = new Set([
@@ -91,4 +99,55 @@ describe('locale formatting', () => {
     expect(formatDateTime(null)).toBe('—')
     setAppLocale('en')
   })
+
+  it('prints no count straight into JSX: it goes through formatNumber or formatCount', () => {
+    expect(overDebt(files, RAW_COUNT, debt.rawCount)).toEqual([])
+  })
+
+  it('writes no size or duration by hand: formatBytes and formatDuration do', () => {
+    expect(overDebt(files, HAND_UNITS, debt.handRolledUnits)).toEqual([])
+  })
+
+  it('catches the shapes it guards', () => {
+    expect(RAW_COUNT.test('  cell: () => <span>{row.original.total_findings}</span>,')).toBe(true)
+    expect(RAW_COUNT.test('            {count}')).toBe(true)
+    expect(RAW_COUNT.test('<span>{formatNumber(row.original.assetCount)}</span>')).toBe(false)
+    expect(RAW_COUNT.test('  const { count } = props')).toBe(false)
+    expect(HAND_UNITS.test('return `${(bytes / 1024 / 1024).toFixed(1)} MB`')).toBe(true)
+    expect(HAND_UNITS.test('return `${hours}h ${minutes % 60}m`')).toBe(true)
+    expect(HAND_UNITS.test("return formatDuration(ms, { from: 'ms', parts: 2 })")).toBe(false)
+  })
 })
+
+/**
+ * A count-like value as a whole JSX child: `>{x.total_findings}<`, or `{count}`
+ * alone on its line. The last name decides: ...Count, ..._count, ...Total,
+ * total_..., count, total, and sizes (...Bytes, ..._size).
+ */
+const RAW_COUNT =
+  /(?:>\s*|^\s*)\{((?:[\w?!]+\.)*(?:\w*(?:Count|_count|Total|_total)|count|total|total_\w+|total[A-Z]\w*|\w*_size|\w*Bytes|bytes|size))\}(?=\s*(?:<|$))/
+
+/** A size or duration unit glued to an interpolation: `${n} MB`, `${h}h ${m}m`. */
+const HAND_UNITS = /\} ?(?:B|KB|MB|GB|TB|KiB|MiB|GiB)`|\} ?(?:h|d) \$\{|\}[hd]`/
+
+type Debt = Record<string, number>
+
+/** Files whose hits exceed their debt, and debts that are now too high (lower them). */
+function overDebt(files: { rel: string; src: string }[], re: RegExp, allowed: Debt): string[] {
+  const found: Debt = {}
+  for (const { rel, src } of files) {
+    if (HELPERS.has(rel)) continue
+    const n = src.split('\n').filter((line) => re.test(line)).length
+    if (n > 0) found[rel] = n
+  }
+  const out: string[] = []
+  for (const [rel, n] of Object.entries(found)) {
+    const max = allowed[rel] ?? 0
+    if (n > max) out.push(`${rel}: ${n} (debt ${max}); format it with the shared helper`)
+  }
+  for (const [rel, max] of Object.entries(allowed)) {
+    if ((found[rel] ?? 0) < max)
+      out.push(`${rel}: debt ${max}, now ${found[rel] ?? 0}; lower the debt`)
+  }
+  return out
+}
