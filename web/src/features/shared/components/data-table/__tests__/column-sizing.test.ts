@@ -495,3 +495,67 @@ describe('D6: no other column is cut while the name has room to give', () => {
     expect(w.get('type')!).toBeGreaterThanOrEqual(96)
   })
 })
+
+describe('the row controls are reserved before the other columns are fitted', () => {
+  // Measured at 1280 px on the duplicates queue (two buttons, 214 px) and the
+  // ready-to-close queue (two buttons, 237 px): held at the actions cap
+  // (200 px), the buttons were drawn over the cell before them.
+  it('gives a row of decision buttons its whole width when room is short', () => {
+    const cols: SizingColumn[] = [
+      { id: 'identity', kind: 'name', natural: 6368 },
+      { id: 'reason', kind: 'text', natural: 300 },
+      { id: 'keep', kind: 'asset', natural: 6684 },
+      { id: 'merge', kind: 'text', natural: 700 },
+      { id: 'actions', kind: 'actions', natural: 214 },
+    ]
+    const w = allocateColumnWidths(cols, 954)!
+    expect(w.get('actions')).toBe(214)
+    // The others gave way: the row still fits its frame.
+    expect(sum(w)).toBe(954)
+  })
+
+  it('reserves the buttons when the frame is held by whole values', () => {
+    const cols: SizingColumn[] = [
+      { id: 'select', kind: 'select', fixed: 40 },
+      { id: 'finding', kind: 'name', natural: 377 },
+      { id: 'severity', kind: 'severity', natural: 64 },
+      { id: 'review', kind: 'status', natural: 58 },
+      { id: 'method', kind: 'text', natural: 176 },
+      { id: 'tool', kind: 'text', natural: 40 },
+      { id: 'at', kind: 'datetime-recent', natural: 135 },
+      { id: 'actions', kind: 'actions', natural: 237 },
+    ]
+    const w = allocateColumnWidths(cols, 954)!
+    expect(w.get('actions')).toBe(237)
+    expect(sum(w)).toBe(954)
+  })
+
+  it('holds a decisions column past its kind cap at every width', () => {
+    for (const frame of [700, 1200, 2400]) {
+      const w = allocateColumnWidths(
+        [
+          { id: 'name', kind: 'name', natural: 900 },
+          { id: 'status', kind: 'status', natural: 120 },
+          { id: 'decide', kind: 'decisions', natural: KIND_SIZING.decisions.max + 40 },
+        ],
+        frame
+      )!
+      expect(w.get('decide')).toBe(KIND_SIZING.decisions.max + 40)
+    }
+  })
+
+  it('counts the buttons at their content when choosing columns to drop', () => {
+    const actions: SizingColumn = { id: 'actions', kind: 'actions', natural: 237 }
+    expect(columnFloor(actions)).toBe(237)
+    const out = columnsToDrop(
+      [
+        { id: 'name', kind: 'name', natural: 200 },
+        { id: 'flagged', kind: 'datetime-recent', natural: 140, drop: 1 },
+        actions,
+      ],
+      // Name 240 + 140 + 237 = 617: the buttons' 37 px over the cap drop the date.
+      600
+    )
+    expect(out).toContain('flagged')
+  })
+})
