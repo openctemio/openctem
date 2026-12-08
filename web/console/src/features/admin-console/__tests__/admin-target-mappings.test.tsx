@@ -123,7 +123,7 @@ describe('TargetMappingDialog', () => {
     const priority = screen.getByLabelText('Priority')
     await user.clear(priority)
     await user.type(priority, '0')
-    expect(screen.getByText('Between 1 and 1000')).toBeInTheDocument()
+    expect(screen.getByText('Between 1 and 1,000')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Create mapping' }))
     expect(createTargetMapping).not.toHaveBeenCalled()
   })

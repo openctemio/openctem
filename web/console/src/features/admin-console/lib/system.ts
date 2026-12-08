@@ -15,19 +15,8 @@ export function levelKey(level: number): LevelKey {
   return 'ok'
 }
 
-const UNITS = ['B', 'KiB', 'MiB', 'GiB', 'TiB', 'PiB']
-
-/** Binary size with one decimal above KiB. */
-export function formatBytes(n: number): string {
-  if (!Number.isFinite(n) || n < 0) return '-'
-  let v = n
-  let i = 0
-  while (v >= 1024 && i < UNITS.length - 1) {
-    v /= 1024
-    i++
-  }
-  return `${i === 0 ? v : v.toFixed(1)} ${UNITS[i]}`
-}
+/** Sizes are written by the shared formatter ("512 B", "8 GB"). */
+export { formatBytes } from '@/lib/format-metric'
 
 /** Whole days until a certificate expires (negative once expired). */
 export function daysLeft(seconds: number | undefined): number | null {

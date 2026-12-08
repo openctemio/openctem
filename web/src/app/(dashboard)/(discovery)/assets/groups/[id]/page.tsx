@@ -86,7 +86,7 @@ import { useTranslation } from '@/context/i18n-provider'
 import { useAssetTypeRegistry } from '@/features/asset-types/api/use-asset-type-registry'
 import { confirmName } from '@/lib/confirm-name'
 import { shareableLink } from '@/lib/org-link'
-import { formatDate } from '@/lib/app-locale'
+import { formatDate, formatNumber } from '@/lib/app-locale'
 
 /** Most severe first when sorted descending. */
 const SEVERITY_RANK: Record<string, number> = { critical: 5, high: 4, medium: 3, low: 2, info: 1 }
@@ -857,7 +857,9 @@ function AssetGroupDetailContent({ params }: PageProps) {
                             <div className="flex-1">
                               <div className="flex items-center justify-between mb-1">
                                 <span className="text-sm font-medium">{typeLabel(type)}</span>
-                                <span className="text-sm text-muted-foreground">{count}</span>
+                                <span className="text-sm text-muted-foreground">
+                                  {formatNumber(count)}
+                                </span>
                               </div>
                               <Progress
                                 value={(count / Math.max(safeAssets.length, 1)) * 100}
@@ -902,7 +904,7 @@ function AssetGroupDetailContent({ params }: PageProps) {
                           <div className="flex items-center gap-2">
                             <SeverityBadge severity={severity as GroupFinding['severity']} />
                           </div>
-                          <span className="font-medium tabular-nums">{count}</span>
+                          <span className="font-medium tabular-nums">{formatNumber(count)}</span>
                         </NextLink>
                       ))}
                     </div>

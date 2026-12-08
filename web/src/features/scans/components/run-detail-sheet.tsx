@@ -52,7 +52,7 @@ import { RunZoneSplitPanel } from './run-zone-split'
 import { WindowWaits } from '@/features/scan-windows'
 import { RunStageLanes } from './run-stage-lanes'
 import { RunTimeline } from './run-timeline'
-import { formatDateTime } from '@/lib/app-locale'
+import { formatDateTime, formatNumber } from '@/lib/app-locale'
 
 // Lazy: the run flow loads only when a workflow run is opened.
 const RunMap = dynamic(() => import('./run-map').then((m) => m.RunMap), {
@@ -202,7 +202,9 @@ export function RunDetailSheet({ runId, onOpenChange }: RunDetailSheetProps) {
                   data-testid="run-reported-findings"
                   aria-label={t('scans.runDetail.reportedFindings', 'Findings this run reported')}
                 >
-                  <MetaItem label={t('scans.runDetail.findings')}>{run.total_findings}</MetaItem>
+                  <MetaItem label={t('scans.runDetail.findings')}>
+                    {formatNumber(run.total_findings)}
+                  </MetaItem>
                 </Link>
               ) : null,
               progress ? (
