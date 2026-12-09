@@ -1,4 +1,5 @@
 import { appLocale } from '@/lib/app-locale'
+import { toKnownDate } from '@/lib/known-date'
 /**
  * Number, percentage, duration and time formatting for dashboard figures.
  * Everything is locale-aware (Intl), so "1,234" in English is "1.234" in
@@ -222,8 +223,8 @@ export function formatRelativeTime(
   /** `short` or `narrow` ("5m ago") for one-line meta text on narrow screens. */
   style: Intl.RelativeTimeFormatStyle = 'long'
 ): string {
-  const d = date == null ? null : typeof date === 'string' ? new Date(date) : date
-  if (!d || Number.isNaN(d.getTime())) return '—'
+  const d = toKnownDate(date)
+  if (!d) return '—'
   let value = (d.getTime() - now.getTime()) / 1000
   let rtf: Intl.RelativeTimeFormat
   try {
@@ -250,8 +251,8 @@ export function formatTimeAgo(
   now: Date = new Date(),
   style: Intl.RelativeTimeFormatStyle = 'long'
 ): string {
-  const d = date == null ? null : typeof date === 'string' ? new Date(date) : date
-  if (!d || Number.isNaN(d.getTime())) return '—'
+  const d = toKnownDate(date)
+  if (!d) return '—'
   return formatRelativeTime(d.getTime() > now.getTime() ? now : d, locale, now, style)
 }
 
@@ -260,8 +261,8 @@ export function formatCalendarDate(
   date: string | Date | null | undefined,
   locale: string = appLocale()
 ): string {
-  const d = date == null ? null : typeof date === 'string' ? new Date(date) : date
-  if (!d || Number.isNaN(d.getTime())) return '—'
+  const d = toKnownDate(date)
+  if (!d) return '—'
   try {
     return new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(d)
   } catch {
@@ -274,8 +275,8 @@ export function formatAbsoluteTime(
   date: string | Date | null | undefined,
   locale: string = appLocale()
 ): string {
-  const d = date == null ? null : typeof date === 'string' ? new Date(date) : date
-  if (!d || Number.isNaN(d.getTime())) return ''
+  const d = toKnownDate(date)
+  if (!d) return ''
   try {
     return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(d)
   } catch {
@@ -288,8 +289,8 @@ export function ageMs(
   asOf: string | Date | null | undefined,
   now: Date = new Date()
 ): number | null {
-  const d = asOf == null ? null : typeof asOf === 'string' ? new Date(asOf) : asOf
-  if (!d || Number.isNaN(d.getTime())) return null
+  const d = toKnownDate(asOf)
+  if (!d) return null
   return now.getTime() - d.getTime()
 }
 
