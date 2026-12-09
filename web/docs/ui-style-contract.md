@@ -185,9 +185,12 @@ its ellipsis). Widths hold the cell padding, so the visible columns' widths add 
 A second label beside the name in the same cell (an asset's type) is shown only when the cell has
 room for both (the cell is a size container): at the floor the name gets the width, and the label moves
 into the name's tooltip.
-A cell's second fact (a reason or a time under a state, marks under a name) goes on a line under its
-first (`StackedCell`; `secondaryLines={2}` lets a reason wrap rather than end in an ellipsis), never
-cut beside it. A cell shows one status chip at most (the worst of what it knows, the rest in its hover
+A cell's second fact (a reason or a time beside a state, a description beside a name) is drawn by
+`StackedCell`. In a table row at the default (40 px) or compact (32 px) density it follows the first on
+the same line, muted, and gives way first: it takes only the room the first leaves and ends in its
+ellipsis with its full text in the cell's title (two lines in a 40 px row touched the row's edges). At
+the comfortable (52 px) density, in a phone card and outside a table it goes on a line under the first
+(`secondaryLines={2}` lets a reason wrap there rather than end in an ellipsis). A cell shows one status chip at most (the worst of what it knows, the rest in its hover
 text), a list of names shows the first ones then "+N" with all of them on hover, and a value no row
 reports is a quiet dash with the words in its hover text.
 

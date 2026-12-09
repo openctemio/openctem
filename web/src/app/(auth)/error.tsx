@@ -9,6 +9,7 @@ import Link from '@/components/link'
 import { Loader2 } from 'lucide-react'
 import { EntryActions, EntryCard, EntryHeader } from '@/components/entry'
 import { Button } from '@/components/ui/button'
+import { navigateAfterSessionChange } from '@/lib/session-navigation'
 
 interface ErrorProps {
   error: Error & { digest?: string; statusCode?: number; code?: string }
@@ -63,7 +64,7 @@ export default function AuthError({ error, reset }: ErrorProps) {
       setIsRedirecting(true)
 
       // Use hard redirect to clear state and pick up new cookies
-      window.location.href = '/login'
+      navigateAfterSessionChange('/login', { replace: true })
     }
   }, [error])
 

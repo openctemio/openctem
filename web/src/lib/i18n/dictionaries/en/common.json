@@ -110,6 +110,7 @@
   "common.editNamed": "Edit {name}",
   "common.empty.noResults": "No results",
   "common.empty.noResultsHint": "Nothing matches the search or filters.",
+  "common.emptyDue.title": "No due date",
   "common.export": "Export",
   "common.failedToLoad": "Couldn't load {title}",
   "common.filePicker.choose": "Choose a file",

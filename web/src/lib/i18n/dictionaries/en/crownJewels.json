@@ -55,6 +55,7 @@
   "crownJewels.metric.exposed": "Internet-exposed",
   "crownJewels.metric.total": "Crown jewels",
   "crownJewels.no": "No",
+  "crownJewels.noSeverityTitle": "No findings are linked to this crown jewel",
   "crownJewels.none": "None",
   "crownJewels.notExposed": "Not exposed",
   "crownJewels.search.aria": "Search crown jewels",
