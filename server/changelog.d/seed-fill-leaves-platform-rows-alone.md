@@ -4,4 +4,4 @@
 - Generated values never mark a synthetic row as a system, built-in, global or platform row, nor give it a platform scope.
 - The writing profiles refuse a database that holds any organization other than the system tenant and `seedfull-*` tenants.
 - A database test fingerprints every platform row and the built-in roles' permissions before and after a full fill.
-- Docs: `server/scripts/seeds/README.md` (Safety)
+- Docs: server/scripts/seeds/README.md (Safety)
