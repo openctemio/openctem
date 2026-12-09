@@ -284,12 +284,27 @@ export function allocateColumnWidths(
   let gap = Math.floor(frame) - sum()
 
   if (gap > 0) {
-    // (a) Content longer than its cap: give it its content first.
-    const cut = cols
-      .filter((c) => !c.fixed && c.natural > c.desired)
-      .map((c) => ({ id: c.id, weight: Math.max(1, c.weight), room: c.natural - c.desired }))
-    for (const [id, add] of distribute(gap, cut)) widths.set(id, widths.get(id)! + add)
-    gap = Math.floor(frame) - sum()
+    // (a) Content longer than its cap: give it its content first, the other
+    // values before the titles (a run count with its rate was cut beside a
+    // long name that shared this room by its weight and took most of it).
+    for (const titles of [false, true]) {
+      const cut = cols
+        .filter(
+          (c) =>
+            !c.fixed &&
+            TITLE_KINDS.has(c.kind) === titles &&
+            widths.get(c.id)! < c.natural &&
+            c.natural > c.desired
+        )
+        .map((c) => ({
+          id: c.id,
+          weight: Math.max(1, c.weight),
+          room: c.natural - widths.get(c.id)!,
+        }))
+      for (const [id, add] of distribute(gap, cut)) widths.set(id, widths.get(id)! + add)
+      gap = Math.floor(frame) - sum()
+      if (gap <= 0) break
+    }
     // (b) The row's name takes what the frame has over (decision D6): it is
     // the one column that flexes, so the other columns, each as wide as its
     // content, and the row menu sit together at the row's end instead of

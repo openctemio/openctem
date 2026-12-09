@@ -226,7 +226,7 @@ export default function CompensatingControlsPage() {
             title={t('validation.controls.col.name', 'Name')}
           />
         ),
-        cell: ({ row }) => <span className="font-medium">{row.original.name}</span>,
+        cell: ({ row }) => <p className="truncate font-medium">{row.original.name}</p>,
       },
       {
         accessorKey: 'control_type',

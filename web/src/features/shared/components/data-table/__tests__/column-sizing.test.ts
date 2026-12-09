@@ -120,6 +120,20 @@ describe('allocateColumnWidths', () => {
     expect(sum(w)).toBe(2400)
   })
 
+  it('gives a value longer than its cap its content before a long name takes any', () => {
+    // A run count with its success rate (218 natural, cap 136) beside a long
+    // name: the count was cut at 198 while the name took 888 px.
+    const cols: SizingColumn[] = [
+      { id: 'name', kind: 'name', natural: 1500 },
+      { id: 'runs', kind: 'number', natural: 218 },
+      { id: 'last', kind: 'datetime-recent', natural: 108 },
+      { id: 'actions', kind: 'actions', natural: 54 },
+    ]
+    const w = allocateColumnWidths(cols, 1200, 1920)!
+    expect(w.get('runs')).toBe(218)
+    expect(sum(w)).toBe(1200)
+  })
+
   it('shrinks the flexible columns first, whole values never below content', () => {
     const w = allocateColumnWidths(findings(900, 300), 1000, 1280)!
     expect(sum(w)).toBe(1000)
