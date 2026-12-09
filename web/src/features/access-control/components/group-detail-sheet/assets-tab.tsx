@@ -1,5 +1,6 @@
 import { useTranslation } from '@/context/i18n-provider'
 import { Button } from '@/components/ui/button'
+import { IconButton } from '@/components/ui/icon-button'
 import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
@@ -192,22 +193,24 @@ export function AssetsTab({
             })}
           </span>
           <div className="flex items-center gap-1">
-            <Button
+            <IconButton
+              label={t('common.table.previousPage', 'Previous page')}
               size="icon-sm"
               variant="outline"
               disabled={offset === 0}
               onClick={() => onPageChange(Math.max(0, offset - limit))}
             >
               <ChevronLeft className="h-4 w-4" />
-            </Button>
-            <Button
+            </IconButton>
+            <IconButton
+              label={t('common.table.nextPage', 'Next page')}
               size="icon-sm"
               variant="outline"
               disabled={offset + limit >= totalCount}
               onClick={() => onPageChange(offset + limit)}
             >
               <ChevronRight className="h-4 w-4" />
-            </Button>
+            </IconButton>
           </div>
         </div>
       )}

@@ -2000,6 +2000,7 @@ function SettingsTab({ repository, onDelete }: { repository: Repository; onDelet
                   <GitBranch className="h-3 w-3" />
                   {pattern}
                   <button
+                    aria-label={t('common.removeNamed', 'Remove {name}', { name: pattern })}
                     className="ms-1 hover:text-destructive"
                     onClick={() => handleRemovePattern(pattern)}
                   >

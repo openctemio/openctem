@@ -8,6 +8,7 @@ import { HealthStatus } from '@/components/ui/health-status'
 import { SeverityBadge } from '@/components/ui/severity-badge'
 import type { HealthState } from '@/lib/health-colors'
 import { Button } from '@/components/ui/button'
+import { IconButton } from '@/components/ui/icon-button'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import {
@@ -133,9 +134,9 @@ export function NotificationEvents({ integrationId, limit = 10 }: NotificationEv
             )}
           </Button>
         </CollapsibleTrigger>
-        <Button
+        <IconButton
+          label={t('common.refresh', 'Refresh')}
           variant="ghost"
-          size="icon"
 
           onClick={(e) => {
             e.stopPropagation()
@@ -144,7 +145,7 @@ export function NotificationEvents({ integrationId, limit = 10 }: NotificationEv
           disabled={isLoading}
         >
           <RefreshCw className={cn('h-3 w-3', isLoading && 'animate-spin')} />
-        </Button>
+        </IconButton>
       </div>
 
       <CollapsibleContent className="space-y-2">
