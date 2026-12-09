@@ -236,6 +236,7 @@
   "prioritization.rules.cond.removeUnknown": "Remove unknown condition",
   "prioritization.rules.cond.unknown": "Unknown condition field {field}. Remove it to edit this rule.",
   "prioritization.rules.cond.value": "Value",
+  "prioritization.rules.conditionsLabel": "conditions",
   "prioritization.rules.create": "Create rule",
   "prioritization.rules.description": "Define rules that override the calculated finding priority based on conditions.",
   "prioritization.rules.dialog.createTitle": "Create priority rule",

@@ -296,11 +296,13 @@ function Runs({ pipelineId }: { pipelineId: string }) {
     {
       id: 'verdict',
       header: t('scans.ci.col.verdict', 'Verdict'),
+      meta: { kind: 'status' },
       cell: ({ row }) => <VerdictBadge verdict={row.original.verdict} />,
     },
     {
       id: 'started',
       header: t('scans.ci.col.started', 'Started'),
+      meta: { kind: 'datetime-recent' },
       cell: ({ row }) => <RelativeTime date={row.original.created_at} past />,
     },
   ]
