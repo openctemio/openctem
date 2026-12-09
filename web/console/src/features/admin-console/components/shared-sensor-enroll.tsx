@@ -32,6 +32,7 @@ import type { SharedSensorEnrollmentToken } from '../api/use-scan-policy'
 import { AdminConfirmDialog } from './admin-confirm-dialog'
 import { RoleRequiredNotice } from './role-required-notice'
 import { formatDateTime } from '@/lib/app-locale'
+import { BreakText } from '@/features/shared/components/break-text'
 
 export const SHARED_SENSOR_TOKEN_ENV = 'SENSOR_INSTANCE_ENROLLMENT_TOKEN'
 
@@ -155,8 +156,8 @@ export function SharedSensorEnroll({ canEdit, onIssue }: SharedSensorEnrollProps
           {issued && (
             <DialogBody className="space-y-2">
               <div className="flex min-w-0 items-center gap-2">
-                <code className="min-w-0 flex-1 rounded bg-muted px-2 py-1.5 text-code break-all select-all">
-                  {`${SHARED_SENSOR_TOKEN_ENV}=${issued.token}`}
+                <code className="min-w-0 flex-1 rounded bg-muted px-2 py-1.5 text-code [overflow-wrap:anywhere] select-all">
+                  <BreakText>{`${SHARED_SENSOR_TOKEN_ENV}=${issued.token}`}</BreakText>
                 </code>
                 <Button
                   type="button"

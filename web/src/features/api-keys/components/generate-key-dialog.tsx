@@ -37,6 +37,7 @@ import { usePermissionLabel } from '@/lib/use-permission-label'
 import { useApiKeyPolicy } from '../api/use-api-keys'
 import { expiryOptionsFor } from '../lib/expiry'
 import type { CreateAPIKeyRequest } from '../types/api-key.types'
+import { BreakText } from '@/features/shared/components/break-text'
 
 /**
  * Scopes offered when minting a key. Keys are read-only, so only read scopes are
@@ -226,7 +227,9 @@ export function RevealKeyDialog({ value, onClose }: { value: string; onClose: ()
         </DialogHeader>
         <DialogBody>
           <div className="bg-muted flex items-center gap-2 rounded-md p-3">
-            <code className="flex-1 break-all text-xs">{value}</code>
+            <code className="flex-1 [overflow-wrap:anywhere] text-xs">
+              <BreakText>{value}</BreakText>
+            </code>
             <Button
               size="icon"
               variant="ghost"

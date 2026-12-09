@@ -81,6 +81,7 @@ import { Download, ListChecks, MoreHorizontal, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { exportToCsv } from '@/hooks/use-csv-export'
 import { getErrorMessage } from '@/lib/api/error-handler'
+import { formatNumber } from '@/lib/app-locale'
 import {
   RUN_EXPORT_CAP,
   RUN_EXPORT_FIELDS,
@@ -132,7 +133,7 @@ function CountedLabel({ label, count }: { label: string; count?: number }) {
     <span className="flex min-w-0 items-center justify-between gap-2">
       <span className="min-w-0 truncate">{label}</span>
       {count !== undefined && (
-        <span className="shrink-0 tabular-nums text-muted-foreground">{count}</span>
+        <span className="shrink-0 tabular-nums text-muted-foreground">{formatNumber(count)}</span>
       )}
     </span>
   )
@@ -305,7 +306,7 @@ function ScanRunsTable() {
         ),
         cell: ({ row }) =>
           row.original.total_findings > 0 ? (
-            <span className="tabular-nums">{row.original.total_findings}</span>
+            <span className="tabular-nums">{formatNumber(row.original.total_findings)}</span>
           ) : (
             <EmptyCell />
           ),

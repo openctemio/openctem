@@ -159,7 +159,10 @@ function ExploitCard({ alert }: { alert: EmergingThreatDetail }) {
       t('emergingThreats.detail.kev'),
       alert.in_kev
         ? alert.kev_date_added
-          ? t('emergingThreats.detail.kevAdded', undefined, { date: alert.kev_date_added })
+          ? t('emergingThreats.detail.kevAdded', undefined, {
+              // A calendar day (YYYY-MM-DD): read in UTC so no time zone moves it.
+              date: formatDate(alert.kev_date_added, { dateStyle: 'medium', timeZone: 'UTC' }),
+            })
           : t('emergingThreats.detail.yes')
         : t('emergingThreats.detail.no'),
     ],

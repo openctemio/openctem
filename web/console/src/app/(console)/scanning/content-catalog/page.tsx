@@ -44,6 +44,7 @@ import {
 } from '@console/features/admin-console/components/content-catalog-dialogs'
 import { useAdmin } from '@console/features/admin-console/components/admin-console-shell'
 import { adminHas } from '@console/features/admin-console/types'
+import { BreakText } from '@/features/shared/components/break-text'
 
 /**
  * A catalog package on a phone. Fixed slots, never a label/value grid; a tap
@@ -451,7 +452,9 @@ export default function ContentCatalogPage() {
         <Sheet open={!!open} onOpenChange={(o) => !o && setOpen(null)}>
           <SheetContent className="w-full sm:max-w-lg">
             <SheetHeader>
-              <SheetTitle className="break-all font-mono text-base">{open}</SheetTitle>
+              <SheetTitle className="[overflow-wrap:anywhere] font-mono text-base">
+                <BreakText>{open}</BreakText>
+              </SheetTitle>
               <SheetDescription>
                 {t(
                   'admin.catalog.versionsDesc',

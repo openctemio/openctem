@@ -1,6 +1,8 @@
 'use client'
 
 import { humanizeIdentifier } from '@/lib/humanize-identifier'
+import { formatBytes } from '@/lib/format-metric'
+import { formatNumber } from '@/lib/app-locale'
 import { useMemo, useState } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
 import { ChevronRight, Copy, Download, Info } from 'lucide-react'
@@ -48,17 +50,12 @@ import {
 import { ContentLintReportView } from '@console/features/admin-console/components/content-lint-report'
 import { adminHas } from '@console/features/admin-console/types'
 import { safeHref } from '@/lib/safe-href'
+import { BreakText } from '@/features/shared/components/break-text'
 
 const CHANNELS = ['stable', 'canary'] as const
 
 function shortDigest(d: string): string {
   return `${d.slice(0, 15)}…`
-}
-
-function formatBytes(n?: number): string {
-  if (!n) return '-'
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(0)} KiB`
-  return `${(n / 1024 / 1024).toFixed(1)} MiB`
 }
 
 /** Plain labels for a pack's kind, trust tier and channel (unknown values read as words). */
@@ -338,11 +335,13 @@ export default function ContentPacksPage() {
             <>
               <p className="text-body text-muted-foreground">
                 {key.data.algorithm}, {t('admin.cp.keyId', 'key id')}{' '}
-                <code className="text-code break-all">{key.data.key_id}</code>
+                <code className="text-code [overflow-wrap:anywhere]">
+                  <BreakText>{key.data.key_id}</BreakText>
+                </code>
               </p>
               <div className="flex flex-col gap-2 sm:flex-row sm:items-start">
-                <code className="block min-w-0 flex-1 rounded bg-muted p-2 text-code break-all select-all">
-                  {key.data.public_key}
+                <code className="block min-w-0 flex-1 rounded bg-muted p-2 text-code [overflow-wrap:anywhere] select-all">
+                  <BreakText>{key.data.public_key}</BreakText>
                 </code>
                 <Button
                   variant="outline"
@@ -419,13 +418,15 @@ export default function ContentPacksPage() {
               </div>
               <DetailFieldGrid>
                 <DetailField label={t('admin.cp.digest', 'Digest')} full>
-                  <code className="text-xs break-all select-all">{opened.digest}</code>
+                  <code className="text-xs [overflow-wrap:anywhere] select-all">
+                    <BreakText>{opened.digest}</BreakText>
+                  </code>
                 </DetailField>
                 <DetailField label={t('admin.cp.size', 'Size')}>
-                  {formatBytes(opened.size_bytes)}
+                  {opened.size_bytes ? formatBytes(opened.size_bytes) : <EmptyCell />}
                 </DetailField>
                 <DetailField label={t('admin.cp.fileCount', 'Files')}>
-                  <span className="tabular-nums">{opened.file_count}</span>
+                  <span className="tabular-nums">{formatNumber(opened.file_count)}</span>
                 </DetailField>
                 <DetailField label={t('admin.cp.source', 'Source')} full>
                   {opened.source === 'https' ? (
