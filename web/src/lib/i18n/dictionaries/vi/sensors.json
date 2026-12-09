@@ -107,7 +107,7 @@
   "sensors.cells.toolInstalled": "đã cài",
   "sensors.cells.toolNotInstalled": "chưa cài",
   "sensors.cells.tools": "Công cụ",
-  "sensors.cells.toolsNone": "không có",
+  "sensors.cells.toolsNoneTitle": "Sensor không báo công cụ quét nào đã cài",
   "sensors.cells.versionAvailable": "Đã có {latest}",
   "sensors.cells.versionTag.latest": "Mới nhất",
   "sensors.cells.versionTag.securityUpdate": "Cập nhật bảo mật",

@@ -146,7 +146,7 @@
   "remediationCampaigns.tasks.count.one": "1 task",
   "remediationCampaigns.tasks.count.other": "{count, plural, one {# task} other {# tasks}}",
   "remediationCampaigns.tasks.hidden": "{count} hidden",
-  "remediationCampaigns.tasks.noneYet": "none yet",
+  "remediationCampaigns.tasks.noneYetTitle": "No tasks yet",
   "remediationCampaigns.tasks.overdue": "{count} overdue",
   "remediationCampaigns.title": "Campaigns",
   "remediationCampaigns.toast.canceled": "Campaign canceled",

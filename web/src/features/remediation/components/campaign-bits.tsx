@@ -4,6 +4,7 @@
 
 import { useCallback } from 'react'
 import { useTranslation } from '@/context/i18n-provider'
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { EmptyDue } from '@/features/shared/components/empty-due'
 import { useOwnerNames } from '@/features/remediation-hub/api/use-owner-names'
 import { cn } from '@/lib/utils'
@@ -167,7 +168,7 @@ export function CampaignTasksCell({
   const { t } = useTranslation()
   const n = summary.tasks
   if (n === 0 && summary.hidden_tasks === 0) {
-    return <span className="text-muted-foreground">{t('remediationCampaigns.tasks.noneYet')}</span>
+    return <EmptyCell title={t('remediationCampaigns.tasks.noneYetTitle', 'No tasks yet')} />
   }
   const count = t(`remediationCampaigns.tasks.count.${n === 1 ? 'one' : 'other'}`, undefined, {
     count: n,

@@ -16,7 +16,7 @@ export function SSOPostureBadges({ org }: { org: AdminOrganization }) {
   if (parts.length === 0) {
     return (
       <EmptyCell
-        className="text-sm"
+        className="text-body"
         title={t(
           'admin.ssoPostureBadges.noneTitle',
           'No single sign-on is set up for this organization'

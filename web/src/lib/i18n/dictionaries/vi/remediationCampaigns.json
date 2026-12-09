@@ -146,7 +146,7 @@
   "remediationCampaigns.tasks.count.one": "1 tác vụ",
   "remediationCampaigns.tasks.count.other": "{count} tác vụ",
   "remediationCampaigns.tasks.hidden": "{count} bị ẩn",
-  "remediationCampaigns.tasks.noneYet": "chưa có",
+  "remediationCampaigns.tasks.noneYetTitle": "Chưa có tác vụ nào",
   "remediationCampaigns.tasks.overdue": "{count} quá hạn",
   "remediationCampaigns.title": "Chiến dịch",
   "remediationCampaigns.toast.canceled": "Đã hủy chiến dịch",

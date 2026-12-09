@@ -107,7 +107,7 @@
   "sensors.cells.toolInstalled": "installed",
   "sensors.cells.toolNotInstalled": "not installed",
   "sensors.cells.tools": "Tools",
-  "sensors.cells.toolsNone": "none",
+  "sensors.cells.toolsNoneTitle": "The sensor reports no installed scanning tools",
   "sensors.cells.versionAvailable": "{latest} is available",
   "sensors.cells.versionTag.latest": "Latest",
   "sensors.cells.versionTag.securityUpdate": "Security update",
