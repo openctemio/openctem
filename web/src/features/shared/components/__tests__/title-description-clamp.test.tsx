@@ -31,8 +31,25 @@ vi.mock('next/dynamic', async () => {
 const LONG_TITLE = `${'Payments platform database primary '.repeat(9)}end`.slice(0, 300)
 const LONG_TEXT = 'A description that a person typed into the record. '.repeat(40).trim()
 
+/**
+ * `line-clamp-N` only cuts a block that keeps `display: -webkit-box` and
+ * `overflow: hidden`. A class next to it that sets display, overflow or
+ * no-wrap (flex, block, truncate, whitespace-nowrap) silently brings back
+ * the whole text, and jsdom has no stylesheet to show it, so the classes the
+ * heading ends with are checked instead.
+ */
+const CLAMP_BREAKERS =
+  /^(?:max-sm:|sm:|md:)?(?:flex|inline-flex|grid|inline-grid|block|inline|inline-block|contents|table|hidden|truncate|whitespace-nowrap|text-ellipsis|overflow-(?:visible|auto|scroll|clip)|line-clamp-none)$/
+
+function expectClampClasses(el: HTMLElement, lines: number) {
+  const classes = el.className.split(/\s+/).filter(Boolean)
+  expect(classes).toContain(`line-clamp-${lines}`)
+  expect(classes.filter((c) => /^line-clamp-/.test(c))).toEqual([`line-clamp-${lines}`])
+  expect(classes.filter((c) => CLAMP_BREAKERS.test(c))).toEqual([])
+}
+
 function expectClampedHeading(heading: HTMLElement, lines: number, full: string) {
-  expect(heading.className).toContain(`line-clamp-${lines}`)
+  expectClampClasses(heading, lines)
   expect(heading).toHaveAttribute('title', full)
   const toggle = screen.getByRole('button', { name: 'Show more' })
   // The button is never inside the heading: its words are not the title's name.
@@ -70,6 +87,48 @@ describe('titles and descriptions are clamped', () => {
 
   it('page header: a record name as the title shows two lines', () => {
     render(<PageHeader title={LONG_TITLE} />)
+    expectClampedHeading(screen.getByRole('heading', { level: 1 }), 2, LONG_TITLE)
+  })
+
+  // The asset group page: a record name as the title with edit and menu
+  // actions beside it, the description as a node.
+  it('page header with actions: the title still shows two lines', () => {
+    render(
+      <PageHeader title={LONG_TITLE} description={<span>chips</span>}>
+        <button type="button">Edit</button>
+        <button type="button">More</button>
+      </PageHeader>
+    )
+    expectClampedHeading(screen.getByRole('heading', { level: 1 }), 2, LONG_TITLE)
+  })
+
+  it('page header with a title action: the title shows two lines', () => {
+    render(
+      <PageHeader title={LONG_TITLE} titleAction={<button type="button">Switch</button>}>
+        <button type="button">Edit</button>
+      </PageHeader>
+    )
+    expectClampedHeading(screen.getByRole('heading', { level: 1 }), 2, LONG_TITLE)
+  })
+
+  it('page header with a view switcher: the title shows two lines', () => {
+    render(
+      <PageHeader title={LONG_TITLE} viewSwitcher={<button type="button">Grid</button>}>
+        <button type="button">Add</button>
+      </PageHeader>
+    )
+    expectClampedHeading(screen.getByRole('heading', { level: 1 }), 2, LONG_TITLE)
+  })
+
+  it('record page header with actions: the title shows two lines', () => {
+    render(
+      <DetailPageHeader
+        title={LONG_TITLE}
+        parent={{ href: '/assets', label: 'Assets' }}
+        chips={<span>chip</span>}
+        primary={<button type="button">Retest</button>}
+      />
+    )
     expectClampedHeading(screen.getByRole('heading', { level: 1 }), 2, LONG_TITLE)
   })
 
