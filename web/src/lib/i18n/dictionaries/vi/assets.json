@@ -1508,7 +1508,7 @@
   "assets.triage.badge.inScope": "Trong phạm vi",
   "assets.triage.badge.inScopeHint": "Có mục phạm vi bao phủ; các lượt quét có thể tiếp cận.",
   "assets.triage.badge.internal": "Nội bộ",
-  "assets.triage.badge.internalHint": "Mục tiêu riêng hoặc nội bộ. Vùng quét của nó quyết định cảm biến nào quét.",
+  "assets.triage.badge.internalHint": "Mục tiêu riêng hoặc nội bộ. Vùng quét của nó quyết định sensor nào quét.",
   "assets.triage.badge.notInScope": "Ngoài phạm vi",
   "assets.triage.badge.outsideScopeScannedHint": "Chưa có mục phạm vi nào bao phủ. Thiết lập cho tài sản ngoài phạm vi vẫn cho phép các lượt quét kiểm tra nó. Thêm vào phạm vi để quét như tài sản của bạn, hoặc đánh dấu ngoài phạm vi.",
   "assets.triage.badge.passiveOnlyHint": "Tài sản này do quá trình phát hiện tìm thấy và chưa có mục phạm vi nào bao phủ, nên chỉ được kiểm tra thụ động. Thêm vào phạm vi để quét, hoặc đánh dấu ngoài phạm vi.",
