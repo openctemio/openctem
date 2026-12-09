@@ -9,6 +9,7 @@ import { useTranslation } from '@/context/i18n-provider'
 import { ErrorState, RelativeTime } from '@/features/shared'
 import { useLifecycleVersions, type LifecycleVersion } from '../../api/use-finding-lifecycles'
 import { PublishDialog } from './publish-dialog'
+import { EmptyState } from '@/features/shared/components/empty-state'
 
 interface LifecycleVersionsProps {
   lifecycleId: string
@@ -36,9 +37,7 @@ export function LifecycleVersions({ lifecycleId, canWrite, onPublished }: Lifecy
   const versions = [...(data.data ?? [])].sort((a, b) => b.version - a.version)
   if (versions.length === 0) {
     return (
-      <p className="text-sm text-muted-foreground">
-        {t('findingLifecycle.versions.empty', 'No versions yet')}
-      </p>
+      <EmptyState card={false} title={t('findingLifecycle.versions.empty', 'No versions yet')} />
     )
   }
 

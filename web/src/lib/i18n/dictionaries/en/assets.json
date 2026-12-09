@@ -550,7 +550,7 @@
   "assets.grants.heading": "Direct access ({count})",
   "assets.grants.intro": "Members who see this asset (and its findings) without a group that holds it or being its primary or secondary owner. Restricted members see only the assets of their groups, the assets they own and these grants.",
   "assets.grants.noMatch": "No member without access matches.",
-  "assets.grants.none": "No direct access grants.",
+  "assets.grants.none": "No direct access grants",
   "assets.grants.revokeAria": "Revoke access for {name}",
   "assets.grants.revokeFailed": "Failed to revoke access",
   "assets.grants.revoked": "Access revoked",

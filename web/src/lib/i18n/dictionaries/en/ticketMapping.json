@@ -108,7 +108,7 @@
   "ticketMapping.history.compareWith": "Compare with v{v}",
   "ticketMapping.history.diffFailed": "Could not compare the versions",
   "ticketMapping.history.diffTitle": "Changes from v{a} to v{b}",
-  "ticketMapping.history.noChanges": "No changes.",
+  "ticketMapping.history.noChanges": "No changes",
   "ticketMapping.history.rollback": "Use as draft",
   "ticketMapping.history.rollbackFailed": "Could not roll back",
   "ticketMapping.history.rolledBack": "Version {v} is now the draft: review and publish it",

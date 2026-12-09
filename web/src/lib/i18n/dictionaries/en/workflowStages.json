@@ -37,7 +37,7 @@
   "workflowStages.edge.orderOnly": "order only",
   "workflowStages.edge.orderOnlyText": "{to} runs after {from}; no data passes between them",
   "workflowStages.edge.passes": "{from} passes {types} to {to}",
-  "workflowStages.empty": "No steps configured.",
+  "workflowStages.empty": "No steps configured",
   "workflowStages.graphLabel": "Graph of the workflow steps",
   "workflowStages.inspector.aria": "Settings of {name}",
   "workflowStages.inspector.close": "Close settings",

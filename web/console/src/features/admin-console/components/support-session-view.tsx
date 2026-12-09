@@ -51,6 +51,7 @@ import {
   useSupportOverview,
 } from '../api/use-admin-support'
 import { BreakText } from '@/features/shared/components/break-text'
+import { EmptyState } from '@/features/shared/components/empty-state'
 
 export interface SupportSessionState {
   id: string
@@ -233,9 +234,7 @@ function FindingsTab({ session, onEnded }: { session: SupportSessionState; onEnd
       ) : isLoading && !data ? (
         <Skeleton className="h-40 w-full" />
       ) : rows.length === 0 ? (
-        <p className="py-6 text-center text-sm text-muted-foreground">
-          {t('admin.support.noFindings', 'No findings match.')}
-        </p>
+        <EmptyState card={false} title={t('admin.support.noFindings', 'No findings match')} />
       ) : (
         <div>
           <Table>
@@ -423,9 +422,7 @@ function AssetsTab({ session, onEnded }: { session: SupportSessionState; onEnded
       ) : isLoading && !data ? (
         <Skeleton className="h-40 w-full" />
       ) : rows.length === 0 ? (
-        <p className="py-6 text-center text-sm text-muted-foreground">
-          {t('admin.support.noAssets', 'No assets match.')}
-        </p>
+        <EmptyState card={false} title={t('admin.support.noAssets', 'No assets match')} />
       ) : (
         <div>
           <Table>

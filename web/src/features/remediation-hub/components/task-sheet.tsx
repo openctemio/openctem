@@ -35,6 +35,7 @@ import { useOwnerLabels } from '../api/use-owner-names'
 import { DeadlinePill, TaskCampaignLink, TaskProgressCell, TaskStatePill } from './task-bits'
 import { TaskHistory } from './task-history'
 import { useTaskActions } from './use-task-actions'
+import { EmptyState } from '@/features/shared/components/empty-state'
 
 /** Findings listed in the sheet; the rest are on the full page. */
 export const SHEET_MEMBERS = 8
@@ -212,7 +213,10 @@ function TaskSheetFindings({ task }: { task: RemediationTask }) {
       ) : !data ? (
         <Skeleton className="h-24 w-full" />
       ) : items.length === 0 ? (
-        <p className="text-meta">{t('remediationHub.detail.noFindings')}</p>
+        <EmptyState
+          title={t('remediationHub.detail.noFindings')}
+          description={t('remediationHub.detail.noFindingsHint')}
+        />
       ) : (
         <ul className="divide-y" data-testid="task-sheet-findings">
           {items.map((m) => (
