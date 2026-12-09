@@ -739,9 +739,7 @@ function AssetGroupDetailContent({ params }: PageProps) {
             title={group.name}
             description={
               <div className="flex flex-wrap items-center gap-2">
-                <span>
-                  {group.description || t('assetGroups.detail.noDescription', 'No description')}
-                </span>
+                {group.description && <span>{group.description}</span>}
                 <Badge variant="outline">{envLabel(group.environment)}</Badge>
                 <CriticalityBadge
                   criticality={group.criticality as Criticality}
@@ -1023,7 +1021,7 @@ function AssetGroupDetailContent({ params }: PageProps) {
                         </div>
                         <div>
                           <p className="font-medium">
-                            {group.owner || t('assetGroups.detail.notAssigned', 'Not assigned')}
+                            {group.owner || t('assetGroups.detail.unassigned', 'Unassigned')}
                           </p>
                           {group.ownerEmail && (
                             <p className="text-sm text-muted-foreground flex items-center gap-1">
