@@ -11,18 +11,21 @@ import type { ColumnDef } from '@tanstack/react-table'
 import {
   AlertTriangle,
   ArrowLeft,
+  Boxes,
   ChevronRight,
   Copy,
   GitBranch,
+  Globe,
   Layers,
   Network,
+  Package,
   PackageX,
+  Scale,
   ShieldCheck,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import Link from '@/components/link'
 import { Main } from '@/components/layout'
-import { Badge } from '@/components/ui/badge'
 import { SignalChip } from '@/components/ui/signal-chip'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -79,7 +82,6 @@ import {
 } from '../api/hooks'
 import type { ComponentUsage, ComponentVersion } from '../api/types'
 import {
-  EcosystemBadge,
   FixPill,
   KevPill,
   LicenseList,
@@ -211,12 +213,12 @@ export function ComponentDetailView({ id }: { id: string }) {
               pkg && (
                 <div className="flex flex-col gap-1.5">
                   <div className="flex flex-wrap items-center gap-2">
-                    <EcosystemBadge ecosystem={pkg.ecosystem} />
-                    <Badge variant="secondary">
+                    <SignalChip icon={Package}>{pkg.ecosystem}</SignalChip>
+                    <SignalChip icon={pkg.global ? Globe : Boxes}>
                       {pkg.global
                         ? t('components.detail.public', 'Public package')
                         : t('components.detail.private', 'Seen in your inventory')}
-                    </Badge>
+                    </SignalChip>
                     <code className="break-all font-mono text-xs">{pkg.purl}</code>
                     <Button
                       variant="ghost"
@@ -226,7 +228,19 @@ export function ComponentDetailView({ id }: { id: string }) {
                     >
                       <Copy className="h-3.5 w-3.5" aria-hidden />
                     </Button>
-                    <LicenseList licenses={pkg.licenses} max={3} />
+                    {pkg.licenses.slice(0, 3).map((l) => (
+                      <SignalChip key={l} icon={Scale} title={l}>
+                        <span className="truncate">{l}</span>
+                      </SignalChip>
+                    ))}
+                    {pkg.licenses.length > 3 && (
+                      <span
+                        className="text-xs text-muted-foreground"
+                        title={pkg.licenses.join(', ')}
+                      >
+                        +{pkg.licenses.length - 3}
+                      </span>
+                    )}
                     <KevPill count={pkg.kev} />
                     <FixPill available={pkg.fix_available} />
                   </div>

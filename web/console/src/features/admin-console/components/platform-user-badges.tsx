@@ -1,19 +1,26 @@
 'use client'
 
 import { accountStatusLabel } from '../lib/value-labels'
-import type { ComponentProps } from 'react'
+import { MailWarning, ShieldCheck } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
+import { SignalChip } from '@/components/ui/signal-chip'
+import { Tag } from '@/components/ui/tag'
+import { TonePill, type PillTone } from '@/features/shared/components/tone-pill'
 import { useTranslation } from '@/context/i18n-provider'
 import { cn } from '@/lib/utils'
 import type { PlatformUser } from '../types'
 
-interface Mark {
-  key: string
-  label: string
-  variant: ComponentProps<typeof Badge>['variant']
-  /** A mark drawn in a state colour rather than a badge variant. */
-  tone?: 'warning' | 'success'
-}
+/**
+ * One mark, drawn by the shared label primitive of its meaning: the account
+ * state as the state pill (icon and text, as on the Organizations list), a
+ * role as a Tag, a sign-in fact as a SignalChip. No mark carries a colour
+ * class of its own.
+ */
+type Mark = { key: string; label: string } & (
+  | { kind: 'state'; tone: PillTone }
+  | { kind: 'role' }
+  | { kind: 'fact'; icon: typeof ShieldCheck; alert?: boolean }
+)
 
 /**
  * The room a list row gives the marks (the Users list's State column, 208
@@ -22,17 +29,22 @@ interface Mark {
  * en and vi). An estimate on the safe side, so the marks drawn are never cut.
  */
 const ROW_ROOM = 184
-const BADGE_CHROME = 18
+/** Room a mark takes besides its text: the state pill's icon, a tag's padding, a chip's icon and padding. */
+const CHROME = { state: 18, role: 22, fact: 30 } as const
 const CHAR_PX = 6.2
 const GAP = 4
 const MORE_PX = 30
-const markWidth = (label: string) => BADGE_CHROME + label.length * CHAR_PX
+const markWidth = (label: string, chrome: number) => chrome + label.length * CHAR_PX
 
 /** The marks that fit one row line, keeping room for the "+n" of the others. */
-export function marksThatFit(labels: string[], room = ROW_ROOM): number {
+export function marksThatFit(
+  labels: string[],
+  room = ROW_ROOM,
+  chromes: number[] = labels.map(() => CHROME.role)
+): number {
   let used = 0
   for (let i = 0; i < labels.length; i++) {
-    const next = used + (i ? GAP : 0) + markWidth(labels[i])
+    const next = used + (i ? GAP : 0) + markWidth(labels[i], chromes[i] ?? CHROME.role)
     const restRoom = i < labels.length - 1 ? GAP + MORE_PX : 0
     if (next + restRoom > room) return Math.max(1, i)
     used = next
@@ -75,47 +87,57 @@ export function PlatformUserBadges({
     marks.push({
       key: 'erased',
       label: t('admin.users.badge.erased', 'Erased'),
-      variant: 'outline',
+      kind: 'state',
+      tone: 'muted',
     })
   if (user.blocked && !user.erased)
     marks.push({
       key: 'blocked',
       label: t('admin.users.badge.blocked', 'Blocked'),
-      variant: 'destructive',
+      kind: 'state',
+      tone: 'destructive',
     })
   if (user.locked)
     marks.push({
       key: 'locked',
       label: t('admin.users.badge.locked', 'Locked'),
-      variant: 'destructive',
+      kind: 'state',
+      tone: 'destructive',
     })
   if (user.status !== 'active' && !user.erased && !user.blocked)
-    marks.push({ key: 'status', label: accountStatusLabel(t, user.status), variant: 'outline' })
+    marks.push({
+      key: 'status',
+      label: accountStatusLabel(t, user.status),
+      kind: 'state',
+      tone: 'warning',
+    })
   if (plain)
     marks.push({
       key: 'active',
       label: t('admin.users.badge.active', 'Active'),
-      variant: 'outline',
+      kind: 'state',
+      tone: 'success',
     })
   if (user.is_platform_admin)
     marks.push({
       key: 'admin',
       label: t('admin.users.badge.admin', 'Platform admin'),
-      variant: 'secondary',
+      kind: 'role',
     })
   if (!user.email_verified)
     marks.push({
       key: 'unverified',
       label: t('admin.users.badge.unverified', 'Email not verified'),
-      variant: 'outline',
-      tone: 'warning',
+      kind: 'fact',
+      icon: MailWarning,
+      alert: true,
     })
   if (user.mfa_enabled)
     marks.push({
       key: 'mfa',
       label: t('admin.users.badge.mfa', 'Two-factor on'),
-      variant: 'outline',
-      tone: 'success',
+      kind: 'fact',
+      icon: ShieldCheck,
     })
 
   if (!oneLine) {
@@ -148,29 +170,30 @@ export function PlatformUserBadges({
   return (
     <>
       {group(Math.min(1, marks.length), 'flex md:hidden')}
-      {group(marksThatFit(marks.map((m) => m.label)), 'hidden md:flex')}
+      {group(
+        marksThatFit(
+          marks.map((m) => m.label),
+          ROW_ROOM,
+          marks.map((m) => CHROME[m.kind])
+        ),
+        'hidden md:flex'
+      )}
     </>
   )
 }
 
 function markBadge(m: Mark) {
-  return m.tone === 'warning' ? (
-    <Badge key={m.key} variant="outline" className="border-warning/50 text-warning">
-      <span data-cut-tooltip title={m.label} className="truncate">
-        {m.label}
-      </span>
-    </Badge>
-  ) : m.tone === 'success' ? (
-    <Badge key={m.key} variant="outline" className="border-success/50 text-success">
-      <span data-cut-tooltip title={m.label} className="truncate">
-        {m.label}
-      </span>
-    </Badge>
-  ) : (
-    <Badge key={m.key} variant={m.variant}>
-      <span data-cut-tooltip title={m.label} className="truncate">
-        {m.label}
-      </span>
-    </Badge>
+  const text = (
+    <span data-cut-tooltip title={m.label} className="truncate">
+      {m.label}
+    </span>
+  )
+  if (m.kind === 'state')
+    return <TonePill key={m.key} tone={m.tone} state={m.key} label={text} className="min-w-0" />
+  if (m.kind === 'role') return <Tag key={m.key} label={m.label} />
+  return (
+    <SignalChip key={m.key} icon={m.icon} tone={m.alert ? 'alert' : 'neutral'} className="min-w-0">
+      {text}
+    </SignalChip>
   )
 }

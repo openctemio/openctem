@@ -1,5 +1,6 @@
 'use client'
 
+import { TonePill } from '@/features/shared/components/tone-pill'
 import { useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import type { ColumnDef } from '@tanstack/react-table'
@@ -109,9 +110,11 @@ export default function AdminOrganizationsPage() {
             return <OwnerInvitationBadge invitation={row.original.owner_invitation} />
           if (owners.length === 0)
             return (
-              <Badge variant="outline" className="border-warning/50 text-warning">
-                {t('admin.org.unassigned', 'Unassigned')}
-              </Badge>
+              <TonePill
+                tone="warning"
+                state="unassigned"
+                label={t('admin.org.unassigned', 'Unassigned')}
+              />
             )
           return (
             <span className="flex min-w-0 gap-1" title={owners.join(', ')}>

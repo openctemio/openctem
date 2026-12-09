@@ -1,5 +1,6 @@
 'use client'
 
+import { ActivePill } from '@/features/shared/components/active-pill'
 import { useState } from 'react'
 
 import { Main } from '@/components/layout'
@@ -858,17 +859,11 @@ export default function ScanWorkflowsPage() {
                           {t('scans.workflows.systemTemplate', 'System template')}
                         </Badge>
                       ) : (
-                        <Badge
-                          variant="outline"
-                          className={cn(
-                            'text-xs',
-                            pl.is_active && 'border-success/30 bg-success/10 text-success'
-                          )}
-                        >
-                          {pl.is_active
-                            ? t('scans.workflows.statusActive', 'Active')
-                            : t('scans.workflows.statusInactive', 'Inactive')}
-                        </Badge>
+                        <ActivePill
+                          active={!!pl.is_active}
+                          activeLabel={t('scans.workflows.statusActive', 'Active')}
+                          inactiveLabel={t('scans.workflows.statusInactive', 'Inactive')}
+                        />
                       )}
                       {pl.is_retired && <RetiredBadge workflow={pl} />}
                       <Badge variant="outline" className="text-xs">

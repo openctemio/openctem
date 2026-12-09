@@ -9,6 +9,7 @@ import type { ColumnDef } from '@tanstack/react-table'
 import { Pencil, Trash2, Globe, Sparkles, Wrench, Bot, Eye } from 'lucide-react'
 
 import { Badge } from '@/components/ui/badge'
+import { SignalChip } from '@/components/ui/signal-chip'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { DynamicIcon } from '@/components/dynamic-icon'
 import {
@@ -40,7 +41,7 @@ interface CapabilityTableProps {
   toolbarEnd?: React.ReactNode
 }
 
-// Usage badges (tool + sensor counts) with tooltips — unchanged from the original.
+// Usage: the tool and sensor counts as words in neutral chips, the names in the tooltip.
 function UsageCell({
   stats,
   availability,
@@ -61,13 +62,13 @@ function UsageCell({
     <div className="flex items-center gap-2">
       <Tooltip>
         <TooltipTrigger asChild>
-          <Badge
-            variant={stats.tool_count > 0 ? 'default' : 'outline'}
-            className="gap-1 cursor-help"
-          >
-            <Wrench className="h-3 w-3" />
-            {stats.tool_count}
-          </Badge>
+          <SignalChip icon={Wrench} className="cursor-help">
+            {stats.tool_count === 1
+              ? t('scans.capabilities.usage.toolsOne', '{count} tool', { count: 1 })
+              : t('scans.capabilities.usage.toolsMany', '{count} tools', {
+                  count: stats.tool_count,
+                })}
+          </SignalChip>
         </TooltipTrigger>
         <TooltipContent>
           <p className="font-medium">
@@ -108,13 +109,13 @@ function UsageCell({
       </Tooltip>
       <Tooltip>
         <TooltipTrigger asChild>
-          <Badge
-            variant={stats.sensor_count > 0 ? 'default' : 'outline'}
-            className="gap-1 cursor-help"
-          >
-            <Bot className="h-3 w-3" />
-            {stats.sensor_count}
-          </Badge>
+          <SignalChip icon={Bot} className="cursor-help">
+            {stats.sensor_count === 1
+              ? t('scans.capabilities.usage.sensorsOne', '{count} sensor', { count: 1 })
+              : t('scans.capabilities.usage.sensorsMany', '{count} sensors', {
+                  count: stats.sensor_count,
+                })}
+          </SignalChip>
         </TooltipTrigger>
         <TooltipContent>
           <p className="font-medium">

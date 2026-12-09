@@ -11,12 +11,12 @@
  * organizations that trust us (incoming, where our people work).
  */
 
+import { TonePill } from '@/features/shared/components/tone-pill'
 import { useState, type FormEvent } from 'react'
 import { AlertCircle, Building2, Check, Loader2, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
@@ -81,17 +81,19 @@ function StatusBadge({ trust }: { trust: OrgTrust }) {
   const { t } = useTranslation()
   if (trust.status === 'active') {
     return (
-      <Badge variant="outline" className="border-success/40 text-success">
-        {t('settings.trust.status.active', 'Active')}
-      </Badge>
+      <TonePill tone="success" state="active" label={t('settings.trust.status.active', 'Active')} />
     )
   }
   return (
-    <Badge variant="outline" className="border-warning/40 text-warning">
-      {trust.direction === 'outgoing'
-        ? t('settings.trust.status.waitingTheirs', 'Request sent')
-        : t('settings.trust.status.waitingYours', 'Waiting for your approval')}
-    </Badge>
+    <TonePill
+      tone="warning"
+      state={trust.status}
+      label={
+        trust.direction === 'outgoing'
+          ? t('settings.trust.status.waitingTheirs', 'Request sent')
+          : t('settings.trust.status.waitingYours', 'Waiting for your approval')
+      }
+    />
   )
 }
 

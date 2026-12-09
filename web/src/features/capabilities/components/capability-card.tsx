@@ -8,6 +8,7 @@ import { useCategoryLabel } from '../lib/use-category-label'
 import { Pencil, Trash2, Globe, Sparkles, Wrench, Bot, Eye } from 'lucide-react'
 
 import { Badge } from '@/components/ui/badge'
+import { SignalChip } from '@/components/ui/signal-chip'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { DynamicIcon } from '@/components/dynamic-icon'
@@ -124,13 +125,13 @@ export const CapabilityCard = memo(function CapabilityCard({
             <>
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <Badge
-                    variant={usageStats.tool_count > 0 ? 'default' : 'outline'}
-                    className="gap-1 cursor-help"
-                  >
-                    <Wrench className="h-3 w-3" />
-                    {usageStats.tool_count}
-                  </Badge>
+                  <SignalChip icon={Wrench} className="cursor-help">
+                    {usageStats.tool_count === 1
+                      ? t('scans.capabilities.usage.toolsOne', '{count} tool', { count: 1 })
+                      : t('scans.capabilities.usage.toolsMany', '{count} tools', {
+                          count: usageStats.tool_count,
+                        })}
+                  </SignalChip>
                 </TooltipTrigger>
                 <TooltipContent>
                   <p className="font-medium">
@@ -168,13 +169,13 @@ export const CapabilityCard = memo(function CapabilityCard({
               </Tooltip>
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <Badge
-                    variant={usageStats.sensor_count > 0 ? 'default' : 'outline'}
-                    className="gap-1 cursor-help"
-                  >
-                    <Bot className="h-3 w-3" />
-                    {usageStats.sensor_count}
-                  </Badge>
+                  <SignalChip icon={Bot} className="cursor-help">
+                    {usageStats.sensor_count === 1
+                      ? t('scans.capabilities.usage.sensorsOne', '{count} sensor', { count: 1 })
+                      : t('scans.capabilities.usage.sensorsMany', '{count} sensors', {
+                          count: usageStats.sensor_count,
+                        })}
+                  </SignalChip>
                 </TooltipTrigger>
                 <TooltipContent>
                   <p className="font-medium">

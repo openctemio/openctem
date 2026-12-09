@@ -1,5 +1,7 @@
 'use client'
 
+import { AssetStatusBadge } from '@/features/asset-lifecycle/components/asset-status-badge'
+import { CriticalityBadge } from '@/features/assets/components/classification-badges'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import {
@@ -35,10 +37,8 @@ import {
   type DetailMenuItem,
 } from '@/features/shared'
 import { copyToClipboard } from '@/lib/clipboard'
-import { CRITICALITY_BADGE_SOFT, type CriticalityLevel } from '@/lib/criticality-colors'
-import { CRITICALITY_LABEL_KEYS } from '@/lib/criticality'
+import { type CriticalityLevel } from '@/lib/criticality-colors'
 import { Can, Permission, useHasPermission } from '@/lib/permissions'
-import { cn } from '@/lib/utils'
 import { useGroupAssets, useRemoveAssetsFromGroup } from '../hooks'
 import type { AssetGroup } from '../types'
 import { shareableLink } from '@/lib/org-link'
@@ -125,14 +125,7 @@ function QuickViewAssets({
                     <p className="text-xs text-muted-foreground">{asset.type}</p>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
-                    <Badge
-                      variant="outline"
-                      className={cn(
-                        status === 'active' && 'border-success/30 bg-success/10 text-success'
-                      )}
-                    >
-                      {status}
-                    </Badge>
+                    <AssetStatusBadge status={status} />
                     <Can permission={Permission.AssetGroupsWrite}>
                       <Button
                         variant="ghost"
@@ -256,9 +249,7 @@ export function GroupQuickView({
                 <Badge variant="secondary">
                   {t(`assetGroups.environment.${group.environment}`, group.environment)}
                 </Badge>
-                <Badge variant="outline" className={CRITICALITY_BADGE_SOFT[criticality]}>
-                  {t(CRITICALITY_LABEL_KEYS[criticality] ?? '', group.criticality)}
-                </Badge>
+                <CriticalityBadge criticality={criticality} />
               </>
             }
             meta={[
