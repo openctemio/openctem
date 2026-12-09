@@ -68,7 +68,13 @@ export function useClamp<T extends HTMLElement>(
     if (!el || open) return
     const measure = () => {
       if (el.clientHeight === 0) setCut(text.length > LONG_TEXT)
-      else setCut(el.scrollHeight > el.clientHeight + 1)
+      else {
+        // A real cut hides at least one more line. Glyphs taller than a tight
+        // line height (leading-none) overflow by a few pixels: not a cut.
+        const style = getComputedStyle(el)
+        const line = parseFloat(style.lineHeight) || parseFloat(style.fontSize) * 1.2 || 16
+        setCut(el.scrollHeight - el.clientHeight > line / 2)
+      }
     }
     measure()
     if (typeof ResizeObserver === 'undefined') return

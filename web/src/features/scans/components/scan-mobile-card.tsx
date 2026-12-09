@@ -124,9 +124,15 @@ export function ScanMobileCard({
           <MetaLine
             className="items-center"
             items={[
-              <span key="type" className="text-foreground" title={type.label}>
+              // A workflow's name is data: two lines at most, the whole name is the title.
+              <ClampedText
+                key="type"
+                lines={TITLE_LINES}
+                expandable={false}
+                className="text-foreground"
+              >
                 {type.label}
-              </span>,
+              </ClampedText>,
               <span key="kind">
                 {type.kind === 'workflow'
                   ? t('scans.scanType.workflow')
