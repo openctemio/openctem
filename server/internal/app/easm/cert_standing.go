@@ -378,11 +378,19 @@ func (g *ActiveGate) certificateScope(ctx context.Context, tenantID shared.ID, a
 		return "", nil, err
 	}
 	j := judged[a.ID().String()]
+	if j.standing.Standing == CertStandingInScope {
+		return ScopeStatusInScope, j.standing.ServedBy, nil
+	}
+	return certificateStatus(j), nil, nil
+}
+
+// certificateStatus is a certificate's scope status from its judgement.
+func certificateStatus(j certJudgement) string {
 	switch j.standing.Standing {
 	case CertStandingInScope:
-		return ScopeStatusInScope, j.standing.ServedBy, nil
+		return ScopeStatusInScope
 	case CertStandingNotApplicable:
-		return ScopeStatusNotApplicable, nil, nil
+		return ScopeStatusNotApplicable
 	}
-	return ScopeStatusOutOfScope, nil, nil
+	return ScopeStatusOutOfScope
 }

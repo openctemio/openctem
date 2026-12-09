@@ -13,6 +13,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/http/handler"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/validator"
 )
@@ -54,10 +55,19 @@ func TestScanApprovalPreview_WorkflowLookup_DB(t *testing.T) {
 		return id
 	}
 	own, otherOrg, unknown := workflow(org), workflow(other), shared.NewID().String()
-	// A shared system template is usable by every organization, wherever
-	// its row is stored.
-	system := workflow(other)
-	h.exec(`UPDATE scan_workflows SET is_system_template = true WHERE id = $1`, system)
+	// A shared system template (flagged and owned by the system tenant) is
+	// usable by every organization. A row of another organization that
+	// carries the flag is still that organization's own: not used here.
+	// The platform row is inactive and removed afterwards: other packages'
+	// tests list the active platform templates of the shared database.
+	system := workflow(tenant.SystemTenantID)
+	h.exec(`UPDATE scan_workflows SET is_system_template = true, is_active = false WHERE id = $1`, system)
+	t.Cleanup(func() {
+		h.exec(`DELETE FROM scan_workflow_steps WHERE scan_workflow_id = $1`, system)
+		h.exec(`DELETE FROM scan_workflows WHERE id = $1`, system)
+	})
+	flaggedOther := workflow(other)
+	h.exec(`UPDATE scan_workflows SET is_system_template = true WHERE id = $1`, flaggedOther)
 
 	preview := func(wf string) (map[string]any, string) {
 		body := h.expect(owner, http.MethodPost, "/api/v1/scans/approval-preview",
@@ -79,6 +89,9 @@ func TestScanApprovalPreview_WorkflowLookup_DB(t *testing.T) {
 	_, unknownBody := preview(unknown)
 	if gotOther["required"] != false {
 		t.Fatalf("a workflow of another organization is not used: %s", otherBody)
+	}
+	if _, flaggedBody := preview(flaggedOther); flaggedBody != unknownBody {
+		t.Fatalf("a flagged workflow of another organization answers like an unknown id:\nflagged %s\nunknown %s", flaggedBody, unknownBody)
 	}
 	if otherBody != unknownBody {
 		t.Fatalf("a workflow of another organization answers differently from an unknown id:\nother %s\nunknown %s", otherBody, unknownBody)

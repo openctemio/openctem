@@ -2,7 +2,7 @@
 
 import {
   BaseEdge,
-  EdgeLabelRenderer,
+  ViewportPortal,
   getBezierPath,
   useStore,
   type Edge,
@@ -17,8 +17,9 @@ import type { EdgeDescription } from '../lib/capability-graph'
  * with what it carries: the port types that pass (as the node chips write
  * them), "order only" when a step has no typed ports, or why nothing can
  * pass. The line style follows the state; the label always says it in words,
- * so the meaning never depends on colour. Below half zoom the label is left
- * out (unreadable); the edge's accessible name keeps the full sentence.
+ * so the meaning never depends on colour. Labels are drawn above the step
+ * cards. Below half zoom (only the person's own zoom-out goes that far) the
+ * label is left out; the edge's accessible name keeps the full sentence.
  */
 
 export type DataFlowEdgeData = { description?: EdgeDescription | null }
@@ -73,14 +74,16 @@ export function DataFlowEdge({
         }}
       />
       {d && !zoomedOut && (
-        <EdgeLabelRenderer>
+        // Above the step cards (the edge label layer is drawn under the
+        // nodes, which cut labels where an edge passes a card).
+        <ViewportPortal>
           <div
             aria-hidden
             title={d.text}
             data-edge-state={state}
             style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }}
             className={cn(
-              'nodrag nopan pointer-events-auto absolute max-w-[180px] truncate rounded-full border bg-background px-1.5 py-px text-[10px] leading-4 whitespace-nowrap shadow-xs',
+              'nodrag nopan pointer-events-auto absolute max-w-[180px] truncate rounded-full border bg-background px-1.5 py-px text-cap whitespace-nowrap shadow-xs',
               state === 'data' && 'border-info/40 font-mono text-foreground',
               state === 'order' && 'border-dashed text-muted-foreground italic',
               state === 'invalid' && 'border-destructive/60 text-destructive',
@@ -89,7 +92,7 @@ export function DataFlowEdge({
           >
             {d.label}
           </div>
-        </EdgeLabelRenderer>
+        </ViewportPortal>
       )}
     </>
   )

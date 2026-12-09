@@ -51,7 +51,8 @@ func (r *ScanWorkflowRepository) GetLineage(ctx context.Context, tenantID, workf
 
 // SetLineage records the copy's source and base. Only the tenant's own
 // (non-system) workflow is written, and the source must be a system
-// template; anything else is not found.
+// template owned by the system tenant (sqlSystemScanWorkflow); anything else
+// is not found.
 func (r *ScanWorkflowRepository) SetLineage(ctx context.Context, tenantID, workflowID, sourceTemplateID shared.ID, base scanworkflow.Spec) error {
 	raw, err := json.Marshal(base)
 	if err != nil {
@@ -60,7 +61,7 @@ func (r *ScanWorkflowRepository) SetLineage(ctx context.Context, tenantID, workf
 	res, err := r.db.ExecContext(ctx, `
 		UPDATE scan_workflows w SET source_template_id = $3, source_spec = $4
 		 WHERE w.tenant_id = $1 AND w.id = $2 AND NOT w.is_system_template
-		   AND EXISTS (SELECT 1 FROM scan_workflows s WHERE s.id = $3 AND s.is_system_template)`,
+		   AND EXISTS (SELECT 1 FROM scan_workflows WHERE id = $3 AND `+sqlSystemScanWorkflow+`)`,
 		tenantID.String(), workflowID.String(), sourceTemplateID.String(), raw)
 	if err != nil {
 		return fmt.Errorf("write scan workflow lineage: %w", err)
