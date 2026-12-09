@@ -686,8 +686,7 @@ func (h *TenantHandler) handleServiceError(w http.ResponseWriter, err error) {
 		}
 		apierror.BadRequest(msg).WriteJSON(w)
 	default:
-		h.logger.Error("service error", "error", logger.SanitizeError(err))
-		apierror.InternalError(err).WriteJSON(w)
+		apierror.WriteServiceError(w, h.logger, err, "")
 	}
 }
 

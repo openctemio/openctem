@@ -347,8 +347,7 @@ func (h *RoleHandler) handleServiceError(w http.ResponseWriter, err error) {
 		}
 		apierror.Conflict(msg).WriteJSON(w)
 	default:
-		h.logger.Error("service error", "error", err)
-		apierror.InternalError(err).WriteJSON(w)
+		apierror.WriteServiceError(w, h.logger, err, "")
 	}
 }
 
