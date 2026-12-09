@@ -203,6 +203,11 @@ func (h *PriorityRuleHandler) List(w http.ResponseWriter, r *http.Request) {
 		resp.UpdatedAt = updatedAt.Format(time.RFC3339)
 		result = append(result, resp)
 	}
+	if err := rows.Err(); err != nil {
+		h.logger.Error("list priority rules", "error", err)
+		apierror.InternalServerError("internal error").WriteJSON(w)
+		return
+	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
 		"data":  result,
