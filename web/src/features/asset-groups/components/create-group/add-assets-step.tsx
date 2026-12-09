@@ -295,7 +295,7 @@ export function AddAssetsStep({
               <div className="flex flex-col items-center justify-center h-[200px] text-muted-foreground">
                 <FolderOpen className="h-8 w-8 mb-2 opacity-50" />
                 <p className="text-sm">
-                  {t('assetGroups.assetsStep.noUngrouped', 'No ungrouped assets')}
+                  {t('assetGroups.assetsStep.noUngroupedFound', 'No ungrouped assets found')}
                 </p>
                 <p className="text-xs">
                   {searchQuery || typeFilter !== 'all'

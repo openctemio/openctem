@@ -16,6 +16,7 @@ import {
   type DataTableSearch,
 } from '@/features/shared'
 import type { DataTableBulk } from '@/features/shared/components/data-table/data-table-selection'
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 
 import { cn } from '@/lib/utils'
 import type { Sensor } from '@/lib/api/sensor-types'
@@ -80,8 +81,8 @@ interface SensorTableProps extends SensorRowHandlers {
 }
 
 /** CPU / memory as reported; a sensor that reports nothing shows a dash, not 0%. */
-function UsageCell({ percent }: { percent: number }) {
-  if (!percent) return <span className="text-sm text-muted-foreground">—</span>
+function UsageCell({ percent, title }: { percent: number; title: string }) {
+  if (!percent) return <EmptyCell className="text-sm" title={title} />
   return (
     <div className="flex w-24 items-center gap-2">
       <span className="w-8 text-xs tabular-nums">{percent.toFixed(0)}%</span>
@@ -363,7 +364,12 @@ export function SensorTable({
         header: ({ column }) => (
           <DataTableColumnHeader column={column} title={t('sensors.table.col.cpu')} />
         ),
-        cell: ({ getValue }) => <UsageCell percent={getValue<number>()} />,
+        cell: ({ getValue }) => (
+          <UsageCell
+            percent={getValue<number>()}
+            title={t('sensors.table.cpuEmptyTitle', 'The sensor reports no CPU usage')}
+          />
+        ),
       },
       {
         id: 'memoryUsage',
@@ -372,7 +378,12 @@ export function SensorTable({
         header: ({ column }) => (
           <DataTableColumnHeader column={column} title={t('sensors.table.col.memory')} />
         ),
-        cell: ({ getValue }) => <UsageCell percent={getValue<number>()} />,
+        cell: ({ getValue }) => (
+          <UsageCell
+            percent={getValue<number>()}
+            title={t('sensors.table.memoryEmptyTitle', 'The sensor reports no memory usage')}
+          />
+        ),
       },
       {
         id: 'region',
@@ -386,7 +397,10 @@ export function SensorTable({
           getValue<string>() ? (
             <span className="block truncate text-sm">{getValue<string>()}</span>
           ) : (
-            <span className="text-sm text-muted-foreground">—</span>
+            <EmptyCell
+              className="text-sm"
+              title={t('sensors.table.regionEmptyTitle', 'The sensor has not reported a region')}
+            />
           ),
       },
       {

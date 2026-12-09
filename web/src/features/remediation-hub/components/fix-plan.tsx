@@ -17,6 +17,8 @@ import type { ColumnDef, SortingState } from '@tanstack/react-table'
 import { ArrowUpDown, ListChecks } from 'lucide-react'
 import { ToolbarSelect } from '@/features/shared/components/toolbar-select'
 import { useTranslation } from '@/context/i18n-provider'
+import { EmptyCell } from '@/features/shared/components/empty-cell'
+import { EmptyDue } from '@/features/shared/components/empty-due'
 import {
   DataTable,
   FilterSelect,
@@ -286,7 +288,12 @@ export function FixPlan() {
     [resetPage, setSort]
   )
 
-  const num = (q: { data?: { total: number } }) => (q.data ? q.data.total : '—')
+  const num = (q: { data?: { total: number } }) =>
+    q.data ? (
+      q.data.total
+    ) : (
+      <EmptyCell title={t('remediationHub.plan.notCountedTitle', 'Not counted yet')} />
+    )
   const openCount = isDefault ? num(list) : num(openQ)
   const setOnly = useCallback(
     (next: { mine?: boolean; overdue?: boolean }) => {
@@ -541,9 +548,7 @@ export function RunningShare({
 export function PlanDeadline({ task }: { task: RemediationTask }) {
   const { t } = useTranslation()
   if (!task.deadline || deadlineStatus(task.deadline) === 'none') {
-    return (
-      <span className="text-muted-foreground text-sm">{t('remediationHub.deadline.none')}</span>
-    )
+    return <EmptyDue className="text-sm" />
   }
   const due = new Date(task.deadline)
   const sameYear = due.getFullYear() === new Date().getFullYear()
