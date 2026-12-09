@@ -937,19 +937,5 @@ func (h *ToolHandler) handleValidationError(w http.ResponseWriter, err error) {
 }
 
 func (h *ToolHandler) handleServiceError(w http.ResponseWriter, err error, resource string) {
-	switch {
-	case errors.Is(err, shared.ErrNotFound):
-		apierror.NotFound(resource).WriteJSON(w)
-	case errors.Is(err, shared.ErrAlreadyExists):
-		apierror.Conflict(resource + " already exists").WriteJSON(w)
-	case errors.Is(err, shared.ErrValidation):
-		apierror.BadRequest(err.Error()).WriteJSON(w)
-	case errors.Is(err, shared.ErrUnauthorized):
-		apierror.Unauthorized("").WriteJSON(w)
-	case errors.Is(err, shared.ErrForbidden):
-		apierror.Forbidden("Builtin tools cannot be deleted").WriteJSON(w)
-	default:
-		h.logger.Error("service error", "error", err)
-		apierror.InternalError(err).WriteJSON(w)
-	}
+	apierror.WriteServiceError(w, h.logger, err, resource)
 }
