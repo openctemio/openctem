@@ -168,7 +168,7 @@ func (s *GroupService) CreateGroup(ctx context.Context, input CreateGroupInput, 
 		return nil, fmt.Errorf("failed to check slug existence: %w", err)
 	}
 	if exists {
-		return nil, fmt.Errorf("%w: slug '%s' is already taken in this tenant", shared.ErrValidation, input.Slug)
+		return nil, fmt.Errorf("%w: slug '%s' is already taken in this tenant", shared.ErrAlreadyExists, input.Slug)
 	}
 
 	// Create group
@@ -297,7 +297,7 @@ func (s *GroupService) UpdateGroup(ctx context.Context, groupID string, input Up
 			return nil, fmt.Errorf("failed to check slug existence: %w", err)
 		}
 		if exists {
-			return nil, fmt.Errorf("%w: slug '%s' is already taken", shared.ErrValidation, *input.Slug)
+			return nil, fmt.Errorf("%w: slug '%s' is already taken", shared.ErrAlreadyExists, *input.Slug)
 		}
 		if err := g.UpdateSlug(*input.Slug); err != nil {
 			return nil, err

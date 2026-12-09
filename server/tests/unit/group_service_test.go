@@ -373,8 +373,9 @@ func TestCreateGroup_DuplicateSlug(t *testing.T) {
 	if err == nil {
 		t.Fatal("Expected error for duplicate slug")
 	}
-	if !errors.Is(err, shared.ErrValidation) {
-		t.Errorf("Expected validation error, got: %v", err)
+	// A taken slug is a conflict (409), like every other duplicate name.
+	if !errors.Is(err, shared.ErrAlreadyExists) {
+		t.Errorf("Expected already-exists error, got: %v", err)
 	}
 }
 

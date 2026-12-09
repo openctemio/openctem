@@ -745,17 +745,5 @@ func (h *ScannerTemplateHandler) handleServiceError(w http.ResponseWriter, err e
 			return
 		}
 	}
-	switch {
-	case errors.Is(err, shared.ErrNotFound):
-		apierror.NotFound("Scanner template").WriteJSON(w)
-	case errors.Is(err, shared.ErrAlreadyExists):
-		apierror.Conflict("Scanner template already exists").WriteJSON(w)
-	case errors.Is(err, shared.ErrValidation):
-		apierror.SafeBadRequest(err).WriteJSON(w)
-	case errors.Is(err, shared.ErrForbidden):
-		apierror.Forbidden("Permission denied").WriteJSON(w)
-	default:
-		h.logger.Error("service error", "error", err)
-		apierror.InternalError(err).WriteJSON(w)
-	}
+	apierror.WriteServiceError(w, h.logger, err, "Scanner template")
 }

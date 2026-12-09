@@ -49,7 +49,23 @@ is outside the scope" stays as it is.
    text (`status`); `err.Error()` in a raw JSON body (`raw-json`); an id in an
    audit event message (`audit-id`). Today's findings are a shrink-only
    baseline (`baseline.txt`): a PR that fixes a site lowers its line.
-4. **Tests.** `pkg/apierror/safe_test.go` writes the leak samples found in the
+4. **One mapper for service errors** (`pkg/apierror/service_error.go`). A
+   handler turns an error returned by a service into a response with
+   `apierror.WriteServiceError(w, h.logger, err, "<Resource>")` (or
+   `FromServiceError` when it adds to the error first). It maps every shared
+   sentinel: not found 404, already exists and conflict 409, validation and
+   invalid input 400, unauthorized 401, forbidden 403, query timeout 503,
+   anything else a generic 500 with the error in the log only. A 4xx carries
+   the sentence the service wrapped around the sentinel (or a domain error's
+   message and details); a 404 names the resource, never the service text. A
+   per-handler mapper keeps only its own coded cases and falls through to it.
+   `tests/unit/error_mapping_guard_test.go` fails on a new hand-mapped shared
+   sentinel (`errors.Is(err, shared.ErrNotFound)` and the rest), a new
+   `err.Error()` outside a log call, or a plain-text `http.Error` in the HTTP
+   layer; today's sites are a shrink-only baseline
+   (`tests/unit/testdata/error_mapping_baseline.txt`). A deliberate line (a
+   not-found that means "nothing yet") carries `//errmap:ok <reason>`.
+5. **Tests.** `pkg/apierror/safe_test.go` writes the leak samples found in the
    code (SQL, dial, DNS, paths, decode errors, upstream bodies, ids) through
    every constructor and checks the wire body.
 
