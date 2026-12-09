@@ -85,7 +85,7 @@ pairing), which any other caller that accepts exported files reuses.
 ## Nessus host inventory
 
 A credentialed `.nessus` file describes the inside of each host. The ctis
-importer (mapping: ctis `docs/importers/nessus.md`) emits it and ingest stores
+importer (mapping: the Nessus importer page of the ctis repository) emits it and ingest stores
 it like any other CTIS report:
 
 - `cpe-*` host properties become technologies with a CPE 2.3 name
@@ -169,7 +169,7 @@ allowed) is detected from its layout (`importer.DetectBundle`) and read as one
 unit by `importer.ParseBundle`, not file by file. The route, the dry-run
 preview, the async path and the response are the same as for any upload. Bundle
 limits (`findingimport.BundleLimits`): 50,000 files listed, 300 read, 256 MiB per
-file, 2 GiB in total, 64 KiB per line. Mapping: ctis `docs/importers/reconftw.md`.
+file, 2 GiB in total, 64 KiB per line. Mapping: the reconftw importer page of the ctis repository.
 
 What the platform adds:
 

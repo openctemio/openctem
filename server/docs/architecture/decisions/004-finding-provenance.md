@@ -104,7 +104,7 @@ id column added later. Channel first, identity second.
 
 Two bugs to fix alongside, both found during this research:
 
-- `internal/infra/scanner/nessus/converter.go:94` sets
+- The `.nessus` converter sets
   `Metadata.SourceType = "scanner"` for what is an **integration**.
 - The findings list handler silently ignores the `source_id` query parameter
   that the UI already sends (`ui/.../findings/page.tsx:277,323`).

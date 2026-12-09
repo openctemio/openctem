@@ -37,7 +37,7 @@ export function usageLines(s: SensorGrantSuggestion, t: T): string[] {
   const lines = [
     t('sensors.grant.suggestion.usage.jobs', '{count} jobs: {types}', {
       count: u.job_count,
-      types: u.job_types.join(', ') || '-',
+      types: u.job_types.join(', ') || t('sensors.grant.suggestion.usage.noTypes', 'no job type'),
     }),
   ]
   if (u.tools.length) {
