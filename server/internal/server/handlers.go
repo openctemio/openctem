@@ -1020,7 +1020,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	handlers.Asset.SetLiveness(postgres.NewAssetLivenessRepository(deps.DB))
 	if svc.ActiveGate != nil {
 		// Triage fields on list rows: the dispatcher's own gate (research/124).
-		handlers.Asset.SetTriage(svc.ActiveGate, repos.Attribution, svc.Scope)
+		handlers.Asset.SetTriage(svc.ActiveGate, repos.Attribution, svc.Scope, svc.ActiveGate)
 		handlers.Asset.SetMonitoring(svc.ActiveGate, repos.Asset)
 		handlers.Exposure.SetItemsView(svc.ActiveGate)
 	}
