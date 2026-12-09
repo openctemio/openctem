@@ -29,6 +29,11 @@ Full reference: `server/docs/development/migrations.md`; design: `server/docs/rf
    - measure a backfill (time, lock duration) on a large synthetic dataset and put the numbers in the PR body;
    - when replacing a table or column, copy the rows into the replacement first and check the counts;
    - never drop data that has no replacement without the owner's yes; keep audit history.
+   - CI ("Migration Safety", `tools/migcheck`) fails a new file on these lock shapes (index without
+     `CONCURRENTLY`, constraint without `NOT VALID`, `VALIDATE` in the adding file, `SET NOT NULL`
+     without a validated check, column type change, top-level `UPDATE`/`DELETE`); a reviewed
+     statement opts out with `-- lock-ok(<rule>): <reason>` (reference doc, "Lock safety").
+     `openctem-migrate` runs each file with `lock_timeout` (default 10s).
 7. **Destructive changes** (drop, rename, type change) mean the API must stop during deploy, because old code
    cannot read the new shape. The "Migration Safety" check (`server/scripts/check-migrations.sh`) refuses them
    unless the file has `-- expand-contract-ok: <reason>` or the PR has the `allow-destructive-migration`

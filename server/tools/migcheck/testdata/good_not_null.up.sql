@@ -1,0 +1,1 @@
+ALTER TABLE assets ALTER COLUMN owner_ref SET NOT NULL;
