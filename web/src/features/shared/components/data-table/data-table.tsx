@@ -607,8 +607,9 @@ function valueSays(el: Element | null | undefined, titleText: string): boolean {
  * row one line): its text and flex rows do not wrap. Text that is longer
  * than its column ends in an ellipsis; a cell whose content cannot (chips, a
  * time beside a badge) keeps its column at its content width
- * (measure-columns.ts `uncut`). A stacked cell (two lines, StackedCell)
- * keeps its two lines. An owner (a person, a team, an e-mail) is one line
+ * (measure-columns.ts `uncut`). A stacked cell (StackedCell) is one line
+ * too at the default and compact densities (STACKED_CELL_INLINE_CLASS); it
+ * keeps its two lines at the comfortable one. An owner (a person, a team, an e-mail) is one line
  * too: a row of a list is one line (owner 2026-11-30).
  */
 /**
@@ -672,6 +673,35 @@ const ONE_LINE_CELL_CLASS = cn(
   '[&_[data-slot=status-lozenge]]:max-w-full [&_[data-slot=status-lozenge]]:min-w-0 [&_[data-slot=status-lozenge]]:shrink!',
   '[&_[data-slot=health-status]]:min-w-0 [&_[data-slot=health-status]]:shrink!',
   '[&_[data-slot=status-chip]~*]:shrink-[1000] [&_[data-slot=status-lozenge]~*]:shrink-[1000] [&_[data-slot=health-status]~*]:shrink-[1000]'
+)
+
+/**
+ * A StackedCell in a row of the default (40 px) or compact (32 px) density
+ * is one line: its secondary follows the primary, muted, at the note's size,
+ * and gives way first (it takes only the room the primary leaves, basis 0,
+ * ending in its ellipsis with its text in the cell's title), as
+ * `CellNameLine` draws a name and its note (decision D6). Two lines there
+ * sat 1 px from the row's edges (/priority-rules, /settings/teams, console
+ * target mappings). The comfortable (52 px) density has room and keeps the
+ * two lines; a phone card is outside the table frame and keeps them too.
+ * Written out in full: Tailwind only builds the classes it finds as text.
+ * Exported for the test.
+ */
+export const STACKED_CELL_INLINE_CLASS = cn(
+  'in-data-[density=default]:[&_[data-slot=stacked-cell]]:flex in-data-[density=compact]:[&_[data-slot=stacked-cell]]:flex',
+  'in-data-[density=default]:[&_[data-slot=stacked-cell]]:items-baseline in-data-[density=compact]:[&_[data-slot=stacked-cell]]:items-baseline',
+  'in-data-[density=default]:[&_[data-slot=stacked-cell]]:gap-2 in-data-[density=compact]:[&_[data-slot=stacked-cell]]:gap-2',
+  'in-data-[density=default]:[&_[data-slot=stacked-cell-primary]]:min-w-0 in-data-[density=compact]:[&_[data-slot=stacked-cell-primary]]:min-w-0',
+  'in-data-[density=default]:[&_[data-slot=stacked-cell-secondary]]:min-w-0 in-data-[density=compact]:[&_[data-slot=stacked-cell-secondary]]:min-w-0',
+  'in-data-[density=default]:[&_[data-slot=stacked-cell-secondary]]:flex-[1_1_0%] in-data-[density=compact]:[&_[data-slot=stacked-cell-secondary]]:flex-[1_1_0%]',
+  'in-data-[density=default]:[&_[data-slot=stacked-cell-secondary]]:truncate in-data-[density=compact]:[&_[data-slot=stacked-cell-secondary]]:truncate',
+  'in-data-[density=default]:[&_[data-slot=stacked-cell-secondary]]:text-sm in-data-[density=compact]:[&_[data-slot=stacked-cell-secondary]]:text-sm',
+  // What the secondary holds (a block that wraps, `whitespace-normal`) is cut
+  // with the line, never bare: it is one line too and ends in its own ellipsis.
+  'in-data-[density=default]:[&_[data-slot=stacked-cell-secondary]>*]:block in-data-[density=compact]:[&_[data-slot=stacked-cell-secondary]>*]:block',
+  'in-data-[density=default]:[&_[data-slot=stacked-cell-secondary]>*]:max-w-full in-data-[density=compact]:[&_[data-slot=stacked-cell-secondary]>*]:max-w-full',
+  'in-data-[density=default]:[&_[data-slot=stacked-cell-secondary]>*]:truncate in-data-[density=compact]:[&_[data-slot=stacked-cell-secondary]>*]:truncate',
+  'in-data-[density=default]:[&_[data-slot=stacked-cell-secondary]>*]:whitespace-nowrap in-data-[density=compact]:[&_[data-slot=stacked-cell-secondary]>*]:whitespace-nowrap'
 )
 
 /** A status in a cell: when its label ends in an ellipsis, the cell's title holds it whole. */
@@ -2131,7 +2161,7 @@ export function DataTable<TData, TValue>({
           layout.kind !== 'select' &&
           layout.kind !== 'actions' &&
           layout.kind !== 'decisions' &&
-          ONE_LINE_CELL_CLASS,
+          cn(ONE_LINE_CELL_CLASS, STACKED_CELL_INLINE_CLASS),
         // A column header is never cut: a long label wraps onto a second line.
         head &&
           layout.kind !== 'select' &&
