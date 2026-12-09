@@ -28,7 +28,7 @@ vi.mock('next/headers', () => ({
     set: vi.fn(),
     delete: vi.fn(),
   }),
-  headers: async () => new Headers({ 'user-agent': 'test-agent' }),
+  headers: async () => new Headers({ 'user-agent': 'vitest' }),
 }))
 vi.mock('@/lib/server-auth-cookies', async (orig) => ({
   ...(await orig<typeof import('@/lib/server-auth-cookies')>()),
