@@ -365,7 +365,7 @@ export default function ExceptionsPage() {
         accessorKey: 'suppression_type',
         header: t('exceptions.page.colType', 'Type'),
         meta: {
-          kind: 'text',
+          kind: 'status',
           label: t('exceptions.page.colType', 'Type'),
           dropOrder: 5,
         },

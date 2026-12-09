@@ -102,9 +102,11 @@ describe('Automations page i18n', () => {
       </I18nProvider>
     )
     expect(screen.getByText('Phát hiện được tạo')).toBeInTheDocument()
-    expect(container.textContent).toContain('thành công 50%')
+    // The success rate is its own column, headed in Vietnamese.
+    expect(screen.getByText('Thành công')).toBeInTheDocument()
+    expect(screen.getByText('50%')).toBeInTheDocument()
     expect(container.textContent).not.toContain('Finding created')
-    expect(container.textContent).not.toContain('success)')
+    expect(container.textContent).not.toContain('Success')
   })
 
   it('keeps English text out of the JSX of the page and the automation components', () => {
