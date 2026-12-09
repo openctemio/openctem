@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/scanrun"
+	"github.com/openctemio/openctem/server/internal/safego"
 	scanrundom "github.com/openctemio/openctem/server/pkg/domain/scanrun"
 
 	auditsvc "github.com/openctemio/openctem/server/internal/app/audit"
@@ -159,13 +160,13 @@ func (h *CommandHandler) recordUnresolvableNames(cmd *commanddom.Command) {
 	if cmd.CompletedAt != nil {
 		at = *cmd.CompletedAt
 	}
-	go func() {
+	safego.Go(h.logger, "command:failed-names", func() {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		if err := h.resolution.RecordFailedNames(ctx, tenantID, names, at, assetresolution.SourceSensorRefusal); err != nil {
 			h.logger.Warn("failed to record names the sensor could not resolve", "command_id", cmd.ID.String(), "error", logger.SanitizeError(err))
 		}
-	}()
+	})
 }
 
 // SetScanRunService sets the scan run service for triggering scan workflow progression.
@@ -210,13 +211,13 @@ func (h *CommandHandler) settleValidationRun(cmd *commanddom.Command, succeeded 
 		return
 	}
 	tenantID := cmd.TenantID
-	go func() {
+	safego.Go(h.logger, "command:validation-run", func() {
 		bgCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		if err := h.validationRuns.FinishValidationRun(bgCtx, tenantID, runID, succeeded, message, code); err != nil {
 			h.logger.Warn("failed to settle the validation run", "run_id", runID.String(), "error", err)
 		}
-	}()
+	})
 }
 
 // OnCommandFailed settles what waits on a failed command: its scan step,
@@ -289,11 +290,11 @@ func (h *CommandHandler) triggerCoverageAutoResolve(cmd *commanddom.Command) {
 		return
 	}
 	tenantID, commandID := cmd.TenantID, cmd.ID
-	go func() {
+	safego.Go(h.logger, "command:coverage", func() {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 		defer cancel()
 		h.coverage.EvaluateCommandCoverage(ctx, tenantID, commandID)
-	}()
+	})
 }
 
 // CommandResponse represents a command in API responses.
@@ -781,14 +782,14 @@ func (h *CommandHandler) triggerSimulationFinalize(cmd *commanddom.Command) {
 	}
 
 	tenantID := cmd.TenantID
-	go func() {
+	safego.Go(h.logger, "command:simulation-finalize", func() {
 		bgCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		if err := h.simFinalizer.FinalizeRun(bgCtx, tenantID, runID, verdict.Outcome, verdict.Summary); err != nil {
 			h.logger.Error("failed to finalize simulation run from safe-check",
 				"command_id", cmd.ID.String(), "simulation_run_id", payload.SimulationRunID, "error", err)
 		}
-	}()
+	})
 }
 
 // triggerValidationEvidence maps a completed CommandTypeValidate command's
@@ -904,7 +905,7 @@ func (h *CommandHandler) triggerValidationEvidence(cmd *commanddom.Command) {
 			return
 		}
 		commandID := cmd.ID
-		go func() {
+		safego.Go(h.logger, "command:retest-evidence", func() {
 			bgCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 			defer cancel()
 			if _, err := h.retestEvidence.IngestAdvisory(bgCtx, tenantID, findingID, nil, ev); err != nil {
@@ -912,11 +913,11 @@ func (h *CommandHandler) triggerValidationEvidence(cmd *commanddom.Command) {
 					"finding_id", payload.FindingID, "error", logger.SanitizeError(err))
 			}
 			h.retestSettler.OnCommandFinished(bgCtx, tenantID, commandID)
-		}()
+		})
 		return
 	}
 
-	go func() {
+	safego.Go(h.logger, "command:validation-evidence", func() {
 		bgCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		if _, err := h.validationIngest.Ingest(bgCtx, tenantID, findingID, simRunID, ev); err != nil {
@@ -926,7 +927,7 @@ func (h *CommandHandler) triggerValidationEvidence(cmd *commanddom.Command) {
 				"error", logger.SanitizeError(err),
 			)
 		}
-	}()
+	})
 }
 
 // triggerRetestSettle hands a finished command that belongs to a retest (a
@@ -950,11 +951,11 @@ func (h *CommandHandler) triggerRetestSettle(cmd *commanddom.Command) {
 		return
 	}
 	tenantID, commandID := cmd.TenantID, cmd.ID
-	go func() {
+	safego.Go(h.logger, "command:retest-settle", func() {
 		bgCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		h.retestSettler.OnCommandFinished(bgCtx, tenantID, commandID)
-	}()
+	})
 }
 
 // parseOptionalID parses an id that is legitimately allowed to be absent
@@ -1074,7 +1075,7 @@ func (h *CommandHandler) triggerScanRunProgression(ctx context.Context, cmd *com
 
 	// Trigger scan workflow progression asynchronously with independent context
 	// Use background context since the HTTP request context will be canceled after response
-	go func() {
+	safego.Go(h.logger, "command:step-completed", func() {
 		bgCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 
@@ -1085,7 +1086,7 @@ func (h *CommandHandler) triggerScanRunProgression(ctx context.Context, cmd *com
 				"error", err,
 			)
 		}
-	}()
+	})
 }
 
 // mergeTargets is a followed by the targets of b that a does not have.
@@ -1146,7 +1147,7 @@ func (h *CommandHandler) triggerScanRunFailed(ctx context.Context, cmd *commandd
 	}
 
 	// Trigger scan workflow failure asynchronously with independent context
-	go func() {
+	safego.Go(h.logger, "command:step-failed", func() {
 		bgCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 
@@ -1157,7 +1158,7 @@ func (h *CommandHandler) triggerScanRunFailed(ctx context.Context, cmd *commandd
 				"error", err,
 			)
 		}
-	}()
+	})
 }
 
 // handleValidationError converts validation errors to API errors.
