@@ -22,6 +22,8 @@ import * as React from 'react'
  * than its box breaks there as a last resort, instead of overflowing).
  */
 const SEPARATORS = /([./\-_@:?&=#])/
+/** A word this long may not fit a narrow line (a phone sheet title holds about 22). */
+const LONG_WORD = 16
 /**
  * Where an e-mail address's `@` is (a part, one `@`, a domain with a dot
  * inside it, no space), else -1. No regular expression: linear on any text.
@@ -63,8 +65,31 @@ export function breakAtSeparators(text: string): React.ReactNode {
 }
 
 /**
+ * A title or sentence that may hold an address: each long word (a URL, a
+ * host name, a path, an environment variable) gets break opportunities at
+ * its separators; short words and the spaces between words are left as
+ * they are, so "4.17.21" or "sign-in" in a sentence never split at a dot
+ * while the space before them is free. A sheet title "https://app.example.com"
+ * wraps after a dot or a slash, never as "app.example.c" / "om".
+ */
+export function breakLongWords(text: string, minLength = LONG_WORD): React.ReactNode {
+  if (!text) return text
+  const words = text.split(/(\s+)/)
+  if (!words.some((w) => w.length >= minLength)) return text
+  return words.map((w, i) =>
+    w.length >= minLength ? <React.Fragment key={i}>{breakAtSeparators(w)}</React.Fragment> : w
+  )
+}
+
+/**
  * A name or address that wraps only at its separators (see
  * `breakAtSeparators`). Anything that is not a string is rendered as given.
+ *
+ * A machine value in mono (URL, environment variable, path, key, hash) is
+ * `<BreakText>` inside an element with `[overflow-wrap:anywhere]`: it wraps
+ * at its separators first and inside a part only when that part alone is
+ * wider than the line. Never `break-all`, which breaks a word at any letter
+ * even when a separator is free ("…/auth/callbac" / "k/google").
  */
 export function BreakText({ children }: { children: React.ReactNode }) {
   return <>{typeof children === 'string' ? breakAtSeparators(children) : children}</>

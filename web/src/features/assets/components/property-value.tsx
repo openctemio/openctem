@@ -30,6 +30,7 @@ import type { AssetPropertyFormat } from '@/features/asset-types/registry.genera
 import { serializeInventoryFilters } from '../lib/inventory-url'
 import { formatDateTime } from '@/lib/app-locale'
 import { CodeBlock } from '@/features/shared/components/code-block'
+import { BreakText } from '@/features/shared/components/break-text'
 
 type Scalar = string | number | boolean
 
@@ -168,7 +169,9 @@ function ScalarValue({ value, format }: { value: Scalar; format?: AssetPropertyF
     case 'code':
       return (
         <span className="inline-flex max-w-full items-start gap-1">
-          <code className="font-mono text-xs break-all">{text}</code>
+          <code className="font-mono text-xs [overflow-wrap:anywhere]">
+            <BreakText>{text}</BreakText>
+          </code>
           <CopyValueButton text={text} />
         </span>
       )

@@ -1,20 +1,11 @@
 import { formatDateTime } from '@/lib/app-locale'
+import { formatBytes, formatDuration } from '@/lib/format-metric'
 /** The translate function of useTranslation(), for helpers that build display text. */
 export type Tr = (key: string, fallback?: string, vars?: Record<string, string | number>) => string
 
-/** "40s", "5m", "2h 14m", "3d 4h": a short duration for table cells. */
+/** "40s", "5m", "2h 14m", "3d 4h", "2y 10d": a short duration for table cells. */
 export function formatDurationShort(totalSeconds: number): string {
-  const s = Math.max(0, Math.floor(totalSeconds))
-  if (s < 60) return `${s}s`
-  if (s < 3600) return `${Math.floor(s / 60)}m`
-  if (s < 86400) {
-    const h = Math.floor(s / 3600)
-    const m = Math.floor((s % 3600) / 60)
-    return m ? `${h}h ${m}m` : `${h}h`
-  }
-  const d = Math.floor(s / 86400)
-  const h = Math.floor((s % 86400) / 3600)
-  return h ? `${d}d ${h}h` : `${d}d`
+  return formatDuration(Math.max(0, Math.floor(totalSeconds)), { from: 's', parts: 2 })
 }
 
 export type KeyExpiry =
@@ -36,18 +27,8 @@ export function keyExpiry(expiresAt: string | null | undefined, now: number): Ke
   return left <= 7 * 86_400_000 ? { kind: 'soon', days } : { kind: 'later', days }
 }
 
-/** Bytes as "512 B", "12.3 KB", "1.2 MB". */
-export function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`
-  const units = ['KB', 'MB', 'GB', 'TB']
-  let v = bytes / 1024
-  let i = 0
-  while (v >= 1024 && i < units.length - 1) {
-    v /= 1024
-    i++
-  }
-  return `${v.toFixed(v < 10 ? 1 : 0)} ${units[i]}`
-}
+/** Bytes as "512 B", "12.3 KB", "1.2 MB", up to PB: the shared formatter. */
+export { formatBytes }
 
 /** "5m ago", "just now"; "—" for an unreadable time. */
 export function agoShort(iso: string, now: number, tr?: Tr): string {

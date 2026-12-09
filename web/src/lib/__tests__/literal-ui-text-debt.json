@@ -77,7 +77,6 @@
   "features/cycles/components/in-scope-services-field.tsx": 7,
   "features/dashboard/components/activity-item.tsx": 1,
   "features/exceptions/components/suppression-form-dialog.tsx": 1,
-  "features/findings/components/detail/evidence-tab.tsx": 1,
   "features/findings/components/detail/finding-evidence-items.tsx": 2,
   "features/findings/components/detail/finding-ticket-links.tsx": 1,
   "features/findings/components/detail/finding-type-details.tsx": 1,
