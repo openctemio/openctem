@@ -3,6 +3,11 @@
 import type { ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import {
+  CARD_FOCUS_CLASS,
+  onRowOpenKey,
+  rowTabStop,
+} from '@/features/shared/components/data-table/row-open'
 
 /**
  * The e-mail address to show under a person's name, or nothing when it would
@@ -49,14 +54,18 @@ export function PersonPhoneCard({
   return (
     <div
       data-slot="mobile-card"
+      // Keyboard: a card that opens is a tab stop (unless its title is a
+      // link), Enter or Space opens it.
+      ref={(el) => rowTabStop(el, !!onOpen)}
       className={cn(
         'flex items-start gap-2 px-3 py-3',
-        onOpen && 'cursor-pointer hover:bg-muted/50'
+        onOpen && cn('cursor-pointer hover:bg-muted/50', CARD_FOCUS_CLASS)
       )}
       onClick={(e) => {
         if ((e.target as HTMLElement).closest('button, a[href], [role="menuitem"]')) return
         onOpen?.()
       }}
+      onKeyDown={onOpen ? (e) => onRowOpenKey(e, onOpen) : undefined}
     >
       <div className={cn('min-w-0 flex-1 space-y-1', dimmed && 'opacity-60')}>
         <div

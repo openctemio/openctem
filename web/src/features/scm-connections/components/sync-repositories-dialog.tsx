@@ -21,6 +21,7 @@ import { toast } from 'sonner'
 import { useTranslation } from '@/context/i18n-provider'
 
 import { Button } from '@/components/ui/button'
+import { IconButton } from '@/components/ui/icon-button'
 import {
   Dialog,
   DialogContent,
@@ -447,7 +448,8 @@ export function SyncRepositoriesDialog({
                 disabled={isImporting}
               />
             </div>
-            <Button
+            <IconButton
+              label={t('common.refresh', 'Refresh')}
               variant="outline"
               size="icon-sm"
               onClick={() => refetch()}
@@ -458,7 +460,7 @@ export function SyncRepositoriesDialog({
               ) : (
                 <RefreshCw className="h-4 w-4" />
               )}
-            </Button>
+            </IconButton>
           </div>
 
           {/* Repository List */}

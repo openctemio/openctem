@@ -26,6 +26,7 @@ import { Can, Permission, usePermissions } from '@/lib/permissions'
 import { CriticalityBadge } from '@/features/assets/components/classification-badges'
 import type { Criticality } from '@/features/assets/types'
 import { Button } from '@/components/ui/button'
+import { IconButton } from '@/components/ui/icon-button'
 import { Badge } from '@/components/ui/badge'
 import { FindingStatusBadge } from '@/features/findings/components/finding-status-badge'
 import type { FindingStatus } from '@/features/findings/types'
@@ -481,9 +482,9 @@ function AssetGroupDetailContent({ params }: PageProps) {
         <Main>
           {/* Header skeleton */}
           <div className="flex items-center gap-4">
-            <Button variant="ghost" size="icon" disabled>
+            <IconButton variant="ghost" label={t('common.goBack', 'Go back')} disabled>
               <ArrowLeft className="h-5 w-5" />
-            </Button>
+            </IconButton>
             <div className="flex-1">
               <div className="flex items-center gap-3">
                 <Skeleton className="h-12 w-12 rounded-xl" />
