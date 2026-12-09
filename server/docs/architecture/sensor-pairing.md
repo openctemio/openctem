@@ -346,7 +346,7 @@ approval and confirm answers, another sensor's grant and another nonce
 refused, nothing claimed without a signer or roots),
 `internal/app/sensor/ca_test.go:TestPlatformCA_TLSAnchors`,
 `pkg/sensorproto/pairing/grant_test.go`; sdk-go
-`pkg/sensorkit/identity/pair_grant_test.go` (a changed or re-signed grant,
+`pkg/sensorkit/identity` tests (a changed or re-signed grant,
 a changed TLS anchor, an unsigned platform, another sensor's grant: refused,
 nothing saved) and `conformance.RunPairingGrantSuite`.
 
