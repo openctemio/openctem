@@ -72,7 +72,7 @@ func (m *secValMockToolRepo) GetAllCapabilities(_ context.Context) ([]string, er
 // --- Unused interface methods (required to satisfy tool.Repository) ---
 
 func (m *secValMockToolRepo) Create(_ context.Context, _ *tool.Tool) error { return nil }
-func (m *secValMockToolRepo) GetByID(_ context.Context, _ shared.ID) (*tool.Tool, error) {
+func (m *secValMockToolRepo) GetVisibleToTenant(_ context.Context, _, _ shared.ID) (*tool.Tool, error) {
 	return nil, shared.ErrNotFound
 }
 func (m *secValMockToolRepo) List(_ context.Context, _ tool.ToolFilter, page pagination.Pagination) (pagination.Result[*tool.Tool], error) {
@@ -84,14 +84,12 @@ func (m *secValMockToolRepo) ListByNames(_ context.Context, _ []string) ([]*tool
 func (m *secValMockToolRepo) ListByCategoryID(_ context.Context, _, _ shared.ID) ([]*tool.Tool, error) {
 	return nil, nil
 }
-func (m *secValMockToolRepo) ListByCapability(_ context.Context, _ string) ([]*tool.Tool, error) {
-	return nil, nil
-}
 func (m *secValMockToolRepo) FindByCapabilities(_ context.Context, _ shared.ID, _ []string) (*tool.Tool, error) {
 	return nil, nil
 }
-func (m *secValMockToolRepo) Update(_ context.Context, _ *tool.Tool) error { return nil }
-func (m *secValMockToolRepo) Delete(_ context.Context, _ shared.ID) error  { return nil }
+func (m *secValMockToolRepo) UpdateTenantTool(_ context.Context, _ shared.ID, _ *tool.Tool) error {
+	return nil
+}
 func (m *secValMockToolRepo) GetByTenantAndID(_ context.Context, _, _ shared.ID) (*tool.Tool, error) {
 	return nil, shared.ErrNotFound
 }
@@ -109,9 +107,6 @@ func (m *secValMockToolRepo) ListAvailableTools(_ context.Context, _ shared.ID, 
 }
 func (m *secValMockToolRepo) DeleteTenantTool(_ context.Context, _, _ shared.ID) error { return nil }
 func (m *secValMockToolRepo) BulkCreate(_ context.Context, _ []*tool.Tool) error       { return nil }
-func (m *secValMockToolRepo) BulkUpdateVersions(_ context.Context, _ map[shared.ID]tool.VersionInfo) error {
-	return nil
-}
 func (m *secValMockToolRepo) Count(_ context.Context, _ tool.ToolFilter) (int64, error) {
 	return 0, nil
 }

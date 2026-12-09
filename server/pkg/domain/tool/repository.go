@@ -35,7 +35,10 @@ type TenantToolConfigFilter struct {
 type Repository interface {
 	// Tool operations (system-wide)
 	Create(ctx context.Context, tool *Tool) error
-	GetByID(ctx context.Context, id shared.ID) (*Tool, error)
+	// GetVisibleToTenant returns a tool the tenant may see: a platform tool
+	// (tenant_id IS NULL) or the tenant's own custom tool. Another tenant's
+	// custom tool answers shared.ErrNotFound.
+	GetVisibleToTenant(ctx context.Context, tenantID, id shared.ID) (*Tool, error)
 	// GetByName resolves a tool name as the given tenant sees it: the platform
 	// tool of that name, else the tenant's own custom tool. Another tenant's
 	// custom tool is never returned. A zero tenantID resolves platform tools
@@ -46,13 +49,10 @@ type Repository interface {
 	// ListByCategoryID lists the active tools of a category visible to the tenant:
 	// platform tools plus its own custom tools, never another tenant's.
 	ListByCategoryID(ctx context.Context, tenantID, categoryID shared.ID) ([]*Tool, error)
-	ListByCapability(ctx context.Context, capability string) ([]*Tool, error)
 	// FindByCapabilities finds an active tool that matches all required capabilities.
 	// Searches platform tools first, then tenant-specific tools.
 	// Returns nil if no matching active tool is found.
 	FindByCapabilities(ctx context.Context, tenantID shared.ID, capabilities []string) (*Tool, error)
-	Update(ctx context.Context, tool *Tool) error
-	Delete(ctx context.Context, id shared.ID) error
 
 	// Tenant custom tools operations
 	GetByTenantAndID(ctx context.Context, tenantID, id shared.ID) (*Tool, error)
@@ -61,11 +61,13 @@ type Repository interface {
 	ListPlatformTools(ctx context.Context, filter ToolFilter, page pagination.Pagination) (pagination.Result[*Tool], error)
 	ListTenantCustomTools(ctx context.Context, tenantID shared.ID, filter ToolFilter, page pagination.Pagination) (pagination.Result[*Tool], error)
 	ListAvailableTools(ctx context.Context, tenantID shared.ID, filter ToolFilter, page pagination.Pagination) (pagination.Result[*Tool], error) // Platform + tenant's custom tools
+	// UpdateTenantTool writes a custom tool of the tenant. A platform tool or
+	// another tenant's tool answers shared.ErrNotFound.
+	UpdateTenantTool(ctx context.Context, tenantID shared.ID, tool *Tool) error
 	DeleteTenantTool(ctx context.Context, tenantID, id shared.ID) error
 
 	// Bulk operations
 	BulkCreate(ctx context.Context, tools []*Tool) error
-	BulkUpdateVersions(ctx context.Context, versions map[shared.ID]VersionInfo) error
 
 	// Statistics
 	Count(ctx context.Context, filter ToolFilter) (int64, error)
@@ -73,12 +75,6 @@ type Repository interface {
 	// GetAllCapabilities returns all unique capabilities from all tools.
 	// Used for dynamic capability validation.
 	GetAllCapabilities(ctx context.Context) ([]string, error)
-}
-
-// VersionInfo holds version information for bulk update.
-type VersionInfo struct {
-	CurrentVersion string
-	LatestVersion  string
 }
 
 // TenantToolConfigRepository defines the interface for tenant tool config persistence.
