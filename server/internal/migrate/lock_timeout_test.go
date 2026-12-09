@@ -13,7 +13,7 @@ import (
 // seen lists the lock_timeout values the fixture's migrations recorded.
 func seen(t *testing.T, db *sql.DB) []string {
 	t.Helper()
-	rows, err := db.Query(`SELECT setting FROM seen_settings ORDER BY id`)
+	rows, err := db.QueryContext(context.Background(), `SELECT setting FROM seen_settings ORDER BY id`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,11 +69,11 @@ func TestStatementLockTimeoutDefault(t *testing.T) {
 // holdLock keeps a lock on run_log in its own transaction until release.
 func holdLock(t *testing.T, db *sql.DB, mode string) (release func()) {
 	t.Helper()
-	tx, err := db.Begin()
+	tx, err := db.BeginTx(context.Background(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := tx.Exec(`LOCK TABLE run_log IN ` + mode + ` MODE`); err != nil {
+	if _, err := tx.ExecContext(context.Background(), `LOCK TABLE run_log IN `+mode+` MODE`); err != nil {
 		t.Fatal(err)
 	}
 	done := false
@@ -146,7 +146,7 @@ CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_run_log_v ON run_log (v);`, `DROP IN
 		t.Fatalf("a concurrent index build hit the statement lock timeout: %v", err)
 	}
 	var valid bool
-	if err := db.QueryRow(`SELECT indisvalid FROM pg_index WHERE indexrelid = 'idx_run_log_v'::regclass`).Scan(&valid); err != nil || !valid {
+	if err := db.QueryRowContext(ctx, `SELECT indisvalid FROM pg_index WHERE indexrelid = 'idx_run_log_v'::regclass`).Scan(&valid); err != nil || !valid {
 		t.Fatalf("index valid = %v, %v", valid, err)
 	}
 }

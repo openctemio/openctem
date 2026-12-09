@@ -134,87 +134,122 @@ func Check(files, dirFiles []parsed) []Finding {
 	created := map[string]bool{}
 	for _, f := range files {
 		for _, s := range f.stmts {
-			if m := createTableRe.FindStringSubmatch(s.text); m != nil {
+			if m := createTableRe.FindStringSubmatch(s.text); len(m) > 1 {
 				created[tableName(m[1])] = true
 			}
 		}
 	}
-	idx := buildNotNullIndex(dirFiles)
-
+	c := checker{created: created, idx: buildNotNullIndex(dirFiles)}
 	var out []Finding
 	for _, f := range files {
-		waived, bad := markers(f.raw)
-		for _, msg := range bad {
-			out = append(out, Finding{File: f.path, Msg: msg})
-		}
-		hits := map[string][]string{}
-		seen := map[string]bool{}
-		hit := func(r rule, s string) {
-			if !waived[r.name] && !seen[r.name+"\x00"+s] {
-				seen[r.name+"\x00"+s] = true
-				hits[r.name] = append(hits[r.name], s)
-			}
-		}
+		out = append(out, c.file(f)...)
+	}
+	return out
+}
 
-		notValidHere := map[string]bool{}
-		for _, s := range f.stmts {
-			if m := alterTableRe.FindStringSubmatch(s.text); m != nil {
-				for _, a := range actions(m[2]) {
-					if c := addConstraintRe.FindStringSubmatch(a); c != nil && notValidRe.MatchString(a) {
-						notValidHere[tableName(m[1])+"."+c[1]] = true
-					}
-				}
-			}
-		}
+// checker holds what every file's check needs.
+type checker struct {
+	created map[string]bool
+	idx     notNullIndex
+}
 
-		for _, s := range f.stmts {
-			t := s.text
-			if m := createIndexRe.FindStringSubmatch(t); m != nil {
-				if m[2] == "" && m[3] == "" && !created[tableName(m[4])] {
-					hit(ruleIndex, t)
-				}
-				continue
-			}
-			if m := alterTableRe.FindStringSubmatch(t); m != nil {
-				table := tableName(m[1])
-				existing := !created[table]
-				for _, a := range actions(m[2]) {
-					switch {
-					case existing && addFKOrCheckRe.MatchString(a) && !notValidRe.MatchString(a):
-						hit(ruleConstraint, t)
-					case existing && addUniqueOrPKRe.MatchString(a) && !usingIndexRe.MatchString(a):
-						hit(ruleIndex, t)
-					}
-					if v := validateRe.FindStringSubmatch(a); v != nil && notValidHere[table+"."+v[1]] {
-						hit(ruleValidate, t)
-					}
-					if c := setNotNullRe.FindStringSubmatch(a); c != nil && existing &&
-						!idx.validatedBefore(table, c[1], f.path) {
-						hit(ruleNotNull, t)
-					}
-					if existing && alterTypeRe.MatchString(a) {
-						hit(ruleType, t)
-					}
-				}
-				continue
-			}
-			if s.inDo {
-				continue // a DO block that updates rows is where batching loops live
-			}
-			for _, re := range []*regexp.Regexp{updateRe, deleteRe} {
-				if m := re.FindStringSubmatch(t); m != nil && !created[tableName(m[1])] {
-					hit(ruleDML, t)
-				}
-			}
-		}
+// fileHits collects one file's findings by rule, each statement once.
+type fileHits struct {
+	waived map[string]bool
+	seen   map[string]bool
+	hits   map[string][]string
+}
 
-		for _, r := range rules {
-			for _, s := range hits[r.name] {
-				out = append(out, Finding{File: f.path, Rule: r.name, Msg: fmt.Sprintf("%s\n      statement: %s", r.what, clip(s))})
+func (h *fileHits) hit(r rule, s string) {
+	key := r.name + "\x00" + s
+	if !h.waived[r.name] && !h.seen[key] {
+		h.seen[key] = true
+		h.hits[r.name] = append(h.hits[r.name], s)
+	}
+}
+
+func (c checker) file(f parsed) []Finding {
+	waived, bad := markers(f.raw)
+	out := make([]Finding, 0, len(bad))
+	for _, msg := range bad {
+		out = append(out, Finding{File: f.path, Msg: msg})
+	}
+	h := &fileHits{waived: waived, seen: map[string]bool{}, hits: map[string][]string{}}
+	notValidHere := notValidConstraints(f)
+	for _, s := range f.stmts {
+		c.statement(f, s, notValidHere, h)
+	}
+	for _, r := range rules {
+		for _, s := range h.hits[r.name] {
+			out = append(out, Finding{File: f.path, Rule: r.name, Msg: fmt.Sprintf("%s\n      statement: %s", r.what, clip(s))})
+		}
+	}
+	return out
+}
+
+// notValidConstraints lists table.constraint for every constraint the file
+// adds NOT VALID.
+func notValidConstraints(f parsed) map[string]bool {
+	out := map[string]bool{}
+	for _, s := range f.stmts {
+		m := alterTableRe.FindStringSubmatch(s.text)
+		if len(m) < 3 {
+			continue
+		}
+		for _, a := range actions(m[2]) {
+			if c := addConstraintRe.FindStringSubmatch(a); len(c) > 1 && notValidRe.MatchString(a) {
+				out[tableName(m[1])+"."+c[1]] = true
 			}
 		}
 	}
 	return out
+}
+
+func (c checker) statement(f parsed, s stmt, notValidHere map[string]bool, h *fileHits) {
+	t := s.text
+	if m := createIndexRe.FindStringSubmatch(t); len(m) > 4 {
+		if m[2] == "" && m[3] == "" && !c.created[tableName(m[4])] {
+			h.hit(ruleIndex, t)
+		}
+		return
+	}
+	if m := alterTableRe.FindStringSubmatch(t); len(m) > 2 {
+		table := tableName(m[1])
+		for _, a := range actions(m[2]) {
+			c.alterAction(f, t, table, a, notValidHere, h)
+		}
+		return
+	}
+	if s.inDo {
+		return // a DO block that updates rows is where batching loops live
+	}
+	for _, re := range []*regexp.Regexp{updateRe, deleteRe} {
+		if m := re.FindStringSubmatch(t); len(m) > 1 && !c.created[tableName(m[1])] {
+			h.hit(ruleDML, t)
+		}
+	}
+}
+
+// alterAction checks one action of an ALTER TABLE on table (statement t).
+func (c checker) alterAction(f parsed, t, table, a string, notValidHere map[string]bool, h *fileHits) {
+	if v := validateRe.FindStringSubmatch(a); len(v) > 1 && notValidHere[table+"."+v[1]] {
+		h.hit(ruleValidate, t)
+	}
+	if c.created[table] {
+		return
+	}
+	switch {
+	case addFKOrCheckRe.MatchString(a) && !notValidRe.MatchString(a):
+		h.hit(ruleConstraint, t)
+	case addUniqueOrPKRe.MatchString(a) && !usingIndexRe.MatchString(a):
+		h.hit(ruleIndex, t)
+	}
+	if n := setNotNullRe.FindStringSubmatch(a); len(n) > 1 && !c.idx.validatedBefore(table, n[1], f.path) {
+		h.hit(ruleNotNull, t)
+	}
+	if alterTypeRe.MatchString(a) {
+		h.hit(ruleType, t)
+	}
 }
 
 // markers reads the opt-out markers of a file: the rules waived, and a
