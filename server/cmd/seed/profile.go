@@ -8,12 +8,16 @@ package main
 //   seed -profile report  coverage report only
 //
 // Threat model: the seed writes synthetic data into a disposable review
-// stack. It must never write into a real organization. Guards: the tenant
-// slug must start with "seedfull-", every member of that tenant must have a
+// stack. It must never write into a real organization nor change the
+// platform's own rows. Guards: the database may hold no organization other
+// than the system tenant and seedfull-* ones (databaseGuard), the tenant slug
+// must start with "seedfull-", every member of that tenant must have a
 // synthetic e-mail address, and the database must be on a loopback address
 // unless -allow-remote-db is given. Every filler write carries the synthetic
 // tenant's id (or points at a row that does), so other tenants are never
-// touched; platform-wide tables are only read.
+// touched; platform-wide tables and platform rows (no tenant, or the system
+// tenant) are only read, a child table without its own tenant_id never
+// points at them, and generated values never set a system/built-in flag.
 
 import (
 	"context"
@@ -109,6 +113,31 @@ func CheckDBURL(raw string, allowRemote bool) error {
 	return fmt.Errorf("database host %q is not loopback; pass -allow-remote-db for a disposable remote database", host)
 }
 
+// databaseGuard refuses a database that holds any organization other than
+// the system tenant and synthetic seedfull-* ones: the seed is for a
+// disposable review stack, never for a database with real organizations.
+func databaseGuard(ctx context.Context, db *sql.DB) error {
+	var n int
+	err := db.QueryRowContext(ctx, `SELECT count(*) FROM tenants WHERE id <> $1::uuid AND slug !~ $2`,
+		systemTenantID, reSyntheticSlug.String()).Scan(&n)
+	if err != nil {
+		return fmt.Errorf("preflight: %w", err)
+	}
+	if n > 0 {
+		return fmt.Errorf("the database holds %d organization(s) that are not seedfull-* tenants: refusing (use a disposable database)", n)
+	}
+	return nil
+}
+
+// writesData reports whether a profile writes to the database.
+func writesData(profile string) bool {
+	switch profile {
+	case profileFull, "fill", "volume", "catalog":
+		return true
+	}
+	return false
+}
+
 // tenantGuard resolves the tenant and refuses one that has a non-synthetic member.
 func tenantGuard(ctx context.Context, db *sql.DB, slug string) (string, error) {
 	if err := CheckSlug(slug); err != nil {
@@ -121,6 +150,9 @@ func tenantGuard(ctx context.Context, db *sql.DB, slug string) (string, error) {
 	}
 	if err != nil {
 		return "", err
+	}
+	if id == systemTenantID {
+		return "", errors.New("the system tenant is never a seed tenant")
 	}
 	emails, err := queryStrings(ctx, db, `
 SELECT u.email FROM tenant_members m JOIN users u ON u.id = m.user_id WHERE m.tenant_id = $1`, id)
@@ -159,12 +191,17 @@ func runProfile(o *ProfileOptions) error {
 	if err := db.PingContext(ctx); err != nil {
 		return fmt.Errorf("database: %w", err)
 	}
+	if writesData(o.Profile) {
+		if err := databaseGuard(ctx, db); err != nil {
+			return err
+		}
+	}
 	logf := func(format string, args ...any) {
 		fmt.Fprintf(os.Stderr, time.Now().Format("15:04:05 ")+format+"\n", args...)
 	}
 	start := time.Now()
 	switch o.Profile {
-	case "full":
+	case profileFull:
 		if !o.SkipAPI {
 			api := NewSeeder(o, logf)
 			if sc, err := LoadSchema(ctx, db); err == nil {
