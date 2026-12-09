@@ -131,11 +131,7 @@ export function FindingsProgress({
 }) {
   const { t } = useTranslation()
   if (!summary.findings) {
-    return (
-      <span className="text-muted-foreground" aria-label={t('remediationCampaigns.progress.none')}>
-        —
-      </span>
-    )
+    return <EmptyCell title={t('remediationCampaigns.progress.none')} />
   }
   return (
     <ProgressCell
