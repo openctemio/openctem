@@ -62,6 +62,13 @@ if err := db.Ping(); err != nil {
 not follow the naming rule. Tests that reason about a whole table use
 `testdb.PrivateDatabase`, and tests that run DDL use `testdb.LockForDDL`.
 
+A write that spans several statements runs in one transaction; its test
+makes the last statement fail with `testdb.InjectFault(t, ctx, table, op,
+column, value)` (a trigger, created through the migrator, that raises only
+for the rows whose `column` equals `value`, dropped when the test ends) and
+checks that the earlier statements rolled back. Match a value only this test
+created, so packages writing the same table in parallel are not affected.
+
 Locally, against a scratch database:
 
 ```bash

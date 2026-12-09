@@ -225,6 +225,10 @@ func (m *mockTemplateRepo) Create(_ context.Context, t *scanworkflow.Workflow) e
 	return nil
 }
 
+func (m *mockTemplateRepo) CreateWithSteps(ctx context.Context, t *scanworkflow.Workflow) error {
+	return m.Create(ctx, t)
+}
+
 func (m *mockTemplateRepo) GetByID(_ context.Context, id shared.ID) (*scanworkflow.Workflow, error) {
 	t, ok := m.templates[id.String()]
 	if !ok {

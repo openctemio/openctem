@@ -48,6 +48,21 @@ type WorkflowRepository interface {
 	// (nodes and edges) in a single efficient query.
 	// This method is optimized to avoid N+1 query issues when processing events.
 	ListActiveWithTriggerType(ctx context.Context, tenantID shared.ID, triggerType TriggerType) ([]*Workflow, error)
+
+	// CreateWithGraph persists a new workflow with its nodes and edges
+	// (workflow.Nodes, workflow.Edges) in one transaction: on any failure
+	// nothing is stored.
+	CreateWithGraph(ctx context.Context, workflow *Workflow) error
+
+	// ReplaceGraph replaces the stored nodes and edges of workflow with
+	// workflow.Nodes and workflow.Edges and updates its row, in one
+	// transaction: on any failure the previous graph stays as it was. The
+	// workflow must belong to workflow.TenantID.
+	ReplaceGraph(ctx context.Context, workflow *Workflow) error
+
+	// DeleteWithGraph deletes workflow id of tenantID with its nodes and
+	// edges in one transaction.
+	DeleteWithGraph(ctx context.Context, tenantID, id shared.ID) error
 }
 
 // NodeRepository defines the interface for workflow node persistence.

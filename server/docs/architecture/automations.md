@@ -91,6 +91,10 @@ types clears the reason. Scans keep their own schedules; a sweep schedule for
 rules (a saved filter evaluated on a schedule, for digests and periodic
 sweeps) is designed separately and is not a trigger yet.
 
+Saving an automation writes its row, its nodes and its edges in one
+transaction (create, a graph save that replaces every node and edge, and
+delete): a failure part way leaves the stored automation as it was.
+
 ## Versions and mode
 
 The nodes and edges of an automation are its **draft**. `POST
