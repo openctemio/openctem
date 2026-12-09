@@ -13,6 +13,7 @@ import {
   FacetPanel,
   FacetSection,
   FilterSheet,
+  StackedCell,
 } from '@/features/shared'
 import { AddFilterPanel } from '@/features/shared/components/add-filter-panel'
 import { FilterChipsRow } from '@/features/shared/components/filter-chips-row'
@@ -178,21 +179,19 @@ export function TeamsSection({ frame }: SectionProps) {
         const g = row.original
         const name = toDisplayText(g.name, 200)
         return (
-          <div className="min-w-0">
-            <RowNameLink
-              href={teamHref(g.id)}
-              onOpen={() => openTeam(g.id)}
-              title={name}
-              className="block"
-            >
-              {name}
-            </RowNameLink>
-            {g.description && (
-              <p className="text-cap text-muted-foreground truncate">
-                {toDisplayText(g.description, 300)}
-              </p>
-            )}
-          </div>
+          <StackedCell
+            primary={
+              <RowNameLink
+                href={teamHref(g.id)}
+                onOpen={() => openTeam(g.id)}
+                title={name}
+                className="block"
+              >
+                {name}
+              </RowNameLink>
+            }
+            secondary={g.description ? toDisplayText(g.description, 300) : undefined}
+          />
         )
       },
     },

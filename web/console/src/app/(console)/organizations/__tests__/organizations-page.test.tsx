@@ -144,7 +144,7 @@ describe('Console organizations list', () => {
     expect(within(row).getByText('SAML')).toBeInTheDocument()
     expect(within(row).getByText('Enforced')).toBeInTheDocument()
     const bare = screen.getByRole('link', { name: 'No Owner Ltd' }).closest('tr')!
-    expect(within(bare).getByText('No owner')).toBeInTheDocument()
+    expect(within(bare).getByText('Unassigned')).toBeInTheDocument()
   })
 
   it('links each organization to its page, the id as one encoded path segment', async () => {

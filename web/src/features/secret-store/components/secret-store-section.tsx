@@ -32,6 +32,7 @@ import {
   ErrorState,
   PageHeader,
   PageStack,
+  StackedCell,
 } from '@/features/shared'
 import { AddCredentialDialog } from './add-credential-dialog'
 import { EditCredentialDialog } from './edit-credential-dialog'
@@ -53,7 +54,6 @@ import {
 import { useTranslation } from '@/context/i18n-provider'
 import { formatRelative } from '@/lib/format-date'
 import { nameOrUntitled } from '@/lib/display-name'
-import { NameOrUntitled } from '@/features/shared/components/name-or-untitled'
 
 const CREDENTIAL_TYPE_ICONS: Record<CredentialType, React.ElementType> = {
   api_key: Key,
@@ -163,22 +163,12 @@ export function SecretStoreSection() {
           return (
             <div className="flex min-w-0 items-center gap-3">
               <Icon className="h-4 w-4 shrink-0 text-muted-foreground" />
-              <div className="min-w-0">
-                <div className="truncate font-medium">
-                  <NameOrUntitled
-                    name={credential.name}
-                    fallback={t('scans.credentials.untitled', 'Untitled credential')}
-                  />
-                </div>
-                {credential.description && (
-                  <p
-                    className="max-w-xs truncate text-sm text-muted-foreground"
-                    title={credential.description}
-                  >
-                    {credential.description}
-                  </p>
-                )}
-              </div>
+              <StackedCell
+                truncate
+                primary={credential.name}
+                secondary={credential.description || undefined}
+                fallback={t('scans.credentials.untitled', 'Untitled credential')}
+              />
             </div>
           )
         },
