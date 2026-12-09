@@ -78,6 +78,7 @@ import {
 import type { StatusTone } from '@/lib/status-colors'
 import { useTranslation } from '@/context/i18n-provider'
 import { formatDate } from '@/lib/app-locale'
+import { formatCount } from '@/lib/format-metric'
 
 // ── Local view types ──────────────────────────────────────────────────────────
 
@@ -456,11 +457,12 @@ export default function CompliancePage() {
   const columns: ColumnDef<ControlRow>[] = [
     {
       accessorKey: 'title',
+      meta: { kind: 'name' },
       header: ({ column }) => <DataTableColumnHeader column={column} title="Control" />,
       cell: ({ row }) => (
         <div className="min-w-0">
-          <p className="font-medium">{row.original.title}</p>
-          <p className="text-xs text-muted-foreground">
+          <p className="truncate font-medium">{row.original.title}</p>
+          <p className="truncate text-xs text-muted-foreground">
             <span className="font-mono">{row.original.controlId}</span>
             {row.original.category ? `, ${row.original.category}` : ''}
           </p>
@@ -469,30 +471,35 @@ export default function CompliancePage() {
     },
     {
       accessorKey: 'frameworkName',
+      meta: { kind: 'status' },
       header: 'Framework',
       cell: ({ row }) => <Tag label={row.original.frameworkName} />,
     },
     {
       accessorKey: 'status',
+      meta: { kind: 'status' },
       header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
       cell: ({ row }) => <ControlStatusBadge status={row.original.status} />,
     },
     {
       accessorKey: 'priority',
+      meta: { kind: 'status' },
       header: ({ column }) => <DataTableColumnHeader column={column} title="Priority" />,
       cell: ({ row }) => <ControlPriorityTag priority={row.original.priority} />,
     },
     {
       accessorKey: 'evidenceCount',
+      meta: { kind: 'number' },
       header: ({ column }) => <DataTableColumnHeader column={column} title="Evidence" />,
       cell: ({ row }) => (
         <span className="text-sm tabular-nums text-muted-foreground">
-          {row.original.evidenceCount}
+          {formatCount(row.original.evidenceCount)}
         </span>
       ),
     },
     {
       id: 'actions',
+      meta: { kind: 'actions' },
       enableSorting: false,
       enableHiding: false,
       cell: ({ row }) => (

@@ -313,6 +313,7 @@ export function ScopeEntriesTable({
   const columns: ColumnDef<ApiScopeTarget>[] = [
     {
       accessorKey: 'pattern',
+      meta: { kind: 'name' },
       header: t('scope.col.entry', 'Entry'),
       enableHiding: false,
       cell: ({ row }) => (
@@ -341,7 +342,7 @@ export function ScopeEntriesTable({
     },
     {
       accessorKey: 'target_type',
-      meta: { dropOrder: 2, label: t('scope.col.kind', 'Kind') },
+      meta: { kind: 'status', dropOrder: 2, label: t('scope.col.kind', 'Kind') },
       header: t('scope.col.kind', 'Kind'),
       cell: ({ row }) => (
         <div className="flex items-center gap-2 text-muted-foreground">
@@ -354,6 +355,7 @@ export function ScopeEntriesTable({
     },
     {
       accessorKey: 'status',
+      meta: { kind: 'status' },
       header: t('scope.col.status', 'Status'),
       cell: ({ row }) => {
         const e = row.original
@@ -381,6 +383,7 @@ export function ScopeEntriesTable({
     {
       accessorKey: 'max_tier',
       meta: {
+        kind: 'status',
         dropOrder: 1,
         label: t('scope.entries.deepestProbe', 'Deepest probe'),
       },
@@ -407,6 +410,7 @@ export function ScopeEntriesTable({
       // What authorizes probing, and who added it; the reason is in the
       // row's Edit (and this cell's tooltip).
       id: 'authorized_by',
+      meta: { kind: 'owner' },
       header: t('scope.col.authorizedBy', 'Authorized by'),
       cell: ({ row }) => {
         const e = row.original
@@ -427,6 +431,7 @@ export function ScopeEntriesTable({
     },
     {
       id: 'actions',
+      meta: { kind: 'actions' },
       enableHiding: false,
       cell: ({ row }) => (
         <DataTableRowActions
