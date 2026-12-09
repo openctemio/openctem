@@ -8,6 +8,7 @@ import { Loader2, Eye, EyeOff, GitBranch, Cloud, Lock, Key, Terminal } from 'luc
 import { toast } from 'sonner'
 
 import { Button } from '@/components/ui/button'
+import { IconButton } from '@/components/ui/icon-button'
 import {
   Dialog,
   DialogContent,
@@ -378,10 +379,14 @@ export function AddCredentialDialog({ open, onOpenChange, onSuccess }: AddCreden
                                 {...field}
                               />
                             </FormControl>
-                            <Button
+                            <IconButton
+                              label={
+                                showSecrets.bearer_token
+                                  ? t('common.secret.hide', 'Hide value')
+                                  : t('common.secret.show', 'Show value')
+                              }
                               type="button"
                               variant="ghost"
-                              size="icon"
                               className="absolute right-0 top-0"
                               onClick={() => toggleShowSecret('bearer_token')}
                             >
@@ -390,7 +395,7 @@ export function AddCredentialDialog({ open, onOpenChange, onSuccess }: AddCreden
                               ) : (
                                 <Eye className="h-4 w-4" />
                               )}
-                            </Button>
+                            </IconButton>
                           </div>
                           <FormDescription>
                             {t(
@@ -494,10 +499,14 @@ export function AddCredentialDialog({ open, onOpenChange, onSuccess }: AddCreden
                                 {...field}
                               />
                             </FormControl>
-                            <Button
+                            <IconButton
+                              label={
+                                showSecrets.api_key
+                                  ? t('common.secret.hide', 'Hide value')
+                                  : t('common.secret.show', 'Show value')
+                              }
                               type="button"
                               variant="ghost"
-                              size="icon"
                               className="absolute right-0 top-0"
                               onClick={() => toggleShowSecret('api_key')}
                             >
@@ -506,7 +515,7 @@ export function AddCredentialDialog({ open, onOpenChange, onSuccess }: AddCreden
                               ) : (
                                 <Eye className="h-4 w-4" />
                               )}
-                            </Button>
+                            </IconButton>
                           </div>
                           <FormMessage />
                         </FormItem>
@@ -558,10 +567,14 @@ export function AddCredentialDialog({ open, onOpenChange, onSuccess }: AddCreden
                                 {...field}
                               />
                             </FormControl>
-                            <Button
+                            <IconButton
+                              label={
+                                showSecrets.basic_password
+                                  ? t('common.secret.hide', 'Hide value')
+                                  : t('common.secret.show', 'Show value')
+                              }
                               type="button"
                               variant="ghost"
-                              size="icon"
                               className="absolute right-0 top-0"
                               onClick={() => toggleShowSecret('basic_password')}
                             >
@@ -570,7 +583,7 @@ export function AddCredentialDialog({ open, onOpenChange, onSuccess }: AddCreden
                               ) : (
                                 <Eye className="h-4 w-4" />
                               )}
-                            </Button>
+                            </IconButton>
                           </div>
                           <FormMessage />
                         </FormItem>
