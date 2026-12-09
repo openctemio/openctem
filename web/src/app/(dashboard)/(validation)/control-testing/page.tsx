@@ -160,6 +160,7 @@ function getMitreColumns(t: TFn): ColumnDef<MitreCoverage>[] {
   return [
     {
       accessorKey: 'techniqueName',
+      meta: { kind: 'name' },
       header: ({ column }) => (
         <DataTableColumnHeader
           column={column}
@@ -177,6 +178,7 @@ function getMitreColumns(t: TFn): ColumnDef<MitreCoverage>[] {
     },
     {
       accessorKey: 'tactic',
+      meta: { kind: 'status' },
       header: ({ column }) => (
         <DataTableColumnHeader
           column={column}
@@ -191,6 +193,7 @@ function getMitreColumns(t: TFn): ColumnDef<MitreCoverage>[] {
     },
     {
       accessorKey: 'detectionRate',
+      meta: { kind: 'number' },
       header: ({ column }) => (
         <DataTableColumnHeader
           column={column}
@@ -208,6 +211,7 @@ function getMitreColumns(t: TFn): ColumnDef<MitreCoverage>[] {
     },
     {
       accessorKey: 'preventionRate',
+      meta: { kind: 'number' },
       header: ({ column }) => (
         <DataTableColumnHeader
           column={column}
@@ -225,6 +229,7 @@ function getMitreColumns(t: TFn): ColumnDef<MitreCoverage>[] {
     },
     {
       accessorKey: 'simulationCount',
+      meta: { kind: 'number' },
       header: ({ column }) => (
         <DataTableColumnHeader
           column={column}
@@ -273,6 +278,7 @@ function getControlColumns(t: TFn): ColumnDef<ControlTest>[] {
   return [
     {
       accessorKey: 'name',
+      meta: { kind: 'name' },
       header: ({ column }) => (
         <DataTableColumnHeader
           column={column}
@@ -288,6 +294,7 @@ function getControlColumns(t: TFn): ColumnDef<ControlTest>[] {
     },
     {
       accessorKey: 'framework',
+      meta: { kind: 'status' },
       header: ({ column }) => (
         <DataTableColumnHeader
           column={column}
@@ -298,6 +305,7 @@ function getControlColumns(t: TFn): ColumnDef<ControlTest>[] {
     },
     {
       accessorKey: 'category',
+      meta: { kind: 'status' },
       header: ({ column }) => (
         <DataTableColumnHeader
           column={column}
@@ -313,6 +321,7 @@ function getControlColumns(t: TFn): ColumnDef<ControlTest>[] {
     },
     {
       accessorKey: 'risk_level',
+      meta: { kind: 'severity' },
       header: ({ column }) => (
         <DataTableColumnHeader
           column={column}
@@ -330,6 +339,7 @@ function getControlColumns(t: TFn): ColumnDef<ControlTest>[] {
     },
     {
       accessorKey: 'status',
+      meta: { kind: 'status' },
       header: ({ column }) => (
         <DataTableColumnHeader
           column={column}
@@ -340,6 +350,7 @@ function getControlColumns(t: TFn): ColumnDef<ControlTest>[] {
     },
     {
       accessorKey: 'last_tested_at',
+      meta: { kind: 'date' },
       header: ({ column }) => (
         <DataTableColumnHeader
           column={column}

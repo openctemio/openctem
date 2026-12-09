@@ -193,6 +193,16 @@ operations:
 
 It is intentionally low-false-positive: additive changes and CHECK-widening pass.
 
+The same step then runs the **lock-safety** rules (`tools/migcheck`) on the same
+files: statements that hold a long lock on a populated table (an index built
+without `CONCURRENTLY`, a constraint added without `NOT VALID` or validated in
+the file that adds it, `SET NOT NULL` without a validated check, a column type
+change, an unbatched `UPDATE`/`DELETE`). Tables a new file creates are exempt.
+The rules, the safe shapes and the per-rule opt-out
+(`-- lock-ok(<rule>): <reason>`) are in
+[migrations.md, "Lock safety"](../development/migrations.md#lock-safety). The
+`allow-destructive-migration` label does not waive them.
+
 ### Overriding the guard (only for a genuine contract step)
 
 When the destructive change *is* the N+1 contract step (or is otherwise proven
@@ -260,6 +270,18 @@ passed (`-path … -database … up`).
   migrated. Roll back the app, not the migration job (see Rollback).
 - Two runners never migrate at once: a shared advisory lock (also the earlier
   tool's), polled without blocking inside PostgreSQL.
+- Every migration file runs with a PostgreSQL `lock_timeout`
+  (`-statement-lock-timeout`, default `10s`; `0` waits forever), so a statement
+  that waits for a table lock behind a long transaction fails fast instead of
+  making every later query on that table queue behind it. A file that runs as
+  one transaction applied nothing when that happens: the runner tries it again
+  (3 attempts, a short pause between), and after the last one leaves the
+  database **clean, not dirty**, so a later `up` simply runs it again. A file
+  that commits on its own (an explicit `COMMIT`) fails like any other failure
+  and stays dirty. A file that builds or drops an index `CONCURRENTLY` runs
+  without the timeout: it blocks no reads or writes while it waits, and it must
+  wait for every older transaction. A file may still set its own
+  `lock_timeout`.
 - The app role can read but never write either table
   (`least-privilege-roles.sql`).
 

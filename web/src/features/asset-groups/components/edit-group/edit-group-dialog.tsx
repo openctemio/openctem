@@ -492,6 +492,7 @@ export function EditGroupDialog({
                             >
                               {tag}
                               <button
+                                aria-label={t('common.removeNamed', 'Remove {name}', { name: tag })}
                                 type="button"
                                 onClick={() => handleRemoveTag(tag)}
                                 disabled={isSubmitting}

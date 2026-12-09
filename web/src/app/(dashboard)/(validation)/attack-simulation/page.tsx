@@ -132,6 +132,7 @@ export default function AttackSimulationPage() {
     () => [
       {
         accessorKey: 'name',
+        meta: { kind: 'name' },
         header: ({ column }) => (
           <DataTableColumnHeader
             column={column}
@@ -155,6 +156,7 @@ export default function AttackSimulationPage() {
       },
       {
         accessorKey: 'mitre_tactic',
+        meta: { kind: 'status' },
         header: ({ column }) => (
           <DataTableColumnHeader
             column={column}
@@ -169,6 +171,7 @@ export default function AttackSimulationPage() {
       },
       {
         accessorKey: 'last_run_at',
+        meta: { kind: 'date' },
         header: ({ column }) => (
           <DataTableColumnHeader
             column={column}
@@ -185,6 +188,7 @@ export default function AttackSimulationPage() {
       },
       {
         accessorKey: 'detection_rate',
+        meta: { kind: 'number' },
         header: ({ column }) => (
           <DataTableColumnHeader
             column={column}
@@ -200,6 +204,7 @@ export default function AttackSimulationPage() {
       },
       {
         accessorKey: 'last_result',
+        meta: { kind: 'status' },
         header: ({ column }) => (
           <DataTableColumnHeader
             column={column}
@@ -210,6 +215,7 @@ export default function AttackSimulationPage() {
       },
       {
         accessorKey: 'status',
+        meta: { kind: 'status' },
         header: ({ column }) => (
           <DataTableColumnHeader
             column={column}

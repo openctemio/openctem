@@ -278,9 +278,10 @@ func TestInfra_FleetStopRuleAfterTwoSensors(t *testing.T) {
 	if out := f.mustInfraFail(ids[3], job3, "infra.tool_crashed", "crashed", ev2); out.Status != command.CommandStatusPending {
 		t.Fatalf("other tool version: %s, want moved", out.Status)
 	}
-	// The rule is per tenant.
+	// The rule is per tenant. Only this test's tool versions are looked at: the
+	// table is shared with whatever else runs against the database.
 	var n int
-	if err := f.cmds.db.QueryRowContext(f.ctx, `SELECT count(*) FROM failure_breakers WHERE tenant_id <> $1 AND tool = 'nuclei'`, f.tenant.String()).Scan(&n); err != nil || n != 0 {
+	if err := f.cmds.db.QueryRowContext(f.ctx, `SELECT count(*) FROM failure_breakers WHERE tenant_id <> $1 AND tool = 'nuclei' AND tool_digest IN ('sha256:aaaa', 'sha256:bbbb')`, f.tenant.String()).Scan(&n); err != nil || n != 0 {
 		t.Fatalf("breaker rows of other tenants: %d %v", n, err)
 	}
 }
