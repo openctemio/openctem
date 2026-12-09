@@ -6,6 +6,8 @@ import { Plus, X } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { Input } from '@/components/ui/input'
 import { Button } from '@/components/ui/button'
+import { IconButton } from '@/components/ui/icon-button'
+import { useTranslation } from '@/context/i18n-provider'
 
 interface DynamicListInputProps {
   items: string[]
@@ -24,6 +26,7 @@ function DynamicListInput({
   maxItems,
   addLabel = 'Add item',
 }: DynamicListInputProps) {
+  const { t } = useTranslation()
   const inputRefs = React.useRef<Map<number, HTMLInputElement>>(new Map())
   const pendingFocusIndex = React.useRef<number | null>(null)
 
@@ -98,15 +101,19 @@ function DynamicListInput({
             onChange={(e) => updateItem(index, e.target.value)}
             onKeyDown={(e) => handleKeyDown(e, index)}
           />
-          <Button
+          <IconButton
             type="button"
             variant="ghost"
-            size="icon"
+            label={
+              item
+                ? t('common.removeNamed', 'Remove {name}', { name: item })
+                : t('common.remove', 'Remove')
+            }
             className="h-8 w-8 shrink-0"
             onClick={() => removeItem(index)}
           >
             <X className="h-4 w-4" />
-          </Button>
+          </IconButton>
         </div>
       ))}
       {canAdd && (

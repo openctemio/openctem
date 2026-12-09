@@ -19,6 +19,7 @@ import {
   DialogBody,
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
+import { IconButton } from '@/components/ui/icon-button'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useTranslation } from '@/context/i18n-provider'
 import { Input } from '@/components/ui/input'
@@ -643,7 +644,8 @@ export function AddAssetsDialog({
                       validationResult.error && 'border-destructive focus-visible:ring-destructive'
                     )}
                   />
-                  <Button
+                  <IconButton
+                    label={t('common.add', 'Add')}
                     type="button"
                     onClick={addNewAsset}
                     disabled={
@@ -653,7 +655,7 @@ export function AddAssetsDialog({
                     className="px-3"
                   >
                     <Plus className="h-4 w-4" />
-                  </Button>
+                  </IconButton>
                 </div>
                 {validationResult.error ? (
                   <p className="text-xs text-destructive mt-2">
@@ -715,16 +717,16 @@ export function AddAssetsDialog({
                           <Badge variant="outline" className="shrink-0 text-xs">
                             {t('assetGroups.assetsStep.new', 'New')}
                           </Badge>
-                          <Button
+                          <IconButton
+                            label={t('common.removeNamed', 'Remove {name}', { name: asset.name })}
                             type="button"
                             variant="ghost"
-                            size="icon"
                             onClick={() => deleteNewAsset(asset.id)}
                             disabled={isBusy}
                             className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-opacity"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
-                          </Button>
+                          </IconButton>
                         </div>
                       )
                     })}

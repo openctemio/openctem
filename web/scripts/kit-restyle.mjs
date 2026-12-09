@@ -21,6 +21,7 @@ import ts from 'typescript'
 
 export const KIT_CONTROLS = new Set([
   'Button',
+  'IconButton',
   'Input',
   'SelectTrigger',
   'ListSearch',
