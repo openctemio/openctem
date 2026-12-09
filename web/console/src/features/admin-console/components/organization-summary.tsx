@@ -15,6 +15,7 @@ import { AdminActivityTable } from './admin-activity-table'
 import { SSOPostureBadges } from './sso-posture-badges'
 import { OwnerInvitationAcceptAddress, OwnerInvitationBadge } from './owner-invitation'
 import type { AdminOrganization } from '../types'
+import { BreakText } from '@/features/shared/components/break-text'
 
 function SummaryCard({
   icon: Icon,
@@ -195,7 +196,9 @@ export function OrganizationSummary({
           <CardContent className="px-4">
             <DetailFieldGrid>
               <DetailField label={t('admin.org.summary.slug', 'Short name')}>
-                <code className="text-code break-all">{org.slug}</code>
+                <code className="text-code [overflow-wrap:anywhere]">
+                  <BreakText>{org.slug}</BreakText>
+                </code>
               </DetailField>
               <DetailField label={t('admin.org.summary.created', 'Created')}>
                 <RelativeTime date={org.created_at} />

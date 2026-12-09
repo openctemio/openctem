@@ -32,6 +32,7 @@ import { bodyAfterTitle } from '@/lib/repeated-text'
 import { copyToClipboard } from '@/lib/clipboard'
 import { useTranslation } from '@/context/i18n-provider'
 import { cn } from '@/lib/utils'
+import { breakLongWords } from './break-text'
 import { Meter } from './meter'
 import { DetailSectionBlock } from './detail/detail-section-block'
 import { PropertyRow, PropertyRows } from './detail/property-list'
@@ -79,7 +80,9 @@ export function DetailSheetHeader({
           </div>
         )}
         <div className="min-w-0 flex-1">
-          <h2 className="text-lg leading-snug font-semibold break-words">{title}</h2>
+          <h2 className="text-lg leading-snug font-semibold break-words">
+            {typeof title === 'string' ? breakLongWords(title) : title}
+          </h2>
           {subtitle && <p className="truncate text-sm text-muted-foreground">{subtitle}</p>}
         </div>
         {status && <div className="shrink-0">{status}</div>}

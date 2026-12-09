@@ -74,6 +74,7 @@ import {
   scansInternal,
   type InstallPurposeDraft,
 } from './sensor-install-purpose'
+import { BreakText } from '@/features/shared/components/break-text'
 
 /** The console page a sensor's printed link opens. */
 export const ACTIVATE_PATH = '/activate'
@@ -572,9 +573,9 @@ function Troubleshooting() {
                   {item.lines.map((l) => (
                     <code
                       key={l}
-                      className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs break-all"
+                      className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs [overflow-wrap:anywhere]"
                     >
-                      {l}
+                      <BreakText>{l}</BreakText>
                     </code>
                   ))}
                 </span>
@@ -582,8 +583,8 @@ function Troubleshooting() {
                   {t(`sensors.onboard.trouble.${item.key}.fix`)}
                 </span>
                 {item.key === 'unreachable' && health && (
-                  <code className="block rounded bg-muted px-1.5 py-1 font-mono text-xs break-all">
-                    {health}
+                  <code className="block rounded bg-muted px-1.5 py-1 font-mono text-xs [overflow-wrap:anywhere]">
+                    <BreakText>{health}</BreakText>
                   </code>
                 )}
               </div>

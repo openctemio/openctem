@@ -281,6 +281,7 @@
   "automations.unsupported.badge": "Removed type",
   "automations.unsupported.badgeTitle": "Removed types: {features}",
   "automations.unsupported.switchTitle": "Uses an unsupported trigger or action",
+  "automations.untitled": "Untitled workflow",
   "automations.validate.button": "Validate",
   "automations.validate.clean": "No problems found.",
   "automations.validate.code.CONDITION_INVALID": "The condition cannot be read.",

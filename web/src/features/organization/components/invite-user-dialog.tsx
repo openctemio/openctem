@@ -32,6 +32,7 @@ import type { InvitationPreview } from '../types/member.types'
 import { dateInputDaysFromNow, endOfDayISO } from '../lib/external-access'
 import { RolePicker, defaultViewerRoleId } from './role-checklist'
 import { formatDate as localeFormatDate } from '@/lib/app-locale'
+import { BreakText } from '@/features/shared/components/break-text'
 
 /**
  * `${origin}/invitations#token=<token>`: the page the invitee opens to join.
@@ -242,10 +243,10 @@ export function InviteUserDialog({
                     <p className="text-sm font-medium">{t('org.invite.link')}</p>
                     <div className="flex min-w-0 items-center gap-2">
                       <code
-                        className="min-w-0 flex-1 rounded bg-muted px-2 py-1.5 font-mono text-xs break-all select-all"
+                        className="min-w-0 flex-1 rounded bg-muted px-2 py-1.5 font-mono text-xs [overflow-wrap:anywhere] select-all"
                         data-testid="invitation-link"
                       >
-                        {link.url}
+                        <BreakText>{link.url}</BreakText>
                       </code>
                       <Button
                         type="button"

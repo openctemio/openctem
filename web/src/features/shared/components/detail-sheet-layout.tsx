@@ -75,7 +75,9 @@ import { useIsMobile } from '@/hooks/use-mobile'
 import { useUrlFilter } from '@/hooks/use-url-param'
 import { safeHref } from '@/lib/safe-href'
 import { cn } from '@/lib/utils'
+import { breakLongWords } from './break-text'
 import { keepIdsWhole } from './keep-ids-whole'
+import { isBlankName, NameOrUntitled, useUntitledLabel } from './name-or-untitled'
 import { MetaLine } from './text-layout'
 
 // ============================================================================
@@ -439,6 +441,11 @@ export interface DetailHeaderProps {
    * often the only identifier on screen.
    */
   title: React.ReactNode
+  /**
+   * Muted words shown when the title is blank, naming the kind of record
+   * ("Untitled rule"). Default: "Untitled".
+   */
+  titleFallback?: string
   /** State and tags right after the title (status pill, "Platform", …). */
   badges?: React.ReactNode
   /** What it is and where: short parts on one wrapping line under the title (MetaLine, no glyph). */
@@ -475,6 +482,7 @@ const HEADER_ICON_BUTTON = 'relative size-8 after:absolute after:-inset-1.5'
 
 export function DetailHeader({
   title,
+  titleFallback,
   badges,
   meta,
   actions,
@@ -485,6 +493,9 @@ export function DetailHeader({
   const { t } = useTranslation()
   const fullPageLabel = t('common.openFullPage', 'Open full page')
   const moreLabel = t('common.actionMenu.more', 'More actions')
+  // A record with a blank name still gets a title to read.
+  const untitled = useUntitledLabel(titleFallback)
+  const blankTitle = isBlankName(title)
   // The record's own page first, then the caller's items; a divider
   // (separatorBefore) starts a new section.
   const moreItems: ActionMenuEntry[] = []
@@ -538,7 +549,13 @@ export function DetailHeader({
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
             <SheetTitle className="min-w-0 text-lg leading-tight font-semibold break-words">
-              {typeof title === 'string' ? keepIdsWhole(title) : title}
+              {blankTitle ? (
+                <NameOrUntitled name={null} fallback={untitled} />
+              ) : typeof title === 'string' ? (
+                keepIdsWhole(title, breakLongWords)
+              ) : (
+                title
+              )}
             </SheetTitle>
             {!badgesBelow && badges}
           </div>
@@ -569,7 +586,7 @@ export function DetailHeader({
           {moreItems.length > 0 && (
             <ActionMenu
               items={moreItems}
-              title={typeof title === 'string' ? title : moreLabel}
+              title={blankTitle ? untitled : typeof title === 'string' ? title : moreLabel}
               label={moreLabel}
               trigger={
                 <Button

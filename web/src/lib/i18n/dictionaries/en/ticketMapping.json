@@ -146,6 +146,7 @@
   "ticketMapping.list.project": "Project {key}",
   "ticketMapping.list.published": "Published v{v}",
   "ticketMapping.list.title": "Ticket field mapping",
+  "ticketMapping.list.untitled": "Untitled mapping",
   "ticketMapping.list.updated": "Updated",
   "ticketMapping.minimization.full": "Full",
   "ticketMapping.minimization.summary": "Summary",
