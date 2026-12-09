@@ -32,7 +32,7 @@ that is not yours. The full testing rules are in the disclosure policy below.
 |---|---|
 | Acknowledgement of your report | within 3 business days |
 | Triage (confirmed or not, severity, next steps) | within 10 business days |
-| Fix released, by severity (CVSS 3.1) | critical 7 days · high 30 days · medium 90 days · low best effort |
+| Fix released, by severity (CVSS 3.1) | critical 7 days, high 30 days, medium 90 days, low best effort |
 
 We follow coordinated disclosure: we keep you informed while we work on the
 fix, agree a disclosure date with you, and publish a GitHub security advisory
@@ -48,7 +48,7 @@ This is a vulnerability disclosure programme without monetary rewards. Unless
 you prefer otherwise, we credit you on the security acknowledgements page of
 the documentation, in the security advisory and in the release notes of the
 fixed version.
-**Bug bounty: coming soon** — a programme with rewards is planned; until it
+**Bug bounty: coming soon.** A programme with rewards is planned; until it
 starts, no report is eligible for a reward.
 
 ## Supported versions
