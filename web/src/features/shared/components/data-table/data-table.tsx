@@ -1914,7 +1914,13 @@ export function DataTable<TData, TValue>({
   ])
 
   // After every render: does any row of the page draw an action? (A page's
-  // actions cell returns nothing for a row that has none.)
+  // actions cell returns nothing for a row that has none.) It has no
+  // dependency list on purpose: whether a cell draws an action can follow any
+  // prop or state of the page (a permission that loads later, a row's own
+  // state), not only the rows and the columns, so a list would leave the
+  // column stale. It cannot loop: the setter returns the previous value when
+  // nothing changed, and React then skips the render.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- runs after every render on purpose, see above
   React.useLayoutEffect(() => {
     if (!actionsPinned) return
     const cells = tableWrapRef.current?.querySelectorAll('tbody td[data-pinned-actions]')
