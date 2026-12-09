@@ -670,6 +670,9 @@ func (h *CompensatingControlHandler) LinkAssets(w http.ResponseWriter, r *http.R
 		apierror.BadRequest("invalid request body").WriteJSON(w)
 		return
 	}
+	if !requestIDs(w, "asset_ids", &req.AssetIDs, maxBulkRequestIDs) {
+		return
+	}
 
 	// Verify control belongs to tenant
 	var exists bool
@@ -744,6 +747,9 @@ func (h *CompensatingControlHandler) LinkFindings(w http.ResponseWriter, r *http
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		apierror.BadRequest("invalid request body").WriteJSON(w)
+		return
+	}
+	if !requestIDs(w, "finding_ids", &req.FindingIDs, maxBulkRequestIDs) {
 		return
 	}
 

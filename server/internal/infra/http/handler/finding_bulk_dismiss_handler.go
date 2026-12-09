@@ -219,6 +219,9 @@ func (h *VulnerabilityHandler) parseBulkDismiss(w http.ResponseWriter, r *http.R
 		writeBulkDismissTooLarge(w, &finding.BulkDismissTooLargeError{Count: len(req.FindingIDs)})
 		return in, false
 	}
+	if !requestIDs(w, "finding_ids", &req.FindingIDs, finding.MaxBulkDismiss) {
+		return in, false
+	}
 	if len(req.IdempotencyKey) > 128 || len([]rune(req.Note)) > 2000 || len(req.ClosureReason) > 64 || len(req.Status) > 32 {
 		apierror.ValidationFailed("idempotency_key (128), note (2000), closure_reason (64) or status is too long", nil).WriteJSON(w)
 		return in, false

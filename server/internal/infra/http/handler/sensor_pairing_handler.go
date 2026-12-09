@@ -451,6 +451,9 @@ func (h *SensorPairingHandler) Expect(w http.ResponseWriter, r *http.Request) {
 		apierror.BadRequest("Invalid request body").WriteJSON(w)
 		return
 	}
+	if !requestIDs(w, "zone_ids", &req.ZoneIDs, maxSettingRequestIDs) {
+		return
+	}
 	in := sensorpairing.ExpectInput{Name: req.Name, Profile: req.GrantProfile, RepairReason: req.RepairReason}
 	var err error
 	if in.ZoneIDs, err = parseIDs(req.ZoneIDs); err != nil {
@@ -568,6 +571,9 @@ func (h *SensorPairingHandler) Approve(w http.ResponseWriter, r *http.Request) {
 	var req PairingApproveRequest
 	if err := json.NewDecoder(io.LimitReader(r.Body, 16<<10)).Decode(&req); err != nil {
 		apierror.BadRequest("Invalid request body").WriteJSON(w)
+		return
+	}
+	if !requestIDs(w, "zone_ids", &req.ZoneIDs, maxSettingRequestIDs) {
 		return
 	}
 	zones, err := parseIDs(req.ZoneIDs)

@@ -315,6 +315,9 @@ func (h *ExplorationLeadHandler) bulk(w http.ResponseWriter, r *http.Request, do
 		apierror.BadRequest("Invalid request body").WriteJSON(w)
 		return
 	}
+	if !requestIDs(w, "ids", &req.IDs, explorationapp.MaxBulk) {
+		return
+	}
 	res, err := do(r.Context(), tid, h.person(r), req)
 	if err != nil {
 		h.fail(w, err)

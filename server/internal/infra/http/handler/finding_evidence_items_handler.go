@@ -348,6 +348,9 @@ func (h *FindingEvidenceItemsHandler) Reorder(w http.ResponseWriter, r *http.Req
 		apierror.BadRequest("Invalid request body").WriteJSON(w)
 		return
 	}
+	if !requestIDs(w, "item_ids", &req.ItemIDs, maxBulkRequestIDs) {
+		return
+	}
 	ids := make([]shared.ID, 0, len(req.ItemIDs))
 	for _, v := range req.ItemIDs {
 		id, err := shared.IDFromString(v)

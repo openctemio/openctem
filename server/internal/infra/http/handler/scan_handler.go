@@ -421,6 +421,9 @@ func (h *ScanHandler) CreateScan(w http.ResponseWriter, r *http.Request) {
 		apierror.BadRequest("Invalid request body").WriteJSON(w)
 		return
 	}
+	if !requestIDs(w, "asset_group_ids", &req.AssetGroupIDs, maxSettingRequestIDs) {
+		return
+	}
 
 	if err := h.validator.Validate(req); err != nil {
 		h.handleValidationError(w, err)

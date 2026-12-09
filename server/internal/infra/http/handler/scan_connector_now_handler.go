@@ -59,7 +59,10 @@ func (h *ScanHandler) ConnectorScanNow(w http.ResponseWriter, r *http.Request) {
 		apierror.BadRequest("Invalid request body").WriteJSON(w)
 		return
 	}
-	if len(req.AssetIDs) == 0 || len(req.AssetIDs) > scansvc.MaxConnectorScanNowAssets {
+	if !requestIDs(w, "asset_ids", &req.AssetIDs, scansvc.MaxConnectorScanNowAssets) {
+		return
+	}
+	if len(req.AssetIDs) == 0 {
 		apierror.BadRequest("asset_ids takes 1 to 50 assets").WriteJSON(w)
 		return
 	}
