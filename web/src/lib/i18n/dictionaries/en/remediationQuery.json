@@ -47,7 +47,6 @@
   "remediationQuery.preview.label": "Query preview",
   "remediationQuery.preview.matches.one": "1 matching finding",
   "remediationQuery.preview.matches.other": "{count, plural, one {# matching finding} other {# matching findings}}",
-  "remediationQuery.preview.noDeadline": "No SLA deadline",
   "remediationQuery.preview.noSuggestion": "No common owner",
   "remediationQuery.preview.none": "No open finding matches this query in your access.",
   "remediationQuery.preview.sample": "Sample of {count}",

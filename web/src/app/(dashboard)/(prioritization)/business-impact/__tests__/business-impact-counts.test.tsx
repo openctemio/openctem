@@ -55,6 +55,6 @@ describe('Business impact counts', () => {
 
   it('says a unit has no assets instead of "no open risk"', () => {
     render(<BusinessImpactPage />)
-    expect(screen.getAllByText('No assets assigned')).toHaveLength(1)
+    expect(screen.getAllByTitle(/No assets are assigned to this unit/)).toHaveLength(1)
   })
 })
