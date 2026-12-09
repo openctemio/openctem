@@ -42,7 +42,8 @@ const DROP_CLASS = /(^|:)\[?contain|(^|:)sticky$|truncate$|line-clamp|^max-w-|^w
  * it. A cell with no text (an icon) has nothing to cut and keeps its width.
  * A row that folds (useFitCount: chips into "+N", run marks) gives way.
  * `title`: a row's title cell (a name and its marks) gives way when its
- * name can end in an ellipsis, whatever marks sit beside it.
+ * name can end in an ellipsis, whatever marks sit beside it, or when it has
+ * no text at all (a blank name).
  */
 export function cellCuts(cell: HTMLElement, title = false): boolean {
   // A row that folds its items into "+N" (useFitCount) gives way by folding.
@@ -72,7 +73,9 @@ export function cellCuts(cell: HTMLElement, title = false): boolean {
     if (cuts) some = true
     else if (!title) return false
   }
-  return title ? some : any
+  // A blank title (a row with no name) has nothing to hold whole: it never
+  // keeps the whole title column at its widest name.
+  return title ? some || !any : any
 }
 
 /** Block-level boxes by tag or class: their copy keeps its own display. */

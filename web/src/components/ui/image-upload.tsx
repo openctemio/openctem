@@ -3,6 +3,8 @@
 import { useState, useRef, useCallback } from 'react'
 import { Upload, X, Image as ImageIcon, Loader2 } from 'lucide-react'
 import { Button } from './button'
+import { IconButton } from './icon-button'
+import { useTranslation } from '@/context/i18n-provider'
 import { cn } from '@/lib/utils'
 import { safeImageSrc } from '@/lib/safe-href'
 
@@ -97,6 +99,7 @@ export function ImageUpload({
   disabled,
   placeholder = 'Upload image',
 }: ImageUploadProps) {
+  const { t } = useTranslation()
   const [isProcessing, setIsProcessing] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [isDragOver, setIsDragOver] = useState(false)
@@ -209,24 +212,35 @@ export function ImageUpload({
             className="h-20 w-20 rounded-lg object-cover border"
           />
           {!disabled && (
-            <Button
+            <IconButton
               variant="destructive"
-              size="icon"
+              label={t('common.removeImage', 'Remove image')}
               className="absolute -top-2 -right-2 h-6 w-6 rounded-full"
               onClick={handleRemove}
             >
               <X className="h-3 w-3" />
-            </Button>
+            </IconButton>
           )}
         </div>
       ) : (
         <div
+          // The drop zone is also the button that opens the file picker.
+          role="button"
+          tabIndex={disabled || isProcessing ? -1 : 0}
+          aria-disabled={disabled || isProcessing || undefined}
+          aria-label={placeholder}
           onClick={!disabled && !isProcessing ? handleClick : undefined}
+          onKeyDown={(e) => {
+            if (disabled || isProcessing || e.target !== e.currentTarget) return
+            if (e.key !== 'Enter' && e.key !== ' ') return
+            e.preventDefault()
+            handleClick()
+          }}
           onDragOver={handleDragOver}
           onDragLeave={handleDragLeave}
           onDrop={!disabled && !isProcessing ? handleDrop : undefined}
           className={cn(
-            'flex flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed p-6 transition-colors',
+            'flex flex-col items-center justify-center gap-2 rounded-lg border-2 border-dashed p-6 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring',
             isDragOver && 'border-primary bg-primary/5',
             !disabled &&
               !isProcessing &&

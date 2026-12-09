@@ -369,9 +369,10 @@ func (r *ScanWorkflowRepository) GetWithSteps(ctx context.Context, id shared.ID)
 	return template, nil
 }
 
-// GetSystemTemplateByID retrieves a system template by ID (for copy-on-use).
+// GetSystemTemplateByID retrieves a system template by ID (for copy-on-use):
+// flagged and owned by the system tenant (sqlSystemScanWorkflow).
 func (r *ScanWorkflowRepository) GetSystemTemplateByID(ctx context.Context, id shared.ID) (*scanworkflow.Workflow, error) {
-	query := r.selectQuery() + " WHERE id = $1 AND is_system_template = true"
+	query := r.selectQuery() + " WHERE id = $1 AND " + sqlSystemScanWorkflow
 	row := r.db.QueryRowContext(ctx, query, id.String())
 	return r.scanTemplate(row)
 }
@@ -382,7 +383,7 @@ func (r *ScanWorkflowRepository) ListWithSystemTemplates(ctx context.Context, te
 	var result pagination.Result[*scanworkflow.Workflow]
 
 	// Build query that gets both tenant templates AND system templates
-	// (tenant_id = $1 OR is_system_template = true)
+	// (tenant_id = $1 OR <system workflow>)
 	baseQuery := r.selectQuery()
 	countQuery := "SELECT COUNT(*) FROM scan_workflows"
 
@@ -391,7 +392,7 @@ func (r *ScanWorkflowRepository) ListWithSystemTemplates(ctx context.Context, te
 
 	// Core condition: tenant templates OR system templates
 	args = append(args, tenantID.String())
-	conditions = append(conditions, fmt.Sprintf("(tenant_id = $%d OR is_system_template = true)", len(args)), "retired_at IS NULL")
+	conditions = append(conditions, fmt.Sprintf("(tenant_id = $%d OR "+sqlSystemScanWorkflow+")", len(args)), "retired_at IS NULL")
 
 	// A retired system workflow (inactive on purpose) is listed only on request.
 	if !filter.IncludeRetired {

@@ -5,7 +5,9 @@
 //
 // Run recovers a panic in fn, logs it once with the task name and the stack,
 // counts it in openctem_panics_recovered_total{where=<name>} and returns it
-// as an error. Go does the same in a new goroutine.
+// as an error. Go does the same in a new goroutine. A long-lived loop wraps
+// each tick (or each message) in Run, so one bad tick is logged and the loop
+// keeps going; a guard test fails on a go statement outside this package.
 //
 // The log carries the panic value (sanitized and capped: it can quote data
 // the task was handling) and the stack (function names, files and lines,
