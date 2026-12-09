@@ -15,6 +15,7 @@ import { Search, Check, X, FolderOpen, Plus, Trash2, ListChecks, PlusCircle } fr
 import { Input } from '@/components/ui/input'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { IconButton } from '@/components/ui/icon-button'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Tabs, TabsContent, TabsList, TabsTrigger, TabsCount } from '@/components/ui/tabs'
@@ -391,7 +392,8 @@ export function AddAssetsStep({
                   validationResult.error && 'border-destructive focus-visible:ring-destructive'
                 )}
               />
-              <Button
+              <IconButton
+                label={t('common.add', 'Add')}
                 type="button"
                 onClick={addNewAsset}
                 disabled={!newAssetName.trim() || !validationResult.isValid || isLoadingTypes}
@@ -399,7 +401,7 @@ export function AddAssetsStep({
                 className="px-3"
               >
                 <Plus className="h-4 w-4" />
-              </Button>
+              </IconButton>
             </div>
             {validationResult.error ? (
               <p className="text-xs text-destructive mt-2">
@@ -463,15 +465,15 @@ export function AddAssetsStep({
                       <Badge variant="outline" className="shrink-0 text-xs">
                         {t('assetGroups.assetsStep.new', 'New')}
                       </Badge>
-                      <Button
+                      <IconButton
+                        label={t('common.removeNamed', 'Remove {name}', { name: asset.name })}
                         type="button"
                         variant="ghost"
-                        size="icon"
                         onClick={() => deleteNewAsset(asset.id)}
                         className="opacity-0 group-hover:opacity-100 text-muted-foreground hover:text-destructive transition-opacity"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
-                      </Button>
+                      </IconButton>
                     </div>
                   )
                 })}
