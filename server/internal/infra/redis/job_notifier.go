@@ -9,6 +9,7 @@ import (
 
 	"github.com/redis/go-redis/v9"
 
+	"github.com/openctemio/openctem/server/internal/safego"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -131,7 +132,7 @@ func (n *JobNotifier) StartListener(ctx context.Context) error {
 		"channel", JobNotifyChannel,
 	)
 
-	go n.listenLoop(ctx, pubsub)
+	safego.Go(n.logger, "job-notifier:listen-loop", func() { n.listenLoop(ctx, pubsub) })
 
 	return nil
 }
@@ -153,19 +154,22 @@ func (n *JobNotifier) listenLoop(ctx context.Context, pubsub *redis.PubSub) {
 				return
 			}
 
-			var notification JobNotification
-			if err := json.Unmarshal([]byte(msg.Payload), &notification); err != nil {
-				n.logger.Error("failed to unmarshal notification",
-					"payload", msg.Payload,
-					"error", err,
-				)
-				continue
-			}
-
-			// Dispatch to all subscribers
-			n.dispatchNotification(&notification)
+			_ = safego.Run(n.logger, "job-notifier:dispatch", func() { n.handleMessage(msg.Payload) })
 		}
 	}
+}
+
+// handleMessage decodes one notification and hands it to the subscribers.
+func (n *JobNotifier) handleMessage(payload string) {
+	var notification JobNotification
+	if err := json.Unmarshal([]byte(payload), &notification); err != nil {
+		n.logger.Error("failed to unmarshal notification",
+			"payload", payload,
+			"error", err,
+		)
+		return
+	}
+	n.dispatchNotification(&notification)
 }
 
 func (n *JobNotifier) dispatchNotification(notification *JobNotification) {

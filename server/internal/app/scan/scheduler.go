@@ -70,7 +70,7 @@ func NewScanScheduler(
 // Start starts the scan scheduler.
 func (s *ScanScheduler) Start() {
 	s.wg.Add(1)
-	go s.run()
+	safego.Go(s.logger, "scan-scheduler:loop", s.run)
 	s.logger.Info("scan scheduler started", "interval", s.interval, "batch_size", s.batchSize)
 }
 
@@ -90,15 +90,15 @@ func (s *ScanScheduler) run() {
 	// Once at startup, not every tick: this is a configuration defect, not an
 	// event. Repeating it every minute would train people to scroll past it,
 	// which is how the condition survived unnoticed in the first place.
-	s.reportInertScheduledScans()
+	_ = safego.Run(s.logger, "scan-scheduler:inert-report", s.reportInertScheduledScans)
 
 	// Run immediately on start
-	s.checkAndTrigger()
+	_ = safego.Run(s.logger, "scan-scheduler:tick", s.checkAndTrigger)
 
 	for {
 		select {
 		case <-ticker.C:
-			s.checkAndTrigger()
+			_ = safego.Run(s.logger, "scan-scheduler:tick", s.checkAndTrigger)
 		case <-s.stopCh:
 			return
 		}

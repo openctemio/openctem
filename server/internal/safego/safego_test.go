@@ -1,6 +1,7 @@
 package safego
 
 import (
+	"bytes"
 	"errors"
 	"strings"
 	"sync"
@@ -43,4 +44,30 @@ func TestGo_PanicDoesNotKillTheProcess(t *testing.T) {
 		panic(errors.New("boom"))
 	})
 	wg.Wait()
+}
+
+// A loop that wraps each tick in Run logs a panicking tick with its stack and
+// keeps running the next ticks.
+func TestRun_PerTickLoopKeepsRunning(t *testing.T) {
+	var buf bytes.Buffer
+	log := logger.New(logger.Config{Level: "debug", Format: "json", Output: &buf})
+	ran := 0
+	for tick := 0; tick < 3; tick++ {
+		_ = Run(log, "safego-test", func() {
+			ran++
+			if tick == 1 {
+				panic("tick failed")
+			}
+		})
+	}
+	if ran != 3 {
+		t.Fatalf("ticks run = %d, want 3: the loop stopped at the panic", ran)
+	}
+	out := buf.String()
+	if !strings.Contains(out, `"task":"safego-test"`) || !strings.Contains(out, "tick failed") {
+		t.Fatalf("panic not logged with its task and value: %s", out)
+	}
+	if !strings.Contains(out, "TestRun_PerTickLoopKeepsRunning") {
+		t.Fatalf("log carries no stack naming the panic site: %s", out)
+	}
 }
