@@ -206,7 +206,6 @@ interface CriticalityBadgeProps {
 
 export function CriticalityBadge({
   criticality,
-  showIcon = true,
   showTooltip = true,
   size = 'md',
   className,
