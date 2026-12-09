@@ -6,7 +6,9 @@ import { appLocale } from '@/lib/app-locale'
  *
  * - counts: grouped; compact notation from 10 000 up ("12K");
  * - percentages: whole numbers, one decimal below 10 % ("7.5%", "86%");
- * - durations: the largest sensible unit ("45 min", "17 h", "5.5 d");
+ * - durations: the largest sensible unit ("45 min", "17 h", "5.5 d", "73 yrs"),
+ *   or two narrow units for cells ("3m 12s");
+ * - sizes: bytes in steps of 1024 up to PB ("8 GB");
  * - times: relative ("5 minutes ago"), with the absolute time for hover.
  */
 
@@ -48,31 +50,127 @@ export function formatPercent(
   }).format(pct / 100)
 }
 
-export type DurationUnit = 'minute' | 'hour' | 'day'
+export type DurationUnit = 'second' | 'minute' | 'hour' | 'day' | 'year'
 
-/** The unit a duration in hours is best written in. */
+const HOURS_PER_DAY = 24
+const DAYS_PER_YEAR = 365
+
+/** The unit a duration in hours is best written in (minutes up to 1 h, days from 48 h, years from 365 d). */
 export function durationUnit(hours: number): DurationUnit {
   const h = Math.abs(hours)
   if (h < 1) return 'minute'
   if (h < 48) return 'hour'
-  return 'day'
+  if (h < DAYS_PER_YEAR * HOURS_PER_DAY) return 'day'
+  return 'year'
 }
 
-/** A duration given in hours, in its largest sensible unit. */
+/** What the value of a duration counts. */
+export type DurationInput = 'ms' | 's' | 'h'
+
+export interface DurationOptions {
+  /** What the value counts; hours when left out. */
+  from?: DurationInput
+  /**
+   * 1 (default): one unit with a decimal below ten ("17 hr", "5.5 days", "73 yrs").
+   * 2: the two largest whole units, narrow ("3m 12s", "2h 14m", "73y 42d"), for cells.
+   */
+  parts?: 1 | 2
+  locale?: string
+}
+
+const SECONDS_IN: Record<DurationUnit, number> = {
+  second: 1,
+  minute: 60,
+  hour: 3600,
+  day: 86_400,
+  year: 86_400 * DAYS_PER_YEAR,
+}
+const LADDER: DurationUnit[] = ['year', 'day', 'hour', 'minute', 'second']
+
+function toSeconds(value: number, from: DurationInput): number {
+  return from === 'ms' ? value / 1000 : from === 'h' ? value * 3600 : value
+}
+
+function unitText(
+  value: number,
+  unit: DurationUnit,
+  locale: string,
+  unitDisplay: 'short' | 'narrow',
+  digits: number
+): string {
+  return nf(locale, { style: 'unit', unit, unitDisplay, maximumFractionDigits: digits }).format(
+    value
+  )
+}
+
+/**
+ * A duration, in the reader's locale and its largest sensible unit, up to
+ * years, so a far deadline reads "73 yrs", never "640500h". The value is in
+ * hours unless `from` says otherwise; the second argument may be the locale
+ * (the dashboard form) or the options. Null and non-finite values are "—".
+ */
 export function formatDuration(
-  hours: number | null | undefined,
+  value: number | null | undefined,
+  localeOrOptions: string | DurationOptions = appLocale()
+): string {
+  const opts: DurationOptions =
+    typeof localeOrOptions === 'string' ? { locale: localeOrOptions } : localeOrOptions
+  const locale = opts.locale ?? appLocale()
+  if (value == null || !Number.isFinite(value)) return '—'
+  const from = opts.from ?? 'h'
+  const seconds = toSeconds(value, from)
+  const sign = seconds < 0 ? '-' : ''
+  const abs = Math.abs(seconds)
+
+  if (opts.parts === 2) {
+    const whole = Math.floor(abs)
+    const i = LADDER.findIndex((u) => whole >= SECONDS_IN[u])
+    if (i < 0) return sign + unitText(0, 'second', locale, 'narrow', 0)
+    const big = LADDER[i]
+    const n = Math.floor(whole / SECONDS_IN[big])
+    const text = [unitText(n, big, locale, 'narrow', 0)]
+    const small = LADDER[i + 1]
+    if (small) {
+      const m = Math.floor((whole - n * SECONDS_IN[big]) / SECONDS_IN[small])
+      if (m > 0) text.push(unitText(m, small, locale, 'narrow', 0))
+    }
+    return sign + text.join(' ')
+  }
+
+  const hours = abs / 3600
+  const unit: DurationUnit = from !== 'h' && abs < 60 ? 'second' : durationUnit(hours)
+  const n = abs / SECONDS_IN[unit]
+  const digits = unit === 'minute' || unit === 'second' ? 0 : n < 10 ? 1 : 0
+  return sign + unitText(n, unit, locale, 'short', digits)
+}
+
+const BYTE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB', 'PB'] as const
+
+/**
+ * A size in bytes, in steps of 1024 up to PB, the number in the reader's
+ * locale: "512 B", "12.3 KB", "8 GB" ("8 GB" / "12,3 KB" in Vietnamese).
+ * One decimal below ten, whole numbers above. Negative, null and non-finite
+ * values are "—".
+ */
+export function formatBytes(
+  bytes: number | null | undefined,
   locale: string = appLocale()
 ): string {
-  if (hours == null || !Number.isFinite(hours)) return '—'
-  const unit = durationUnit(hours)
-  const value = unit === 'minute' ? hours * 60 : unit === 'day' ? hours / 24 : hours
-  const digits = unit === 'minute' ? 0 : Math.abs(value) < 10 ? 1 : 0
-  return nf(locale, {
-    style: 'unit',
-    unit,
-    unitDisplay: 'short',
-    maximumFractionDigits: digits,
-  }).format(value)
+  if (bytes == null || !Number.isFinite(bytes) || bytes < 0) return '—'
+  let v = bytes
+  let i = 0
+  while (v >= 1024 && i < BYTE_UNITS.length - 1) {
+    v /= 1024
+    i++
+  }
+  const digits = i === 0 ? 0 : v < 10 ? 1 : 0
+  // Round first so 1023.96 KB is written "1 MB", not "1,024 KB".
+  const rounded = Number(v.toFixed(digits))
+  if (rounded >= 1024 && i < BYTE_UNITS.length - 1) {
+    v = rounded / 1024
+    i++
+  }
+  return `${nf(locale, { maximumFractionDigits: i === 0 ? 0 : v < 10 ? 1 : 0 }).format(v)} ${BYTE_UNITS[i]}`
 }
 
 export type MetricUnit = 'count' | 'percent' | 'hours'

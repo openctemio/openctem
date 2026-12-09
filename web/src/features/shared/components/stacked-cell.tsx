@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { plainText } from './cell-text'
+import { isBlankName, NameOrUntitled } from './name-or-untitled'
 
 interface StackedCellProps {
   /** Bold top line (name, title, id…). */
@@ -19,6 +20,11 @@ interface StackedCellProps {
    * must be read whole in a narrow column. The full text belongs in a title.
    */
   secondaryLines?: 1 | 2
+  /**
+   * Muted words shown when the primary line is blank, naming the kind of
+   * record ("Untitled rule"). Default: "Untitled".
+   */
+  fallback?: string
   className?: string
 }
 
@@ -32,6 +38,7 @@ export function StackedCell({
   secondary,
   truncate,
   secondaryLines,
+  fallback,
   className,
 }: StackedCellProps) {
   const hasSecondary = secondary !== null && secondary !== undefined && secondary !== ''
@@ -52,12 +59,14 @@ export function StackedCell({
               : 'line-clamp-2 break-words',
         }
       : { className: undefined }
-  const top = clamp(primary, hasSecondary ? 1 : 2)
+  // A blank name never leaves an empty top line.
+  const blank = isBlankName(primary)
+  const top = clamp(blank ? undefined : primary, hasSecondary ? 1 : 2)
   const bottom = clamp(secondary, 2)
   return (
     <div className={cn('min-w-0', className)}>
       <div {...top} data-slot="stacked-cell-primary" className={cn('font-medium', top.className)}>
-        {primary}
+        {blank ? <NameOrUntitled name={null} fallback={fallback} /> : primary}
       </div>
       {hasSecondary && (
         <div

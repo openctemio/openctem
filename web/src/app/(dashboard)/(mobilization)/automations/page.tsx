@@ -95,6 +95,8 @@ import type {
 import { useAutomationLabels } from '@/features/workflows/lib/use-automation-labels'
 import { formatDate } from '@/lib/app-locale'
 import { EmptyCell } from '@/features/shared/components/empty-cell'
+import { NameOrUntitled } from '@/features/shared/components/name-or-untitled'
+import { nameOrUntitled } from '@/lib/display-name'
 
 type T = ReturnType<typeof useTranslation>['t']
 
@@ -556,7 +558,12 @@ export default function WorkflowsPage() {
       cell: ({ row }) => (
         <div className="min-w-0">
           <div className="flex min-w-0 items-center gap-2">
-            <p className="truncate text-sm font-medium">{row.original.name}</p>
+            <p className="truncate text-sm font-medium">
+              <NameOrUntitled
+                name={row.original.name}
+                fallback={t('automations.untitled', 'Untitled workflow')}
+              />
+            </p>
             <UnsupportedBadge features={row.original.unsupported_features ?? []} />
           </div>
           {row.original.description && (
@@ -741,7 +748,7 @@ export default function WorkflowsPage() {
         ]
         return (
           <ActionMenu
-            title={workflow.name}
+            title={nameOrUntitled(workflow.name, t, t('automations.untitled', 'Untitled workflow'))}
             label={label}
             items={items}
             trigger={
@@ -1084,6 +1091,7 @@ export default function WorkflowsPage() {
               header={
                 <DetailHeader
                   title={wf.name}
+                  titleFallback={t('automations.untitled', 'Untitled workflow')}
                   badges={
                     <>
                       <Badge

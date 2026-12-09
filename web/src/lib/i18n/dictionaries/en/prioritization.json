@@ -298,6 +298,7 @@
   "prioritization.rules.toast.unknownField": "Unknown condition field \"{field}\". Remove it before saving.",
   "prioritization.rules.toast.updated": "Priority rule updated",
   "prioritization.rules.tune": "Tune risk scoring",
+  "prioritization.rules.untitled": "Untitled rule",
   "prioritization.rules.value.false": "False",
   "prioritization.rules.value.select": "Select",
   "prioritization.rules.value.true": "True",

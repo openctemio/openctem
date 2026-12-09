@@ -37,6 +37,7 @@
   "remediationCampaigns.addTasks.submit.one": "Add 1 task",
   "remediationCampaigns.addTasks.submit.other": "Add {count, plural, one {# task} other {# tasks}}",
   "remediationCampaigns.addTasks.title": "Add tasks to the campaign",
+  "remediationCampaigns.addTasks.untitled": "Untitled task",
   "remediationCampaigns.columns.campaign": "Campaign",
   "remediationCampaigns.columns.due": "Due",
   "remediationCampaigns.columns.owner": "Owner",

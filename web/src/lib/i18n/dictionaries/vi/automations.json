@@ -281,6 +281,7 @@
   "automations.unsupported.badge": "Loại đã gỡ bỏ",
   "automations.unsupported.badgeTitle": "Các loại đã gỡ bỏ: {features}",
   "automations.unsupported.switchTitle": "Dùng điều kiện kích hoạt hoặc hành động không được hỗ trợ",
+  "automations.untitled": "Quy trình chưa có tên",
   "automations.validate.button": "Kiểm tra",
   "automations.validate.clean": "Không tìm thấy lỗi nào.",
   "automations.validate.code.CONDITION_INVALID": "Không đọc được điều kiện.",

@@ -37,6 +37,7 @@
   "remediationCampaigns.addTasks.submit.one": "Thêm 1 tác vụ",
   "remediationCampaigns.addTasks.submit.other": "Thêm {count} tác vụ",
   "remediationCampaigns.addTasks.title": "Thêm tác vụ vào chiến dịch",
+  "remediationCampaigns.addTasks.untitled": "Tác vụ chưa có tên",
   "remediationCampaigns.columns.campaign": "Chiến dịch",
   "remediationCampaigns.columns.due": "Hạn chót",
   "remediationCampaigns.columns.owner": "Người phụ trách",

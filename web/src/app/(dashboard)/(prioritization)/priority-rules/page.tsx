@@ -53,6 +53,7 @@ import { PriorityClassBadge } from '@/features/findings/components/priority-clas
 import type { PriorityClass } from '@/features/findings/types/finding.types'
 import { DryRunDialog, type DryRunRule } from './dry-run-dialog'
 import { useTranslation } from '@/context/i18n-provider'
+import { nameOrUntitled } from '@/lib/display-name'
 import {
   FIELD_CONFIG,
   describeCondition,
@@ -342,7 +343,11 @@ export default function PriorityRulesPage() {
           />
         ),
         cell: ({ row }) => (
-          <StackedCell primary={row.original.name} secondary={row.original.description} />
+          <StackedCell
+            primary={row.original.name}
+            secondary={row.original.description}
+            fallback={t('prioritization.rules.untitled', 'Untitled rule')}
+          />
         ),
       },
       {
@@ -421,7 +426,11 @@ export default function PriorityRulesPage() {
           return (
             <Can permission={Permission.PriorityRulesWrite}>
               <DataTableRowActions
-                title={rule.name}
+                title={nameOrUntitled(
+                  rule.name,
+                  t,
+                  t('prioritization.rules.untitled', 'Untitled rule')
+                )}
                 label={t('common.rowActions.actionsFor', 'Actions for {name}', { name: rule.name })}
                 actions={[
                   {

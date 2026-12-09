@@ -108,6 +108,7 @@ import {
 import { PhoneMoreFooter } from './phone-more-footer'
 import { isTextCut, syncCutTitle } from './cut-title'
 import { formatNumber } from '@/lib/app-locale'
+import { NameOrUntitled } from '../name-or-untitled'
 import { useSettleSignal } from '../settle-group'
 import {
   knownRowCount,
@@ -983,6 +984,8 @@ function AutoMobileCard<TData>({
     subtitle: boolean
     statusLine: boolean
     actionsLine: boolean
+    // The name cell drew no text (a blank name): the card says "Untitled".
+    blankTitle: boolean
   } | null>(null)
   const pick = chosen && chosen.of === row.original ? chosen : null
   // Measured with the fallback font, a field fits that the web font then
@@ -1043,6 +1046,7 @@ function AutoMobileCard<TData>({
       fields,
       wide,
       subtitle: valueSays(subtitleRef.current, titleText),
+      blankTitle: !!titleRef.current && titleText === '',
       // A status that overflows its place, or whose chip cuts its own label
       // ("Không có sensor phù hợp đang trự…"), gets a line of its own.
       statusLine:
@@ -1102,7 +1106,11 @@ function AutoMobileCard<TData>({
             className={cn('min-w-0 flex-1', CARD_TITLE_CLASS)}
           >
             <div data-slot="mobile-card-title-text" className={CARD_TITLE_TEXT_CLASS}>
-              {flexRender(title.column.columnDef.cell, title.getContext())}
+              {pick?.blankTitle ? (
+                <NameOrUntitled name={null} />
+              ) : (
+                flexRender(title.column.columnDef.cell, title.getContext())
+              )}
             </div>
           </div>
         )}
