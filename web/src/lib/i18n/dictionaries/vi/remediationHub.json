@@ -59,7 +59,6 @@
   "remediationHub.crumb.finding": "Phát hiện",
   "remediationHub.crumb.label": "Bạn đến từ đâu",
   "remediationHub.crumb.tasks": "Tác vụ khắc phục",
-  "remediationHub.deadline.none": "Không có hạn",
   "remediationHub.deadline.source.campaign": "Hạn của chiến dịch (chỉ rút ngắn)",
   "remediationHub.deadline.source.manual": "Đặt trên công việc (chỉ rút ngắn)",
   "remediationHub.deadline.source.member": "SLA sớm nhất của các phát hiện",

@@ -59,7 +59,6 @@
   "remediationHub.crumb.finding": "Finding",
   "remediationHub.crumb.label": "Where you came from",
   "remediationHub.crumb.tasks": "Remediation tasks",
-  "remediationHub.deadline.none": "No deadline",
   "remediationHub.deadline.source.campaign": "Campaign due date (only tightens)",
   "remediationHub.deadline.source.manual": "Set on the task (only tightens)",
   "remediationHub.deadline.source.member": "Earliest finding SLA",
