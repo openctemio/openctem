@@ -410,15 +410,15 @@ export function ScopeEntriesTable({
       // What authorizes probing, and who added it; the reason is in the
       // row's Edit (and this cell's tooltip).
       id: 'authorized_by',
-      meta: { kind: 'owner' },
+      // A sentence and the person who added the entry: free text, which the
+      // table cuts with an ellipsis (and this cell's tooltip) when room is short.
+      meta: { kind: 'text' },
       header: t('scope.col.authorizedBy', 'Authorized by'),
       cell: ({ row }) => {
         const e = row.original
         const why = e.reason || e.description
         return (
-          // Capped: a long e-mail ends in an ellipsis instead of pushing the
-          // row actions past the table's edge.
-          <div className="max-w-56 min-w-0" title={why || undefined}>
+          <div className="min-w-0" title={why || undefined}>
             <StackedCell
               primary={<span className="font-normal">{authorizedByText(e, t)}</span>}
               secondary={
