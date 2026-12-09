@@ -37,8 +37,8 @@ type WorkflowRepository interface {
 	// Update updates a workflow.
 	Update(ctx context.Context, workflow *Workflow) error
 
-	// Delete deletes a workflow.
-	Delete(ctx context.Context, id shared.ID) error
+	// Delete deletes workflow id of tenantID.
+	Delete(ctx context.Context, tenantID, id shared.ID) error
 
 	// GetWithGraph retrieves a workflow with its nodes and edges.
 	GetWithGraph(ctx context.Context, id shared.ID) (*Workflow, error)

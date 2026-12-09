@@ -55,7 +55,7 @@ func (r *AutomationRepository) DeleteWithGraph(ctx context.Context, tenantID, id
 		if err := deleteAutomationGraph(ctx, tx, id); err != nil {
 			return err
 		}
-		return deleteAutomation(ctx, tx, id)
+		return deleteAutomation(ctx, tx, tenantID, id)
 	})
 }
 
