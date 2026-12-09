@@ -15,7 +15,6 @@ import { applyTextResult, textParams } from '../../../lib/inventory-text'
 import { buildFacetGroups } from '../../../lib/inventory-facets'
 import { inventoryChips } from '../../../lib/inventory-chips'
 import { parseInventoryFilters, type InventoryFilters } from '../../../lib/inventory-url'
-import type { AssetStatsData } from '../../../hooks/use-assets'
 
 const api = vi.hoisted(() => ({ parse: vi.fn() }))
 vi.mock('@/features/query/api/query-api', () => ({
@@ -69,7 +68,6 @@ globalThis.ResizeObserver ??= class {
 const t = (_k: string, fb?: string, vars?: Record<string, string | number>) =>
   (fb ?? '').replace(/\{(\w+)\}/g, (_, k) => String(vars?.[k] ?? `{${k}}`))
 const groups = buildFacetGroups({}, t)
-const stats = { byCriticality: {}, byHasOwner: {} } as unknown as AssetStatsData
 
 function setup(qs: string) {
   const filters = parseInventoryFilters(new URLSearchParams(qs))

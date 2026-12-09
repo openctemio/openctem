@@ -100,7 +100,7 @@ export function OnboardingFork({
       setOptions(res.options)
       setFailed(false)
     } else if (res.sessionExpired) {
-      window.location.href = '/login'
+      navigateAfterSessionChange('/login', { replace: true })
     } else {
       setFailed(true)
     }
