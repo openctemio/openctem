@@ -331,9 +331,7 @@ The safe procedure:
 6. **Build to verify** Go and TS both compile.
 7. **Test the migration** on a copy of production before applying.
 
-For the most recent removal, see migration
-`migrations/000107_relationship_deployed_to_backfill.up.sql` for the
-template — it documents the inspection query, the conversion logic,
+For a removal, a migration should document the inspection query, the conversion logic,
 and the no-op down migration.
 
 ### Adding or removing a category

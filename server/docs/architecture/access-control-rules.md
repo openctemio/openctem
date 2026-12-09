@@ -532,8 +532,8 @@ Every query includes `WHERE tenant_id = ?` to prevent cross-tenant data access:
 | `migrations/000044_*.up.sql` | Assignment rules table |
 | `migrations/000072_*.up.sql` | Scope rules table |
 | `migrations/000073_*.up.sql` | Scope rule enhancements |
-| `migrations/000075_finding_group_assignments.up.sql` | Finding group assignments table |
-| `migrations/000076_access_control_indexes.up.sql` | Composite indexes |
+| `migrations/001146_baseline.up.sql` (`finding_group_assignments`) | Finding group assignments table |
+| `migrations/001146_baseline.up.sql` (access control indexes) | Composite indexes |
 
 ### Frontend
 
@@ -545,7 +545,7 @@ Every query includes `WHERE tenant_id = ?` to prevent cross-tenant data access:
 | `web/src/features/access-control/types/assignment-rule.types.ts` | Assignment rule TypeScript types |
 | `web/src/features/access-control/components/group-detail-sheet/scope-rules-tab.tsx` | Scope rules UI (within group detail) |
 | `web/src/features/access-control/components/assignment-rule-detail-sheet.tsx` | Assignment rule detail view |
-| `web/src/app/(dashboard)/settings/access-control/assignment-rules/page.tsx` | Assignment rules listing page |
+| `web/src/features/access-control/components/assignment-rules-section.tsx` | Assignment rules listing page |
 
 ### Tests
 

@@ -255,7 +255,7 @@ depth and archive limits).
 File paths are made relative to the repository before the findings are
 keyed, so a tool that writes the job's absolute paths keys the same finding
 as a scan of the same file from anywhere else: `./src/a.py` and `src\a.py`
-become `src/a.py`, and an absolute path is cut after the checkout directory,
+become `src/example.py`, and an absolute path is cut after the checkout directory,
 found by the repository's own path (GitLab `/builds/group/project/src/a.py`,
 also with a runner's `<runner>/<slot>/` directories; GitHub Actions
 `/srv/runner/work/api/api/src/a.py` or `D:\a\api\api\src\a.py`). An
