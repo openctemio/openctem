@@ -927,7 +927,12 @@ export function SensorToolsCell({
   const { t } = useTranslation()
   const list = tools ?? []
   if (list.length === 0) {
-    return <span className={cn('text-sm', muted)}>{t('sensors.cells.toolsNone')}</span>
+    return (
+      <EmptyCell
+        className="text-sm"
+        title={t('sensors.cells.toolsNoneTitle', 'The sensor reports no installed scanning tools')}
+      />
+    )
   }
   const shown = list.slice(0, max).join(', ')
   const more = list.length - max
