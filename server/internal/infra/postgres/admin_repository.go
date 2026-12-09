@@ -628,6 +628,9 @@ func (r *AuditLogRepository) GetRecentActions(ctx context.Context, limit int) ([
 		}
 		logs = append(logs, log)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read recent audit logs: %w", err)
+	}
 
 	return logs, nil
 }
@@ -652,6 +655,9 @@ func (r *AuditLogRepository) GetFailedActions(ctx context.Context, since time.Du
 			return nil, err
 		}
 		logs = append(logs, log)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read failed audit logs: %w", err)
 	}
 
 	return logs, nil
