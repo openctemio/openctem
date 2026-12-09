@@ -68,6 +68,11 @@ describe('titles and descriptions are clamped', () => {
     expectClampedHeading(screen.getByRole('heading', { level: 1 }), 2, LONG_TITLE)
   })
 
+  it('page header: a record name as the title shows two lines', () => {
+    render(<PageHeader title={LONG_TITLE} />)
+    expectClampedHeading(screen.getByRole('heading', { level: 1 }), 2, LONG_TITLE)
+  })
+
   it('page header: a long text description shows three lines', () => {
     render(<PageHeader title="Cycle" description={LONG_TEXT} />)
     const text = screen.getByText(LONG_TEXT)

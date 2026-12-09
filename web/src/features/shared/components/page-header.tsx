@@ -3,7 +3,7 @@
 import { cn } from '@/lib/utils'
 import { useRef, type ReactNode } from 'react'
 import { usePhoneBarTitle } from '@/components/layout/phone-bar-title'
-import { DESCRIPTION_LINES, useClamp } from './clamped-text'
+import { DESCRIPTION_LINES, TITLE_LINES, useClamp } from './clamped-text'
 
 interface PageHeaderProps {
   title: string
@@ -57,6 +57,8 @@ export function PageHeader({
   // Below 768 px the phone bar repeats the title once it has scrolled away.
   const titleRef = useRef<HTMLHeadingElement>(null)
   usePhoneBarTitle(titleRef, title)
+  // A record's name as the title (an asset group's page) is data: two lines at most.
+  const titleClamp = useClamp(titleRef, TITLE_LINES, title)
   return (
     <div
       data-slot="page-header"
@@ -86,7 +88,11 @@ export function PageHeader({
             <h1
               id={PAGE_TITLE_ID}
               ref={titleRef}
-              className="min-w-0 text-page tracking-tight text-balance"
+              {...titleClamp.textProps}
+              className={cn(
+                'min-w-0 text-page tracking-tight text-balance',
+                titleClamp.textProps.className
+              )}
             >
               {title}
             </h1>
@@ -95,10 +101,16 @@ export function PageHeader({
             </div>
           </div>
         ) : (
-          <h1 id={PAGE_TITLE_ID} ref={titleRef} className="text-page tracking-tight text-balance">
+          <h1
+            id={PAGE_TITLE_ID}
+            ref={titleRef}
+            {...titleClamp.textProps}
+            className={cn('text-page tracking-tight text-balance', titleClamp.textProps.className)}
+          >
             {title}
           </h1>
         )}
+        {titleClamp.toggle}
       </div>
       {/* With both a switcher and actions, from sm they travel as one group: when
           the row runs out the group wraps whole and stays at the far right, so the
