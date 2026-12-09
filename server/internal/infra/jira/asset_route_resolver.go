@@ -14,16 +14,25 @@ type assetReader interface {
 	GetByID(ctx context.Context, tenantID, assetID shared.ID) (*asset.Asset, error)
 }
 
-// AssetRouteResolver supplies a finding's asset attributes (scope, criticality)
-// so ticketing routing rules can match on them. It implements
-// appjira.AssetRouteResolver by loading the asset.
-//
-// Group memberships are not populated yet (the asset-group dimension in routing
-// rules therefore never matches until that is wired) — scope/criticality cover
-// the common "route the external/critical estate to project X" case.
+// assetGroupReader lists the asset groups of one of the tenant's assets,
+// each by id and by lower-cased name.
+type assetGroupReader interface {
+	AssetGroupKeys(ctx context.Context, tenantID, assetID shared.ID) ([]string, error)
+}
+
+// AssetRouteResolver supplies a finding's asset attributes (scope,
+// criticality, asset groups) so ticketing routing rules can match on them.
+// It implements appjira.AssetRouteResolver by loading the asset and, when a
+// group reader is set, its asset groups: a rule's asset_group value matches
+// a group's id or its name.
 type AssetRouteResolver struct {
 	assets assetReader
+	groups assetGroupReader
 }
+
+// SetGroupReader wires the asset group lookup (nil: groups are empty, so an
+// asset_group rule never matches).
+func (r *AssetRouteResolver) SetGroupReader(g assetGroupReader) { r.groups = g }
 
 // NewAssetRouteResolver builds the resolver from the asset repository.
 func NewAssetRouteResolver(assets assetReader) *AssetRouteResolver {
@@ -39,7 +48,12 @@ func (r *AssetRouteResolver) ResolveAssetRoute(ctx context.Context, tenantID, as
 	if err != nil {
 		return "", "", nil, err
 	}
-	return string(a.Scope()), string(a.Criticality()), nil, nil
+	if r.groups != nil {
+		if groups, err = r.groups.AssetGroupKeys(ctx, tenantID, assetID); err != nil {
+			return "", "", nil, err
+		}
+	}
+	return string(a.Scope()), string(a.Criticality()), groups, nil
 }
 
 var _ appjira.AssetNameResolver = (*AssetRouteResolver)(nil)

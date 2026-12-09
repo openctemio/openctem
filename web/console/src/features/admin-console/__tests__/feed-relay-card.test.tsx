@@ -167,7 +167,7 @@ describe('FeedRelayCard', () => {
     expect(screen.queryByRole('alert')).toBeNull()
     expect(screen.getByText('50 hours')).toBeInTheDocument()
     expect(
-      screen.getByText(/Downloading data files: 5 of 12 files, 1\.0 KiB received/)
+      screen.getByText(/Downloading data files: 5 of 12 files, 1 KB received/)
     ).toBeInTheDocument()
     const feed = document.querySelector('[data-feed="vulnfeed"]') as HTMLElement
     expect(within(feed).getByText('edge-1')).toBeInTheDocument()

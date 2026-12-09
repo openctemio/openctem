@@ -46,6 +46,9 @@ The importer (one per feed, scheduled, one run at a time) calls
 | each chunk | fetched (hash and size verified), records streamed and validated by the feed parser, upserted in one transaction guarded by `feed_sequence`, checkpoint saved |
 | complete | snapshot: rows of older sequences removed; sequence saved as applied |
 
+The vulnerability feed adds a chunk ledger in front of "each chunk" for
+snapshots (below, "Chunk ledger").
+
 `feed_checkpoints` (one row per feed, platform-wide: feed data is catalog
 data, never tenant data) holds the applied sequence and the bundle in
 progress with its next chunk. A crash or a failed chunk resumes at that
@@ -127,6 +130,47 @@ old ranges next to its new ones, so no CVE ever loses ranges mid-bundle. The
 removal guard runs here: at most max(500, 2 % of the stored ranges) may be
 removed from non-rejected CVEs left without any range; over it the finish is
 refused and repeated on each run until a newer release arrives.
+
+### Chunk ledger (snapshots)
+
+RFC-143 §14.3. A snapshot chunk holds every record of its id range
+`[first_id, last_id]`, and the collector cuts chunks at content-defined
+boundaries, so an unchanged record keeps its chunk and its digest from
+release to release. `vuln_catalog_chunks` records each applied snapshot
+chunk: stream, digest, id range, record count, the sequence that applied it
+(`applied_seq`) and the last snapshot that listed it (`seen_seq`).
+
+- **Skip.** A snapshot chunk whose digest, id range and record count are in
+  the ledger, applied by a completed bundle less than 7 days ago, is
+  skipped before it is read (`SkipFeedChunk`): the checkpoint advances,
+  nothing is parsed or written.
+- **Apply.** A snapshot chunk that applies writes only records that are new
+  or whose content changed (filtered before the upsert, so unchanged rows
+  are neither rewritten nor locked), and records in
+  `vuln_catalog_pending_removals` the stored keys of its id range it no
+  longer lists. It drops the ledger rows of other chunks its range overlaps.
+- **Finish.** The snapshot removes its pending keys and every key outside its
+  chunks (the gaps between the ledger rows it listed), behind the removal
+  guard, withdraws the CVEs among them, and drops the ledger rows it did not
+  list. Unchanged records keep the `feed_sequence` that wrote them.
+- **Invalidation.** A delta chunk drops the ledger rows covering every key
+  it writes (and, for a CVE, its ranges `<id>#…`), so a later snapshot that
+  reverts the delta applies those chunks again. A v1 page drops the whole
+  ledger. A ledger row older than 7 days is not trusted, so any drift heals
+  within a week.
+- **Crash safety.** A chunk's records, its ledger row, its pending removals
+  and the checkpoint advance commit in one transaction, so a crash leaves
+  either all of them or none: the ledger never claims a chunk that was not
+  written, and a resumed run applies the chunk again. A record a chunk no
+  longer lists is never deleted by the chunk: it is withdrawn (CVEs) or
+  removed (ranges, product keys) only at finish, behind the removal guard,
+  as before the ledger.
+- **Order.** Ids compare byte-wise (`COLLATE "C"`), as the collector orders
+  them; the database collation orders punctuation differently. The range,
+  CVE and product key lookups use `COLLATE "C"` indexes.
+
+Deltas keep the path above: every record they hold is stamped with their
+sequence, and their finish replaces the ranges of the CVEs they hold.
 
 The matcher's feed cursor (`cve_records.synced_at`) moves only for CVEs
 whose record content changed, that gained a range, or that lost one at

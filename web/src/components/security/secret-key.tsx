@@ -5,6 +5,7 @@ import { toast } from 'sonner'
 
 import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/context/i18n-provider'
+import { BreakText } from '@/features/shared/components/break-text'
 
 /** The base32 secret for manual entry, grouped for readability, with copy. */
 export function SecretKey({ secret }: { secret: string }) {
@@ -16,7 +17,9 @@ export function SecretKey({ secret }: { secret: string }) {
         {t('common.secretKey.manual', 'Or enter this key manually')}
       </span>
       <div className="flex items-center gap-1">
-        <code className="break-all rounded bg-muted px-2 py-1 font-mono text-xs">{grouped}</code>
+        <code className="[overflow-wrap:anywhere] rounded bg-muted px-2 py-1 font-mono text-xs">
+          <BreakText>{grouped}</BreakText>
+        </code>
         <Button
           type="button"
           variant="ghost"

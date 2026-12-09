@@ -252,31 +252,11 @@ export function getUsagePercentage(current: number, max: number): number {
   return Math.min(100, Math.round((current / max) * 100))
 }
 
-/**
- * Helper to format storage size
- */
-export function formatStorageSize(bytes: number): string {
-  if (bytes < 1024) {
-    return `${bytes} B`
-  } else if (bytes < 1024 * 1024) {
-    return `${(bytes / 1024).toFixed(1)} KB`
-  } else {
-    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
-  }
-}
-
-/**
- * Helper to format template size
- */
-export function formatTemplateSize(bytes: number): string {
-  if (bytes < 1024) {
-    return `${bytes} B`
-  } else if (bytes < 1024 * 1024) {
-    return `${(bytes / 1024).toFixed(1)} KB`
-  } else {
-    return `${(bytes / (1024 * 1024)).toFixed(1)} MB`
-  }
-}
+/** Storage and template sizes are written by the shared formatter ("1.5 KB", "8 GB"). */
+export {
+  formatBytes as formatStorageSize,
+  formatBytes as formatTemplateSize,
+} from '@/lib/format-metric'
 
 /**
  * Helper to check if template is editable

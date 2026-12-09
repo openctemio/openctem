@@ -19,24 +19,15 @@ import {
 import { CapabilityBadgeList } from '@/components/capability-badge'
 import { PortChips, TypedHandle } from '@/components/flow/typed-handle'
 import { capabilityLabel } from '@/lib/capability-label'
+import { formatDuration } from '@/lib/format-metric'
 
 // =============================================================================
 // UTILITIES
 // =============================================================================
 
-/**
- * Format timeout seconds to human readable
- */
+/** The timeout in seconds as a short duration ("1h", "1h 30m", "45s"). */
 function formatTimeout(seconds: number): string {
-  if (seconds >= 3600) {
-    const hours = Math.floor(seconds / 3600)
-    const mins = Math.floor((seconds % 3600) / 60)
-    return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`
-  }
-  if (seconds >= 60) {
-    return `${Math.floor(seconds / 60)}m`
-  }
-  return `${seconds}s`
+  return formatDuration(seconds, { from: 's', parts: 2 })
 }
 
 // =============================================================================

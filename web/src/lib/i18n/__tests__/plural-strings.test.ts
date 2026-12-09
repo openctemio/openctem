@@ -116,12 +116,39 @@ describe('plural strings', () => {
   it('groups a count on a page without the English catalog, whatever the fallback says', () => {
     // One catalog per page: a Vietnamese page has no English string to read the
     // plural block from, and a call's fallback may be the old "{count} ..." form.
-    const vi = { many: '{count} phát hiện đang mở', step: 'Bước {step}' }
+    const vi = { many: '{count} phát hiện đang mở', year: 'Năm {year}' }
     registerDictionary('vi', vi)
     expect(translate(vi, 'many', '{count} open findings', { count: 12840 }, 'vi')).toBe(
       '12.840 phát hiện đang mở'
     )
-    expect(translate(vi, 'step', 'Step {step}', { step: 12840 }, 'vi')).toBe('Bước 12840')
+    expect(translate(vi, 'year', 'Year {year}', { year: 2026 }, 'vi')).toBe('Năm 2026')
+  })
+
+  it('groups every other whole-number quantity, so no raw count reaches a sentence', () => {
+    // "{done}/{total} steps ({failed} failed)" printed "2147483647/2,147,483,647".
+    const en = {
+      steps: '{done}/{total} steps ({failed} failed)',
+      partial: 'Based on the first {loaded} of {total}',
+      counter: '{count} / {max} characters',
+      tagged: 'Port {port}, version {version}, {ratio} ratio',
+    }
+    registerDictionary('en', en)
+    expect(
+      translate(en, 'steps', undefined, { done: 2147483647, total: 2147483647, failed: 4805 })
+    ).toBe('2,147,483,647/2,147,483,647 steps (4,805 failed)')
+    expect(translate(en, 'partial', undefined, { loaded: 0, total: 2147483647 })).toBe(
+      'Based on the first 0 of 2,147,483,647'
+    )
+    expect(translate(en, 'counter', undefined, { count: 10294, max: 10000 })).toBe(
+      '10,294 / 10,000 characters'
+    )
+    expect(translate(en, 'counter', undefined, { count: 10294, max: 10000 }, 'vi')).toBe(
+      '10.294 / 10.000 characters'
+    )
+    // Identifiers and fractions are written as they are.
+    expect(translate(en, 'tagged', undefined, { port: 8080, version: 1024, ratio: 1234.5 })).toBe(
+      'Port 8080, version 1024, 1234.5 ratio'
+    )
   })
 
   it('selects a branch for a count passed as text and shows that text', () => {

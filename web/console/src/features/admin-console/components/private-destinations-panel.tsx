@@ -27,6 +27,7 @@ import {
   withPlaceholder,
 } from './console-setting-parts'
 import { RoleRequiredNotice } from './role-required-notice'
+import { BreakText } from '@/features/shared/components/break-text'
 
 /** The platform permission that changes the list and runs the test. */
 
@@ -590,7 +591,9 @@ function DestinationTestCard({
                   >
                     <div className="min-w-0 space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="break-all font-mono text-body">{a.address}</span>
+                        <span className="[overflow-wrap:anywhere] font-mono text-body">
+                          <BreakText>{a.address}</BreakText>
+                        </span>
                         {verdictBadge(a, t)}
                       </div>
                       <p className="text-body text-muted-foreground">{verdictText(a, t)}</p>

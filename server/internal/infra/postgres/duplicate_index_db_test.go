@@ -7,8 +7,8 @@ import (
 	"github.com/openctemio/openctem/server/internal/testdb"
 )
 
-// No table carries two indexes with the same keys, operator classes, sort
-// options, predicate and expressions: every write would maintain both. Partition
+// No table carries two indexes with the same keys, operator classes,
+// collations, sort options, predicate and expressions: every write would maintain both. Partition
 // children are skipped (they mirror their parent's definitions).
 func TestNoDuplicateIndexes_DB(t *testing.T) {
 	db := testdb.PrivateDatabase(t, "dup_index", "../../../migrations")
@@ -18,7 +18,7 @@ FROM pg_index i
 JOIN pg_class c ON c.oid = i.indrelid
 JOIN pg_namespace n ON n.oid = c.relnamespace
 WHERE n.nspname = 'public' AND NOT c.relispartition
-GROUP BY i.indrelid, i.indkey::text, i.indclass::text, i.indoption::text,
+GROUP BY i.indrelid, i.indkey::text, i.indclass::text, i.indcollation::text, i.indoption::text,
          COALESCE(pg_get_expr(i.indpred, i.indrelid), ''), COALESCE(pg_get_expr(i.indexprs, i.indrelid), '')
 HAVING count(*) > 1`)
 	if err != nil {

@@ -24,10 +24,12 @@ var (
 const vulnIDAliasChunk = 10_000
 
 // ApplyVulnIDAliases replaces the alias map with a full snapshot of one
-// version, in one transaction: every entry is upserted, then the entries the
-// snapshot no longer lists are removed, unless they are more than
-// max(minRemovals, maxRemovalShare of the stored entries): then nothing is
-// applied (a truncated or poisoned map must not wipe the aliases).
+// version, in one transaction: entries that are new or point elsewhere are
+// written (an unchanged entry is not rewritten, so its synced_at says when
+// it last changed), then the entries the snapshot no longer lists are
+// removed, unless they are more than max(minRemovals, maxRemovalShare of
+// the stored entries): then nothing is applied (a truncated or poisoned map
+// must not wipe the aliases).
 func (r *CVECorpusRepository) ApplyVulnIDAliases(ctx context.Context, entries []vulnerability.VulnIDAlias, version uint64,
 	maxRemovalShare float64, minRemovals int,
 ) (vulnfeed.VulnIDAliasResult, error) {
@@ -45,6 +47,9 @@ func (r *CVECorpusRepository) ApplyVulnIDAliases(ctx context.Context, entries []
 	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM vuln_id_aliases`).Scan(&before); err != nil {
 		return res, fmt.Errorf("count vulnerability id aliases: %w", err)
 	}
+	if _, err := tx.ExecContext(ctx, `CREATE TEMP TABLE vuln_id_alias_snapshot (alias_id TEXT PRIMARY KEY, cve_id TEXT NOT NULL, source TEXT NOT NULL) ON COMMIT DROP`); err != nil {
+		return res, fmt.Errorf("stage vulnerability id aliases: %w", err)
+	}
 	for start := 0; start < len(entries); start += vulnIDAliasChunk {
 		end := min(start+vulnIDAliasChunk, len(entries))
 		ids := make([]string, 0, end-start)
@@ -56,28 +61,45 @@ func (r *CVECorpusRepository) ApplyVulnIDAliases(ctx context.Context, entries []
 			}
 			ids, cves, sources = append(ids, e.ID), append(cves, e.CVE), append(sources, e.Source)
 		}
-		n, err := tx.ExecContext(ctx, `
-			INSERT INTO vuln_id_aliases (alias_id, cve_id, source, version, synced_at)
-			SELECT u.id, u.cve, u.source, $4, NOW()
-			FROM unnest($1::text[], $2::text[], $3::text[]) AS u(id, cve, source)
-			ON CONFLICT (alias_id) DO UPDATE SET cve_id = EXCLUDED.cve_id, source = EXCLUDED.source,
-				version = EXCLUDED.version, synced_at = EXCLUDED.synced_at`,
-			pq.Array(ids), pq.Array(cves), pq.Array(sources), v)
-		if err != nil {
-			return res, fmt.Errorf("write vulnerability id aliases: %w", err)
+		// sqlgate:optional — vuln_id_alias_snapshot is a TEMP table of this transaction.
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO vuln_id_alias_snapshot (alias_id, cve_id, source)
+			SELECT u.id, u.cve, u.source FROM unnest($1::text[], $2::text[], $3::text[]) AS u(id, cve, source)
+			ON CONFLICT (alias_id) DO UPDATE SET cve_id = EXCLUDED.cve_id, source = EXCLUDED.source`,
+			pq.Array(ids), pq.Array(cves), pq.Array(sources)); err != nil {
+			return res, fmt.Errorf("stage vulnerability id aliases: %w", err)
 		}
-		w, _ := n.RowsAffected()
-		res.Written += int(w)
 	}
 	var stale int
-	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM vuln_id_aliases WHERE version < $1`, v).Scan(&stale); err != nil {
+	// sqlgate:optional — same TEMP table as above.
+	if err := tx.QueryRowContext(ctx, `
+		SELECT count(*) FROM vuln_id_aliases a
+		WHERE NOT EXISTS (SELECT 1 FROM vuln_id_alias_snapshot s WHERE s.alias_id = a.alias_id)`).Scan(&stale); err != nil {
 		return res, fmt.Errorf("count stale vulnerability id aliases: %w", err)
 	}
 	limit := max(minRemovals, int(maxRemovalShare*float64(before)))
 	if stale > limit {
 		return vulnfeed.VulnIDAliasResult{}, fmt.Errorf("vulnerability id alias map would remove %d of %d entries (limit %d): refused", stale, before, limit)
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM vuln_id_aliases WHERE version < $1`, v); err != nil {
+	// Filtered before the upsert: a WHERE on DO UPDATE still locks and logs
+	// every conflicting row.
+	// sqlgate:optional — same TEMP table as above.
+	n, err := tx.ExecContext(ctx, `
+		INSERT INTO vuln_id_aliases (alias_id, cve_id, source, version, synced_at)
+		SELECT s.alias_id, s.cve_id, s.source, $1, NOW()
+		FROM vuln_id_alias_snapshot s LEFT JOIN vuln_id_aliases a ON a.alias_id = s.alias_id
+		WHERE a.alias_id IS NULL OR (a.cve_id, a.source) IS DISTINCT FROM (s.cve_id, s.source)
+		ON CONFLICT (alias_id) DO UPDATE SET cve_id = EXCLUDED.cve_id, source = EXCLUDED.source,
+			version = EXCLUDED.version, synced_at = EXCLUDED.synced_at`, v)
+	if err != nil {
+		return res, fmt.Errorf("write vulnerability id aliases: %w", err)
+	}
+	w, _ := n.RowsAffected()
+	res.Written = int(w)
+	// sqlgate:optional — same TEMP table as above.
+	if _, err := tx.ExecContext(ctx, `
+		DELETE FROM vuln_id_aliases a
+		WHERE NOT EXISTS (SELECT 1 FROM vuln_id_alias_snapshot s WHERE s.alias_id = a.alias_id)`); err != nil {
 		return res, fmt.Errorf("remove stale vulnerability id aliases: %w", err)
 	}
 	res.Removed = stale
