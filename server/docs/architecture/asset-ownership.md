@@ -8,12 +8,12 @@ owns this asset" uses it.
 
 | Where | What |
 |---|---|
-| `migrations/000340_asset_owner_single_model.up.sql` | Folds the old `assets.owner_id` into `asset_owners` |
+| `migrations/001146_baseline.up.sql` (`asset_owners`) | Folds the old `assets.owner_id` into `asset_owners` |
 | `internal/infra/postgres/asset_owner_model.go` | The shared definitions (primary user owner, responsible owner) and the owner_ref sync |
 | `internal/infra/http/handler/asset_owner_handler.go` | `GET/POST/PUT/DELETE /api/v1/assets/{id}/owners` |
 | `internal/infra/controller/owner_resolution.go` | Matches `owner_ref` to a member every 30 minutes |
 | `web/src/features/assets/components/asset-owners-tab.tsx` | The Owners tab |
-| `migrations/000372_asset_access_grants.up.sql` | Explicit grants |
+| `migrations/001146_baseline.up.sql` (`asset_access_grants`) | Explicit grants |
 | `migrations/003053_asset_owner_view_scope.up.sql` | `v_asset_owner_scope`: primary and secondary owners set by a person see the asset; creator grants |
 | `internal/infra/postgres/asset_access_grant_repository.go` · `handler/asset_access_grant_handler.go` | Grant storage and `/assets/{id}/access-grants` |
 | `web/src/features/assets/components/asset-access-grants-section.tsx` | *Direct access* on the Owners tab |

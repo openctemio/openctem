@@ -160,6 +160,6 @@ vulnerability SLA figures and vulnerability windows never reach them.
 - `server/migrations/*_finding_practice*.sql`
 - `server/internal/infra/http/routes/findings_practice_filter_db_test.go`
 - `server/internal/tools/findingpractice` (the backfill command)
-- `server/internal/infra/http/handler/finding_list_practice_counts.go`, `web/src/features/findings/api/use-practice-counts.ts`, `web/src/features/findings/components/practice-switch.tsx`, `web/src/features/findings/lib/practice.ts`
+- `server/internal/infra/http/handler/finding_list_practice_counts.go`, `web/src/features/findings/api/use-practice-counts.ts`, `web/src/features/findings/lib/practice.ts`
 - `server/pkg/domain/sla/entity.go`, `server/internal/app/sla/service.go` (compliance policy)
 - `server/migrations/*_sla_policy_practice.sql`, `*_dashboard_facts_without_compliance.sql`

@@ -95,7 +95,7 @@ batch** with `tool.name="tenable"`, a unique report id from the transport (the s
 One parser: the ctis importer (`importer.FormatNessus`), shared by every
 upload path. Nessus Pro and Tenable.sc write the same `NessusClientData_v2`
 format. The mapping, field by field, is the importer's spec
-(`docs/importers/nessus.md` in the ctis repository): one asset per host with
+(the Nessus importer page of the ctis repository): one asset per host with
 its identity hints, one finding per plugin result or compliance check, every
 CVSS version, VPR and EPSS, typed vulnerability ids, advisories, KEV and
 exploit flags. The scan policy (credentials) is never read; plugin output and

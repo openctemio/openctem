@@ -46,7 +46,7 @@ log fields (`sensor_id`), metrics and API environment variables (`SENSOR_*`).
 | Application | `internal/app/sensor` (service, selector, config templates) |
 | Persistence | `internal/infra/postgres/sensor_repository.go`, `sensor_apikey_repository.go` |
 | HTTP | `internal/infra/http/handler/sensor_handler.go` (management), `ingest_handler.go` (sensor key authentication, services shared with the v2 control plane) |
-| Health | `internal/infra/controller/sensor_health.go`, `internal/infra/jobs/sensor_health_checker.go`, `internal/infra/redis/sensor_state.go` |
+| Health | `internal/infra/controller/sensor_health.go`, `internal/infra/redis/sensor_liveness.go` |
 | Protocol v2 control plane | `pkg/sensorproto/v2/control.go` (wire), `internal/infra/http/handler/sensor_control_v2_handler.go`, `internal/app/command/transition.go` (idempotent transitions), mounted by `routes/sensor_v2.go` |
 | Protocol v2 results | `pkg/sensorproto/v2` (wire), `internal/infra/http/middleware/ingest_v2.go` (edge), `internal/infra/http/handler/sensor_results_v2_handler.go`, `internal/infra/http/routes/sensor_v2.go`, `internal/app/ingest/v2*.go`, `strictjson.go`, `pkg/domain/ingestreport` |
 

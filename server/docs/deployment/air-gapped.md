@@ -94,7 +94,7 @@ discover the release, fetch the release's image kit (signed checksums
 verified), `mirror-images.sh` to staging (verified at the source and in
 staging), Trivy, promote to trusted (verified again), optional merge request
 in your deployment repository pinning the digests
-(`scripts/bump-deployment.sh`). Its tools image: `gitlab/Dockerfile.ci-tools`.
+(`deploy/airgap/gitlab/scripts/bump-deployment.sh`). Its tools image: `gitlab/Dockerfile.ci-tools`.
 
 ### A3. Offline bundle
 
