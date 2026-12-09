@@ -9,7 +9,8 @@
  * 2. Read tenant info from tenant cookie (none: renew the account-only token)
  * 3. Refresh through refreshSessionOnce (one API call per refresh token)
  * 4. Update cookies with new tokens
- * 5. Return new access token to client
+ * 5. Return the session summary (user claims and expiry), never a token: the
+ *    tokens stay in httpOnly cookies (src/lib/auth/session-claims.ts)
  */
 
 import { cookies } from 'next/headers'
@@ -21,6 +22,7 @@ import { requestAccountToken } from '@/features/auth/lib/account-session'
 import { devLog } from '@/lib/logger'
 import { csrfRejection } from '@/lib/server-auth-cookies'
 import { refreshSessionOnce } from '@/lib/server-refresh'
+import { sessionSummaryFromToken } from '@/lib/auth/session-claims'
 
 // Frontend cookie names (from env config)
 const ACCESS_TOKEN_COOKIE = env.auth.cookieName
@@ -103,7 +105,10 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       }
       const ok = NextResponse.json({
         success: true,
-        data: { access_token: account.accessToken, expires_in: account.expiresIn },
+        data: {
+          expires_in: account.expiresIn,
+          session: sessionSummaryFromToken(account.accessToken),
+        },
       })
       const base = {
         httpOnly: true,
@@ -218,37 +223,38 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
       return errorResponse
     }
 
+    const accessToken = result.accessToken
     const data = {
-      access_token: result.accessToken,
       expires_in: result.expiresIn,
       tenant_id: result.tenantId,
       tenant_slug: result.tenantSlug,
       role: result.role,
     }
-    devLog.log('[Refresh] Backend success, new access_token:', !!data.access_token)
+    devLog.log('[Refresh] Backend success, new access token:', !!accessToken)
 
-    // Build success response
+    // Build success response. The body never carries a token: the browser
+    // gets the user claims and the expiry, the tokens go into httpOnly cookies.
     // NOTE: Permissions NOT included here - frontend fetches via /api/v1/me/permissions
     const clientResponse = NextResponse.json({
       success: true,
       data: {
-        access_token: data.access_token,
         expires_in: data.expires_in,
         tenant_id: data.tenant_id,
         tenant_slug: data.tenant_slug,
         role: data.role,
+        session: sessionSummaryFromToken(accessToken),
       },
     })
 
     // Update access token cookie
     // WARNING: Browser cookie limit is ~4096 bytes. Large JWTs will be silently rejected!
-    const tokenLength = data.access_token?.length || 0
+    const tokenLength = accessToken?.length || 0
     if (tokenLength > 4000) {
       devLog.warn(
         `[Refresh] WARNING: Token size (${tokenLength} bytes) may exceed browser cookie limit!`
       )
     }
-    clientResponse.cookies.set(ACCESS_TOKEN_COOKIE, data.access_token, {
+    clientResponse.cookies.set(ACCESS_TOKEN_COOKIE, accessToken, {
       httpOnly: true,
       secure: process.env.SECURE_COOKIES !== 'false',
       sameSite: 'lax',

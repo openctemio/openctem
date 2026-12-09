@@ -74,7 +74,7 @@ export interface TokenPayload {
 export interface AuthState {
   status: AuthStatus
   user: AuthUser | null
-  accessToken: string | null
+  /** When the session's access token expires (ms). The token stays in its cookie. */
   expiresAt: number | null
   error: string | null
 }
