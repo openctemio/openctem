@@ -55,6 +55,7 @@ type AssetHandler struct {
 	monitoringReader   AssetMonitoringReader
 	triageRecords      AssetTriageRecords
 	triageExclusions   AssetTriageExclusions
+	triageScope        AssetTriageScope
 	riskGov            *appfinding.AssetRiskGovernance
 	tagGovernor        TagGovernor
 	savedViews         *savedviewapp.Service
