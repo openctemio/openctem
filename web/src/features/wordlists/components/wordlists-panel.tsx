@@ -2,32 +2,27 @@
 
 import { permissionName } from '@/lib/permissions/permission-name'
 import { nameOrUntitled } from '@/lib/display-name'
-import { useState } from 'react'
-import { ListPlus, Plus, Trash2 } from 'lucide-react'
+import { useMemo, useState } from 'react'
+import type { ColumnDef } from '@tanstack/react-table'
+import { ListPlus, Pencil, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { ConfirmDialog } from '@/components/confirm-dialog'
-import { Badge } from '@/components/ui/badge'
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from '@/components/ui/card'
-import { Skeleton } from '@/components/ui/skeleton'
 import { Switch } from '@/components/ui/switch'
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table'
 import { useTranslation } from '@/context/i18n-provider'
-import { EmptyState, ErrorState, GatedButton, PageStack, RelativeTime } from '@/features/shared'
+import {
+  DataTable,
+  DataTableColumnHeader,
+  DataTableRowActions,
+  EmptyState,
+  ErrorState,
+  GatedButton,
+  PageStack,
+  RelativeTime,
+  SettingsSection,
+  type RowAction,
+} from '@/features/shared'
+import { StackedCell } from '@/features/shared/components/stacked-cell'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { Permission, usePermissions } from '@/lib/permissions'
 
@@ -52,13 +47,23 @@ export function WordlistsPanel() {
   const [editing, setEditing] = useState<Wordlist | 'new' | null>(null)
   const [deleting, setDeleting] = useState<Wordlist | null>(null)
   const [toggling, setToggling] = useState<string | null>(null)
-  const lists = data?.items ?? []
+  const [searchQuery, setSearchQuery] = useState('')
+  const lists = useMemo(() => data?.items ?? [], [data])
+  const query = searchQuery.trim().toLowerCase()
+  const filtered = useMemo(
+    () =>
+      query
+        ? lists.filter((w) => [w.name, w.description].some((v) => v?.toLowerCase().includes(query)))
+        : lists,
+    [lists, query]
+  )
   const atLimit = !!data && lists.length >= data.limit
   const noWrite = t(
     'wordlists.noWrite',
     'You need the “{permission}” permission to change wordlists',
     { permission: permissionName('scans:content:write', t) }
   )
+  const untitled = t('wordlists.untitled', 'Untitled list')
 
   if (error) {
     return (
@@ -69,7 +74,6 @@ export function WordlistsPanel() {
       />
     )
   }
-  if (isLoading) return <Skeleton className="h-48 w-full" />
 
   async function toggle(w: Wordlist, enabled: boolean) {
     setToggling(w.id)
@@ -83,130 +87,171 @@ export function WordlistsPanel() {
     }
   }
 
+  // Edit and Delete stay in the menu for a reader without the write
+  // permission, disabled with the reason (as the buttons were before).
+  const rowMenu = (w: Wordlist) => {
+    const name = nameOrUntitled(w.name, t, untitled)
+    const actions: RowAction[] = [
+      {
+        label: t('wordlists.edit', 'Edit'),
+        icon: Pencil,
+        disabled: !canWrite,
+        disabledReason: canWrite ? undefined : noWrite,
+        onClick: () => setEditing(w),
+      },
+      {
+        label: t('wordlists.delete', 'Delete'),
+        icon: Trash2,
+        destructive: true,
+        separatorBefore: true,
+        disabled: !canWrite,
+        disabledReason: canWrite ? undefined : noWrite,
+        onClick: () => setDeleting(w),
+      },
+    ]
+    return (
+      <DataTableRowActions
+        title={name}
+        label={t('common.rowActions.actionsFor', 'Actions for {name}', { name })}
+        actions={actions}
+      />
+    )
+  }
+
+  const nameLabel = t('wordlists.col.name', 'Name')
+  const labelsLabel = t('wordlists.col.labels', 'Labels')
+  const versionLabel = t('wordlists.col.version', 'Version')
+  const updatedLabel = t('wordlists.col.updated', 'Updated')
+  const enabledLabel = t('wordlists.col.enabled', 'In use')
+  const columns: ColumnDef<Wordlist>[] = [
+    {
+      accessorKey: 'name',
+      meta: { kind: 'name', label: nameLabel },
+      enableHiding: false,
+      header: ({ column }) => <DataTableColumnHeader column={column} title={nameLabel} />,
+      cell: ({ row }) => (
+        <StackedCell
+          truncate
+          primary={row.original.name}
+          secondary={row.original.description}
+          fallback={untitled}
+        />
+      ),
+    },
+    {
+      accessorKey: 'lines',
+      meta: { kind: 'number', label: labelsLabel },
+      header: ({ column }) => <DataTableColumnHeader column={column} title={labelsLabel} />,
+      cell: ({ row }) => <span className="tabular-nums">{formatNumber(row.original.lines)}</span>,
+    },
+    {
+      accessorKey: 'version',
+      meta: { kind: 'number', label: versionLabel, dropOrder: 1 },
+      header: ({ column }) => <DataTableColumnHeader column={column} title={versionLabel} />,
+      cell: ({ row }) => (
+        <span className="tabular-nums">
+          {formatNumber(row.original.version, { useGrouping: false })}
+        </span>
+      ),
+    },
+    {
+      accessorKey: 'updated_at',
+      meta: { kind: 'datetime-recent', label: updatedLabel },
+      header: ({ column }) => <DataTableColumnHeader column={column} title={updatedLabel} />,
+      cell: ({ row }) => <RelativeTime date={row.original.updated_at} past />,
+    },
+    {
+      accessorKey: 'enabled',
+      meta: { kind: 'status', label: enabledLabel },
+      enableSorting: false,
+      header: enabledLabel,
+      cell: ({ row }) => (
+        <Switch
+          checked={row.original.enabled}
+          disabled={!canWrite || toggling === row.original.id}
+          onCheckedChange={(v) => void toggle(row.original, v)}
+          aria-label={t('wordlists.toggleNamed', 'Use {name} in discovery', {
+            name: nameOrUntitled(row.original.name, t, untitled),
+          })}
+        />
+      ),
+    },
+    {
+      id: 'actions',
+      meta: { kind: 'actions' },
+      enableSorting: false,
+      enableHiding: false,
+      cell: ({ row }) => rowMenu(row.original),
+    },
+  ]
+
   return (
     <PageStack data-testid="wordlists-panel">
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">{t('wordlists.yours.title', 'Your lists')}</CardTitle>
-          <CardDescription>
-            {t(
-              'wordlists.yours.description',
-              'Every enabled list is tried under each of your domains, after the words learned from your own names and before the platform list.'
-            )}
-          </CardDescription>
-          <CardAction>
-            <GatedButton
-              allowed={canWrite && !atLimit}
-              reason={
-                canWrite
-                  ? t('wordlists.atLimit', 'An organization has at most {count} lists', {
-                      count: data?.limit ?? 0,
-                    })
-                  : noWrite
-              }
-              size="sm"
-              onClick={() => setEditing('new')}
-            >
-              <Plus className="size-4" aria-hidden />
-              {t('wordlists.new', 'New list')}
-            </GatedButton>
-          </CardAction>
-        </CardHeader>
-        <CardContent>
-          {lists.length === 0 ? (
-            <EmptyState
-              card={false}
-              className="py-8"
-              icon={ListPlus}
-              title={t('wordlists.emptyTitle', 'No lists yet')}
-              description={t(
-                'wordlists.emptyDescription',
-                'Add the words your host names use, such as branch codes, product names or local words. Discovery already uses a platform list and the words learned from your names.'
-              )}
-            />
-          ) : (
-            <Table data-testid="wordlists-table">
-              <TableHeader>
-                <TableRow>
-                  <TableHead>{t('wordlists.col.name', 'Name')}</TableHead>
-                  <TableHead className="text-end">{t('wordlists.col.labels', 'Labels')}</TableHead>
-                  <TableHead className="text-end max-sm:hidden">
-                    {t('wordlists.col.version', 'Version')}
-                  </TableHead>
-                  <TableHead className="max-sm:hidden">
-                    {t('wordlists.col.updated', 'Updated')}
-                  </TableHead>
-                  <TableHead>{t('wordlists.col.enabled', 'In use')}</TableHead>
-                  <TableHead>
-                    <span className="sr-only">{t('wordlists.col.actions', 'Actions')}</span>
-                  </TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {lists.map((w) => (
-                  <TableRow key={w.id} data-testid="wordlist-row">
-                    <TableCell>
-                      <div className="font-medium break-words">{nameOrUntitled(w.name, t)}</div>
-                      {/* On a phone the Version and Updated columns give way to the switch and the actions. */}
-                      <div className="text-xs text-muted-foreground sm:hidden">
-                        {t('wordlists.versionValue', 'v{version}', { version: w.version })}
-                      </div>
-                      {w.description && (
-                        <div className="text-xs text-muted-foreground break-words">
-                          {w.description}
-                        </div>
-                      )}
-                    </TableCell>
-                    <TableCell className="text-end tabular-nums">{formatNumber(w.lines)}</TableCell>
-                    <TableCell className="text-end max-sm:hidden">
-                      <Badge variant="secondary" className="font-normal tabular-nums">
-                        {t('wordlists.versionValue', 'v{version}', { version: w.version })}
-                      </Badge>
-                    </TableCell>
-                    <TableCell className="max-sm:hidden">
-                      <RelativeTime date={w.updated_at} past className="text-sm" />
-                    </TableCell>
-                    <TableCell>
-                      <Switch
-                        checked={w.enabled}
-                        disabled={!canWrite || toggling === w.id}
-                        onCheckedChange={(v) => void toggle(w, v)}
-                        aria-label={t('wordlists.toggleNamed', 'Use {name} in discovery', {
-                          name: w.name,
-                        })}
-                      />
-                    </TableCell>
-                    <TableCell className="text-end">
-                      <div className="flex justify-end gap-2">
-                        <GatedButton
-                          allowed={canWrite}
-                          reason={noWrite}
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setEditing(w)}
-                        >
-                          {t('wordlists.edit', 'Edit')}
-                        </GatedButton>
-                        <GatedButton
-                          allowed={canWrite}
-                          reason={noWrite}
-                          variant="ghost"
-                          size="sm"
-                          className="text-destructive hover:text-destructive"
-                          aria-label={t('wordlists.deleteNamed', 'Delete {name}', { name: w.name })}
-                          onClick={() => setDeleting(w)}
-                        >
-                          <Trash2 className="size-4" aria-hidden />
-                        </GatedButton>
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          )}
-        </CardContent>
-      </Card>
+      <SettingsSection
+        framed
+        id="wordlists-yours"
+        title={t('wordlists.yours.title', 'Your lists')}
+        description={t(
+          'wordlists.yours.description',
+          'Every enabled list is tried under each of your domains, after the words learned from your own names and before the platform list.'
+        )}
+        actions={
+          <GatedButton
+            allowed={canWrite && !atLimit}
+            reason={
+              canWrite
+                ? t('wordlists.atLimit', 'An organization has at most {count} lists', {
+                    count: data?.limit ?? 0,
+                  })
+                : noWrite
+            }
+            size="sm"
+            onClick={() => setEditing('new')}
+          >
+            <Plus className="size-4" aria-hidden />
+            {t('wordlists.new', 'New list')}
+          </GatedButton>
+        }
+      >
+        <DataTable
+          columns={columns}
+          data={filtered}
+          getRowId={(w) => w.id}
+          isLoading={isLoading && !data}
+          caption={t('wordlists.yours.title', 'Your lists')}
+          // No lists yet: nothing to search, so no toolbar above the empty state.
+          showToolbar={lists.length > 0}
+          showSearch={false}
+          search={{
+            value: searchQuery,
+            onChange: setSearchQuery,
+            placeholder: t('wordlists.searchPlaceholder', 'Search lists…'),
+            label: t('wordlists.searchLabel', 'Search wordlists'),
+          }}
+          showColumnToggle={false}
+          pinActions
+          showPagination={filtered.length > 25}
+          paginationNoun={t('wordlists.noun', 'lists')}
+          isFiltered={query !== ''}
+          onClearFilters={() => setSearchQuery('')}
+          emptyState={{
+            nothingYet: (
+              <EmptyState
+                icon={ListPlus}
+                title={t('wordlists.emptyTitle', 'No lists yet')}
+                description={t(
+                  'wordlists.emptyDescription',
+                  'Add the words your host names use, such as branch codes, product names or local words. Discovery already uses a platform list and the words learned from your names.'
+                )}
+              />
+            ),
+            noMatch: {
+              title: t('wordlists.noMatch', 'No lists match this search'),
+              hint: t('wordlists.noMatchHint', 'Try another name or clear the search.'),
+            },
+          }}
+        />
+      </SettingsSection>
 
       <WordlistPreviewCard />
 
@@ -222,7 +267,7 @@ export function WordlistsPanel() {
         open={!!deleting}
         onOpenChange={(o) => !o && setDeleting(null)}
         title={t('wordlists.deleteTitle', 'Delete the list "{name}"?', {
-          name: deleting?.name ?? '',
+          name: deleting ? nameOrUntitled(deleting.name, t, untitled) : '',
         })}
         desc={t(
           'wordlists.deleteDesc',
