@@ -198,8 +198,7 @@ The two v0.8.0 repositories are now `server/` and `web/` of
 
 **Option A — keep your layout (two Compose projects).** Keep the Compose files
 your v0.8.0 installation runs: v0.9.0 no longer ships API-only or web-only
-Compose files (`server/docker-compose.prod.yml`, `web/docker-compose.prod.yml` and
-`web/docker-compose.prod-simple.yml` are removed), so plan to move to Option B
+Compose files (the API-only and web-only production Compose files are removed), so plan to move to Option B
 afterwards. Change your files as follows:
 
 - Set the images to the v0.9.0 names and tag ([3.1](#31-images)), the
