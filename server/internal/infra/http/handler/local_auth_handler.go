@@ -15,6 +15,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/orgdeletion"
 	"github.com/openctemio/openctem/server/internal/config"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
+	"github.com/openctemio/openctem/server/internal/safego"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	signupdom "github.com/openctemio/openctem/server/pkg/domain/signup"
@@ -208,7 +209,7 @@ func (h *LocalAuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 		u := result.User
 		token := result.VerificationToken
 		duration := h.authConfig.EmailVerificationDuration
-		go func() {
+		safego.Go(h.logger, "auth:verification-email", func() {
 			ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 30*time.Second)
 			defer cancel()
 			if err := h.emailService.SendVerificationEmail(ctx, u.Email(), u.Name(), token, duration); err != nil {
@@ -218,7 +219,7 @@ func (h *LocalAuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 					"error", logger.SanitizeError(err),
 				)
 			}
-		}()
+		})
 	}
 
 	w.Header().Set("Content-Type", "application/json")
@@ -1099,7 +1100,7 @@ func (h *LocalAuthHandler) sendResetLinkAsync(r *http.Request, email string) {
 	}
 	ipAddress := getClientIP(r)
 	resetDuration := h.authConfig.PasswordResetDuration
-	go func() {
+	safego.Go(h.logger, "auth:password-reset", func() {
 		// Detach from the request context (which is canceled once we
 		// respond) but keep request-scoped values for tracing.
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 30*time.Second)
@@ -1118,7 +1119,7 @@ func (h *LocalAuthHandler) sendResetLinkAsync(r *http.Request, email string) {
 				"error", logger.SanitizeError(err),
 			)
 		}
-	}()
+	})
 }
 
 // EmailDeliveryAvailable reports whether this server can send email. When it
@@ -1160,7 +1161,7 @@ func (h *LocalAuthHandler) ResendVerification(w http.ResponseWriter, r *http.Req
 	// the response.
 	if h.EmailDeliveryAvailable() {
 		duration := h.authConfig.EmailVerificationDuration
-		go func() {
+		safego.Go(h.logger, "auth:resend-verification", func() {
 			ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 30*time.Second)
 			defer cancel()
 			res, err := h.authService.ResendVerification(ctx, req.Email)
@@ -1174,7 +1175,7 @@ func (h *LocalAuthHandler) ResendVerification(w http.ResponseWriter, r *http.Req
 			if err := h.emailService.SendVerificationEmail(ctx, req.Email, res.UserName, res.Token, duration); err != nil {
 				h.logger.Error("failed to send verification email", "error", logger.SanitizeError(err))
 			}
-		}()
+		})
 	}
 
 	w.Header().Set("Content-Type", "application/json")
