@@ -489,3 +489,76 @@ func FuncSQL(fd *ast.FuncDecl, globals, funcs map[string]ast.Expr, report func(s
 
 // FuncName is the "Type.Method" or "func" key the checks use.
 func FuncName(fd *ast.FuncDecl) string { return funcName(fd) }
+
+// systemTenantSQL is the system tenant id as the shared predicates in
+// internal/infra/postgres/system_rows.go spell it.
+const systemTenantSQL = "'00000000-0000-0000-0000-000000000000'::uuid"
+
+// reSystemBranch finds an OR branch that starts with a platform system flag
+// (`OR is_system = true`, `OR (w.is_system_template`, ...).
+var reSystemBranch = regexp.MustCompile(`(?i)\bor\s+(?:\(\s*)?(?:[a-z_][a-z0-9_]*\.)?(is_system_template|is_system)\b`)
+
+// FlagOnlySystemBranches returns the OR branches in sql that share a row with
+// every tenant because of its system flag without the shared predicate
+// (sqlSystemScanProfile / sqlSystemScanWorkflow), which also requires the
+// row to be owned by the system tenant. One entry per offending flag.
+func FlagOnlySystemBranches(sql string) []string {
+	var bad []string
+	for _, m := range reSystemBranch.FindAllStringSubmatchIndex(sql, -1) {
+		flag := strings.ToLower(sql[m[2]:m[3]])
+		// The branch text from the flag's opening parenthesis on.
+		rest := strings.ToLower(squash(sql[m[0]:]))
+		rest = strings.TrimSpace(rest[len("or"):])
+		want := "(" + flag + " and tenant_id = " + systemTenantSQL + ")"
+		if !strings.HasPrefix(rest, want) {
+			bad = append(bad, flag)
+		}
+	}
+	return bad
+}
+
+// ScanSystemBranches parses every non-test Go file in dir and returns the
+// statements with a flag-only system branch (Finding.Table holds the flag).
+func ScanSystemBranches(dir string) ([]Finding, error) {
+	paths, err := filepath.Glob(filepath.Join(dir, "*.go"))
+	if err != nil {
+		return nil, err
+	}
+	fset := token.NewFileSet()
+	files := map[string]*ast.File{}
+	for _, p := range paths {
+		if strings.HasSuffix(p, "_test.go") {
+			continue
+		}
+		f, err := parser.ParseFile(fset, p, nil, 0)
+		if err != nil {
+			return nil, err
+		}
+		files[p] = f
+	}
+	globals, funcs := packageStrings(files)
+	var out []Finding
+	for path, f := range files {
+		base := filepath.Base(path)
+		for _, d := range f.Decls {
+			fd, ok := d.(*ast.FuncDecl)
+			if !ok || fd.Body == nil {
+				continue
+			}
+			name := funcName(fd)
+			seen := map[string]bool{}
+			FuncSQL(fd, globals, funcs, func(sql string, pos token.Pos) {
+				for _, flag := range FlagOnlySystemBranches(sql) {
+					if seen[flag] {
+						continue
+					}
+					seen[flag] = true
+					out = append(out, Finding{File: base, Func: name, Table: flag,
+						Line: fset.Position(pos).Line, SQL: squash(sql)})
+				}
+			})
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Key() < out[j].Key() })
+	return out, nil
+}

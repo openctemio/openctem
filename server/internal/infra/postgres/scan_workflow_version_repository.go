@@ -17,7 +17,9 @@ var _ scanworkflow.VersionStore = (*ScanWorkflowRepository)(nil)
 // latest version has the same digest, and returns the version a run is
 // pinned to. The workflow is the tenant's own or a shared system template
 // (a starter workflow any tenant runs); a system template's versions belong
-// to the template's owner and are shared like the template. The workflow
+// to the template's owner (the system tenant) and are shared like the
+// template. A tenant's own workflow that carries the system flag is pinned
+// by its owner only (sqlSystemScanWorkflow). The workflow
 // row is locked for the transaction, so two runs starting together never
 // save the same version twice.
 func (r *ScanWorkflowRepository) PinVersion(ctx context.Context, tenantID, workflowID shared.ID, spec scanworkflow.Spec) (int, string, error) {
@@ -39,7 +41,7 @@ func (r *ScanWorkflowRepository) PinVersion(ctx context.Context, tenantID, workf
 	var owner string
 	err = tx.QueryRowContext(ctx,
 		`SELECT tenant_id FROM scan_workflows
-		 WHERE id = $1 AND (tenant_id = $2 OR is_system_template = TRUE) FOR UPDATE`,
+		 WHERE id = $1 AND (tenant_id = $2 OR `+sqlSystemScanWorkflow+`) FOR UPDATE`,
 		workflowID.String(), tenantID.String()).Scan(&owner)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, "", shared.ErrNotFound
@@ -83,7 +85,7 @@ func (r *ScanWorkflowRepository) GetVersion(ctx context.Context, tenantID, workf
 		SELECT v.spec FROM scan_workflow_versions v
 		JOIN scan_workflows w ON w.id = v.scan_workflow_id AND w.tenant_id = v.tenant_id
 		WHERE v.scan_workflow_id = $1 AND v.version = $3
-		  AND (v.tenant_id = $2 OR w.is_system_template = TRUE)`,
+		  AND (v.tenant_id = $2 OR w.id IN (SELECT id FROM scan_workflows WHERE `+sqlSystemScanWorkflow+`))`,
 		workflowID.String(), tenantID.String(), version).Scan(&raw)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, shared.ErrNotFound
