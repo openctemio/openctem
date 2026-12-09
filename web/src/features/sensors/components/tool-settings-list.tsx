@@ -88,6 +88,17 @@ const SELECT_CLASS =
 /** Bound on the remembered open tools (the value comes from browser storage). */
 const MAX_REMEMBERED = 64
 
+/** The allowed range, worded for whichever bound the tool declares. */
+function rangeText(min: number | undefined, max: number | undefined, t: T): string {
+  if (min !== undefined && max !== undefined) {
+    return t('sensors.toolSettings.range', undefined, { min, max })
+  }
+  if (min !== undefined) {
+    return t('sensors.toolSettings.rangeMin', 'Allowed: {min} or more', { min })
+  }
+  return t('sensors.toolSettings.rangeMax', 'Allowed: up to {max}', { max: max ?? 0 })
+}
+
 /** The tools open last time under key; [] when storage is unavailable. */
 function readOpenTools(key: string): string[] {
   try {
@@ -629,10 +640,7 @@ function ToolSettingsItem({
         {f.description && <p className="text-xs text-muted-foreground">{f.description}</p>}
         {(f.minimum !== undefined || f.maximum !== undefined) && (
           <p className="text-xs text-muted-foreground tabular-nums">
-            {t('sensors.toolSettings.range', undefined, {
-              min: f.minimum ?? '-',
-              max: f.maximum ?? '-',
-            })}
+            {rangeText(f.minimum, f.maximum, t)}
           </p>
         )}
         {f.tier === 'T1' && (

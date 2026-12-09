@@ -437,9 +437,11 @@ export function AddAssetsDialog({
           <p className="text-sm font-medium truncate">{asset.name}</p>
           <div className="flex items-center gap-2 mt-0.5">
             <span className="text-xs text-muted-foreground">{getAssetTypeName(asset.type)}</span>
-            <span className="text-xs text-muted-foreground">
-              {t('assetGroups.manage.risk', 'Risk: {score}', { score: asset.riskScore ?? '—' })}
-            </span>
+            {asset.riskScore !== undefined && (
+              <span className="text-xs text-muted-foreground">
+                {t('assetGroups.manage.risk', 'Risk: {score}', { score: asset.riskScore })}
+              </span>
+            )}
           </div>
         </div>
       </div>

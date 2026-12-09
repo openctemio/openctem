@@ -6,6 +6,7 @@ import { toast } from 'sonner'
 
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Button } from '@/components/ui/button'
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { useTranslation } from '@/context/i18n-provider'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { refreshFleetContent } from '@/lib/api/sensor-content-hooks'
@@ -35,7 +36,13 @@ export function SensorContentCell({
 }) {
   const { t } = useTranslation()
   const worst = worstContentState(sensor.content)
-  if (!worst) return <span className="text-sm text-muted-foreground">—</span>
+  if (!worst)
+    return (
+      <EmptyCell
+        className="text-sm"
+        title={t('sensors.content.emptyTitle', 'The sensor reports no content packs')}
+      />
+    )
   const meta = CONTENT_STATE_META[worst]
   const title = (sensor.content ?? [])
     .map((c) => {
