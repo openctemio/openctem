@@ -28,6 +28,7 @@ import {
 } from './console-setting-parts'
 import { RoleRequiredNotice } from './role-required-notice'
 import { BreakText } from '@/features/shared/components/break-text'
+import { EmptyState } from '@/features/shared/components/empty-state'
 
 /** The platform permission that changes the list and runs the test. */
 
@@ -323,9 +324,10 @@ export function PrivateDestinationsPanel({
       >
         <SettingsBlock>
           {rows.length === 0 && (
-            <p className="text-body text-muted-foreground">
-              {t('admin.privateNetworks.consoleNone', 'No range is opened here.')}
-            </p>
+            <EmptyState
+              card={false}
+              title={t('admin.privateNetworks.consoleNone', 'No ranges opened here')}
+            />
           )}
           {rows.length > 0 && (
             // The column names are the fields' visible labels (one per
