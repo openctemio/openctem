@@ -22,8 +22,7 @@ func statements(src string) []stmt {
 	var out, inner []stmt
 	var b strings.Builder
 	flush := func() {
-		s := normalise(b.String())
-		if s != "" {
+		if s := normalise(b.String()); s != "" {
 			out = append(out, stmt{text: s})
 		}
 		out = append(out, inner...)
@@ -33,63 +32,27 @@ func statements(src string) []stmt {
 	for i := 0; i < len(src); {
 		c := src[i]
 		switch {
-		case c == '-' && strings.HasPrefix(src[i:], "--"):
-			for i < len(src) && src[i] != '\n' {
-				i++
-			}
-		case c == '/' && strings.HasPrefix(src[i:], "/*"):
-			end := strings.Index(src[i+2:], "*/")
-			if end < 0 {
-				i = len(src)
-			} else {
-				i += 2 + end + 2
-			}
+		case strings.HasPrefix(src[i:], "--"):
+			i = skipTo(src, i, "\n", 0)
+		case strings.HasPrefix(src[i:], "/*"):
+			i = skipTo(src, i+2, "*/", len("*/"))
 			b.WriteByte(' ')
 		case c == '\'':
-			// A literal ('' is an escaped quote inside it).
-			i++
-			for i < len(src) {
-				if src[i] == '\'' {
-					if i+1 < len(src) && src[i+1] == '\'' {
-						i += 2
-						continue
-					}
-					i++
-					break
-				}
-				i++
-			}
+			i = skipLiteral(src, i)
 			b.WriteString("'?'")
 		case c == '"':
-			end := strings.IndexByte(src[i+1:], '"')
-			if end < 0 {
-				i = len(src)
-				break
+			end := skipTo(src, i+1, `"`, 1)
+			b.WriteString(strings.TrimSuffix(src[i+1:end], `"`))
+			i = end
+		case c == '$' && dollarTag(src[i:]) != "":
+			tag := dollarTag(src[i:])
+			end := skipTo(src, i+len(tag), tag, len(tag))
+			body := strings.TrimSuffix(src[i+len(tag):end], tag)
+			i = end
+			if head := normalise(b.String()); head == "do" || strings.HasPrefix(head, "do ") {
+				inner = append(inner, doStatements(body)...)
 			}
-			b.WriteString(src[i+1 : i+1+end])
-			i += 1 + end + 1
-		case c == '$':
-			if tag := dollarTag(src[i:]); tag != "" {
-				end := strings.Index(src[i+len(tag):], tag)
-				body := ""
-				if end < 0 {
-					body, i = src[i+len(tag):], len(src)
-				} else {
-					body = src[i+len(tag) : i+len(tag)+end]
-					i += len(tag) + end + len(tag)
-				}
-				if head := normalise(b.String()); head == "do" || strings.HasPrefix(head, "do ") {
-					for _, s := range statements(body) {
-						if t := doStatement(s.text); t != "" {
-							inner = append(inner, stmt{text: t, inDo: true})
-						}
-					}
-				}
-				b.WriteString(" $body$ ")
-				break
-			}
-			b.WriteByte(c)
-			i++
+			b.WriteString(" $body$ ")
 		case c == ';':
 			flush()
 			i++
@@ -99,6 +62,44 @@ func statements(src string) []stmt {
 		}
 	}
 	flush()
+	return out
+}
+
+// skipTo is the index after the next sep at or after from (keep: how much of
+// sep to step over), or len(s) when there is none.
+func skipTo(s string, from int, sep string, keep int) int {
+	end := strings.Index(s[from:], sep)
+	if end < 0 {
+		return len(s)
+	}
+	return from + end + keep
+}
+
+// skipLiteral is the index after the quoted literal that starts at i (” is
+// an escaped quote inside it).
+func skipLiteral(s string, i int) int {
+	for i++; i < len(s); i++ {
+		if s[i] != '\'' {
+			continue
+		}
+		if i+1 < len(s) && s[i+1] == '\'' {
+			i++
+			continue
+		}
+		return i + 1
+	}
+	return len(s)
+}
+
+// doStatements are the statements of a DO body, each cut to start at its
+// first keyword the rules know.
+func doStatements(body string) []stmt {
+	var out []stmt
+	for _, s := range statements(body) {
+		if t := doStatement(s.text); t != "" {
+			out = append(out, stmt{text: t, inDo: true})
+		}
+	}
 	return out
 }
 

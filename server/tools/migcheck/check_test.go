@@ -166,7 +166,7 @@ func TestCheckMigrationsScriptRunsTheRules(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		cmd := exec.Command("bash", script, abs) // #nosec G204 -- test runs the repo's own script
+		cmd := exec.CommandContext(t.Context(), "bash", script, abs) // #nosec G204 -- test runs the repo's own script
 		cmd.Env = append(os.Environ(), append(env, "MIGCHECK_BIN="+self, "MIGCHECK_AS_MAIN=1")...)
 		var out bytes.Buffer
 		cmd.Stdout, cmd.Stderr = &out, &out
