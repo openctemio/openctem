@@ -582,7 +582,7 @@ export default function WorkflowsPage() {
     },
     {
       id: 'trigger',
-      meta: { kind: 'text' },
+      meta: { kind: 'status' },
       enableSorting: false,
       header: t('automations.columns.trigger', 'Trigger'),
       cell: ({ row }) => (
@@ -593,7 +593,7 @@ export default function WorkflowsPage() {
     },
     {
       id: 'actions_list',
-      meta: { kind: 'tags' },
+      meta: { kind: 'tags', dropOrder: 1 },
       enableSorting: false,
       header: t('automations.columns.steps', 'Steps'),
       cell: ({ row }) => {
@@ -617,19 +617,20 @@ export default function WorkflowsPage() {
       header: ({ column }) => (
         <DataTableColumnHeader column={column} title={t('automations.columns.runs', 'Runs')} />
       ),
+      cell: ({ row }) => <span className="text-sm tabular-nums">{row.original.total_runs}</span>,
+    },
+    {
+      // The success rate is its own figure: beside the count it was cut at
+      // the count's width.
+      id: 'success_rate',
+      meta: { kind: 'number', dropOrder: 2 },
+      enableSorting: false,
+      header: t('automations.columns.success', 'Success'),
       cell: ({ row }) => {
         const w = row.original
-        const rate = w.total_runs > 0 ? Math.round((w.successful_runs / w.total_runs) * 100) : 0
-        return (
-          <span className="whitespace-nowrap text-sm tabular-nums">
-            {w.total_runs}
-            {w.total_runs > 0 && (
-              <span className="ms-1 text-muted-foreground">
-                {t('automations.runs.successRate', '({rate}% success)', { rate })}
-              </span>
-            )}
-          </span>
-        )
+        if (w.total_runs <= 0) return <EmptyCell />
+        const rate = Math.round((w.successful_runs / w.total_runs) * 100)
+        return <span className="text-sm tabular-nums">{rate}%</span>
       },
     },
     {
@@ -766,7 +767,7 @@ export default function WorkflowsPage() {
           title={t('automations.columns.workflow', 'Workflow')}
         />
       ),
-      cell: ({ getValue }) => <span className="text-sm font-medium">{getValue<string>()}</span>,
+      cell: ({ getValue }) => <p className="truncate text-sm font-medium">{getValue<string>()}</p>,
     },
     {
       accessorKey: 'status',
