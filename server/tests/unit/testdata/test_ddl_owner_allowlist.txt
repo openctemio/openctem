@@ -1,0 +1,9 @@
+# Functions in DB-backed tests that run DDL without testdb.OpenMigrator / MigratorURL,
+# OpenAdmin / AdminURL or PrivateDatabase, and are known to be fine. One per line:
+#   path/relative/to/server_test.go:Function # reason
+# The list only shrinks (TestDBTestsRunDDLThroughSchemaOwner, test_ddl_owner_test.go).
+deploy/postgres/least_privilege_test.go:extensionMigratedLater # helper of TestLeastPrivilegeRoles; runs on the migrator handle of a scratch database the test creates with AdminURL
+deploy/postgres/least_privilege_test.go:rerunIsAtomic # helper of TestLeastPrivilegeRoles; the GRANT runs as the scratch database's superuser (AdminURL) to plant drift
+internal/app/audit/chain_owner_only_db_test.go:TestAuditChain_APIRoleCannotRewriteHistory_DB # asserts the app role is refused the TRUNCATE
+internal/diag/bundle_db_test.go:recordMigrations # helper; its callers pass a testdb.PrivateDatabase handle
+internal/infra/http/routes/finding_bulk_dismiss_db_test.go:TestBulkDismiss_Perf_DB # opt-in (BULK_DISMISS_PERF); CREATE EXTENSION is best effort and its failure only turns statement counts off
