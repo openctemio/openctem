@@ -140,7 +140,7 @@ func Check(files, dirFiles []parsed) []Finding {
 		}
 	}
 	c := checker{created: created, idx: buildNotNullIndex(dirFiles)}
-	var out []Finding
+	out := make([]Finding, 0, len(files))
 	for _, f := range files {
 		out = append(out, c.file(f)...)
 	}
