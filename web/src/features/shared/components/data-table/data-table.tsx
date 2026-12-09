@@ -695,7 +695,13 @@ export const STACKED_CELL_INLINE_CLASS = cn(
   'in-data-[density=default]:[&_[data-slot=stacked-cell-secondary]]:min-w-0 in-data-[density=compact]:[&_[data-slot=stacked-cell-secondary]]:min-w-0',
   'in-data-[density=default]:[&_[data-slot=stacked-cell-secondary]]:flex-[1_1_0%] in-data-[density=compact]:[&_[data-slot=stacked-cell-secondary]]:flex-[1_1_0%]',
   'in-data-[density=default]:[&_[data-slot=stacked-cell-secondary]]:truncate in-data-[density=compact]:[&_[data-slot=stacked-cell-secondary]]:truncate',
-  'in-data-[density=default]:[&_[data-slot=stacked-cell-secondary]]:text-sm in-data-[density=compact]:[&_[data-slot=stacked-cell-secondary]]:text-sm'
+  'in-data-[density=default]:[&_[data-slot=stacked-cell-secondary]]:text-sm in-data-[density=compact]:[&_[data-slot=stacked-cell-secondary]]:text-sm',
+  // What the secondary holds (a block that wraps, `whitespace-normal`) is cut
+  // with the line, never bare: it is one line too and ends in its own ellipsis.
+  'in-data-[density=default]:[&_[data-slot=stacked-cell-secondary]>*]:block in-data-[density=compact]:[&_[data-slot=stacked-cell-secondary]>*]:block',
+  'in-data-[density=default]:[&_[data-slot=stacked-cell-secondary]>*]:max-w-full in-data-[density=compact]:[&_[data-slot=stacked-cell-secondary]>*]:max-w-full',
+  'in-data-[density=default]:[&_[data-slot=stacked-cell-secondary]>*]:truncate in-data-[density=compact]:[&_[data-slot=stacked-cell-secondary]>*]:truncate',
+  'in-data-[density=default]:[&_[data-slot=stacked-cell-secondary]>*]:whitespace-nowrap in-data-[density=compact]:[&_[data-slot=stacked-cell-secondary]>*]:whitespace-nowrap'
 )
 
 /** A status in a cell: when its label ends in an ellipsis, the cell's title holds it whole. */
