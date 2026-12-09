@@ -16,7 +16,7 @@ import (
 //
 //   - a `for rows.Next()` loop over a query result whose function never calls
 //     rows.Err(): a read that breaks part way (a dropped connection, a
-//     cancelled context, a row that fails to decode in the driver) ends the
+//     canceled context, a row that fails to decode in the driver) ends the
 //     loop early and the caller gets a short list as if it were complete;
 //   - `_ = x.repo.Method(...)` in an application service: a write on a failure
 //     path (mark a run failed, release a reservation, roll back a partial
@@ -66,7 +66,7 @@ func walkServerGo(t *testing.T, dirs []string, fn func(path string, f *ast.File,
 }
 
 // funcBodies calls fn with the body and parameter list of every function and
-// function literal in f; a literal is analysed on its own, not as part of the
+// function literal in f; a literal is checked on its own, not as part of the
 // function that contains it.
 func funcBodies(f *ast.File, fn func(params *ast.FieldList, body *ast.BlockStmt)) {
 	ast.Inspect(f, func(n ast.Node) bool {
