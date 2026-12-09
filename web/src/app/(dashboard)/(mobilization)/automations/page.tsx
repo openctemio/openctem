@@ -1,5 +1,6 @@
 'use client'
 
+import { formatRate, rateOf } from '@/lib/format-metric'
 import { useState, useCallback } from 'react'
 import { useNodesState, useEdgesState, type Edge } from '@xyflow/react'
 
@@ -635,9 +636,9 @@ export default function WorkflowsPage() {
       header: t('automations.columns.success', 'Success'),
       cell: ({ row }) => {
         const w = row.original
-        if (w.total_runs <= 0) return <EmptyCell />
-        const rate = Math.round((w.successful_runs / w.total_runs) * 100)
-        return <span className="text-sm tabular-nums">{rate}%</span>
+        const rate = rateOf(w.successful_runs, w.total_runs)
+        if (rate == null) return <EmptyCell />
+        return <span className="text-sm tabular-nums">{formatRate(rate)}</span>
       },
     },
     {
@@ -1079,8 +1080,7 @@ export default function WorkflowsPage() {
       {selectedWorkflow &&
         (() => {
           const wf = selectedWorkflow
-          const successRate =
-            wf.total_runs > 0 ? Math.round((wf.successful_runs / wf.total_runs) * 100) : 0
+          const successRate = rateOf(wf.successful_runs, wf.total_runs)
           const actions = getActionNames(wf)
           const unsupported = wf.unsupported_features ?? []
           return (
@@ -1173,8 +1173,8 @@ export default function WorkflowsPage() {
                   />
                   <DetailStat
                     label={t('automations.detail.successRate', 'Success rate')}
-                    value={`${successRate}%`}
-                    tone={wf.total_runs > 0 && successRate < 50 ? 'warning' : 'default'}
+                    value={formatRate(successRate ?? 0)}
+                    tone={successRate != null && successRate < 0.5 ? 'warning' : 'default'}
                   />
                 </DetailStatGrid>
 
