@@ -9,6 +9,7 @@ import { lastRunOf, lastRunReason, scanTypeLabel } from '../lib/scan-status'
 import { ScanApprovalBadge } from './approval/scan-approval-badge'
 import { IntensityBadge } from './intensity-badge'
 import { BreakText } from '@/features/shared/components/break-text'
+import { ClampedText, TITLE_LINES } from '@/features/shared/components/clamped-text'
 import { BlockedRunHint } from './last-run-cell'
 import { RunHistory } from './run-history'
 
@@ -83,9 +84,16 @@ export function ScanMobileCard({
               data-slot="scan-card-title"
               className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1"
             >
-              <p className="min-w-0 break-words text-body font-medium" dir="auto">
+              {/* Two lines at most; the sheet the card opens shows the whole name. */}
+              <ClampedText
+                as="p"
+                lines={TITLE_LINES}
+                text={config.name}
+                expandable={false}
+                className="text-body font-medium"
+              >
                 <BreakText>{config.name}</BreakText>
-              </p>
+              </ClampedText>
               <ScanApprovalBadge status={config.approval_status} />
             </div>
             <div className="-my-1 shrink-0">{actions}</div>

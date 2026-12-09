@@ -7,6 +7,7 @@
  * authority, the panel only disables what the caller cannot do.
  */
 
+import { ClampedText, DESCRIPTION_LINES } from '@/features/shared/components/clamped-text'
 import { useState } from 'react'
 import { CalendarClock, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -121,7 +122,13 @@ export function ScanWindowsPanel() {
                         <span className="block">{tierLabel(p.min_tier, t)}</span>
                       </CardDescription>
                       {p.description && (
-                        <p className="break-words text-sm text-muted-foreground">{p.description}</p>
+                        <ClampedText
+                          as="p"
+                          lines={DESCRIPTION_LINES}
+                          className="text-sm text-muted-foreground"
+                        >
+                          {p.description}
+                        </ClampedText>
                       )}
                     </div>
                     <div className="flex gap-2">

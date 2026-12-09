@@ -3,10 +3,16 @@
 import { cn } from '@/lib/utils'
 import { useRef, type ReactNode } from 'react'
 import { usePhoneBarTitle } from '@/components/layout/phone-bar-title'
+import { DESCRIPTION_LINES, useClamp } from './clamped-text'
 
 interface PageHeaderProps {
   title: string
-  /** String or rich node (e.g. inline stat chips) shown under the title. */
+  /**
+   * String or rich node (e.g. inline stat chips) shown under the title. A
+   * string shows at most three lines, then "Show more" (a record's own
+   * description can be thousands of characters). A node that holds a stored
+   * text puts it in a `ClampedText`.
+   */
   description?: ReactNode
   children?: ReactNode
   className?: string
@@ -138,9 +144,34 @@ export function PageHeader({
           on an inner box, so the row never joins the title row. */}
       {description && (
         <div data-slot="page-header-description" className="order-last -mt-2 min-w-0 basis-full">
-          <div className="max-w-3xl text-sm text-muted-foreground text-pretty">{description}</div>
+          <div className="max-w-3xl text-sm text-muted-foreground text-pretty">
+            {typeof description === 'string' ? (
+              <HeaderDescription text={description} />
+            ) : (
+              description
+            )}
+          </div>
         </div>
       )}
     </div>
+  )
+}
+
+/** A text description: three lines at most, the rest behind "Show more". */
+function HeaderDescription({ text }: { text: string }) {
+  const ref = useRef<HTMLParagraphElement>(null)
+  const clamp = useClamp(ref, DESCRIPTION_LINES, text)
+  return (
+    <>
+      <p
+        ref={ref}
+        dir="auto"
+        {...clamp.textProps}
+        className={cn('break-words', clamp.textProps.className)}
+      >
+        {text}
+      </p>
+      {clamp.toggle}
+    </>
   )
 }
