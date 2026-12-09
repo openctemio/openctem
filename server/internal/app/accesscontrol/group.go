@@ -6,6 +6,7 @@ package accesscontrol
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -208,8 +209,11 @@ func (s *GroupService) CreateGroup(ctx context.Context, input CreateGroupInput, 
 	}, actx)
 	if err != nil {
 		// Rollback group creation
-		_ = s.repo.Delete(ctx, g.TenantID(), g.ID())
-		return nil, fmt.Errorf("failed to add creator as group owner: %w", err)
+		ownerErr := fmt.Errorf("failed to add creator as group owner: %w", err)
+		if delErr := s.repo.Delete(ctx, g.TenantID(), g.ID()); delErr != nil {
+			ownerErr = errors.Join(ownerErr, fmt.Errorf("remove partial group: %w", delErr))
+		}
+		return nil, ownerErr
 	}
 
 	s.logger.Info("group created", "id", g.ID().String(), "name", g.Name())

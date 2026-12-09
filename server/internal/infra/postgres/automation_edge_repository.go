@@ -141,6 +141,9 @@ func (r *AutomationEdgeRepository) GetByWorkflowID(ctx context.Context, workflow
 		}
 		edges = append(edges, edge)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read workflow edges: %w", err)
+	}
 
 	return edges, nil
 }
