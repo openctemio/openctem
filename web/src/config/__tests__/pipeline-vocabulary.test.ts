@@ -95,6 +95,10 @@ const ALLOWED: { path: RegExp; why: string }[] = [
     why: 'lists the CI pipeline sheet by its file path (empty-mark ratchet baseline)',
   },
   {
+    path: /^src\/lib\/__tests__\/name-break-debt\.json$/,
+    why: 'lists the CI pipeline files by their paths (name-break ratchet baseline)',
+  },
+  {
     path: /^src\/lib\/__tests__\/literal-ui-text-debt\.json$/,
     why: 'lists the CI pipeline sheet by its file path',
   },

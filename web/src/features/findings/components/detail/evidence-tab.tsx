@@ -58,6 +58,7 @@ import {
 import Image from 'next/image'
 import { useTranslation } from '@/context/i18n-provider'
 import { formatDate as localeFormatDate } from '@/lib/app-locale'
+import { formatBytes } from '@/lib/format-metric'
 import { initials } from '@/lib/initials'
 import {
   DetailSectionBlock,
@@ -852,7 +853,7 @@ export function EvidenceTab({ evidence, finding, validation = true }: EvidenceTa
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-medium truncate">{att.filename}</p>
                     <p className="text-xs text-muted-foreground">
-                      {att.content_type}, {(att.size / 1024).toFixed(1)} KB
+                      {att.content_type}, {formatBytes(att.size)}
                     </p>
                   </div>
                 </SafeExternalLink>

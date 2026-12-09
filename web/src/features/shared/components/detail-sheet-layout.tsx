@@ -75,6 +75,7 @@ import { useIsMobile } from '@/hooks/use-mobile'
 import { useUrlFilter } from '@/hooks/use-url-param'
 import { safeHref } from '@/lib/safe-href'
 import { cn } from '@/lib/utils'
+import { breakLongWords } from './break-text'
 import { keepIdsWhole } from './keep-ids-whole'
 import { isBlankName, NameOrUntitled, useUntitledLabel } from './name-or-untitled'
 import { MetaLine } from './text-layout'
@@ -551,7 +552,7 @@ export function DetailHeader({
               {blankTitle ? (
                 <NameOrUntitled name={null} fallback={untitled} />
               ) : typeof title === 'string' ? (
-                keepIdsWhole(title)
+                keepIdsWhole(title, breakLongWords)
               ) : (
                 title
               )}

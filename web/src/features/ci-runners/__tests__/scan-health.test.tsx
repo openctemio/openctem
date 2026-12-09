@@ -34,7 +34,15 @@ describe('scan problem sentences', () => {
     )
     expect(
       scanProblemText({ name: 'sast', tool: 'semgrep', state: 'failed', reason: 'scan_failed' }, t)
-    ).toContain('a tool missing from the runner image, or a wrong scanner setting')
+    ).toContain('a wrong scanner setting, for example, shows there')
+    expect(
+      scanProblemText({ name: 'sca', tool: 'trivy', state: 'failed', reason: 'tool_missing' }, t)
+    ).toBe(
+      'Scanner sca (trivy) failed: its tool is not installed on the runner. Use the image for this capability from the Pipeline snippet, or install the tool in your own image.'
+    )
+    expect(
+      scanProblemText({ name: 'sca', tool: 'trivy', state: 'failed', reason: 'tool_missing' }, tVi)
+    ).toContain('công cụ của nó chưa được cài trên trình chạy')
     expect(scanProblemText({ name: 'secrets', state: 'not_uploaded', reason: 'http_413' }, t)).toBe(
       'Scanner secrets ran, but its results did not reach OpenCTEM: OpenCTEM answered the upload with an error (HTTP 413). Open the job log for the message.'
     )

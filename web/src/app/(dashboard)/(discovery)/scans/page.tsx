@@ -105,6 +105,7 @@ import { scheduleTypeName } from '@/features/scans/lib/labels'
 import { isManagedScan, lastRunOf, scanTypeLabel } from '@/features/scans/lib/scan-status'
 import { useScanTrigger } from '@/features/scans/hooks/use-scan-trigger'
 import { ScanQueryChip, useScanQueryMode } from '@/features/scans/components/scan-query-bar'
+import { formatNumber } from '@/lib/app-locale'
 import {
   DEFAULT_SCAN_CONFIG_SORT,
   DEFAULT_SCAN_PAGE_SIZE,
@@ -715,7 +716,9 @@ function ConfigurationsTab() {
         header: ({ column }) => (
           <DataTableColumnHeader column={column} title={t('scans.col.runs')} />
         ),
-        cell: ({ row }) => <span className="text-sm tabular-nums">{row.original.total_runs}</span>,
+        cell: ({ row }) => (
+          <span className="text-sm tabular-nums">{formatNumber(row.original.total_runs)}</span>
+        ),
       },
       {
         // The schedule and its on/off switch; manual scans have neither.

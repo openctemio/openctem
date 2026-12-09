@@ -99,18 +99,19 @@ describe('TEMPLATE_TYPE_MAX_RULES', () => {
 describe('formatTemplateSize', () => {
   it('should format bytes correctly', () => {
     expect(formatTemplateSize(500)).toBe('500 B')
-    expect(formatTemplateSize(1023)).toBe('1023 B')
+    expect(formatTemplateSize(1023)).toBe('1,023 B')
   })
 
   it('should format kilobytes correctly', () => {
-    expect(formatTemplateSize(1024)).toBe('1.0 KB')
+    expect(formatTemplateSize(1024)).toBe('1 KB')
     expect(formatTemplateSize(1536)).toBe('1.5 KB')
-    expect(formatTemplateSize(10240)).toBe('10.0 KB')
+    expect(formatTemplateSize(10240)).toBe('10 KB')
   })
 
   it('should format megabytes correctly', () => {
-    expect(formatTemplateSize(1024 * 1024)).toBe('1.0 MB')
+    expect(formatTemplateSize(1024 * 1024)).toBe('1 MB')
     expect(formatTemplateSize(1024 * 1024 * 1.5)).toBe('1.5 MB')
+    expect(formatTemplateSize(8589934592)).toBe('8 GB')
   })
 })
 

@@ -49,7 +49,7 @@ describe('glob details', () => {
 
 describe('checkTypedRef', () => {
   it('treats a plain name as a branch and a full ref as given', () => {
-    expect(checkTypedRef(['feature/*'], ' feature/SDLCLAB-7-template-mr ')).toEqual({
+    expect(checkTypedRef(['feature/*'], ' feature/PROJ-7-template-mr ')).toEqual({
       admitted: true,
       entry: 'feature/*',
     })

@@ -4,6 +4,7 @@ import { Badge } from '@/components/ui/badge'
 import { useTranslation } from '@/context/i18n-provider'
 import type { AppliedIdentity, StepRun } from '@/lib/api/scan-workflow-types'
 import { toDisplayText } from '@/lib/untrusted-text'
+import { BreakText } from '@/features/shared/components/break-text'
 
 /** The steps that report what their requests were sent with. */
 export function stepsWithSentWith(steps: StepRun[] | undefined): StepRun[] {
@@ -49,7 +50,9 @@ function AppliedIdentityView({ a }: { a: AppliedIdentity }) {
       {a.user_agent && (
         <div>
           <span className="text-muted-foreground">{t('scans.sentWith.ua', 'User-Agent')}: </span>
-          <span className="font-mono break-all">{toDisplayText(a.user_agent)}</span>
+          <span className="font-mono [overflow-wrap:anywhere]">
+            <BreakText>{toDisplayText(a.user_agent)}</BreakText>
+          </span>
           {a.user_agent_source && (
             <span className="text-muted-foreground"> ({sourceLabel(a.user_agent_source)})</span>
           )}

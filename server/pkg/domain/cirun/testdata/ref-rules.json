@@ -76,7 +76,7 @@
     "main",
     "feature/*"
    ],
-   "ref": "refs/heads/feature/SDLCLAB-7-template-mr",
+   "ref": "refs/heads/feature/PROJ-7-template-mr",
    "admitted": true,
    "entry": "feature/*"
   },
@@ -85,7 +85,7 @@
    "refs": [
     "feature/*"
    ],
-   "ref": "refs/heads/feature/SDLCLAB-7-template-mr",
+   "ref": "refs/heads/feature/PROJ-7-template-mr",
    "admitted": true,
    "entry": "feature/*"
   },
@@ -110,16 +110,16 @@
   {
    "case": "ticket key",
    "refs": [
-    "feature/SDLCLAB-*"
+    "feature/PROJ-*"
    ],
-   "ref": "refs/heads/feature/SDLCLAB-7-template-mr",
+   "ref": "refs/heads/feature/PROJ-7-template-mr",
    "admitted": true,
-   "entry": "feature/SDLCLAB-*"
+   "entry": "feature/PROJ-*"
   },
   {
    "case": "ticket key, other project",
    "refs": [
-    "feature/SDLCLAB-*"
+    "feature/PROJ-*"
    ],
    "ref": "refs/heads/feature/OTHER-7-x",
    "admitted": false,
@@ -128,11 +128,11 @@
   {
    "case": "partial part",
    "refs": [
-    "feature/SDLC*"
+    "feature/PRO*"
    ],
-   "ref": "refs/heads/feature/SDLCLAB-7",
+   "ref": "refs/heads/feature/PROJ-7",
    "admitted": true,
-   "entry": "feature/SDLC*"
+   "entry": "feature/PRO*"
   },
   {
    "case": "nested, one level",
@@ -182,16 +182,16 @@
   {
    "case": "wildcard part then nested",
    "refs": [
-    "feature/SDLCLAB-*/**"
+    "feature/PROJ-*/**"
    ],
-   "ref": "refs/heads/feature/SDLCLAB-7/x/y",
+   "ref": "refs/heads/feature/PROJ-7/x/y",
    "admitted": true,
-   "entry": "feature/SDLCLAB-*/**"
+   "entry": "feature/PROJ-*/**"
   },
   {
    "case": "wildcard part then nested refuses another key",
    "refs": [
-    "feature/SDLCLAB-*/**"
+    "feature/PROJ-*/**"
    ],
    "ref": "refs/heads/feature/OTHER-1/x",
    "admitted": false,

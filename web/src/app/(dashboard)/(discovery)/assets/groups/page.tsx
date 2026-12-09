@@ -92,6 +92,7 @@ import { cn } from '@/lib/utils'
 import { useTranslation } from '@/context/i18n-provider'
 import { confirmName } from '@/lib/confirm-name'
 import { shareableLink } from '@/lib/org-link'
+import { formatNumber } from '@/lib/app-locale'
 
 // ============================================
 // CONSTANTS
@@ -442,7 +443,9 @@ export default function AssetGroupsPage() {
       header: ({ column }) => (
         <DataTableColumnHeader column={column} title={t('assetGroups.col.assets', 'Assets')} />
       ),
-      cell: ({ row }) => <span className="tabular-nums">{row.original.assetCount}</span>,
+      cell: ({ row }) => (
+        <span className="tabular-nums">{formatNumber(row.original.assetCount)}</span>
+      ),
     },
     {
       accessorKey: 'findingCount',
@@ -459,7 +462,7 @@ export default function AssetGroupsPage() {
               count > 0 ? 'font-medium text-destructive' : 'text-muted-foreground'
             )}
           >
-            {count}
+            {formatNumber(count)}
           </span>
         )
       },
