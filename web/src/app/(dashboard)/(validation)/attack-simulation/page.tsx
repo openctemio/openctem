@@ -1,5 +1,6 @@
 'use client'
 
+import { clampRate, formatRate } from '@/lib/format-metric'
 import { useCallback, useMemo, useState } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Main } from '@/components/layout'
@@ -192,8 +193,8 @@ export default function AttackSimulationPage() {
         ),
         cell: ({ row }) => (
           <div className="flex flex-wrap items-center gap-2">
-            <Progress value={row.original.detection_rate} className="h-2 w-16" />
-            <span className="text-sm tabular-nums">{Math.round(row.original.detection_rate)}%</span>
+            <Progress value={clampRate(row.original.detection_rate) * 100} className="h-2 w-16" />
+            <span className="text-sm tabular-nums">{formatRate(row.original.detection_rate)}</span>
           </div>
         ),
       },
