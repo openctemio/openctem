@@ -24,7 +24,6 @@ function setAuthState(
   useAuthStore.setState({
     status,
     user,
-    accessToken: status === 'authenticated' ? 'fake-token' : null,
     expiresAt: status === 'authenticated' ? Date.now() + 3600000 : null,
     error: null,
   })
@@ -56,7 +55,6 @@ describe('usePermissions', () => {
     useAuthStore.setState({
       status: 'unauthenticated',
       user: null,
-      accessToken: null,
       expiresAt: null,
       error: null,
     })
