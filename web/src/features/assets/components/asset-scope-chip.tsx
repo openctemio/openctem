@@ -23,7 +23,23 @@ export function triageFromAttribution(a: AssetAttribution): AssetTriage {
     scanAllowed: a.active_checks_allowed,
     scanBlockedBy: a.active_checks_blocked_by,
     scanRefusalCode: a.blocked_code || (a.active_checks_allowed ? undefined : 'no_entry'),
+    scopeStatus: scopeStatusFromAttribution(a),
   }
+}
+
+/** The attribution's scope answer in the list's scope_status words. */
+function scopeStatusFromAttribution(a: AssetAttribution): AssetTriage['scopeStatus'] {
+  if (a.blocked_code === 'excluded') return 'excluded'
+  switch (a.scope_status) {
+    case 'in_scope':
+      return 'in_scope'
+    case 'out_of_scope':
+      return 'not_covered'
+    case 'internal':
+    case 'not_applicable':
+      return 'internal'
+  }
+  return undefined
 }
 
 export function AssetScopeChip({
