@@ -3,11 +3,13 @@
  *
  * Manages authentication state for local auth
  *
- * Security Best Practices:
- * - Access tokens stored in MEMORY ONLY (this store), never in cookies
- * - Refresh tokens stored in HttpOnly cookies (server-side only)
- * - User info extracted from access token JWT
- * - Token expiration checked automatically
+ * Security:
+ * - The access and refresh tokens live in httpOnly cookies only. No script
+ *   on the page can read them, and this store never holds them.
+ * - The store keeps what the UI needs: the user (claims the server read from
+ *   the token) and when the session expires, to refresh it in time.
+ * - Browser API calls go through the same-origin proxy (/api/v1), which
+ *   attaches the token from the cookie on the server side.
  */
 
 import { clearFormDrafts } from '@/lib/form-drafts'
@@ -35,6 +37,9 @@ import { validateRedirectUrl } from '@/lib/redirect'
 import { getCookie, removeCookie } from '@/lib/cookies'
 import { env } from '@/lib/env'
 import { localLogoutAction } from '@/features/auth/actions/local-auth-actions'
+import type { AuthUser, SessionSnapshot } from '@/lib/auth/session-claims'
+
+export type { AuthUser, SessionSnapshot } from '@/lib/auth/session-claims'
 
 // ============================================
 // TYPES
@@ -42,31 +47,18 @@ import { localLogoutAction } from '@/features/auth/actions/local-auth-actions'
 
 export type AuthStatus = 'idle' | 'loading' | 'authenticated' | 'unauthenticated' | 'error'
 
-export interface AuthUser {
-  id: string
-  email: string
-  name?: string
-  firstName?: string
-  lastName?: string
-  avatar?: string
-  roles: string[]
-  permissions?: string[]
-  tenantId?: string
-  tenantRole?: string
-}
-
 interface AuthState {
   // State
   status: AuthStatus
   user: AuthUser | null
-  accessToken: string | null
+  /** When the access token expires (ms since the epoch). */
   expiresAt: number | null
   error: string | null
 
   // Actions
-  login: (accessToken: string) => void
   logout: (postLogoutRedirectUri?: string) => void
-  updateToken: (accessToken: string) => void
+  /** Applies a refreshed session (user claims and expiry, never a token). */
+  applySession: (session: SessionSnapshot) => void
   clearAuth: () => void
   setError: (error: string) => void
   clearError: () => void
@@ -75,75 +67,6 @@ interface AuthState {
   isAuthenticated: () => boolean
   isTokenExpiring: () => boolean
   getTimeUntilExpiry: () => number
-}
-
-// ============================================
-// JWT UTILITIES
-// ============================================
-
-function decodeJWT<T = Record<string, unknown>>(token: string): T {
-  const parts = token.split('.')
-  if (parts.length !== 3) {
-    throw new Error('Invalid JWT format')
-  }
-  const payload = parts[1]
-  const binary = atob(payload.replace(/-/g, '+').replace(/_/g, '/'))
-  // Decode as UTF-8 — atob yields a Latin-1 binary string, so multibyte
-  // claims (names with accents / CJK / emoji) would be mojibake if passed
-  // straight to JSON.parse.
-  const decoded = new TextDecoder().decode(Uint8Array.from(binary, (c) => c.charCodeAt(0)))
-  return JSON.parse(decoded) as T
-}
-
-function isTokenExpired(token: string): boolean {
-  try {
-    const decoded = decodeJWT<{ exp?: number }>(token)
-    if (!decoded.exp) return true
-    return decoded.exp * 1000 < Date.now()
-  } catch {
-    return true
-  }
-}
-
-function getTimeUntilExpiry(token: string): number {
-  try {
-    const decoded = decodeJWT<{ exp?: number }>(token)
-    if (!decoded.exp) return 0
-    return Math.max(0, decoded.exp - Math.floor(Date.now() / 1000))
-  } catch {
-    return 0
-  }
-}
-
-function extractUser(token: string): AuthUser {
-  const decoded = decodeJWT<{
-    sub?: string
-    id?: string
-    email?: string
-    name?: string
-    given_name?: string
-    family_name?: string
-    picture?: string
-    roles?: string[]
-    realm_access?: { roles?: string[] }
-    permissions?: string[]
-    tenant_id?: string
-    tenant_role?: string
-    role?: string
-  }>(token)
-
-  return {
-    id: decoded.id || decoded.sub || '',
-    email: decoded.email || '',
-    name: decoded.name,
-    firstName: decoded.given_name,
-    lastName: decoded.family_name,
-    avatar: decoded.picture,
-    roles: decoded.roles || decoded.realm_access?.roles || [],
-    permissions: decoded.permissions || [],
-    tenantId: decoded.tenant_id,
-    tenantRole: decoded.tenant_role || decoded.role,
-  }
 }
 
 /**
@@ -240,52 +163,14 @@ export const useAuthStore = create<AuthState>()(
       // Initial State
       status: 'unauthenticated',
       user: null,
-      accessToken: null,
       expiresAt: null,
       error: null,
 
       // Actions
-      login: (accessToken: string) => {
-        try {
-          if (isTokenExpired(accessToken)) {
-            throw new Error('Token is expired')
-          }
-
-          const user = extractUser(accessToken)
-          const expiresIn = getTimeUntilExpiry(accessToken)
-          const expiresAt = Date.now() + expiresIn * 1000
-
-          authPermanentlyFailed = false
-
-          set({
-            status: 'authenticated',
-            user,
-            accessToken,
-            expiresAt,
-            error: null,
-          })
-
-          setupTokenRefresh(expiresIn)
-        } catch (error) {
-          const errorMessage = error instanceof Error ? error.message : 'Failed to process token'
-
-          set({
-            status: 'error',
-            user: null,
-            accessToken: null,
-            expiresAt: null,
-            error: errorMessage,
-          })
-
-          console.error('Login failed:', errorMessage)
-        }
-      },
-
       logout: (postLogoutRedirectUri?: string) => {
         set({
           status: 'unauthenticated',
           user: null,
-          accessToken: null,
           expiresAt: null,
           error: null,
         })
@@ -300,42 +185,27 @@ export const useAuthStore = create<AuthState>()(
         })
       },
 
-      updateToken: (accessToken: string) => {
-        try {
-          if (isTokenExpired(accessToken)) {
-            throw new Error('New token is expired')
-          }
-
-          const user = extractUser(accessToken)
-          const expiresIn = getTimeUntilExpiry(accessToken)
-          const expiresAt = Date.now() + expiresIn * 1000
-
-          set({
-            status: 'authenticated',
-            user,
-            accessToken,
-            expiresAt,
-            error: null,
-          })
-
-          setupTokenRefresh(expiresIn)
-        } catch (error) {
-          const errorMessage = error instanceof Error ? error.message : 'Failed to update token'
-
-          set({
-            status: 'error',
-            error: errorMessage,
-          })
-
-          console.error('Token update failed:', errorMessage)
+      applySession: (session: SessionSnapshot) => {
+        const expiresIn = Math.floor((session.expiresAt - Date.now()) / 1000)
+        if (expiresIn <= 0) {
+          set({ status: 'error', error: 'Session is expired' })
+          console.error('Session update failed: Session is expired')
+          return
         }
+        authPermanentlyFailed = false
+        set({
+          status: 'authenticated',
+          user: session.user,
+          expiresAt: session.expiresAt,
+          error: null,
+        })
+        setupTokenRefresh(expiresIn)
       },
 
       clearAuth: () => {
         set({
           status: 'unauthenticated',
           user: null,
-          accessToken: null,
           expiresAt: null,
           error: null,
         })
@@ -359,23 +229,21 @@ export const useAuthStore = create<AuthState>()(
         const state = get()
         return (
           state.status === 'authenticated' &&
-          state.accessToken !== null &&
           state.user !== null &&
-          !isTokenExpired(state.accessToken)
+          state.expiresAt !== null &&
+          state.expiresAt > Date.now()
         )
       },
 
       isTokenExpiring: () => {
-        const state = get()
-        if (!state.accessToken) return false
-        const expiresIn = getTimeUntilExpiry(state.accessToken)
+        const expiresIn = get().getTimeUntilExpiry()
         return expiresIn > 0 && expiresIn < 300
       },
 
       getTimeUntilExpiry: () => {
-        const state = get()
-        if (!state.accessToken) return 0
-        return getTimeUntilExpiry(state.accessToken)
+        const { expiresAt } = get()
+        if (expiresAt === null) return 0
+        return Math.max(0, Math.floor((expiresAt - Date.now()) / 1000))
       },
     }),
     {
@@ -393,9 +261,9 @@ let authRefreshTimeout: ReturnType<typeof setTimeout> | null = null
 // Every tab's store follows the refresh any tab made (the cookies are shared).
 const refreshedElsewhereWired =
   typeof window !== 'undefined' &&
-  onRefreshedElsewhere((accessToken) => {
+  onRefreshedElsewhere((session) => {
     if (useAuthStore.getState().status === 'authenticated') {
-      useAuthStore.getState().updateToken(accessToken)
+      useAuthStore.getState().applySession(session)
     }
   })
 let isRefreshingToken = false
@@ -451,10 +319,10 @@ async function attemptTokenRefresh(): Promise<void> {
     if (outcome.ok) {
       devLog.log('[Auth] Token refreshed successfully')
       refreshRetryCount = 0
-      if (outcome.accessToken) {
-        useAuthStore.getState().updateToken(outcome.accessToken)
+      if (outcome.session) {
+        useAuthStore.getState().applySession(outcome.session)
       } else if (!refreshedElsewhereWired && typeof window !== 'undefined') {
-        // Another tab refreshed and no channel told this tab its token: check
+        // Another tab refreshed and no channel told this tab its session: check
         // again once that refresh is no longer recent.
         authRefreshTimeout = setTimeout(() => attemptTokenRefresh(), RECENT_REFRESH_MS + 1000)
       }
@@ -555,10 +423,6 @@ export const useHasRole = (role: string) =>
 // ============================================
 // ACTIONS
 // ============================================
-
-export const loginWithToken = (accessToken: string) => {
-  useAuthStore.getState().login(accessToken)
-}
 
 export const logoutUser = (postLogoutRedirectUri?: string) => {
   useAuthStore.getState().logout(postLogoutRedirectUri)
