@@ -194,47 +194,16 @@ func (s *WorkflowService) CreateWorkflow(ctx context.Context, input CreateWorkfl
 		return nil, err
 	}
 
-	// Create workflow
-	if err := s.workflowRepo.Create(ctx, w); err != nil {
-		return nil, fmt.Errorf("failed to create workflow: %w", err)
-	}
-
-	// Create nodes
-	for _, nodeInput := range input.Nodes {
-		node, err := automationdom.NewNode(w.ID, nodeInput.NodeKey, nodeInput.NodeType, nodeInput.Name)
-		if err != nil {
-			return nil, fmt.Errorf("failed to create node %s: %w", nodeInput.NodeKey, err)
-		}
-		node.SetDescription(nodeInput.Description)
-		node.SetUIPosition(nodeInput.UIPositionX, nodeInput.UIPositionY)
-		node.Config = nodeInput.Config
-
-		if err := s.nodeRepo.Create(ctx, node); err != nil {
-			return nil, fmt.Errorf("failed to save node %s: %w", nodeInput.NodeKey, err)
-		}
-		w.Nodes = append(w.Nodes, node)
-	}
-
-	// Create edges
-	for _, edgeInput := range input.Edges {
-		edge, err := automationdom.NewEdge(w.ID, edgeInput.SourceNodeKey, edgeInput.TargetNodeKey)
-		if err != nil {
-			return nil, fmt.Errorf("failed to create edge: %w", err)
-		}
-		edge.SetSourceHandle(edgeInput.SourceHandle)
-		edge.SetLabel(edgeInput.Label)
-
-		if err := s.edgeRepo.Create(ctx, edge); err != nil {
-			return nil, fmt.Errorf("failed to save edge: %w", err)
-		}
-		w.Edges = append(w.Edges, edge)
-	}
-
-	// Validate graph
-	if err := w.ValidateGraph(); err != nil {
-		// Rollback: delete the workflow (cascades to nodes/edges)
-		_ = s.workflowRepo.Delete(ctx, w.ID)
+	// Build the graph, validate it, then store the workflow, its nodes and
+	// its edges in one transaction: a failure stores nothing.
+	if err := buildWorkflowGraph(w, input.Nodes, input.Edges); err != nil {
 		return nil, err
+	}
+	if err := w.ValidateGraph(); err != nil {
+		return nil, err
+	}
+	if err := s.workflowRepo.CreateWithGraph(ctx, w); err != nil {
+		return nil, fmt.Errorf("failed to create workflow: %w", err)
 	}
 
 	// Audit log
@@ -408,9 +377,9 @@ type UpdateWorkflowGraphInput struct {
 	Edges       []CreateEdgeInput // Required: new edges (replaces all existing)
 }
 
-// UpdateWorkflowGraph atomically replaces a workflow's graph (nodes and edges).
-// This is a complete replacement operation - all existing nodes/edges are deleted
-// and new ones are created in a single atomic operation.
+// UpdateWorkflowGraph replaces a workflow's graph (nodes and edges): all
+// existing nodes and edges are deleted and the new ones created, with the
+// workflow row update, in one transaction.
 func (s *WorkflowService) UpdateWorkflowGraph(ctx context.Context, input UpdateWorkflowGraphInput) (*automationdom.Workflow, error) {
 	// Verify workflow exists and belongs to tenant
 	w, err := s.workflowRepo.GetByTenantAndID(ctx, input.TenantID, input.WorkflowID)
@@ -462,63 +431,19 @@ func (s *WorkflowService) UpdateWorkflowGraph(ctx context.Context, input UpdateW
 		}
 	}
 
-	// Delete existing edges first (FK constraint)
-	if err := s.edgeRepo.DeleteByWorkflowID(ctx, input.WorkflowID); err != nil {
-		return nil, fmt.Errorf("failed to delete existing edges: %w", err)
+	// Build and validate the new graph in memory, then replace the stored
+	// one and update the row in one transaction: a failure leaves the
+	// previous graph as it was.
+	if err := buildWorkflowGraph(w, input.Nodes, input.Edges); err != nil {
+		return nil, err
 	}
-
-	// Delete existing nodes
-	if err := s.nodeRepo.DeleteByWorkflowID(ctx, input.WorkflowID); err != nil {
-		return nil, fmt.Errorf("failed to delete existing nodes: %w", err)
-	}
-
-	// Clear the in-memory slices
-	w.Nodes = nil
-	w.Edges = nil
-
-	// Create new nodes
-	for _, nodeInput := range input.Nodes {
-		node, err := automationdom.NewNode(w.ID, nodeInput.NodeKey, nodeInput.NodeType, nodeInput.Name)
-		if err != nil {
-			return nil, fmt.Errorf("failed to create node %s: %w", nodeInput.NodeKey, err)
-		}
-		node.SetDescription(nodeInput.Description)
-		node.SetUIPosition(nodeInput.UIPositionX, nodeInput.UIPositionY)
-		node.Config = nodeInput.Config
-
-		if err := s.nodeRepo.Create(ctx, node); err != nil {
-			return nil, fmt.Errorf("failed to save node %s: %w", nodeInput.NodeKey, err)
-		}
-		w.Nodes = append(w.Nodes, node)
-	}
-
-	// Create new edges
-	for _, edgeInput := range input.Edges {
-		edge, err := automationdom.NewEdge(w.ID, edgeInput.SourceNodeKey, edgeInput.TargetNodeKey)
-		if err != nil {
-			return nil, fmt.Errorf("failed to create edge: %w", err)
-		}
-		edge.SetSourceHandle(edgeInput.SourceHandle)
-		edge.SetLabel(edgeInput.Label)
-
-		if err := s.edgeRepo.Create(ctx, edge); err != nil {
-			return nil, fmt.Errorf("failed to save edge: %w", err)
-		}
-		w.Edges = append(w.Edges, edge)
-	}
-
-	// Validate the new graph
 	if err := w.ValidateGraph(); err != nil {
-		// Known limitation: graph deletion and re-creation are not wrapped in a single
-		// transaction. If validation fails here, the workflow may be in an inconsistent state.
-		// Acceptable risk for MVP — the admin can re-save the workflow to fix it.
 		return nil, fmt.Errorf("graph validation failed: %w", err)
 	}
-
-	// Update workflow metadata. The owner does not change: the draft acts
-	// only once someone publishes it.
-	if err := s.workflowRepo.Update(ctx, w); err != nil {
-		return nil, fmt.Errorf("failed to update workflow: %w", err)
+	// The owner does not change: the draft acts only once someone
+	// publishes it.
+	if err := s.workflowRepo.ReplaceGraph(ctx, w); err != nil {
+		return nil, fmt.Errorf("failed to update workflow graph: %w", err)
 	}
 
 	// Audit log
@@ -548,18 +473,8 @@ func (s *WorkflowService) DeleteWorkflow(ctx context.Context, tenantID, userID, 
 		return shared.NewDomainError("ACTIVE_RUNS_EXIST", "cannot delete workflow with active runs", shared.ErrValidation)
 	}
 
-	// Delete edges first (FK constraint)
-	if err := s.edgeRepo.DeleteByWorkflowID(ctx, workflowID); err != nil {
-		return fmt.Errorf("failed to delete edges: %w", err)
-	}
-
-	// Delete nodes
-	if err := s.nodeRepo.DeleteByWorkflowID(ctx, workflowID); err != nil {
-		return fmt.Errorf("failed to delete nodes: %w", err)
-	}
-
-	// Delete workflow
-	if err := s.workflowRepo.Delete(ctx, workflowID); err != nil {
+	// Edges, nodes and the workflow go in one transaction.
+	if err := s.workflowRepo.DeleteWithGraph(ctx, tenantID, workflowID); err != nil {
 		return fmt.Errorf("failed to delete workflow: %w", err)
 	}
 
@@ -1085,4 +1000,30 @@ func validateNodeConfigs(configs ...automationdom.NodeConfig) error {
 		return err
 	}
 	return automationdom.ValidateTriggerConfig(configs...)
+}
+
+// buildWorkflowGraph sets w.Nodes and w.Edges from the inputs, in memory.
+func buildWorkflowGraph(w *automationdom.Workflow, nodes []CreateNodeInput, edges []CreateEdgeInput) error {
+	w.Nodes = make([]*automationdom.Node, 0, len(nodes))
+	for _, nodeInput := range nodes {
+		node, err := automationdom.NewNode(w.ID, nodeInput.NodeKey, nodeInput.NodeType, nodeInput.Name)
+		if err != nil {
+			return fmt.Errorf("failed to create node %s: %w", nodeInput.NodeKey, err)
+		}
+		node.SetDescription(nodeInput.Description)
+		node.SetUIPosition(nodeInput.UIPositionX, nodeInput.UIPositionY)
+		node.Config = nodeInput.Config
+		w.Nodes = append(w.Nodes, node)
+	}
+	w.Edges = make([]*automationdom.Edge, 0, len(edges))
+	for _, edgeInput := range edges {
+		edge, err := automationdom.NewEdge(w.ID, edgeInput.SourceNodeKey, edgeInput.TargetNodeKey)
+		if err != nil {
+			return fmt.Errorf("failed to create edge: %w", err)
+		}
+		edge.SetSourceHandle(edgeInput.SourceHandle)
+		edge.SetLabel(edgeInput.Label)
+		w.Edges = append(w.Edges, edge)
+	}
+	return nil
 }

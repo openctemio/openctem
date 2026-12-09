@@ -27,6 +27,10 @@ type MockWorkflowRepository struct {
 	updateErr   error
 	deleteErr   error
 	getGraphErr error
+	// graphNodes and graphEdges receive the nodes and edges of the graph
+	// writes (CreateWithGraph, ReplaceGraph, DeleteWithGraph) when set.
+	graphNodes *MockNodeRepository
+	graphEdges *MockEdgeRepository
 }
 
 func NewMockWorkflowRepository() *MockWorkflowRepository {
@@ -131,6 +135,62 @@ func (m *MockWorkflowRepository) Delete(ctx context.Context, id shared.ID) error
 	defer m.mu.Unlock()
 	delete(m.workflows, id.String())
 	return nil
+}
+
+func (m *MockWorkflowRepository) CreateWithGraph(ctx context.Context, wf *automation.Workflow) error {
+	if err := m.Create(ctx, wf); err != nil {
+		return err
+	}
+	return m.storeGraph(ctx, wf)
+}
+
+func (m *MockWorkflowRepository) ReplaceGraph(ctx context.Context, wf *automation.Workflow) error {
+	if m.updateErr != nil {
+		return m.updateErr
+	}
+	m.dropGraph(ctx, wf.ID)
+	if err := m.storeGraph(ctx, wf); err != nil {
+		return err
+	}
+	return m.Update(ctx, wf)
+}
+
+func (m *MockWorkflowRepository) DeleteWithGraph(ctx context.Context, tenantID, id shared.ID) error {
+	if m.deleteErr != nil {
+		return m.deleteErr
+	}
+	if _, err := m.GetByTenantAndID(ctx, tenantID, id); err != nil {
+		return err
+	}
+	m.dropGraph(ctx, id)
+	return m.Delete(ctx, id)
+}
+
+func (m *MockWorkflowRepository) storeGraph(ctx context.Context, wf *automation.Workflow) error {
+	for _, n := range wf.Nodes {
+		if m.graphNodes != nil {
+			if err := m.graphNodes.Create(ctx, n); err != nil {
+				return err
+			}
+		}
+	}
+	for _, e := range wf.Edges {
+		if m.graphEdges != nil {
+			if err := m.graphEdges.Create(ctx, e); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func (m *MockWorkflowRepository) dropGraph(ctx context.Context, id shared.ID) {
+	if m.graphEdges != nil {
+		_ = m.graphEdges.DeleteByWorkflowID(ctx, id)
+	}
+	if m.graphNodes != nil {
+		_ = m.graphNodes.DeleteByWorkflowID(ctx, id)
+	}
 }
 
 func (m *MockWorkflowRepository) GetWithGraph(ctx context.Context, id shared.ID) (*automation.Workflow, error) {
@@ -467,6 +527,8 @@ func newTestWorkflowService() (*automationsvc.WorkflowService, *MockWorkflowRepo
 	runRepo := NewMockRunRepository()
 	nodeRunRepo := NewMockNodeRunRepository()
 	log := logger.NewNop()
+	workflowRepo.graphNodes = nodeRepo
+	workflowRepo.graphEdges = edgeRepo
 
 	service := automationsvc.NewWorkflowService(
 		workflowRepo,
