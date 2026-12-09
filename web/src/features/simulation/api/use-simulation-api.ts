@@ -23,7 +23,9 @@ export interface Simulation {
   last_run_at: string | null
   total_runs: number
   last_result: string
+  /** Share of runs a control detected: a fraction in 0..1, shown with formatRate. */
   detection_rate: number
+  /** Share of runs a control prevented: a fraction in 0..1, shown with formatRate. */
   prevention_rate: number
   tags: string[]
   created_at: string

@@ -3,6 +3,7 @@ package main
 import (
 	"net/netip"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -122,6 +123,48 @@ func TestValuesRespectConstraints(t *testing.T) {
 					case c.Name == "level" && (s < "5" || s > "9"):
 						t.Fatalf("level %q out of range", s)
 					}
+				}
+			}
+		}
+	}
+}
+
+// A rate column is a share in 0..1 and run counters never add up to more
+// than their total, in every style and attempt.
+func TestRatesAndRunCountersStayConsistent(t *testing.T) {
+	g := &ValueGen{Seed: 7, Now: time.Now().UTC()}
+	zero, one := 0.0, 1.0
+	rate := &Column{Name: "detection_rate", UDT: "numeric", NotNull: true}
+	checked := &Column{Name: "prevention_rate", UDT: "numeric", NotNull: true, Min: &zero, Max: &one}
+	total := &Column{Name: "total_runs", UDT: "int4", NotNull: true, Min: &zero}
+	parts := []*Column{
+		{Name: "successful_runs", UDT: "int4", NotNull: true, Min: &zero},
+		{Name: "failed_runs", UDT: "int4", NotNull: true, Min: &zero},
+		{Name: "partial_runs", UDT: "int4", NotNull: true},
+		{Name: "blocked_runs", UDT: "int4", NotNull: true},
+	}
+	num := func(c *Column, row, attempt int, st Style) float64 {
+		s, _ := g.Value(Gen{Table: "t", Col: c, Row: row, Attempt: attempt, Style: st}).(string)
+		f, err := strconv.ParseFloat(s, 64)
+		if err != nil {
+			t.Fatalf("%s: %q is not a number", c.Name, s)
+		}
+		return f
+	}
+	for row := 0; row < 60; row++ {
+		for attempt := 0; attempt < 3; attempt++ {
+			for _, st := range []Style{StyleMax, StyleMin, StyleEdge, StylePlain} {
+				for _, c := range []*Column{rate, checked} {
+					if r := num(c, row, attempt, st); r < 0 || r > 1 {
+						t.Fatalf("%s = %v, want 0..1 (row %d style %d)", c.Name, r, row, st)
+					}
+				}
+				sum := 0.0
+				for _, c := range parts {
+					sum += num(c, row, attempt, st)
+				}
+				if tot := num(total, row, attempt, st); sum > tot {
+					t.Fatalf("parts %v > total_runs %v (row %d style %d)", sum, tot, row, st)
 				}
 			}
 		}
