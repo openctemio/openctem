@@ -22,7 +22,7 @@ import (
 // the first id must not be linked either.
 
 func linkRequest(tenantID, id, body string) *http.Request {
-	req := httptest.NewRequest(http.MethodPost, "/link", strings.NewReader(body))
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/link", strings.NewReader(body))
 	rctx := chi.NewRouteContext()
 	rctx.URLParams.Add("id", id)
 	ctx := context.WithValue(req.Context(), middleware.TenantIDKey, tenantID)
