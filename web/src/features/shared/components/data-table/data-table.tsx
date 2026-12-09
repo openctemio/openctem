@@ -2786,7 +2786,9 @@ export function DataTable<TData, TValue>({
                             <TableCell
                               key={cell.id}
                               {...props}
-                              className={cn(props.className, waiting && 'opacity-50')}
+                              // The menu inside dims, not the cell: a dimmed
+                              // cell would also fade the row's focus ring.
+                              className={cn(props.className, waiting && '[&>*]:opacity-50')}
                               onClickCapture={
                                 cell.column.id === 'select'
                                   ? (e) => onSelectCellClickCapture(e, row)
