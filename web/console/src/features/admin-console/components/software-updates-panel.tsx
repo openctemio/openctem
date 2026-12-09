@@ -16,6 +16,7 @@ import { importReleaseFeed, setVersionCheckEnabled } from '../api/use-version-ch
 import { Switch } from '@/components/ui/switch'
 import type { ReleaseFeedAdvisory, VersionCheckErrorCode, VersionCheckStatus } from '../types'
 import { formatDate } from '@/lib/app-locale'
+import { EmptyState } from '@/features/shared/components/empty-state'
 
 /** The largest file the API accepts (releasefeed.MaxBundleBytes). */
 export const MAX_RELEASE_FEED_BYTES = 256 * 1024
@@ -435,12 +436,14 @@ export function SoftwareUpdatesPanel({ status, canImport, onChanged }: Props) {
         </CardHeader>
         <CardContent>
           {(status.components ?? []).length === 0 ? (
-            <p className="text-muted-foreground text-sm">
-              {t(
-                'admin.versionCheck.components.none',
-                'No release information yet: the versions this release was built with apply, and they may be outdated.'
+            <EmptyState
+              card={false}
+              title={t('admin.versionCheck.components.none', 'No release information yet')}
+              description={t(
+                'admin.versionCheck.components.noneHint',
+                'The versions this release was built with apply, and they may be outdated.'
               )}
-            </p>
+            />
           ) : (
             <ul className="divide-y text-sm">
               {(status.components ?? []).map((c) => {

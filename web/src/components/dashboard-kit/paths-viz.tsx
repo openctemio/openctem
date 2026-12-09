@@ -15,6 +15,7 @@ import { safeInternalHref } from '@/lib/safe-href'
 import { useTranslation } from '@/context/i18n-provider'
 import { formatCount } from '@/lib/format-metric'
 import { cn } from '@/lib/utils'
+import { EmptyState } from '@/features/shared/components/empty-state'
 import { PathsTable } from './table-viz'
 import { ChartOrTable, DrillLink } from './viz-parts'
 import type { PathsResult } from './types'
@@ -32,23 +33,23 @@ export function PathsViz({
   const { t, locale } = useTranslation()
   if (result.designated === 0) {
     return (
-      <div className="flex flex-1 flex-col items-start justify-center gap-2 text-sm">
-        <Crown className="size-5 text-muted-foreground" aria-hidden />
-        <p className="font-medium">
-          {t('dashboardKit.paths.noneDesignated', 'No crown jewels designated')}
-        </p>
-        <p className="text-muted-foreground">
-          {t(
-            'dashboardKit.paths.noneDesignatedHint',
-            'Mark your high-value assets as crown jewels to see which ones an attacker could reach.'
-          )}
-        </p>
-        <Button asChild variant="outline" size="sm">
-          <Link href={safeInternalHref(designateHref) ?? '/crown-jewels'}>
-            {t('dashboardKit.paths.designate', 'Designate crown jewels')}
-          </Link>
-        </Button>
-      </div>
+      <EmptyState
+        card={false}
+        icon={Crown}
+        className="flex-1 justify-center"
+        title={t('dashboardKit.paths.noneDesignated', 'No crown jewels designated')}
+        description={t(
+          'dashboardKit.paths.noneDesignatedHint',
+          'Mark your high-value assets as crown jewels to see which ones an attacker could reach.'
+        )}
+        action={
+          <Button asChild variant="outline" size="sm">
+            <Link href={safeInternalHref(designateHref) ?? '/crown-jewels'}>
+              {t('dashboardKit.paths.designate', 'Designate crown jewels')}
+            </Link>
+          </Button>
+        }
+      />
     )
   }
   const count = formatCount(result.reachable, locale)
@@ -77,6 +78,7 @@ export function PathsViz({
       </p>
       {result.reachable > 0 && <PossiblePathLabel className="self-start" />}
       {result.reachable === 0 ? (
+        // empty-state-ok: a result under its count (none reachable), not an empty section
         <p className="text-sm text-muted-foreground">
           {t(
             'dashboardKit.paths.noneReachable',

@@ -14,6 +14,7 @@ import type {
 } from '@/lib/api/workflow-types'
 import { skippedEntries } from '../lib/automation-lifecycle'
 import { useAutomationLabels } from '../lib/use-automation-labels'
+import { EmptyState } from '@/features/shared/components/empty-state'
 
 /**
  * Validate results: blocking problems and warnings. One with a node key
@@ -218,11 +219,7 @@ export function StepTrace({ rows }: { rows: TraceRow[] }) {
               ? t('automations.trace.status.pending', 'Pending')
               : (s ?? '—')
   if (rows.length === 0) {
-    return (
-      <p className="text-sm text-muted-foreground">
-        {t('automations.trace.empty', 'No step has run yet.')}
-      </p>
-    )
+    return <EmptyState card={false} title={t('automations.trace.empty', 'No step has run yet')} />
   }
   return (
     <div data-testid="step-trace">

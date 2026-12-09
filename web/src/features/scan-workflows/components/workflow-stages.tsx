@@ -31,6 +31,7 @@ import { selectionOf } from '../lib/step-settings'
 import { formatDuration, planStages } from '../lib/workflow-stages'
 import { useCapabilityTable } from '../lib/use-capability-table'
 import { useToolsWithConfig } from '@/lib/api/tool-hooks'
+import { EmptyState } from '@/features/shared/components/empty-state'
 
 export type StepStatusTone = 'pending' | 'running' | 'completed' | 'failed' | 'skipped'
 
@@ -119,9 +120,11 @@ export function WorkflowStages({
 
   if (steps.length === 0) {
     return (
-      <p className={cn('text-sm text-muted-foreground', className)}>
-        {t('workflowStages.empty', 'No steps configured.')}
-      </p>
+      <EmptyState
+        card={false}
+        className={className}
+        title={t('workflowStages.empty', 'No steps configured')}
+      />
     )
   }
 

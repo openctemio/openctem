@@ -228,7 +228,7 @@
   "assetGroups.manage.toAdd": "{count, plural, one {# asset} other {# assets}} to add",
   "assetGroups.manage.tryOtherSearch": "Try a different search term",
   "assetGroups.members.automatic": "Automatic",
-  "assetGroups.members.history.empty": "Nobody has joined or left this group yet.",
+  "assetGroups.members.history.empty": "Nobody has joined or left this group yet",
   "assetGroups.members.history.joined": "Joined",
   "assetGroups.members.history.left": "Left",
   "assetGroups.members.history.next": "Next",
