@@ -95,6 +95,9 @@ const (
 	CodeScanWorkflowInUse Code = "SCAN_WORKFLOW_IN_USE"
 	// CodeBulkTooLarge is a 400 for a bulk change by filter over its cap.
 	CodeBulkTooLarge Code = "BULK_TOO_LARGE"
+	// CodeTooManyIDs is a 400 for a list of ids in one request over its
+	// ceiling (details.params.max, details.params.field).
+	CodeTooManyIDs Code = "TOO_MANY_IDS"
 	// CodeBulkNotAllowed is a 400 for a change that is never made in bulk
 	// by filter (false positive, accepted risk, duplicate: they stay
 	// per-finding requests with their own approval).

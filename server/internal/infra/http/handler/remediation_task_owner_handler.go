@@ -2,7 +2,6 @@ package handler
 
 import (
 	"net/http"
-	"strings"
 
 	"github.com/openctemio/openctem/server/pkg/apierror"
 
@@ -75,6 +74,10 @@ func (h *RemediationTaskHandler) OwnerCandidates(w http.ResponseWriter, r *http.
 	writeJSON(w, http.StatusOK, toOwnerCandidates(res))
 }
 
+// maxOwnerCandidateFindings bounds the finding_ids of NewTaskOwnerCandidates:
+// the rows selected on one page at the largest page size.
+const maxOwnerCandidateFindings = 100
+
 // NewTaskOwnerCandidates is OwnerCandidates for a task not created yet: the
 // findings it will hold come as finding_ids (comma separated, at most 100).
 // @Summary      Owner candidates for a new remediation task
@@ -92,14 +95,12 @@ func (h *RemediationTaskHandler) NewTaskOwnerCandidates(w http.ResponseWriter, r
 	if !ok {
 		return
 	}
-	raw := strings.TrimSpace(r.URL.Query().Get("finding_ids"))
-	if raw == "" {
-		apierror.BadRequest("finding_ids is required").WriteJSON(w)
+	parts, ok := queryIDs(w, r, "finding_ids", maxOwnerCandidateFindings)
+	if !ok {
 		return
 	}
-	parts := strings.Split(raw, ",")
-	if len(parts) > 100 {
-		h.handleError(w, remediationapp.ErrTaskTooManyFindings)
+	if len(parts) == 0 {
+		apierror.BadRequest("finding_ids is required").WriteJSON(w)
 		return
 	}
 	ids, err := parseIDList("finding_ids", parts)

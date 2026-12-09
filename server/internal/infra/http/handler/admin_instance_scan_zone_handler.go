@@ -252,6 +252,9 @@ func (h *AdminInstanceScanZoneHandler) setMembers(w http.ResponseWriter, r *http
 	if !ok {
 		return
 	}
+	if !requestIDs(w, "ids", &req.IDs, maxSettingRequestIDs) {
+		return
+	}
 	ids := make([]shared.ID, 0, len(req.IDs))
 	for _, s := range req.IDs {
 		mid, err := shared.IDFromString(s)

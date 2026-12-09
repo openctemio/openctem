@@ -567,6 +567,9 @@ func (h *RemediationSuggestionHandler) Approve(w http.ResponseWriter, r *http.Re
 		apierror.BadRequest("invalid request body").WriteJSON(w)
 		return
 	}
+	if !requestIDs(w, "exclude_finding_ids", &req.ExcludeFindingIDs, maxBulkRequestIDs) {
+		return
+	}
 	in := remediationapp.AcceptInput{TenantID: tid, ID: id, Version: req.Version, ActorID: callerID(r), Title: req.Title, AutoJoin: req.AutoJoin}
 	// Without write access the caller accepts as the asset owner; the
 	// service narrows what that allows.
@@ -638,6 +641,9 @@ func (h *RemediationSuggestionHandler) BulkApprove(w http.ResponseWriter, r *htt
 	var req BulkApproveRemediationSuggestionsRequest
 	if err := decodeTaskBody(w, r, &req); err != nil {
 		apierror.BadRequest("invalid request body").WriteJSON(w)
+		return
+	}
+	if !requestIDs(w, "ids", &req.IDs, maxBulkRequestIDs) {
 		return
 	}
 	ids, err := parseIDList("ids", req.IDs)

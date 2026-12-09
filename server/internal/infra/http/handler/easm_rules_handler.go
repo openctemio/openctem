@@ -106,8 +106,11 @@ func (h *EASMHandler) ruleInput(w http.ResponseWriter, r *http.Request) (shared.
 		apierror.BadRequest("Invalid request body").WriteJSON(w)
 		return shared.ID{}, easmapp.RuleActionInput{}, false
 	}
-	if len(req.Pattern) > 500 || len(req.Reason) > 1000 || len(req.AssetIDs) > easmapp.MaxDecisionBatch {
-		apierror.BadRequest("pattern, reason or asset_ids too long").WriteJSON(w)
+	if len(req.Pattern) > 500 || len(req.Reason) > 1000 {
+		apierror.BadRequest("pattern or reason too long").WriteJSON(w)
+		return shared.ID{}, easmapp.RuleActionInput{}, false
+	}
+	if !requestIDs(w, "asset_ids", &req.AssetIDs, easmapp.MaxDecisionBatch) {
 		return shared.ID{}, easmapp.RuleActionInput{}, false
 	}
 	return tenantID, easmapp.RuleActionInput{

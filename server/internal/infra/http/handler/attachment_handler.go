@@ -571,6 +571,9 @@ func (h *AttachmentHandler) LinkToContext(w http.ResponseWriter, r *http.Request
 		apierror.BadRequest("invalid request body").WriteJSON(w)
 		return
 	}
+	if !requestIDs(w, "attachment_ids", &req.AttachmentIDs, maxBulkRequestIDs) {
+		return
+	}
 	if len(req.AttachmentIDs) == 0 || req.ContextType == "" || req.ContextID == "" {
 		apierror.BadRequest("attachment_ids, context_type, and context_id are required").WriteJSON(w)
 		return

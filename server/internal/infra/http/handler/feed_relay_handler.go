@@ -389,8 +389,7 @@ func (h *FeedRelayHandler) Update(w http.ResponseWriter, r *http.Request) {
 	if !decodeSetting(w, r, &req) {
 		return
 	}
-	if len(req.SensorIDs) > feedrelay.MaxRelays {
-		apierror.BadRequest("at most three relay sensors").WriteJSON(w)
+	if !requestIDs(w, "sensor_ids", &req.SensorIDs, feedrelay.MaxRelays) {
 		return
 	}
 	_, err := h.svc.Update(r.Context(), actor, strings.TrimSpace(req.Mode), req.SensorIDs, req.ExpectedVersion,
