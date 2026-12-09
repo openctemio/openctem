@@ -127,7 +127,7 @@ func (m *MockWorkflowRepository) SetOwner(ctx context.Context, tenantID, id, own
 	return nil
 }
 
-func (m *MockWorkflowRepository) Delete(ctx context.Context, id shared.ID) error {
+func (m *MockWorkflowRepository) Delete(ctx context.Context, _, id shared.ID) error {
 	if m.deleteErr != nil {
 		return m.deleteErr
 	}
@@ -163,7 +163,7 @@ func (m *MockWorkflowRepository) DeleteWithGraph(ctx context.Context, tenantID, 
 		return err
 	}
 	m.dropGraph(ctx, id)
-	return m.Delete(ctx, id)
+	return m.Delete(ctx, tenantID, id)
 }
 
 func (m *MockWorkflowRepository) storeGraph(ctx context.Context, wf *automation.Workflow) error {

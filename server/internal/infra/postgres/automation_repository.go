@@ -150,7 +150,7 @@ func updateAutomation(ctx context.Context, ex automationExecer, w *automation.Wo
 		    total_runs = $6, successful_runs = $7, failed_runs = $8,
 		    last_run_id = $9, last_run_at = $10, last_run_status = $11,
 		    updated_at = $12, disabled_reason = $13, max_changes_per_run = $14
-		WHERE id = $1
+		WHERE id = $1 AND tenant_id = $15
 	`
 
 	result, err := ex.ExecContext(ctx, query,
@@ -168,6 +168,7 @@ func updateAutomation(ctx context.Context, ex automationExecer, w *automation.Wo
 		w.UpdatedAt,
 		nullString(w.DisabledReason),
 		w.MaxChangesPerRun,
+		w.TenantID.String(),
 	)
 
 	if err != nil {
@@ -182,14 +183,14 @@ func updateAutomation(ctx context.Context, ex automationExecer, w *automation.Wo
 	return nil
 }
 
-// Delete deletes a workflow.
-func (r *AutomationRepository) Delete(ctx context.Context, id shared.ID) error {
-	return deleteAutomation(ctx, r.db, id)
+// Delete deletes workflow id of tenantID.
+func (r *AutomationRepository) Delete(ctx context.Context, tenantID, id shared.ID) error {
+	return deleteAutomation(ctx, r.db, tenantID, id)
 }
 
-func deleteAutomation(ctx context.Context, ex automationExecer, id shared.ID) error {
-	query := "DELETE FROM automations WHERE id = $1"
-	result, err := ex.ExecContext(ctx, query, id.String())
+func deleteAutomation(ctx context.Context, ex automationExecer, tenantID, id shared.ID) error {
+	query := "DELETE FROM automations WHERE id = $1 AND tenant_id = $2"
+	result, err := ex.ExecContext(ctx, query, id.String(), tenantID.String())
 	if err != nil {
 		return fmt.Errorf("failed to delete workflow: %w", err)
 	}

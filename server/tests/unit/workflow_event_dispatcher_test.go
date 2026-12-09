@@ -100,7 +100,7 @@ func (m *wfDispatchMockWorkflowRepo) Update(_ context.Context, wf *automation.Wo
 	return nil
 }
 
-func (m *wfDispatchMockWorkflowRepo) Delete(_ context.Context, id shared.ID) error {
+func (m *wfDispatchMockWorkflowRepo) Delete(_ context.Context, _, id shared.ID) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	delete(m.workflows, id.String())
@@ -118,8 +118,8 @@ func (m *wfDispatchMockWorkflowRepo) ReplaceGraph(ctx context.Context, wf *autom
 	return m.CreateWithGraph(ctx, wf)
 }
 
-func (m *wfDispatchMockWorkflowRepo) DeleteWithGraph(ctx context.Context, _, id shared.ID) error {
-	return m.Delete(ctx, id)
+func (m *wfDispatchMockWorkflowRepo) DeleteWithGraph(ctx context.Context, tenantID, id shared.ID) error {
+	return m.Delete(ctx, tenantID, id)
 }
 
 func (m *wfDispatchMockWorkflowRepo) GetWithGraph(_ context.Context, id shared.ID) (*automation.Workflow, error) {
