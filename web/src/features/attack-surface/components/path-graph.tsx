@@ -1,5 +1,8 @@
 'use client'
 
+import { SignalChip } from '@/components/ui/signal-chip'
+import { KevBadge } from '@/components/ui/kev-badge'
+import { CriticalityBadge } from '@/features/assets/components/classification-badges'
 import { createElement, Fragment } from 'react'
 import Link from '@/components/link'
 import { cn } from '@/lib/utils'
@@ -9,24 +12,13 @@ import { Progress } from '@/components/ui/progress'
 import { useTranslation } from '@/context/i18n-provider'
 import { useAttackPathLabels } from './attack-path-labels'
 import {
-  CRITICALITY_BADGE_SOFT,
   CRITICALITY_TEXT_COLORS,
   CRITICALITY_CHART_COLORS,
   type CriticalityLevel,
 } from '@/lib/criticality-colors'
-import { CRITICALITY_LABELS, normalizeCriticality as toCriticality } from '@/lib/criticality'
-import { SEVERITY_BADGE_SOFT, SEVERITY_CHART_COLORS } from '@/lib/severity-colors'
-import {
-  Globe,
-  Server,
-  GitBranch,
-  Crown,
-  Target,
-  ArrowRight,
-  AlertOctagon,
-  Flame,
-  EyeOff,
-} from 'lucide-react'
+import { normalizeCriticality as toCriticality } from '@/lib/criticality'
+import { SEVERITY_CHART_COLORS } from '@/lib/severity-colors'
+import { Globe, Server, GitBranch, Crown, Target, ArrowRight, Flame, EyeOff } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
 
 // ============================================================
@@ -180,20 +172,11 @@ function PathNode({ node, onOpen }: { node: PathGraphNode; onOpen?: () => void }
             {t('prioritization.pathGraph.target', 'Target')}
           </span>
         )}
-        {isTarget && crit && (
-          <Badge variant="outline" className={cn('px-1.5', CRITICALITY_BADGE_SOFT[crit])}>
-            {CRITICALITY_LABELS[crit]}
-          </Badge>
-        )}
+        {isTarget && crit && <CriticalityBadge criticality={crit} size="sm" showTooltip={false} />}
         {node.exposure && !isEntry && (
           <span className="text-cap text-muted-foreground">{labels.exposure(node.exposure)}</span>
         )}
-        {node.kev && (
-          <Badge variant="outline" className={cn('gap-0.5 px-1.5', SEVERITY_BADGE_SOFT.critical)}>
-            <AlertOctagon className="h-2.5 w-2.5" aria-hidden />
-            {t('prioritization.pathGraph.kev', 'KEV')}
-          </Badge>
-        )}
+        {node.kev && <KevBadge label={t('prioritization.pathGraph.kev', 'KEV')} />}
         {node.findingCount != null && node.findingCount > 0 && (
           <span className="text-cap text-muted-foreground">
             {node.findingCount === 1
@@ -333,18 +316,18 @@ function PathRow({
       <div className="flex shrink-0 flex-wrap items-center gap-x-4 gap-y-2 ps-10 sm:ps-0">
         <div className="flex flex-wrap items-center gap-1.5">
           {kevOnPath && (
-            <Badge variant="outline" className={cn('gap-1', SEVERITY_BADGE_SOFT.critical)}>
-              <AlertOctagon className="h-3 w-3" aria-hidden />
-              {t('prioritization.pathGraph.kevCount', '{count} KEV', { count: path.kevCount ?? 0 })}
-            </Badge>
+            <KevBadge
+              label={t('prioritization.pathGraph.kevCount', '{count} KEV', {
+                count: path.kevCount ?? 0,
+              })}
+            />
           )}
           {(path.criticalCount ?? 0) > 0 && (
-            <Badge variant="outline" className={cn('gap-1', SEVERITY_BADGE_SOFT.high)}>
-              <Flame className="h-3 w-3" aria-hidden />
+            <SignalChip icon={Flame} tone="alert">
               {t('prioritization.pathGraph.criticalCount', '{count} critical', {
                 count: path.criticalCount ?? 0,
               })}
-            </Badge>
+            </SignalChip>
           )}
         </div>
 

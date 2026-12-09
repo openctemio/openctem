@@ -83,12 +83,11 @@ import {
   useUpdateBusinessUnit,
 } from '@/features/business-units/api/use-business-units'
 import { del } from '@/lib/api/client'
-import { CRITICALITY_BADGE_SOFT, CRITICALITY_DOT_COLORS } from '@/lib/criticality-colors'
+import { CRITICALITY_DOT_COLORS } from '@/lib/criticality-colors'
+import { CriticalityBadge } from '@/features/assets/components/classification-badges'
 import { CRITICALITY_LABELS, RATED_CRITICALITY_LEVELS } from '@/lib/criticality'
 import { useTranslation } from '@/context/i18n-provider'
 import { confirmName } from '@/lib/confirm-name'
-
-const criticalityColors: Record<Criticality, string> = CRITICALITY_BADGE_SOFT
 
 /** English fallbacks; the display text comes from businessContext.tolerance.* keys. */
 const RISK_TOLERANCE_FALLBACK: Record<RiskTolerance, string> = {
@@ -514,11 +513,7 @@ export default function BusinessUnitsPage() {
           title={t('businessContext.units.col.criticality', 'Criticality')}
         />
       ),
-      cell: ({ row }) => (
-        <Badge variant="outline" className={criticalityColors[row.original.criticality]}>
-          {criticalityLabel(row.original.criticality)}
-        </Badge>
-      ),
+      cell: ({ row }) => <CriticalityBadge criticality={row.original.criticality} size="sm" />,
       filterFn: (row, id, value) => value.includes(row.getValue(id)),
     },
     {
@@ -941,9 +936,7 @@ export default function BusinessUnitsPage() {
               title={viewUnit.name}
               badges={
                 <>
-                  <Badge variant="outline" className={criticalityColors[viewUnit.criticality]}>
-                    {criticalityLabel(viewUnit.criticality)}
-                  </Badge>
+                  <CriticalityBadge criticality={viewUnit.criticality} />
                   <Badge variant={riskToleranceVariant[viewUnit.riskTolerance]}>
                     {t('businessContext.tolerance.badge', '{level} risk tolerance', {
                       level: toleranceLabel(viewUnit.riskTolerance),
@@ -1108,9 +1101,7 @@ export default function BusinessUnitsPage() {
                             <Building2 className="h-4 w-4 shrink-0 text-muted-foreground" />
                             <span className="font-medium break-words">{child.name}</span>
                           </span>
-                          <Badge variant="outline" className={criticalityColors[child.criticality]}>
-                            {criticalityLabel(child.criticality)}
-                          </Badge>
+                          <CriticalityBadge criticality={child.criticality} size="sm" />
                         </button>
                       </li>
                     ))}

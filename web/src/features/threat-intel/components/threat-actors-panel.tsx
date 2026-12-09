@@ -9,6 +9,7 @@
  * view is linkable.
  */
 
+import { ActivePill } from '@/features/shared/components/active-pill'
 import { useMemo, useState } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
 import {
@@ -38,7 +39,7 @@ import {
   type DetailMenuItem,
 } from '@/features/shared'
 import { copyToClipboard } from '@/lib/clipboard'
-import { cn, sanitizeExternalUrl } from '@/lib/utils'
+import { sanitizeExternalUrl } from '@/lib/utils'
 import { Can, Permission, usePermissions } from '@/lib/permissions'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -394,17 +395,11 @@ export function ThreatActorDetailSheet({
               <Badge variant="outline" className="text-xs">
                 {typeLabel(t, actor.actor_type)}
               </Badge>
-              <Badge
-                variant="outline"
-                className={cn(
-                  'text-xs',
-                  actor.is_active && 'border-success/30 bg-success/10 text-success'
-                )}
-              >
-                {actor.is_active
-                  ? t('threatIntel.actors.active')
-                  : t('threatIntel.actors.inactive')}
-              </Badge>
+              <ActivePill
+                active={!!actor.is_active}
+                activeLabel={t('threatIntel.actors.active')}
+                inactiveLabel={t('threatIntel.actors.inactive')}
+              />
               {actor.mitre_group_id && (
                 <Badge variant="outline" className="font-mono text-xs">
                   {actor.mitre_group_id}

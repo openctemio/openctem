@@ -7,6 +7,7 @@
 
 import { ChipList, type ChipListItem } from '@/features/assets/components/service-cells'
 import { KevBadge } from '@/components/ui/kev-badge'
+import { SignalChip } from '@/components/ui/signal-chip'
 import { CheckCircle2 } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { useTranslation } from '@/context/i18n-provider'
@@ -189,10 +190,11 @@ export function FixPill({ available, compact = false }: { available: boolean; co
   const { t } = useTranslation()
   const label = t('components.fix.available', 'Fix available')
   if (!available) return <span className="text-xs text-muted-foreground">—</span>
+  if (!compact) return <SignalChip icon={CheckCircle2}>{label}</SignalChip>
   return (
     <span className="inline-flex items-center gap-1 text-xs text-success" title={label}>
       <CheckCircle2 className="h-3.5 w-3.5 shrink-0" aria-hidden />
-      {compact ? <span className="sr-only">{label}</span> : label}
+      <span className="sr-only">{label}</span>
     </span>
   )
 }

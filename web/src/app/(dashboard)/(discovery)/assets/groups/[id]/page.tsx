@@ -1,5 +1,6 @@
 'use client'
 
+import { AssetStatusBadge } from '@/features/asset-lifecycle/components/asset-status-badge'
 import { SEVERITY_PROGRESS_COLORS } from '@/lib/severity-colors'
 import { use, useState, useMemo, useCallback } from 'react'
 import NextLink from '@/components/link'
@@ -91,11 +92,6 @@ import { formatDate, formatNumber } from '@/lib/app-locale'
 
 /** Most severe first when sorted descending. */
 const SEVERITY_RANK: Record<string, number> = { critical: 5, high: 4, medium: 3, low: 2, info: 1 }
-
-const assetStatusClass: Record<string, string> = {
-  active: 'border-success/30 bg-success/15 text-success',
-  monitoring: 'border-info/30 bg-info/15 text-info',
-}
 
 const assetTypeIcons: Record<string, React.ReactNode> = {
   domain: <Globe className="h-4 w-4" />,
@@ -326,16 +322,7 @@ function AssetGroupDetailContent({ params }: PageProps) {
             title={t('assetGroups.detail.col.status', 'Status')}
           />
         ),
-        cell: ({ row }) => (
-          <Badge
-            variant="outline"
-            className={cn(
-              assetStatusClass[row.original.status] ?? 'bg-muted text-muted-foreground'
-            )}
-          >
-            {t(`assets.status.${row.original.status}`, row.original.status.replace(/_/g, ' '))}
-          </Badge>
-        ),
+        cell: ({ row }) => <AssetStatusBadge status={row.original.status} />,
       },
       {
         accessorKey: 'riskScore',

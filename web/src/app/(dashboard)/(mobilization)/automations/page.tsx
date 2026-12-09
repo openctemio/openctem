@@ -1,5 +1,6 @@
 'use client'
 
+import { ActivePill } from '@/features/shared/components/active-pill'
 import { useState, useCallback } from 'react'
 import { useNodesState, useEdgesState, type Edge } from '@xyflow/react'
 
@@ -60,7 +61,6 @@ import {
 } from 'lucide-react'
 import { ActionMenu, type ActionMenuEntry } from '@/components/ui/action-menu'
 import { toast } from 'sonner'
-import { cn } from '@/lib/utils'
 import { Can, Permission, useHasPermission } from '@/lib/permissions'
 import { get, put, csrfFetch } from '@/lib/api/client'
 import { getErrorMessage } from '@/lib/api/error-handler'
@@ -1094,17 +1094,11 @@ export default function WorkflowsPage() {
                   titleFallback={t('automations.untitled', 'Untitled workflow')}
                   badges={
                     <>
-                      <Badge
-                        variant="outline"
-                        className={cn(
-                          'text-xs',
-                          wf.is_active && 'border-success/30 bg-success/10 text-success'
-                        )}
-                      >
-                        {wf.is_active
-                          ? t('automations.status.active', 'Active')
-                          : t('automations.status.inactive', 'Inactive')}
-                      </Badge>
+                      <ActivePill
+                        active={!!wf.is_active}
+                        activeLabel={t('automations.status.active', 'Active')}
+                        inactiveLabel={t('automations.status.inactive', 'Inactive')}
+                      />
                       <Badge variant="outline" className="text-xs">
                         {wf.mode === 'live'
                           ? t('automations.mode.live', 'Live')

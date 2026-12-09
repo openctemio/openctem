@@ -20,6 +20,13 @@
  * finding-side KEV / EPSS / reachability signals for a coherent UX.
  */
 
+import { KevBadge } from '@/components/ui/kev-badge'
+import { SignalChip } from '@/components/ui/signal-chip'
+import {
+  CRITICALITY_LEVEL,
+  CriticalityBadge,
+} from '@/features/assets/components/classification-badges'
+import { Tag } from '@/components/ui/tag'
 import type { ReactNode } from 'react'
 import { AlertOctagon, Globe, Route, ShieldAlert, TrendingUp } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
@@ -28,7 +35,7 @@ import { useTranslation } from '@/context/i18n-provider'
 import { SafeExternalLink } from '@/components/safe-external-link'
 import { cn } from '@/lib/utils'
 import { formatEpssPercentile, formatEpssScore } from '@/lib/epss'
-import { CRITICALITY_BADGE_LIGHT, type CriticalityLevel } from '@/lib/criticality-colors'
+import { type CriticalityLevel } from '@/lib/criticality-colors'
 import { CRITICALITY_LABELS, normalizeCriticality } from '@/lib/criticality'
 import type { ExposureEvent } from '@/lib/api/exposure-types'
 import { formatDate } from '@/lib/app-locale'
@@ -78,7 +85,6 @@ export function ExposureThreatPills({ exposure, className }: ExposureThreatPills
     return null
   }
 
-  const badgeClass = 'gap-0.5 px-1.5 py-0 text-cap'
   const items: ChipListItem[] = []
   const add = (key: string, text: string, badge: ReactNode, tip: ReactNode) =>
     items.push({
@@ -99,10 +105,7 @@ export function ExposureThreatPills({ exposure, className }: ExposureThreatPills
     add(
       'kev',
       kev,
-      <Badge variant="destructive" className={badgeClass}>
-        <AlertOctagon className="h-2.5 w-2.5" />
-        {kev}
-      </Badge>,
+      <KevBadge label={kev} />,
       <>
         <p className="font-semibold">
           {t('exposures.enrich.kevTitle', 'CISA Known Exploited Vulnerability')}
@@ -124,10 +127,7 @@ export function ExposureThreatPills({ exposure, className }: ExposureThreatPills
     add(
       'epss',
       epss,
-      <Badge variant="secondary" className={badgeClass}>
-        <TrendingUp className="h-2.5 w-2.5" />
-        {epss}
-      </Badge>,
+      <SignalChip icon={TrendingUp}>{epss}</SignalChip>,
       t(
         'exposures.enrich.epssHint',
         'Exploit Prediction Scoring System: estimated probability of exploitation in the next 30 days'
@@ -139,10 +139,7 @@ export function ExposureThreatPills({ exposure, className }: ExposureThreatPills
     add(
       'path',
       path,
-      <Badge variant="outline" className={badgeClass}>
-        <Route className="h-2.5 w-2.5" />
-        {path}
-      </Badge>,
+      <SignalChip icon={Route}>{path}</SignalChip>,
       t(
         'exposures.enrich.attackPathHint',
         'On a validated attack path from a public entry point to a KEV or crown-jewel asset'
@@ -153,10 +150,9 @@ export function ExposureThreatPills({ exposure, className }: ExposureThreatPills
     add(
       'internet',
       net,
-      <Badge variant="outline" className={badgeClass}>
-        <Globe className="h-2.5 w-2.5" />
+      <SignalChip icon={Globe} tone="alert">
         {net}
-      </Badge>,
+      </SignalChip>,
       t(
         'exposures.enrich.internetFacingHint',
         'The linked asset is reachable from the public internet'
@@ -171,10 +167,10 @@ export function ExposureThreatPills({ exposure, className }: ExposureThreatPills
     add(
       'criticality',
       asset,
-      <Badge variant="outline" className={cn(badgeClass, CRITICALITY_BADGE_LIGHT[criticality])}>
-        <ShieldAlert className="h-2.5 w-2.5" />
-        {asset}
-      </Badge>,
+      <span className="inline-flex">
+        {/* The criticality look (bars and the word) named as the asset's. */}
+        <Tag level={CRITICALITY_LEVEL[criticality]} levelOutline label={asset} />
+      </span>,
       t(
         'exposures.enrich.criticalityHint',
         'Effective business criticality: the highest of the asset, its business unit and the services it powers'
@@ -227,12 +223,7 @@ export function ExposureSecurityContext({ exposure, className }: ExposureSecurit
       <div className="divide-y">
         {criticality && (
           <Row label={t('exposures.enrich.effectiveCriticality', 'Effective criticality')}>
-            <Badge
-              variant="outline"
-              className={cn('px-1.5 py-0 text-xs', CRITICALITY_BADGE_LIGHT[criticality])}
-            >
-              {CRITICALITY_LABELS[criticality]}
-            </Badge>
+            <CriticalityBadge criticality={criticality} size="sm" />
           </Row>
         )}
 
