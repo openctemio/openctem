@@ -129,7 +129,7 @@
   "threatIntel.iocs.emptyTitle": "No indicators",
   "threatIntel.iocs.inactive": "Inactive",
   "threatIntel.iocs.loadFailed": "Failed to load indicators",
-  "threatIntel.iocs.matches.empty": "No live event has matched this indicator yet.",
+  "threatIntel.iocs.matches.empty": "No live event has matched this indicator yet",
   "threatIntel.iocs.matches.reopened": "Reopened finding",
   "threatIntel.iocs.matches.title": "Runtime matches",
   "threatIntel.iocs.noAccessDescription": "You need the View Threat Intel permission to see the indicator catalog.",

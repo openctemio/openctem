@@ -9,6 +9,7 @@ import { useTranslation } from '@/context/i18n-provider'
 import { useValidationCoverage, type SeverityCoverage } from '../api/use-validation-coverage'
 import { SEVERITY_LEVELS } from '@/lib/severity'
 import { SEVERITY_LABELS as SHARED_SEVERITY_LABELS } from '@/lib/severity'
+import { EmptyState } from '@/features/shared/components/empty-state'
 
 // Severity display order + accent (most-critical first).
 const SEVERITY_ORDER: readonly string[] = SEVERITY_LEVELS
@@ -54,12 +55,14 @@ export function ValidationCoverageCard({ className }: { className?: string }) {
         {isLoading ? (
           <Skeleton className="h-24 w-full" />
         ) : !data || data.total === 0 ? (
-          <p className="text-muted-foreground text-sm">
-            {t(
-              'validation.coverageCard.empty',
-              'No findings to validate yet. Run a validation from a finding to start building coverage.'
+          <EmptyState
+            card={false}
+            title={t('validation.coverageCard.empty', 'No findings to validate yet')}
+            description={t(
+              'validation.coverageCard.emptyHint',
+              'Run a validation from a finding to start building coverage.'
             )}
-          </p>
+          />
         ) : (
           <>
             <div>

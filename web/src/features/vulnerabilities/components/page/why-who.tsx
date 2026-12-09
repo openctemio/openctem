@@ -16,6 +16,7 @@ import { useTranslation } from '@/context/i18n-provider'
 import type { CveExposure, CveExposureUpgrade } from '../../types/exposure'
 import { share } from '../../lib/vuln-page'
 import { formatNumber } from '@/lib/app-locale'
+import { EmptyState } from '@/features/shared/components/empty-state'
 
 /**
  * "Why": the installed package versions the active findings name, the fix
@@ -41,12 +42,14 @@ export function WhyCard({
       </CardHeader>
       <CardContent className="space-y-4">
         {components.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            {t(
+          <EmptyState
+            card={false}
+            title={t('vulnPage.why.noneTitle', 'No installed package named')}
+            description={t(
               'vulnPage.why.none',
               'The findings name no installed package. The scanners that reported them check the service or host, not a package version.'
             )}
-          </p>
+          />
         ) : (
           <div className="-mx-6 overflow-x-auto">
             <Table>
@@ -159,9 +162,10 @@ export function WhoCard({ exposure }: { exposure: CveExposure }) {
       </CardHeader>
       <CardContent className="space-y-2 text-sm">
         {sources.length === 0 ? (
-          <p className="text-muted-foreground">
-            {t('vulnPage.who.none', 'No open finding, so no source to show.')}
-          </p>
+          <EmptyState
+            card={false}
+            title={t('vulnPage.who.none', 'No open findings, so no source to show')}
+          />
         ) : (
           <ul className="space-y-2">
             {sources.map((s) => {
