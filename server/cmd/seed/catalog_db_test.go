@@ -1,49 +1,34 @@
 package main
 
-// Against a migrated database (DATABASE_URL, name ending in _test): the
-// catalog writer fills every catalog table it owns, joins the synthetic
-// tenant's alerts to KEV and EPSS, and a rerun adds nothing.
+// On a private migrated database: the catalog writer fills every catalog
+// table it owns, joins the synthetic tenant's alerts to KEV and EPSS, and a
+// rerun adds nothing.
+//
+// The catalog tables are global (no tenant column) and other packages' tests
+// write them while `go test ./...` runs every package at once. Counting whole
+// tables on the shared test database therefore counted their rows too, and the
+// rerun check failed whenever one of them inserted between the two counts. A
+// private database holds only what this test writes, so whole-table counts
+// prove what they claim, and dropping it replaces the cleanup that deleted
+// CVE-2099-* rows other packages' tests also use.
 
 import (
 	"context"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/openctemio/openctem/server/internal/testdb"
 )
 
-// catalogCleanup removes what the catalog writer added, so a shared test
-// database is left as it was (every row it writes uses a reserved name).
-var catalogCleanup = []string{
-	`DELETE FROM asset_software WHERE software_version_id IN (SELECT software_version_id FROM software_version_vulns WHERE cve_id LIKE 'CVE-2099-%')`,
-	`DELETE FROM vuln_events WHERE vuln_id LIKE 'CVE-2099-%' OR vuln_id LIKE 'OCA-2099-%'`,
-	`DELETE FROM vuln_event_state WHERE vuln_id LIKE 'CVE-2099-%'`,
-	`DELETE FROM threat_alerts WHERE vuln_id LIKE 'CVE-2099-%'`,
-	`DELETE FROM advisory_cards WHERE card_id LIKE 'OCA-2099-%'`,
-	`DELETE FROM kev_catalog WHERE cve_id LIKE 'CVE-2099-%'`,
-	`DELETE FROM epss_scores WHERE cve_id LIKE 'CVE-2099-%'`,
-	`DELETE FROM epss_score_history WHERE cve_id LIKE 'CVE-2099-%'`,
-	`DELETE FROM vuln_id_aliases WHERE cve_id LIKE 'CVE-2099-%'`,
-	`DELETE FROM vulnerabilities WHERE cve_id LIKE 'CVE-2099-%' OR (tenant_id IS NOT NULL AND external_id = 'SEEDFULL-1')`,
-	`DELETE FROM cve_records WHERE cve_id LIKE 'CVE-2099-%'`,
-	`DELETE FROM software_products WHERE tenant_id IS NULL AND name LIKE '` + catProduct + `%'`,
-	`DELETE FROM public_programs WHERE handle LIKE 'seedfull-program-%'`,
-	`DELETE FROM taxonomy_entries WHERE namespace = 'SEEDFULL_EDGE'`,
-	`DELETE FROM feed_relay_files WHERE name LIKE 'manifest-%' OR name = 'chunk-0001.bin'`,
-	`DELETE FROM feed_relay_rounds WHERE error_code IN ('feed_too_old', 'round_expired')`,
-}
-
 func TestCatalogFillsEveryTableAndIsIdempotent(t *testing.T) {
-	db := openTestDB(t)
+	db := testdb.PrivateDatabase(t, "seedcatalog", filepath.Join("..", "..", "migrations"))
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Minute)
 	defer cancel()
 	suffix := uuid.NewString()[:8]
 	tid := mkTenant(t, db, "seedfull-cat-"+suffix, "owner."+suffix+"@seedfull.example.com")
-	t.Cleanup(func() {
-		for _, q := range catalogCleanup {
-			_, _ = db.ExecContext(context.Background(), q)
-		}
-	})
 
 	c := &Catalog{DB: db, Now: time.Now().UTC(), TenantID: tid}
 	if err := c.Run(ctx); err != nil {
