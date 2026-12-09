@@ -50,6 +50,33 @@ export function formatPercent(
   }).format(pct / 100)
 }
 
+/** A share limited to 0..1; non-finite values are 0. */
+export function clampRate(rate: number): number {
+  if (!Number.isFinite(rate)) return rate === Number.POSITIVE_INFINITY ? 1 : 0
+  return Math.min(Math.max(rate, 0), 1)
+}
+
+/**
+ * The share part/total as a fraction in 0..1, or null when total is not
+ * positive (no runs yet). Counters that drifted (more successes than runs)
+ * never give more than 1.
+ */
+export function rateOf(part: number, total: number): number | null {
+  if (!Number.isFinite(total) || total <= 0 || !Number.isFinite(part)) return null
+  return clampRate(part / total)
+}
+
+/**
+ * A rate given as a fraction in 0..1 (the API's unit for success, detection
+ * and prevention rates), written as a percentage through formatPercent. The
+ * value is clamped first, so a bad stored value never prints above 100 % or
+ * below 0 %. Null and NaN are "—".
+ */
+export function formatRate(rate: number | null | undefined, locale: string = appLocale()): string {
+  if (rate == null || Number.isNaN(rate)) return '—'
+  return formatPercent(clampRate(rate) * 100, locale)
+}
+
 export type DurationUnit = 'second' | 'minute' | 'hour' | 'day' | 'year'
 
 const HOURS_PER_DAY = 24

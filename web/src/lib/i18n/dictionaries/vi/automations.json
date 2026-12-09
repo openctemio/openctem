@@ -205,7 +205,7 @@
   "automations.runs.failedNodes": "({n} lỗi)",
   "automations.runs.fallbackName": "Lần chạy quy trình",
   "automations.runs.running": "Đang chạy…",
-  "automations.runs.successRate": "(thành công {rate}%)",
+  "automations.runs.successRate": "(thành công {rate})",
   "automations.save.actions": "Hành động: {n}",
   "automations.save.conditions": "Điều kiện rẽ nhánh: {n}",
   "automations.save.description": "Lưu thiết kế quy trình. Quy trình gồm {nodes} nút và {edges} kết nối.",

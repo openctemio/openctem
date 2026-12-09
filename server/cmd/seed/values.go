@@ -176,6 +176,7 @@ func (v *ValueGen) number(g Gen) string {
 	if c.Max != nil {
 		hi = *c.Max
 	}
+	lo, hi = rateAndCounterBounds(name, c.UDT, lo, hi)
 	if c.UDT == "numeric" && hi > 1e6 {
 		hi = 999999
 	}
@@ -199,6 +200,30 @@ func (v *ValueGen) number(g Gen) string {
 		x += 0.5
 	}
 	return strconv.FormatFloat(x, 'f', -1, 64)
+}
+
+// Run counters: a part (successful_runs, failed_runs, ...) is at most
+// runPartMax and a total at least runTotalMin, so the parts of one row never
+// add up to more than its total, however many parts a table has.
+const (
+	runPartMax  = 250
+	runTotalMin = 4 * runPartMax
+)
+
+// rateAndCounterBounds narrows the range of rate and run-counter columns
+// whose relation a single-column CHECK cannot express (or that have no CHECK):
+// a fractional *_rate is a share in 0..1, never a percentage, and run counters
+// stay consistent with their total.
+func rateAndCounterBounds(name, udt string, lo, hi float64) (float64, float64) {
+	switch {
+	case strings.HasSuffix(name, "_rate") && !isIntType(udt):
+		return math.Max(lo, 0), math.Min(hi, 1)
+	case name == "total_runs":
+		return math.Max(lo, runTotalMin), math.Max(hi, runTotalMin)
+	case strings.HasSuffix(name, "_runs"):
+		return math.Max(lo, 0), math.Min(hi, runPartMax)
+	}
+	return lo, hi
 }
 
 func (v *ValueGen) timeVal(g Gen, plain bool) string {

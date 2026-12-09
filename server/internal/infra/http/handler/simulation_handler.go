@@ -413,11 +413,13 @@ type SimulationResponse struct {
 	LastRunAt          *time.Time     `json:"last_run_at,omitempty"`
 	TotalRuns          int            `json:"total_runs"`
 	LastResult         string         `json:"last_result,omitempty"`
-	DetectionRate      float64        `json:"detection_rate"`
-	PreventionRate     float64        `json:"prevention_rate"`
-	Tags               []string       `json:"tags"`
-	CreatedAt          time.Time      `json:"created_at"`
-	UpdatedAt          time.Time      `json:"updated_at"`
+	// DetectionRate is the share of runs a control detected, a fraction in 0..1 (not a percentage).
+	DetectionRate float64 `json:"detection_rate"`
+	// PreventionRate is the share of runs a control prevented, a fraction in 0..1 (not a percentage).
+	PreventionRate float64   `json:"prevention_rate"`
+	Tags           []string  `json:"tags"`
+	CreatedAt      time.Time `json:"created_at"`
+	UpdatedAt      time.Time `json:"updated_at"`
 }
 
 func toSimulationResponse(s *simulation.Simulation) SimulationResponse {

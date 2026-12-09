@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  clampRate,
   durationUnit,
   formatBucket,
   formatBytes,
@@ -8,8 +9,10 @@ import {
   formatDelta,
   formatDuration,
   formatPercent,
+  formatRate,
   formatRelativeTime,
   formatTimeAgo,
+  rateOf,
 } from './format-metric'
 
 describe('format-metric', () => {
@@ -136,5 +139,43 @@ describe('formatCalendarDate', () => {
   it('shows a dash for a missing or invalid date', () => {
     expect(formatCalendarDate(undefined)).toBe('—')
     expect(formatCalendarDate('not a date')).toBe('—')
+  })
+})
+
+describe('rates (fractions in 0..1)', () => {
+  it('never prints a rate above 100 % or below 0 %', () => {
+    // Values seen on review data: a rate stored as a percentage, counters that drifted.
+    expect(formatRate(1.7, 'en')).toBe('100%')
+    expect(formatRate(170, 'en')).toBe('100%')
+    expect(formatRate(-0.2, 'en')).toBe('0%')
+    expect(formatRate(Number.POSITIVE_INFINITY, 'en')).toBe('100%')
+    expect(formatRate(rateOf(171, 100), 'en')).toBe('100%')
+  })
+
+  it('writes an in-range rate as a percentage', () => {
+    expect(formatRate(0.5, 'en')).toBe('50%')
+    expect(formatRate(0.075, 'en')).toBe('7.5%')
+    expect(formatRate(0, 'en')).toBe('0%')
+    expect(formatRate(1, 'en')).toBe('100%')
+  })
+
+  it('shows a dash when there is no rate', () => {
+    expect(formatRate(null, 'en')).toBe('—')
+    expect(formatRate(undefined, 'en')).toBe('—')
+    expect(formatRate(Number.NaN, 'en')).toBe('—')
+  })
+
+  it('derives a rate from counts, null before any run', () => {
+    expect(rateOf(3, 4)).toBe(0.75)
+    expect(rateOf(0, 0)).toBeNull()
+    expect(rateOf(5, -1)).toBeNull()
+    expect(rateOf(-1, 4)).toBe(0)
+  })
+
+  it('clamps to 0..1', () => {
+    expect(clampRate(2)).toBe(1)
+    expect(clampRate(-1)).toBe(0)
+    expect(clampRate(Number.NaN)).toBe(0)
+    expect(clampRate(0.3)).toBe(0.3)
   })
 })
