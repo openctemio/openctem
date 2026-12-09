@@ -63,6 +63,25 @@ describe('StackedCell in a DataTable row', () => {
     expect(STACKED_CELL_INLINE_CLASS).not.toContain('density=comfortable')
   })
 
+  it('cuts what the secondary holds (a wrapping block) with the line, ending in an ellipsis', () => {
+    // /sensors: the reason is `<span class="block whitespace-normal">`; the
+    // secondary's own truncate cut it bare (no ellipsis) at 243 of 250 px.
+    const { container } = render(
+      <StackedCell
+        primary="Degraded"
+        secondary={<span className="block whitespace-normal break-words">No local policy</span>}
+      />
+    )
+    expect(container.querySelector('[data-slot=stacked-cell-secondary] > span')).not.toBeNull()
+    for (const d of ['default', 'compact']) {
+      for (const fn of ['block', 'max-w-full', 'truncate', 'whitespace-nowrap']) {
+        expect(STACKED_CELL_INLINE_CLASS).toContain(
+          `in-data-[density=${d}]:[&_[data-slot=stacked-cell-secondary]>*]:${fn}`
+        )
+      }
+    }
+  })
+
   it('applies to every body cell that holds one, the name and any other column', () => {
     const { container } = render(<DataTable columns={columns} data={data} mobileCards={false} />)
     const frame = container.querySelector('[data-density]') as HTMLElement
