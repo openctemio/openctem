@@ -773,7 +773,7 @@ func activeStep(resolved scanapp.StepTool) bool {
 // outside the stage catalog.
 func stepDispatchGate(run *scanrun.Run, resolved scanapp.StepTool) *command.DispatchGate {
 	g := &command.DispatchGate{Tier: int(scanapp.ProbeTier(resolved.Name)), ActScope: true,
-		Intensity: string(scanapp.RunIntensity(run))}
+		Intensity: string(scanapp.RunIntensity(run)), ZonePinned: scanapp.RunZonePinned(run)}
 	if resolved.HasStage {
 		g.Tier = int(resolved.Stage.Tier)
 		g.Passive = resolved.Stage.Tier.Passive()

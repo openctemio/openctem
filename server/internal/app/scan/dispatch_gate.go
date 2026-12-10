@@ -89,6 +89,11 @@ type DispatchTargetsInput struct {
 	// Placement is where the job the targets go to runs (placement.go).
 	// Unknown is judged as a platform job on the hosted service.
 	Placement attribution.Placement
+	// PinnedZoneID is the scan zone the scan picked (the zone picker): the
+	// targets are routed inside that zone alone, as the trigger routed them,
+	// so a target several sites' zones hold is not ambiguous. Nil routes over
+	// every zone (Automatic).
+	PinnedZoneID *shared.ID
 	// DryRun answers POST /scope/check: nothing is logged as refused.
 	DryRun bool
 	// Tier is the probe's tier (RFC-054 §4.2 step 6): a target the scope
@@ -824,7 +829,28 @@ func (s *Service) routeDispatchTargets(ctx context.Context, in DispatchTargetsIn
 		out.Allowed = kept
 		return nil
 	}
-	plan := s.zoneRouter(ctx, in.TenantID, zones, kept).LookupOnly(in.lookupOnly()).Plan(ctx, kept)
+	var plan *scanzone.Plan
+	if in.PinnedZoneID != nil {
+		var pinned *scanzone.Zone
+		for _, z := range zones {
+			if z.ID == *in.PinnedZoneID {
+				pinned = z
+				break
+			}
+		}
+		if pinned == nil {
+			// The picked zone is gone: nothing is routed anywhere else.
+			for _, t := range kept {
+				out.Refused = append(out.Refused, RefusedTarget{Target: t,
+					Reason: "the scan zone this scan picked no longer exists", Code: scopedom.RefusalZoneNone})
+			}
+			return nil
+		}
+		zones = []*scanzone.Zone{pinned}
+		plan = s.zoneRouter(ctx, in.TenantID, zones, kept).LookupOnly(in.lookupOnly()).Plan(ctx, kept).RestrictTo(pinned)
+	} else {
+		plan = s.zoneRouter(ctx, in.TenantID, zones, kept).LookupOnly(in.lookupOnly()).Plan(ctx, kept)
+	}
 	// A sensor's private answer is never a scope grant: the address must not
 	// be excluded nor rejected (vantage.go). Fail closed.
 	vantageRefused, err := s.vantageScopeRefusals(ctx, in.TenantID, plan.Routes)
