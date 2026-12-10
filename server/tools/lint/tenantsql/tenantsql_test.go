@@ -123,6 +123,54 @@ func TestNoNewTenantlessStatements(t *testing.T) {
 	}
 }
 
+// The allowlist ceilings. The stale-entry check above stops an entry from
+// outliving its statement; these stop the list from growing. Fixing a
+// statement lowers the count, and the test then asks for the ceiling to come
+// down with it, so the list ratchets towards empty.
+//
+//   - maxBaselineEntries never goes up: a new tenantless statement gets the
+//     tenant predicate, or a ...ForPlatform / ...Unscoped method, not a
+//     "D-11 baseline" line.
+//   - maxAllowlistEntries goes up only together with a reviewed permanent
+//     exception whose reason says why the id alone is safe.
+const (
+	maxBaselineEntries  = 48
+	maxAllowlistEntries = 57
+)
+
+// baselineMarker starts the reason of an entry that predates the guard.
+const baselineMarker = "D-11 baseline"
+
+// TestAllowlistOnlyShrinks pins the size of allowlist.txt so it can only
+// shrink.
+func TestAllowlistOnlyShrinks(t *testing.T) {
+	allow := loadAllowlist(t)
+	baseline := 0
+	for _, reason := range allow {
+		if strings.HasPrefix(reason, baselineMarker) {
+			baseline++
+		}
+	}
+	switch {
+	case baseline > maxBaselineEntries:
+		t.Errorf("%s has %d %q entries, the ceiling is %d. Do not add baseline entries: add the tenant predicate "+
+			"(AND tenant_id = $n) or move a cross-tenant caller to a ...ForPlatform / ...Unscoped method.",
+			allowlistFile, baseline, baselineMarker, maxBaselineEntries)
+	case baseline < maxBaselineEntries:
+		t.Errorf("%s has %d %q entries: lower maxBaselineEntries from %d to %d so the list cannot grow back.",
+			allowlistFile, baseline, baselineMarker, maxBaselineEntries, baseline)
+	}
+	switch n := len(allow); {
+	case n > maxAllowlistEntries:
+		t.Errorf("%s has %d entries, the ceiling is %d. A tenantless statement gets the tenant predicate; only a "+
+			"reviewed permanent exception (its reason says why the id alone is safe) may raise maxAllowlistEntries.",
+			allowlistFile, n, maxAllowlistEntries)
+	case n < maxAllowlistEntries:
+		t.Errorf("%s has %d entries: lower maxAllowlistEntries from %d to %d.",
+			allowlistFile, n, maxAllowlistEntries, n)
+	}
+}
+
 // reCallPlatform matches a call of a ...ForPlatform / ...Unscoped method.
 var reCallPlatform = regexp.MustCompile(`\.\w+(?:ForPlatform|Unscoped)(?:In\w*)?\(`)
 
