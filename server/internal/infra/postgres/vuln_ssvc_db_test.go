@@ -163,4 +163,16 @@ func TestSSVCStoreAndEvents_DB(t *testing.T) {
 	if n, err := em.EmitSSVC(ctx); err != nil || n != 1 {
 		t.Fatalf("a rise after a lowering is reported again: %d %v", n, err)
 	}
+	// The baseline time stays the first apply's (the later applies did not
+	// move it), and every row the later applies changed (all of them were
+	// re-dated) is synced after it, so none of them reads as baseline.
+	var baseline, changed int
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FILTER (WHERE s.synced_at <= st.first_applied_at),
+			count(*) FILTER (WHERE s.synced_at > st.first_applied_at)
+		FROM vuln_ssvc s, vuln_ssvc_state st WHERE st.first_applied_at < st.applied_at`).Scan(&baseline, &changed); err != nil {
+		t.Fatal(err)
+	}
+	if baseline != 0 || changed != 9 {
+		t.Fatalf("baseline rows %d, changed rows %d: the first apply time moved or no row changed", baseline, changed)
+	}
 }

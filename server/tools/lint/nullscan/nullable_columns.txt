@@ -1058,6 +1058,9 @@ findings.end_line
 findings.epss_percentile
 findings.epss_score
 findings.estimated_fix_time
+findings.exploit_feed
+findings.exploit_feed_at
+findings.exploit_feed_source
 findings.exposure_vector
 findings.family
 findings.file_path
@@ -2332,6 +2335,7 @@ vuln_event_cursors.at
 vuln_event_state.cvss_score
 vuln_events.feed_sequence
 vuln_events.source_at
+vuln_ssvc_state.first_applied_at
 vulnerabilities.aliases
 vulnerabilities.cisa_kev_date_added
 vulnerabilities.cisa_kev_due_date
