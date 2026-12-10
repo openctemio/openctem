@@ -122,6 +122,7 @@ type Repositories struct {
 	TicketMapping             *postgres.TicketMappingRepository
 	ImportMapping             *postgres.ImportMappingRepository
 	TicketCreatePolicy        *postgres.TicketCreatePolicyRepository
+	TicketRoute               *postgres.TicketRouteRepository
 	FindingRemediationKey     *postgres.FindingRemediationKeyRepository
 
 	// Business Units
@@ -534,6 +535,7 @@ func newRepositories(db *postgres.DB) *Repositories {
 		TicketMapping:             postgres.NewTicketMappingRepository(db),
 		ImportMapping:             postgres.NewImportMappingRepository(db),
 		TicketCreatePolicy:        postgres.NewTicketCreatePolicyRepository(db),
+		TicketRoute:               postgres.NewTicketRouteRepository(db),
 		FindingRemediationKey:     postgres.NewFindingRemediationKeyRepository(db),
 
 		// Business Units

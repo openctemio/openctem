@@ -1058,6 +1058,9 @@ findings.end_line
 findings.epss_percentile
 findings.epss_score
 findings.estimated_fix_time
+findings.exploit_feed
+findings.exploit_feed_at
+findings.exploit_feed_source
 findings.exposure_vector
 findings.family
 findings.file_path
@@ -2233,6 +2236,8 @@ ticket_mapping_versions.created_by
 ticket_mapping_versions.published_at
 ticket_mapping_versions.published_by
 ticket_mapping_versions.snapshot
+ticket_route_sets.updated_by
+ticket_routes.integration_id
 tool_categories.color
 tool_categories.created_by
 tool_categories.description
@@ -2330,6 +2335,7 @@ vuln_event_cursors.at
 vuln_event_state.cvss_score
 vuln_events.feed_sequence
 vuln_events.source_at
+vuln_ssvc_state.first_applied_at
 vulnerabilities.aliases
 vulnerabilities.cisa_kev_date_added
 vulnerabilities.cisa_kev_due_date
