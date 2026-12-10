@@ -308,6 +308,9 @@ func (h *AIKnowledgeHandler) CreateSource(w http.ResponseWriter, r *http.Request
 	if !decodeKnowledgeBody(w, r, 16<<10, &req) {
 		return
 	}
+	if !requestIDs(w, "team_ids", &req.TeamIDs, maxSettingRequestIDs) {
+		return
+	}
 	teams := make([]shared.ID, 0, len(req.TeamIDs))
 	for _, t := range req.TeamIDs {
 		id, err := shared.IDFromString(t)

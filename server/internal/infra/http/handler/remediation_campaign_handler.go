@@ -240,6 +240,9 @@ func (h *RemediationCampaignHandler) Create(w http.ResponseWriter, r *http.Reque
 		apierror.BadRequest("invalid request body").WriteJSON(w)
 		return
 	}
+	if !requestIDs(w, "task_ids", &req.TaskIDs, maxBulkRequestIDs) {
+		return
+	}
 	v, err := h.service.CreateCampaign(r.Context(), exposure.CreateRemediationCampaignInput{
 		TenantID:     middleware.MustGetTenantID(r.Context()),
 		Name:         req.Name,
@@ -394,6 +397,9 @@ func (h *RemediationCampaignHandler) AddTasks(w http.ResponseWriter, r *http.Req
 	var req CampaignTasksRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		apierror.BadRequest("invalid request body").WriteJSON(w)
+		return
+	}
+	if !requestIDs(w, "task_ids", &req.TaskIDs, maxBulkRequestIDs) {
 		return
 	}
 	v, err := h.service.AddCampaignTasks(r.Context(), middleware.MustGetTenantID(r.Context()), chi.URLParam(r, "id"),

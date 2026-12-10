@@ -23,7 +23,7 @@ func parseMemberUserIDs(w http.ResponseWriter, raw string) ([]string, bool) {
 	}
 	parts := strings.Split(raw, ",")
 	if len(parts) > maxMemberUserIDs {
-		apierror.BadRequest("user_ids accepts at most 100 ids").WriteJSON(w)
+		writeTooManyIDs(w, "user_ids", maxMemberUserIDs)
 		return nil, false
 	}
 	ids := make([]string, 0, len(parts))

@@ -193,6 +193,9 @@ func (h *RelationshipSuggestionHandler) ApproveBatch(w http.ResponseWriter, r *h
 		apierror.BadRequest("invalid request body").WriteJSON(w)
 		return
 	}
+	if !requestIDs(w, "ids", &req.IDs, maxBulkRequestIDs) {
+		return
+	}
 	if len(req.IDs) == 0 {
 		apierror.BadRequest("ids array is required").WriteJSON(w)
 		return

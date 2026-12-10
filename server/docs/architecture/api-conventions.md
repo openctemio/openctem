@@ -149,11 +149,44 @@ POST /{collection}/{verb}            (collection-wide)
 POST /{collection}/bulk/{verb}     body: { "ids": [...], ...arguments }
 ```
 
-- Up to 1,000 ids; more is a validation error. This holds for every bulk
-  route, including `PATCH`/`DELETE /asset-groups/bulk`.
+- At most 1,000 ids, and less where the route names a lower ceiling
+  (section 4.3); more is a `400`. This holds for every bulk route, including
+  `PATCH`/`DELETE /asset-groups/bulk`.
 - The response reports per-id results:
   `{ "succeeded": [...], "failed": [{ "id": ..., "code": ... }] }`.
 - Use `bulk/delete` for deletion. Never send a `DELETE` with a body.
+
+### 4.3 Lists of ids
+
+Every list of ids a request carries (`asset_ids`, `finding_ids`, `ids`,
+`zone_ids`, a comma-separated `finding_ids` query parameter, ...) has a
+ceiling. **Shipped.**
+
+- A handler reads the list through one helper, `requestIDs` (body) or
+  `queryIDs` (query), in `internal/infra/http/handler/request_ids.go`, or bounds
+  it with a `validate:"max=N"` tag. The helper trims each id, removes
+  duplicates (the first one wins, the order is kept) and leaves an empty list
+  to the route's own rule.
+- More ids than the ceiling is `400 TOO_MANY_IDS`. The message names the
+  ceiling, and `details.params.max` and `details.params.field` carry it for
+  the console's words. The ceiling applies to the list as sent, before
+  duplicates are removed.
+- The ceilings follow what the console sends. A bulk bar sends at most the
+  rows selected on one page (100 at the largest page size); a larger set goes
+  through the by-filter route of the collection, which runs as a job
+  ([findings bulk by filter](findings-bulk-by-filter.md)).
+
+| Kind of list | Ceiling |
+|---|---|
+| A bulk act on chosen rows: link to a control, approve suggestions, add tasks to a campaign, create a task or add findings to it, move or split findings, decide closure proposals, reorder evidence, link attachments, evaluate a scan window | 500 (`maxBulkRequestIDs`) |
+| A list that is part of a setting: zones of a sensor, grant or token; teams of a knowledge source; sensors of a proxy test or a shared zone; profiles of a cycle; asset groups of a scan or a zone preview | 100 (`maxSettingRequestIDs`) |
+| Lists whose domain already has a ceiling | that ceiling: findings to dismiss 500, approvals and groups to decide 100, attribution decisions 200, exploration leads 100, checklist items 500, checklists of a campaign, relay sensors 3, CI reopen people, connector scan-now assets 50, dashboard order 50 and share 10, watchers 50, CVE selection |
+| AI triage of findings; owner candidates for a new task (query) | 100 (one page) |
+| CVEs to enrich | 1,000 |
+
+The `request_id_list_bounded_test.go` governance test in `tests/unit` walks
+the handler package and fails on an id-list field of a request type that is
+neither tagged `max=` nor passed through `requestIDs`.
 
 ## 5. Query parameters
 

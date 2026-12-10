@@ -134,6 +134,9 @@ func (h *VulnerabilityHandler) DecideClosureProposals(w http.ResponseWriter, r *
 		apierror.BadRequest("Invalid request body").WriteJSON(w)
 		return
 	}
+	if !requestIDs(w, "proposal_ids", &req.ProposalIDs, maxBulkRequestIDs) {
+		return
+	}
 	res, err := h.service.DecideClosureProposals(r.Context(), finding.DecideClosureInput{
 		TenantID: middleware.GetTenantID(r.Context()), ActorID: middleware.GetUserID(r.Context()),
 		ActorName: middleware.GetUsername(r.Context()), ProposalIDs: req.ProposalIDs,

@@ -305,6 +305,9 @@ func (h *ThreatIntelHandler) EnrichCVE(w http.ResponseWriter, r *http.Request) {
 	writeJSONResponse(w, http.StatusOK, toEnrichmentResponse(enrichment))
 }
 
+// maxEnrichCVEs bounds the cve_ids of one EnrichCVEs request.
+const maxEnrichCVEs = 1000
+
 // EnrichCVEs enriches multiple CVEs with threat intel data.
 // POST /api/v1/threat-intel/enrich
 // @Summary      Enrich CVEs with threat intelligence
@@ -331,8 +334,7 @@ func (h *ThreatIntelHandler) EnrichCVEs(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	if len(req.CVEIDs) > 1000 {
-		apierror.BadRequest("maximum 1000 CVE IDs allowed").WriteJSON(w)
+	if !requestIDs(w, "cve_ids", &req.CVEIDs, maxEnrichCVEs) {
 		return
 	}
 

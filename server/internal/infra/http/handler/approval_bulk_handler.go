@@ -136,6 +136,10 @@ func (h *VulnerabilityHandler) BulkApproveApprovals(w http.ResponseWriter, r *ht
 	if !decodeBulkApprovalBody(w, r, &req) {
 		return
 	}
+	if !requestIDs(w, "approval_ids", &req.ApprovalIDs, finding.MaxBulkApprovalDecisions) ||
+		!requestIDs(w, "batch_ids", &req.BatchIDs, finding.MaxBulkApprovalDecisions) {
+		return
+	}
 	items, err := h.service.BulkApproveApprovals(r.Context(), finding.BulkDecisionInput{
 		TenantID: middleware.GetTenantID(r.Context()), UserID: middleware.GetUserID(r.Context()),
 		ApprovalIDs: req.ApprovalIDs, BatchIDs: req.BatchIDs,
@@ -161,6 +165,10 @@ func (h *VulnerabilityHandler) BulkApproveApprovals(w http.ResponseWriter, r *ht
 func (h *VulnerabilityHandler) BulkRejectApprovals(w http.ResponseWriter, r *http.Request) {
 	var req BulkApprovalRejectRequest
 	if !decodeBulkApprovalBody(w, r, &req) {
+		return
+	}
+	if !requestIDs(w, "approval_ids", &req.ApprovalIDs, finding.MaxBulkApprovalDecisions) ||
+		!requestIDs(w, "batch_ids", &req.BatchIDs, finding.MaxBulkApprovalDecisions) {
 		return
 	}
 	items, err := h.service.BulkRejectApprovals(r.Context(), finding.BulkDecisionInput{
