@@ -152,7 +152,7 @@ describe('SidebarFooterLinks', () => {
     const listed = Array.from(dialog.querySelectorAll('[data-shortcut]')).map((el) =>
       el.getAttribute('data-shortcut')
     )
-    expect(listed).toEqual(['toggle-sidebar'])
+    expect(listed.sort()).toEqual(['show-shortcuts', 'toggle-sidebar'])
   })
 
   it('About shows the web app and API builds', async () => {

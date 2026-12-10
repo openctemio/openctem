@@ -102,7 +102,7 @@ export function useClamp<T extends HTMLElement>(
             e.stopPropagation()
             setOpen((v) => !v)
           }}
-          className="text-primary mt-0.5 self-start rounded-sm text-xs font-normal hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+          className="text-primary mt-0.5 self-start rounded-sm text-xs font-normal max-sm:inline-flex max-sm:min-h-9 max-sm:items-center hover:underline focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
         >
           {open ? t('common.showLess', 'Show less') : t('common.showMore', 'Show more')}
         </button>

@@ -55,7 +55,7 @@ import { MfaStep } from './mfa-step'
 import { initiateSocialLogin, type SocialProvider } from '../actions/social-auth-actions'
 
 // SSO imports
-import { useAuthProviders } from '../api/use-auth-providers'
+import { useAuthProviders, useEmailUnavailable } from '../api/use-auth-providers'
 import { TurnstileWidget } from './turnstile-widget'
 import { useTenantSSOProviders } from '@/features/sso/api/use-sso-api'
 import { useEmailDiscovery } from '../hooks/use-email-discovery'
@@ -153,6 +153,7 @@ export function LoginForm({
   // only render buttons that will work (no 404 dead-affordances). While it
   // loads, the block keeps its place (SocialProviderButtons).
   const { data: authProviders, error: authProvidersError } = useAuthProviders()
+  const emailUnavailable = useEmailUnavailable()
 
   // Check for error from OAuth/SSO callback
   // Only a known code's message is shown, never the raw parameter: a crafted
@@ -478,12 +479,7 @@ export function LoginForm({
           name="password"
           render={({ field }) => (
             <FormItem>
-              <div className="flex items-baseline justify-between gap-2">
-                <FormLabel>{t('auth.login.password', 'Password')}</FormLabel>
-                <TextLink href="/forgot-password" variant="inline" className="text-dense">
-                  {t('auth.login.forgotPassword', 'Forgot password?')}
-                </TextLink>
-              </div>
+              <FormLabel>{t('auth.login.password', 'Password')}</FormLabel>
               <FormControl>
                 <PasswordInput
                   placeholder={t('auth.login.passwordPlaceholder', 'Enter your password')}
@@ -493,6 +489,27 @@ export function LoginForm({
                 />
               </FormControl>
               <FormMessage />
+              {/* After the field, so Tab goes Email, Password, then this link.
+                  Where the server cannot send mail the link would lead to a
+                  dead end: the line says who can help instead. */}
+              {emailUnavailable ? (
+                <p className="text-dense text-muted-foreground" data-testid="login-forgot-no-email">
+                  {t(
+                    'auth.login.forgotNoEmail',
+                    'Forgot your password? This server cannot send email: ask your administrator for a reset link.'
+                  )}
+                </p>
+              ) : (
+                <div className="flex justify-end">
+                  <TextLink
+                    href="/forgot-password"
+                    variant="inline"
+                    className="text-dense max-sm:inline-flex max-sm:min-h-9 max-sm:items-center"
+                  >
+                    {t('auth.login.forgotPassword', 'Forgot password?')}
+                  </TextLink>
+                </div>
+              )}
             </FormItem>
           )}
         />

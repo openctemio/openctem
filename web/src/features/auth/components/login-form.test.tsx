@@ -11,7 +11,7 @@ import userEvent from '@testing-library/user-event'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 
 import { LoginForm } from './login-form'
-import { useAuthProviders } from '../api/use-auth-providers'
+import { useAuthProviders, useEmailUnavailable } from '../api/use-auth-providers'
 import { useTenantSSOProviders } from '@/features/sso/api/use-sso-api'
 import { useSearchParams } from 'next/navigation'
 import { toast } from 'sonner'
@@ -70,6 +70,27 @@ describe('LoginForm social-button gating', () => {
     render(<LoginForm />)
     expect(screen.getByLabelText('Email')).toBeInTheDocument()
     expect(screen.getByLabelText('Password')).toBeInTheDocument()
+  })
+
+  it('keeps the keyboard order Email, Password, then Forgot password', () => {
+    setAuthProviders({ google: false, github: false, microsoft: false })
+    render(<LoginForm />)
+    const email = screen.getByLabelText('Email')
+    const password = screen.getByLabelText('Password')
+    const forgot = screen.getByRole('link', { name: 'Forgot password?' })
+    const after = (a: Element, b: Element) =>
+      Boolean(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING)
+    expect(after(email, password)).toBe(true)
+    expect(after(password, forgot)).toBe(true)
+  })
+
+  it('names who can help instead of linking to a dead end when the server sends no email', () => {
+    setAuthProviders({ google: false, github: false, microsoft: false })
+    vi.mocked(useEmailUnavailable).mockReturnValue(true)
+    render(<LoginForm />)
+    expect(screen.queryByRole('link', { name: 'Forgot password?' })).toBeNull()
+    expect(screen.getByTestId('login-forgot-no-email')).toHaveTextContent(/administrator/)
+    vi.mocked(useEmailUnavailable).mockReturnValue(false)
   })
 
   it('hides ALL social buttons and the divider when nothing is configured', () => {
