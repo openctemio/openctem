@@ -37,6 +37,7 @@ import type { Severity } from '@/features/shared/types'
 import { ALL_FINDING_STATUSES } from '../types/finding.types'
 import { findingAssetType } from './finding-asset-type'
 import { normalizeCriticality } from '@/lib/criticality'
+import { knownCvss, knownEpssPercentile } from '@/lib/scores'
 import { findingSourceLabel } from './source-labels'
 
 const NIL_UUID = '00000000-0000-0000-0000-000000000000'
@@ -244,7 +245,7 @@ export function toFindingDetail(api: ApiFinding): FindingDetail {
     severity: api.severity as Severity,
     status: STATUS_MAP[api.status] || 'new',
 
-    cvss: api.cvss_score ?? v?.cvss_score ?? (meta?.cvss as number) ?? undefined,
+    cvss: knownCvss(api.cvss_score ?? v?.cvss_score ?? (meta?.cvss as number)),
     cvssVector: api.cvss_vector || v?.cvss_vector || (meta?.cvss_vector as string) || undefined,
     cve: api.cve_id || v?.cve_id || (meta?.cve as string) || undefined,
     cwe: api.cwe_ids?.[0] || (meta?.cwe as string) || undefined,
@@ -325,7 +326,10 @@ export function toFindingDetail(api: ApiFinding): FindingDetail {
 
     // The finding's own copy first (classifier input), then the CVE record.
     epssScore: api.epss_score ?? v?.epss_score,
-    epssPercentile: api.epss_percentile ?? v?.epss_percentile,
+    epssPercentile: knownEpssPercentile(
+      api.epss_percentile ?? v?.epss_percentile,
+      api.epss_score ?? v?.epss_score
+    ),
     isInKev: api.is_in_kev || !!v?.cisa_kev,
     branchOnly: api.branch_only || false,
     kevDueDate: api.kev_due_date || v?.cisa_kev?.due_date,
@@ -418,10 +422,10 @@ export function toFindingDetail(api: ApiFinding): FindingDetail {
           cveId: v.cve_id,
           title: v.title,
           description: v.description,
-          cvss: v.cvss_score,
+          cvss: knownCvss(v.cvss_score),
           cvssVector: v.cvss_vector,
           epssScore: v.epss_score,
-          epssPercentile: v.epss_percentile,
+          epssPercentile: knownEpssPercentile(v.epss_percentile, v.epss_score),
           exploitAvailable: v.exploit_available,
           exploitMaturity: v.exploit_maturity,
           kev: v.cisa_kev

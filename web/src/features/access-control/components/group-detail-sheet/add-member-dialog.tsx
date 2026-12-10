@@ -21,6 +21,7 @@ import {
 import { MemberRoleConfig, type GroupMemberRole } from '@/features/access-control'
 import { MembershipEndFields } from './membership-end'
 import { useTranslation } from '@/context/i18n-provider'
+import { TeamGains } from './team-gains'
 
 export interface NewGroupMember {
   userId: string
@@ -45,6 +46,8 @@ interface AddMemberDialogProps {
    * listed but cannot be chosen (the API refuses them, TEAM_EXTERNAL_FULL_DATA).
    */
   carriesFullData?: boolean
+  /** The team being added to: the dialog says what joining it grants. */
+  groupId?: string
 }
 
 export function AddMemberDialog({
@@ -57,6 +60,7 @@ export function AddMemberDialog({
   availableMembers,
   requireEnd,
   carriesFullData = false,
+  groupId,
 }: AddMemberDialogProps) {
   const { t } = useTranslation()
   const blocked = (m: { kind?: string }) => carriesFullData && m.kind === 'external'
@@ -140,6 +144,10 @@ export function AddMemberDialog({
                 </SelectContent>
               </Select>
             </div>
+
+            {groupId && (
+              <TeamGains groupId={groupId} enabled={open} carriesFullData={carriesFullData} />
+            )}
 
             <MembershipEndFields
               idPrefix="add-member"

@@ -25,6 +25,7 @@ type mockGroupGrantRepo struct {
 	calls       []string
 	createErr   error
 	uncovered   []shared.ID
+	counts      []pentest.GroupRoleCount
 	grants      []*pentest.CampaignGroupGrant
 	updatedRole pentest.CampaignRole
 	deleteErr   error
@@ -56,6 +57,11 @@ func (m *mockGroupGrantRepo) Delete(_ context.Context, tid, cid, gid shared.ID) 
 
 func (m *mockGroupGrantRepo) ListByCampaign(_ context.Context, _, _ shared.ID) ([]*pentest.CampaignGroupGrant, error) {
 	return m.grants, nil
+}
+
+func (m *mockGroupGrantRepo) CountByGroup(_ context.Context, _, _ shared.ID) ([]pentest.GroupRoleCount, error) {
+	m.calls = append(m.calls, "count")
+	return m.counts, nil
 }
 
 func (m *mockGroupGrantRepo) ListGrantableGroups(_ context.Context, _, _ shared.ID, _ string, _ int) ([]pentest.GrantableGroup, error) {
@@ -334,5 +340,23 @@ func TestCampaignGroupAudit_MessageCarriesNoGroupID(t *testing.T) {
 	}
 	if logs[0].Metadata()["group_id"] != in.GroupID {
 		t.Fatalf("group id missing from metadata: %v", logs[0].Metadata())
+	}
+}
+
+// What joining a group grants is told as counts per role, and a malformed
+// group id is a not-found, never a repository call.
+func TestGroupCampaignRoles_CountsAndMalformedId(t *testing.T) {
+	h := newGroupHarness(t)
+	h.grants.counts = []pentest.GroupRoleCount{{Role: pentest.CampaignRoleTester, Campaigns: 2}}
+	got, err := h.svc.GroupCampaignRoles(context.Background(), h.tenant.String(), shared.NewID().String())
+	if err != nil || len(got) != 1 || got[0].Role != pentest.CampaignRoleTester || got[0].Campaigns != 2 {
+		t.Fatalf("got %+v (%v)", got, err)
+	}
+	h.grants.calls = nil
+	if _, err := h.svc.GroupCampaignRoles(context.Background(), h.tenant.String(), "not-an-id"); !errors.Is(err, pentest.ErrGroupNotInTenant) {
+		t.Fatalf("want ErrGroupNotInTenant, got %v", err)
+	}
+	if len(h.grants.calls) != 0 {
+		t.Fatalf("no repository call expected, got %v", h.grants.calls)
 	}
 }
