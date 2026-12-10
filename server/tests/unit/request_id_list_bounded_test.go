@@ -19,7 +19,8 @@ import (
 //   - its validate tag carries `max=N` (the request validator answers 400), or
 //   - the handler in the same file passes it through `requestIDs(w, field,
 //     &req.Field, max)`, the shared helper that removes duplicates and
-//     answers 400 over a named maximum.
+//     answers 400 over a named maximum (or `requestOrderedIDs` for an order,
+//     which answers 400 on a repeated id instead of removing it).
 //
 // A request type is a named struct whose name ends in Request, Input, Req or
 // Body, or an anonymous struct declared inside a function (the `var req
@@ -29,7 +30,7 @@ import (
 const handlerDir = "../../internal/infra/http/handler"
 
 // boundedIDHelpers are the helper calls that bound an id list.
-var boundedIDHelpers = map[string]bool{"requestIDs": true}
+var boundedIDHelpers = map[string]bool{"requestIDs": true, "requestOrderedIDs": true}
 
 // notRequestIDLists are id-list fields of request-shaped types that a client
 // does not fill, keyed "file:Type.Field" (anonymous structs use "func").
@@ -199,7 +200,7 @@ func TestRequestIDListsAreBounded(t *testing.T) {
 	}
 	sort.Strings(unbounded)
 	for _, k := range unbounded {
-		t.Errorf("%s: id list read from a request with no ceiling; pass it through requestIDs with a named maximum, or add `validate:\"max=N\"`", k)
+		t.Errorf("%s: id list read from a request with no ceiling; pass it through requestIDs (or requestOrderedIDs for an order) with a named maximum, or add `validate:\"max=N\"`", k)
 	}
 	for k := range notRequestIDLists {
 		if !seen[k] {
