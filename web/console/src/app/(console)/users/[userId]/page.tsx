@@ -32,6 +32,7 @@ import {
 import { PlatformUserBadges } from '@console/features/admin-console/components/platform-user-badges'
 import { adminHas } from '@console/features/admin-console/types'
 import { formatTime } from '@/lib/app-locale'
+import { EmptyState } from '@/features/shared/components/empty-state'
 
 export default function AdminUserPage({ params }: { params: Promise<{ userId: string }> }) {
   const { userId } = use(params)
@@ -141,9 +142,10 @@ export default function AdminUserPage({ params }: { params: Promise<{ userId: st
                 </CardHeader>
                 <CardContent>
                   {user.membership_list.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">
-                      {t('admin.users.noOrgs', 'Not a member of any organization.')}
-                    </p>
+                    <EmptyState
+                      card={false}
+                      title={t('admin.users.noOrgs', 'Not a member of any organization')}
+                    />
                   ) : (
                     <ul className="divide-y">
                       {user.membership_list.map((m) => (
@@ -178,9 +180,10 @@ export default function AdminUserPage({ params }: { params: Promise<{ userId: st
                 </CardHeader>
                 <CardContent>
                   {user.identities.length === 0 ? (
-                    <p className="text-sm text-muted-foreground">
-                      {t('admin.users.noIdentities', 'No identity provider is linked.')}
-                    </p>
+                    <EmptyState
+                      card={false}
+                      title={t('admin.users.noIdentities', 'No identity provider linked')}
+                    />
                   ) : (
                     <ul className="divide-y">
                       {user.identities.map((i) => (
@@ -208,9 +211,10 @@ export default function AdminUserPage({ params }: { params: Promise<{ userId: st
               </CardHeader>
               <CardContent>
                 {user.sessions.length === 0 ? (
-                  <p className="text-sm text-muted-foreground">
-                    {t('admin.users.noSessions', 'No active session.')}
-                  </p>
+                  <EmptyState
+                    card={false}
+                    title={t('admin.users.noSessions', 'No active sessions')}
+                  />
                 ) : (
                   <div className="overflow-x-auto">
                     <table className="w-full text-sm">

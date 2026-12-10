@@ -1795,7 +1795,9 @@ func (s *SensorService) recordKeyUseAsync(a *sensordom.Sensor, clientIP string, 
 		}
 		rec, ok := s.repo.(sensordom.KeyUseRecorder)
 		if !ok {
-			_ = s.repo.UpdateLastSeen(bg, sensorID)
+			if err := s.repo.UpdateLastSeen(bg, sensorID); err != nil {
+				s.logger.Warn("record sensor last seen failed", "sensor_id", sensorID.String(), "error", logger.SanitizeError(err))
+			}
 			return
 		}
 		prev, err := rec.RecordKeyUse(bg, sensorID, ip, usedAt)
@@ -1901,7 +1903,9 @@ func (s *SensorService) authByAPIKeyRow(ctx context.Context, hashes []string, cl
 
 	// Async per-key usage (count, time, client address) + sensor liveness.
 	s.recordKeyUseAsync(a, clientIP, func(bg context.Context, ip string) {
-		_ = s.apiKeyRepo.RecordUsage(bg, keyID, ip)
+		if err := s.apiKeyRepo.RecordUsage(bg, keyID, ip); err != nil {
+			s.logger.Warn("record sensor key use failed", "key_id", keyID.String(), "error", logger.SanitizeError(err))
+		}
 	})
 
 	return SensorIdentity{Sensor: a, KeyExpiresAt: key.ExpiresAt, KeyID: &keyID}, nil

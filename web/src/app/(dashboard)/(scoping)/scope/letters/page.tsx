@@ -44,6 +44,7 @@ import {
 import { FormDialog, FormField, FormRow, FormStack } from '@/features/shared/components/forms'
 import { confirmName } from '@/lib/confirm-name'
 import { formatDate } from '@/lib/app-locale'
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 
 function errorText(err: unknown, fallback: string): string {
   return err instanceof ApiClientError ? err.message : fallback
@@ -210,29 +211,32 @@ export default function ScopeLettersPage() {
         meta: { kind: 'name', label: t('letters.form.title', 'Title') },
         header: t('letters.form.title', 'Title'),
         cell: ({ row: { original: l } }) => (
-          <span className="font-medium break-words">
-            {l.title}
+          <span className="block min-w-0 font-medium">
+            <span className="block truncate">{l.title}</span>
             {l.reference && (
-              <span className="text-muted-foreground block text-xs">{l.reference}</span>
+              <span className="text-muted-foreground block truncate text-xs">{l.reference}</span>
             )}
           </span>
         ),
       },
       {
         id: 'issuer',
-        meta: { kind: 'text', label: t('letters.col.issuer', 'Issued by') },
+        meta: { kind: 'owner', label: t('letters.col.issuer', 'Issued by') },
         header: t('letters.col.issuer', 'Issued by'),
-        cell: ({ row: { original: l } }) => <span className="text-sm">{l.issuer || '—'}</span>,
+        cell: ({ row: { original: l } }) =>
+          l.issuer ? <span className="block truncate text-sm">{l.issuer}</span> : <EmptyCell />,
       },
       {
-        id: 'valid',
-        meta: { kind: 'text', label: t('letters.col.valid', 'Valid') },
-        header: t('letters.col.valid', 'Valid'),
-        cell: ({ row: { original: l } }) => (
-          <span className="text-xs whitespace-nowrap">
-            {formatDate(new Date(l.valid_from))} – {formatDate(new Date(l.valid_until))}
-          </span>
-        ),
+        id: 'valid_from',
+        meta: { kind: 'date', label: t('letters.col.validFrom', 'Valid from') },
+        header: t('letters.col.validFrom', 'Valid from'),
+        cell: ({ row: { original: l } }) => formatDate(l.valid_from),
+      },
+      {
+        id: 'valid_until',
+        meta: { kind: 'date', label: t('letters.col.validUntil', 'Valid until') },
+        header: t('letters.col.validUntil', 'Valid until'),
+        cell: ({ row: { original: l } }) => formatDate(l.valid_until),
       },
       {
         id: 'status',

@@ -234,13 +234,8 @@ func (h *AssetGroupHandler) handleServiceError(w http.ResponseWriter, err error)
 		apierror.NotFound("Asset group").WriteJSON(w)
 	case errors.Is(err, assetgroup.ErrGroupInUse):
 		apierror.FromCode(apierror.CodeAssetGroupInUse).WriteJSON(w)
-	case errors.Is(err, shared.ErrAlreadyExists):
-		apierror.Conflict("Asset group already exists").WriteJSON(w)
-	case errors.Is(err, shared.ErrValidation):
-		apierror.BadRequest(err.Error()).WriteJSON(w)
 	default:
-		h.logger.Error("service error", "error", err)
-		apierror.InternalError(err).WriteJSON(w)
+		apierror.WriteServiceError(w, h.logger, err, "")
 	}
 }
 

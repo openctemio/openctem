@@ -87,6 +87,7 @@ import {
 } from '../lib/gate-settings'
 import type { CIGatePolicy } from '../types'
 import { formatDate, formatNumber } from '@/lib/app-locale'
+import { EmptyState } from '@/features/shared/components/empty-state'
 
 type TFn = ReturnType<typeof useTranslation>['t']
 
@@ -665,12 +666,14 @@ function GateBaselineSection({
       ) : isLoading ? (
         <Skeleton className="h-16 w-full" />
       ) : !b ? (
-        <p className="text-sm text-muted-foreground">
-          {t(
-            'scans.ci.baseline.none',
-            'No baseline: every finding on the default branch is judged by the gate.'
+        <EmptyState
+          card={false}
+          title={t('scans.ci.baseline.none', 'No baseline')}
+          description={t(
+            'scans.ci.baseline.noneHint',
+            'Every finding on the default branch is judged by the gate.'
           )}
-        </p>
+        />
       ) : (
         <DetailFieldGrid>
           <DetailField label={t('scans.ci.baseline.recorded', 'Recorded')}>

@@ -89,7 +89,13 @@ describe('the one compact empty state', () => {
       computed_at: new Date().toISOString(),
       stale: false,
       widgets: [
-        { ...base, index: 0, metric: 'fix.next', state: 'not_measured', reason: 'no_findings' },
+        {
+          ...base,
+          index: 0,
+          metric: 'fix.next',
+          state: 'not_measured',
+          reason: 'no_tracked_assets',
+        },
         {
           ...base,
           index: 1,
@@ -129,6 +135,58 @@ describe('the one compact empty state', () => {
     // message centred), so no hole opens under it.
     expect(cells[2].style.getPropertyValue('--row-span')).toBe('span 2 / span 2')
     expect(cells[2].dataset.compact).toBeUndefined()
+  })
+})
+
+describe('first run', () => {
+  it('a scope with no finding shows one prompt, not one empty card per widget', () => {
+    const data = {
+      dashboard_id: 'd',
+      scope: 'organization',
+      restricted: false,
+      facts_built_at: 'x',
+      computed_at: new Date().toISOString(),
+      stale: false,
+      widgets: [
+        { ...base, index: 0, metric: 'fix.next', state: 'not_measured', reason: 'no_findings' },
+        {
+          ...base,
+          index: 1,
+          metric: 'exposure.priority_open',
+          state: 'not_measured',
+          reason: 'no_findings',
+        },
+        {
+          ...base,
+          index: 2,
+          metric: 'intel.kev_open',
+          state: 'ready',
+          shape: 'scalar',
+          scalar: { value: 2 },
+        },
+      ],
+    } as unknown as DashboardData
+    const { container } = render(
+      <DashboardView
+        dashboard={{
+          layout: [
+            widget('fix.next', 'table', 4, 12),
+            widget('exposure.priority_open', 'stat', 2),
+            widget('intel.kev_open', 'stat', 2),
+          ],
+          columns: 2,
+        }}
+        data={data}
+        loading={false}
+      />
+    )
+    expect(screen.getByTestId('dashboard-first-run')).toBeInTheDocument()
+    expect(screen.getByText('Nothing to measure yet')).toBeInTheDocument()
+    expect(screen.getAllByRole('link', { name: 'Import results' })).toHaveLength(1)
+    expect(screen.queryByText('No data yet')).toBeNull()
+    // The widget with a figure stays.
+    const cells = container.querySelectorAll<HTMLElement>('[data-widget-index]')
+    expect([...cells].map((c) => c.dataset.widgetIndex)).toEqual(['2'])
   })
 })
 

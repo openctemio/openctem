@@ -1,0 +1,6 @@
+### Changed: migrations wait at most 10 seconds for a table lock, and CI checks new migrations for long locks
+
+- `openctem-migrate` runs every migration file with a PostgreSQL `lock_timeout` (new flag `-statement-lock-timeout`, default `10s`, `0` waits forever), so a migration that cannot get a table lock fails fast instead of making every query on that table wait behind it. A file that runs as one transaction is tried 3 times; after that nothing of it is applied and the database is left clean (not dirty), so the next `up` runs it again. A file that builds or drops an index `CONCURRENTLY` runs without the timeout.
+- **Upgrade note:** on a busy database a migration may now stop with "waited longer than the statement lock timeout"; run the migration job again when the table is quieter, or pass a larger `-statement-lock-timeout`.
+- The "Migration Safety" check also fails a new migration on statements that lock a populated table for long: an index built without `CONCURRENTLY`, a foreign key or check added without `NOT VALID` or validated in the same file, `SET NOT NULL` without a validated check, a column type change, and a top-level `UPDATE` or `DELETE`. A reviewed statement opts out with `-- lock-ok(<rule>): <reason>`. Merged migrations are not checked.
+- Docs: server/docs/development/migrations.md

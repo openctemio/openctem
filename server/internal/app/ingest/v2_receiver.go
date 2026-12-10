@@ -331,17 +331,18 @@ func (v *V2Receiver) Put(ctx context.Context, t V2Target, seq int, whole bool, b
 		ReportRef: rep.ID, Seq: &s, ContentDigest: body.Digest, MediaType: protov2.MediaTypeCTIS,
 	}, body.Decoded)
 	if err := sealSegment(v.sealer, job); err != nil {
-		_ = v.reports.ReleaseSegment(ctx, rep.ID, len(report.Assets), len(report.Findings))
-		return nil, fmt.Errorf("v2: seal segment: %w", err)
+		return nil, errors.Join(fmt.Errorf("v2: seal segment: %w", err),
+			v.releaseSegment(ctx, rep.ID, len(report.Assets), len(report.Findings)))
 	}
 	stored, created, err := v.jobs.EnqueueV2(ctx, job)
 	if err != nil {
-		_ = v.reports.ReleaseSegment(ctx, rep.ID, len(report.Assets), len(report.Findings))
-		return nil, err
+		return nil, errors.Join(err, v.releaseSegment(ctx, rep.ID, len(report.Assets), len(report.Findings)))
 	}
 	if !created {
 		// A concurrent request stored this segment first.
-		_ = v.reports.ReleaseSegment(ctx, rep.ID, len(report.Assets), len(report.Findings))
+		if relErr := v.releaseSegment(ctx, rep.ID, len(report.Assets), len(report.Findings)); relErr != nil {
+			v.logger.Error("v2: release duplicate segment", "report_id", rep.ID.String(), "error", logger.SanitizeError(relErr))
+		}
 		return v.replay(ctx, rep, stored, body, now)
 	}
 
@@ -654,4 +655,13 @@ func (v *V2Receiver) uncommittedTTL() time.Duration {
 		return time.Duration(v.limits.UncommittedTTLSeconds) * time.Second
 	}
 	return protov2.DefaultUncommittedTTL
+}
+
+// releaseSegment gives back the report's segment reservation after the segment
+// was not stored; a failure is returned so the caller reports it.
+func (v *V2Receiver) releaseSegment(ctx context.Context, reportID shared.ID, assets, findings int) error {
+	if err := v.reports.ReleaseSegment(ctx, reportID, assets, findings); err != nil {
+		return fmt.Errorf("v2: release segment: %w", err)
+	}
+	return nil
 }

@@ -668,7 +668,7 @@ vars:
     group: "Organizations and scope guardrails"
     type: bool
     default: "false"
-    description: "First-start value of the sign-up policy switch \"Create a personal organization on sign-up\": a person who signs up with no other way in (no invitation, no organization that verified their e-mail domain) gets their own organization at their first sign-in after their address is verified. Used only when no sign-up policy is stored yet and `SIGNUP_MODE=open`; afterwards the switch is changed in the console (Console > System > Sign-up)."
+    description: "First-start value of the sign-up policy switch \"Create a personal organization on sign-up\": a person who signs up with no other way in (no invitation, no organization that verified their e-mail domain) gets their own organization at their first sign-in after their address is verified. Used only when no sign-up policy is stored yet and `SIGNUP_MODE=open`; afterwards the switch is changed in the console (Console > Settings > Sign-up)."
   - name: SIGNUP_CAPTCHA
     component: api
     group: "Organizations and scope guardrails"
@@ -1561,7 +1561,7 @@ vars:
     group: "Discovery feeds and background jobs"
     type: url
     default: "https://github.com/openctemio/vulnfeed-bundles/releases"
-    description: "Release base URL of the signed vulnerability bundles. Unset: the platform owner may change it in the console (System > Threat intelligence > Vulnerability feed address); set: it pins the address and the console shows it locked. A mirror on a private address needs its range in `OPENCTEM_HTTPSEC_ALLOW_PRIVATE_CIDRS`, checked at start-up. Compose passes it from `.env`."
+    description: "Release base URL of the signed vulnerability bundles. Unset: the platform owner may change it in the console (Sensors and scanning > Threat intelligence > Vulnerability feed address); set: it pins the address and the console shows it locked. A mirror on a private address needs its range in `OPENCTEM_HTTPSEC_ALLOW_PRIVATE_CIDRS`, checked at start-up. Compose passes it from `.env`."
   - name: VULNFEED_BUNDLE_DIR
     component: api
     group: "Discovery feeds and background jobs"
@@ -1641,7 +1641,7 @@ vars:
     component: api
     group: "Integrations"
     type: string
-    description: "Comma-separated private ranges that outbound calls of the API (webhook and notification channels, self-hosted Jira or GitLab, an SMTP relay) may reach, for example `10.20.0.0/16`. Each entry must be a CIDR inside `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16` or `fc00::/7`, otherwise the API refuses to start. The list applies to every organization, so name only the subnets of your own services; the API refuses to start when it is set together with `SIGNUP_MODE=open`. Loopback, link-local, CGNAT and cloud metadata addresses stay blocked whatever the list says. A platform owner can also open ranges at runtime in the console (System > Private networks); the guard allows both lists, and the console shows this one read only. This is also where a vulnerability feed mirror (`VULNFEED_BASE_URL`, `VULNFEED_MIRRORS`) on a private address needs its range: it is checked at start-up. Compose passes it from `.env`."
+    description: "Comma-separated private ranges that outbound calls of the API (webhook and notification channels, self-hosted Jira or GitLab, an SMTP relay) may reach, for example `10.20.0.0/16`. Each entry must be a CIDR inside `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16` or `fc00::/7`, otherwise the API refuses to start. The list applies to every organization, so name only the subnets of your own services; the API refuses to start when it is set together with `SIGNUP_MODE=open`. Loopback, link-local, CGNAT and cloud metadata addresses stay blocked whatever the list says. A platform owner can also open ranges at runtime in the console (Settings > General > Private networks); the guard allows both lists, and the console shows this one read only. This is also where a vulnerability feed mirror (`VULNFEED_BASE_URL`, `VULNFEED_MIRRORS`) on a private address needs its range: it is checked at start-up. Compose passes it from `.env`."
   - name: OPENCTEM_HTTPSEC_FEED_PROXY
     component: api
     group: "Integrations"

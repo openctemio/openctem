@@ -48,6 +48,7 @@ import { FixStepsBlock } from './fix-steps'
 import { OwnerCombobox, type OwnerValue } from './owner-combobox'
 import { RiskPoints } from './risk-points'
 import { formatDate } from '@/lib/app-locale'
+import { EmptyState } from '@/features/shared/components/empty-state'
 
 const PER_PAGE = 50
 
@@ -454,7 +455,7 @@ function FindingsTable({
 }) {
   const { t } = useTranslation()
   if (rows.length === 0)
-    return <p className="text-muted-foreground text-sm">{t('remediationHub.panel.noFindings')}</p>
+    return <EmptyState card={false} title={t('remediationHub.panel.noFindings')} />
   return (
     <ul className="divide-y rounded-md border" data-testid="panel-findings">
       {rows.map((m) => {

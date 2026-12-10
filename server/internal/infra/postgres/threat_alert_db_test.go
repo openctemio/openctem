@@ -418,8 +418,13 @@ func TestThreatAlerts_DB(t *testing.T) {
 		t.Fatalf("scoped digest misses the in-scope alert: %+v", dg.Top)
 	}
 
+	// Only the alerts of this test's own organizations are looked at: the
+	// table is shared with whatever else runs against the database at the same
+	// time, so a whole-table check would fail on another test's rows.
 	var orphan sql.NullString
-	_ = db.QueryRow(`SELECT tenant_id::text FROM threat_alert_assets WHERE tenant_id NOT IN ($1, $2, $3, $4) LIMIT 1`,
+	_ = db.QueryRowContext(ctx, `SELECT aa.tenant_id::text FROM threat_alert_assets aa
+		JOIN threat_alerts ta ON ta.id = aa.alert_id
+		WHERE ta.tenant_id IN ($1, $2, $3, $4) AND aa.tenant_id <> ta.tenant_id LIMIT 1`,
 		A.String(), B.String(), C.String(), D.String()).Scan(&orphan)
 	if orphan.Valid {
 		t.Fatalf("alert assets of an unexpected organization: %s", orphan.String)

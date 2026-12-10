@@ -42,6 +42,7 @@ import {
   type InstanceScanZone,
 } from '../api/use-instance-scan-zones'
 import { RoleRequiredNotice } from './role-required-notice'
+import { EmptyState } from '@/features/shared/components/empty-state'
 
 /** Splits a textarea into trimmed, non-empty, distinct lines. */
 export function lines(value: string): string[] {
@@ -87,7 +88,11 @@ export function InstanceScanZonesCard({ zones, canEdit, onChanged }: InstanceSca
       </CardHeader>
       <CardContent className="space-y-3">
         {zones.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{t('admin.instanceZones.empty')}</p>
+          <EmptyState
+            card={false}
+            title={t('admin.instanceZones.emptyTitle')}
+            description={t('admin.instanceZones.empty')}
+          />
         ) : (
           <ul className="divide-y rounded-md border">
             {zones.map((z) => (

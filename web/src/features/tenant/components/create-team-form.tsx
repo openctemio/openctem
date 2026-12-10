@@ -31,7 +31,7 @@ import {
 } from '@/components/ui/form'
 import { toast } from 'sonner'
 import { navigateAfterSessionChange } from '@/lib/session-navigation'
-import { getErrorMessage } from '@/lib/api/error-handler'
+import { ApiClientError, getErrorMessage } from '@/lib/api/error-handler'
 import { csrfHeaders } from '@/lib/csrf-client'
 import { useCreateTenant } from '../api'
 import { createTenantSchema, generateSlug, type CreateTenantInput } from '../schemas'
@@ -512,8 +512,10 @@ function handleFormError(
 ) {
   const errorMessage = getErrorMessage(error, 'An unexpected error occurred. Please try again.')
 
-  // The API answers one "not available" for a taken and a reserved URL.
+  // The API answers one "not available" (409, ORGANIZATION_URL_NOT_AVAILABLE)
+  // for a taken and a reserved URL; the sign-up action passes on its sentence.
   if (
+    (error instanceof ApiClientError && error.code === 'ORGANIZATION_URL_NOT_AVAILABLE') ||
     errorMessage.includes('slug') ||
     errorMessage.includes('URL is not available') ||
     errorMessage.includes('already exists')

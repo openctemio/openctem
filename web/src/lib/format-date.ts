@@ -1,6 +1,7 @@
 import { format, formatDistanceToNow, type Locale } from 'date-fns'
 import { enUS, vi } from 'date-fns/locale'
 import { appLocale } from '@/lib/app-locale'
+import { toKnownDate } from '@/lib/known-date'
 
 const DATE_FNS_LOCALES = { en: enUS, vi } as const
 
@@ -20,11 +21,8 @@ export function dateFnsLocaleFor(locale?: string): Locale {
  * fallback string instead of throwing.
  */
 
-function toDate(value: string | number | Date | null | undefined): Date | null {
-  if (value === null || value === undefined || value === '') return null
-  const d = value instanceof Date ? value : new Date(value)
-  return Number.isNaN(d.getTime()) ? null : d
-}
+// Missing, invalid, zero (0001-01-01) and epoch (1970) times are "no date".
+const toDate = toKnownDate
 
 /**
  * Relative time ("3 days ago"), safe against missing/invalid input. Pass the

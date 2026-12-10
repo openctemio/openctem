@@ -426,11 +426,8 @@ func (h *ProxyPoolHandler) handleError(w http.ResponseWriter, err error) {
 		apierror.New(http.StatusConflict, apierror.Code(de.Code), de.Message).WriteJSON(w)
 	case errors.As(err, &de) && errors.Is(err, shared.ErrValidation):
 		apierror.New(http.StatusBadRequest, apierror.Code(de.Code), de.Message).WriteJSON(w)
-	case errors.Is(err, shared.ErrValidation):
-		apierror.BadRequest(cleanErrorMessage(err, "Invalid proxy pool")).WriteJSON(w)
 	default:
-		h.logger.Error("proxy pool service error", "error", sanitizeLogField(err.Error()))
-		apierror.InternalError(err).WriteJSON(w)
+		apierror.WriteServiceError(w, h.logger, err, "")
 	}
 }
 
