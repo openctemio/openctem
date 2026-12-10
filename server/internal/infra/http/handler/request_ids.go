@@ -38,6 +38,30 @@ func requestIDs(w http.ResponseWriter, field string, ids *[]string, limit int) b
 	return ok
 }
 
+// requestOrderedIDs is requestIDs for a list that states an order (display
+// order, reorder): a repeated id is a malformed request, not something to
+// merge, so it answers 400 instead of dropping the repeat. Ids that differ
+// only by surrounding space count as repeats.
+func requestOrderedIDs(w http.ResponseWriter, field string, ids *[]string, limit int) bool {
+	if len(*ids) > limit {
+		writeTooManyIDs(w, field, limit)
+		return false
+	}
+	seen := make(map[string]struct{}, len(*ids))
+	for _, s := range *ids {
+		s = strings.TrimSpace(s)
+		if s == "" {
+			continue
+		}
+		if _, dup := seen[s]; dup {
+			apierror.BadRequest(field + " lists an id more than once").WriteJSON(w)
+			return false
+		}
+		seen[s] = struct{}{}
+	}
+	return requestIDs(w, field, ids, limit)
+}
+
 func boundIDs(w http.ResponseWriter, field string, raw []string, limit int) ([]string, bool) {
 	if len(raw) == 0 {
 		return raw, true

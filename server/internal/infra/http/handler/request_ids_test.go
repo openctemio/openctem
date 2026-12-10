@@ -235,3 +235,25 @@ func jsonOf(v any) string {
 	}
 	return string(b)
 }
+
+func TestRequestOrderedIDs(t *testing.T) {
+	a, b := shared.NewID().String(), shared.NewID().String()
+	rec := httptest.NewRecorder()
+	got := []string{a, b}
+	if !requestOrderedIDs(rec, "ids", &got, 3) || len(got) != 2 || got[0] != a || got[1] != b {
+		t.Fatalf("distinct ids = %v, written %s", got, rec.Body.String())
+	}
+	for _, in := range [][]string{{a, a}, {a, b, " " + a + " "}} {
+		rec := httptest.NewRecorder()
+		l := in
+		if requestOrderedIDs(rec, "ids", &l, 5) || rec.Code != http.StatusBadRequest {
+			t.Errorf("repeat %v: code %d, want refused with 400", in, rec.Code)
+		}
+	}
+	rec = httptest.NewRecorder()
+	over := []string{a, b, "c", "d"}
+	if requestOrderedIDs(rec, "ids", &over, 3) {
+		t.Fatal("over the limit must be refused")
+	}
+	assertTooManyIDs(t, rec, 3)
+}
