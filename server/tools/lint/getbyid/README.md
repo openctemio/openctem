@@ -50,7 +50,7 @@ unscoped `GetByID` will fail CI.
 Category breakdown (per the April 2026 unscoped GetByID audit):
 
 - **Category A (annotated, `//getbyid:unsafe`):** user, tenant, session,
-  refresh_token, vulnerability, asset_type, tool, toolcategory,
+  refresh_token, vulnerability, asset_type, toolcategory,
   target_mapping, compliance_control, rule, rule_bundle, rule_source,
   asset_source, finding_source, finding_source_category, admin.
   These are global catalogs or primary-key-is-identity tables — safe
