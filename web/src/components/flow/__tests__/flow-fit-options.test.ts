@@ -4,7 +4,8 @@
  * right when the canvas offers it.
  */
 import { describe, it, expect } from 'vitest'
-import { READABLE_ZOOM, flowFitOptions, readableViewport } from '../flow-canvas'
+import { flowFitOptions, flowFitPadding } from '../flow-canvas'
+import { FLOW_NODE_TEXT_PX, FLOW_TEXT_FLOOR_PX, readableFit, readableMinZoom } from '../flow-zoom'
 
 const px = (v: string | number | undefined) => parseInt(String(v), 10)
 
@@ -25,21 +26,28 @@ describe('flowFitOptions', () => {
   })
 })
 
-describe('readableViewport', () => {
+describe('flowFitPadding', () => {
+  it('is flowFitOptions in px', () => {
+    expect(flowFitPadding(false)).toEqual({ top: 12, right: 12, bottom: 12, left: 56 })
+    expect(flowFitPadding(true).top).toBe(56)
+  })
+})
+
+describe('the canvas opening view (readableFit with the canvas padding)', () => {
   const box = { width: 880, height: 620 }
 
   it('keeps the ordinary centred fit when the graph fits at a readable zoom', () => {
-    expect(readableViewport({ x: 0, y: 0, width: 700, height: 300 }, box, false)).toBeNull()
+    const vp = readableFit({ x: 0, y: 0, width: 700, height: 300 }, box, flowFitPadding(false))!
+    expect(vp.zoom).toBe(1)
   })
 
   it('opens a wide graph at the readable zoom from its start, clear of the zoom stack', () => {
     // One path of five columns, 340 px apart: the fit would be about 0.5.
     const bounds = { x: -340, y: 0, width: 1540, height: 120 }
-    const vp = readableViewport(bounds, box, false)!
-    expect(vp.zoom).toBe(READABLE_ZOOM)
-    // Node text: 14 px titles and 12 px lines stay at least 12.9 and 11 px.
-    expect(14 * vp.zoom).toBeGreaterThanOrEqual(12.8)
-    expect(12 * vp.zoom).toBeGreaterThanOrEqual(11)
+    const vp = readableFit(bounds, box, flowFitPadding(false))!
+    expect(vp.zoom).toBe(readableMinZoom())
+    // Node text (12 px lines) stays at the 12 px floor.
+    expect(FLOW_NODE_TEXT_PX * vp.zoom).toBeGreaterThanOrEqual(FLOW_TEXT_FLOOR_PX)
     // The leftmost node starts right after the zoom stack's padding.
     expect(bounds.x * vp.zoom + vp.x).toBeCloseTo(px(flowFitOptions(false).padding.left))
     // Vertically centred in the frame.

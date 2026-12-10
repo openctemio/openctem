@@ -232,6 +232,9 @@ func (r *AutomationRepository) GetWithGraph(ctx context.Context, id shared.ID) (
 		}
 		w.Nodes = append(w.Nodes, node)
 	}
+	if err := nodesRows.Err(); err != nil {
+		return nil, fmt.Errorf("failed to load workflow nodes: %w", err)
+	}
 
 	// Load edges
 	edgesQuery := `
@@ -253,6 +256,9 @@ func (r *AutomationRepository) GetWithGraph(ctx context.Context, id shared.ID) (
 			return nil, err
 		}
 		w.Edges = append(w.Edges, edge)
+	}
+	if err := edgesRows.Err(); err != nil {
+		return nil, fmt.Errorf("failed to load workflow edges: %w", err)
 	}
 
 	return w, nil
@@ -557,6 +563,9 @@ func (r *AutomationRepository) ListActiveWithTriggerType(ctx context.Context, te
 		wfID := node.WorkflowID.String()
 		nodesByWorkflow[wfID] = append(nodesByWorkflow[wfID], node)
 	}
+	if err := nodesRows.Err(); err != nil {
+		return nil, fmt.Errorf("failed to load workflow nodes: %w", err)
+	}
 
 	// Batch load all edges for all workflows in a single query
 	edgesQuery := `
@@ -581,6 +590,9 @@ func (r *AutomationRepository) ListActiveWithTriggerType(ctx context.Context, te
 		}
 		wfID := edge.WorkflowID.String()
 		edgesByWorkflow[wfID] = append(edgesByWorkflow[wfID], edge)
+	}
+	if err := edgesRows.Err(); err != nil {
+		return nil, fmt.Errorf("failed to load workflow edges: %w", err)
 	}
 
 	// Assign nodes and edges to workflows: the published version's graph for

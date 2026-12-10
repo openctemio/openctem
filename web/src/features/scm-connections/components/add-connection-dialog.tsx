@@ -10,6 +10,7 @@ import { toast } from 'sonner'
 import { useTranslation } from '@/context/i18n-provider'
 
 import { Button } from '@/components/ui/button'
+import { IconButton } from '@/components/ui/icon-button'
 import {
   Dialog,
   DialogContent,
@@ -371,7 +372,12 @@ export function AddConnectionDialog({ open, onOpenChange, onSuccess }: AddConnec
                             }
                           }}
                         />
-                        <Button
+                        <IconButton
+                          label={
+                            showToken
+                              ? t('common.secret.hide', 'Hide value')
+                              : t('common.secret.show', 'Show value')
+                          }
                           type="button"
                           variant="ghost"
                           size="icon-sm"
@@ -383,7 +389,7 @@ export function AddConnectionDialog({ open, onOpenChange, onSuccess }: AddConnec
                           ) : (
                             <Eye className="h-4 w-4 text-muted-foreground" />
                           )}
-                        </Button>
+                        </IconButton>
                       </div>
                     </FormControl>
                     <FormDescription>

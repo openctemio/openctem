@@ -16,6 +16,8 @@
  * Design: server/docs/rfcs/RFC-045-websocket-auth.md (§5.5).
  */
 
+import { parseSnapshot, snapshotFromSummary, type SessionSnapshot } from '@/lib/auth/session-claims'
+
 export const AUTH_REFRESH_LOCK = 'openctem:auth-refresh'
 
 interface LockManagerLike {
@@ -41,8 +43,11 @@ export interface BrowserRefreshOutcome {
   status: number
   /** API error code on a refusal (REFRESH_TOKEN_REUSED, SESSION_EXPIRED, ...). */
   code?: string
-  /** The new access token; absent when another tab's refresh was reused. */
-  accessToken?: string
+  /**
+   * The refreshed session (user claims and expiry, never the token); absent
+   * when another tab's refresh was reused.
+   */
+  session?: SessionSnapshot
 }
 
 /** localStorage key holding when any tab last refreshed successfully (ms). */
@@ -50,7 +55,7 @@ export const AUTH_REFRESH_AT_KEY = 'openctem:auth-refresh-at'
 /** A refresh another tab finished this recently is reused, not repeated. */
 export const RECENT_REFRESH_MS = 10_000
 
-/** BroadcastChannel on which a tab announces the access token it refreshed. */
+/** BroadcastChannel on which a tab announces the session it refreshed. */
 export const AUTH_REFRESH_CHANNEL = 'openctem:auth-refresh'
 
 let inFlight: Promise<BrowserRefreshOutcome> | null = null
@@ -81,28 +86,29 @@ function channel(): BroadcastChannel | null {
   }
 }
 
-function announceRefresh(accessToken: string): void {
+function announceRefresh(session: SessionSnapshot): void {
   const ch = channel()
   if (!ch) return
   try {
-    ch.postMessage({ type: 'refreshed', accessToken })
+    ch.postMessage({ type: 'refreshed', session })
   } finally {
     ch.close()
   }
 }
 
 /**
- * Calls cb with the access token another tab of this origin refreshed, so
- * every tab's store follows one refresh. Returns false where BroadcastChannel
- * is unavailable. Same-origin only: any same-origin script can already read
- * an access token from /api/auth/refresh.
+ * Calls cb with the session another tab of this origin refreshed (user
+ * claims and expiry, never a token), so every tab's store follows one
+ * refresh. Returns false where BroadcastChannel is unavailable.
  */
-export function onRefreshedElsewhere(cb: (accessToken: string) => void): boolean {
+export function onRefreshedElsewhere(cb: (session: SessionSnapshot) => void): boolean {
   const ch = channel()
   if (!ch) return false
   ch.onmessage = (event: MessageEvent) => {
-    const data = event.data as { type?: unknown; accessToken?: unknown } | null
-    if (data?.type === 'refreshed' && typeof data.accessToken === 'string') cb(data.accessToken)
+    const data = event.data as { type?: unknown; session?: unknown } | null
+    if (data?.type !== 'refreshed') return
+    const session = parseSnapshot(data.session)
+    if (session) cb(session)
   }
   return true
 }
@@ -150,13 +156,14 @@ export function refreshSessionShared(
     }
     const body = (await response.json().catch(() => ({}))) as {
       success?: boolean
-      data?: { access_token?: string }
+      data?: { session?: unknown }
       error?: { code?: string }
     }
-    if (response.ok && body.success && body.data?.access_token) {
+    if (response.ok && body.success) {
       writeRefreshedAt(Date.now())
-      announceRefresh(body.data.access_token)
-      return { ok: true, status: response.status, accessToken: body.data.access_token }
+      const session = snapshotFromSummary(body.data?.session) ?? undefined
+      if (session) announceRefresh(session)
+      return { ok: true, status: response.status, session }
     }
     const outcome: BrowserRefreshOutcome = {
       ok: false,

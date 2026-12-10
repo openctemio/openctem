@@ -28,6 +28,7 @@ import type { Workflow, WorkflowVersion, WorkflowVersionStatus } from '@/lib/api
 import { Permission, useHasPermission } from '@/lib/permissions'
 import { useAutomationLabels } from '../lib/use-automation-labels'
 import { formatDay, usePersonName } from '../lib/use-person-name'
+import { EmptyState } from '@/features/shared/components/empty-state'
 
 const STATUS: Record<WorkflowVersionStatus, [string, string]> = {
   published: ['automations.version.status.published', 'Live'],
@@ -100,9 +101,7 @@ export function AutomationVersionsDialog({
                 ))}
               </div>
             ) : items.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                {t('automations.version.none', 'Not published yet.')}
-              </p>
+              <EmptyState card={false} title={t('automations.version.none', 'Not published yet')} />
             ) : (
               <ol className="divide-y rounded-lg border" data-testid="versions-list">
                 {items.map((v) => (

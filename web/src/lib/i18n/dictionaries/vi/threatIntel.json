@@ -129,7 +129,7 @@
   "threatIntel.iocs.emptyTitle": "Chưa có chỉ báo",
   "threatIntel.iocs.inactive": "Không hoạt động",
   "threatIntel.iocs.loadFailed": "Không tải được chỉ báo",
-  "threatIntel.iocs.matches.empty": "Chưa có sự kiện trực tiếp nào khớp với chỉ báo này.",
+  "threatIntel.iocs.matches.empty": "Chưa có sự kiện trực tiếp nào khớp với chỉ báo này",
   "threatIntel.iocs.matches.reopened": "Đã mở lại phát hiện",
   "threatIntel.iocs.matches.title": "Khớp thời gian chạy",
   "threatIntel.iocs.noAccessDescription": "Bạn cần quyền Xem thông tin mối đe dọa để xem danh mục chỉ báo.",

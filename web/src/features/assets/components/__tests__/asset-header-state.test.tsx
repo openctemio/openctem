@@ -98,6 +98,7 @@ describe('AssetScopeChip', () => {
             confidence: 100,
             humanDecided: false,
             scanAllowed: true,
+            scopeStatus: 'in_scope',
           },
         }}
       />
@@ -115,6 +116,16 @@ describe('AssetScopeChip', () => {
     })
     render(<AssetScopeChip asset={{ id: 'a2' }} />)
     expect(attributionMock.calls).toContain('a2')
+    expect(screen.getByText('Not in scope')).toBeInTheDocument()
+  })
+
+  it('without row triage, a scannable asset no entry covers is not called in scope', () => {
+    attributionMock.value = attribution({
+      active_checks_allowed: true,
+      scope_status: 'out_of_scope',
+    })
+    render(<AssetScopeChip asset={{ id: 'a5' }} />)
+    expect(screen.queryByText('In scope')).toBeNull()
     expect(screen.getByText('Not in scope')).toBeInTheDocument()
   })
 

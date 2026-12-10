@@ -1,4 +1,5 @@
 import { appLocale } from '@/lib/app-locale'
+import { toKnownDate } from '@/lib/known-date'
 /**
  * Number, percentage, duration and time formatting for dashboard figures.
  * Everything is locale-aware (Intl), so "1,234" in English is "1.234" in
@@ -48,6 +49,33 @@ export function formatPercent(
     minimumFractionDigits: 0,
     maximumFractionDigits: digits,
   }).format(pct / 100)
+}
+
+/** A share limited to 0..1; non-finite values are 0. */
+export function clampRate(rate: number): number {
+  if (!Number.isFinite(rate)) return rate === Number.POSITIVE_INFINITY ? 1 : 0
+  return Math.min(Math.max(rate, 0), 1)
+}
+
+/**
+ * The share part/total as a fraction in 0..1, or null when total is not
+ * positive (no runs yet). Counters that drifted (more successes than runs)
+ * never give more than 1.
+ */
+export function rateOf(part: number, total: number): number | null {
+  if (!Number.isFinite(total) || total <= 0 || !Number.isFinite(part)) return null
+  return clampRate(part / total)
+}
+
+/**
+ * A rate given as a fraction in 0..1 (the API's unit for success, detection
+ * and prevention rates), written as a percentage through formatPercent. The
+ * value is clamped first, so a bad stored value never prints above 100 % or
+ * below 0 %. Null and NaN are "—".
+ */
+export function formatRate(rate: number | null | undefined, locale: string = appLocale()): string {
+  if (rate == null || Number.isNaN(rate)) return '—'
+  return formatPercent(clampRate(rate) * 100, locale)
 }
 
 export type DurationUnit = 'second' | 'minute' | 'hour' | 'day' | 'year'
@@ -222,8 +250,8 @@ export function formatRelativeTime(
   /** `short` or `narrow` ("5m ago") for one-line meta text on narrow screens. */
   style: Intl.RelativeTimeFormatStyle = 'long'
 ): string {
-  const d = date == null ? null : typeof date === 'string' ? new Date(date) : date
-  if (!d || Number.isNaN(d.getTime())) return '—'
+  const d = toKnownDate(date)
+  if (!d) return '—'
   let value = (d.getTime() - now.getTime()) / 1000
   let rtf: Intl.RelativeTimeFormat
   try {
@@ -250,8 +278,8 @@ export function formatTimeAgo(
   now: Date = new Date(),
   style: Intl.RelativeTimeFormatStyle = 'long'
 ): string {
-  const d = date == null ? null : typeof date === 'string' ? new Date(date) : date
-  if (!d || Number.isNaN(d.getTime())) return '—'
+  const d = toKnownDate(date)
+  if (!d) return '—'
   return formatRelativeTime(d.getTime() > now.getTime() ? now : d, locale, now, style)
 }
 
@@ -260,8 +288,8 @@ export function formatCalendarDate(
   date: string | Date | null | undefined,
   locale: string = appLocale()
 ): string {
-  const d = date == null ? null : typeof date === 'string' ? new Date(date) : date
-  if (!d || Number.isNaN(d.getTime())) return '—'
+  const d = toKnownDate(date)
+  if (!d) return '—'
   try {
     return new Intl.DateTimeFormat(locale, { dateStyle: 'medium' }).format(d)
   } catch {
@@ -274,8 +302,8 @@ export function formatAbsoluteTime(
   date: string | Date | null | undefined,
   locale: string = appLocale()
 ): string {
-  const d = date == null ? null : typeof date === 'string' ? new Date(date) : date
-  if (!d || Number.isNaN(d.getTime())) return ''
+  const d = toKnownDate(date)
+  if (!d) return ''
   try {
     return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(d)
   } catch {
@@ -288,8 +316,8 @@ export function ageMs(
   asOf: string | Date | null | undefined,
   now: Date = new Date()
 ): number | null {
-  const d = asOf == null ? null : typeof asOf === 'string' ? new Date(asOf) : asOf
-  if (!d || Number.isNaN(d.getTime())) return null
+  const d = toKnownDate(asOf)
+  if (!d) return null
   return now.getTime() - d.getTime()
 }
 
