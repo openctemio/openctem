@@ -101,6 +101,7 @@ func hasPrefix(p string, prefixes []string) bool {
 // has no oct_ authenticator; the route source says so).
 var sessionOnly = map[string]bool{
 	"/api/v1/announcements": true, "/api/v1/version": true, "/api/v1/module-presets": true,
+	"/api/v1/licenses": true,
 }
 
 // handlerGates are checks a handler adds after the route gate, which the
@@ -113,7 +114,18 @@ var handlerGates = map[string]struct {
 	"GET /api/v1/ctem-cycles/metrics/trend": {"organization-wide figures", orgWide},
 	"GET /api/v1/ctem-cycles/{id}/metrics":  {"organization-wide figures", orgWide},
 	"GET /api/v1/dashboard/program-metrics": {"organization-wide figures", orgWide},
+	// Discovery management counts every asset of the organization and acts on
+	// all of them: an unrestricted data scope (docs/architecture/easm.md).
+	"GET /api/v1/attack-surface/discovery":         {"discovery needs an unrestricted data scope", fullScope},
+	"GET /api/v1/attack-surface/discovery/export":  {"discovery needs an unrestricted data scope", fullScope},
+	"POST /api/v1/attack-surface/discovery/run":    {"discovery needs an unrestricted data scope", fullScope},
+	"POST /api/v1/attack-surface/discovery/cancel": {"discovery needs an unrestricted data scope", fullScope},
+	// A list without a page key is the findings list: its read permission
+	// decides, not the route's any-of over every list that has views.
+	"GET /api/v1/views": {"the default page is the findings list", func(p *principal) bool { return p.adminBypass || p.perms["findings:read"] }},
 }
+
+func fullScope(p *principal) bool { return p.adminBypass || p.fullData }
 
 func orgWide(p *principal) bool { return p.adminBypass || p.fullData || p.perms["dashboards:org:view"] }
 
@@ -210,6 +222,9 @@ func expected(r route, p *principal) (verdict, string) { //nolint:cyclop // one 
 			return vAllow, "signed-in route"
 		}
 		if passes(p, r.Gate, false) {
+			if hg, ok := handlerGates[r.key()]; ok && !hg.ok(p) {
+				return vDeny, "handler check: " + hg.why
+			}
 			return vAllow, "key scopes (narrowed to the owner) pass the gate"
 		}
 		return vDeny, "key scopes miss the gate"
