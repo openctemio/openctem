@@ -205,6 +205,9 @@ func (h *EASMHandler) Decide(w http.ResponseWriter, r *http.Request) {
 		apierror.BadRequest("note is too long").WriteJSON(w)
 		return
 	}
+	if !requestIDs(w, "asset_ids", &req.AssetIDs, easmapp.MaxDecisionBatch) {
+		return
+	}
 	userID := middleware.GetUserID(ctx)
 	res, err := h.review.DecideNamesAs(ctx, tenantID, req.AssetIDs, req.AssetNames, attribution.State(req.State), confirmActor(ctx))
 	if err != nil {

@@ -77,6 +77,7 @@
   "errors.TENANT_REQUIRED": "Thao tác này cần một tổ chức. Hãy chấp nhận lời mời hoặc tạo tổ chức trước.",
   "errors.TICKET_BELOW_THRESHOLD": "Phát hiện này thấp hơn ngưỡng tạo phiếu.",
   "errors.TICKET_EGRESS_REFUSED": "Chính sách dữ liệu của tổ chức không cho phép gửi nội dung này tới dịch vụ phiếu.",
+  "errors.TOO_MANY_IDS": "Quá nhiều mục trong một yêu cầu: tối đa {max}. Thu hẹp lựa chọn.",
   "errors.UNAUTHORIZED": "Phiên đăng nhập đã kết thúc. Đăng nhập để tiếp tục.",
   "errors.UNAUTHORIZED.action": "Đăng nhập",
   "errors.UNPROCESSABLE_ENTITY": "Một số giá trị không hợp lệ.",

@@ -712,6 +712,9 @@ func (h *CTEMCycleHandler) LinkProfile(w http.ResponseWriter, r *http.Request) {
 		apierror.BadRequest("invalid request body").WriteJSON(w)
 		return
 	}
+	if !requestIDs(w, "profile_ids", &req.ProfileIDs, maxSettingRequestIDs) {
+		return
+	}
 
 	if !h.cycleBelongsToTenant(r.Context(), w, tenantID, id) {
 		return

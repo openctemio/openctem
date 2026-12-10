@@ -77,6 +77,7 @@
   "errors.TENANT_REQUIRED": "This needs an organization. Accept an invitation or create one first.",
   "errors.TICKET_BELOW_THRESHOLD": "This finding is below the ticketing threshold.",
   "errors.TICKET_EGRESS_REFUSED": "The organization's data policy does not allow sending this to the ticketing service.",
+  "errors.TOO_MANY_IDS": "Too many items in one request: at most {max}. Narrow the selection.",
   "errors.UNAUTHORIZED": "Your session ended. Sign in to continue.",
   "errors.UNAUTHORIZED.action": "Sign in",
   "errors.UNPROCESSABLE_ENTITY": "Some values are not valid.",

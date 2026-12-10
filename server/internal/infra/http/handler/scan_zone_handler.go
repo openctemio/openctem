@@ -414,6 +414,9 @@ func (h *ScanZoneHandler) Preview(w http.ResponseWriter, r *http.Request) {
 		apierror.BadRequest("Invalid request body").WriteJSON(w)
 		return
 	}
+	if !requestIDs(w, "asset_group_ids", &req.AssetGroupIDs, maxSettingRequestIDs) {
+		return
+	}
 	in := scanapp.ZoneRoutingPreviewInput{
 		TenantID:      middleware.GetTenantID(r.Context()),
 		UserID:        middleware.GetUserID(r.Context()),
