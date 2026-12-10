@@ -1653,6 +1653,12 @@ type CheckScopeRequest struct {
 	// that scanner probes at: the tier its create and trigger check, so the
 	// preview of an intrusive scanner shows the targets they would refuse.
 	ScannerName string `json:"scanner_name" validate:"omitempty,max=100"`
+	// ScanZoneID is the scan zone the scan picked: the targets are checked
+	// inside that zone alone, as a trigger of such a scan routes them (a
+	// target several sites' zones hold is then not ambiguous). Empty is
+	// Automatic routing. A zone that is not the organization's refuses every
+	// target as outside the zone.
+	ScanZoneID string `json:"scan_zone_id" validate:"omitempty,uuid"`
 }
 
 // ScopeCheckVia is what authorizes an allowed target.
@@ -1779,8 +1785,17 @@ func (h *ScopeHandler) CheckScope(w http.ResponseWriter, r *http.Request) {
 	case req.ScannerName != "":
 		tier = int(scansvc.ProbeTier(req.ScannerName))
 	}
+	var pinnedZone *shared.ID
+	if req.ScanZoneID != "" {
+		zid, err := shared.IDFromString(req.ScanZoneID)
+		if err != nil {
+			apierror.BadRequest("scan_zone_id must be a UUID").WriteJSON(w)
+			return
+		}
+		pinnedZone = &zid
+	}
 	outcome, err := h.dryRun.DryRun(ctx, scansvc.DryRunInput{TenantID: tid, Targets: req.Targets, AssetIDs: assetIDs,
-		SensorPreference: req.SensorPreference, Tier: tier, Tool: req.ScannerName})
+		SensorPreference: req.SensorPreference, Tier: tier, Tool: req.ScannerName, ZoneID: pinnedZone})
 	if err != nil {
 		h.handleServiceError(w, "Scope check", err)
 		return

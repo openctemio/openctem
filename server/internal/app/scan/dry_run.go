@@ -40,6 +40,10 @@ type DryRunInput struct {
 	// Tool is the scanner of a single scan ("" for a workflow): the tenant
 	// sensor that would take the job must run it.
 	Tool string
+	// ZoneID is the scan zone the scan picked (the zone picker), or nil for
+	// Automatic routing: the targets are routed inside it alone, as the
+	// trigger routes them, so a target several sites hold is not ambiguous.
+	ZoneID *shared.ID
 }
 
 // DryRunResult is the gate's answer for one target or asset.
@@ -274,7 +278,7 @@ func (s *Service) dryRunResults(ctx context.Context, in DryRunInput, routing *Dr
 	// tool's when the platform knows it, else the asked tier.
 	sensorTier := toolTier(in.Tool, int(tier))
 	res, err := s.ResolveDispatchTargets(ctx, DispatchTargetsInput{TenantID: in.TenantID, Targets: remaining, Assets: dispatchAssets, DryRun: true, Tier: &tier, Placement: place, MaxRangeHostBits: rangeBits,
-		ZoneSensorTier: &sensorTier})
+		ZoneSensorTier: &sensorTier, PinnedZoneID: in.ZoneID})
 	if err != nil {
 		return nil, err
 	}

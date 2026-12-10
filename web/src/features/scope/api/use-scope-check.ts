@@ -93,7 +93,7 @@ export function useScopeCheck(targets: readonly string[], opts: UseScopeCheckOpt
   const { currentTenant } = useTenant()
   const { can } = usePermissions()
   const available = can(Permission.ScopeRead)
-  const { enabled = true, sensor_preference, tier, scanner_name } = opts
+  const { enabled = true, sensor_preference, tier, scanner_name, scan_zone_id } = opts
   const list = normalizeCheckTargets(targets)
   const key =
     currentTenant && available && enabled && list.length > 0
@@ -103,6 +103,7 @@ export function useScopeCheck(targets: readonly string[], opts: UseScopeCheckOpt
           sensor_preference ?? '',
           tier ?? '',
           scanner_name ?? '',
+          scan_zone_id ?? '',
           ...list,
         ]
       : null
@@ -111,11 +112,15 @@ export function useScopeCheck(targets: readonly string[], opts: UseScopeCheckOpt
     error,
     isLoading,
     mutate,
-  } = useSWR(key, () => checkScopeAt(list, { sensor_preference, tier, scanner_name }), {
-    revalidateOnFocus: false,
-    keepPreviousData: true,
-    shouldRetryOnError: false,
-  })
+  } = useSWR(
+    key,
+    () => checkScopeAt(list, { sensor_preference, tier, scanner_name, scan_zone_id }),
+    {
+      revalidateOnFocus: false,
+      keepPreviousData: true,
+      shouldRetryOnError: false,
+    }
+  )
   const data = answer?.results
   // Stable between renders while the answer is unchanged, so tables can put
   // `resultFor` in their column memo.

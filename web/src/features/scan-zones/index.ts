@@ -9,6 +9,7 @@ export {
   ScanZonePicker,
   ZoneRoutingPreview,
 } from './components/zone-routing-preview'
+export { useZoneRoutingPreview } from './hooks/use-zone-routing-preview'
 export { toZonePreviewRequest } from './lib/preview-request'
 export { RunDispatchPanel } from './components/run-dispatch-panel'
 export { scanZoneErrorCode, scanZoneErrorHint, triggerErrorHint } from './lib/errors'

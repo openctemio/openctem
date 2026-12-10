@@ -265,6 +265,12 @@ export function ReviewStep({
               ) : null}
             </span>
           )}
+          {review.neverCount > 0 && (
+            <span className="mt-1 flex items-center gap-1 text-xs text-warning">
+              <AlertTriangle className="h-3.5 w-3.5" aria-hidden />
+              {t('scans.review.neverOpens', undefined, { count: review.neverCount })}
+            </span>
+          )}
         </Row>
         <Row title={t('scans.review.rowRunsOn')} step="basic" onEdit={onEdit}>
           {t(
