@@ -19,6 +19,8 @@ import { Textarea } from '@/components/ui/textarea'
 import { Label } from '@/components/ui/label'
 import { BulkActionBar, GatedButton } from '@/features/shared'
 import { Permission, useHasPermission } from '@/lib/permissions'
+import type { ActionGate } from '@/features/shared/lib/action-gate'
+import { useRouteGate } from '@/features/shared/hooks/use-route-gate'
 import { cn } from '@/lib/utils'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import {
@@ -52,6 +54,23 @@ type ActionType = ExposureActionType
  */
 export const APPROVE_REQUIRED_REASON =
   'Accepting a risk or marking a false positive needs approval rights (findings:approve). Ask an owner or administrator.'
+
+/**
+ * Whether the caller may start progress, resolve or reactivate an exposure,
+ * from the API's own route gates (findings write and exposure triage): a
+ * viewer sees these disabled with the permission they lack, before any dialog
+ * opens, not a refusal after Start.
+ */
+export function useExposureStateGates(): {
+  start: ActionGate
+  resolve: ActionGate
+  reactivate: ActionGate
+} {
+  const start = useRouteGate('POST /api/v1/exposures/{id}/start-progress')
+  const resolve = useRouteGate('POST /api/v1/exposures/{id}/resolve')
+  const reactivate = useRouteGate('POST /api/v1/exposures/{id}/reactivate')
+  return { start, resolve, reactivate }
+}
 
 /** Whether the current user may accept risk / mark false positive. */
 export function useCanApproveExposures(): boolean {
@@ -294,6 +313,7 @@ export function ExposureQuickActions({
 }: ExposureQuickActionsProps) {
   const [actionType, setActionType] = useState<ActionType | null>(null)
   const canApprove = useCanApproveExposures()
+  const gates = useExposureStateGates()
   const { t } = useTranslation()
 
   const isOpen = exposure.state === 'active' || exposure.state === 'in_progress'
@@ -304,20 +324,38 @@ export function ExposureQuickActions({
         {isOpen ? (
           <>
             {exposure.state === 'active' ? (
-              <Button size="sm" variant="outline" onClick={() => setActionType('start_progress')}>
+              <GatedButton
+                size="sm"
+                variant="outline"
+                allowed={gates.start.allowed}
+                reason={gates.start.reason}
+                onClick={() => setActionType('start_progress')}
+              >
                 <PlayCircle className="me-1 h-4 w-4" />
                 {t('exposures.quick.start', 'Start progress')}
-              </Button>
+              </GatedButton>
             ) : (
-              <Button size="sm" variant="outline" onClick={() => setActionType('reactivate')}>
+              <GatedButton
+                size="sm"
+                variant="outline"
+                allowed={gates.reactivate.allowed}
+                reason={gates.reactivate.reason}
+                onClick={() => setActionType('reactivate')}
+              >
                 <RefreshCw className="me-1 h-4 w-4" />
                 {t('exposures.quick.stop', 'Stop progress')}
-              </Button>
+              </GatedButton>
             )}
-            <Button size="sm" variant="outline" onClick={() => setActionType('resolve')}>
+            <GatedButton
+              size="sm"
+              variant="outline"
+              allowed={gates.resolve.allowed}
+              reason={gates.resolve.reason}
+              onClick={() => setActionType('resolve')}
+            >
               <Check className="me-1 h-4 w-4" />
               {t('exposures.quick.resolve', 'Resolve')}
-            </Button>
+            </GatedButton>
             <GatedButton
               size="sm"
               variant="outline"
@@ -340,10 +378,16 @@ export function ExposureQuickActions({
             </GatedButton>
           </>
         ) : (
-          <Button size="sm" variant="outline" onClick={() => setActionType('reactivate')}>
+          <GatedButton
+            size="sm"
+            variant="outline"
+            allowed={gates.reactivate.allowed}
+            reason={gates.reactivate.reason}
+            onClick={() => setActionType('reactivate')}
+          >
             <RefreshCw className="me-1 h-4 w-4" />
             {t('exposures.quick.reactivate', 'Reactivate')}
-          </Button>
+          </GatedButton>
         )}
       </div>
 
@@ -393,6 +437,7 @@ export function useExposureBulkActions({
   const { t } = useTranslation()
   const [reason, setReason] = useState('')
   const canApprove = useCanApproveExposures()
+  const gates = useExposureStateGates()
 
   const count = selectedIds.length
 
@@ -471,15 +516,17 @@ export function useExposureBulkActions({
 
   const actions = (
     <>
-      <Button
+      <GatedButton
         size="sm"
         variant="ghost"
+        allowed={gates.resolve.allowed}
+        reason={gates.resolve.reason}
         onClick={() => setResolveOpen(true)}
         disabled={isProcessing}
       >
         {isProcessing ? <Loader2 className="animate-spin" aria-hidden /> : <Check aria-hidden />}
         {t('exposures.quick.resolve', 'Resolve')}
-      </Button>
+      </GatedButton>
       <GatedButton
         size="sm"
         variant="ghost"

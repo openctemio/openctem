@@ -5,7 +5,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslation } from '@/context/i18n-provider'
 import { CellText, DataTableRowActions, RelativeTime } from '@/features/shared'
 import { ExposureThreatPills } from './exposure-enrichment'
-import { APPROVE_REQUIRED_REASON } from './exposure-state-actions'
+import { APPROVE_REQUIRED_REASON, useExposureStateGates } from './exposure-state-actions'
 import { ExposureStateBadge } from './exposure-state-badge'
 import { PendingDispositionBadge } from './pending-disposition'
 import { ExposureSeverityCell, ExposureSummaryLine } from './exposure-summary'
@@ -266,6 +266,7 @@ export function ExposureRowMenu({
   handlers: ExposureColumnHandlers
 }) {
   const { t } = useTranslation()
+  const gates = useExposureStateGates()
   return (
     <div onClick={(e) => e.stopPropagation()}>
       <DataTableRowActions
@@ -287,17 +288,23 @@ export function ExposureRowMenu({
                       icon: PlayCircle,
                       onClick: () => handlers.onStartProgress?.(exposure),
                       separatorBefore: true,
+                      disabled: !gates.start.allowed,
+                      disabledReason: gates.start.reason,
                     }
                   : {
                       label: t('exposures.quick.stop', 'Stop progress'),
                       icon: RefreshCw,
                       onClick: () => handlers.onReactivate(exposure),
                       separatorBefore: true,
+                      disabled: !gates.reactivate.allowed,
+                      disabledReason: gates.reactivate.reason,
                     },
                 {
                   label: t('exposures.action.resolveButton', 'Mark resolved'),
                   icon: Check,
                   onClick: () => handlers.onResolve(exposure),
+                  disabled: !gates.resolve.allowed,
+                  disabledReason: gates.resolve.reason,
                 },
                 {
                   label: t('exposures.action.acceptButton', 'Accept risk'),
@@ -320,6 +327,8 @@ export function ExposureRowMenu({
                   icon: RefreshCw,
                   onClick: () => handlers.onReactivate(exposure),
                   separatorBefore: true,
+                  disabled: !gates.reactivate.allowed,
+                  disabledReason: gates.reactivate.reason,
                 },
               ]),
           ...(handlers.onChangeSeverity
