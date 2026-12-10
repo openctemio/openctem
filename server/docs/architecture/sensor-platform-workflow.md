@@ -536,7 +536,7 @@ sequenceDiagram
 | Disable | paused: no new work, held commands released (routed work re-queued, the rest failed, late writes fenced), heartbeat still answered | `service.go:DisableSensor`, `postgres/command_lease.go:ReleaseHeldBySensor` |
 | Revoke | final: authentication refused, held commands released, signing keys revoked; disable and activate refuse a revoked sensor | `service.go:RevokeSensor` |
 | Delete | row removed (step-up); keys, grants and events cascade; commands keep their history with no holder | `service.go:DeleteSensor` |
-| Host side | `sensors.sh remove [--purge]` removes the container; revoke in the console | sensor `deploy/multi/sensors.sh` |
+| Host side | `sensors.sh remove [--purge]` removes the container; revoke in the console | the sensor repository's `sensors.sh` |
 
 ## 15. Failure and edge-case matrix
 

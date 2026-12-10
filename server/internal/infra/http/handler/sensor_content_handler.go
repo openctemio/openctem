@@ -247,13 +247,8 @@ func (h *SensorContentHandler) fail(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, sensorapp.ErrContentRefreshUnsupported):
 		apierror.Conflict("The sensor does not support content refresh: it reports no content it manages, or it is disabled.").WriteJSON(w)
-	case errors.Is(err, shared.ErrNotFound):
-		apierror.NotFound("Sensor").WriteJSON(w)
-	case errors.Is(err, shared.ErrValidation):
-		apierror.BadRequest(err.Error()).WriteJSON(w)
 	default:
-		h.logger.Error("sensor content request failed", "error", logger.SanitizeError(err))
-		apierror.InternalError(err).WriteJSON(w)
+		apierror.WriteServiceError(w, h.logger, err, "Sensor")
 	}
 }
 

@@ -9,6 +9,7 @@
  */
 
 import { useTranslation } from '@/context/i18n-provider'
+import { EmptyDue } from '@/features/shared/components/empty-due'
 import { SeverityBadge } from '@/features/shared/components/severity-badge'
 import type { Severity } from '@/features/shared/types'
 import type { QueryBreakdown, QueryStats, QueryTaskPreview } from '../api/use-task-query'
@@ -124,7 +125,7 @@ export function QueryPreviewPanel({
               <dt className="text-muted-foreground text-xs">
                 {t('remediationQuery.preview.earliest')}
               </dt>
-              <dd>{earliest ?? t('remediationQuery.preview.noDeadline')}</dd>
+              <dd>{earliest ?? <EmptyDue />}</dd>
             </div>
             <div>
               <dt className="text-muted-foreground text-xs">
@@ -190,7 +191,7 @@ export function QueryPreviewPanel({
                         {s.asset_name}
                       </td>
                       <td className="py-1 whitespace-nowrap">
-                        {formatDate(s.sla_deadline) ?? '-'}
+                        {formatDate(s.sla_deadline) ?? <EmptyDue />}
                       </td>
                     </tr>
                   ))}

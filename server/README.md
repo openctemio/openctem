@@ -9,7 +9,7 @@ Backend API for the OpenCTEM Continuous Threat Exposure Management platform. Bui
 
 ## Features
 
-### Asset Management (35 asset types)
+### Asset Management (the asset types are listed in `pkg/domain/asset`)
 - External Attack Surface: Domains, Subdomains, Certificates, IPs
 - Applications: Websites, APIs, Mobile Apps, Services
 - Cloud: Cloud Accounts, Compute, Storage, Serverless, Container Registry
@@ -26,14 +26,14 @@ Backend API for the OpenCTEM Continuous Threat Exposure Management platform. Bui
 - SLA policy enforcement with escalation
 
 ### Scanning
-- 30+ scanner integrations via Agent SDK (Nuclei, Trivy, Semgrep, Betterleaks, Nmap, etc.)
+- Scanner integrations through the sensor SDK (Nuclei, Trivy, Semgrep, Betterleaks, Nmap, etc.)
 - Pipeline-based scan orchestration with multi-step workflows
-- Platform agents with lease-based lifecycle management
-- Bootstrap token authentication for agent self-registration
+- Sensors claim scan work from the platform under leases
+- Sensor pairing: a person approves each new sensor, which then holds its own key (`docs/architecture/sensor-pairing.md`)
 
 ### Access Control
 - 2-layer RBAC: Permissions (what you can DO) + Groups (what you can SEE)
-- 164 granular permissions across all modules
+- Granular permissions across all modules (the catalog is `pkg/domain/permission/permission.go`)
 - Real-time permission sync via Redis
 - OAuth2 (Google, GitHub, Microsoft) + OIDC (Keycloak)
 
@@ -44,7 +44,7 @@ Backend API for the OpenCTEM Continuous Threat Exposure Management platform. Bui
 - Compliance: PCI-DSS, HIPAA, SOC2, GDPR, ISO27001, NIST, FedRAMP, CCPA
 
 ### Observability
-- Prometheus metrics (HTTP, Redis, Pipeline, Scan, Agent, Finding)
+- Prometheus metrics (HTTP, Redis, Pipeline, Scan, Sensor, Finding)
 - Structured logging (slog)
 - Audit logging with tenant isolation
 
@@ -80,20 +80,20 @@ server/
 │       ├── controller/        # Background jobs
 │       └── telemetry/         # Tracing
 ├── pkg/
-│   ├── domain/                # Domain models (35+ entities)
+│   ├── domain/                # Domain models
 │   │   ├── asset/             # Asset entity, risk scoring, value objects
 │   │   ├── vulnerability/     # Finding, approval, suppression
 │   │   ├── scan/              # Scan orchestration
-│   │   ├── agent/             # Platform agents, bootstrap tokens
-│   │   ├── workflow/          # Workflow engine
-│   │   ├── pipeline/          # Scan pipelines
-│   │   └── ...                # 25+ more domains
+│   │   ├── sensor/            # Sensors, pairing, API keys
+│   │   ├── scanworkflow/      # Scan workflows
+│   │   ├── scanrun/           # Scan runs
+│   │   └── ...                # More domains
 │   ├── jwt/                   # Token generation/validation
 │   ├── crypto/                # AES-256-GCM encryption
 │   ├── validator/             # Input validation + SSRF protection
 │   ├── password/              # bcrypt hashing
 │   └── pagination/            # Cursor/offset pagination
-├── migrations/                # 156 sequential migrations
+├── migrations/                # Sequential migrations (baseline plus incremental)
 ├── tests/
 │   ├── unit/                  # Unit tests (100+ files)
 │   ├── integration/           # Integration tests
@@ -297,14 +297,12 @@ make security-scan   # Run security scan (semgrep + betterleaks + trivy)
 
 See `/docs` endpoint for complete OpenAPI documentation.
 
-### Platform Agents
+### Sensors
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| POST | `/api/v1/platform/register` | Agent self-registration |
-| PUT | `/api/v1/platform/lease` | Renew agent lease |
-| POST | `/api/v1/platform/poll` | Long-poll for jobs |
-| POST | `/api/v1/platform/jobs/{id}/result` | Submit job results |
+Sensors speak the `/api/v2/sensor` protocol (results, commands, heartbeat). A new
+sensor is paired through `/api/v1/sensor-pairings` (approved by a person) and
+`/api/v2/sensor/pairings` (signed by the sensor's own key). See
+`docs/architecture/sensors.md` and `docs/architecture/sensor-pairing.md`.
 
 ## Deployment
 

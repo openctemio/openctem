@@ -137,8 +137,11 @@ func (s *Service) CloneSystemTemplate(ctx context.Context, input CloneSystemTemp
 	if len(clone.Steps) > 0 {
 		if err := s.stepRepo.CreateBatch(ctx, clone.Steps); err != nil {
 			// Cleanup on failure
-			_ = s.templateRepo.Delete(ctx, clone.ID)
-			return nil, fmt.Errorf("failed to create cloned steps: %w", err)
+			stepsErr := fmt.Errorf("failed to create cloned steps: %w", err)
+			if delErr := s.templateRepo.Delete(ctx, clone.ID); delErr != nil {
+				stepsErr = errors.Join(stepsErr, fmt.Errorf("remove partial clone: %w", delErr))
+			}
+			return nil, stepsErr
 		}
 	}
 

@@ -316,7 +316,7 @@ export function GroupQuickView({
             <DetailSection title={t('assetGroups.quickView.details', 'Details')}>
               <DetailFieldGrid>
                 <DetailField label={t('assetGroups.detail.owner', 'Owner')}>
-                  {group.owner || t('assetGroups.detail.notAssigned', 'Not assigned')}
+                  {group.owner || t('assetGroups.detail.unassigned', 'Unassigned')}
                 </DetailField>
                 <DetailField label={t('assetGroups.detail.info.created', 'Created')}>
                   {formatDate(new Date(group.createdAt))}

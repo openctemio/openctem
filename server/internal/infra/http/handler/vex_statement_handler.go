@@ -128,8 +128,7 @@ func (h *VEXStatementHandler) handleError(w http.ResponseWriter, err error) {
 	case errors.Is(err, shared.ErrValidation), errors.Is(err, pagination.ErrInvalid):
 		apierror.BadRequest(vexPublicMessage(err)).WriteJSON(w)
 	default:
-		h.logger.Error("vex statement service error", "error", strings.NewReplacer("\n", " ", "\r", " ").Replace(err.Error()))
-		apierror.InternalError(err).WriteJSON(w)
+		apierror.WriteServiceError(w, h.logger, err, "")
 	}
 }
 

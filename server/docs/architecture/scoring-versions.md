@@ -390,7 +390,6 @@ Planned: the "why this priority / score" panels showing the version and
 - `internal/app/asset/risk_preview.go`, `internal/app/finding/priority_preview.go`
 - `internal/infra/controller/risk_snapshot.go`, `internal/infra/postgres/dashboard_repository.go` (trend markers)
 - `web/src/features/organization/components/scoring-impact-dialog.tsx`
-- `web/src/features/dashboard/components/ctem/scoring-change-note.tsx`
 - `internal/app/finding/scoring_summary.go`, `migrations/*_scoring_change_impacts.up.sql`
 - `tests/integration/scoring_versions_test.go`, `tests/integration/sla_tighten_only_test.go`,
   `tests/integration/scoring_preview_test.go`, `tests/integration/scoring_trend_test.go`,

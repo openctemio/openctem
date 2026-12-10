@@ -68,6 +68,9 @@ func (f *Filler) Excluded(t *Table) string {
 
 // Run fills every eligible table in foreign-key order.
 func (f *Filler) Run(ctx context.Context) error {
+	if f.TenantID == "" || f.TenantID == systemTenantID {
+		return errors.New("the filler needs a synthetic tenant (never the system tenant)")
+	}
 	f.Results = map[string]*TableResult{}
 	f.scopes = map[string]string{}
 	order := topoOrder(f.S)
@@ -211,8 +214,28 @@ func (f *Filler) loadPools(ctx context.Context) error {
 	return nil
 }
 
-// candidates returns parent key tuples a foreign key may point at.
-func (f *Filler) candidates(ctx context.Context, fk ForeignKey) ([][]string, error) {
+// parentWhere is the predicate (alias x, tenant $1) on the parent rows a
+// foreign key of child may point at. A platform row (no tenant, e.g. a
+// built-in role) is a valid parent only when the child row carries its own
+// tenant_id: a child without one (a role's permission, a framework's
+// control) belongs to whatever its parent belongs to, so a row under a
+// platform parent would change the platform for every organization. Rows of
+// the system tenant are never parents (the tenant is always the synthetic
+// one, never the system tenant: Run refuses it).
+func parentWhere(child, parent *Table, refScope string) (string, bool) {
+	switch {
+	case parent.HasTenant && child.HasTenant:
+		return "(x.tenant_id = $1 OR x.tenant_id IS NULL)", true
+	case parent.HasTenant:
+		return "x.tenant_id = $1", true
+	case refScope != "":
+		return strings.ReplaceAll(refScope, "$1::uuid[]", "ARRAY[$1]::uuid[]"), true
+	}
+	return "true", false
+}
+
+// candidates returns parent key tuples a foreign key of child may point at.
+func (f *Filler) candidates(ctx context.Context, child *Table, fk ForeignKey) ([][]string, error) {
 	p := f.S.Tables[fk.RefTable]
 	if p == nil {
 		return nil, fmt.Errorf("unknown table %s", fk.RefTable)
@@ -221,7 +244,7 @@ func (f *Filler) candidates(ctx context.Context, fk ForeignKey) ([][]string, err
 	for i, c := range fk.RefCols {
 		cols[i] = "x." + quoteIdent(c) + "::text"
 	}
-	where := "true"
+	var where string
 	args := []any{}
 	switch {
 	case fk.RefTable == tblTenants:
@@ -236,13 +259,11 @@ func (f *Filler) candidates(ctx context.Context, fk ForeignKey) ([][]string, err
 		if fk.RefTable == tblUsers {
 			args = append(args, f.TenantID)
 		}
-	case p.HasTenant:
-		// system rows (tenant_id NULL, e.g. built-in roles) are valid parents too
-		where = "(x.tenant_id = $1 OR x.tenant_id IS NULL)"
-		args = append(args, f.TenantID)
-	case f.scopes[fk.RefTable] != "":
-		where = strings.ReplaceAll(f.scopes[fk.RefTable], "$1::uuid[]", "ARRAY[$1]::uuid[]")
-		args = append(args, f.TenantID)
+	default:
+		var bind bool
+		if where, bind = parentWhere(child, p, f.scopes[fk.RefTable]); bind {
+			args = append(args, f.TenantID)
+		}
 	}
 	//nolint:gosec // G201: identifiers come from the catalog and are quoted; values are bind arguments
 	q := fmt.Sprintf("SELECT %s FROM %s x WHERE %s ORDER BY 1 LIMIT 200", strings.Join(cols, ", "), quoteIdent(fk.RefTable), where)
@@ -283,7 +304,7 @@ func (f *Filler) fillTable(ctx context.Context, t *Table, base, n int, res *Tabl
 		if fk.RefTable == t.Name {
 			continue
 		}
-		c, err := f.candidates(ctx, fk)
+		c, err := f.candidates(ctx, t, fk)
 		if err != nil {
 			res.LastErr = "candidates " + fk.Name + ": " + err.Error()
 		}
@@ -326,7 +347,7 @@ func (f *Filler) fkValues(ctx context.Context, t *Table, row, attempt int, style
 	for fi, fk := range t.FKs {
 		tuples := cand[fk.Name]
 		if fk.RefTable == t.Name {
-			c, err := f.candidates(ctx, fk)
+			c, err := f.candidates(ctx, t, fk)
 			if err != nil {
 				return nil, err
 			}
@@ -373,6 +394,7 @@ func (f *Filler) insertRow(ctx context.Context, t *Table, row, attempt int, styl
 	cols := make([]string, 0, len(t.Columns))
 	args := make([]any, 0, len(t.Columns))
 	ph := make([]string, 0, len(t.Columns))
+	systemKind := hasSystemFlag(t)
 	for _, c := range t.Columns {
 		if c.Generated {
 			continue
@@ -388,7 +410,7 @@ func (f *Filler) insertRow(ctx context.Context, t *Table, row, attempt int, styl
 		case c.HasDef && attempt >= 2:
 			continue // later attempts trust the column default
 		default:
-			v = f.Gen.Value(Gen{Table: t.Name, Col: c, Row: row, Attempt: attempt, Style: style, Enums: f.S.Enums})
+			v = f.Gen.Value(Gen{Table: t.Name, Col: c, Row: row, Attempt: attempt, Style: style, Enums: f.S.Enums, SystemKind: systemKind})
 		}
 		if v == nil && c.NotNull && c.HasDef {
 			continue
@@ -403,6 +425,17 @@ func (f *Filler) insertRow(ctx context.Context, t *Table, row, attempt int, styl
 	defer cancel()
 	_, err = f.DB.ExecContext(cctx, q, args...)
 	return err
+}
+
+// hasSystemFlag reports whether t has a column marking a row as a system or
+// built-in row.
+func hasSystemFlag(t *Table) bool {
+	for _, c := range t.Columns {
+		if c.UDT == udtBool && reSystemFlag.MatchString(c.Name) {
+			return true
+		}
+	}
+	return false
 }
 
 func castType(c *Column) string {

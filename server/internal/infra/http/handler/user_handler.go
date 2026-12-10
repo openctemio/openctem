@@ -320,8 +320,7 @@ func (h *UserHandler) handleError(w http.ResponseWriter, err error) {
 	case errors.Is(err, user.ErrUserSuspended):
 		apierror.Forbidden("User account is suspended").WriteJSON(w)
 	default:
-		h.logger.Error("unexpected error", "error", err)
-		apierror.InternalError(err).WriteJSON(w)
+		apierror.WriteServiceError(w, h.logger, err, "")
 	}
 }
 

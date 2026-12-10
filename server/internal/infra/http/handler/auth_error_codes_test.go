@@ -214,3 +214,21 @@ func TestInvitationForAnotherAddressHasItsCode(t *testing.T) {
 		t.Fatalf("accept-with-refresh: %d %s", rec.Code, rec.Body.String())
 	}
 }
+
+// A taken organization URL is a conflict: 409 with its own code on creating
+// or renaming an organization and on sign-up, never a 400 validation error,
+// and the answer does not echo the slug.
+func TestOrganizationURLNotAvailableIsAConflict(t *testing.T) {
+	for _, h := range []func(http.ResponseWriter, error){
+		(&TenantHandler{logger: logger.NewNop()}).handleServiceError,
+		(&LocalAuthHandler{logger: logger.NewNop()}).handleAuthError,
+	} {
+		for _, sentinel := range []error{tenantapp.ErrSlugNotAvailable, auth.ErrTeamURLNotAvailable} {
+			rec := httptest.NewRecorder()
+			h(rec, fmt.Errorf("update tenant: %w", sentinel))
+			if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), `"ORGANIZATION_URL_NOT_AVAILABLE"`) {
+				t.Errorf("%v: %d %s", sentinel, rec.Code, rec.Body.String())
+			}
+		}
+	}
+}

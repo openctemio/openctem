@@ -10,6 +10,8 @@
  * `toLocaleDateString()` or `toLocaleTimeString()` outside the format helpers.
  */
 
+import { toKnownDate } from '@/lib/known-date'
+
 let current = 'en'
 
 /** Called by I18nProvider with the page's locale. */
@@ -24,10 +26,9 @@ export function appLocale(): string {
 
 type DateInput = string | number | Date | null | undefined
 
+// Missing, invalid, zero (0001-01-01) and epoch (1970) times are "no date".
 function toDate(value: DateInput): Date | null {
-  if (value === null || value === undefined || value === '') return null
-  const d = value instanceof Date ? value : new Date(value)
-  return Number.isNaN(d.getTime()) ? null : d
+  return toKnownDate(value)
 }
 
 function numberFormat(locale: string, opts?: Intl.NumberFormatOptions): Intl.NumberFormat {

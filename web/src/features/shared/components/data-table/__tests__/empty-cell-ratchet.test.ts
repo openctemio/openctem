@@ -37,10 +37,7 @@ const EM_DASH_DEBT = new Set([
   'src/app/(dashboard)/(discovery)/scans/workflows/page.tsx',
   'src/app/(dashboard)/(mobilization)/sla/page.tsx',
   'src/app/(dashboard)/(scoping)/attack-surface/external/page.tsx',
-  'src/app/(dashboard)/(scoping)/crown-jewels/page.tsx',
   'src/features/assets/components/inventory/inventory-table.tsx',
-  'src/features/pentest/components/pentest-findings-section.tsx',
-  'src/features/sensors/components/sensor-table.tsx',
   'src/features/vulnerabilities/components/vulnerability-catalog-table.tsx',
 ])
 

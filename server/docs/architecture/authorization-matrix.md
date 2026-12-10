@@ -2580,7 +2580,7 @@ viewer (1) ┴─ Can only view resources
    `RequireTeamAdmin/Owner` see the new team role on the next request.
    `RevokeAllSessions` forces immediate re-auth. So the token is the fast path,
    but the database is the source of truth — see
-   [permission-realtime-sync.md](./permission-realtime-sync.md).
+   the real-time WebSocket section of this document.
 
 3. **IDOR Prevention**: JWT-based tenant routes eliminate IDOR by design - users can only access their current tenant's data.
 
@@ -2647,7 +2647,7 @@ Legend: (R) = Read, (W) = Write, (U) = Update, (D) = Delete
 
 ## Settled model — the rules we lock going forward
 
-The authorization model was reviewed end-to-end (2026-09, `docs/authz-audit.md`)
+The authorization model was reviewed end-to-end (2026-09)
 and standardized. The following are **decisions**, not accidents — each was made
 deliberately.
 
@@ -2678,7 +2678,7 @@ deliberately.
 3. **Effective permissions come from the database, not blindly from the token.**
    The token is the fast path; the per-user permission version + `EnrichPermissions`
    re-resolution + `409` on stale writes make the DB the source of truth (see
-   Security Consideration #2 and `permission-realtime-sync.md`).
+   Security Consideration #2 and the real-time WebSocket section).
 
 4. **Granular over coarse.** Action routes are gated on the most precise permission
    that describes the action (e.g. `findings:status`, not `findings:write`), so the

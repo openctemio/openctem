@@ -71,6 +71,43 @@ go run ./cmd/openctem-migrate -path migrations -database "postgres://postgres@lo
 make test-db TEST_DATABASE_URL="postgres://postgres@localhost:55432/app_test?sslmode=disable"
 ```
 
+### DDL goes through the schema owner's connection
+
+The full suite in the merge queue connects as the least-privilege app role
+(`DATABASE_URL`, roles from `deploy/postgres/least-privilege-roles.sql`): it
+reads and writes rows and owns nothing. A local database is usually a
+superuser, so a test that runs DDL on its ordinary connection passes locally
+and then fails every merge group with `permission denied`. The rule:
+
+| The test runs | Connection |
+|---|---|
+| `CREATE` / `ALTER` / `DROP` of a table, index, function, trigger, type, view, policy..., `GRANT`, `REVOKE`, `TRUNCATE` (except `epss_scores` and `kev_catalog`), a migration file | `testdb.OpenMigrator(t)` or `testdb.MigratorURL()` (the schema owner, `DATABASE_MIGRATE_URL`) |
+| something only a superuser may do (`SET session_replication_role`, `CREATE EXTENSION`, `CREATE DATABASE`) | `testdb.OpenAdmin(t)` or `testdb.AdminURL()` (`DATABASE_ADMIN_URL`) |
+| anything, on a database of its own | `testdb.PrivateDatabase` / `testdb.EmptyDatabase` |
+| `CREATE TEMP TABLE` and other temporary objects | the ordinary connection (the app role may) |
+
+Keep the code under test on the ordinary connection: only the setup step moves.
+`TestDBTestsRunDDLThroughSchemaOwner` (`tests/unit/test_ddl_owner_test.go`)
+reads the test sources and fails when a function runs DDL without reaching one
+of those helpers (directly or through a helper of the same directory). A
+function that is right as it is (a test asserting the app role is refused)
+goes into `tests/unit/testdata/test_ddl_owner_allowlist.txt` with its reason;
+that list only shrinks.
+
+To run DB tests locally as CI does, bootstrap the roles before and after
+migrating as the migrator, then point the three URLs at the three roles:
+
+```bash
+docker exec -i pg-test psql -U postgres -d app_test -X -v ON_ERROR_STOP=1 < deploy/postgres/least-privilege-roles.sql
+go run ./cmd/openctem-migrate -path migrations -database "postgres://openctem_migrator@localhost:55432/app_test?sslmode=disable" up
+docker exec -i pg-test psql -U postgres -d app_test -X -v ON_ERROR_STOP=1 < deploy/postgres/least-privilege-roles.sql
+OPENCTEM_TEST_DB_REQUIRED=1 \
+  DATABASE_URL="postgres://openctem_app@localhost:55432/app_test?sslmode=disable" \
+  DATABASE_MIGRATE_URL="postgres://openctem_migrator@localhost:55432/app_test?sslmode=disable" \
+  DATABASE_ADMIN_URL="postgres://postgres@localhost:55432/app_test?sslmode=disable" \
+  go test -count=1 -run '^TestName$' ./tests/integration/
+```
+
 ## Ingest query budget
 
 `tests/integration/ingest_budget_test.go` imports the checked-in CTIS report

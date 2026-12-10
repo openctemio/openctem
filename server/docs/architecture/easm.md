@@ -111,7 +111,7 @@ API connector already uses (`pkg/httpsec`).
 | Discovery provenance on assets (`discovery_source`, `discovery_tool`, `discovered_at`, `first_seen`, `last_seen`) | Built | `pkg/domain/asset/entity.go` |
 | Exposure fields (`exposure`, `is_internet_accessible`, exposure change timestamps) | Built | ingest `applyCTEMSignals`, `inferAssetExposure` |
 | Relationships `contains` (root → subdomain), `resolves_to` (domain → IP); inferred `exposes`, `runs_on` | Built | `internal/app/ingest/processor_assets.go`, `internal/app/asset/relationship_inference.go` |
-| HTTP probe server fields: the TLS leaf certificate becomes a `certificate` asset named by its SHA-256 fingerprint (tenant-scoped, deduplicated by name and fingerprint) linked from the service with `serves_certificate` (migration `001026`); the service keeps `favicon_mmh3`, `jarm`, `cdn`, `cdn_type`, `waf`, `hosted_by` and, when the sensor asks httpx for it, `asn`/`asn_org`/`asn_country`. Certificate text is capped on every ingest path (`text_caps.go`); a `related_assets` link becomes an edge only for a known type pair and only when the report may change the source asset (RFC-040 §5.3) | Built (api); sensor + sdk-go + ctis PRs open | `internal/app/ingest/related_assets.go`, `internal/app/ingest/text_caps.go`; ctis `ConvertReconToCTIS`, sensor `internal/recon/httpx` |
+| HTTP probe server fields: the TLS leaf certificate becomes a `certificate` asset named by its SHA-256 fingerprint (tenant-scoped, deduplicated by name and fingerprint) linked from the service with `serves_certificate` (baseline migration); the service keeps `favicon_mmh3`, `jarm`, `cdn`, `cdn_type`, `waf`, `hosted_by` and, when the sensor asks httpx for it, `asn`/`asn_org`/`asn_country`. Certificate text is capped on every ingest path (`text_caps.go`); a `related_assets` link becomes an edge only for a known type pair and only when the report may change the source asset (RFC-040 §5.3) | Built (api); sensor + sdk-go + ctis PRs open | `internal/app/ingest/report_relationships.go`, `internal/app/ingest/text_caps.go`; ctis `ConvertReconToCTIS`, sensor `internal/recon/httpx` |
 | Identity resolution (strong identifiers, 7-day IP window, conflicts to dedup review) | Built | RFC-001, RFC-028, [asset-identity-resolution.md](asset-identity-resolution.md) |
 | CT monitoring: crt.sh, `subdomain_discovered` + `certificate_expiring` exposures | Built, with two limits (§6); **runs only while a platform sensor answers CT lookups** (`lookup.ct@1` lookup jobs; otherwise `ct_unavailable_reason: needs_platform_sensor`): the platform makes no CT request itself. CT names keep arriving through `discover.subdomains` (subfinder's crt.sh and Cert Spotter sources) on sensors | `internal/app/certmonitor`, [certificate-transparency-monitoring.md](certificate-transparency-monitoring.md) |
 | Certificate assets → `certificate_expiring` / `certificate_expired` / `ssl_issue` exposures; service assets → `port_open` / `service_detected` | Built | `internal/app/exposurebridge/asset_bridge.go` |
@@ -121,7 +121,7 @@ API connector already uses (`pkg/httpsec`).
 | Scope targets and exclusions; exclusions fail closed on every scan | Built | `pkg/domain/scope`, `internal/app/scan/targets.go` |
 | Scan zones, default zone for public targets | Built (RFC-023 P1) | [scan-zones.md](scan-zones.md) |
 | Verified domains (DNS TXT, re-verified every 12 h) | Built, used only for SSO JIT | migration 000191 |
-| Recon wrappers subfinder, dnsx, naabu, httpx, katana; nuclei takeover preset | Built in sdk-go, **not shipped** in any sensor image | sdk-go `pkg/scanners/recon`, sensor `internal/executor/recon.go` |
+| Recon wrappers subfinder, dnsx, naabu, httpx, katana; nuclei takeover preset | Built in sdk-go, **not shipped** in any sensor image | sdk-go `pkg/scanners/recon`, the sensor's recon executor |
 | Seeds / organisation model | **Missing** | — |
 | Attribution confidence and evidence on assets | **Missing** (`asset_sources` has a confidence column but no writer) | migration 000014 |
 | Passive sources other than crt.sh; cloud connectors | **Missing** (providers declared, no clients) | `pkg/domain/integration/entity.go` |
@@ -458,16 +458,25 @@ caller's data scope like every list filter):
 
 | Param | Meaning | Implementation |
 |---|---|---|
-| `scope_status` | `in_scope` (an active, unexpired entry covers it), `not_covered` (no entry: passive only), `excluded` (an active, approved exclusion matches, or the organization marked it not its own), `internal` (a private or internal name, or a type the internet scope does not govern) | `postgres.assetScopeStatusSQL`, the same match as the coverage count |
+| `scope_status` | `in_scope` (an active, unexpired entry covers it), `not_covered` (no entry covers it; whether scans still reach it is the organization's unclassified-scans setting), `excluded` (an active, approved exclusion matches, or the organization marked it not its own), `internal` (a private or internal name, or a type the internet scope does not govern) | `postgres.assetScopeStatusSQL`, the same match as the coverage count |
 | `discovered_by` | attribution rules behind the asset | `easm_evidence.rule` |
 | `discovery_technique` | `cert_transparency`, a scanner name, … | `easm_evidence.technique` |
 | `min_confidence`, `max_confidence` | attribution confidence (no record counts as 100) | `asset_attributions.confidence` |
 | `first_seen_after` | added to the inventory since | `assets.created_at` |
-| `with_triage=true` | each row gets `triage`: attribution state and confidence, and what an active scan would do now (`scan_allowed`, `scan_blocked_by`, `scan_refusal_code`) | `easm.ActiveGate` for the page; a failed read leaves `triage` out |
+| `with_triage=true` | each row gets `triage`: attribution state and confidence, what an active scan would do now (`scan_allowed`, `scan_blocked_by`, `scan_refusal_code`), and whether a scope entry covers it (`scope_status`: `in_scope`, `not_covered`, `excluded`, `internal`) | `easm.ActiveGate` for the page (one scope authority load and one batch per page); a failed read leaves `triage` out |
 
 The `scope_status` filter is a filter, computed in SQL. A row's
 `triage.scan_allowed` is the gate's own answer, so a badge never disagrees
-with a scan.
+with a scan. A row's `triage.scope_status` comes from the scope authority the
+gate matches against (`ActiveGate.ScopeStatuses`, the same rule as the asset
+page's `ScopeOfAsset`), and an active exclusion makes it `excluded`. The two
+are separate answers: with the unclassified-scans setting on (`low_impact`
+by default, `full`), a scan may reach an asset no entry covers, so
+`scan_allowed` is never read as coverage. The inventory's scope chip says
+"In scope" only for `in_scope`, "Not in scope" for `not_covered` (the tooltip
+says whether scans still reach it), "Excluded" and "Internal"; a test
+(`asset_triage_scope_test.go`) holds `scan_allowed` equal to the dispatch
+gate's decision for the same asset and scope set.
 
 **Mark out of scope in bulk:**
 

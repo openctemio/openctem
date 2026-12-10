@@ -1,4 +1,5 @@
 import { useTranslation } from '@/context/i18n-provider'
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { Badge } from '@/components/ui/badge'
 import type { AdminOrganization } from '../types'
 
@@ -14,9 +15,13 @@ export function SSOPostureBadges({ org }: { org: AdminOrganization }) {
 
   if (parts.length === 0) {
     return (
-      <span className="text-sm text-muted-foreground">
-        {t('admin.ssoPostureBadges.notConfigured', 'Not configured')}
-      </span>
+      <EmptyCell
+        className="text-body"
+        title={t(
+          'admin.ssoPostureBadges.noneTitle',
+          'No single sign-on is set up for this organization'
+        )}
+      />
     )
   }
   return (

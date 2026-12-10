@@ -13,6 +13,7 @@ import {
 import type { Vulnerability } from '../../types'
 import type { CveExposure } from '../../types/exposure'
 import { formatDateOnly } from '@/lib/date-only'
+import { EmptyState } from '@/features/shared/components/empty-state'
 
 const MAX_REFERENCES = 12
 
@@ -216,9 +217,7 @@ export function ExposureTimeline({
       </CardHeader>
       <CardContent>
         {present.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            {t('vulnPage.timeline.none', 'No dates known yet.')}
-          </p>
+          <EmptyState card={false} title={t('vulnPage.timeline.none', 'No dates known yet')} />
         ) : (
           <ol className="relative space-y-3 border-s ps-4">
             {present.map((e) => (

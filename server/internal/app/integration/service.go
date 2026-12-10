@@ -480,8 +480,7 @@ func (s *IntegrationService) createIntegrationWithSCM(ctx context.Context, intg 
 		}
 		if scmExt != nil {
 			if err := s.scmExtRepo.Create(ctx, scmExt); err != nil {
-				_ = s.repo.Delete(ctx, intg.TenantID(), intg.ID())
-				return fmt.Errorf("create scm extension: %w", err)
+				return errors.Join(fmt.Errorf("create scm extension: %w", err), s.rollbackCreate(ctx, intg))
 			}
 		}
 		return nil
@@ -519,8 +518,7 @@ func (s *IntegrationService) createIntegrationWithNotification(ctx context.Conte
 		}
 		if notifExt != nil {
 			if err := s.notificationExtRepo.Create(ctx, notifExt); err != nil {
-				_ = s.repo.Delete(ctx, intg.TenantID(), intg.ID())
-				return fmt.Errorf("create notification extension: %w", err)
+				return errors.Join(fmt.Errorf("create notification extension: %w", err), s.rollbackCreate(ctx, intg))
 			}
 		}
 		return nil
@@ -3086,4 +3084,13 @@ func (s *IntegrationService) GetNotificationEvents(ctx context.Context, input Ge
 		Limit:  limit,
 		Offset: offset,
 	}, nil
+}
+
+// rollbackCreate removes an integration whose extension row could not be
+// created; a failure is returned so the caller reports it with the cause.
+func (s *IntegrationService) rollbackCreate(ctx context.Context, intg *integrationdom.Integration) error {
+	if err := s.repo.Delete(ctx, intg.TenantID(), intg.ID()); err != nil {
+		return fmt.Errorf("remove partial integration: %w", err)
+	}
+	return nil
 }

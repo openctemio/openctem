@@ -79,6 +79,7 @@ import { Progress } from '@/components/ui/progress'
 import { cn } from '@/lib/utils'
 import { CRITICALITY_BADGE_SOFT, type CriticalityLevel } from '@/lib/criticality-colors'
 import { useTranslation } from '@/context/i18n-provider'
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { useSearchQuery } from '@/hooks/use-search-query'
 import { getAssetTypeIcon } from '@/features/assets/lib/asset-type-icon'
 import { ASSET_TYPE_LABELS } from '@/features/assets/types/asset.types'
@@ -112,7 +113,13 @@ function isExposed(j: CrownJewel) {
 
 // Compact findings-by-severity chips (only non-zero bands).
 function SeverityChips({ sev, t }: { sev?: CrownJewel['findingSeverity']; t: TFn }) {
-  if (!sev) return <span className="text-muted-foreground text-xs">—</span>
+  if (!sev)
+    return (
+      <EmptyCell
+        className="text-xs"
+        title={t('crownJewels.noSeverityTitle', 'No findings are linked to this crown jewel')}
+      />
+    )
   const parts = SEVERITY_LEVELS.map((level) => ({
     n: sev[level] ?? 0,
     level,

@@ -204,6 +204,7 @@ interface BackendAsset {
     scan_allowed: boolean
     scan_blocked_by?: string
     scan_refusal_code?: string
+    scope_status?: 'in_scope' | 'not_covered' | 'excluded' | 'internal'
   }
   /** The derived monitoring state (with_triage only). */
   monitoring_state?: string
@@ -324,6 +325,7 @@ function transformAsset(backend: BackendAsset): Asset {
           scanAllowed: backend.triage.scan_allowed,
           scanBlockedBy: backend.triage.scan_blocked_by || undefined,
           scanRefusalCode: backend.triage.scan_refusal_code || undefined,
+          scopeStatus: backend.triage.scope_status || undefined,
         }
       : undefined,
     riskScore: backend.risk_score,

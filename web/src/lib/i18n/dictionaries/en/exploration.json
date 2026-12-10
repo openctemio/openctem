@@ -24,7 +24,7 @@
   "exploration.blocked.refused": "Refused by the scan checks; checked again later",
   "exploration.card.ask": "Ask",
   "exploration.card.because": "Because: {reason}",
-  "exploration.card.empty": "No next step is planned for this asset.",
+  "exploration.card.empty": "No next step is planned for this asset",
   "exploration.card.seeAll": "See all",
   "exploration.card.title": "Next steps",
   "exploration.description": "The next steps the platform plans to learn more about your attack surface, and what they found.",

@@ -48,6 +48,7 @@
   "businessContext.services.metric.pii": "Handle personal data",
   "businessContext.services.metric.total": "Services",
   "businessContext.services.new": "New service",
+  "businessContext.services.noAvailabilityTitle": "No availability target is set",
   "businessContext.services.search.placeholder": "Search services…",
   "businessContext.services.sheet.meta": "The assets this service runs on. A cycle scoped to the service covers them.",
   "businessContext.services.title": "Business services",

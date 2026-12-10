@@ -59,6 +59,6 @@ blocked, PTR missing) are in the relay's log: `docker compose -p openctem-mail
 
 ## Kit relay
 
-See the kit's `docs/MAIL-RELAY.md`. The relay is a separate compose project
+See the kit's mail relay page. The relay is a separate compose project
 (`openctem-mail`) with a submission network that is `internal: true` and an
 egress network nothing else joins. Nothing is published on the host.
