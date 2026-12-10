@@ -140,6 +140,33 @@ describe('ScanZoneDialog', () => {
 })
 
 describe('RunDispatchPanel', () => {
+  it('opens a waiting run whose zone has no sensor (sensor_ids null on older runs)', () => {
+    perms.granted.clear()
+    const dispatch: RunDispatch = {
+      resolved_targets: 1,
+      excluded_targets: 0,
+      zone_routing: {
+        jobs: 1,
+        unzoned_targets: 0,
+        uncovered_targets: 0,
+        zones: [
+          {
+            zone_id: 'z',
+            zone_name: 'default',
+            targets: 1,
+            jobs: 1,
+            queued_jobs: 1,
+            sensor_ids: null,
+          },
+        ],
+      },
+    }
+    render(<RunDispatchPanel dispatch={dispatch} />)
+    const table = screen.getByTestId('zone-share-table')
+    expect(within(table).getByText('default')).toBeInTheDocument()
+    expect(within(table).getByText('No online sensor yet')).toBeInTheDocument()
+  })
+
   it('groups skipped targets by reason, neutral when expected, and keeps other warnings', async () => {
     perms.granted.clear()
     const dispatch: RunDispatch = {

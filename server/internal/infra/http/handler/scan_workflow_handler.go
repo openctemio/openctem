@@ -617,7 +617,7 @@ type RunZoneRoute struct {
 	Targets    int      `json:"targets"`
 	Jobs       int      `json:"jobs"`
 	QueuedJobs int      `json:"queued_jobs"` // waiting for a healthy sensor of the zone
-	SensorIDs  []string `json:"sensor_ids"`  // sensors the jobs were pinned to
+	SensorIDs  []string `json:"sensor_ids"`  // sensors the jobs were pinned to; empty, never null
 }
 
 // FilteringResultResponse represents smart filtering result in API response.
@@ -1823,6 +1823,15 @@ func toRunDispatchResponse(runContext map[string]any) *RunDispatchResponse {
 	}
 	if err := json.Unmarshal(raw, &in); err != nil {
 		return nil
+	}
+	if in.Routing != nil {
+		// Runs recorded before the trigger wrote an empty list stored null
+		// for a zone with no sensor; the response always carries a list.
+		for i := range in.Routing.Zones {
+			if in.Routing.Zones[i].SensorIDs == nil {
+				in.Routing.Zones[i].SensorIDs = []string{}
+			}
+		}
 	}
 	out := &RunDispatchResponse{
 		ResolvedTargets:  in.Resolved,
