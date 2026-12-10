@@ -2,6 +2,7 @@ package handler
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	scansvc "github.com/openctemio/openctem/server/internal/app/scan"
@@ -79,5 +80,23 @@ func TestToRunDispatchResponse_SkipGroups(t *testing.T) {
 	none := map[string]any{"resolved_target_count": 3, scansvc.RunContextKeySkipped: []scansvc.SkipGroup{}}
 	if got := toRunDispatchResponse(none); got.WillScan == nil || *got.WillScan != 3 || len(got.Skipped) != 0 {
 		t.Errorf("nothing skipped: %+v", got)
+	}
+}
+
+// A run recorded before the trigger wrote an empty list stored null for a
+// zone with no sensor; the response carries an empty list.
+func TestToRunDispatchResponse_StoredNullSensorListIsEmpty(t *testing.T) {
+	var stored map[string]any
+	if err := json.Unmarshal([]byte(`{"resolved_target_count":1,"zone_routing":{"jobs":1,"unzoned_targets":0,"uncovered_targets":0,
+		"zones":[{"zone_id":"z","zone_name":"default","targets":1,"jobs":1,"queued_jobs":1,"sensor_ids":null}]}}`), &stored); err != nil {
+		t.Fatal(err)
+	}
+	got := toRunDispatchResponse(stored)
+	raw, err := json.Marshal(got)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(raw), `"sensor_ids":[]`) {
+		t.Fatalf("response %s, want an empty sensor list", raw)
 	}
 }
