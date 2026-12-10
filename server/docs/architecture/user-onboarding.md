@@ -571,7 +571,7 @@ has an account or an organization exists:
 | `GET /auth/sso/{provider}/authorize?org=` | 404 "SSO provider not configured" for an unknown organization and a missing provider alike |
 | `GET /auth/saml/{connection}/metadata` | SP metadata for any well-formed connection key, a UUID or a legacy key (it is built from the key and the deployment URL only) |
 | `POST /auth/discover` | `{"next","org"}` for every email; `sso` + an opaque, expiring organization reference (never the slug) only for a domain an organization proved it owns and signs in to by SSO (sso-authentication.md, "Email-first sign-in") |
-| `POST /auth/create-first-team`, `POST /tenants` | a taken and a reserved organization URL get one "this URL is not available" answer that does not echo the slug |
+| `POST /auth/create-first-team`, `POST /tenants`, renaming the URL in the organization settings | a taken and a reserved organization URL get one answer, 409 `ORGANIZATION_URL_NOT_AVAILABLE` ("this URL is not available"), that does not echo the slug |
 | `GET /auth/saml/{connection}/login`, `POST …/acs` | every failure redirects to `/login?error=saml` |
 
 Tests: `tests/unit/auth_anti_enumeration_test.go`.

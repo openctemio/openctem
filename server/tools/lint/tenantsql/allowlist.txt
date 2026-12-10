@@ -29,7 +29,6 @@ outbox_repository.go:OutboxRepository.Update:notification_outbox  D-11 baseline:
 scan_workflow_repository.go:ScanWorkflowRepository.DeleteInTx:scan_workflows  D-11 baseline: add the tenant predicate
 scan_workflow_repository.go:ScanWorkflowRepository.Delete:scan_workflows  D-11 baseline: add the tenant predicate
 scan_workflow_repository.go:ScanWorkflowRepository.GetByID:scan_workflows  D-11 baseline: add the tenant predicate
-scan_workflow_repository.go:ScanWorkflowRepository.GetSystemTemplateByID:scan_workflows  D-11 baseline: add the tenant predicate
 scan_workflow_repository.go:ScanWorkflowRepository.Update:scan_workflows  D-11 baseline: add the tenant predicate
 scan_run_repository.go:ScanRunRepository.CreateRunIfUnderLimit:scan_workflows  D-11 baseline: add the tenant predicate
 scan_run_repository.go:ScanRunRepository.CreateRunIfUnderLimit:scans  D-11 baseline: add the tenant predicate
@@ -54,9 +53,7 @@ tool_repository.go:ToolRepository.BulkUpdateVersions:tools  D-11 baseline: add t
 tool_repository.go:ToolRepository.Delete:tools  D-11 baseline: add the tenant predicate
 tool_repository.go:ToolRepository.GetByID:tools  D-11 baseline: add the tenant predicate
 tool_repository.go:ToolRepository.Update:tools  D-11 baseline: add the tenant predicate
-automation_repository.go:AutomationRepository.Delete:automations  D-11 baseline: add the tenant predicate
 automation_repository.go:AutomationRepository.GetByID:automations  D-11 baseline: add the tenant predicate
-automation_repository.go:AutomationRepository.Update:automations  D-11 baseline: add the tenant predicate
 automation_run_repository.go:AutomationRunRepository.Delete:automation_runs  D-11 baseline: add the tenant predicate
 automation_run_repository.go:AutomationRunRepository.GetByID:automation_runs  D-11 baseline: add the tenant predicate
 automation_run_repository.go:AutomationRunRepository.UpdateStats:automation_runs  D-11 baseline: add the tenant predicate
@@ -66,7 +63,6 @@ mcp_oauth_repository.go:MCPOAuthRepository.GetRequest:mcp_oauth_requests  pre-te
 mcp_oauth_repository.go:MCPOAuthRepository.ClaimRequest:mcp_oauth_requests  pre-tenant OAuth authorization request (RFC-062): no organization is chosen until approval; the row is found by a random id and bound to the claiming user
 mcp_oauth_repository.go:MCPOAuthRepository.DenyRequest:mcp_oauth_requests  pre-tenant OAuth authorization request (RFC-062): no organization is chosen until approval; the row is found by a random id and bound to the claiming user
 command_shared_claim.go:CommandRepository.ClaimManyShared:commands  Permanent: claims platform jobs (is_platform_job = TRUE) for an instance-scope sensor; the queue is cross-tenant by design and each claimed row carries its own tenant
-scan_workflow_lineage.go:ScanWorkflowRepository.SetLineage:scan_workflows  Permanent: the written row is tenant-scoped in the top-level WHERE; the subquery only checks that the source id is a global system template (is_system_template), which has no owning tenant
 support_access_repository.go:SupportAccessRepository.GetGrantForAdmin:support_grants  Permanent: a platform admin reads a support grant naming themselves (admin_id = $2); the grant itself defines the tenant, and no tenant user reaches this method
 mcp_oauth_device.go:MCPOAuthRepository.PollDeviceCode:mcp_oauth_requests  pre-tenant OAuth device request (RFC 8628): no organization is chosen until approval; the row is first found under FOR UPDATE by the device-code hash and client_id, and the later updates use the id of that already-bound row
 owner_invitation_repository.go:inviteeInvitationTx:organization_owner_invitations  Permanent: an ownership invitation is bound to the invited account, not to a tenant (the organization has no member yet); the row is found by id AND invitee_user_id = the caller's own account, so no other account reads it

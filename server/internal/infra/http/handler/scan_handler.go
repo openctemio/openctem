@@ -1863,8 +1863,7 @@ func (h *ScanHandler) handleServiceError(w http.ResponseWriter, err error) {
 		}
 		apierror.Forbidden("").WriteJSON(w)
 	default:
-		h.logger.Error("service error", "error", err)
-		apierror.InternalError(err).WriteJSON(w)
+		apierror.WriteServiceError(w, h.logger, err, "")
 	}
 }
 

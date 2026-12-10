@@ -33,6 +33,7 @@ import { copyToClipboard } from '@/lib/clipboard'
 import { useTranslation } from '@/context/i18n-provider'
 import { cn } from '@/lib/utils'
 import { breakLongWords } from './break-text'
+import { TITLE_LINES, useClamp } from './clamped-text'
 import { Meter } from './meter'
 import { DetailSectionBlock } from './detail/detail-section-block'
 import { PropertyRow, PropertyRows } from './detail/property-list'
@@ -67,6 +68,9 @@ export function DetailSheetHeader({
   actions,
   className,
 }: DetailSheetHeaderProps) {
+  // At most two lines whatever the data: the whole name is the title and "Show more".
+  const titleRef = React.useRef<HTMLHeadingElement>(null)
+  const titleClamp = useClamp(titleRef, TITLE_LINES, typeof title === 'string' ? title : '')
   return (
     <div className={cn('space-y-3 px-4 pt-2 pb-4 sm:px-6', className)}>
       <div className="flex items-start gap-3">
@@ -80,9 +84,17 @@ export function DetailSheetHeader({
           </div>
         )}
         <div className="min-w-0 flex-1">
-          <h2 className="text-lg leading-snug font-semibold break-words">
+          <h2
+            ref={titleRef}
+            {...titleClamp.textProps}
+            className={cn(
+              'text-lg leading-snug font-semibold break-words',
+              titleClamp.textProps.className
+            )}
+          >
             {typeof title === 'string' ? breakLongWords(title) : title}
           </h2>
+          {titleClamp.toggle}
           {subtitle && <p className="truncate text-sm text-muted-foreground">{subtitle}</p>}
         </div>
         {status && <div className="shrink-0">{status}</div>}

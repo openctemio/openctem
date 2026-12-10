@@ -268,7 +268,7 @@ describe('SoftwareUpdatesPanel components', () => {
         onChanged={() => {}}
       />
     )
-    expect(screen.getByText(/the versions this release was built with apply/)).toBeInTheDocument()
+    expect(screen.getByText(/The versions this release was built with apply/)).toBeInTheDocument()
   })
 })
 

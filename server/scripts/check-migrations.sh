@@ -32,7 +32,17 @@
 #   2. ...or set ALLOW_DESTRUCTIVE_MIGRATION=true. In CI this is wired to the
 #      'allow-destructive-migration' pull-request label.
 #
-# Exit codes: 0 = clean/allowed, 1 = destructive migration found, 2 = usage error.
+# Lock safety (tools/migcheck, run on the same files after the destructive
+# check): statements that hold a long lock on a populated table, namely an index
+# built without CONCURRENTLY, a FOREIGN KEY or CHECK added without NOT VALID, a
+# VALIDATE in the file that adds the constraint, SET NOT NULL without a
+# validated check, a column type change and an unbatched UPDATE or DELETE. A
+# reviewed statement opts out with a marker naming the rule and the reason:
+#   -- lock-ok(<rule>): <reason>
+# The 'allow-destructive-migration' label does not waive these.
+# MIGCHECK_BIN names a prebuilt migcheck binary (tests); otherwise `go run`.
+#
+# Exit codes: 0 = clean/allowed, 1 = destructive or lock-unsafe migration found, 2 = usage error.
 
 set -euo pipefail
 
@@ -51,7 +61,7 @@ if [ -n "$dupes" ]; then
   for v in $dupes; do
     find "$REPO_ROOT/migrations" -maxdepth 1 -name "${v}_*.up.sql" -printf '  %f\n' >&2
   done
-  echo "Renumber the later one to the next free version." >&2
+  echo "Give the newer one a new version: make -C server migration-renumber" >&2
   exit 1
 fi
 
@@ -94,9 +104,23 @@ if [ "${#FILES[@]}" -eq 0 ]; then
   exit 0
 fi
 
+# lock_check runs the lock-safety rules (tools/migcheck) on FILES; its exit
+# code is the script's when the destructive check passed.
+lock_check() {
+  if [ -n "${MIGCHECK_BIN:-}" ]; then
+    "$MIGCHECK_BIN" -dir "$REPO_ROOT/migrations" "${FILES[@]}"
+  elif command -v go >/dev/null 2>&1; then
+    (cd "$REPO_ROOT" && GOWORK=off go run ./tools/migcheck -dir "$REPO_ROOT/migrations" "${FILES[@]}")
+  else
+    echo "check-migrations: Go is needed for the lock-safety check (tools/migcheck)" >&2
+    return 2
+  fi
+}
+
 if [ "${ALLOW_DESTRUCTIVE_MIGRATION:-false}" = "true" ]; then
   echo "check-migrations: ALLOW_DESTRUCTIVE_MIGRATION=true — skipping destructive check (override active)." >&2
-  exit 0
+  lock_check
+  exit $?
 fi
 
 # --- normalise + scan one file ----------------------------------------------
@@ -178,6 +202,7 @@ for file in "${FILES[@]}"; do
 done
 
 if [ "$fail" -ne 0 ]; then
+  lock_check || true # report the lock-safety findings in the same run
   cat >&2 <<'EOF'
 
 ────────────────────────────────────────────────────────────────────────────
@@ -202,40 +227,11 @@ EOF
   exit 1
 fi
 
-# ────────────────────────────────────────────────────────────────────────────
-# Duplicate version numbers.
-#
-# openctem-migrate keys on the numeric prefix, so two files sharing one is not a
-# style problem: it refuses to run at all. It is
-# invisible per-PR: two branches cut from the same develop each add 000200, each
-# is green on its own, and the collision only exists after both merge. That is
-# exactly what happened with #396 and #397, and neither CI run could have seen
-# it.
-#
-# Checked over the whole directory, not just changed files, for the same reason.
-# ────────────────────────────────────────────────────────────────────────────
-dupes="$(ls migrations/*.up.sql 2>/dev/null \
-  | sed -E 's#.*/([0-9]+)_.*#\1#' \
-  | sort | uniq -d)"
-
-if [[ -n "$dupes" ]]; then
-  echo >&2
-  echo "check-migrations: duplicate migration version(s):" >&2
-  for v in $dupes; do
-    echo "  $v" >&2
-    ls migrations/${v}_* 2>/dev/null | sed 's/^/    /' >&2
-  done
-  cat >&2 <<'EOF'
-
-openctem-migrate keys on the numeric prefix and refuses two files sharing
-one. Give the newer one a new version (make -C server migration-renumber) and
-update any comment that names it.
-
-This usually happens when two branches are cut from the same base — each is
-green alone and the collision only appears once both are merged.
-EOF
-  exit 1
+lock_rc=0
+lock_check || lock_rc=$?
+if [ "$lock_rc" -ne 0 ]; then
+  exit "$lock_rc"
 fi
 
-echo "check-migrations: all migrations are expand-contract safe, versions unique."
+echo "check-migrations: all migrations are expand-contract and lock safe, versions unique."
 exit 0

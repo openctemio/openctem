@@ -58,6 +58,26 @@ The allowlist only shrinks: the test also fails on an entry that no longer
 matches a statement. Entries marked `D-11 baseline` predate the guard and are
 being fixed area by area.
 
+## System rows are bound to the system tenant
+
+`TestNoFlagOnlySystemBranch` fails on an `OR` branch that shares a row with
+every organization because of its system flag alone:
+
+```sql
+WHERE id = $2 AND (tenant_id = $1 OR is_system = true)
+```
+
+A platform system row (a starter scan profile or scan workflow) is a row whose
+flag is set AND whose owner is the system tenant. Use the shared predicates in
+`internal/infra/postgres/system_rows.go`:
+
+```go
+" WHERE id = $2 AND (tenant_id = $1 OR " + sqlSystemScanProfile + ")"
+```
+
+A tenant's own row that carries the flag then stays private to that tenant.
+There is no allowlist for this rule.
+
 ## The table list
 
 `tenant_tables.txt` is generated from the migrated schema.

@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/audit"
+	"github.com/openctemio/openctem/server/internal/safego"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/operation"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -211,10 +212,10 @@ func (s *VulnerabilityService) BulkByFilter(ctx context.Context, in BulkByFilter
 	// The background run keeps the request's values (tenant, user, data
 	// scope caller, permissions), not its cancellation.
 	bg, cancel := context.WithTimeout(context.WithoutCancel(ctx), bulkByFilterTimeout)
-	go func() {
+	safego.Go(s.logger, "finding:bulk-by-filter", func() {
 		defer cancel()
 		run(bg)
-	}()
+	})
 	return &BulkByFilterResult{Operation: op, Async: true}, nil
 }
 

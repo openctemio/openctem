@@ -33,21 +33,26 @@ Browser                          Next.js Server                    Backend API
 
 ### 1.1 Dual-Token Strategy
 
-| Token              | Storage                     | Lifetime                            | Access           |
-| ------------------ | --------------------------- | ----------------------------------- | ---------------- |
-| Access Token (JWT) | In-memory via Zustand store | ~15 min (from backend `expires_in`) | JavaScript only  |
-| Refresh Token      | httpOnly secure cookie      | 7 days (`COOKIE_MAX_AGE`)           | Server-side only |
+| Token              | Storage                | Lifetime                            | Access           |
+| ------------------ | ---------------------- | ----------------------------------- | ---------------- |
+| Access Token (JWT) | httpOnly secure cookie | ~15 min (from backend `expires_in`) | Server-side only |
+| Refresh Token      | httpOnly secure cookie | 7 days (`COOKIE_MAX_AGE`)           | Server-side only |
 
-**Key implementation details** (`src/stores/auth-store.ts`):
+Neither token is readable by page script. No route handler or Server Action
+puts a token in a response body, and the browser store holds none.
 
-- Access token stored exclusively in Zustand state. Never persisted to cookies, localStorage, or sessionStorage.
-- JWT decoded client-side via `atob()` to extract user claims (`sub`, `email`, `permissions`, `tenant_id`, `tenant_role`). **No signature verification on client** -- verification is done server-side at the backend API.
+**Key implementation details** (`src/stores/auth-store.ts`, `src/lib/auth/session-claims.ts`):
+
+- The browser store keeps only what the UI needs: the user (`id`, `email`, names, roles, `permissions`, `tenantId`, `tenantRole`) and when the session expires (`expiresAt`), to refresh it in time. Nothing is persisted to localStorage or sessionStorage.
+- The user claims are read from the access token on the server (`sessionSummaryFromToken`) and sent as `data.session` (`expires_in`, `user`) in the refresh answer. **No signature verification there**: it only labels the UI; the backend API verifies the token on every call.
 - Zustand devtools disabled in production (`enabled: process.env.NODE_ENV === 'development'`).
+- Guards: `src/app/api/auth/__tests__/no-token-in-body.test.ts` (no token in an auth route handler's JSON body) and `src/lib/__tests__/bearer-header-guard.test.ts` (no `Authorization: Bearer` header built in browser code, and no token field in the store).
 
 ### 1.2 Token Refresh
 
 - Auto-refresh triggers 5 minutes before expiration.
-- Calls `POST /api/auth/refresh` with `credentials: 'include'` (sends httpOnly cookie).
+- Calls `POST /api/auth/refresh` with `credentials: 'include'` (sends httpOnly cookie). The route sets the new tokens as httpOnly cookies and answers the session summary only.
+- One refresh for the whole browser (`src/lib/auth-refresh-lock.ts`): tabs take turns, and the tab that refreshed announces the new session summary (user and expiry, never a token) on a `BroadcastChannel` so every tab's store follows.
 - **Mutex-protected**: `isRefreshingToken` flag prevents concurrent refresh attempts.
 - **Permanent failure flag**: `authPermanentlyFailed` prevents infinite refresh loops. On failure, clears all auth state and redirects to login.
 - Token size monitored: logs warning when JWT approaches 4KB cookie limit.
@@ -62,7 +67,9 @@ All client-side API requests go through the Next.js API proxy route (`src/app/ap
 4. If 401: proxy auto-refreshes token and retries once.
 5. Response returned to browser without exposing the token.
 
-**Benefits**: Eliminates CORS issues, tokens never appear in client JavaScript for API calls, backend URL hidden from browser.
+**Benefits**: Eliminates CORS issues, tokens never appear in client JavaScript, backend URL hidden from browser.
+
+File uploads use the same proxy: a `FormData` body to `/api/v1/*`, with the cookie. Bodies up to 12 MiB are read into memory; the import routes stream larger bodies to the API up to the API's own limit (`src/lib/api/proxy-upload.ts`). The WebSocket is authenticated by the same cookie on the upgrade (section 5).
 
 ### 1.4 Cookie Configuration
 
@@ -98,7 +105,7 @@ path: '/'
 4. If single tenant: exchanges refresh token for tenant-scoped access token via `POST /api/v1/auth/token`.
 5. If multiple tenants: stores tenant list in non-httpOnly cookie for selection UI.
 6. If zero tenants: redirects to team creation onboarding.
-7. Access token returned in response body (stored in Zustand), refresh token set as httpOnly cookie.
+7. Access and refresh tokens set as httpOnly cookies; the Server Action's result carries no token.
 
 ### 1.6 Logout
 
@@ -505,10 +512,10 @@ The API error handler (`src/lib/api/error-handler.ts`) maps backend errors to us
 
 ### Must Not
 
-1. **Never store tokens in localStorage or sessionStorage** -- Use Zustand store (memory only).
+1. **Never give a token to page script** -- No token in a response body, a store, localStorage or sessionStorage; tokens live in httpOnly cookies only.
 2. **Never use `dangerouslySetInnerHTML`** without sanitization.
 3. **Never add `NEXT_PUBLIC_` prefix** to secret environment variables.
-4. **Never bypass the API proxy** for authenticated requests (except file uploads which use XHR with in-memory token).
+4. **Never bypass the API proxy** for authenticated requests, uploads included, and never build an `Authorization` header in browser code.
 5. **Never hardcode credentials** outside of dev-only guarded code.
 
 ### Cookie Rules

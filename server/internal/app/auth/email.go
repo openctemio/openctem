@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/config"
+	"github.com/openctemio/openctem/server/internal/safego"
 	emaildom "github.com/openctemio/openctem/server/pkg/email"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -559,10 +560,10 @@ func (s *EmailService) NotifyIdentityUnlinked(ctx context.Context, userEmail, us
 // NotifyPasswordChanged sends the existing password-changed email.
 func (s *EmailService) NotifyPasswordChanged(ctx context.Context, userEmail, userName, ipAddress string) {
 	bg, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
-	go func() {
+	safego.Go(s.logger, "email:password-changed", func() {
 		defer cancel()
 		_ = s.SendPasswordChangedEmail(bg, userEmail, userName, ipAddress)
-	}()
+	})
 }
 
 // NotifySSOChangePending tells an organization owner that a platform
@@ -629,12 +630,12 @@ func (s *EmailService) sendSecurityNotice(ctx context.Context, loc, userEmail, u
 		Branding:   s.branding,
 	}
 	bg, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
-	go func() {
+	safego.Go(s.logger, "email:security-notice", func() {
 		defer cancel()
 		if err := s.sender.SendTemplate(bg, userEmail, emaildom.TemplateSecurityNotice, data); err != nil {
 			s.logger.Error("failed to send security notice email", "error", err)
 		}
-	}()
+	})
 }
 
 // logSafe strips line breaks from a caller-supplied value before it is

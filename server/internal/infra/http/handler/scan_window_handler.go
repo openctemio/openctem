@@ -577,7 +577,6 @@ func (h *ScanWindowHandler) handleError(w http.ResponseWriter, err error) {
 	case errors.Is(err, shared.ErrValidation):
 		apierror.New(http.StatusBadRequest, code(apierror.CodeBadRequest), cleanErrorMessage(err, "Invalid scan window")).WriteJSON(w)
 	default:
-		h.logger.Error("scan window error", "error", err)
-		apierror.InternalError(err).WriteJSON(w)
+		apierror.WriteServiceError(w, h.logger, err, "")
 	}
 }

@@ -2,7 +2,6 @@ package handler
 
 import (
 	"encoding/json"
-	"errors"
 	"net/http"
 
 	"github.com/openctemio/openctem/server/internal/app/tool"
@@ -11,7 +10,6 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
-	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/toolcategory"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/validator"
@@ -307,17 +305,5 @@ func (h *ToolCategoryHandler) DeleteCustomCategory(w http.ResponseWriter, r *htt
 // =============================================================================
 
 func (h *ToolCategoryHandler) handleError(w http.ResponseWriter, err error, resource string) {
-	switch {
-	case errors.Is(err, shared.ErrNotFound):
-		apierror.NotFound(resource).WriteJSON(w)
-	case errors.Is(err, shared.ErrConflict):
-		apierror.Conflict(err.Error()).WriteJSON(w)
-	case errors.Is(err, shared.ErrValidation):
-		apierror.BadRequest(err.Error()).WriteJSON(w)
-	case errors.Is(err, shared.ErrForbidden):
-		apierror.Forbidden(err.Error()).WriteJSON(w)
-	default:
-		h.logger.Error("unexpected error", "error", err)
-		apierror.InternalError(err).WriteJSON(w)
-	}
+	apierror.WriteServiceError(w, h.logger, err, resource)
 }

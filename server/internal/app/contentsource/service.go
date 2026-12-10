@@ -356,7 +356,7 @@ func (s *Service) Create(ctx context.Context, a Actor, in CreateInput) (*dom.Sou
 		return nil, err
 	}
 	if src.Enabled && src.SyncIntervalMin == 0 {
-		_ = s.repo.RequestSync(ctx, a.TenantID, src.ID, now)
+		s.requestSync(ctx, a.TenantID, src.ID, now)
 	}
 	s.logAudit(ctx, a.Audit, src.TenantID, sourceEvent(auditdom.ActionContentSourceCreated, src,
 		fmt.Sprintf("Rule source '%s' created (%s from %s)", src.Slug, src.Kind, src.Host())).
@@ -464,7 +464,7 @@ func (s *Service) Update(ctx context.Context, a Actor, id shared.ID, in UpdateIn
 		return nil, err
 	}
 	if fetchChanged && src.Enabled {
-		_ = s.repo.RequestSync(ctx, a.TenantID, src.ID, now)
+		s.requestSync(ctx, a.TenantID, src.ID, now)
 	}
 	s.logAudit(ctx, a.Audit, src.TenantID, sourceEvent(auditdom.ActionContentSourceUpdated, src,
 		fmt.Sprintf("Rule source '%s' updated", src.Slug)).
@@ -684,4 +684,12 @@ func shortSHA(sha string) string {
 		return sha[:12]
 	}
 	return sha
+}
+
+// requestSync asks for a sync after a change; the change itself is saved, so a
+// failure is logged and the next scheduled sync picks the source up.
+func (s *Service) requestSync(ctx context.Context, tenantID, id shared.ID, now time.Time) {
+	if err := s.repo.RequestSync(ctx, tenantID, id, now); err != nil {
+		s.logger.Warn("content source sync request failed", "source_id", id.String(), "error", logger.SanitizeError(err))
+	}
 }

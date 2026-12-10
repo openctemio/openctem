@@ -1,5 +1,6 @@
 'use client'
 
+import { clampRate, formatRate } from '@/lib/format-metric'
 import { useCallback, useMemo, useState } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Main } from '@/components/layout'
@@ -131,6 +132,7 @@ export default function AttackSimulationPage() {
     () => [
       {
         accessorKey: 'name',
+        meta: { kind: 'name' },
         header: ({ column }) => (
           <DataTableColumnHeader
             column={column}
@@ -154,6 +156,7 @@ export default function AttackSimulationPage() {
       },
       {
         accessorKey: 'mitre_tactic',
+        meta: { kind: 'status' },
         header: ({ column }) => (
           <DataTableColumnHeader
             column={column}
@@ -168,6 +171,7 @@ export default function AttackSimulationPage() {
       },
       {
         accessorKey: 'last_run_at',
+        meta: { kind: 'date' },
         header: ({ column }) => (
           <DataTableColumnHeader
             column={column}
@@ -184,6 +188,7 @@ export default function AttackSimulationPage() {
       },
       {
         accessorKey: 'detection_rate',
+        meta: { kind: 'number' },
         header: ({ column }) => (
           <DataTableColumnHeader
             column={column}
@@ -192,13 +197,14 @@ export default function AttackSimulationPage() {
         ),
         cell: ({ row }) => (
           <div className="flex flex-wrap items-center gap-2">
-            <Progress value={row.original.detection_rate} className="h-2 w-16" />
-            <span className="text-sm tabular-nums">{Math.round(row.original.detection_rate)}%</span>
+            <Progress value={clampRate(row.original.detection_rate) * 100} className="h-2 w-16" />
+            <span className="text-sm tabular-nums">{formatRate(row.original.detection_rate)}</span>
           </div>
         ),
       },
       {
         accessorKey: 'last_result',
+        meta: { kind: 'status' },
         header: ({ column }) => (
           <DataTableColumnHeader
             column={column}
@@ -209,6 +215,7 @@ export default function AttackSimulationPage() {
       },
       {
         accessorKey: 'status',
+        meta: { kind: 'status' },
         header: ({ column }) => (
           <DataTableColumnHeader
             column={column}

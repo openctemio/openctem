@@ -20,6 +20,12 @@ func NewAutomationEdgeRepository(db *DB) *AutomationEdgeRepository {
 
 // Create creates a new workflow edge.
 func (r *AutomationEdgeRepository) Create(ctx context.Context, e *automation.Edge) error {
+	return insertAutomationEdge(ctx, r.db, e)
+}
+
+// insertAutomationEdge inserts one edge through ex (the pool or a
+// transaction).
+func insertAutomationEdge(ctx context.Context, ex automationExecer, e *automation.Edge) error {
 	query := `
 		INSERT INTO automation_edges (
 			id, automation_id, source_node_key, target_node_key,
@@ -28,7 +34,7 @@ func (r *AutomationEdgeRepository) Create(ctx context.Context, e *automation.Edg
 		VALUES ($1, $2, $3, $4, $5, $6, $7)
 	`
 
-	_, err := r.db.ExecContext(ctx, query,
+	_, err := ex.ExecContext(ctx, query,
 		e.ID.String(),
 		e.WorkflowID.String(),
 		e.SourceNodeKey,
@@ -140,6 +146,9 @@ func (r *AutomationEdgeRepository) GetByWorkflowID(ctx context.Context, workflow
 			return nil, err
 		}
 		edges = append(edges, edge)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read workflow edges: %w", err)
 	}
 
 	return edges, nil

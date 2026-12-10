@@ -722,18 +722,23 @@ func (h *CTEMCycleHandler) LinkProfile(w http.ResponseWriter, r *http.Request) {
 
 	// Link only profiles that belong to the same tenant. A malformed id is
 	// skipped like a foreign one instead of failing the uuid cast with a 500.
+	// All ids go in one statement: either every link is written or none is.
+	profileIDs := make([]string, 0, len(req.ProfileIDs))
 	for _, profileID := range req.ProfileIDs {
-		if _, err := uuid.Parse(profileID); err != nil {
-			continue
+		if _, err := uuid.Parse(profileID); err == nil {
+			profileIDs = append(profileIDs, profileID)
 		}
-		_, err := h.db.ExecContext(r.Context(),
+	}
+	if len(profileIDs) > 0 {
+		if _, err := h.db.ExecContext(r.Context(),
 			`INSERT INTO ctem_cycle_attacker_profiles (cycle_id, profile_id)
-			 SELECT $1, $2 WHERE EXISTS (SELECT 1 FROM attacker_profiles WHERE id = $2 AND tenant_id = $3)
+			 SELECT $1, p.id FROM attacker_profiles p
+			 WHERE p.id = ANY($2::uuid[]) AND p.tenant_id = $3
+			   AND EXISTS (SELECT 1 FROM ctem_cycles c WHERE c.id = $1 AND c.tenant_id = $3)
 			 ON CONFLICT DO NOTHING`,
-			id, profileID, tenantID,
-		)
-		if err != nil {
-			h.logger.Error("ctem cycle link profile", "error", err, "profile_id", profileID)
+			id, pq.Array(profileIDs), tenantID,
+		); err != nil {
+			h.logger.Error("ctem cycle link profiles", "error", logger.SanitizeError(err))
 			apierror.InternalServerError("internal error").WriteJSON(w)
 			return
 		}

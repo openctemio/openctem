@@ -87,7 +87,7 @@ func UserSync(userService *tenant.UserService, log *logger.Logger) func(http.Han
 							"error", err,
 						)
 						// Return 401 - user must register first
-						http.Error(w, "User not registered. Please register at /api/v1/auth/register", http.StatusUnauthorized)
+						apierror.Unauthorized("This account is not registered. Register first, then sign in.").WriteJSON(w)
 						return
 					}
 
@@ -221,7 +221,7 @@ func RequireLocalUser() func(http.Handler) http.Handler {
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			if GetLocalUser(r.Context()) == nil {
-				http.Error(w, "User not found in local database", http.StatusInternalServerError)
+				apierror.InternalServerError("").WriteJSON(w)
 				return
 			}
 			next.ServeHTTP(w, r)

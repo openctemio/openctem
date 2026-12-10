@@ -457,8 +457,7 @@ func (h *ScanZoneHandler) handleError(w http.ResponseWriter, err error) {
 		apierror.New(http.StatusBadRequest, scanZoneErrorCode(err, apierror.CodeBadRequest),
 			cleanErrorMessage(err, "Invalid scan zone")).WriteJSON(w)
 	default:
-		h.logger.Error("scan zone service error", "error", sanitizeLogField(err.Error()))
-		apierror.InternalError(err).WriteJSON(w)
+		apierror.WriteServiceError(w, h.logger, err, "")
 	}
 }
 

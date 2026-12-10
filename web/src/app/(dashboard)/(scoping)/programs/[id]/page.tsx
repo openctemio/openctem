@@ -15,7 +15,7 @@ import { SafeExternalLink } from '@/components/safe-external-link'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ActionMenu } from '@/components/ui/action-menu'
-import { CircleStop, MoreHorizontal, Pause, RefreshCw } from 'lucide-react'
+import { CircleStop, ListChecks, MoreHorizontal, Pause, RefreshCw } from 'lucide-react'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Tabs, TabsContent, TabsCount, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
@@ -29,7 +29,7 @@ import {
 import { useTranslation } from '@/context/i18n-provider'
 import { ApiClientError } from '@/lib/api/error-handler'
 import { Permission, useHasPermission, usePermissions } from '@/lib/permissions'
-import { ErrorState, KeyValueList, PageHeader, PageStack } from '@/features/shared'
+import { EmptyState, ErrorState, KeyValueList, PageHeader, PageStack } from '@/features/shared'
 import Link from '@/components/link'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
@@ -320,39 +320,50 @@ export default function ProgramPage({ params }: { params: Promise<{ id: string }
               </TabsContent>
             )}
             <TabsContent value="entries">
-              <Table aria-label={t('programs.entries', 'Scope entries')}>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>{t('programs.preview.target', 'In scope')}</TableHead>
-                    <TableHead>{t('programs.preview.type', 'Type')}</TableHead>
-                    <TableHead>{t('programs.col.status', 'Status')}</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {p.entries.map((e) => (
-                    <TableRow key={e.id}>
-                      <TableCell className="font-mono text-xs break-all">
-                        {e.pattern}
-                        {portLimit(e.ports, e.protocol) && (
-                          <Badge variant="outline" className="ml-2">
-                            {t('programs.targets.onlyPorts', 'only {ports}', {
-                              ports: portLimit(e.ports, e.protocol),
-                            })}
-                          </Badge>
-                        )}
-                      </TableCell>
-                      <TableCell className="text-muted-foreground text-xs">
-                        {e.target_type}
-                      </TableCell>
-                      <TableCell>
-                        <Badge variant={e.in_effect ? 'outline' : 'secondary'}>
-                          {e.in_effect ? t('programs.inEffect', 'In effect') : e.status}
-                        </Badge>
-                      </TableCell>
+              {p.entries.length === 0 ? (
+                <EmptyState
+                  icon={ListChecks}
+                  title={t('programs.entriesEmpty', 'No scope entries')}
+                  description={t(
+                    'programs.entriesEmptyHint',
+                    'This program lists no in-scope targets yet.'
+                  )}
+                />
+              ) : (
+                <Table aria-label={t('programs.entries', 'Scope entries')}>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead>{t('programs.preview.target', 'In scope')}</TableHead>
+                      <TableHead>{t('programs.preview.type', 'Type')}</TableHead>
+                      <TableHead>{t('programs.col.status', 'Status')}</TableHead>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+                  </TableHeader>
+                  <TableBody>
+                    {p.entries.map((e) => (
+                      <TableRow key={e.id}>
+                        <TableCell className="font-mono text-xs break-all">
+                          {e.pattern}
+                          {portLimit(e.ports, e.protocol) && (
+                            <Badge variant="outline" className="ml-2">
+                              {t('programs.targets.onlyPorts', 'only {ports}', {
+                                ports: portLimit(e.ports, e.protocol),
+                              })}
+                            </Badge>
+                          )}
+                        </TableCell>
+                        <TableCell className="text-muted-foreground text-xs">
+                          {e.target_type}
+                        </TableCell>
+                        <TableCell>
+                          <Badge variant={e.in_effect ? 'outline' : 'secondary'}>
+                            {e.in_effect ? t('programs.inEffect', 'In effect') : e.status}
+                          </Badge>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              )}
             </TabsContent>
             <TabsContent value="exclusions">
               <ProgramExclusionsTable exclusions={p.exclusions} />

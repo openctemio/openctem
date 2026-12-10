@@ -20,6 +20,7 @@ import { scanRunEndpoints } from '@/lib/api/endpoints'
 import type { RunEvent, RunEventsResponse } from '@/lib/api/generated'
 import { toDisplayText } from '@/lib/untrusted-text'
 import { cn } from '@/lib/utils'
+import { EmptyState } from '@/features/shared/components/empty-state'
 
 /** Events with a translated label (scans.event.*). */
 const EVENTS = new Set([
@@ -117,7 +118,13 @@ export function RunTimeline({ runId, refreshInterval }: RunTimelineProps) {
   }
   const events = data?.events ?? []
   if (events.length === 0) {
-    return <p className="text-sm text-muted-foreground">{t('scans.timeline.none')}</p>
+    return (
+      <EmptyState
+        card={false}
+        title={t('scans.timeline.none', 'No task events yet')}
+        description={t('scans.timeline.noneHint', 'Events are kept for 30 days.')}
+      />
+    )
   }
   const waiting = tasksWaitingForSensor(events)
   return (

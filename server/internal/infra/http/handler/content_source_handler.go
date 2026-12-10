@@ -338,13 +338,8 @@ func (h *ContentSourceHandler) handleError(w http.ResponseWriter, err error) {
 		apierror.NotFound("Rule source").WriteJSON(w)
 	case errors.As(err, &de) && errors.Is(err, shared.ErrForbidden):
 		apierror.New(http.StatusForbidden, apierror.Code(de.Code), de.Message).WriteJSON(w)
-	case errors.Is(err, shared.ErrAlreadyExists), errors.Is(err, shared.ErrConflict):
-		apierror.Conflict(cleanErrorMessage(err, "Conflict")).WriteJSON(w)
-	case errors.Is(err, shared.ErrValidation):
-		apierror.BadRequest(cleanErrorMessage(err, "Invalid rule source")).WriteJSON(w)
 	default:
-		h.logger.Error("rule source error", "error", logger.SanitizeError(err))
-		apierror.InternalError(err).WriteJSON(w)
+		apierror.WriteServiceError(w, h.logger, err, "")
 	}
 }
 
