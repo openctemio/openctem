@@ -314,11 +314,42 @@ describe('DashboardView module awareness', () => {
     expect(screen.getByText('KEV on your assets')).toBeInTheDocument()
   })
 
-  it('still shows a widget that is unsupported for another reason', () => {
+  it('folds earlier tiles into one notice with Customize instead of a card each', () => {
+    const onCustomize = vi.fn()
+    const { container } = render(
+      <DashboardView
+        dashboard={{ layout, columns: 2 }}
+        data={data('legacy_tile')}
+        loading={false}
+        onCustomize={onCustomize}
+      />
+    )
+    expect(screen.queryByText('Emerging threats affecting you')).toBeNull()
+    expect(container.querySelector('[data-widget-index="0"]')).toBeNull()
+    expect(screen.getByTestId('dashboard-legacy-tiles')).toHaveTextContent(
+      /tile from the earlier dashboard is not available/
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Customize' }))
+    expect(onCustomize).toHaveBeenCalledTimes(1)
+  })
+
+  it('offers no Customize to a viewer who may not edit', () => {
     render(
       <DashboardView
         dashboard={{ layout, columns: 2 }}
         data={data('legacy_tile')}
+        loading={false}
+      />
+    )
+    expect(screen.getByTestId('dashboard-legacy-tiles')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Customize' })).toBeNull()
+  })
+
+  it('still shows a widget that is unsupported for another reason', () => {
+    render(
+      <DashboardView
+        dashboard={{ layout, columns: 2 }}
+        data={data('facts_building')}
         loading={false}
       />
     )
@@ -334,6 +365,52 @@ describe('DashboardView module awareness', () => {
       />
     )
     expect(screen.getByText(/Nothing on this dashboard is available to you/)).toBeInTheDocument()
+  })
+})
+
+describe('DashboardView first run', () => {
+  const noFindings = (restricted: boolean) =>
+    ({
+      dashboard_id: 'd',
+      scope: 'personal',
+      restricted,
+      facts_built_at: 'x',
+      computed_at: new Date().toISOString(),
+      stale: false,
+      widgets: [
+        {
+          id: 'w_a',
+          index: 0,
+          widget_type: 'metric',
+          state: 'not_measured',
+          reason: 'no_findings',
+        },
+      ],
+    }) as unknown as DashboardData
+  const one = [stat('w_a', 'findings.open')]
+
+  it('tells a person limited to their teams the real reason, not to import', () => {
+    render(
+      <DashboardView
+        dashboard={{ layout: one, columns: 2 }}
+        data={noFindings(true)}
+        loading={false}
+      />
+    )
+    expect(screen.getByText(/ask an organization administrator to add you/)).toBeInTheDocument()
+    expect(screen.queryByText(/Import results/)).toBeNull()
+  })
+
+  it('never suggests importing to someone who cannot import', () => {
+    render(
+      <DashboardView
+        dashboard={{ layout: one, columns: 2 }}
+        data={noFindings(false)}
+        loading={false}
+      />
+    )
+    expect(screen.getByText(/once someone who can import results/)).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /Import results/ })).toBeNull()
   })
 })
 

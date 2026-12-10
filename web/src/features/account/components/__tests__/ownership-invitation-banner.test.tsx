@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 
 import { useOwnershipInvitations } from '../../api/use-ownership-invitations'
 import { OwnershipInvitationBanner } from '../ownership-invitation-banner'
@@ -65,5 +65,16 @@ describe('OwnershipInvitationBanner', () => {
     vi.mocked(useOwnershipInvitations).mockReturnValue(listing([]))
     render(<OwnershipInvitationBanner enabled={false} />)
     expect(useOwnershipInvitations).toHaveBeenCalledWith(false)
+  })
+
+  it('Later hides the notice for the session, and a new invitation shows it again', () => {
+    sessionStorage.clear()
+    vi.mocked(useOwnershipInvitations).mockReturnValue(listing([INV]))
+    const { rerender } = render(<OwnershipInvitationBanner />)
+    fireEvent.click(screen.getByRole('button', { name: 'Later' }))
+    expect(screen.queryByTestId('ownership-invitation-banner')).toBeNull()
+    vi.mocked(useOwnershipInvitations).mockReturnValue(listing([INV, { ...INV, id: 'i2' }]))
+    rerender(<OwnershipInvitationBanner />)
+    expect(screen.getByTestId('ownership-invitation-banner')).toBeTruthy()
   })
 })
