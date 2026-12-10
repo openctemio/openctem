@@ -82,9 +82,10 @@ export function GateTrend({ points }: { points: CIPipelineDetail['gate_trend'] }
   const list = [...(points ?? [])].reverse()
   if (list.length === 0) {
     return (
-      <p className="text-sm text-muted-foreground">
-        {t('scans.ci.sheet.noVerdict', 'No default-branch verdict yet.')}
-      </p>
+      <EmptyState
+        card={false}
+        title={t('scans.ci.sheet.noVerdict', 'No default-branch verdict yet')}
+      />
     )
   }
   const fails = list.filter((p) => p.verdict === 'fail').length
@@ -296,11 +297,13 @@ function Runs({ pipelineId }: { pipelineId: string }) {
     {
       id: 'verdict',
       header: t('scans.ci.col.verdict', 'Verdict'),
+      meta: { kind: 'status' },
       cell: ({ row }) => <VerdictBadge verdict={row.original.verdict} />,
     },
     {
       id: 'started',
       header: t('scans.ci.col.started', 'Started'),
+      meta: { kind: 'datetime-recent' },
       cell: ({ row }) => <RelativeTime date={row.original.created_at} past />,
     },
   ]

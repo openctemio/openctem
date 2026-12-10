@@ -3,6 +3,7 @@
   "attackerProfiles.cap.cred": "Credentials: {value}",
   "attackerProfiles.cap.net": "Network: {value}",
   "attackerProfiles.cap.persistent": "Keeps access",
+  "attackerProfiles.capabilitiesLabel": "capabilities",
   "attackerProfiles.col.capabilities": "Capabilities",
   "attackerProfiles.col.default": "Default",
   "attackerProfiles.col.name": "Name",

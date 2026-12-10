@@ -482,9 +482,11 @@ func (s *AITriageService) RequestTriage(ctx context.Context, req TriageRequest) 
 	if err := s.enqueueTriageJob(ctx, result.ID(), tenantID, findingID, 0); err != nil {
 		s.logger.Error("failed to enqueue triage job", "error", err, "result_id", result.ID().String())
 		// Mark as failed since we couldn't enqueue
-		_ = result.MarkFailed(FailEnqueue)
-		_ = s.triageRepo.Update(ctx, result)
-		return nil, fmt.Errorf("failed to enqueue triage job: %w", err)
+		enqErr := fmt.Errorf("failed to enqueue triage job: %w", err)
+		if markErr := s.markTriageEnqueueFailed(ctx, result); markErr != nil {
+			enqErr = errors.Join(enqErr, markErr)
+		}
+		return nil, enqErr
 	}
 
 	s.logger.Info("triage job enqueued",
@@ -1294,8 +1296,9 @@ func (s *AITriageService) RequestBulkTriage(ctx context.Context, req BulkTriageR
 			job.Status = "failed"
 			job.Error = "failed to enqueue job"
 			s.logger.Error("bulk triage: enqueue failed", "result_id", result.ID().String(), "error", err)
-			_ = result.MarkFailed(FailEnqueue)
-			_ = s.triageRepo.Update(ctx, result)
+			if markErr := s.markTriageEnqueueFailed(ctx, result); markErr != nil {
+				s.logger.Error("bulk triage: mark job failed", "result_id", result.ID().String(), "error", markErr)
+			}
 			response.Jobs = append(response.Jobs, job)
 			response.Failed++
 			continue
@@ -2055,4 +2058,16 @@ func (s *AITriageService) GetAIConfig(ctx context.Context, tenantID string) (*AI
 	}
 	info.IsEnabled = info.Reason == ""
 	return info, nil
+}
+
+// markTriageEnqueueFailed records that a triage job could not be queued, so it
+// does not stay pending. The caller reports the returned error with its own.
+func (s *AITriageService) markTriageEnqueueFailed(ctx context.Context, result *aitriagedom.TriageResult) error {
+	if err := result.MarkFailed(FailEnqueue); err != nil {
+		return fmt.Errorf("mark triage job failed: %w", err)
+	}
+	if err := s.triageRepo.Update(ctx, result); err != nil {
+		return fmt.Errorf("save failed triage job: %w", err)
+	}
+	return nil
 }

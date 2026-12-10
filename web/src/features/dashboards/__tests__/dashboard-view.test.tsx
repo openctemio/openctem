@@ -81,7 +81,8 @@ describe('DashboardView', () => {
     render(
       <DashboardView dashboard={{ layout: [], columns: 2 }} data={undefined} loading={false} />
     )
-    expect(screen.getByText(/no widgets yet/)).toBeInTheDocument()
+    expect(screen.getByText('No widgets yet')).toBeInTheDocument()
+    expect(screen.getByText('Choose Customize to add some.')).toBeInTheDocument()
   })
 
   it('applies the column span only at widths that have the columns (no zero-width phone widgets)', () => {

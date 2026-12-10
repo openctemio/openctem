@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useTranslation } from '@/context/i18n-provider'
 import { useGroupHistoryApi } from '../../api/use-group-rule-api'
+import { EmptyState } from '@/features/shared/components/empty-state'
 
 const PAGE_SIZE = 20
 
@@ -26,12 +27,11 @@ export function GroupHistoryPanel({ groupId }: { groupId: string }) {
   }
   if (!data || data.data.length === 0) {
     return (
-      <p
-        className="py-8 text-center text-sm text-muted-foreground"
+      <EmptyState
+        card={false}
+        title={t('assetGroups.members.history.empty', 'Nobody has joined or left this group yet')}
         data-testid="group-history-empty"
-      >
-        {t('assetGroups.members.history.empty', 'Nobody has joined or left this group yet.')}
-      </p>
+      />
     )
   }
   return (

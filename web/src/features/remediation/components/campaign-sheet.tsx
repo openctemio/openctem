@@ -45,6 +45,7 @@ import {
 } from '../api/use-remediation-campaigns'
 import { CampaignDue, CampaignTasksCell, FindingsProgress } from './campaign-bits'
 import { CampaignStatusAction, type CampaignStatusChange } from './campaign-status-action'
+import { EmptyState } from '@/features/shared/components/empty-state'
 
 /** Tasks listed in the sheet; the rest are on the full page. */
 export const SHEET_TASKS = 8
@@ -258,7 +259,7 @@ function CampaignSheetTasks({ campaign: c }: { campaign: RemediationCampaign }) 
       ) : !data ? (
         <Skeleton className="h-24 w-full" />
       ) : tasks.length === 0 ? (
-        <p className="text-meta">{t('remediationCampaigns.sheet.noTasks')}</p>
+        <EmptyState card={false} title={t('remediationCampaigns.sheet.noTasks')} />
       ) : (
         <ul className="divide-y" data-testid="campaign-sheet-tasks">
           {tasks.map((task) => (

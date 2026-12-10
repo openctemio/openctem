@@ -28,6 +28,26 @@ func NewScanWorkflowRepository(db *DB) *ScanWorkflowRepository {
 
 // Create persists a new scan workflow.
 func (r *ScanWorkflowRepository) Create(ctx context.Context, t *scanworkflow.Workflow) error {
+	return insertScanWorkflow(ctx, r.db, t)
+}
+
+// CreateWithSteps persists a new scan workflow and its steps (t.Steps) in
+// one transaction: on any failure nothing is stored.
+func (r *ScanWorkflowRepository) CreateWithSteps(ctx context.Context, t *scanworkflow.Workflow) error {
+	return r.db.Transaction(ctx, func(tx *sql.Tx) error {
+		if err := insertScanWorkflow(ctx, tx, t); err != nil {
+			return err
+		}
+		for _, st := range t.Steps {
+			if err := insertStep(ctx, tx, st); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+func insertScanWorkflow(ctx context.Context, ex stepExecer, t *scanworkflow.Workflow) error {
 	settings, err := json.Marshal(t.Settings)
 	if err != nil {
 		return fmt.Errorf("failed to marshal settings: %w", err)
@@ -51,7 +71,7 @@ func (r *ScanWorkflowRepository) Create(ctx context.Context, t *scanworkflow.Wor
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
 	`
 
-	_, err = r.db.ExecContext(ctx, query,
+	_, err = ex.ExecContext(ctx, query,
 		t.ID.String(),
 		t.TenantID.String(),
 		t.Name,
@@ -369,9 +389,10 @@ func (r *ScanWorkflowRepository) GetWithSteps(ctx context.Context, id shared.ID)
 	return template, nil
 }
 
-// GetSystemTemplateByID retrieves a system template by ID (for copy-on-use).
+// GetSystemTemplateByID retrieves a system template by ID (for copy-on-use):
+// flagged and owned by the system tenant (sqlSystemScanWorkflow).
 func (r *ScanWorkflowRepository) GetSystemTemplateByID(ctx context.Context, id shared.ID) (*scanworkflow.Workflow, error) {
-	query := r.selectQuery() + " WHERE id = $1 AND is_system_template = true"
+	query := r.selectQuery() + " WHERE id = $1 AND " + sqlSystemScanWorkflow
 	row := r.db.QueryRowContext(ctx, query, id.String())
 	return r.scanTemplate(row)
 }
@@ -382,7 +403,7 @@ func (r *ScanWorkflowRepository) ListWithSystemTemplates(ctx context.Context, te
 	var result pagination.Result[*scanworkflow.Workflow]
 
 	// Build query that gets both tenant templates AND system templates
-	// (tenant_id = $1 OR is_system_template = true)
+	// (tenant_id = $1 OR <system workflow>)
 	baseQuery := r.selectQuery()
 	countQuery := "SELECT COUNT(*) FROM scan_workflows"
 
@@ -391,7 +412,7 @@ func (r *ScanWorkflowRepository) ListWithSystemTemplates(ctx context.Context, te
 
 	// Core condition: tenant templates OR system templates
 	args = append(args, tenantID.String())
-	conditions = append(conditions, fmt.Sprintf("(tenant_id = $%d OR is_system_template = true)", len(args)), "retired_at IS NULL")
+	conditions = append(conditions, fmt.Sprintf("(tenant_id = $%d OR "+sqlSystemScanWorkflow+")", len(args)), "retired_at IS NULL")
 
 	// A retired system workflow (inactive on purpose) is listed only on request.
 	if !filter.IncludeRetired {

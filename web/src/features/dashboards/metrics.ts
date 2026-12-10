@@ -277,7 +277,8 @@ export interface MetricEmptyAction {
   needs: readonly string[]
 }
 
-const IMPORT_ACTION: MetricEmptyAction = {
+/** Bring findings in: the step for every metric that counts findings, and the dashboard's first run. */
+export const IMPORT_ACTION: MetricEmptyAction = {
   labelKey: 'dashboards.empty.import',
   fallback: 'Import results',
   form: 'import',

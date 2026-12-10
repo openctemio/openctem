@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/openctemio/openctem/server/internal/testdb"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 )
 
@@ -164,9 +165,11 @@ func TestAssetLineage_TenantAndScopeRefusals(t *testing.T) {
 
 	// An edge pointing across tenants (the schema's tenant-bound foreign
 	// keys refuse one; stored here with triggers off, as a corrupted row
-	// would be) is never followed.
+	// would be) is never followed. Only a superuser may turn triggers off, so
+	// this goes through the administrator's connection (the suite runs as the
+	// app role).
 	ctx := context.Background()
-	tx, err := h.db.BeginTx(ctx, nil)
+	tx, err := testdb.OpenAdmin(t).BeginTx(ctx, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

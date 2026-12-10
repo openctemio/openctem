@@ -29,6 +29,7 @@ package accesscontrol
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -396,7 +397,9 @@ func (s *GroupService) applyAccessChange(ctx context.Context, g *groupdom.Group,
 			return err
 		}
 		if err := s.bindings.BindRole(ctx, g.TenantID(), g.ID(), asSharedID(r.ID()), &by); err != nil {
-			_ = s.roles.roleRepo.Delete(ctx, asRoleID(g.TenantID()), r.ID())
+			if delErr := s.roles.roleRepo.Delete(ctx, asRoleID(g.TenantID()), r.ID()); delErr != nil {
+				return errors.Join(err, fmt.Errorf("remove unbound managed role: %w", delErr))
+			}
 			return err
 		}
 		s.auditBinding(ctx, actx, g, r, true, len(members))

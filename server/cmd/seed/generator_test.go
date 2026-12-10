@@ -3,6 +3,7 @@ package main
 import (
 	"net/netip"
 	"regexp"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -122,6 +123,48 @@ func TestValuesRespectConstraints(t *testing.T) {
 					case c.Name == "level" && (s < "5" || s > "9"):
 						t.Fatalf("level %q out of range", s)
 					}
+				}
+			}
+		}
+	}
+}
+
+// A rate column is a share in 0..1 and run counters never add up to more
+// than their total, in every style and attempt.
+func TestRatesAndRunCountersStayConsistent(t *testing.T) {
+	g := &ValueGen{Seed: 7, Now: time.Now().UTC()}
+	zero, one := 0.0, 1.0
+	rate := &Column{Name: "detection_rate", UDT: "numeric", NotNull: true}
+	checked := &Column{Name: "prevention_rate", UDT: "numeric", NotNull: true, Min: &zero, Max: &one}
+	total := &Column{Name: "total_runs", UDT: "int4", NotNull: true, Min: &zero}
+	parts := []*Column{
+		{Name: "successful_runs", UDT: "int4", NotNull: true, Min: &zero},
+		{Name: "failed_runs", UDT: "int4", NotNull: true, Min: &zero},
+		{Name: "partial_runs", UDT: "int4", NotNull: true},
+		{Name: "blocked_runs", UDT: "int4", NotNull: true},
+	}
+	num := func(c *Column, row, attempt int, st Style) float64 {
+		s, _ := g.Value(Gen{Table: "t", Col: c, Row: row, Attempt: attempt, Style: st}).(string)
+		f, err := strconv.ParseFloat(s, 64)
+		if err != nil {
+			t.Fatalf("%s: %q is not a number", c.Name, s)
+		}
+		return f
+	}
+	for row := 0; row < 60; row++ {
+		for attempt := 0; attempt < 3; attempt++ {
+			for _, st := range []Style{StyleMax, StyleMin, StyleEdge, StylePlain} {
+				for _, c := range []*Column{rate, checked} {
+					if r := num(c, row, attempt, st); r < 0 || r > 1 {
+						t.Fatalf("%s = %v, want 0..1 (row %d style %d)", c.Name, r, row, st)
+					}
+				}
+				sum := 0.0
+				for _, c := range parts {
+					sum += num(c, row, attempt, st)
+				}
+				if tot := num(total, row, attempt, st); sum > tot {
+					t.Fatalf("parts %v > total_runs %v (row %d style %d)", sum, tot, row, st)
 				}
 			}
 		}
@@ -307,5 +350,57 @@ func TestNonSyntheticMembersAreRefused(t *testing.T) {
 	bad := nonSynthetic([]string{"someone@mail.not-reserved.zz", "a@example.com.evil.net", "no-at-sign", "ok@example.com"})
 	if len(bad) != 3 {
 		t.Fatalf("nonSynthetic = %v, want 3", bad)
+	}
+}
+
+func TestGeneratedValuesNeverMarkAPlatformRow(t *testing.T) {
+	v := &ValueGen{Seed: 1, Now: time.Now()}
+	for _, name := range []string{"is_system", "is_system_template", "is_builtin", "builtin", "is_global", "is_shared", "is_platform_job"} {
+		for row := 0; row < 6; row++ {
+			for _, style := range []Style{StyleMax, StyleMin, StyleEdge, StylePlain} {
+				got := v.Value(Gen{Table: "x", Col: &Column{Name: name, UDT: udtBool, NotNull: true}, Row: row, Style: style})
+				if got != "false" {
+					t.Fatalf("%s row %d style %d = %v, want false", name, row, style, got)
+				}
+			}
+		}
+	}
+	for row := 0; row < 6; row++ {
+		def := &Column{Name: "is_default", UDT: udtBool, NotNull: true}
+		if got := v.Value(Gen{Table: "x", Col: def, Row: row, SystemKind: true}); got != "false" {
+			t.Fatalf("is_default on a table with system rows = %v, want false", got)
+		}
+	}
+	enums := map[string][]string{"scope_kind": {"instance", "organization"}}
+	for row := 0; row < 8; row++ {
+		for _, c := range []*Column{
+			{Name: "scope", UDT: "varchar", NotNull: true, Enum: []string{"instance", "organization"}},
+			{Name: "scope", UDT: "varchar", NotNull: true, Enum: []string{"platform", "tenant"}},
+			{Name: "scope", UDT: "scope_kind", NotNull: true},
+			{Name: "visibility", UDT: kText, NotNull: true},
+		} {
+			got := v.Value(Gen{Table: "x", Col: c, Row: row, Attempt: row % 3, Enums: enums})
+			if s, _ := got.(string); platformMarkers[s] {
+				t.Fatalf("%s (%v) row %d = %q: a platform marker", c.Name, c.Enum, row, s)
+			}
+		}
+	}
+	if !hasSystemFlag(&Table{Columns: []*Column{{Name: "is_system", UDT: udtBool}}}) || hasSystemFlag(&Table{Columns: []*Column{{Name: "is_public", UDT: udtBool}}}) {
+		t.Fatal("hasSystemFlag")
+	}
+}
+
+func TestParentRowsOfATableWithoutTenantAreTheTenantsOnly(t *testing.T) {
+	tenantChild := &Table{Name: "custom_rules", HasTenant: true}
+	bareChild := &Table{Name: "role_permissions"}
+	parent := &Table{Name: "roles", HasTenant: true}
+	if w, _ := parentWhere(tenantChild, parent, ""); !strings.Contains(w, "IS NULL") {
+		t.Errorf("a child with its own tenant may point at a platform row: %s", w)
+	}
+	if w, _ := parentWhere(bareChild, parent, ""); strings.Contains(w, "NULL") || w != "x.tenant_id = $1" {
+		t.Errorf("a child without a tenant must point at the tenant's rows only: %s", w)
+	}
+	if w, bind := parentWhere(bareChild, &Table{Name: "permissions"}, ""); w != "true" || bind {
+		t.Errorf("platform-wide parent: %s %v", w, bind)
 	}
 }

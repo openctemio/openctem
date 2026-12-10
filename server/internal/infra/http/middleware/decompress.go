@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"github.com/klauspost/compress/zstd"
+
+	"github.com/openctemio/openctem/server/pkg/apierror"
 )
 
 // DecompressConfig configures the decompression middleware.
@@ -80,8 +82,8 @@ func Decompress(config *DecompressConfig) func(http.Handler) http.Handler {
 
 			// Validate encoding is allowed
 			if !allowedSet[encoding] {
-				http.Error(w, fmt.Sprintf("unsupported Content-Encoding: %s", encoding),
-					http.StatusUnsupportedMediaType)
+				apierror.New(http.StatusUnsupportedMediaType, apierror.CodeBadRequest,
+					"This Content-Encoding is not supported.").WriteJSON(w)
 				return
 			}
 
@@ -90,7 +92,7 @@ func Decompress(config *DecompressConfig) func(http.Handler) http.Handler {
 			if err != nil {
 				// Log the actual error internally, return generic message to client
 				// to prevent information leakage
-				http.Error(w, "invalid compressed request body", http.StatusBadRequest)
+				apierror.BadRequest("The compressed request body could not be read.").WriteJSON(w)
 				return
 			}
 

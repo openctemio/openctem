@@ -98,6 +98,7 @@ import { RelativeTime } from '../relative-time'
 import { PAGE_TITLE_ID } from '../page-header'
 import { TableRefreshBar } from './table-refresh-bar'
 import { bulkSelectColumn, useRangeSelection, type DataTableBulk } from './data-table-selection'
+import { onRowOpenKey, ROW_FOCUS_CLASS, rowTabStop } from './row-open'
 import { BulkActionBar } from '../bulk-action-bar'
 import {
   DEFAULT_TABLE_PAGE_SIZE,
@@ -924,7 +925,10 @@ function CardFieldValue({
   )
 }
 
-/** A card that takes the focus after "Show more" (never in the tab order). */
+/**
+ * A card that takes the focus after "Show more". It is in the tab order only
+ * when it opens on a tap and holds no link of its own (`rowTabStop`).
+ */
 const PHONE_CARD_FOCUS_CLASS =
   'outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset'
 
@@ -956,11 +960,14 @@ function AutoMobileCard<TData>({
   row,
   labels,
   onRowClick,
+  openHintId,
   showSelect = true,
 }: {
   row: Row<TData>
   labels: Map<string, string>
   onRowClick?: (row: TData) => void
+  /** The table's hidden "Press Enter to open" text, describing a card that opens. */
+  openHintId?: string
   /** False outside select mode: the card has no checkbox then. */
   showSelect?: boolean
 }) {
@@ -1104,7 +1111,8 @@ function AutoMobileCard<TData>({
     <div
       data-slot="mobile-card"
       data-phone-card=""
-      tabIndex={-1}
+      ref={(el) => rowTabStop(el, !!onRowClick)}
+      aria-describedby={onRowClick ? openHintId : undefined}
       data-state={row.getIsSelected() ? 'selected' : undefined}
       className={cn(
         PHONE_CARD_FOCUS_CLASS,
@@ -1117,6 +1125,7 @@ function AutoMobileCard<TData>({
         if (target.closest(INTERACTIVE_SELECTOR)) return
         onRowClick?.(row.original)
       }}
+      onKeyDown={onRowClick ? (e) => onRowOpenKey(e, () => onRowClick(row.original)) : undefined}
     >
       {/* Title line, never wrapped: the name (up to two lines), the status
           chip and the row menu, centred on one line. The menu and any control
@@ -2346,6 +2355,7 @@ export function DataTable<TData, TValue>({
   // Without a known total there is no last page to go to: the button stays,
   // disabled, and says why.
   const lastPageReasonId = React.useId()
+  const openHintId = React.useId()
   const lastPageReason = countUnavailable
     ? t('common.table.lastPageUnknown', 'The total is not known yet')
     : rowCountCapped
@@ -2574,6 +2584,7 @@ export function DataTable<TData, TValue>({
                             row={row}
                             labels={mobileLabels}
                             onRowClick={onRowClick}
+                            openHintId={openHintId}
                             showSelect={cardsSelectable}
                           />
                         )
@@ -2740,8 +2751,17 @@ export function DataTable<TData, TValue>({
                         data-tone={rowTone?.(row.original)}
                         className={cn(
                           'group/row',
-                          onRowClick && 'cursor-pointer hover:bg-muted/50'
+                          onRowClick && cn('cursor-pointer hover:bg-muted/50', ROW_FOCUS_CLASS)
                         )}
+                        // Keyboard: a row that opens on click is a tab stop
+                        // (unless its name is a link), Enter or Space opens it.
+                        ref={(el: HTMLTableRowElement | null) => rowTabStop(el, !!onRowClick)}
+                        aria-describedby={onRowClick ? openHintId : undefined}
+                        onKeyDown={
+                          onRowClick
+                            ? (e) => onRowOpenKey(e, () => onRowClick(row.original))
+                            : undefined
+                        }
                         onClick={(e) => {
                           const target = e.target as HTMLElement
                           // React bubbles events out of portals: a click inside a row's
@@ -2766,7 +2786,9 @@ export function DataTable<TData, TValue>({
                             <TableCell
                               key={cell.id}
                               {...props}
-                              className={cn(props.className, waiting && 'opacity-50')}
+                              // The menu inside dims, not the cell: a dimmed
+                              // cell would also fade the row's focus ring.
+                              className={cn(props.className, waiting && '[&>*]:opacity-50')}
                               onClickCapture={
                                 cell.column.id === 'select'
                                   ? (e) => onSelectCellClickCapture(e, row)
@@ -2855,6 +2877,11 @@ export function DataTable<TData, TValue>({
       <div role="status" aria-live="polite" className="sr-only" data-slot="table-announcer">
         {announce}
       </div>
+      {onRowClick && (
+        <span id={openHintId} hidden data-slot="row-open-hint">
+          {t('common.table.rowOpenHint', 'Press Enter to open')}
+        </span>
+      )}
 
       {bulk && (
         <BulkActionBar
