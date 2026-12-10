@@ -1,5 +1,6 @@
 'use client'
 
+import { useEffect, useState } from 'react'
 import { usePathname } from 'next/navigation'
 import { Building2 } from 'lucide-react'
 
@@ -11,6 +12,16 @@ import { cn } from '@/lib/utils'
 import { useOwnershipInvitations } from '../api/use-ownership-invitations'
 
 export const OWNERSHIP_INVITATIONS_HREF = '/ownership-invitations'
+const DISMISS_KEY = 'openctem:ownership-banner-later'
+
+/** The invitations the person put off in this browser session ("Later"). */
+function readDismissed(): string {
+  try {
+    return sessionStorage.getItem(DISMISS_KEY) ?? ''
+  } catch {
+    return ''
+  }
+}
 
 /**
  * Tells a signed-in account, wherever it lands (the organization shell, or the
@@ -31,7 +42,19 @@ export function OwnershipInvitationBanner({
   const { t } = useTranslation()
   const pathname = usePathname()
   const { invitations } = useOwnershipInvitations(enabled)
-  if (invitations.length === 0 || pathname === OWNERSHIP_INVITATIONS_HREF) return null
+  // "Later" hides the notice for this browser session only; a different set of
+  // waiting invitations shows it again, and the invitation itself stays open.
+  const signature = invitations.map((i) => i.id).join(',')
+  const [dismissed, setDismissed] = useState('')
+  useEffect(() => {
+    setDismissed(readDismissed())
+  }, [])
+  if (
+    invitations.length === 0 ||
+    pathname === OWNERSHIP_INVITATIONS_HREF ||
+    (signature !== '' && dismissed === signature)
+  )
+    return null
 
   const text =
     invitations.length === 1
@@ -59,11 +82,28 @@ export function OwnershipInvitationBanner({
         <Building2 className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
         <p className="min-w-0 max-w-none flex-1 break-words">{text}</p>
       </div>
-      <Button asChild size="sm" variant="outline" className="self-start sm:self-auto">
-        <Link href={OWNERSHIP_INVITATIONS_HREF}>
-          {t('account.ownershipInvitations.banner.review', 'Review invitation')}
-        </Link>
-      </Button>
+      <div className="flex items-center gap-2 self-start sm:self-auto">
+        <Button asChild size="sm" variant="outline">
+          <Link href={OWNERSHIP_INVITATIONS_HREF}>
+            {t('account.ownershipInvitations.banner.review', 'Review invitation')}
+          </Link>
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          onClick={() => {
+            try {
+              sessionStorage.setItem(DISMISS_KEY, signature)
+            } catch {
+              // Storage blocked: the notice hides until the page reloads.
+            }
+            setDismissed(signature)
+          }}
+        >
+          {t('account.ownershipInvitations.banner.later', 'Later')}
+        </Button>
+      </div>
     </div>
   )
 }

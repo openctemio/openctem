@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 
 // cmdk measures its list; jsdom has neither of these.
 globalThis.ResizeObserver ??= class {
@@ -57,6 +57,7 @@ beforeEach(() => {
   push.mockReset()
   searchState.results = []
   searchState.cve = null
+  searchState.loading = false
   sidebarItems = [{ title: 'Dashboard', url: '/' }]
   pathname = '/'
   window.localStorage.clear()
@@ -100,6 +101,32 @@ describe('CommandMenu', () => {
     expect(screen.getByText('proxy-edge-01')).toBeTruthy()
     fireEvent.click(screen.getByText('Findings for CVE-2026-41187'))
     expect(push).toHaveBeenCalledWith('/findings?cve_id=CVE-2026-41187')
+  })
+
+  it('a record result is selected and opens on Enter; no "No results" above it', async () => {
+    perms = new Set(['findings:read'])
+    // The server answers after the person typed: the row arrives later.
+    const { rerender } = render(<CommandMenu />)
+    const input = screen.getByRole('combobox')
+    searchState.loading = true
+    fireEvent.change(input, { target: { value: 'Zxqv unusual title' } })
+    searchState.loading = false
+    searchState.results = [
+      { kind: 'finding', id: 'f1', label: 'Zxqv unusual title', href: '/findings/f1' },
+    ]
+    rerender(<CommandMenu />)
+    await waitFor(() => expect(screen.queryByText('No results found.')).toBeNull())
+    const row = screen.getByText('Zxqv unusual title').closest('[cmdk-item]')
+    await waitFor(() => expect(row?.getAttribute('aria-selected')).toBe('true'))
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(push).toHaveBeenCalledWith('/findings/f1')
+  })
+
+  it('says no results only when nothing matches and nothing was found', () => {
+    perms = new Set(['findings:read'])
+    render(<CommandMenu />)
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'Zxqv nothing' } })
+    expect(screen.getByText('No results found.')).toBeTruthy()
   })
 
   it('a typed CVE under Vulnerability opens the vulnerability page, findings stay second', () => {

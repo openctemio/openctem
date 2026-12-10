@@ -50,7 +50,7 @@ export function MyTasksQueue() {
         enableSorting: false,
         header: t('remediationHub.tasks.columns.task'),
         cell: ({ row }) => (
-          <div className="max-w-[520px] min-w-0">
+          <div className="min-w-0">
             <Link
               href={`/remediation/tasks/${row.original.id}`}
               className="truncate text-sm font-medium hover:underline"

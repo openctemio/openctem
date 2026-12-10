@@ -21,7 +21,7 @@ export function EntryLanguageButton({ className, ...props }: ComponentProps<'but
       data-slot="entry-language"
       className={cn(
         TEXT_LINK_CLASS.nav,
-        'inline-flex items-center gap-1 rounded-sm focus-visible:outline-2 focus-visible:outline-ring',
+        'inline-flex items-center gap-1 rounded-sm max-sm:min-h-9 focus-visible:outline-2 focus-visible:outline-ring',
         className
       )}
       {...props}

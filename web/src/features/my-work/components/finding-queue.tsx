@@ -87,7 +87,7 @@ export function FindingQueue({
           return (
             <Link
               href={`/findings/${encodeURIComponent(f.id)}`}
-              className="block max-w-[520px] min-w-0 text-sm hover:[&_p]:underline"
+              className="block min-w-0 text-sm hover:[&_p]:underline"
               onClick={(e) => e.stopPropagation()}
             >
               <FindingTitleCell

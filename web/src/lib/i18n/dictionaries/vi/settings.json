@@ -1221,6 +1221,7 @@
   "settings.section.content": "Nội dung trình quét",
   "settings.section.detection": "Nội dung phát hiện",
   "settings.section.risk": "Rủi ro và mối đe dọa",
+  "settings.sections": "Các mục cài đặt",
   "settings.securityCard.allGood": "Hiện không có gì cần xử lý.",
   "settings.securityCard.counts": "{risks} rủi ro, {warns} cảnh báo",
   "settings.securityCard.open": "Mở tổng quan bảo mật",
