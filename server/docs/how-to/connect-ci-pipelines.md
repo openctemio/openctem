@@ -30,7 +30,7 @@ its snippet. The fields:
   **GitHub Enterprise issuer** (the wizard covers github.com only). The
   platform fetches the issuer's keys over HTTPS through the outbound-request
   guard; an issuer on a private address needs its subnet opened by a platform
-  administrator under console System > Private networks (or in
+  administrator under console Settings > General > Private networks (or in
   `OPENCTEM_HTTPSEC_ALLOW_PRIVATE_CIDRS` on the API). "Test a destination"
   there shows what the issuer's name resolves to and whether it is reachable.
   When the issuer cannot be
@@ -157,7 +157,7 @@ and a bundle image (`ghcr.io/openctemio/ci`), a GitHub Action, GitLab CI
 templates and examples for Azure Pipelines, Bitbucket Pipelines, CircleCI and
 Jenkins. Capabilities: `sast` (opengrep with the signed OpenCTEM rules pack), `sca` (trivy), `secrets`
 (betterleaks), `iac` (trivy), `container` (trivy). Pin a release tag (the
-examples use `v0.5.1`, the release the console's snippets pin; v0.5.0 and
+examples use `v0.7.0`, the release the console's snippets pin; v0.5.0 and
 later need a platform release after v0.28.0, see
 the public docs' CI reference) or a commit, never a branch.
 
@@ -172,7 +172,7 @@ on:
 
 jobs:
   openctem:
-    uses: openctemio/ci/.github/workflows/scan.yml@v0.5.1
+    uses: openctemio/ci/.github/workflows/scan.yml@v0.7.0
     with:
       capabilities: sast,sca,secrets,iac
       api-url: https://openctem.example.com
@@ -185,8 +185,8 @@ jobs:
 
 Each capability runs in its own job and reports into one OpenCTEM CI run; a
 final gate job asks the platform for the verdict. A single-job variant
-(`uses: openctemio/ci@v0.5.1`) and every input are documented in
-[openctemio/ci docs/github.md](https://github.com/openctemio/ci/blob/v0.5.1/docs/github.md).
+(`uses: openctemio/ci@v0.7.0`) and every input are documented in
+[openctemio/ci docs/github.md](https://github.com/openctemio/ci/blob/v0.7.0/docs/github.md).
 Fork pull requests get no OIDC token from GitHub; the scan then runs without
 uploading, which is intended.
 
@@ -194,7 +194,7 @@ uploading, which is intended.
 
 ```yaml
 include:
-  - remote: https://raw.githubusercontent.com/openctemio/ci/v0.5.1/gitlab/templates/all.yml
+  - remote: https://raw.githubusercontent.com/openctemio/ci/v0.7.0/gitlab/templates/all.yml
 
 variables:
   OPENCTEM_API_URL: https://openctem.example.com
@@ -215,7 +215,7 @@ them.
 
 ### Azure Pipelines, Bitbucket Pipelines, CircleCI, Jenkins
 
-See the [examples in openctemio/ci](https://github.com/openctemio/ci/tree/v0.5.1/examples)
+See the [examples in openctemio/ci](https://github.com/openctemio/ci/tree/v0.7.0/examples)
 (`azure-devops`, `bitbucket`, `circleci`, `jenkins`). In the trust configuration each of these providers asks
 for what names your CI organization (Azure DevOps organization, Bitbucket
 workspace, CircleCI organization, Jenkins controller issuer); Jenkins needs its
@@ -365,7 +365,7 @@ A job refused for something no rule decides (a replayed token, missing claims, a
 |---|---|
 | `CI_TOKEN_NOT_TRUSTED` (`The CI token was not accepted: the trust configuration accepts only ...`) | The token verified but a rule refused it. On a self-managed issuer the message names the rule and quotes the job's own value that did not match (for a pipeline file, the exact `ci_config_ref_uri` or `job_workflow_ref`, such as `gitlab.example.com/grp/proj//.gitlab-ci.yml@refs/heads/main`); `details.reasons` lists the rule codes. **Recent refused pipelines** shows the same value next to the configuration that refused it, and for a pipeline file or a branch offers to add it (`POST /api/v1/ci/trust-configs/{id}/allow` with the refusal's id, same permission, recent sign-in and audit as editing the configuration) |
 | `CI_TOKEN_NOT_TRUSTED` (`The CI token was not accepted. Check that ...`) | The token did not verify, or no trust configuration has its issuer: a wrong audience or tenant id, an expired token, or an issuer that differs from the configured one (a trailing slash, another host name). These never reach the audit log (anyone can send a token), but the organization keeps a short record per issuer: **Tokens refused before verification** (`GET /api/v1/ci/trust-refusals/unverified`) lists the issuer the token named, the reason, how often and when, and the configured issuer nearest to it with the difference |
-| `503 CI_ISSUER_UNAVAILABLE` | The platform could not fetch the CI provider's signing keys. For a self-managed issuer `details.cause` and the message name the class (for GitHub, gitlab.com and other hosted services the job gets a plain retry message and only the organization's record names it): `blocked_address` (the provider's host resolves to a private address the platform does not connect to: a platform administrator opens it under System > Private networks in the platform console), `dns`, `tls` (a private certificate authority or a wrong certificate), `timeout`, `issuer_mismatch` (the provider's discovery document names another issuer), `http_status`, `key_not_found` (keys just rotated) or `unreachable`. The same cause is shown under Tokens refused before verification. No address is ever named. A trust can also use pasted signing keys instead of fetching them |
+| `503 CI_ISSUER_UNAVAILABLE` | The platform could not fetch the CI provider's signing keys. For a self-managed issuer `details.cause` and the message name the class (for GitHub, gitlab.com and other hosted services the job gets a plain retry message and only the organization's record names it): `blocked_address` (the provider's host resolves to a private address the platform does not connect to: a platform administrator opens it under Settings > General > Private networks in the platform console), `dns`, `tls` (a private certificate authority or a wrong certificate), `timeout`, `issuer_mismatch` (the provider's discovery document names another issuer), `http_status`, `key_not_found` (keys just rotated) or `unreachable`. The same cause is shown under Tokens refused before verification. No address is ever named. A trust can also use pasted signing keys instead of fetching them |
 | `CI_TOKEN_UNKNOWN_KEY` | The trust uses pasted signing keys and the token is signed with another key: the provider rotated its keys. Paste its current key document in the trust (**Signing keys**) |
 | `REPORT_OUT_OF_SCOPE` | The report names an asset other than the job's repository |
 | Every finding counts as new | The default branch was never scanned: run the pipeline on the default branch once |

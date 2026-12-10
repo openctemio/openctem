@@ -26,6 +26,7 @@ import {
   type MetricStripItem,
   CappedNotice,
 } from '@/features/shared'
+import { ChipList } from '@/features/assets/components/service-cells'
 import { BUSINESS_CONTEXT_SECTION_TABS } from '@/config/section-tabs'
 import { Can, Permission, useHasPermission } from '@/lib/permissions'
 import { useCsvExport, type ExportFieldConfig } from '@/hooks/use-csv-export'
@@ -130,24 +131,31 @@ function SeverityChips({ sev, t }: { sev?: CrownJewel['findingSeverity']; t: TFn
   if (parts.length === 0)
     return <span className="text-muted-foreground text-xs">{t('crownJewels.none', 'None')}</span>
   return (
-    <span className="inline-flex items-center gap-1">
-      {parts.map((p) => (
-        <span
-          key={p.k}
-          title={t('crownJewels.severityChip', '{count} {level}', {
-            count: p.n,
-            level: t(`severity.${p.level}`, p.level),
-          })}
-          className={cn(
-            'rounded px-1.5 py-0.5 text-xs font-semibold tabular-nums',
-            SEVERITY_BADGE_SOLID[p.level]
-          )}
-        >
-          {p.n}
-          {p.k}
-        </span>
-      ))}
-    </span>
+    <ChipList
+      label={t('crownJewels.col.findings', 'Findings')}
+      items={parts.map((p) => {
+        const text = t('crownJewels.severityChip', '{count} {level}', {
+          count: p.n,
+          level: t(`severity.${p.level}`, p.level),
+        })
+        return {
+          key: p.k,
+          text,
+          node: (
+            <span
+              title={text}
+              className={cn(
+                'rounded px-1.5 py-0.5 text-xs font-semibold tabular-nums',
+                SEVERITY_BADGE_SOLID[p.level]
+              )}
+            >
+              {p.n}
+              {p.k}
+            </span>
+          ),
+        }
+      })}
+    />
   )
 }
 
@@ -462,6 +470,7 @@ export default function CrownJewelsPage() {
   const columns: ColumnDef<CrownJewel>[] = [
     {
       accessorKey: 'name',
+      meta: { kind: 'name' },
       header: ({ column }) => (
         <DataTableColumnHeader column={column} title={t('crownJewels.col.asset', 'Asset')} />
       ),
@@ -474,7 +483,7 @@ export default function CrownJewelsPage() {
             <TypeIcon className="h-4 w-4 shrink-0 text-muted-foreground" />
             <div className="min-w-0">
               <div className="truncate font-medium">{jewel.name}</div>
-              <div className="text-xs text-muted-foreground">
+              <div className="truncate text-xs text-muted-foreground">
                 {assetTypeLabel(jewel.assetType)}
                 {jewel.criticality ? `, ${criticalityText(jewel.criticality)}` : ''}
               </div>
@@ -485,6 +494,7 @@ export default function CrownJewelsPage() {
     },
     {
       accessorKey: 'riskScore',
+      meta: { kind: 'risk' },
       header: ({ column }) => (
         <DataTableColumnHeader column={column} title={t('crownJewels.col.risk', 'Risk')} />
       ),
@@ -492,6 +502,7 @@ export default function CrownJewelsPage() {
     },
     {
       accessorKey: 'businessImpactScore',
+      meta: { kind: 'number' },
       header: ({ column }) => (
         <DataTableColumnHeader
           column={column}
@@ -516,6 +527,7 @@ export default function CrownJewelsPage() {
     },
     {
       id: 'findings',
+      meta: { kind: 'signals' },
       header: ({ column }) => (
         <DataTableColumnHeader column={column} title={t('crownJewels.col.findings', 'Findings')} />
       ),
@@ -523,6 +535,7 @@ export default function CrownJewelsPage() {
     },
     {
       id: 'exposure',
+      meta: { kind: 'status' },
       header: ({ column }) => (
         <DataTableColumnHeader column={column} title={t('crownJewels.col.exposure', 'Exposure')} />
       ),
@@ -542,6 +555,7 @@ export default function CrownJewelsPage() {
     },
     {
       accessorKey: 'owner',
+      meta: { kind: 'owner' },
       header: ({ column }) => (
         <DataTableColumnHeader column={column} title={t('crownJewels.col.owner', 'Owner')} />
       ),
@@ -553,6 +567,7 @@ export default function CrownJewelsPage() {
     },
     {
       id: 'actions',
+      meta: { kind: 'actions' },
       cell: ({ row }) => {
         const jewel = row.original
         return (

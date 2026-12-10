@@ -291,7 +291,7 @@ export function AccessRequestsPanel({ canDecide }: { canDecide: boolean }) {
           title={t('admin.accessRequestsPanel.noRequests', 'No requests')}
           description={t(
             'admin.accessRequestsPanel.requestsAppearHereWhenSign',
-            'Requests appear here when sign-up is closed and request access is on (System > Sign-up).'
+            'Requests appear here when sign-up is closed and request access is on (Settings > Sign-up).'
           )}
         />
       ) : (
