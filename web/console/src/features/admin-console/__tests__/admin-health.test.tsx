@@ -140,7 +140,12 @@ describe('Health page', () => {
   it('offers no action: no button changes the host', () => {
     state.data = system()
     render(<AdminHealthPage />)
-    expect(screen.queryByRole('button')).not.toBeInTheDocument()
+    // A long description may offer "Show more" (it only reveals text); no
+    // other button may exist.
+    const actions = screen
+      .queryAllByRole('button')
+      .filter((b) => b.getAttribute('data-slot') !== 'clamp-toggle')
+    expect(actions).toHaveLength(0)
   })
 
   it('merges the host and API views once: schema, queues and jobs, no second version block', async () => {

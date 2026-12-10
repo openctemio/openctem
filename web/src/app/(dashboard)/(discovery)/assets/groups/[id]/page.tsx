@@ -1,5 +1,6 @@
 'use client'
 
+import { ClampedText, DESCRIPTION_LINES } from '@/features/shared/components/clamped-text'
 import { SEVERITY_PROGRESS_COLORS } from '@/lib/severity-colors'
 import { use, useState, useMemo, useCallback } from 'react'
 import NextLink from '@/components/link'
@@ -740,7 +741,11 @@ function AssetGroupDetailContent({ params }: PageProps) {
             title={group.name}
             description={
               <div className="flex flex-wrap items-center gap-2">
-                {group.description && <span>{group.description}</span>}
+                {group.description && (
+                  <ClampedText lines={DESCRIPTION_LINES} className="basis-full">
+                    {group.description}
+                  </ClampedText>
+                )}
                 <Badge variant="outline">{envLabel(group.environment)}</Badge>
                 <CriticalityBadge
                   criticality={group.criticality as Criticality}
