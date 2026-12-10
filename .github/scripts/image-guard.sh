@@ -27,7 +27,7 @@ case "$comp" in
   openctem-server)  budget=165 ;;  # 151 MB with the edge sync platform (131 MB when the budget was set; the server binary grew with every module since)
   openctem-web)     budget=345 ;;  # 331 MB on next with the en+vi i18n catalogs (302 MB at v0.19.0; node alone is ~145 MB; the notices page added the notices data)
   openctem-console) budget=260 ;;  # node (~145 MB) + a 59 MB standalone build
-  openctem)         budget=645     # 561 MB at v0.18.0 (Go 1.27 binaries, console, sensor pairing UI); 15% headroom
+  openctem)         budget=745     # 646 MB with the recovery kit (age) in the ops binary (561 MB at v0.18.0; the Go binaries grew with every module since); 15% headroom
                     root_ok="the supervisor starts as root only to run each process under its own uid without capabilities (deploy/allinone/supervise.sh)" ;;
   openctem-gateway) budget=75 ;;   # 63 MB (runs as uid 1000)
   migrations)       budget=25 ;;   # 18 MB

@@ -122,7 +122,8 @@ cannot be recomputed, and a secret seen again would open a second finding.
 Back it up with the database.
 
 Generate it with `openssl rand -hex 32` and keep it in the same mode-600 `.env`
-as the other secrets. Never print it or pass it as an argument.
+as the other secrets. Never print it or pass it as an argument. The Compose
+installer's [recovery kit](recovery-kit.md) holds both keys.
 
 **Existing installs.** Fingerprints written since the keyed fingerprint was
 introduced were made with the value `APP_ENCRYPTION_KEY` had then. Set
@@ -209,6 +210,10 @@ when `DATABASE_URL` is unset, so it runs unchanged inside the API container.
 
    - When the total is 0, remove `APP_ENCRYPTION_KEY_PREVIOUS` and recreate
      the API.
+   - Make a new [recovery kit](recovery-kit.md) (`./openctem recovery-kit
+     create` in the Compose deployment) and check it with `./openctem
+     recovery-kit verify <kit>`: the old kit holds the old key. Keep the old
+     kit until no backup made before the rotation is needed any more.
    - Tokens that are never used again cannot be moved: a hash is one-way, and
      re-hashing needs the token itself. Revoke them, or re-issue them to their
      owners (`rekey -status` counts only tokens that can still authenticate).
