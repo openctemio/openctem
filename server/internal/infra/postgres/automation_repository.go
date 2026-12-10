@@ -25,8 +25,17 @@ func NewAutomationRepository(db *DB) *AutomationRepository {
 	return &AutomationRepository{db: db}
 }
 
+// automationExecer runs a statement on the pool or inside a transaction.
+type automationExecer interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+}
+
 // Create persists a new workflow.
 func (r *AutomationRepository) Create(ctx context.Context, w *automation.Workflow) error {
+	return insertAutomation(ctx, r.db, w)
+}
+
+func insertAutomation(ctx context.Context, ex automationExecer, w *automation.Workflow) error {
 	query := `
 		INSERT INTO automations (
 			id, tenant_id, name, description, is_active, tags,
@@ -36,7 +45,7 @@ func (r *AutomationRepository) Create(ctx context.Context, w *automation.Workflo
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
 	`
 
-	_, err := r.db.ExecContext(ctx, query,
+	_, err := ex.ExecContext(ctx, query,
 		w.ID.String(),
 		w.TenantID.String(),
 		w.Name,
@@ -131,16 +140,20 @@ func (r *AutomationRepository) List(ctx context.Context, filter automation.Workf
 
 // Update updates a workflow.
 func (r *AutomationRepository) Update(ctx context.Context, w *automation.Workflow) error {
+	return updateAutomation(ctx, r.db, w)
+}
+
+func updateAutomation(ctx context.Context, ex automationExecer, w *automation.Workflow) error {
 	query := `
 		UPDATE automations
 		SET name = $2, description = $3, is_active = $4, tags = $5,
 		    total_runs = $6, successful_runs = $7, failed_runs = $8,
 		    last_run_id = $9, last_run_at = $10, last_run_status = $11,
 		    updated_at = $12, disabled_reason = $13, max_changes_per_run = $14
-		WHERE id = $1
+		WHERE id = $1 AND tenant_id = $15
 	`
 
-	result, err := r.db.ExecContext(ctx, query,
+	result, err := ex.ExecContext(ctx, query,
 		w.ID.String(),
 		w.Name,
 		w.Description,
@@ -155,6 +168,7 @@ func (r *AutomationRepository) Update(ctx context.Context, w *automation.Workflo
 		w.UpdatedAt,
 		nullString(w.DisabledReason),
 		w.MaxChangesPerRun,
+		w.TenantID.String(),
 	)
 
 	if err != nil {
@@ -169,10 +183,14 @@ func (r *AutomationRepository) Update(ctx context.Context, w *automation.Workflo
 	return nil
 }
 
-// Delete deletes a workflow.
-func (r *AutomationRepository) Delete(ctx context.Context, id shared.ID) error {
-	query := "DELETE FROM automations WHERE id = $1"
-	result, err := r.db.ExecContext(ctx, query, id.String())
+// Delete deletes workflow id of tenantID.
+func (r *AutomationRepository) Delete(ctx context.Context, tenantID, id shared.ID) error {
+	return deleteAutomation(ctx, r.db, tenantID, id)
+}
+
+func deleteAutomation(ctx context.Context, ex automationExecer, tenantID, id shared.ID) error {
+	query := "DELETE FROM automations WHERE id = $1 AND tenant_id = $2"
+	result, err := ex.ExecContext(ctx, query, id.String(), tenantID.String())
 	if err != nil {
 		return fmt.Errorf("failed to delete workflow: %w", err)
 	}
