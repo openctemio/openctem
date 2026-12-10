@@ -10,7 +10,7 @@
  */
 
 import { useEffect, useId, useState } from 'react'
-import { Loader2 } from 'lucide-react'
+import { ListChecks, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
@@ -46,6 +46,7 @@ import { moveRule, newRule } from '@/features/scans/lib/approval-rules'
 import { ApprovalRuleEditor } from './approval-rule-editor'
 import { ApprovalRuleList } from './approval-rule-list'
 import { ApprovalRuleTester } from './approval-rule-tester'
+import { EmptyState } from '@/features/shared/components/empty-state'
 
 type Pending =
   | { kind: 'mode'; mode: ScanApprovalMode }
@@ -288,12 +289,14 @@ export function ScanApprovalSettings() {
         )}
         <SettingsBlock>
           {data.rules.length === 0 ? (
-            <p className="text-dense text-muted-foreground">
-              {t(
+            <EmptyState
+              icon={ListChecks}
+              title={t('scans.approvalSettings.noRulesTitle', 'No rules yet')}
+              description={t(
                 'scans.approvalSettings.noRules',
-                'No rules: no scan needs approval even when the mode is On.'
+                'No scan needs approval, even when the mode is On.'
               )}
-            </p>
+            />
           ) : (
             <ApprovalRuleList
               rules={data.rules}

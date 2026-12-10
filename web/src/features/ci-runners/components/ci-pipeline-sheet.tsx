@@ -82,9 +82,10 @@ export function GateTrend({ points }: { points: CIPipelineDetail['gate_trend'] }
   const list = [...(points ?? [])].reverse()
   if (list.length === 0) {
     return (
-      <p className="text-sm text-muted-foreground">
-        {t('scans.ci.sheet.noVerdict', 'No default-branch verdict yet.')}
-      </p>
+      <EmptyState
+        card={false}
+        title={t('scans.ci.sheet.noVerdict', 'No default-branch verdict yet')}
+      />
     )
   }
   const fails = list.filter((p) => p.verdict === 'fail').length

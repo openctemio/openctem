@@ -111,7 +111,7 @@ type ImportRequest struct {
 // ImportMetadata contains metadata about the import.
 type ImportMetadata struct {
 	SourceTool  string    `json:"source_tool,omitempty"` // e.g., "hibp", "spycloud", "manual"
-	ImportDate  time.Time `json:"import_date,omitempty"`
+	ImportDate  time.Time `json:"import_date,omitzero"`
 	BatchID     string    `json:"batch_id,omitempty"` // For tracking related imports
 	Description string    `json:"description,omitempty"`
 }

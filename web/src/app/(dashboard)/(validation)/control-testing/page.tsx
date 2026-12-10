@@ -1,5 +1,6 @@
 'use client'
 
+import { clampRate, formatRate } from '@/lib/format-metric'
 import { useMemo, useState } from 'react'
 import { useUrlFilter } from '@/hooks/use-url-param'
 import type { ColumnDef } from '@tanstack/react-table'
@@ -148,7 +149,9 @@ interface MitreCoverage {
   techniqueId: string
   techniqueName: string
   tactic: string
+  /** Mean detection rate of the technique's simulations, a fraction in 0..1. */
   detectionRate: number
+  /** Mean prevention rate, a fraction in 0..1. */
   preventionRate: number
   simulationCount: number
 }
@@ -199,9 +202,9 @@ function getMitreColumns(t: TFn): ColumnDef<MitreCoverage>[] {
       ),
       cell: ({ row }) => (
         <div className="flex items-center gap-2">
-          <Progress value={row.original.detectionRate} className="h-1.5 w-20" />
+          <Progress value={clampRate(row.original.detectionRate) * 100} className="h-1.5 w-20" />
           <span className="text-xs tabular-nums text-muted-foreground">
-            {row.original.detectionRate}%
+            {formatRate(row.original.detectionRate)}
           </span>
         </div>
       ),
@@ -217,9 +220,9 @@ function getMitreColumns(t: TFn): ColumnDef<MitreCoverage>[] {
       ),
       cell: ({ row }) => (
         <div className="flex items-center gap-2">
-          <Progress value={row.original.preventionRate} className="h-1.5 w-20" />
+          <Progress value={clampRate(row.original.preventionRate) * 100} className="h-1.5 w-20" />
           <span className="text-xs tabular-nums text-muted-foreground">
-            {row.original.preventionRate}%
+            {formatRate(row.original.preventionRate)}
           </span>
         </div>
       ),
@@ -858,20 +861,18 @@ export default function ControlTestingPage() {
       const existing = byTechnique.get(sim.mitre_technique_id)
       if (existing) {
         const n = existing.simulationCount
-        existing.detectionRate = Math.round(
-          (existing.detectionRate * n + sim.detection_rate * 100) / (n + 1)
-        )
-        existing.preventionRate = Math.round(
-          (existing.preventionRate * n + sim.prevention_rate * 100) / (n + 1)
-        )
+        existing.detectionRate =
+          (existing.detectionRate * n + clampRate(sim.detection_rate)) / (n + 1)
+        existing.preventionRate =
+          (existing.preventionRate * n + clampRate(sim.prevention_rate)) / (n + 1)
         existing.simulationCount += 1
       } else {
         byTechnique.set(sim.mitre_technique_id, {
           techniqueId: sim.mitre_technique_id,
           techniqueName: sim.mitre_technique_name,
           tactic: sim.mitre_tactic,
-          detectionRate: Math.round(sim.detection_rate * 100),
-          preventionRate: Math.round(sim.prevention_rate * 100),
+          detectionRate: clampRate(sim.detection_rate),
+          preventionRate: clampRate(sim.prevention_rate),
           simulationCount: 1,
         })
       }

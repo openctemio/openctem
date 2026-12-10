@@ -102,7 +102,7 @@ func (s *Service) SetCredential(ctx context.Context, a Actor, id shared.ID, user
 		return nil, err
 	}
 	if src.Enabled {
-		_ = s.repo.RequestSync(ctx, a.TenantID, src.ID, now)
+		s.requestSync(ctx, a.TenantID, src.ID, now)
 	}
 	s.logAudit(ctx, a.Audit, src.TenantID, sourceEvent(auditdom.ActionContentSourceCredentialSet, src,
 		fmt.Sprintf("Credential of rule source '%s' set (sent only to %s)", src.Slug, src.Host())).

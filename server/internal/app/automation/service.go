@@ -233,7 +233,9 @@ func (s *WorkflowService) CreateWorkflow(ctx context.Context, input CreateWorkfl
 	// Validate graph
 	if err := w.ValidateGraph(); err != nil {
 		// Rollback: delete the workflow (cascades to nodes/edges)
-		_ = s.workflowRepo.Delete(ctx, w.ID)
+		if delErr := s.workflowRepo.Delete(ctx, w.ID); delErr != nil {
+			return nil, errors.Join(err, fmt.Errorf("remove invalid workflow: %w", delErr))
+		}
 		return nil, err
 	}
 

@@ -17,6 +17,7 @@ import { useAssetCoverage } from '../hooks/use-asset-coverage'
 import { EdgeGapFixes } from '@/features/scans/components/edge-gap-fixes'
 import { outcomeEdgeKind } from '@/features/scans/lib/edge-gap'
 import { coverageBadge, coverageReasonText } from '../lib/asset-coverage'
+import { EmptyState } from '@/features/shared/components/empty-state'
 
 export function AssetCoverageSection({ assetId }: { assetId: string }) {
   const { t } = useTranslation()
@@ -58,9 +59,10 @@ export function AssetCoverageSection({ assetId }: { assetId: string }) {
       }
     >
       {entries.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          {t('assetCoverage.none', 'Nothing is scanned automatically for this kind of asset.')}
-        </p>
+        <EmptyState
+          card={false}
+          title={t('assetCoverage.none', 'Nothing is scanned automatically for this kind of asset')}
+        />
       ) : (
         <ul className="divide-y text-sm" aria-label={title}>
           {entries.map((e) => {
