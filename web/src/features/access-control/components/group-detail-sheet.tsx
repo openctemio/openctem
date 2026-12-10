@@ -566,6 +566,7 @@ export function GroupDetailSheet({
         availableMembers={availableMembers}
         requireEnd={groupType === 'external'}
         carriesFullData={group?.carries_full_data ?? false}
+        groupId={groupId ?? undefined}
       />
 
       {groupId && (

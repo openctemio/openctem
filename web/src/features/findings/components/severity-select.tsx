@@ -14,6 +14,7 @@ import { SEVERITY_CONFIG } from '../types'
 import type { Severity } from '@/features/shared/types'
 import { cn } from '@/lib/utils'
 import { triageButtonSize, triageControlClass, type TriageControlSize } from './triage-control-size'
+import { knownCvss } from '@/lib/scores'
 
 /** The severity name in the active language; `none` has no shared key. */
 function severityLabel(
@@ -92,7 +93,9 @@ export function SeveritySelect({
             <Shield className="me-1 h-3 w-3" />
           ) : null}
           {severityLabel(t, value, currentConfig.label)}
-          {cvss !== undefined && <span className="ms-1 font-mono text-meta">({cvss})</span>}
+          {knownCvss(cvss) !== undefined && (
+            <span className="ms-1 font-mono text-meta">({cvss})</span>
+          )}
           {!disabled && <ChevronDown className="ms-1 h-3 w-3" />}
         </Button>
       </DropdownMenuTrigger>
