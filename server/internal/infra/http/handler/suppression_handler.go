@@ -150,10 +150,15 @@ func toSuppressionRuleResponse(r *suppression.Rule) SuppressionRuleResponse {
 }
 
 // CreateSuppressionRuleRequest represents a request to create a suppression rule.
+// The fields marked required are refused when missing (the service checks
+// them); the contract marks them so a client typed by it cannot leave one out.
 type CreateSuppressionRuleRequest struct {
-	Name            string  `json:"name"`
-	Description     string  `json:"description,omitempty"`
-	SuppressionType string  `json:"suppression_type"`
+	Name string `json:"name" validate:"required"`
+	// Description is the note: why the rule is safe. Required; the approval
+	// policy may ask for a minimum length.
+	Description string `json:"description" validate:"required"`
+	// SuppressionType: false_positive, accepted_risk or wont_fix.
+	SuppressionType string  `json:"suppression_type" validate:"required" enums:"false_positive,accepted_risk,wont_fix"`
 	RuleID          string  `json:"rule_id,omitempty"`
 	ToolName        string  `json:"tool_name,omitempty"`
 	PathPattern     string  `json:"path_pattern,omitempty"`
@@ -161,11 +166,22 @@ type CreateSuppressionRuleRequest struct {
 	ExpiresAt       *string `json:"expires_at,omitempty"`
 	// ReasonCode is required: a false-positive justification for a
 	// false_positive rule, an accepted-risk reason otherwise (the finding
-	// closure reason catalog). Description is the note, also required.
-	ReasonCode string `json:"reason_code"`
+	// closure reason catalog).
+	ReasonCode string `json:"reason_code" validate:"required"`
 }
 
 // CreateRule handles POST /api/v1/suppressions
+// @Summary      Create a suppression rule
+// @Description  A new rule matches findings by rule ID, path pattern, tool or asset (at least one of rule_id, path_pattern, asset_id) and says why it is safe with a reason code from the closure reason catalog of its type and a note. It is created pending approval and ends at expires_at (default 90 days, at most 365).
+// @Tags         Suppressions
+// @Accept       json
+// @Produce      json
+// @Param        body  body      CreateSuppressionRuleRequest  true  "Rule"
+// @Success      201   {object}  SuppressionRuleResponse
+// @Failure      400   {object}  apierror.Error
+// @Failure      403   {object}  apierror.Error
+// @Security     BearerAuth
+// @Router       /suppressions [post]
 func (h *SuppressionHandler) CreateRule(w http.ResponseWriter, r *http.Request) {
 	var req CreateSuppressionRuleRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
