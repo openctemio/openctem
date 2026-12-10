@@ -77,6 +77,16 @@ failing closed, as in api#555).
      or a public recursive resolver on self-service installs so that tenants
      never resolve names through the platform's internal DNS; 3 s per
      lookup, 8 concurrent); the narrowest zone holding any resolved address.
+     The platform never resolves a name only a network knows: a single label
+     (in any form: bare, URL, `host:port`), a special-use suffix (`.local`,
+     `.internal`, `.localhost`, `.home.arpa`, `.arpa`, `.invalid`, `.svc`,
+     `.cluster.local`), a label outside letters, digits and hyphens, a
+     numeric last label, or a name in the platform host's hosts file. Such a
+     name is unresolved for the platform without a lookup (a sensor's own
+     answer still routes it), and the shared-sensor check treats it as
+     internal. Every other name is looked up rooted, so the resolver's search
+     domains never apply. No answer ever names the address a name resolved
+     to: it may come from the platform's own network.
      The sensors' own answers count too ("Vantage resolution" below): a name
      only an internal sensor resolves, to a private address of that sensor's
      zone, routes to that zone;
