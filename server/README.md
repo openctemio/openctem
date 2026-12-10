@@ -186,7 +186,7 @@ explicitly for local development (`.env.example` does).
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `AUTH_PROVIDER` | `local` | Auth provider: `local`, `oidc`, `hybrid` (the default was `oidc` up to v0.8.0) |
-| `SIGNUP_MODE` | `disabled` | The sign-up ceiling, which no API can change: `disabled` (only the platform administrator creates organizations; nobody else can create an account without an invitation or their organization's SSO), `domain` (sign-up only for addresses on an organization's verified domain) or `open` (anyone may sign up and create an organization; needs the platform e-mail, and in production the Turnstile keys). The console (System > Sign-up) switches sign-up within it. Replaces `TENANT_CREATION_MODE`. |
+| `SIGNUP_MODE` | `disabled` | The sign-up ceiling, which no API can change: `disabled` (only the platform administrator creates organizations; nobody else can create an account without an invitation or their organization's SSO), `domain` (sign-up only for addresses on an organization's verified domain) or `open` (anyone may sign up and create an organization; needs the platform e-mail, and in production the Turnstile keys). The console (Settings > Sign-up) switches sign-up within it. Replaces `TENANT_CREATION_MODE`. |
 | `AI_PLATFORM_PROVIDER` | — | AI triage: `claude`, `openai`, `gemini` |
 | `RATE_LIMIT_RPS` | `100` | Rate limit (requests/second) |
 | `LOG_LEVEL` | `info` | Log level: `debug`, `info`, `warn`, `error` |

@@ -281,7 +281,7 @@
   "settings.ai.masking.termsFull": "Danh sách đã đầy ({max} thuật ngữ).",
   "settings.ai.masking.title": "Che dữ liệu",
   "settings.ai.off": "Tắt: không gửi nội dung phát hiện nào tới nhà cung cấp AI.",
-  "settings.ai.platformMissing": "Quản trị viên nền tảng thiết lập nhà cung cấp AI trong bảng điều khiển (Hệ thống > Nhà cung cấp AI). Bạn có thể bật phân loại bằng AI ngay; tính năng hoạt động khi đã có nhà cung cấp.",
+  "settings.ai.platformMissing": "Quản trị viên nền tảng thiết lập nhà cung cấp AI trong bảng điều khiển (Cài đặt > AI > Nhà cung cấp AI). Bạn có thể bật phân loại bằng AI ngay; tính năng hoạt động khi đã có nhà cung cấp.",
   "settings.ai.platformMissingTitle": "Chưa thiết lập nhà cung cấp AI",
   "settings.ai.provider": "Nhà cung cấp: {provider}, mô hình {model}.",
   "settings.ai.readOnly": "Chỉ chủ sở hữu và quản trị viên mới thay đổi được cài đặt này.",

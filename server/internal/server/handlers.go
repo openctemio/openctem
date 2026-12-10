@@ -1214,6 +1214,10 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		sys := newSystemCollector(cfg, deps.DB.DB, ping, svc.VersionCheck)
 		handlers.AdminSystem = handler.NewAdminSystemHandler(sys.Collect)
 	}
+	if handlers.AdminKeys == nil {
+		keys := newKeyInventory(cfg, svc, repos, deps.DB, platformCA)
+		handlers.AdminKeys = handler.NewAdminKeysHandler(keys.Build)
+	}
 	handlers.SensorV3 = newSensorV3Server(cfg, repos, svc, deps.RedisClient, handlers.SensorResultsV2, log)
 	if handlers.AdminOperations != nil {
 		handlers.AdminOperations.SetSensorTransport(sensorTransportStatus(handlers.SensorV3))

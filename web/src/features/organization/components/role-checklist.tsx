@@ -1,5 +1,6 @@
 'use client'
 
+import { ClampedText, DESCRIPTION_LINES } from '@/features/shared/components/clamped-text'
 import { useId, useState } from 'react'
 import { ChevronDown, Plus, Shield } from 'lucide-react'
 
@@ -74,11 +75,15 @@ function RoleText({ role, descId }: { role: RoleChecklistItem; descId: string })
         {role.summary && <RoleRiskBadge risk={role.summary.risk} />}
       </div>
       <div id={descId}>
-        {role.description && (
-          <p className="mt-0.5 text-xs break-words text-muted-foreground">
-            {role.description.slice(0, 200)}
-          </p>
-        )}
+        {/* Three lines with an ellipsis, never cut mid-word: the whole text is the title. */}
+        <ClampedText
+          as="p"
+          lines={DESCRIPTION_LINES}
+          expandable={false}
+          className="mt-0.5 text-xs text-muted-foreground"
+        >
+          {role.description}
+        </ClampedText>
         <RoleSummaryLine summary={role.summary} className="mt-1" />
       </div>
     </div>
