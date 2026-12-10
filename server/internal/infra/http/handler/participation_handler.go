@@ -188,7 +188,7 @@ func (h *ParticipationHandler) addWatchers(w http.ResponseWriter, r *http.Reques
 		apierror.BadRequest("invalid request body").WriteJSON(w)
 		return
 	}
-	if !requestIDs(w, "user_ids", &req.UserIDs, domain.MaxWatchersPerItem) {
+	if !requestIDs(w, "user_ids", &req.UserIDs, domain.MaxAddPerRequest) {
 		return
 	}
 	ids := make([]shared.ID, 0, len(req.UserIDs))
