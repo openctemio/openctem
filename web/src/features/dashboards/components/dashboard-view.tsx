@@ -7,9 +7,10 @@
  */
 
 import { useId, useState } from 'react'
-import { ChevronDown, LayoutDashboard, Lock } from 'lucide-react'
+import { ChevronDown, Info, LayoutDashboard, Lock } from 'lucide-react'
 import { WidgetErrorBoundary, WidgetFrame } from '@/components/dashboard-kit'
 import Link from '@/components/link'
+import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/context/i18n-provider'
 import { usePermissionsSafe } from '@/context/permission-provider'
@@ -42,6 +43,8 @@ export interface DashboardViewProps {
   /** The data request failed (every widget shows the error with Retry). */
   failed?: boolean
   onRetry?: () => void
+  /** Opens the editor; offered when earlier tiles wait to be replaced (absent when the viewer may not edit). */
+  onCustomize?: () => void
 }
 
 /**
@@ -87,6 +90,16 @@ export function rowsOnView(
 }
 
 /**
+ * A tile carried over from the earlier dashboard that has no widget now. It
+ * is not drawn as a card of its own (a wall of identical "not available"
+ * boxes): the page says once how many there are and offers Customize, where
+ * each one is replaced or removed. Nothing is deleted.
+ */
+export function isLegacyTile(value: WidgetValue | undefined): boolean {
+  return value?.state === 'unsupported' && value.reason === 'legacy_tile'
+}
+
+/**
  * The scope holds no finding yet (a widget's figures say so): the dashboard
  * is on its first run. It then shows one prompt with the step that brings
  * findings in, instead of one "No data yet" card per widget.
@@ -111,7 +124,14 @@ function isCompact(
   return (state === 'no_data_yet' || state === 'not_measured') && colSpanFor(w.w, cols) === cols
 }
 
-export function DashboardView({ dashboard, data, loading, failed, onRetry }: DashboardViewProps) {
+export function DashboardView({
+  dashboard,
+  data,
+  loading,
+  failed,
+  onRetry,
+  onCustomize,
+}: DashboardViewProps) {
   const { t } = useTranslation()
   const { hasPermission } = usePermissionsSafe()
   const [allOnPhone, setAllOnPhone] = useState(false)
@@ -119,24 +139,59 @@ export function DashboardView({ dashboard, data, loading, failed, onRetry }: Das
   const cols = normalizeColumns(dashboard.columns)
   const layout: DashboardWidget[] = dashboard.layout ?? []
   const firstRun = !failed && !loading && isFirstRun(data)
+  const legacyCount = failed ? 0 : layout.filter((_, i) => isLegacyTile(valueAt(data, i))).length
   const visible = layout
     .map((w, i) => ({ w, i }))
-    .filter(({ i }) => failed || !hiddenOnView(valueAt(data, i)))
+    .filter(
+      ({ i }) => failed || !(hiddenOnView(valueAt(data, i)) || isLegacyTile(valueAt(data, i)))
+    )
+  const legacyNotice =
+    legacyCount > 0 ? (
+      <Alert data-testid="dashboard-legacy-tiles" className="flex items-center gap-3">
+        <Info aria-hidden />
+        <AlertDescription className="min-w-0 flex-1">
+          {t(
+            'dashboards.legacyTiles.notice',
+            '{count, plural, one {# tile from the earlier dashboard is not available here. Replace it with a widget from the gallery or remove it.} other {# tiles from the earlier dashboard are not available here. Replace them with widgets from the gallery or remove them.}}',
+            { count: legacyCount }
+          )}
+        </AlertDescription>
+        {onCustomize && (
+          <Button type="button" size="sm" variant="outline" onClick={onCustomize}>
+            {t('dashboards.actions.customize', 'Customize')}
+          </Button>
+        )}
+      </Alert>
+    ) : null
   const shown = firstRun
     ? visible.filter(({ w, i }) => !emptyOnFirstRun(w, valueAt(data, i)))
     : visible
   const folded = Math.max(0, shown.length - PHONE_VISIBLE_WIDGETS)
+  // The reason, and only a step this person can take: a viewer or a person
+  // with no team sees no data because of their scope, and cannot import.
+  const canImport = IMPORT_ACTION.needs.every((p) => hasPermission(p))
+  const firstRunDescription = data?.restricted
+    ? t(
+        'dashboards.firstRun.scoped',
+        'You see the data of your teams, and there is none yet. If you are not in a team, ask an organization administrator to add you.'
+      )
+    : canImport
+      ? t(
+          'dashboards.firstRun.description',
+          'There are no findings in this scope yet. Import results or connect a source, and the figures fill in here by themselves.'
+        )
+      : t(
+          'dashboards.firstRun.noImport',
+          'There are no findings in this scope yet. They appear here once someone who can import results or connect a source does so.'
+        )
   const firstRunPrompt = firstRun ? (
     <EmptyState
       icon={LayoutDashboard}
       data-testid="dashboard-first-run"
       title={t('dashboards.firstRun.title', 'Nothing to measure yet')}
-      description={t(
-        'dashboards.firstRun.description',
-        'There are no findings in this scope yet. Import results or connect a source, and the figures fill in here by themselves.'
-      )}
+      description={firstRunDescription}
       action={
-        IMPORT_ACTION.needs.every((p) => hasPermission(p)) ? (
+        canImport && !data?.restricted ? (
           <Button asChild size="sm">
             <Link
               href={safeInternalHref(openFormHref(IMPORT_ACTION.path, 'import')) ?? '/findings'}
@@ -149,6 +204,9 @@ export function DashboardView({ dashboard, data, loading, failed, onRetry }: Das
     />
   ) : null
   if (firstRun && shown.length === 0) return firstRunPrompt
+  if (layout.length > 0 && shown.length === 0 && legacyCount > 0 && !firstRun) {
+    return legacyNotice
+  }
   if (layout.length > 0 && shown.length === 0) {
     return (
       <EmptyState
@@ -183,6 +241,7 @@ export function DashboardView({ dashboard, data, loading, failed, onRetry }: Das
   )
   return (
     <div className="@container flex flex-col gap-4">
+      {legacyNotice}
       {firstRunPrompt}
       <div
         id={moreId}

@@ -1,6 +1,8 @@
 'use client'
 
 import type { ReactNode } from 'react'
+import Link from '@/components/link'
+import { safeInternalHref } from '@/lib/safe-href'
 import { useTranslation } from '@/context/i18n-provider'
 import { formatCount } from '@/lib/format-metric'
 
@@ -17,6 +19,7 @@ export function QueueFrame({
   footer,
   shown,
   total,
+  moreHref,
   children,
 }: {
   label: string
@@ -30,6 +33,8 @@ export function QueueFrame({
   /** Rows on screen, and how many the queue holds. */
   shown: number
   total: number
+  /** The full list behind the shown rows, linked beside the count. */
+  moreHref?: string
   children: ReactNode
 }) {
   const { t, locale } = useTranslation()
@@ -52,6 +57,16 @@ export function QueueFrame({
           <span className="text-meta text-muted-foreground tabular-nums" aria-live="polite">
             {note}
           </span>
+          {note && moreHref && (
+            <Link
+              href={safeInternalHref(moreHref) ?? '/findings'}
+              className="text-meta underline-offset-4 hover:underline"
+            >
+              {t('myWork.viewAllCount', 'View all {total} in Findings', {
+                total: formatCount(total, locale),
+              })}
+            </Link>
+          )}
           {secondary}
           {primary}
         </div>

@@ -68,6 +68,8 @@ function CommandDialog({
   className,
   footer,
   filter,
+  value,
+  onValueChange,
   typingSurface = 'command-menu',
   ...props
 }: React.ComponentProps<typeof Dialog> & {
@@ -80,6 +82,9 @@ function CommandDialog({
   typingSurface?: TouchTypingSurface
   /** cmdk filter; omit for cmdk's default fuzzy score. */
   filter?: React.ComponentProps<typeof CommandPrimitive>['filter']
+  /** The selected row, when the caller controls it (the palette selects a late server row). */
+  value?: string
+  onValueChange?: (value: string) => void
 }) {
   return (
     <Dialog {...props}>
@@ -96,7 +101,12 @@ function CommandDialog({
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
         <CommandDialogContext.Provider value>
-          <Command filter={filter} className={PALETTE_LIST}>
+          <Command
+            filter={filter}
+            value={value}
+            onValueChange={onValueChange}
+            className={PALETTE_LIST}
+          >
             {children}
           </Command>
           {footer}

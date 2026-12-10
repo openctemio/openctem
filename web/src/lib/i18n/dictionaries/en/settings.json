@@ -1221,6 +1221,7 @@
   "settings.section.content": "Scanner content",
   "settings.section.detection": "Detection content",
   "settings.section.risk": "Risk and threats",
+  "settings.sections": "Settings sections",
   "settings.securityCard.allGood": "Nothing needs attention right now.",
   "settings.securityCard.counts": "{risks, plural, one {# risk} other {# risks}}, {warns, plural, one {# warning} other {# warnings}}",
   "settings.securityCard.open": "Open the security overview",

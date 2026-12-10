@@ -56,6 +56,7 @@
   "help.shortcut.open-finding": "Open the full finding page",
   "help.shortcut.previous-finding": "Open the previous finding in the list",
   "help.shortcut.select-row": "Select the focused row (Shift+X selects a range)",
+  "help.shortcut.show-shortcuts": "Show the keyboard shortcuts",
   "help.shortcut.switch-organization": "Switch to organization 1-9",
   "help.shortcut.toggle-sidebar": "Show or hide the sidebar",
   "help.shortcut.triage": "Open the findings to triage",

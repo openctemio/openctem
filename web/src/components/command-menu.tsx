@@ -132,6 +132,11 @@ export function CommandMenu() {
     else setQuery('')
   }, [open])
   const typed = query.trim()
+  // The row Enter opens. cmdk picks the first row when the list changes, but
+  // rows the server returns later (findings, assets, tasks) are not in its
+  // filtered list, so nothing was selected and Enter did nothing: the first
+  // server row takes the selection when the list holds none.
+  const [selected, setSelected] = React.useState('')
   // An empty search shows the short start list: Recent, Go to, Create.
   const browsing = typed === ''
   // '>' lists the commands only.
@@ -149,6 +154,21 @@ export function CommandMenu() {
     assets: hasPermission(Permission.AssetsRead),
     tasks: hasPermission(Permission.RemediationRead),
   })
+  const firstServerValue =
+    searching && search.cve && (canFindings || canVulnerabilityPage)
+      ? canVulnerabilityPage
+        ? `cve open ${search.cve}`
+        : `cve ${search.cve}`
+      : searching
+        ? (['finding', 'asset', 'task'] as PaletteEntityKind[])
+            .map((k) => search.results.find((r) => r.kind === k))
+            .filter((r) => r !== undefined)
+            .map((r) => `${r.kind} ${r.id}`)[0]
+        : undefined
+  const hasServerRows = firstServerValue !== undefined
+  React.useEffect(() => {
+    if (open && firstServerValue && selected === '') setSelected(firstServerValue)
+  }, [open, firstServerValue, selected])
   // Views and saved views are read only while the palette is open.
   const { data: quickViewData } = useFindingQuickViews(open && canFindings)
   const { views: savedViews } = useSavedViews('findings', open && canFindings)
@@ -254,6 +274,8 @@ export function CommandMenu() {
       open={open}
       onOpenChange={setOpen}
       filter={(value, q, keywords) => commandFilter(value, q.replace(/^\s*>\s*/, ''), keywords)}
+      value={selected}
+      onValueChange={setSelected}
       title={t('nav.palette.title', 'Search or go to')}
       description={t(
         'nav.palette.description',
@@ -283,11 +305,15 @@ export function CommandMenu() {
         }
       />
       <CommandList>
-        <CommandEmpty>
-          {search.loading
-            ? t('nav.palette.searching', 'Searching')
-            : t('nav.palette.empty', 'No results found.')}
-        </CommandEmpty>
+        {/* cmdk counts only its own filtered rows: the server's rows below
+            would sit under "No results found." */}
+        {!hasServerRows && (
+          <CommandEmpty>
+            {search.loading
+              ? t('nav.palette.searching', 'Searching')
+              : t('nav.palette.empty', 'No results found.')}
+          </CommandEmpty>
+        )}
         {browsing && recent.length > 0 && (
           <CommandGroup heading={t('nav.palette.group.recent', 'Recent')}>
             {recent.map((r) => (
@@ -555,6 +581,7 @@ export function CommandMenu() {
                     key={`${kind}-${r.id}`}
                     forceMount
                     value={`${kind} ${r.id}`}
+
                     onSelect={() => go(r.href)}
                   >
                     <Icon aria-hidden />
