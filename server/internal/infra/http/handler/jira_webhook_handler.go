@@ -35,8 +35,10 @@ import (
 type JiraWebhookHandler struct {
 	// orgs refuses deliveries for a suspended organization
 	// (docs/architecture/organization-suspension.md); nil admits all.
-	orgs      tenantdom.AccessGate
-	service   *jira.SyncService
+	orgs    tenantdom.AccessGate
+	service *jira.SyncService
+	// routes answers where a finding's issue would go (nil: not served).
+	routes    *jira.RouteService
 	validator *validator.Validator
 	logger    *logger.Logger
 

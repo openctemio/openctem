@@ -451,6 +451,14 @@ func registerVulnerabilityRoutes(
 			r.GET("/{id}/ticket-links", jiraHandler.ListTicketLinks, middleware.Require(permission.FindingsRead))
 			// Why the automatic path has not filed an issue yet (holds).
 			r.GET("/{id}/ticket-holds", jiraHandler.ListTicketHolds, middleware.Require(permission.FindingsRead))
+			// Where the finding's issue would go (its ticket route), and the
+			// same with draft routes for the route editor's test, which also
+			// needs the right to edit routes.
+			if jiraHandler.HasTicketRoutes() {
+				r.GET("/{id}/ticket-route", jiraHandler.GetFindingTicketRoute, middleware.Require(permission.FindingsRead))
+				r.POST("/{id}/ticket-route/test", jiraHandler.TestFindingTicketRoute,
+					middleware.RequireAll(permission.FindingsRead, permission.IntegrationsManage))
+			}
 			r.POST("/{id}/ticket-links", jiraHandler.LinkTicketIssue, middleware.RequireAll(permission.FindingsWrite, permission.FindingsFixApply))
 			r.DELETE("/{id}/ticket-links/{link_id}", jiraHandler.UnlinkTicketIssue, middleware.RequireAll(permission.FindingsWrite, permission.FindingsFixApply))
 		}
