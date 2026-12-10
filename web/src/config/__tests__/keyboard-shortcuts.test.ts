@@ -18,6 +18,10 @@ const HANDLERS: Record<string, [string, RegExp]> = {
     'context/search-provider.tsx',
     /e\.key\.toLowerCase\(\) === 'k' && \(e\.metaKey \|\| e\.ctrlKey\)/,
   ],
+  'show-shortcuts': [
+    'components/layout/sidebar-footer-links.tsx',
+    /e\.key === '\?'[\s\S]*setShortcutsOpen\(true\)/,
+  ],
   'toggle-sidebar': [
     'components/ui/sidebar.tsx',
     /SIDEBAR_KEYBOARD_SHORTCUT = 'b'[\s\S]*event\.key === SIDEBAR_KEYBOARD_SHORTCUT && \(event\.metaKey \|\| event\.ctrlKey\)/,
@@ -106,10 +110,14 @@ describe('keyboard shortcuts', () => {
     }
   })
 
-  it('the admin console (no command palette, no organizations) lists only the sidebar toggle', () => {
+  it('the admin console (no command palette, no organizations) lists only the sidebar toggle and the shortcut list', () => {
     // The palette lives in SearchProvider, mounted by the dashboard layout only.
     expect(src('app/(dashboard)/layout.tsx')).toContain('<SearchProvider>')
-    expect(shortcutsForShell('admin').map((s) => s.id)).toEqual(['toggle-sidebar'])
+    expect(
+      shortcutsForShell('admin')
+        .map((s) => s.id)
+        .sort()
+    ).toEqual(['show-shortcuts', 'toggle-sidebar'])
   })
 
   it('has en and vi strings for every shortcut and group', () => {

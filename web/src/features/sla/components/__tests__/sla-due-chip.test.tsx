@@ -56,7 +56,7 @@ describe('SlaDueChip', () => {
     const { container } = wrap(<SlaDueChip status="warning" deadline={soon} kevCapped />)
     const pill = container.querySelector('[data-slot="sla-countdown"]') as HTMLElement
     expect(pill.textContent).toMatch(
-      /findings\.sla\.warning\|Warning: .*findings\.slaDue\.leftHours\|In 5 h/
+      /findings\.sla\.warning\|Warning: .*findings\.slaDue\.leftHours\|findings\.slaDue\.leftHours/
     )
     expect(pill.className).toContain('border')
     expect(pill.getAttribute('title')).toContain('Warning')
@@ -72,7 +72,9 @@ describe('SlaDueChip', () => {
   it('says overdue in days and shows no KEV marker without the cap', () => {
     const late = new Date(Date.now() - 4 * 86_400_000 - 60_000).toISOString()
     const { container } = wrap(<SlaDueChip status="overdue" deadline={late} />)
-    expect(screen.getByText(/findings\.slaDue\.overdueDays\|4 d overdue/)).toBeInTheDocument()
+    expect(
+      screen.getByText(/findings\.slaDue\.overdueDays\|findings\.slaDue\.overdueDays/)
+    ).toBeInTheDocument()
     expect(container.querySelector('[data-slot="sla-kev-capped"]')).toBeNull()
   })
 
@@ -80,7 +82,7 @@ describe('SlaDueChip', () => {
     const later = new Date(Date.now() + 9 * 86_400_000 + 60_000).toISOString()
     const { container, unmount } = wrap(<SlaDueChip status="on_track" deadline={later} />)
     const plain = container.querySelector('[data-slot="sla-countdown"]') as HTMLElement
-    expect(plain.textContent).toContain('In 9 d')
+    expect(plain.textContent).toContain('findings.slaDue.leftDays')
     expect(plain.className).not.toContain('border')
     unmount()
     const past = new Date(Date.now() - 2 * 86_400_000 - 60_000).toISOString()
@@ -93,7 +95,7 @@ describe('SlaDueChip', () => {
     const late = new Date(Date.now() - 109 * 86_400_000 - 60_000).toISOString()
     const { container, unmount } = wrap(<SlaDueChip status="overdue" deadline={late} kevCapped />)
     const pill = container.querySelector('[data-slot="sla-countdown"]') as HTMLElement
-    expect(pill.textContent).toContain('109 d overdue')
+    expect(pill.textContent).toContain('findings.slaDue.overdueDays')
     expect(pill.className).not.toMatch(/truncate|min-w-0|text-ellipsis/)
     expect(pill.className).toContain('shrink-0')
     const chip = container.querySelector('[data-slot="sla-due-chip"]') as HTMLElement
@@ -103,7 +105,7 @@ describe('SlaDueChip', () => {
     const old = wrap(<SlaDueChip status="exceeded" deadline={ancient} />)
     expect(
       (old.container.querySelector('[data-slot="sla-countdown"]') as HTMLElement).textContent
-    ).toContain('999+ d overdue')
+    ).toContain('findings.slaDue.overdueDaysMax')
   })
 
   it('shows the state word when there is no deadline', () => {

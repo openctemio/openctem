@@ -667,6 +667,7 @@ export function DashboardHome() {
                 loading={data.isLoading}
                 failed={!!data.error && !data.data}
                 onRetry={() => data.mutate()}
+                onCustomize={canCustomize ? () => setCustomizing(true) : undefined}
               />
             )}
           </>
