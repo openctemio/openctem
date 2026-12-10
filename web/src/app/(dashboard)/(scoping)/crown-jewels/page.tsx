@@ -78,7 +78,9 @@ import {
 import { mutate } from '@/lib/swr-mutate'
 import { Progress } from '@/components/ui/progress'
 import { cn } from '@/lib/utils'
-import { CRITICALITY_BADGE_SOFT, type CriticalityLevel } from '@/lib/criticality-colors'
+import { type CriticalityLevel } from '@/lib/criticality-colors'
+import { CriticalityBadge } from '@/features/assets/components/classification-badges'
+import { SignalChip } from '@/components/ui/signal-chip'
 import { useTranslation } from '@/context/i18n-provider'
 import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { useSearchQuery } from '@/hooks/use-search-query'
@@ -540,10 +542,9 @@ export default function CrownJewelsPage() {
       cell: ({ row }) => {
         const exposed = isExposed(row.original)
         return exposed ? (
-          <Badge variant="outline" className="border-destructive/30 text-destructive">
-            <ShieldX className="me-1 h-3 w-3" />
+          <SignalChip icon={ShieldX} tone="alert">
             {t('crownJewels.exposed', 'Internet-exposed')}
-          </Badge>
+          </SignalChip>
         ) : (
           <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
             <ShieldCheck className="h-3 w-3" />
@@ -876,23 +877,12 @@ export default function CrownJewelsPage() {
                     {assetTypeLabel(viewJewel.assetType)}
                   </Badge>
                   {viewJewel.criticality && (
-                    <Badge
-                      variant="outline"
-                      className={cn(
-                        'text-xs',
-                        CRITICALITY_BADGE_SOFT[viewJewel.criticality as CriticalityLevel]
-                      )}
-                    >
-                      {criticalityText(viewJewel.criticality)}
-                    </Badge>
+                    <CriticalityBadge criticality={viewJewel.criticality as CriticalityLevel} />
                   )}
                   {isExposed(viewJewel) && (
-                    <Badge
-                      variant="outline"
-                      className="border-destructive/30 bg-destructive/10 text-xs text-destructive"
-                    >
+                    <SignalChip icon={ShieldX} tone="alert">
                       {t('crownJewels.exposed', 'Internet-exposed')}
-                    </Badge>
+                    </SignalChip>
                   )}
                 </>
               }

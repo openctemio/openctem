@@ -1,5 +1,6 @@
 'use client'
 
+import { HealthStatus } from '@/components/ui/health-status'
 import { useEffect, useMemo, useState } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Main } from '@/components/layout'
@@ -15,7 +16,6 @@ import {
   SettingsBlock,
   SettingsSection,
 } from '@/features/shared'
-import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -73,12 +73,12 @@ function isActive(t: ScimToken): boolean {
 function StatusBadge({ t }: { t: ScimToken }) {
   const { t: tr } = useTranslation()
   if (t.status === 'expired') {
-    return <Badge variant="outline">{tr('settings.scim.status.expired', 'Expired')}</Badge>
+    return <HealthStatus state="down" label={tr('settings.scim.status.expired', 'Expired')} />
   }
   if (!isActive(t)) {
-    return <Badge variant="secondary">{tr('settings.scim.status.revoked', 'Revoked')}</Badge>
+    return <HealthStatus state="off" label={tr('settings.scim.status.revoked', 'Revoked')} />
   }
-  return <Badge variant="outline">{tr('settings.scim.status.active', 'Active')}</Badge>
+  return <HealthStatus state="ok" label={tr('settings.scim.status.active', 'Active')} />
 }
 
 // ─────────────────────────────────────────────────────────
