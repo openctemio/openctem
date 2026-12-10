@@ -200,7 +200,9 @@ func (s *Service) planZoneBatches(ctx context.Context, sc *scan.Scan, routing *s
 			reports[i] = c.LocalPolicy
 			names[i] = c.Name
 		}
-		var pinned []string
+		// An empty list, never null: a zone whose jobs all wait has no
+		// sensor yet, and clients read the list without a nil check.
+		pinned := []string{}
 		queued, jobs := 0, 0
 		for _, chunk := range chunkTargets(zoneTargets, batchSize) {
 			b := zoneBatch{Zone: z, Targets: chunk}
