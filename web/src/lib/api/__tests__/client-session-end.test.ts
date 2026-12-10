@@ -17,7 +17,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@/lib/auth-refresh-lock', () => ({ refreshSessionShared: mocks.refresh }))
 vi.mock('@/stores/auth-store', () => ({
   endSessionAndSignIn: mocks.endSession,
-  useAuthStore: { getState: () => ({ clearAuth: mocks.clearAuth, updateToken: vi.fn() }) },
+  useAuthStore: { getState: () => ({ clearAuth: mocks.clearAuth, applySession: vi.fn() }) },
 }))
 
 let client: typeof import('@/lib/api/client')
@@ -54,7 +54,7 @@ afterEach(() => {
 describe('apiClient session end', () => {
   it('a tenant-scoped 401 for a person with no organization goes to the account space, never signs out', async () => {
     // /api/auth/refresh renews the account-only token (no organization).
-    mocks.refresh.mockResolvedValue({ ok: true, status: 200, accessToken: 'account-token' })
+    mocks.refresh.mockResolvedValue({ ok: true, status: 200 })
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => json(401, TENANT_REQUIRED))

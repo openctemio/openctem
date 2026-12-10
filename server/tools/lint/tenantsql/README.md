@@ -62,6 +62,26 @@ goes up, and `maxAllowlistEntries` goes up only together with a reviewed
 permanent exception. Each equals the current count, so fixing a statement
 means lowering the ceiling in the same change.
 
+## System rows are bound to the system tenant
+
+`TestNoFlagOnlySystemBranch` fails on an `OR` branch that shares a row with
+every organization because of its system flag alone:
+
+```sql
+WHERE id = $2 AND (tenant_id = $1 OR is_system = true)
+```
+
+A platform system row (a starter scan profile or scan workflow) is a row whose
+flag is set AND whose owner is the system tenant. Use the shared predicates in
+`internal/infra/postgres/system_rows.go`:
+
+```go
+" WHERE id = $2 AND (tenant_id = $1 OR " + sqlSystemScanProfile + ")"
+```
+
+A tenant's own row that carries the flag then stays private to that tenant.
+There is no allowlist for this rule.
+
 ## The table list
 
 `tenant_tables.txt` is generated from the migrated schema.

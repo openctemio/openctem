@@ -18,6 +18,7 @@ import type { RemediationTask } from '../api/types'
 import { useTaskTimeline } from '../api/use-remediation-hub'
 import { useOwnerLabels } from '../api/use-owner-names'
 import { TaskQueryPanel } from './task-query-panel'
+import { EmptyState } from '@/features/shared/components/empty-state'
 
 const ID = 'task-history'
 
@@ -59,7 +60,7 @@ export function TaskHistory({
         {!timeline ? (
           <Skeleton className="h-16 w-full" />
         ) : events.length === 0 ? (
-          <p className="text-muted-foreground text-sm">{t('remediationHub.detail.noEvents')}</p>
+          <EmptyState card={false} title={t('remediationHub.detail.noEvents')} />
         ) : (
           <ol className="space-y-2">
             {shown.map((e) => (

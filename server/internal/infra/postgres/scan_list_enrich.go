@@ -99,7 +99,7 @@ func (r *ScanWorkflowRepository) TemplateNames(ctx context.Context, tenantID sha
 	}
 	rows, err := r.db.QueryContext(ctx,
 		`SELECT id, name FROM scan_workflows
-		 WHERE id = ANY($2::uuid[]) AND (tenant_id = $1 OR is_system_template = true)`,
+		 WHERE id = ANY($2::uuid[]) AND (tenant_id = $1 OR `+sqlSystemScanWorkflow+`)`,
 		tenantID.String(), pq.Array(uuidStrings(ids)))
 	if err != nil {
 		return nil, fmt.Errorf("failed to name templates: %w", err)

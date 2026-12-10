@@ -28,6 +28,7 @@ import {
   type RefusalGroup,
 } from '../lib/refusal-groups'
 import type { CITokenRefusal } from '../types'
+import { EmptyState } from '@/features/shared/components/empty-state'
 
 type TFn = ReturnType<typeof useTranslation>['t']
 
@@ -506,9 +507,10 @@ export function CITrustRefusals({
       ) : isLoading ? (
         <Skeleton className="h-16 w-full" />
       ) : list.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          {t('scans.ci.refusals.none', 'No pipeline has been refused recently.')}
-        </p>
+        <EmptyState
+          card={false}
+          title={t('scans.ci.refusals.none', 'No pipeline has been refused recently')}
+        />
       ) : (
         <RefusalGroupList
           refusals={list}

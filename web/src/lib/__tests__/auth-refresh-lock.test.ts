@@ -74,10 +74,15 @@ describe('refreshSessionShared', () => {
     }
   })
 
+  const user = { id: 'u1', email: 'a@example.com', roles: [] as string[] }
   const okResponse = () =>
-    new Response(JSON.stringify({ success: true, data: { access_token: 'new-access' } }), {
-      status: 200,
-    })
+    new Response(
+      JSON.stringify({
+        success: true,
+        data: { expires_in: 900, session: { expires_in: 900, user } },
+      }),
+      { status: 200 }
+    )
 
   it('parallel callers in a tab make one network refresh', async () => {
     vi.stubGlobal('navigator', { locks: fakeLocks() })
@@ -105,7 +110,10 @@ describe('refreshSessionShared', () => {
     const doFetch = vi.fn(async () => okResponse())
     const outcome = await refreshSessionShared(doFetch, { force: true })
     expect(doFetch).toHaveBeenCalledTimes(1)
-    expect(outcome.accessToken).toBe('new-access')
+    expect(outcome.session?.user).toEqual(user)
+    expect(outcome.session?.expiresAt).toBeGreaterThan(Date.now())
+    // The outcome carries the session summary only, never a token.
+    expect(JSON.stringify(outcome)).not.toMatch(/token/i)
   })
 
   it('after a 401 the dead refresh token is not presented again', async () => {

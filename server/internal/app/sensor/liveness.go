@@ -390,7 +390,11 @@ func (s *SensorService) heartbeatWriteFailed(ctx context.Context, w heartbeatWri
 	s.live.markDegraded(s.now())
 	sctx, cancel := context.WithTimeout(ctx, livenessStoreTimeout)
 	defer cancel()
-	_ = s.live.store.Invalidate(sctx, w.key)
+	if err := s.live.store.Invalidate(sctx, w.key); err != nil {
+		// The digest stays recorded until it expires: the next heartbeats
+		// may skip their Postgres write until then.
+		s.logger.Warn("liveness store invalidate failed", "error", logger.SanitizeError(err))
+	}
 }
 
 // touchLiveness records a key use in the store (redis mode). It reports

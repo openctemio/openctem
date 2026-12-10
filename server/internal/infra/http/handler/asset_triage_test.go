@@ -49,6 +49,16 @@ func (f *triageFake) ExcludedTargets(_ context.Context, t string, _ []scopeapp.E
 	return f.excluded, nil
 }
 
+func (f *triageFake) ScopeStatuses(_ context.Context, t shared.ID, assets []*asset.Asset) (map[string]string, error) {
+	out := map[string]string{}
+	for _, a := range assets {
+		if t.Equals(f.tenant) {
+			out[a.ID().String()] = "in_scope"
+		}
+	}
+	return out, nil
+}
+
 // Triage fields come from the checks the dispatcher runs (the gate, then
 // the exclusions), only when asked, and are left out (never shown as
 // scannable) when a read fails.
@@ -68,7 +78,7 @@ func TestAssetTriageFields(t *testing.T) {
 		blocked:  map[string]attribution.State{a.ID().String(): "discovered"},
 		excluded: map[shared.ID]bool{c.ID(): true}}
 	h := &AssetHandler{logger: logger.NewNop()}
-	h.SetTriage(f, f, f)
+	h.SetTriage(f, f, f, f)
 	rows := func() []*AssetResponse {
 		return []*AssetResponse{{ID: a.ID().String()}, {ID: b.ID().String()}, {ID: c.ID().String()}}
 	}

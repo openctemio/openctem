@@ -6,7 +6,6 @@
   "features/access-control/components/assignment-rule-detail-sheet.tsx": 2,
   "features/access-control/components/assignment-rules-section.tsx": 1,
   "features/assets/components/asset-lineage-section.tsx": 1,
-  "features/assets/components/asset-owners-tab.tsx": 1,
   "features/assets/components/inventory/inventory-table.tsx": 1,
   "features/assets/components/name-addresses-section.tsx": 1,
   "features/assets/components/service-cells/tech-chips.tsx": 1,

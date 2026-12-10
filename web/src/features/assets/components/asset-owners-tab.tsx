@@ -84,6 +84,7 @@ import type { AssetOwner, OwnershipType } from '../types'
 import { AssetAccessGrantsSection } from './asset-access-grants-section'
 import { OWNERSHIP_TYPES, ownershipTypeHint, ownershipTypeLabel } from '../lib/ownership-labels'
 import { Tag } from '@/components/ui/tag'
+import { EmptyState } from '@/features/shared/components/empty-state'
 
 // ============================================
 // PICKER OPTION TYPE
@@ -571,9 +572,7 @@ export function AssetOwnersTab({ assetId }: AssetOwnersTabProps) {
       ) : owners.length === 0 ? (
         // One sentence, as the Direct access section below: the heading's
         // "Add owner" is the one way to add (no second button here).
-        <p className="text-sm text-muted-foreground">
-          {t('assets.ownersTab.none', 'No owners assigned')}
-        </p>
+        <EmptyState card={false} title={t('assets.ownersTab.none', 'No owners assigned')} />
       ) : (
         <div className="space-y-2">
           {/*
