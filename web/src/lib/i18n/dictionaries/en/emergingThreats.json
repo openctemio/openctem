@@ -77,7 +77,7 @@
   "emergingThreats.detail.kev": "Known exploited (KEV)",
   "emergingThreats.detail.kevAdded": "Yes, added {date}",
   "emergingThreats.detail.no": "No",
-  "emergingThreats.detail.noEvents": "No changes recorded.",
+  "emergingThreats.detail.noEvents": "No changes recorded",
   "emergingThreats.detail.published": "Published",
   "emergingThreats.detail.ransomware": "Used by ransomware",
   "emergingThreats.detail.score": "Score",

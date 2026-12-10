@@ -159,6 +159,9 @@ func (r *AutomationNodeRepository) GetByWorkflowID(ctx context.Context, workflow
 		}
 		nodes = append(nodes, node)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read workflow nodes: %w", err)
+	}
 
 	return nodes, nil
 }

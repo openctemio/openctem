@@ -78,6 +78,8 @@ export function RowNameLink({
       prefetch={false}
       dir="auto"
       data-slot={slot}
+      // The row's keyboard way to its detail: the row itself is then no tab stop.
+      data-row-open=""
       title={full}
       // The row's name may end in an ellipsis: its full text is the title.
       data-cut-tooltip={full !== undefined ? '' : undefined}

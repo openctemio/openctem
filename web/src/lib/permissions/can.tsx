@@ -207,6 +207,7 @@ function DisabledWrapper({ children, tooltip }: DisabledWrapperProps) {
       <TooltipTrigger asChild>
         {/* Wrapper div blocks clicks and shows tooltip */}
         {/* Using w-full to maintain full-width buttons layout when disabled */}
+        {/* a11y-ok: blocks clicks on a disabled control, opens nothing */}
         <div
           className="w-full"
           onClick={handleClick}

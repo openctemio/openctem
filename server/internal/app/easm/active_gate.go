@@ -264,11 +264,84 @@ func (g *ActiveGate) ScopeOfAsset(ctx context.Context, tenantID shared.ID, asset
 	if a == nil {
 		return ScopeStatusOutOfScope, nil, nil
 	}
-	if a.Type() == asset.AssetTypeRepository {
-		return g.repositoryScope(ctx, tenantID, a.Name())
-	}
 	if a.Type() == asset.AssetTypeCertificate {
 		return g.certificateScope(ctx, tenantID, a)
+	}
+	load := g.lazyAuthority(ctx, tenantID)
+	return g.scopeStatusOf(a, load)
+}
+
+// ScopeStatuses is ScopeOfAsset for a page of the tenant's assets already
+// loaded (the asset list's triage): the tenant's scope authority is loaded
+// once and every asset is judged by the same rule (scopeStatusOf), the
+// certificates together. An asset of another tenant is out_of_scope.
+func (g *ActiveGate) ScopeStatuses(ctx context.Context, tenantID shared.ID, assets []*asset.Asset) (map[string]string, error) {
+	if err := g.ready(); err != nil {
+		return nil, err
+	}
+	out := make(map[string]string, len(assets))
+	if len(assets) == 0 {
+		return out, nil
+	}
+	if len(assets) > maxGateItems {
+		return nil, fmt.Errorf("%w: too many assets for one scope lookup", shared.ErrValidation)
+	}
+	load := g.lazyAuthority(ctx, tenantID)
+	var certs []*asset.Asset
+	for _, a := range assets {
+		if a == nil {
+			continue
+		}
+		id := a.ID().String()
+		if !a.TenantID().Equals(tenantID) {
+			out[id] = ScopeStatusOutOfScope
+			continue
+		}
+		if a.Type() == asset.AssetTypeCertificate {
+			certs = append(certs, a)
+			continue
+		}
+		status, _, err := g.scopeStatusOf(a, load)
+		if err != nil {
+			return nil, err
+		}
+		out[id] = status
+	}
+	if len(certs) > 0 {
+		judged, err := g.judgeCertificates(ctx, tenantID, certs)
+		if err != nil {
+			return nil, err
+		}
+		for _, c := range certs {
+			out[c.ID().String()] = certificateStatus(judged[c.ID().String()])
+		}
+	}
+	return out, nil
+}
+
+// lazyAuthority loads the tenant's scope authority on the first call and
+// returns the same one after.
+func (g *ActiveGate) lazyAuthority(ctx context.Context, tenantID shared.ID) func() (*scopeauth.Authority, error) {
+	var auth *scopeauth.Authority
+	return func() (*scopeauth.Authority, error) {
+		if auth != nil {
+			return auth, nil
+		}
+		a, err := scopeauth.Load(ctx, tenantID, g.scope, g.roots)
+		if err != nil {
+			return nil, err
+		}
+		auth = a
+		return auth, nil
+	}
+}
+
+// scopeStatusOf judges one loaded asset that is not a certificate: the one
+// rule behind ScopeOfAsset and ScopeStatuses. load returns the tenant's
+// scope authority (loaded once by the caller, only when needed).
+func (g *ActiveGate) scopeStatusOf(a *asset.Asset, load func() (*scopeauth.Authority, error)) (string, *scopeauth.Via, error) {
+	if a.Type() == asset.AssetTypeRepository {
+		return g.repositoryScope(a.Name(), load)
 	}
 	if isInternalName(a.Name()) {
 		return ScopeStatusInternal, nil, nil
@@ -276,14 +349,24 @@ func (g *ActiveGate) ScopeOfAsset(ctx context.Context, tenantID shared.ID, asset
 	if !governed(a) {
 		return ScopeStatusNotApplicable, nil, nil
 	}
-	cover, err := g.CoverOf(ctx, tenantID, []string{a.Name()})
+	return coverStatus(a.Name(), load)
+}
+
+// coverStatus is in_scope (with the authority) when the tenant's scope
+// authority covers name, out_of_scope otherwise (CoverOf's rule).
+func coverStatus(name string, load func() (*scopeauth.Authority, error)) (string, *scopeauth.Via, error) {
+	auth, err := load()
 	if err != nil {
 		return "", nil, err
 	}
-	if v, ok := cover[a.Name()]; ok {
-		return ScopeStatusInScope, &v, nil
+	v, ok := auth.Covers(name)
+	if !ok {
+		return ScopeStatusOutOfScope, nil, nil
 	}
-	return ScopeStatusOutOfScope, nil, nil
+	if auth.Verified(name) {
+		v.Proof = scopeauth.ProofVerified
+	}
+	return ScopeStatusInScope, &v, nil
 }
 
 // repositoryScope judges a repository by repository entries
@@ -291,13 +374,13 @@ func (g *ActiveGate) ScopeOfAsset(ctx context.Context, tenantID shared.ID, asset
 // (a domain entry) covers its repositories too; on a code host many
 // organizations share (scopedom.Guardrails.PublicCodeHost) only repository
 // entries do, so a domain entry "github.com" claims nobody's repositories.
-func (g *ActiveGate) repositoryScope(ctx context.Context, tenantID shared.ID, name string) (string, *scopeauth.Via, error) {
+func (g *ActiveGate) repositoryScope(name string, load func() (*scopeauth.Authority, error)) (string, *scopeauth.Via, error) {
 	gr := scopedom.DefaultGuardrails()
 	if g.guardrails != nil {
 		gr = *g.guardrails
 	}
 	if gr.PublicCodeHost(scopedom.RepositoryPatternHost(name)) {
-		auth, err := scopeauth.Load(ctx, tenantID, g.scope, g.roots)
+		auth, err := load()
 		if err != nil {
 			return "", nil, err
 		}
@@ -306,14 +389,7 @@ func (g *ActiveGate) repositoryScope(ctx context.Context, tenantID shared.ID, na
 		}
 		return ScopeStatusOutOfScope, nil, nil
 	}
-	cover, err := g.CoverOf(ctx, tenantID, []string{name})
-	if err != nil {
-		return "", nil, err
-	}
-	if v, ok := cover[name]; ok {
-		return ScopeStatusInScope, &v, nil
-	}
-	return ScopeStatusOutOfScope, nil, nil
+	return coverStatus(name, load)
 }
 
 // ProgramOnlyTargets returns the targets that only program entries cover

@@ -237,10 +237,11 @@ func truncateIdentifierSource(s string) string {
 type identifierRows interface {
 	Next() bool
 	Scan(dest ...any) error
+	Err() error
 }
 
-// scanIdentifiers reads identifier rows; the caller closes rows and checks
-// rows.Err.
+// scanIdentifiers reads identifier rows and checks rows.Err; the caller
+// closes rows.
 func scanIdentifiers(rows identifierRows) ([]asset.Identifier, error) {
 	var out []asset.Identifier
 	for rows.Next() {
@@ -259,6 +260,9 @@ func scanIdentifiers(rows identifierRows) ([]asset.Identifier, error) {
 			AssetID: id, Kind: asset.IdentifierKind(kind), Value: value, Source: source,
 			FirstSeen: first, LastSeen: last,
 		})
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read asset identifiers: %w", err)
 	}
 	return out, nil
 }

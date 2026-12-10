@@ -16,6 +16,7 @@ import { AlertTriangle, GitBranch, ListTree, Workflow } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { layeredLayout } from '@/components/flow/layered-layout'
+import { ReadableFitOnLoad } from '@/components/flow/readable-fit'
 import { useTranslation } from '@/context/i18n-provider'
 import type { ScanWorkflowStep } from '@/lib/api'
 import { cn } from '@/lib/utils'
@@ -30,6 +31,7 @@ import { selectionOf } from '../lib/step-settings'
 import { formatDuration, planStages } from '../lib/workflow-stages'
 import { useCapabilityTable } from '../lib/use-capability-table'
 import { useToolsWithConfig } from '@/lib/api/tool-hooks'
+import { EmptyState } from '@/features/shared/components/empty-state'
 
 export type StepStatusTone = 'pending' | 'running' | 'completed' | 'failed' | 'skipped'
 
@@ -118,9 +120,11 @@ export function WorkflowStages({
 
   if (steps.length === 0) {
     return (
-      <p className={cn('text-sm text-muted-foreground', className)}>
-        {t('workflowStages.empty', 'No steps configured.')}
-      </p>
+      <EmptyState
+        card={false}
+        className={className}
+        title={t('workflowStages.empty', 'No steps configured')}
+      />
     )
   }
 
@@ -347,6 +351,8 @@ function StepCard({
   )
 }
 
+const MINI_GRAPH_PADDING = { top: 16, right: 16, bottom: 16, left: 16 }
+
 function MiniGraph({
   steps,
   status,
@@ -391,6 +397,8 @@ function MiniGraph({
         source: x.source,
         target: x.target,
         label: edgeLabel?.(byId.get(x.source)!.step_key, byId.get(x.target)!.step_key),
+        // The edge text role (12 px), not the library's 10 px default.
+        labelStyle: { fontSize: 'var(--text-cap)' },
         markerEnd: { type: MarkerType.ArrowClosed },
       }))
     return { nodes: n, edges: e }
@@ -406,8 +414,6 @@ function MiniGraph({
         <ReactFlow
           nodes={nodes}
           edges={edges}
-          fitView
-          fitViewOptions={{ padding: 0.2 }}
           nodesDraggable={false}
           nodesConnectable={false}
           elementsSelectable={!!onSelectStep}
@@ -422,6 +428,9 @@ function MiniGraph({
           proOptions={{ hideAttribution: true }}
         >
           <Background variant={BackgroundVariant.Dots} gap={16} size={1} />
+          {/* Readable from the start: a long workflow is panned, its step
+              text never shrinks under 12 px. */}
+          <ReadableFitOnLoad padding={MINI_GRAPH_PADDING} />
         </ReactFlow>
       </ReactFlowProvider>
     </div>

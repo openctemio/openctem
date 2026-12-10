@@ -77,9 +77,13 @@ describe('WidgetFrame states', () => {
     expect(onClear).toHaveBeenCalled()
   })
 
-  it('not measured shows a dash and the reason, never a number', () => {
-    frame('not_measured', { notMeasuredReason: 'Fewer than 5 fixed findings in 30 days' })
-    expect(screen.getByText('—')).toBeInTheDocument()
+  it('not measured is the shared empty state with the reason, never a number or a lone dash', () => {
+    const { container } = frame('not_measured', {
+      notMeasuredReason: 'Fewer than 5 fixed findings in 30 days',
+    })
+    expect(container.querySelector('[data-slot="empty-state"]')).not.toBeNull()
+    expect(screen.getByText('Not measured yet')).toBeInTheDocument()
+    expect(screen.queryByText('—')).toBeNull()
     expect(screen.getByText('Fewer than 5 fixed findings in 30 days')).toBeInTheDocument()
     expect(screen.queryByText('figures-here')).toBeNull()
   })
