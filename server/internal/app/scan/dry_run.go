@@ -59,9 +59,6 @@ type DryRunResult struct {
 	Reason   string
 	ZoneID   string
 	ZoneName string
-	// Resolved are the addresses a hostname resolved to when zone routing
-	// refused it (a name that resolves to a private address).
-	Resolved []string
 	// SensorID is the tenant's own zone sensor a zone_sensor_new or
 	// zone_sensor_no_private fix acts on.
 	SensorID string
@@ -289,7 +286,7 @@ func (s *Service) dryRunResults(ctx context.Context, in DryRunInput, routing *Dr
 	}
 	for _, rt := range res.Refused {
 		set(rt.Target, func(r *DryRunResult) {
-			r.Code, r.Reason, r.Resolved, r.SensorID = rt.Code, rt.Reason, rt.Resolved, rt.SensorID
+			r.Code, r.Reason, r.SensorID = rt.Code, rt.Reason, rt.SensorID
 		})
 	}
 

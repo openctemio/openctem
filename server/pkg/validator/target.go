@@ -29,6 +29,7 @@ const (
 	TargetTypeUnknown  TargetType = "unknown"
 
 	errLocalhostNotAllowed = "localhost addresses are not allowed"
+	errInvalidHostFormat   = "invalid host format"
 )
 
 // ValidatedTarget represents a validated and classified target.
@@ -272,6 +273,13 @@ func (v *TargetValidator) validateURL(target string) ValidatedTarget {
 			result.Error = v.getIPBlockedReason(ip)
 			return result
 		}
+	} else if !targetDomainRegex.MatchString(host) {
+		// A URL's host follows the rule of a bare name: a name with a dot
+		// and an alphabetic top-level label. A single label ("postgres",
+		// "redis") resolves only inside a network and is refused in every
+		// form, so a URL is no way around the name rule.
+		result.Error = errInvalidHostFormat
+		return result
 	}
 
 	result.IsValid = true
@@ -361,7 +369,7 @@ func (v *TargetValidator) validateHostPort(original, host, portStr string) Valid
 		host = host[1 : len(host)-1]
 		result.Value = host
 		if ip := net.ParseIP(host); ip == nil || ip.To4() != nil {
-			result.Error = "invalid host format"
+			result.Error = errInvalidHostFormat
 			return result
 		}
 	}
@@ -378,7 +386,7 @@ func (v *TargetValidator) validateHostPort(original, host, portStr string) Valid
 			result.Type = TargetTypeIPv6
 		}
 	} else if !targetDomainRegex.MatchString(host) {
-		result.Error = "invalid host format"
+		result.Error = errInvalidHostFormat
 		return result
 	}
 

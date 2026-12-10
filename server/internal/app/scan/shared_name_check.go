@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
+	"github.com/openctemio/openctem/server/pkg/domain/scanzone"
 )
 
 const (
@@ -101,6 +102,12 @@ func (s *Service) namesResolvingInternal(ctx context.Context, targets []string) 
 			defer mu.Unlock()
 			var dnsErr *net.DNSError
 			switch {
+			case errors.Is(err, scanzone.ErrNotPlatformResolvable):
+				// A name only a network resolves (a single label, a
+				// special-use suffix, the platform's hosts file): internal,
+				// whether or not it exists, and never looked up.
+				internal = append(internal, name)
+				return
 			case errors.As(err, &dnsErr) && dnsErr.IsNotFound:
 				return
 			case err != nil:
