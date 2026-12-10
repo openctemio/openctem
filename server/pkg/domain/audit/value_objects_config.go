@@ -57,6 +57,9 @@ const (
 	ActionImportMappingDeleted        Action = "import_mapping.deleted"
 
 	ActionTicketCreatePolicyUpdated Action = "ticket_create_policy.updated"
+	// ActionTicketRoutesUpdated: the organization's ticket route table was
+	// replaced (before and after).
+	ActionTicketRoutesUpdated Action = "ticket_routes.updated"
 	// ActionTicketCreatedBelowThreshold: a person created an issue for a
 	// finding below the integration's create policy (confirmed override).
 	ActionTicketCreatedBelowThreshold Action = "ticket.created_below_threshold"
@@ -72,6 +75,7 @@ const (
 	ResourceTypeAssignmentRule     ResourceType = "assignment_rule"
 	ResourceTypeTicketMapping      ResourceType = "ticket_mapping"
 	ResourceTypeTicketCreatePolicy ResourceType = "ticket_create_policy"
+	ResourceTypeTicketRoutes       ResourceType = "ticket_routes"
 	ResourceTypeImportMapping      ResourceType = "import_mapping"
 )
 
@@ -108,6 +112,7 @@ var configActions = map[Action]struct{}{
 	ActionTicketMappingPublished:          {},
 	ActionTicketMappingDeleted:            {},
 	ActionTicketCreatePolicyUpdated:       {},
+	ActionTicketRoutesUpdated:             {},
 	ActionImportMappingCreated:            {},
 	ActionImportMappingVersionCreated:     {},
 	ActionImportMappingUpdated:            {},
@@ -124,6 +129,7 @@ var configResourceTypes = map[ResourceType]struct{}{
 	ResourceTypeAssignmentRule:     {},
 	ResourceTypeTicketMapping:      {},
 	ResourceTypeTicketCreatePolicy: {},
+	ResourceTypeTicketRoutes:       {},
 	ResourceTypeImportMapping:      {},
 	ResourceTypeDashboard:          {},
 }

@@ -71,10 +71,15 @@ type PriorityFactors struct {
 	EPSSPercentile       *float64 `json:"epss_percentile,omitempty"`
 	IsInKEV              bool     `json:"is_in_kev"`
 	ValidatedExploitable bool     `json:"validated_exploitable"`
-	IsReachable          bool     `json:"is_reachable"`
-	IsInternetAccessible bool     `json:"is_internet_accessible"`
-	IsNetworkAccessible  bool     `json:"is_network_accessible"`
-	OnOpenThreatPath     bool     `json:"on_open_threat_path"`
+	// FeedExploitation is the feed's exploitation value for the CVE (none,
+	// poc, active) and FeedExploitationSource its source (cisa_ssvc); empty
+	// when the feed has none.
+	FeedExploitation       string `json:"feed_exploitation,omitempty"`
+	FeedExploitationSource string `json:"feed_exploitation_source,omitempty"`
+	IsReachable            bool   `json:"is_reachable"`
+	IsInternetAccessible   bool   `json:"is_internet_accessible"`
+	IsNetworkAccessible    bool   `json:"is_network_accessible"`
+	OnOpenThreatPath       bool   `json:"on_open_threat_path"`
 	// ReachabilityUnknown: no exposure, attack-path, threat-path or scanner
 	// signal decided reachability, so the classifier treats it as unknown.
 	ReachabilityUnknown bool   `json:"reachability_unknown"`
@@ -164,6 +169,8 @@ func (s *PriorityClassificationService) ExplainFinding(ctx context.Context, tena
 			EPSSPercentile:         pctx.EPSSPercentile,
 			IsInKEV:                pctx.IsInKEV,
 			ValidatedExploitable:   pctx.ValidatedExploitable,
+			FeedExploitation:       pctx.FeedExploitation,
+			FeedExploitationSource: pctx.FeedExploitationSource,
 			IsReachable:            pctx.IsReachable,
 			IsInternetAccessible:   pctx.IsInternetAccessible,
 			IsNetworkAccessible:    pctx.IsNetworkAccessible,

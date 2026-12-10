@@ -747,6 +747,11 @@ export interface Finding {
   kevDueDate?: string
   /** CISA marks the KEV entry as used in known ransomware campaigns. */
   kevRansomware?: boolean
+  /**
+   * Exploitation evidence from the vulnerability feed (CISA SSVC), kept apart
+   * from the scanner's own exploit verdict (scannerFacts.exploitAvailable).
+   */
+  exploitFeed?: FindingExploitFeed
 
   // Priority Classification (RFC-004)
   priorityClass?: PriorityClass
@@ -1111,6 +1116,16 @@ export interface MisconfigurationDetails {
 // ============================================
 
 /** Scanner facts kept since research 17 R2 / research 24 P0-2 (display only). */
+/** The vulnerability feed's exploitation value for the finding's CVE. */
+export interface FindingExploitFeed {
+  /** none, poc (public proof of concept) or active (exploited in the wild). */
+  exploitation: 'none' | 'poc' | 'active'
+  /** Where it came from, e.g. cisa_ssvc. */
+  source: string
+  /** Publisher date of the value. */
+  at?: string
+}
+
 export interface FindingScannerFacts {
   family?: string
   /** Tenable VPR: an input shown for reference, never part of P0-P3 (C10). */

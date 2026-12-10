@@ -125,13 +125,21 @@ type BelowThreshold struct {
 // target resolves the integration and loads the finding. ok is false when
 // the client cannot name its integration (a static test client): then no
 // policy applies.
-func (g *PolicyGate) target(ctx context.Context, in CreateTicketInput) (tenantID, integrationID shared.ID, f *vulnerability.Finding, ok bool, err error) {
+func (g *PolicyGate) target(ctx context.Context, in *CreateTicketInput) (tenantID, integrationID shared.ID, f *vulnerability.Finding, ok bool, err error) {
 	if tenantID, err = shared.IDFromString(in.TenantID); err != nil {
 		return tenantID, integrationID, nil, false, fmt.Errorf("%w: invalid tenant ID", shared.ErrValidation)
 	}
 	findingID, err := shared.IDFromString(in.FindingID)
 	if err != nil {
 		return tenantID, integrationID, nil, false, fmt.Errorf("%w: invalid finding ID", shared.ErrValidation)
+	}
+	if f, err = g.sync.findingRepo.GetByID(ctx, tenantID, findingID); err != nil {
+		return tenantID, integrationID, nil, false, fmt.Errorf("get finding: %w", err)
+	}
+	// The organization's routes choose the integration first, so the policy,
+	// daily cap, hold and lock are those of the integration the issue goes to.
+	if err := g.sync.applyRoute(ctx, tenantID, f, in); err != nil {
+		return tenantID, integrationID, nil, false, err
 	}
 	if v := in.IntegrationID; v != "" {
 		if integrationID, err = shared.IDFromString(v); err != nil {
@@ -147,9 +155,6 @@ func (g *PolicyGate) target(ctx context.Context, in CreateTicketInput) (tenantID
 		return tenantID, integrationID, nil, false, nil
 	}
 	integrationID = ii.IntegrationID()
-	if f, err = g.sync.findingRepo.GetByID(ctx, tenantID, findingID); err != nil {
-		return tenantID, integrationID, nil, false, fmt.Errorf("get finding: %w", err)
-	}
 	return tenantID, integrationID, f, true, nil
 }
 
@@ -158,7 +163,7 @@ func (g *PolicyGate) target(ctx context.Context, in CreateTicketInput) (tenantID
 // sent; held is then non-nil and err nil.
 func (g *PolicyGate) AutoCreate(ctx context.Context, in CreateTicketInput) (*TicketInfo, *ticketpolicy.Hold, error) {
 	in.Route = ticketing.RouteAutomation
-	tenantID, integrationID, f, ok, err := g.target(ctx, in)
+	tenantID, integrationID, f, ok, err := g.target(ctx, &in)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -210,7 +215,7 @@ func (g *PolicyGate) AutoCreate(ctx context.Context, in CreateTicketInput) (*Tic
 // nothing. On a confirmed create below the threshold, below is non-nil so
 // the caller can audit it. The daily cap never applies to people.
 func (g *PolicyGate) ManualCreate(ctx context.Context, in CreateTicketInput, confirm bool) (info *TicketInfo, below *BelowThreshold, err error) {
-	tenantID, integrationID, f, ok, err := g.target(ctx, in)
+	tenantID, integrationID, f, ok, err := g.target(ctx, &in)
 	if err != nil {
 		return nil, nil, err
 	}

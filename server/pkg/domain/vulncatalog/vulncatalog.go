@@ -105,6 +105,18 @@ type EPSS struct {
 	Percentile *float64
 }
 
+// SSVC is the CISA SSVC exploitation decision point of a CVE.
+type SSVC struct {
+	CVEID string
+	// Exploitation is none, poc or active.
+	Exploitation string
+	// Updated is the publisher's date of the value.
+	Updated time.Time
+	// Baseline is true when the value has not changed since the stream's
+	// first apply (it was already there then).
+	Baseline bool
+}
+
 // Fact is the narrow, public view of a CVE that tenant pages and scoring use.
 type Fact struct {
 	CVEID       string
@@ -160,6 +172,10 @@ type Reader interface {
 	// EPSS returns the scores of the CVEs that have one (at most MaxBatch),
 	// whether or not the catalog holds a record for the CVE.
 	EPSS(ctx context.Context, cveIDs []string) ([]EPSS, error)
+	// SSVC returns the CISA SSVC exploitation values of the CVEs that have
+	// one (at most MaxBatch), whether or not the catalog holds a record for
+	// the CVE.
+	SSVC(ctx context.Context, cveIDs []string) ([]SSVC, error)
 }
 
 // CanonicalForm writes a vulnerability id in its canonical form: a CVE in
