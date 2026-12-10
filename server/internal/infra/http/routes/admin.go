@@ -31,6 +31,9 @@ import (
 //	/admin/overview           any admin         —
 //	/admin/operations         any admin         —
 //	/admin/system             any admin         —
+//	/admin/keys               any admin         — (read-only key inventory:
+//	                                            public ids and dates, never
+//	                                            key material)
 //	/admin/announcements      any admin         ops_admin+ + step-up + reason
 //	                                            (audited)
 //	/admin/console-sessions   super_admin       super_admin + step-up + reason +
@@ -333,6 +336,13 @@ func registerAdminRoutes(
 	// certificate expiry, version. Read-only, any admin role, aggregates only.
 	if h.AdminSystem != nil {
 		router.GET("/api/v1/admin/system", h.AdminSystem.Get, adminMiddlewares...)
+	}
+
+	// Settings > Keys and trust: the installation's keys, certificates and
+	// signature roots. Read-only, public facts only (ids, fingerprints of
+	// public keys and certificates, dates, sources), never key material.
+	if h.AdminKeys != nil {
+		router.GET("/api/v1/admin/keys", h.AdminKeys.List, adminMiddlewares...)
 	}
 
 	// Default limits of self-service organizations (Console > Settings >
