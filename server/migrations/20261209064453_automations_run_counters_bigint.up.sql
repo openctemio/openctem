@@ -12,6 +12,8 @@
 -- order), and a database that applied it already receives them now. Both end
 -- with the same schema. integer to bigint keeps every value, the API reads and
 -- writes the counters unchanged, and the table is one row per automation.
+-- lock-ok(type): automations holds one row per automation (tens to a few hundred rows), so the rewrite under the lock is instant
+-- expand-contract-ok: integer to bigint keeps every value; the running release reads and writes these counters unchanged
 ALTER TABLE automations
     ALTER COLUMN total_runs      TYPE bigint,
     ALTER COLUMN successful_runs TYPE bigint,
