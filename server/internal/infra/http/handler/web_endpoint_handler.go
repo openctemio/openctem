@@ -2,7 +2,6 @@ package handler
 
 import (
 	"encoding/json"
-	"errors"
 	"net/http"
 	"time"
 
@@ -145,15 +144,7 @@ func (h *WebEndpointHandler) writeErr(w http.ResponseWriter, err error) {
 		filterquery.WriteError(w, err)
 		return
 	}
-	switch {
-	case errors.Is(err, shared.ErrNotFound):
-		apierror.NotFound("Web endpoint").WriteJSON(w)
-	case errors.Is(err, shared.ErrValidation):
-		apierror.BadRequest(err.Error()).WriteJSON(w)
-	default:
-		h.logger.Error("web endpoints", "error", err)
-		apierror.InternalError(err).WriteJSON(w)
-	}
+	apierror.WriteServiceError(w, h.logger, err, "Web endpoint")
 }
 
 func (h *WebEndpointHandler) writeList(w http.ResponseWriter, r *http.Request, spec *filterspec.Spec) {

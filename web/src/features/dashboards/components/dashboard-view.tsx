@@ -7,10 +7,15 @@
  */
 
 import { useId, useState } from 'react'
-import { ChevronDown } from 'lucide-react'
+import { ChevronDown, LayoutDashboard, Lock } from 'lucide-react'
 import { WidgetErrorBoundary, WidgetFrame } from '@/components/dashboard-kit'
+import Link from '@/components/link'
 import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/context/i18n-provider'
+import { usePermissionsSafe } from '@/context/permission-provider'
+import { EmptyState } from '@/features/shared/components/empty-state'
+import { openFormHref } from '@/lib/open-form'
+import { safeInternalHref } from '@/lib/safe-href'
 import { cn } from '@/lib/utils'
 import type { Dashboard, DashboardWidget } from '../api/dashboards.types'
 import type { DashboardData, WidgetValue } from '../api/widget-data'
@@ -27,6 +32,7 @@ import {
   WIDE_WIDGET_CLASS,
 } from '../layout'
 import { specOf, widgetModel } from '../api/widget-adapter'
+import { IMPORT_ACTION } from '../metrics'
 import { WidgetView } from './widget-view'
 
 export interface DashboardViewProps {
@@ -80,6 +86,20 @@ export function rowsOnView(
   return value?.shape === 'kpis' || isCompact(w, value, columns) ? 1 : w.h || 1
 }
 
+/**
+ * The scope holds no finding yet (a widget's figures say so): the dashboard
+ * is on its first run. It then shows one prompt with the step that brings
+ * findings in, instead of one "No data yet" card per widget.
+ */
+export function isFirstRun(data: DashboardData | undefined): boolean {
+  return !!data?.widgets.some((w) => w.reason === 'no_findings')
+}
+
+/** On a first run a widget with nothing to show waits behind the one prompt. */
+function emptyOnFirstRun(w: DashboardWidget, value: WidgetValue | undefined): boolean {
+  return !!value && widgetModel(value, specOf(w), false).state === 'no_data_yet'
+}
+
 /** A full-width widget with no figure: one row, whatever it stored. */
 function isCompact(
   w: DashboardWidget,
@@ -93,32 +113,61 @@ function isCompact(
 
 export function DashboardView({ dashboard, data, loading, failed, onRetry }: DashboardViewProps) {
   const { t } = useTranslation()
+  const { hasPermission } = usePermissionsSafe()
   const [allOnPhone, setAllOnPhone] = useState(false)
   const moreId = useId()
   const cols = normalizeColumns(dashboard.columns)
   const layout: DashboardWidget[] = dashboard.layout ?? []
-  const shown = layout
+  const firstRun = !failed && !loading && isFirstRun(data)
+  const visible = layout
     .map((w, i) => ({ w, i }))
     .filter(({ i }) => failed || !hiddenOnView(valueAt(data, i)))
+  const shown = firstRun
+    ? visible.filter(({ w, i }) => !emptyOnFirstRun(w, valueAt(data, i)))
+    : visible
   const folded = Math.max(0, shown.length - PHONE_VISIBLE_WIDGETS)
+  const firstRunPrompt = firstRun ? (
+    <EmptyState
+      icon={LayoutDashboard}
+      data-testid="dashboard-first-run"
+      title={t('dashboards.firstRun.title', 'Nothing to measure yet')}
+      description={t(
+        'dashboards.firstRun.description',
+        'There are no findings in this scope yet. Import results or connect a source, and the figures fill in here by themselves.'
+      )}
+      action={
+        IMPORT_ACTION.needs.every((p) => hasPermission(p)) ? (
+          <Button asChild size="sm">
+            <Link
+              href={safeInternalHref(openFormHref(IMPORT_ACTION.path, 'import')) ?? '/findings'}
+            >
+              {t(IMPORT_ACTION.labelKey, IMPORT_ACTION.fallback)}
+            </Link>
+          </Button>
+        ) : undefined
+      }
+    />
+  ) : null
+  if (firstRun && shown.length === 0) return firstRunPrompt
   if (layout.length > 0 && shown.length === 0) {
     return (
-      <div className="rounded-lg border border-dashed py-12 text-center text-sm text-muted-foreground">
-        {t(
+      <EmptyState
+        icon={Lock}
+        title={t('dashboards.view.nothingVisibleTitle', 'Nothing here for you')}
+        description={t(
           'dashboards.view.nothingVisible',
           'Nothing on this dashboard is available to you. The widgets need a permission or a module you do not have.'
         )}
-      </div>
+      />
     )
   }
   if (layout.length === 0) {
     return (
-      <div className="rounded-lg border border-dashed py-12 text-center text-sm text-muted-foreground">
-        {t(
-          'dashboards.view.empty',
-          'This dashboard has no widgets yet. Choose Customize to add some.'
-        )}
-      </div>
+      <EmptyState
+        icon={LayoutDashboard}
+        title={t('dashboards.view.emptyTitle', 'No widgets yet')}
+        description={t('dashboards.view.emptyHint', 'Choose Customize to add some.')}
+      />
     )
   }
   // On a wide screen runs of side-by-side widgets sit three, then four, to a row.
@@ -134,6 +183,7 @@ export function DashboardView({ dashboard, data, loading, failed, onRetry }: Das
   )
   return (
     <div className="@container flex flex-col gap-4">
+      {firstRunPrompt}
       <div
         id={moreId}
         // Rows are as tall as their content at every width. A widget's stored

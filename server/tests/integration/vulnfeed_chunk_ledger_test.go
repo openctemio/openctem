@@ -3,6 +3,7 @@ package integration
 import (
 	"context"
 	"crypto/rand"
+	"database/sql"
 	"fmt"
 	"math/big"
 	"sort"
@@ -16,6 +17,7 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/app/vulnfeed"
 	"github.com/openctemio/openctem/server/internal/infra/postgres"
+	"github.com/openctemio/openctem/server/internal/testdb"
 	"github.com/openctemio/openctem/server/pkg/domain/cvecorpus"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -301,14 +303,20 @@ func TestVulnFeedChunkLedger(t *testing.T) {
 		next := edited
 		next.vulns = append(append([]v2Vuln{}, edited.vulns...), v2Vuln{ID: added, Status: "Analyzed", Description: "crash"})
 		next.ranges = append(append([]v2Range{}, edited.ranges...), rg(added, products[2], "4.0"))
-		_, err := db.ExecContext(ctx, `CREATE OR REPLACE FUNCTION t143_ledger_fail() RETURNS trigger LANGUAGE plpgsql AS $$
+		// The trigger is DDL: it goes through the schema owner's connection.
+		// The app role the importer runs as cannot create objects in the
+		// schema (deploy/postgres/least-privilege-roles.sql).
+		ddl, err := sql.Open("postgres", testdb.MigratorURL())
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = ddl.Close() })
+		_, err = ddl.ExecContext(ctx, `CREATE OR REPLACE FUNCTION t143_ledger_fail() RETURNS trigger LANGUAGE plpgsql AS $$
 			BEGIN IF NEW.first_id = TG_ARGV[0] THEN RAISE EXCEPTION 'injected ledger failure'; END IF; RETURN NEW; END $$`)
 		require.NoError(t, err)
-		_, err = db.ExecContext(ctx, `CREATE TRIGGER t143_ledger_fail BEFORE INSERT OR UPDATE ON vuln_catalog_chunks
+		_, err = ddl.ExecContext(ctx, `CREATE TRIGGER t143_ledger_fail BEFORE INSERT OR UPDATE ON vuln_catalog_chunks
 			FOR EACH ROW EXECUTE FUNCTION t143_ledger_fail('`+added+`')`)
 		require.NoError(t, err)
 		dropTrigger := func() {
-			_, _ = db.ExecContext(ctx, `DROP TRIGGER IF EXISTS t143_ledger_fail ON vuln_catalog_chunks; DROP FUNCTION IF EXISTS t143_ledger_fail()`)
+			_, _ = ddl.ExecContext(ctx, `DROP TRIGGER IF EXISTS t143_ledger_fail ON vuln_catalog_chunks; DROP FUNCTION IF EXISTS t143_ledger_fail()`)
 		}
 		t.Cleanup(dropTrigger)
 

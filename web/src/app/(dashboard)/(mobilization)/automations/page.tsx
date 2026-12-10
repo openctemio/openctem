@@ -1,5 +1,6 @@
 'use client'
 
+import { formatRate, rateOf } from '@/lib/format-metric'
 import { useState, useCallback } from 'react'
 import { useNodesState, useEdgesState, type Edge } from '@xyflow/react'
 
@@ -26,6 +27,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { useUrlFilter } from '@/hooks/use-url-param'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
+import { ChipList } from '@/features/assets/components/service-cells'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
@@ -547,6 +549,7 @@ export default function WorkflowsPage() {
   const workflowColumns: ColumnDef<Workflow>[] = [
     {
       accessorKey: 'name',
+      meta: { kind: 'name' },
       header: ({ column }) => (
         <DataTableColumnHeader
           column={column}
@@ -554,7 +557,7 @@ export default function WorkflowsPage() {
         />
       ),
       cell: ({ row }) => (
-        <div className="min-w-0 max-w-[360px]">
+        <div className="min-w-0">
           <div className="flex min-w-0 items-center gap-2">
             <p className="truncate text-sm font-medium">
               <NameOrUntitled
@@ -572,6 +575,7 @@ export default function WorkflowsPage() {
     },
     {
       id: 'status',
+      meta: { kind: 'status' },
       accessorFn: (w) => (w.is_active ? 'active' : 'inactive'),
       header: ({ column }) => (
         <DataTableColumnHeader column={column} title={t('automations.columns.status', 'Status')} />
@@ -586,6 +590,7 @@ export default function WorkflowsPage() {
     },
     {
       id: 'trigger',
+      meta: { kind: 'status' },
       enableSorting: false,
       header: t('automations.columns.trigger', 'Trigger'),
       cell: ({ row }) => (
@@ -596,49 +601,49 @@ export default function WorkflowsPage() {
     },
     {
       id: 'actions_list',
+      meta: { kind: 'tags', dropOrder: 1 },
       enableSorting: false,
       header: t('automations.columns.steps', 'Steps'),
       cell: ({ row }) => {
         const actions = getActionNames(row.original)
         if (actions.length === 0) return <EmptyCell />
         return (
-          <div className="flex flex-wrap gap-1">
-            {actions.slice(0, 2).map((action, idx) => (
-              <Badge key={idx} variant="outline" className="text-xs">
-                {action}
-              </Badge>
-            ))}
-            {actions.length > 2 && (
-              <Badge variant="outline" className="text-xs">
-                +{actions.length - 2}
-              </Badge>
-            )}
-          </div>
+          <ChipList
+            label={t('automations.columns.stepsLabel', 'steps')}
+            items={actions.map((action, idx) => ({
+              key: `${idx}`,
+              text: action,
+              node: <Badge variant="outline">{action}</Badge>,
+            }))}
+          />
         )
       },
     },
     {
       accessorKey: 'total_runs',
+      meta: { kind: 'number' },
       header: ({ column }) => (
         <DataTableColumnHeader column={column} title={t('automations.columns.runs', 'Runs')} />
       ),
+      cell: ({ row }) => <span className="text-sm tabular-nums">{row.original.total_runs}</span>,
+    },
+    {
+      // The success rate is its own figure: beside the count it was cut at
+      // the count's width.
+      id: 'success_rate',
+      meta: { kind: 'number', dropOrder: 2 },
+      enableSorting: false,
+      header: t('automations.columns.success', 'Success'),
       cell: ({ row }) => {
         const w = row.original
-        const rate = w.total_runs > 0 ? Math.round((w.successful_runs / w.total_runs) * 100) : 0
-        return (
-          <span className="whitespace-nowrap text-sm tabular-nums">
-            {w.total_runs}
-            {w.total_runs > 0 && (
-              <span className="ms-1 text-muted-foreground">
-                {t('automations.runs.successRate', '({rate}% success)', { rate })}
-              </span>
-            )}
-          </span>
-        )
+        const rate = rateOf(w.successful_runs, w.total_runs)
+        if (rate == null) return <EmptyCell />
+        return <span className="text-sm tabular-nums">{formatRate(rate)}</span>
       },
     },
     {
       accessorKey: 'last_run_at',
+      meta: { kind: 'datetime-recent' },
       header: ({ column }) => (
         <DataTableColumnHeader
           column={column}
@@ -655,6 +660,7 @@ export default function WorkflowsPage() {
     },
     {
       id: 'enabled',
+      meta: { kind: 'status-edit' },
       enableSorting: false,
       header: t('automations.columns.enabled', 'Enabled'),
       cell: ({ row }) => {
@@ -694,6 +700,7 @@ export default function WorkflowsPage() {
     },
     {
       id: 'actions',
+      meta: { kind: 'actions' },
       enableHiding: false,
       cell: ({ row }) => {
         const workflow = row.original
@@ -759,6 +766,7 @@ export default function WorkflowsPage() {
   const runColumns: ColumnDef<WorkflowRun>[] = [
     {
       id: 'workflow',
+      meta: { kind: 'name' },
       accessorFn: (run) =>
         workflowNameById.get(run.workflow_id) ?? t('automations.runs.fallbackName', 'Workflow run'),
       header: ({ column }) => (
@@ -767,10 +775,11 @@ export default function WorkflowsPage() {
           title={t('automations.columns.workflow', 'Workflow')}
         />
       ),
-      cell: ({ getValue }) => <span className="text-sm font-medium">{getValue<string>()}</span>,
+      cell: ({ getValue }) => <p className="truncate text-sm font-medium">{getValue<string>()}</p>,
     },
     {
       accessorKey: 'status',
+      meta: { kind: 'status' },
       header: ({ column }) => (
         <DataTableColumnHeader column={column} title={t('automations.columns.status', 'Status')} />
       ),
@@ -780,6 +789,7 @@ export default function WorkflowsPage() {
     },
     {
       id: 'mode',
+      meta: { kind: 'status' },
       enableSorting: false,
       header: t('automations.columns.mode', 'Mode'),
       cell: ({ row }) => (
@@ -792,6 +802,7 @@ export default function WorkflowsPage() {
     },
     {
       id: 'nodes',
+      meta: { kind: 'number' },
       enableSorting: false,
       header: t('automations.columns.nodes', 'Nodes'),
       cell: ({ row }) => (
@@ -807,6 +818,7 @@ export default function WorkflowsPage() {
     },
     {
       id: 'duration',
+      meta: { kind: 'number' },
       enableSorting: false,
       header: t('automations.columns.duration', 'Duration'),
       cell: ({ row }) => {
@@ -822,6 +834,7 @@ export default function WorkflowsPage() {
     },
     {
       accessorKey: 'created_at',
+      meta: { kind: 'datetime-recent' },
       header: ({ column }) => (
         <DataTableColumnHeader
           column={column}
@@ -1067,8 +1080,7 @@ export default function WorkflowsPage() {
       {selectedWorkflow &&
         (() => {
           const wf = selectedWorkflow
-          const successRate =
-            wf.total_runs > 0 ? Math.round((wf.successful_runs / wf.total_runs) * 100) : 0
+          const successRate = rateOf(wf.successful_runs, wf.total_runs)
           const actions = getActionNames(wf)
           const unsupported = wf.unsupported_features ?? []
           return (
@@ -1161,8 +1173,8 @@ export default function WorkflowsPage() {
                   />
                   <DetailStat
                     label={t('automations.detail.successRate', 'Success rate')}
-                    value={`${successRate}%`}
-                    tone={wf.total_runs > 0 && successRate < 50 ? 'warning' : 'default'}
+                    value={formatRate(successRate ?? 0)}
+                    tone={successRate != null && successRate < 0.5 ? 'warning' : 'default'}
                   />
                 </DetailStatGrid>
 

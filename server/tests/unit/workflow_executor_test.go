@@ -77,11 +77,26 @@ func (m *wfExecMockWorkflowRepo) Update(ctx context.Context, wf *automation.Work
 	return nil
 }
 
-func (m *wfExecMockWorkflowRepo) Delete(ctx context.Context, id shared.ID) error {
+func (m *wfExecMockWorkflowRepo) Delete(ctx context.Context, _, id shared.ID) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	delete(m.workflows, id.String())
 	return nil
+}
+
+func (m *wfExecMockWorkflowRepo) CreateWithGraph(ctx context.Context, wf *automation.Workflow) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.workflows[wf.ID.String()] = wf
+	return nil
+}
+
+func (m *wfExecMockWorkflowRepo) ReplaceGraph(ctx context.Context, wf *automation.Workflow) error {
+	return m.CreateWithGraph(ctx, wf)
+}
+
+func (m *wfExecMockWorkflowRepo) DeleteWithGraph(ctx context.Context, tenantID, id shared.ID) error {
+	return m.Delete(ctx, tenantID, id)
 }
 
 func (m *wfExecMockWorkflowRepo) GetWithGraph(ctx context.Context, id shared.ID) (*automation.Workflow, error) {

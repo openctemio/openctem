@@ -25,6 +25,7 @@ import { cn } from '@/lib/utils'
 import { FlowEdge, FlowMarkers } from './flow-edge'
 import { FlowFullscreenButton, useFlowFullscreen } from './flow-fullscreen'
 import { FLOW_KEYS, flowNeighbour } from './flow-keyboard'
+import { readableFit, type FlowPadding } from './flow-zoom'
 
 /**
  * The graph kit's canvas (research/229 §4): a dotted grid, pan, zoom and fit,
@@ -99,39 +100,18 @@ export function flowFitOptions(withFullscreen: boolean) {
   } as const
 }
 
-/**
- * The smallest zoom the graph opens at: node titles (14 px) stay at least
- * 12.9 px and their small lines (12 px) 11 px. A graph that would need a
- * smaller zoom to fit opens at this one from its start (the left, where every
- * path begins), vertically centred; "Fit view" still shows all of it.
- */
-export const READABLE_ZOOM = 0.92
-
-/** The view a graph opens at: fitted when it fits at a readable zoom, else readable from its start. */
-export function readableViewport(
-  bounds: { x: number; y: number; width: number; height: number },
-  box: { width: number; height: number },
-  withFullscreen: boolean
-): { x: number; y: number; zoom: number } | null {
+/** The fit padding in px (`flowFitOptions` as numbers). */
+export function flowFitPadding(withFullscreen: boolean): FlowPadding {
   const pad = flowFitOptions(withFullscreen).padding
-  const top = parseFloat(pad.top)
-  const left = parseFloat(pad.left)
-  const w = box.width - left - parseFloat(pad.right)
-  const h = box.height - top - parseFloat(pad.bottom)
-  if (bounds.width <= 0 || bounds.height <= 0 || w <= 0 || h <= 0) return null
-  const fit = Math.min(w / bounds.width, h / bounds.height, 1)
-  // It fits at a readable zoom: the ordinary fit, centred.
-  if (fit >= READABLE_ZOOM) return null
-  const zoom = READABLE_ZOOM
-  const tall = bounds.height * zoom
   return {
-    zoom,
-    x: left - bounds.x * zoom,
-    y: (tall <= h ? top + (h - tall) / 2 : top) - bounds.y * zoom,
+    top: parseFloat(pad.top),
+    right: parseFloat(pad.right),
+    bottom: parseFloat(pad.bottom),
+    left: parseFloat(pad.left),
   }
 }
 
-function FlowControls({ withFullscreen }: { withFullscreen: boolean }) {
+function FlowControls({ onFit }: { onFit: () => void }) {
   const { t } = useTranslation()
   const rf = useReactFlow()
   const items = [
@@ -140,7 +120,8 @@ function FlowControls({ withFullscreen }: { withFullscreen: boolean }) {
     {
       label: t('common.flow.fit', 'Fit view'),
       icon: Maximize2,
-      run: () => void rf.fitView(flowFitOptions(withFullscreen)),
+      // Fits at a readable zoom; only zoom out goes smaller.
+      run: onFit,
     },
   ]
   return (
@@ -221,19 +202,23 @@ function FlowCanvasInner<N extends Node, E extends Edge>({
     [nodes, measured]
   )
 
-  // The view a graph opens at, and again when its nodes change (fitKey):
-  // fitted when the fit stays readable, else at a readable zoom from its start.
+  // The view a graph opens at, again when its nodes change (fitKey), and on
+  // "Fit view": fitted, but never below the zoom that keeps node text readable
+  // (a larger graph opens from its start and is panned).
   const boxRef = React.useRef<HTMLDivElement>(null)
   const initialized = useNodesInitialized()
   const place = React.useCallback(
     (duration: number) => {
       const box = boxRef.current?.getBoundingClientRect()
-      const vp = box && readableViewport(rf.getNodesBounds(rf.getNodes()), box, fullscreen)
+      if (!box) return
+      const vp = readableFit(rf.getNodesBounds(rf.getNodes()), box, flowFitPadding(fullscreen), {
+        maxZoom: flowFitOptions(fullscreen).maxZoom,
+      })
       if (vp) void rf.setViewport(vp, { duration })
-      else void rf.fitView({ ...flowFitOptions(fullscreen), duration })
     },
     [rf, fullscreen]
   )
+  const fitNow = React.useCallback(() => place(200), [place])
   const placedFor = React.useRef<string | number | undefined | null>(null)
   // A layout effect: the first placement lands before the measured nodes are painted.
   React.useLayoutEffect(() => {
@@ -340,12 +325,13 @@ function FlowCanvasInner<N extends Node, E extends Edge>({
           zoomOnDoubleClick={false}
           minZoom={0.3}
           maxZoom={1.5}
-          // No fitView prop: the first placement is `place` (readable zoom).
+          // No fit prop: every fit is `place` (readable zoom). The zoom-out
+          // button alone may go below it, down to minZoom.
           proOptions={{ hideAttribution: true }}
           className="bg-transparent"
         >
           <Background variant={BackgroundVariant.Dots} gap={16} size={1} color="var(--border)" />
-          <FlowControls withFullscreen={fullscreen} />
+          <FlowControls onFit={fitNow} />
           {fullscreen && (
             <Panel position="top-right" className="!m-3">
               <FlowFullscreenButton />

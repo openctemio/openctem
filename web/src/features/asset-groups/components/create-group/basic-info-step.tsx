@@ -388,6 +388,7 @@ export function BasicInfoStep({ data, onChange }: BasicInfoStepProps) {
                       <Badge key={tag} variant="secondary" className="gap-1 ps-2 pe-1">
                         {tag}
                         <button
+                          aria-label={t('common.removeNamed', 'Remove {name}', { name: tag })}
                           type="button"
                           onClick={() => handleRemoveTag(tag)}
                           className="ms-0.5 rounded-full p-0.5 hover:bg-destructive/20 hover:text-destructive transition-colors"

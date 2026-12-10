@@ -19,6 +19,7 @@ import {
   useOwnershipInvitations,
   type OwnershipInvitation,
 } from '../api/use-ownership-invitations'
+import { EmptyState } from '@/features/shared/components/empty-state'
 
 /**
  * Organizations a platform administrator created for this account, waiting
@@ -106,9 +107,10 @@ export function OwnershipInvitationsCard({
   const body = isLoading ? (
     <Loader2 className="size-4 animate-spin text-muted-foreground" aria-hidden="true" />
   ) : invitations.length === 0 ? (
-    <p className={entry ? 'text-body text-muted-foreground' : 'text-sm text-muted-foreground'}>
-      {t('account.ownershipInvitations.empty', 'No invitations are waiting for you.')}
-    </p>
+    <EmptyState
+      card={false}
+      title={t('account.ownershipInvitations.empty', 'No invitations are waiting for you')}
+    />
   ) : (
     <ul className="divide-y">
       {invitations.map((inv) => (

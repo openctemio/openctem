@@ -1,0 +1,93 @@
+# Go statements that still start a goroutine without internal/safego.
+# Format: path:function count reason. Checked by TestGoStatementsUseSafego.
+# This list only shrinks: never add a line or raise a count; use safego.Go
+# for one-shot work and safego.Run per tick of a loop instead.
+
+cmd/sensor-relay/main.go:runConnector 1 command-line tool or test harness, not the API process
+cmd/sensor-relay/main.go:serve 3 command-line tool or test harness, not the API process
+cmd/signer/main.go:serve 2 command-line tool or test harness, not the API process
+internal/app/asset/change_timeline.go:AssetService.AssetPolicyChanged 1 one-shot follow-up work after an asset change; a later change uses safego.Go
+internal/app/asset/group.go:AssetGroupService.AddAssetsToGroup 1 one-shot follow-up work after an asset change; a later change uses safego.Go
+internal/app/asset/group.go:AssetGroupService.RemoveAssetsFromGroup 1 one-shot follow-up work after an asset change; a later change uses safego.Go
+internal/app/asset/group_rule_members.go:AssetGroupService.reconcileScopeRules 1 one-shot follow-up work after an asset change; a later change uses safego.Go
+internal/app/asset/service.go:AssetService.CreateAsset 1 one-shot follow-up work after an asset change; a later change uses safego.Go
+internal/app/asset/service.go:AssetService.updateAsset 1 one-shot follow-up work after an asset change; a later change uses safego.Go
+internal/app/automation/event_dispatcher.go:WorkflowEventDispatcher.DispatchAITriageCompleted 1 one-shot workflow dispatch off the caller; a later change uses safego.Go with a bounded pool
+internal/app/automation/event_dispatcher.go:WorkflowEventDispatcher.DispatchAITriageFailed 1 one-shot workflow dispatch off the caller; a later change uses safego.Go with a bounded pool
+internal/app/automation/event_dispatcher.go:WorkflowEventDispatcher.DispatchFindingStatusChanged 1 one-shot workflow dispatch off the caller; a later change uses safego.Go with a bounded pool
+internal/app/automation/event_dispatcher.go:WorkflowEventDispatcher.DispatchFindingsCreated 1 one-shot workflow dispatch off the caller; a later change uses safego.Go with a bounded pool
+internal/app/automation/event_dispatcher_discovery.go:WorkflowEventDispatcher.DispatchAssetsDiscovered 1 one-shot workflow dispatch off the caller; a later change uses safego.Go with a bounded pool
+internal/app/automation/event_dispatcher_discovery.go:WorkflowEventDispatcher.DispatchScanCompleted 1 one-shot workflow dispatch off the caller; a later change uses safego.Go with a bounded pool
+internal/app/automation/executor.go:WorkflowExecutor.ExecuteAsyncWithTenant 1 one-shot workflow dispatch off the caller; a later change uses safego.Go with a bounded pool
+internal/app/cirun/admin_alerts.go:AdminAlerts.emailAdmins 1 one-shot e-mail send off the request path; a later change uses safego.Go
+internal/app/easm/network_seeds.go:NewNetworkSeedService 1 async runner for one-shot sweeps; a later change uses safego.Go
+internal/app/easm/sweep.go:NewSweepService 1 async runner for one-shot sweeps; a later change uses safego.Go
+internal/app/feedsync/runner.go:Runner.Shutdown 1 long-lived or worker goroutine; a later change wraps its ticks in safego.Run and drains it at shutdown
+internal/app/feedsync/runner.go:Runner.Trigger 1 long-lived or worker goroutine; a later change wraps its ticks in safego.Run and drains it at shutdown
+internal/app/finding/lifecycle_scheduler.go:FindingLifecycleScheduler.Start 1 long-lived or worker goroutine; a later change wraps its ticks in safego.Run and drains it at shutdown
+internal/app/ingest/name_probe.go:probeNames 1 work whose result the caller waits for; a later change recovers the panic and returns it as an error
+internal/app/ingest/quarantine_release.go:Service.ReleaseHeldForSensor 1 one-shot release after a sensor update; a later change uses safego.Go with the sensor completion limit
+internal/app/orgtrust/service.go:Service.inBackground 1 long-lived or worker goroutine; a later change wraps its ticks in safego.Run and drains it at shutdown
+internal/app/platformalert/service.go:Service.NotifyAdmins 1 one-shot alert delivery off the caller; a later change uses safego.Go
+internal/app/privatedestinations/service.go:Service.Start 1 long-lived or worker goroutine; a later change wraps its ticks in safego.Run and drains it at shutdown
+internal/app/scan/shared_name_check.go:Service.namesResolvingInternal 1 work whose result the caller waits for; a later change recovers the panic and returns it as an error
+internal/app/scope/effects.go:Effects.Kick 1 long-lived or worker goroutine; a later change wraps its ticks in safego.Run and drains it at shutdown
+internal/app/security_validator.go:NewSecurityValidator 1 background capability refresh; a later change uses safego.Go
+internal/app/security_validator.go:SecurityValidator.getCapabilities 1 background capability refresh; a later change uses safego.Go
+internal/app/template/validator.go:isRegexSafe 1 work whose result the caller waits for; a later change recovers the panic and returns it as an error
+internal/infra/controller/controller.go:Manager.Start 1 long-lived or worker goroutine; a later change wraps its ticks in safego.Run and drains it at shutdown
+internal/infra/controller/controller.go:Manager.holdLease 1 long-lived or worker goroutine; a later change wraps its ticks in safego.Run and drains it at shutdown
+internal/infra/controller/ingest_worker.go:IngestWorkerController.Reconcile 1 long-lived or worker goroutine; a later change wraps its ticks in safego.Run and drains it at shutdown
+internal/infra/controller/ingest_worker.go:IngestWorkerController.processOne 1 work whose result the caller waits for; a later change recovers the panic and returns it as an error
+internal/infra/fetchers/git_snapshot.go:cloneSized 1 work whose result the caller waits for; a later change recovers the panic and returns it as an error
+internal/infra/http/handler/asset_handler.go:newSnoozeRateLimiter 1 periodic cleanup loop; a later change wraps each tick in safego.Run and stops it at shutdown
+internal/infra/http/handler/bootstrap_handler.go:BootstrapHandler.addSession 1 work whose result the caller waits for; a later change recovers the panic and returns it as an error
+internal/infra/http/handler/health_handler.go:HealthHandler.Ready 2 work whose result the caller waits for; a later change recovers the panic and returns it as an error
+internal/infra/http/handler/integration_handler.go:newTestNotificationRateLimiter 1 periodic cleanup loop; a later change wraps each tick in safego.Run and stops it at shutdown
+internal/infra/http/handler/scope_handler.go:ScopeHandler.startWaits 1 long-lived or worker goroutine; a later change wraps its ticks in safego.Run and drains it at shutdown
+internal/infra/http/handler/view_parts.go:viewParts.compute 1 work whose result the caller waits for; a later change recovers the panic and returns it as an error
+internal/infra/http/middleware/ratelimit.go:NewAuthFailureLimiter 1 periodic cleanup loop; a later change wraps each tick in safego.Run and stops it at shutdown
+internal/infra/http/middleware/ratelimit.go:NewRateLimiter 1 periodic cleanup loop; a later change wraps each tick in safego.Run and stops it at shutdown
+internal/infra/http/middleware/telemetry_ratelimit.go:NewTelemetryRateLimiter 1 periodic cleanup loop; a later change wraps each tick in safego.Run and stops it at shutdown
+internal/infra/http/middleware/timeout.go:TimeoutWithLogger 1 work whose result the caller waits for; a later change recovers the panic and returns it as an error
+internal/infra/http/server.go:Server.Start 1 long-lived or worker goroutine; a later change wraps its ticks in safego.Run and drains it at shutdown
+internal/infra/jobs/ai_triage_recovery.go:AITriageRecoveryJob.Start 1 long-lived or worker goroutine; a later change wraps its ticks in safego.Run and drains it at shutdown
+internal/infra/jobs/worker.go:Worker.Run 1 long-lived or worker goroutine; a later change wraps its ticks in safego.Run and drains it at shutdown
+internal/infra/postgres/controller_lease_repository.go:tryLeaseLock 1 work whose result the caller waits for; a later change recovers the panic and returns it as an error
+internal/infra/redis/metrics.go:StartPoolStatsCollector 1 periodic cleanup loop; a later change wraps each tick in safego.Run and stops it at shutdown
+internal/infra/redis/sensor_wake.go:SensorWakeBus.Start 2 long-lived or worker goroutine; a later change wraps its ticks in safego.Run and drains it at shutdown
+internal/infra/sensortransport/lifecycle.go:Server.Start 2 long-lived or worker goroutine; a later change wraps its ticks in safego.Run and drains it at shutdown
+internal/infra/sensortransport/native.go:Server.SplitTLS 2 long-lived or worker goroutine; a later change wraps its ticks in safego.Run and drains it at shutdown
+internal/infra/sensortransport/native.go:splitter.acceptLoop 1 long-lived or worker goroutine; a later change wraps its ticks in safego.Run and drains it at shutdown
+internal/infra/signer/client.go:Client.snapshot 1 background key refresh; a later change uses safego.Go
+internal/infra/websocket/handler.go:Handler.ServeWS 2 long-lived or worker goroutine; a later change wraps its ticks in safego.Run and drains it at shutdown
+internal/sensorrelay/connector.go:Connector.Run 1 long-lived or worker goroutine; a later change wraps its ticks in safego.Run and drains it at shutdown
+internal/server/access_request_mailer.go:accessRequestMailer.send 1 one-shot e-mail send off the request path; a later change uses safego.Go
+internal/server/admin_breakglass_idp.go:breakGlassMailer.NotifyBreakGlassSignIn 1 one-shot e-mail send off the request path; a later change uses safego.Go
+internal/server/admin_breakglass_idp.go:breakGlassMailer.NotifyNewNetworkSignIn 1 one-shot e-mail send off the request path; a later change uses safego.Go
+internal/server/admin_factor_mailer.go:adminFactorMailer.NotifyFactorChange 1 one-shot e-mail send off the request path; a later change uses safego.Go
+internal/server/admin_roster_notice.go:rosterChangeMailer.NotifyRosterChange 1 one-shot e-mail send off the request path; a later change uses safego.Go
+internal/server/handlers.go:NewHandlers 1 server wiring goroutine; a later change moves it to safego with the shutdown drain
+internal/server/idle_workspace_mailer.go:idleWorkspaceMailer.NotifyIdle 1 one-shot e-mail send off the request path; a later change uses safego.Go
+internal/server/internal_api.go:startInternalAPI 1 server wiring goroutine; a later change moves it to safego with the shutdown drain
+internal/server/main.go:run 10 startup backfills and server listeners; a later change moves them under one drained WaitGroup with the shutdown order
+internal/server/scope_approvers_wiring.go:emergingThreatMailer.SendEmergingThreatMail 1 one-shot e-mail send off the request path; a later change uses safego.Go
+internal/server/scope_approvers_wiring.go:findingApprovalMailer.SendFindingApprovalMail 1 one-shot e-mail send off the request path; a later change uses safego.Go
+internal/server/scope_approvers_wiring.go:scopeApprovalMailer.SendScopeApprovalMail 1 one-shot e-mail send off the request path; a later change uses safego.Go
+internal/server/scope_approvers_wiring.go:scopePolicyMailer.NotifyScopePolicyChanged 1 one-shot e-mail send off the request path; a later change uses safego.Go
+internal/server/services.go:NewServices 1 server wiring goroutine; a later change moves it to safego with the shutdown drain
+internal/server/signup_policy_mailer.go:signupPolicyMailer.NotifySignupPolicyChanged 1 one-shot e-mail send off the request path; a later change uses safego.Go
+internal/server/system_status_wiring.go:systemMailer.NotifyAdmins 1 one-shot e-mail send off the request path; a later change uses safego.Go
+internal/server/workers.go:Workers.Start 3 background worker start; a later change wraps each tick in safego.Run and drains it at shutdown
+pkg/dnsprobe/dnstest/server.go:Server.serveTCP 1 command-line tool or test harness, not the API process
+pkg/dnsprobe/dnstest/server.go:StartOn 2 command-line tool or test harness, not the API process
+pkg/domain/scanzone/router.go:Router.Plan 1 public package without the internal helper; a later change adds a recover at the call site
+pkg/domain/scope/blocked_names.go:NamePolicy.state 1 public package without the internal helper; a later change adds a recover at the call site
+pkg/httpsec/platform_services.go:RefreshPlatformServices 1 public package without the internal helper; a later change adds a recover at the call site
+pkg/keycloak/validator.go:newValidator 1 public package without the internal helper; a later change adds a recover at the call site
+pkg/logger/async.go:NewAsyncHandler 1 the logger worker; safego logs through this package, so it cannot use safego
+pkg/logger/async.go:NewAsyncWriter 1 the logger worker; safego logs through this package, so it cannot use safego
+scripts/tests/test_security_controls.go:testWorkflowLimits 1 command-line tool or test harness, not the API process
+scripts/tests/test_workflow_executor.go:testConcurrencyLimits 1 command-line tool or test harness, not the API process
+tests/authzmatrix/matrix.go:matrixRun.run 1 command-line tool or test harness, not the API process
+tests/authzmatrix/scenarios.go:scen.suspendUnderLoad 1 command-line tool or test harness, not the API process

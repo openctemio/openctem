@@ -14,6 +14,8 @@ import {
   ErrorState,
   CappedNotice,
 } from '@/features/shared'
+import { EmptyCell } from '@/features/shared/components/empty-cell'
+import { ChipList } from '@/features/assets/components/service-cells'
 import { THREAT_MODEL_SECTION_TABS } from '@/config/section-tabs'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -171,17 +173,18 @@ export default function AttackerProfilesPage() {
     () => [
       {
         accessorKey: 'name',
+        meta: { kind: 'name' },
         header: ({ column }) => (
           <DataTableColumnHeader column={column} title={t('attackerProfiles.col.name', 'Name')} />
         ),
         cell: ({ row }) => {
           const profile = row.original
           return (
-            <div className="flex items-center gap-2 font-medium">
-              {profile.name}
+            <div className="flex min-w-0 items-center gap-2 font-medium">
+              <span className="truncate">{profile.name}</span>
               {profile.is_default && (
                 <Lock
-                  className="h-3 w-3 text-muted-foreground"
+                  className="h-3 w-3 shrink-0 text-muted-foreground"
                   aria-label={t('attackerProfiles.builtIn', 'Built-in profile')}
                 />
               )}
@@ -191,6 +194,7 @@ export default function AttackerProfilesPage() {
       },
       {
         accessorKey: 'profile_type',
+        meta: { kind: 'status' },
         header: ({ column }) => (
           <DataTableColumnHeader column={column} title={t('attackerProfiles.col.type', 'Type')} />
         ),
@@ -208,6 +212,7 @@ export default function AttackerProfilesPage() {
       },
       {
         id: 'capabilities',
+        meta: { kind: 'tags' },
         header: t('attackerProfiles.col.capabilities', 'Capabilities'),
         enableSorting: false,
         cell: ({ row }) => {
@@ -230,27 +235,23 @@ export default function AttackerProfilesPage() {
               })
             )
           if (caps.persistence) items.push(t('attackerProfiles.cap.persistent', 'Keeps access'))
-          if (Array.isArray(caps.tools)) {
-            items.push(...caps.tools.slice(0, 2))
-          }
+          if (Array.isArray(caps.tools)) items.push(...caps.tools)
+          if (items.length === 0) return <EmptyCell />
           return (
-            <div className="flex flex-wrap gap-1">
-              {items.slice(0, 3).map((cap, i) => (
-                <Badge key={`${cap}-${i}`} variant="secondary" className="text-xs">
-                  {cap}
-                </Badge>
-              ))}
-              {items.length > 3 && (
-                <Badge variant="secondary" className="text-xs">
-                  +{items.length - 3}
-                </Badge>
-              )}
-            </div>
+            <ChipList
+              label={t('attackerProfiles.capabilitiesLabel', 'capabilities')}
+              items={items.map((cap, i) => ({
+                key: `${i}`,
+                text: cap,
+                node: <Badge variant="secondary">{cap}</Badge>,
+              }))}
+            />
           )
         },
       },
       {
         accessorKey: 'is_default',
+        meta: { kind: 'status' },
         header: ({ column }) => (
           <DataTableColumnHeader
             column={column}
@@ -268,6 +269,7 @@ export default function AttackerProfilesPage() {
       },
       {
         id: 'actions',
+        meta: { kind: 'actions' },
         enableSorting: false,
         enableHiding: false,
         cell: ({ row }) => {

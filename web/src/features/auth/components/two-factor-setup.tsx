@@ -54,7 +54,7 @@ export function TwoFactorSetup({ next, org }: { next?: string; org?: string }) {
     const login = `/login?${params.toString()}`
     // Drop the dead session cookies first: /login treats a cookie as signed in.
     localLogoutAction(login).catch(() => {
-      window.location.href = login
+      navigateAfterSessionChange(login, { replace: true })
     })
   }, [target])
 

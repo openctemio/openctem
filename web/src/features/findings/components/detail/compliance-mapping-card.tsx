@@ -10,6 +10,7 @@ import { getErrorMessage } from '@/lib/api/error-handler'
 import { useTranslation } from '@/context/i18n-provider'
 import { usePermissions } from '@/context/permission-provider'
 import { useFindingControls, useAutoMapFinding } from '@/features/compliance/api/use-compliance-api'
+import { EmptyState } from '@/features/shared/components/empty-state'
 
 interface ComplianceMappingCardProps {
   findingId: string
@@ -74,12 +75,14 @@ export function ComplianceMappingCard({ findingId }: ComplianceMappingCardProps)
           {t('findings.complianceCard.loading', 'Loading control mappings…')}
         </p>
       ) : mappings.length === 0 ? (
-        <p className="text-muted-foreground text-sm">
-          {t(
-            'findings.complianceCard.empty',
-            "Not mapped to any control yet. Use Auto-map to derive OWASP Top 10 controls from this finding's CWE / OWASP classification."
+        <EmptyState
+          card={false}
+          title={t('findings.complianceCard.empty', 'Not mapped to any control yet')}
+          description={t(
+            'findings.complianceCard.emptyHint',
+            "Use Auto-map to derive OWASP Top 10 controls from this finding's CWE / OWASP classification."
           )}
-        </p>
+        />
       ) : (
         <div className="flex flex-wrap gap-2">
           {mappings.map((m) => (

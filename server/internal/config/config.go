@@ -984,6 +984,9 @@ type OAuthConfig struct {
 
 	// StateSecret is used to sign OAuth state tokens for CSRF protection
 	StateSecret string
+	// StateSecretDerived reports that OAUTH_STATE_SECRET was unset and
+	// StateSecret was derived from the session secret.
+	StateSecretDerived bool
 
 	// StateDuration is how long OAuth state tokens are valid
 	StateDuration time.Duration
@@ -2931,6 +2934,7 @@ func deriveSecrets(cfg *Config) {
 	if cfg.OAuth.StateSecret == "" && cfg.Auth.JWTSecret != "" {
 		if d, err := hkdf.Key(sha256.New, []byte(cfg.Auth.JWTSecret), nil, oauthStateInfo, 32); err == nil {
 			cfg.OAuth.StateSecret = hex.EncodeToString(d)
+			cfg.OAuth.StateSecretDerived = true
 		}
 	}
 }

@@ -55,6 +55,7 @@ type AssetHandler struct {
 	monitoringReader   AssetMonitoringReader
 	triageRecords      AssetTriageRecords
 	triageExclusions   AssetTriageExclusions
+	triageScope        AssetTriageScope
 	riskGov            *appfinding.AssetRiskGovernance
 	tagGovernor        TagGovernor
 	savedViews         *savedviewapp.Service
@@ -637,19 +638,7 @@ func (h *AssetHandler) handleServiceError(w http.ResponseWriter, err error) {
 	if WriteLimitError(w, err) {
 		return
 	}
-	switch {
-	case errors.Is(err, shared.ErrNotFound):
-		apierror.NotFound("Asset").WriteJSON(w)
-	case errors.Is(err, shared.ErrForbidden):
-		apierror.Forbidden("Access denied").WriteJSON(w)
-	case errors.Is(err, shared.ErrAlreadyExists):
-		apierror.Conflict("Asset already exists").WriteJSON(w)
-	case errors.Is(err, shared.ErrValidation):
-		apierror.BadRequest(err.Error()).WriteJSON(w)
-	default:
-		h.logger.Error("service error", "error", err)
-		apierror.InternalError(err).WriteJSON(w)
-	}
+	apierror.WriteServiceError(w, h.logger, err, "Asset")
 }
 
 // List handles GET /api/v1/assets

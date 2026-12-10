@@ -388,6 +388,12 @@ export interface AssetTriage {
   scanBlockedBy?: string
   /** The refusal code (no_entry, excluded, rejected, ...). */
   scanRefusalCode?: string
+  /**
+   * Whether a scope entry covers it, from the scope engine (the list's
+   * scope_status values): in_scope, not_covered, excluded or internal.
+   * Independent of scanAllowed: scans may reach an asset no entry covers.
+   */
+  scopeStatus?: 'in_scope' | 'not_covered' | 'excluded' | 'internal'
 }
 
 /** The closed set of technology categories (RFC-112). */

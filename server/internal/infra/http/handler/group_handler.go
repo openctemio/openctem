@@ -5,7 +5,6 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/go-chi/chi/v5"
@@ -295,25 +294,7 @@ func (h *GroupHandler) handleServiceError(w http.ResponseWriter, err error) {
 	if writeStepUpError(w, err) || writeTeamGrantError(w, err) {
 		return
 	}
-	switch {
-	case errors.Is(err, shared.ErrNotFound):
-		apierror.NotFound("Group").WriteJSON(w)
-	case errors.Is(err, shared.ErrAlreadyExists):
-		apierror.Conflict("Group already exists").WriteJSON(w)
-	case errors.Is(err, shared.ErrValidation):
-		msg := err.Error()
-		if idx := strings.Index(msg, ": "); idx != -1 {
-			msg = msg[idx+2:]
-		}
-		apierror.BadRequest(msg).WriteJSON(w)
-	case errors.Is(err, shared.ErrUnauthorized):
-		apierror.Unauthorized(err.Error()).WriteJSON(w)
-	case errors.Is(err, shared.ErrForbidden):
-		apierror.Forbidden(err.Error()).WriteJSON(w)
-	default:
-		h.logger.Error("service error", "error", err)
-		apierror.InternalError(err).WriteJSON(w)
-	}
+	apierror.WriteServiceError(w, h.logger, err, "Group")
 }
 
 // =============================================================================

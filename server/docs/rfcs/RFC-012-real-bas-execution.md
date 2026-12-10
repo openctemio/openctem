@@ -133,6 +133,12 @@ view.
   pattern as scans). Phase 0 keeps the current sync response.
 - No breaking change to the `validation_evidence` / `simulation_runs` schemas —
   `simulation_run_id` already exists.
+- A simulation's `detection_rate` and `prevention_rate` are fractions in 0..1:
+  the mean of the per-run outcome (detected 1, partial 0.5 for detection,
+  prevented 1 for prevention, otherwise 0) over all its runs, kept as a running
+  mean when a run finishes (`shared.RunningMean`). A database check keeps them
+  in 0..1, the API clamps a stored value on read, and the web writes them with
+  `formatRate`, which never prints more than 100 %.
 
 ## Testing
 

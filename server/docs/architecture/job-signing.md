@@ -95,7 +95,7 @@ sequenceDiagram
   or removed. The organization layer is sent only to the organization's own
   sensors. A value the sensor's current schema refuses fails the command with
   `TOOL_SETTINGS_INVALID`; an error reading the settings leaves it pending.
-- On the sensor, `resolveScanSettings` (sdk-go `pkg/core/scan_settings.go`)
+- On the sensor, `resolveScanSettings` (sdk-go, `pkg/core`)
   applies tenant, then sensor, then scan values (only keys the tool's schema
   declares), fits the job's rate and concurrency below the value in force, then
   applies the local `rate.max_rps` cap. Profile, scan and job layers may only

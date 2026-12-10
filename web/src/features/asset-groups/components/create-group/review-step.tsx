@@ -154,9 +154,9 @@ export function ReviewStep({ data, ungroupedAssets }: ReviewStepProps) {
                 <h4 className="font-semibold">
                   {data.name || t('assetGroups.review.unnamed', 'Unnamed group')}
                 </h4>
-                <p className="text-sm text-muted-foreground">
-                  {data.description || t('assetGroups.detail.noDescription', 'No description')}
-                </p>
+                {data.description && (
+                  <p className="text-sm text-muted-foreground">{data.description}</p>
+                )}
               </div>
             </div>
 

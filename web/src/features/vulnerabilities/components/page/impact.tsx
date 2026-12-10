@@ -11,6 +11,7 @@ import { cn } from '@/lib/utils'
 import type { CveExposure } from '../../types/exposure'
 import { cveFindingsHref, statusBuckets } from '../../lib/vuln-page'
 import { formatNumber } from '@/lib/app-locale'
+import { EmptyState } from '@/features/shared/components/empty-state'
 
 const PRIORITIES = ['P0', 'P1', 'P2', 'P3'] as const
 
@@ -125,9 +126,10 @@ export function StatusCard({ cve, exposure }: { cve: string; exposure: CveExposu
       </CardHeader>
       <CardContent>
         {total === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            {t('vulnPage.status.none', 'No finding of this vulnerability in your scope.')}
-          </p>
+          <EmptyState
+            card={false}
+            title={t('vulnPage.status.none', 'No findings of this vulnerability in your scope')}
+          />
         ) : (
           <>
             <div

@@ -1,5 +1,6 @@
 'use client'
 
+import { ClampedText, DESCRIPTION_LINES } from '@/features/shared/components/clamped-text'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import {
@@ -305,9 +306,14 @@ export function GroupQuickView({
           <DetailSections>
             {group.description && (
               <DetailSection title={t('assetGroups.basic.description', 'Description')}>
-                <p className="text-sm leading-relaxed whitespace-pre-wrap text-muted-foreground">
+                <ClampedText
+                  as="p"
+                  lines={DESCRIPTION_LINES}
+                  keepLines
+                  className="text-sm leading-relaxed text-muted-foreground"
+                >
                   {group.description}
-                </p>
+                </ClampedText>
               </DetailSection>
             )}
 
@@ -316,7 +322,7 @@ export function GroupQuickView({
             <DetailSection title={t('assetGroups.quickView.details', 'Details')}>
               <DetailFieldGrid>
                 <DetailField label={t('assetGroups.detail.owner', 'Owner')}>
-                  {group.owner || t('assetGroups.detail.notAssigned', 'Not assigned')}
+                  {group.owner || t('assetGroups.detail.unassigned', 'Unassigned')}
                 </DetailField>
                 <DetailField label={t('assetGroups.detail.info.created', 'Created')}>
                   {formatDate(new Date(group.createdAt))}

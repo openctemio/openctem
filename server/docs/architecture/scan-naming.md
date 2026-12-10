@@ -17,7 +17,7 @@ never used on its own. Names of every other concept: [glossary](../glossary.md).
 | One CI pipeline execution reporting to OpenCTEM | CI run | `/api/v1/ci/runs` | `ci_runs` | `pkg/domain/cirun` |
 
 A vendor's own word appears only as provenance, for example "GitHub workflow
-`.github/workflows/deploy.yml`" or "GitLab pipeline #123".
+`deploy`" or "GitLab pipeline #123".
 
 ## Permissions and modules
 

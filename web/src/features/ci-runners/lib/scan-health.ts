@@ -35,13 +35,15 @@ export const SCAN_PROBLEM_STATE_LABEL: Record<string, string> = {
  */
 export const SCAN_PROBLEM_REASON_HELP: Record<string, string> = {
   scan_failed:
-    'the scanner exited with an error. Open the job log for its message: a tool missing from the runner image, or a wrong scanner setting, shows there.',
+    'the scanner exited with an error. Open the job log for its message: a wrong scanner setting, for example, shows there.',
   timeout:
     'the scanner ran out of time. Raise the job timeout or narrow what it scans (paths, excluded folders).',
   redaction_failed:
     'its output could not be cleaned of secrets, so nothing was sent. Open the job log for the file it stopped on.',
   cache_in_checkout:
     'the scanner cache is inside the repository checkout. Move the cache folder outside the checkout.',
+  tool_missing:
+    'its tool is not installed on the runner. Use the image for this capability from the Pipeline snippet, or install the tool in your own image.',
   no_oidc:
     'the job has no OIDC token, so it cannot report. Give the job an ID token (GitLab: id_tokens; GitHub: permissions id-token: write), as in the Pipeline snippet.',
   not_configured:

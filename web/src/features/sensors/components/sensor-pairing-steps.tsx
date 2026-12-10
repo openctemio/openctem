@@ -34,6 +34,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { SignalChip } from '@/components/ui/signal-chip'
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { KeyValueList } from '@/features/shared/components/text-layout'
 import {
   Select,
@@ -546,9 +547,22 @@ export function RepairComparison({ view }: { view: SensorPairingView }) {
                 <th scope="row" className="py-1 pr-2 text-left font-normal text-muted-foreground">
                   {t(`sensors.repair.compare.${r.key}`)}
                 </th>
-                <td className="py-1 pr-2 break-words">{r.before || '-'}</td>
+                <td className="py-1 pr-2 break-words">
+                  {r.before || (
+                    <EmptyCell
+                      title={t(
+                        'sensors.repair.compare.noBefore',
+                        'The platform has no record of this fact'
+                      )}
+                    />
+                  )}
+                </td>
                 <td className="py-1 break-words">
-                  {r.now || '-'}
+                  {r.now || (
+                    <EmptyCell
+                      title={t('sensors.repair.compare.noNow', 'The host did not send this fact')}
+                    />
+                  )}
                   {changed && (
                     <SignalChip className="ml-1.5">
                       {t('sensors.repair.compare.changed')}
