@@ -191,6 +191,7 @@
   "dashboards.gallery.noteHint": "Văn bản cho ngữ cảnh, liên kết hoặc hướng dẫn.",
   "dashboards.gallery.previewFailed": "Hiện chưa xem trước được. Bạn vẫn có thể thêm.",
   "dashboards.gallery.previewLater": "Thêm vào để xem số liệu của bạn.",
+  "dashboards.gallery.previewWaiting": "Bản xem trước sẽ có sau vài giây.",
   "dashboards.gallery.search": "Tìm widget",
   "dashboards.gallery.title": "Thêm widget",
   "dashboards.group.attack_surface": "Bề mặt tấn công",
