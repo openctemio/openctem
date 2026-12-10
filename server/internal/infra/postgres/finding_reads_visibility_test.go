@@ -480,6 +480,7 @@ var findingReadsReviewed = map[string]string{
 	"ScoringRepository.EnqueueIntelChanges":                    "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"ScoringRepository.EnqueueReconcile":                       "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"ScoringRepository.EnqueueTenant":                          "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
+	"ScoringRepository.enqueueFeedExploitationChanges":         "writer/system: the intel sweep queues assets for the finding-priority worker, tenant by tenant; no person reads the result",
 	"ScoringRepository.RefreshFindingEPSS":                     "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"SensorReachRepository.FingerprintAssetIDs":                "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"SoftwareMatchRepository.ExistingFingerprints":             "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
