@@ -11,6 +11,7 @@
  * view is linkable.
  */
 
+import { ActivePill } from '@/features/shared/components/active-pill'
 import { useMemo, useState } from 'react'
 import Link from '@/components/link'
 import type { ColumnDef } from '@tanstack/react-table'
@@ -33,7 +34,6 @@ import {
   type DetailMenuItem,
 } from '@/features/shared'
 import { copyToClipboard } from '@/lib/clipboard'
-import { cn } from '@/lib/utils'
 import { Can, Permission, usePermissions } from '@/lib/permissions'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -378,17 +378,11 @@ function IOCDetailSheet({
               <Badge variant="outline" className="text-xs">
                 {typeLabel}
               </Badge>
-              <Badge
-                variant="outline"
-                className={cn(
-                  'text-xs',
-                  ioc.active && 'border-success/30 bg-success/10 text-success'
-                )}
-              >
-                {ioc.active
-                  ? t('threatIntel.iocs.active', 'Active')
-                  : t('threatIntel.iocs.inactive', 'Inactive')}
-              </Badge>
+              <ActivePill
+                active={!!ioc.active}
+                activeLabel={t('threatIntel.iocs.active', 'Active')}
+                inactiveLabel={t('threatIntel.iocs.inactive', 'Inactive')}
+              />
               {ioc.source && (
                 <Badge variant="secondary" className="text-xs">
                   {iocSourceLabel(t, ioc.source)}

@@ -50,7 +50,7 @@ import { toast } from 'sonner'
 import { post, put, del } from '@/lib/api/client'
 import { useRegisterPages } from '@/lib/api/use-register-pages'
 import { Can, Permission } from '@/lib/permissions'
-import { CRITICALITY_BADGE_SOFT } from '@/lib/criticality-colors'
+import { CriticalityBadge } from '@/features/assets/components/classification-badges'
 import { useUrlFilter } from '@/hooks/use-url-param'
 import {
   CRITICALITY_LABELS,
@@ -86,8 +86,6 @@ interface BusinessService {
 }
 
 const COMPLIANCE_FRAMEWORKS = ['PCI-DSS', 'HIPAA', 'SOC2', 'GDPR', 'ISO27001', 'NIST'] as const
-
-const criticalityColors: Record<Criticality, string> = CRITICALITY_BADGE_SOFT
 
 interface FormState {
   name: string
@@ -253,11 +251,7 @@ export default function BusinessServicesPage() {
             title={t('businessContext.services.col.criticality', 'Criticality')}
           />
         ),
-        cell: ({ row }) => (
-          <Badge variant="outline" className={criticalityColors[row.original.criticality]}>
-            {criticalityLabel(row.original.criticality)}
-          </Badge>
-        ),
+        cell: ({ row }) => <CriticalityBadge criticality={row.original.criticality} size="sm" />,
       },
       {
         id: 'data_handling',
@@ -402,8 +396,7 @@ export default function BusinessServicesPage() {
         ),
       },
     ],
-
-    [t, criticalityLabel]
+    [t]
   )
 
   function toggleCompliance(framework: string) {

@@ -1,12 +1,12 @@
 'use client'
 
+import { TonePill } from '@/features/shared/components/tone-pill'
 import { useEffect, useId, useRef, useState } from 'react'
 import { Clock, KeyRound, Loader2, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { Badge } from '@/components/ui/badge'
 import { SignalChip } from '@/components/ui/signal-chip'
-import { StatusLozenge } from '@/components/ui/status-lozenge'
 import { Button } from '@/components/ui/button'
 import { SettingsRow, SettingsSection } from '@/features/shared'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -125,17 +125,15 @@ export function TwoFactorCard({ email, onOtherSessionsSignedOut }: TwoFactorCard
         <SettingsRow
           label={
             <span className="flex flex-wrap items-center gap-2">
-              <span className="font-medium">
-                {status.enabled
-                  ? t('settings.twoFactor.on', 'On')
-                  : t('settings.twoFactor.off', 'Off')}
-              </span>
-              {status.enabled ? (
-                <StatusLozenge
-                  tone="resolved"
-                  label={t('settings.twoFactor.protected', 'Protected')}
-                />
-              ) : null}
+              <TonePill
+                tone={status.enabled ? 'success' : 'muted'}
+                state={status.enabled ? 'on' : 'off'}
+                label={
+                  status.enabled
+                    ? t('settings.twoFactor.on', 'On')
+                    : t('settings.twoFactor.off', 'Off')
+                }
+              />
               {showRequiredBadge && <Badge variant="outline">{requiredBy}</Badge>}
               {!status.enabled && !status.required_by_organization && status.grace_due_at && (
                 <SignalChip icon={Clock} tone="alert">

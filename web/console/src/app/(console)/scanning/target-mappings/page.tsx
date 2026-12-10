@@ -1,5 +1,6 @@
 'use client'
 
+import { ActivePill } from '@/features/shared/components/active-pill'
 import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { useCallback, useMemo, useState } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
@@ -236,16 +237,13 @@ export default function TargetMappingsPage() {
           kind: 'status',
           label: t('admin.scanningTargetMappingsPage.status', 'Status'),
         },
-        cell: ({ row }) =>
-          row.original.is_active ? (
-            <Badge variant="secondary">
-              {t('admin.scanningTargetMappingsPage.active', 'Active')}
-            </Badge>
-          ) : (
-            <Badge variant="outline">
-              {t('admin.scanningTargetMappingsPage.inactive', 'Inactive')}
-            </Badge>
-          ),
+        cell: ({ row }) => (
+          <ActivePill
+            active={row.original.is_active}
+            activeLabel={t('admin.scanningTargetMappingsPage.active', 'Active')}
+            inactiveLabel={t('admin.scanningTargetMappingsPage.inactive', 'Inactive')}
+          />
+        ),
       },
       {
         accessorKey: 'description',

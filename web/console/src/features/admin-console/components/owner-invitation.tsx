@@ -1,11 +1,11 @@
 'use client'
 
+import { TonePill } from '@/features/shared/components/tone-pill'
 import { useState } from 'react'
 import { Check, Copy, MailCheck, MailX, RotateCw, XCircle } from 'lucide-react'
 import { toast } from 'sonner'
 import { useTranslation } from '@/context/i18n-provider'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { RelativeTime } from '@/features/shared'
@@ -43,16 +43,11 @@ function useStatusLabel() {
 export function OwnerInvitationBadge({ invitation }: { invitation: AdminOwnerInvitation }) {
   const label = useStatusLabel()
   return (
-    <Badge
-      variant="outline"
-      className={
-        invitation.status === 'pending'
-          ? 'border-info/50 text-info'
-          : 'border-warning/50 text-warning'
-      }
-    >
-      {label(invitation.status)}
-    </Badge>
+    <TonePill
+      tone={invitation.status === 'pending' ? 'info' : 'warning'}
+      state={invitation.status}
+      label={label(invitation.status)}
+    />
   )
 }
 
