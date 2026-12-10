@@ -1243,6 +1243,7 @@ empty `owner_emails`. Every member-list view is audited
 | `POST /api/v1/admin/approvals/{id}/reject` · `/cancel` | reject: **super_admin** + step-up, not the requester; cancel: the requester only; **critical** audit. A protected action without its approval answers `428 SECOND_APPROVAL_REQUIRED` (RFC-022 revision 24) |
 | `GET /api/v1/admin/operations` | any admin (build, schema, database, Redis, queues, sensor versions, controllers; no tenant content) |
 | `GET /api/v1/admin/system` | any admin, read-only, no step-up (service health, free space, backup age, certificate expiry, version; aggregates only, no paths or tenant content; RFC-114) |
+| `GET /api/v1/admin/keys` | any admin (`platform.settings.read`), read-only, no step-up (the key inventory: purpose, source, public key ids and certificate fingerprints, dates, status; never key material or secret values; [keys-and-trust.md](keys-and-trust.md)) |
 | `GET /api/v1/admin/announcements` | any admin |
 | `POST /api/v1/admin/announcements`, `POST /api/v1/admin/announcements/{announcement_id}/cancel` | **ops_admin+**, `reason` (10-500), audited `announcement.create` / `announcement.cancel` |
 | `GET /api/v1/admin/overview` | any admin (counts and organization names only; no tenant content, no administrator emails) |
@@ -2580,7 +2581,7 @@ viewer (1) ┴─ Can only view resources
    `RequireTeamAdmin/Owner` see the new team role on the next request.
    `RevokeAllSessions` forces immediate re-auth. So the token is the fast path,
    but the database is the source of truth — see
-   [permission-realtime-sync.md](./permission-realtime-sync.md).
+   the real-time WebSocket section of this document.
 
 3. **IDOR Prevention**: JWT-based tenant routes eliminate IDOR by design - users can only access their current tenant's data.
 
@@ -2647,7 +2648,7 @@ Legend: (R) = Read, (W) = Write, (U) = Update, (D) = Delete
 
 ## Settled model — the rules we lock going forward
 
-The authorization model was reviewed end-to-end (2026-09, `docs/authz-audit.md`)
+The authorization model was reviewed end-to-end (2026-09)
 and standardized. The following are **decisions**, not accidents — each was made
 deliberately.
 
@@ -2678,7 +2679,7 @@ deliberately.
 3. **Effective permissions come from the database, not blindly from the token.**
    The token is the fast path; the per-user permission version + `EnrichPermissions`
    re-resolution + `409` on stale writes make the DB the source of truth (see
-   Security Consideration #2 and `permission-realtime-sync.md`).
+   Security Consideration #2 and the real-time WebSocket section).
 
 4. **Granular over coarse.** Action routes are gated on the most precise permission
    that describes the action (e.g. `findings:status`, not `findings:write`), so the

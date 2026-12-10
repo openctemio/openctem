@@ -114,6 +114,7 @@ export function CIPipelineDefinitions({
           ))}
         </ul>
       ) : (
+        // empty-state-ok: a hint under the field (no limit set), not an empty section
         <p className="text-xs text-muted-foreground">
           {t('scans.ci.defs.none', 'Any pipeline file is accepted.')}
         </p>

@@ -40,7 +40,7 @@ type Facts struct {
 	// At: when the run happens (now for a run; the next scheduled run, else
 	// now, for a request or a preview). Zero: unknown, which an hours
 	// condition catches.
-	At time.Time `json:"at,omitempty"`
+	At time.Time `json:"at,omitzero"`
 	// Timezone: the organization's timezone, for hours conditions that
 	// name none ("" is UTC).
 	Timezone string `json:"timezone,omitempty"`

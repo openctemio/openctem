@@ -76,8 +76,8 @@ const nextConfig: NextConfig = {
   // The dev-only "N" badge sat over the sidebar's last rows on phones. The
   // local stack runs `next dev`, so it showed there too.
   devIndicators: false,
-  // Note: reactCompiler requires babel-plugin-react-compiler package
-  // Disabled until package is added to dependencies
+  // The React Compiler is not enabled: `reactCompiler` is not set, so components are
+  // built as written. `babel-plugin-react-compiler` is installed but unused by this config.
 
   /**
    * Output Configuration for Docker

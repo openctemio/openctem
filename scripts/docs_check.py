@@ -6,6 +6,10 @@ Usage: python3 scripts/docs_check.py [ROOT ...]
 Scans every *.md file under each ROOT (default: the current directory) and fails when:
   - a relative link or image points to a file or directory that does not exist,
     or to a heading anchor that does not exist in the target Markdown file;
+  - a backticked repo-relative file path (`server/pkg/x.go`, `web/src/...`) names a file that
+    does not exist; paths are tried from the repository root, `server/`, `web/`, `web/console/` and
+    the page's own folder. Intentional examples go in scripts/docs_check_paths_allow.txt
+    (one pattern per line, `path` or `file.md: path`, `*` matches anything; `#` starts a comment);
   - the text contains Vietnamese letters (documentation is English only);
   - the text contains a private IPv4 host address in 192.168.0.0/16 or 172.16.0.0/12,
     or an internal host name. 10.0.0.0/8 stays allowed because design documents use
@@ -26,6 +30,7 @@ comment on the same line.
 The glossary (server/docs/glossary.md) is the one page allowed to carry Vietnamese: it records
 the Vietnamese console wording of every term.
 """
+import fnmatch
 import os
 import re
 import sys
@@ -48,6 +53,53 @@ LINK = re.compile(r"!?\[[^\]]*\]\(\s*<?([^)\s>]+)>?(?:\s+\"[^\"]*\")?\s*\)")
 REF_DEF = re.compile(r"^\s*\[[^\]]+\]:\s*(\S+)", re.MULTILINE)
 SPLIT_LINK = re.compile(r"^[^\[`]*\]\((?!\s)[^)\s]+\)")
 FENCE = re.compile(r"^\s*(```|~~~)")
+
+
+PATH_SPAN = re.compile(r"`([^`\s]+)`")
+PATH_EXT = re.compile(r"\.(go|sql|tsx?|mjs|json|ya?ml|sh|py|md)$")
+# Only a path that starts at a real top-level folder is checked; "routes/x.go" style
+# shorthand names a file inside a folder the sentence already named.
+PATH_ROOTS = {"server", "web", "internal", "pkg", "cmd", "migrations", "docs", "src", "deploy",
+              "scripts", "tools", "e2e", "console", ".github", ".claude", ".githooks", "api"}
+PATH_BASES = ["", "server", "web", os.path.join("web", "console")]
+PATH_ALLOW_FILE = "docs_check_paths_allow.txt"
+
+
+def load_path_allow():
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), PATH_ALLOW_FILE)
+    allowed = set()
+    if os.path.isfile(path):
+        with open(path, encoding="utf-8") as fh:
+            for line in fh:
+                entry = line.split("#", 1)[0].strip()
+                if entry:
+                    allowed.add(entry)
+    return allowed
+
+
+def path_exists(src, ref, root):
+    ref = ref.split("#", 1)[0].split(":", 1)[0]
+    for base in PATH_BASES:
+        if os.path.exists(os.path.join(root, base, ref)):
+            return True
+    return os.path.exists(os.path.join(os.path.dirname(src), ref))
+
+
+def check_paths(path, line, lineno, errors, root, allow):
+    for m in PATH_SPAN.finditer(line):
+        ref = m.group(1).rstrip(".,;:)")
+        if "/" not in ref or not PATH_EXT.search(ref.split("#", 1)[0].split(":", 1)[0]):
+            continue
+        if ref.split("/", 1)[0] not in PATH_ROOTS:
+            continue
+        if re.search(r"[*<>{}$|\\]|\.\.\.|NNN|^(https?:|~|/)|^\.\./|\bYYYY", ref):
+            continue
+        if path_exists(path, ref, root):
+            continue
+        rel = os.path.relpath(path, root)
+        if any(fnmatch.fnmatchcase(ref, a) or fnmatch.fnmatchcase(f"{rel}: {ref}", a) for a in allow):
+            continue
+        errors.append(f"{path}:{lineno}: path `{ref}` does not exist (fix it, or list it in scripts/{PATH_ALLOW_FILE})")
 
 
 def slugify(heading):
@@ -104,7 +156,7 @@ def resolve(src, target):
     return None
 
 
-def check_file(path, errors):
+def check_file(path, errors, root=".", allow=frozenset()):
     with open(path, encoding="utf-8") as fh:
         text = fh.read()
     in_fence = False
@@ -124,6 +176,7 @@ def check_file(path, errors):
             continue
         if in_fence:
             continue
+        check_paths(path, line, lineno, errors, root, allow)
         if SPLIT_LINK.search(line):
             errors.append(f"{path}:{lineno}: link text spans lines (keep [text](target) on one line)")
         targets = [m.group(1) for m in LINK.finditer(line)]
@@ -160,6 +213,7 @@ def main(roots):
     errors = []
     count = 0
     allowed = load_allowlist()
+    path_allow = load_path_allow()
     skipped = 0
     for root in roots or ["."]:
         for dirpath, dirnames, filenames in os.walk(root):
@@ -171,7 +225,7 @@ def main(roots):
                         skipped += 1
                         continue
                     count += 1
-                    check_file(path, errors)
+                    check_file(path, errors, root, path_allow)
     if skipped:
         print(f"docs-check: skipped {skipped} allow-listed files (scripts/docs_check_allow.txt)")
     for e in errors:

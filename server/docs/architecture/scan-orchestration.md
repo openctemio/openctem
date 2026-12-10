@@ -259,7 +259,7 @@ func (s *PipelineService) OnStepCompleted(ctx, pipelineRunID, stepKey string, fi
 A pipeline's steps are edited in place. Every write (the builder's full save,
 `PUT /api/v1/scan-workflows/{id}` with `steps`, and the single-step add, update and
 delete endpoints) goes through one repository call, `StepRepository.MutateSteps`
-(`internal/infra/postgres/pipeline_step_mutate.go`), in one transaction:
+(`internal/infra/postgres/scan_workflow_step_mutate.go`), in one transaction:
 
 1. **Lock the pipeline** (`FOR UPDATE`, tenant-scoped; another tenant's
    pipeline is not found). A run insert takes a `KEY SHARE` lock on the same
@@ -282,21 +282,21 @@ detail shows a removed step's runs by that snapshot.
 
 ## Key Components
 
-### Scan Scheduler (`server/internal/app/scan_scheduler.go`)
+### Scan Scheduler (`server/internal/app/scan/`)
 
 - Runs as a background goroutine
 - Checks for due scans every minute
 - Uses `sync.Map` to track running scans (prevent double-trigger)
 - Graceful shutdown via `Stop()` method
 
-### Command Expiration Checker (`server/internal/app/command_expiration_checker.go`)
+### Command Expiration Checker (`server/internal/app/command/expiration_checker.go`)
 
 - Handles commands that exceed their timeout
 - Marks expired commands as failed
 - Triggers `OnStepFailed()` for pipeline progression
 - Enables automatic retries if configured
 
-### Pipeline Service (`server/internal/app/pipeline_service.go`)
+### Pipeline Service (`server/internal/app/scanrun/`)
 
 - Orchestrates pipeline execution
 - Manages step dependencies

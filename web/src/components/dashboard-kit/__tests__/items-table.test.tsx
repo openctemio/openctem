@@ -48,7 +48,7 @@ describe('ItemsTable', () => {
     expect(first.getByText(/due in 3 days/)).toBeInTheDocument()
     // An untitled finding gets a named placeholder, and no deadline says so.
     expect(within(rows[1]).getByRole('link', { name: 'Untitled finding' })).toBeInTheDocument()
-    expect(within(rows[1]).getByText('No due date')).toBeInTheDocument()
+    expect(within(rows[1]).getByTitle('No due date')).toBeInTheDocument()
   })
 
   it('the footer says how much of the list it shows and opens the same list', () => {

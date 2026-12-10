@@ -1,5 +1,6 @@
 'use client'
 
+import { ClampedText, DESCRIPTION_LINES } from '@/features/shared/components/clamped-text'
 import { SEVERITY_PROGRESS_COLORS } from '@/lib/severity-colors'
 import { use, useState, useMemo, useCallback } from 'react'
 import NextLink from '@/components/link'
@@ -26,6 +27,7 @@ import { Can, Permission, usePermissions } from '@/lib/permissions'
 import { CriticalityBadge } from '@/features/assets/components/classification-badges'
 import type { Criticality } from '@/features/assets/types'
 import { Button } from '@/components/ui/button'
+import { IconButton } from '@/components/ui/icon-button'
 import { Badge } from '@/components/ui/badge'
 import { FindingStatusBadge } from '@/features/findings/components/finding-status-badge'
 import type { FindingStatus } from '@/features/findings/types'
@@ -481,9 +483,9 @@ function AssetGroupDetailContent({ params }: PageProps) {
         <Main>
           {/* Header skeleton */}
           <div className="flex items-center gap-4">
-            <Button variant="ghost" size="icon" disabled>
+            <IconButton variant="ghost" label={t('common.goBack', 'Go back')} disabled>
               <ArrowLeft className="h-5 w-5" />
-            </Button>
+            </IconButton>
             <div className="flex-1">
               <div className="flex items-center gap-3">
                 <Skeleton className="h-12 w-12 rounded-xl" />
@@ -739,9 +741,11 @@ function AssetGroupDetailContent({ params }: PageProps) {
             title={group.name}
             description={
               <div className="flex flex-wrap items-center gap-2">
-                <span>
-                  {group.description || t('assetGroups.detail.noDescription', 'No description')}
-                </span>
+                {group.description && (
+                  <ClampedText lines={DESCRIPTION_LINES} className="basis-full">
+                    {group.description}
+                  </ClampedText>
+                )}
                 <Badge variant="outline">{envLabel(group.environment)}</Badge>
                 <CriticalityBadge
                   criticality={group.criticality as Criticality}
@@ -1023,7 +1027,7 @@ function AssetGroupDetailContent({ params }: PageProps) {
                         </div>
                         <div>
                           <p className="font-medium">
-                            {group.owner || t('assetGroups.detail.notAssigned', 'Not assigned')}
+                            {group.owner || t('assetGroups.detail.unassigned', 'Unassigned')}
                           </p>
                           {group.ownerEmail && (
                             <p className="text-sm text-muted-foreground flex items-center gap-1">

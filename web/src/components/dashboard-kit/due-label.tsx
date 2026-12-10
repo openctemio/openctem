@@ -2,12 +2,13 @@
 
 /**
  * The SLA due text of an items row: relative due time, "Overdue" with an icon
- * once the deadline has passed, "No due date" without one. Shared by the items
+ * once the deadline has passed, the shared empty due value without one. Shared by the items
  * list and the findings table so both say the same thing.
  */
 
 import { CircleAlert } from 'lucide-react'
 import { useTranslation } from '@/context/i18n-provider'
+import { EmptyDue } from '@/features/shared/components/empty-due'
 import { formatRelativeTime } from '@/lib/format-metric'
 
 /** A deadline already behind us. */
@@ -19,11 +20,7 @@ export function DueLabel({ dueAt }: { dueAt: string | null | undefined }) {
   const { t, locale } = useTranslation()
   const due = dueAt ? formatRelativeTime(dueAt, locale) : null
   if (!due) {
-    return (
-      <span className="shrink-0 text-xs text-muted-foreground">
-        {t('dashboardKit.items.noDue', 'No due date')}
-      </span>
-    )
+    return <EmptyDue className="shrink-0 text-xs" />
   }
   if (isPast(dueAt)) {
     return (

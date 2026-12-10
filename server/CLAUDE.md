@@ -300,7 +300,7 @@ func (r *FindingRepository) GetByID(ctx context.Context, tenantID shared.ID, id 
 | Configuration | 1 hour | Rarely changes |
 | Query results | 1-5 min | Balance freshness vs load |
 
-**Key Files:** `internal/infra/redis/`, `internal/app/permission_version_service.go`, `internal/app/session_service.go`
+**Key Files:** `internal/infra/redis/`, `internal/app/accesscontrol/permission_version.go`, `internal/app/auth/session.go`
 
 ---
 
@@ -417,7 +417,7 @@ permVersionService.Increment(ctx, tenantID, userID)
 
 **Security guarantees:** All revocation operations (member removal, session revoke, user suspension) have **0-second window** — cache cleared immediately. The cached set is keyed by `perm_ver`, read before the database, so a request that loaded the old set just before a revocation cannot write it back for later requests; never reset a version (delete) where a bump will do.
 
-See `docs/architecture/permission-realtime-sync.md` for complete guide.
+See the real-time and revocation sections of `docs/architecture/authorization-matrix.md` for the complete guide.
 
 ### Working with authorization — rules & recipes
 
@@ -530,7 +530,7 @@ err = s.notificationService.EnqueueNotificationInTx(ctx, tx, app.EnqueueNotifica
 return tx.Commit() // Both or neither succeed
 ```
 
-**Key Files:** `internal/domain/notification/`, `internal/app/notification_service.go`, `internal/app/notification_scheduler.go`
+**Key Files:** `pkg/domain/notification/`, `internal/app/scanrun/run_notify.go`, `internal/infra/notifier/`
 
 For detailed docs, see `docs/architecture/notification-system.md`.
 
@@ -551,7 +551,7 @@ type TenantSMTPResolver interface {
 //   smtp_host, smtp_port, smtp_user, smtp_password, smtp_from, smtp_from_name, smtp_tls
 ```
 
-**Key Files:** `internal/app/email_service.go`, `internal/app/tenant_smtp_resolver.go`
+**Key Files:** `internal/app/platformemail/service.go`, `internal/app/auth/tenant_smtp_resolver.go`
 
 ### User Management (Production)
 
@@ -587,7 +587,7 @@ POST /api/v1/tenants/{tenant}/invitations
 POST /api/v1/invitations/accept-with-refresh   {"token": "..."}
 ```
 
-**Key Files:** `internal/app/tenant_service.go` (CreateInvitation), `internal/infra/http/handler/tenant_handler.go`
+**Key Files:** `internal/app/tenant/service.go` (CreateInvitation), `internal/infra/http/handler/tenant_handler.go`
 
 ---
 

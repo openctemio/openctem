@@ -9,6 +9,7 @@ import { toast } from 'sonner'
 import { getErrorMessage } from '@/lib/api/error-handler'
 
 import { Button } from '@/components/ui/button'
+import { IconButton } from '@/components/ui/icon-button'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useTranslation } from '@/context/i18n-provider'
 import {
@@ -276,10 +277,14 @@ export function EditCredentialDialog({
                       )}
                       {...field}
                     />
-                    <Button
+                    <IconButton
+                      label={
+                        showSecrets.bearer_token
+                          ? t('common.secret.hide', 'Hide value')
+                          : t('common.secret.show', 'Show value')
+                      }
                       type="button"
                       variant="ghost"
-                      size="icon"
                       className="absolute right-0 top-0"
                       onClick={() => toggleShowSecret('bearer_token')}
                     >
@@ -288,7 +293,7 @@ export function EditCredentialDialog({
                       ) : (
                         <Eye className="h-4 w-4" />
                       )}
-                    </Button>
+                    </IconButton>
                   </div>
                 </FormControl>
                 <FormMessage />
@@ -364,10 +369,14 @@ export function EditCredentialDialog({
                       )}
                       {...field}
                     />
-                    <Button
+                    <IconButton
+                      label={
+                        showSecrets.api_key
+                          ? t('common.secret.hide', 'Hide value')
+                          : t('common.secret.show', 'Show value')
+                      }
                       type="button"
                       variant="ghost"
-                      size="icon"
                       className="absolute right-0 top-0"
                       onClick={() => toggleShowSecret('api_key')}
                     >
@@ -376,7 +385,7 @@ export function EditCredentialDialog({
                       ) : (
                         <Eye className="h-4 w-4" />
                       )}
-                    </Button>
+                    </IconButton>
                   </div>
                 </FormControl>
                 <FormMessage />
@@ -423,10 +432,14 @@ export function EditCredentialDialog({
                         )}
                         {...field}
                       />
-                      <Button
+                      <IconButton
+                        label={
+                          showSecrets.basic_password
+                            ? t('common.secret.hide', 'Hide value')
+                            : t('common.secret.show', 'Show value')
+                        }
                         type="button"
                         variant="ghost"
-                        size="icon"
                         className="absolute right-0 top-0"
                         onClick={() => toggleShowSecret('basic_password')}
                       >
@@ -435,7 +448,7 @@ export function EditCredentialDialog({
                         ) : (
                           <Eye className="h-4 w-4" />
                         )}
-                      </Button>
+                      </IconButton>
                     </div>
                   </FormControl>
                   <FormMessage />
@@ -569,10 +582,14 @@ export function EditCredentialDialog({
                         )}
                         {...field}
                       />
-                      <Button
+                      <IconButton
+                        label={
+                          showSecrets.azure_secret
+                            ? t('common.secret.hide', 'Hide value')
+                            : t('common.secret.show', 'Show value')
+                        }
                         type="button"
                         variant="ghost"
-                        size="icon"
                         className="absolute right-0 top-0"
                         onClick={() => toggleShowSecret('azure_secret')}
                       >
@@ -581,7 +598,7 @@ export function EditCredentialDialog({
                         ) : (
                           <Eye className="h-4 w-4" />
                         )}
-                      </Button>
+                      </IconButton>
                     </div>
                   </FormControl>
                   <FormMessage />
@@ -662,10 +679,14 @@ export function EditCredentialDialog({
                       )}
                       {...field}
                     />
-                    <Button
+                    <IconButton
+                      label={
+                        showSecrets.gitlab_token
+                          ? t('common.secret.hide', 'Hide value')
+                          : t('common.secret.show', 'Show value')
+                      }
                       type="button"
                       variant="ghost"
-                      size="icon"
                       className="absolute right-0 top-0"
                       onClick={() => toggleShowSecret('gitlab_token')}
                     >
@@ -674,7 +695,7 @@ export function EditCredentialDialog({
                       ) : (
                         <Eye className="h-4 w-4" />
                       )}
-                    </Button>
+                    </IconButton>
                   </div>
                 </FormControl>
                 <FormMessage />

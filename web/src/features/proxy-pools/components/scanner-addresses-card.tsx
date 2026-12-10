@@ -17,6 +17,7 @@ import { useScannerAddresses } from '../api/use-proxy-pools'
 import { ALLOWLIST_FORMATS, allowlistSnippet, type AllowlistFormat } from '../lib/allowlist'
 import type { ScannerAddress } from '../types'
 import { CodeBlock } from '@/features/shared/components/code-block'
+import { EmptyState } from '@/features/shared/components/empty-state'
 
 /** The anchor other pages link to (edge-blocked fixes, retest help). */
 export const SCANNER_ADDRESSES_ANCHOR = 'scanner-addresses'
@@ -82,9 +83,15 @@ export function ScannerAddressesCard({ enabled = true }: { enabled?: boolean }) 
         ) : isLoading ? (
           <Skeleton className="h-24 w-full" />
         ) : items.length === 0 ? (
-          <p className="text-sm text-muted-foreground" data-testid="scanner-addresses-empty">
-            {t('proxyPools.scanner.empty')}
-          </p>
+          <EmptyState
+            card={false}
+            title={t('proxyPools.scanner.empty', 'No addresses yet')}
+            description={t(
+              'proxyPools.scanner.emptyHint',
+              "Run a proxy test to learn each proxy's exit address. Your sensors appear here after they connect."
+            )}
+            data-testid="scanner-addresses-empty"
+          />
         ) : (
           <>
             <ul

@@ -491,7 +491,6 @@ func (h *CapabilityHandler) handleError(w http.ResponseWriter, err error, resour
 		h.logger.Warn("capability forbidden", "resource", resource, "error", err)
 		apierror.Forbidden("operation not permitted").WriteJSON(w)
 	default:
-		h.logger.Error("unexpected error", "resource", resource, "error", err)
-		apierror.InternalError(err).WriteJSON(w)
+		apierror.WriteServiceError(w, h.logger, err, "")
 	}
 }

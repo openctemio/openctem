@@ -10,8 +10,10 @@ describe('SensorToolsCell', () => {
     expect(cell).toHaveAttribute('title', 'nuclei, semgrep, trivy')
   })
 
-  it('says none when the sensor has no tools', () => {
+  it('draws the shared empty value, with the reason, when the sensor has no tools', () => {
     render(<SensorToolsCell tools={[]} />)
-    expect(screen.getByText('none')).toBeInTheDocument()
+    expect(screen.getByTitle('The sensor reports no installed scanning tools')).toHaveTextContent(
+      '—'
+    )
   })
 })

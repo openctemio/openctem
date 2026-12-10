@@ -47,7 +47,6 @@
   "remediationQuery.preview.label": "Xem trước truy vấn",
   "remediationQuery.preview.matches.one": "1 phát hiện khớp",
   "remediationQuery.preview.matches.other": "{count} phát hiện khớp",
-  "remediationQuery.preview.noDeadline": "Không có hạn SLA",
   "remediationQuery.preview.noSuggestion": "Không có người phụ trách chung",
   "remediationQuery.preview.none": "Không có phát hiện đang mở nào khớp truy vấn trong quyền truy cập của bạn.",
   "remediationQuery.preview.sample": "Mẫu {count}",

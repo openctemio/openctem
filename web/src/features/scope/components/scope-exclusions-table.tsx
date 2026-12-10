@@ -257,6 +257,7 @@ export function ScopeExclusionsTable({
   const columns: ColumnDef<ApiScopeExclusion>[] = [
     {
       accessorKey: 'pattern',
+      meta: { kind: 'name' },
       header: t('scope.col.outOfScope', 'Out of scope'),
       enableHiding: false,
       cell: ({ row }) => {
@@ -296,6 +297,7 @@ export function ScopeExclusionsTable({
     },
     {
       accessorKey: 'exclusion_type',
+      meta: { kind: 'status' },
       header: t('scope.col.kind', 'Kind'),
       cell: ({ row }) => (
         <div className="flex items-center gap-2 text-muted-foreground">
@@ -314,6 +316,7 @@ export function ScopeExclusionsTable({
     },
     {
       id: 'why',
+      meta: { kind: 'text' },
       header: t('scope.col.why', 'Why'),
       // The reason stays with the why (one line, whole text in the tooltip).
       cell: ({ row }) => (
@@ -329,6 +332,7 @@ export function ScopeExclusionsTable({
     },
     {
       accessorKey: 'status',
+      meta: { kind: 'status' },
       header: t('scope.col.status', 'Status'),
       cell: ({ row }) => {
         const x = row.original as PathExclusion
@@ -364,6 +368,7 @@ export function ScopeExclusionsTable({
     },
     {
       accessorKey: 'created_by',
+      meta: { kind: 'owner' },
       header: t('scope.col.addedBy', 'Added by'),
       cell: ({ row }) => (
         <div className="max-w-64 min-w-0">
@@ -377,6 +382,7 @@ export function ScopeExclusionsTable({
     },
     {
       id: 'actions',
+      meta: { kind: 'actions' },
       enableHiding: false,
       cell: ({ row }) => (
         <DataTableRowActions

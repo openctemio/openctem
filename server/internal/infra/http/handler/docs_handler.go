@@ -9,6 +9,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/brand"
 )
 
@@ -34,7 +35,7 @@ func (h *DocsHandler) ServeOpenAPISpec(w http.ResponseWriter, r *http.Request) {
 		altPath := filepath.Join(wd, h.specPath)
 		content, err = os.ReadFile(altPath)
 		if err != nil {
-			http.Error(w, "OpenAPI spec not found", http.StatusNotFound)
+			apierror.NotFound("API description").WriteJSON(w)
 			return
 		}
 	}

@@ -75,7 +75,7 @@ with each other:
 | F5 | Type strategies | `pkg/domain/vulnerability/fingerprint_strategy.go` (`sast/v1`, `sca/v1`, `secret/v1`, …) | 32 hex | **dead code**: `GenerateFingerprintWithStrategy` has no caller |
 
 The only database guard is `UNIQUE (tenant_id, fingerprint)`
-(`migrations/000012_findings.up.sql:324`). Nothing records which algorithm or
+(the findings table in `migrations/001146_baseline.up.sql`). Nothing records which algorithm or
 version produced a fingerprint: `partial_fingerprints` holds only
 `{"composite/base": …}` (**proven**, probe P15).
 
@@ -608,7 +608,7 @@ before they are read as current.
 | Findings — duplicate inside one report | in-memory batch | **PARTIAL** | `insertChunk` fails on a double row, falls back per row (`finding_repository.go:403-405`) | **P7:** two identical findings in one report → 1 row, `FindingsCreated = 2` |
 | SAST (semgrep OSS, CodeQL without `fingerprints`, any SARIF) | F4 semgrep fallback `GenerateSAST(path, rule, line)` or F1(b) `sast` | **BROKEN** | sensor `semgrep/parser.go:132-136` (semgrep OSS returns `"requires login"`); `fingerprint.go:116-124` | **P4:** a finding marked false positive at line 42 reappears as a **new** finding at line 45 when 3 lines are inserted above; the FP row is auto-resolved |
 | SCA (trivy via sensor) | F4 trivy: vuln, pkg, **installed version**, target | **PARTIAL** | sensor `trivy/parser.go:165,475-479` | version in key: see next row (same shape) |
-| SCA (no sensor fingerprint) | F1(b) `sca`: pkg, **version**, vuln | **BROKEN** | `fingerprint.go:138-145` | **P5:** bumping lodash 4.17.15 → 4.17.20 (still vulnerable) creates a new finding; the in-progress row with its Jira link is auto-resolved. Two manifests (`web/`, `api/package-lock.json`) collapse into one finding with one path |
+| SCA (no sensor fingerprint) | F1(b) `sca`: pkg, **version**, vuln | **BROKEN** | `fingerprint.go:138-145` | **P5:** bumping lodash 4.17.15 → 4.17.20 (still vulnerable) creates a new finding; the in-progress row with its Jira link is auto-resolved. Two manifests (`web/`, `web/package-lock.json`) collapse into one finding with one path |
 | Container image vulns | trivy F4 (`target` = image ref incl. tag) | **PARTIAL** | `trivy/parser.go:165`; `container` recipe unreachable (§1) | a re-tag (`app:1.2` → `app:1.3`) of the same digest is a new set of findings (**code**) |
 | Secrets (betterleaks/gitleaks) | F1(b) `secret`: path, rule, **line**, `sha256(masked)` | **BROKEN** | betterleaks fingerprint is not hex (`sensor/.../betterleaks/parser.go:129-133`) → ignored; mask is first3 + `****` + last3 (`sdk-go/pkg/core/utils.go:137-142`) | **P12:** moving the secret 6 lines down is a new finding (old auto-resolved); two different secrets that mask alike on one line are one finding. #849 adds an HMAC `secret_fingerprint` but does not change the key (§3) |
 | Secrets (trivy) | F4 trivy: rule, target, **line**, `Match` | **PARTIAL** | `trivy/parser.go:359` | line in key (**code**) |
@@ -638,7 +638,7 @@ before they are read as current.
 ### 2.3 Assets
 
 The only unique key on `assets` is `(tenant_id, name)`
-(`migrations/000008_assets.up.sql:136`) — **`asset_type` is not part of it**.
+(the assets table in `migrations/001146_baseline.up.sql`) — **`asset_type` is not part of it**.
 Names are normalized by `pkg/domain/asset/normalize.go` at construction
 (`entity.go:117`). Ingest upserts with
 `INSERT … ON CONFLICT (tenant_id, name) DO UPDATE … RETURNING` (`asset_repository.go:1439-1482`),
@@ -717,7 +717,7 @@ merge into the survivor and tombstone the loser (RFC-043 §5).
 | Branch occurrences | `UNIQUE (finding_id, branch_id)` (`000173:37`), `ON CONFLICT DO UPDATE` | **BROKEN** | the caller does not dedupe fingerprints in a batch (`processor_findings.go:607-634`) | **P18:** a report with one duplicated finding → **0** occurrences recorded for the whole report (only a warning) |
 | Network VA without a CVE | F1(b) `generic`: rule + title — **port not in the key** | **BROKEN** | `ctis/fingerprint.go:201-209` | **P18:** Nessus plugin 51192 on ports 443 and 8443 → **1** finding |
 | Nessus / DefectDojo converter fingerprints | `nessus:host:plugin:port/proto`, `defectdojo:<hash>` (`nessus/converter.go:242`, `defectdojo/converter.go:130`) | **BROKEN** | not hex → discarded by `isValidFingerprint` | DefectDojo's "stable across re-imports" key is never used; two jars with one CVE on a product merge via `netva::<cve>` (**code**) |
-| SARIF via `/ingest/scanner?scanner_type=sarif` | `matchBasedId/v1`, else the usable value under the **lowest key**, long values hashed (`resultFingerprint`, `internal/infra/adapters/sarif/adapter.go`) — the rule `ctis.FromSARIF` applies on `/ingest/sarif` | **OK** (RFC-043 item 12) | was the first map entry (random) | — |
+| SARIF via `/ingest/scanner?scanner_type=sarif` | `matchBasedId/v1`, else the usable value under the **lowest key**, long values hashed (`resultFingerprint`, the SARIF adapter) — the rule `ctis.FromSARIF` applies on `/ingest/sarif` | **OK** (RFC-043 item 12) | was the first map entry (random) | — |
 | SARIF parsers inside the API | one parser, `ctis.FromSARIF` through the ctis importer; it maps `codeFlows` to `data_flow`. The in-tree adapter and `pkg/parsers/sarif` are deleted, and so is the API's unused code-flow converter | **OK** | — | every entry point stores the same title, data flow and identity |
 | Nessus `.nessus` parsing | one parser, the ctis importer (`importer.FormatNessus`), behind `POST /findings/imports`; the API's own parser, findings converter and host-only asset import are deleted | **OK** (RFC-043 item 12) | was three XML models | every plugin result, host-level ones included, keys on the network identity (host, CVE or plugin, port) |
 | In-tree adapters (`internal/infra/adapters/*`) vs sensor parsers | two implementations of trivy/semgrep/nuclei/betterleaks parsing with different fingerprints | **PARTIAL** — identity no longer depends on it | API nuclei adapter: `GenerateSAST(host, template, 0)` (`nuclei/adapter.go:164`); sensor: `template|host|matched-at|matcher` | with identity version 2 the sensor or adapter fingerprint is only a sighting key, so the same nuclei result through `/ingest/scanner` and through the sensor keys on the same server recipe; the parsers are still two copies in two repositories (follow-up: canonical converters in `ctis`, as `FromSARIF` and the recon converter already are) |
@@ -820,7 +820,7 @@ coverage.
 | E8 | SAST finding moved to another file / renamed file | Not covered |
 | E9 | SAST same rule twice in one function | Not covered |
 | E10 | Windows vs POSIX path, `./src` vs `src`, absolute sensor path | Partially: betterleaks strips base path (sensor tests); API: not covered |
-| E11 | Path case (`Src/A.go` vs `src/a.go`) — `sast` lower-cases, `sast-content` keeps case | Not covered |
+| E11 | Path case (upper-case versus lower-case file names) — `sast` lower-cases, `sast-content` keeps case | Not covered |
 | E12 | SCA version bump, still vulnerable | Not covered — **fails** (P5) |
 | E13 | SCA same package in two manifests | Not covered (P5: merges, keeps one path) |
 | E14 | SCA PURL case / qualifiers / `v` prefix | Not covered |
