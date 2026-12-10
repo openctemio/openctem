@@ -89,5 +89,6 @@
   "myWork.triageThese": "Triage these",
   "myWork.untitled": "Untitled finding",
   "myWork.updated": "Updated",
-  "myWork.viewAll": "View all"
+  "myWork.viewAll": "View all",
+  "myWork.viewAllCount": "View all {total} in Findings"
 }

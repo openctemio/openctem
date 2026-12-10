@@ -47,7 +47,8 @@ export interface EntryFrameProps {
  * The footer's legal links step aside while the page itself shows them in its
  * consent line ("By clicking sign in, you agree to ..."): one place per screen.
  */
-const LEGAL_LINK_CLASS = 'group-has-[[data-slot=legal-notice]]/entry:hidden'
+const LEGAL_LINK_CLASS =
+  'group-has-[[data-slot=legal-notice]]/entry:hidden max-sm:inline-flex max-sm:min-h-9 max-sm:items-center'
 
 export function EntryFrame({
   children,

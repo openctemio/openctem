@@ -3,7 +3,7 @@
   "notifications.bell.empty": "Không có thông báo",
   "notifications.bell.label": "Thông báo, {n} chưa đọc",
   "notifications.bell.labelNone": "Thông báo",
-  "notifications.bell.markAllShort": "Đã đọc",
+  "notifications.bell.markAllShort": "Đánh dấu đã đọc",
   "notifications.bell.viewAll": "Xem tất cả thông báo",
   "notifications.dialog.addDescription": "Chọn nhà cung cấp thông báo để nhận cảnh báo bảo mật",
   "notifications.dialog.addTitle": "Thêm kênh thông báo",

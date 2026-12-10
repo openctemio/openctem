@@ -412,7 +412,13 @@ export function MyWorkPage() {
     : undefined
   const queueShown = isFindingQueueTab(tab) ? (findingRows.data?.data?.length ?? 0) : 0
   const caption = (
-    <QueueCaption shown={queueShown} total={queueTotal} asOf={asOf} onRefresh={refresh} />
+    <QueueCaption
+      shown={queueShown}
+      total={queueTotal}
+      moreHref={findingView ? quickViewHref(findingView.params, include) : undefined}
+      asOf={asOf}
+      onRefresh={refresh}
+    />
   )
   return (
     <Main>

@@ -24,6 +24,7 @@ import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { cn } from '@/lib/utils'
+import { TextLink } from '@/components/ui/text-link'
 import { Button } from '@/components/ui/button'
 import {
   Form,
@@ -101,7 +102,7 @@ export function RegisterForm({
   // Error code from an OAuth callback. Only a known code's message is shown,
   // never the raw parameter, and once per value (this ran on every render).
   const errorParam = searchParams.get('error')
-  const { t } = useTranslation()
+  const { t, locale } = useTranslation()
   const loginError = errorParam ? loginErrorMessage(errorParam) : null
   const errorMessage = loginError ? t(loginError.key, loginError.fallback) : null
   useEffect(() => {
@@ -127,6 +128,7 @@ export function RegisterForm({
   // lets an invited person create their account at all.
   const returnTo = searchParams.get('returnTo')
   const invitationToken = useMemo(() => invitationTokenFromReturnTo(returnTo), [returnTo])
+  const invitedEmail = !!invitationToken && prefillEmail !== ''
 
   // Form setup with centralized schema
   const form = useForm<RegisterInput>({
@@ -166,9 +168,15 @@ export function RegisterForm({
       if (captchaSiteKey) setCaptchaReset((n) => n + 1)
 
       if (result.success) {
+        // The server's sentence is English: the text comes from the key that
+        // matches what it says (verify by email, or sign in now).
         toast.success(
-          result.message ||
-            t('auth.register.success', 'Account created. Check your email to verify your account.')
+          /verify/i.test(result.message ?? '') || !result.message
+            ? t(
+                'auth.register.success',
+                'Account created. Check your email to verify your account.'
+              )
+            : t('auth.register.signInNow', 'Registration received. You can now sign in.')
         )
         // Invited: sign in and land back on the invitation to accept it.
         router.push(
@@ -216,6 +224,53 @@ export function RegisterForm({
 
   const isLoading = isPending || loadingProvider !== null
 
+  // Vietnamese writes the family name first (Họ, then Tên): the fields follow
+  // that order in the page and in the keyboard order alike.
+  const firstNameField = (
+    <FormField
+      key="firstName"
+      control={form.control}
+      name="firstName"
+      render={({ field }) => (
+        <FormItem>
+          <FormLabel>{t('auth.register.firstName', 'First name')}</FormLabel>
+          <FormControl>
+            <Input
+              placeholder={t('auth.register.firstNamePlaceholder', 'John')}
+              autoComplete="given-name"
+              disabled={isLoading}
+              {...field}
+            />
+          </FormControl>
+          <FormMessage />
+        </FormItem>
+      )}
+    />
+  )
+  const lastNameField = (
+    <FormField
+      key="lastName"
+      control={form.control}
+      name="lastName"
+      render={({ field }) => (
+        <FormItem>
+          <FormLabel>{t('auth.register.lastName', 'Last name')}</FormLabel>
+          <FormControl>
+            <Input
+              placeholder={t('auth.register.lastNamePlaceholder', 'Doe')}
+              autoComplete="family-name"
+              disabled={isLoading}
+              {...field}
+            />
+          </FormControl>
+          <FormMessage />
+        </FormItem>
+      )}
+    />
+  )
+  const nameFields =
+    locale === 'vi' ? [lastNameField, firstNameField] : [firstNameField, lastNameField]
+
   return (
     <Form {...form}>
       <form
@@ -225,45 +280,7 @@ export function RegisterForm({
         {...props}
       >
         {/* Name Fields */}
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-3">
-          <FormField
-            control={form.control}
-            name="firstName"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>{t('auth.register.firstName', 'First name')}</FormLabel>
-                <FormControl>
-                  <Input
-                    placeholder={t('auth.register.firstNamePlaceholder', 'John')}
-                    autoComplete="given-name"
-                    disabled={isLoading}
-                    {...field}
-                  />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-
-          <FormField
-            control={form.control}
-            name="lastName"
-            render={({ field }) => (
-              <FormItem>
-                <FormLabel>{t('auth.register.lastName', 'Last name')}</FormLabel>
-                <FormControl>
-                  <Input
-                    placeholder={t('auth.register.lastNamePlaceholder', 'Doe')}
-                    autoComplete="family-name"
-                    disabled={isLoading}
-                    {...field}
-                  />
-                </FormControl>
-                <FormMessage />
-              </FormItem>
-            )}
-          />
-        </div>
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-3">{nameFields}</div>
 
         {/* Email Field */}
         <FormField
@@ -278,9 +295,19 @@ export function RegisterForm({
                   type="email"
                   autoComplete="email"
                   disabled={isLoading}
+                  // An invitation is bound to its address: shown, not editable.
+                  readOnly={invitedEmail}
                   {...field}
                 />
               </FormControl>
+              {invitedEmail && (
+                <p className="text-dense text-muted-foreground">
+                  {t('auth.register.invitedEmail', 'This invitation is for this address.')}{' '}
+                  <TextLink href="/login" variant="inline">
+                    {t('auth.register.invitedOther', 'Not you? Sign in with a different account.')}
+                  </TextLink>
+                </p>
+              )}
               <FormMessage />
             </FormItem>
           )}
