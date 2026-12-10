@@ -10,7 +10,7 @@ const staleOk = () =>
   })
 
 const refreshed = () =>
-  new Response(JSON.stringify({ success: true, data: { access_token: 'fresh' } }), {
+  new Response(JSON.stringify({ success: true, data: { expires_in: 900 } }), {
     status: 200,
     headers: { 'content-type': 'application/json' },
   })

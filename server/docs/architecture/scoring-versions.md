@@ -456,7 +456,6 @@ Planned: the "why this priority / score" panels showing the version and
 - `internal/app/asset/risk_preview.go`, `internal/app/finding/priority_preview.go`
 - `internal/infra/controller/risk_snapshot.go`, `internal/infra/postgres/dashboard_repository.go` (trend markers)
 - `web/src/features/organization/components/scoring-impact-dialog.tsx`
-- `web/src/features/dashboard/components/ctem/scoring-change-note.tsx`
 - `internal/app/finding/scoring_summary.go`, `migrations/*_scoring_change_impacts.up.sql`
 - `pkg/domain/vulnerability/exploit_feed.go`, `internal/app/finding/exploit_feed.go`,
   `internal/infra/postgres/ssvc_lookup.go`, `internal/infra/postgres/finding_exploit_feed_columns.go`,

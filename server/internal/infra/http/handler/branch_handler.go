@@ -175,17 +175,7 @@ func (h *BranchHandler) handleValidationError(w http.ResponseWriter, err error) 
 
 // handleServiceError converts service errors to API errors.
 func (h *BranchHandler) handleServiceError(w http.ResponseWriter, err error) {
-	switch {
-	case errors.Is(err, shared.ErrNotFound):
-		apierror.NotFound("Branch").WriteJSON(w)
-	case errors.Is(err, shared.ErrAlreadyExists):
-		apierror.Conflict("Branch already exists").WriteJSON(w)
-	case errors.Is(err, shared.ErrValidation):
-		apierror.BadRequest(err.Error()).WriteJSON(w)
-	default:
-		h.logger.Error("service error", "error", err)
-		apierror.InternalError(err).WriteJSON(w)
-	}
+	apierror.WriteServiceError(w, h.logger, err, "Branch")
 }
 
 // List handles GET /api/v1/repositories/{repository_id}/branches

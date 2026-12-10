@@ -36,6 +36,7 @@ import type { AdminOperations, AdminSystem } from '@console/features/admin-conso
 import { DOCS } from '@/lib/docs-links'
 import { formatNumber } from '@/lib/app-locale'
 import { humanizeIdentifier } from '@/lib/humanize-identifier'
+import { EmptyState } from '@/features/shared/components/empty-state'
 
 /**
  * One health page: what the host reports (services, storage, backup,
@@ -102,9 +103,10 @@ function BackgroundJobs({ o }: { o: AdminOperations }) {
 
   if (o.controllers.length === 0) {
     return (
-      <p className="text-sm text-muted-foreground">
-        {t('admin.ops.jobs.none', 'No background job has reported yet.')}
-      </p>
+      <EmptyState
+        card={false}
+        title={t('admin.ops.jobs.none', 'No background job has reported yet')}
+      />
     )
   }
   return (
@@ -273,9 +275,10 @@ function HostSections({ s, o }: { s: AdminSystem; o?: AdminOperations }) {
 
         <Section title={t('admin.system.storage', 'Storage')}>
           {s.storage.volumes.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              {t('admin.system.noVolumes', 'No data volume is configured.')}
-            </p>
+            <EmptyState
+              card={false}
+              title={t('admin.system.noVolumes', 'No data volume is configured')}
+            />
           ) : (
             <dl className="divide-y">
               {s.storage.volumes.map((v) => (
@@ -363,9 +366,10 @@ function HostSections({ s, o }: { s: AdminSystem; o?: AdminOperations }) {
         <Section title={t('admin.health.certsSchema', 'Certificates, schema and version')}>
           <dl className="divide-y">
             {s.certificates.length === 0 && (
-              <p className="text-sm text-muted-foreground">
-                {t('admin.system.noCertificates', 'No certificate is configured.')}
-              </p>
+              <EmptyState
+                card={false}
+                title={t('admin.system.noCertificates', 'No certificate is configured')}
+              />
             )}
             {s.certificates.map((c) => (
               <Row
@@ -579,9 +583,7 @@ function WorkSections({ o }: { o: AdminOperations }) {
                 )}
               </h3>
               {fleet.versions.length === 0 ? (
-                <p className="text-sm text-muted-foreground">
-                  {t('admin.ops.fleet.none', 'No active sensor.')}
-                </p>
+                <EmptyState card={false} title={t('admin.ops.fleet.none', 'No active sensor')} />
               ) : (
                 <div className="flex flex-wrap gap-2">
                   {fleet.versions.map((v) => (

@@ -123,17 +123,7 @@ func (h *NavPinHandler) Response(r *http.Request) (*NavPinsResponse, error) {
 }
 
 func (h *NavPinHandler) writeErr(w http.ResponseWriter, err error) {
-	switch {
-	case errors.Is(err, shared.ErrValidation):
-		apierror.BadRequest("Pins must be in-app pages, findings quick views or saved views, each pinned once, at most 100").WriteJSON(w)
-	case errors.Is(err, shared.ErrForbidden):
-		apierror.Forbidden("Pinning a findings view needs findings:read").WriteJSON(w)
-	case errors.Is(err, shared.ErrNotFound):
-		apierror.NotFound("Saved view").WriteJSON(w)
-	default:
-		h.logger.Error("nav pins failed", "error", logger.SanitizeError(err))
-		apierror.InternalError(err).WriteJSON(w)
-	}
+	apierror.WriteServiceError(w, h.logger, err, "Saved view")
 }
 
 // List handles GET /api/v1/me/pins

@@ -3,10 +3,16 @@
 import { cn } from '@/lib/utils'
 import { useRef, type ReactNode } from 'react'
 import { usePhoneBarTitle } from '@/components/layout/phone-bar-title'
+import { DESCRIPTION_LINES, TITLE_LINES, useClamp } from './clamped-text'
 
 interface PageHeaderProps {
   title: string
-  /** String or rich node (e.g. inline stat chips) shown under the title. */
+  /**
+   * String or rich node (e.g. inline stat chips) shown under the title. A
+   * string shows at most three lines, then "Show more" (a record's own
+   * description can be thousands of characters). A node that holds a stored
+   * text puts it in a `ClampedText`.
+   */
   description?: ReactNode
   children?: ReactNode
   className?: string
@@ -51,6 +57,8 @@ export function PageHeader({
   // Below 768 px the phone bar repeats the title once it has scrolled away.
   const titleRef = useRef<HTMLHeadingElement>(null)
   usePhoneBarTitle(titleRef, title)
+  // A record's name as the title (an asset group's page) is data: two lines at most.
+  const titleClamp = useClamp(titleRef, TITLE_LINES, title)
   return (
     <div
       data-slot="page-header"
@@ -80,7 +88,11 @@ export function PageHeader({
             <h1
               id={PAGE_TITLE_ID}
               ref={titleRef}
-              className="min-w-0 text-page tracking-tight text-balance"
+              {...titleClamp.textProps}
+              className={cn(
+                'min-w-0 text-page tracking-tight text-balance',
+                titleClamp.textProps.className
+              )}
             >
               {title}
             </h1>
@@ -89,10 +101,16 @@ export function PageHeader({
             </div>
           </div>
         ) : (
-          <h1 id={PAGE_TITLE_ID} ref={titleRef} className="text-page tracking-tight text-balance">
+          <h1
+            id={PAGE_TITLE_ID}
+            ref={titleRef}
+            {...titleClamp.textProps}
+            className={cn('text-page tracking-tight text-balance', titleClamp.textProps.className)}
+          >
             {title}
           </h1>
         )}
+        {titleClamp.toggle}
       </div>
       {/* With both a switcher and actions, from sm they travel as one group: when
           the row runs out the group wraps whole and stays at the far right, so the
@@ -138,9 +156,34 @@ export function PageHeader({
           on an inner box, so the row never joins the title row. */}
       {description && (
         <div data-slot="page-header-description" className="order-last -mt-2 min-w-0 basis-full">
-          <div className="max-w-3xl text-sm text-muted-foreground text-pretty">{description}</div>
+          <div className="max-w-3xl text-sm text-muted-foreground text-pretty">
+            {typeof description === 'string' ? (
+              <HeaderDescription text={description} />
+            ) : (
+              description
+            )}
+          </div>
         </div>
       )}
     </div>
+  )
+}
+
+/** A text description: three lines at most, the rest behind "Show more". */
+function HeaderDescription({ text }: { text: string }) {
+  const ref = useRef<HTMLParagraphElement>(null)
+  const clamp = useClamp(ref, DESCRIPTION_LINES, text)
+  return (
+    <>
+      <p
+        ref={ref}
+        dir="auto"
+        {...clamp.textProps}
+        className={cn('break-words', clamp.textProps.className)}
+      >
+        {text}
+      </p>
+      {clamp.toggle}
+    </>
   )
 }

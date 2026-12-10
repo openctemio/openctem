@@ -91,6 +91,7 @@ export function pipelineColumns(t: TFn): ColumnDef<CIPipeline>[] {
     {
       id: 'status',
       header: t('scans.ci.col.status', 'Status'),
+      meta: { kind: 'status' },
       cell: ({ row }) => (
         <PipelineStatusBadge
           status={row.original.status}
@@ -102,6 +103,7 @@ export function pipelineColumns(t: TFn): ColumnDef<CIPipeline>[] {
     {
       id: 'last_run',
       header: t('scans.ci.col.lastRun', 'Last run'),
+      meta: { kind: 'datetime-recent' },
       cell: ({ row }) => (
         <RelativeTime
           date={row.original.last_run_at}

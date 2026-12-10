@@ -100,7 +100,7 @@ platform's vulnerability data whatever the delivery mode (direct or relay):
 | `newest_record_old` | the newest published CVE in the corpus is older than 12 hours, or than the bundle limit when that is higher (about 280 CVEs are published a day) | yes |
 | `volume_low` | the CVEs published in each of the last two 24-hour windows are under 30% of the usual count for that weekday (the median of the same window 1 to 8 weeks earlier, at least 4 weeks of history, a usual count of at least 50). Both windows must fall short, so a weekend or public holiday (a single quiet day) never alerts, while two days of a real shortfall, or none at all, do | no |
 
-**Limits.** KEV and EPSS arrive only inside the signed vulnerability release, published every 2 to 6 hours, so
+**Limits.** KEV and EPSS arrive only inside the signed vulnerability release, published every hour, so
 their limits follow the bundle's (a fixed 6-hour KEV limit made the banner come and go between two releases; the default
 KEV limit moved from 6 to 12 hours): the bundle and KEV 12 hours by default, EPSS the bundle limit plus a day, at least
 36 hours (scores are dated by day) and at most the 7 days a release is valid. A platform super admin may set the bundle

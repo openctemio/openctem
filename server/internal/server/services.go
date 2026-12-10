@@ -837,6 +837,10 @@ type Services struct {
 	// jobs are not signed.
 	JobSigner *signerclient.Client
 
+	// ContentSigner signs content packs; nil when no key is configured (see
+	// initContentSigner). The console's key inventory reads its public key.
+	ContentSigner *contentpackdom.Signer
+
 	// ContentPacks is the content pack store (RFC-061).
 	ContentPacks *contentpackapp.Service
 	// PlatformContentPacks are the platform's packs and channels (RFC-061).
@@ -2276,7 +2280,13 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.JiraSync.SetMappingResolver(jiraResolver)
 	// Routing rules can match on a finding's asset scope/criticality — resolve
 	// that context from the asset repository.
-	s.JiraSync.SetAssetRouteResolver(infrajira.NewAssetRouteResolver(repos.Asset))
+	// Asset groups too, so an asset_group rule matches the asset's groups by
+	// id or name.
+	assetRoutes := infrajira.NewAssetRouteResolver(repos.Asset)
+	if repos.AssetRouteGroups != nil {
+		assetRoutes.SetGroupReader(repos.AssetRouteGroups)
+	}
+	s.JiraSync.SetAssetRouteResolver(assetRoutes)
 	// Inbound status changes are recorded with the integration as the actor.
 	s.JiraSync.SetActivityRecorder(s.FindingActivity)
 	// Inbound status changes go through the finding service rules (transition
@@ -2531,6 +2541,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// Content packs are stored in each tenant's namespace of the operator
 	// file storage and signed with the tenant's content key.
 	contentSigner := initContentSigner(cfg, log)
+	s.ContentSigner = contentSigner
 	s.ContentPacks = contentpackapp.NewService(repos.ContentPack, fileStorage, contentSigner, s.Audit, log)
 	// Platform packs: their own storage namespace (not a tenant id, so an
 	// organization's erasure never reaches it) and the platform content key.

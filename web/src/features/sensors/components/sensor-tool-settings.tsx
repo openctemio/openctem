@@ -27,6 +27,7 @@ import { Permission, useHasPermission } from '@/lib/permissions'
 
 import { problemKey } from '../lib/tool-settings'
 import { sourceLabel, ToolSettingsList, type T, type ToolSettingsEntry } from './tool-settings-list'
+import { EmptyState } from '@/features/shared/components/empty-state'
 
 export const TOOL_DEFAULTS_URL = '/settings/scanning/tool-defaults'
 
@@ -178,7 +179,7 @@ export function SensorToolSettingsSection({ sensorId }: { sensorId: string }) {
         </p>
       )}
       {!isLoading && !error && entries.length === 0 && (
-        <p className="text-sm text-muted-foreground">{t('sensors.toolSettings.empty')}</p>
+        <EmptyState card={false} title={t('sensors.toolSettings.empty')} />
       )}
       {entries.length > 0 && (
         <ToolSettingsList

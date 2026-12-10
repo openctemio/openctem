@@ -34,7 +34,13 @@ import Link from '@/components/link'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useTranslation } from '@/context/i18n-provider'
-import { ActorChip, DataTable, DataTableRowActions, type RowAction } from '@/features/shared'
+import {
+  ActorChip,
+  DataTable,
+  DataTableRowActions,
+  StackedCell,
+  type RowAction,
+} from '@/features/shared'
 import { Permission, useHasPermission } from '@/lib/permissions'
 import {
   invalidateScopeCache,
@@ -307,28 +313,36 @@ export function ScopeEntriesTable({
   const columns: ColumnDef<ApiScopeTarget>[] = [
     {
       accessorKey: 'pattern',
+      meta: { kind: 'name' },
       header: t('scope.col.entry', 'Entry'),
       enableHiding: false,
       cell: ({ row }) => (
         <div className="min-w-0 space-y-0.5">
-          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-            <code className="break-words rounded bg-muted px-1.5 py-0.5 text-sm">
-              <BreakText>{row.original.pattern}</BreakText>
-            </code>
-            <EntryEdgeLabel entry={row.original} />
-          </div>
-          {/* Not in the phone card's two-line title, where it was cut mid-line
-              (the card has the kind; the full sentence is in the row's Edit). */}
-          <p className="text-xs text-muted-foreground in-data-[slot=mobile-card-title]:hidden">
-            {t('scope.col.covers', 'Covers {what}', { what: coversText(row.original, t) })}
-          </p>
+          <StackedCell
+            primary={
+              <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                <code className="break-words rounded bg-muted px-1.5 py-0.5 text-sm">
+                  <BreakText>{row.original.pattern}</BreakText>
+                </code>
+                <EntryEdgeLabel entry={row.original} />
+              </div>
+            }
+            secondary={
+              // Not in the phone card's two-line title, where it was cut
+              // mid-line (the card has the kind; the full sentence is in the
+              // row's Edit).
+              <span className="in-data-[slot=mobile-card-title]:hidden">
+                {t('scope.col.covers', 'Covers {what}', { what: coversText(row.original, t) })}
+              </span>
+            }
+          />
           <ManagedByCITrust entry={row.original} />
         </div>
       ),
     },
     {
       accessorKey: 'target_type',
-      meta: { dropOrder: 2, label: t('scope.col.kind', 'Kind') },
+      meta: { kind: 'status', dropOrder: 2, label: t('scope.col.kind', 'Kind') },
       header: t('scope.col.kind', 'Kind'),
       cell: ({ row }) => (
         <div className="flex items-center gap-2 text-muted-foreground">
@@ -341,6 +355,7 @@ export function ScopeEntriesTable({
     },
     {
       accessorKey: 'status',
+      meta: { kind: 'status' },
       header: t('scope.col.status', 'Status'),
       cell: ({ row }) => {
         const e = row.original
@@ -368,6 +383,7 @@ export function ScopeEntriesTable({
     {
       accessorKey: 'max_tier',
       meta: {
+        kind: 'status',
         dropOrder: 1,
         label: t('scope.entries.deepestProbe', 'Deepest probe'),
       },
@@ -394,22 +410,28 @@ export function ScopeEntriesTable({
       // What authorizes probing, and who added it; the reason is in the
       // row's Edit (and this cell's tooltip).
       id: 'authorized_by',
+      // A sentence and the person who added the entry: free text, which the
+      // table cuts with an ellipsis (and this cell's tooltip) when room is short.
+      meta: { kind: 'text' },
       header: t('scope.col.authorizedBy', 'Authorized by'),
       cell: ({ row }) => {
         const e = row.original
         const why = e.reason || e.description
         return (
-          // Capped: a long e-mail ends in an ellipsis instead of pushing the
-          // row actions past the table's edge.
-          <div className="max-w-56 min-w-0 space-y-0.5" title={why || undefined}>
-            <p className="line-clamp-2 text-sm">{authorizedByText(e, t)}</p>
-            <ActorChip actor={e.created_by} at={e.created_at} compact className="max-w-full" />
+          <div className="min-w-0" title={why || undefined}>
+            <StackedCell
+              primary={<span className="font-normal">{authorizedByText(e, t)}</span>}
+              secondary={
+                <ActorChip actor={e.created_by} at={e.created_at} compact className="max-w-full" />
+              }
+            />
           </div>
         )
       },
     },
     {
       id: 'actions',
+      meta: { kind: 'actions' },
       enableHiding: false,
       cell: ({ row }) => (
         <DataTableRowActions

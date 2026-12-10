@@ -1,6 +1,6 @@
 # Scoping overview and cycle attacker profiles
 
-**Status: SHIPPED.** Proposal: ui `docs/ui/scoping-ia-2026-10.md` (sections 5.2
+**Status: SHIPPED.** Proposal: the scoping information-architecture proposal (archived ui repository) (sections 5.2
 and 5.3, decision D9).
 
 The Scoping overview (`/scoping` in the UI) answers one question: is our scope

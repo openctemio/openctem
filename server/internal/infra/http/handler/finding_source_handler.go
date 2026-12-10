@@ -9,7 +9,6 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/finding"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/findingsource"
-	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/pagination"
 	"github.com/openctemio/openctem/server/pkg/validator"
@@ -150,13 +149,8 @@ func (h *FindingSourceHandler) handleServiceError(w http.ResponseWriter, err err
 		apierror.NotFound("Finding Source").WriteJSON(w)
 	case errors.Is(err, findingsource.ErrCategoryNotFound):
 		apierror.NotFound("Category").WriteJSON(w)
-	case errors.Is(err, shared.ErrNotFound):
-		apierror.NotFound("Resource").WriteJSON(w)
-	case errors.Is(err, shared.ErrValidation):
-		apierror.BadRequest(err.Error()).WriteJSON(w)
 	default:
-		h.logger.Error("service error", "error", err)
-		apierror.InternalError(err).WriteJSON(w)
+		apierror.WriteServiceError(w, h.logger, err, "Resource")
 	}
 }
 

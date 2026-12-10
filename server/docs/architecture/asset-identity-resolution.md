@@ -258,7 +258,7 @@ All 5 recon parsers normalize names before sending to API (defense-in-depth):
 - httpx → URL lowercase
 - katana → URL lowercase
 
-**Key file** (sensor repository): `internal/executor/recon.go`
+**Key file** (sensor repository): the recon executor
 
 Shared normalization: the `ctis` module (sdk-go imports it)
 

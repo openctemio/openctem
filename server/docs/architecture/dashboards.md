@@ -177,7 +177,7 @@ viewer's language and opens on the dashboard.
 - `web/src/features/dashboards/api/widget-spec.ts` — spec types, catalog hook, helpers
 - `web/src/features/dashboards/components/dashboard-home.tsx` — the `/` page (switcher,
   freshness, actions); `dashboard-view.tsx` and `widget-view.tsx` — the one renderer
-  (a frame and error boundary per widget); `api/widget-adapter.ts` — widget results to
+  (a frame and error boundary per widget); `web/src/features/dashboards/api/widget-adapter.ts` — widget results to
   kit shapes and states; `landing.ts` — which dashboard `/` opens; `metrics.ts` — names,
   definitions and units of the catalog metrics (i18n namespace `dashboards`);
   `editor/` — `dashboard-editor.tsx` (grid, keyboard, undo), `widget-gallery.tsx`,
