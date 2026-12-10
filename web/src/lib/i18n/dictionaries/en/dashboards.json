@@ -191,6 +191,7 @@
   "dashboards.gallery.noteHint": "Text for context, links or instructions.",
   "dashboards.gallery.previewFailed": "No preview right now. You can still add it.",
   "dashboards.gallery.previewLater": "Add it to see your figures.",
+  "dashboards.gallery.previewWaiting": "Preview in a few seconds.",
   "dashboards.gallery.search": "Search widgets",
   "dashboards.gallery.title": "Add a widget",
   "dashboards.group.attack_surface": "Attack surface",

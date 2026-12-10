@@ -35,6 +35,7 @@ import { useTranslation } from '@/context/i18n-provider'
 import { SafeExternalLink } from '@/components/safe-external-link'
 import { cn } from '@/lib/utils'
 import { formatEpssPercentile, formatEpssScore } from '@/lib/epss'
+import { knownEpssPercentile } from '@/lib/scores'
 import { type CriticalityLevel } from '@/lib/criticality-colors'
 import { CRITICALITY_LABELS, normalizeCriticality } from '@/lib/criticality'
 import type { ExposureEvent } from '@/lib/api/exposure-types'
@@ -203,7 +204,8 @@ export function ExposureSecurityContext({ exposure, className }: ExposureSecurit
   const { t } = useTranslation()
   const criticality = asCriticalityLevel(exposure.effective_criticality)
   const showEpss = typeof exposure.epss_score === 'number' && exposure.epss_score > 0
-  const showPercentile = typeof exposure.epss_percentile === 'number'
+  const showPercentile =
+    knownEpssPercentile(exposure.epss_percentile, exposure.epss_score) !== undefined
   const hasReachability =
     typeof exposure.is_internet_accessible === 'boolean' ||
     typeof exposure.on_attack_path === 'boolean'

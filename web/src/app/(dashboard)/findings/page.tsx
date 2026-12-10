@@ -299,6 +299,7 @@ import { FINDINGS_LIST_HIDDEN_STATUSES } from '@/features/findings/lib/list-defa
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { formatNumber } from '@/lib/app-locale'
+import { knownCvss, knownEpssPercentile } from '@/lib/scores'
 
 // ============================================
 // Transform API Finding to UI Finding
@@ -341,7 +342,7 @@ function transformApiToUiFinding(api: ApiFinding): Finding {
     severity: api.severity as Severity,
     status: api.status as FindingStatus,
     subStatusId: api.sub_status_id,
-    cvss: api.cvss_score,
+    cvss: knownCvss(api.cvss_score),
     cvssVector: api.cvss_vector,
     cve: api.cve_id,
     cwe: api.cwe_ids?.[0],
@@ -422,7 +423,7 @@ function transformApiToUiFinding(api: ApiFinding): Finding {
     slaKevCapped: api.sla_kev_capped,
     // Threat Intel Enrichment (RFC-004)
     epssScore: api.epss_score,
-    epssPercentile: api.epss_percentile,
+    epssPercentile: knownEpssPercentile(api.epss_percentile, api.epss_score),
     isInKev: api.is_in_kev,
     kevDueDate: api.kev_due_date,
     kevRansomware: api.kev_ransomware,
