@@ -56,7 +56,11 @@ about 150 of.
 
 The allowlist only shrinks: the test also fails on an entry that no longer
 matches a statement. Entries marked `D-11 baseline` predate the guard and are
-being fixed area by area.
+being fixed area by area. `TestAllowlistOnlyShrinks` pins two ceilings in
+`tenantsql_test.go`: `maxBaselineEntries` (the `D-11 baseline` lines) never
+goes up, and `maxAllowlistEntries` goes up only together with a reviewed
+permanent exception. Each equals the current count, so fixing a statement
+means lowering the ceiling in the same change.
 
 ## System rows are bound to the system tenant
 

@@ -227,9 +227,7 @@ wrap-err internal/app/finding/severity_override.go:severityTarget 1
 wrap-err internal/app/finding/transitions.go:VulnerabilityService.EvaluateFindingTransitions 1
 wrap-err internal/app/finding/vulnerability_service.go:VulnerabilityService.BulkUpdateFindingsStatus 1
 wrap-err internal/app/finding/vulnerability_service.go:VulnerabilityService.CreateFinding 2
-wrap-err internal/app/finding/vulnerability_service.go:VulnerabilityService.CreateVulnerability 1
 wrap-err internal/app/finding/vulnerability_service.go:VulnerabilityService.ListFindings 2
-wrap-err internal/app/finding/vulnerability_service.go:VulnerabilityService.UpdateVulnerability 1
 wrap-err internal/app/finding/vulnerability_service.go:VulnerabilityService.updateFindingStatus 1
 wrap-err internal/app/findingimport/queued.go:Service.CommitUpload 1
 wrap-err internal/app/ingest/quarantine.go:Service.applyQuarantined 1
