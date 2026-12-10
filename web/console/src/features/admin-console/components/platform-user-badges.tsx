@@ -192,7 +192,13 @@ function markBadge(m: Mark) {
     return <TonePill key={m.key} tone={m.tone} state={m.key} label={text} className="min-w-0" />
   if (m.kind === 'role') return <Tag key={m.key} label={m.label} />
   return (
-    <SignalChip key={m.key} icon={m.icon} tone={m.alert ? 'alert' : 'neutral'} className="min-w-0">
+    <SignalChip
+      key={m.key}
+      icon={m.icon}
+      tone={m.alert ? 'alert' : 'neutral'}
+      // A long translation ends in an ellipsis inside the chip, never over the "+n" beside it.
+      className="min-w-0 overflow-hidden [&>span:first-child]:min-w-0"
+    >
       {text}
     </SignalChip>
   )
