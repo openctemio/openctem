@@ -58,20 +58,15 @@ func decodeTicketRoutes(w http.ResponseWriter, r *http.Request, dst any) bool {
 }
 
 func ticketRouteFail(w http.ResponseWriter, log *logger.Logger, err error) {
-	switch {
-	case errors.Is(err, shared.ErrNotFound):
-		apierror.NotFound("finding").WriteJSON(w)
-	case errors.Is(err, shared.ErrConflict):
-		apierror.Conflict("the ticket routes were changed by someone else; reload and try again").WriteJSON(w)
-	case errors.Is(err, shared.ErrValidation):
-		// The cause names positions, enum values and tracker project keys:
-		// it goes to the log, the person reads a fixed sentence.
+	//errmap:ok the cause names positions, enum values and tracker project keys: it goes to the log, the person reads a fixed sentence
+	if errors.Is(err, shared.ErrValidation) {
 		log.Warn("ticket routes rejected", "error", logger.SanitizeValue(err.Error()))
 		apierror.BadRequest("the ticket routes are not valid; check each route's conditions and destination").WriteJSON(w)
-	default:
-		log.Error("ticket route request failed", "error", logger.SanitizeValue(err.Error()))
-		apierror.InternalServerError("internal server error").WriteJSON(w)
+		return
 	}
+	// Not found (the finding or its asset), the stale-revision conflict with
+	// its own sentence, and anything else as a logged 500.
+	apierror.WriteServiceError(w, log, err, "Finding")
 }
 
 // GetTicketRoutes handles GET /api/v1/integrations/ticket-routes.
