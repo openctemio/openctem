@@ -5,6 +5,7 @@ import { Check, Search } from 'lucide-react'
 import { Input } from '@/components/ui/input'
 import { useTranslation } from '@/context/i18n-provider'
 import { useAssets } from '@/features/assets/hooks/use-assets'
+import { getAssetTypeLabel } from '@/features/assets/lib/asset-type-icon'
 import { useSearchQuery } from '@/hooks/use-search-query'
 import { cn } from '@/lib/utils'
 
@@ -75,7 +76,9 @@ export function AssetChooser({
                 aria-hidden
               />
               <span className="min-w-0 flex-1 break-words">{a.name}</span>
-              <span className="shrink-0 text-xs text-muted-foreground">{a.type}</span>
+              <span className="shrink-0 text-xs text-muted-foreground">
+                {getAssetTypeLabel(a.type, t)}
+              </span>
             </button>
           )
         })}

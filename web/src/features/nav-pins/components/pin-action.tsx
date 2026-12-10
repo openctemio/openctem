@@ -1,5 +1,6 @@
 'use client'
 
+import { useEffect, useRef } from 'react'
 import { Pin, PinOff } from 'lucide-react'
 import { SidebarMenuAction } from '@/components/ui/sidebar'
 import { cn } from '@/lib/utils'
@@ -16,6 +17,10 @@ import { useNavPins, type NavPin } from '../api/use-nav-pins'
  * sits on the row's hover background so it covers the row's count. Not in the phone drawer: there is no
  * hover, so every row carried a pin glyph over its count; the drawer is for
  * going somewhere, and pins are managed from a wider screen.
+ *
+ * The button is out of the Tab order: with it, every sidebar row cost two
+ * Tab presses and the sidebar alone took about 36 before the page. A keyboard
+ * person pins the focused row with P.
  */
 export function PinAction({
   pin,
@@ -30,8 +35,27 @@ export function PinAction({
   const { t } = useTranslation()
   const { isPinned, toggle } = useNavPins()
   const isMobile = useIsMobile()
-  if (isMobile) return null
+  const ref = useRef<HTMLButtonElement>(null)
   const pinned = isPinned(pin)
+  const pinKey = `${pin.kind}:${pin.ref}`
+  useEffect(() => {
+    const row = ref.current?.parentElement
+    if (!row) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== 'p' || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return
+      // Only on the row's own link or button (not a quick-view sub-row).
+      const target = e.target as HTMLElement | null
+      if (!target || target === ref.current || target.closest('[data-slot="pin-action"]')) return
+      if (target.closest('li') !== row) return
+      e.preventDefault()
+      void toggle(pin)
+    }
+    row.addEventListener('keydown', onKeyDown)
+    return () => row.removeEventListener('keydown', onKeyDown)
+    // `pin` is rebuilt on each render; its identity is kind and ref.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [toggle, pinKey])
+  if (isMobile) return null
   const name = pinned
     ? t('nav.pins.unpin', 'Unpin {name}', { name: label })
     : t('nav.pins.pin', 'Pin {name} to the top', { name: label })
@@ -43,8 +67,10 @@ export function PinAction({
           ? 'top-1 -end-1 group-hover/menu-sub-item:opacity-100'
           : 'peer-hover/menu-button:opacity-100'
       )}
+      ref={ref}
+      tabIndex={-1}
       aria-label={name}
-      title={name}
+      title={`${name} (${t('nav.pins.key', 'press P on the item')})`}
       aria-pressed={pinned}
       data-slot="pin-action"
       onClick={(e) => {

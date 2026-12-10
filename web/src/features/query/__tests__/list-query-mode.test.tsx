@@ -254,7 +254,8 @@ describe('the list search field Query mode', () => {
     await settle()
     expect(onApply).not.toHaveBeenCalled()
     expect(box()).toHaveAttribute('aria-invalid', 'true')
-    expect(screen.getByText(/Column 11\./)).toBeTruthy()
+    // A problem never carries a column number.
+    expect(screen.queryByText(/Column \d+/)).toBeNull()
     // The field selects the problem, so it scrolls there.
     expect(box().selectionStart).toBe(10)
     expect(box().selectionEnd).toBe(13)
@@ -304,9 +305,9 @@ describe('the list search field Query mode', () => {
     expect(line()).toHaveAttribute('data-drawn', '')
     expect(toolbar.querySelector('[data-slot="query-status"]')).toBeNull()
     // Long problems are cut on that one line, in full in the title.
-    const text = screen.getByText(/Unknown field\. Column 1\./)
+    const text = screen.getByText(/^Unknown field\.$/)
     expect(text).toHaveClass('truncate')
-    expect(text).toHaveAttribute('title', 'Unknown field. Column 1.')
+    expect(text).toHaveAttribute('title', 'Unknown field.')
     expect(text.parentElement).toHaveClass('flex-nowrap')
     // The fix stays a button that keeps its size, and it works.
     const fix = screen.getByRole('button', { name: 'severity' })
@@ -398,7 +399,8 @@ describe('the list search field Query mode', () => {
     expect(query()).toHaveAttribute('aria-pressed', 'true')
     expect(box().value).toBe('practice!=compliance severity=critical state=open (severity=bogus)')
     expect(box()).toHaveAttribute('aria-invalid', 'true')
-    expect(screen.getByText(/Column 11\./)).toBeTruthy()
+    // A problem never carries a column number.
+    expect(screen.queryByText(/Column \d+/)).toBeNull()
   })
 
   it('switching to Query mode by hand checks nothing more and takes the focus', async () => {

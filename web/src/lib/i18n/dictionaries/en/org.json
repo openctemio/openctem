@@ -1164,7 +1164,7 @@
   "org.teams.nameRequired": "Enter a team name",
   "org.teams.noMatch": "No teams match these filters",
   "org.teams.noMatchHint": "Try removing a filter or clearing the search.",
-  "org.teams.noTeamNote": "Members who are in no team see no assets or findings until you add them to a team or grant them an asset. Owners, admins and roles with full data access see everything.",
+  "org.teams.noTeamNote": "Members who are in no team see no assets or findings until you add them to a team or grant them an asset. Owners, admins and roles with full data access see everything, except the private assets of programs they are not part of.",
   "org.teams.noun": "teams",
   "org.teams.searchLabel": "Search teams",
   "org.teams.searchPlaceholder": "Search teams…",
