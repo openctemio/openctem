@@ -26,6 +26,11 @@ import {
 } from '@/components/ui/select'
 import { useTranslation } from '@/context/i18n-provider'
 import { getErrorMessage } from '@/lib/api/error-handler'
+import { FieldError, fieldErrorProps } from '@/features/shared/components/forms/field-error'
+import {
+  ClosureReasonSelect,
+  isClosureReasonOf,
+} from '@/features/findings/components/closure-reason-select'
 
 import { useCreateSuppression, useUpdateSuppression } from '../api/use-suppressions-api'
 import { suppressionTypeLabel, type SuppressionRule, type SuppressionType } from '../types'
@@ -44,6 +49,22 @@ interface SuppressionFormDialogProps {
 }
 
 const TYPE_OPTIONS: SuppressionType[] = ['false_positive', 'accepted_risk', 'wont_fix']
+
+/**
+ * The closure reason catalog a rule's reason comes from: false-positive
+ * justifications for a false-positive rule, accepted-risk reasons for an
+ * accepted-risk or won't-fix rule (the API's rule).
+ */
+export function reasonStatusOf(type: SuppressionType): 'false_positive' | 'accepted' {
+  return type === 'false_positive' ? 'false_positive' : 'accepted'
+}
+
+/** Which field a create refusal is about, read from the API's message. */
+export function refusedField(message: string): 'reason' | 'description' | null {
+  if (message.includes('reason_code')) return 'reason'
+  if (/description/i.test(message)) return 'description'
+  return null
+}
 
 /** Every rule ends: 90 days by default, at most 365 days ahead (API rule). */
 export const DEFAULT_RULE_DAYS = 90
@@ -100,6 +121,9 @@ export function SuppressionFormDialog({
   const [ruleId, setRuleId] = useState('')
   const [pathPattern, setPathPattern] = useState('')
   const [expiresAt, setExpiresAt] = useState('')
+  const [reasonCode, setReasonCode] = useState('')
+  const [reasonError, setReasonError] = useState<string | null>(null)
+  const [descriptionError, setDescriptionError] = useState<string | null>(null)
 
   const { trigger: triggerCreate, isMutating: isCreating } = useCreateSuppression()
   const { trigger: triggerUpdate, isMutating: isUpdating } = useUpdateSuppression(rule?.id ?? '')
@@ -115,6 +139,9 @@ export function SuppressionFormDialog({
     setToolName(start?.tool_name ?? '')
     setRuleId(start?.rule_id ?? '')
     setPathPattern(rule?.path_pattern ?? '')
+    setReasonCode('')
+    setReasonError(null)
+    setDescriptionError(null)
     setExpiresAt(
       toLocalInput(
         rule?.expires_at ?? new Date(Date.now() + DEFAULT_RULE_DAYS * DAY_MS).toISOString()
@@ -130,8 +157,27 @@ export function SuppressionFormDialog({
   const endProblem = ruleEndProblem(expiresAt)
   const canSubmit = name.trim() !== '' && hasCriteria && endProblem === null && !isSubmitting
 
+  const reasonStatus = reasonStatusOf(suppressionType)
+  const changeType = (type: SuppressionType) => {
+    setSuppressionType(type)
+    // A reason of the other catalog does not apply to the new type.
+    if (reasonCode && !isClosureReasonOf(reasonStatusOf(type), reasonCode)) setReasonCode('')
+  }
+
   const handleSubmit = async () => {
     if (!canSubmit) return
+    if (!isEdit) {
+      // Validate on submit: a new rule says why, with a reason and a note.
+      const noReason = reasonCode === ''
+      const noNote = description.trim() === ''
+      setReasonError(
+        noReason ? t('findings.approvalDialog.reasonRequired', 'Choose a reason.') : null
+      )
+      setDescriptionError(
+        noNote ? t('exceptions.form.descriptionRequired', 'Say why the rule is safe.') : null
+      )
+      if (noReason || noNote) return
+    }
     const expires = toRfc3339(expiresAt)
     try {
       if (isEdit && rule) {
@@ -147,8 +193,9 @@ export function SuppressionFormDialog({
       } else {
         await triggerCreate({
           name: name.trim(),
-          description: description.trim() || undefined,
+          description: description.trim(),
           suppression_type: suppressionType,
+          reason_code: reasonCode,
           rule_id: ruleId.trim() || undefined,
           tool_name: toolName.trim() || undefined,
           path_pattern: pathPattern.trim() || undefined,
@@ -159,6 +206,17 @@ export function SuppressionFormDialog({
       onSuccess?.()
       onOpenChange(false)
     } catch (err) {
+      const message = getErrorMessage(err, '')
+      const field = isEdit ? null : refusedField(message)
+      if (field === 'reason') {
+        setReasonError(t('findings.approvalDialog.reasonRequired', 'Choose a reason.'))
+        return
+      }
+      if (field === 'description') {
+        // The API names the note length the approval policy asks for.
+        setDescriptionError(message)
+        return
+      }
       toast.error(
         getErrorMessage(
           err,
@@ -217,7 +275,7 @@ export function SuppressionFormDialog({
                 </Label>
                 <Select
                   value={suppressionType}
-                  onValueChange={(v) => setSuppressionType(v as SuppressionType)}
+                  onValueChange={(v) => changeType(v as SuppressionType)}
                 >
                   <SelectTrigger id="suppression-type">
                     <SelectValue />
@@ -233,21 +291,41 @@ export function SuppressionFormDialog({
               </div>
             )}
 
+            {!isEdit && (
+              <ClosureReasonSelect
+                id="suppression-reason"
+                status={reasonStatus}
+                value={reasonCode}
+                onChange={(r) => {
+                  setReasonCode(r)
+                  setReasonError(null)
+                }}
+                error={reasonError}
+                required
+              />
+            )}
+
             <div className="grid gap-2">
               <Label htmlFor="suppression-desc">
                 {t('exceptions.form.description', 'Description')}
+                {!isEdit && <span className="text-destructive"> *</span>}
               </Label>
               <Textarea
                 id="suppression-desc"
+                {...fieldErrorProps('suppression-desc', descriptionError).control}
                 placeholder={t(
                   'exceptions.form.descriptionPlaceholder',
                   'Why is this finding being suppressed?'
                 )}
                 value={description}
-                onChange={(e) => setDescription(e.target.value)}
+                onChange={(e) => {
+                  setDescription(e.target.value)
+                  setDescriptionError(null)
+                }}
                 rows={2}
                 maxLength={2000}
               />
+              <FieldError {...fieldErrorProps('suppression-desc', descriptionError).message} />
             </div>
 
             <div className="rounded-lg border p-3 space-y-3">
