@@ -21,7 +21,6 @@
   "features/assets/components/property-value.tsx": 1,
   "features/components/components/component-detail-view.tsx": 2,
   "features/components/components/vex-statements-panel.tsx": 1,
-  "features/content-rules/components/content-rules-panel.tsx": 1,
   "features/dashboard/components/data-quality-view.tsx": 1,
   "features/dashboards/components/template-picker.tsx": 1,
   "features/exposures/components/exposure-type-overview.tsx": 2,
@@ -51,6 +50,5 @@
   "features/ticket-mapping/components/transform-editor.tsx": 1,
   "features/vulnerabilities/components/page/where-card.tsx": 1,
   "features/vulnerabilities/components/page/why-who.tsx": 1,
-  "features/wordlists/components/wordlists-panel.tsx": 1,
   "features/workflows/components/automation-trace-panels.tsx": 1
 }
