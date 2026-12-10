@@ -2,6 +2,7 @@
 
 import { usePathname } from 'next/navigation'
 
+import Link from '@/components/link'
 import { PageHeader, PageStack } from '@/features/shared'
 import { useTranslation } from '@/context/i18n-provider'
 import { activeAccountItem } from '@/config/account-nav'
@@ -30,6 +31,15 @@ export default function AccountPagesLayout({ children }: { children: React.React
       />
       <div data-slot="settings-column" className="flex min-w-0 max-w-settings flex-col gap-section">
         {children}
+        <p className="text-dense text-muted-foreground" data-testid="account-membership-link">
+          {t(
+            'account.area.membershipNote',
+            'Notifications, activity and connected applications belong to an organization:'
+          )}{' '}
+          <Link href="/settings/me" className="text-primary underline-offset-4 hover:underline">
+            {t('account.area.membershipLink', 'Settings, Your membership')}
+          </Link>
+        </p>
       </div>
     </PageStack>
   )

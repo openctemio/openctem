@@ -113,13 +113,21 @@ export function CreateTicketDialog({
       // error that merely contains the word "project" (e.g. "project not found",
       // permission errors) — those should surface their real message.
       const noProject = /no default project|project_key is required/i.test(message)
+      // The tracker was disconnected after the dialog opened: say it in plain
+      // words, not the API's sentence about the "tenant".
+      const noTracker = /no connected .*integration/i.test(message)
       toast.error(t('findings.createTicket.couldNot', 'Could not create ticket'), {
-        description: noProject
+        description: noTracker
           ? t(
-              'findings.createTicket.noProject',
-              'No project specified and no default project is configured. Set a default project under Settings → Integrations → Ticketing, or enter a project key here.'
+              'findings.createTicket.noTracker',
+              'No ticket tracker is connected. Connect Jira under Settings, Integrations, Ticketing first.'
             )
-          : message,
+          : noProject
+            ? t(
+                'findings.createTicket.noProject',
+                'No project specified and no default project is configured. Set a default project under Settings → Integrations → Ticketing, or enter a project key here.'
+              )
+            : message,
       })
     }
   }

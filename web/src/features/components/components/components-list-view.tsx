@@ -10,7 +10,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import type { ColumnDef } from '@tanstack/react-table'
-import { Download, MoreHorizontal, Package, RefreshCw, Upload } from 'lucide-react'
+import { Download, MoreHorizontal, Package, RefreshCw, Upload, Users } from 'lucide-react'
+import { useDataReach, useScopedEmptyText } from '@/features/shared/hooks/use-scoped-empty'
 import Link from '@/components/link'
 import { Main } from '@/components/layout'
 import { Button } from '@/components/ui/button'
@@ -81,6 +82,7 @@ const PANEL_ID = 'component-filters'
 
 export function ComponentsListView() {
   const { t } = useTranslation()
+  const scopedEmpty = useScopedEmptyText('components', useDataReach())
   const router = useRouter()
   const { can } = usePermissions()
   const list = useListParams<ComponentFilterName>({
@@ -592,18 +594,23 @@ export function ComponentsListView() {
               emptyState={{
                 nothingYet: (
                   <EmptyState
-                    icon={Package}
-                    title={t('components.empty.title', 'No components yet')}
-                    description={t(
-                      'components.empty.description',
-                      'Components appear when a sensor runs an SCA tool, a CI job uploads a report, or you import an SBOM (CycloneDX or SPDX JSON).'
-                    )}
+                    icon={scopedEmpty ? Users : Package}
+                    title={scopedEmpty?.title ?? t('components.empty.title', 'No components yet')}
+                    description={
+                      scopedEmpty?.description ??
+                      t(
+                        'components.empty.description',
+                        'Components appear when a sensor runs an SCA tool, a CI job uploads a report, or you import an SBOM (CycloneDX or SPDX JSON).'
+                      )
+                    }
                     action={
-                      <Button variant="outline" size="sm" asChild>
-                        <Link href="/sensors">
-                          {t('components.empty.sensors', 'Set up a sensor')}
-                        </Link>
-                      </Button>
+                      scopedEmpty ? undefined : (
+                        <Button variant="outline" size="sm" asChild>
+                          <Link href="/sensors">
+                            {t('components.empty.sensors', 'Set up a sensor')}
+                          </Link>
+                        </Button>
+                      )
                     }
                   />
                 ),

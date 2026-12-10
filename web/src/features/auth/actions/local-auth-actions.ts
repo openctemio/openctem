@@ -329,6 +329,9 @@ export async function registerAction(
       success: false,
       error: error instanceof Error ? error.message : 'Registration failed',
       code: (error as { code?: unknown } | null)?.code as string | undefined,
+      ...(typeof (error as { retryAfter?: unknown } | null)?.retryAfter === 'string'
+        ? { retryAfter: (error as { retryAfter: string }).retryAfter }
+        : {}),
     }
   }
 }
