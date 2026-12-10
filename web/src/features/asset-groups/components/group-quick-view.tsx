@@ -2,6 +2,7 @@
 
 import { AssetStatusBadge } from '@/features/asset-lifecycle/components/asset-status-badge'
 import { CriticalityBadge } from '@/features/assets/components/classification-badges'
+import { ClampedText, DESCRIPTION_LINES } from '@/features/shared/components/clamped-text'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import {
@@ -296,9 +297,14 @@ export function GroupQuickView({
           <DetailSections>
             {group.description && (
               <DetailSection title={t('assetGroups.basic.description', 'Description')}>
-                <p className="text-sm leading-relaxed whitespace-pre-wrap text-muted-foreground">
+                <ClampedText
+                  as="p"
+                  lines={DESCRIPTION_LINES}
+                  keepLines
+                  className="text-sm leading-relaxed text-muted-foreground"
+                >
                   {group.description}
-                </p>
+                </ClampedText>
               </DetailSection>
             )}
 

@@ -1,6 +1,6 @@
 'use client'
 
-import { ClampedText } from '@/features/shared/components/clamped-text'
+import { ClampedText, TITLE_LINES } from '@/features/shared/components/clamped-text'
 import { formatPercent } from '@/lib/format-metric'
 import { useState, useMemo } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
@@ -78,6 +78,7 @@ import {
 import type { StatusTone } from '@/lib/status-colors'
 import { useTranslation } from '@/context/i18n-provider'
 import { formatDate } from '@/lib/app-locale'
+import { formatCount } from '@/lib/format-metric'
 
 // ── Local view types ──────────────────────────────────────────────────────────
 
@@ -218,7 +219,9 @@ function FrameworkCard({
     >
       <CardHeader className="flex flex-row items-start justify-between gap-4 space-y-0">
         <div className="min-w-0 space-y-1.5">
-          <CardTitle>{fw.name}</CardTitle>
+          <CardTitle>
+            <ClampedText lines={TITLE_LINES}>{fw.name}</ClampedText>
+          </CardTitle>
           <CardDescription>
             <ClampedText lines={2}>{fw.description}</ClampedText>
           </CardDescription>
@@ -456,11 +459,12 @@ export default function CompliancePage() {
   const columns: ColumnDef<ControlRow>[] = [
     {
       accessorKey: 'title',
+      meta: { kind: 'name' },
       header: ({ column }) => <DataTableColumnHeader column={column} title="Control" />,
       cell: ({ row }) => (
         <div className="min-w-0">
-          <p className="font-medium">{row.original.title}</p>
-          <p className="text-xs text-muted-foreground">
+          <p className="truncate font-medium">{row.original.title}</p>
+          <p className="truncate text-xs text-muted-foreground">
             <span className="font-mono">{row.original.controlId}</span>
             {row.original.category ? `, ${row.original.category}` : ''}
           </p>
@@ -469,30 +473,35 @@ export default function CompliancePage() {
     },
     {
       accessorKey: 'frameworkName',
+      meta: { kind: 'status' },
       header: 'Framework',
       cell: ({ row }) => <Tag label={row.original.frameworkName} />,
     },
     {
       accessorKey: 'status',
+      meta: { kind: 'status' },
       header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
       cell: ({ row }) => <ControlStatusBadge status={row.original.status} />,
     },
     {
       accessorKey: 'priority',
+      meta: { kind: 'status' },
       header: ({ column }) => <DataTableColumnHeader column={column} title="Priority" />,
       cell: ({ row }) => <ControlPriorityTag priority={row.original.priority} />,
     },
     {
       accessorKey: 'evidenceCount',
+      meta: { kind: 'number' },
       header: ({ column }) => <DataTableColumnHeader column={column} title="Evidence" />,
       cell: ({ row }) => (
         <span className="text-sm tabular-nums text-muted-foreground">
-          {row.original.evidenceCount}
+          {formatCount(row.original.evidenceCount)}
         </span>
       ),
     },
     {
       id: 'actions',
+      meta: { kind: 'actions' },
       enableSorting: false,
       enableHiding: false,
       cell: ({ row }) => (

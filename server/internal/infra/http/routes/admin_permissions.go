@@ -54,6 +54,7 @@ var adminRoutePermissions = map[string]platformauthz.Permission{
 	"GET /api/v1/admin/auth/idp":                                             routePublic,
 	"GET /api/v1/admin/auth/validate":                                        routeSelf,
 	"GET /api/v1/admin/configuration":                                        platformauthz.ConsoleRead,
+	"GET /api/v1/admin/keys":                                                 platformauthz.SettingsRead,
 	"GET /api/v1/admin/console-sessions/":                                    platformauthz.AdminsRead,
 	"GET /api/v1/admin/content-catalog/":                                     platformauthz.SettingsRead,
 	"GET /api/v1/admin/content-catalog/packages":                             platformauthz.SettingsRead,

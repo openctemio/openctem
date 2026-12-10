@@ -26,6 +26,10 @@ type Repository interface {
 	// Create creates a new scan workflow.
 	Create(ctx context.Context, template *Workflow) error
 
+	// CreateWithSteps creates a new scan workflow and its steps
+	// (template.Steps) in one transaction: on any failure nothing is stored.
+	CreateWithSteps(ctx context.Context, template *Workflow) error
+
 	// GetByID retrieves a template by ID.
 	GetByID(ctx context.Context, id shared.ID) (*Workflow, error)
 

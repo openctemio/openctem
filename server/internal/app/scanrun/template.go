@@ -128,21 +128,9 @@ func (s *Service) CloneSystemTemplate(ctx context.Context, input CloneSystemTemp
 		}
 	}
 
-	// Create the cloned template
-	if err := s.templateRepo.Create(ctx, clone); err != nil {
+	// The cloned workflow and its steps are stored in one transaction.
+	if err := s.templateRepo.CreateWithSteps(ctx, clone); err != nil {
 		return nil, err
-	}
-
-	// Create cloned steps
-	if len(clone.Steps) > 0 {
-		if err := s.stepRepo.CreateBatch(ctx, clone.Steps); err != nil {
-			// Cleanup on failure
-			stepsErr := fmt.Errorf("failed to create cloned steps: %w", err)
-			if delErr := s.templateRepo.Delete(ctx, clone.ID); delErr != nil {
-				stepsErr = errors.Join(stepsErr, fmt.Errorf("remove partial clone: %w", delErr))
-			}
-			return nil, stepsErr
-		}
 	}
 
 	s.recordLineage(ctx, tenantID, clone.ID, systemTemplate)
@@ -474,11 +462,6 @@ func (s *Service) CloneTemplate(ctx context.Context, input CloneTemplateInput) (
 		}
 	}
 
-	// Create the new template
-	if err := s.templateRepo.Create(ctx, newTemplate); err != nil {
-		return nil, err
-	}
-
 	// Clone all steps
 	for _, originalStep := range original.Steps {
 		step, err := scanworkflow.NewStep(newTemplate.ID, originalStep.StepKey, originalStep.Name, originalStep.StepOrder, originalStep.Capabilities)
@@ -504,10 +487,12 @@ func (s *Service) CloneTemplate(ctx context.Context, input CloneTemplateInput) (
 		step.PreferTools = append([]string(nil), originalStep.PreferTools...)
 		step.RunPolicy = originalStep.RunPolicy.Clone()
 
-		if err := s.stepRepo.Create(ctx, step); err != nil {
-			return nil, err
-		}
 		newTemplate.Steps = append(newTemplate.Steps, step)
+	}
+
+	// The new workflow and its steps are stored in one transaction.
+	if err := s.templateRepo.CreateWithSteps(ctx, newTemplate); err != nil {
+		return nil, err
 	}
 
 	if original.IsSystemTemplate {
