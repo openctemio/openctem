@@ -50,6 +50,7 @@ import { isWebAuthnSupported } from '../lib/webauthn'
 import { securityKeyErrorMessage } from '../lib/security-key-errors'
 import { formatDateTime } from '@/lib/app-locale'
 import { BreakText } from '@/features/shared/components/break-text'
+import { EmptyState } from '@/features/shared/components/empty-state'
 
 const NAME_MAX = 64
 
@@ -154,9 +155,14 @@ export function SecurityKeysPanel({
             </Alert>
           )}
           {keys.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              {t('admin.keys.empty', 'No security key registered yet.')}
-            </p>
+            <EmptyState
+              icon={KeyRound}
+              title={t('admin.keys.empty', 'No security keys yet')}
+              description={t(
+                'admin.keys.emptyHint',
+                'Register a security key or passkey to sign in to the console with it.'
+              )}
+            />
           ) : (
             <ul className="divide-y rounded-md border">
               {keys.map((k) => (

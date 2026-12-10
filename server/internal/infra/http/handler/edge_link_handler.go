@@ -266,7 +266,6 @@ func (h *EdgeLinkHandler) handleError(w http.ResponseWriter, err error) {
 	case errors.Is(err, edgesync.ErrUnavailable):
 		apierror.ServiceUnavailable("Secret encryption is not configured on this server.").WriteJSON(w)
 	default:
-		h.logger.Error("edge link service error", "error", logger.SanitizeError(err))
-		apierror.InternalError(err).WriteJSON(w)
+		apierror.WriteServiceError(w, h.logger, err, "")
 	}
 }

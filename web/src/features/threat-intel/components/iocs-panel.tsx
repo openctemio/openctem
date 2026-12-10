@@ -459,9 +459,13 @@ function IOCMatchesSection({ iocId }: { iocId: string }) {
       {isLoading ? (
         <Skeleton className="h-12 w-full" />
       ) : matches.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          {t('threatIntel.iocs.matches.empty', 'No live event has matched this indicator yet.')}
-        </p>
+        <EmptyState
+          card={false}
+          title={t(
+            'threatIntel.iocs.matches.empty',
+            'No live event has matched this indicator yet'
+          )}
+        />
       ) : (
         <ul className="divide-y rounded-lg border">
           {matches.map((m) => (

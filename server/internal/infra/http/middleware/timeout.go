@@ -76,7 +76,7 @@ func TimeoutWithLogger(timeout time.Duration, log *logger.Logger) func(http.Hand
 						tw.written = true
 						tw.mu.Unlock()
 						if !handled {
-							http.Error(tw.ResponseWriter, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+							apierror.InternalServerError("").WriteJSON(tw.ResponseWriter)
 							return
 						}
 					}

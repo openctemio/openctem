@@ -17,6 +17,8 @@ package threatalert
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/outbox"
@@ -248,7 +250,9 @@ func (p *Planner) fanOut(ctx context.Context, st *Stats, deadline time.Time) err
 			next = e.ID
 		}
 		if err := p.fanOutPage(ctx, events[:ready]); err != nil {
-			_ = p.store.SetPlannerCursor(ctx, cursor)
+			if curErr := p.store.SetPlannerCursor(ctx, cursor); curErr != nil {
+				return errors.Join(err, fmt.Errorf("save planner cursor: %w", curErr))
+			}
 			return err
 		}
 		st.Events += ready

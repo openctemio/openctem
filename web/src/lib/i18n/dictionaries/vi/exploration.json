@@ -24,7 +24,7 @@
   "exploration.blocked.refused": "Bị các bước kiểm tra quét từ chối; sẽ kiểm tra lại sau",
   "exploration.card.ask": "Hỏi",
   "exploration.card.because": "Vì: {reason}",
-  "exploration.card.empty": "Chưa có bước tiếp theo nào cho tài sản này.",
+  "exploration.card.empty": "Chưa có bước tiếp theo nào cho tài sản này",
   "exploration.card.seeAll": "Xem tất cả",
   "exploration.card.title": "Bước tiếp theo",
   "exploration.description": "Các bước tiếp theo nền tảng lên kế hoạch để tìm hiểu thêm về bề mặt tấn công của bạn, và những gì chúng tìm thấy.",

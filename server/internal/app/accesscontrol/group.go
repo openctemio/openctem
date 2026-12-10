@@ -6,6 +6,7 @@ package accesscontrol
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -168,7 +169,7 @@ func (s *GroupService) CreateGroup(ctx context.Context, input CreateGroupInput, 
 		return nil, fmt.Errorf("failed to check slug existence: %w", err)
 	}
 	if exists {
-		return nil, fmt.Errorf("%w: slug '%s' is already taken in this tenant", shared.ErrValidation, input.Slug)
+		return nil, fmt.Errorf("%w: slug '%s' is already taken in this tenant", shared.ErrAlreadyExists, input.Slug)
 	}
 
 	// Create group
@@ -208,8 +209,11 @@ func (s *GroupService) CreateGroup(ctx context.Context, input CreateGroupInput, 
 	}, actx)
 	if err != nil {
 		// Rollback group creation
-		_ = s.repo.Delete(ctx, g.TenantID(), g.ID())
-		return nil, fmt.Errorf("failed to add creator as group owner: %w", err)
+		ownerErr := fmt.Errorf("failed to add creator as group owner: %w", err)
+		if delErr := s.repo.Delete(ctx, g.TenantID(), g.ID()); delErr != nil {
+			ownerErr = errors.Join(ownerErr, fmt.Errorf("remove partial group: %w", delErr))
+		}
+		return nil, ownerErr
 	}
 
 	s.logger.Info("group created", "id", g.ID().String(), "name", g.Name())
@@ -297,7 +301,7 @@ func (s *GroupService) UpdateGroup(ctx context.Context, groupID string, input Up
 			return nil, fmt.Errorf("failed to check slug existence: %w", err)
 		}
 		if exists {
-			return nil, fmt.Errorf("%w: slug '%s' is already taken", shared.ErrValidation, *input.Slug)
+			return nil, fmt.Errorf("%w: slug '%s' is already taken", shared.ErrAlreadyExists, *input.Slug)
 		}
 		if err := g.UpdateSlug(*input.Slug); err != nil {
 			return nil, err
