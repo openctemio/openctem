@@ -15,6 +15,7 @@ import { MetricStrip, type MetricStripItem } from '@/features/shared/components/
 import { formatCount, formatMetric } from '@/lib/format-metric'
 import { safeHref } from '@/lib/safe-href'
 import { cn } from '@/lib/utils'
+import { EmptyState } from '@/features/shared/components/empty-state'
 import { changeOf } from './compare'
 import { DeltaText } from './viz-parts'
 import type { BriefChip, BriefResult, KpisResult, LeverRow, LeversResult } from './types'
@@ -104,12 +105,14 @@ export function LeversViz({ result }: { result: LeversResult }) {
   const sentence = useLeverSentence()
   if (result.levers.length === 0) {
     return (
-      <p className="text-sm text-muted-foreground">
-        {t(
-          'dashboardKit.levers.none',
-          'Nothing stands out: no known-exploited, past-SLA or single-fix work in this scope.'
+      <EmptyState
+        card={false}
+        title={t('dashboardKit.levers.noneTitle', 'Nothing stands out')}
+        description={t(
+          'dashboardKit.levers.noneHint',
+          'No known-exploited, past-SLA or single-fix work in this scope.'
         )}
-      </p>
+      />
     )
   }
   return (

@@ -108,6 +108,7 @@ const (
 	codeInvitationOtherAddress  apierror.Code = "INVITATION_FOR_ANOTHER_ADDRESS"
 	codeMembershipReactivate    apierror.Code = "MEMBERSHIP_SUSPENDED_REACTIVATE"
 	codeInviteeNotOnVerifiedDom apierror.Code = "INVITEE_NOT_ON_VERIFIED_DOMAIN"
+	codeOrgURLNotAvailable      apierror.Code = "ORGANIZATION_URL_NOT_AVAILABLE"
 	codeInviteeDomainNotAllowed apierror.Code = "INVITEE_DOMAIN_NOT_ALLOWED"
 	codeInvitationNoLongerValid apierror.Code = "INVITATION_NO_LONGER_VALID"
 	codePersonalAccountsBlocked apierror.Code = "PERSONAL_ACCOUNTS_BLOCKED"
@@ -135,6 +136,10 @@ var authErrorTable = []authErrorEntry{
 	{e(auth.ErrSSOBreakGlassNeedsMFA), http.StatusForbidden, codeSSOBreakGlassNeedsMFA, "This organization requires SSO sign-in. Owner access with a password needs two-factor authentication: turn it on for your account and sign in again, or sign in through your identity provider.", ""},
 	{e(auth.ErrSignupSSORequired, auth.ErrSSORequired), http.StatusForbidden, CodeSignupSSORequired, "Your organization requires single sign-on. Sign in through your identity provider.", "sso_required"},
 	{e(auth.ErrTenantCreationDisabled), http.StatusForbidden, codeTenantCreationDisabled, "Organizations are created by the application administrator.", ""},
+	// One answer for a taken and a reserved organization URL, on sign-up,
+	// on creating another organization and on renaming one: it names no
+	// slug and no organization.
+	{e(auth.ErrTeamURLNotAvailable, tenantapp.ErrSlugNotAvailable), http.StatusConflict, codeOrgURLNotAvailable, "This URL is not available. Choose another one.", ""},
 	{e(tenantdom.ErrBreakGlassMembership), http.StatusConflict, codeAccountCannotJoinOrg, "This account cannot be a member of an organization.", ""},
 	{e(auth.ErrEmailAlreadyExists), http.StatusConflict, codeEmailAlreadyExists, "Email already exists.", ""},
 	{e(auth.ErrInvalidResetToken), http.StatusBadRequest, codeInvalidResetToken, "Invalid or expired reset token.", ""},

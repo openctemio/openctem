@@ -151,8 +151,8 @@ checklist: the `web-change` skill in the repository root `.claude/skills/`.
 
 ### Data Fetching
 
-- Server Components for reads (default), Server Actions for mutations
-- SWR for client-side fetching, `mutate()` to invalidate after mutations
+- Reads and mutations go through the API client (`src/lib/api/client.ts`) from client components: SWR for reads (shared config in `src/lib/swr-config.tsx`), `mutate()` to invalidate after mutations (`src/lib/swr-mutate.ts`)
+- Server Actions (`'use server'`) are used only for the sign-in, account-space and SSO flows that set cookies (`src/features/auth/actions/`, `src/features/sso/actions/`), not for ordinary data
 - Always paginate list endpoints (`page` + `per_page` on most lists; check the endpoint)
 - Typed search (search boxes, pickers, filter-as-you-type) reaches a request only as
   `useSearchQuery(input).term` (`src/hooks/use-search-query.ts`: 300 ms debounce, 2-char
@@ -299,7 +299,7 @@ npm run validate     # type-check + lint
 
 ---
 
-**Last Updated**: 2026-03-17
+**Last Updated**: 2026-12-08
 
 <!-- BEGIN:nextjs-agent-rules -->
 

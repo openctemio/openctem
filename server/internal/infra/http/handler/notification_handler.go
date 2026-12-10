@@ -382,11 +382,8 @@ func (h *NotificationHandler) handleServiceError(w http.ResponseWriter, err erro
 		apierror.NotFound("notification").WriteJSON(w)
 	case errors.Is(err, shared.ErrValidation):
 		apierror.ValidationFailed(err.Error(), nil).WriteJSON(w)
-	case errors.Is(err, shared.ErrNotFound):
-		apierror.NotFound("resource").WriteJSON(w)
 	default:
-		h.logger.Error("notification handler error", "error", err)
-		apierror.InternalError(err).WriteJSON(w)
+		apierror.WriteServiceError(w, h.logger, err, "resource")
 	}
 }
 

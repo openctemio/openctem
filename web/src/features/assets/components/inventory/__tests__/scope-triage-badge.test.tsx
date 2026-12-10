@@ -8,7 +8,9 @@ const chip = () => document.querySelector('[data-slot="tone-chip"]') as HTMLElem
 
 describe('ScopeTriageBadge', () => {
   it('reads the gate in the attention tones: in scope, not in scope, excluded, unknown', () => {
-    const { rerender } = render(<ScopeTriageBadge triage={{ ...base, scanAllowed: true }} />)
+    const { rerender } = render(
+      <ScopeTriageBadge triage={{ ...base, scanAllowed: true, scopeStatus: 'in_scope' }} />
+    )
     expect(screen.getByText('In scope')).toBeInTheDocument()
     expect(chip().dataset.tone).toBe('ok')
     rerender(
@@ -33,6 +35,34 @@ describe('ScopeTriageBadge', () => {
     expect(chip().dataset.tone).toBe('neutral')
     rerender(<ScopeTriageBadge triage={undefined} />)
     expect(screen.getByText('-')).toBeInTheDocument()
+  })
+
+  it('says In scope only when a scope entry covers the asset', () => {
+    // Scans reach it (the setting for assets outside scope), no entry covers it.
+    const { rerender } = render(
+      <ScopeTriageBadge triage={{ ...base, scanAllowed: true, scopeStatus: 'not_covered' }} />
+    )
+    expect(screen.queryByText('In scope')).toBeNull()
+    expect(screen.getByText('Not in scope')).toBeInTheDocument()
+    expect(chip().dataset.tone).toBe('caution')
+    expect(chip().title).toMatch(/No scope entry covers it/)
+    rerender(<ScopeTriageBadge triage={{ ...base, scanAllowed: true, scopeStatus: 'internal' }} />)
+    expect(screen.getByText('Internal')).toBeInTheDocument()
+    rerender(
+      <ScopeTriageBadge
+        triage={{
+          ...base,
+          scanAllowed: false,
+          scanRefusalCode: 'excluded',
+          scopeStatus: 'excluded',
+        }}
+      />
+    )
+    expect(screen.getByText('Excluded')).toBeInTheDocument()
+    // An answer without the scope status never claims coverage.
+    rerender(<ScopeTriageBadge triage={{ ...base, scanAllowed: true }} />)
+    expect(screen.queryByText('In scope')).toBeNull()
+    expect(screen.getByText('Can be scanned')).toBeInTheDocument()
   })
 
   it('shortens the guardrail hold and keeps its full reason in the tooltip', () => {

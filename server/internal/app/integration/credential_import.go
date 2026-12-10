@@ -451,7 +451,9 @@ func (s *CredentialImportService) reactivateCredential(
 		fmt.Sprintf("Reactivated via import (source: %s)", cred.GetSourceString()),
 	)
 	if err == nil {
-		_ = s.historyRepo.Create(ctx, history)
+		if herr := s.historyRepo.Create(ctx, history); herr != nil {
+			s.logger.Warn("record state history failed", "error", logger.SanitizeError(herr))
+		}
 	}
 
 	s.logger.Warn("credential reactivated after resolution",
@@ -1534,7 +1536,9 @@ func (s *CredentialImportService) ReactivateCredential(ctx context.Context, tena
 		"Reactivated manually",
 	)
 	if err == nil {
-		_ = s.historyRepo.Create(ctx, history)
+		if herr := s.historyRepo.Create(ctx, history); herr != nil {
+			s.logger.Warn("record state history failed", "error", logger.SanitizeError(herr))
+		}
 	}
 
 	s.logger.Info("credential reactivated",
@@ -1622,7 +1626,9 @@ func (s *CredentialImportService) changeCredentialStateAudited(ctx context.Conte
 		notes,
 	)
 	if err == nil {
-		_ = s.historyRepo.Create(ctx, history)
+		if herr := s.historyRepo.Create(ctx, history); herr != nil {
+			s.logger.Warn("record state history failed", "error", logger.SanitizeError(herr))
+		}
 	}
 
 	s.logger.Info("credential state changed",

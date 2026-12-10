@@ -46,6 +46,9 @@ type Gen struct {
 	Attempt int
 	Style   Style
 	Enums   map[string][]string
+	// SystemKind: the table has a system/built-in flag, so its rows can be
+	// platform rows (is_default is then forced off as well).
+	SystemKind bool
 }
 
 var (
@@ -54,8 +57,67 @@ var (
 	reSecretish   = regexp.MustCompile(`(token|secret|password|passwd|private_key|api_key|key_hash|hash|digest|fingerprint|signature|sha256|nonce|salt|checksum)`)
 )
 
-// Value returns the literal for one column (nil = NULL).
+var (
+	// reSystemFlag names the columns that mark a row as the platform's own
+	// (built-in, system, global, shared with every organization, run by the
+	// platform). Sharing inside one organization (shared_with_org) is not one.
+	reSystemFlag = regexp.MustCompile(`^((is_)?(system|builtin|built_in|global|platform)(_.*)?|is_shared)$`)
+	// reMarkerCol names the columns whose value can say "platform-owned".
+	reMarkerCol = regexp.MustCompile(`(^|_)(scope|visibility|ownership|owner_type|owner_kind|origin|level)$`)
+	// platformMarkers are the values that put a row in the platform's hands.
+	platformMarkers = map[string]bool{"instance": true, "platform": true, "system": true, "global": true, "builtin": true, "built_in": true}
+)
+
+// systemValue forces the columns that would make a generated row look like
+// a platform row: every system/built-in/global/shared/platform flag is false,
+// and is_default too on a table whose rows can be system rows (a system
+// default applies to every organization). ok=false: no override.
+func systemValue(g Gen) (any, bool) {
+	c := g.Col
+	if c.UDT != udtBool {
+		return nil, false
+	}
+	if reSystemFlag.MatchString(c.Name) || (g.SystemKind && c.Name == "is_default") {
+		return "false", true
+	}
+	return nil, false
+}
+
+// tenantLabels drops the platform marker values of a scope-like column
+// (scope = 'instance', visibility = 'system'), keeping at least one value.
+func tenantLabels(c *Column, labels []string) []string {
+	if !reMarkerCol.MatchString(c.Name) {
+		return labels
+	}
+	out := make([]string, 0, len(labels))
+	for _, l := range labels {
+		if !platformMarkers[strings.ToLower(l)] {
+			out = append(out, l)
+		}
+	}
+	if len(out) == 0 {
+		return labels
+	}
+	return out
+}
+
+// Value returns the literal for one column (nil = NULL). Never a value that
+// marks the row as a platform row (systemValue, tenantLabels).
 func (v *ValueGen) Value(g Gen) any {
+	if val, ok := systemValue(g); ok {
+		return val
+	}
+	val := v.value(g)
+	if s, ok := val.(string); ok && reMarkerCol.MatchString(g.Col.Name) && platformMarkers[strings.ToLower(s)] {
+		if !g.Col.NotNull {
+			return nil
+		}
+		return seedWord
+	}
+	return val
+}
+
+func (v *ValueGen) value(g Gen) any {
 	c := g.Col
 	if g.Style == StyleMin && !c.NotNull {
 		return nil
@@ -80,16 +142,18 @@ func (v *ValueGen) Value(g Gen) any {
 func enumValue(g Gen) (any, bool) {
 	c := g.Col
 	if labels, ok := g.Enums[c.UDT]; ok && len(labels) > 0 {
+		labels = tenantLabels(c, labels)
 		return labels[(g.Row+g.Attempt*3+colHash(c.Name))%len(labels)], true
 	}
+	enum := tenantLabels(c, c.Enum)
 	switch {
-	case len(c.Enum) > 0 && c.Subset:
+	case len(enum) > 0 && c.Subset:
 		if g.Style == StyleMin || g.Attempt > 0 {
 			return "{}", true
 		}
-		return pqArray(c.Enum[:1+(g.Row%len(c.Enum))]), true
-	case len(c.Enum) > 0:
-		return c.Enum[(g.Row+g.Attempt)%len(c.Enum)], true
+		return pqArray(enum[:1+(g.Row%len(enum))]), true
+	case len(enum) > 0:
+		return enum[(g.Row+g.Attempt)%len(enum)], true
 	}
 	return nil, false
 }
@@ -97,7 +161,7 @@ func enumValue(g Gen) (any, bool) {
 type scalarGen func(v *ValueGen, g Gen, plain bool) any
 
 var scalarGens = map[string]scalarGen{
-	"bool":         func(_ *ValueGen, g Gen, _ bool) any { return strconv.FormatBool((g.Row+g.Attempt)%2 == 0) },
+	udtBool:        func(_ *ValueGen, g Gen, _ bool) any { return strconv.FormatBool((g.Row+g.Attempt)%2 == 0) },
 	udtUUID:        func(v *ValueGen, g Gen, _ bool) any { return v.uuid(g.Table, g.Col.Name, g.Row, g.Attempt) },
 	udtInt2:        func(v *ValueGen, g Gen, _ bool) any { return v.number(g) },
 	udtInt4:        func(v *ValueGen, g Gen, _ bool) any { return v.number(g) },
@@ -176,6 +240,7 @@ func (v *ValueGen) number(g Gen) string {
 	if c.Max != nil {
 		hi = *c.Max
 	}
+	lo, hi = rateAndCounterBounds(name, c.UDT, lo, hi)
 	if c.UDT == "numeric" && hi > 1e6 {
 		hi = 999999
 	}
@@ -199,6 +264,30 @@ func (v *ValueGen) number(g Gen) string {
 		x += 0.5
 	}
 	return strconv.FormatFloat(x, 'f', -1, 64)
+}
+
+// Run counters: a part (successful_runs, failed_runs, ...) is at most
+// runPartMax and a total at least runTotalMin, so the parts of one row never
+// add up to more than its total, however many parts a table has.
+const (
+	runPartMax  = 250
+	runTotalMin = 4 * runPartMax
+)
+
+// rateAndCounterBounds narrows the range of rate and run-counter columns
+// whose relation a single-column CHECK cannot express (or that have no CHECK):
+// a fractional *_rate is a share in 0..1, never a percentage, and run counters
+// stay consistent with their total.
+func rateAndCounterBounds(name, udt string, lo, hi float64) (float64, float64) {
+	switch {
+	case strings.HasSuffix(name, "_rate") && !isIntType(udt):
+		return math.Max(lo, 0), math.Min(hi, 1)
+	case name == "total_runs":
+		return math.Max(lo, runTotalMin), math.Max(hi, runTotalMin)
+	case strings.HasSuffix(name, "_runs"):
+		return math.Max(lo, 0), math.Min(hi, runPartMax)
+	}
+	return lo, hi
 }
 
 func (v *ValueGen) timeVal(g Gen, plain bool) string {

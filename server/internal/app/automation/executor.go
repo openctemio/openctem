@@ -1169,7 +1169,11 @@ func (e *WorkflowExecutor) failRun(runID shared.ID, reason string) {
 	defer cancel()
 	if run, err := e.runRepo.GetByID(ctx, runID); err == nil && !run.Status.IsTerminal() {
 		run.Fail(reason)
-		_ = e.runRepo.Update(ctx, run)
+		if err := e.runRepo.Update(ctx, run); err != nil {
+			e.logger.Error("mark workflow run failed", "run_id", runID.String(), "error", logger.SanitizeError(err))
+		}
+	} else if err != nil {
+		e.logger.Error("load workflow run to mark it failed", "run_id", runID.String(), "error", logger.SanitizeError(err))
 	}
 }
 

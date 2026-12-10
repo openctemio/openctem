@@ -185,9 +185,12 @@ its ellipsis). Widths hold the cell padding, so the visible columns' widths add 
 A second label beside the name in the same cell (an asset's type) is shown only when the cell has
 room for both (the cell is a size container): at the floor the name gets the width, and the label moves
 into the name's tooltip.
-A cell's second fact (a reason or a time under a state, marks under a name) goes on a line under its
-first (`StackedCell`; `secondaryLines={2}` lets a reason wrap rather than end in an ellipsis), never
-cut beside it. A cell shows one status chip at most (the worst of what it knows, the rest in its hover
+A cell's second fact (a reason or a time beside a state, a description beside a name) is drawn by
+`StackedCell`. In a table row at the default (40 px) or compact (32 px) density it follows the first on
+the same line, muted, and gives way first: it takes only the room the first leaves and ends in its
+ellipsis with its full text in the cell's title (two lines in a 40 px row touched the row's edges). At
+the comfortable (52 px) density, in a phone card and outside a table it goes on a line under the first
+(`secondaryLines={2}` lets a reason wrap there rather than end in an ellipsis). A cell shows one status chip at most (the worst of what it knows, the rest in its hover
 text), a list of names shows the first ones then "+N" with all of them on hover, and a value no row
 reports is a quiet dash with the words in its hover text.
 
@@ -314,7 +317,8 @@ Every page, top to bottom:
      rather than leaving the button alone on a row).
    - Actions (children): at most **one primary** button (`size="sm"`) plus up
      to **two** `variant="outline"` buttons. Anything more goes into a `⋯`
-     "More" dropdown. Icon-only buttons need `aria-label` and a tooltip.
+     "More" dropdown. Icon-only buttons are `IconButton` (see "Keyboard and
+     screen readers" under Lists and tables).
    - **Every header action has an icon** (a lucide icon before its label).
      Below 640px the header shows each one as a square icon button (its label
      stays its accessible name), so the title keeps its line: a text-only
@@ -1149,6 +1153,35 @@ and no page rebuilds:
     and a title row line whose start is empty.
 - A column whose value is the same on every row of the current lens (Status under Pending) is left out on
   that lens. Anything an AI proposed keeps its AI mark in the row, on the card and in the dialogs.
+
+### Keyboard and screen readers
+
+- **An icon-only button is `IconButton`** (`components/ui/icon-button.tsx`).
+  Its `label` is required (TypeScript refuses a call without one), already
+  translated and in plain words ("Close", "Refresh", "Remove {name}"); it is
+  both the accessible name and the tooltip, so the two never differ. A
+  tooltip alone is not a name: a screen reader would say "button" and
+  nothing else. A small remove control inside a chip keeps its own markup
+  and takes an `aria-label` ("Remove {name}").
+- **A row that opens a detail on click opens from the keyboard too.** The
+  shared `DataTable` does it for every `onRowClick` table and its automatic
+  phone cards, and `PersonPhoneCard` for the phone cards that open on a tap
+  (helpers in `data-table/row-open.ts`): the row is a tab stop, Enter or Space on it opens the detail,
+  the keyboard focus draws the ring colour as an outline inside the row, and
+  the row is described as "Press Enter to open". Keys pressed on a control in
+  the row (its checkbox, its menu, a link) stay with that control. A row whose
+  name is a `RowNameLink` is not a tab stop of its own: the link is its
+  keyboard way to the same detail. The detail opens over the list and Escape
+  closes it, which returns the focus to the row or link that opened it.
+- Anything else that acts on a click is a button or a link. A `div`, `span`,
+  card or row with `onClick` and no key handler is unreachable from the
+  keyboard.
+- `src/lib/__tests__/a11y-controls-ratchet.test.ts` (the scan is
+  `scripts/a11y-controls.mjs`) fails an icon-only `<Button>` or `<button>`
+  with no name and an `onClick` on an element that is not a control without
+  a key handler. Its baselines (`icon-button-name-debt.json`,
+  `click-only-debt.json`) only go down; a real exception carries
+  `a11y-ok: <reason>` on its line.
 
 ## 4. Cards and sections
 

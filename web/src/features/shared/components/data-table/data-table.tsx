@@ -98,6 +98,7 @@ import { RelativeTime } from '../relative-time'
 import { PAGE_TITLE_ID } from '../page-header'
 import { TableRefreshBar } from './table-refresh-bar'
 import { bulkSelectColumn, useRangeSelection, type DataTableBulk } from './data-table-selection'
+import { onRowOpenKey, ROW_FOCUS_CLASS, rowTabStop } from './row-open'
 import { BulkActionBar } from '../bulk-action-bar'
 import {
   DEFAULT_TABLE_PAGE_SIZE,
@@ -607,8 +608,9 @@ function valueSays(el: Element | null | undefined, titleText: string): boolean {
  * row one line): its text and flex rows do not wrap. Text that is longer
  * than its column ends in an ellipsis; a cell whose content cannot (chips, a
  * time beside a badge) keeps its column at its content width
- * (measure-columns.ts `uncut`). A stacked cell (two lines, StackedCell)
- * keeps its two lines. An owner (a person, a team, an e-mail) is one line
+ * (measure-columns.ts `uncut`). A stacked cell (StackedCell) is one line
+ * too at the default and compact densities (STACKED_CELL_INLINE_CLASS); it
+ * keeps its two lines at the comfortable one. An owner (a person, a team, an e-mail) is one line
  * too: a row of a list is one line (owner 2026-11-30).
  */
 /**
@@ -672,6 +674,35 @@ const ONE_LINE_CELL_CLASS = cn(
   '[&_[data-slot=status-lozenge]]:max-w-full [&_[data-slot=status-lozenge]]:min-w-0 [&_[data-slot=status-lozenge]]:shrink!',
   '[&_[data-slot=health-status]]:min-w-0 [&_[data-slot=health-status]]:shrink!',
   '[&_[data-slot=status-chip]~*]:shrink-[1000] [&_[data-slot=status-lozenge]~*]:shrink-[1000] [&_[data-slot=health-status]~*]:shrink-[1000]'
+)
+
+/**
+ * A StackedCell in a row of the default (40 px) or compact (32 px) density
+ * is one line: its secondary follows the primary, muted, at the note's size,
+ * and gives way first (it takes only the room the primary leaves, basis 0,
+ * ending in its ellipsis with its text in the cell's title), as
+ * `CellNameLine` draws a name and its note (decision D6). Two lines there
+ * sat 1 px from the row's edges (/priority-rules, /settings/teams, console
+ * target mappings). The comfortable (52 px) density has room and keeps the
+ * two lines; a phone card is outside the table frame and keeps them too.
+ * Written out in full: Tailwind only builds the classes it finds as text.
+ * Exported for the test.
+ */
+export const STACKED_CELL_INLINE_CLASS = cn(
+  'in-data-[density=default]:[&_[data-slot=stacked-cell]]:flex in-data-[density=compact]:[&_[data-slot=stacked-cell]]:flex',
+  'in-data-[density=default]:[&_[data-slot=stacked-cell]]:items-baseline in-data-[density=compact]:[&_[data-slot=stacked-cell]]:items-baseline',
+  'in-data-[density=default]:[&_[data-slot=stacked-cell]]:gap-2 in-data-[density=compact]:[&_[data-slot=stacked-cell]]:gap-2',
+  'in-data-[density=default]:[&_[data-slot=stacked-cell-primary]]:min-w-0 in-data-[density=compact]:[&_[data-slot=stacked-cell-primary]]:min-w-0',
+  'in-data-[density=default]:[&_[data-slot=stacked-cell-secondary]]:min-w-0 in-data-[density=compact]:[&_[data-slot=stacked-cell-secondary]]:min-w-0',
+  'in-data-[density=default]:[&_[data-slot=stacked-cell-secondary]]:flex-[1_1_0%] in-data-[density=compact]:[&_[data-slot=stacked-cell-secondary]]:flex-[1_1_0%]',
+  'in-data-[density=default]:[&_[data-slot=stacked-cell-secondary]]:truncate in-data-[density=compact]:[&_[data-slot=stacked-cell-secondary]]:truncate',
+  'in-data-[density=default]:[&_[data-slot=stacked-cell-secondary]]:text-sm in-data-[density=compact]:[&_[data-slot=stacked-cell-secondary]]:text-sm',
+  // What the secondary holds (a block that wraps, `whitespace-normal`) is cut
+  // with the line, never bare: it is one line too and ends in its own ellipsis.
+  'in-data-[density=default]:[&_[data-slot=stacked-cell-secondary]>*]:block in-data-[density=compact]:[&_[data-slot=stacked-cell-secondary]>*]:block',
+  'in-data-[density=default]:[&_[data-slot=stacked-cell-secondary]>*]:max-w-full in-data-[density=compact]:[&_[data-slot=stacked-cell-secondary]>*]:max-w-full',
+  'in-data-[density=default]:[&_[data-slot=stacked-cell-secondary]>*]:truncate in-data-[density=compact]:[&_[data-slot=stacked-cell-secondary]>*]:truncate',
+  'in-data-[density=default]:[&_[data-slot=stacked-cell-secondary]>*]:whitespace-nowrap in-data-[density=compact]:[&_[data-slot=stacked-cell-secondary]>*]:whitespace-nowrap'
 )
 
 /** A status in a cell: when its label ends in an ellipsis, the cell's title holds it whole. */
@@ -894,7 +925,10 @@ function CardFieldValue({
   )
 }
 
-/** A card that takes the focus after "Show more" (never in the tab order). */
+/**
+ * A card that takes the focus after "Show more". It is in the tab order only
+ * when it opens on a tap and holds no link of its own (`rowTabStop`).
+ */
 const PHONE_CARD_FOCUS_CLASS =
   'outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset'
 
@@ -926,11 +960,14 @@ function AutoMobileCard<TData>({
   row,
   labels,
   onRowClick,
+  openHintId,
   showSelect = true,
 }: {
   row: Row<TData>
   labels: Map<string, string>
   onRowClick?: (row: TData) => void
+  /** The table's hidden "Press Enter to open" text, describing a card that opens. */
+  openHintId?: string
   /** False outside select mode: the card has no checkbox then. */
   showSelect?: boolean
 }) {
@@ -1074,7 +1111,8 @@ function AutoMobileCard<TData>({
     <div
       data-slot="mobile-card"
       data-phone-card=""
-      tabIndex={-1}
+      ref={(el) => rowTabStop(el, !!onRowClick)}
+      aria-describedby={onRowClick ? openHintId : undefined}
       data-state={row.getIsSelected() ? 'selected' : undefined}
       className={cn(
         PHONE_CARD_FOCUS_CLASS,
@@ -1087,6 +1125,7 @@ function AutoMobileCard<TData>({
         if (target.closest(INTERACTIVE_SELECTOR)) return
         onRowClick?.(row.original)
       }}
+      onKeyDown={onRowClick ? (e) => onRowOpenKey(e, () => onRowClick(row.original)) : undefined}
     >
       {/* Title line, never wrapped: the name (up to two lines), the status
           chip and the row menu, centred on one line. The menu and any control
@@ -1884,7 +1923,13 @@ export function DataTable<TData, TValue>({
   ])
 
   // After every render: does any row of the page draw an action? (A page's
-  // actions cell returns nothing for a row that has none.)
+  // actions cell returns nothing for a row that has none.) It has no
+  // dependency list on purpose: whether a cell draws an action can follow any
+  // prop or state of the page (a permission that loads later, a row's own
+  // state), not only the rows and the columns, so a list would leave the
+  // column stale. It cannot loop: the setter returns the previous value when
+  // nothing changed, and React then skips the render.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- runs after every render on purpose, see above
   React.useLayoutEffect(() => {
     if (!actionsPinned) return
     const cells = tableWrapRef.current?.querySelectorAll('tbody td[data-pinned-actions]')
@@ -2131,7 +2176,7 @@ export function DataTable<TData, TValue>({
           layout.kind !== 'select' &&
           layout.kind !== 'actions' &&
           layout.kind !== 'decisions' &&
-          ONE_LINE_CELL_CLASS,
+          cn(ONE_LINE_CELL_CLASS, STACKED_CELL_INLINE_CLASS),
         // A column header is never cut: a long label wraps onto a second line.
         head &&
           layout.kind !== 'select' &&
@@ -2310,6 +2355,7 @@ export function DataTable<TData, TValue>({
   // Without a known total there is no last page to go to: the button stays,
   // disabled, and says why.
   const lastPageReasonId = React.useId()
+  const openHintId = React.useId()
   const lastPageReason = countUnavailable
     ? t('common.table.lastPageUnknown', 'The total is not known yet')
     : rowCountCapped
@@ -2538,6 +2584,7 @@ export function DataTable<TData, TValue>({
                             row={row}
                             labels={mobileLabels}
                             onRowClick={onRowClick}
+                            openHintId={openHintId}
                             showSelect={cardsSelectable}
                           />
                         )
@@ -2704,8 +2751,17 @@ export function DataTable<TData, TValue>({
                         data-tone={rowTone?.(row.original)}
                         className={cn(
                           'group/row',
-                          onRowClick && 'cursor-pointer hover:bg-muted/50'
+                          onRowClick && cn('cursor-pointer hover:bg-muted/50', ROW_FOCUS_CLASS)
                         )}
+                        // Keyboard: a row that opens on click is a tab stop
+                        // (unless its name is a link), Enter or Space opens it.
+                        ref={(el: HTMLTableRowElement | null) => rowTabStop(el, !!onRowClick)}
+                        aria-describedby={onRowClick ? openHintId : undefined}
+                        onKeyDown={
+                          onRowClick
+                            ? (e) => onRowOpenKey(e, () => onRowClick(row.original))
+                            : undefined
+                        }
                         onClick={(e) => {
                           const target = e.target as HTMLElement
                           // React bubbles events out of portals: a click inside a row's
@@ -2730,7 +2786,9 @@ export function DataTable<TData, TValue>({
                             <TableCell
                               key={cell.id}
                               {...props}
-                              className={cn(props.className, waiting && 'opacity-50')}
+                              // The menu inside dims, not the cell: a dimmed
+                              // cell would also fade the row's focus ring.
+                              className={cn(props.className, waiting && '[&>*]:opacity-50')}
                               onClickCapture={
                                 cell.column.id === 'select'
                                   ? (e) => onSelectCellClickCapture(e, row)
@@ -2819,6 +2877,11 @@ export function DataTable<TData, TValue>({
       <div role="status" aria-live="polite" className="sr-only" data-slot="table-announcer">
         {announce}
       </div>
+      {onRowClick && (
+        <span id={openHintId} hidden data-slot="row-open-hint">
+          {t('common.table.rowOpenHint', 'Press Enter to open')}
+        </span>
+      )}
 
       {bulk && (
         <BulkActionBar

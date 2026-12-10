@@ -27,6 +27,11 @@ func TestErrorMappersAnswerCallerErrorsWith4xx(t *testing.T) {
 	findings := NewFindingActionsHandler(nil, logger.NewNop())
 	compliance := NewComplianceHandler(nil, logger.NewNop())
 	suppressions := NewSuppressionHandler(nil, logger.NewNop())
+	tools := NewToolHandler(nil, nil, logger.NewNop())
+	groups := NewGroupHandler(nil, nil, logger.NewNop())
+	toolErr := func(w http.ResponseWriter, err error) { tools.handleServiceError(w, err, "Tool") }
+	platformName := fmt.Errorf("create tool: %w", fmt.Errorf("%w: \"nuclei\" is the name of a platform tool; choose another name", shared.ErrConflict))
+	takenSlug := fmt.Errorf("%w: slug 'red' is already taken in this tenant", shared.ErrAlreadyExists)
 
 	cases := []struct {
 		name  string
@@ -39,6 +44,10 @@ func TestErrorMappersAnswerCallerErrorsWith4xx(t *testing.T) {
 		{"compliance: finding not found", compliance.handleError, fmt.Errorf("%w: finding not found", shared.ErrNotFound), http.StatusNotFound},
 		{"suppression: rule no longer pending", suppressions.handleServiceError, conflict, http.StatusConflict},
 		{"suppression: domain not-found still 404", suppressions.handleServiceError, suppression.ErrRuleNotFound, http.StatusNotFound},
+		{"tool: a platform tool's name is a conflict, not 500", toolErr, platformName, http.StatusConflict},
+		{"tool: not found", toolErr, fmt.Errorf("%w: tool not found", shared.ErrNotFound), http.StatusNotFound},
+		{"group: a taken slug is a conflict like other duplicates", groups.handleServiceError, takenSlug, http.StatusConflict},
+		{"group: query timeout is 503, not 500", groups.handleServiceError, shared.ErrQueryTimeout, http.StatusServiceUnavailable},
 		{"finding actions: unknown error stays 500", findings.handleError, fmt.Errorf("boom"), http.StatusInternalServerError},
 	}
 	for _, tc := range cases {

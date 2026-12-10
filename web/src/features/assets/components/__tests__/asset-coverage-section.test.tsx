@@ -136,7 +136,7 @@ describe('AssetCoverageSection', () => {
     api.get.mockResolvedValue({ asset_id: 'a1', gaps: 0, entries: [] })
     wrap(<AssetCoverageSection assetId="a1" />)
     expect(
-      await screen.findByText('Nothing is scanned automatically for this kind of asset.')
+      await screen.findByText('Nothing is scanned automatically for this kind of asset')
     ).toBeInTheDocument()
   })
 

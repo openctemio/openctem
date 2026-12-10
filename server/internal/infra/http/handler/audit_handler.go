@@ -2,7 +2,6 @@ package handler
 
 import (
 	"encoding/json"
-	"errors"
 	"net/http"
 	"net/url"
 	"time"
@@ -185,15 +184,7 @@ func (h *AuditHandler) handleServiceError(w http.ResponseWriter, err error) {
 	if writeUniqueConflict(w, err) {
 		return
 	}
-	switch {
-	case errors.Is(err, shared.ErrNotFound):
-		apierror.NotFound("Audit log").WriteJSON(w)
-	case errors.Is(err, shared.ErrValidation):
-		apierror.BadRequest(err.Error()).WriteJSON(w)
-	default:
-		h.logger.Error("audit service error", "error", err)
-		apierror.InternalError(err).WriteJSON(w)
-	}
+	apierror.WriteServiceError(w, h.logger, err, "Audit log")
 }
 
 // =============================================================================

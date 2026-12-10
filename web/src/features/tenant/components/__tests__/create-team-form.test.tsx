@@ -1,6 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { toast } from 'sonner'
+import { ApiClientError } from '@/lib/api/error-handler'
 import { CreateTeamForm } from '../create-team-form'
 
 // --- Mocks -----------------------------------------------------------------
@@ -150,5 +152,20 @@ describe('CreateTeamForm — slug prefix', () => {
     render(<CreateTeamForm isFirstTeam={false} showCancel={false} />)
     expect(screen.getByTestId('slug-host-prefix')).toHaveTextContent('ctem.example.com/')
     expect(document.body.textContent).not.toContain('openctem.io')
+  })
+})
+
+// A taken or reserved URL answers 409 ORGANIZATION_URL_NOT_AVAILABLE: the
+// slug field says so, whatever the sentence of the answer.
+describe('CreateTeamForm — URL not available', () => {
+  it('marks the slug field on the 409 code', async () => {
+    mockTrigger.mockRejectedValueOnce(
+      new ApiClientError('-', 'ORGANIZATION_URL_NOT_AVAILABLE', 409)
+    )
+    render(<CreateTeamForm isFirstTeam={false} showCancel={false} />)
+    await fillAndSubmit()
+
+    expect(await screen.findByText(/this url is not available/i)).toBeInTheDocument()
+    expect(toast.error).not.toHaveBeenCalled()
   })
 })

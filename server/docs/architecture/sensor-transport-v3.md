@@ -21,7 +21,7 @@ is built, where it lives and how to work on it.
 ## Flow
 
 Negotiation, certificate and the control stream, as the sensor (sdk-go
-`pkg/client/transport_v3_manager.go`) and the platform
+`pkg/client`) and the platform
 (`internal/infra/sensortransport`) run them:
 
 ```mermaid
