@@ -139,7 +139,7 @@ export function FeedFreshnessBanner() {
             </p>
           )}
           <Link href={THREAT_INTEL_STATUS_URL} className="font-medium underline underline-offset-4">
-            {t('admin.feedFreshness.openStatus', 'Open System > Threat intelligence')}
+            {t('admin.feedFreshness.openStatus', 'Open Sensors and scanning > Threat intelligence')}
           </Link>
         </AlertDescription>
       </Alert>

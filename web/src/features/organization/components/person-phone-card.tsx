@@ -1,5 +1,10 @@
 'use client'
 
+import {
+  ClampedText,
+  DESCRIPTION_LINES,
+  TITLE_LINES,
+} from '@/features/shared/components/clamped-text'
 import type { ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
@@ -72,14 +77,27 @@ export function PersonPhoneCard({
           data-slot="person-card-title"
           className="text-body font-medium [overflow-wrap:anywhere]"
         >
-          {title}
+          {typeof title === 'string' ? (
+            <ClampedText lines={TITLE_LINES} anywhere>
+              {title}
+            </ClampedText>
+          ) : (
+            title
+          )}
         </div>
         {address && (
           <div
             data-slot="person-card-address"
             className="text-cap text-muted-foreground [overflow-wrap:anywhere]"
           >
-            {address}
+            {/* A stored text (a profile's description) shows three lines at most. */}
+            {typeof address === 'string' ? (
+              <ClampedText lines={DESCRIPTION_LINES} anywhere>
+                {address}
+              </ClampedText>
+            ) : (
+              address
+            )}
           </div>
         )}
         {facts && (

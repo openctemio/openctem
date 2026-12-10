@@ -28,6 +28,26 @@ func NewScanWorkflowRepository(db *DB) *ScanWorkflowRepository {
 
 // Create persists a new scan workflow.
 func (r *ScanWorkflowRepository) Create(ctx context.Context, t *scanworkflow.Workflow) error {
+	return insertScanWorkflow(ctx, r.db, t)
+}
+
+// CreateWithSteps persists a new scan workflow and its steps (t.Steps) in
+// one transaction: on any failure nothing is stored.
+func (r *ScanWorkflowRepository) CreateWithSteps(ctx context.Context, t *scanworkflow.Workflow) error {
+	return r.db.Transaction(ctx, func(tx *sql.Tx) error {
+		if err := insertScanWorkflow(ctx, tx, t); err != nil {
+			return err
+		}
+		for _, st := range t.Steps {
+			if err := insertStep(ctx, tx, st); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
+func insertScanWorkflow(ctx context.Context, ex stepExecer, t *scanworkflow.Workflow) error {
 	settings, err := json.Marshal(t.Settings)
 	if err != nil {
 		return fmt.Errorf("failed to marshal settings: %w", err)
@@ -51,7 +71,7 @@ func (r *ScanWorkflowRepository) Create(ctx context.Context, t *scanworkflow.Wor
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
 	`
 
-	_, err = r.db.ExecContext(ctx, query,
+	_, err = ex.ExecContext(ctx, query,
 		t.ID.String(),
 		t.TenantID.String(),
 		t.Name,

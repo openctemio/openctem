@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/lib/pq"
+
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/app/datascope"
 	"github.com/openctemio/openctem/server/internal/infra/controller"
@@ -122,6 +124,15 @@ func parseUUIDList(raw []string) ([]shared.ID, bool) {
 		ids = append(ids, id)
 	}
 	return ids, true
+}
+
+// idStrings returns ids as strings, for a uuid[] parameter.
+func idStrings(ids []shared.ID) []string {
+	out := make([]string, 0, len(ids))
+	for _, id := range ids {
+		out = append(out, id.String())
+	}
+	return out
 }
 
 // NewCompensatingControlHandler creates a new handler.
@@ -714,19 +725,19 @@ func (h *CompensatingControlHandler) LinkAssets(w http.ResponseWriter, r *http.R
 		}
 	}
 
-	// Link only assets that belong to the same tenant
-	for _, assetID := range req.AssetIDs {
-		_, err := h.db.ExecContext(r.Context(),
-			`INSERT INTO compensating_control_assets (control_id, asset_id)
-			 SELECT $1, $2 WHERE EXISTS (SELECT 1 FROM assets WHERE id = $2 AND tenant_id = $3 AND deleted_at IS NULL)
-			 ON CONFLICT DO NOTHING`,
-			id, assetID, tenantID,
-		)
-		if err != nil {
-			h.logger.Error("compensating control link asset", "error", logger.SanitizeError(err), "asset_id", logger.SanitizeValue(assetID))
-			apierror.InternalServerError("internal error").WriteJSON(w)
-			return
-		}
+	// Link only live assets of the same tenant, all ids in one statement:
+	// either every link is written or none is.
+	if _, err := h.db.ExecContext(r.Context(),
+		`INSERT INTO compensating_control_assets (control_id, asset_id)
+		 SELECT $1, a.id FROM assets a
+		 WHERE a.id = ANY($2::uuid[]) AND a.tenant_id = $3 AND a.deleted_at IS NULL
+		   AND EXISTS (SELECT 1 FROM compensating_controls c WHERE c.id = $1 AND c.tenant_id = $3)
+		 ON CONFLICT DO NOTHING`,
+		id, pq.Array(idStrings(assetIDs)), tenantID,
+	); err != nil {
+		h.logger.Error("compensating control link assets", "error", logger.SanitizeError(err))
+		apierror.InternalServerError("internal error").WriteJSON(w)
+		return
 	}
 
 	h.auditControl(r, auditdom.ActionCompensatingControlAssetsLinked, id, nil, nil, "Assets linked to a compensating control",
@@ -793,19 +804,19 @@ func (h *CompensatingControlHandler) LinkFindings(w http.ResponseWriter, r *http
 		}
 	}
 
-	// Link only findings that belong to the same tenant
-	for _, findingID := range req.FindingIDs {
-		_, err := h.db.ExecContext(r.Context(),
-			`INSERT INTO compensating_control_findings (control_id, finding_id)
-			 SELECT $1, $2 WHERE EXISTS (SELECT 1 FROM findings WHERE id = $2 AND tenant_id = $3)
-			 ON CONFLICT DO NOTHING`,
-			id, findingID, tenantID,
-		)
-		if err != nil {
-			h.logger.Error("compensating control link finding", "error", logger.SanitizeError(err), "finding_id", logger.SanitizeValue(findingID))
-			apierror.InternalServerError("internal error").WriteJSON(w)
-			return
-		}
+	// Link only findings of the same tenant, all ids in one statement:
+	// either every link is written or none is.
+	if _, err := h.db.ExecContext(r.Context(),
+		`INSERT INTO compensating_control_findings (control_id, finding_id)
+		 SELECT $1, f.id FROM findings f
+		 WHERE f.id = ANY($2::uuid[]) AND f.tenant_id = $3
+		   AND EXISTS (SELECT 1 FROM compensating_controls c WHERE c.id = $1 AND c.tenant_id = $3)
+		 ON CONFLICT DO NOTHING`,
+		id, pq.Array(idStrings(findingIDs)), tenantID,
+	); err != nil {
+		h.logger.Error("compensating control link findings", "error", logger.SanitizeError(err))
+		apierror.InternalServerError("internal error").WriteJSON(w)
+		return
 	}
 	h.auditControl(r, auditdom.ActionCompensatingControlFindingsLinked, id, nil, nil, "Findings linked to a compensating control",
 		map[string]any{"finding_ids": req.FindingIDs})

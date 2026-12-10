@@ -49,13 +49,7 @@ sensor_repository.go:updateInlineKey:sensors  D-11 baseline: add the tenant pred
 toolcategory_repository.go:ToolCategoryRepository.Delete:tool_categories  D-11 baseline: add the tenant predicate
 toolcategory_repository.go:ToolCategoryRepository.GetByID:tool_categories  D-11 baseline: add the tenant predicate
 toolcategory_repository.go:ToolCategoryRepository.Update:tool_categories  D-11 baseline: add the tenant predicate
-tool_repository.go:ToolRepository.BulkUpdateVersions:tools  D-11 baseline: add the tenant predicate
-tool_repository.go:ToolRepository.Delete:tools  D-11 baseline: add the tenant predicate
-tool_repository.go:ToolRepository.GetByID:tools  D-11 baseline: add the tenant predicate
-tool_repository.go:ToolRepository.Update:tools  D-11 baseline: add the tenant predicate
-automation_repository.go:AutomationRepository.Delete:automations  D-11 baseline: add the tenant predicate
 automation_repository.go:AutomationRepository.GetByID:automations  D-11 baseline: add the tenant predicate
-automation_repository.go:AutomationRepository.Update:automations  D-11 baseline: add the tenant predicate
 automation_run_repository.go:AutomationRunRepository.Delete:automation_runs  D-11 baseline: add the tenant predicate
 automation_run_repository.go:AutomationRunRepository.GetByID:automation_runs  D-11 baseline: add the tenant predicate
 automation_run_repository.go:AutomationRunRepository.UpdateStats:automation_runs  D-11 baseline: add the tenant predicate

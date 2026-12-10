@@ -139,7 +139,7 @@ export function codeProblem(
         action:
           t(
             'admin.ti.action.blocked_address',
-            'Allow the smallest range that holds the mirror in OPENCTEM_HTTPSEC_ALLOW_PRIVATE_CIDRS (or System > Private networks for VULNFEED_MIRRORS), or use a public address.'
+            'Allow the smallest range that holds the mirror in OPENCTEM_HTTPSEC_ALLOW_PRIVATE_CIDRS (or Settings > General > Private networks for VULNFEED_MIRRORS), or use a public address.'
           ) + restart,
       }
     case 'proxy_refused':

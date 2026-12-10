@@ -261,6 +261,21 @@ func (c *Client) RootKeyID(ctx context.Context) string {
 	return ks.RootKeyID
 }
 
+// KeySet is the parsed key set the signer serves (nil without one, or one
+// that does not parse): its root id, issue and expiry dates, for the
+// console's key inventory.
+func (c *Client) KeySet(ctx context.Context) *jobsign.KeySet {
+	_, raw := c.snapshot(ctx, true)
+	if len(raw) == 0 {
+		return nil
+	}
+	ks, _, err := jobsign.ParseKeySet(raw)
+	if err != nil {
+		return nil
+	}
+	return ks
+}
+
 // Hello is the hello's signed_jobs block.
 func (c *Client) Hello(ctx context.Context) *protov2.SignedJobs {
 	keys, ks := c.snapshot(ctx, true)
