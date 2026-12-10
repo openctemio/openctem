@@ -47,3 +47,6 @@ func (Disabled) KEVSet(context.Context) (map[string]KEV, error) { return nil, Er
 
 // EPSS fails with ErrUnavailable.
 func (Disabled) EPSS(context.Context, []string) ([]EPSS, error) { return nil, ErrUnavailable }
+
+// SSVC reports the catalog unavailable.
+func (Disabled) SSVC(context.Context, []string) ([]SSVC, error) { return nil, ErrUnavailable }

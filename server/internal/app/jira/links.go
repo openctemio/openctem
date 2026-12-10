@@ -54,6 +54,13 @@ func (s *SyncService) allowedProjectsOf(ctx context.Context, tenantID, integrati
 			allowed[strings.ToUpper(r.ProjectKey)] = true
 		}
 	}
+	routed, err := s.routeProjects(ctx, tenantID, integrationID)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range routed {
+		allowed[strings.ToUpper(p)] = true
+	}
 	if s.profiles != nil {
 		keys, err := s.profiles.ProjectKeys(ctx, tenantID, integrationID)
 		if err != nil {

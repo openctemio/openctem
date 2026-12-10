@@ -37,6 +37,8 @@ person overrode the class, the decision fields report that override
     "epss_percentile": 99.9,        // 0–100 rank (canonical scale everywhere); epss_score is the 0–1 probability
     "is_in_kev": true,
     "validated_exploitable": false, // the latest validation re-check reproduced the finding
+    "feed_exploitation": "poc",     // the feed's value for the CVE (none, poc, active), absent when none
+    "feed_exploitation_source": "cisa_ssvc",
     "is_reachable": false,
     "is_internet_accessible": true,
     "is_network_accessible": false,
@@ -126,8 +128,9 @@ base class, compensating controls, the business-impact bump, the AI
 false-positive step and every tenant rule:
 
 - **Exploitation floor** (`vulnerability.ApplyExploitationFloor`): a finding
-  with exploitation evidence (its CVE is in CISA KEV, or the latest
-  validation re-check reproduced it, `validation_outcome = reproducible`) is
+  with exploitation evidence (its CVE is in CISA KEV or the feed says it is
+  exploited in the wild, CISA SSVC `active`, or the latest validation re-check
+  reproduced it, `validation_outcome = reproducible`) is
   at least **P1**, whatever the exposure, scanner severity, controls or
   rules. The reason adds "floor applied: raised to P1 from P3, in CISA KEV
   (known exploited)". Only the attribution cap (P2 until the asset is

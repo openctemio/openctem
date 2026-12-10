@@ -19,10 +19,13 @@ import (
 // It enriches findings with EPSS/KEV data, evaluates override rules,
 // and applies the default CTEM classification logic.
 type PriorityClassificationService struct {
-	findingRepo   vulnerability.FindingRepository
-	assetRepo     asset.Repository
-	epssRepo      EPSSRepository
-	kevRepo       KEVRepository
+	findingRepo vulnerability.FindingRepository
+	assetRepo   asset.Repository
+	epssRepo    EPSSRepository
+	kevRepo     KEVRepository
+	// ssvcRepo reads the CISA SSVC exploitation values (exploit_feed.go).
+	// Optional: nil keeps the stored feed values.
+	ssvcRepo      SSVCRepository
 	ruleRepo      PriorityRuleRepository
 	auditRepo     PriorityAuditRepository
 	controlLookup CompensatingControlLookup // optional, may be nil
@@ -631,6 +634,10 @@ func (s *PriorityClassificationService) EnrichAndClassifyBatch(
 	}
 
 	auditEntries := make([]PriorityAuditEntry, 0, len(contexts))
+	// A baseline fill of the feed value (the stream's first import) changes
+	// the class like a scoring change: no event per finding, except a move
+	// into P0 (publishIfChanged).
+	quietCtx := WithCoalescedChangeEvents(ctx)
 	for _, fc := range contexts {
 		f := fc.finding
 		classification := classifyContext(rules, fc.pctx)
@@ -652,7 +659,11 @@ func (s *PriorityClassificationService) EnrichAndClassifyBatch(
 		// batch classification also emits change events so the
 		// reclassification sweep reuses the same path and downstream consumers
 		// see every transition.
-		s.publishIfChanged(ctx, tenantID, f.ID(), previousClass, classification)
+		pubCtx := ctx
+		if fc.feedBaseline && previousClass != nil {
+			pubCtx = quietCtx
+		}
+		s.publishIfChanged(pubCtx, tenantID, f.ID(), previousClass, classification)
 	}
 
 	s.logClassChanges(ctx, auditEntries)
@@ -672,6 +683,9 @@ type findingContext struct {
 	finding    *vulnerability.Finding
 	pctx       vulnerability.PriorityContext
 	critReason string
+	// feedBaseline: the finding got its first feed exploitation value, one
+	// the stream's first import already had (applyExploitFeed).
+	feedBaseline bool
 }
 
 // enrichAndContextualize is the shared, batch, read-only enrichment behind both
@@ -718,6 +732,7 @@ func (s *PriorityClassificationService) enrichAndContextualize(
 			kevKnown = false
 		}
 	}
+	ssvcMap, ssvcKnown := s.lookupSSVC(ctx, cveIDs)
 
 	// Batch lookup compensating controls for all asset IDs.
 	controlReduction := make(map[shared.ID]float64)
@@ -800,6 +815,9 @@ func (s *PriorityClassificationService) enrichAndContextualize(
 		} else if kevKnown && f.IsInKEV() {
 			f.ClearKEV()
 		}
+		// Feed exploitation (CISA SSVC), stored apart from the scanner's own
+		// exploit verdict; it follows the feed both ways, like KEV.
+		feedBaseline := applyExploitFeed(f, ssvcMap, ssvcKnown)
 
 		a := assets[f.AssetID()]
 		if a == nil {
@@ -823,7 +841,7 @@ func (s *PriorityClassificationService) enrichAndContextualize(
 		// Part 2: persist derived reachability so is_reachable reflects reality.
 		persistReachability(f, pctx, reachable, a)
 
-		contexts = append(contexts, findingContext{finding: f, pctx: pctx, critReason: critReason})
+		contexts = append(contexts, findingContext{finding: f, pctx: pctx, critReason: critReason, feedBaseline: feedBaseline})
 	}
 	return contexts
 }
@@ -866,10 +884,14 @@ func (s *PriorityClassificationService) buildPriorityContext(
 		EPSSPercentile:       f.EPSSPercentile(),
 		IsInKEV:              f.IsInKEV(),
 		ValidatedExploitable: f.ValidationOutcome() == vulnerability.ValidationOutcomeReproducible,
-		IsReachable:          f.IsReachable(),
-		ReachableFromCount:   f.ReachableFromCount(),
-		IsInternetAccessible: f.IsInternetAccessible(),
-		IsNetworkAccessible:  f.IsNetworkAccessible(),
+		// The feed's exploitation value (CISA SSVC). The scanner's own exploit
+		// verdict is kept and shown beside it but is not a priority input.
+		FeedExploitation:       f.ExploitFeed().Exploitation,
+		FeedExploitationSource: f.ExploitFeed().Source,
+		IsReachable:            f.IsReachable(),
+		ReachableFromCount:     f.ReachableFromCount(),
+		IsInternetAccessible:   f.IsInternetAccessible(),
+		IsNetworkAccessible:    f.IsNetworkAccessible(),
 		// Business impact (from CTIS finding data) — raises findings the
 		// exploitability gates would bury (close-the-loop).
 		HighDataExposure: f.DataExposureRisk() == vulnerability.DataExposureRiskHigh ||
