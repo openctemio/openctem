@@ -257,3 +257,20 @@ func TestRequestOrderedIDs(t *testing.T) {
 	}
 	assertTooManyIDs(t, rec, 3)
 }
+
+// An order is not a set: a repeated id in a reorder is refused with 400
+// before the service runs (the handler is built with no service, so reaching
+// it would panic).
+func TestReorderRoutes_RepeatedIDRefused(t *testing.T) {
+	a := shared.NewID().String()
+	h := &UserDashboardHandler{}
+	req := httptest.NewRequestWithContext(context.Background(), http.MethodPut, "/api/v1/organization/dashboards/order",
+		strings.NewReader(idsJSON("ids", []string{a, a})))
+	ctx := context.WithValue(req.Context(), middleware.TenantIDKey, shared.NewID().String())
+	ctx = context.WithValue(ctx, middleware.UserIDKey, shared.NewID().String())
+	rec := httptest.NewRecorder()
+	h.ReorderOrg(rec, req.WithContext(ctx))
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("repeated dashboard id = %d %s, want 400", rec.Code, rec.Body.String())
+	}
+}
