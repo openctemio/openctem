@@ -65,6 +65,12 @@ export const ACCOUNT_ONLY_PAGES = [
   // session: a member without it holds only an account session.
   '/two-factor-setup',
   '/account/organizations',
+  // The page the ownership-invitation email links to. The person it is sent to
+  // has no organization yet (the invitation creates the first owner of one),
+  // so it must open for an account-only session; the API's tenant-less
+  // allow-list carries its three routes. Not an account page (no navigation
+  // item).
+  '/ownership-invitations',
 ] as const
 
 /** Where an account-only session lands: its organizations and invitations. */
@@ -80,6 +86,7 @@ export const ACCOUNT_HOME_PATH = '/account/organizations'
 export const NO_ORGANIZATION_PAGES = [
   '/select-tenant',
   '/onboarding',
+  // Also in ACCOUNT_ONLY_PAGES (exact path); here it keeps sub-paths open.
   '/ownership-invitations',
   '/oauth',
   '/mcp',
