@@ -299,6 +299,8 @@ import { FINDINGS_LIST_HIDDEN_STATUSES } from '@/features/findings/lib/list-defa
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { formatNumber } from '@/lib/app-locale'
+import { useDataReach } from '@/features/shared/hooks/use-scoped-empty'
+import { useBulkAssignableMembers } from '@/features/findings/api/use-bulk-assignable-members'
 
 // ============================================
 // Transform API Finding to UI Finding
@@ -600,6 +602,7 @@ function FindingsContent() {
     [bulkSelection]
   )
   const selectedFindingIds = useMemo(() => selectedFindings.map((f) => f.id), [selectedFindings])
+  const bulkAssignable = useBulkAssignableMembers(selectedFindingIds, selectedFindingIds.length > 0)
   const byFilter = bulkSelection?.kind === 'filter'
   // How many findings a bulk change asks for: the rows, or the filter's total.
   const selectedTotal =
@@ -2191,6 +2194,11 @@ function FindingsContent() {
           variant="ghost"
           placeholder={t('findings.bulk.assignTo', 'Assign to…')}
           disabled={bulkBusy}
+          // Only people who can take every selected finding; while the list
+          // is unknown the picker falls back to the plain member list and the
+          // server refuses per finding.
+          members={bulkAssignable.members}
+          membersLoading={bulkAssignable.isLoading}
           onChange={(user) => {
             if (user) setBulkPending({ kind: 'assign', user })
           }}
@@ -2449,6 +2457,8 @@ function FindingsContent() {
   // Which kind of empty this is: from the organization's total (scope-only
   // stats), the practice's total, the filters the person set, the search, and
   // a refused read.
+  // Only asked when the list is empty with nothing narrowing it.
+  const dataReach = useDataReach(listUnnarrowed && (findingsResponse?.total ?? 1) === 0)
   const emptyKind = findingsEmptyKind({
     orgTotal: statsFailed ? undefined : findingStats?.by_state?.all,
     practiceTotal: practiceView === 'all' ? undefined : practiceStats?.by_state?.all,
@@ -3215,6 +3225,7 @@ function FindingsContent() {
               onSearchAllStates={lens !== 'all' ? () => setLensParam('all') : undefined}
               denial={denialText}
               practice={practiceView}
+              reach={dataReach}
             />
           }
           errorState={

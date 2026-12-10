@@ -592,7 +592,8 @@ function checklistRow(
         id: 'checklist',
         label: t('findings.proof.openChecklist', 'Open checklist'),
         icon: ClipboardCheck,
-        main: true,
+        // One primary action per screen: the header's.
+        main: false,
         onSelect: a.openChecklist,
       },
     ]
