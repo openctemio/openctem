@@ -105,6 +105,7 @@
   "remediationCampaigns.form.team": "Nhóm",
   "remediationCampaigns.jira.alreadyLinked": "Chiến dịch đã liên kết với {key}",
   "remediationCampaigns.jira.cancel": "Hủy",
+  "remediationCampaigns.jira.connectFirst": "Hãy kết nối Jira trước trong Cài đặt, Hệ thống phiếu.",
   "remediationCampaigns.jira.create": "Tạo epic",
   "remediationCampaigns.jira.created": "Đã tạo epic Jira {key}",
   "remediationCampaigns.jira.creating": "Đang tạo…",

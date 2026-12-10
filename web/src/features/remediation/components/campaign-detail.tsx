@@ -57,6 +57,7 @@ import { CampaignDue } from './campaign-bits'
 import { CampaignFormDialog } from './campaign-form-dialog'
 import { CampaignStatusAction } from './campaign-status-action'
 import { AddTasksDialog } from './add-tasks-dialog'
+import { useTicketTrackerConnected } from '@/features/findings/hooks/use-can-create-ticket'
 import { CreateJiraEpicDialog } from './create-jira-epic-dialog'
 
 const TASK_PAGE = 25
@@ -87,6 +88,8 @@ export function CampaignDetail({ campaignId }: { campaignId: string }) {
   const [confirm, setConfirm] = useState<'cancel' | 'delete' | null>(null)
   const [removeTask, setRemoveTask] = useState<RemediationTask | null>(null)
   const [busy, setBusy] = useState(false)
+  // No Jira connected: the epic cannot be created, so the item says so and where to fix it.
+  const trackerConnected = useTicketTrackerConnected(true)
 
   if (error) {
     return (
@@ -336,6 +339,10 @@ export function CampaignDetail({ campaignId }: { campaignId: string }) {
                         label: t('remediationCampaigns.actions.createEpic'),
                         icon: ExternalLink,
                         onSelect: () => setJiraOpen(true),
+                        disabledReason:
+                          trackerConnected === false
+                            ? t('remediationCampaigns.jira.connectFirst')
+                            : undefined,
                       },
                     ]
                   : []),

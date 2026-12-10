@@ -26,6 +26,7 @@ import {
 } from '@/features/scan-zones'
 import { ReviewStep } from './review-step'
 import { useScanReview } from '../../hooks/use-scan-review'
+import { useScannerRunGate } from '../../hooks/use-scanner-run-gate'
 import { useScanWorkflow, useScanWorkflows } from '@/lib/api/scan-workflow-hooks'
 import { useScanZones } from '@/lib/api/scan-zone-hooks'
 import { Permission, useHasPermission } from '@/lib/permissions'
@@ -200,7 +201,14 @@ export function NewScanDialog({ open, onOpenChange, onSubmit }: NewScanDialogPro
   // A start is refused while some target's windows never open (the scan is
   // still saved, never refused for it): such a scan is saved without running.
   const neverOpens = review.neverCount > 0
-  const runsNow = formData.schedule.runImmediately && canExecute && !neverOpens
+  // The same for a scanner no online sensor can run: the scan is saved, the
+  // start is what is refused (NO_SENSOR_FOR_TOOL), so say so before pressing.
+  const toolGate = useScannerRunGate(
+    formData.mode === 'single' ? formData.scannerName || undefined : undefined,
+    formData.scanZoneId
+  )
+  const startRefused = neverOpens || !toolGate.allowed
+  const runsNow = formData.schedule.runImmediately && canExecute && !startRefused
   // Scope changes elsewhere (an entry approved, a domain verified, a sensor
   // online): the Review answers from a fresh check each time it opens.
   const recheckScope = review.scope.recheck
@@ -266,7 +274,7 @@ export function NewScanDialog({ open, onOpenChange, onSubmit }: NewScanDialogPro
 
   const startLabel = runsNow
     ? t('scans.new.startScan')
-    : formData.schedule.runImmediately && neverOpens
+    : formData.schedule.runImmediately && startRefused
       ? t('scans.new.saveScan')
       : formData.schedule.saveOnly
         ? t('scans.new.saveScan')
@@ -426,10 +434,17 @@ export function NewScanDialog({ open, onOpenChange, onSubmit }: NewScanDialogPro
           onOpenChange(false)
           return
         }
-      } else if (formData.schedule.runImmediately && canExecute && neverOpens) {
+      } else if (formData.schedule.runImmediately && canExecute && startRefused) {
         // Saved, not started: the trigger refuses a run while a target's
-        // scan windows never open.
-        done(t('scans.new.savedNeverWindows', undefined, { name: formData.name }))
+        // scan windows never open or no online sensor can run the tool.
+        done(
+          toolGate.allowed
+            ? t('scans.new.savedNeverWindows', undefined, { name: formData.name })
+            : t('scans.new.savedNoSensor', undefined, {
+                name: formData.name,
+                reason: toolGate.reason,
+              })
+        )
       } else if (formData.schedule.saveOnly) {
         done(t('scans.new.savedStartLater', undefined, { name: formData.name }))
       } else {
@@ -526,6 +541,7 @@ export function NewScanDialog({ open, onOpenChange, onSubmit }: NewScanDialogPro
             zones={zones}
             canReadZones={canReadZones}
             zoneRequest={previewRequest}
+            runRefusal={toolGate.allowed ? null : toolGate.reason}
             approvalBlock={
               approval ? (
                 <ApprovalRequirement
