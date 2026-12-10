@@ -7,6 +7,11 @@
  * authority, the panel only disables what the caller cannot do.
  */
 
+import {
+  ClampedText,
+  DESCRIPTION_LINES,
+  TITLE_LINES,
+} from '@/features/shared/components/clamped-text'
 import { useState } from 'react'
 import { CalendarClock, Plus, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -96,7 +101,9 @@ export function ScanWindowsPanel() {
                   <CardHeader className="flex flex-row flex-wrap items-start justify-between gap-2 space-y-0">
                     <div className="min-w-0 space-y-1.5">
                       <CardTitle className="flex flex-wrap items-center gap-2 text-base">
-                        <span className="break-words">{p.name}</span>
+                        <ClampedText lines={TITLE_LINES} className="leading-snug">
+                          {p.name}
+                        </ClampedText>
                         <Badge
                           variant={p.kind === 'blackout' ? 'destructive' : 'secondary'}
                           className="font-normal"
@@ -121,7 +128,13 @@ export function ScanWindowsPanel() {
                         <span className="block">{tierLabel(p.min_tier, t)}</span>
                       </CardDescription>
                       {p.description && (
-                        <p className="break-words text-sm text-muted-foreground">{p.description}</p>
+                        <ClampedText
+                          as="p"
+                          lines={DESCRIPTION_LINES}
+                          className="text-sm text-muted-foreground"
+                        >
+                          {p.description}
+                        </ClampedText>
                       )}
                     </div>
                     <div className="flex gap-2">

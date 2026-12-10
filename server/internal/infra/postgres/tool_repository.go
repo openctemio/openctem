@@ -119,12 +119,12 @@ func (r *ToolRepository) Create(ctx context.Context, t *tool.Tool) error {
 	return nil
 }
 
-// GetByID retrieves a tool by its ID.
-//
-//getbyid:unsafe - Tools are shared definitions used across all tenants; tenant config lives in tenant_tool_configs.
-func (r *ToolRepository) GetByID(ctx context.Context, id shared.ID) (*tool.Tool, error) {
-	query := r.selectQuery() + " WHERE id = $1"
-	row := r.db.QueryRowContext(ctx, query, id.String())
+// GetVisibleToTenant retrieves a tool the tenant may see: a platform tool
+// (tenant_id IS NULL) or the tenant's own custom tool. Another tenant's
+// custom tool answers shared.ErrNotFound, like an unknown id.
+func (r *ToolRepository) GetVisibleToTenant(ctx context.Context, tenantID, id shared.ID) (*tool.Tool, error) {
+	query := r.selectQuery() + " WHERE id = $1 AND (tenant_id IS NULL OR tenant_id = $2)"
+	row := r.db.QueryRowContext(ctx, query, id.String(), tenantID.String())
 	return r.scanTool(row)
 }
 
@@ -248,30 +248,6 @@ func (r *ToolRepository) ListByCategoryID(ctx context.Context, tenantID, categor
 	return tools, nil
 }
 
-// ListByCapability retrieves tools by capability.
-func (r *ToolRepository) ListByCapability(ctx context.Context, capability string) ([]*tool.Tool, error) {
-	query := r.selectQuery() + " WHERE $1 = ANY(capabilities) AND is_active = true ORDER BY display_name"
-	rows, err := r.db.QueryContext(ctx, query, capability)
-	if err != nil {
-		return nil, fmt.Errorf("failed to list tools by capability: %w", err)
-	}
-	defer rows.Close()
-
-	var tools []*tool.Tool
-	for rows.Next() {
-		t, err := r.scanToolFromRows(rows)
-		if err != nil {
-			return nil, err
-		}
-		tools = append(tools, t)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-
-	return tools, nil
-}
-
 // FindByCapabilities finds an active tool that matches all required capabilities.
 // Searches platform tools first, then tenant-specific tools.
 // Returns nil if no matching active tool is found.
@@ -310,8 +286,10 @@ func (r *ToolRepository) FindByCapabilities(ctx context.Context, tenantID shared
 	return t, nil
 }
 
-// Update updates a tool.
-func (r *ToolRepository) Update(ctx context.Context, t *tool.Tool) error {
+// UpdateTenantTool updates a custom tool of the tenant. A platform tool
+// (tenant_id IS NULL) or another tenant's tool matches no row and answers
+// shared.ErrNotFound.
+func (r *ToolRepository) UpdateTenantTool(ctx context.Context, tenantID shared.ID, t *tool.Tool) error {
 	configSchema, err := json.Marshal(t.ConfigSchema)
 	if err != nil {
 		return fmt.Errorf("failed to marshal config_schema: %w", err)
@@ -344,7 +322,7 @@ func (r *ToolRepository) Update(ctx context.Context, t *tool.Tool) error {
 		    docs_url = $17, github_url = $18, is_active = $19,
 		    tags = $20, metadata = $21, updated_at = $22, category_id = $23,
 		    min_version = NULLIF($24, '')
-		WHERE id = $1
+		WHERE id = $1 AND tenant_id = $25
 	`
 
 	result, err := r.db.ExecContext(ctx, query,
@@ -372,6 +350,7 @@ func (r *ToolRepository) Update(ctx context.Context, t *tool.Tool) error {
 		t.UpdatedAt,
 		categoryID,
 		t.MinVersion,
+		tenantID.String(),
 	)
 
 	if err != nil {
@@ -379,22 +358,6 @@ func (r *ToolRepository) Update(ctx context.Context, t *tool.Tool) error {
 			return verr
 		}
 		return fmt.Errorf("failed to update tool: %w", err)
-	}
-
-	rowsAffected, _ := result.RowsAffected()
-	if rowsAffected == 0 {
-		return shared.ErrNotFound
-	}
-
-	return nil
-}
-
-// Delete deletes a tool (only non-builtin tools can be deleted).
-func (r *ToolRepository) Delete(ctx context.Context, id shared.ID) error {
-	query := "DELETE FROM tools WHERE id = $1 AND is_builtin = false"
-	result, err := r.db.ExecContext(ctx, query, id.String())
-	if err != nil {
-		return fmt.Errorf("failed to delete tool: %w", err)
 	}
 
 	rowsAffected, _ := result.RowsAffected()
@@ -482,30 +445,6 @@ func (r *ToolRepository) BulkCreate(ctx context.Context, tools []*tool.Tool) err
 
 		if err != nil {
 			return fmt.Errorf("failed to create tool %s: %w", t.Name, err)
-		}
-	}
-
-	return tx.Commit()
-}
-
-// BulkUpdateVersions updates version information for multiple tools.
-func (r *ToolRepository) BulkUpdateVersions(ctx context.Context, versions map[shared.ID]tool.VersionInfo) error {
-	if len(versions) == 0 {
-		return nil
-	}
-
-	tx, err := r.db.BeginTx(ctx, nil)
-	if err != nil {
-		return fmt.Errorf("failed to begin transaction: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }()
-
-	query := "UPDATE tools SET current_version = $2, latest_version = $3, updated_at = NOW() WHERE id = $1"
-
-	for id, info := range versions {
-		_, err = tx.ExecContext(ctx, query, id.String(), info.CurrentVersion, info.LatestVersion)
-		if err != nil {
-			return fmt.Errorf("failed to update tool version: %w", err)
 		}
 	}
 

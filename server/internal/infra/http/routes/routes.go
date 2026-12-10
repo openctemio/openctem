@@ -192,6 +192,7 @@ type Handlers struct {
 	EdgeSyncUpload      *handler.EdgeSyncUploadHandler      // edge sync uploads (RFC-159): relay sensor route; nil if not initialized
 	LookupJobs          *handler.LookupJobHandler           // lookup jobs (lookup.ct@1) of platform sensors; nil if not initialized
 	AdminVersionCheck   *handler.AdminVersionCheckHandler   // release feed status and offline import (RFC-105)
+	AdminKeys           *handler.AdminKeysHandler           // Keys and trust: read-only key inventory
 	AdminConfiguration  *handler.AdminConfigurationHandler  // Configuration page: setting sources (RFC-022 rev. 22)
 	// AdminPlatformSettings serves the settings moved from the environment
 	// into the console (CAPTCHA, region, storage quota, alerts, AI).
