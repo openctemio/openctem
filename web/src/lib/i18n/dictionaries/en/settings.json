@@ -781,6 +781,8 @@
   "settings.keys.status.revoked": "Revoked",
   "settings.membership.accessEnds": "Access ends",
   "settings.membership.accountHint": "Your profile, password and two-factor authentication are in your account settings.",
+  "settings.membership.accountLink": "Account",
+  "settings.membership.accountNote": "Your profile, sign-in security and preferences belong to you, not to this organization:",
   "settings.membership.joined": "Member since",
   "settings.membership.openAccount": "Open account settings",
   "settings.membership.role": "Your role",

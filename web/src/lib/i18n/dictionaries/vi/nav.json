@@ -207,6 +207,7 @@
   "nav.palette.theme.system": "Giao diện theo hệ thống",
   "nav.palette.title": "Tìm kiếm hoặc đi tới",
   "nav.pins.full": "Bạn có thể ghim tối đa {max} mục",
+  "nav.pins.key": "nhấn P khi đang chọn mục",
   "nav.pins.pin": "Ghim {name} lên đầu",
   "nav.pins.saveFailed": "Không lưu được các mục đã ghim. Hãy thử lại.",
   "nav.pins.title": "Đã ghim",

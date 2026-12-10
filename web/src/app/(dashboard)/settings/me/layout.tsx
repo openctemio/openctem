@@ -1,6 +1,7 @@
 'use client'
 
 import { usePathname } from 'next/navigation'
+import Link from '@/components/link'
 import { SettingsPage } from '@/features/shared'
 import { useTranslation } from '@/context/i18n-provider'
 import { activeSettingsItem } from '@/config/settings-nav'
@@ -31,6 +32,15 @@ export default function MembershipLayout({ children }: { children: React.ReactNo
       description={item ? t(`settings.desc.${item.id}`, item.description) : undefined}
     >
       {children}
+      <p className="text-dense text-muted-foreground" data-testid="membership-account-link">
+        {t(
+          'settings.membership.accountNote',
+          'Your profile, sign-in security and preferences belong to you, not to this organization:'
+        )}{' '}
+        <Link href="/account" className="text-primary underline-offset-4 hover:underline">
+          {t('settings.membership.accountLink', 'Account')}
+        </Link>
+      </p>
     </SettingsPage>
   )
 }
