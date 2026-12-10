@@ -92,12 +92,17 @@ func TestMigrationRunRateChecks(t *testing.T) {
 	rejects("more successes than runs", wfSQL, tenantID, 100, 171, 0)
 	rejects("successes + failures above total", wfSQL, tenantID, 4, 3, 2)
 	rejects("negative counter", wfSQL, tenantID, 1, -1, 0)
+	// Counters near the int4 limit: the sum must not overflow (it did while the
+	// columns were integer: "integer out of range" instead of a check violation).
+	rejects("successes + failures above total near 2147483647", wfSQL, tenantID, 2147483647, 2147483647, 2147483647)
+	exec(wfSQL, tenantID, 2147483647, 2147483647, 0)
 
 	// Back before the migration, with an out-of-range row of each table.
 	exec(addDown)
 	badSim := shared.NewID().String()
 	exec(simSQL, badSim, tenantID, 1.7, 0)
 	exec(wfSQL, tenantID, 100, 171, 0)
+	exec(wfSQL, tenantID, 2147483647, 2147483647, 2147483647)
 
 	// Adding NOT VALID succeeds on such a table; validating leaves it NOT VALID.
 	exec(addUp)
@@ -113,7 +118,7 @@ func TestMigrationRunRateChecks(t *testing.T) {
 
 	// Once the rows are in range, the validate migration validates.
 	exec(`DELETE FROM attack_simulations WHERE id = $1`, badSim)
-	exec(`DELETE FROM automations WHERE tenant_id = $1 AND successful_runs > total_runs`, tenantID)
+	exec(`DELETE FROM automations WHERE tenant_id = $1 AND successful_runs + failed_runs > total_runs`, tenantID)
 	exec(validate)
 	if !validated("attack_simulations", "chk_attack_simulations_rates") || !validated("automations", "chk_automations_run_counters") {
 		t.Error("checks not validated over in-range rows")
