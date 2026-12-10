@@ -67,6 +67,8 @@ export interface CheckScopeInput {
   tier?: 0 | 1 | 2
   /** Without tier: check at the tier a scan with this scanner probes at (server-side). */
   scanner_name?: string
+  /** The scan zone the scan picked: targets are checked inside it alone. */
+  scan_zone_id?: string
 }
 
 // ============================================

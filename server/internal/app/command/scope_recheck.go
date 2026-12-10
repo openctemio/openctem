@@ -119,6 +119,8 @@ type recheckKey struct {
 	gate     commanddom.DispatchGate
 	job      scopedom.JobShape
 	platform bool
+	// zone is the command's scan zone when its scan picked one.
+	zone string
 }
 
 // platformJob reports whether c runs on platform sensors: a job queued for
@@ -297,6 +299,15 @@ const intensityExceededMessage = FailureIntensityExceeded +
 const gateRecordMissingMessage = FailureGateRecordMissing +
 	": this job was queued before its scope check was recorded and its targets cannot be checked now; create it again"
 
+// pinnedZoneOf is the scan zone a job's scan picked ("" when it did not):
+// the gate record says whether the zone was picked, the command holds it.
+func pinnedZoneOf(j recheckJob) string {
+	if !j.gate.ZonePinned || j.cmd.ScanZoneID == nil {
+		return ""
+	}
+	return j.cmd.ScanZoneID.String()
+}
+
 // recheckBatches groups the jobs that share a gate record, so the gate runs
 // once per group (a step's chunks share one), split at maxRecheckTargets.
 func recheckBatches(jobs []recheckJob) [][]recheckJob {
@@ -304,7 +315,7 @@ func recheckBatches(jobs []recheckJob) [][]recheckJob {
 	var groups [][]recheckJob
 	sizes := []int{}
 	for _, j := range jobs {
-		key := recheckKey{gate: j.gate, job: j.job, platform: j.platform}
+		key := recheckKey{gate: j.gate, job: j.job, platform: j.platform, zone: pinnedZoneOf(j)}
 		i, ok := index[key]
 		if !ok || sizes[i]+len(j.targets) > maxRecheckTargets {
 			groups = append(groups, nil)
@@ -333,6 +344,12 @@ func (s *Service) recheckBatch(ctx context.Context, tenantID shared.ID, sensorID
 	}
 	if jobs[0].platform {
 		in.Placement = attribution.PlacementPlatform
+	}
+	if jobs[0].cmd.ScanZoneID != nil && pinnedZoneOf(jobs[0]) != "" {
+		// The scan picked this zone: its targets are routed inside it, as
+		// the trigger routed them (a target several sites hold is not
+		// ambiguous for such a scan).
+		in.PinnedZoneID = jobs[0].cmd.ScanZoneID
 	}
 	if g.ActScope && g.Actor == "" && g.SystemPolicy == "" {
 		s.withholdAll(jobs, outcomes, "the job has no recorded actor and no system authority", nil)
