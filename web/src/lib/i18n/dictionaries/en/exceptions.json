@@ -37,6 +37,7 @@
   "exceptions.form.criteriaRequired": "Provide a rule ID or a path pattern so the rule can match findings.",
   "exceptions.form.description": "Description",
   "exceptions.form.descriptionPlaceholder": "Why is this finding being suppressed?",
+  "exceptions.form.descriptionRequired": "Say why the rule is safe.",
   "exceptions.form.editDescription": "Update the matching criteria or expiry for this suppression rule.",
   "exceptions.form.editTitle": "Edit suppression rule",
   "exceptions.form.endMissing": "Choose when the rule ends.",
