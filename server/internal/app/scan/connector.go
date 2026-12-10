@@ -162,7 +162,11 @@ func (s *Service) triggerConnectorScan(ctx context.Context, sc *scan.Scan, resol
 	}
 	if err != nil {
 		run.Fail("Failed to create command: " + err.Error())
-		_ = s.runRepo.Update(ctx, run)
+		if updErr := s.runRepo.Update(ctx, run); updErr != nil {
+			// The original error stays first: a domain error still maps to
+			// its response.
+			err = errors.Join(err, fmt.Errorf("mark run failed: %w", updErr))
+		}
 		var de *shared.DomainError
 		if errors.As(err, &de) {
 			return nil, afterRunCreated(err)

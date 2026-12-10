@@ -130,7 +130,14 @@ export function OverridesSection({ policies }: { policies: ScanWindowPolicy[] })
       ) : isLoading ? (
         <Skeleton className="h-12 w-full" />
       ) : active.length + recent.length === 0 ? (
-        <EmptyState title={t('scanWindows.override.none', 'No overrides yet.')} />
+        <EmptyState
+          title={t('scanWindows.override.none', 'No overrides yet')}
+          icon={ShieldAlert}
+          description={t(
+            'scanWindows.override.noneHint',
+            'An override lifts the policy windows until it ends. Active and recent ones show here.'
+          )}
+        />
       ) : (
         <ul className="divide-y rounded-md border">
           {active.map(row)}

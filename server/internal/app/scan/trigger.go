@@ -810,8 +810,11 @@ func (s *Service) triggerSingleScan(ctx context.Context, sc *scan.Scan, triggerT
 	}
 	if err != nil {
 		run.Fail("Failed to create command: " + err.Error())
-		_ = s.runRepo.Update(ctx, run)
-		return nil, afterRunCreated(fmt.Errorf("failed to create scanner command: %w", err))
+		cmdErr := fmt.Errorf("failed to create scanner command: %w", err)
+		if updErr := s.runRepo.Update(ctx, run); updErr != nil {
+			cmdErr = errors.Join(cmdErr, fmt.Errorf("mark run failed: %w", updErr))
+		}
+		return nil, afterRunCreated(cmdErr)
 	}
 
 	return run, nil

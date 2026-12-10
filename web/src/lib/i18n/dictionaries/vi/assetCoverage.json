@@ -39,7 +39,7 @@
   "assetCoverage.nextDue": "lần tới",
   "assetCoverage.noAnswer": "tên miền không có bản ghi DNS; sẽ kiểm tra lại sau",
   "assetCoverage.noOutput": "không tìm thấy gì",
-  "assetCoverage.none": "Không có kiểm tra tự động nào cho loại tài sản này.",
+  "assetCoverage.none": "Không có kiểm tra tự động nào cho loại tài sản này",
   "assetCoverage.platformSide": "bản quét không chạy được do phía máy quét, nên điều này không nói gì về tài sản; sẽ thử lại sau",
   "assetCoverage.reason.budget": "đã dùng hết ngân sách yêu cầu hôm nay; được hoãn lại, chưa được bao phủ",
   "assetCoverage.reason.content_missing": "nền tảng chưa có gói danh sách từ cho công cụ này; quản trị viên hệ thống cần nhập gói",

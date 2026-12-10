@@ -182,6 +182,12 @@ func (h *CompensatingControlHandler) enqueueReclassifyForControl(
 		}
 		assetIDs = append(assetIDs, id)
 	}
+	if err := rows.Err(); err != nil {
+		// A partial set would skip some assets: publish nothing.
+		h.logger.Warn("read control assets for reclassify failed",
+			"control_id", controlID, "error", err)
+		return
+	}
 	if len(assetIDs) == 0 {
 		return
 	}
@@ -565,6 +571,10 @@ func (h *CompensatingControlHandler) loadControlAssetIDs(ctx context.Context, co
 			continue
 		}
 		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		h.logger.Warn("read control assets failed", "control_id", logger.SanitizeValue(controlID), "error", logger.SanitizeError(err))
+		return nil
 	}
 	return ids
 }

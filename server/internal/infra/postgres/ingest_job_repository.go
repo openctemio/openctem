@@ -171,17 +171,16 @@ func (r *IngestJobRepository) ClaimBatch(ctx context.Context, workerID string, l
 	if err != nil {
 		return nil, fmt.Errorf("select claim candidates: %w", err)
 	}
+	defer func() { _ = rows.Close() }() // also on early return; the explicit Close below frees the tx for the next statement
 	var ids []string
 	for rows.Next() {
 		var id string
 		if scanErr := rows.Scan(&id); scanErr != nil {
-			_ = rows.Close()
 			return nil, fmt.Errorf("scan candidate id: %w", scanErr)
 		}
 		ids = append(ids, id)
 	}
 	if rowsErr := rows.Err(); rowsErr != nil {
-		_ = rows.Close()
 		return nil, fmt.Errorf("iterate candidate ids: %w", rowsErr)
 	}
 	_ = rows.Close()

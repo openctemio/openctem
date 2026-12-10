@@ -2000,19 +2000,8 @@ func (h *ScanWorkflowHandler) handleServiceError(w http.ResponseWriter, err erro
 		apierror.New(http.StatusConflict, apierror.Code(scanworkflow.ErrScanWorkflowRetired.Code), scanworkflow.ErrScanWorkflowRetired.Message).WriteJSON(w)
 	case errors.Is(err, scanworkflow.ErrScanWorkflowInUse):
 		apierror.FromCode(apierror.CodeScanWorkflowInUse).WriteJSON(w)
-	case errors.Is(err, shared.ErrNotFound):
-		apierror.NotFound("Scan workflow").WriteJSON(w)
-	case errors.Is(err, shared.ErrAlreadyExists):
-		apierror.Conflict("A scan workflow with this name already exists").WriteJSON(w)
-	case errors.Is(err, shared.ErrValidation):
-		apierror.BadRequest(err.Error()).WriteJSON(w)
-	case errors.Is(err, shared.ErrUnauthorized):
-		apierror.Unauthorized("").WriteJSON(w)
-	case errors.Is(err, shared.ErrForbidden):
-		apierror.Forbidden("").WriteJSON(w)
 	default:
-		h.logger.Error("service error", "error", logger.SanitizeError(err))
-		apierror.InternalError(err).WriteJSON(w)
+		apierror.WriteServiceError(w, h.logger, err, "Scan workflow")
 	}
 }
 
@@ -2024,19 +2013,8 @@ func (h *ScanWorkflowHandler) handleStepError(w http.ResponseWriter, err error) 
 		apierror.New(http.StatusConflict, apierror.Code(scanworkflow.ErrScanWorkflowRunActive.Code), scanworkflow.ErrScanWorkflowRunActive.Message).WriteJSON(w)
 	case errors.Is(err, scanworkflow.ErrScanWorkflowRetired):
 		apierror.New(http.StatusConflict, apierror.Code(scanworkflow.ErrScanWorkflowRetired.Code), scanworkflow.ErrScanWorkflowRetired.Message).WriteJSON(w)
-	case errors.Is(err, shared.ErrNotFound):
-		apierror.NotFound("Step").WriteJSON(w)
-	case errors.Is(err, shared.ErrAlreadyExists):
-		apierror.Conflict("Another step of this scan workflow already uses this key").WriteJSON(w)
-	case errors.Is(err, shared.ErrValidation):
-		apierror.BadRequest(err.Error()).WriteJSON(w)
-	case errors.Is(err, shared.ErrUnauthorized):
-		apierror.Unauthorized("").WriteJSON(w)
-	case errors.Is(err, shared.ErrForbidden):
-		apierror.Forbidden("").WriteJSON(w)
 	default:
-		h.logger.Error("step service error", "error", logger.SanitizeError(err))
-		apierror.InternalError(err).WriteJSON(w)
+		apierror.WriteServiceError(w, h.logger, err, "Step")
 	}
 }
 

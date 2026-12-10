@@ -933,8 +933,7 @@ func writeOwnerInvitationError(w http.ResponseWriter, err error, log *logger.Log
 	case errors.Is(err, shared.ErrNotFound):
 		apierror.NotFound("organization").WriteJSON(w)
 	default:
-		log.Error("ownership invitation", "error", sanitizeLogField(err.Error()))
-		apierror.InternalError(err).WriteJSON(w)
+		apierror.WriteServiceError(w, log, err, "")
 	}
 }
 
