@@ -179,6 +179,10 @@ var tenantIsolationRegistry = map[string]isolationDecl{ //nolint:gochecknoglobal
 // TestName" (a cross-organization test that exists) or "scope: <why an id
 // alone is safe>".
 var tenantIsolationRoutes = map[string]string{ //nolint:gochecknoglobals // registry
+	// A finding's ticket route: another organization's finding answers 404
+	// (data-scope guard), tested for both the saved table and draft routes.
+	"GET /api/v1/findings/{id}/ticket-route":       "test: TestTicketRoutes_FindingRouteScopeAndCreate",
+	"POST /api/v1/findings/{id}/ticket-route/test": "test: TestTicketRoutes_FindingRouteScopeAndCreate",
 	// Public SAML addresses: the path key selects one connection, its tenant
 	// comes from the stored row, and the organization's slug never resolves.
 	"GET /api/v1/integrations/edge-links/{id}":                           "test: TestEdgeLink_OtherTenantGetsNotFound",

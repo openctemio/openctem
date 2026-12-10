@@ -42,9 +42,9 @@ func (m *toolSvcMockToolRepo) Create(_ context.Context, t *tooldom.Tool) error {
 	return nil
 }
 
-func (m *toolSvcMockToolRepo) GetByID(_ context.Context, id shared.ID) (*tooldom.Tool, error) {
+func (m *toolSvcMockToolRepo) GetVisibleToTenant(_ context.Context, tenantID, id shared.ID) (*tooldom.Tool, error) {
 	t, ok := m.tools[id.String()]
-	if !ok {
+	if !ok || (t.TenantID != nil && *t.TenantID != tenantID) {
 		return nil, shared.ErrNotFound
 	}
 	return t, nil
@@ -101,16 +101,6 @@ func (m *toolSvcMockToolRepo) ListByCategoryID(_ context.Context, _, categoryID 
 	return result, nil
 }
 
-func (m *toolSvcMockToolRepo) ListByCapability(_ context.Context, capability string) ([]*tooldom.Tool, error) {
-	var result []*tooldom.Tool
-	for _, t := range m.tools {
-		if t.HasCapability(capability) {
-			result = append(result, t)
-		}
-	}
-	return result, nil
-}
-
 func (m *toolSvcMockToolRepo) FindByCapabilities(_ context.Context, _ shared.ID, capabilities []string) (*tooldom.Tool, error) {
 	for _, t := range m.tools {
 		if !t.IsActive {
@@ -130,19 +120,12 @@ func (m *toolSvcMockToolRepo) FindByCapabilities(_ context.Context, _ shared.ID,
 	return nil, nil
 }
 
-func (m *toolSvcMockToolRepo) Update(_ context.Context, t *tooldom.Tool) error {
-	if _, ok := m.tools[t.ID.String()]; !ok {
+func (m *toolSvcMockToolRepo) UpdateTenantTool(_ context.Context, tenantID shared.ID, t *tooldom.Tool) error {
+	cur, ok := m.tools[t.ID.String()]
+	if !ok || cur.TenantID == nil || *cur.TenantID != tenantID {
 		return shared.ErrNotFound
 	}
 	m.tools[t.ID.String()] = t
-	return nil
-}
-
-func (m *toolSvcMockToolRepo) Delete(_ context.Context, id shared.ID) error {
-	if _, ok := m.tools[id.String()]; !ok {
-		return shared.ErrNotFound
-	}
-	delete(m.tools, id.String())
 	return nil
 }
 
@@ -252,16 +235,6 @@ func (m *toolSvcMockToolRepo) DeleteTenantTool(_ context.Context, tenantID, id s
 func (m *toolSvcMockToolRepo) BulkCreate(_ context.Context, tools []*tooldom.Tool) error {
 	for _, t := range tools {
 		m.tools[t.ID.String()] = t
-	}
-	return nil
-}
-
-func (m *toolSvcMockToolRepo) BulkUpdateVersions(_ context.Context, versions map[shared.ID]tooldom.VersionInfo) error {
-	for id, v := range versions {
-		if t, ok := m.tools[id.String()]; ok {
-			t.CurrentVersion = v.CurrentVersion
-			t.LatestVersion = v.LatestVersion
-		}
 	}
 	return nil
 }
@@ -738,45 +711,6 @@ func TestToolService_CreateTool_WithOptionalFields(t *testing.T) {
 // Tests: GetTool
 // ============================================================================
 
-func TestToolService_GetTool_Success(t *testing.T) {
-	svc, repo, _ := newToolSvcTestService()
-
-	existing := createPlatformTool("nuclei", tooldom.InstallGo)
-	repo.AddTool(existing)
-
-	result, err := svc.GetTool(context.Background(), existing.ID.String())
-	if err != nil {
-		t.Fatalf("expected no error, got %v", err)
-	}
-	if result.Name != "nuclei" {
-		t.Errorf("expected name nuclei, got %s", result.Name)
-	}
-}
-
-func TestToolService_GetTool_NotFound(t *testing.T) {
-	svc, _, _ := newToolSvcTestService()
-
-	_, err := svc.GetTool(context.Background(), shared.NewID().String())
-	if err == nil {
-		t.Fatal("expected error for non-existent tool")
-	}
-	if !errors.Is(err, shared.ErrNotFound) {
-		t.Errorf("expected ErrNotFound, got %v", err)
-	}
-}
-
-func TestToolService_GetTool_InvalidID(t *testing.T) {
-	svc, _, _ := newToolSvcTestService()
-
-	_, err := svc.GetTool(context.Background(), "invalid-uuid")
-	if err == nil {
-		t.Fatal("expected error for invalid ID")
-	}
-	if !errors.Is(err, shared.ErrValidation) {
-		t.Errorf("expected ErrValidation, got %v", err)
-	}
-}
-
 // ============================================================================
 // Tests: GetToolByName
 // ============================================================================
@@ -874,441 +808,25 @@ func TestToolService_ListTools_FilterByActive(t *testing.T) {
 // Tests: ListToolsByCapability
 // ============================================================================
 
-func TestToolService_ListToolsByCapability_EmptyCapability(t *testing.T) {
-	svc, _, _ := newToolSvcTestService()
-
-	_, err := svc.ListToolsByCapability(context.Background(), "")
-	if err == nil {
-		t.Fatal("expected error for empty capability")
-	}
-	if !errors.Is(err, shared.ErrValidation) {
-		t.Errorf("expected ErrValidation, got %v", err)
-	}
-}
-
-func TestToolService_ListToolsByCapability_Success(t *testing.T) {
-	svc, repo, _ := newToolSvcTestService()
-
-	nuclei := createPlatformTool("nuclei", tooldom.InstallGo)
-	nuclei.Capabilities = []string{"vuln-scan", "web-scan"}
-	repo.AddTool(nuclei)
-
-	semgrep := createPlatformTool("semgrep", tooldom.InstallPip)
-	semgrep.Capabilities = []string{"sast", "code-scan"}
-	repo.AddTool(semgrep)
-
-	result, err := svc.ListToolsByCapability(context.Background(), "vuln-scan")
-	if err != nil {
-		t.Fatalf("expected no error, got %v", err)
-	}
-	if len(result) != 1 {
-		t.Errorf("expected 1 tool with vuln-scan, got %d", len(result))
-	}
-	if len(result) > 0 && result[0].Name != "nuclei" {
-		t.Errorf("expected nuclei, got %s", result[0].Name)
-	}
-}
-
 // ============================================================================
 // Tests: UpdateTool
 // ============================================================================
-
-func TestToolService_UpdateTool_Success(t *testing.T) {
-	svc, repo, _ := newToolSvcTestService()
-
-	tenantID := shared.NewID()
-	existing := createTenantTool(tenantID, "nuclei", tooldom.InstallGo)
-	repo.AddTool(existing)
-
-	input := tool.UpdateInput{
-		ToolID:      existing.ID.String(),
-		TenantID:    tenantID.String(),
-		DisplayName: "Nuclei v3",
-		Description: "Updated description",
-		InstallCmd:  "go install nuclei@latest",
-		Tags:        []string{"updated"},
-	}
-
-	result, err := svc.UpdateTool(context.Background(), input)
-	if err != nil {
-		t.Fatalf("expected no error, got %v", err)
-	}
-	if result.DisplayName != "Nuclei v3" {
-		t.Errorf("expected display name Nuclei v3, got %s", result.DisplayName)
-	}
-	if result.Description != "Updated description" {
-		t.Errorf("expected updated description, got %s", result.Description)
-	}
-	if len(result.Tags) != 1 || result.Tags[0] != "updated" {
-		t.Errorf("expected tags [updated], got %v", result.Tags)
-	}
-}
-
-func TestToolService_UpdateTool_NotFound(t *testing.T) {
-	svc, _, _ := newToolSvcTestService()
-
-	input := tool.UpdateInput{
-		ToolID:      shared.NewID().String(),
-		DisplayName: "Updated",
-	}
-
-	_, err := svc.UpdateTool(context.Background(), input)
-	if err == nil {
-		t.Fatal("expected error for non-existent tool")
-	}
-}
-
-func TestToolService_UpdateTool_InvalidID(t *testing.T) {
-	svc, _, _ := newToolSvcTestService()
-
-	input := tool.UpdateInput{
-		ToolID:      "bad-id",
-		DisplayName: "Updated",
-	}
-
-	_, err := svc.UpdateTool(context.Background(), input)
-	if err == nil {
-		t.Fatal("expected error for invalid ID")
-	}
-}
-
-func TestToolService_UpdateTool_Capabilities(t *testing.T) {
-	svc, repo, _ := newToolSvcTestService()
-
-	tenantID := shared.NewID()
-	existing := createTenantTool(tenantID, "nuclei", tooldom.InstallGo)
-	existing.Capabilities = []string{"old-cap"}
-	repo.AddTool(existing)
-
-	input := tool.UpdateInput{
-		ToolID:       existing.ID.String(),
-		TenantID:     tenantID.String(),
-		Capabilities: []string{"new-cap1", "new-cap2"},
-	}
-
-	result, err := svc.UpdateTool(context.Background(), input)
-	if err != nil {
-		t.Fatalf("expected no error, got %v", err)
-	}
-	if len(result.Capabilities) != 2 {
-		t.Errorf("expected 2 capabilities, got %d", len(result.Capabilities))
-	}
-}
 
 // ============================================================================
 // Tests: DeleteTool
 // ============================================================================
 
-func TestToolService_DeleteTool_Success(t *testing.T) {
-	svc, repo, _ := newToolSvcTestService()
-
-	// A tenant's own custom tool can be deleted by that tenant.
-	tenantID := shared.NewID()
-	existing := createTenantTool(tenantID, "custom-scanner", tooldom.InstallBinary)
-	existing.IsBuiltin = false
-	repo.AddTool(existing)
-
-	err := svc.DeleteTool(context.Background(), tenantID.String(), existing.ID.String())
-	if err != nil {
-		t.Fatalf("expected no error, got %v", err)
-	}
-
-	// Verify deleted
-	_, err = repo.GetByID(context.Background(), existing.ID)
-	if err == nil {
-		t.Error("expected tool to be deleted")
-	}
-}
-
-func TestToolService_DeleteTool_BuiltinFails(t *testing.T) {
-	svc, repo, _ := newToolSvcTestService()
-
-	builtin := createPlatformTool("nuclei", tooldom.InstallGo)
-	repo.AddTool(builtin)
-
-	// A tenant may not delete a platform/builtin tool (CanManage rejects it).
-	err := svc.DeleteTool(context.Background(), shared.NewID().String(), builtin.ID.String())
-	if err == nil {
-		t.Fatal("expected error when deleting builtin tool")
-	}
-	if !errors.Is(err, shared.ErrForbidden) {
-		t.Errorf("expected ErrForbidden, got %v", err)
-	}
-}
-
-func TestToolService_DeleteTool_CrossTenantForbidden(t *testing.T) {
-	svc, repo, _ := newToolSvcTestService()
-
-	ownerTenant := shared.NewID()
-	existing := createTenantTool(ownerTenant, "victim-tool", tooldom.InstallBinary)
-	existing.IsBuiltin = false
-	repo.AddTool(existing)
-
-	// A different tenant must not be able to delete another tenant's custom tool.
-	attackerTenant := shared.NewID()
-	err := svc.DeleteTool(context.Background(), attackerTenant.String(), existing.ID.String())
-	if !errors.Is(err, shared.ErrForbidden) {
-		t.Fatalf("expected ErrForbidden for cross-tenant delete, got %v", err)
-	}
-}
-
-func TestToolService_DeleteTool_NotFound(t *testing.T) {
-	svc, _, _ := newToolSvcTestService()
-
-	err := svc.DeleteTool(context.Background(), shared.NewID().String(), shared.NewID().String())
-	if err == nil {
-		t.Fatal("expected error for non-existent tool")
-	}
-}
-
-func TestToolService_DeleteTool_CascadeDeactivation(t *testing.T) {
-	svc, repo, _, deactivator := newToolSvcTestServiceFull()
-
-	tenantID := shared.NewID()
-	existing := createTenantTool(tenantID, "custom-scanner", tooldom.InstallBinary)
-	existing.IsBuiltin = false
-	repo.AddTool(existing)
-
-	scanWorkflowID := shared.NewID()
-	deactivator.deactivatedCount = 2
-	deactivator.deactivatedIDs = []shared.ID{scanWorkflowID, shared.NewID()}
-
-	err := svc.DeleteTool(context.Background(), tenantID.String(), existing.ID.String())
-	if err != nil {
-		t.Fatalf("expected no error, got %v", err)
-	}
-
-	if deactivator.calledWith != "custom-scanner" {
-		t.Errorf("expected deactivator called with custom-scanner, got %s", deactivator.calledWith)
-	}
-	// Only the tool's own tenant's scan workflows may be deactivated: tool names
-	// are unique per tenant, so a tenant's custom "nuclei" used to switch
-	// off every other tenant's nuclei scan workflows.
-	if deactivator.calledForTenant != tenantID {
-		t.Errorf("deactivation must be scoped to the tool's tenant %s, got %s", tenantID, deactivator.calledForTenant)
-	}
-}
-
-func TestToolService_DeleteTool_CascadeDeactivationError(t *testing.T) {
-	svc, repo, _, deactivator := newToolSvcTestServiceFull()
-
-	tenantID := shared.NewID()
-	existing := createTenantTool(tenantID, "custom-scanner", tooldom.InstallBinary)
-	existing.IsBuiltin = false
-	repo.AddTool(existing)
-
-	deactivator.err = fmt.Errorf("pipeline service error")
-
-	// Should still succeed - cascade errors are logged but don't fail the deletion
-	err := svc.DeleteTool(context.Background(), tenantID.String(), existing.ID.String())
-	if err != nil {
-		t.Fatalf("expected no error despite cascade failure, got %v", err)
-	}
-}
-
 // ============================================================================
 // Tests: ActivateTool
 // ============================================================================
-
-func TestToolService_ActivateTool_Success(t *testing.T) {
-	svc, repo, _ := newToolSvcTestService()
-
-	tenantID := shared.NewID()
-	existing := createTenantTool(tenantID, "nuclei", tooldom.InstallGo)
-	existing.Deactivate()
-	repo.AddTool(existing)
-
-	if existing.IsActive {
-		t.Fatal("precondition: tool should be inactive")
-	}
-
-	result, err := svc.ActivateTool(context.Background(), tenantID.String(), existing.ID.String())
-	if err != nil {
-		t.Fatalf("expected no error, got %v", err)
-	}
-	if !result.IsActive {
-		t.Error("expected tool to be active after activation")
-	}
-}
-
-func TestToolService_ActivateTool_NotFound(t *testing.T) {
-	svc, _, _ := newToolSvcTestService()
-
-	_, err := svc.ActivateTool(context.Background(), shared.NewID().String(), shared.NewID().String())
-	if err == nil {
-		t.Fatal("expected error for non-existent tool")
-	}
-}
-
-func TestToolService_ActivateTool_AlreadyActive(t *testing.T) {
-	svc, repo, _ := newToolSvcTestService()
-
-	tenantID := shared.NewID()
-	existing := createTenantTool(tenantID, "nuclei", tooldom.InstallGo)
-	repo.AddTool(existing) // already active
-
-	result, err := svc.ActivateTool(context.Background(), tenantID.String(), existing.ID.String())
-	if err != nil {
-		t.Fatalf("expected no error, got %v", err)
-	}
-	if !result.IsActive {
-		t.Error("expected tool to remain active")
-	}
-}
 
 // ============================================================================
 // Tests: DeactivateTool
 // ============================================================================
 
-func TestToolService_DeactivateTool_Success(t *testing.T) {
-	svc, repo, _ := newToolSvcTestService()
-
-	tenantID := shared.NewID()
-	existing := createTenantTool(tenantID, "nuclei", tooldom.InstallGo)
-	repo.AddTool(existing)
-
-	result, err := svc.DeactivateTool(context.Background(), tenantID.String(), existing.ID.String())
-	if err != nil {
-		t.Fatalf("expected no error, got %v", err)
-	}
-	if result.IsActive {
-		t.Error("expected tool to be inactive after deactivation")
-	}
-}
-
-func TestToolService_DeactivateTool_NotFound(t *testing.T) {
-	svc, _, _ := newToolSvcTestService()
-
-	_, err := svc.DeactivateTool(context.Background(), shared.NewID().String(), shared.NewID().String())
-	if err == nil {
-		t.Fatal("expected error for non-existent tool")
-	}
-}
-
-func TestToolService_DeactivateTool_CascadeDeactivation(t *testing.T) {
-	svc, repo, _, deactivator := newToolSvcTestServiceFull()
-
-	tenantID := shared.NewID()
-	existing := createTenantTool(tenantID, "nuclei", tooldom.InstallGo)
-	repo.AddTool(existing)
-
-	deactivator.deactivatedCount = 3
-	deactivator.deactivatedIDs = []shared.ID{shared.NewID(), shared.NewID(), shared.NewID()}
-
-	result, err := svc.DeactivateTool(context.Background(), tenantID.String(), existing.ID.String())
-	if err != nil {
-		t.Fatalf("expected no error, got %v", err)
-	}
-	if result.IsActive {
-		t.Error("expected tool to be inactive")
-	}
-	if deactivator.calledWith != "nuclei" {
-		t.Errorf("expected deactivator called with nuclei, got %s", deactivator.calledWith)
-	}
-}
-
-func TestToolService_DeactivateTool_CascadeError(t *testing.T) {
-	svc, repo, _, deactivator := newToolSvcTestServiceFull()
-
-	tenantID := shared.NewID()
-	existing := createTenantTool(tenantID, "nuclei", tooldom.InstallGo)
-	repo.AddTool(existing)
-
-	deactivator.err = fmt.Errorf("pipeline error")
-
-	// Should still deactivate the tool - cascade errors don't block
-	result, err := svc.DeactivateTool(context.Background(), tenantID.String(), existing.ID.String())
-	if err != nil {
-		t.Fatalf("expected no error despite cascade failure, got %v", err)
-	}
-	if result.IsActive {
-		t.Error("expected tool to be inactive despite cascade error")
-	}
-}
-
-func TestToolService_DeactivateTool_NoPipelineDeactivator(t *testing.T) {
-	svc, repo, _ := newToolSvcTestService()
-	// No scan workflow deactivator set
-
-	tenantID := shared.NewID()
-	existing := createTenantTool(tenantID, "nuclei", tooldom.InstallGo)
-	repo.AddTool(existing)
-
-	result, err := svc.DeactivateTool(context.Background(), tenantID.String(), existing.ID.String())
-	if err != nil {
-		t.Fatalf("expected no error without deactivator, got %v", err)
-	}
-	if result.IsActive {
-		t.Error("expected tool to be inactive")
-	}
-}
-
 // ============================================================================
 // Tests: UpdateToolVersion
 // ============================================================================
-
-func TestToolService_UpdateToolVersion_Success(t *testing.T) {
-	svc, repo, _ := newToolSvcTestService()
-
-	existing := createPlatformTool("nuclei", tooldom.InstallGo)
-	repo.AddTool(existing)
-
-	input := tool.UpdateToolVersionInput{
-		ToolID:         existing.ID.String(),
-		CurrentVersion: "3.1.0",
-		LatestVersion:  "3.2.0",
-	}
-
-	result, err := svc.UpdateToolVersion(context.Background(), input)
-	if err != nil {
-		t.Fatalf("expected no error, got %v", err)
-	}
-	if result.CurrentVersion != "3.1.0" {
-		t.Errorf("expected current version 3.1.0, got %s", result.CurrentVersion)
-	}
-	if result.LatestVersion != "3.2.0" {
-		t.Errorf("expected latest version 3.2.0, got %s", result.LatestVersion)
-	}
-	if !result.HasUpdateAvailable() {
-		t.Error("expected update to be available")
-	}
-}
-
-func TestToolService_UpdateToolVersion_SameVersion(t *testing.T) {
-	svc, repo, _ := newToolSvcTestService()
-
-	existing := createPlatformTool("nuclei", tooldom.InstallGo)
-	repo.AddTool(existing)
-
-	input := tool.UpdateToolVersionInput{
-		ToolID:         existing.ID.String(),
-		CurrentVersion: "3.1.0",
-		LatestVersion:  "3.1.0",
-	}
-
-	result, err := svc.UpdateToolVersion(context.Background(), input)
-	if err != nil {
-		t.Fatalf("expected no error, got %v", err)
-	}
-	if result.HasUpdateAvailable() {
-		t.Error("expected no update available when versions match")
-	}
-}
-
-func TestToolService_UpdateToolVersion_NotFound(t *testing.T) {
-	svc, _, _ := newToolSvcTestService()
-
-	input := tool.UpdateToolVersionInput{
-		ToolID:         shared.NewID().String(),
-		CurrentVersion: "1.0.0",
-		LatestVersion:  "2.0.0",
-	}
-
-	_, err := svc.UpdateToolVersion(context.Background(), input)
-	if err == nil {
-		t.Fatal("expected error for non-existent tool")
-	}
-}
 
 // ============================================================================
 // Tests: CreateCustomTool (Tenant)

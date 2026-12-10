@@ -476,10 +476,16 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	jiraWebhookHandler.SetGitHubTicketService(svc.GitHubTicket)
 	jiraWebhookHandler.SetAuditService(svc.Audit)
 	jiraWebhookHandler.SetCreatePolicy(svc.TicketPolicy)
+	if svc.TicketRoutes != nil {
+		jiraWebhookHandler.SetTicketRoutes(svc.TicketRoutes)
+	}
 	var ticketMappingHandler *handler.TicketMappingHandler
 	if svc.TicketMapping != nil {
 		ticketMappingHandler = handler.NewTicketMappingHandler(svc.TicketMapping, svc.Audit, log)
 		ticketMappingHandler.SetCreatePolicy(svc.TicketPolicy)
+		if svc.TicketRoutes != nil {
+			ticketMappingHandler.SetTicketRoutes(svc.TicketRoutes)
+		}
 	}
 	// Inbound Jira deliveries: the integration in the URL and its own secret
 	// authenticate them; replays are ignored for 24 hours (all replicas).

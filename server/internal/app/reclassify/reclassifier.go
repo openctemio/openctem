@@ -364,7 +364,8 @@ func (r *Reclassifier) reclassifyAsset(ctx context.Context, tenantID, assetID sh
 }
 
 // classSnapshot is what a pass can change on a finding: the priority class
-// and its reason, the derived reachability, the EPSS / KEV enrichment and the
+// and its reason, the derived reachability, the EPSS / KEV / feed
+// exploitation enrichment and the
 // SLA deadline and status recomputed from them.
 type classSnapshot struct {
 	class, reason string
@@ -373,6 +374,7 @@ type classSnapshot struct {
 	epss          float64
 	hasEPSS       bool
 	kev           bool
+	feed, feedSrc string
 	slaDeadline   int64 // UnixNano; 0 = none
 	slaStatus     vulnerability.SLAStatus
 }
@@ -383,6 +385,8 @@ func snapshotOf(f *vulnerability.Finding) classSnapshot {
 		reachable: f.IsReachable(),
 		reachFrom: f.ReachableFromCount(),
 		kev:       f.IsInKEV(),
+		feed:      f.ExploitFeed().Exploitation,
+		feedSrc:   f.ExploitFeed().Source,
 		slaStatus: f.SLAStatus(),
 	}
 	if pc := f.PriorityClass(); pc != nil {
