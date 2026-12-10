@@ -624,6 +624,9 @@ func (r *ScanRepository) ListByAssetGroupID(ctx context.Context, assetGroupID sh
 		}
 		scans = append(scans, s)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read scans of asset group: %w", err)
+	}
 
 	return scans, nil
 }
@@ -644,6 +647,9 @@ func (r *ScanRepository) ListByScanWorkflowID(ctx context.Context, scanWorkflowI
 			return nil, err
 		}
 		scans = append(scans, s)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read scans of workflow: %w", err)
 	}
 
 	return scans, nil

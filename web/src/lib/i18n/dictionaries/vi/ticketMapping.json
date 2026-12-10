@@ -108,7 +108,7 @@
   "ticketMapping.history.compareWith": "So sánh với v{v}",
   "ticketMapping.history.diffFailed": "Không so sánh được các phiên bản",
   "ticketMapping.history.diffTitle": "Thay đổi từ v{a} đến v{b}",
-  "ticketMapping.history.noChanges": "Không có thay đổi.",
+  "ticketMapping.history.noChanges": "Không có thay đổi",
   "ticketMapping.history.rollback": "Dùng làm bản nháp",
   "ticketMapping.history.rollbackFailed": "Không quay lại được",
   "ticketMapping.history.rolledBack": "Phiên bản {v} giờ là bản nháp: hãy xem lại và xuất bản",

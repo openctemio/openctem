@@ -32,6 +32,7 @@ import {
   useEventKindLabel,
 } from './bits'
 import { formatDate } from '@/lib/app-locale'
+import { EmptyState } from '@/features/shared/components/empty-state'
 
 export function EmergingThreatDetailView({ id }: { id: string }) {
   const { t } = useTranslation()
@@ -217,7 +218,7 @@ function Timeline({ alert }: { alert: EmergingThreatDetail }) {
       </CardHeader>
       <CardContent>
         {alert.timeline.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{t('emergingThreats.detail.noEvents')}</p>
+          <EmptyState card={false} title={t('emergingThreats.detail.noEvents')} />
         ) : (
           <ol className="space-y-3">
             {alert.timeline.map((ev, i) => {

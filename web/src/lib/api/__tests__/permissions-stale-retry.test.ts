@@ -12,7 +12,7 @@ const stale = () =>
     message: 'Your session is using outdated permissions. Refresh your token and retry.',
   })
 
-const refreshed = () => json(200, { success: true, data: { access_token: 'fresh' } })
+const refreshed = () => json(200, { success: true, data: { expires_in: 900 } })
 
 function stubFetch(responses: Record<string, Array<() => Response>>) {
   const calls: string[] = []

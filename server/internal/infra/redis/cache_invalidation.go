@@ -17,6 +17,7 @@ import (
 
 	redislib "github.com/redis/go-redis/v9"
 
+	"github.com/openctemio/openctem/server/internal/safego"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -120,8 +121,8 @@ func (b *CacheInvalidationBus) Start(ctx context.Context) error {
 		_ = sub.Close()
 		return err
 	}
-	go b.publishLoop(ctx)
-	go func() {
+	safego.Go(b.log, "cache-invalidation:publish-loop", func() { b.publishLoop(ctx) })
+	safego.Go(b.log, "cache-invalidation:subscribe-loop", func() {
 		defer func() { _ = sub.Close() }()
 		ch := sub.Channel(redislib.WithChannelSize(64), redislib.WithChannelHealthCheckInterval(30*time.Second))
 		for {
@@ -133,10 +134,10 @@ func (b *CacheInvalidationBus) Start(ctx context.Context) error {
 					b.log.Warn("cache invalidation subscription closed")
 					return
 				}
-				b.deliver(m.Payload)
+				_ = safego.Run(b.log, "cache-invalidation:deliver", func() { b.deliver(m.Payload) })
 			}
 		}
-	}()
+	})
 	b.log.Info("cache invalidation bus subscribed")
 	return nil
 }
@@ -147,16 +148,21 @@ func (b *CacheInvalidationBus) publishLoop(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case c := <-b.queue:
-			raw, err := json.Marshal(c)
-			if err != nil {
-				continue
-			}
-			pctx, cancel := context.WithTimeout(ctx, 2*time.Second)
-			if err := b.rc.Publish(pctx, b.channel, raw).Err(); err != nil {
-				b.log.Debug("cache invalidation not published", "error", err)
-			}
-			cancel()
+			_ = safego.Run(b.log, "cache-invalidation:publish", func() { b.publish(ctx, c) })
 		}
+	}
+}
+
+// publish sends one queued change to the other replicas.
+func (b *CacheInvalidationBus) publish(ctx context.Context, c cacheChange) {
+	raw, err := json.Marshal(c)
+	if err != nil {
+		return
+	}
+	pctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+	defer cancel()
+	if err := b.rc.Publish(pctx, b.channel, raw).Err(); err != nil {
+		b.log.Debug("cache invalidation not published", "error", err)
 	}
 }
 

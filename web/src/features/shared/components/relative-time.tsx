@@ -4,10 +4,14 @@ import { formatDistanceToNow } from 'date-fns'
 import { useTranslation } from '@/context/i18n-provider'
 import { dateFnsLocaleFor } from '@/lib/format-date'
 import { formatAbsoluteTime } from '@/lib/format-metric'
+import { toKnownDate } from '@/lib/known-date'
 import { EmptyCell } from './empty-cell'
 
 interface RelativeTimeProps {
-  /** ISO string, Date, or nullish. Nullish / invalid renders the kit's empty cell. */
+  /**
+   * ISO string, Date, or nullish. Nullish, invalid, zero (0001-01-01) and
+   * epoch (1970) times render the kit's empty cell.
+   */
   date: string | Date | null | undefined
   /** Append "ago"/"in" (default true). */
   addSuffix?: boolean
@@ -17,6 +21,8 @@ interface RelativeTimeProps {
    * never "in 3 hours".
    */
   past?: boolean
+  /** Hover text of the empty cell ("Never", "Not yet"); default "Not recorded". */
+  emptyTitle?: string
   className?: string
 }
 
@@ -39,13 +45,20 @@ export function RelativeTime({
   date,
   addSuffix = true,
   past = false,
+  emptyTitle,
   className,
 }: RelativeTimeProps) {
   const { locale, t } = useTranslation()
-  const d = date == null ? null : typeof date === 'string' ? new Date(date) : date
-  if (!d || Number.isNaN(d.getTime())) {
-    // No date: the kit's empty cell (muted dash, hover text), never a bare dash.
-    return <EmptyCell className={className} title={t('common.notRecorded', 'Not recorded')} />
+  const d = toKnownDate(date)
+  if (!d) {
+    // No date: the kit's empty cell (muted dash, hover text), never a bare dash
+    // and never "57 years ago" for a zero or epoch time.
+    return (
+      <EmptyCell
+        className={className}
+        title={emptyTitle ?? t('common.notRecorded', 'Not recorded')}
+      />
+    )
   }
   const text = withinLastMinute(d, addSuffix, past)
     ? t('common.justNow', 'just now')

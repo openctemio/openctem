@@ -91,7 +91,7 @@ describe('ScanApprovalSettings', () => {
     expect(headings).toEqual(['Mode', 'Approval rules'])
     expect(screen.getByText('In force: Off.')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /^Save/ })).toBeNull()
-    expect(screen.getByText(/No rules: no scan needs approval/)).toBeInTheDocument()
+    expect(screen.getByText(/No scan needs approval, even when the mode is On/)).toBeInTheDocument()
     expect(document.getElementById('mode')).not.toBeNull()
     expect(document.getElementById('rules')).not.toBeNull()
   })

@@ -73,8 +73,10 @@ import { toastIfDuplicateAsset } from '@/features/assets/lib/duplicate-asset'
 import {
   LabelChips,
   OpenFindingsCell,
-  SurfaceFacts,
+  SurfaceFactsLine,
+  cellsForType,
 } from '@/features/assets/components/service-cells'
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { useExposures } from '@/features/exposures/hooks'
 import type { ScanCandidate } from '@/features/scans/components/scan-assets-dialog'
 import { LazyScanAssetsDialog } from '@/features/scans/components/lazy-dialogs'
@@ -517,7 +519,6 @@ export default function ExternalSurfacePage() {
         cell: ({ row }) => (
           <StackedCell
             truncate
-            className="max-w-[360px]"
             primary={<span className="font-medium">{row.original.name}</span>}
             secondary={typeLabel(t, row.original.type)}
           />
@@ -528,18 +529,34 @@ export default function ExternalSurfacePage() {
         // chosen per type by cellsForType. IPs are among them, so there is
         // no separate IP column.
         id: 'service',
+        meta: {
+          // Chips that fold into "+N", as on the inventory.
+          kind: 'tags',
+          minWidth: 268,
+          maxWidth: 440,
+          sizeReason:
+            'service facts fold into "+N": a floor for the status, the port and "+N", a cap so the facts line does not take the row',
+          label: t('attackSurface.external.col.service', 'Service facts'),
+        },
         header: t('attackSurface.external.col.service', 'Service facts'),
         enableSorting: false,
-        cell: ({ row }) => <SurfaceFacts asset={row.original} className="max-w-[380px]" />,
+        cell: ({ row }) =>
+          cellsForType(row.original.type, row.original.subType) ? (
+            <SurfaceFactsLine asset={row.original} />
+          ) : (
+            <EmptyCell />
+          ),
       },
       {
         id: 'risk',
+        meta: { kind: 'risk' },
         header: t('attackSurface.external.col.risk', 'Risk'),
         enableSorting: false,
         cell: ({ row }) => <RiskScoreBadge score={row.original.riskScore} size="sm" />,
       },
       {
         id: 'findings',
+        meta: { kind: 'number' },
         header: t('assets.col.openFindings', 'Open findings'),
         enableSorting: false,
         cell: ({ row }) => (
@@ -569,7 +586,7 @@ export default function ExternalSurfacePage() {
       {
         id: 'last_seen',
         meta: {
-          kind: 'text',
+          kind: 'datetime-recent',
           dropOrder: 2,
           label: t('attackSurface.external.col.lastSeen', 'Last seen'),
         },
@@ -579,11 +596,12 @@ export default function ExternalSurfacePage() {
           row.original.lastSeen ? (
             <RelativeTime date={row.original.lastSeen} past />
           ) : (
-            <span className="text-muted-foreground">—</span>
+            <EmptyCell />
           ),
       },
       {
         id: 'actions',
+        meta: { kind: 'actions' },
         enableSorting: false,
         cell: ({ row }) => (
           <span onClick={(e) => e.stopPropagation()}>

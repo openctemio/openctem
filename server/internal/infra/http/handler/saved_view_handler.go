@@ -151,8 +151,7 @@ func (h *SavedViewHandler) writeErr(w http.ResponseWriter, err error) {
 	case errors.Is(err, savedview.ErrInvalid):
 		apierror.BadRequest(err.Error()).WriteJSON(w)
 	default:
-		h.logger.Error("saved view", "error", err)
-		apierror.InternalError(err).WriteJSON(w)
+		apierror.WriteServiceError(w, h.logger, err, "")
 	}
 }
 

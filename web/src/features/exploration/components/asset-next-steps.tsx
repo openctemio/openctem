@@ -21,6 +21,7 @@ import { Can, Permission } from '@/lib/permissions'
 import { useAssetLeads } from '../hooks/use-leads'
 import { explorationHref, leadQuestion, leadStatusText, reasonLabel } from '../lib/leads'
 import { AskLeadDialog } from './ask-lead-dialog'
+import { EmptyState } from '@/features/shared/components/empty-state'
 
 export const NEXT_STEPS_LIMIT = 3
 
@@ -64,9 +65,11 @@ export function AssetNextSteps({ assetId }: { assetId: string }) {
           <Skeleton className="h-5 w-1/2" />
         </div>
       ) : leads.length === 0 ? (
-        <p className="text-sm text-muted-foreground" data-testid="next-steps-empty">
-          {t('exploration.card.empty', 'No next step is planned for this asset.')}
-        </p>
+        <EmptyState
+          card={false}
+          title={t('exploration.card.empty', 'No next step is planned for this asset')}
+          data-testid="next-steps-empty"
+        />
       ) : (
         <ul className="space-y-2 text-sm" data-testid="next-steps">
           {leads.slice(0, NEXT_STEPS_LIMIT).map((l) => (

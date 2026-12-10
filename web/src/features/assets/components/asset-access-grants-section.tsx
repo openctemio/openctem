@@ -28,6 +28,7 @@ import {
   type AssetAccessGrant,
 } from '../hooks/use-asset-access-grants'
 import { useTranslation } from '@/context/i18n-provider'
+import { EmptyState } from '@/features/shared/components/empty-state'
 
 interface MemberOption {
   user_id: string
@@ -178,9 +179,7 @@ export function AssetAccessGrantsSection({ assetId }: { assetId: string }) {
       )}
 
       {!isLoading && grants.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          {t('assets.grants.none', 'No direct access grants.')}
-        </p>
+        <EmptyState card={false} title={t('assets.grants.none', 'No direct access grants')} />
       ) : (
         <ul className="space-y-2">
           {grants.map((g) => (
