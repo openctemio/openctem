@@ -157,7 +157,7 @@ and a bundle image (`ghcr.io/openctemio/ci`), a GitHub Action, GitLab CI
 templates and examples for Azure Pipelines, Bitbucket Pipelines, CircleCI and
 Jenkins. Capabilities: `sast` (opengrep with the signed OpenCTEM rules pack), `sca` (trivy), `secrets`
 (betterleaks), `iac` (trivy), `container` (trivy). Pin a release tag (the
-examples use `v0.5.1`, the release the console's snippets pin; v0.5.0 and
+examples use `v0.7.0`, the release the console's snippets pin; v0.5.0 and
 later need a platform release after v0.28.0, see
 the public docs' CI reference) or a commit, never a branch.
 
@@ -172,7 +172,7 @@ on:
 
 jobs:
   openctem:
-    uses: openctemio/ci/.github/workflows/scan.yml@v0.5.1
+    uses: openctemio/ci/.github/workflows/scan.yml@v0.7.0
     with:
       capabilities: sast,sca,secrets,iac
       api-url: https://openctem.example.com
@@ -185,8 +185,8 @@ jobs:
 
 Each capability runs in its own job and reports into one OpenCTEM CI run; a
 final gate job asks the platform for the verdict. A single-job variant
-(`uses: openctemio/ci@v0.5.1`) and every input are documented in
-[openctemio/ci docs/github.md](https://github.com/openctemio/ci/blob/v0.5.1/docs/github.md).
+(`uses: openctemio/ci@v0.7.0`) and every input are documented in
+[openctemio/ci docs/github.md](https://github.com/openctemio/ci/blob/v0.7.0/docs/github.md).
 Fork pull requests get no OIDC token from GitHub; the scan then runs without
 uploading, which is intended.
 
@@ -194,7 +194,7 @@ uploading, which is intended.
 
 ```yaml
 include:
-  - remote: https://raw.githubusercontent.com/openctemio/ci/v0.5.1/gitlab/templates/all.yml
+  - remote: https://raw.githubusercontent.com/openctemio/ci/v0.7.0/gitlab/templates/all.yml
 
 variables:
   OPENCTEM_API_URL: https://openctem.example.com
@@ -215,7 +215,7 @@ them.
 
 ### Azure Pipelines, Bitbucket Pipelines, CircleCI, Jenkins
 
-See the [examples in openctemio/ci](https://github.com/openctemio/ci/tree/v0.5.1/examples)
+See the [examples in openctemio/ci](https://github.com/openctemio/ci/tree/v0.7.0/examples)
 (`azure-devops`, `bitbucket`, `circleci`, `jenkins`). In the trust configuration each of these providers asks
 for what names your CI organization (Azure DevOps organization, Bitbucket
 workspace, CircleCI organization, Jenkins controller issuer); Jenkins needs its
