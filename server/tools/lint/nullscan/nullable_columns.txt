@@ -2233,6 +2233,8 @@ ticket_mapping_versions.created_by
 ticket_mapping_versions.published_at
 ticket_mapping_versions.published_by
 ticket_mapping_versions.snapshot
+ticket_route_sets.updated_by
+ticket_routes.integration_id
 tool_categories.color
 tool_categories.created_by
 tool_categories.description
