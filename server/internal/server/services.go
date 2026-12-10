@@ -837,6 +837,10 @@ type Services struct {
 	// jobs are not signed.
 	JobSigner *signerclient.Client
 
+	// ContentSigner signs content packs; nil when no key is configured (see
+	// initContentSigner). The console's key inventory reads its public key.
+	ContentSigner *contentpackdom.Signer
+
 	// ContentPacks is the content pack store (RFC-061).
 	ContentPacks *contentpackapp.Service
 	// PlatformContentPacks are the platform's packs and channels (RFC-061).
@@ -2545,6 +2549,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// Content packs are stored in each tenant's namespace of the operator
 	// file storage and signed with the tenant's content key.
 	contentSigner := initContentSigner(cfg, log)
+	s.ContentSigner = contentSigner
 	s.ContentPacks = contentpackapp.NewService(repos.ContentPack, fileStorage, contentSigner, s.Audit, log)
 	// Platform packs: their own storage namespace (not a tenant id, so an
 	// organization's erasure never reaches it) and the platform content key.

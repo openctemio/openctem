@@ -36,8 +36,8 @@ What exists:
 
 | Capability | Where | Gap |
 |---|---|---|
-| `asset_sources` table with `source_type`, `source_id`, `is_primary`, `confidence`, `contributed_data JSONB` | `migrations/000014_data_sources.up.sql` | `is_primary` + `contributed_data` never populated by ingest |
-| `SourceType` enum: `integration \| collector \| scanner \| manual` | `pkg/domain/datasource/value_objects.go` | No canonical registry for tool names (nessus/burp/nmap are free strings) |
+| `asset_sources` table with `source_type`, `source_id`, `is_primary`, `confidence`, `contributed_data JSONB` | the `asset_sources` table in `migrations/001146_baseline.up.sql` | `is_primary` + `contributed_data` never populated by ingest |
+| `SourceType` enum: `integration \| collector \| scanner \| manual` | `pkg/domain/asset/value_objects.go` | No canonical registry for tool names (nessus/burp/nmap are free strings) |
 | Typed `tenant.Settings` with JSONB persistence | `pkg/domain/tenant/settings.go` | No `AssetSourcePriority` field yet |
 | Field-level deep merge of `properties` | `internal/app/ingest/processor_assets.go:mergePropertiesDeep` | Last-write-wins on conflict; no source check |
 | IP correlation for asset dedup (RFC-001) | `internal/app/ingest/correlator.go` | Orthogonal — already merged into same asset, just can't tell sources apart |
@@ -325,4 +325,4 @@ Every source contributes with a confidence score; merge picks the highest. Requi
 - Data sources architecture: `docs/architecture/data-sources.md`
 - Tenant settings pattern: `pkg/domain/tenant/settings.go`
 - Existing merge logic: `internal/app/ingest/processor_assets.go:mergeCTISIntoAsset`
-- Asset-source junction: `migrations/000014_data_sources.up.sql`
+- Asset-source junction: the `asset_sources` table in `migrations/001146_baseline.up.sql`

@@ -98,10 +98,10 @@ func (r *ScanProfileRepository) GetByTenantAndID(ctx context.Context, tenantID, 
 // GetAccessibleByID retrieves a scan profile by ID if it belongs to the tenant
 // or is a system profile. Enforces tenant scoping at SQL layer. System profiles
 // are seeded under the system tenant with is_system = true (never tenant_id
-// NULL; the column is NOT NULL), so the old "tenant_id IS NULL" arm never
-// matched and a system profile could not be attached to a scan.
+// NULL; the column is NOT NULL); sqlSystemScanProfile requires both, so a
+// tenant's own profile carrying the flag stays private to that tenant.
 func (r *ScanProfileRepository) GetAccessibleByID(ctx context.Context, tenantID, id shared.ID) (*scanprofile.ScanProfile, error) {
-	query := r.selectQuery() + " WHERE id = $2 AND (tenant_id = $1 OR is_system = true)"
+	query := r.selectQuery() + " WHERE id = $2 AND (tenant_id = $1 OR " + sqlSystemScanProfile + ")"
 	row := r.db.QueryRowContext(ctx, query, tenantID.String(), id.String())
 	return r.scanProfile(row)
 }
@@ -288,7 +288,7 @@ func (r *ScanProfileRepository) ListWithSystemProfiles(ctx context.Context, tena
 	argIndex := 1
 
 	// Core condition: tenant profiles OR system profiles
-	conditions = append(conditions, fmt.Sprintf("(tenant_id = $%d OR is_system = true)", argIndex))
+	conditions = append(conditions, fmt.Sprintf("(tenant_id = $%d OR "+sqlSystemScanProfile+")", argIndex))
 	args = append(args, tenantID.String())
 	argIndex++
 
@@ -355,7 +355,7 @@ func (r *ScanProfileRepository) ListWithSystemProfiles(ctx context.Context, tena
 // GetByIDWithSystemFallback retrieves a profile by ID, checking both tenant and system profiles.
 // This allows tenants to reference system profiles for use in scans.
 func (r *ScanProfileRepository) GetByIDWithSystemFallback(ctx context.Context, tenantID, id shared.ID) (*scanprofile.ScanProfile, error) {
-	query := r.selectQuery() + " WHERE id = $1 AND (tenant_id = $2 OR is_system = true)"
+	query := r.selectQuery() + " WHERE id = $1 AND (tenant_id = $2 OR " + sqlSystemScanProfile + ")"
 	row := r.db.QueryRowContext(ctx, query, id.String(), tenantID.String())
 	return r.scanProfile(row)
 }

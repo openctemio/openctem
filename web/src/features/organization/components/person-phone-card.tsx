@@ -1,8 +1,18 @@
 'use client'
 
+import {
+  ClampedText,
+  DESCRIPTION_LINES,
+  TITLE_LINES,
+} from '@/features/shared/components/clamped-text'
 import type { ReactNode } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { cn } from '@/lib/utils'
+import {
+  CARD_FOCUS_CLASS,
+  onRowOpenKey,
+  rowTabStop,
+} from '@/features/shared/components/data-table/row-open'
 
 /**
  * The e-mail address to show under a person's name, or nothing when it would
@@ -49,28 +59,45 @@ export function PersonPhoneCard({
   return (
     <div
       data-slot="mobile-card"
+      // Keyboard: a card that opens is a tab stop (unless its title is a
+      // link), Enter or Space opens it.
+      ref={(el) => rowTabStop(el, !!onOpen)}
       className={cn(
         'flex items-start gap-2 px-3 py-3',
-        onOpen && 'cursor-pointer hover:bg-muted/50'
+        onOpen && cn('cursor-pointer hover:bg-muted/50', CARD_FOCUS_CLASS)
       )}
       onClick={(e) => {
         if ((e.target as HTMLElement).closest('button, a[href], [role="menuitem"]')) return
         onOpen?.()
       }}
+      onKeyDown={onOpen ? (e) => onRowOpenKey(e, onOpen) : undefined}
     >
       <div className={cn('min-w-0 flex-1 space-y-1', dimmed && 'opacity-60')}>
         <div
           data-slot="person-card-title"
           className="text-body font-medium [overflow-wrap:anywhere]"
         >
-          {title}
+          {typeof title === 'string' ? (
+            <ClampedText lines={TITLE_LINES} anywhere>
+              {title}
+            </ClampedText>
+          ) : (
+            title
+          )}
         </div>
         {address && (
           <div
             data-slot="person-card-address"
             className="text-cap text-muted-foreground [overflow-wrap:anywhere]"
           >
-            {address}
+            {/* A stored text (a profile's description) shows three lines at most. */}
+            {typeof address === 'string' ? (
+              <ClampedText lines={DESCRIPTION_LINES} anywhere>
+                {address}
+              </ClampedText>
+            ) : (
+              address
+            )}
           </div>
         )}
         {facts && (

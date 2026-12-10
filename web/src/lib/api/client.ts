@@ -148,7 +148,7 @@ async function tryRefreshToken(options?: { force?: boolean }): Promise<boolean> 
   )
   if (outcome.ok) {
     devLog.log('[API Client] Token refresh successful')
-    if (outcome.accessToken) useAuthStore.getState().updateToken(outcome.accessToken)
+    if (outcome.session) useAuthStore.getState().applySession(outcome.session)
     return true
   }
   lastRefreshFailureCode = outcome.code
@@ -255,7 +255,7 @@ function redirectToLoginOnce(): void {
  * Main API client function
  *
  * Makes HTTP requests to backend API with automatic:
- * - Auth header injection (Bearer token)
+ * - Session through the same-origin proxy (the token stays in its cookie)
  * - Error handling
  * - Timeout management
  * - JSON serialization/deserialization
@@ -298,16 +298,10 @@ export async function apiClient<T = unknown>(
     headers.set('Content-Type', 'application/json')
   }
 
-  // Add Authorization header with access token from auth store
-  // Only for server-side direct calls - client-side uses proxy which handles auth via cookies
-  if (!skipAuth && isServer()) {
-    const accessToken = useAuthStore.getState().accessToken
-    if (accessToken) {
-      headers.set('Authorization', `Bearer ${accessToken}`)
-    }
-  }
-  // For client-side requests via proxy, don't add Authorization header
-  // The proxy reads the httpOnly cookie and adds the header.
+  // No Authorization header here: the access token lives in an httpOnly
+  // cookie that no script reads. Browser requests go to the same-origin proxy
+  // (/api/v1/[...path]/route.ts), which attaches the token from the cookie on
+  // the server side.
 
   // CSRF: on state-changing methods, read the JS-readable csrf_token
   // cookie (set by the backend at login, HttpOnly=false so this is the
@@ -758,18 +752,14 @@ export async function uploadFile<T = unknown>(
     const formData = new FormData()
     formData.append('file', file)
 
-    // Get auth token
-    const accessToken = useAuthStore.getState().accessToken
+    // Same-origin proxy: it attaches the session token from the httpOnly
+    // cookie on the server side (and streams the large import bodies).
     const baseUrl = getApiBaseUrl()
     const url = endpoint.startsWith('http') ? endpoint : `${baseUrl}${endpoint}`
 
     // Setup request
     xhr.open('POST', url)
 
-    // Add auth header
-    if (accessToken) {
-      xhr.setRequestHeader('Authorization', `Bearer ${accessToken}`)
-    }
     // XHR does not go through the fetch wrapper (src/lib/csrf-client.ts).
     const csrfToken = readCSRFToken()
     if (csrfToken) {
@@ -844,10 +834,10 @@ export function buildQueryString(params: Record<string, unknown>): string {
 }
 
 /**
- * Check if user is authenticated (has access token)
+ * Check if the user is signed in (the store holds an unexpired session).
  */
 export function isAuthenticated(): boolean {
-  return !!useAuthStore.getState().accessToken
+  return useAuthStore.getState().isAuthenticated()
 }
 
 // ============================================

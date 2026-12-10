@@ -1026,7 +1026,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	handlers.Asset.SetLiveness(postgres.NewAssetLivenessRepository(deps.DB))
 	if svc.ActiveGate != nil {
 		// Triage fields on list rows: the dispatcher's own gate (research/124).
-		handlers.Asset.SetTriage(svc.ActiveGate, repos.Attribution, svc.Scope)
+		handlers.Asset.SetTriage(svc.ActiveGate, repos.Attribution, svc.Scope, svc.ActiveGate)
 		handlers.Asset.SetMonitoring(svc.ActiveGate, repos.Asset)
 		handlers.Exposure.SetItemsView(svc.ActiveGate)
 	}
@@ -1219,6 +1219,10 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		}
 		sys := newSystemCollector(cfg, deps.DB.DB, ping, svc.VersionCheck)
 		handlers.AdminSystem = handler.NewAdminSystemHandler(sys.Collect)
+	}
+	if handlers.AdminKeys == nil {
+		keys := newKeyInventory(cfg, svc, repos, deps.DB, platformCA)
+		handlers.AdminKeys = handler.NewAdminKeysHandler(keys.Build)
 	}
 	handlers.SensorV3 = newSensorV3Server(cfg, repos, svc, deps.RedisClient, handlers.SensorResultsV2, log)
 	if handlers.AdminOperations != nil {

@@ -8,6 +8,7 @@ import { Loader2, Plus, X, ChevronDown, ChevronRight, Terminal, Tag } from 'luci
 import type { Tool } from '@/lib/api/tool-types'
 
 import { Button } from '@/components/ui/button'
+import { IconButton } from '@/components/ui/icon-button'
 import {
   Dialog,
   DialogContent,
@@ -592,14 +593,14 @@ export function AddToolDialog({ open, onOpenChange, onSuccess, tool }: AddToolDi
                             }
                           }}
                         />
-                        <Button
+                        <IconButton
+                          label={t('common.add', 'Add')}
                           type="button"
                           variant="outline"
-                          size="icon"
                           onClick={() => addArrayItem('tags', tagInput, setTagInput)}
                         >
                           <Plus className="h-4 w-4" />
-                        </Button>
+                        </IconButton>
                       </div>
                       {(form.watch('tags')?.length ?? 0) > 0 && (
                         <div className="mt-2 flex flex-wrap gap-1">
@@ -607,6 +608,7 @@ export function AddToolDialog({ open, onOpenChange, onSuccess, tool }: AddToolDi
                             <Badge key={tag} variant="secondary" className="gap-1 text-xs">
                               {tag}
                               <button
+                                aria-label={t('common.removeNamed', 'Remove {name}', { name: tag })}
                                 type="button"
                                 onClick={() => removeArrayItem('tags', tag)}
                                 className="hover:text-destructive"
@@ -637,16 +639,16 @@ export function AddToolDialog({ open, onOpenChange, onSuccess, tool }: AddToolDi
                             }
                           }}
                         />
-                        <Button
+                        <IconButton
+                          label={t('common.add', 'Add')}
                           type="button"
                           variant="outline"
-                          size="icon"
                           onClick={() =>
                             addArrayItem('capabilities', capabilityInput, setCapabilityInput)
                           }
                         >
                           <Plus className="h-4 w-4" />
-                        </Button>
+                        </IconButton>
                       </div>
                       {(form.watch('capabilities')?.length ?? 0) > 0 && (
                         <div className="mt-2 flex flex-wrap gap-1">
@@ -654,6 +656,7 @@ export function AddToolDialog({ open, onOpenChange, onSuccess, tool }: AddToolDi
                             <Badge key={cap} variant="outline" className="gap-1 text-xs">
                               {cap}
                               <button
+                                aria-label={t('common.removeNamed', 'Remove {name}', { name: cap })}
                                 type="button"
                                 onClick={() => removeArrayItem('capabilities', cap)}
                                 className="hover:text-destructive"
@@ -687,16 +690,16 @@ export function AddToolDialog({ open, onOpenChange, onSuccess, tool }: AddToolDi
                             }
                           }}
                         />
-                        <Button
+                        <IconButton
+                          label={t('common.add', 'Add')}
                           type="button"
                           variant="outline"
-                          size="icon"
                           onClick={() =>
                             addArrayItem('supported_targets', targetInput, setTargetInput)
                           }
                         >
                           <Plus className="h-4 w-4" />
-                        </Button>
+                        </IconButton>
                       </div>
                       {(form.watch('supported_targets')?.length ?? 0) > 0 && (
                         <div className="mt-2 flex flex-wrap gap-1">
@@ -704,6 +707,9 @@ export function AddToolDialog({ open, onOpenChange, onSuccess, tool }: AddToolDi
                             <Badge key={target} variant="outline" className="gap-1 text-xs">
                               {target}
                               <button
+                                aria-label={t('common.removeNamed', 'Remove {name}', {
+                                  name: target,
+                                })}
                                 type="button"
                                 onClick={() => removeArrayItem('supported_targets', target)}
                                 className="hover:text-destructive"
@@ -737,16 +743,16 @@ export function AddToolDialog({ open, onOpenChange, onSuccess, tool }: AddToolDi
                             }
                           }}
                         />
-                        <Button
+                        <IconButton
+                          label={t('common.add', 'Add')}
                           type="button"
                           variant="outline"
-                          size="icon"
                           onClick={() =>
                             addArrayItem('output_formats', formatInput, setFormatInput)
                           }
                         >
                           <Plus className="h-4 w-4" />
-                        </Button>
+                        </IconButton>
                       </div>
                       {(form.watch('output_formats')?.length ?? 0) > 0 && (
                         <div className="mt-2 flex flex-wrap gap-1">
@@ -754,6 +760,9 @@ export function AddToolDialog({ open, onOpenChange, onSuccess, tool }: AddToolDi
                             <Badge key={format} variant="outline" className="gap-1 text-xs">
                               {format}
                               <button
+                                aria-label={t('common.removeNamed', 'Remove {name}', {
+                                  name: format,
+                                })}
                                 type="button"
                                 onClick={() => removeArrayItem('output_formats', format)}
                                 className="hover:text-destructive"

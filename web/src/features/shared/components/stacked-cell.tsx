@@ -29,9 +29,16 @@ interface StackedCellProps {
 }
 
 /**
- * Two-line table cell: a bold primary over a muted secondary. Replaces the
+ * A cell's two facts: a bold primary and a muted secondary. Replaces the
  * `<div><div className="font-medium">…</div><div className="text-xs
  * text-muted-foreground">…</div></div>` block hand-rolled across most tables.
+ *
+ * In a DataTable row at the default (40 px) or compact (32 px) density the
+ * secondary follows the primary on the same line, muted, and gives way first
+ * (`STACKED_CELL_INLINE_CLASS` in data-table.tsx): two lines in a 40 px row
+ * touched its edges (decision D6, every list row one line). At the
+ * comfortable (52 px) density, in a phone card and outside a table the
+ * secondary sits under the primary.
  */
 export function StackedCell({
   primary,
@@ -64,7 +71,7 @@ export function StackedCell({
   const top = clamp(blank ? undefined : primary, hasSecondary ? 1 : 2)
   const bottom = clamp(secondary, 2)
   return (
-    <div className={cn('min-w-0', className)}>
+    <div data-slot="stacked-cell" className={cn('min-w-0', className)}>
       <div {...top} data-slot="stacked-cell-primary" className={cn('font-medium', top.className)}>
         {blank ? <NameOrUntitled name={null} fallback={fallback} /> : primary}
       </div>

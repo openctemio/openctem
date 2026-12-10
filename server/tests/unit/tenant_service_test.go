@@ -570,8 +570,13 @@ func TestTenantSvc_CreateTenant_DuplicateSlug(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error for duplicate slug")
 	}
-	if !errors.Is(err, shared.ErrValidation) {
-		t.Errorf("expected ErrValidation, got %v", err)
+	// A taken URL is a conflict (409), not a malformed value, and the
+	// answer does not echo the slug.
+	if !errors.Is(err, tenantapp.ErrSlugNotAvailable) || !errors.Is(err, shared.ErrConflict) || errors.Is(err, shared.ErrValidation) {
+		t.Errorf("expected ErrSlugNotAvailable (conflict), got %v", err)
+	}
+	if strings.Contains(err.Error(), "taken-slug") {
+		t.Errorf("the answer must not echo the slug: %v", err)
 	}
 }
 
@@ -786,8 +791,13 @@ func TestTenantSvc_UpdateTenant_DuplicateSlug(t *testing.T) {
 	if err == nil {
 		t.Fatal("expected error for duplicate slug")
 	}
-	if !errors.Is(err, shared.ErrValidation) {
-		t.Errorf("expected ErrValidation, got %v", err)
+	// A taken URL is a conflict (409), not a malformed value, and the
+	// answer does not echo the slug.
+	if !errors.Is(err, tenantapp.ErrSlugNotAvailable) || !errors.Is(err, shared.ErrConflict) || errors.Is(err, shared.ErrValidation) {
+		t.Errorf("expected ErrSlugNotAvailable (conflict), got %v", err)
+	}
+	if strings.Contains(err.Error(), "taken-slug") {
+		t.Errorf("the answer must not echo the slug: %v", err)
 	}
 }
 

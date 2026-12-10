@@ -680,7 +680,6 @@ await reconcileGroup()
 Assignment Rules automatically route findings to groups for triage based on finding properties.
 
 **Location:** `src/features/access-control/components/assignment-rule-detail-sheet.tsx`
-**Page:** `src/app/(dashboard)/settings/access-control/assignment-rules/page.tsx`
 
 **Hooks:** `src/features/access-control/api/use-assignment-rules.ts`
 

@@ -139,12 +139,17 @@ func (s *Simulation) LastRunAt() *time.Time          { return s.lastRunAt }
 func (s *Simulation) NextRunAt() *time.Time          { return s.nextRunAt }
 func (s *Simulation) TotalRuns() int                 { return s.totalRuns }
 func (s *Simulation) LastResult() string             { return s.lastResult }
-func (s *Simulation) DetectionRate() float64         { return s.detectionRate }
-func (s *Simulation) PreventionRate() float64        { return s.preventionRate }
-func (s *Simulation) Tags() []string                 { return s.tags }
-func (s *Simulation) CreatedBy() *shared.ID          { return s.createdBy }
-func (s *Simulation) CreatedAt() time.Time           { return s.createdAt }
-func (s *Simulation) UpdatedAt() time.Time           { return s.updatedAt }
+
+// DetectionRate is the share of runs a control detected, in 0..1 (a stored
+// value out of range is clamped on read).
+func (s *Simulation) DetectionRate() float64 { return shared.ClampRate(s.detectionRate) }
+
+// PreventionRate is the share of runs a control prevented, in 0..1.
+func (s *Simulation) PreventionRate() float64 { return shared.ClampRate(s.preventionRate) }
+func (s *Simulation) Tags() []string          { return s.tags }
+func (s *Simulation) CreatedBy() *shared.ID   { return s.createdBy }
+func (s *Simulation) CreatedAt() time.Time    { return s.createdAt }
+func (s *Simulation) UpdatedAt() time.Time    { return s.updatedAt }
 
 // Update sets mutable fields.
 func (s *Simulation) Update(name, description string) {
@@ -196,13 +201,18 @@ func (s *Simulation) SetSchedule(cron string) {
 }
 
 // RecordRun updates run statistics after a simulation run completes.
-func (s *Simulation) RecordRun(result string, detectionRate, preventionRate float64) {
+// detection and prevention are this run's outcome in 0..1; the stored rates
+// are the mean over all runs (shared.RunningMean), so they stay in 0..1.
+func (s *Simulation) RecordRun(result string, detection, prevention float64) {
 	now := time.Now()
+	if s.totalRuns < 0 {
+		s.totalRuns = 0
+	}
 	s.totalRuns++
 	s.lastResult = result
 	s.lastRunAt = &now
-	s.detectionRate = detectionRate
-	s.preventionRate = preventionRate
+	s.detectionRate = shared.RunningMean(s.detectionRate, s.totalRuns, detection)
+	s.preventionRate = shared.RunningMean(s.preventionRate, s.totalRuns, prevention)
 	s.updatedAt = now
 }
 

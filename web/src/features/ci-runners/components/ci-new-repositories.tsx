@@ -20,6 +20,7 @@ import { BreakText } from '@/features/shared/components/break-text'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { useDecideNewRepositories, useNewRepositories } from '../api/use-ci'
 import type { CINewRepositoryDecision, CITrustConfig } from '../types'
+import { EmptyState } from '@/features/shared/components/empty-state'
 
 type Decision = NonNullable<CINewRepositoryDecision['decision']>
 type Kind = 'project' | 'group'
@@ -106,9 +107,11 @@ export function CINewRepositories({
       )}
 
       {pending.length === 0 ? (
-        <p className="text-muted-foreground" data-testid="ci-new-repos-none">
-          {t('scans.ci.newRepos.none', 'No project is waiting for approval.')}
-        </p>
+        <EmptyState
+          card={false}
+          title={t('scans.ci.newRepos.none', 'No project is waiting for approval')}
+          data-testid="ci-new-repos-none"
+        />
       ) : (
         <ul className="space-y-3" data-testid="ci-new-repos-groups">
           {pending.map((g) => (

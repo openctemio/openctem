@@ -172,6 +172,10 @@ describe('bulk bar', () => {
     expect(cell).not.toHaveAttribute('inert')
     await userEvent.click(box('c'))
     expect(cell).toHaveAttribute('inert')
+    // The menu dims, not the cell: a dimmed cell would fade the row's focus
+    // ring (drawn on the cells) over the actions column.
+    expect(cell.className.split(/\s+/)).not.toContain('opacity-50')
+    expect(cell.className).toContain('[&>*]:opacity-50')
   })
 })
 

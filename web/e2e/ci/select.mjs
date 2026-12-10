@@ -242,13 +242,6 @@ export function select(changed, map, specs, { event = '', full = false, impact =
 
 // ---- shards -----------------------------------------------------------------
 
-const median = (xs) => {
-  if (!xs.length) return 0
-  const s = [...xs].sort((a, b) => a - b)
-  const m = s.length >> 1
-  return s.length % 2 ? s[m] : (s[m - 1] + s[m]) / 2
-}
-
 // Greedy longest-first: each spec goes to the lightest shard so far. A spec
 // without a recorded duration costs the heaviest recorded one.
 export function shard(

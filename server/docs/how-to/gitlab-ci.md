@@ -93,7 +93,7 @@ run the scan, write GitLab security reports and ask OpenCTEM for the verdict.
 
 ```yaml
 include:
-  - remote: https://raw.githubusercontent.com/openctemio/ci/v0.6.0/gitlab/templates/all.yml
+  - remote: https://raw.githubusercontent.com/openctemio/ci/v0.7.0/gitlab/templates/all.yml
 ```
 
 The jobs run in the `test` stage and the gate in `.post`. If your
@@ -108,7 +108,7 @@ GitLab and include the same tag from there:
 ```yaml
 include:
   - project: tools/openctem-ci        # your mirror
-    ref: v0.6.0
+    ref: v0.7.0
     file: gitlab/templates/all.yml
 ```
 
@@ -132,7 +132,7 @@ cannot decide), `OPENCTEM_SCAN_ARGS` (extra `openctem-ci scan` flags, e.g.
 and `OPENCTEM_ON_UPLOAD_ERROR` (`fail` keeps a job failing when OpenCTEM cannot be
 reached; by default the job passes with a loud warning that its results were not
 uploaded, so set `fail` for a protected branch that must never pass unjudged).
-Full reference: [openctemio/ci docs/gitlab.md](https://github.com/openctemio/ci/blob/v0.6.0/docs/gitlab.md).
+Full reference: [openctemio/ci docs/gitlab.md](https://github.com/openctemio/ci/blob/v0.7.0/docs/gitlab.md).
 
 What the jobs do: run the scanners on the checkout, convert the output to CTIS
 on the runner, exchange `OPENCTEM_ID_TOKEN` for a run token, upload the
@@ -193,7 +193,7 @@ run the pipeline on `main` first (push, or **Build > Pipelines > Run pipeline**)
   external URL there, not an internal one.
 - By default OpenCTEM fetches your GitLab's signing keys over HTTPS through
   its outbound-request guard. A GitLab on a private address needs its subnet
-  opened: a platform administrator adds it under console System > Private
+  opened: a platform administrator adds it under console Settings > General > Private
   networks (for example `10.20.0.0/24`, note "GitLab"; applied without a
   restart), or the operator sets `OPENCTEM_HTTPSEC_ALLOW_PRIVATE_CIDRS` on the
   API. "Test a destination" on that page resolves the GitLab host name and
@@ -311,7 +311,7 @@ its rows.
   pipeline, and count until approved.
 - **Pinned, verified images.** The templates run the per-tool images of the
   pinned `openctemio/ci` release; images are cosign-signed with SBOMs (see
-  [openctemio/ci docs/images.md](https://github.com/openctemio/ci/blob/v0.6.0/docs/images.md)).
+  [openctemio/ci docs/images.md](https://github.com/openctemio/ci/blob/v0.7.0/docs/images.md)).
 - **Minimum runner version.** A release older than the platform's minimum
   supported version is refused (`403 RUNNER_OUTDATED`): update the pinned tag.
 - **Enforce the gate.** If you started with `allow_failure: exit_codes: [1]`,

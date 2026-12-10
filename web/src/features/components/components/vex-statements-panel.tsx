@@ -31,6 +31,7 @@ import { deleteVexStatement, useVexStatements, type VexStatement } from '../api/
 import { useVexLabels } from './vex-labels'
 import { VexStatementDialog } from './vex-statement-dialog'
 import { confirmName } from '@/lib/confirm-name'
+import { EmptyState } from '@/features/shared/components/empty-state'
 
 const STATUS_VARIANT: Record<string, 'default' | 'secondary' | 'destructive' | 'outline'> = {
   not_affected: 'secondary',
@@ -115,12 +116,14 @@ export function VexStatementsPanel({ productId }: { productId: string }) {
       ) : rows.length === 0 ? (
         <div className="flex flex-col items-center gap-2 rounded-md border border-dashed p-8 text-center">
           <ShieldCheck className="h-6 w-6 text-muted-foreground" aria-hidden />
-          <p className="text-sm text-muted-foreground">
-            {t(
-              'components.vex.empty',
-              'No statements yet. When a vulnerability does not affect how you use this package, say so here and its findings close.'
+          <EmptyState
+            card={false}
+            title={t('components.vex.empty', 'No statements yet')}
+            description={t(
+              'components.vex.emptyHint',
+              'When a vulnerability does not affect how you use this package, say so here and its findings get a false positive request for approval.'
             )}
-          </p>
+          />
         </div>
       ) : (
         <div className="overflow-x-auto rounded-md border">

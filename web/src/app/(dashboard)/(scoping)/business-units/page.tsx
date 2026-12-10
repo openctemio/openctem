@@ -22,8 +22,10 @@ import {
   type MetricStripItem,
   ErrorState,
   CappedNotice,
+  StackedCell,
 } from '@/features/shared'
 import { BUSINESS_CONTEXT_SECTION_TABS } from '@/config/section-tabs'
+import { formatCount } from '@/lib/format-metric'
 import { Can, Permission, useHasPermission, usePermissions } from '@/lib/permissions'
 import { useCsvExport, type ExportFieldConfig } from '@/hooks/use-csv-export'
 import { useUrlFilter } from '@/hooks/use-url-param'
@@ -469,6 +471,7 @@ export default function BusinessUnitsPage() {
   const columns: ColumnDef<BusinessUnit>[] = [
     {
       accessorKey: 'name',
+      meta: { kind: 'name' },
       header: ({ column }) => (
         <DataTableColumnHeader
           column={column}
@@ -500,7 +503,7 @@ export default function BusinessUnitsPage() {
             <Building2 className="h-4 w-4 shrink-0 text-muted-foreground" />
             <div className="min-w-0">
               <div className="truncate font-medium">{unit.name}</div>
-              {context && <div className="text-xs text-muted-foreground">{context}</div>}
+              {context && <div className="truncate text-xs text-muted-foreground">{context}</div>}
             </div>
           </div>
         )
@@ -508,6 +511,7 @@ export default function BusinessUnitsPage() {
     },
     {
       accessorKey: 'criticality',
+      meta: { kind: 'status' },
       header: ({ column }) => (
         <DataTableColumnHeader
           column={column}
@@ -523,6 +527,7 @@ export default function BusinessUnitsPage() {
     },
     {
       accessorKey: 'riskTolerance',
+      meta: { kind: 'status' },
       header: ({ column }) => (
         <DataTableColumnHeader
           column={column}
@@ -537,16 +542,20 @@ export default function BusinessUnitsPage() {
     },
     {
       accessorKey: 'assetCount',
+      meta: { kind: 'number' },
       header: ({ column }) => (
         <DataTableColumnHeader
           column={column}
           title={t('businessContext.units.col.assets', 'Assets')}
         />
       ),
-      cell: ({ row }) => <span className="tabular-nums">{row.original.assetCount}</span>,
+      cell: ({ row }) => (
+        <span className="tabular-nums">{formatCount(row.original.assetCount)}</span>
+      ),
     },
     {
       accessorKey: 'riskScore',
+      meta: { kind: 'risk' },
       header: ({ column }) => (
         <DataTableColumnHeader
           column={column}
@@ -557,6 +566,7 @@ export default function BusinessUnitsPage() {
     },
     {
       accessorKey: 'owner',
+      meta: { kind: 'owner' },
       header: ({ column }) => (
         <DataTableColumnHeader
           column={column}
@@ -564,14 +574,15 @@ export default function BusinessUnitsPage() {
         />
       ),
       cell: ({ row }) => (
-        <div className="text-sm">
-          <div className="font-medium">{row.original.owner || unassigned}</div>
-          <div className="text-muted-foreground text-xs">{row.original.ownerEmail}</div>
-        </div>
+        <StackedCell
+          primary={row.original.owner || unassigned}
+          secondary={row.original.ownerEmail}
+        />
       ),
     },
     {
       id: 'actions',
+      meta: { kind: 'actions' },
       cell: ({ row }) => {
         const unit = row.original
         return (

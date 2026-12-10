@@ -1475,11 +1475,8 @@ func (h *SensorHandler) handleServiceError(w http.ResponseWriter, err error) {
 		apierror.Unauthorized("").WriteJSON(w)
 	case errors.Is(err, sensor.ErrBearerKeysDisabled):
 		apierror.New(http.StatusForbidden, "BEARER_KEYS_DISABLED", "This organization requires key-bound identity: pair the sensor instead of creating a key").WriteJSON(w)
-	case errors.Is(err, shared.ErrForbidden):
-		apierror.Forbidden("").WriteJSON(w)
 	default:
-		h.logger.Error("service error", "error", logger.SanitizeError(err))
-		apierror.InternalError(err).WriteJSON(w)
+		apierror.WriteServiceError(w, h.logger, err, "")
 	}
 }
 

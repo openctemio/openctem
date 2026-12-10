@@ -258,11 +258,14 @@ export function CampaignList() {
               </div>
               <MetaLine
                 items={[
-                  <CampaignTasksCell key="tasks" summary={c.summary} inline />,
-                  <CampaignDue key="due" campaign={c} />,
+                  // A phone card leaves out what is empty (a label-less dash says nothing).
+                  (c.summary.tasks > 0 || c.summary.hidden_tasks > 0) && (
+                    <CampaignTasksCell key="tasks" summary={c.summary} inline />
+                  ),
+                  !!c.due_date && <CampaignDue key="due" campaign={c} />,
                 ]}
               />
-              <FindingsProgress summary={c.summary} />
+              {c.summary.findings > 0 && <FindingsProgress summary={c.summary} />}
             </div>
           )}
         />

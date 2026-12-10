@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/scanrun"
+	"github.com/openctemio/openctem/server/internal/safego"
 
 	"github.com/openctemio/openctem/server/internal/metrics"
 
@@ -84,7 +85,7 @@ func NewExpirationChecker(
 // Start starts the command expiration checker.
 func (c *ExpirationChecker) Start() {
 	c.wg.Add(1)
-	go c.run()
+	safego.Go(c.logger, "command-expiry:loop", c.run)
 	c.logger.Info("command expiration checker started", "interval", c.interval)
 }
 
@@ -104,8 +105,8 @@ func (c *ExpirationChecker) run() {
 	for {
 		select {
 		case <-ticker.C:
-			c.checkAndExpire()
-			c.checkAndExpireQueuedPlatformJobs()
+			_ = safego.Run(c.logger, "command-expiry:tick", c.checkAndExpire)
+			_ = safego.Run(c.logger, "command-expiry:platform-tick", c.checkAndExpireQueuedPlatformJobs)
 		case <-c.stopCh:
 			return
 		}

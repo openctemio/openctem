@@ -72,8 +72,8 @@ The numbers below are asserted in CI by `src/styles/__tests__/contrast.test.ts` 
 ### Attention tones on asset lists
 
 Exposure (Public is caution, Restricted neutral, Private and Isolated quiet, Unknown quiet and
-dashed), scope standing (In scope ok, Not in scope and Guardrail hold caution, Excluded neutral,
-deny list danger) and HTTP status (2xx ok, 3xx info, 401/403 caution, other 4xx and 5xx danger)
+dashed), scope standing (In scope ok, only when a scope entry covers the asset; Not in scope and
+Guardrail hold caution; Excluded and Internal neutral; deny list danger) and HTTP status (2xx ok, 3xx info, 401/403 caution, other 4xx and 5xx danger)
 share one set of tones, so the same colour means the same amount of attention in every column. The
 icon tells the families apart and the word is always shown. Text on each tint is AA in both themes
 (`contrast.test.ts`). Criticality keeps brand ink (a level, not a problem) and risk keeps the
