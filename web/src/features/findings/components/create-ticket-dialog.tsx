@@ -13,7 +13,7 @@ import {
   DialogTitle,
   DialogBody,
 } from '@/components/ui/dialog'
-import { Alert, AlertDescription } from '@/components/ui/alert'
+import { DialogSubmitError } from '@/components/ui/dialog-submit-error'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -165,16 +165,6 @@ export function CreateTicketDialog({
 
         <DialogBody>
           <div className="space-y-4">
-            {noTrackerConnected && (
-              <Alert variant="destructive">
-                <AlertDescription>
-                  {t(
-                    'findings.createTicket.noTracker',
-                    'No ticket tracker is connected. Connect Jira under Settings, Integrations, Ticketing first.'
-                  )}
-                </AlertDescription>
-              </Alert>
-            )}
             {below && (
               <div
                 role="alert"
@@ -257,6 +247,16 @@ export function CreateTicketDialog({
             </div>
           </div>
         </DialogBody>
+        <DialogSubmitError
+          message={
+            noTrackerConnected
+              ? t(
+                  'findings.createTicket.noTracker',
+                  'No ticket tracker is connected. Connect Jira under Settings, Integrations, Ticketing first.'
+                )
+              : null
+          }
+        />
 
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
