@@ -393,7 +393,7 @@ func (r *AITriageRepository) CountByTenantThisMonth(ctx context.Context, tenantI
 // Uses UTC timezone for consistent month boundaries across all regions.
 func (r *AITriageRepository) SumTokensByTenantThisMonth(ctx context.Context, tenantID shared.ID) (int, error) {
 	query := `
-		SELECT COALESCE(SUM(prompt_tokens + completion_tokens), 0)
+		SELECT COALESCE(SUM(prompt_tokens::bigint + completion_tokens), 0)
 		FROM ai_triage_results
 		WHERE tenant_id = $1
 		  AND created_at >= date_trunc('month', NOW() AT TIME ZONE 'UTC')
@@ -723,7 +723,7 @@ func (r *AITriageRepository) AcquireTriageSlot(ctx context.Context, tenantID, re
 	// Also get tenant settings and token usage in same query
 	query := `
 		WITH token_usage AS (
-			SELECT COALESCE(SUM(prompt_tokens + completion_tokens), 0) as total_tokens
+			SELECT COALESCE(SUM(prompt_tokens::bigint + completion_tokens), 0) as total_tokens
 			FROM ai_triage_results
 			WHERE tenant_id = $1
 			  AND created_at >= date_trunc('month', NOW() AT TIME ZONE 'UTC')
@@ -979,7 +979,7 @@ func (r *AITriageRepository) MarkStuckAsFailed(ctx context.Context, tenantID, id
 func (r *AITriageRepository) GetTriageContext(ctx context.Context, tenantID, resultID shared.ID) (*aitriage.TriageContext, error) {
 	query := `
 		WITH token_usage AS (
-			SELECT COALESCE(SUM(prompt_tokens + completion_tokens), 0) as total_tokens
+			SELECT COALESCE(SUM(prompt_tokens::bigint + completion_tokens), 0) as total_tokens
 			FROM ai_triage_results
 			WHERE tenant_id = $1
 			  AND created_at >= date_trunc('month', NOW() AT TIME ZONE 'UTC')
