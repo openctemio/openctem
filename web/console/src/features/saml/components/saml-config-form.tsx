@@ -613,7 +613,7 @@ export function SamlConfigForm({
           {ownerCount > 0
             ? t(
                 'admin.ssoSetup.enable.ownerApproves',
-                'This organization has an owner: saving sends the change to them, and it takes effect when an owner approves it under Settings › SSO approvals.'
+                'This organization has an owner: saving sends the change to them, and it takes effect when an owner approves it under Settings > Sign-in.'
               )
             : t(
                 'admin.ssoSetup.enable.appliesNow',

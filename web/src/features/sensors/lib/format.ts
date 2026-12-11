@@ -3,6 +3,20 @@ import { formatBytes, formatDuration } from '@/lib/format-metric'
 /** The translate function of useTranslation(), for helpers that build display text. */
 export type Tr = (key: string, fallback?: string, vars?: Record<string, string | number>) => string
 
+/**
+ * The name to show for a sensor: its name, or "Unnamed sensor" with the start of
+ * its key or id so one row can still be told from another.
+ */
+export function sensorName(
+  sensor: { name?: string | null; api_key_prefix?: string | null; id: string },
+  t: Tr
+): string {
+  const name = sensor.name?.trim()
+  if (name) return name
+  const short = sensor.api_key_prefix || sensor.id.slice(0, 8)
+  return t('sensors.cells.unnamed', 'Unnamed sensor ({id})', { id: short })
+}
+
 /** "40s", "5m", "2h 14m", "3d 4h", "2y 10d": a short duration for table cells. */
 export function formatDurationShort(totalSeconds: number): string {
   return formatDuration(Math.max(0, Math.floor(totalSeconds)), { from: 's', parts: 2 })
@@ -33,7 +47,8 @@ export { formatBytes }
 /** "5m ago", "just now"; "—" for an unreadable time. */
 export function agoShort(iso: string, now: number, tr?: Tr): string {
   const at = new Date(iso).getTime()
-  if (Number.isNaN(at)) return '—'
+  // A time before the product existed is bad data, not a long age.
+  if (Number.isNaN(at) || at < Date.UTC(2000, 0, 1)) return '—'
   if (at >= now - 1000) return tr ? tr('sensors.time.justNow') : 'just now'
   const duration = formatDurationShort((now - at) / 1000)
   return tr ? tr('sensors.time.ago', undefined, { duration }) : `${duration} ago`

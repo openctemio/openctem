@@ -69,7 +69,7 @@
   "findingApprovals.group.canceledDesc": "{count} bị loại ra vì đã thay đổi trong thời gian chờ.",
   "findingApprovals.group.col.actions": "Mở",
   "findingApprovals.group.col.members": "Phát hiện",
-  "findingApprovals.group.col.source": "Yêu cầu từ",
+  "findingApprovals.group.col.source": "Yêu cầu",
   "findingApprovals.group.col.task": "Tác vụ khắc phục",
   "findingApprovals.group.coverage": "{included} phát hiện được bao gồm, {skipped} bị loại ra.",
   "findingApprovals.group.decideBy": "Hạn quyết định",

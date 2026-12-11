@@ -2,7 +2,7 @@
  * Pure helpers of the "Pair a sensor" dialog (api docs/rfcs/RFC-052 §4).
  */
 
-import { ApiClientError } from '@/lib/api/error-handler'
+import { ApiClientError, getErrorMessage } from '@/lib/api/error-handler'
 import type { Tr } from './format'
 import type { StepUpMethod } from '@/lib/api/sensor-pairing-hooks'
 
@@ -174,12 +174,26 @@ export function pairingErrorMessage(err: unknown, fallback: string, tr?: Tr): st
         'sensors.pair.err.fingerprintMismatch',
         'That is not the fingerprint the sensor shows, so this request was closed and your administrators were told. If you started this sensor, it shows a new code in a moment: open its new link.'
       )
+    if (e.code === 'INVALID_RANGES')
+      return pick('sensors.pair.err.invalidRanges', INVALID_RANGES_MESSAGE)
     if (e.statusCode === 503)
       return pick('sensors.pair.err.busy', 'Too many open pairing requests. Try again shortly.')
     if (e.statusCode === 403)
       return pick('sensors.pair.err.forbidden', 'You do not have permission to do this.')
+    // Any other refusal: the server's own reason when it is safe to show,
+    // never a bare "could not" that leaves the person to retry blind.
+    return getErrorMessage(err, fallback)
   }
   return fallback
+}
+
+/** The networks a sensor scans were refused (shown under that field). */
+export const INVALID_RANGES_MESSAGE =
+  'Use private networks only: inside 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 or fc00::/7, no wider than /8, and outside loopback, link-local and reserved space.'
+
+/** Whether a refusal is about the networks the sensor scans. */
+export function isRangesError(err: unknown): boolean {
+  return (err as { code?: string } | null)?.code === 'INVALID_RANGES'
 }
 
 /** Whole seconds until an ISO time (0 when past or unreadable). */

@@ -109,9 +109,7 @@ export function ApprovalRuleTester({ rules, auto = true }: ApprovalRuleTesterPro
                         {s.name}
                       </Link>
                     </TableCell>
-                    <TableCell>
-                      {t(`scans.ruleEditor.intensity.${s.intensity}`, s.intensity)}
-                    </TableCell>
+                    <TableCell>{t(`scans.intensity.${s.intensity}`, s.intensity)}</TableCell>
                     <TableCell className="space-x-1">
                       {[...(s.evaluation.matched ?? []), ...(s.evaluation.monitored ?? [])].map(
                         (r) => (

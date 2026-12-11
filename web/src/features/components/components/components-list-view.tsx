@@ -10,7 +10,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import type { ColumnDef } from '@tanstack/react-table'
-import { Download, MoreHorizontal, Package, RefreshCw, Upload } from 'lucide-react'
+import { Download, MoreHorizontal, Package, RefreshCw, Upload, Users } from 'lucide-react'
+import { useDataReach, useScopedEmptyText } from '@/features/shared/hooks/use-scoped-empty'
 import Link from '@/components/link'
 import { Main } from '@/components/layout'
 import { Button } from '@/components/ui/button'
@@ -124,6 +125,11 @@ export function ComponentsListView() {
   const narrowed = activeCount > 0 || list.q !== ''
   const viewChanged = narrowed || list.sort !== COMPONENT_DEFAULT_SORT
   const total = data?.total ?? 0
+  // Asked only when the list is empty and unfiltered: a page with rows never reads the roles.
+  const scopedEmpty = useScopedEmptyText(
+    'components',
+    useDataReach(!isLoading && !error && !narrowed && total === 0)
+  )
 
   const severityLabel = useSeverityLabel()
   const relationshipLabel = useRelationshipLabel()
@@ -592,18 +598,23 @@ export function ComponentsListView() {
               emptyState={{
                 nothingYet: (
                   <EmptyState
-                    icon={Package}
-                    title={t('components.empty.title', 'No components yet')}
-                    description={t(
-                      'components.empty.description',
-                      'Components appear when a sensor runs an SCA tool, a CI job uploads a report, or you import an SBOM (CycloneDX or SPDX JSON).'
-                    )}
+                    icon={scopedEmpty ? Users : Package}
+                    title={scopedEmpty?.title ?? t('components.empty.title', 'No components yet')}
+                    description={
+                      scopedEmpty?.description ??
+                      t(
+                        'components.empty.description',
+                        'Components appear when a sensor runs an SCA tool, a CI job uploads a report, or you import an SBOM (CycloneDX or SPDX JSON).'
+                      )
+                    }
                     action={
-                      <Button variant="outline" size="sm" asChild>
-                        <Link href="/sensors">
-                          {t('components.empty.sensors', 'Set up a sensor')}
-                        </Link>
-                      </Button>
+                      scopedEmpty ? undefined : (
+                        <Button variant="outline" size="sm" asChild>
+                          <Link href="/sensors">
+                            {t('components.empty.sensors', 'Set up a sensor')}
+                          </Link>
+                        </Button>
+                      )
                     }
                   />
                 ),

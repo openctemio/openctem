@@ -129,8 +129,12 @@ on the [account-space allow-list](tenantless-account-space.md)):
 - Console, organization **Users** tab: the invitation (invitee, last sent,
   expiry, sends left) with **Send again**, **Change invitee** and **Cancel
   invitation**.
-- Web app: **My account** shows "Organizations waiting for you" while there is
-  one; the email links to `/ownership-invitations` (a signed-in page outside
+- Web app: the account's **Organizations** page (`/account/organizations`,
+  where a person with no organization lands) lists "Organizations waiting for
+  you" with Accept and Decline while there is one, and does not tell that
+  person to ask an administrator for an invitation. Every other page of the
+  account and of an organization shows a one-line notice that links to
+  `/ownership-invitations`, the page the email links to (signed in, outside
   the organization layout). Accept asks for the step-up, then opens the
   organization.
 

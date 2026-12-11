@@ -206,11 +206,10 @@ export function useVulnActions(onDone?: () => void) {
       {task && (
         <CreateTaskFromQueryDialog
           open
+          // Cancel keeps the selection (the person may pick another action). A
+          // created task opens its own page, which leaves this one.
           onOpenChange={(o) => {
-            if (!o) {
-              setTask(null)
-              onDone?.()
-            }
+            if (!o) setTask(null)
           }}
           initialQuery={task.query}
           initialTitle={task.title}

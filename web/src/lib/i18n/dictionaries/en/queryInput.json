@@ -1,6 +1,5 @@
 {
   "queryInput.allowedOperators": "Allowed here: {ops}",
-  "queryInput.atColumn": "Column {column}.",
   "queryInput.checking": "Checking…",
   "queryInput.collapse": "Collapse the editor",
   "queryInput.didYouMean": "Did you mean",
@@ -59,6 +58,7 @@
   "queryInput.results": "{count, plural, one {# result} other {# results}}",
   "queryInput.run": "Apply query",
   "queryInput.suggestions": "Search suggestions",
+  "queryInput.tryValues": "Try: {values}.",
   "queryInput.type.boolean": "yes or no",
   "queryInput.type.date-time": "date",
   "queryInput.type.enum": "choice",

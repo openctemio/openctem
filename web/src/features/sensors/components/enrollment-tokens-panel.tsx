@@ -75,7 +75,7 @@ import {
 } from '../lib/enrollment'
 import { agoShort, exactTime } from '../lib/format'
 import { GRANT_PROFILES, pairingErrorMessage } from '../lib/pairing'
-import { useOneTimeKeyGuard } from './one-time-key-guard'
+import { useOneTimeSecretGuard } from '@/features/shared/components/one-time-secret-guard'
 import { PairingReview } from './sensor-pairing-steps'
 import { Snippet } from './sensor-install-snippets'
 import { ToggleChip } from './toggle-chip'
@@ -296,7 +296,7 @@ function CreateTokenDialog({
 }) {
   const { t } = useTranslation()
   const [created, setCreated] = useState<EnrollmentToken | null>(null)
-  const guard = useOneTimeKeyGuard(!!created, () => onOpenChange(false))
+  const guard = useOneTimeSecretGuard(!!created, () => onOpenChange(false), 'token')
   return (
     <>
       <Dialog open={open} onOpenChange={(o) => (o ? onOpenChange(o) : guard.requestClose())}>
