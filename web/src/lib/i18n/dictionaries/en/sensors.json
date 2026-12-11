@@ -1082,6 +1082,7 @@
   "sensors.pair.err.fingerprint": "Pick the fingerprint the sensor shows.",
   "sensors.pair.err.fingerprintMismatch": "That is not the fingerprint the sensor shows, so this request was closed and your administrators were told. If you started this sensor, it shows a new code in a moment: open its new link.",
   "sensors.pair.err.forbidden": "You do not have permission to do this.",
+  "sensors.pair.err.invalidRanges": "Use private networks only: inside 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 or fc00::/7, no wider than /8, and outside loopback, link-local and reserved space.",
   "sensors.pair.err.lookup": "Could not look up the code",
   "sensors.pair.err.orgMismatch": "The organization changed since you reviewed this request. Enter the code again in the organization the sensor is meant for.",
   "sensors.pair.err.rateLimited": "Too many attempts. Wait a few minutes and try again.",
