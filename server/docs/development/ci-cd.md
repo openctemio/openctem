@@ -1513,7 +1513,11 @@ can hold `packages: write` without such a guard.
    buildx with the registry cache `ci-images/<image>:buildcache`, written by
    pushes to `develop` only (never by a merge-queue run), and kept in the
    `ci-images` packages, apart from every release cache. Then
-   `actions/attest-build-provenance` signs the digest.
+   `actions/attest-build-provenance` signs the digest, through
+   `.github/actions/attest-provenance`: the public transparency log now and
+   then answers 500 for a few minutes, so the step is tried three times (at
+   once, after 30 s, after 90 s) and fails the job when the third attempt
+   fails. An image is never used without its attestation.
 4. The all-in-one is built `FROM` the pulled component digests.
 5. `collect` verifies again and returns `api`, `web`, `console`,
    `allinone` as `ghcr.io/openctemio/ci-images/<image>@sha256:...`, and `push`.
