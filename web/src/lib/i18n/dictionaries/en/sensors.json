@@ -317,6 +317,7 @@
   "sensors.customProducts.empty": "Add a product to track the releases of a sensor your organization builds.",
   "sensors.customProducts.emptyNote": "Leave a version empty to not set it.",
   "sensors.customProducts.emptyTitle": "No sensor products recorded",
+  "sensors.customProducts.error.product": "Enter the product name.",
   "sensors.customProducts.latest": "Latest release",
   "sensors.customProducts.loadError": "Could not load sensor products",
   "sensors.customProducts.min": "Minimum release",
