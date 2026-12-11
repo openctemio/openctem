@@ -12,6 +12,8 @@ import { cn } from '@/lib/utils'
 import { useOwnershipInvitations } from '../api/use-ownership-invitations'
 
 export const OWNERSHIP_INVITATIONS_HREF = '/ownership-invitations'
+/** The account page that lists the waiting organizations itself. */
+const ORGANIZATIONS_HUB_HREF = '/account/organizations'
 const DISMISS_KEY = 'openctem:ownership-banner-later'
 
 /** The invitations the person put off in this browser session ("Later"). */
@@ -28,8 +30,9 @@ function readDismissed(): string {
  * account shell of a person with no organization), that an organization is waiting for it to accept
  * ownership (API docs: architecture/organization-ownership-invitations.md).
  * The invitation email is the only other pointer, and an installation without
- * email never sends it. Hidden on the invitations page itself and when there
- * is nothing to answer; the decision happens on that page (with step-up).
+ * email never sends it. Hidden where the invitations are listed already (the
+ * invitations page and the account's Organizations page) and when there is
+ * nothing to answer; the decision happens on that page (with step-up).
  */
 export function OwnershipInvitationBanner({
   className,
@@ -52,6 +55,7 @@ export function OwnershipInvitationBanner({
   if (
     invitations.length === 0 ||
     pathname === OWNERSHIP_INVITATIONS_HREF ||
+    pathname === ORGANIZATIONS_HUB_HREF ||
     (signature !== '' && dismissed === signature)
   )
     return null
