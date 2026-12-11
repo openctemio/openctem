@@ -33,12 +33,12 @@ import { toast } from 'sonner'
 import { navigateAfterSessionChange } from '@/lib/session-navigation'
 import { ApiClientError, getErrorMessage } from '@/lib/api/error-handler'
 import { csrfHeaders } from '@/lib/csrf-client'
+import { twoFactorSetupHref } from '@/lib/auth/refresh-failure'
 import { useCreateTenant } from '../api'
 import { createTenantSchema, generateSlug, type CreateTenantInput } from '../schemas'
 import { createFirstTeamAction } from '@/features/auth/actions/local-auth-actions'
 import {
   useModulePresetsPublic,
-  applyPresetRequest,
   type ModulePreset,
 } from '@/features/organization/api/use-tenant-modules'
 import { OnboardingBundlePicker } from './onboarding-bundle-picker'
@@ -134,35 +134,34 @@ function CreateFirstTeamFormInner({ showCancel }: { showCancel: boolean }) {
 
     try {
       devLog.log('[CreateTeamForm] Creating first team via server action')
+      // The starting set travels with the create request: the server applies
+      // it while the organization is new, before any second-factor step.
       const result = await createFirstTeamAction({
         teamName: data.name,
         teamSlug: data.slug,
+        modulePresetId: [...selected][0],
       })
 
-      if (!result.success && result.mfaEnrollmentRequired) {
-        // The team exists; its owner must use two-factor authentication.
-        // Signing in again walks through the authenticator set-up.
-        navigateAfterSessionChange('/login?mfa=setup', {
+      if (result.mfaEnrollmentRequired && result.tenant) {
+        // The organization exists and its owners use two-factor
+        // authentication. The session stays: set it up in place, then the
+        // new organization opens.
+        navigateAfterSessionChange(twoFactorSetupHref('/', result.tenant.id), {
           flash: {
             kind: 'success',
-            title: 'Team created. Secure your account to continue.',
-            description: 'Sign in again to set up two-factor authentication.',
+            title: t('org.createTeam.createdNeedsTwoFactor', undefined, {
+              name: result.tenant.name,
+            }),
           },
         })
         return
       }
 
       if (result.success && result.tenant) {
-        // createFirstTeamAction already set the access-token cookie for the new
-        // tenant, so this client-side preset apply is authorised. Non-blocking:
-        // the team exists regardless of whether this succeeds.
-        await applySelectedPreset(result.tenant.id, [...selected][0])
-
         navigateAfterSessionChange('/', {
           flash: {
             kind: 'success',
-            title: 'Team created successfully',
-            description: `Welcome to ${result.tenant.name}!`,
+            title: t('org.createTeam.created', undefined, { name: result.tenant.name }),
           },
         })
       } else {
@@ -242,10 +241,14 @@ function CreateAdditionalTeamFormInner({ showCancel }: { showCancel: boolean }) 
 
     try {
       devLog.log('[CreateTeamForm] Creating additional team via API')
+      // The starting set travels with the create request: the server applies
+      // it while the organization is new (no later request that could be
+      // refused or lost).
       const result = await trigger({
         name: data.name,
         slug: data.slug,
         description: data.description || undefined,
+        module_preset_id: [...selected][0],
       })
 
       if (result) {
@@ -269,16 +272,10 @@ function CreateAdditionalTeamFormInner({ showCancel }: { showCancel: boolean }) 
           devLog.error('[CreateTeamForm] Switch team error:', switchError)
         }
 
-        // Subscribe to the chosen products now that switch-team has scoped the
-        // access token to the new tenant. Non-blocking: the team exists
-        // regardless of whether this succeeds.
-        await applySelectedPreset(result.id, [...selected][0])
-
         navigateAfterSessionChange('/', {
           flash: {
             kind: 'success',
-            title: 'Team created successfully',
-            description: `Welcome to ${result.name}!`,
+            title: t('org.createTeam.created', undefined, { name: result.name }),
           },
         })
       }
@@ -484,26 +481,6 @@ function CreateTeamFormUI({
 // ============================================
 // HELPERS
 // ============================================
-
-/**
- * Subscribes the freshly-created tenant to the chosen product bundles. An empty
- * selection is the default (every module on), so we skip the call entirely.
- *
- * Best-effort by design: the tenant is already created and the user is about to
- * be redirected in, so a failure here must never block. We surface a
- * non-blocking toast and let them set products later in Settings → Products.
- */
-async function applySelectedPreset(tenantIdOrSlug: string, presetId: string | undefined) {
-  if (!presetId) return
-  try {
-    await applyPresetRequest(tenantIdOrSlug, presetId)
-  } catch (error) {
-    devLog.error('[CreateTeamForm] Preset apply failed (non-blocking):', error)
-    toast.warning('Team created, but your starting set could not be applied', {
-      description: 'You can switch modules on or off anytime in Settings > Modules.',
-    })
-  }
-}
 
 function handleFormError(
   error: unknown,
