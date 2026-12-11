@@ -193,7 +193,7 @@ export const SEVERITY_CONFIG: Record<
   high: { label: 'High', ...softSeverityStyles('high'), cvssRange: '7.0 - 8.9' },
   medium: { label: 'Medium', ...softSeverityStyles('medium'), cvssRange: '4.0 - 6.9' },
   low: { label: 'Low', ...softSeverityStyles('low'), cvssRange: '0.1 - 3.9' },
-  info: { label: 'Info', ...softSeverityStyles('info'), cvssRange: '0' },
+  info: { label: 'Informational', ...softSeverityStyles('info'), cvssRange: '0' },
   // `Severity` carries an extra `none` key with no palette entry — reuse `info`.
   none: { label: 'None', ...softSeverityStyles('info'), cvssRange: '0' },
 }

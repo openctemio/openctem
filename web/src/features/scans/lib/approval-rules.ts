@@ -117,7 +117,7 @@ export function conditionLabel(
   switch (kind) {
     case 'min_intensity':
       return t('scans.ruleEditor.chip.minIntensity', 'Intensity {value} or above', {
-        value: t(`scans.ruleEditor.intensity.${c.min_intensity}`, c.min_intensity ?? ''),
+        value: t(`scans.intensity.${c.min_intensity}`, c.min_intensity ?? ''),
       })
     case 'tools':
       return t('scans.ruleEditor.chip.tools', 'Tools: {value}', { value: list(c.tools) })

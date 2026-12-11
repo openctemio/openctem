@@ -108,6 +108,8 @@ interface WorkflowFormProps {
   ) => Promise<void>
   onCancel: () => void
   isSubmitting?: boolean
+  /** Told whether the form holds changes not saved yet (the sheet asks before closing). */
+  onDirtyChange?: (dirty: boolean) => void
 }
 
 type WizardStep = 'basics' | 'steps' | 'settings'
@@ -452,6 +454,7 @@ export function ScanWorkflowForm({
   onSubmit,
   onCancel,
   isSubmitting,
+  onDirtyChange,
 }: WorkflowFormProps) {
   const { t } = useTranslation()
   const [currentStep, setCurrentStep] = useState<WizardStep>('basics')
@@ -508,6 +511,21 @@ export function ScanWorkflowForm({
       setStageBarrier(workflow.settings?.stage_barrier ?? false)
     }
   }, [workflow])
+
+  // Anything typed or chosen that the workflow (or a new one) does not hold.
+  const dirty =
+    name !== (workflow?.name || '') ||
+    description !== (workflow?.description || '') ||
+    tagInput.trim() !== '' ||
+    tags.join('\n') !== (workflow?.tags || []).join('\n') ||
+    stepsChanged ||
+    timeoutSeconds !== (workflow?.settings?.timeout_seconds || 3600) ||
+    maxParallelSteps !== (workflow?.settings?.max_parallel_steps || 3) ||
+    sensorPreference !== (workflow?.settings?.sensor_preference || 'auto') ||
+    stageBarrier !== (workflow?.settings?.stage_barrier ?? false)
+  useEffect(() => {
+    onDirtyChange?.(dirty)
+  }, [dirty, onDirtyChange])
 
   const isEditing = !!workflow
   const currentStepIndex = WIZARD_STEPS.findIndex((s) => s.id === currentStep)

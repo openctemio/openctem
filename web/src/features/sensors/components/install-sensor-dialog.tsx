@@ -13,7 +13,7 @@ import {
 import { useTranslation } from '@/context/i18n-provider'
 import type { Sensor } from '@/lib/api/sensor-types'
 
-import { useOneTimeKeyGuard } from './one-time-key-guard'
+import { useOneTimeSecretGuard } from '@/features/shared/components/one-time-secret-guard'
 import { SensorInstallFlow, installStepLabel, type InstallStep } from './sensor-install-flow'
 
 /**
@@ -34,7 +34,7 @@ export function InstallSensorDialog({
   const { t } = useTranslation()
   const [step, setStep] = useState<InstallStep>('name')
   // The API key is on screen during the install step and never shown again.
-  const guard = useOneTimeKeyGuard(step === 'install', () => {
+  const guard = useOneTimeSecretGuard(step === 'install', () => {
     setStep('name')
     onOpenChange(false)
   })

@@ -106,15 +106,15 @@ describe('BulkDismissDialog', () => {
     await screen.findByText('38 will be dismissed now.')
     // 1 picks the first reason (the select itself is a Radix popup).
     fireEvent.keyDown(screen.getByTestId('bulk-dismiss-preview'), { key: '1' })
-    expect(screen.getByLabelText('Note')).toBeInTheDocument()
+    expect(screen.getByLabelText('Note (required)')).toBeInTheDocument()
     expect(
       screen.getByText('The approver reads it. Write at least 10 characters.')
     ).toBeInTheDocument()
     expect(screen.getByTestId('bulk-dismiss-submit')).toBeDisabled()
     // A digit typed in the note is text, not a reason.
-    fireEvent.keyDown(screen.getByLabelText('Note'), { key: '3' })
+    fireEvent.keyDown(screen.getByLabelText('Note (required)'), { key: '3' })
     expect(screen.getByTestId('bulk-dismiss-reason')).toHaveTextContent(/scanner was wrong/i)
-    await userEvent.type(screen.getByLabelText('Note'), 'Checked the TLS config')
+    await userEvent.type(screen.getByLabelText('Note (required)'), 'Checked the TLS config')
     expect(screen.getByTestId('bulk-dismiss-submit')).toBeEnabled()
   })
 
@@ -232,6 +232,35 @@ describe('BulkDismissDialog', () => {
     expect(window.localStorage.getItem('openctem.findings.dismiss.lastReason')).toContain(
       'test_or_example_code'
     )
+  })
+
+  it('two quick clicks on Dismiss send one request', async () => {
+    let release: (v: unknown) => void = () => {}
+    post.mockImplementation((path: string) =>
+      path.endsWith('/preview')
+        ? Promise.resolve(preview({ note_required: false, note_min_length: 0 }))
+        : new Promise((resolve) => {
+            release = resolve
+          })
+    )
+    renderDialog()
+    await screen.findByText('38 will be dismissed now.')
+    fireEvent.keyDown(screen.getByTestId('bulk-dismiss-reason'), { key: '2' })
+    const button = screen.getByTestId('bulk-dismiss-submit')
+    await waitFor(() => expect(button).toBeEnabled())
+    fireEvent.click(button)
+    fireEvent.click(button)
+    await waitFor(() => expect(callsTo('/api/v1/findings/bulk-dismissals')).toHaveLength(1))
+    release(preview({ status: 'applied', bulk_id: 'b1' }))
+    await waitFor(() => expect(callsTo('/api/v1/findings/bulk-dismissals')).toHaveLength(1))
+  })
+
+  it('says why Dismiss is greyed out while the note is missing', async () => {
+    post.mockResolvedValue(preview({ note_required: true, note_min_length: 10 }))
+    renderDialog()
+    await screen.findByText('38 will be dismissed now.')
+    fireEvent.keyDown(screen.getByTestId('bulk-dismiss-preview'), { key: '1' })
+    expect(screen.getByTestId('bulk-dismiss-need-note')).toHaveTextContent('Add a note to continue')
   })
 
   it('asks for an end date when accepting the risk', async () => {

@@ -13,6 +13,10 @@ const swr = vi.hoisted(() => ({
 
 vi.mock('@/context/tenant-provider', () => ({ useCurrentTenantId: () => 't1' }))
 // The retired sources section has its own tests (source-retirement).
+vi.mock('@/features/shared/hooks/use-scoped-empty', () => ({
+  useDataReach: () => 'full',
+  useScopedEmptyText: () => undefined,
+}))
 vi.mock('../source-retirement', () => ({ RetiredSourcesSection: () => null }))
 vi.mock('../import-results-dialog', () => ({ ImportResultsDialog: () => null }))
 const perms = vi.hoisted(() => ({ granted: true }))

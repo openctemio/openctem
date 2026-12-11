@@ -15,6 +15,14 @@ import type { ReactNode } from 'react'
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), patch: vi.fn() }))
 vi.mock('@/lib/api/client', () => api)
 const perms = vi.hoisted(() => ({ read: true, severity: true }))
+// The route gates of the state moves read the caller's permissions.
+vi.mock('@/lib/permissions/hooks', async (orig) => ({
+  ...(await orig<typeof import('@/lib/permissions/hooks')>()),
+  usePermissions: () => ({
+    permissions: ['findings:write', 'findings:exposures:triage'],
+    tenantRole: 'member',
+  }),
+}))
 vi.mock('@/lib/permissions', async (orig) => {
   const actual = await orig<typeof import('@/lib/permissions')>()
   const has = (p: string) =>
