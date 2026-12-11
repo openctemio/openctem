@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/auth"
 	tenantapp "github.com/openctemio/openctem/server/internal/app/tenant"
@@ -230,5 +231,32 @@ func TestOrganizationURLNotAvailableIsAConflict(t *testing.T) {
 				t.Errorf("%v: %d %s", sentinel, rec.Code, rec.Body.String())
 			}
 		}
+	}
+}
+
+// A lockout whose end is known answers ACCOUNT_LOCKED with the time in
+// details.params.until; the bare sentinel keeps the table's answer, no time.
+func TestWriteAccountLocked_CarriesTheEnd(t *testing.T) {
+	until := time.Date(2026, 12, 11, 8, 38, 0, 0, time.UTC)
+	rec := httptest.NewRecorder()
+	if !writeAuthTableError(rec, fmt.Errorf("verify: %w", &auth.AccountLockedError{Until: until})) {
+		t.Fatal("a known lockout is answered")
+	}
+	var body struct {
+		Code    string `json:"code"`
+		Details struct {
+			Params map[string]string `json:"params"`
+		} `json:"details"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if rec.Code != http.StatusForbidden || body.Code != "ACCOUNT_LOCKED" || body.Details.Params["until"] != "2026-12-11T08:38:00Z" {
+		t.Fatalf("got %d %s", rec.Code, rec.Body)
+	}
+
+	rec = httptest.NewRecorder()
+	if !writeAuthTableError(rec, auth.ErrAccountLocked) || strings.Contains(rec.Body.String(), "until") {
+		t.Fatalf("the sentinel alone carries no time: %s", rec.Body)
 	}
 }
