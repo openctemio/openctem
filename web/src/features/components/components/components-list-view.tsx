@@ -82,7 +82,6 @@ const PANEL_ID = 'component-filters'
 
 export function ComponentsListView() {
   const { t } = useTranslation()
-  const scopedEmpty = useScopedEmptyText('components', useDataReach())
   const router = useRouter()
   const { can } = usePermissions()
   const list = useListParams<ComponentFilterName>({
@@ -126,6 +125,11 @@ export function ComponentsListView() {
   const narrowed = activeCount > 0 || list.q !== ''
   const viewChanged = narrowed || list.sort !== COMPONENT_DEFAULT_SORT
   const total = data?.total ?? 0
+  // Asked only when the list is empty and unfiltered: a page with rows never reads the roles.
+  const scopedEmpty = useScopedEmptyText(
+    'components',
+    useDataReach(!isLoading && !error && !narrowed && total === 0)
+  )
 
   const severityLabel = useSeverityLabel()
   const relationshipLabel = useRelationshipLabel()

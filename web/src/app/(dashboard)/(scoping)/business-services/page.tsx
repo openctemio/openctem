@@ -1,5 +1,10 @@
 'use client'
 
+import {
+  FieldError,
+  fieldErrorProps,
+  focusFirstInvalid,
+} from '@/features/shared/components/forms/field-error'
 import { useCallback, useMemo, useState } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Main } from '@/components/layout'
@@ -140,6 +145,7 @@ export default function BusinessServicesPage() {
 
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const [editingService, setEditingService] = useState<BusinessService | null>(null)
+  const [nameError, setNameError] = useState<string | null>(null)
   const [deletingService, setDeletingService] = useState<BusinessService | null>(null)
   // The service whose linked assets are open in the side sheet.
   const [assetsService, setAssetsService] = useState<BusinessService | null>(null)
@@ -413,7 +419,8 @@ export default function BusinessServicesPage() {
 
   async function handleSave() {
     if (!form.name.trim()) {
-      toast.error(t('businessContext.services.toast.nameRequired', 'Name is required.'))
+      setNameError(t('businessContext.services.error.name'))
+      focusFirstInvalid(document.querySelector('[role="dialog"]'))
       return
     }
 
@@ -571,12 +578,17 @@ export default function BusinessServicesPage() {
                   <Input
                     id="name"
                     value={form.name}
-                    onChange={(e) => setForm({ ...form, name: e.target.value })}
+                    onChange={(e) => {
+                      setForm({ ...form, name: e.target.value })
+                      setNameError(null)
+                    }}
                     placeholder={t(
                       'businessContext.services.form.namePh',
                       'e.g. Customer Payment Service'
                     )}
+                    {...fieldErrorProps('name', nameError).control}
                   />
+                  <FieldError {...fieldErrorProps('name', nameError).message} />
                 </div>
 
                 <div className="grid gap-2">

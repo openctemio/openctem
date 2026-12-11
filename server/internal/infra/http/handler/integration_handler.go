@@ -495,6 +495,8 @@ func (h *IntegrationHandler) handleServiceError(w http.ResponseWriter, err error
 		apierror.NotFound("Integration").WriteJSON(w)
 	case errors.Is(err, shared.ErrAlreadyExists), errors.Is(err, shared.ErrConflict):
 		apierror.Conflict("Integration already exists").WriteJSON(w)
+	case errors.Is(err, integrationapp.ErrSCMOrganizationRequired):
+		apierror.BadRequest("Add the Azure DevOps organization name in the connection's settings, then try again.").WriteJSON(w)
 	case errors.Is(err, shared.ErrValidation):
 		apierror.BadRequest(err.Error()).WriteJSON(w)
 	case errors.Is(err, integrationapp.ErrOrgMailNeedsAdmin):

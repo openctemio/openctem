@@ -32,7 +32,13 @@ vi.mock('../../../api/use-roles', () => ({
   useRoles: () => ({
     roles: [
       { id: 'sys', name: 'Viewer', is_system: true, has_full_data_access: false },
-      { id: 'r1', name: 'Analyst', is_system: false, has_full_data_access: false },
+      {
+        id: 'r1',
+        name: 'Analyst',
+        is_system: false,
+        has_full_data_access: false,
+        summary: { risk: 'medium', reasons: [], areas: [{ area: 'scope', level: 'change' }] },
+      },
       { id: 'r2', name: 'Auditor', is_system: false, has_full_data_access: true },
     ],
   }),
@@ -72,6 +78,10 @@ describe('RolesTab', () => {
     const dialog = await screen.findByRole('alertdialog')
     expect(dialog).toHaveTextContent('Add the role Analyst to the team?')
     expect(dialog).toHaveTextContent('All 12 members')
+    // What the role grants is said where it is bound, and that it adds to
+    // each member's own role (UX-112).
+    expect(dialog).toHaveTextContent(/Changes .*Scope/i)
+    expect(dialog).toHaveTextContent("adds to each member's own role")
     expect(bindGroupRole).not.toHaveBeenCalled()
     await userEvent.click(within(dialog).getByRole('button', { name: /^add role$/i }))
     await waitFor(() => expect(bindGroupRole).toHaveBeenCalledWith('g1', 'r1'))

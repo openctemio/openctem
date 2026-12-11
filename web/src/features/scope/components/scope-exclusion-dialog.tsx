@@ -172,7 +172,13 @@ export function ScopeExclusionDialog({
           'Exclusions cover domains, addresses, URLs and repositories.'
         )
       )
-    if (!reason.trim()) return setError(t('scope.error.REASON_REQUIRED'))
+    if (!reason.trim())
+      return setError(
+        t(
+          'scope.exclusion.err.reason',
+          'Say why scans must skip it. The reason is kept in the audit log.'
+        )
+      )
     if (days.trim() && (!Number.isFinite(n) || n < 1 || n > MAX_DAYS))
       return setError(
         t('scope.exclusion.err.days', 'Days must be between 1 and {max}.', { max: MAX_DAYS })

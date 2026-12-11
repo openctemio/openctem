@@ -1,5 +1,6 @@
 'use client'
 
+import { FieldError, fieldErrorProps } from '@/features/shared/components/forms/field-error'
 import { useEffect, useId, useRef, useState } from 'react'
 import { Loader2, Upload } from 'lucide-react'
 import { toast } from 'sonner'
@@ -90,8 +91,18 @@ export function WordlistDialog({ open, onOpenChange, wordlist }: WordlistDialogP
     setText(await file.text())
   }
 
+  const [missingFields, setMissingFields] = useState<{ name?: string; text?: string }>({})
+
   async function submit() {
     if (tooLarge) return
+    const missing: { name?: string; text?: string } = {}
+    if (name.trim() === '') missing.name = t('wordlists.error.name')
+    if (!wordlist && text.trim() === '') missing.text = t('wordlists.error.text')
+    setMissingFields(missing)
+    if (missing.name || missing.text) {
+      document.getElementById(missing.name ? ids.name : ids.text)?.focus()
+      return
+    }
     setSaving(true)
     setError(null)
     try {
@@ -150,9 +161,14 @@ export function WordlistDialog({ open, onOpenChange, wordlist }: WordlistDialogP
                 id={ids.name}
                 value={name}
                 maxLength={64}
-                onChange={(e) => setName(e.target.value)}
+                onChange={(e) => {
+                  setName(e.target.value)
+                  setMissingFields((m) => ({ ...m, name: undefined }))
+                }}
                 disabled={busy}
+                {...fieldErrorProps(ids.name, missingFields.name).control}
               />
+              <FieldError {...fieldErrorProps(ids.name, missingFields.name).message} />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor={ids.description}>
@@ -213,10 +229,15 @@ export function WordlistDialog({ open, onOpenChange, wordlist }: WordlistDialogP
                   'wordlists.dialog.placeholder',
                   '# one label per line\nhn01\nportal'
                 )}
-                onChange={(e) => setText(e.target.value)}
+                onChange={(e) => {
+                  setText(e.target.value)
+                  setMissingFields((m) => ({ ...m, text: undefined }))
+                }}
                 disabled={busy}
                 aria-describedby={`${ids.text}-help`}
+                aria-invalid={missingFields.text ? true : undefined}
               />
+              <FieldError {...fieldErrorProps(ids.text, missingFields.text).message} />
               <p id={`${ids.text}-help`} className="text-xs text-muted-foreground">
                 {t(
                   'wordlists.dialog.help',
@@ -244,10 +265,7 @@ export function WordlistDialog({ open, onOpenChange, wordlist }: WordlistDialogP
             >
               {t('common.cancel', 'Cancel')}
             </Button>
-            <Button
-              type="submit"
-              disabled={busy || tooLarge || name.trim() === '' || (!wordlist && text.trim() === '')}
-            >
+            <Button type="submit" disabled={busy || tooLarge}>
               {saving && <Loader2 className="size-4 animate-spin" aria-hidden />}
               {t('wordlists.save', 'Save')}
             </Button>

@@ -27,6 +27,13 @@ import { PERSON_CLOSURE_REASONS, closureReasonLabel } from '@/features/findings/
 import type { AutomationNode, AutomationNodeData } from '../lib/automation-graph'
 import { catalogEntriesFor, unlistedTypeOf } from '../lib/automation-lifecycle'
 import { useAutomationLabels } from '../lib/use-automation-labels'
+import { NotificationChannelPicker, sendsThroughChannel } from './notification-channel-picker'
+
+/** The channel (integration id) a notification step sends through. */
+function channelOf(config: WorkflowNodeConfig): string | undefined {
+  const id = config.notification_config?.integration_id
+  return typeof id === 'string' && id ? id : undefined
+}
 
 /** Comma-separated tags as a list, trimmed, without blanks. */
 export function parseTags(text: string): string[] {
@@ -469,8 +476,8 @@ export function AutomationInspector({
       {node.type === 'notification' && (
         <>
           <CatalogTypeSelect
-            label={t('automations.inspector.channel', 'Channel')}
-            placeholder={t('automations.inspector.chooseChannel', 'Choose a channel')}
+            label={t('automations.inspector.sendBy', 'Send by')}
+            placeholder={t('automations.inspector.chooseSendBy', 'Choose how to send')}
             entries={catalogEntriesFor(catalog, 'notification')}
             value={config.notification_type}
             removed={notificationRemoved}
@@ -478,11 +485,29 @@ export function AutomationInspector({
             disabled={readOnly}
             onChange={(v) => setConfig({ ...config, notification_type: v })}
           />
+          {!notificationRemoved && sendsThroughChannel(config.notification_type) && (
+            <NotificationChannelPicker
+              key={`${node.id}-${config.notification_type}`}
+              kind={config.notification_type ?? ''}
+              value={channelOf(config)}
+              disabled={readOnly}
+              onChange={(id) =>
+                setConfig({
+                  ...config,
+                  notification_config: { ...config.notification_config, integration_id: id },
+                })
+              }
+            />
+          )}
           {!notificationRemoved && (
             <JsonField
-              key={`${node.id}-notify`}
+              key={`${node.id}-notify-${channelOf(config) ?? ''}`}
               id="automation-notification-config"
-              label={t('automations.inspector.settingsJson', 'Settings (JSON)')}
+              label={
+                sendsThroughChannel(config.notification_type)
+                  ? t('automations.inspector.moreSettingsJson', 'More settings (JSON, optional)')
+                  : t('automations.inspector.settingsJson', 'Settings (JSON)')
+              }
               value={config.notification_config}
               onChange={(v) => setConfig({ ...config, notification_config: v })}
             />

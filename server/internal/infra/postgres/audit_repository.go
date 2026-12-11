@@ -407,7 +407,11 @@ func (r *AuditRepository) CountByAction(ctx context.Context, tenantID *shared.ID
 
 func (r *AuditRepository) selectQuery() string {
 	return `
-		SELECT id, tenant_id, actor_id, actor_email, actor_ip, actor_agent,
+		SELECT id, tenant_id, actor_id,
+			COALESCE(NULLIF(actor_email, ''),
+				(SELECT u.email FROM users u WHERE u.id = audit_logs.actor_id),
+				(SELECT a.email FROM admin_users a WHERE a.id = audit_logs.actor_id)) AS actor_email,
+			actor_ip, actor_agent,
 			action, resource_type, resource_id, resource_name,
 			changes, result, severity, message, metadata,
 			request_id, session_id, logged_at

@@ -22,6 +22,7 @@
   "businessContext.services.empty.noMatchDesc": "Clear the filter to see every service.",
   "businessContext.services.empty.none": "No business services yet",
   "businessContext.services.empty.noneDesc": "Create a service to get started.",
+  "businessContext.services.error.name": "Enter a name for the business service.",
   "businessContext.services.form.availability": "Availability (%)",
   "businessContext.services.form.cancel": "Cancel",
   "businessContext.services.form.compliance": "Compliance scope",
@@ -55,7 +56,6 @@
   "businessContext.services.toast.created": "Business service created.",
   "businessContext.services.toast.deleteFailed": "Could not delete the business service.",
   "businessContext.services.toast.deleted": "Business service deleted.",
-  "businessContext.services.toast.nameRequired": "Name is required.",
   "businessContext.services.toast.saveFailed": "Could not save the business service.",
   "businessContext.services.toast.updated": "Business service updated.",
   "businessContext.tolerance.badge": "{level} acceptable risk",
@@ -91,6 +91,9 @@
   "businessContext.units.empty.noMatchDesc": "Try adjusting your search or filters.",
   "businessContext.units.empty.none": "No business units yet",
   "businessContext.units.empty.noneDesc": "Create a business unit to map assets to the organization.",
+  "businessContext.units.error.name": "Enter a name for the business unit.",
+  "businessContext.units.error.owner": "Enter the name of the person who owns it.",
+  "businessContext.units.error.ownerEmail": "Enter the owner's email address.",
   "businessContext.units.export.assets": "Assets",
   "businessContext.units.export.criticality": "Criticality",
   "businessContext.units.export.description": "Description",
@@ -145,7 +148,6 @@
   "businessContext.units.toast.created": "Business unit created.",
   "businessContext.units.toast.deleteFailed": "Could not delete the business unit.",
   "businessContext.units.toast.deleted": "Business unit deleted.",
-  "businessContext.units.toast.required": "Fill in all required fields.",
   "businessContext.units.toast.updateFailed": "Could not update the business unit.",
   "businessContext.units.toast.updated": "Business unit updated."
 }

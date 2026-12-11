@@ -60,6 +60,8 @@ export function pickPrimary(
 ): AlertAction | null {
   const usable = (id: AlertAction['id']) => actions.find((a) => a.id === id && !a.disabledReason)
   const open = alert.state === 'new' || alert.state === 'acknowledged'
+  // A CVE its source rejected has nothing to fix: no task is the main action.
+  if (alert.recommended_action === 'no_action') return null
   if (open && alert.recommended_action === 'confirm' && usable('scan')) return usable('scan')!
   if (open && usable('task')) return usable('task')!
   if (alert.state === 'new' && usable('acknowledge')) return usable('acknowledge')!

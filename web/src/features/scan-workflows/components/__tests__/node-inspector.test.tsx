@@ -55,12 +55,48 @@ describe('NodeInspector', () => {
     render(<NodeInspector step={step} capability={ports} onChange={vi.fn()} onClose={vi.fn()} />)
     expect(screen.getByLabelText('rate')).toBeInTheDocument()
     expect(screen.getByLabelText('top_n')).toBeInTheDocument()
-    // Exactly the contract params are text inputs; the one run field is the
-    // timeout (step retries are not applied yet, so they are not offered).
-    expect(screen.getAllByRole('textbox')).toHaveLength(2)
-    expect(screen.getAllByRole('spinbutton')).toHaveLength(1)
+    // Exactly the contract params and the timeout are text inputs (step
+    // retries are not applied yet, so they are not offered).
+    expect(screen.getAllByRole('textbox')).toHaveLength(3)
+    expect(screen.getByLabelText('Timeout')).toHaveValue('1h')
     expect(screen.queryByLabelText(/Retries/i)).not.toBeInTheDocument()
     expect(screen.getByText('scan.ports@1')).toBeInTheDocument()
+  })
+
+  // The value typed is the value kept: "2h" is two hours (UX-099), read when
+  // the field is left, never half-typed per keystroke.
+  it('reads the timeout as typed: 2h, 90m, a bare number of seconds', async () => {
+    const onChange = vi.fn()
+    render(<NodeInspector step={step} capability={ports} onChange={onChange} onClose={vi.fn()} />)
+    const timeout = screen.getByLabelText('Timeout')
+    await userEvent.clear(timeout)
+    await userEvent.type(timeout, '2')
+    expect(onChange).not.toHaveBeenCalled()
+    await userEvent.type(timeout, 'h')
+    await userEvent.tab()
+    expect(onChange).toHaveBeenCalledTimes(1)
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ timeout_seconds: 7200 }))
+
+    await userEvent.clear(timeout)
+    await userEvent.type(timeout, '90m{Enter}')
+    expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ timeout_seconds: 5400 }))
+  })
+
+  it('says so and keeps the old timeout for text that is not a duration or is out of range', async () => {
+    const onChange = vi.fn()
+    render(<NodeInspector step={step} capability={ports} onChange={onChange} onClose={vi.fn()} />)
+    const timeout = screen.getByLabelText('Timeout')
+    await userEvent.clear(timeout)
+    await userEvent.type(timeout, 'soon')
+    await userEvent.tab()
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter a time such as')
+    expect(timeout).toHaveValue('1h')
+
+    await userEvent.clear(timeout)
+    await userEvent.type(timeout, '48h')
+    await userEvent.tab()
+    expect(screen.getByRole('alert')).toHaveTextContent('between 1m and 1d')
+    expect(onChange).not.toHaveBeenCalled()
   })
 
   it('refuses a value outside the contract and does not store it', async () => {
