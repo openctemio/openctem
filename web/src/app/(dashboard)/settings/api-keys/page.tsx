@@ -1,5 +1,6 @@
 'use client'
 
+import { keyDisplayName, plausibleLastUsed } from '@/features/api-keys/lib/key-display'
 import { ChipList } from '@/features/assets/components/service-cells'
 import { HealthStatus } from '@/components/ui/health-status'
 import { useMemo, useState } from 'react'
@@ -74,12 +75,13 @@ function ExpiryCell({ k }: { k: APIKey }) {
       </span>
     )
   }
-  if (!k.expires_at) {
-    return <span className="text-muted-foreground">{t('settings.keys.noExpiry', 'No expiry')}</span>
-  }
   return (
     <span className="inline-flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-      <RelativeTime date={k.expires_at} />
+      {k.expires_at ? (
+        <RelativeTime date={k.expires_at} />
+      ) : (
+        <span className="text-muted-foreground">{t('settings.keys.noExpiry', 'No expiry')}</span>
+      )}
       {k.exceeds_org_max && (
         <Badge
           variant="outline"
@@ -105,7 +107,7 @@ function KeyRowActions({ k, onChanged }: { k: APIKey; onChanged: () => void }) {
   const [revokeOpen, setRevokeOpen] = useState(false)
   const { trigger: revoke, isMutating: revoking } = useRevokeApiKey()
   const { trigger: del, isMutating: deleting } = useDeleteApiKey()
-  const name = toDisplayText(k.name, 120)
+  const name = keyDisplayName(k.name, t('settings.keys.unnamed', 'Unnamed key'))
 
   async function handleRevoke() {
     try {
@@ -176,10 +178,17 @@ function KeyRowActions({ k, onChanged }: { k: APIKey; onChanged: () => void }) {
         open={deleteOpen}
         onOpenChange={setDeleteOpen}
         title={t('confirm.apiKey.deleteTitle', 'Delete the API key {name}?', { name })}
-        desc={t(
-          'confirm.apiKey.deleteDesc',
-          'Every client using this key loses access at once, and the key leaves the list. This cannot be undone.'
-        )}
+        desc={
+          isActive(k)
+            ? t(
+                'confirm.apiKey.deleteDesc',
+                'Every client using this key loses access at once, and the key leaves the list. This cannot be undone.'
+              )
+            : t(
+                'confirm.apiKey.deleteRevokedDesc',
+                'This revoked key leaves the list. It no longer works. This cannot be undone.'
+              )
+        }
         confirmText={
           deleting
             ? t('confirm.deleting', 'Deleting…')
@@ -233,6 +242,7 @@ export default function APIKeysPage() {
   const statusLabel = t('settings.keys.status', 'Status')
   const lastUsedLabel = t('settings.keys.lastUsed', 'Last used')
   const expiresLabel = t('settings.keys.expires', 'Expires')
+  const unnamedLabel = t('settings.keys.unnamed', 'Unnamed key')
 
   const columns = useMemo<ColumnDef<APIKey>[]>(
     () => [
@@ -243,7 +253,9 @@ export default function APIKeysPage() {
         header: ({ column }) => <DataTableColumnHeader column={column} title={nameLabel} />,
         cell: ({ row }) => (
           <div className="min-w-0">
-            <p className="truncate font-medium">{toDisplayText(row.original.name, 200)}</p>
+            <p className="truncate font-medium">
+              {keyDisplayName(row.original.name, unnamedLabel, 200)}
+            </p>
             {row.original.description && (
               <p className="text-cap text-muted-foreground truncate">
                 {toDisplayText(row.original.description, 300)}
@@ -296,12 +308,18 @@ export default function APIKeysPage() {
           dropOrder: 2,
         },
         header: ({ column }) => <DataTableColumnHeader column={column} title={lastUsedLabel} />,
-        cell: ({ row }) =>
-          row.original.last_used_at ? (
-            <RelativeTime date={row.original.last_used_at} />
+        cell: ({ row }) => {
+          const used = plausibleLastUsed(row.original.last_used_at)
+          return used ? (
+            <RelativeTime date={used} />
           ) : (
-            <span className="text-muted-foreground">{t('settings.keys.never', 'Never')}</span>
-          ),
+            <span className="text-muted-foreground">
+              {row.original.last_used_at
+                ? t('settings.keys.unknown', 'Unknown')
+                : t('settings.keys.never', 'Never')}
+            </span>
+          )
+        },
       },
       {
         accessorKey: 'expires_at',
@@ -331,6 +349,7 @@ export default function APIKeysPage() {
       statusLabel,
       lastUsedLabel,
       expiresLabel,
+      unnamedLabel,
     ]
   )
 
@@ -386,7 +405,7 @@ export default function APIKeysPage() {
         }}
         mobileRow={(k) => (
           <PersonPhoneCard
-            title={toDisplayText(k.name, 200)}
+            title={keyDisplayName(k.name, t('settings.keys.unnamed', 'Unnamed key'), 200)}
             address={<code className="font-mono">{`${k.key_prefix}…`}</code>}
             menu={<KeyRowActions k={k} onChanged={() => void mutate()} />}
             facts={
