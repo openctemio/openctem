@@ -17,6 +17,7 @@ import {
 import { useTranslation } from '@/context/i18n-provider'
 import { copyToClipboard } from '@/lib/clipboard'
 import { formatDateTime } from '@/lib/app-locale'
+import { useOneTimeSecretGuard } from '@/features/shared/components/one-time-secret-guard'
 import { BreakText } from '@/features/shared/components/break-text'
 
 interface OneTimeLinkDialogProps {
@@ -60,73 +61,83 @@ export function OneTimeLinkDialog({
   const { t } = useTranslation()
   const [copied, setCopied] = useState(false)
   const expiry = formatExpiry(expiresAt)
+  // Closing before the link was copied asks first: it is not shown again.
+  const guard = useOneTimeSecretGuard(
+    open && !copied,
+    () => {
+      setCopied(false)
+      onOpenChange(false)
+    },
+    'link'
+  )
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (!next) setCopied(false)
-        onOpenChange(next)
-      }}
-    >
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>{description}</DialogDescription>
-        </DialogHeader>
-        <DialogBody>
-          <div className="space-y-3 py-2">
-            <div className="flex min-w-0 items-center gap-2">
-              <code
-                className="bg-muted min-w-0 flex-1 rounded px-2 py-1.5 font-mono text-xs [overflow-wrap:anywhere] select-all"
-                data-testid="one-time-link"
-              >
-                <BreakText>{link}</BreakText>
-              </code>
-              <Button
-                type="button"
-                size="icon"
-                variant="outline"
-                aria-label={t('common.oneTimeLink.copy', 'Copy link')}
-                onClick={async () => {
-                  if (await copyToClipboard(link)) setCopied(true)
-                }}
-              >
-                {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
-              </Button>
+    <>
+      <Dialog
+        open={open}
+        onOpenChange={(next) => {
+          if (next) onOpenChange(true)
+          else guard.requestClose()
+        }}
+      >
+        <DialogContent {...guard.contentProps}>
+          <DialogHeader>
+            <DialogTitle>{title}</DialogTitle>
+            <DialogDescription>{description}</DialogDescription>
+          </DialogHeader>
+          <DialogBody>
+            <div className="space-y-3 py-2">
+              <div className="flex min-w-0 items-center gap-2">
+                <code
+                  className="bg-muted min-w-0 flex-1 rounded px-2 py-1.5 font-mono text-xs [overflow-wrap:anywhere] select-all"
+                  data-testid="one-time-link"
+                >
+                  <BreakText>{link}</BreakText>
+                </code>
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="outline"
+                  aria-label={t('common.oneTimeLink.copy', 'Copy link')}
+                  onClick={async () => {
+                    if (await copyToClipboard(link)) setCopied(true)
+                  }}
+                >
+                  {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
+                </Button>
+              </div>
+              <Alert className="border-warning/40 bg-warning/10">
+                <ShieldAlert className="text-warning size-4" />
+                <AlertTitle>{t('common.oneTimeLink.shownOnce', 'Shown once')}</AlertTitle>
+                <AlertDescription>
+                  <p>
+                    {t(
+                      'common.oneTimeLink.handOver',
+                      'Give this link to the person over a channel you trust. Anyone who opens it can use it.'
+                    )}
+                  </p>
+                  <p>
+                    {expiry
+                      ? t(
+                          'common.oneTimeLink.expires',
+                          'It expires {expiry}. It will not be shown again; copy a new link if it is lost.',
+                          { expiry }
+                        )
+                      : t(
+                          'common.oneTimeLink.notShownAgain',
+                          'It will not be shown again; copy a new link if it is lost.'
+                        )}
+                  </p>
+                </AlertDescription>
+              </Alert>
             </div>
-            <Alert className="border-warning/40 bg-warning/10">
-              <ShieldAlert className="text-warning size-4" />
-              <AlertTitle>{t('common.oneTimeLink.shownOnce', 'Shown once')}</AlertTitle>
-              <AlertDescription>
-                <p>
-                  {t(
-                    'common.oneTimeLink.handOver',
-                    'Give this link to the person over a channel you trust. Anyone who opens it can use it.'
-                  )}
-                </p>
-                <p>
-                  {expiry
-                    ? t(
-                        'common.oneTimeLink.expires',
-                        'It expires {expiry}. It will not be shown again; copy a new link if it is lost.',
-                        { expiry }
-                      )
-                    : t(
-                        'common.oneTimeLink.notShownAgain',
-                        'It will not be shown again; copy a new link if it is lost.'
-                      )}
-                </p>
-              </AlertDescription>
-            </Alert>
-          </div>
-        </DialogBody>
-        <DialogFooter>
-          <Button onClick={() => onOpenChange(false)}>
-            {t('common.oneTimeLink.done', 'Done')}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+          </DialogBody>
+          <DialogFooter>
+            <Button onClick={guard.requestClose}>{t('common.oneTimeLink.done', 'Done')}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      {guard.confirm}
+    </>
   )
 }
