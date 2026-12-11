@@ -225,6 +225,7 @@
   "prioritization.rules.action.dryRun": "Chạy thử",
   "prioritization.rules.action.edit": "Sửa",
   "prioritization.rules.activeAria": "{name} đang bật",
+  "prioritization.rules.addConditionFirst": "Hãy thêm một điều kiện trước",
   "prioritization.rules.col.active": "Đang bật",
   "prioritization.rules.col.conditions": "Điều kiện",
   "prioritization.rules.col.name": "Tên",
