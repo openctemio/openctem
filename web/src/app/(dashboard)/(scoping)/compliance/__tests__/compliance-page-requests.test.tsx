@@ -5,6 +5,7 @@
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 
 vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
@@ -48,6 +49,11 @@ vi.mock('@/features/compliance/api/use-compliance-api', () => ({
   useFrameworkControls: (...args: unknown[]) => useFrameworkControls(...args),
   useAssessments: (...args: unknown[]) => useAssessments(...args),
   useUpdateAssessment: () => ({ trigger: vi.fn(), isMutating: false }),
+}))
+
+const exportToCsv = vi.fn()
+vi.mock('@/hooks/use-csv-export', () => ({
+  exportToCsv: (...args: unknown[]) => exportToCsv(...args),
 }))
 
 import CompliancePage from '../page'
@@ -98,5 +104,30 @@ describe('compliance page requests', () => {
     render(<CompliancePage />)
     expect(useFrameworkControls).toHaveBeenLastCalledWith('fw9', 1, 200)
     expect(useAssessments).toHaveBeenLastCalledWith('fw9', 1, 200)
+  })
+
+  it('a control nobody assessed counts as missing, so the card matches the list', () => {
+    frameworkStats.mockReturnValueOnce({
+      TotalControls: 18,
+      Implemented: 0,
+      Partial: 0,
+      NotImplemented: 0,
+      NotApplicable: 0,
+      NotAssessed: 18,
+    })
+    window.history.replaceState(null, '', '/compliance')
+    render(<CompliancePage />)
+    expect(screen.getByText('18').parentElement?.textContent).toContain('18 Missing')
+  })
+
+  it('Export on the Frameworks tab exports the frameworks, not an empty controls list', async () => {
+    exportToCsv.mockClear()
+    window.history.replaceState(null, '', '/compliance')
+    render(<CompliancePage />)
+    await userEvent.click(screen.getByRole('button', { name: 'Export' }))
+    expect(exportToCsv).toHaveBeenCalledTimes(1)
+    const [rows, , filename] = exportToCsv.mock.calls[0]
+    expect((rows as unknown[]).length).toBe(1)
+    expect(filename).toBe('compliance-frameworks')
   })
 })

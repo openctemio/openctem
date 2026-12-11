@@ -10,7 +10,7 @@ export type AlertTier = 'confirmed' | 'possible'
 export type AlertState = 'new' | 'acknowledged' | 'remediating' | 'not_affected' | 'resolved'
 export type AlertSeverity = 'critical' | 'high' | 'medium' | 'low' | ''
 export type AssetTier = 'confirmed' | 'likely' | 'possible'
-export type RecommendedAction = 'patch_now' | 'confirm' | 'patch_within_sla'
+export type RecommendedAction = 'patch_now' | 'confirm' | 'patch_within_sla' | 'no_action'
 
 export interface EmergingThreatSummary {
   id: string
@@ -117,6 +117,8 @@ export interface TimelineEvent {
 
 export interface EmergingThreatDetail extends EmergingThreatSummary {
   recommended_action: RecommendedAction
+  /** The source withdrew this CVE: nothing to fix (its alert is being closed). */
+  rejected?: boolean
   description: string
   cvss_score: number | null
   published_at: string | null
