@@ -6,6 +6,8 @@
  * the sign-in second-factor step and in the signed-in dialogs.
  */
 
+import { formatDateTime, formatTime } from '@/lib/app-locale'
+
 /** The dictionary key of the lockout sentence with its end time. */
 export const LOCKED_UNTIL_KEY = 'errors.lockedUntil'
 
@@ -18,14 +20,10 @@ export function formatLockedUntil(
   const at = new Date(iso)
   if (Number.isNaN(at.getTime())) return undefined
   const sameDay = at.toDateString() === now.toDateString()
+  // In the reader's language (app-locale), like every other date and time.
   return sameDay
-    ? at.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
-    : at.toLocaleString(undefined, {
-        month: 'short',
-        day: 'numeric',
-        hour: '2-digit',
-        minute: '2-digit',
-      })
+    ? formatTime(at, { hour: '2-digit', minute: '2-digit' })
+    : formatDateTime(at, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })
 }
 
 /** The message variables for a lockout end, or undefined when there is none. */

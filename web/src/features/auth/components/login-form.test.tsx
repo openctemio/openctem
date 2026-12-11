@@ -9,6 +9,7 @@
 import { configure, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { formatLockedUntil } from '@/lib/api/locked-until'
 
 import { LoginForm } from './login-form'
 import { useAuthProviders, useEmailUnavailable } from '../api/use-auth-providers'
@@ -326,9 +327,7 @@ describe('LoginForm two-factor step', () => {
     await user.type(await screen.findByLabelText('Authentication code'), '000000')
     const alert = await screen.findByRole('alert')
     expect(alert).toHaveTextContent('Too many attempts on this account. Try again after')
-    expect(alert).toHaveTextContent(
-      until.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
-    )
+    expect(alert).toHaveTextContent(formatLockedUntil(until.toISOString()) as string)
     expect(alert).not.toHaveTextContent('SERVER SENTENCE')
   })
 
