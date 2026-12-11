@@ -16,6 +16,7 @@ import {
   onboardingAcceptAction,
   onboardingOptionsAction,
   type OnboardingOptions,
+  selectTenantAction,
 } from '@/features/auth/actions/local-auth-actions'
 import { onboardingDeclineAction } from '@/features/auth/actions/account-space-actions'
 import { ResendVerification } from '@/features/auth/components/resend-verification'
@@ -29,8 +30,10 @@ import { formatRelative } from '@/lib/format-date'
 import type { WelcomeNotice as Notice } from '@/lib/auth/refresh-failure'
 
 import { useProfile } from '../api'
+import { useOwnershipInvitations } from '../api/use-ownership-invitations'
 import { welcomeView } from '../lib/welcome-view'
 import { HUB_ROW, MembershipsCard } from './memberships-card'
+import { OwnershipInvitationsList } from './ownership-invitations-list'
 import { WelcomeNotice } from './welcome-notice'
 
 interface OrganizationsHubProps {
@@ -99,6 +102,10 @@ export function OrganizationsHub({ needsSession, notice }: OrganizationsHubProps
   const { data: memberships } = useMyTenants({ skip: starting })
   const [currentId] = useState(readTenantCookieId)
   const firstRun = !!memberships && memberships.length === 0
+  // Organizations a platform administrator created for this account: they
+  // are answered here, in the list, not only behind the notice's link.
+  const { invitations: ownershipInvitations } = useOwnershipInvitations(!starting)
+  const ownershipWaiting = ownershipInvitations.length > 0
 
   // The organization a notice names comes from the page URL, which anyone can
   // write: it is shown, and its identity-provider button offered, only when
@@ -161,7 +168,12 @@ export function OrganizationsHub({ needsSession, notice }: OrganizationsHubProps
 
   const loading = (starting || (!options && !failed)) && !failed
   const createOpen =
-    showCreate || (!!options && view.invitations.length === 0 && view.organizations.length === 0)
+    showCreate ||
+    (!!options &&
+      view.invitations.length === 0 &&
+      view.organizations.length === 0 &&
+      // An organization is waiting for this person: answering it comes first.
+      !ownershipWaiting)
 
   // The blocks sit in the account page's settings column (flat sections
   // divided by hairlines), like every other account page.
@@ -181,6 +193,21 @@ export function OrganizationsHub({ needsSession, notice }: OrganizationsHubProps
             )}
           </p>
         </div>
+      )}
+
+      {ownershipWaiting && (
+        <OwnershipInvitationsList
+          hideWhenEmpty
+          surface="section"
+          onAccepted={async (inv) => {
+            // Open the organization the person now owns, with the account
+            // session's own call. When it does not open yet (it asks for
+            // two-factor first), the page reloads and its row says the step.
+            const res = await selectTenantAction(inv.organization_id)
+            if (res.success) navigateAfterSessionChange('/', { replace: true })
+            else window.location.reload()
+          }}
+        />
       )}
 
       {memberships && memberships.length > 0 && (
@@ -347,7 +374,7 @@ export function OrganizationsHub({ needsSession, notice }: OrganizationsHubProps
         </SettingsSection>
       )}
 
-      {options && view.askAdministrator && !view.verifyFirst && (
+      {options && view.askAdministrator && !view.verifyFirst && !ownershipWaiting && (
         <p className="text-body text-muted-foreground" data-testid="ask-administrator">
           {t(
             'auth.welcome.askAdministrator',
