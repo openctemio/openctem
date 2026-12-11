@@ -183,7 +183,7 @@ export default function ScopePage() {
   const metrics: MetricStripItem[] = [
     {
       key: 'in',
-      label: t('scope.strip.inScope', 'In scope'),
+      label: t('scope.strip.inScope', 'Assets in scope'),
       ...counted(inventory?.inventory_in_scope),
       description: t(
         'scope.strip.inScopeHint',
@@ -194,7 +194,7 @@ export default function ScopePage() {
     },
     {
       key: 'out',
-      label: t('scope.strip.excluded', 'Excluded'),
+      label: t('scope.strip.excluded', 'Assets excluded'),
       ...counted(inventory?.inventory_excluded),
       description: t(
         'scope.strip.excludedHint',
@@ -220,7 +220,7 @@ export default function ScopePage() {
       : []),
     {
       key: 'unknown',
-      label: t('scope.strip.foundUnknown', 'Found but unknown'),
+      label: t('scope.strip.foundUnknown', 'Internet-facing assets no entry covers'),
       ...counted(inventory?.inventory_not_covered),
       description: t(
         'scope.strip.foundUnknownHint',

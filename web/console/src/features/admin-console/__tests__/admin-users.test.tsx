@@ -276,7 +276,10 @@ describe('PlatformUserActions on a server that cannot send email', () => {
       'Support case 5120: lost password'
     )
     expect(screen.getByText('Shown once')).toBeInTheDocument()
+    // The link was not copied, so closing asks first (the link is not shown again).
     await user.click(screen.getByRole('button', { name: 'Done' }))
+    expect(await screen.findByText('Close without copying the link?')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Close anyway' }))
     await waitFor(() => expect(screen.queryByTestId('one-time-link')).toBeNull())
   })
 

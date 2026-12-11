@@ -128,7 +128,7 @@ describe('ReadyToCloseList', () => {
       })
     )
     await waitFor(() => expect(toast.warning).toHaveBeenCalled())
-    expect(announcer()).toHaveTextContent('1 were not changed')
+    expect(announcer()).toHaveTextContent('1 was not changed')
   })
 
   it('a refused read says no access, without Retry', async () => {

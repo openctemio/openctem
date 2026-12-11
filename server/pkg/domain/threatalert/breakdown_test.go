@@ -93,3 +93,38 @@ func TestScorePartsAndActionFor(t *testing.T) {
 		t.Fatalf("recorded parts decide: %s", got)
 	}
 }
+
+// An alert stored as known exploited (KEV, ransomware, EPSS) whose score
+// parts were not recorded gets the advice its own facts call for, even when
+// the vulnerability record it is read with lacks them: never "patch within
+// your SLA, not known to be exploited" beside a rank of act now.
+func TestActionFor_UsesTheAlertsOwnExploitFacts(t *testing.T) {
+	epss := 1.0
+	a := Alert{ETS: 100, Tier: TierConfirmed, Level: LevelImmediate, InKEV: true, KEVRansomware: true, EPSS: &epss}
+	if _, ok := a.ScoreParts(); ok {
+		t.Fatal("no parts recorded")
+	}
+	if got := ActionFor(&a, Vuln{}); got != ActionPatchNow {
+		t.Fatalf("KEV alert, bare vulnerability record: %s, want %s", got, ActionPatchNow)
+	}
+	// EPSS alone on the alert counts as it does on the vulnerability.
+	high := 0.6
+	b := Alert{ETS: 70, Tier: TierConfirmed, EPSS: &high}
+	if got := ActionFor(&b, Vuln{}); got != ActionPatchNow {
+		t.Fatalf("EPSS 0.6 on the alert: %s", got)
+	}
+	// No exploit facts anywhere: still patch within the SLA.
+	c := Alert{ETS: 40, Tier: TierConfirmed}
+	if got := ActionFor(&c, Vuln{}); got != ActionPatchWithinSLA {
+		t.Fatalf("no facts: %s", got)
+	}
+	// A possible match is still "confirm" first, whatever the facts.
+	d := Alert{ETS: 100, Tier: TierPossible, InKEV: true}
+	if got := ActionFor(&d, Vuln{}); got != ActionConfirm {
+		t.Fatalf("possible tier: %s", got)
+	}
+	// A rejected CVE needs no action even if the alert says KEV.
+	if got := ActionFor(&a, Vuln{Rejected: true}); got != ActionNone {
+		t.Fatalf("rejected: %s", got)
+	}
+}

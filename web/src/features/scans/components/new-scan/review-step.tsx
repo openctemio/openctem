@@ -40,6 +40,12 @@ interface ReviewStepProps {
   zones: ScanZone[]
   canReadZones: boolean
   zoneRequest: ScanZonePreviewRequest
+  /**
+   * Why a start would be refused (no online sensor has the scanner), else
+   * null: the Runs on row says so instead of "waits", and the scan is saved
+   * without running.
+   */
+  runRefusal?: string | null
   /** Scan approval (RFC-073): what the organization's rules ask, if anything. */
   approvalBlock?: React.ReactNode
 }
@@ -166,6 +172,7 @@ export function ReviewStep({
   zones,
   canReadZones,
   zoneRequest,
+  runRefusal,
   approvalBlock,
 }: ReviewStepProps) {
   const { t } = useTranslation()
@@ -276,7 +283,13 @@ export function ReviewStep({
           {t(
             `scans.sensorPref.${data.sensorPreference in SENSOR_PREFERENCE_CONFIG ? data.sensorPreference : 'auto'}.label`
           )}
-          <RoutingNote routing={review.scope.routing} />
+          {runRefusal ? (
+            <span className="block text-xs text-warning" data-testid="run-refusal">
+              {t('scans.review.runRefused', undefined, { reason: runRefusal })}
+            </span>
+          ) : (
+            <RoutingNote routing={review.scope.routing} />
+          )}
           {data.scanZoneId && (
             <span className="text-muted-foreground">
               ,{' '}
