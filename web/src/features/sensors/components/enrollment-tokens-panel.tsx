@@ -17,6 +17,7 @@ import { toast } from 'sonner'
 
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Button } from '@/components/ui/button'
+import { DialogSubmitError } from '@/components/ui/dialog-submit-error'
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card'
 import {
   Dialog,
@@ -515,12 +516,10 @@ function CreateTokenForm({
             onCheckedChange={setRequireApproval}
           />
         </div>
-        {error && (
-          <p role="alert" className="text-sm text-destructive">
-            {error}
-          </p>
-        )}
       </DialogBody>
+      {/* Above the buttons, not at the end of the scrolling body: a refused
+          create (a cancelled identity confirmation) must be in view. */}
+      <DialogSubmitError message={error} />
       <DialogFooter>
         <Button type="button" variant="outline" onClick={onCancel}>
           {t('sensors.tokens.cancel')}
