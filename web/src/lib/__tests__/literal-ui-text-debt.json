@@ -3,7 +3,7 @@
   "app/(auth)/oauth/consent/page.tsx": 1,
   "app/(auth)/oauth/device/page.tsx": 1,
   "app/(dashboard)/(discovery)/assets/changes/page.tsx": 14,
-  "app/(dashboard)/(scoping)/compliance/page.tsx": 51,
+  "app/(dashboard)/(scoping)/compliance/page.tsx": 46,
   "app/(dashboard)/findings/page.tsx": 9,
   "app/(dashboard)/settings/integrations/siem/page.tsx": 1,
   "app/(dashboard)/settings/integrations/ticketing/page.tsx": 1,

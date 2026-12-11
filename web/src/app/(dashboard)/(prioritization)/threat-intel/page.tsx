@@ -307,7 +307,7 @@ function CVELookup() {
                         ? {
                             date_added: result.kev.date_added,
                             due_date: result.kev.due_date,
-                            ransomware_use: result.kev.known_ransomware_campaign_use,
+                            ransomware_use: result.kev.ransomware_use,
                             notes: result.kev.notes,
                           }
                         : null
@@ -392,7 +392,7 @@ function CVELookup() {
                   kevData={{
                     date_added: result.kev.date_added,
                     due_date: result.kev.due_date,
-                    ransomware_use: result.kev.known_ransomware_campaign_use,
+                    ransomware_use: result.kev.ransomware_use,
                     notes: result.kev.notes,
                   }}
                 />
@@ -413,10 +413,6 @@ function CVELookup() {
                       {t('threatIntel.lookup.descriptionLabel')}
                     </p>
                     <p className="text-sm text-muted-foreground">{result.kev.short_description}</p>
-                  </div>
-                  <div>
-                    <p className="text-sm font-medium">{t('threatIntel.lookup.requiredAction')}</p>
-                    <p className="text-sm text-muted-foreground">{result.kev.required_action}</p>
                   </div>
                 </div>
               </CardContent>
