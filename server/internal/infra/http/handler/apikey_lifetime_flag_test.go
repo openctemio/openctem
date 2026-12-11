@@ -24,7 +24,10 @@ func TestExceedsLifetime(t *testing.T) {
 		t.Error("an unknown maximum flags nothing")
 	}
 	noExpiry := apikeydom.NewAPIKey(shared.NewID(), shared.NewID(), "k", "hash", "oct_abcd")
-	if exceedsLifetime(noExpiry, 90) {
-		t.Error("a key without an expiry is not flagged here")
+	if !exceedsLifetime(noExpiry, 90) {
+		t.Error("a key without an expiry outlives any maximum and must be flagged")
+	}
+	if exceedsLifetime(noExpiry, 0) {
+		t.Error("an unknown maximum flags nothing, even without an expiry")
 	}
 }

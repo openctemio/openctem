@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect } from 'react'
+import { useCallback, useEffect } from 'react'
 import { Check, Moon, Sun } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useTheme } from 'next-themes'
@@ -18,12 +18,24 @@ import {
 const MODES = ['light', 'dark', 'system'] as const
 
 /**
+ * Choosing a theme in the menu changes it at once and also writes the
+ * account's theme preference, so the menu and Account > Preferences are one
+ * setting and cannot disagree. Saving is best effort: where the account
+ * cannot be written (no session yet), the choice stays on this device.
+ */
+export function useChooseTheme() {
+  const { setTheme } = useSavedTheme()
+  return useCallback((mode: (typeof MODES)[number]) => setTheme(mode), [setTheme])
+}
+
+/**
  * Light / Dark / System as menu rows with a check on the current one: the
  * theme menu of the top bar. On a phone the account menu builds the same rows
  * as its "Theme" step (the phone bar has no theme button).
  */
 export function ThemeMenuItems() {
-  const { theme, setTheme } = useSavedTheme()
+  const { theme } = useTheme()
+  const choose = useChooseTheme()
   const { t } = useTranslation()
   const names: Record<(typeof MODES)[number], string> = {
     light: t('nav.header.themeLight', 'Light'),
@@ -31,7 +43,7 @@ export function ThemeMenuItems() {
     system: t('nav.header.themeSystem', 'System'),
   }
   return MODES.map((mode) => (
-    <DropdownMenuItem key={mode} onClick={() => setTheme(mode)}>
+    <DropdownMenuItem key={mode} onClick={() => choose(mode)}>
       {names[mode]}
       <Check aria-hidden className={cn('ms-auto', theme !== mode && 'invisible')} />
     </DropdownMenuItem>

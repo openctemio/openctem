@@ -42,7 +42,7 @@ export const SEVERITY_LABELS: Record<SeverityLevel, string> = {
   high: 'High',
   medium: 'Medium',
   low: 'Low',
-  info: 'Info',
+  info: 'Informational',
 }
 
 /** The long name of the info level, for headings and dashboard counts. */

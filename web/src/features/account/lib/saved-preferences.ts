@@ -60,8 +60,9 @@ export function rememberSavedPreferences(saved: UserPreferences | null | undefin
   if (typeof saved.language === 'string') next.language = saved.language
   const patch = (p: UserProfile | undefined) =>
     p ? { ...p, preferences: { ...p.preferences, ...next } } : p
-  for (const m of [mutate, accountMutate]) {
-    void m(userEndpoints.me(), patch, { revalidate: false })
-    void m(userEndpoints.updatePreferences(), saved, { revalidate: false })
-  }
+  // The pages read the organization cache, the shell the default one.
+  void mutate(userEndpoints.me(), patch, { revalidate: false })
+  void mutate(userEndpoints.updatePreferences(), saved, { revalidate: false })
+  void accountMutate(userEndpoints.me(), patch, { revalidate: false })
+  void accountMutate(userEndpoints.updatePreferences(), saved, { revalidate: false })
 }

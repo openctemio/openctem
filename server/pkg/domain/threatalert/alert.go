@@ -476,8 +476,11 @@ func RecommendedAction(tier Tier, b Breakdown) string {
 
 // ActionFor is RecommendedAction for a stored alert. When the alert's
 // breakdown does not explain its score (ScoreParts), the exploitation
-// points come from the vulnerability itself, so the advice follows the
-// evidence rather than an empty breakdown.
+// points come from the evidence: the vulnerability's, joined with the
+// exploit facts stored on the alert itself (KEV, ransomware, EPSS), which
+// are the facts the alert is ranked on and shown with. Advice computed from
+// a vulnerability record that lacks them said "not known to be exploited"
+// beside an alert ranked "act now" for being known exploited.
 func ActionFor(a *Alert, v Vuln) string {
 	if v.Rejected {
 		return ActionNone
@@ -485,8 +488,20 @@ func ActionFor(a *Alert, v Vuln) string {
 	if b, ok := a.ScoreParts(); ok {
 		return RecommendedAction(a.Tier, b)
 	}
-	ep, _ := exploitationPoints(v)
+	ep, _ := exploitationPoints(withAlertFacts(v, a))
 	return RecommendedAction(a.Tier, Breakdown{Exploitation: ep})
+}
+
+// withAlertFacts is v with the exploit facts stored on the alert added:
+// a fact either record holds counts, and the higher EPSS wins.
+func withAlertFacts(v Vuln, a *Alert) Vuln {
+	v.InKEV = v.InKEV || a.InKEV
+	v.KEVRansomware = v.KEVRansomware || (a.InKEV && a.KEVRansomware)
+	if a.EPSS != nil && (v.EPSS == nil || *a.EPSS > *v.EPSS) {
+		e := *a.EPSS
+		v.EPSS = &e
+	}
+	return v
 }
 
 // ScoreParts is the alert's breakdown when it explains the alert's score

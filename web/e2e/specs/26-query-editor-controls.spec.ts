@@ -202,7 +202,12 @@ test.describe('Query editor controls', { tag: ['@findings'] }, () => {
     await expect(box).toBeEnabled({ timeout: 20_000 })
     await expect(box).toHaveValue(/severity=bogus OR kev=true/)
     await expect(box).toHaveAttribute('aria-invalid', 'true', { timeout: 20_000 })
-    await expect(page.getByText(/Column \d+\./)).toBeVisible()
+    await expect(
+      page
+        .locator('[data-slot="query-status"]')
+        .filter({ hasText: /Not a value of this field/ })
+        .first()
+    ).toBeVisible()
   })
 
   test('a saved view opens in the mode it was saved in', async ({ page }) => {
