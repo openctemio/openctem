@@ -357,7 +357,10 @@ organization's request id answers 404. Audited: `join_request.created`,
 ### Request access
 
 When the policy is `admin_only` with `request_access` on, the "not set up"
-page offers **Request access** (`/request-access`, en/vi):
+page, the sign-in page ("Need access? Request access", in place of the sign-up
+link) and the closed `/register` page offer **Request access**
+(`/request-access`, en/vi). `GET /auth/providers` reports the switch as
+`request_access`:
 
 - `POST /api/v1/auth/access-requests` `{company, email, note, captcha_token?}`
   (public, registration rate limit) answers 202 with one message for every
@@ -378,6 +381,10 @@ page offers **Request access** (`/request-access`, en/vi):
   email that already has an account becomes owner only when the requester
   confirmed the address (without SMTP nothing is confirmed, so the approval is
   refused with 409); that account is emailed that the request was approved.
+  A requester with no account (the usual case) is not mistaken for the
+  approving administrator: the self-approval check treats "no such account"
+  as a different person. Any other failure leaves the request pending and the
+  dialog says so.
   **Reject** sends a neutral email to a confirmed requester.
 - Retention (`access-request-retention` controller, hourly): unconfirmed
   requests are deleted after 24 hours, decided ones after 90 days.
