@@ -120,7 +120,8 @@ export function toolUnavailableReason(
   inZone = false
 ): string | null {
   if (!item || isRunnable(item)) return null
-  const tool = item.name
+  // The name people read (Nuclei), not the registry key (nuclei).
+  const tool = toolDisplayName(item)
   switch (item.status) {
     case 'disabled':
       return item.in_catalog

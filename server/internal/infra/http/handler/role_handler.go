@@ -133,6 +133,9 @@ type PermissionResponse struct {
 	Name        string `json:"name"`
 	Description string `json:"description,omitempty"`
 	IsActive    bool   `json:"is_active"`
+	// ViewOnly is true when the permission only shows data (a read that is
+	// not a secret read); "All read" in the role editor selects these only.
+	ViewOnly bool `json:"view_only"`
 }
 
 // RoleListResponse represents a list of roles.
@@ -271,6 +274,7 @@ func toPermissionResponse(p *role.Permission) PermissionResponse {
 		Name:        p.Name,
 		Description: p.Description,
 		IsActive:    p.IsActive,
+		ViewOnly:    permission.IsViewOnly(p.ID),
 	}
 }
 

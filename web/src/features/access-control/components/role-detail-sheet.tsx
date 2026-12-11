@@ -57,6 +57,7 @@ import {
   type Role,
   type RoleMember,
 } from '@/features/access-control'
+import { permissionKind } from '../lib/permission-kind'
 import { AddMemberToRoleDialog } from './add-member-to-role-dialog'
 import { RoleCapabilities } from './role-capabilities'
 import { isAdminBypassRole } from '../lib/authz-reference'
@@ -108,31 +109,6 @@ const permissionTypeConfig: Record<
     chip: 'bg-destructive/10 text-destructive',
     icon: Trash2,
   },
-}
-
-function getPermissionType(permissionId: string): 'read' | 'write' | 'delete' {
-  // Extract the action (last part after the last colon)
-  // Permission format: {module}:{subfeature}:{action}
-  const action = permissionId.split(':').pop() || ''
-
-  if (action === 'delete' || action === 'remove') return 'delete'
-  if (
-    [
-      'write',
-      'create',
-      'update',
-      'manage',
-      'assign',
-      'trigger',
-      'cancel',
-      'schedule',
-      'invite',
-      'bulk',
-      'export',
-    ].includes(action)
-  )
-    return 'write'
-  return 'read'
 }
 
 const formatDate = (dateString: string) => {
@@ -297,7 +273,7 @@ export function RoleDetailSheet({
     const stats = { read: 0, write: 0, delete: 0, total: 0 }
     for (const permModule of groupedPermissions) {
       for (const perm of permModule.permissions) {
-        const type = getPermissionType(perm.id)
+        const type = permissionKind(perm)
         stats[type as keyof typeof stats]++
         stats.total++
       }
@@ -555,7 +531,7 @@ export function RoleDetailSheet({
                               )}
                               <div className="flex flex-wrap gap-1.5">
                                 {module.permissions.map((permission) => {
-                                  const cfg = permissionTypeConfig[getPermissionType(permission.id)]
+                                  const cfg = permissionTypeConfig[permissionKind(permission)]
                                   return (
                                     <Tooltip key={permission.id}>
                                       <TooltipTrigger asChild>

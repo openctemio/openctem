@@ -128,7 +128,7 @@ test.describe('Sensor row actions', { tag: ['@sensors'] }, () => {
     await expect(dialog.getByRole('button', { name: 'Copy API key' })).toBeVisible()
     await dialog.getByRole('button', { name: 'Close' }).first().click()
     // The key is shown once: closing asks for confirmation first.
-    const guard = page.getByRole('alertdialog', { name: 'Did you copy the key?' })
+    const guard = page.getByRole('alertdialog', { name: 'Close without copying the key?' })
     await guard.getByRole('button', { name: 'Close anyway' }).click()
     await expect(dialog).toBeHidden()
 

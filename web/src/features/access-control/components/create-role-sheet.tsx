@@ -51,6 +51,12 @@ import {
   generateSlug,
   type PermissionModule,
 } from '@/features/access-control'
+import {
+  permissionKind,
+  permissionKindById,
+  viewOnlyPermissionIds,
+  writeActionPermissionIds,
+} from '../lib/permission-kind'
 import { roleTemplates, useAuthzReference } from '../lib/authz-reference'
 
 interface CreateRoleSheetProps {
@@ -67,31 +73,6 @@ const permissionTypeConfig: Record<
   read: { color: 'text-emerald-600', bgColor: 'bg-emerald-50 dark:bg-emerald-950', icon: Eye },
   write: { color: 'text-blue-600', bgColor: 'bg-blue-50 dark:bg-blue-950', icon: Pencil },
   delete: { color: 'text-red-600', bgColor: 'bg-red-50 dark:bg-red-950', icon: Trash2 },
-}
-
-function getPermissionType(permissionId: string): string {
-  // Extract the action (last part after the last colon)
-  // Permission format: {module}:{subfeature}:{action}
-  const action = permissionId.split(':').pop() || ''
-
-  if (action === 'delete' || action === 'remove') return 'delete'
-  if (
-    [
-      'write',
-      'create',
-      'update',
-      'manage',
-      'assign',
-      'trigger',
-      'cancel',
-      'schedule',
-      'invite',
-      'bulk',
-      'export',
-    ].includes(action)
-  )
-    return 'write'
-  return 'read'
 }
 
 export function CreateRoleSheet({ open, onOpenChange, onSuccess }: CreateRoleSheetProps) {
@@ -206,11 +187,11 @@ export function CreateRoleSheet({ open, onOpenChange, onSuccess }: CreateRoleShe
     [templates, permissionModules]
   )
 
+  const kindOf = useMemo(() => permissionKindById(permissionModules), [permissionModules])
+
   // Quick actions
   const selectAllRead = useCallback(() => {
-    const readPermissions = permissionModules.flatMap((m) =>
-      m.permissions.filter((p) => getPermissionType(p.id) === 'read').map((p) => p.id)
-    )
+    const readPermissions = viewOnlyPermissionIds(permissionModules)
     setForm((prev) => ({
       ...prev,
       permissions: [...new Set([...prev.permissions, ...readPermissions])],
@@ -218,9 +199,7 @@ export function CreateRoleSheet({ open, onOpenChange, onSuccess }: CreateRoleShe
   }, [permissionModules])
 
   const selectAllWrite = useCallback(() => {
-    const writePermissions = permissionModules.flatMap((m) =>
-      m.permissions.filter((p) => getPermissionType(p.id) === 'write').map((p) => p.id)
-    )
+    const writePermissions = writeActionPermissionIds(permissionModules)
     setForm((prev) => ({
       ...prev,
       permissions: [...new Set([...prev.permissions, ...writePermissions])],
@@ -544,7 +523,7 @@ export function CreateRoleSheet({ open, onOpenChange, onSuccess }: CreateRoleShe
                                   )}
                                   <div className="flex flex-wrap gap-2 ms-6">
                                     {module.permissions.map((permission) => {
-                                      const type = getPermissionType(permission.id)
+                                      const type = permissionKind(permission)
                                       const config = permissionTypeConfig[type]
                                       const isSelected = form.permissions.includes(permission.id)
                                       const Icon = config.icon
@@ -660,7 +639,7 @@ export function CreateRoleSheet({ open, onOpenChange, onSuccess }: CreateRoleShe
                           <div className="flex flex-wrap gap-1">
                             {permissions.map((permId) => {
                               const perm = module.permissions.find((p) => p.id === permId)
-                              const type = getPermissionType(permId)
+                              const type = kindOf(permId)
                               const config = permissionTypeConfig[type]
 
                               return (

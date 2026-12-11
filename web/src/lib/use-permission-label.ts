@@ -3,11 +3,13 @@
 import { useCallback } from 'react'
 
 import { useTranslation } from '@/context/i18n-provider'
+import { permissionName } from '@/lib/permissions/permission-name'
 
 /**
  * Plain words for the access tokens a key or connection carries
- * ("findings:read"). A token we do not know shows a generic word, never the
- * raw value.
+ * ("findings:read"). A token with no wording of its own is named by the shared
+ * permission names; anything that is not a token shows a generic word, never
+ * the raw value.
  */
 export function usePermissionLabel() {
   const { t } = useTranslation()
@@ -40,7 +42,11 @@ export function usePermissionLabel() {
         case 'pentest:templates:read':
           return t('settings.perm.pentestTemplatesRead', 'Read pentest templates')
         default:
-          return t('settings.perm.other', 'Other access')
+          // Any other token reads as plain words from the shared permission
+          // names ("View attack paths"), never one vague label for all of them.
+          return /^[a-z][a-z0-9_]*(?::[a-z][a-z0-9_]*)+$/.test(token)
+            ? permissionName(token, t)
+            : t('settings.perm.other', 'Other access')
       }
     },
     [t]

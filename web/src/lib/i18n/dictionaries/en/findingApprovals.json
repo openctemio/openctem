@@ -69,7 +69,7 @@
   "findingApprovals.group.canceledDesc": "{count} left out because they changed meanwhile.",
   "findingApprovals.group.col.actions": "Open",
   "findingApprovals.group.col.members": "Findings",
-  "findingApprovals.group.col.source": "Asked from",
+  "findingApprovals.group.col.source": "Request",
   "findingApprovals.group.col.task": "Remediation task",
   "findingApprovals.group.coverage": "{included, plural, one {# finding} other {# findings}} covered, {skipped} left out.",
   "findingApprovals.group.decideBy": "Decide by",
