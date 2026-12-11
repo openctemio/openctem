@@ -29,6 +29,9 @@ type AuditService struct {
 	logger    *logger.Logger
 	// Buffer for batch operations (optional async processing)
 	asyncEnabled bool
+	// actors names the person behind an actor id when the caller gave only
+	// the id (optional; nil leaves the row as the caller built it).
+	actors ActorEmailLookup
 	// chainMu serialises hash-chain extension so two concurrent
 	// LogEvent calls for the same tenant cannot both see the same
 	// prev_hash and write sibling rows. Single-replica safe; scaling
@@ -43,6 +46,34 @@ func NewAuditService(repo auditdom.Repository, log *logger.Logger) *AuditService
 		logger:       log.With("service", "audit"),
 		asyncEnabled: false,
 	}
+}
+
+// ActorEmailLookup returns the sign-in address of the user with this id, or ""
+// when it is not known. An audit record names who acted: callers that hold
+// only the actor id (most service-layer writes) get the address filled in by
+// LogEvent through this lookup.
+type ActorEmailLookup interface {
+	ActorEmail(ctx context.Context, id shared.ID) string
+}
+
+// SetActorEmailLookup installs the lookup used to name an actor that arrives
+// as an id without an address. Call it once while wiring services.
+func (s *AuditService) SetActorEmailLookup(l ActorEmailLookup) { s.actors = l }
+
+// PersonLabel returns the sign-in address of the user with this id for use in
+// an audit message, or the id itself when the address is not known.
+func (s *AuditService) PersonLabel(ctx context.Context, userID string) string {
+	if s == nil || s.actors == nil {
+		return userID
+	}
+	id, err := shared.IDFromString(userID)
+	if err != nil {
+		return userID
+	}
+	if email := s.actors.ActorEmail(ctx, id); email != "" {
+		return email
+	}
+	return userID
 }
 
 // AuditContext holds contextual information for audit logging.
@@ -85,7 +116,11 @@ func (s *AuditService) LogEvent(ctx context.Context, actx AuditContext, event Au
 	if actx.ActorID != "" {
 		actorID, err := shared.IDFromString(actx.ActorID)
 		if err == nil {
-			log.WithActor(actorID, actx.ActorEmail)
+			email := actx.ActorEmail
+			if email == "" && s.actors != nil {
+				email = s.actors.ActorEmail(ctx, actorID)
+			}
+			log.WithActor(actorID, email)
 		}
 	} else if actx.ActorEmail != "" {
 		// System action with email only

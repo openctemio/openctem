@@ -7,7 +7,6 @@ audit-id internal/app/cirun/baseline.go:Service.DeleteGateBaseline 1
 audit-id internal/app/cirun/service.go:Service.checkOwnerPin 1
 audit-id internal/app/compliance/pentest.go:PentestService.AddCampaignMember 1
 audit-id internal/app/compliance/pentest.go:PentestService.RemoveCampaignMember 1
-audit-id internal/app/compliance/pentest.go:PentestService.UpdateCampaignMemberRole 1
 audit-id internal/app/contentcatalog/private.go:Service.PublishOrganization 1
 audit-id internal/app/contentcatalog/private.go:Service.RevokeOrganization 1
 audit-id internal/app/contentcatalog/service.go:Service.Approve 1
