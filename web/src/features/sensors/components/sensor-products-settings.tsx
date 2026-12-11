@@ -8,6 +8,7 @@
  * by the platform. The API validates every value; the form only hints.
  */
 
+import { FieldError, fieldErrorProps } from '@/features/shared/components/forms/field-error'
 import { useMemo, useState, type FormEvent } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Info, Loader2, Lock, Package, Pencil, Plus, Trash2 } from 'lucide-react'
@@ -73,10 +74,16 @@ function ProductDialog({
   const [min, setMin] = useState(editing?.min ?? '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [productError, setProductError] = useState<string | null>(null)
 
   const submit = async (e: FormEvent) => {
     e.preventDefault()
     if (!editing || busy) return
+    if (product.trim() === '') {
+      setProductError(t('sensors.customProducts.error.product'))
+      document.getElementById('custom-product-name')?.focus()
+      return
+    }
     setBusy(true)
     setError(null)
     try {
@@ -118,11 +125,16 @@ function ProductDialog({
                 id="custom-product-name"
                 value={product}
                 disabled={!editing?.isNew}
-                onChange={(e) => setProduct(e.target.value)}
+                onChange={(e) => {
+                  setProduct(e.target.value)
+                  setProductError(null)
+                }}
+                {...fieldErrorProps('custom-product-name', productError).control}
                 placeholder={t('sensors.customProducts.productPlaceholder')}
                 autoComplete="off"
                 spellCheck={false}
               />
+              <FieldError {...fieldErrorProps('custom-product-name', productError).message} />
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2">
@@ -158,7 +170,7 @@ function ProductDialog({
             <Button type="button" variant="outline" onClick={onClose}>
               {t('common.cancel')}
             </Button>
-            <Button type="submit" disabled={busy || product.trim() === ''}>
+            <Button type="submit" disabled={busy}>
               {busy && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
               {t('common.save')}
             </Button>

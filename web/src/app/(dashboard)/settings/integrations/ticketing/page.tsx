@@ -49,6 +49,11 @@ import {
 } from 'lucide-react'
 import { confirmName } from '@/lib/confirm-name'
 import { ConfirmDialog } from '@/components/confirm-dialog'
+import {
+  FieldError,
+  fieldErrorProps,
+  focusFirstInvalid,
+} from '@/features/shared/components/forms/field-error'
 import { Can } from '@/lib/permissions'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { connectionProblem } from '@/features/integrations/lib/connection-status'
@@ -974,26 +979,31 @@ function ConnectJiraDialog({ open, onOpenChange, onSuccess }: ConnectJiraDialogP
   const [projectKey, setProjectKey] = useState('')
 
   const { trigger: createIntegration, isMutating } = useCreateIntegrationApi()
+  // What is missing or wrong, under each field, all at once. The browser's
+  // own validation bubble is off (noValidate): it is English whatever the
+  // language and shows one field at a time.
+  const [errors, setErrors] = useState<
+    Partial<Record<'name' | 'baseUrl' | 'email' | 'token', string>>
+  >({})
+  const clear = (field: keyof typeof errors) => setErrors((e) => ({ ...e, [field]: undefined }))
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    if (!name || !apiToken) {
-      toast.error(
-        t('ticketingIntegration.connect.nameAndTokenRequired', 'Name and API token are required')
-      )
-      return
-    }
     // Jira Cloud REST auth is basic-auth with the account email + API token.
     // Without the email the backend cannot build a client and the integration
     // is silently skipped, so require it and ship both fields together.
-    if (!baseUrl) {
-      toast.error(t('ticketingIntegration.connect.baseUrlRequired', 'Jira base URL is required'))
-      return
-    }
-    if (!email) {
-      toast.error(
-        t('ticketingIntegration.connect.emailRequired', 'Atlassian account email is required')
-      )
+    const found: typeof errors = {}
+    if (!name.trim()) found.name = t('ticketingIntegration.connect.nameRequired')
+    if (!baseUrl.trim()) found.baseUrl = t('ticketingIntegration.connect.baseUrlRequired')
+    else if (!/^https?:\/\/\S+$/i.test(baseUrl.trim()))
+      found.baseUrl = t('ticketingIntegration.connect.baseUrlInvalid')
+    if (!email.trim()) found.email = t('ticketingIntegration.connect.emailRequired')
+    else if (!/^\S+@\S+\.\S+$/.test(email.trim()))
+      found.email = t('ticketingIntegration.connect.emailInvalid')
+    if (!apiToken.trim()) found.token = t('ticketingIntegration.connect.tokenRequired')
+    setErrors(found)
+    if (Object.keys(found).length > 0) {
+      focusFirstInvalid(document.querySelector('[role="dialog"]'))
       return
     }
     try {
@@ -1066,7 +1076,7 @@ function ConnectJiraDialog({ open, onOpenChange, onSuccess }: ConnectJiraDialogP
           </DialogDescription>
         </DialogHeader>
 
-        <DialogForm onSubmit={handleSubmit}>
+        <DialogForm onSubmit={handleSubmit} noValidate>
           <DialogBody className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="conn-name">
@@ -1075,13 +1085,17 @@ function ConnectJiraDialog({ open, onOpenChange, onSuccess }: ConnectJiraDialogP
               <Input
                 id="conn-name"
                 value={name}
-                onChange={(e) => setName(e.target.value)}
+                onChange={(e) => {
+                  setName(e.target.value)
+                  clear('name')
+                }}
+                {...fieldErrorProps('conn-name', errors.name).control}
                 placeholder={t(
                   'ticketingIntegration.connect.namePlaceholder',
                   'e.g. Security Remediation Board'
                 )}
-                required
               />
+              <FieldError {...fieldErrorProps('conn-name', errors.name).message} />
             </div>
 
             <div className="space-y-2">
@@ -1091,11 +1105,15 @@ function ConnectJiraDialog({ open, onOpenChange, onSuccess }: ConnectJiraDialogP
               <Input
                 id="base-url"
                 value={baseUrl}
-                onChange={(e) => setBaseUrl(e.target.value)}
+                onChange={(e) => {
+                  setBaseUrl(e.target.value)
+                  clear('baseUrl')
+                }}
+                {...fieldErrorProps('base-url', errors.baseUrl).control}
                 placeholder="https://yourorg.atlassian.net"
                 type="url"
-                required
               />
+              <FieldError {...fieldErrorProps('base-url', errors.baseUrl).message} />
             </div>
 
             <div className="space-y-2">
@@ -1105,11 +1123,15 @@ function ConnectJiraDialog({ open, onOpenChange, onSuccess }: ConnectJiraDialogP
               <Input
                 id="jira-email"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => {
+                  setEmail(e.target.value)
+                  clear('email')
+                }}
+                {...fieldErrorProps('jira-email', errors.email).control}
                 placeholder="you@yourorg.com"
                 type="email"
-                required
               />
+              <FieldError {...fieldErrorProps('jira-email', errors.email).message} />
               <p className="text-muted-foreground text-xs">
                 {t(
                   'settings.ticketing.emailHint',
@@ -1146,14 +1168,18 @@ function ConnectJiraDialog({ open, onOpenChange, onSuccess }: ConnectJiraDialogP
               <Input
                 id="api-token"
                 value={apiToken}
-                onChange={(e) => setApiToken(e.target.value)}
+                onChange={(e) => {
+                  setApiToken(e.target.value)
+                  clear('token')
+                }}
+                {...fieldErrorProps('api-token', errors.token).control}
                 type="password"
                 placeholder={t(
                   'ticketingIntegration.connect.tokenPlaceholder',
                   'Paste your API token'
                 )}
-                required
               />
+              <FieldError {...fieldErrorProps('api-token', errors.token).message} />
               <p className="text-muted-foreground text-xs">
                 {t(
                   'ticketingIntegration.connect.tokenHint',

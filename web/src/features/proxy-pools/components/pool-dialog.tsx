@@ -40,6 +40,7 @@ import { hasNoProxyLines } from '../lib/endpoints-text'
 import { maskPasteText } from '../lib/mask'
 import type { ProxyPool, ProxyStrategy } from '../types'
 import { PasteListField } from './paste-list-field'
+import { FieldError, fieldErrorProps } from '@/features/shared/components/forms/field-error'
 
 interface PoolDialogProps {
   open: boolean
@@ -85,8 +86,15 @@ export function PoolDialog({ open, onOpenChange, pool, asDefault = false }: Pool
   const willBeEnabled = asDefault ? (pool?.enabled ?? false) : enabled
   const needsProxy = willBeEnabled && hasNoProxyLines(text)
 
+  const [nameError, setNameError] = useState<string | null>(null)
+
   async function submit() {
     if (needsProxy) return
+    if (name.trim() === '') {
+      setNameError(t('proxyPools.error.name'))
+      document.getElementById('pool-name')?.focus()
+      return
+    }
     setSaving(true)
     setError(null)
     try {
@@ -170,9 +178,14 @@ export function PoolDialog({ open, onOpenChange, pool, asDefault = false }: Pool
                 id="pool-name"
                 value={name}
                 maxLength={100}
-                onChange={(e) => setName(e.target.value)}
+                onChange={(e) => {
+                  setName(e.target.value)
+                  setNameError(null)
+                }}
                 disabled={saving}
+                {...fieldErrorProps('pool-name', nameError).control}
               />
+              <FieldError {...fieldErrorProps('pool-name', nameError).message} />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="pool-description">
@@ -255,7 +268,7 @@ export function PoolDialog({ open, onOpenChange, pool, asDefault = false }: Pool
             >
               {t('common.cancel', 'Cancel')}
             </Button>
-            <Button type="submit" disabled={saving || name.trim() === '' || needsProxy}>
+            <Button type="submit" disabled={saving || needsProxy}>
               {saving && <Loader2 className="size-4 animate-spin" aria-hidden />}
               {t('proxyPools.save', 'Save')}
             </Button>

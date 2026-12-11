@@ -54,6 +54,7 @@
   "proxyPools.enableNamed": "Enable {name}",
   "proxyPools.error.inUse": "Sensors still use this pool. Set those sensors to another network path (or Direct) on their pages, then delete the pool.",
   "proxyPools.error.invalidEndpointHint": "Fix the line and save again. Format: scheme://user:pass@host:port#label",
+  "proxyPools.error.name": "Give the pool a name.",
   "proxyPools.field.description": "Description",
   "proxyPools.field.enabled": "Enabled",
   "proxyPools.field.name": "Name",
