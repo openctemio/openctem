@@ -35,6 +35,7 @@ export function TaskPeople({ taskId, owner }: TaskPeopleProps) {
   const { members, isLoading } = useMembers(open && canManage ? currentTenant?.id : undefined, {
     search: searchTerm || undefined,
     limit: 20,
+    account: 'person',
   })
 
   return (

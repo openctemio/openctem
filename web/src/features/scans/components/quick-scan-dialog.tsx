@@ -27,6 +27,7 @@ import {
 import type { QuickScanResponse } from '@/lib/api/scan-workflow-types'
 import { invalidateScanConfigsCache, useSaveQuickScan } from '@/lib/api/scan-hooks'
 import { ScannerSelect } from './scanner-select'
+import { useScannerRunGate } from '../hooks/use-scanner-run-gate'
 import { PasteSource } from './target-picker/paste-source'
 import { SelectionSummary, type ScanReadiness } from './target-picker/selection-summary'
 import { QuickScanPreviewPanel } from './quick-scan-preview'
@@ -86,6 +87,9 @@ export function QuickScanDialog({ open, onOpenChange, onSuccess }: QuickScanDial
     text: string
   } | null>(null)
 
+  // A quick scan starts at once: with no online sensor that has the tool it
+  // can only be refused, so Start says so before the press.
+  const toolGate = useScannerRunGate(scannerName || undefined)
   const { trigger: quickScan } = useQuickScan()
   const { trigger: saveQuickScan, isMutating: isSaving } = useSaveQuickScan(
     started?.scan_id ?? null
@@ -186,6 +190,10 @@ export function QuickScanDialog({ open, onOpenChange, onSuccess }: QuickScanDial
         : {
             onSubmit: startPressed,
             submitting: isSubmitting,
+            canSubmit: toolGate.allowed,
+            reason: toolGate.allowed
+              ? undefined
+              : t('scans.quick.toolRefused', undefined, { reason: toolGate.reason }),
             error: problem && problem.field !== 'scanner' ? problem.text : null,
             submitLabel: isSubmitting ? (
               t('scans.common.starting')

@@ -16,6 +16,12 @@ vi.mock('@/lib/permissions', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/permissions')>()),
   useHasPermission: (p: string) => (p === 'findings:approve' ? canApprove : true),
 }))
+// The caller's permissions, for the route gates of the state moves.
+const held: string[] = ['findings:write', 'findings:exposures:triage']
+vi.mock('@/lib/permissions/hooks', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/permissions/hooks')>()),
+  usePermissions: () => ({ permissions: held, tenantRole: 'member' }),
+}))
 vi.mock('../hooks/use-exposures', () => ({
   resolveExposure: vi.fn(),
   acceptExposure: vi.fn(),

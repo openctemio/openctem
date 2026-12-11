@@ -50,6 +50,7 @@ import { isHttpsUrl } from '@/lib/redirect'
 import { useAuthProviders } from '../api/use-auth-providers'
 import { invitationTokenFromReturnTo } from '../lib/self-register'
 import { identityProviderLabel } from '@/lib/identity-provider-label'
+import { useRetryCountdown } from '../hooks/use-retry-countdown'
 
 // ============================================
 // TYPES
@@ -145,6 +146,8 @@ export function RegisterForm({
   /**
    * Handle form submission for local auth
    */
+  const retryCountdown = useRetryCountdown()
+
   function onSubmit(data: RegisterInput) {
     const issue = passwordPolicy && passwordPolicyIssue(data.password, passwordPolicy, t)
     if (issue) {
@@ -192,6 +195,10 @@ export function RegisterForm({
         // sign-in sends the person to it.
         toast.info(t('auth.register.ssoRequired'))
         router.push(`/login?email=${encodeURIComponent(data.email)}`)
+      } else if (result.code === 'RATE_LIMIT_EXCEEDED' && result.retryAfter) {
+        // Too many tries: the button waits for the time the server named.
+        retryCountdown.start(result.retryAfter)
+        toast.error(authErrorText(result.code, t, t('auth.register.failed', 'Registration failed')))
       } else if (result.code === 'CAPTCHA_FAILED') {
         toast.error(t('auth.captcha.failed', 'Complete the security check and try again.'))
       } else {
@@ -223,6 +230,7 @@ export function RegisterForm({
   }
 
   const isLoading = isPending || loadingProvider !== null
+  const waiting = retryCountdown.secondsLeft > 0
 
   // Vietnamese writes the family name first (Họ, then Tên): the fields follow
   // that order in the page and in the keyboard order alike.
@@ -363,9 +371,13 @@ export function RegisterForm({
         )}
 
         {/* Submit Button */}
-        <Button variant="signal" disabled={isLoading} type="submit">
+        <Button variant="signal" disabled={isLoading || waiting} type="submit">
           {isPending ? <Loader2 aria-hidden className="size-4 animate-spin" /> : null}
-          {t('auth.register.submit', 'Create account')}
+          {waiting
+            ? t('auth.register.retryIn', 'Try again in {seconds} s', {
+                seconds: retryCountdown.secondsLeft,
+              })
+            : t('auth.register.submit', 'Create account')}
         </Button>
 
         {/* Social sign-up after the form, as on sign-in; the block keeps its

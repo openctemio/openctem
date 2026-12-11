@@ -113,6 +113,32 @@ describe('AddUserDialog', () => {
     ).toBeInTheDocument()
   })
 
+  it('offers Invite instead when the domain is not verified', async () => {
+    mockCreate.mockRejectedValue(
+      new ApiClientError('raw server text', 'DIRECT_ADD_NEEDS_VERIFIED_DOMAIN', 400)
+    )
+    const onInviteInstead = vi.fn()
+    const onOpenChange = vi.fn()
+    render(
+      <AddUserDialog
+        tenantSlug="acme"
+        open
+        onOpenChange={onOpenChange}
+        onInviteInstead={onInviteInstead}
+      />
+    )
+    await fillForm()
+    expect(
+      await screen.findByText(
+        'You can add people directly only on a verified domain. Invite them instead.'
+      )
+    ).toBeInTheDocument()
+    expect(screen.queryByText('raw server text')).toBeNull()
+    await userEvent.setup().click(screen.getByRole('button', { name: 'Invite instead' }))
+    expect(onInviteInstead).toHaveBeenCalled()
+    expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+
   it('requires at least one role', async () => {
     const user = userEvent.setup()
     render(<AddUserDialog tenantSlug="acme" open onOpenChange={vi.fn()} />)

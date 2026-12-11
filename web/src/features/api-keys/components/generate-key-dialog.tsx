@@ -6,6 +6,7 @@
  * (settings/service-accounts); the caller decides where the key is minted.
  */
 
+import { useOneTimeSecretGuard } from '@/features/shared/components/one-time-secret-guard'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { Check, Copy } from 'lucide-react'
@@ -208,43 +209,49 @@ export function GenerateKeyDialog({
 export function RevealKeyDialog({ value, onClose }: { value: string; onClose: () => void }) {
   const { t } = useTranslation()
   const [copied, setCopied] = useState(false)
+  // Closing before the key was copied asks first (the key is not shown again).
+  const [everCopied, setEverCopied] = useState(false)
+  const guard = useOneTimeSecretGuard(!!value && !everCopied, onClose, 'key')
   async function copy() {
-    await copyToClipboard(value)
+    if (await copyToClipboard(value)) setEverCopied(true)
     setCopied(true)
     setTimeout(() => setCopied(false), 1500)
   }
   return (
-    <Dialog open={!!value} onOpenChange={(o) => !o && onClose()}>
-      <DialogContent size="sm">
-        <DialogHeader>
-          <DialogTitle>{t('settings.apiKeys.reveal.title', 'Copy your API key')}</DialogTitle>
-          <DialogDescription>
-            {t(
-              'settings.apiKeys.reveal.description',
-              'This is the only time the full key is shown. Store it securely.'
-            )}
-          </DialogDescription>
-        </DialogHeader>
-        <DialogBody>
-          <div className="bg-muted flex items-center gap-2 rounded-md p-3">
-            <code className="flex-1 [overflow-wrap:anywhere] text-xs">
-              <BreakText>{value}</BreakText>
-            </code>
-            <Button
-              size="icon"
-              variant="ghost"
-              onClick={copy}
-              title={t('settings.keys.copy', 'Copy')}
-              aria-label={t('settings.apiKeys.reveal.copyLabel', 'Copy key')}
-            >
-              {copied ? <Check className="h-4 w-4 text-success" /> : <Copy className="h-4 w-4" />}
-            </Button>
-          </div>
-        </DialogBody>
-        <DialogFooter>
-          <Button onClick={onClose}>{t('settings.keys.done', 'Done')}</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <>
+      <Dialog open={!!value} onOpenChange={(o) => !o && guard.requestClose()}>
+        <DialogContent size="sm" {...guard.contentProps}>
+          <DialogHeader>
+            <DialogTitle>{t('settings.apiKeys.reveal.title', 'Copy your API key')}</DialogTitle>
+            <DialogDescription>
+              {t(
+                'settings.apiKeys.reveal.description',
+                'This is the only time the full key is shown. Store it securely.'
+              )}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogBody>
+            <div className="bg-muted flex items-center gap-2 rounded-md p-3">
+              <code className="flex-1 [overflow-wrap:anywhere] text-xs">
+                <BreakText>{value}</BreakText>
+              </code>
+              <Button
+                size="icon"
+                variant="ghost"
+                onClick={copy}
+                title={t('settings.keys.copy', 'Copy')}
+                aria-label={t('settings.apiKeys.reveal.copyLabel', 'Copy key')}
+              >
+                {copied ? <Check className="h-4 w-4 text-success" /> : <Copy className="h-4 w-4" />}
+              </Button>
+            </div>
+          </DialogBody>
+          <DialogFooter>
+            <Button onClick={guard.requestClose}>{t('settings.keys.done', 'Done')}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      {guard.confirm}
+    </>
   )
 }

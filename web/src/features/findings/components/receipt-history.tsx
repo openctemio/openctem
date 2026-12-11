@@ -18,7 +18,8 @@
 import { useCallback, useMemo, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { type ColumnDef } from '@tanstack/react-table'
-import { ChevronRight, FileInput, Upload } from 'lucide-react'
+import { ChevronRight, FileInput, Upload, Users } from 'lucide-react'
+import { useDataReach, useScopedEmptyText } from '@/features/shared/hooks/use-scoped-empty'
 import Link from '@/components/link'
 import { Main } from '@/components/layout'
 import { useTranslation } from '@/context/i18n-provider'
@@ -222,6 +223,11 @@ export function ReceiptHistory() {
   const { hasModule } = useBootstrapModules()
   const filters = useMemo(() => receiptFiltersOf(new URLSearchParams(params.toString())), [params])
   const { data, error, isLoading, mutate } = useReceipts(filters)
+  // Asked only when there is nothing to list: a page with rows never reads the roles.
+  const scopedEmpty = useScopedEmptyText(
+    'imports',
+    useDataReach(!isLoading && !error && data?.total === 0)
+  )
   const n = useCallback((v: number | undefined) => formatCount(v ?? 0, locale), [locale])
   const [openId, setOpenId] = useState<string | null>(null)
   // A run opened from a folded row offers the way back to that row.
@@ -599,12 +605,17 @@ export function ReceiptHistory() {
           emptyState={{
             nothingYet: (
               <EmptyState
-                icon={FileInput}
-                title={t('findings.receiptHistory.emptyNone', 'No receipts yet.')}
-                description={t(
-                  'findings.receiptHistory.emptyHint',
-                  'Run a scan or import a report; each upload and run leaves a receipt here.'
-                )}
+                icon={scopedEmpty ? Users : FileInput}
+                title={
+                  scopedEmpty?.title ?? t('findings.receiptHistory.emptyNone', 'No receipts yet.')
+                }
+                description={
+                  scopedEmpty?.description ??
+                  t(
+                    'findings.receiptHistory.emptyHint',
+                    'Run a scan or import a report; each upload and run leaves a receipt here.'
+                  )
+                }
                 card
               />
             ),

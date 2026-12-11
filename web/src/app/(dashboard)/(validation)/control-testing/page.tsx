@@ -1,5 +1,6 @@
 'use client'
 
+import { summarizeControlTests } from '@/features/controls/lib/control-test-summary'
 import { clampRate, formatRate } from '@/lib/format-metric'
 import { useMemo, useState } from 'react'
 import { useUrlFilter } from '@/hooks/use-url-param'
@@ -841,15 +842,7 @@ export default function ControlTestingPage() {
 
   // Derive summary stats from test list
   const summaryStats = useMemo(() => {
-    const tests = testsData?.data ?? []
-    const total = tests.length
-    const passed = tests.filter((t) => t.status === 'pass').length
-    const failed = tests.filter((t) => t.status === 'fail').length
-    const untested = tests.filter((t) => t.status === 'untested').length
-    const tested = passed + failed
-    // Nothing tested yet: there is no coverage figure to show, not 0%.
-    const coveragePct = tested > 0 ? Math.round((tested / total) * 100) : null
-    return { total, passed, failed, untested, coveragePct }
+    return summarizeControlTests(testsData?.data ?? [])
   }, [testsData])
 
   // Derive MITRE coverage from simulations
