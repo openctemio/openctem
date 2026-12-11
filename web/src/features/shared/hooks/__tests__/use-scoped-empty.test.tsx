@@ -5,13 +5,20 @@ const state: {
   groups: unknown[]
   roles: { has_full_data_access: boolean }[]
   loading: boolean
-} = { groups: [], roles: [], loading: false }
+  asked: Array<{ hook: string; enabled: boolean | undefined }>
+} = { groups: [], roles: [], loading: false, asked: [] }
 
 vi.mock('@/features/access-control/api/use-groups', () => ({
-  useMyGroups: () => ({ groups: state.groups, isLoading: state.loading, isError: false }),
+  useMyGroups: (enabled?: boolean) => {
+    state.asked.push({ hook: 'groups', enabled })
+    return { groups: state.groups, isLoading: state.loading, isError: false }
+  },
 }))
 vi.mock('@/features/access-control/api/use-roles', () => ({
-  useMyRoles: () => ({ roles: state.roles, isLoading: false, isError: false }),
+  useMyRoles: (enabled?: boolean) => {
+    state.asked.push({ hook: 'roles', enabled })
+    return { roles: state.roles, isLoading: false, isError: false }
+  },
 }))
 vi.mock('@/context/i18n-provider', () => ({
   useTranslation: () => ({
@@ -26,6 +33,18 @@ describe('data reach of an empty list', () => {
     state.groups = []
     state.roles = [{ has_full_data_access: false }]
     state.loading = false
+    state.asked = []
+  })
+
+  it('asks neither the groups nor the roles until the list is known to be empty', () => {
+    renderHook(() => useDataReach(false))
+    expect(state.asked).toEqual([
+      { hook: 'groups', enabled: false },
+      { hook: 'roles', enabled: false },
+    ])
+    state.asked = []
+    renderHook(() => useDataReach(true))
+    expect(state.asked.every((a) => a.enabled === true)).toBe(true)
   })
 
   it('a member in no team is told so, with no way to create', () => {
