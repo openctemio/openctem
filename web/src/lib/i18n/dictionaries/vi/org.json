@@ -351,7 +351,7 @@
   "org.invite.code.generic": "Không thể tạo lời mời. Hãy thử lại.",
   "org.invite.copyLink": "Sao chép liên kết mời",
   "org.invite.created": "Đã tạo lời mời cho {email}",
-  "org.invite.createdBody": "{email} sẽ tham gia sau khi mở liên kết mời. Nếu đã cấu hình email, họ cũng nhận được liên kết qua email.",
+  "org.invite.createdBody": "{email} sẽ tham gia sau khi mở liên kết mời.",
   "org.invite.createdTitle": "Đã tạo lời mời",
   "org.invite.description": "Mời một người qua email. Họ tham gia với vai trò bạn chọn.",
   "org.invite.done": "Xong",
