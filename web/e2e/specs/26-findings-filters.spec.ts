@@ -41,11 +41,16 @@ test.describe('Findings filters', { tag: ['@findings'] }, () => {
     await expect(box).toHaveValue(/state=open/)
     await expect(box).toHaveValue(/practice!=compliance/)
     await expect(box).toHaveValue(/severity=critical/)
-    // A refused text is never applied: one line with its column under the field.
+    // A refused text is never applied: one line that says what is wrong under the field.
     await box.fill('severity= AND kev=true')
     await box.press('Enter')
     await expect(box).toHaveAttribute('aria-invalid', 'true')
-    await expect(page.getByText(/Column \d+\./)).toBeVisible()
+    await expect(
+      page
+        .locator('[data-slot="query-status"]')
+        .filter({ hasText: /cannot be read here|does not fit the field|is not valid/ })
+        .first()
+    ).toBeVisible()
     await expect(page).toHaveURL(/severity=critical/)
     // The suggestions stay closed so the problem line shows; Escape puts the
     // applied text back; Enter on a valid text applies it.
