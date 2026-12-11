@@ -1078,11 +1078,15 @@ interface CreateFirstTeamResponse {
   tenant_slug: string
   tenant_name: string
   role: string
+  /** The organization exists but its owner must set up two-factor first. */
+  mfa_required?: boolean
 }
 
 export interface CreateFirstTeamInput {
   teamName: string
   teamSlug: string
+  /** The starting set (a module preset id); the server applies it at creation. */
+  modulePresetId?: string
 }
 
 export interface CreateFirstTeamResult {
@@ -1137,31 +1141,32 @@ export async function createFirstTeamAction(
       body: JSON.stringify({
         team_name: input.teamName,
         team_slug: input.teamSlug,
+        ...(input.modulePresetId ? { module_preset_id: input.modulePresetId } : {}),
         refresh_token: refreshToken,
       }),
     })
 
     if (!response.ok) {
       const errorData = await response.json().catch(() => ({ message: response.statusText }))
-      // The new organization requires two-factor authentication for its
-      // owner: it exists, and the owner signs in again to set up 2FA.
-      if (errorData.code === 'MFA_ENROLLMENT_REQUIRED') {
-        return { success: false, error: errorData.message, mfaEnrollmentRequired: true }
-      }
       throw new Error(errorData.message || errorData.error || `HTTP ${response.status}`)
     }
 
     const data: CreateFirstTeamResponse = await response.json()
     devLog.log('[CreateFirstTeam] Team created successfully:', data.tenant_name)
 
-    // Store access token in httpOnly cookie
-    await setServerCookie(env.auth.cookieName, data.access_token, {
-      httpOnly: true,
-      secure: process.env.SECURE_COOKIES !== 'false',
-      sameSite: 'lax',
-      maxAge: data.expires_in || 900,
-      path: '/',
-    })
+    // Store access token in httpOnly cookie. An owner who still needs two-factor
+    // authentication gets none yet: the session (rotated refresh token below)
+    // stays, and the second factor is set up in place before the organization
+    // opens.
+    if (!data.mfa_required) {
+      await setServerCookie(env.auth.cookieName, data.access_token, {
+        httpOnly: true,
+        secure: process.env.SECURE_COOKIES !== 'false',
+        sameSite: 'lax',
+        maxAge: data.expires_in || 900,
+        path: '/',
+      })
+    }
 
     // Store new refresh token
     await setServerCookie(env.auth.refreshCookieName, data.refresh_token, {
@@ -1198,7 +1203,8 @@ export async function createFirstTeamAction(
     devLog.log('[CreateFirstTeam] All cookies set, team creation complete')
 
     return {
-      success: true,
+      success: !data.mfa_required,
+      mfaEnrollmentRequired: data.mfa_required === true,
       tenant: {
         id: data.tenant_id,
         slug: data.tenant_slug,
