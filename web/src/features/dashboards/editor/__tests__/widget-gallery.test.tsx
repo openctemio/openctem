@@ -1,9 +1,10 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { CatalogMetric } from '../../api/widget-spec'
 import { PREVIEWS_PER_OPEN, WidgetGallery } from '../widget-gallery'
 import { METRIC_GROUPS } from '../../metrics'
+import { clearPreviewCache } from '../preview-cache'
 
 const preview = vi.hoisted(() => vi.fn())
 vi.mock('../../api/widget-data', () => ({ previewWidget: preview }))
@@ -41,6 +42,11 @@ vi.mock('../../api/widget-spec', async (orig) => ({
 }))
 
 describe('WidgetGallery', () => {
+  beforeEach(() => {
+    clearPreviewCache()
+    preview.mockReset()
+  })
+
   it('loads at most PREVIEWS_PER_OPEN live previews per opening, filters by group and search', async () => {
     preview.mockResolvedValue({
       id: 'x',
