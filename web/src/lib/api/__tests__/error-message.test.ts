@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { formatLockedUntil } from '@/lib/api/locked-until'
 
 import { getDictionary, translate } from '@/lib/i18n'
 
@@ -163,9 +164,7 @@ describe('describeApiError', () => {
     })
     const msg = describeApiError(err, tEn).message
     expect(msg).toContain('Too many attempts on this account. Try again after')
-    expect(msg).toContain(
-      until.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
-    )
+    expect(msg).toContain(formatLockedUntil(until.toISOString()) as string)
     expect(describeApiError(new ApiClientError('x', 'ACCOUNT_LOCKED', 403), tEn).message).toBe(
       'This account is locked after too many failed attempts. Try again later or reset your password.'
     )

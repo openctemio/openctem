@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { formatLockedUntil } from '@/lib/api/locked-until'
 
 import { getDictionary, translate } from '@/lib/i18n'
 import { ApiClientError } from '@/lib/api/error-handler'
@@ -19,9 +20,7 @@ describe('stepUpProofErrorMessage on a locked account', () => {
     })
     const msg = stepUpProofErrorMessage(tEn, err)
     expect(msg).toContain('Too many attempts on this account. Try again after')
-    expect(msg).toContain(
-      until.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })
-    )
+    expect(msg).toContain(formatLockedUntil(until.toISOString()) as string)
   })
 
   it('without an end keeps the plain sentence', () => {
