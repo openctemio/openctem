@@ -777,7 +777,7 @@
   "org.roleRisk.low": "Rủi ro thấp",
   "org.roleRisk.medium": "Rủi ro trung bình",
   "org.roleSheet.allRead": "Tất cả quyền đọc",
-  "org.roleSheet.allReadHint": "Chọn tất cả quyền đọc",
+  "org.roleSheet.allReadHint": "Chọn mọi quyền chỉ để xem dữ liệu. Không gồm phê duyệt, hiện giá trị bị che, áp dụng bản sửa và quản lý người dùng.",
   "org.roleSheet.allWrite": "Tất cả quyền ghi",
   "org.roleSheet.allWriteHint": "Chọn tất cả quyền ghi",
   "org.roleSheet.clear": "Bỏ chọn",
