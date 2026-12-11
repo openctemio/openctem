@@ -214,7 +214,7 @@ describe('CampaignDetail', () => {
     await userEvent.click(screen.getByRole('button', { name: 'More actions' }))
     const item = await screen.findByRole('menuitem', { name: /Create Jira epic/ })
     expect(item).toHaveAttribute('aria-disabled', 'true')
-    expect(screen.getByText('Connect Jira first in Settings, Ticketing.')).toBeInTheDocument()
+    expect(screen.getByText('Connect Jira first in the ticketing settings.')).toBeInTheDocument()
   })
 
   it('offers Create Jira epic while the tracker is connected or not known', async () => {
