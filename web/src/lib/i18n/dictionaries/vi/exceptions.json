@@ -37,6 +37,7 @@
   "exceptions.form.criteriaRequired": "Nhập ID quy tắc hoặc mẫu đường dẫn để quy tắc có thể khớp phát hiện.",
   "exceptions.form.description": "Mô tả",
   "exceptions.form.descriptionPlaceholder": "Vì sao phát hiện này được loại trừ?",
+  "exceptions.form.descriptionRequired": "Hãy nêu lý do quy tắc này an toàn.",
   "exceptions.form.editDescription": "Cập nhật tiêu chí khớp hoặc thời hạn của quy tắc loại trừ này.",
   "exceptions.form.editTitle": "Sửa quy tắc loại trừ",
   "exceptions.form.endMissing": "Chọn thời điểm quy tắc kết thúc.",
