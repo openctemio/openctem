@@ -410,6 +410,15 @@ export default function RolesPage() {
   // custom roles, with the way to add one.
   const noCustomYet = typeFilter === 'custom' && customCount === 0 && searchQuery.trim() === ''
 
+  // A role with no name is "Untitled role" everywhere, here too: not empty
+  // quotes, and the person types that, not a fragment of its id.
+  const deleteName = roleToDelete
+    ? nameOrUntitled(
+        toDisplayText(roleToDelete.name, 120),
+        t,
+        t('org.rolesPage.untitled', 'Untitled role')
+      )
+    : ''
   const deleteMembers = roleToDelete?.members_count
   const deleteImpact =
     deleteMembers === undefined
@@ -591,7 +600,7 @@ export default function RolesPage() {
         }}
         destructive
         title={t('confirm.role.deleteTitle', 'Delete the role "{name}"?', {
-          name: roleToDelete ? toDisplayText(roleToDelete.name, 120) : '',
+          name: deleteName,
         })}
         desc={deleteImpact}
         confirmText={
@@ -601,7 +610,7 @@ export default function RolesPage() {
           </>
         }
         isLoading={isDeleting}
-        typeToConfirm={roleToDelete ? confirmName(roleToDelete.name, roleToDelete.id) : undefined}
+        typeToConfirm={roleToDelete ? confirmName(deleteName, roleToDelete.id) : undefined}
         handleConfirm={handleDeleteRole}
       />
     </>

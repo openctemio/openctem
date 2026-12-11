@@ -254,6 +254,13 @@ export function describeApiError(err: unknown, t: Translate, fallback?: string):
         requestId,
       }
     }
+    // A code with sub-reasons (APPROVER_NOT_ELIGIBLE: asset_owner, requester...)
+    // has its own sentence per reason: errors.<CODE>.<reason>.
+    const reason = (err.details as { reason?: unknown } | undefined)?.reason
+    if (typeof reason === 'string' && /^[a-z][a-z0-9_]*$/.test(reason)) {
+      const key = `errors.${err.code}.${reason}`
+      if (has(t, key)) return { code: err.code, message: t(key) }
+    }
     const known = describeCode(err.code, t, safeParams(err.details))
     if (known && !GENERIC_CODES.has(err.code)) return known
     if (isSafeMessage(err.message)) return { message: err.message, code: err.code }

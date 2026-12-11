@@ -8,6 +8,7 @@ import {
   formatPairingCode,
   grantProfileValue,
   normalizePairingCode,
+  isRangesError,
   pairingErrorMessage,
   splitSas,
   stepUpMethodOf,
@@ -65,6 +66,25 @@ describe('pairing helpers', () => {
       /re-authentication failed/i
     )
     expect(pairingErrorMessage(new Error('boom'), 'fallback')).toBe('fallback')
+  })
+
+  it('says why the networks were refused, and passes on any other reason the server gives', () => {
+    const ranges = new ApiClientError(
+      'The networks must be private ranges (inside 10.0.0.0/8 ...)',
+      'INVALID_RANGES',
+      400
+    )
+    expect(pairingErrorMessage(ranges, 'Could not approve the sensor')).toMatch(/private networks/)
+    expect(isRangesError(ranges)).toBe(true)
+    expect(isRangesError(new ApiClientError('x', 'STEP_UP_FAILED', 403))).toBe(false)
+    // A refusal the pairing flow has no words of its own for keeps the
+    // server's sentence instead of a bare "could not".
+    expect(
+      pairingErrorMessage(
+        new ApiClientError('The zone limit of this organization is reached.', 'ZONE_LIMIT', 409),
+        'Could not approve the sensor'
+      )
+    ).toBe('The zone limit of this organization is reached.')
   })
 
   it('defaults an unknown step-up method to the password', () => {

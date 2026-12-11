@@ -109,6 +109,7 @@ import {
   scanTypeLabel,
 } from '@/features/scans/lib/scan-status'
 import { useScanTrigger } from '@/features/scans/hooks/use-scan-trigger'
+import { scanRunGate } from '@/features/scans/lib/run-gate'
 import { ScanQueryChip, useScanQueryMode } from '@/features/scans/components/scan-query-bar'
 import { formatNumber } from '@/lib/app-locale'
 import {
@@ -217,7 +218,7 @@ function ConfigActionsCell({ config, onAction, triggering = false }: ConfigActio
             icon: triggering ? Loader2 : Play,
             disabledReason: triggering
               ? t('scans.row.startingReason', 'This scan is already starting.')
-              : undefined,
+              : scanRunGate(config, t).reason || undefined,
             onSelect: () => onAction('trigger', config),
           },
         ]
