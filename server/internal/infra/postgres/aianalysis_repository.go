@@ -556,7 +556,7 @@ func (r *AIAnalysisRepository) ListRunsBySubject(ctx context.Context, tenantID s
 func (r *AIAnalysisRepository) Usage(ctx context.Context, tenantID, aiAgentID shared.ID, since time.Time) (int, int, error) {
 	var runs, tokens int
 	if err := r.db.QueryRowContext(ctx, `
-		SELECT count(*), COALESCE(sum(tokens_in + tokens_out), 0)
+		SELECT count(*), COALESCE(sum(tokens_in::bigint + tokens_out), 0)
 		FROM ai_runs WHERE tenant_id = $1 AND ai_agent_id = $2 AND created_at >= $3`,
 		tenantID, aiAgentID, since).Scan(&runs, &tokens); err != nil {
 		return 0, 0, fmt.Errorf("ai agent usage: %w", err)
