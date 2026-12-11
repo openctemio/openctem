@@ -929,7 +929,7 @@ quarantine it while the fix is made:
 ### Toolchain versions
 
 - **Go:** every `actions/setup-go` step uses `go-version-file: server/go.mod`, which
-  reads the `toolchain` directive (currently `go1.27.4`). setup-go sets
+  reads the `toolchain` directive (currently `go1.27.5`). setup-go sets
   `GOTOOLCHAIN=local`, so this is exactly the Go that tests, CodeQL, govulncheck
   and the release binaries use. `server/Dockerfile`
   pins its `golang:` base image separately: bump them with `go.mod`.
