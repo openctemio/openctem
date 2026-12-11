@@ -225,6 +225,7 @@
   "prioritization.rules.action.dryRun": "Test run",
   "prioritization.rules.action.edit": "Edit",
   "prioritization.rules.activeAria": "{name} active",
+  "prioritization.rules.addConditionFirst": "Add a condition first",
   "prioritization.rules.col.active": "Active",
   "prioritization.rules.col.conditions": "Conditions",
   "prioritization.rules.col.name": "Name",
