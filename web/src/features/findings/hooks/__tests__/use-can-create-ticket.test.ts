@@ -6,7 +6,8 @@ const state: {
   perms: Set<string>
   trackers: { total: number } | undefined
   failed: boolean
-} = { module: true, perms: new Set<string>(), trackers: { total: 1 }, failed: false }
+  keys: Array<string | null>
+} = { module: true, perms: new Set<string>(), trackers: { total: 1 }, failed: false, keys: [] }
 
 vi.mock('@/features/integrations/api/use-tenant-modules', () => ({
   useModuleEnabled: () => state.module,
@@ -18,10 +19,16 @@ vi.mock('@/context/permission-provider', () => ({
 vi.mock('@/context/tenant-provider', () => ({ useCurrentTenantId: () => 'tenant-1' }))
 vi.mock('@/lib/api/client', () => ({ get: vi.fn() }))
 vi.mock('swr', () => ({
-  default: () => ({ data: state.trackers, error: state.failed ? new Error('403') : undefined }),
+  default: (key: string | null) => {
+    state.keys.push(key)
+    return {
+      data: key ? state.trackers : undefined,
+      error: key && state.failed ? new Error('403') : undefined,
+    }
+  },
 }))
 
-import { useCanCreateTicket } from '../use-can-create-ticket'
+import { useCanCreateTicket, useTicketTrackerConnected } from '../use-can-create-ticket'
 
 describe('useCanCreateTicket', () => {
   beforeEach(() => {
@@ -29,6 +36,7 @@ describe('useCanCreateTicket', () => {
     state.perms = new Set()
     state.trackers = { total: 1 }
     state.failed = false
+    state.keys = []
   })
   it('needs findings:write, the gate of POST /findings/{id}/create-ticket', () => {
     expect(renderHook(() => useCanCreateTicket()).result.current).toBe(false)
@@ -40,17 +48,38 @@ describe('useCanCreateTicket', () => {
     state.module = false
     expect(renderHook(() => useCanCreateTicket()).result.current).toBe(false)
   })
-  it('is not offered when no tracker is connected (it could only fail after submit)', () => {
+  it('asks the API for nothing: the request budget of a page load holds no tracker check', () => {
     state.perms.add('findings:write')
-    state.trackers = { total: 0 }
-    expect(renderHook(() => useCanCreateTicket()).result.current).toBe(false)
+    renderHook(() => useCanCreateTicket())
+    expect(state.keys.filter((k) => k !== null)).toEqual([])
   })
-  it('stays offered while the trackers are unknown (loading, or integrations not readable)', () => {
-    state.perms.add('findings:write')
+})
+
+describe('useTicketTrackerConnected', () => {
+  beforeEach(() => {
+    state.trackers = { total: 1 }
+    state.failed = false
+    state.keys = []
+  })
+  it('does not fetch until the surface that needs it is open', () => {
+    const { result, rerender } = renderHook(({ open }) => useTicketTrackerConnected(open), {
+      initialProps: { open: false },
+    })
+    expect(result.current).toBeUndefined()
+    expect(state.keys.every((k) => k === null)).toBe(true)
+    rerender({ open: true })
+    expect(state.keys.at(-1)).toContain('/api/v1/integrations?category=ticketing')
+    expect(result.current).toBe(true)
+  })
+  it('says none is connected when the list is empty', () => {
+    state.trackers = { total: 0 }
+    expect(renderHook(() => useTicketTrackerConnected(true)).result.current).toBe(false)
+  })
+  it('stays unknown while loading, or when integrations are not readable', () => {
     state.trackers = undefined
-    expect(renderHook(() => useCanCreateTicket()).result.current).toBe(true)
+    expect(renderHook(() => useTicketTrackerConnected(true)).result.current).toBeUndefined()
     state.trackers = { total: 0 }
     state.failed = true
-    expect(renderHook(() => useCanCreateTicket()).result.current).toBe(true)
+    expect(renderHook(() => useTicketTrackerConnected(true)).result.current).toBeUndefined()
   })
 })

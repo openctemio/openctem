@@ -216,7 +216,6 @@ export function changeWords(
 
 export function ReceiptHistory() {
   const { t, locale } = useTranslation()
-  const scopedEmpty = useScopedEmptyText('imports', useDataReach())
   const params = useSearchParams()
   const router = useRouter()
   const pathname = usePathname()
@@ -224,6 +223,11 @@ export function ReceiptHistory() {
   const { hasModule } = useBootstrapModules()
   const filters = useMemo(() => receiptFiltersOf(new URLSearchParams(params.toString())), [params])
   const { data, error, isLoading, mutate } = useReceipts(filters)
+  // Asked only when there is nothing to list: a page with rows never reads the roles.
+  const scopedEmpty = useScopedEmptyText(
+    'imports',
+    useDataReach(!isLoading && !error && data?.total === 0)
+  )
   const n = useCallback((v: number | undefined) => formatCount(v ?? 0, locale), [locale])
   const [openId, setOpenId] = useState<string | null>(null)
   // A run opened from a folded row offers the way back to that row.
