@@ -19,57 +19,12 @@ import {
 import { CapabilityBadgeList } from '@/components/capability-badge'
 import { PortChips, TypedHandle } from '@/components/flow/typed-handle'
 import { capabilityLabel } from '@/lib/capability-label'
-import { formatDuration } from '@/lib/format-metric'
 import { KeyValueList } from '@/features/shared/components/text-layout'
+import { formatTimeout, TimeoutField } from './timeout-field'
 
 // =============================================================================
 // UTILITIES
 // =============================================================================
-
-/** The timeout in seconds as a short duration ("1h", "1h 30m", "45s"). */
-function formatTimeout(seconds: number): string {
-  return formatDuration(seconds, { from: 's', parts: 2 })
-}
-
-/**
- * The step timeout, stored in seconds. At rest the field shows the duration
- * ("1h 30m"); while it has the focus it shows the seconds to edit, with the
- * unit beside it. One value on screen at a time.
- */
-function TimeoutInput({
-  seconds,
-  onChange,
-  ariaLabel,
-  unit,
-}: {
-  seconds: number
-  onChange: (seconds: number) => void
-  ariaLabel: string
-  unit: string
-}) {
-  const [draft, setDraft] = useState<string | null>(null)
-  const editing = draft !== null
-  return (
-    <div className="flex items-center gap-1.5">
-      <Input
-        type="text"
-        inputMode="numeric"
-        value={editing ? draft : formatTimeout(seconds)}
-        onFocus={() => setDraft(String(seconds))}
-        onBlur={() => setDraft(null)}
-        onChange={(e) => {
-          const text = e.target.value.replace(/[^0-9]/g, '')
-          setDraft(text)
-          const n = parseInt(text, 10)
-          if (n >= 60 && n <= 86400) onChange(n)
-        }}
-        aria-label={ariaLabel}
-        className="h-6 px-1.5 text-xs flex-1 border-border tabular-nums"
-      />
-      {editing && <span className="shrink-0 text-xs text-muted-foreground">{unit}</span>}
-    </div>
-  )
-}
 
 // =============================================================================
 // SCANNER NODE - Main workflow step node with full inline editing
@@ -360,11 +315,13 @@ function ScannerNodeComponent({ data, selected }: NodeProps<ScannerNode>) {
                   {data.readOnly ? (
                     <span className="tabular-nums">{formatTimeout(localTimeout)}</span>
                   ) : (
-                    <TimeoutInput
+                    <TimeoutField
                       seconds={localTimeout}
-                      onChange={handleTimeoutChange}
+                      min={60}
+                      max={86400}
+                      onCommit={handleTimeoutChange}
                       ariaLabel={t('workflowStages.node.timeoutAria')}
-                      unit={t('workflowStages.node.secondsUnit')}
+                      className="h-6 px-1.5 text-xs border-border"
                     />
                   )}
                 </>
