@@ -1,5 +1,6 @@
 'use client'
 
+import { knownCvss } from '@/lib/scores'
 import { Checkbox } from '@/components/ui/checkbox'
 import { useTranslation } from '@/context/i18n-provider'
 import type { MobileRowSelection } from '@/features/shared/components/data-table'
@@ -92,8 +93,8 @@ export function VulnPhoneCard({
           items={[
             <span key="sev">
               {severityLabel(item.severity as SeverityLevel)}
-              {item.cvss_score != null && (
-                <span className="ms-1 tabular-nums">{item.cvss_score.toFixed(1)}</span>
+              {knownCvss(item.cvss_score) !== undefined && (
+                <span className="ms-1 tabular-nums">{knownCvss(item.cvss_score)?.toFixed(1)}</span>
               )}
             </span>,
             <span key="epss" className="tabular-nums">

@@ -130,7 +130,7 @@
   "validation.controls.capHint": "Findings on the linked assets rank one step lower. The percentage is shown for reference only.",
   "validation.controls.col.lastTested": "Last tested",
   "validation.controls.col.name": "Name",
-  "validation.controls.col.reduction": "Reduction",
+  "validation.controls.col.reduction": "Stated reduction (reference)",
   "validation.controls.col.status": "Status",
   "validation.controls.col.testResult": "Test result",
   "validation.controls.col.type": "Type",
