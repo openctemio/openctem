@@ -57,7 +57,7 @@
   "findingApprovals.group.action": "Yêu cầu ngoại lệ",
   "findingApprovals.group.appliedDesc": "{count} phát hiện đã chuyển sang {kind}.",
   "findingApprovals.group.approveAll": "Phê duyệt {count} phát hiện",
-  "findingApprovals.group.approveConfirmDesc": "Đây là lượt duyệt cuối cần thiết: mọi phát hiện trong nhóm chuyển sang trạng thái được yêu cầu ngay bây giờ.",
+  "findingApprovals.group.approveConfirmDesc": "Đây là lượt duyệt cuối cần thiết: {count} phát hiện còn trong nhóm chuyển sang trạng thái được yêu cầu ngay bây giờ.",
   "findingApprovals.group.approveConfirmDescMore": "Việc duyệt của bạn được ghi lại. Các phát hiện đổi trạng thái sau {count} lượt duyệt nữa.",
   "findingApprovals.group.approveConfirmTitle": "Duyệt ngoại lệ cho {count} phát hiện?",
   "findingApprovals.group.approveSign": "Thêm phê duyệt của tôi",

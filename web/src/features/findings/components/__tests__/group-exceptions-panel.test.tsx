@@ -292,6 +292,22 @@ describe('GroupExceptionSheet', () => {
       renderSheet()
       expect(screen.getAllByTestId('batch-member-leave-out')).toHaveLength(1)
     })
+
+    // UX-236: after one member is left out, the decision names what it still
+    // changes, not the number the group started with.
+    it('counts only the members still waiting on the last approval', async () => {
+      state.batch = {
+        ...pendingBatch,
+        approvals_required: 1,
+        members: [{ ...pendingBatch.members[0], status: 'rejected' }, pendingBatch.members[1]],
+      }
+      renderSheet()
+      const approve = screen.getByRole('button', { name: 'Approve 1 finding' })
+      await userEvent.click(approve)
+      expect(
+        await screen.findByText(/the 1 finding still in the group changes to/)
+      ).toBeInTheDocument()
+    })
   })
 
   describe('Approve myself (sole member)', () => {
