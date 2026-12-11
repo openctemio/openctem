@@ -492,9 +492,18 @@ describe('TriageMode decisions, part 2', () => {
     press('c')
     await screen.findByRole('heading', { name: 'Finding 2' })
     writeFindingStatus.mockClear()
-    press('u')
     const { toast } = await import('sonner')
-    await waitFor(() => expect(toast.error).toHaveBeenCalled())
+    vi.mocked(toast.error).mockClear()
+    vi.mocked(toast.info).mockClear()
+    press('u')
+    await waitFor(() => expect(toast.info).toHaveBeenCalled())
+    // One plain sentence, not a second red one for the same refusal.
+    expect(toast.info).toHaveBeenCalledTimes(1)
+    expect(toast.info).toHaveBeenCalledWith(
+      'This decision cannot be undone here. Open the finding to change it.',
+      undefined
+    )
+    expect(toast.error).not.toHaveBeenCalled()
     expect(writeFindingStatus).not.toHaveBeenCalled()
     await waitFor(() => expect(screen.getByRole('button', { name: /^Undo last/ })).toBeDisabled())
   })

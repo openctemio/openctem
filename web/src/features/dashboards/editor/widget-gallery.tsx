@@ -38,6 +38,13 @@ import {
   type MetricGroup,
 } from '../metrics'
 import { newMetricSpec } from './spec-ops'
+import {
+  getCachedPreview,
+  MAX_PREVIEW_RETRIES,
+  PREVIEW_RETRY_FLOOR_MS,
+  setCachedPreview,
+} from './preview-cache'
+import { rateLimitRemainingMs } from '@/lib/api/rate-limit-backoff'
 
 /** Live previews loaded per opening of the gallery (the server limits previews per person). */
 export const PREVIEWS_PER_OPEN = 12
@@ -71,41 +78,75 @@ function PreviewCard({
   metric,
   taken,
   takeSlot,
-  cache,
   onAdd,
 }: {
   metric: CatalogMetric
   taken: ReadonlySet<string>
   takeSlot: () => boolean
-  /** Previews already loaded in this opening (survives tab switches). */
-  cache: Map<string, WidgetValue>
   onAdd: (spec: WidgetSpec, preview?: WidgetValue) => void
 }) {
   const { t } = useTranslation()
   const spec = useMemo(() => newMetricSpec(metric, taken), [metric, taken])
   const ref = useRef<HTMLDivElement>(null)
-  const cached = cache.get(metric.id)
+  const cached = getCachedPreview(metric.id)
   const [preview, setPreview] = useState<WidgetValue | undefined>(cached)
-  const [state, setState] = useState<'idle' | 'loading' | 'done' | 'skipped'>(
+  const [state, setState] = useState<'idle' | 'loading' | 'waiting' | 'done' | 'skipped'>(
     cached ? 'done' : 'idle'
   )
+
+  // The request outlives the effect (state changes re-run it); only leaving
+  // the card stops it.
+  const alive = useRef(true)
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  useEffect(() => {
+    alive.current = true
+    const pending = timer
+    return () => {
+      alive.current = false
+      if (pending.current) clearTimeout(pending.current)
+    }
+  }, [])
 
   useEffect(() => {
     const el = ref.current
     if (!el || state !== 'idle') return
+    const run = (attempt: number) => {
+      previewWidget('metric', spec as unknown as Record<string, unknown>)
+        .then((v) => {
+          if (!alive.current) return
+          if (v) setCachedPreview(metric.id, v)
+          setPreview(v)
+          setState('done')
+        })
+        .catch((err: unknown) => {
+          if (!alive.current) return
+          // Over the per-person preview budget: wait what the server asked,
+          // then ask again (the card says so) instead of showing a blank.
+          if (
+            (err as { statusCode?: number })?.statusCode === 429 &&
+            attempt < MAX_PREVIEW_RETRIES
+          ) {
+            setState('waiting')
+            timer.current = setTimeout(
+              () => {
+                setState('loading')
+                run(attempt + 1)
+              },
+              Math.max(rateLimitRemainingMs(), PREVIEW_RETRY_FLOOR_MS) + 250
+            )
+            return
+          }
+          setPreview(undefined)
+          setState('done')
+        })
+    }
     const load = () => {
       if (!takeSlot()) {
         setState('skipped')
         return
       }
       setState('loading')
-      previewWidget('metric', spec as unknown as Record<string, unknown>)
-        .then((v) => {
-          if (v) cache.set(metric.id, v)
-          setPreview(v)
-        })
-        .catch(() => setPreview(undefined))
-        .finally(() => setState('done'))
+      run(0)
     }
     if (typeof IntersectionObserver === 'undefined') {
       load()
@@ -119,7 +160,7 @@ function PreviewCard({
     })
     io.observe(el)
     return () => io.disconnect()
-  }, [spec, state, takeSlot, cache, metric.id])
+  }, [spec, state, takeSlot, metric.id])
 
   const name = t(metricNameKey(metric.id), metric.id)
   return (
@@ -159,6 +200,10 @@ function PreviewCard({
           <p className="text-xs text-muted-foreground">
             {t('dashboards.gallery.previewFailed', 'No preview right now. You can still add it.')}
           </p>
+        ) : state === 'waiting' ? (
+          <p className="text-xs text-muted-foreground">
+            {t('dashboards.gallery.previewWaiting', 'Preview in a few seconds.')}
+          </p>
         ) : state === 'skipped' ? (
           <p className="text-xs text-muted-foreground">
             {t('dashboards.gallery.previewLater', 'Add it to see your figures.')}
@@ -188,10 +233,6 @@ export function WidgetGallery({
   const [tab, setTab] = useState<Tab>('all')
   const [query, setQuery] = useState('')
   const takeSlot = useSlots(open, PREVIEWS_PER_OPEN)
-  const [cache] = useState(() => new Map<string, WidgetValue>())
-  useEffect(() => {
-    if (!open) cache.clear()
-  }, [open, cache])
 
   const q = query.trim().toLowerCase()
   const metrics = useMemo(() => {
@@ -280,7 +321,6 @@ export function WidgetGallery({
                       metric={m}
                       taken={taken}
                       takeSlot={takeSlot}
-                      cache={cache}
                       onAdd={(spec, preview) => onAddMetric(spec, m, preview)}
                     />
                   ))}
