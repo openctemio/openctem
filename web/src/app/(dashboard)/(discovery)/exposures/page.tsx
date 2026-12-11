@@ -100,6 +100,7 @@ import {
   ExposuresTabs,
   APPROVE_REQUIRED_REASON,
   useCanApproveExposures,
+  useExposureStateGates,
   PendingDispositionBadge,
   PendingDispositionPanel,
   ExposureDetailsView,
@@ -1004,6 +1005,7 @@ function ExposureDetailSheet({
 }: ExposureDetailSheetProps) {
   const { t } = useTranslation()
   const canApprove = useCanApproveExposures()
+  const gates = useExposureStateGates()
   const { currentTenant } = useTenant()
   const {
     history,
@@ -1037,10 +1039,15 @@ function ExposureDetailSheet({
           actions={
             exposure.state === 'active' ? (
               <>
-                <Button size="sm" onClick={() => onAction('resolve')}>
+                <GatedButton
+                  size="sm"
+                  allowed={gates.resolve.allowed}
+                  reason={gates.resolve.reason}
+                  onClick={() => onAction('resolve')}
+                >
                   <ShieldCheck className="h-4 w-4" />
                   {t('exposures.quick.resolve', 'Resolve')}
-                </Button>
+                </GatedButton>
                 <GatedButton
                   size="sm"
                   variant="outline"
@@ -1053,10 +1060,16 @@ function ExposureDetailSheet({
                 </GatedButton>
               </>
             ) : (
-              <Button size="sm" variant="outline" onClick={() => onAction('reactivate')}>
+              <GatedButton
+                size="sm"
+                variant="outline"
+                allowed={gates.reactivate.allowed}
+                reason={gates.reactivate.reason}
+                onClick={() => onAction('reactivate')}
+              >
                 <Activity className="h-4 w-4" />
                 {t('exposures.action.reactivateButton', 'Reactivate')}
-              </Button>
+              </GatedButton>
             )
           }
           // False positive needs the same approve permission as Accept risk;

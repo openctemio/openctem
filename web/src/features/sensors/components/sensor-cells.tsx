@@ -1,5 +1,6 @@
 'use client'
 
+import { sensorName } from '../lib/format'
 import type { SensorGrantSummary } from '@/lib/api/sensor-grant-hooks'
 import { AlertTriangle, CheckCircle2, ShieldAlert } from 'lucide-react'
 
@@ -181,9 +182,9 @@ export function SensorNameCell({
           dir="auto"
           className="block min-w-0 truncate font-medium [unicode-bidi:isolate]"
           data-slot="sensor-name"
-          title={sensor.name}
+          title={sensorName(sensor, t)}
         >
-          {sensor.name}
+          {sensorName(sensor, t)}
         </span>
         <SensorFlags flags={flags} max={1} />
       </span>
@@ -193,7 +194,7 @@ export function SensorNameCell({
     <div className="flex min-w-0 flex-col">
       <span className="flex min-w-0 items-center gap-1.5">
         <span className="truncate font-medium" data-slot="sensor-name">
-          {sensor.name}
+          {sensorName(sensor, t)}
         </span>
         <ProtocolTag sensor={sensor} />
         <ConfigHealthTag health={sensor.config_health} />
