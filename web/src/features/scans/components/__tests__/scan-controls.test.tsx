@@ -54,6 +54,18 @@ describe('ScanControls confirmations', () => {
     await waitFor(() => expect(postMock).toHaveBeenCalledWith('/api/v1/scans/s1/trigger', {}))
   })
 
+  // A scan waiting for approval cannot be started (the API refuses it with
+  // SCAN_APPROVAL_PENDING): Run now says so before any confirm (UX-086).
+  it('Run now is disabled with the reason while the scan waits for approval', async () => {
+    render(<ScanControls config={config({ approval_status: 'pending' })} />)
+    const run = screen.getByRole('button', { name: 'Run now' })
+    expect(run).toBeDisabled()
+    expect(screen.getByLabelText(/Waiting for approval/)).toBeInTheDocument()
+    await userEvent.click(run)
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
+    expect(postMock).not.toHaveBeenCalled()
+  })
+
   it('turning the schedule off posts at once; on asks first', async () => {
     const { rerender } = render(<ScanControls config={config({})} />)
     await userEvent.click(screen.getByRole('button', { name: 'Schedule off' }))

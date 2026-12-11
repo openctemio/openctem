@@ -58,6 +58,7 @@ import {
   ExposureSummaryLine,
   PendingDispositionBadge,
   useCanApproveExposures,
+  useExposureStateGates,
   useCanChangeExposureSeverity,
   type ExposureActionType,
 } from '@/features/exposures/components'
@@ -196,6 +197,8 @@ interface RowHandlers {
   onAction: (row: ExposureItemRow, action: ExposureActionType) => void
   onSeverity?: (row: ExposureItemRow) => void
   canApprove: boolean
+  /** The state moves the caller may not make, with why (route gates). */
+  gates: ReturnType<typeof useExposureStateGates>
 }
 
 function useItemColumns(h: RowHandlers): ColumnDef<ExposureItemRow>[] {
@@ -310,16 +313,22 @@ function useItemColumns(h: RowHandlers): ColumnDef<ExposureItemRow>[] {
                               label: t('exposures.quick.start', 'Start progress'),
                               icon: PlayCircle,
                               onClick: () => h.onAction(e, 'start_progress'),
+                              disabled: !h.gates.start.allowed,
+                              disabledReason: h.gates.start.reason,
                             }
                           : {
                               label: t('exposures.quick.stop', 'Stop progress'),
                               icon: RefreshCw,
                               onClick: () => h.onAction(e, 'reactivate'),
+                              disabled: !h.gates.reactivate.allowed,
+                              disabledReason: h.gates.reactivate.reason,
                             },
                         {
                           label: t('exposures.quick.resolve', 'Resolve'),
                           icon: Check,
                           onClick: () => h.onAction(e, 'resolve'),
+                          disabled: !h.gates.resolve.allowed,
+                          disabledReason: h.gates.resolve.reason,
                         },
                         {
                           label: t('exposures.quick.accept', 'Accept'),
@@ -341,6 +350,8 @@ function useItemColumns(h: RowHandlers): ColumnDef<ExposureItemRow>[] {
                           label: t('exposures.quick.reactivate', 'Reactivate'),
                           icon: RefreshCw,
                           onClick: () => h.onAction(e, 'reactivate'),
+                          disabled: !h.gates.reactivate.allowed,
+                          disabledReason: h.gates.reactivate.reason,
                         },
                       ]),
                   ...(h.onSeverity
@@ -496,6 +507,7 @@ export function EASMExposureItems() {
   const canRead = canReadFindings && canReadExposures
   const canApprove = useCanApproveExposures()
   const canSeverity = useCanChangeExposureSeverity()
+  const gates = useExposureStateGates()
   const {
     q,
     searchTerm,
@@ -557,8 +569,9 @@ export function EASMExposureItems() {
       onAction: (row, type) => setAction({ row, type }),
       onSeverity: canSeverity ? (row) => setSeverityRow(row) : undefined,
       canApprove,
+      gates,
     }),
-    [canSeverity, canApprove]
+    [canSeverity, canApprove, gates]
   )
   const columns = useItemColumns(handlers)
   const assetColumns = useAssetColumns()

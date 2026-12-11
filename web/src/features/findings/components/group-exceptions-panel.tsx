@@ -185,7 +185,7 @@ export function GroupExceptionsPanel({
 
   const columns = useMemo<ColumnDef<ApprovalBatch>[]>(() => {
     const label = {
-      source: t('findingApprovals.group.col.source', 'Asked from'),
+      source: t('findingApprovals.group.col.source', 'Request'),
       status: t('findings.approvals.col.status', 'Status'),
       kind: t('findings.approvals.col.requestedStatus', 'Requested status'),
       tier: t('findings.approvals.col.tier', 'Approval'),

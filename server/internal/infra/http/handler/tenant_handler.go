@@ -1587,6 +1587,10 @@ func (h *TenantHandler) handleProvisioningError(w http.ResponseWriter, err error
 		apierror.Conflict("An account with this email already exists. Invite them instead.").WriteJSON(w)
 	case errors.Is(err, tenant.ErrBreakGlassMembership):
 		apierror.Conflict("This account cannot be a member of an organization.").WriteJSON(w)
+	case errors.Is(err, tenantapp.ErrDirectAddNeedsVerifiedDomain):
+		// A stable code: the web app offers "Invite instead" for exactly this refusal.
+		apierror.New(http.StatusBadRequest, "DIRECT_ADD_NEEDS_VERIFIED_DOMAIN",
+			"People can be added directly only on an email domain your organization has verified. Invite them instead.").WriteJSON(w)
 	case errors.Is(err, shared.ErrNotFound):
 		apierror.NotFound("User").WriteJSON(w)
 	case errors.Is(err, tenantapp.ErrSetupLinkForbidden):
@@ -1598,7 +1602,7 @@ func (h *TenantHandler) handleProvisioningError(w http.ResponseWriter, err error
 
 // CreateUser handles POST /api/v1/tenants/{tenant}/users
 // @Summary      Create a user in the organization
-// @Description  Creates an account with the given RBAC roles and a one-time set-password link (24h, single use). The link is emailed when SMTP is configured; otherwise setup_token is returned once to the creating administrator. Owner/admin only. Refused with 409 when the email already has an account (invite instead) and 400 when the email domain is outside the organization's allowed domains.
+// @Description  Creates an account with the given RBAC roles and a one-time set-password link (24h, single use). The link is emailed when SMTP is configured; otherwise setup_token is returned once to the creating administrator. Owner/admin only. Refused with 409 when the email already has an account (invite instead), 400 when the email domain is outside the organization's allowed domains, and 400 with code DIRECT_ADD_NEEDS_VERIFIED_DOMAIN when the organization has not verified the email's domain (invite instead).
 // @Tags         Tenants
 // @Accept       json
 // @Produce      json

@@ -31,7 +31,12 @@ vi.mock('@/features/scans/components/scans-section-tabs', () => ({
   ScansSectionTabs: () => null,
 }))
 vi.mock('@/features/scan-workflows/components/workflow-form', () => ({
-  ScanWorkflowForm: () => null,
+  // Stands in for the form: "type a name" makes it hold unsaved input.
+  ScanWorkflowForm: ({ onDirtyChange }: { onDirtyChange?: (dirty: boolean) => void }) => (
+    <button type="button" onClick={() => onDirtyChange?.(true)}>
+      type a name
+    </button>
+  ),
 }))
 vi.mock('@/lib/permissions', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@/lib/permissions')>()
@@ -242,6 +247,26 @@ describe('/scans/workflows list', () => {
     render(<WorkflowsPage />)
     expect(screen.getByText('You do not have access to the workflows list')).toBeInTheDocument()
     expect(screen.queryByRole('table')).toBeNull()
+  })
+
+  it('asks before Escape drops a workflow being written, and closes at once when nothing was typed', async () => {
+    const user = userEvent.setup()
+    render(<WorkflowsPage />)
+    await user.click(screen.getAllByRole('button', { name: /New workflow/ })[0])
+    expect(screen.getByRole('dialog')).toBeInTheDocument()
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('button', { name: 'type a name' })).toBeNull()
+
+    await user.click(screen.getAllByRole('button', { name: /New workflow/ })[0])
+    await user.click(screen.getByRole('button', { name: 'type a name' }))
+    await user.keyboard('{Escape}')
+    expect(await screen.findByText('Discard your changes?')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Keep editing' }))
+    expect(screen.getByRole('button', { name: 'type a name' })).toBeInTheDocument()
+
+    await user.keyboard('{Escape}')
+    await user.click(await screen.findByRole('button', { name: 'Discard' }))
+    expect(screen.queryByRole('button', { name: 'type a name' })).toBeNull()
   })
 
   it('refreshes from the title row', async () => {

@@ -4,6 +4,7 @@ import {
   FIX_REFUSAL_CODES,
   summarizeApprovalBulk,
   summarizeBulkResult,
+  plainBulkReason,
   summarizeFixDecision,
 } from '../bulk-result'
 import { getDictionary, translate } from '@/lib/i18n'
@@ -239,5 +240,29 @@ describe('summarizeFixDecision', () => {
       expect(en[`findings.fixRefusal.${code}`], code).toBeTruthy()
       expect(vi[`findings.fixRefusal.${code}`], code).toBeTruthy()
     }
+  })
+})
+
+describe('plain reasons', () => {
+  it('says a refused assignee in plain words, never "validation error: ..."', () => {
+    const s = summarizeBulkResult(
+      {
+        updated: 0,
+        failed: 1,
+        errors: ['f1: validation error: this person cannot be assigned this finding'],
+      },
+      1,
+      'assigned',
+      t
+    )
+    expect(s.description).toBe(
+      'That person cannot see these findings. Choose someone on a team that owns them.'
+    )
+  })
+
+  it('any other reason only loses the error-class prefix', () => {
+    expect(plainBulkReason('validation error: row version changed', t)).toBe('row version changed')
+    expect(plainBulkReason('something else', t)).toBe('something else')
+    expect(plainBulkReason(undefined, t)).toBeUndefined()
   })
 })
