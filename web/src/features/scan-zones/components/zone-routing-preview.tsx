@@ -1,7 +1,5 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
-import useSWR from 'swr'
 import { AlertCircle, AlertTriangle, Info } from 'lucide-react'
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -18,10 +16,10 @@ import { useTranslation } from '@/context/i18n-provider'
 import { SCAN_WINDOW_NEVER_OPENS, WindowWaits } from '@/features/scan-windows'
 import { TargetOutcomes } from '@/features/scans/components/target-outcomes'
 import { isSkipWarning, type SkipGroup } from '@/features/scans/lib/skip-groups'
-import { previewScanZoneRouting } from '@/lib/api/scan-zone-hooks'
 import type { ScanZone, ScanZonePreview, ScanZonePreviewRequest } from '@/lib/api/scan-zone-types'
 import { Permission, useHasPermission } from '@/lib/permissions'
 
+import { useZoneRoutingPreview } from '../hooks/use-zone-routing-preview'
 import { useZoneSensors } from '../hooks/use-zone-sensors'
 import { describeScanZoneError, scanZoneErrorHint } from '../lib/errors'
 import { ZoneShareTable } from './zone-share-table'
@@ -62,15 +60,6 @@ export function ScanZonePicker({ zones, value, onChange, id = 'scan-zone' }: Sca
       </p>
     </div>
   )
-}
-
-function useDebounced<T>(value: T, ms: number): T {
-  const [v, setV] = useState(value)
-  useEffect(() => {
-    const t = setTimeout(() => setV(value), ms)
-    return () => clearTimeout(t)
-  }, [value, ms])
-  return v
 }
 
 /**
@@ -129,18 +118,7 @@ export function ZoneRoutingPreview({ request, removable, onRemove }: ZoneRouting
   const canRead = useHasPermission(Permission.ScanZonesRead)
   const canReadSensors = useHasPermission(Permission.SensorsRead)
   const { byId: sensorsById } = useZoneSensors(canReadSensors)
-  const debounced = useDebounced(request, 400)
-  const key = useMemo(
-    () =>
-      canRead && (debounced.targets.length > 0 || debounced.asset_group_ids.length > 0)
-        ? ['scan-zone-preview', JSON.stringify(debounced)]
-        : null,
-    [canRead, debounced]
-  )
-  const { data, error, isLoading } = useSWR(key, () => previewScanZoneRouting(debounced), {
-    revalidateOnFocus: false,
-    shouldRetryOnError: false,
-  })
+  const { key, data, error, isLoading } = useZoneRoutingPreview(request, canRead)
 
   if (!canRead) return null
   if (!key) {

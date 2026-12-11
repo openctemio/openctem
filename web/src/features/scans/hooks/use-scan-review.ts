@@ -41,6 +41,12 @@ export interface ScanReview {
   warnings: string[]
   /** Direct targets the scope check refused (by name). */
   refused: string[]
+  /**
+   * Targets whose scan windows never open: the scan can still be saved, but
+   * a run cannot start (the trigger refuses it), so the wizard saves it
+   * without running and says so.
+   */
+  neverCount: number
   scope: ReturnType<typeof useScopeCheck>
   workflow: ReturnType<typeof useWorkflowPreview>
   targets: string[]
@@ -49,7 +55,9 @@ export interface ScanReview {
 export function useScanReview(
   form: NewScanFormData,
   workflowRequest: WorkflowPreviewRequest,
-  enabled: boolean
+  enabled: boolean,
+  /** Targets with never-opening windows, from the zone preview (any scan). */
+  zoneNeverCount = 0
 ): ScanReview {
   const { t } = useTranslation()
   const targets = directTargets(form)
@@ -62,6 +70,8 @@ export function useScanReview(
         : 'auto',
     scanner_name: form.mode === 'single' ? form.scannerName || undefined : undefined,
     tier: scopeCheckTier(form),
+    // The picked zone settles a target several sites' zones hold.
+    scan_zone_id: form.scanZoneId || undefined,
   })
   const workflow = useWorkflowPreview(workflowRequest, enabled && form.mode === 'workflow')
 
@@ -118,15 +128,18 @@ export function useScanReview(
       )
     }
     const windows = wf?.targets?.windows
-    if ((windows?.never_count ?? 0) > 0) {
-      // The trigger refuses a run with a target whose windows never open.
-      const msg = t(
-        'scanWindows.review.never',
-        '{n} targets have scan windows that never open: starting the scan is refused until a policy changes',
-        { n: windows?.never_count ?? 0 }
+    // Windows decide when a scan runs, never whether it can be saved (a scan
+    // can always be created): the run is what the trigger refuses, so this
+    // is a warning, and the wizard saves such a scan without running it.
+    const neverCount = Math.max(windows?.never_count ?? 0, zoneNeverCount)
+    if (neverCount > 0) {
+      warnings.push(
+        t(
+          'scanWindows.review.never',
+          '{n} targets have scan windows that never open; the scan is saved and does not start until a policy changes',
+          { n: neverCount }
+        )
       )
-      blockers.push(msg)
-      otherBlockers.push(msg)
     }
     if ((windows?.waiting_count ?? 0) > 0) {
       warnings.push(
@@ -144,6 +157,16 @@ export function useScanReview(
       warnings.push(t('scans.scope.unavailable'))
     }
     const allowedCount = (scope.results ?? []).filter((r) => r.allowed).length
-    return { blockers, otherBlockers, allowedCount, warnings, refused, scope, workflow, targets }
-  }, [form, scope, workflow, targets, t])
+    return {
+      blockers,
+      otherBlockers,
+      allowedCount,
+      warnings,
+      refused,
+      neverCount,
+      scope,
+      workflow,
+      targets,
+    }
+  }, [form, scope, workflow, targets, zoneNeverCount, t])
 }

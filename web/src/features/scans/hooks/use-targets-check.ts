@@ -39,6 +39,7 @@ export function useTargetsCheck(data: NewScanFormData, enabled = true) {
     sensor_preference: sensorPreference,
     scanner_name: data.mode === 'single' ? data.scannerName || undefined : undefined,
     tier: scopeCheckTier(data),
+    scan_zone_id: data.scanZoneId || undefined,
   })
   const groupCount = data.targets.assetGroupIds.length
   // Keyed on the current target text: an answer about an older selection

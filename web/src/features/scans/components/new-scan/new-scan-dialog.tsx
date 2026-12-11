@@ -19,7 +19,11 @@ import { Clock, Loader2, Play, RotateCcw, ShieldCheck } from 'lucide-react'
 import { useMyUserId } from '@/hooks/use-my-user-id'
 import { submitScanApproval, useScanApprovalPreview } from '@/lib/api/scan-approval-hooks'
 import { ApprovalRequirement, missingEvidence } from '../approval/approval-requirement'
-import { toZonePreviewRequest, triggerErrorHint } from '@/features/scan-zones'
+import {
+  toZonePreviewRequest,
+  triggerErrorHint,
+  useZoneRoutingPreview,
+} from '@/features/scan-zones'
 import { ReviewStep } from './review-step'
 import { useScanReview } from '../../hooks/use-scan-review'
 import { useScanWorkflow, useScanWorkflows } from '@/lib/api/scan-workflow-hooks'
@@ -183,11 +187,20 @@ export function NewScanDialog({ open, onOpenChange, onSubmit }: NewScanDialogPro
   const stepProblems = issueCount(issues, STEPS)
   // The Review's answers (scope, workflow preview) once the form is complete,
   // so Create and Ctrl/Cmd+Enter know from any step whether the scan may start.
+  const reviewing = open && (currentStep === 'review' || stepProblems === 0)
+  // The same cached answer the Review's coverage box shows: a target whose
+  // scan windows never open counts here too, so the box and the button agree.
+  const zonePreview = useZoneRoutingPreview(previewRequest, canReadZones && reviewing)
   const review = useScanReview(
     formData,
     workflowRequest,
-    open && (currentStep === 'review' || stepProblems === 0)
+    reviewing,
+    zonePreview.data?.windows?.never_count ?? 0
   )
+  // A start is refused while some target's windows never open (the scan is
+  // still saved, never refused for it): such a scan is saved without running.
+  const neverOpens = review.neverCount > 0
+  const runsNow = formData.schedule.runImmediately && canExecute && !neverOpens
   // Scope changes elsewhere (an entry approved, a domain verified, a sensor
   // online): the Review answers from a fresh check each time it opens.
   const recheckScope = review.scope.recheck
@@ -251,9 +264,10 @@ export function NewScanDialog({ open, onOpenChange, onSubmit }: NewScanDialogPro
     if (data.targets) setRefused([])
   }
 
-  const startLabel =
-    formData.schedule.runImmediately && canExecute
-      ? t('scans.new.startScan')
+  const startLabel = runsNow
+    ? t('scans.new.startScan')
+    : formData.schedule.runImmediately && neverOpens
+      ? t('scans.new.saveScan')
       : formData.schedule.saveOnly
         ? t('scans.new.saveScan')
         : t('scans.new.scheduleScan')
@@ -349,7 +363,7 @@ export function NewScanDialog({ open, onOpenChange, onSubmit }: NewScanDialogPro
           await submitScanApproval(scanConfig.id, {
             justification: approvalJustification.trim(),
             ticket: approvalTicket.trim(),
-            run_on_approval: formData.schedule.runImmediately && canExecute,
+            run_on_approval: runsNow,
           })
           done(
             t('scans.approval.submitted', 'Saved "{name}" and submitted it for approval', {
@@ -370,7 +384,7 @@ export function NewScanDialog({ open, onOpenChange, onSubmit }: NewScanDialogPro
           t('scans.new.savedWaiting', undefined, { name: formData.name }),
           t('scans.new.savedWaitingHint')
         )
-      } else if (formData.schedule.runImmediately && canExecute) {
+      } else if (runsNow) {
         // Trigger scan immediately if requested (and the user may run scans)
         try {
           await post(scanEndpoints.trigger(scanConfig.id), {})
@@ -412,6 +426,10 @@ export function NewScanDialog({ open, onOpenChange, onSubmit }: NewScanDialogPro
           onOpenChange(false)
           return
         }
+      } else if (formData.schedule.runImmediately && canExecute && neverOpens) {
+        // Saved, not started: the trigger refuses a run while a target's
+        // scan windows never open.
+        done(t('scans.new.savedNeverWindows', undefined, { name: formData.name }))
       } else if (formData.schedule.saveOnly) {
         done(t('scans.new.savedStartLater', undefined, { name: formData.name }))
       } else {
@@ -552,7 +570,10 @@ export function NewScanDialog({ open, onOpenChange, onSubmit }: NewScanDialogPro
         ? t('scans.new.waitNotice')
         : blocked
           ? review.blockers[0]
-          : approvalLack || undefined
+          : approvalLack ||
+            (neverOpens && formData.schedule.runImmediately
+              ? t('scanWindows.review.neverNote')
+              : undefined)
 
   return (
     <ScanWizard
@@ -633,9 +654,7 @@ export function NewScanDialog({ open, onOpenChange, onSubmit }: NewScanDialogPro
               {isLoading ? (
                 <>
                   <Loader2 className="me-2 h-4 w-4 animate-spin" />
-                  {formData.schedule.runImmediately
-                    ? t('scans.common.starting')
-                    : t('scans.common.saving')}
+                  {runsNow ? t('scans.common.starting') : t('scans.common.saving')}
                 </>
               ) : needsApproval ? (
                 <>

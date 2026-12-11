@@ -83,3 +83,46 @@ func TestScanZones_AmbiguousOverlapDryRun(t *testing.T) {
 		t.Fatalf("refused %+v allowed %v", res.Refused, res.Allowed)
 	}
 }
+
+// The claim-time re-check and the scope check route a scan that picked its
+// zone inside that zone: the target is not ambiguous for it, and a zone that
+// is not the organization's refuses everything.
+func TestScanZones_PinnedZoneResolvesAmbiguity(t *testing.T) {
+	tenant := shared.NewID()
+	office := zone(t, tenant, "office", false, []shared.ID{shared.NewID()}, "10.0.0.0/16")
+	cloud := zone(t, tenant, "cloud", false, []shared.ID{shared.NewID()}, "10.0.0.0/16")
+	gate := scanservice.NewTargetGate(noExclusions{}, allOwned{}, &fakeZoneDir{zones: []*scanzone.Zone{office, cloud}}, nil, logger.NewNop())
+	in := scanservice.DispatchTargetsInput{TenantID: tenant, Targets: []string{"10.0.0.5"}, AllowNonNetworkTargets: true, DryRun: true}
+
+	res, err := gate.ResolveDispatchTargets(context.Background(), in)
+	if err != nil || len(res.Allowed) != 0 || len(res.Refused) != 1 || res.Refused[0].Code != scopedom.RefusalAmbiguousZone {
+		t.Fatalf("unpinned: %v refused %+v allowed %v", err, res.Refused, res.Allowed)
+	}
+
+	in.PinnedZoneID = &office.ID
+	res, err = gate.ResolveDispatchTargets(context.Background(), in)
+	if err != nil || len(res.Refused) != 0 || len(res.Allowed) != 1 {
+		t.Fatalf("pinned: %v refused %+v allowed %v", err, res.Refused, res.Allowed)
+	}
+	if z := res.Zone("10.0.0.5"); z == nil || z.ID != office.ID {
+		t.Fatalf("routed to %v, want the office zone", z)
+	}
+
+	// An address the picked zone does not hold stays refused.
+	in.Targets = []string{"10.9.0.5", "10.0.0.6"}
+	in.PinnedZoneID = &office.ID
+	other := zone(t, tenant, "elsewhere", false, []shared.ID{shared.NewID()}, "10.9.0.0/16")
+	gate2 := scanservice.NewTargetGate(noExclusions{}, allOwned{}, &fakeZoneDir{zones: []*scanzone.Zone{office, cloud, other}}, nil, logger.NewNop())
+	res, err = gate2.ResolveDispatchTargets(context.Background(), in)
+	if err != nil || len(res.Allowed) != 1 || res.Allowed[0] != "10.0.0.6" || len(res.Refused) != 1 || res.Refused[0].Target != "10.9.0.5" {
+		t.Fatalf("outside the picked zone: %v refused %+v allowed %v", err, res.Refused, res.Allowed)
+	}
+
+	// Another organization's (unknown) zone id refuses every target.
+	foreign := shared.NewID()
+	in.PinnedZoneID = &foreign
+	res, err = gate.ResolveDispatchTargets(context.Background(), in)
+	if err != nil || len(res.Allowed) != 0 || len(res.Refused) != 2 {
+		t.Fatalf("foreign zone: %v refused %+v allowed %v", err, res.Refused, res.Allowed)
+	}
+}
