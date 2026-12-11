@@ -4,6 +4,7 @@
  * Both speak the app's language.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type * as React from 'react'
 import { act, render, screen } from '@testing-library/react'
 
 vi.mock('@/context/i18n-provider', () => ({
@@ -14,7 +15,19 @@ vi.mock('@/context/i18n-provider', () => ({
   }),
 }))
 
-import { ConnectionErrorScreen, RATE_LIMIT_RETRY_MS } from '../bootstrap-provider'
+vi.mock('@/features/auth/actions/local-auth-actions', () => ({ localLogoutAction: vi.fn() }))
+vi.mock('@/stores/auth-store', () => ({
+  useAuthStore: (sel: (s: { clearAuth: () => void }) => unknown) => sel({ clearAuth: vi.fn() }),
+}))
+
+import {
+  BootstrapContext,
+  BootstrapGate,
+  ConnectionErrorScreen,
+  OrganizationSuspendedScreen,
+  RATE_LIMIT_RETRY_MS,
+} from '../bootstrap-provider'
+import { localLogoutAction } from '@/features/auth/actions/local-auth-actions'
 
 afterEach(() => vi.useRealTimers())
 
@@ -46,5 +59,42 @@ describe('ConnectionErrorScreen', () => {
     render(<ConnectionErrorScreen retrying onRetry={onRetry} rateLimited />)
     act(() => vi.advanceTimersByTime(RATE_LIMIT_RETRY_MS * 2))
     expect(onRetry).not.toHaveBeenCalled()
+  })
+})
+
+describe('a suspended organization', () => {
+  it('says so and offers sign out, not "can\'t reach the server"', async () => {
+    render(<OrganizationSuspendedScreen />)
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Organization suspended')
+    expect(screen.getByText('This organization is suspended. Contact support.')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
+    screen.getByRole('button', { name: 'Sign out' }).click()
+    expect(localLogoutAction).toHaveBeenCalledWith('/login')
+  })
+
+  it('is what the gate shows for a 403 ORGANIZATION_SUSPENDED answer, and only for it', () => {
+    const value = (error: Error) =>
+      ({
+        data: null,
+        isLoading: false,
+        error,
+        isBootstrapped: true,
+        refresh: vi.fn(),
+        refreshModules: vi.fn(),
+      }) as unknown as React.ContextType<typeof BootstrapContext>
+    const suspended = Object.assign(new Error('x'), { code: 'ORGANIZATION_SUSPENDED' })
+    const { unmount } = render(
+      <BootstrapContext.Provider value={value(suspended)}>
+        <BootstrapGate>app</BootstrapGate>
+      </BootstrapContext.Provider>
+    )
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Organization suspended')
+    unmount()
+    render(
+      <BootstrapContext.Provider value={value(new Error('down'))}>
+        <BootstrapGate>app</BootstrapGate>
+      </BootstrapContext.Provider>
+    )
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent('Can’t reach the server')
   })
 })
