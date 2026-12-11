@@ -17,6 +17,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/internal/safego"
 	"github.com/openctemio/openctem/server/pkg/apierror"
+	moduledom "github.com/openctemio/openctem/server/pkg/domain/module"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	signupdom "github.com/openctemio/openctem/server/pkg/domain/signup"
 	"github.com/openctemio/openctem/server/pkg/httpsec"
@@ -736,6 +737,10 @@ func (h *LocalAuthHandler) RefreshToken(w http.ResponseWriter, r *http.Request) 
 type CreateFirstTeamRequest struct {
 	TeamName string `json:"team_name" validate:"required,min=2,max=100"`
 	TeamSlug string `json:"team_slug" validate:"required,min=3,max=50"`
+	// ModulePresetID is the starting set picked on the form (for example
+	// "vm_essentials" or "minimal"); empty keeps every module on. An unknown
+	// id is refused before anything is created.
+	ModulePresetID string `json:"module_preset_id,omitempty" validate:"omitempty,max=64"`
 	// RefreshToken authenticates the call when sent server-to-server; a
 	// browser uses the refresh_token cookie plus the CSRF pair instead.
 	RefreshToken string `json:"refresh_token,omitempty"`
@@ -751,6 +756,11 @@ type CreateFirstTeamResponse struct {
 	TenantSlug   string `json:"tenant_slug"`
 	TenantName   string `json:"tenant_name"`
 	Role         string `json:"role"`
+	// MFARequired: the organization was created but requires two-factor
+	// authentication from its owner. access_token is empty; the rotated
+	// refresh token keeps the session, and the owner sets the factor up in
+	// place (POST /auth/mfa/enroll/session) before opening the organization.
+	MFARequired bool `json:"mfa_required,omitempty"`
 }
 
 // CreateFirstTeam handles creating the first team for a new user.
@@ -769,6 +779,11 @@ func (h *LocalAuthHandler) CreateFirstTeam(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
+	if req.ModulePresetID != "" && moduledom.FindPreset(req.ModulePresetID) == nil {
+		apierror.BadRequest("Unknown starting set").WriteJSON(w)
+		return
+	}
+
 	refreshToken, ok := h.refreshTokenFrom(w, r, req.RefreshToken)
 	if !ok {
 		return
@@ -779,11 +794,12 @@ func (h *LocalAuthHandler) CreateFirstTeam(w http.ResponseWriter, r *http.Reques
 	}
 
 	result, err := h.authService.CreateFirstTeam(r.Context(), auth.CreateFirstTeamInput{
-		RefreshToken: refreshToken,
-		TeamName:     req.TeamName,
-		TeamSlug:     req.TeamSlug,
-		IPAddress:    getClientIP(r),
-		UserAgent:    r.UserAgent(),
+		RefreshToken:   refreshToken,
+		TeamName:       req.TeamName,
+		TeamSlug:       req.TeamSlug,
+		ModulePresetID: req.ModulePresetID,
+		IPAddress:      getClientIP(r),
+		UserAgent:      r.UserAgent(),
 	})
 	if err != nil {
 		h.handleAuthError(w, err)
@@ -791,9 +807,14 @@ func (h *LocalAuthHandler) CreateFirstTeam(w http.ResponseWriter, r *http.Reques
 	}
 
 	expiresIn := int64(h.authConfig.AccessTokenDuration.Seconds())
+	refreshExpiresAt := result.ExpiresAt.Add(h.authConfig.RefreshTokenDuration)
+	if result.MFARequired {
+		// No access token was minted: the refresh token lives from now.
+		expiresIn = 0
+		refreshExpiresAt = time.Now().Add(h.authConfig.RefreshTokenDuration)
+	}
 
 	// Set new refresh token in httpOnly cookie
-	refreshExpiresAt := result.ExpiresAt.Add(h.authConfig.RefreshTokenDuration)
 	SetRefreshTokenCookie(w, result.RefreshToken, refreshExpiresAt, h.cookieConfig)
 
 	// Set tenant cookie so frontend knows user now has a tenant (JSON format with id, slug, role)
@@ -817,6 +838,7 @@ func (h *LocalAuthHandler) CreateFirstTeam(w http.ResponseWriter, r *http.Reques
 		TenantSlug:   result.Tenant.TenantSlug,
 		TenantName:   result.Tenant.TenantName,
 		Role:         result.Tenant.Role,
+		MFARequired:  result.MFARequired,
 	}
 
 	h.logger.Info("first team created via API",

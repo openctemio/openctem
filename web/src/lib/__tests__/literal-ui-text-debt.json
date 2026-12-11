@@ -106,7 +106,7 @@
   "features/sensors/components/sensor-install-snippets.tsx": 8,
   "features/sensors/components/sensor-pairing-steps.tsx": 1,
   "features/sla/components/sla-windows.tsx": 6,
-  "features/tenant/components/create-team-form.tsx": 9,
+  "features/tenant/components/create-team-form.tsx": 1,
   "features/tenant/components/onboarding-bundle-picker.tsx": 4,
   "features/ticket-mapping/components/create-mapping-dialog.tsx": 1,
   "features/ticket-mapping/components/mapping-preview.tsx": 1,

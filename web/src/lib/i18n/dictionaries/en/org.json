@@ -251,6 +251,8 @@
   "org.copyId": "Copy organization ID",
   "org.create": "Create organization",
   "org.createTeam.create": "Create organization",
+  "org.createTeam.created": "{name} is created",
+  "org.createTeam.createdNeedsTwoFactor": "{name} is created. Owners use two-factor authentication: set it up now to open it.",
   "org.createTeam.creating": "Creating organization…",
   "org.createTeam.description": "Description",
   "org.createTeam.descriptionPlaceholder": "What does this organization work on?",

@@ -3816,6 +3816,13 @@ func (s *Services) InitAuthServices(cfg *config.Config, repos *Repositories, log
 	if s.Entitlement != nil {
 		s.Auth.SetSelfServiceLimits(s.Entitlement)
 	}
+	// The starting set picked when a first organization is created.
+	if s.Module != nil {
+		s.Auth.SetModulePresetApplier(func(ctx context.Context, tenantID, presetID string, actx audit.AuditContext) error {
+			_, err := s.Module.ApplyPreset(ctx, tenantID, presetID, actx)
+			return err
+		})
+	}
 	// Self-service account deletion: signing in again within the grace
 	// period cancels it.
 	s.AccountDeletion = accountdeletionapp.NewService(repos.AccountDeletion, s.Tenant, s.Session,
