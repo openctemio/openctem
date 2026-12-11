@@ -45,12 +45,7 @@ test.describe('Findings filters', { tag: ['@findings'] }, () => {
     await box.fill('severity= AND kev=true')
     await box.press('Enter')
     await expect(box).toHaveAttribute('aria-invalid', 'true')
-    await expect(
-      page
-        .locator('[data-slot="query-status"]')
-        .filter({ hasText: /cannot be read here|does not fit the field|is not valid/ })
-        .first()
-    ).toBeVisible()
+    await expect(page.locator('[data-slot="query-problem"]').first()).toBeVisible()
     await expect(page).toHaveURL(/severity=critical/)
     // The suggestions stay closed so the problem line shows; Escape puts the
     // applied text back; Enter on a valid text applies it.
