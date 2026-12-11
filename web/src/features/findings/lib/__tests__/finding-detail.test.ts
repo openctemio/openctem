@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { ApiFinding } from '../../api/finding-api.types'
-import { findingDescription, findingShortName, toFindingDetail } from '../finding-detail'
+import {
+  findingDescription,
+  findingShortName,
+  isTriageLocked,
+  toFindingDetail,
+} from '../finding-detail'
 import { riskSignals } from '../finding-signals'
 import { dependencyVia, fixGuidance, upgradeCommands } from '../fix-guidance'
 
@@ -431,5 +436,18 @@ describe('fixGuidance', () => {
       )
     )
     expect(g).toBeNull()
+  })
+})
+
+// UX-237: a finding someone added by hand is triaged here like any other;
+// only findings another module manages (a campaign, a program) are locked.
+describe('isTriageLocked', () => {
+  it('locks only sources another module manages', () => {
+    expect(isTriageLocked('manual')).toBe(false)
+    expect(isTriageLocked('sast')).toBe(false)
+    expect(isTriageLocked('pentest')).toBe(true)
+    expect(isTriageLocked('bug_bounty')).toBe(true)
+    expect(isTriageLocked('red_team')).toBe(true)
+    expect(isTriageLocked('manual', true)).toBe(true)
   })
 })

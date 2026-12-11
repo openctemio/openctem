@@ -60,9 +60,14 @@ func parseRowVersionTag(raw string) (int64, bool) {
 // stored finding's version, status and update time, so the client knows it
 // must re-read. The full finding is read again through GET (scope-checked).
 type findingChangedDetails struct {
-	FindingID  string     `json:"finding_id"`
-	RowVersion *int64     `json:"row_version,omitempty"`
-	Status     string     `json:"status,omitempty"`
+	FindingID  string `json:"finding_id"`
+	RowVersion *int64 `json:"row_version,omitempty"`
+	Status     string `json:"status,omitempty"`
+	// Severity and AssigneeID let the client tell a change of the field it
+	// is writing (a real conflict) from one of another part of the finding
+	// (a comment, a watcher, enrichment), which it may write over at once.
+	Severity   string     `json:"severity,omitempty"`
+	AssigneeID string     `json:"assignee_id,omitempty"`
 	UpdatedAt  *time.Time `json:"updated_at,omitempty"`
 }
 
@@ -85,6 +90,10 @@ func writeFindingConflict(w http.ResponseWriter, err error) bool {
 		at := cur.UpdatedAt()
 		details.RowVersion = &v
 		details.Status = cur.Status().String()
+		details.Severity = cur.Severity().String()
+		if a := cur.AssignedTo(); a != nil {
+			details.AssigneeID = a.String()
+		}
 		details.UpdatedAt = &at
 	}
 	e := apierror.New(http.StatusConflict, CodeFindingChanged,

@@ -657,6 +657,7 @@
   "findings.createFinding.locationDetails": "Chi tiết vị trí",
   "findings.createFinding.networkDetails": "Chi tiết mạng",
   "findings.createFinding.noAssets": "Không tìm thấy tài sản.",
+  "findings.createFinding.open": "Mở",
   "findings.createFinding.resourceArn": "ARN/ID tài nguyên",
   "findings.createFinding.resourceArnPlaceholder": "Ví dụ: arn:aws:s3:::my-bucket",
   "findings.createFinding.resourcePath": "Đường dẫn tệp/tài nguyên",
