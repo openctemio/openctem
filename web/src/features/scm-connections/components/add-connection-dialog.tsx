@@ -7,6 +7,7 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Loader2, Link2, CheckCircle, XCircle, Eye, EyeOff } from 'lucide-react'
 import { toast } from 'sonner'
+import { azureOrganizationMissing } from '../lib/azure-organization'
 import { useTranslation } from '@/context/i18n-provider'
 
 import { Button } from '@/components/ui/button'
@@ -115,6 +116,16 @@ export function AddConnectionDialog({ open, onOpenChange, onSuccess }: AddConnec
     if (!isValid) {
       return
     }
+    if (azureOrganizationMissing(values.provider, values.scmOrganization)) {
+      form.setError('scmOrganization', {
+        message: t(
+          'scmConnections.field.organizationRequired',
+          'Enter the Azure DevOps organization: the name in dev.azure.com/<organization>.'
+        ),
+      })
+      form.setFocus('scmOrganization')
+      return
+    }
 
     setTestStatus('testing')
     setTestError('')
@@ -170,6 +181,16 @@ export function AddConnectionDialog({ open, onOpenChange, onSuccess }: AddConnec
 
   // Create connection (without testing first)
   const onSubmit = async (data: CreateSCMConnectionFormData) => {
+    if (azureOrganizationMissing(data.provider, data.scmOrganization)) {
+      form.setError('scmOrganization', {
+        message: t(
+          'scmConnections.field.organizationRequired',
+          'Enter the Azure DevOps organization: the name in dev.azure.com/<organization>.'
+        ),
+      })
+      form.setFocus('scmOrganization')
+      return
+    }
     try {
       await createConnection({
         name: data.name,
@@ -314,14 +335,19 @@ export function AddConnectionDialog({ open, onOpenChange, onSuccess }: AddConnec
                 )}
               />
 
-              {/* Organization (optional) */}
+              {/* Organization: optional, except for Azure DevOps, which lists nothing without it */}
               <FormField
                 control={form.control}
                 name="scmOrganization"
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>
-                      {t('scmConnections.field.organization', 'Organization or group (optional)')}
+                      {selectedProvider === 'azure_devops'
+                        ? t('scmConnections.field.organizationAzure', 'Organization')
+                        : t(
+                            'scmConnections.field.organization',
+                            'Organization or group (optional)'
+                          )}
                     </FormLabel>
                     <FormControl>
                       <Input
@@ -333,10 +359,15 @@ export function AddConnectionDialog({ open, onOpenChange, onSuccess }: AddConnec
                       />
                     </FormControl>
                     <FormDescription>
-                      {t(
-                        'scmConnections.field.organizationHelp',
-                        'Limit repositories to a specific organization or group'
-                      )}
+                      {selectedProvider === 'azure_devops'
+                        ? t(
+                            'scmConnections.field.organizationAzureHelp',
+                            'Required. Azure DevOps lists repositories inside one organization: the name in dev.azure.com/<organization>.'
+                          )
+                        : t(
+                            'scmConnections.field.organizationHelp',
+                            'Limit repositories to a specific organization or group'
+                          )}
                     </FormDescription>
                     <FormMessage />
                   </FormItem>

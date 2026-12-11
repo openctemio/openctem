@@ -65,6 +65,7 @@ import {
 } from '@/features/compliance/api/use-compliance-api'
 import { mutate as swrMutate } from '@/lib/swr-mutate'
 import { exportToCsv } from '@/hooks/use-csv-export'
+import { frameworkMissing } from '@/features/compliance/lib/framework-missing'
 import { useUrlFilter } from '@/hooks/use-url-param'
 import { Tag } from '@/components/ui/tag'
 import { StatusLozenge } from '@/components/ui/status-lozenge'
@@ -186,6 +187,10 @@ function FrameworkCard({
   // Nothing assessed yet: no score. "0% compliant" with 0 of 103 controls
   // assessed read as a failed audit.
   const assessed = implemented + partial + notImpl + notApplicable
+  // A control nobody has assessed is listed as "Not implemented" on the
+  // Controls tab, so it counts as missing here too: the card and the list
+  // give one number.
+  const missing = frameworkMissing({ total, implemented, partial, notApplicable })
   const score =
     assessed > 0 && total > 0 ? Math.round(((implemented + partial * 0.5) / total) * 100) : null
   const counts = [
@@ -198,7 +203,7 @@ function FrameworkCard({
     {
       key: 'missing',
       label: t('scoping.compliance.card.missing', 'Missing'),
-      value: notImpl,
+      value: missing,
       danger: true,
     },
     { key: 'na', label: t('scoping.compliance.card.notApplicable', 'N/A'), value: notApplicable },
@@ -405,6 +410,48 @@ export default function CompliancePage() {
   }
 
   const handleExport = () => {
+    // The Frameworks tab exports what it shows: one row per framework with
+    // its counts. The Controls tab exports the controls of the framework it
+    // lists, as filtered.
+    if (activeTab === 'frameworks') {
+      exportToCsv(
+        frameworks,
+        [
+          {
+            header: t('scoping.compliance.export.framework', 'Framework'),
+            accessor: (f) => f.name,
+          },
+          {
+            header: t('scoping.compliance.export.controls', 'Controls'),
+            accessor: (f) => f.stats?.TotalControls ?? f.total_controls,
+          },
+          {
+            header: t('scoping.compliance.card.implemented', 'Implemented'),
+            accessor: (f) => f.stats?.Implemented ?? 0,
+          },
+          {
+            header: t('scoping.compliance.card.partial', 'Partial'),
+            accessor: (f) => f.stats?.Partial ?? 0,
+          },
+          {
+            header: t('scoping.compliance.card.missing', 'Missing'),
+            accessor: (f) =>
+              frameworkMissing({
+                total: f.stats?.TotalControls ?? f.total_controls,
+                implemented: f.stats?.Implemented ?? 0,
+                partial: f.stats?.Partial ?? 0,
+                notApplicable: f.stats?.NotApplicable ?? 0,
+              }),
+          },
+          {
+            header: t('scoping.compliance.card.notApplicable', 'N/A'),
+            accessor: (f) => f.stats?.NotApplicable ?? 0,
+          },
+        ],
+        'compliance-frameworks'
+      )
+      return
+    }
     exportToCsv(
       filteredRows,
       [
@@ -570,7 +617,9 @@ export default function CompliancePage() {
           >
             <Button iconOnlyBelow="sm" variant="outline" size="sm" onClick={handleExport}>
               <Download className="h-4 w-4 sm:me-2" />
-              <span className="sr-only sm:not-sr-only">Export</span>
+              <span className="sr-only sm:not-sr-only">
+                {t('scoping.compliance.export.button', 'Export')}
+              </span>
             </Button>
           </PageHeader>
 
@@ -579,8 +628,12 @@ export default function CompliancePage() {
             onValueChange={(v) => setTab(v === 'controls' ? 'controls' : 'frameworks')}
           >
             <TabsList>
-              <TabsTrigger value="frameworks">Frameworks</TabsTrigger>
-              <TabsTrigger value="controls">Controls</TabsTrigger>
+              <TabsTrigger value="frameworks">
+                {t('scoping.compliance.tab.frameworks', 'Frameworks')}
+              </TabsTrigger>
+              <TabsTrigger value="controls">
+                {t('scoping.compliance.tab.controls', 'Controls')}
+              </TabsTrigger>
             </TabsList>
 
             {statsError && !apiStats ? (
@@ -641,11 +694,19 @@ export default function CompliancePage() {
                   ))}
                 </div>
               ) : controlRows.length === 0 && !controlsError ? (
-                <EmptyState
-                  icon={ClipboardCheck}
-                  title="No controls"
-                  description="This framework has no controls yet."
-                />
+                <div className="space-y-4">
+                  <div className="flex flex-wrap items-center gap-2">{filterSelects}</div>
+                  <EmptyState
+                    icon={ClipboardCheck}
+                    title={t('scoping.compliance.noControls.title', 'No controls in {name}', {
+                      name: frameworks.find((f) => f.id === activeFrameworkId)?.name ?? '',
+                    })}
+                    description={t(
+                      'scoping.compliance.noControls.description',
+                      'Pick another framework above to see its controls.'
+                    )}
+                  />
+                </div>
               ) : (
                 <DataTable
                   columns={columns}

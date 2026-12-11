@@ -123,6 +123,8 @@ describe('AlertActions', () => {
     expect(pick('remediating', 'patch_now', acts('not-affected', 'reopen', 'scan'))).toBe('scan')
     // Closed: no main action, Reopen stays in the menu.
     expect(pick('resolved', 'patch_now', acts('reopen'))).toBeNull()
+    // A CVE its source rejected: nothing to fix, so no task as the main action.
+    expect(pick('new', 'no_action')).toBeNull()
   })
 
   it.each([

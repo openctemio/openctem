@@ -63,3 +63,26 @@ describe('nullable scores are never coerced to 0', () => {
     expect(hits).toEqual([])
   })
 })
+
+/**
+ * Same class, for a change in a count: "{delta} open" printed as "-922 open"
+ * reads as minus 922 open findings. A count's change is a sentence ("922
+ * fewer open than at the start"), never a signed number before a noun.
+ */
+describe('a change in a count is never a bare signed number before a noun', () => {
+  it('has no "{delta} <noun>" string in the English dictionaries', () => {
+    const dir = join(__dirname, '..', 'i18n', 'dictionaries', 'en')
+    const hits: string[] = []
+    for (const f of readdirSync(dir).filter((n) => n.endsWith('.json'))) {
+      const d = JSON.parse(readFileSync(join(dir, f), 'utf8')) as Record<string, string>
+      for (const [k, v] of Object.entries(d)) {
+        if (
+          typeof v === 'string' &&
+          /^\{delta\}\s+(open|findings?|assets?|critical|high)\b/.test(v)
+        )
+          hits.push(`${f} ${k}: ${v}`)
+      }
+    }
+    expect(hits).toEqual([])
+  })
+})
