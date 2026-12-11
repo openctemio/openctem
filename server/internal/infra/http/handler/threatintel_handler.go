@@ -553,6 +553,13 @@ type EnrichmentResponse struct {
 	KEVDueDate     *string  `json:"kev_due_date,omitempty"`
 	KEVRansomware  *string  `json:"kev_ransomware,omitempty"`
 	RiskLevel      string   `json:"risk_level"`
+	// EPSS and KEV carry the detail of the same two records (model version,
+	// feed date; vendor, product, due date), in the shape of the EPSS and KEV
+	// endpoints. Absent when the feed has no record for the CVE.
+	EPSS *EPSSScoreResponse `json:"epss,omitempty"`
+	KEV  *KEVEntryResponse  `json:"kev,omitempty"`
+	// EnrichedAt is when this answer was read.
+	EnrichedAt string `json:"enriched_at"`
 }
 
 // EPSSScoreResponse is the response for an EPSS score.
@@ -627,7 +634,7 @@ func toTenantSyncStatusResponse(v feedstatus.View) TenantSyncStatusResponse {
 }
 
 func toEnrichmentResponse(enrichment *threatintel.ThreatIntelEnrichment) EnrichmentResponse {
-	return EnrichmentResponse{
+	resp := EnrichmentResponse{
 		CVEID:          enrichment.CVEID,
 		EPSSScore:      enrichment.EPSSScore,
 		EPSSPercentile: enrichment.EPSSPercentile,
@@ -636,7 +643,17 @@ func toEnrichmentResponse(enrichment *threatintel.ThreatIntelEnrichment) Enrichm
 		KEVDueDate:     enrichment.KEVDueDate,
 		KEVRansomware:  enrichment.KEVRansomware,
 		RiskLevel:      enrichment.RiskLevel(),
+		EnrichedAt:     time.Now().UTC().Format(time.RFC3339),
 	}
+	if enrichment.EPSS != nil {
+		e := toEPSSScoreResponse(enrichment.EPSS)
+		resp.EPSS = &e
+	}
+	if enrichment.KEV != nil {
+		k := toKEVEntryResponse(enrichment.KEV)
+		resp.KEV = &k
+	}
+	return resp
 }
 
 func toEPSSScoreResponse(score *threatintel.EPSSScore) EPSSScoreResponse {

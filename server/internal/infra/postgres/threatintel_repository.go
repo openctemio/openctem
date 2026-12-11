@@ -132,6 +132,7 @@ func (r *ThreatIntelRepository) EnrichCVEs(ctx context.Context, cveIDs []string)
 	for _, score := range epssScores {
 		if enrichment, ok := result[score.CVEID()]; ok {
 			enrichment.WithEPSS(score.Score(), score.Percentile())
+			enrichment.EPSS = score
 		}
 	}
 
@@ -146,6 +147,7 @@ func (r *ThreatIntelRepository) EnrichCVEs(ctx context.Context, cveIDs []string)
 			dueDate := entry.DueDate().Format("2006-01-02")
 			ransomware := entry.KnownRansomwareCampaignUse()
 			enrichment.WithKEV(dateAdded, dueDate, ransomware)
+			enrichment.KEV = entry
 		}
 	}
 
