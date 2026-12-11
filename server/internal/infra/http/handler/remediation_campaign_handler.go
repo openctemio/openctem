@@ -14,6 +14,7 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/app/exposure"
+	appjira "github.com/openctemio/openctem/server/internal/app/jira"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/remediation"
@@ -475,6 +476,10 @@ func (h *RemediationCampaignHandler) buildAuditContext(r *http.Request) audit.Au
 	}
 }
 
+// codeNoTicketingIntegration is the 400 code for creating a ticket or epic
+// while no Jira integration is connected.
+const codeNoTicketingIntegration apierror.Code = "NO_TICKETING_INTEGRATION"
+
 // codeTasksInOtherCampaign is the 409 code for tasks already in a campaign.
 const codeTasksInOtherCampaign apierror.Code = "TASKS_IN_OTHER_CAMPAIGN"
 
@@ -490,6 +495,10 @@ func (h *RemediationCampaignHandler) handleError(w http.ResponseWriter, err erro
 		apierror.NotFound("campaign").WriteJSON(w)
 	case errors.Is(err, remediation.ErrCampaignVersionConflict):
 		apierror.Conflict("the campaign was changed by someone else; reload it and try again").WriteJSON(w)
+	case errors.Is(err, appjira.ErrNoTicketingIntegration):
+		// A code, not the wrapped sentence, so the console words it in the
+		// reader's language and a client can offer "Connect Jira".
+		apierror.New(http.StatusBadRequest, codeNoTicketingIntegration, "no connected Jira integration is configured").WriteJSON(w)
 	case errors.Is(err, shared.ErrValidation):
 		apierror.BadRequest(err.Error()).WriteJSON(w)
 	case errors.Is(err, shared.ErrForbidden):

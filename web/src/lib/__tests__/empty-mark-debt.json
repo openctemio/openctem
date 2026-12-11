@@ -81,7 +81,7 @@
   "features/scan-zones/components/scan-zone-table.tsx": 1,
   "features/scan-zones/components/scan-zones-panel.tsx": 3,
   "features/scans/components/approval/approval-rule-editor.tsx": 1,
-  "features/scans/components/approval/scan-approvals-inbox.tsx": 6,
+  "features/scans/components/approval/scan-approvals-inbox.tsx": 5,
   "features/scans/components/run-detail-sheet.tsx": 1,
   "features/scans/components/run-task-logs-dialog.tsx": 1,
   "features/scans/components/run-tasks-table.tsx": 3,
