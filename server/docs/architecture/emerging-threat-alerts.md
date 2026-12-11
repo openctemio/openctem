@@ -172,7 +172,12 @@ Planner (`internal/app/threatalert.Planner`, controller
    organizations of a whole page of events (500) come from one query, so a
    large feed import costs one lookup per page, not one per event. A
    `rejected` event resolves every open alert of the CVE
-   (`rejected_upstream`), after the events before it are queued.
+   (`rejected_upstream`), after the events before it are queued. Each pass
+   also resolves any alert still open for a CVE whose record is rejected or
+   withdrawn (the alert was written after the rejection, or while it was being
+   resolved), with the same reason; alerts are resolved, never deleted, so the
+   history stays. Until it is closed, the alert's detail says `rejected: true`
+   and its recommended action is `no_action`.
 2. **Baseline.** Organizations never planned (all of them when the feature
    ships, every new one later) get the alerts of the active window (an event
    in the last 30 days, a KEV addition in the last 90) with nothing sent at
