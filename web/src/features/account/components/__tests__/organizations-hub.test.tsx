@@ -5,6 +5,7 @@
  * the guidance for a self-hosted installation where only the administrator
  * creates organizations.
  */
+import type React from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -22,6 +23,7 @@ const mocks = vi.hoisted(() => ({
   select: vi.fn(),
   logout: vi.fn(),
   profile: vi.fn(),
+  ownership: vi.fn(),
 }))
 
 vi.mock('@/features/auth/actions/local-auth-actions', () => ({
@@ -49,6 +51,19 @@ vi.mock('@/features/auth/components/resend-verification', () => ({
   ),
 }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+vi.mock('../../api/use-ownership-invitations', () => ({
+  useOwnershipInvitations: (enabled?: boolean) => ({
+    invitations: enabled === false ? [] : mocks.ownership(),
+    isLoading: false,
+    mutate: vi.fn(),
+  }),
+}))
+vi.mock('@/context/tenant-provider', () => ({
+  TenantProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+}))
+vi.mock('../ownership-invitations-card', () => ({
+  OwnershipInvitationsCard: () => <div data-testid="ownership-invitations-card" />,
+}))
 
 function options(over: Partial<OnboardingOptions> = {}): OnboardingOptions {
   return {
@@ -96,6 +111,7 @@ describe('OrganizationsHub', () => {
     vi.clearAllMocks()
     mocks.tenants.mockReturnValue([])
     mocks.profile.mockReturnValue({ name: 'Alice', email: 'alice@acme.io' })
+    mocks.ownership.mockReturnValue([])
   })
 
   it('lists the invitations with accept and decline', async () => {
@@ -144,6 +160,22 @@ describe('OrganizationsHub', () => {
     await waitFor(() => expect(mocks.decline).toHaveBeenCalledWith('ref-beta'))
     // The list is read again after the decline.
     await waitFor(() => expect(mocks.options).toHaveBeenCalledTimes(2))
+  })
+
+  // A platform administrator created organizations for this person: they are
+  // listed on this page, and the page does not also say "ask your administrator".
+  it('lists the organizations waiting for the person to accept ownership', async () => {
+    mocks.ownership.mockReturnValue([{ id: 'o1' }, { id: 'o2' }])
+    await renderHub(options({ can_create_organization: true }))
+    expect(screen.getByTestId('ownership-invitations-card')).toBeInTheDocument()
+    expect(screen.queryByTestId('ask-administrator')).not.toBeInTheDocument()
+    // Answering comes first: the create form is one click away, not open.
+    expect(screen.queryByRole('form', { name: /create organization/i })).not.toBeInTheDocument()
+  })
+
+  it('shows no waiting-organizations card when none waits', async () => {
+    await renderHub(options({ can_create_organization: false }))
+    expect(screen.queryByTestId('ownership-invitations-card')).not.toBeInTheDocument()
   })
 
   it('no invitations, creation forbidden (self-hosted): asks for an administrator, offers no create', async () => {
@@ -295,6 +327,7 @@ describe('refusal notice organization', () => {
   beforeEach(() => {
     vi.clearAllMocks()
     mocks.profile.mockReturnValue({ name: 'Alice', email: 'alice@acme.io' })
+    mocks.ownership.mockReturnValue([])
   })
 
   it('names the organization and offers its identity provider when the person is a member', async () => {
