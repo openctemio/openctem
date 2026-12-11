@@ -54,6 +54,7 @@
   "proxyPools.enableNamed": "Bật {name}",
   "proxyPools.error.inUse": "Vẫn còn sensor dùng nhóm proxy này. Đặt các sensor đó sang đường mạng khác (hoặc Trực tiếp) ở trang của chúng, rồi xóa nhóm proxy.",
   "proxyPools.error.invalidEndpointHint": "Hãy sửa dòng đó rồi lưu lại. Định dạng: scheme://user:pass@host:port#label",
+  "proxyPools.error.name": "Hãy đặt tên cho nhóm proxy.",
   "proxyPools.field.description": "Mô tả",
   "proxyPools.field.enabled": "Bật",
   "proxyPools.field.name": "Tên",

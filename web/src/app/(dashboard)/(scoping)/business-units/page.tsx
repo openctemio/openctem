@@ -75,6 +75,11 @@ import {
 } from '@/components/ui/command'
 import { cn } from '@/lib/utils'
 import { ConfirmDialog } from '@/components/confirm-dialog'
+import {
+  FieldError,
+  fieldErrorProps,
+  focusFirstInvalid,
+} from '@/features/shared/components/forms/field-error'
 import { TabsCount } from '@/components/ui/tab-strip'
 import { BusinessUnitAssets } from '@/features/business-units/components/business-unit-assets'
 import { toast } from 'sonner'
@@ -361,7 +366,14 @@ export default function BusinessUnitsPage() {
     })
   }, [businessUnits, filterCriticality, filterRiskTolerance, searchQuery])
 
+  // What is missing, under each field (the dialog's button stays enabled).
+  const [fieldErrors, setFieldErrors] = useState<{
+    name?: string
+    owner?: string
+    ownerEmail?: string
+  }>({})
   const resetForm = () => {
+    setFieldErrors({})
     setFormData({
       name: '',
       description: '',
@@ -374,11 +386,21 @@ export default function BusinessUnitsPage() {
     })
   }
 
-  const handleCreate = async () => {
-    if (!formData.name || !formData.owner || !formData.ownerEmail) {
-      toast.error(t('businessContext.units.toast.required', 'Fill in all required fields.'))
-      return
+  const missingFields = () => {
+    const errors: typeof fieldErrors = {}
+    if (!formData.name.trim()) errors.name = t('businessContext.units.error.name')
+    if (!formData.owner.trim()) errors.owner = t('businessContext.units.error.owner')
+    if (!formData.ownerEmail.trim()) errors.ownerEmail = t('businessContext.units.error.ownerEmail')
+    setFieldErrors(errors)
+    if (Object.keys(errors).length > 0) {
+      focusFirstInvalid(document.querySelector('[role="dialog"]'))
+      return true
     }
+    return false
+  }
+
+  const handleCreate = async () => {
+    if (missingFields()) return
     try {
       await createBU({
         name: formData.name,
@@ -407,10 +429,7 @@ export default function BusinessUnitsPage() {
   }
 
   const handleEdit = async () => {
-    if (!editUnit || !formData.name || !formData.owner || !formData.ownerEmail) {
-      toast.error(t('businessContext.units.toast.required', 'Fill in all required fields.'))
-      return
-    }
+    if (!editUnit || missingFields()) return
     try {
       await updateBU({
         id: editUnit.id,
@@ -651,9 +670,14 @@ export default function BusinessUnitsPage() {
         <Input
           id="name"
           value={formData.name}
-          onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+          onChange={(e) => {
+            setFormData({ ...formData, name: e.target.value })
+            setFieldErrors((f) => ({ ...f, name: undefined }))
+          }}
           placeholder={t('businessContext.units.form.namePh', 'e.g., Technology & Engineering')}
+          {...fieldErrorProps('name', fieldErrors.name).control}
         />
+        <FieldError {...fieldErrorProps('name', fieldErrors.name).message} />
       </div>
 
       <div className="space-y-2">
@@ -740,9 +764,14 @@ export default function BusinessUnitsPage() {
           <Input
             id="owner"
             value={formData.owner}
-            onChange={(e) => setFormData({ ...formData, owner: e.target.value })}
+            onChange={(e) => {
+              setFormData({ ...formData, owner: e.target.value })
+              setFieldErrors((f) => ({ ...f, owner: undefined }))
+            }}
             placeholder={t('businessContext.units.form.ownerPh', 'e.g., John Doe')}
+            {...fieldErrorProps('owner', fieldErrors.owner).control}
           />
+          <FieldError {...fieldErrorProps('owner', fieldErrors.owner).message} />
         </div>
         <div className="space-y-2">
           <Label htmlFor="ownerEmail">
@@ -752,9 +781,14 @@ export default function BusinessUnitsPage() {
             id="ownerEmail"
             type="email"
             value={formData.ownerEmail}
-            onChange={(e) => setFormData({ ...formData, ownerEmail: e.target.value })}
+            onChange={(e) => {
+              setFormData({ ...formData, ownerEmail: e.target.value })
+              setFieldErrors((f) => ({ ...f, ownerEmail: undefined }))
+            }}
             placeholder={t('businessContext.units.form.ownerEmailPh', 'e.g., john@company.com')}
+            {...fieldErrorProps('ownerEmail', fieldErrors.ownerEmail).control}
           />
+          <FieldError {...fieldErrorProps('ownerEmail', fieldErrors.ownerEmail).message} />
         </div>
       </div>
 

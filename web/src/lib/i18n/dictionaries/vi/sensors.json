@@ -317,6 +317,7 @@
   "sensors.customProducts.empty": "Thêm một sản phẩm để theo dõi các bản phát hành của sensor tổ chức bạn tự xây dựng.",
   "sensors.customProducts.emptyNote": "Để trống phiên bản nếu không muốn đặt.",
   "sensors.customProducts.emptyTitle": "Chưa ghi sản phẩm sensor nào",
+  "sensors.customProducts.error.product": "Hãy nhập tên sản phẩm.",
   "sensors.customProducts.latest": "Bản mới nhất",
   "sensors.customProducts.loadError": "Không tải được sản phẩm sensor",
   "sensors.customProducts.min": "Bản tối thiểu",

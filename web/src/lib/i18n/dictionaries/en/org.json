@@ -1093,6 +1093,7 @@
   "org.teamRoles.addButton": "Add role",
   "org.teamRoles.addFailed": "Could not add the role",
   "org.teamRoles.added": "Role added to the team",
+  "org.teamRoles.addsOnTop": "This adds to each member's own role. A member whose organization role is Viewer can still do what this role allows, in every area it names.",
   "org.teamRoles.choose": "Choose a custom role...",
   "org.teamRoles.emptyDesc": "Members hold only their own roles.",
   "org.teamRoles.emptyTitle": "No roles",
