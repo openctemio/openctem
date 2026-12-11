@@ -25,19 +25,24 @@ var (
 	ErrCannotChangeOIDCPassword  = errors.New("cannot change password for OIDC users")
 )
 
+// The not-found constructors below wrap ErrUserNotFound (which wraps
+// shared.ErrNotFound), so callers can test either sentinel with errors.Is.
+// Wrapping only shared.ErrNotFound made errors.Is(err, ErrUserNotFound) false
+// for a real repository miss while test fakes returned the sentinel itself.
+
 // NotFoundError creates a not found error for a specific user.
 func NotFoundError(userID shared.ID) error {
-	return fmt.Errorf("user with id %s %w", userID, shared.ErrNotFound)
+	return fmt.Errorf("user with id %s: %w", userID, ErrUserNotFound)
 }
 
 // NotFoundByEmailError creates a not found error for a specific email.
 func NotFoundByEmailError(email string) error {
-	return fmt.Errorf("user with email %s %w", email, shared.ErrNotFound)
+	return fmt.Errorf("user with email %s: %w", email, ErrUserNotFound)
 }
 
 // NotFoundByKeycloakIDError creates a not found error for a specific Keycloak ID.
 func NotFoundByKeycloakIDError(keycloakID string) error {
-	return fmt.Errorf("user with keycloak_id %s %w", keycloakID, shared.ErrNotFound)
+	return fmt.Errorf("user with keycloak_id %s: %w", keycloakID, ErrUserNotFound)
 }
 
 // AlreadyExistsError creates an already exists error for a specific email.
