@@ -50,8 +50,18 @@ func (m *mockIOCRepo) GetByID(_ context.Context, tenantID, id shared.ID) (*ioc.I
 	return ind, nil
 }
 
-func (m *mockIOCRepo) FindActiveByValues(_ context.Context, _ shared.ID, _ []ioc.Candidate) ([]*ioc.Indicator, error) {
-	return nil, nil
+func (m *mockIOCRepo) FindActiveByValues(_ context.Context, tenantID shared.ID, cands []ioc.Candidate) ([]*ioc.Indicator, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	var out []*ioc.Indicator
+	for _, ind := range m.inds {
+		for _, c := range cands {
+			if ind.TenantID == tenantID && ind.Active && ind.Type == c.Type && ind.Normalized == c.Normalized {
+				out = append(out, ind)
+			}
+		}
+	}
+	return out, nil
 }
 
 func (m *mockIOCRepo) RecordMatch(_ context.Context, _ ioc.Match) error { return nil }
@@ -642,5 +652,41 @@ func TestIOCHandler_Delete_CrossTenantIsolated(t *testing.T) {
 	}
 	if !got.Active {
 		t.Fatal("A's indicator should still be active; B's 404 must not have mutated it")
+	}
+}
+
+// Adding the same indicator twice is refused with the one that exists: one
+// stored row, a 409 naming it, and the first record untouched. Another
+// organization may hold the same value.
+func TestIOCCreate_SameIndicatorTwiceIsConflict(t *testing.T) {
+	repo := newMockIOCRepo()
+	h := NewIOCHandler(repo, logger.NewNop())
+	tenant, other := shared.NewID(), shared.NewID()
+	body := `{"type":"ip","value":"198.51.100.77","confidence":60}`
+
+	rec := httptest.NewRecorder()
+	h.Create(rec, requestWithTenant(http.MethodPost, "/api/v1/iocs", body, tenant))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("first add: %d %s", rec.Code, rec.Body.String())
+	}
+	var first iocResponse
+	_ = json.Unmarshal(rec.Body.Bytes(), &first)
+
+	rec = httptest.NewRecorder()
+	h.Create(rec, requestWithTenant(http.MethodPost, "/api/v1/iocs", `{"type":"ip","value":"198.51.100.77","confidence":10}`, tenant))
+	if rec.Code != http.StatusConflict {
+		t.Fatalf("second add: %d, want 409: %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), first.ID) || !strings.Contains(rec.Body.String(), "already exists") {
+		t.Fatalf("the conflict does not name the existing indicator: %s", rec.Body.String())
+	}
+	if len(repo.inds) != 1 || repo.inds[first.ID].Confidence != 60 {
+		t.Fatalf("stored %d indicators, first confidence %d", len(repo.inds), repo.inds[first.ID].Confidence)
+	}
+
+	rec = httptest.NewRecorder()
+	h.Create(rec, requestWithTenant(http.MethodPost, "/api/v1/iocs", body, other))
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("another organization's add: %d", rec.Code)
 	}
 }
