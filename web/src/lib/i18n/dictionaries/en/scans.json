@@ -439,6 +439,7 @@
   "scans.ci.connect.repo.direct": "Projects directly in these groups",
   "scans.ci.connect.repo.group": "Every project in these groups, subgroups included",
   "scans.ci.connect.repo.list": "Only these projects",
+  "scans.ci.connect.scopeNote": "Connecting also adds these projects to your scope, so what their pipelines report is tracked in your inventory. You can see and remove the entries under Scope.",
   "scans.ci.connect.silentHint": "Nothing here after the job ran? The platform could not check its token at all: Connections lists it under Tokens refused before verification with the fix, and \"Check a sample token\" in the rules of this connection tests a token you paste.",
   "scans.ci.connect.snippetHintGitlab": "Add this to .gitlab-ci.yml of a project it admits (or to the file your projects include), then run a pipeline on an admitted branch.",
   "scans.ci.connect.step.projects": "Projects",
