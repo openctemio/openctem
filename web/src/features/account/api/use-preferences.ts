@@ -8,6 +8,7 @@ import useSWR from 'swr'
 import { get, put } from '@/lib/api/client'
 import { userEndpoints } from '@/lib/api/endpoints'
 import type { UserPreferences, UpdatePreferencesInput } from '../types/account.types'
+import { rememberSavedPreferences } from '../lib/saved-preferences'
 import { useCallback, useState } from 'react'
 
 // ============================================
@@ -54,6 +55,7 @@ export function useUpdatePreferences() {
 
       try {
         const result = await put<UserPreferences>(userEndpoints.updatePreferences(), input)
+        rememberSavedPreferences(result)
         return result
       } catch (err) {
         const error = err instanceof Error ? err : new Error('Failed to update preferences')

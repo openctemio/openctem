@@ -19,6 +19,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	signupdom "github.com/openctemio/openctem/server/pkg/domain/signup"
+	userdom "github.com/openctemio/openctem/server/pkg/domain/user"
 	"github.com/openctemio/openctem/server/pkg/httpsec"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/password"
@@ -285,6 +286,17 @@ type UserInfo struct {
 	ID    string `json:"id"`
 	Email string `json:"email"`
 	Name  string `json:"name"`
+	// Theme and Language are the account's saved preferences, so the console
+	// applies them on every browser right at sign-in (empty: not set).
+	Theme    string `json:"theme,omitempty"`
+	Language string `json:"language,omitempty"`
+}
+
+// signedInUserInfo is the user block of a completed sign-in: who signed in
+// and their own saved theme and language. Only the signed-in person reads it.
+func signedInUserInfo(u *userdom.User) UserInfo {
+	p := u.Preferences()
+	return UserInfo{ID: u.ID().String(), Email: u.Email(), Name: u.Name(), Theme: p.Theme, Language: p.Language}
 }
 
 // Login handles user login.
@@ -407,13 +419,9 @@ func (h *LocalAuthHandler) writeLoginSuccess(w http.ResponseWriter, r *http.Requ
 	// it in the body lets any XSS / browser extension / analytics middleware
 	// capture the long-lived credential, enabling persistent ATO.
 	resp := LoginResponse{
-		TokenType: "Bearer",
-		ExpiresIn: expiresIn,
-		User: UserInfo{
-			ID:    result.User.ID().String(),
-			Email: result.User.Email(),
-			Name:  result.User.Name(),
-		},
+		TokenType:        "Bearer",
+		ExpiresIn:        expiresIn,
+		User:             signedInUserInfo(result.User),
 		Tenants:          tenants,
 		SuspendedTenants: suspendedTenants,
 		RecoveryCodes:    recoveryCodes,
