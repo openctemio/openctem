@@ -1093,6 +1093,7 @@
   "org.teamRoles.addButton": "Thêm vai trò",
   "org.teamRoles.addFailed": "Không thể thêm vai trò",
   "org.teamRoles.added": "Đã thêm vai trò vào nhóm",
+  "org.teamRoles.addsOnTop": "Quyền này cộng thêm vào vai trò riêng của từng thành viên. Thành viên có vai trò tổ chức là Người xem vẫn làm được những gì vai trò này cho phép, trong mọi lĩnh vực nó nêu.",
   "org.teamRoles.choose": "Chọn một vai trò tùy chỉnh...",
   "org.teamRoles.emptyDesc": "Thành viên chỉ có các vai trò riêng của họ.",
   "org.teamRoles.emptyTitle": "Chưa có vai trò",
