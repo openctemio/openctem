@@ -254,6 +254,17 @@ export function BootstrapProvider({ children }: BootstrapProviderProps) {
  * permissions bug during a real outage.) The gate turns a backend failure into
  * an honest, actionable message.
  */
+/** The round icon mark at the top of a full-screen stop notice. */
+function ScreenMark({ children }: { children: React.ReactNode }) {
+  return (
+    <div
+      className="bg-destructive/10 text-destructive flex h-14 w-14 items-center justify-center rounded-full" // label-ok: an icon mark, not label text
+    >
+      {children}
+    </div>
+  )
+}
+
 /** How long to wait before retrying on our own after the server said "slow down". */
 export const RATE_LIMIT_RETRY_MS = 15_000
 
@@ -278,9 +289,9 @@ export function ConnectionErrorScreen({
 
   return (
     <main className="flex min-h-svh flex-col items-center justify-center gap-4 p-6 text-center">
-      <div className="bg-destructive/10 text-destructive flex h-14 w-14 items-center justify-center rounded-full">
+      <ScreenMark>
         <ServerCrash className="h-7 w-7" aria-hidden />
-      </div>
+      </ScreenMark>
       <div className="space-y-1">
         <h1 className="text-lg font-semibold">
           {rateLimited
@@ -325,9 +336,9 @@ export function OrganizationSuspendedScreen() {
   }
   return (
     <main className="flex min-h-svh flex-col items-center justify-center gap-4 p-6 text-center">
-      <div className="bg-destructive/10 text-destructive flex h-14 w-14 items-center justify-center rounded-full">
+      <ScreenMark>
         <Ban className="h-7 w-7" aria-hidden />
-      </div>
+      </ScreenMark>
       <div className="space-y-1">
         <h1 className="text-lg font-semibold">
           {t('auth.organizationSuspended.title', 'Organization suspended')}
