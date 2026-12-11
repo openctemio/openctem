@@ -274,7 +274,7 @@ func (h *AccessRequestHandler) Approve(w http.ResponseWriter, r *http.Request) {
 			apierror.Conflict("This organization slug is taken; choose another").WriteJSON(w)
 		default:
 			h.logger.Error("approve access request", "error", logger.SanitizeError(err))
-			apierror.InternalServerError("could not approve the request").WriteJSON(w)
+			apierror.InternalServerError("The organization could not be created because of a server error. The request is still pending; try again.").WriteJSON(w)
 		}
 		return
 	}
