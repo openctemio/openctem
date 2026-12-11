@@ -1243,6 +1243,8 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 
 	// Initialize audit service first (used by others)
 	s.Audit = audit.NewAuditService(repos.Audit, log)
+	// A write that holds only the actor's id still records who acted.
+	s.Audit.SetActorEmailLookup(audit.NewUserActorEmails(repos.User))
 
 	// Limits and feature denies: every creation path checks the
 	// organization's limits (docs/architecture/limits.md). Seats and
