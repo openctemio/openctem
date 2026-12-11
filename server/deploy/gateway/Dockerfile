@@ -16,7 +16,7 @@
 # binary shipped both.
 # Base images are pinned by digest in the FROM lines themselves, where
 # Dependabot finds and refreshes them (it does not read ARG defaults).
-FROM golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS build
+FROM golang:1.27.5-alpine@sha256:373193bcdbf03ded14f4fce730caddd5fd877bebf719d7829c50a75589e45c8d AS build
 ARG CADDY_VERSION=v2.11.9
 ARG CADDY_L4_VERSION=v0.1.3
 # Dependencies with security fixes newer than the Caddy release; drop an entry

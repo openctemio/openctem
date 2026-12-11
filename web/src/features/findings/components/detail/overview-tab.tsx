@@ -430,7 +430,7 @@ function IdentifiersSection({ finding }: { finding: FindingDetail }) {
                 threshold={0}
                 digits={finding.epssScore < 0.1 ? 2 : 1}
               />
-              {finding.epssPercentile !== undefined && (
+              {typeof finding.epssPercentile === 'number' && (
                 <span className="text-muted-foreground">
                   ,{' '}
                   {t('findings.overviewTab.percentile', '{value} percentile', {

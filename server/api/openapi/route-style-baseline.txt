@@ -75,6 +75,7 @@ R3 GET /api/v1/groups/{groupId}/scope-rules
 R3 GET /api/v1/groups/{groupId}/scope-rules/{ruleId}
 R3 GET /api/v1/pentest/findings/{findingId}
 R3 GET /api/v1/pentest/findings/{findingId}/retests
+R3 GET /api/v1/pentest/groups/{group_id}/campaign-roles
 R3 GET /api/v1/pentest/templates/{templateId}
 R3 GET /api/v1/relationships/{relationshipId}
 R3 GET /api/v1/repositories/{repositoryId}/branches

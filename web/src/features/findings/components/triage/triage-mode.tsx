@@ -305,7 +305,11 @@ export function TriageMode() {
   // status menu does the same): a blocked move shows its reason and writes
   // nothing. Returns the move, or undefined after saying why not.
   const allowedMove = useCallback(
-    async (findingId: string, to: FindingStatus): Promise<TransitionDecision | undefined> => {
+    async (
+      findingId: string,
+      to: FindingStatus,
+      opts?: { quiet?: boolean }
+    ): Promise<TransitionDecision | undefined> => {
       setBusy(true)
       try {
         const moves = (await fetchTransitions(findingId)).transitions.filter((m) => m.to === to)
@@ -313,7 +317,7 @@ export function TriageMode() {
         const ok = (m: TransitionDecision) =>
           m.allowed && (wantRequest ? true : m.mode !== 'request')
         const move = moves.find((m) => ok(m) && !m.to_sub_status_id) ?? moves.find(ok)
-        if (!move) {
+        if (!move && !opts?.quiet) {
           say(
             'error',
             firstReason(t, moves[0]?.blocked) ??
@@ -472,7 +476,9 @@ export function TriageMode() {
           setBusy(true)
           const now = await fetchFinding(entry.id)
           setBusy(false)
-          const move = await allowedMove(entry.id, entry.previousStatus)
+          // Quiet: when the lifecycle has no way back, the one toast below says
+          // so (not a second, red one for the same thing).
+          const move = await allowedMove(entry.id, entry.previousStatus, { quiet: true })
           if (!move) {
             say(
               'info',
