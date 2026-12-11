@@ -37,7 +37,8 @@ export function PinAction({
   const isMobile = useIsMobile()
   const ref = useRef<HTMLButtonElement>(null)
   const pinned = isPinned(pin)
-  const pinKey = `${pin.kind}:${pin.ref}`
+  // `pin` is rebuilt on each render; its identity is kind and ref.
+  const { kind: pinKind, ref: pinRef } = pin
   useEffect(() => {
     const row = ref.current?.parentElement
     if (!row) return
@@ -48,13 +49,11 @@ export function PinAction({
       if (!target || target === ref.current || target.closest('[data-slot="pin-action"]')) return
       if (target.closest('li') !== row) return
       e.preventDefault()
-      void toggle(pin)
+      void toggle({ kind: pinKind, ref: pinRef })
     }
     row.addEventListener('keydown', onKeyDown)
     return () => row.removeEventListener('keydown', onKeyDown)
-    // `pin` is rebuilt on each render; its identity is kind and ref.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [toggle, pinKey])
+  }, [toggle, pinKind, pinRef])
   if (isMobile) return null
   const name = pinned
     ? t('nav.pins.unpin', 'Unpin {name}', { name: label })
@@ -76,7 +75,7 @@ export function PinAction({
       onClick={(e) => {
         e.preventDefault()
         e.stopPropagation()
-        void toggle(pin)
+        void toggle({ kind: pinKind, ref: pinRef })
       }}
     >
       {pinned ? <PinOff aria-hidden /> : <Pin aria-hidden />}
