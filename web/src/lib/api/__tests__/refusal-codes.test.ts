@@ -53,6 +53,6 @@ describe('refusal codes behind gated controls', () => {
       'NO_TICKETING_INTEGRATION',
       400
     )
-    expect(describeApiError(jira, t).message).toMatch(/Connect Jira in Settings/)
+    expect(describeApiError(jira, t).message).toMatch(/Connect Jira in the ticketing settings/)
   })
 })

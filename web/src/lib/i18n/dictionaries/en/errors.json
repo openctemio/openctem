@@ -55,7 +55,7 @@
   "errors.MODULE_NOT_ENABLED": "This module is not enabled for your organization.",
   "errors.NOT_FOUND": "Not found. It may have been deleted, or you may not have access to it.",
   "errors.NO_SENSOR_FOR_TOOL": "No online sensor can run this tool now. Bring a sensor that has it online, then start the scan again.",
-  "errors.NO_TICKETING_INTEGRATION": "No ticketing tool is connected. Connect Jira in Settings, Ticketing, then try again.",
+  "errors.NO_TICKETING_INTEGRATION": "No ticketing tool is connected. Connect Jira in the ticketing settings, then try again.",
   "errors.OPERATION_RUNNING": "You already have an operation running. Wait for it to finish.",
   "errors.ORGANIZATION_URL_NOT_AVAILABLE": "This URL is not available. Choose another one.",
   "errors.PIPELINE_NOT_FOUND": "This scan's workflow was not found: it may have been deleted. Edit the scan and choose another workflow.",

@@ -105,7 +105,7 @@
   "remediationCampaigns.form.team": "Team",
   "remediationCampaigns.jira.alreadyLinked": "Campaign already linked to {key}",
   "remediationCampaigns.jira.cancel": "Cancel",
-  "remediationCampaigns.jira.connectFirst": "Connect Jira first in Settings, Ticketing.",
+  "remediationCampaigns.jira.connectFirst": "Connect Jira first in the ticketing settings.",
   "remediationCampaigns.jira.create": "Create epic",
   "remediationCampaigns.jira.created": "Jira epic {key} created",
   "remediationCampaigns.jira.creating": "Creating…",

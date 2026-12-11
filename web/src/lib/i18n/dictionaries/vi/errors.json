@@ -55,7 +55,7 @@
   "errors.MODULE_NOT_ENABLED": "Mô-đun này chưa được bật cho tổ chức của bạn.",
   "errors.NOT_FOUND": "Không tìm thấy. Mục này có thể đã bị xóa hoặc bạn không có quyền truy cập.",
   "errors.NO_SENSOR_FOR_TOOL": "Hiện không có sensor trực tuyến nào chạy được công cụ này. Hãy đưa một sensor có công cụ này lên trực tuyến rồi bắt đầu lại.",
-  "errors.NO_TICKETING_INTEGRATION": "Chưa kết nối hệ thống phiếu nào. Hãy kết nối Jira trong Cài đặt, Hệ thống phiếu rồi thử lại.",
+  "errors.NO_TICKETING_INTEGRATION": "Chưa kết nối hệ thống phiếu nào. Hãy kết nối Jira trong phần cài đặt hệ thống phiếu rồi thử lại.",
   "errors.OPERATION_RUNNING": "Bạn đang có một thao tác chạy. Đợi thao tác đó hoàn tất.",
   "errors.ORGANIZATION_URL_NOT_AVAILABLE": "Địa chỉ URL này không dùng được. Hãy chọn địa chỉ khác.",
   "errors.PIPELINE_NOT_FOUND": "Không tìm thấy quy trình của lượt quét này: có thể nó đã bị xóa. Hãy sửa lượt quét và chọn quy trình khác.",

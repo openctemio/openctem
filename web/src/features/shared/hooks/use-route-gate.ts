@@ -15,9 +15,9 @@ import { OPEN_GATE, refuse, type ActionGate } from '../lib/action-gate'
 export function useRouteGate(...routes: ApiRouteKey[]): ActionGate {
   const { t } = useTranslation()
   const { permissions, tenantRole } = usePermissions()
-  const joined = routes.join('|')
+  const joined = JSON.stringify(routes)
   return useMemo(() => {
-    for (const key of joined.split('|') as ApiRouteKey[]) {
+    for (const key of JSON.parse(joined) as ApiRouteKey[]) {
       const reason = routeRefusal(routeGate(key), permissions, tenantRole, t)
       if (reason) return refuse(reason)
     }
