@@ -152,6 +152,7 @@ vi.mock('@/features/components/api/hooks', () => ({
 
 vi.mock('@/context/tenant-provider', () => ({
   useTenant: () => ({ currentTenant: { id: 't1', slug: 't1' } }),
+  useCurrentTenantId: () => 't1',
 }))
 vi.mock('@/features/findings/components/assignee-select', () => ({
   AssigneeSelect: ({ onChange }: { onChange: (u: { id: string; name: string }) => void }) => (
