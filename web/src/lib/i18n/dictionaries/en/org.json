@@ -775,7 +775,7 @@
   "org.roleRisk.low": "Low risk",
   "org.roleRisk.medium": "Medium risk",
   "org.roleSheet.allRead": "All read",
-  "org.roleSheet.allReadHint": "Select all read permissions",
+  "org.roleSheet.allReadHint": "Select every permission that only shows data. Approving, revealing hidden values, applying fixes and managing people are not included.",
   "org.roleSheet.allWrite": "All write",
   "org.roleSheet.allWriteHint": "Select all write permissions",
   "org.roleSheet.clear": "Clear",
