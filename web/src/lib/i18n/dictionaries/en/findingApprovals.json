@@ -57,7 +57,7 @@
   "findingApprovals.group.action": "Request exception",
   "findingApprovals.group.appliedDesc": "{count, plural, one {# finding} other {# findings}} moved to {kind}.",
   "findingApprovals.group.approveAll": "Approve {count, plural, one {# finding} other {# findings}}",
-  "findingApprovals.group.approveConfirmDesc": "This is the last approval needed: every finding in the group changes to the requested status now.",
+  "findingApprovals.group.approveConfirmDesc": "This is the last approval needed: {count, plural, one {the # finding still in the group changes} other {the # findings still in the group change}} to the requested status now.",
   "findingApprovals.group.approveConfirmDescMore": "Your approval is recorded. The findings change status after {count, plural, one {# more approval} other {# more approvals}}.",
   "findingApprovals.group.approveConfirmTitle": "Approve the exception for {count, plural, one {# finding} other {# findings}}?",
   "findingApprovals.group.approveSign": "Add my approval",
