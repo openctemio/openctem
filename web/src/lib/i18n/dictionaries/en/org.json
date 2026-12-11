@@ -351,7 +351,7 @@
   "org.invite.code.generic": "The invitation could not be created. Try again.",
   "org.invite.copyLink": "Copy invitation link",
   "org.invite.created": "Invitation created for {email}",
-  "org.invite.createdBody": "{email} joins after opening the invitation link. When email is configured they also receive it by email.",
+  "org.invite.createdBody": "{email} joins after opening the invitation link.",
   "org.invite.createdTitle": "Invitation created",
   "org.invite.description": "Invite someone by email. They join with the role you choose.",
   "org.invite.done": "Done",
