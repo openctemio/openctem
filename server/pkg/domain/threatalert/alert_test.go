@@ -183,6 +183,18 @@ func TestRecommendedAction(t *testing.T) {
 	}
 }
 
+// A CVE the source rejected has nothing to fix: the advice is "no action", not
+// "patch within your SLA".
+func TestActionFor_RejectedCVEIsNoAction(t *testing.T) {
+	a := &Alert{Tier: TierConfirmed}
+	if got := ActionFor(a, Vuln{Rejected: true}); got != ActionNone {
+		t.Fatalf("rejected: %q, want %q", got, ActionNone)
+	}
+	if got := ActionFor(a, Vuln{}); got == ActionNone {
+		t.Fatalf("a live CVE must keep its advice, got %q", got)
+	}
+}
+
 func TestSettings(t *testing.T) {
 	h := func(v int) *int { return &v }
 	bad := []tenant.EmergingThreatSettings{

@@ -169,6 +169,14 @@ func (p *Planner) Run(ctx context.Context, budget time.Duration) (Stats, error) 
 	if err := p.fanOut(ctx, &st, deadline); err != nil {
 		return st, err
 	}
+	// An alert still open for a CVE its source rejected (the rejection came
+	// first, or the alert was written while it was being resolved) closes
+	// here, with the same reason as at the rejection.
+	if n, err := p.store.ResolveRejected(ctx, threatalert.ReasonRejectedUpstream, p.now()); err != nil {
+		p.logger.Warn("emerging threats of rejected CVEs not closed", "error", err)
+	} else if n > 0 {
+		p.logger.Info("emerging threats resolved: CVE rejected upstream", "alerts", n)
+	}
 	if err := p.baselines(ctx, rs, &st, deadline); err != nil {
 		return st, err
 	}
