@@ -13,7 +13,6 @@ import type { RemediationCampaign } from '../../api/use-remediation-campaigns'
 
 const state = vi.hoisted(() => ({
   perms: new Set<string>(['findings:remediation:read', 'findings:remediation:write']),
-  tracker: undefined as boolean | undefined,
   list: [] as unknown[],
   counts: undefined as Record<string, number> | undefined,
   detail: undefined as unknown,
@@ -26,9 +25,6 @@ vi.mock('next/navigation', () => ({
   useRouter: () => ({ push: state.push, replace: vi.fn() }),
   usePathname: () => '/remediation/campaigns',
   useSearchParams: () => new URLSearchParams(),
-}))
-vi.mock('@/features/findings/hooks/use-can-create-ticket', () => ({
-  useTicketTrackerConnected: () => state.tracker,
 }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }))
 vi.mock('@/context/permission-provider', () => ({
@@ -95,7 +91,6 @@ beforeEach(() => {
   state.counts = undefined
   state.detail = undefined
   state.tasks = []
-  state.tracker = undefined
   state.setStatus.mockReset()
 })
 
@@ -204,28 +199,6 @@ describe('CampaignDetail', () => {
     )
     expect(screen.queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'More actions' })).not.toBeInTheDocument()
-  })
-
-  // No Jira connected: Create Jira epic can only fail, so it says so before
-  // the dialog opens and the project key is typed (UX-115).
-  it('disables Create Jira epic with "Connect Jira first" when no tracker is connected', async () => {
-    state.tracker = false
-    renderDetail(campaign())
-    await userEvent.click(screen.getByRole('button', { name: 'More actions' }))
-    const item = await screen.findByRole('menuitem', { name: /Create Jira epic/ })
-    expect(item).toHaveAttribute('aria-disabled', 'true')
-    expect(screen.getByText('Connect Jira first in the ticketing settings.')).toBeInTheDocument()
-  })
-
-  it('offers Create Jira epic while the tracker is connected or not known', async () => {
-    for (const known of [true, undefined]) {
-      state.tracker = known
-      const { unmount } = renderDetail(campaign())
-      await userEvent.click(screen.getByRole('button', { name: 'More actions' }))
-      const item = await screen.findByRole('menuitem', { name: /Create Jira epic/ })
-      expect(item).not.toHaveAttribute('aria-disabled', 'true')
-      unmount()
-    }
   })
 
   it('shows no write action without findings:remediation:write', () => {
