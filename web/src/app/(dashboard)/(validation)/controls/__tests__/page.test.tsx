@@ -194,3 +194,26 @@ describe('CompensatingControlsPage — record test', () => {
     })
   })
 })
+
+describe('CompensatingControlsPage, form errors', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    mockSWRData.data = { data: [], total: 0, page: 1, per_page: 100 }
+  })
+
+  it('says what is wrong under the field, not in a toast', async () => {
+    const user = userEvent.setup()
+    render(<CompensatingControlsPage />)
+    await user.click(screen.getByRole('button', { name: /new control/i }))
+    await user.click(screen.getByRole('button', { name: /^create$/i }))
+    expect(await screen.findByText('Enter a control name.')).toBeTruthy()
+    expect(mockPost).not.toHaveBeenCalled()
+    await user.type(screen.getByLabelText(/name/i), 'WAF')
+    const pct = screen.getByLabelText(/risk reduction/i)
+    await user.clear(pct)
+    await user.type(pct, '150')
+    await user.click(screen.getByRole('button', { name: /^create$/i }))
+    expect(await screen.findByText(/Reduction must be between 1% and 100%/)).toBeTruthy()
+    expect(mockPost).not.toHaveBeenCalled()
+  })
+})
