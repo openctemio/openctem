@@ -2247,7 +2247,7 @@ func (s *AuthService) ChangePassword(ctx context.Context, userID string, input C
 		return errors.New("no password set for this user")
 	}
 	if u.IsLocked() {
-		return ErrAccountLocked
+		return accountLocked(u)
 	}
 	if err := s.passwordHasher.Verify(input.CurrentPassword, *passwordHash); err != nil {
 		s.recordPasswordFailure(ctx, u)

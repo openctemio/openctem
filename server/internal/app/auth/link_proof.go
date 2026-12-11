@@ -120,7 +120,7 @@ func (s *AuthService) VerifyLinkProof(ctx context.Context, actx auditapp.AuditCo
 			WithMetadata("purpose", purpose).
 			WithMetadata("reason", StepUpFailureReason(err, method)))
 		if errors.Is(err, ErrAccountLocked) {
-			return method, ErrAccountLocked
+			return method, err // keeps the end of the lock
 		}
 		return method, ErrLinkProofFailed
 	case errors.Is(err, ErrStepUpRequired):
