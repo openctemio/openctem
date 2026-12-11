@@ -230,11 +230,7 @@ func (h *SSOHandler) Callback(w http.ResponseWriter, r *http.Request) {
 		"expires_in":    result.ExpiresIn,
 		"tenant_id":     result.TenantID,
 		"tenant_slug":   result.TenantSlug,
-		"user": UserInfo{
-			ID:    result.User.ID().String(),
-			Email: result.User.Email(),
-			Name:  result.User.Name(),
-		},
+		"user":          signedInUserInfo(result.User),
 	}
 
 	w.Header().Set("Content-Type", "application/json")

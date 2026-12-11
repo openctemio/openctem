@@ -4,6 +4,7 @@ import { useEffect } from 'react'
 import { Check, Moon, Sun } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useTheme } from 'next-themes'
+import { useSavedTheme } from '@/features/account/hooks/use-saved-theme'
 import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/context/i18n-provider'
 import { HEADER_ICON_BUTTON, HEADER_MENU } from '@/components/layout/header-controls'
@@ -22,7 +23,7 @@ const MODES = ['light', 'dark', 'system'] as const
  * as its "Theme" step (the phone bar has no theme button).
  */
 export function ThemeMenuItems() {
-  const { theme, setTheme } = useTheme()
+  const { theme, setTheme } = useSavedTheme()
   const { t } = useTranslation()
   const names: Record<(typeof MODES)[number], string> = {
     light: t('nav.header.themeLight', 'Light'),

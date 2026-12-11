@@ -9,6 +9,7 @@ import {
   DropdownMenuItem,
 } from '@/components/ui/dropdown-menu'
 import { supportedLocales } from '@/lib/i18n'
+import { selectSavedLocale } from '@/features/account/lib/saved-preferences'
 import { useTranslation } from '@/context/i18n-provider'
 import { cn } from '@/lib/utils'
 
@@ -27,12 +28,17 @@ export function selectLocale(locale: string) {
 }
 
 /** The supported languages as menu items (the active one checked). */
-export function LocaleMenuItems() {
+export function LocaleMenuItems({
+  onSelect = selectLocale,
+}: {
+  /** What a pick does; signed-in menus also save it to the account. */
+  onSelect?: (locale: string) => void
+} = {}) {
   const { locale } = useTranslation()
   return (
     <>
       {supportedLocales.map((l) => (
-        <DropdownMenuItem key={l} onClick={() => selectLocale(l)} className="gap-2">
+        <DropdownMenuItem key={l} onClick={() => onSelect(l)} className="gap-2">
           <Check className={cn('h-4 w-4', l === locale ? 'opacity-100' : 'opacity-0')} />
           {LOCALE_LABELS[l] ?? l}
         </DropdownMenuItem>
@@ -57,7 +63,7 @@ export function LanguageSwitcher() {
       </DropdownMenuSubTrigger>
       <DropdownMenuPortal>
         <DropdownMenuSubContent>
-          <LocaleMenuItems />
+          <LocaleMenuItems onSelect={(l) => selectSavedLocale(l, selectLocale)} />
         </DropdownMenuSubContent>
       </DropdownMenuPortal>
     </DropdownMenuSub>

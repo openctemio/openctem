@@ -15,6 +15,8 @@ import { MFA_CHALLENGE_COOKIE } from '@/features/auth/lib/oauth-cookies'
 import { redirect } from 'next/navigation'
 
 import { env } from '@/lib/env'
+import { supportedLocales } from '@/lib/i18n'
+import { LOCALE_COOKIE } from '@/lib/middleware/i18n'
 import { validateRedirectUrl } from '@/lib/redirect'
 import { setServerCookie, removeServerCookie } from '@/lib/cookies-server'
 import { devLog } from '@/lib/logger'
@@ -93,6 +95,9 @@ export interface LoginBackendResponse {
     id: string
     email: string
     name: string
+    /** The account's saved preferences (empty: not set). */
+    theme?: string
+    language?: string
   }
   tenants: Array<{
     id: string
@@ -428,6 +433,21 @@ async function completeLoginTenants(
     maxAge: loginData.expires_in || 7 * 24 * 60 * 60, // Default 7 days
     path: '/',
   })
+
+  // The account's saved language opens the very first page (one setting for
+  // every browser; the app shell applies the theme).
+  if (
+    loginData.user.language &&
+    (supportedLocales as readonly string[]).includes(loginData.user.language)
+  ) {
+    await setServerCookie(LOCALE_COOKIE, loginData.user.language, {
+      httpOnly: false,
+      secure: process.env.SECURE_COOKIES !== 'false',
+      sameSite: 'lax',
+      maxAge: 365 * 24 * 60 * 60,
+      path: '/',
+    })
+  }
 
   // Build user response
   const user: LocalUser = {
