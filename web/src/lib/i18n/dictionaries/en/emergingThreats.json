@@ -1,5 +1,6 @@
 {
   "emergingThreats.action.confirm": "Confirm first: your assets may be affected but the version is not certain. Check the version, then patch or mark not affected.",
+  "emergingThreats.action.no_action": "No action needed: the source rejected this CVE, so there is nothing to fix.",
   "emergingThreats.action.patch_now": "Patch now: this is known to be exploited and your assets are confirmed affected.",
   "emergingThreats.action.patch_within_sla": "Patch within your SLA: it is not known to be exploited yet.",
   "emergingThreats.actions.acknowledge": "Acknowledge",
