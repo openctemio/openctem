@@ -59,6 +59,10 @@ describe('OwnershipInvitationBanner', () => {
     nav.pathname = '/ownership-invitations'
     rerender(<OwnershipInvitationBanner />)
     expect(screen.queryByTestId('ownership-invitation-banner')).toBeNull()
+    // The account's Organizations page lists them itself.
+    nav.pathname = '/account/organizations'
+    rerender(<OwnershipInvitationBanner />)
+    expect(screen.queryByTestId('ownership-invitation-banner')).toBeNull()
   })
 
   it('does not read the list before the session exists', () => {
