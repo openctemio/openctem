@@ -21,7 +21,7 @@ vi.mock('@/features/config/api', () => ({
   groupFindingSourcesByCategory: () => new Map(),
 }))
 
-import { CreateFindingDialog } from '../create-finding-dialog'
+import { CreateFindingDialog, manualFindingText } from '../create-finding-dialog'
 
 describe('CreateFindingDialog', () => {
   beforeEach(() => sourcesHook.mockClear())
@@ -34,5 +34,32 @@ describe('CreateFindingDialog', () => {
   it('asks for the source catalog once it opens', () => {
     render(<CreateFindingDialog open onOpenChange={() => {}} />)
     expect(sourcesHook.mock.calls.some(([, enabled]) => enabled === true)).toBe(true)
+  })
+})
+
+// UX-237: a finding added by hand keeps its own title and description (they
+// were folded into `message` only, so the finding showed no title and search
+// missed it); `message` stays within the API's limit, the description keeps all.
+describe('manualFindingText', () => {
+  it("keeps the title and description as the finding's own fields", () => {
+    expect(
+      manualFindingText({
+        title: '  Open admin panel ',
+        description: ' Answers without sign-in. ',
+        locationContext: 'Affected URL: https://example.com/admin',
+      })
+    ).toEqual({
+      title: 'Open admin panel',
+      description: 'Answers without sign-in.\n\nAffected URL: https://example.com/admin',
+      message:
+        'Open admin panel\n\nAnswers without sign-in.\n\nAffected URL: https://example.com/admin',
+    })
+  })
+
+  it('cuts only the message to the API limit', () => {
+    const long = 'x'.repeat(5000)
+    const out = manualFindingText({ title: 'T', description: long })
+    expect(out.message).toHaveLength(2000)
+    expect(out.description).toBe(long)
   })
 })
