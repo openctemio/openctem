@@ -104,6 +104,13 @@ The breakdown is stored with the alert and shown ("why am I seeing this");
 cards (§3.5), each citing its public sources; a day-0 vulnerability has no KEV
 entry and no EPSS score, so a card is what lets its exploitation count.
 
+The recommended action shown with an alert ("patch now", "confirm", "patch
+within your SLA") follows the stored breakdown when it explains the score.
+When it does not (parts not recorded), the exploitation points are worked out
+again from the vulnerability record joined with the exploit facts stored on
+the alert itself (KEV, KEV ransomware use, EPSS), the same facts the alert is
+shown with, so a known exploited alert is never advised as not exploited.
+
 | Level | Rule (defaults; organization-tunable within bounds) |
 |---|---|
 | Immediate | ETS >= 70 (60-90) **and** exploitation >= 20; possibly affected assets only when the CVE is in KEV and the asset is internet-facing, unless the organization opts in. One "check needed" exception without the threshold: a critical vulnerability with a public exploit (KEV, or a card at public proof of concept or stronger; EPSS alone never) on a possibly affected asset that is internet-facing **and** of business criticality critical; the recommended action is "confirm", and it is sent once per alert |

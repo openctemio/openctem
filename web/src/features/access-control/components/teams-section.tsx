@@ -35,7 +35,7 @@ import {
   DialogBody,
 } from '@/components/ui/dialog'
 import { toast } from 'sonner'
-import { Plus, Trash2, Eye, Pencil, Loader2, FolderKey } from 'lucide-react'
+import { Plus, Trash2, Eye, Loader2, FolderKey } from 'lucide-react'
 import { useSWRConfig } from 'swr'
 import {
   useGroups,
@@ -137,15 +137,10 @@ export function TeamsSection({ frame }: SectionProps) {
           title={name}
           label={t('common.rowActions.actionsFor', 'Actions for {name}', { name })}
           actions={[
+            // One entry opens the team: both used to open the same read-only sheet.
             {
-              label: t('org.teams.viewDetails', 'View details'),
+              label: t('org.teams.openTeam', 'Open team'),
               icon: Eye,
-              onClick: () => openTeam(group.id),
-            },
-            {
-              label: t('org.teams.editTeam', 'Edit team'),
-              icon: Pencil,
-              route: 'PUT /api/v1/groups/{groupId}',
               onClick: () => openTeam(group.id),
             },
             {
