@@ -29,6 +29,24 @@ type Translate = (
 ) => string
 
 /**
+ * The reason of a refused finding in plain, translated words. The API's own
+ * sentence ("validation error: this person cannot be assigned this finding")
+ * is English and starts with the name of its error class: a known reason is
+ * said in the app's language, any other loses the class prefix.
+ */
+export function plainBulkReason(reason: string | undefined, t: Translate): string | undefined {
+  if (!reason) return undefined
+  const bare = reason.replace(/^validation error:\s*/i, '')
+  if (/cannot be assigned this finding/i.test(bare)) {
+    return t(
+      'findings.bulk.reason.cannotRead',
+      'That person cannot see these findings. Choose someone on a team that owns them.'
+    )
+  }
+  return bare
+}
+
+/**
  * Turns a bulk result into what to tell the user, in the app's language.
  * `action` names what was done to each finding.
  */
@@ -58,7 +76,7 @@ export function summarizeBulkResult(
             ),
     }
   }
-  const description = reasonOf(result?.errors?.[0])
+  const description = plainBulkReason(reasonOf(result?.errors?.[0]), t)
   if (updated === 0) {
     return {
       kind: failed > 0 ? 'error' : 'warning',

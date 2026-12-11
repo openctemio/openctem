@@ -1377,21 +1377,23 @@ export default function UsersPage() {
     const isExpiringSoon = daysUntilExpiry <= 3 && daysUntilExpiry > 0
     const isExpired = daysUntilExpiry <= 0
     const date = formatDate(inv.expires_at, locale)
+    // One format in the column: the date. A date close to now is marked red and
+    // says how soon on hover; the phone card adds the word "Expires".
+    const soon = isExpiringSoon
+      ? daysUntilExpiry > 1
+        ? t('org.membersPage.expiresInOther', 'In {count} days', { count: daysUntilExpiry })
+        : t('org.membersPage.expiresInOne', 'In {count} day', { count: daysUntilExpiry })
+      : undefined
     return (
       <span
+        title={soon}
         className={`text-sm ${isExpired || isExpiringSoon ? 'text-destructive' : 'text-muted-foreground'}`}
       >
         {isExpired
           ? t('org.membersPage.expired', 'Expired')
-          : isExpiringSoon
-            ? daysUntilExpiry > 1
-              ? t('org.membersPage.expiresInOther', 'In {count} days', {
-                  count: daysUntilExpiry,
-                })
-              : t('org.membersPage.expiresInOne', 'In {count} day', { count: daysUntilExpiry })
-            : labelled
-              ? t('org.membersPage.expiresOn', 'Expires {date}', { date })
-              : date}
+          : labelled
+            ? t('org.membersPage.expiresOn', 'Expires {date}', { date })
+            : date}
       </span>
     )
   }
@@ -1830,6 +1832,7 @@ export default function UsersPage() {
         open={addUserOpen}
         onOpenChange={setAddUserOpen}
         onCreated={refreshData}
+        onInviteInstead={openInviteForm}
         canGrantAdmin={caller.isOwner}
       />
 

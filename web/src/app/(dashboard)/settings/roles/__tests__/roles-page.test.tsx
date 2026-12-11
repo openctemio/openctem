@@ -181,6 +181,21 @@ describe('Roles list', () => {
     expect(deleteRole).not.toHaveBeenCalled()
   })
 
+  it('delete of a role with no name says Untitled role, not empty quotes or an id', async () => {
+    const user = userEvent.setup()
+    rolesState.roles = [
+      OWNER,
+      role({ id: '01a24b55-aaaa', slug: 'unnamed', name: '', members_count: 4 }),
+    ]
+    show()
+    await user.click(screen.getAllByRole('button', { name: 'Actions for Untitled role' })[0])
+    await user.click(await screen.findByRole('menuitem', { name: /Delete role/ }))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent('Delete the role "Untitled role"?')
+    expect(dialog).not.toHaveTextContent('01a24b55')
+    expect(dialog).toHaveTextContent('Untitled role')
+  })
+
   it('a reader without the create permission is told the page is view only', () => {
     canMutate = false
     show()

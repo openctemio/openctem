@@ -53,7 +53,7 @@ describe('ApprovalRuleEditor', () => {
     const onSave = vi.fn()
     const user = userEvent.setup()
     render(<ApprovalRuleEditor open rule={rule()} onOpenChange={() => {}} onSave={onSave} />)
-    expect(screen.getByText('Intensity intrusive or above')).toBeInTheDocument()
+    expect(screen.getByText('Intensity Intrusive (full) or above')).toBeInTheDocument()
     expect(screen.getByText('Through: Personal API key')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Remove Origin' }))
     expect(screen.queryByText('Through: Personal API key')).not.toBeInTheDocument()

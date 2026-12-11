@@ -102,6 +102,11 @@ export interface Permission {
   name: string
   description: string
   is_active: boolean
+  /**
+   * The API's classification: true when the permission only shows data (a
+   * read that is not a secret read). Missing counts as not view-only.
+   */
+  view_only?: boolean
 }
 
 /**

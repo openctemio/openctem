@@ -21,7 +21,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useRoles } from '@/features/access-control/api/use-roles'
 import { SetupLinkResult } from '@/features/shared/components/one-time-setup-link'
-import { getErrorMessage } from '@/lib/api/error-handler'
+import { ApiClientError, getErrorMessage } from '@/lib/api/error-handler'
 import { useTranslation } from '@/context/i18n-provider'
 
 import { createTenantUser } from '../api/use-members'
@@ -36,6 +36,8 @@ interface AddUserDialogProps {
   canGrantAdmin?: boolean
   /** Called after the account is created (refresh the member list). */
   onCreated?: () => void
+  /** Offered when direct add is refused for an address on a domain the organization has not verified. */
+  onInviteInstead?: () => void
 }
 
 /**
@@ -47,6 +49,7 @@ export function AddUserDialog({
   open,
   onOpenChange,
   onCreated,
+  onInviteInstead,
   canGrantAdmin = false,
 }: AddUserDialogProps) {
   const { t } = useTranslation()
@@ -57,6 +60,8 @@ export function AddUserDialog({
   const [seeded, setSeeded] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // The refusal that has a better road: invite the person instead.
+  const [needsInvite, setNeedsInvite] = useState(false)
   // Held only in this component's state; dropped when the dialog closes.
   const [created, setCreated] = useState<CreatedTenantUser | null>(null)
 
@@ -86,6 +91,7 @@ export function AddUserDialog({
     }
     setBusy(true)
     setError(null)
+    setNeedsInvite(false)
     try {
       const res = await createTenantUser(tenantSlug, {
         email: email.trim(),
@@ -103,7 +109,17 @@ export function AddUserDialog({
       // 400 (validation, e.g. email domain not allowed), 403 (granting a role
       // you do not hold), 409 (account exists — invite instead): show the
       // server's message where the admin is looking.
-      setError(getErrorMessage(err, t('org.addUser.createFailed', 'Could not create the user')))
+      if (err instanceof ApiClientError && err.code === 'DIRECT_ADD_NEEDS_VERIFIED_DOMAIN') {
+        setNeedsInvite(true)
+        setError(
+          t(
+            'org.addUser.needsVerifiedDomain',
+            'You can add people directly only on a verified domain. Invite them instead.'
+          )
+        )
+      } else {
+        setError(getErrorMessage(err, t('org.addUser.createFailed', 'Could not create the user')))
+      }
     } finally {
       setBusy(false)
     }
@@ -208,6 +224,18 @@ export function AddUserDialog({
               <Button type="button" variant="ghost" onClick={close}>
                 {t('common.cancel', 'Cancel')}
               </Button>
+              {needsInvite && onInviteInstead && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => {
+                    close()
+                    onInviteInstead()
+                  }}
+                >
+                  {t('org.addUser.inviteInstead', 'Invite instead')}
+                </Button>
+              )}
               <Button type="submit" disabled={busy || !tenantSlug}>
                 {busy ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
