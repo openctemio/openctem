@@ -5,7 +5,6 @@
  * the guidance for a self-hosted installation where only the administrator
  * creates organizations.
  */
-import type React from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
@@ -58,11 +57,20 @@ vi.mock('../../api/use-ownership-invitations', () => ({
     mutate: vi.fn(),
   }),
 }))
-vi.mock('@/context/tenant-provider', () => ({
-  TenantProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-}))
-vi.mock('../ownership-invitations-card', () => ({
-  OwnershipInvitationsCard: () => <div data-testid="ownership-invitations-card" />,
+vi.mock('../ownership-invitations-list', () => ({
+  OwnershipInvitationsList: ({
+    onAccepted,
+  }: {
+    onAccepted: (inv: { organization_id: string }) => Promise<void>
+  }) => (
+    <button
+      type="button"
+      data-testid="ownership-invitations-list"
+      onClick={() => void onAccepted({ organization_id: 't-new' })}
+    >
+      accept
+    </button>
+  ),
 }))
 
 function options(over: Partial<OnboardingOptions> = {}): OnboardingOptions {
@@ -167,15 +175,23 @@ describe('OrganizationsHub', () => {
   it('lists the organizations waiting for the person to accept ownership', async () => {
     mocks.ownership.mockReturnValue([{ id: 'o1' }, { id: 'o2' }])
     await renderHub(options({ can_create_organization: true }))
-    expect(screen.getByTestId('ownership-invitations-card')).toBeInTheDocument()
+    expect(screen.getByTestId('ownership-invitations-list')).toBeInTheDocument()
     expect(screen.queryByTestId('ask-administrator')).not.toBeInTheDocument()
     // Answering comes first: the create form is one click away, not open.
     expect(screen.queryByRole('form', { name: /create organization/i })).not.toBeInTheDocument()
   })
 
+  it("opens the accepted organization with the account session's own call", async () => {
+    mocks.ownership.mockReturnValue([{ id: 'o1' }])
+    mocks.select.mockResolvedValue({ success: true })
+    await renderHub(options())
+    await userEvent.click(screen.getByTestId('ownership-invitations-list'))
+    await waitFor(() => expect(mocks.select).toHaveBeenCalledWith('t-new'))
+  })
+
   it('shows no waiting-organizations card when none waits', async () => {
     await renderHub(options({ can_create_organization: false }))
-    expect(screen.queryByTestId('ownership-invitations-card')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('ownership-invitations-list')).not.toBeInTheDocument()
   })
 
   it('no invitations, creation forbidden (self-hosted): asks for an administrator, offers no create', async () => {

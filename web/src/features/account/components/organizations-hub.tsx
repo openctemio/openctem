@@ -12,11 +12,11 @@ import { EntryActions } from '@/components/entry'
 import { Badge } from '@/components/ui/badge'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useTranslation } from '@/context/i18n-provider'
-import { TenantProvider } from '@/context/tenant-provider'
 import {
   onboardingAcceptAction,
   onboardingOptionsAction,
   type OnboardingOptions,
+  selectTenantAction,
 } from '@/features/auth/actions/local-auth-actions'
 import { onboardingDeclineAction } from '@/features/auth/actions/account-space-actions'
 import { ResendVerification } from '@/features/auth/components/resend-verification'
@@ -33,7 +33,7 @@ import { useProfile } from '../api'
 import { useOwnershipInvitations } from '../api/use-ownership-invitations'
 import { welcomeView } from '../lib/welcome-view'
 import { HUB_ROW, MembershipsCard } from './memberships-card'
-import { OwnershipInvitationsCard } from './ownership-invitations-card'
+import { OwnershipInvitationsList } from './ownership-invitations-list'
 import { WelcomeNotice } from './welcome-notice'
 
 interface OrganizationsHubProps {
@@ -196,11 +196,18 @@ export function OrganizationsHub({ needsSession, notice }: OrganizationsHubProps
       )}
 
       {ownershipWaiting && (
-        // The card opens the accepted organization through the organization
-        // switcher's own call, which lives in the tenant context.
-        <TenantProvider>
-          <OwnershipInvitationsCard hideWhenEmpty />
-        </TenantProvider>
+        <OwnershipInvitationsList
+          hideWhenEmpty
+          surface="section"
+          onAccepted={async (inv) => {
+            // Open the organization the person now owns, with the account
+            // session's own call. When it does not open yet (it asks for
+            // two-factor first), the page reloads and its row says the step.
+            const res = await selectTenantAction(inv.organization_id)
+            if (res.success) navigateAfterSessionChange('/', { replace: true })
+            else window.location.reload()
+          }}
+        />
       )}
 
       {memberships && memberships.length > 0 && (
