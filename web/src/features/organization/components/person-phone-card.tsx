@@ -19,10 +19,14 @@ import {
  * repeat the title: no name, or a name that is the address itself (accounts
  * created by invitation or SSO often carry the address as their name).
  */
-export function distinctAddress(name: string | undefined, email: string): string | undefined {
+export function distinctAddress(
+  name: string | null | undefined,
+  email: string | null | undefined
+): string | undefined {
   const n = name?.trim()
-  if (!n || n.toLowerCase() === email.trim().toLowerCase()) return undefined
-  return email
+  const e = email?.trim()
+  if (!n || !e || n.toLowerCase() === e.toLowerCase()) return undefined
+  return e
 }
 
 /**

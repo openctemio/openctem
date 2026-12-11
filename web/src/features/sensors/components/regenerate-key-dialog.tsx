@@ -25,7 +25,7 @@ import { OneTimeSecretField } from '@/features/shared'
 import { useRegenerateSensorKey, invalidateSensorsCache } from '@/lib/api/sensor-hooks'
 import type { Sensor } from '@/lib/api/sensor-types'
 import { SensorInstallSnippets } from './sensor-install-snippets'
-import { useOneTimeKeyGuard } from './one-time-key-guard'
+import { useOneTimeSecretGuard } from '@/features/shared/components/one-time-secret-guard'
 
 interface RegenerateKeyDialogProps {
   open: boolean
@@ -93,7 +93,7 @@ export function RegenerateKeyDialog({
     }
   }
 
-  const guard = useOneTimeKeyGuard(!!apiKey, handleClose)
+  const guard = useOneTimeSecretGuard(!!apiKey, handleClose)
 
   if (apiKey) {
     return (

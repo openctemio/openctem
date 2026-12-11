@@ -779,6 +779,8 @@
   "settings.keys.status.active": "Active",
   "settings.keys.status.expired": "Expired",
   "settings.keys.status.revoked": "Revoked",
+  "settings.keys.unknown": "Unknown",
+  "settings.keys.unnamed": "Unnamed key",
   "settings.membership.accessEnds": "Access ends",
   "settings.membership.accountHint": "Your profile, password and two-factor authentication are in your account settings.",
   "settings.membership.accountLink": "Account",
