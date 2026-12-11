@@ -74,7 +74,7 @@ each type is built from them.
 |---|---|
 | Trigger | `manual`, `finding_created`, `finding_status_changed`, `asset_discovered`, `scan_completed`, `ai_triage_completed`, `ai_triage_failed` |
 | Action | `assign_user`, `update_status` (to `confirmed` or `in_progress` only), `add_tags`, `remove_tags`, `create_ticket`, `update_ticket`, `trigger_scan`, `trigger_ai_triage`, `request_false_positive`, `request_risk_acceptance` |
-| Notification | `slack`, `teams`, `email`, `webhook` (a registered integration) |
+| Notification | `slack`, `teams`, `email`, `webhook` (a registered integration: the builder's "Send to" lists the organization's channels of that kind by name and stores the chosen one as `notification_config.integration_id`; e-mail needs none) |
 
 **Removed types.** The `schedule`, `finding_age`, `finding_updated` and
 `webhook` triggers, the `assign_team`, `update_priority`, `run_script`,

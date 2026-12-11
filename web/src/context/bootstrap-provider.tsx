@@ -16,12 +16,14 @@
 'use client'
 
 import * as React from 'react'
-import { ServerCrash, Loader2 } from 'lucide-react'
+import { ServerCrash, Loader2, Ban } from 'lucide-react'
 import { mutate as globalMutate } from '@/lib/swr-mutate'
 import { get } from '@/lib/api/client'
 import { devLog } from '@/lib/logger'
 import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/context/i18n-provider'
+import { localLogoutAction } from '@/features/auth/actions/local-auth-actions'
+import { useAuthStore } from '@/stores/auth-store'
 import { useTenant } from './tenant-provider'
 import type { TenantModulesResponse } from '@/features/integrations/api/use-tenant-modules'
 import type { RiskLevelThresholds } from '@/features/shared/types/common.types'
@@ -67,7 +69,7 @@ export interface BootstrapContextValue {
 // CONTEXT
 // ============================================
 
-const BootstrapContext = React.createContext<BootstrapContextValue | null>(null)
+export const BootstrapContext = React.createContext<BootstrapContextValue | null>(null)
 
 // ============================================
 // PROVIDER
@@ -252,6 +254,17 @@ export function BootstrapProvider({ children }: BootstrapProviderProps) {
  * permissions bug during a real outage.) The gate turns a backend failure into
  * an honest, actionable message.
  */
+/** The round icon mark at the top of a full-screen stop notice. */
+function ScreenMark({ children }: { children: React.ReactNode }) {
+  return (
+    <div
+      className="bg-destructive/10 text-destructive flex h-14 w-14 items-center justify-center rounded-full" // label-ok: an icon mark, not label text
+    >
+      {children}
+    </div>
+  )
+}
+
 /** How long to wait before retrying on our own after the server said "slow down". */
 export const RATE_LIMIT_RETRY_MS = 15_000
 
@@ -276,9 +289,9 @@ export function ConnectionErrorScreen({
 
   return (
     <main className="flex min-h-svh flex-col items-center justify-center gap-4 p-6 text-center">
-      <div className="bg-destructive/10 text-destructive flex h-14 w-14 items-center justify-center rounded-full">
+      <ScreenMark>
         <ServerCrash className="h-7 w-7" aria-hidden />
-      </div>
+      </ScreenMark>
       <div className="space-y-1">
         <h1 className="text-lg font-semibold">
           {rateLimited
@@ -308,6 +321,44 @@ export function ConnectionErrorScreen({
 }
 
 /**
+ * The organization was suspended while the person was signed in. Retrying can
+ * never help, so this says what happened (the same words as the sign-in page)
+ * and offers to sign out, instead of "can't reach the server".
+ */
+export function OrganizationSuspendedScreen() {
+  const { t } = useTranslation()
+  const clearAuth = useAuthStore((s) => s.clearAuth)
+  const [pending, setPending] = React.useState(false)
+  const signOut = () => {
+    setPending(true)
+    clearAuth()
+    void localLogoutAction('/login')
+  }
+  return (
+    <main className="flex min-h-svh flex-col items-center justify-center gap-4 p-6 text-center">
+      <ScreenMark>
+        <Ban className="h-7 w-7" aria-hidden />
+      </ScreenMark>
+      <div className="space-y-1">
+        <h1 className="text-lg font-semibold">
+          {t('auth.organizationSuspended.title', 'Organization suspended')}
+        </h1>
+        <p className="text-muted-foreground max-w-sm text-sm">
+          {t(
+            'auth.organizationSuspended.message',
+            'This organization is suspended. Contact support.'
+          )}
+        </p>
+      </div>
+      <Button onClick={signOut} disabled={pending}>
+        {pending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
+        {t('auth.welcome.signOut', 'Sign out')}
+      </Button>
+    </main>
+  )
+}
+
+/**
  * Blocks the app shell when bootstrap has definitively failed, so a backend
  * outage never surfaces as a permissions error. A successful-but-empty
  * permission set is NOT an error and passes through untouched.
@@ -322,6 +373,9 @@ export function BootstrapGate({ children }: { children: React.ReactNode }) {
   }, [refresh])
 
   if (error && isBootstrapped && !isLoading) {
+    if ((error as { code?: string }).code === 'ORGANIZATION_SUSPENDED') {
+      return <OrganizationSuspendedScreen />
+    }
     return (
       <ConnectionErrorScreen
         rateLimited={(error as { statusCode?: number }).statusCode === 429}
