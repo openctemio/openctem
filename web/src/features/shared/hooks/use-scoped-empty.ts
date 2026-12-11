@@ -21,7 +21,7 @@ export type DataReach = 'full' | 'team' | 'no_team'
  */
 export function useDataReach(enabled = true): DataReach | undefined {
   const groups = useMyGroups(enabled)
-  const roles = useMyRoles()
+  const roles = useMyRoles(enabled)
   if (!enabled || groups.isLoading || roles.isLoading || groups.isError || roles.isError) {
     return undefined
   }
