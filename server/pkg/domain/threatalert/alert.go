@@ -459,6 +459,8 @@ const (
 	ActionPatchNow       = "patch_now"
 	ActionConfirm        = "confirm"
 	ActionPatchWithinSLA = "patch_within_sla"
+	// ActionNone is the advice for a CVE its source rejected: nothing to fix.
+	ActionNone = "no_action"
 )
 
 // RecommendedAction is the one-line advice for an alert.
@@ -477,6 +479,9 @@ func RecommendedAction(tier Tier, b Breakdown) string {
 // points come from the vulnerability itself, so the advice follows the
 // evidence rather than an empty breakdown.
 func ActionFor(a *Alert, v Vuln) string {
+	if v.Rejected {
+		return ActionNone
+	}
 	if b, ok := a.ScoreParts(); ok {
 		return RecommendedAction(a.Tier, b)
 	}

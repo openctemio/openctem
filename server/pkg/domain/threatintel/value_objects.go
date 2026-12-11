@@ -115,6 +115,11 @@ type ThreatIntelEnrichment struct {
 	KEVDateAdded   *string
 	KEVDueDate     *string
 	KEVRansomware  *string
+	// EPSS and KEV are the records the figures above come from, kept so one
+	// answer can carry both the headline and the detail (model version, feed
+	// date, vendor, product). Nil when the feed has no record for the CVE.
+	EPSS *EPSSScore
+	KEV  *KEVEntry
 }
 
 // NewThreatIntelEnrichment creates a new enrichment result.

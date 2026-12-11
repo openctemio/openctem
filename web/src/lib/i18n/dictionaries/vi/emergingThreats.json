@@ -1,5 +1,6 @@
 {
   "emergingThreats.action.confirm": "Xác nhận trước: tài sản của bạn có thể bị ảnh hưởng nhưng chưa chắc phiên bản. Hãy kiểm tra phiên bản, sau đó vá hoặc đánh dấu không bị ảnh hưởng.",
+  "emergingThreats.action.no_action": "Không cần làm gì: nguồn đã bác bỏ CVE này nên không có gì để vá.",
   "emergingThreats.action.patch_now": "Vá ngay: lỗ hổng này đã bị khai thác và tài sản của bạn được xác nhận bị ảnh hưởng.",
   "emergingThreats.action.patch_within_sla": "Vá trong thời hạn SLA: hiện chưa có dấu hiệu bị khai thác.",
   "emergingThreats.actions.acknowledge": "Ghi nhận",

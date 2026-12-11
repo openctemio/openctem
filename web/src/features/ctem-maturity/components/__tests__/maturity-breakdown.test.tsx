@@ -72,7 +72,7 @@ describe('MaturityBreakdownCard', () => {
   it('does not throw when components is null (no cycles analyzed)', () => {
     const empty: MaturityBreakdown = { ...breakdown, score: 0, components: null }
     render(<MaturityBreakdownCard maturity={empty} />)
-    expect(screen.getByText('0')).toBeInTheDocument()
+    expect(screen.getByText(/Cannot be computed yet/)).toBeInTheDocument()
   })
 
   it('shows a dash for raw values and contributions on a single cycle', () => {
@@ -97,5 +97,51 @@ describe('MaturityBreakdownCard', () => {
     expect(scoreTone(90)).toBe('text-success')
     expect(scoreTone(60)).toBe('text-warning')
     expect(scoreTone(20)).toBe('text-destructive')
+  })
+})
+
+describe('MaturityBreakdownCard, parts that cannot be scored', () => {
+  const unscored: MaturityBreakdown = {
+    score: 0,
+    cycles_analyzed: 1,
+    ctem_stage_coverage: { ...breakdown.ctem_stage_coverage, covered_count: 0 },
+    components: [
+      {
+        name: 'validation_coverage',
+        raw_value: 0,
+        score: 0,
+        weight: 0,
+        contribution: 0,
+        detail: 'No finding was fixed this cycle, so this is not scored',
+        detail_code: 'no_remediation',
+      },
+      {
+        name: 'mttr_trend',
+        raw_value: 0,
+        score: 0,
+        weight: 0,
+        contribution: 0,
+        detail: 'No earlier cycle',
+        detail_code: 'no_prior_cycle',
+      },
+    ],
+  }
+
+  it('shows "Not scored" for a part with no weight, never a red 0 / 100', () => {
+    render(<MaturityBreakdownCard maturity={unscored} />)
+    expect(screen.getAllByText('Not scored')).toHaveLength(2)
+    expect(screen.queryByText('0')).toBeNull()
+    expect(screen.queryByText('/ 100')).toBeNull()
+  })
+
+  it('says the overall cannot be computed when no part was scored', () => {
+    render(<MaturityBreakdownCard maturity={unscored} />)
+    expect(screen.getByText(/Cannot be computed yet/)).toBeInTheDocument()
+  })
+
+  it('keeps the number when at least one part was scored', () => {
+    render(<MaturityBreakdownCard maturity={breakdown} />)
+    expect(screen.getByText('73')).toBeInTheDocument()
+    expect(screen.queryByText(/Cannot be computed yet/)).toBeNull()
   })
 })

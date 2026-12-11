@@ -5,6 +5,7 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
+import { FieldError, fieldErrorProps } from '@/features/shared/components/forms/field-error'
 import { Main } from '@/components/layout'
 import { PageHeader, PageStack, EmptyState } from '@/features/shared'
 import { ErrorState } from '@/features/shared/components/error-state'
@@ -21,7 +22,6 @@ import {
   ExternalLink,
   Info,
 } from 'lucide-react'
-import { toast } from 'sonner'
 import { useTenant } from '@/context/tenant-provider'
 import { useTranslation } from '@/context/i18n-provider'
 
@@ -205,20 +205,24 @@ function CVELookup() {
   const [isLookingUp, setIsLookingUp] = useState(false)
   const [result, setResult] = useState<CVEEnrichment | null>(null)
   const [lookupError, setLookupError] = useState<unknown>(null)
+  const [idError, setIdError] = useState<string | null>(null)
 
   const handleLookup = async () => {
+    // What is wrong shows under the field and clears on the next lookup, not in
+    // a toast that outlives it.
     if (!cveId.trim()) {
-      toast.error(t('threatIntel.lookup.enterId'))
+      setIdError(t('threatIntel.lookup.enterId'))
       return
     }
 
     // Validate CVE format
     const cveRegex = /^CVE-\d{4}-\d{4,}$/i
     if (!cveRegex.test(cveId.trim())) {
-      toast.error(t('threatIntel.lookup.invalidFormat'))
+      setIdError(t('threatIntel.lookup.invalidFormat'))
       return
     }
 
+    setIdError(null)
     setIsLookingUp(true)
     setLookupError(null)
     setResult(null)
@@ -250,9 +254,13 @@ function CVELookup() {
                 placeholder={t('threatIntel.lookup.placeholder')}
                 aria-label={t('threatIntel.lookup.idLabel')}
                 value={cveId}
-                onChange={(e) => setCveId(e.target.value)}
+                onChange={(e) => {
+                  setCveId(e.target.value)
+                  setIdError(null)
+                }}
                 onKeyDown={(e) => e.key === 'Enter' && handleLookup()}
                 className="ps-9"
+                {...fieldErrorProps('cve-lookup-id', idError).control}
               />
             </div>
             <Button onClick={handleLookup} disabled={isLookingUp}>
@@ -264,6 +272,7 @@ function CVELookup() {
               {t('threatIntel.lookup.button')}
             </Button>
           </div>
+          <FieldError {...fieldErrorProps('cve-lookup-id', idError).message} className="mt-2" />
         </CardContent>
       </Card>
 
@@ -307,7 +316,7 @@ function CVELookup() {
                         ? {
                             date_added: result.kev.date_added,
                             due_date: result.kev.due_date,
-                            ransomware_use: result.kev.known_ransomware_campaign_use,
+                            ransomware_use: result.kev.ransomware_use,
                             notes: result.kev.notes,
                           }
                         : null
@@ -392,7 +401,7 @@ function CVELookup() {
                   kevData={{
                     date_added: result.kev.date_added,
                     due_date: result.kev.due_date,
-                    ransomware_use: result.kev.known_ransomware_campaign_use,
+                    ransomware_use: result.kev.ransomware_use,
                     notes: result.kev.notes,
                   }}
                 />
@@ -413,10 +422,6 @@ function CVELookup() {
                       {t('threatIntel.lookup.descriptionLabel')}
                     </p>
                     <p className="text-sm text-muted-foreground">{result.kev.short_description}</p>
-                  </div>
-                  <div>
-                    <p className="text-sm font-medium">{t('threatIntel.lookup.requiredAction')}</p>
-                    <p className="text-sm text-muted-foreground">{result.kev.required_action}</p>
                   </div>
                 </div>
               </CardContent>

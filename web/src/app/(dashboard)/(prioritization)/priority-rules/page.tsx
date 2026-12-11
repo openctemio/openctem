@@ -406,8 +406,20 @@ export default function PriorityRulesPage() {
         cell: ({ row }) => (
           <Switch
             aria-label={t('prioritization.rules.activeAria', '{name} active', {
-              name: row.original.name,
+              name: nameOrUntitled(
+                row.original.name,
+                t,
+                t('prioritization.rules.untitled', 'Untitled rule')
+              ),
             })}
+            // A rule with no condition cannot be switched on: the row already says
+            // why, and the switch does not offer what would be refused.
+            disabled={!row.original.is_active && (row.original.conditions ?? []).length === 0}
+            title={
+              !row.original.is_active && (row.original.conditions ?? []).length === 0
+                ? t('prioritization.rules.addConditionFirst', 'Add a condition first')
+                : undefined
+            }
             checked={row.original.is_active}
             onCheckedChange={(checked) =>
               checked ? setActivatingRule(row.original) : void toggleActive(row.original, false)
@@ -879,7 +891,11 @@ export default function PriorityRulesPage() {
         open={!!activatingRule}
         onOpenChange={(open) => !open && setActivatingRule(null)}
         title={t('confirm.priorityRule.activateTitle', undefined, {
-          name: activatingRule?.name ?? '',
+          name: nameOrUntitled(
+            activatingRule?.name,
+            t,
+            t('prioritization.rules.untitled', 'Untitled rule')
+          ),
         })}
         desc={t('confirm.priorityRule.activateDesc')}
         confirmText={t('confirm.priorityRule.activateBtn')}

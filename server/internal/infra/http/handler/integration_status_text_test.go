@@ -1,8 +1,13 @@
 package handler
 
 import (
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+
+	integrationapp "github.com/openctemio/openctem/server/internal/app/integration"
 )
 
 // Rows written before failures were stored as codes hold the upstream error
@@ -20,5 +25,18 @@ func TestPublicStatusText(t *testing.T) {
 	}
 	if got := publicStatusText("The service refused the credentials."); got != "The service refused the credentials." {
 		t.Fatalf("a safe sentence is kept, got %q", got)
+	}
+}
+
+// A missing Azure DevOps organization is a 400 that says what to add, not a 500.
+func TestHandleServiceError_MissingAzureOrganizationIs400(t *testing.T) {
+	h := &IntegrationHandler{}
+	rec := httptest.NewRecorder()
+	h.handleServiceError(rec, fmt.Errorf("sync: %w", integrationapp.ErrSCMOrganizationRequired))
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status %d, want 400: %s", rec.Code, rec.Body.String())
+	}
+	if !strings.Contains(rec.Body.String(), "Azure DevOps organization") {
+		t.Fatalf("no fix named: %s", rec.Body.String())
 	}
 }

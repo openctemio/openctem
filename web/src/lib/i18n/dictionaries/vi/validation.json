@@ -130,7 +130,7 @@
   "validation.controls.capHint": "Phát hiện trên các tài sản được liên kết xếp thấp hơn một bậc. Tỷ lệ phần trăm chỉ để tham khảo.",
   "validation.controls.col.lastTested": "Kiểm thử gần nhất",
   "validation.controls.col.name": "Tên",
-  "validation.controls.col.reduction": "Mức giảm",
+  "validation.controls.col.reduction": "Mức giảm đã khai báo (để tham khảo)",
   "validation.controls.col.status": "Trạng thái",
   "validation.controls.col.testResult": "Kết quả kiểm thử",
   "validation.controls.col.type": "Loại",
