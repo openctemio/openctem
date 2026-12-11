@@ -1,5 +1,10 @@
 'use client'
 
+import {
+  FieldError,
+  fieldErrorProps,
+  focusFirstInvalid,
+} from '@/features/shared/components/forms/field-error'
 import { useState, useMemo, useEffect } from 'react'
 import { ColumnDef } from '@tanstack/react-table'
 import { Main } from '@/components/layout'
@@ -176,6 +181,7 @@ export default function CrownJewelsPage() {
   // Asset search for the "designate" create dialog
   const [assetSearch, setAssetSearch] = useState('')
   const [selectedAssetId, setSelectedAssetId] = useState<string>('')
+  const [designateErrors, setDesignateErrors] = useState<{ asset?: string; notes?: string }>({})
   const debouncedAssetSearch = useSearchQuery(assetSearch).term
   const [isCreateOpen, setIsCreateOpen] = useState(false)
   // Only fetch candidates while the designate dialog is open.
@@ -358,12 +364,13 @@ export default function CrownJewelsPage() {
   }
 
   const handleCreate = async () => {
-    if (!selectedAssetId) {
-      toast.error(t('crownJewels.toast.selectAsset', 'Select an asset to designate.'))
-      return
-    }
-    if (!formData.businessImpact) {
-      toast.error(t('crownJewels.toast.notesRequired', 'Enter the business impact notes.'))
+    // Both missing values are named at once, under their fields.
+    const errors: { asset?: string; notes?: string } = {}
+    if (!selectedAssetId) errors.asset = t('crownJewels.error.asset')
+    if (!formData.businessImpact.trim()) errors.notes = t('crownJewels.error.notes')
+    setDesignateErrors(errors)
+    if (errors.asset || errors.notes) {
+      focusFirstInvalid(document.querySelector('[role="dialog"]'))
       return
     }
     try {
@@ -746,9 +753,12 @@ export default function CrownJewelsPage() {
                   onChange={(e) => {
                     setAssetSearch(e.target.value)
                     setSelectedAssetId('')
+                    setDesignateErrors((d) => ({ ...d, asset: undefined }))
                   }}
                   placeholder={t('crownJewels.dialog.searchPh', 'Type to search assets...')}
+                  {...fieldErrorProps('asset-search', designateErrors.asset).control}
                 />
+                <FieldError {...fieldErrorProps('asset-search', designateErrors.asset).message} />
                 {allAssets?.data && allAssets.data.length > 0 && (
                   <div className="border rounded-md max-h-64 overflow-y-auto overscroll-contain">
                     {allAssets.data.map((a) => (
@@ -788,13 +798,18 @@ export default function CrownJewelsPage() {
                 <Textarea
                   id="businessImpact"
                   value={formData.businessImpact}
-                  onChange={(e) => setFormData({ ...formData, businessImpact: e.target.value })}
+                  onChange={(e) => {
+                    setFormData({ ...formData, businessImpact: e.target.value })
+                    setDesignateErrors((d) => ({ ...d, notes: undefined }))
+                  }}
                   placeholder={t(
                     'crownJewels.dialog.notesPh',
                     'Describe the impact if this asset is compromised...'
                   )}
                   rows={3}
+                  {...fieldErrorProps('businessImpact', designateErrors.notes).control}
                 />
+                <FieldError {...fieldErrorProps('businessImpact', designateErrors.notes).message} />
               </div>
             </div>
           </DialogBody>
