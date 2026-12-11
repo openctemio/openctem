@@ -419,9 +419,15 @@ func (h *LocalAuthHandler) writeLoginSuccess(w http.ResponseWriter, r *http.Requ
 	// it in the body lets any XSS / browser extension / analytics middleware
 	// capture the long-lived credential, enabling persistent ATO.
 	resp := LoginResponse{
-		TokenType:        "Bearer",
-		ExpiresIn:        expiresIn,
-		User:             signedInUserInfo(result.User),
+		TokenType: "Bearer",
+		ExpiresIn: expiresIn,
+		User: UserInfo{
+			ID:       result.User.ID().String(),
+			Email:    result.User.Email(),
+			Name:     result.User.Name(),
+			Theme:    result.User.Preferences().Theme,
+			Language: result.User.Preferences().Language,
+		},
 		Tenants:          tenants,
 		SuspendedTenants: suspendedTenants,
 		RecoveryCodes:    recoveryCodes,
