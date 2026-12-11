@@ -34,6 +34,7 @@ import {
 } from '@/features/api-keys/components/generate-key-dialog'
 import type { APIKey } from '@/features/api-keys/types/api-key.types'
 import { APIKeyPolicySection } from '@/features/api-keys/components/api-key-policy-card'
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { toast } from 'sonner'
 import { useTranslation } from '@/context/i18n-provider'
 import { usePermissionLabel } from '@/lib/use-permission-label'
@@ -80,7 +81,7 @@ function ExpiryCell({ k }: { k: APIKey }) {
       {k.expires_at ? (
         <RelativeTime date={k.expires_at} />
       ) : (
-        <span className="text-muted-foreground">{t('settings.keys.noExpiry', 'No expiry')}</span>
+        <EmptyCell title={t('settings.keys.noExpiry', 'No expiry')} />
       )}
       {k.exceeds_org_max && (
         <Badge
