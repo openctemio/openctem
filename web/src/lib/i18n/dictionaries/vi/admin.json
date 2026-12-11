@@ -2665,7 +2665,7 @@
   "admin.ssoSetup.domain.publish": "Bản ghi TXT cho {domain}",
   "admin.ssoSetup.domain.title": "Xác minh tên miền email",
   "admin.ssoSetup.enable.appliesNow": "Tổ chức này chưa có chủ sở hữu, nên khi lưu thay đổi có hiệu lực ngay.",
-  "admin.ssoSetup.enable.ownerApproves": "Tổ chức này đã có chủ sở hữu: khi lưu, thay đổi được gửi đến họ và chỉ có hiệu lực khi một chủ sở hữu duyệt tại Cài đặt › Duyệt SSO.",
+  "admin.ssoSetup.enable.ownerApproves": "Tổ chức này đã có chủ sở hữu: khi lưu, thay đổi được gửi đến họ và chỉ có hiệu lực khi một chủ sở hữu duyệt tại Cài đặt > Đăng nhập.",
   "admin.ssoSetup.enable.title": "Bật đăng nhập và lưu",
   "admin.ssoSetup.entra.assign": "Users and groups: gán những người và nhóm được phép đăng nhập.",
   "admin.ssoSetup.entra.claims": "Attributes & Claims: đặt Unique User Identifier (Name ID) là user.objectid với định dạng Persistent. Giữ nguyên các claim emailaddress và name.",

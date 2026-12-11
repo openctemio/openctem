@@ -101,9 +101,20 @@ function words(segment: string): string {
   return segment.replace(/[_-]+/g, ' ').trim()
 }
 
+/**
+ * Whole codes that read badly built from verb and thing: the organization's
+ * settings pages are guarded by `team:update`, which a person knows as
+ * managing the organization's settings, not changing "the team".
+ */
+const CODE_NAMES: Record<string, string> = {
+  'team:update': 'Manage organization settings',
+}
+
 /** Plain-words name of one permission code. */
 export function permissionName(code: string, t?: Translate): string {
   const tr: Translate = t ?? ((_k, fallback) => fallback ?? '')
+  const whole = CODE_NAMES[code]
+  if (whole) return tr(`common.permission.code.${code.replace(/:/g, '.')}`, whole)
   const parts = code.split(':').filter(Boolean)
   if (parts.length === 0) return code
   if (parts.length === 1) return words(parts[0])

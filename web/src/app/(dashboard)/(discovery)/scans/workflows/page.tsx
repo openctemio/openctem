@@ -1,7 +1,8 @@
 'use client'
 
 import { ActivePill } from '@/features/shared/components/active-pill'
-import { useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
+import { useDiscardPrompt } from '@/features/shared/components/forms'
 
 import { Main } from '@/components/layout'
 import type { ColumnDef } from '@tanstack/react-table'
@@ -350,9 +351,20 @@ export default function ScanWorkflowsPage() {
   }
 
   const handleCloseForm = () => {
+    formDirty.current = false
     setEditingWorkflow(null)
     setIsFormOpen(false)
   }
+  // Escape, a click outside, the X and Cancel ask before dropping what was
+  // typed; a save closes at once.
+  const formDirty = useRef(false)
+  const setFormDirty = useCallback((dirty: boolean) => {
+    formDirty.current = dirty
+  }, [])
+  const { requestClose: requestCloseForm, prompt: discardFormPrompt } = useDiscardPrompt(
+    () => formDirty.current,
+    handleCloseForm
+  )
 
   // Owner filter: tenant-owned workflows vs system templates.
   const tenantWorkflows = workflows?.data?.filter((p) => !p.is_system_template) ?? []
@@ -808,7 +820,7 @@ export default function ScanWorkflowsPage() {
       </FilterSheet>
 
       {/* Create/Edit Workflow Sheet */}
-      <Sheet open={isFormOpen} onOpenChange={handleCloseForm}>
+      <Sheet open={isFormOpen} onOpenChange={(open) => !open && requestCloseForm()}>
         <SheetContent className="w-full sm:max-w-xl lg:max-w-3xl">
           <SheetHeader>
             <SheetTitle className="flex items-center gap-2">
@@ -827,11 +839,13 @@ export default function ScanWorkflowsPage() {
             workflow={editingWorkflow}
             hasDraft={!!editingWorkflow && editingDraft}
             onSubmit={editingWorkflow ? handleUpdateWorkflow : handleCreateWorkflow}
-            onCancel={handleCloseForm}
+            onCancel={requestCloseForm}
+            onDirtyChange={setFormDirty}
             isSubmitting={creatingWorkflow || updatingWorkflow}
           />
         </SheetContent>
       </Sheet>
+      {discardFormPrompt}
 
       {/* Workflow Detail Sheet */}
       {selectedWorkflow &&

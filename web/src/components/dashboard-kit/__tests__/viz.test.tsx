@@ -427,6 +427,6 @@ describe('ItemsViz row grid', () => {
     const odd = screen.getByRole('link', { name: /Odd/ })
     expect(within(odd).getByText('Unknown')).toBeInTheDocument()
     const bare = screen.getByRole('link', { name: /Bare/ })
-    expect(within(bare).getByText('Info')).toBeInTheDocument()
+    expect(within(bare).getByText('Informational')).toBeInTheDocument()
   })
 })

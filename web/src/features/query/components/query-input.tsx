@@ -658,7 +658,7 @@ export function QueryInput({
           }
         />
       ) : local ? (
-        <LocalProblemLine problem={local} text={value} strong={localShown} row={slotted} />
+        <LocalProblemLine problem={local} strong={localShown} row={slotted} />
       ) : checking ? (
         <span>{t('queryInput.checking')}</span>
       ) : failed === value ? (
@@ -1015,19 +1015,17 @@ function QuerySyntaxHelp({ entity }: { entity: QueryEntity }) {
 /** A quote or parenthesis that does not pair up, found while typing. */
 function LocalProblemLine({
   problem,
-  text,
   strong,
   row,
 }: {
   problem: LocalProblem
-  text: string
   strong: boolean
   /** One line of a fixed height: the text is cut, in full in its title. */
   row?: boolean
 }) {
   const { t } = useTranslation()
-  const column = [...text.slice(0, problem.start)].length + 1
-  const message = `${t(`queryInput.local.${problem.code}`)} ${t('queryInput.atColumn', undefined, { column })}`
+  // No column number: it means nothing to a person typing a filter.
+  const message = t(`queryInput.local.${problem.code}`)
   return (
     <span
       className={cn(strong && 'text-destructive', row && 'min-w-0 truncate')}
@@ -1058,8 +1056,9 @@ function ProblemLine({
   const message =
     (known ? t(`queryInput.problem.${problem.code}`) : t('queryInput.problem.invalid')) +
     (DETAILED.has(problem.code) && problem.message ? ` (${problem.message})` : '') +
-    (problem.column > 0
-      ? ` ${t('queryInput.atColumn', undefined, { column: problem.column })}`
+    (problem.code === 'unknown_value' && problem.suggestions?.length
+      ? ' ' +
+        t('queryInput.tryValues', undefined, { values: problem.suggestions.slice(0, 6).join(', ') })
       : '') +
     (problem.code === 'operator_not_allowed' && problem.suggestions?.length
       ? ' ' + t('queryInput.allowedOperators', undefined, { ops: problem.suggestions.join(' ') })

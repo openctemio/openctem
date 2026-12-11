@@ -1,0 +1,5 @@
+### Fixed: an action that cannot work is offered disabled with the reason, and its refusal reads in plain words
+
+- Console: Start progress, Resolve and Reactivate on an exposure are disabled with the permission they need for a read-only person, before any dialog opens; Run now on a scan that waits for approval says so; Create Jira epic says "Connect Jira first" when no Jira is connected; Quick scan disables Start with the reason when no online sensor has the scanner; New scan saves a scan without running it (and says so) when no online sensor has its scanner, instead of creating it and then failing the start. One shared gate (`ActionGate`, built from the API's own route gates) decides each.
+- API: creating a campaign epic with no Jira connected answers `NO_TICKETING_INTEGRATION` (HTTP 400, as before) so the console words it in the reader's language; a refused approval is worded per reason (own asset, own request, assignee), never as the server's lowercase sentence.
+- Docs: none (correctness fix of existing pages and error wording)
