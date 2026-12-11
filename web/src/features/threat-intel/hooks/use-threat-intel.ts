@@ -1,7 +1,7 @@
 'use client'
 
 import useSWR from 'swr'
-import { get, post, patch } from '@/lib/api/client'
+import { get } from '@/lib/api/client'
 import { threatIntelEndpoints } from '@/lib/api/endpoints'
 import { usePermissions, Permission } from '@/lib/permissions'
 import type {
@@ -12,7 +12,6 @@ import type {
   KEVStats,
   CVEEnrichment,
   ThreatIntelSource,
-  SetSyncEnabledRequest,
   ThreatIntelStats,
 } from '@/lib/api/threatintel-types'
 
@@ -139,26 +138,6 @@ export function useSyncStatus(tenantId: string | null, source: ThreatIntelSource
     error,
     mutate,
   }
-}
-
-/**
- * Trigger sync for a source
- */
-export async function triggerSync(source: ThreatIntelSource): Promise<SyncStatus> {
-  // Source travels in the body; the API is POST /sync (no per-source path).
-  return post<SyncStatus>(threatIntelEndpoints.triggerSync(), { source })
-}
-
-/**
- * Enable/disable sync for a source
- */
-export async function setSyncEnabled(
-  source: ThreatIntelSource,
-  enabled: boolean
-): Promise<SyncStatus> {
-  return patch<SyncStatus>(threatIntelEndpoints.setSyncEnabled(source), {
-    enabled,
-  } as SetSyncEnabledRequest)
 }
 
 // ============================================
