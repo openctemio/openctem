@@ -15,6 +15,9 @@ describe('distinctAddress', () => {
     expect(distinctAddress(undefined, 'person@example.com')).toBeUndefined()
     // An account whose name is its address: once, not twice.
     expect(distinctAddress(' Person@Example.com ', 'person@example.com')).toBeUndefined()
+    // A row the reader is not given the address of: nothing to show, no crash.
+    expect(distinctAddress('Example Person', undefined)).toBeUndefined()
+    expect(distinctAddress(null, null)).toBeUndefined()
   })
 })
 
