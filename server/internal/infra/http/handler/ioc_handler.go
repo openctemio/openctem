@@ -202,6 +202,17 @@ func (h *IOCHandler) Create(w http.ResponseWriter, r *http.Request) {
 		ind.SourceFindingID = &fid
 	}
 
+	// The same indicator (type and normalized value) is one indicator: a second
+	// add is answered with the one that exists, never a second "created" with
+	// an id nothing stores. The first record keeps its own source and
+	// confidence.
+	cand := []ioc.Candidate{{Type: ind.Type, Normalized: ind.Normalized}}
+	if existing, err := h.repo.FindActiveByValues(r.Context(), tenantID, cand); err == nil && len(existing) > 0 {
+		apierror.Conflict("This indicator already exists.").
+			WithDetails(map[string]string{"existing_id": existing[0].ID.String()}).WriteJSON(w)
+		return
+	}
+
 	if err := h.repo.Create(r.Context(), ind); err != nil {
 		h.logger.Error("create ioc failed",
 			"tenant_id", tenantID.String(),
@@ -211,6 +222,11 @@ func (h *IOCHandler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// An earlier, switched-off indicator of the same value is switched on again
+	// by Create: answer with the row that is stored, not the unsaved copy.
+	if stored, err := h.repo.FindActiveByValues(r.Context(), tenantID, cand); err == nil && len(stored) > 0 {
+		ind = stored[0]
+	}
 	writeIOCResponse(w, http.StatusCreated, ind)
 }
 

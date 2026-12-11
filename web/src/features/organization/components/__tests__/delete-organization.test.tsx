@@ -104,7 +104,9 @@ describe('DeleteOrganization', () => {
     const box = screen.getByTestId('delete-impact')
     expect(box).toHaveTextContent('Who and what is affected')
     expect(box).toHaveTextContent('3 members lose access')
-    expect(box).toHaveTextContent('1,284 assets, 1 finding,')
+    // The deletion takes everything of any status: a count of some of it would understate it.
+    expect(box).toHaveTextContent('every asset and finding of any status')
+    expect(box.textContent).not.toMatch(/\d+ (assets?|findings?)/)
   })
 
   it('names no number the server did not return', async () => {
@@ -115,7 +117,7 @@ describe('DeleteOrganization', () => {
     await user.click(screen.getByRole('button', { name: /delete organization/i }))
     const box = screen.getByTestId('delete-impact')
     expect(box).toHaveTextContent('every member loses access')
-    expect(box).toHaveTextContent('every asset, finding')
+    expect(box).toHaveTextContent('every asset and finding of any status')
     expect(box.textContent).not.toMatch(/\d+ (members?|assets?|findings?)/)
   })
 })

@@ -20,6 +20,8 @@
   "wordlists.edit": "Sửa",
   "wordlists.emptyDescription": "Thêm các từ mà tên máy chủ của bạn dùng, như mã chi nhánh, tên sản phẩm hoặc từ địa phương. Việc khám phá đã dùng danh sách của nền tảng và các từ học được từ tên của bạn.",
   "wordlists.emptyTitle": "Chưa có danh sách",
+  "wordlists.error.name": "Hãy đặt tên cho danh sách.",
+  "wordlists.error.text": "Hãy thêm ít nhất một từ, mỗi dòng một từ, hoặc tải lên tệp .txt.",
   "wordlists.field.description": "Mô tả",
   "wordlists.field.enabled": "Dùng khi khám phá tên miền con",
   "wordlists.field.labels": "Nhãn",

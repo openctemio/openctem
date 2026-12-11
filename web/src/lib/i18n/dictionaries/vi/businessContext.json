@@ -22,6 +22,7 @@
   "businessContext.services.empty.noMatchDesc": "Xóa bộ lọc để xem mọi dịch vụ.",
   "businessContext.services.empty.none": "Chưa có dịch vụ kinh doanh",
   "businessContext.services.empty.noneDesc": "Tạo một dịch vụ để bắt đầu.",
+  "businessContext.services.error.name": "Hãy nhập tên cho dịch vụ kinh doanh.",
   "businessContext.services.form.availability": "Tính sẵn sàng (%)",
   "businessContext.services.form.cancel": "Hủy",
   "businessContext.services.form.compliance": "Phạm vi tuân thủ",
@@ -55,7 +56,6 @@
   "businessContext.services.toast.created": "Đã tạo dịch vụ kinh doanh.",
   "businessContext.services.toast.deleteFailed": "Không xóa được dịch vụ kinh doanh.",
   "businessContext.services.toast.deleted": "Đã xóa dịch vụ kinh doanh.",
-  "businessContext.services.toast.nameRequired": "Cần nhập tên.",
   "businessContext.services.toast.saveFailed": "Không lưu được dịch vụ kinh doanh.",
   "businessContext.services.toast.updated": "Đã cập nhật dịch vụ kinh doanh.",
   "businessContext.tolerance.badge": "Chấp nhận rủi ro: {level}",
@@ -91,6 +91,9 @@
   "businessContext.units.empty.noMatchDesc": "Hãy thử đổi từ khóa hoặc bộ lọc.",
   "businessContext.units.empty.none": "Chưa có đơn vị kinh doanh",
   "businessContext.units.empty.noneDesc": "Tạo đơn vị kinh doanh để gắn tài sản vào tổ chức.",
+  "businessContext.units.error.name": "Hãy nhập tên cho đơn vị kinh doanh.",
+  "businessContext.units.error.owner": "Hãy nhập tên người sở hữu.",
+  "businessContext.units.error.ownerEmail": "Hãy nhập địa chỉ email của người sở hữu.",
   "businessContext.units.export.assets": "Tài sản",
   "businessContext.units.export.criticality": "Mức độ quan trọng",
   "businessContext.units.export.description": "Mô tả",
@@ -145,7 +148,6 @@
   "businessContext.units.toast.created": "Đã tạo đơn vị kinh doanh.",
   "businessContext.units.toast.deleteFailed": "Không xóa được đơn vị kinh doanh.",
   "businessContext.units.toast.deleted": "Đã xóa đơn vị kinh doanh.",
-  "businessContext.units.toast.required": "Hãy điền đủ các trường bắt buộc.",
   "businessContext.units.toast.updateFailed": "Không cập nhật được đơn vị kinh doanh.",
   "businessContext.units.toast.updated": "Đã cập nhật đơn vị kinh doanh."
 }

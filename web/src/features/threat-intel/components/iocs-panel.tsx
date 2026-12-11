@@ -12,7 +12,14 @@
  */
 
 import { ActivePill } from '@/features/shared/components/active-pill'
-import { useMemo, useState } from 'react'
+import {
+  FieldError,
+  fieldErrorProps,
+  focusFirstInvalid,
+} from '@/features/shared/components/forms/field-error'
+import { DialogSubmitError } from '@/components/ui/dialog-submit-error'
+import { iocFormatProblem } from '../lib/ioc-format'
+import { useMemo, useRef, useState } from 'react'
 import Link from '@/components/link'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Plus, Eye, Trash2, ShieldAlert, Loader2, AlertCircle, RefreshCw, Copy } from 'lucide-react'
@@ -516,23 +523,38 @@ function CreateIOCDialog({
   const [source, setSource] = useState<IOCSource>('manual')
   const [confidence, setConfidence] = useState('75')
 
+  const [fieldErrors, setFieldErrors] = useState<{ value?: string; confidence?: string }>({})
+  const [submitError, setSubmitError] = useState<string | null>(null)
+  const formRef = useRef<HTMLDivElement>(null)
+
   const reset = () => {
     setType('ip')
     setValue('')
     setSource('manual')
     setConfidence('75')
+    setFieldErrors({})
+    setSubmitError(null)
   }
 
   const handleSubmit = async () => {
+    const errors: { value?: string; confidence?: string } = {}
     if (!value.trim()) {
-      toast.error(t('threatIntel.iocs.create.valueRequired', 'Value is required'))
-      return
+      errors.value = t('threatIntel.iocs.create.valueRequired', 'Enter a value for the indicator.')
+    } else {
+      const problem = iocFormatProblem(type, value)
+      if (problem) errors.value = t(problem)
     }
     const conf = Number(confidence)
-    if (Number.isNaN(conf) || conf < 0 || conf > 100) {
-      toast.error(
-        t('threatIntel.iocs.create.confidenceRange', 'Confidence must be between 0 and 100')
+    if (confidence.trim() === '' || Number.isNaN(conf) || conf < 0 || conf > 100) {
+      errors.confidence = t(
+        'threatIntel.iocs.create.confidenceRange',
+        'Confidence is a number from 0 to 100.'
       )
+    }
+    setFieldErrors(errors)
+    setSubmitError(null)
+    if (errors.value || errors.confidence) {
+      focusFirstInvalid(formRef.current)
       return
     }
     const payload: CreateIOCInput = {
@@ -549,9 +571,17 @@ function CreateIOCDialog({
       onOpenChange(false)
       onCreated()
     } catch (err) {
-      toast.error(
-        getErrorMessage(err, t('threatIntel.iocs.create.addFailed', 'Failed to add indicator'))
-      )
+      if ((err as { statusCode?: number }).statusCode === 409) {
+        // The same indicator is already in the list: say so beside the value.
+        setFieldErrors({
+          value: t('threatIntel.iocs.create.exists', 'This indicator already exists in the list.'),
+        })
+        focusFirstInvalid(formRef.current)
+      } else {
+        setSubmitError(
+          getErrorMessage(err, t('threatIntel.iocs.create.addFailed', 'Failed to add indicator'))
+        )
+      }
     } finally {
       setSubmitting(false)
     }
@@ -570,7 +600,7 @@ function CreateIOCDialog({
           </DialogDescription>
         </DialogHeader>
         <DialogBody>
-          <div className="space-y-4 py-2">
+          <div ref={formRef} className="space-y-4 py-2">
             <div className="space-y-2">
               <Label htmlFor="ioc-type">{t('threatIntel.iocs.create.type', 'Type')}</Label>
               <Select value={type} onValueChange={(v) => setType(v as IOCType)}>
@@ -591,9 +621,14 @@ function CreateIOCDialog({
               <Input
                 id="ioc-value"
                 value={value}
-                onChange={(e) => setValue(e.target.value)}
+                onChange={(e) => {
+                  setValue(e.target.value)
+                  setFieldErrors((f) => ({ ...f, value: undefined }))
+                }}
                 placeholder={t('threatIntel.iocs.create.valuePlaceholder', 'e.g. 203.0.113.10')}
+                {...fieldErrorProps('ioc-value', fieldErrors.value).control}
               />
+              <FieldError {...fieldErrorProps('ioc-value', fieldErrors.value).message} />
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
@@ -621,19 +656,27 @@ function CreateIOCDialog({
                   min={0}
                   max={100}
                   value={confidence}
-                  onChange={(e) => setConfidence(e.target.value)}
+                  onChange={(e) => {
+                    setConfidence(e.target.value)
+                    setFieldErrors((f) => ({ ...f, confidence: undefined }))
+                  }}
+                  {...fieldErrorProps('ioc-confidence', fieldErrors.confidence).control}
+                />
+                <FieldError
+                  {...fieldErrorProps('ioc-confidence', fieldErrors.confidence).message}
                 />
               </div>
             </div>
           </div>
         </DialogBody>
+        <DialogSubmitError message={submitError} />
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>
             {t('threatIntel.iocs.create.cancel', 'Cancel')}
           </Button>
           <Button onClick={handleSubmit} disabled={submitting}>
             {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
-            {t('threatIntel.iocs.create.submit', 'Add IOC')}
+            {t('threatIntel.iocs.create.submit', 'Add indicator')}
           </Button>
         </DialogFooter>
       </DialogContent>

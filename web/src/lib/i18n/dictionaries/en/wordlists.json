@@ -20,6 +20,8 @@
   "wordlists.edit": "Edit",
   "wordlists.emptyDescription": "Add the words your host names use, such as branch codes, product names or local words. Discovery already uses a platform list and the words learned from your names.",
   "wordlists.emptyTitle": "No lists yet",
+  "wordlists.error.name": "Give the list a name.",
+  "wordlists.error.text": "Add at least one word, one per line, or upload a .txt file.",
   "wordlists.field.description": "Description",
   "wordlists.field.enabled": "Use in subdomain discovery",
   "wordlists.field.labels": "Labels",

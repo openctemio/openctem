@@ -46,7 +46,7 @@ export function AddMemberToRoleDialog({
     members: tenantMembers,
     isLoading: isLoadingMembers,
     isError: isMembersError,
-  } = useMembers(currentTenant?.slug)
+  } = useMembers(currentTenant?.slug, { account: 'person' })
   const { bulkAssignMembers, isAssigning } = useBulkAssignRoleMembers(role?.id || null)
 
   // Combined loading state

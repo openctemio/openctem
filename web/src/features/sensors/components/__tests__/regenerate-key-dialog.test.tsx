@@ -54,7 +54,7 @@ describe('RegenerateKeyDialog one-time key', () => {
     fireEvent.pointerUp(document.body)
     fireEvent.click(document.body)
     expect(onOpenChange).not.toHaveBeenCalled()
-    expect(screen.queryByText('Did you copy the key?')).not.toBeInTheDocument()
+    expect(screen.queryByText('Close without copying the key?')).not.toBeInTheDocument()
     expect(screen.getByText('New API key')).toBeInTheDocument()
   })
 
@@ -62,7 +62,7 @@ describe('RegenerateKeyDialog one-time key', () => {
     const onOpenChange = vi.fn()
     const user = await openKeyScreen(onOpenChange)
     await user.keyboard('{Escape}')
-    expect(await screen.findByText('Did you copy the key?')).toBeInTheDocument()
+    expect(await screen.findByText('Close without copying the key?')).toBeInTheDocument()
     expect(onOpenChange).not.toHaveBeenCalled()
     await user.click(screen.getByRole('button', { name: 'Close anyway' }))
     await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false))

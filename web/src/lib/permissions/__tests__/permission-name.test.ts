@@ -19,6 +19,10 @@ describe('permissionName', () => {
     }
   })
 
+  it('names the organization settings permission as managing settings, not changing the team', () => {
+    expect(permissionName('team:update')).toBe('Manage organization settings')
+  })
+
   it('still reads a code added later', () => {
     expect(permissionName('widgets:big_things:archive')).toBe('Archive widgets big things')
   })

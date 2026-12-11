@@ -22,6 +22,7 @@ import { ApprovedPublishersCard } from '@/features/mcp-oauth/components/approved
 import { ConnectPanel } from '@/features/mcp-oauth/components/connect-panel'
 import { ConnectionsList } from '@/features/mcp-oauth/components/connections-list'
 import { McpPolicyCard } from '@/features/mcp-oauth/components/mcp-policy-card'
+import { McpOffNotice } from '@/features/mcp-oauth/components/mcp-off-notice'
 import { McpStatusStrip } from '@/features/mcp-oauth/components/mcp-status-strip'
 import { OrgClientsCard } from '@/features/mcp-oauth/components/org-clients-card'
 import { UnverifiedAppsCard } from '@/features/mcp-oauth/components/unverified-apps-card'
@@ -101,6 +102,9 @@ export default function MCPSettingsPage() {
         </PageHeader>
 
         {policy.data && <McpStatusStrip policy={policy.data} />}
+        {policy.data && !policy.data.enabled && (
+          <McpOffNotice canTurnOn={canWritePolicy} onOpenPolicy={() => setTab('policy')} />
+        )}
 
         {available.length === 1 ? (
           connect

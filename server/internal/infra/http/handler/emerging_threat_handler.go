@@ -141,17 +141,21 @@ type EmergingThreatEvent struct {
 // EmergingThreatDetail is one alert as the viewer sees it.
 type EmergingThreatDetail struct {
 	EmergingThreatSummary
-	RecommendedAction string                `json:"recommended_action" enums:"patch_now,confirm,patch_within_sla"`
-	Description       string                `json:"description"`
-	CVSSScore         *float64              `json:"cvss_score"`
-	PublishedAt       *time.Time            `json:"published_at"`
-	KEVDateAdded      string                `json:"kev_date_added"`
-	StateReason       string                `json:"state_reason"`
-	StateNote         string                `json:"state_note"`
-	StateChangedAt    *time.Time            `json:"state_changed_at"`
-	SuppressedUntil   *time.Time            `json:"suppressed_until"`
-	CanSuppress       bool                  `json:"can_suppress"`
-	Assets            []EmergingThreatAsset `json:"assets"`
+	RecommendedAction string `json:"recommended_action" enums:"patch_now,confirm,patch_within_sla,no_action"`
+	// Rejected: the source withdrew this CVE. Its alerts are closed with the
+	// reason rejected_upstream; one still open (a race, or a row older than the
+	// rule) reads as "no action" until the next planner pass closes it.
+	Rejected        bool                  `json:"rejected"`
+	Description     string                `json:"description"`
+	CVSSScore       *float64              `json:"cvss_score"`
+	PublishedAt     *time.Time            `json:"published_at"`
+	KEVDateAdded    string                `json:"kev_date_added"`
+	StateReason     string                `json:"state_reason"`
+	StateNote       string                `json:"state_note"`
+	StateChangedAt  *time.Time            `json:"state_changed_at"`
+	SuppressedUntil *time.Time            `json:"suppressed_until"`
+	CanSuppress     bool                  `json:"can_suppress"`
+	Assets          []EmergingThreatAsset `json:"assets"`
 	// AssetGroups is the same assets as one row per host, by tier (confirmed,
 	// likely, possible; a tier without an asset is left out).
 	AssetGroups []EmergingThreatAssetGroup `json:"asset_groups"`
@@ -190,7 +194,7 @@ func toEmergingSummary(a *threatalert.Alert) EmergingThreatSummary {
 }
 
 func toEmergingDetail(d *threatalert.Detail) EmergingThreatDetail {
-	out := EmergingThreatDetail{EmergingThreatSummary: toEmergingSummary(&d.Alert),
+	out := EmergingThreatDetail{EmergingThreatSummary: toEmergingSummary(&d.Alert), Rejected: d.Vuln.Rejected,
 		RecommendedAction: threatalert.ActionFor(&d.Alert, d.Vuln),
 		Description:       threatalert.PlainText(d.Vuln.Description, 1000), CVSSScore: d.Vuln.CVSSScore,
 		PublishedAt: d.Vuln.Published, StateReason: d.Alert.StateReason, StateNote: d.Alert.StateNote,

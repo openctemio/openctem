@@ -33,14 +33,17 @@ func renderShippedTemplates(t *testing.T, dir string) *sensorapp.RenderedTemplat
 
 // The YAML template told operators to edit /app/configs/agent-templates/yaml.tmpl,
 // a directory the image no longer ships (RFC-023 moved it to
-// configs/sensor-products; the old one is only a fallback).
+// configs/sensor-products; the old one is only a fallback). The text a user
+// copies no longer names a template file at all (it is internal to the API
+// host), so the check is that it never points at the old directory and, when
+// it names a configs/ path, that path is the current one.
 func TestSensorConfigTemplates_PointAtTheCurrentTemplateDirectory(t *testing.T) {
 	out := renderShippedTemplates(t, "../../configs/sensor-products")
 	if strings.Contains(out.YAML, "agent-templates") {
 		t.Errorf("yaml template still points operators at configs/agent-templates:\n%s", out.YAML)
 	}
-	if !strings.Contains(out.YAML, "configs/sensor-products/sensor/yaml.tmpl") {
-		t.Errorf("yaml template should name the file to edit (configs/sensor-products/sensor/yaml.tmpl):\n%s", out.YAML)
+	if strings.Contains(out.YAML, "configs/") && !strings.Contains(out.YAML, "configs/sensor-products/") {
+		t.Errorf("yaml template names a configs/ path other than configs/sensor-products:\n%s", out.YAML)
 	}
 }
 

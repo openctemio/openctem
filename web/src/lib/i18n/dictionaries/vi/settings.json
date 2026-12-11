@@ -779,6 +779,8 @@
   "settings.keys.status.active": "Đang hoạt động",
   "settings.keys.status.expired": "Đã hết hạn",
   "settings.keys.status.revoked": "Đã thu hồi",
+  "settings.keys.unknown": "Không rõ",
+  "settings.keys.unnamed": "Khóa chưa đặt tên",
   "settings.membership.accessEnds": "Quyền truy cập kết thúc",
   "settings.membership.accountHint": "Hồ sơ, mật khẩu và xác thực hai lớp nằm trong phần cài đặt tài khoản của bạn.",
   "settings.membership.accountLink": "Tài khoản",

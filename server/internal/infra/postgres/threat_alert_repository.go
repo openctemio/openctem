@@ -557,6 +557,22 @@ func (r *ThreatAlertRepository) ResolveVuln(ctx context.Context, vulnID, reason 
 	return int(n), nil
 }
 
+// ResolveRejected (see threatalert.PlannerStore). The record status is the
+// one rule vulnevent.IsRejected applies (rejected, withdrawn).
+func (r *ThreatAlertRepository) ResolveRejected(ctx context.Context, reason string, at time.Time) (int, error) {
+	res, err := r.db.ExecContext(ctx, `
+		UPDATE threat_alerts a SET state = 'resolved', state_reason = $1, resolved_at = $2, state_changed_at = $2,
+			state_changed_by = NULL, digest_pending = true, updated_at = now()
+		WHERE a.state IN `+openAlertStates+`
+		  AND EXISTS (SELECT 1 FROM cve_records r WHERE r.cve_id = a.vuln_id AND LOWER(r.status) IN ('rejected', 'withdrawn'))`,
+		reason, at)
+	if err != nil {
+		return 0, fmt.Errorf("resolve rejected: %w", err)
+	}
+	n, _ := res.RowsAffected()
+	return int(n), nil
+}
+
 // PendingImmediate (see threatalert.PlannerStore).
 func (r *ThreatAlertRepository) PendingImmediate(ctx context.Context, tenantID shared.ID) ([]*threatalert.Alert, error) {
 	rows, err := r.db.QueryContext(ctx, `SELECT `+alertColumns+` FROM threat_alerts a

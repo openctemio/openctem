@@ -92,6 +92,15 @@ func NewConsoleWebAuthn(cfg WebAuthnConfig) (*webauthn.WebAuthn, error) {
 // EnableWebAuthn turns on console WebAuthn. settings stores the policy.
 func (s *Service) EnableWebAuthn(rp *webauthn.WebAuthn, factors admin.FactorRepository, settings platformsetting.Repository) {
 	s.webauthn = rp
+	s.SetFactorStore(factors, settings)
+}
+
+// SetFactorStore wires the store of the second factors beside the
+// authenticator app (recovery codes, security keys) and the console MFA
+// policy. Recovery codes need only this: they work on a console without
+// security keys (no ADMIN_PUBLIC_URL), so an administrator who loses the
+// phone still has a way back in.
+func (s *Service) SetFactorStore(factors admin.FactorRepository, settings platformsetting.Repository) {
 	s.factors = factors
 	s.settings = settings
 }
@@ -184,6 +193,14 @@ func (s *Service) FactorStatus(ctx context.Context, a *admin.AdminUser) (admin.F
 	} else if !errors.Is(err, admin.ErrCredentialsNotFound) {
 		return st, err
 	}
+	if s.factors == nil {
+		return st, nil
+	}
+	// Recovery codes count with or without security keys.
+	var err error
+	if st.RecoveryCodesLeft, err = s.factors.CountRecoveryCodes(ctx, a.ID()); err != nil {
+		return st, err
+	}
 	if !s.WebAuthnEnabled() {
 		return st, nil
 	}
@@ -192,9 +209,6 @@ func (s *Service) FactorStatus(ctx context.Context, a *admin.AdminUser) (admin.F
 		return st, err
 	}
 	st.WebAuthnCount = len(creds)
-	if st.RecoveryCodesLeft, err = s.factors.CountRecoveryCodes(ctx, a.ID()); err != nil {
-		return st, err
-	}
 	p, _, err := s.MFAPolicy(ctx)
 	if err != nil {
 		return st, err

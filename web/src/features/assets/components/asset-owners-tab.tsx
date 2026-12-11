@@ -328,6 +328,8 @@ export function AssetOwnersTab({ assetId }: AssetOwnersTabProps) {
       include: 'user',
       per_page: String(PICKER_PAGE_SIZE),
       status: PICKER_MEMBER_STATUS,
+      // People only: a service account is not an owner a person can ask.
+      account: 'person',
     })
     if (debouncedSearch.trim()) {
       params.set('search', debouncedSearch.trim())

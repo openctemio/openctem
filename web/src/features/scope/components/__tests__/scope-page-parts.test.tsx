@@ -349,7 +349,7 @@ describe('Put out of scope', () => {
     await user.type(screen.getByLabelText('What'), '203.0.113.0/24')
     expect(screen.getByText(/Detected: IP range/)).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Request exclusion' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent(/Say why/)
+    expect(await screen.findByRole('alert')).toHaveTextContent(/Say why scans must skip it/)
     await user.type(screen.getByLabelText('Reason'), 'partner')
     await user.type(screen.getByLabelText('Ends after (days, optional)'), '30')
     await user.click(screen.getByRole('button', { name: 'Request exclusion' }))

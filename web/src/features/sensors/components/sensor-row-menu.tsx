@@ -1,5 +1,6 @@
 'use client'
 
+import { sensorName } from '../lib/format'
 import { Ban, Eye, KeyRound, Power, PowerOff, Settings, Trash2 } from 'lucide-react'
 
 import { useTranslation } from '@/context/i18n-provider'
@@ -84,8 +85,10 @@ export function SensorRowMenu({ sensor, ...on }: { sensor: Sensor } & SensorRowH
     })
   return (
     <DataTableRowActions
-      title={sensor.name}
-      label={t('common.rowActions.actionsFor', 'Actions for {name}', { name: sensor.name })}
+      title={sensorName(sensor, t)}
+      label={t('common.rowActions.actionsFor', 'Actions for {name}', {
+        name: sensorName(sensor, t),
+      })}
       actions={actions}
     />
   )

@@ -205,10 +205,18 @@ func cveListStatement(q vulnerability.CVEListQuery) (string, []any, pagination.P
 		SELECT agg.*,
 			(v.id IS NOT NULL) AS in_catalog,
 			COALESCE(v.title, '') AS title,
+			-- Severity and score come from one record per CVE: the catalog row, else
+			-- the CVE corpus the catalog is filled from (the record the emerging
+			-- threat page reads), else what the organization's findings report.
+			-- Never a label from one source beside a score from another.
 			CASE WHEN v.severity IN ('critical', 'high', 'medium', 'low', 'info') THEN v.severity
+				WHEN cr.severity IN ('critical', 'high', 'medium', 'low', 'info') THEN cr.severity
 				ELSE (ARRAY['critical','high','medium','low','info','unknown']::text[])[agg.sev_rank] END AS severity,
-			COALESCE(v.cvss_score, agg.f_cvss) AS cvss,
-			COALESCE(v.cvss_version, '') AS cvss_version,
+			CASE WHEN v.severity IN ('critical', 'high', 'medium', 'low', 'info') THEN COALESCE(v.cvss_score, agg.f_cvss)
+				WHEN cr.severity IN ('critical', 'high', 'medium', 'low', 'info') THEN COALESCE(cr.cvss_score, agg.f_cvss)
+				ELSE COALESCE(v.cvss_score, agg.f_cvss) END AS cvss,
+			CASE WHEN v.severity IN ('critical', 'high', 'medium', 'low', 'info') THEN COALESCE(v.cvss_version, '')
+				ELSE COALESCE(cr.cvss_version, v.cvss_version, '') END AS cvss_version,
 			COALESCE(v.epss_score, agg.f_epss) AS epss,
 			v.epss_percentile AS epss_pct,
 			-- Known exploited: in the CISA KEV catalog, or a finding of the
@@ -225,6 +233,7 @@ func cveListStatement(q vulnerability.CVEListQuery) (string, []any, pagination.P
 			al.id AS em_id, al.level AS em_level, al.state AS em_state
 		FROM agg
 		LEFT JOIN vulnerabilities v ON v.cve_id = agg.cve_id
+		LEFT JOIN cve_records cr ON cr.cve_id = agg.cve_id
 		LEFT JOIN kev_catalog k ON k.cve_id = agg.cve_id
 		LEFT JOIN LATERAL (
 			SELECT ta.id::text AS id, ta.level, ta.state FROM threat_alerts ta
