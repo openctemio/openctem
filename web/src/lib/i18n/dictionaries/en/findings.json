@@ -522,7 +522,7 @@
   "findings.closureReview.reopened": "Reopened. The finding is open again.",
   "findings.closureReview.scan": "Scan {id}",
   "findings.closureReview.selectedNoun": "selected",
-  "findings.closureReview.skipped": "{count} were not changed: seen again, changed by someone, or no longer yours to decide.",
+  "findings.closureReview.skipped": "{count, plural, one {# was not changed: seen again, changed by someone, or no longer yours to decide.} other {# were not changed: seen again, changed by someone, or no longer yours to decide.}}",
   "findings.closureReview.tabAutoClosed": "Recently auto-closed",
   "findings.closureReview.tabReady": "Ready to close",
   "findings.closureReview.title": "Ready to close",
