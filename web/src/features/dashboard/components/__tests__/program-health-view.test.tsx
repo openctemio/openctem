@@ -7,6 +7,7 @@ let summary: Hook
 let rest: Hook
 let mttrHook: Hook | undefined
 let qualityHook: Hook | undefined
+let trendHook: Hook | undefined
 const executiveSpy = vi.fn()
 
 vi.mock('../../hooks/use-ctem-dashboard', () => ({
@@ -16,7 +17,7 @@ vi.mock('../../hooks/use-ctem-dashboard', () => ({
   },
   useMttrAnalytics: () => mttrHook ?? rest,
   useDataQuality: () => qualityHook ?? rest,
-  useRiskTrend: () => rest,
+  useRiskTrend: () => trendHook ?? rest,
   useValidationCoverage: () => rest,
 }))
 vi.mock('../program-metrics-section', () => ({ ProgramMetricsSection: () => null }))
@@ -36,6 +37,7 @@ describe('ProgramHealthView', () => {
     rest = { ...idle }
     mttrHook = undefined
     qualityHook = undefined
+    trendHook = undefined
   })
 
   it('sends the selected period (default 90 days) to the executive summary', () => {
@@ -146,5 +148,19 @@ describe('ProgramHealthView', () => {
     const { container } = render(<ProgramHealthView />)
     expect(container.querySelectorAll('[data-slot="card"]')).toHaveLength(0)
     expect(screen.queryByText('On track')).toBeNull()
+  })
+
+  it('reads a fall in open findings as words, never "-922 open"', () => {
+    summary = { ...idle, data: { ...data, findings_total: 100 } }
+    trendHook = {
+      ...idle,
+      data: [
+        { date: '2026-09-22', findings_open: 1022 },
+        { date: '2026-12-06', findings_open: 100 },
+      ],
+    }
+    render(<ProgramHealthView />)
+    expect(screen.queryByText(/-922 open/)).toBeNull()
+    expect(screen.getByText(/922 fewer open than at the start/)).toBeTruthy()
   })
 })

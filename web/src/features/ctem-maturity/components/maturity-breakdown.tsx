@@ -41,8 +41,18 @@ function formatNumber(v: number, locale: string, digits: number): string {
   return new Intl.NumberFormat(locale, { maximumFractionDigits: digits }).format(v)
 }
 
+/**
+ * A component the score does not use this cycle (nothing to measure: no fix
+ * to prove, no earlier cycle) has weight 0. Its 0 is "no data", never a failing
+ * mark, so it reads "Not scored".
+ */
+export function isScored(c: Pick<MaturityComponent, 'weight'>): boolean {
+  return c.weight > 0
+}
+
 function ComponentRow({ c, measured }: { c: MaturityComponent; measured: boolean }) {
   const { t, locale } = useTranslation()
+  const scored = isScored(c)
   return (
     <div className="rounded-md border p-3">
       <div className="flex items-start justify-between gap-3">
@@ -56,15 +66,25 @@ function ComponentRow({ c, measured }: { c: MaturityComponent; measured: boolean
           <p className="text-muted-foreground mt-0.5 text-xs">{componentDetail(c, t)}</p>
         </div>
         <div className="shrink-0 whitespace-nowrap text-end">
-          <span className={cn('text-lg font-semibold tabular-nums', scoreTone(c.score))}>
-            {Math.round(c.score)}
-          </span>
-          <span className="text-muted-foreground text-xs"> / 100</span>
+          {scored ? (
+            <>
+              <span className={cn('text-lg font-semibold tabular-nums', scoreTone(c.score))}>
+                {Math.round(c.score)}
+              </span>
+              <span className="text-muted-foreground text-xs"> / 100</span>
+            </>
+          ) : (
+            <span className="text-muted-foreground text-sm font-medium">
+              {t('insights.maturity.notScored', 'Not scored')}
+            </span>
+          )}
         </div>
       </div>
-      <div className="mt-2">
-        <Progress value={c.score} />
-      </div>
+      {scored && (
+        <div className="mt-2">
+          <Progress value={c.score} />
+        </div>
+      )}
       <div className="text-muted-foreground mt-2 flex items-center justify-between text-xs tabular-nums">
         <span>
           {t('insights.maturity.weight', 'weight')}{' '}
@@ -73,13 +93,13 @@ function ComponentRow({ c, measured }: { c: MaturityComponent; measured: boolean
         <span>
           {t('insights.maturity.raw', 'raw')}{' '}
           <span className="text-foreground font-medium">
-            {measured ? formatNumber(c.raw_value, locale, 1) : '—'}
+            {measured && scored ? formatNumber(c.raw_value, locale, 1) : '—'}
           </span>
         </span>
         <span>
           {t('insights.maturity.contribution', 'contribution')}{' '}
           <span className="text-foreground font-medium">
-            {measured ? `+${formatNumber(c.contribution, locale, 1)}` : '—'}
+            {measured && scored ? `+${formatNumber(c.contribution, locale, 1)}` : '—'}
           </span>
         </span>
       </div>
@@ -105,6 +125,9 @@ export function MaturityBreakdownCard({
   // One cycle is not a trend: raw values and contributions need at least two.
   const measured = maturity.cycles_analyzed >= 2
   const score = Math.round(maturity.score)
+  // No component could be scored (nothing was fixed, nothing compared): the
+  // overall is not a failing 0, it cannot be computed yet.
+  const computable = components.some(isScored)
 
   return (
     <Card className={cn(className)}>
@@ -128,12 +151,21 @@ export function MaturityBreakdownCard({
           <span className="text-muted-foreground text-sm">
             {t('insights.maturity.breakdown.overall', 'Overall')}
           </span>
-          <span className={cn('text-figure-lead tabular-nums', scoreTone(score))}>
-            {score}
-            <span className="text-muted-foreground ms-1 text-base font-normal">/ 100</span>
-          </span>
+          {computable ? (
+            <span className={cn('text-figure-lead tabular-nums', scoreTone(score))}>
+              {score}
+              <span className="text-muted-foreground ms-1 text-base font-normal">/ 100</span>
+            </span>
+          ) : (
+            <span className="text-muted-foreground text-base font-medium">
+              {t(
+                'insights.maturity.overallNotComputable',
+                'Cannot be computed yet: nothing in this cycle could be measured.'
+              )}
+            </span>
+          )}
         </div>
-        <Progress value={score} />
+        {computable && <Progress value={score} />}
 
         <div className="grid gap-2 sm:grid-cols-2">
           {components.map((c) => (

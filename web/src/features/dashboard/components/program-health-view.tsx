@@ -199,12 +199,20 @@ export function ProgramHealthView() {
     const pastSla = summary?.sla_breached ?? 0
 
     const trendStatus = exposureTrendState(trendDelta)
+    // A change in a count reads as words, never "-922 open" (a minus sign
+    // before a count reads as a negative number of findings).
     const trendDisplay =
       trendDelta === null
         ? null
-        : t('insights.programHealth.openDelta', '{delta} open', {
-            delta: `${trendDelta > 0 ? '+' : ''}${formatCount(trendDelta, locale)}`,
-          })
+        : trendDelta === 0
+          ? t('insights.programHealth.openDeltaSame', 'No change in open findings')
+          : trendDelta < 0
+            ? t('insights.programHealth.openDeltaFewer', '{count} fewer open than at the start', {
+                count: formatCount(Math.abs(trendDelta), locale),
+              })
+            : t('insights.programHealth.openDeltaMore', '{count} more open than at the start', {
+                count: formatCount(trendDelta, locale),
+              })
 
     const dgValidated = validation?.downgrade_validated
     const dgPct = validation?.downgrade_pct
@@ -294,7 +302,17 @@ export function ProgramHealthView() {
     addAct(
       dgStatus,
       'downgrade',
-      t('insights.programHealth.act.downgrade', 'Too many findings ranked lower after validation'),
+      // The label follows the direction of the miss: under the target range
+      // too few findings are re-ranked, over it too many.
+      typeof dgPct === 'number' && dgPct < 25
+        ? t(
+            'insights.programHealth.act.downgradeFew',
+            'Too few findings ranked again after validation'
+          )
+        : t(
+            'insights.programHealth.act.downgrade',
+            'Too many findings ranked lower after validation'
+          ),
       dgDisplay ?? undefined,
       PROGRAM_HEALTH_LINKS.validation
     )
