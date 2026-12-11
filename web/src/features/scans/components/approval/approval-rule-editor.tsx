@@ -151,7 +151,7 @@ export function ApprovalRuleEditor({ open, rule, onOpenChange, onSave }: Approva
             <SelectContent>
               {(['passive', 'active', 'intrusive'] as const).map((v) => (
                 <SelectItem key={v} value={v}>
-                  {t(`scans.ruleEditor.intensity.${v}`, v)}
+                  {t(`scans.intensity.${v}`, v)}
                 </SelectItem>
               ))}
             </SelectContent>

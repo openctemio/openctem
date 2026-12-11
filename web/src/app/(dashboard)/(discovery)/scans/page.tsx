@@ -102,7 +102,12 @@ import { ScanMobileCard } from '@/features/scans/components/scan-mobile-card'
 import { ScanNameCell } from '@/features/scans/components/scan-name-cell'
 import { ScheduleCell } from '@/features/scans/components/schedule-cell'
 import { scheduleTypeName } from '@/features/scans/lib/labels'
-import { isManagedScan, lastRunOf, scanTypeLabel } from '@/features/scans/lib/scan-status'
+import {
+  hasSchedule,
+  isManagedScan,
+  lastRunOf,
+  scanTypeLabel,
+} from '@/features/scans/lib/scan-status'
 import { useScanTrigger } from '@/features/scans/hooks/use-scan-trigger'
 import { ScanQueryChip, useScanQueryMode } from '@/features/scans/components/scan-query-bar'
 import { formatNumber } from '@/lib/app-locale'
@@ -227,7 +232,7 @@ function ConfigActionsCell({ config, onAction, triggering = false }: ConfigActio
           },
         ]
       : []),
-    ...(canWrite && !managed && config.status === 'active'
+    ...(canWrite && !managed && hasSchedule(config) && config.status === 'active'
       ? [
           {
             id: 'pause',
@@ -238,7 +243,7 @@ function ConfigActionsCell({ config, onAction, triggering = false }: ConfigActio
           },
         ]
       : []),
-    ...(canWrite && !managed && config.status === 'paused'
+    ...(canWrite && !managed && hasSchedule(config) && config.status === 'paused'
       ? [
           {
             id: 'resume',
