@@ -243,7 +243,11 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	}
 	adminConsoleSvc.SetInvitationMailer(adminInvitationMailer{email: svc.Email})
 	adminConsoleSvc.SetRosterChangeNotifier(rosterChangeMailer{email: svc.Email, appName: cfg.Brand.DisplayName(), log: log})
-	// Console security keys (RFC-078): the relying party is the console origin.
+	// Recovery codes and the console MFA policy need only the factor store;
+	// security keys (RFC-078) also need the console origin as relying party.
+	if repos.AdminFactor != nil && repos.PlatformSetting != nil {
+		adminConsoleSvc.SetFactorStore(repos.AdminFactor, repos.PlatformSetting)
+	}
 	if cfg.AdminPublicURL != "" && repos.AdminFactor != nil && repos.PlatformSetting != nil {
 		rp, err := adminconsole.NewConsoleWebAuthn(adminconsole.WebAuthnConfig{
 			PublicURL: cfg.AdminPublicURL, DisplayName: cfg.Brand.DisplayName() + " Admin",
