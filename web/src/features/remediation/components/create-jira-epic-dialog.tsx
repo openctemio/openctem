@@ -12,7 +12,9 @@ import {
   DialogTitle,
   DialogBody,
 } from '@/components/ui/dialog'
+import { DialogSubmitError } from '@/components/ui/dialog-submit-error'
 import { Button } from '@/components/ui/button'
+import { useTicketTrackerConnected } from '@/features/findings/hooks/use-can-create-ticket'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { ExternalLink } from 'lucide-react'
@@ -34,6 +36,9 @@ export function CreateJiraEpicDialog({ campaign, onOpenChange }: CreateJiraEpicD
   const { t } = useTranslation()
   const [projectKey, setProjectKey] = useState('')
   const { trigger, isMutating } = useCreateCampaignTicket(campaign?.id ?? '')
+  // No Jira connected: the epic cannot be created. Asked only while the dialog is open,
+  // never on page load.
+  const noTracker = useTicketTrackerConnected(campaign !== null) === false
 
   const handleCreate = async () => {
     const key = projectKey.trim().toUpperCase()
@@ -101,12 +106,15 @@ export function CreateJiraEpicDialog({ campaign, onOpenChange }: CreateJiraEpicD
             <p className="text-muted-foreground text-xs">{t('remediationCampaigns.jira.hint')}</p>
           </div>
         </DialogBody>
+        <DialogSubmitError
+          message={noTracker ? t('remediationCampaigns.jira.connectFirst') : null}
+        />
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={isMutating}>
             {t('remediationCampaigns.jira.cancel')}
           </Button>
-          <Button onClick={handleCreate} disabled={isMutating || !projectKey.trim()}>
+          <Button onClick={handleCreate} disabled={isMutating || noTracker || !projectKey.trim()}>
             {isMutating
               ? t('remediationCampaigns.jira.creating')
               : t('remediationCampaigns.jira.create')}
