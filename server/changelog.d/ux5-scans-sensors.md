@@ -5,4 +5,4 @@
 - Sensors: a sensor with no name shows "Unnamed sensor" with the start of its key or id; an added time that is not a real date no longer reads as 56 years; the status and the fact under it no longer say "never connected" twice.
 - Generated sensor install files no longer tell a tenant to edit an operator file on the API host (a test keeps it that way).
 - One label, "Authentication code", for the step-up code field in all four places, and a count before a plural verb ("1 are out of scope") now uses plural forms; two tests keep both from coming back.
-- Docs: none needed (in-app wording en and vi; install-file comment lines only).
+- Docs: none (in-app wording en and vi; install-file comment lines only).
