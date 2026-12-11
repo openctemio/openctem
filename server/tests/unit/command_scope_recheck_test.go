@@ -848,3 +848,35 @@ func TestScopeRecheck_PassesTheLookupJobAndZoneRecord(t *testing.T) {
 		t.Fatalf("gate input job %+v skip zones %v", in.Job, in.SkipZoneRouting)
 	}
 }
+
+// A job of a scan that picked its scan zone is re-checked inside that zone
+// (the gate gets the zone), so a target several sites hold is not refused as
+// ambiguous at the claim; a scan that did not pick one is re-checked over
+// every zone.
+func TestScopeRecheck_PinnedZoneIsPassedToTheGate(t *testing.T) {
+	f := newRecheckFixture()
+	zone := shared.NewID()
+	c := f.repo.add(f.tenant, commanddom.CommandTypeScan, `{"scanner":"nuclei","targets":["10.0.0.5"]}`,
+		&commanddom.DispatchGate{Tier: 1, ZonePinned: true})
+	c.ScanZoneID = &zone
+	f.gate.zones["10.0.0.5"] = &zone
+	cmds, err := f.svc.Poll(context.Background(), command.PollInput{TenantID: f.tenant.String(), SensorID: f.sensor.String(), Limit: 10})
+	if err != nil || len(cmds) != 1 {
+		t.Fatalf("poll: %v %v", cmds, err)
+	}
+	if f.gate.callCount() != 1 || f.gate.calls[0].PinnedZoneID == nil || *f.gate.calls[0].PinnedZoneID != zone {
+		t.Fatalf("gate input %+v, want the pinned zone", f.gate.calls)
+	}
+
+	g := newRecheckFixture()
+	auto := g.repo.add(g.tenant, commanddom.CommandTypeScan, `{"scanner":"nuclei","targets":["10.0.0.5"]}`,
+		&commanddom.DispatchGate{Tier: 1})
+	auto.ScanZoneID = &zone
+	g.gate.zones["10.0.0.5"] = &zone
+	if _, err := g.svc.Poll(context.Background(), command.PollInput{TenantID: g.tenant.String(), SensorID: g.sensor.String(), Limit: 10}); err != nil {
+		t.Fatal(err)
+	}
+	if g.gate.callCount() != 1 || g.gate.calls[0].PinnedZoneID != nil {
+		t.Fatalf("an automatically routed job was re-checked inside one zone: %+v", g.gate.calls)
+	}
+}

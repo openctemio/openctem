@@ -135,3 +135,15 @@ func intensitySkipReason(i scan.Intensity, tier int) string {
 	}
 	return fmt.Sprintf("skipped: this step probes at %s, above the scan's %s intensity", scan.TierLabel(tier), i)
 }
+
+// RunZonePinned reports whether the scan of a run picked its scan zone (the
+// zone picker), so the claim-time re-check routes its targets inside that
+// zone alone, as the dispatch did.
+func RunZonePinned(run *scanrun.Run) bool {
+	if run == nil {
+		return false
+	}
+	routing, _ := run.Context[runContextKeyZoneRouting].(map[string]any)
+	id, _ := routing["selected_zone_id"].(string)
+	return id != ""
+}
