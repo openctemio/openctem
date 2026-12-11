@@ -2665,7 +2665,7 @@
   "admin.ssoSetup.domain.publish": "TXT record for {domain}",
   "admin.ssoSetup.domain.title": "Verify the email domain",
   "admin.ssoSetup.enable.appliesNow": "This organization has no owner yet, so saving applies at once.",
-  "admin.ssoSetup.enable.ownerApproves": "This organization has an owner: saving sends the change to them, and it takes effect when an owner approves it under Settings › SSO approvals.",
+  "admin.ssoSetup.enable.ownerApproves": "This organization has an owner: saving sends the change to them, and it takes effect when an owner approves it under Settings > Sign-in.",
   "admin.ssoSetup.enable.title": "Turn on sign-in and save",
   "admin.ssoSetup.entra.assign": "Users and groups: assign the people and groups who may sign in.",
   "admin.ssoSetup.entra.claims": "Attributes & Claims: set Unique User Identifier (Name ID) to user.objectid with the format Persistent. Keep the emailaddress and name claims.",

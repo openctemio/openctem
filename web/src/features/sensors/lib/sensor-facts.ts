@@ -71,12 +71,17 @@ export function sensorFacts(sensor: Sensor, ctx: SensorFactContext, t: Tr): Sens
   }
   // A sensor added a while ago that never connected: most likely an install
   // that never happened, a candidate to remove.
-  if (state === 'never_connected' && isCleanupCandidate(sensor, now, thresholds)) {
+  // The state already says "Never connected": this says only when it was added,
+  // and nothing when the added time is not a real time.
+  const addedAge = agoShort(sensor.created_at, now, t)
+  if (
+    state === 'never_connected' &&
+    isCleanupCandidate(sensor, now, thresholds) &&
+    addedAge !== '—'
+  ) {
     facts.push({
       key: 'never',
-      text: t('sensors.facts.neverConnectedSince', undefined, {
-        age: agoShort(sensor.created_at, now, t),
-      }),
+      text: t('sensors.facts.neverConnectedSince', undefined, { age: addedAge }),
       tone: 'warning',
     })
   }

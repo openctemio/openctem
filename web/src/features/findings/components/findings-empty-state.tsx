@@ -1,7 +1,7 @@
 'use client'
 
 import * as React from 'react'
-import { ClipboardCheck, FileUp, Inbox, Lock, SearchX, type LucideIcon } from 'lucide-react'
+import { ClipboardCheck, FileUp, Inbox, Lock, SearchX, Users, type LucideIcon } from 'lucide-react'
 import Link from '@/components/link'
 import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/context/i18n-provider'
@@ -9,6 +9,7 @@ import { EmptyState } from '@/features/shared/components/empty-state'
 import type { FindingsEmptyKind } from '../lib/empty-kind'
 import { PRACTICE_VIEW_TEXT, practiceLabelKey, type PracticeView } from '../lib/practice'
 import { formatNumber } from '@/lib/app-locale'
+import { useScopedEmptyText, type DataReach } from '@/features/shared/hooks/use-scoped-empty'
 
 interface FindingsEmptyStateProps {
   kind: FindingsEmptyKind
@@ -32,6 +33,8 @@ interface FindingsEmptyStateProps {
   denial?: string
   /** The chosen practice, for its first run (`practice_nothing`). */
   practice?: PracticeView
+  /** How far the person's reach goes: a narrow reach changes why the list is empty. */
+  reach?: DataReach
 }
 
 /**
@@ -53,8 +56,12 @@ export function FindingsEmptyState({
   onSearchAllStates,
   denial,
   practice,
+  reach,
 }: FindingsEmptyStateProps) {
   const { t } = useTranslation()
+  // Only a person in no team gets the scoped words here: a team member keeps
+  // the first-run actions their permissions allow.
+  const scoped = useScopedEmptyText('findings', reach === 'no_team' ? reach : undefined)
 
   // A practice with nothing yet: what it covers and the one action that brings
   // it in (the sentence stays without the permission to import).
@@ -114,6 +121,11 @@ export function FindingsEmptyState({
         </Button>
       </Body>
     )
+  }
+
+  // Nothing is shared with this person: say so, and offer no way to create.
+  if (kind === 'nothing' && scoped) {
+    return <Body kind={kind} icon={Users} title={scoped.title} description={scoped.description} />
   }
 
   // First run: the first way to bring findings in that the viewer may use is
