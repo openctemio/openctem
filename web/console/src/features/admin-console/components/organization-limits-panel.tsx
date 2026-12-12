@@ -332,7 +332,7 @@ function LimitDialog({
                 aria-invalid={reasonBad && reason !== ''}
               />
               {/* Save stays off until a reason is typed: say so beside the field. */}
-              <p id={`${id}-r-hint`} className="text-xs text-muted-foreground">
+              <p id={`${id}-r-hint`} className="text-cap text-muted-foreground">
                 {t(
                   'limits.console.reasonRequired',
                   'Required. Say why this limit changes; it is kept in the admin audit log.'
