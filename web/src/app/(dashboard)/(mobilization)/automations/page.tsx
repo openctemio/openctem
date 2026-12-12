@@ -24,6 +24,7 @@ import {
   DetailStat,
   DetailStatGrid,
 } from '@/features/shared'
+import { useRouteGate } from '@/features/shared/hooks/use-route-gate'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { useUrlFilter } from '@/hooks/use-url-param'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -225,6 +226,11 @@ export default function WorkflowsPage() {
   const runStatusLabel = useRunStatusLabel()
   const canWrite = useHasPermission(Permission.AutomationsWrite)
   const canPublish = useHasPermission(Permission.AutomationsPublish)
+  // The row menu follows the API's own route gates, with the sentence a
+  // refusal would carry: one name per permission before and after the click.
+  const writeGate = useRouteGate('POST /api/v1/workflows')
+  const runGate = useRouteGate('POST /api/v1/workflows/{id}/runs')
+  const deleteGate = useRouteGate('DELETE /api/v1/workflows/{id}')
   // The run whose trace is open (a row of Recent executions).
   const [openRunId, setOpenRunId] = useState<string | null>(null)
   const triggerOf = (w: Workflow) => getTriggerDisplay(w, t, labels.trigger)
@@ -716,15 +722,16 @@ export default function WorkflowsPage() {
             id: 'edit-in-builder',
             label: t('automations.menu.editInBuilder', 'Edit in builder'),
             icon: Pencil,
+            // Saving from the builder and duplicating both create or change a
+            // workflow: off, with the reason, for a person who may not.
+            disabledReason: writeGate.reason || undefined,
             onSelect: () => handleEditInBuilder(workflow),
           },
           {
             id: 'run-now',
             label: t('automations.menu.runNow', 'Run now'),
             icon: Play,
-            disabledReason: !canWrite
-              ? t('automations.menu.noWriteReason', 'You need permission to run automations.')
-              : undefined,
+            disabledReason: runGate.reason || undefined,
             onSelect: () => setPendingRun(workflow),
           },
           {
@@ -732,6 +739,7 @@ export default function WorkflowsPage() {
             section: 'duplicate',
             label: t('automations.menu.duplicate', 'Duplicate'),
             icon: Copy,
+            disabledReason: writeGate.reason || undefined,
             onSelect: () => handleDuplicateWorkflow(workflow),
           },
           {
@@ -739,8 +747,8 @@ export default function WorkflowsPage() {
             label: t('confirm.delete', 'Delete'),
             icon: Trash2,
             destructive: true,
-            disabledReason: !canPublish
-              ? t('automations.menu.noPublishReason', 'You need permission to delete automations.')
+            disabledReason: !deleteGate.allowed
+              ? deleteGate.reason
               : isDeleting && deleteWorkflowId === workflow.id
                 ? t('automations.menu.deletingReason', 'This automation is being deleted.')
                 : undefined,
