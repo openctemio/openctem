@@ -48,7 +48,10 @@ import {
 } from '../types'
 import { useTranslation } from '@/context/i18n-provider'
 import { FINDINGS_CLOSED_STATUSES } from '@/features/findings/lib/list-defaults'
-import { isFindingChanged } from '@/features/findings/lib/finding-conflict'
+import {
+  isFindingChanged,
+  writeOverUnrelatedChange,
+} from '@/features/findings/lib/finding-conflict'
 
 export interface FindingTriageTarget {
   id: string
@@ -129,6 +132,9 @@ export function useFindingTriage(finding: FindingTriageTarget, opts: UseFindingT
   const wrote = (updated?: { row_version?: number } | null) => {
     if (updated && typeof updated.row_version === 'number') rowVersion.current = updated.row_version
   }
+  const adoptVersion = (v: number) => {
+    rowVersion.current = v
+  }
   // Someone else changed the finding: reload it and say so (nothing written).
   const changedMeanwhile = async (error: unknown): Promise<boolean> => {
     if (!isFindingChanged(error)) return false
@@ -192,13 +198,20 @@ export function useFindingTriage(finding: FindingTriageTarget, opts: UseFindingT
     setStatus(next)
     setSubStatusId(toSub)
     try {
-      const updated = await updateStatus({
-        rowVersion: rowVersion.current,
-        status: next,
-        resolution: input?.note ?? note,
-        ...(toSub ? { sub_status_id: toSub } : {}),
-        ...(input?.fields ? { fields: input.fields } : {}),
-      })
+      // A change elsewhere on the finding (a comment, a watcher) is not a
+      // conflict with a status move: only another status is.
+      const updated = await writeOverUnrelatedChange(
+        () =>
+          updateStatus({
+            rowVersion: rowVersion.current,
+            status: next,
+            resolution: input?.note ?? note,
+            ...(toSub ? { sub_status_id: toSub } : {}),
+            ...(input?.fields ? { fields: input.fields } : {}),
+          }),
+        (cur) => next !== previous && cur.status === previous,
+        adoptVersion
+      )
       setSubStatusId(updated?.sub_status_id)
       wrote(updated)
       opts.onStatusChange?.(next)
@@ -239,10 +252,16 @@ export function useFindingTriage(finding: FindingTriageTarget, opts: UseFindingT
   // back as a pending request: the severity stays.
   const submitSeverity = async (target: { to: string; restore: boolean }, reason: string) => {
     try {
-      const updated = await updateSeverity(
-        target.restore
-          ? { restore: true, reason, rowVersion: rowVersion.current }
-          : { severity: target.to as Severity, reason, rowVersion: rowVersion.current }
+      const shown = severity
+      const updated = await writeOverUnrelatedChange(
+        () =>
+          updateSeverity(
+            target.restore
+              ? { restore: true, reason, rowVersion: rowVersion.current }
+              : { severity: target.to as Severity, reason, rowVersion: rowVersion.current }
+          ),
+        (cur) => cur.severity === shown,
+        adoptVersion
       )
       wrote(updated)
       setSeverityTarget(null)
@@ -308,8 +327,24 @@ export function useFindingTriage(finding: FindingTriageTarget, opts: UseFindingT
     const previous = assignee ?? null
     setAssignee(next ?? undefined)
     try {
-      if (next) wrote(await assignUser({ user_id: next.id, rowVersion: rowVersion.current }))
-      else wrote(await unassignUser({ rowVersion: rowVersion.current }))
+      const unchanged = (cur: { assigneeId?: string | null }) =>
+        (cur.assigneeId ?? null) === (previous?.id ?? null)
+      if (next)
+        wrote(
+          await writeOverUnrelatedChange(
+            () => assignUser({ user_id: next.id, rowVersion: rowVersion.current }),
+            unchanged,
+            adoptVersion
+          )
+        )
+      else
+        wrote(
+          await writeOverUnrelatedChange(
+            () => unassignUser({ rowVersion: rowVersion.current }),
+            unchanged,
+            adoptVersion
+          )
+        )
       opts.onAssigneeChange?.(next)
       await invalidateFindingsCache()
       const assigneeMessage = next
