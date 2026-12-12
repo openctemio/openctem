@@ -62,7 +62,6 @@ import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
   Workflow,
-  Plus,
   RefreshCw,
   Eye,
   MoreHorizontal,
@@ -897,8 +896,8 @@ export default function ScanWorkflowsPage() {
                             setSelectedWorkflow(null)
                           }}
                         >
-                          <Plus className="h-4 w-4" />
-                          {t('scans.workflows.addToMine')}
+                          <Copy className="h-4 w-4" />
+                          {t('scans.workflows.clone')}
                         </Button>
                       </>
                     ) : (
@@ -1077,11 +1076,6 @@ export default function ScanWorkflowsPage() {
                 <>
                   <RefreshCw className="me-2 h-4 w-4 animate-spin" />
                   {t('scans.workflows.creating')}
-                </>
-              ) : cloningWorkflow?.is_system_template ? (
-                <>
-                  <Plus className="me-2 h-4 w-4" />
-                  {t('scans.workflows.addToMine')}
                 </>
               ) : (
                 <>
