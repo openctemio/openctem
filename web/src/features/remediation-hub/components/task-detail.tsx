@@ -391,6 +391,10 @@ export function TaskDetail({ taskId }: { taskId: string }) {
         title={t('remediationHub.detail.loadError')}
         error={error}
         onRetry={() => void mutate()}
+        back={{
+          href: '/remediation/tasks',
+          label: t('remediationHub.detail.backToTasks', 'Back to tasks'),
+        }}
       />
     )
   }

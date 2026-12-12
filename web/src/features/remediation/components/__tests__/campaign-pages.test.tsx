@@ -154,6 +154,13 @@ describe('CampaignList', () => {
     expect(screen.getByText('No campaigns yet')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'New campaign' })).not.toBeInTheDocument()
   })
+
+  it('does not tell a person who cannot create one to create a campaign', () => {
+    state.perms.delete('findings:remediation:write')
+    render(<CampaignList />)
+    expect(screen.getByText(/This list shows the campaigns in the data you can see/)).toBeVisible()
+    expect(screen.queryByText(/^Create a campaign to drive/)).toBeNull()
+  })
 })
 
 function renderDetail(c: RemediationCampaign) {

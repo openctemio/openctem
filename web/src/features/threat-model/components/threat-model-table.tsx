@@ -305,11 +305,21 @@ export function ThreatModelTable({
       data={filtered}
       showSearch={false}
       toolbarStart={toolbarStart}
-      emptyMessage={t('threatModel.table.emptyTitle', 'No threats match these filters')}
-      emptyDescription={t(
-        'threatModel.table.emptyDescription',
-        'Clear the filters to see every threat.'
-      )}
+      // With no filter set, "clear the filters" has nothing to clear: the
+      // model itself has no threats yet.
+      emptyMessage={
+        filtersOn
+          ? t('threatModel.table.emptyTitle', 'No threats match these filters')
+          : t('threatModel.table.noThreatsTitle', 'No threats in this model yet')
+      }
+      emptyDescription={
+        filtersOn
+          ? t('threatModel.table.emptyDescription', 'Clear the filters to see every threat.')
+          : t(
+              'threatModel.table.noThreatsDescription',
+              'Refresh the model once attack paths and attacker profiles are available.'
+            )
+      }
     />
   )
 }
