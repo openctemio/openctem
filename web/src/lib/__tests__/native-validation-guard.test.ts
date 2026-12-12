@@ -35,7 +35,6 @@ export function usesNativeValidation(source: string): boolean {
 
 const BASELINE = new Set<string>([
   'app/(auth)/forgot-password/page.tsx',
-  'app/(dashboard)/(validation)/control-testing/page.tsx',
   'app/(dashboard)/settings/scim/page.tsx',
   'components/security/step-up-dialog.tsx',
   'features/api-keys/components/generate-key-dialog.tsx',
