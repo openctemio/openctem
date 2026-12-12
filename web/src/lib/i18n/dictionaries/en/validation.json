@@ -261,6 +261,7 @@
   "validation.simulation.result.prevented": "Prevented",
   "validation.simulation.run": "Run",
   "validation.simulation.runFailed": "Failed to run simulation",
+  "validation.simulation.runNeedsActive": "Only an active simulation can be run. This one is: {status}.",
   "validation.simulation.searchPlaceholder": "Search simulations…",
   "validation.simulation.status.active": "Active",
   "validation.simulation.status.archived": "Archived",

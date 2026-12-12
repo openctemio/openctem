@@ -1,0 +1,5 @@
+### Changed: closed pentest campaigns have their own figure, and a disabled Run says why
+
+- Pentest > Campaigns: the first figure above the list reads "Open campaigns" (it never counted closed ones), and a new "Closed" figure shows how many campaigns are closed and opens them. A closed campaign used to leave "All campaigns" and could only be found by ticking Filters > Status > Closed.
+- Attack simulation: Run on a simulation that is not active is still disabled, and now says why on hover and on keyboard focus ("Only an active simulation can be run. This one is: Draft.").
+- Docs: none (labels, one figure and a tooltip; the API and what each list holds are unchanged)
