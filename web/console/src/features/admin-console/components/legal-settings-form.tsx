@@ -52,6 +52,17 @@ const TEXT_KEYS: TextKey[] = [
   'help_feedback_url',
 ]
 
+/**
+ * What only the operator can provide: the built-in pages print a bracketed
+ * "to be confirmed" mark in place of each of these while it is empty.
+ */
+const PAGE_MARKED_WHEN_EMPTY: TextKey[] = [
+  'organization_name',
+  'address',
+  'jurisdiction',
+  'effective_date',
+]
+
 interface FormState extends Record<TextKey, string> {
   pages_enabled: boolean
   security_txt_disabled: boolean
@@ -110,6 +121,11 @@ export function LegalSettingsForm({ settings, canEdit, onSaved }: LegalSettingsF
     help_bug_url: t('admin.legal.helpBugUrl', 'Report a bug link (https)'),
     help_feedback_url: t('admin.legal.helpFeedbackUrl', 'Send feedback link (https)'),
   }
+
+  // Asked in the confirm: the built-in pages are served and still miss these.
+  const emptyOnPages = form.pages_enabled
+    ? PAGE_MARKED_WHEN_EMPTY.filter((k) => form[k].trim() === '')
+    : []
 
   const save = async () => {
     setBusy(true)
@@ -289,6 +305,27 @@ export function LegalSettingsForm({ settings, canEdit, onSaved }: LegalSettingsF
           )
         }
       >
+        {emptyOnPages.length > 0 && (
+          <div className="space-y-2" data-testid="legal-empty-fields">
+            <p className="text-card-title">
+              {t(
+                'admin.legal.unfilledTitle',
+                'The built-in pages are on and these fields are empty:'
+              )}
+            </p>
+            <ul className="list-disc space-y-1 ps-5 text-body">
+              {emptyOnPages.map((k) => (
+                <li key={k}>{label[k]}</li>
+              ))}
+            </ul>
+            <p className="text-muted-foreground text-body">
+              {t(
+                'admin.legal.unfilledHint',
+                'Visitors read "to be confirmed" in their place. Cancel to fill them in, or confirm to publish the pages as they are.'
+              )}
+            </p>
+          </div>
+        )}
         <ReasonAndCodeFields id={`${id}-code`} state={rc} withReason={false} />
       </ConfirmDialog>
     </>

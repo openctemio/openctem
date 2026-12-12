@@ -76,6 +76,14 @@ describe('Role detail: remove a member', () => {
 
   // A team role is the member's role: it changes through the membership
   // (PATCH), never through /users/{id}/roles.
+  it('opens on the members when asked to (the delete dialog leads here)', () => {
+    const { rerender } = render(
+      <RoleDetailSheet role={role} open={false} onOpenChange={vi.fn()} initialTab="members" />
+    )
+    rerender(<RoleDetailSheet role={role} open onOpenChange={vi.fn()} initialTab="members" />)
+    expect(screen.getByRole('tab', { name: /Members/ })).toHaveAttribute('aria-selected', 'true')
+  })
+
   it('changes a team role through the membership, not the roles API', async () => {
     api.del.mockReset()
     api.patch.mockResolvedValue(undefined)
