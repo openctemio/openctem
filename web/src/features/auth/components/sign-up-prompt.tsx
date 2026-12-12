@@ -14,12 +14,24 @@ interface SignUpPromptProps {
 }
 
 /**
- * "Don't have an account? Sign up" — rendered only when the visitor may create
- * an account (open registration, or an invitation). Otherwise nothing.
+ * "Don't have an account? Sign up" when the visitor may create an account
+ * (open registration, or an invitation); "Need access? Request access" when
+ * sign-up is closed and the installation takes access requests. Otherwise
+ * nothing.
  */
 export function SignUpPrompt({ returnTo, email }: SignUpPromptProps) {
-  const { canRegister } = useCanSelfRegister(returnTo)
+  const { canRegister, canRequestAccess } = useCanSelfRegister(returnTo)
   const { t } = useTranslation()
+  if (canRequestAccess) {
+    return (
+      <>
+        {t('auth.requestAccess.prompt', 'Need access?')}{' '}
+        <TextLink href="/request-access" variant="inline">
+          {t('auth.requestAccess.cta', 'Request access')}
+        </TextLink>
+      </>
+    )
+  }
   if (!canRegister) return null
   return (
     <>

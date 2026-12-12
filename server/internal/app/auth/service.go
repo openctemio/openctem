@@ -106,6 +106,9 @@ func ssoEnforcementDenied(method sessiondom.AuthMethod, role string, ssoEnforced
 
 // AuthService handles authentication operations.
 type AuthService struct {
+	// presets applies the starting set picked when an organization is
+	// created (optional).
+	presets ModulePresetApplier
 	// signups records sign-up events for the platform console (optional).
 	signups signupevent.Recorder
 	// personalOrgs makes the personal organization at sign-up (optional).
@@ -2306,6 +2309,10 @@ type CreateFirstTeamInput struct {
 	RefreshToken string `json:"refresh_token" validate:"required"`
 	TeamName     string `json:"team_name" validate:"required,min=2,max=100"`
 	TeamSlug     string `json:"team_slug" validate:"required,min=3,max=50"`
+	// ModulePresetID is the starting set picked on the form (a preset of
+	// pkg/domain/module); empty keeps every module on. The handler refuses an
+	// unknown id before anything is created.
+	ModulePresetID string `json:"module_preset_id,omitempty"`
 	// IPAddress and UserAgent are recorded in the tenant.created audit event.
 	IPAddress string `json:"-"`
 	UserAgent string `json:"-"`
@@ -2317,7 +2324,21 @@ type CreateFirstTeamResult struct {
 	RefreshToken string               `json:"refresh_token"` // Rotated refresh token
 	ExpiresAt    time.Time            `json:"expires_at"`
 	Tenant       TenantMembershipInfo `json:"tenant"`
+	// MFARequired: the organization exists but requires two-factor
+	// authentication from its owner, which this session has not proved. No
+	// access token is minted; the rotated refresh token keeps the person
+	// signed in so the second factor is set up in place
+	// (POST /auth/mfa/enroll/session, which still asks for a recent sign-in).
+	MFARequired bool `json:"mfa_required,omitempty"`
 }
+
+// ModulePresetApplier applies a module preset to an organization (wired to
+// module.ModuleService.ApplyPreset).
+type ModulePresetApplier func(ctx context.Context, tenantID, presetID string, actx auditapp.AuditContext) error
+
+// SetModulePresetApplier wires the starting set applied at organization
+// creation.
+func (s *AuthService) SetModulePresetApplier(a ModulePresetApplier) { s.presets = a }
 
 // SelfServiceLimits is the slice of the entitlement service the
 // self-service creation paths use: the limits a new organization starts
@@ -2549,11 +2570,27 @@ func (s *AuthService) CreateFirstTeam(ctx context.Context, input CreateFirstTeam
 		WithMessage(fmt.Sprintf("Team '%s' created", newTenant.Name())).
 		WithMetadata("via", "create_first_team"))
 
-	// The new organization requires two-factor authentication for its owner:
-	// without it, no access token is minted. The organization exists; the
-	// owner signs in again, enrolls a second factor, then selects it.
-	if err := s.enforceMFAPolicy(ctx, sess, u.ID(), newTenant.ID().String()); err != nil {
-		return nil, err
+	// The starting set picked on the form. Best effort: the organization
+	// exists either way and Settings > Modules can change it later.
+	if input.ModulePresetID != "" && s.presets != nil {
+		pactx := auditapp.AuditContext{TenantID: newTenant.ID().String(), ActorID: u.ID().String(),
+			ActorEmail: u.Email(), ActorIP: input.IPAddress, UserAgent: input.UserAgent}
+		if perr := s.presets(ctx, newTenant.ID().String(), input.ModulePresetID, pactx); perr != nil {
+			s.logger.Warn("apply the starting set of a new organization", "tenant_id", newTenant.ID().String(),
+				"preset_id", logger.SanitizeValue(input.ModulePresetID), "error", logger.SanitizeError(perr))
+		}
+	}
+
+	// The new organization may require two-factor authentication from its
+	// owner: then no access token is minted. The session stays (it was valid
+	// before and still opens no organization without the factor), so the
+	// owner sets the factor up in place instead of signing in again.
+	needsMFA := false
+	if mfaErr := s.enforceMFAPolicy(ctx, sess, u.ID(), newTenant.ID().String()); mfaErr != nil {
+		if !errors.Is(mfaErr, ErrMFAEnrollmentRequired) {
+			return nil, mfaErr
+		}
+		needsMFA = true
 	}
 
 	// (The old refresh token was spent before the organization was written.)
@@ -2582,6 +2619,19 @@ func (s *AuthService) CreateFirstTeam(ctx context.Context, input CreateFirstTeam
 	}
 	if err := s.refreshTokenRepo.Create(ctx, newRefreshToken); err != nil {
 		return nil, fmt.Errorf("failed to save refresh token: %w", err)
+	}
+
+	if needsMFA {
+		return &CreateFirstTeamResult{
+			RefreshToken: newRefreshTokenStr,
+			MFARequired:  true,
+			Tenant: TenantMembershipInfo{
+				TenantID:   newTenant.ID().String(),
+				TenantSlug: newTenant.Slug(),
+				TenantName: newTenant.Name(),
+				Role:       tenantdom.RoleOwner.String(),
+			},
+		}, nil
 	}
 
 	// Generate tenant-scoped access token (with database-driven permissions if available)

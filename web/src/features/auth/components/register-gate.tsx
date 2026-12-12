@@ -10,6 +10,8 @@ import {
   EntryLine,
   EntryNote,
 } from '@/components/entry'
+import Link from '@/components/link'
+import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { TextLink } from '@/components/ui/text-link'
 
@@ -34,7 +36,7 @@ export function RegisterGate({
 } = {}) {
   const searchParams = useSearchParams()
   const returnTo = searchParams.get('returnTo')
-  const { canRegister, isLoading } = useCanSelfRegister(returnTo)
+  const { canRegister, canRequestAccess, isLoading } = useCanSelfRegister(returnTo)
   const { t } = useTranslation()
 
   if (isLoading) {
@@ -62,6 +64,11 @@ export function RegisterGate({
           )}
         />
         <EntryActions>
+          {canRequestAccess && (
+            <Button variant="signal" asChild>
+              <Link href="/request-access">{t('auth.requestAccess.cta', 'Request access')}</Link>
+            </Button>
+          )}
           <EntryBackLink />
         </EntryActions>
       </EntryCard>

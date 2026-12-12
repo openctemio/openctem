@@ -3,6 +3,7 @@ import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { toast } from 'sonner'
 import { ApiClientError } from '@/lib/api/error-handler'
+import { createFirstTeamAction } from '@/features/auth/actions/local-auth-actions'
 import { CreateTeamForm } from '../create-team-form'
 
 // --- Mocks -----------------------------------------------------------------
@@ -82,15 +83,20 @@ describe('CreateTeamForm — starting set', () => {
     expect(screen.getByRole('button', { name: /attack surface management/i })).toBeInTheDocument()
   })
 
-  it('applies the chosen preset after the organization is created', async () => {
+  // The starting set travels with the create request (the server applies it
+  // while the organization is new). A separate apply call afterwards was
+  // refused or lost, and the organization silently got every module.
+  it('sends the chosen preset with the create request', async () => {
     mockTrigger.mockResolvedValueOnce({ id: 'tenant-123', name: 'Acme Corp' })
     render(<CreateTeamForm isFirstTeam={false} showCancel={false} />)
 
     await userEvent.click(screen.getByRole('button', { name: /attack surface management/i }))
     await fillAndSubmit()
 
-    await waitFor(() => expect(mockTrigger).toHaveBeenCalled())
-    await waitFor(() => expect(mockApply).toHaveBeenCalledWith('tenant-123', 'asm'))
+    await waitFor(() =>
+      expect(mockTrigger).toHaveBeenCalledWith(expect.objectContaining({ module_preset_id: 'asm' }))
+    )
+    expect(mockApply).not.toHaveBeenCalled()
   })
 
   it('keeps one starting set: picking another replaces the first', async () => {
@@ -101,8 +107,10 @@ describe('CreateTeamForm — starting set', () => {
     await userEvent.click(screen.getByRole('button', { name: /vulnerability management/i }))
     await fillAndSubmit()
 
-    await waitFor(() => expect(mockApply).toHaveBeenCalledTimes(1))
-    expect(mockApply).toHaveBeenCalledWith('tenant-123', 'vm_essentials')
+    await waitFor(() => expect(mockTrigger).toHaveBeenCalledTimes(1))
+    expect(mockTrigger).toHaveBeenCalledWith(
+      expect.objectContaining({ module_preset_id: 'vm_essentials' })
+    )
   })
 
   it('applies nothing when no preset is picked (every module the plan includes)', async () => {
@@ -112,19 +120,59 @@ describe('CreateTeamForm — starting set', () => {
     await fillAndSubmit()
 
     await waitFor(() => expect(mockTrigger).toHaveBeenCalled())
+    expect(mockTrigger.mock.calls[0][0].module_preset_id).toBeUndefined()
     expect(mockApply).not.toHaveBeenCalled()
   })
 
-  it('still completes team creation when the preset cannot be applied', async () => {
+  it('completes team creation and opens the new organization', async () => {
     mockTrigger.mockResolvedValueOnce({ id: 'tenant-123', name: 'Acme Corp' })
-    mockApply.mockRejectedValueOnce(new Error('403'))
     render(<CreateTeamForm isFirstTeam={false} showCancel={false} />)
 
     await userEvent.click(screen.getByRole('button', { name: /attack surface management/i }))
     await fillAndSubmit()
 
-    // Non-blocking: tenant creation proceeds to redirect despite the failure.
     await waitFor(() => expect(window.location.href).toBe('/'))
+    expect(mockApply).not.toHaveBeenCalled()
+  })
+
+  it('sends the chosen preset with a first organization too', async () => {
+    vi.mocked(createFirstTeamAction).mockResolvedValueOnce({
+      success: true,
+      tenant: { id: 't-1', slug: 'acme-corp', name: 'Acme Corp', role: 'owner' },
+    })
+    render(<CreateTeamForm isFirstTeam showCancel={false} />)
+
+    await userEvent.click(screen.getByRole('button', { name: /vulnerability management/i }))
+    await fillAndSubmit()
+
+    await waitFor(() =>
+      expect(createFirstTeamAction).toHaveBeenCalledWith(
+        expect.objectContaining({ modulePresetId: 'vm_essentials' })
+      )
+    )
+    await waitFor(() => expect(window.location.href).toBe('/'))
+  })
+})
+
+// An owner who must use two-factor authentication stays signed in and sets it
+// up in place; never a blank sign-in form right after creating the
+// organization.
+describe('CreateTeamForm — owner needs two-factor authentication', () => {
+  it('continues to the in-place two-factor setup for the new organization', async () => {
+    vi.mocked(createFirstTeamAction).mockResolvedValueOnce({
+      success: false,
+      mfaEnrollmentRequired: true,
+      tenant: { id: 't-1', slug: 'acme-corp', name: 'Acme Corp', role: 'owner' },
+    })
+    render(<CreateTeamForm isFirstTeam showCancel={false} />)
+
+    await fillAndSubmit()
+
+    await waitFor(() => expect(window.location.href).toContain('/two-factor-setup?'))
+    const url = new URL(window.location.href, 'http://x')
+    expect(url.searchParams.get('org')).toBe('t-1')
+    expect(url.searchParams.get('next')).toBe('/')
+    expect(window.location.href).not.toContain('/login')
   })
 })
 
