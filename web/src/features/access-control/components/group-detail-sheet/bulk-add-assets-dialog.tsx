@@ -29,6 +29,7 @@ import { getErrorMessage } from '@/lib/api/error-handler'
 import { useSearchQuery } from '@/hooks/use-search-query'
 import { OwnershipSelectItems } from './ownership-select-items'
 import { useTranslation } from '@/context/i18n-provider'
+import { getAssetTypeLabel } from '@/features/assets/lib/asset-type-icon'
 
 interface BulkAddAssetsDialogProps {
   groupId: string | null
@@ -238,7 +239,7 @@ export function BulkAddAssetsDialog({
                         <div className="flex-1 min-w-0">
                           <p className="font-medium text-sm truncate">{asset.name}</p>
                           <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                            <span className="capitalize">{asset.type}</span>
+                            <span>{getAssetTypeLabel(asset.type, t)}</span>
                             {asset.criticality && (
                               <>
                                 <span>-</span>

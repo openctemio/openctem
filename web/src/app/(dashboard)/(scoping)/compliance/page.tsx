@@ -809,12 +809,12 @@ export default function CompliancePage() {
             <div className="space-y-4">
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label>Status</Label>
+                  <Label htmlFor="control-status">Status</Label>
                   <Select
                     value={formData.status}
                     onValueChange={(v) => setFormData({ ...formData, status: v as ControlStatus })}
                   >
-                    <SelectTrigger>
+                    <SelectTrigger id="control-status">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -826,12 +826,12 @@ export default function CompliancePage() {
                   </Select>
                 </div>
                 <div className="space-y-2">
-                  <Label>Priority</Label>
+                  <Label htmlFor="control-priority">Priority</Label>
                   <Select
                     value={formData.priority}
                     onValueChange={(v) => setFormData({ ...formData, priority: v as Priority })}
                   >
-                    <SelectTrigger>
+                    <SelectTrigger id="control-priority">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -844,23 +844,26 @@ export default function CompliancePage() {
                 </div>
               </div>
               <div className="space-y-2">
-                <Label>Owner</Label>
+                <Label htmlFor="control-owner">Owner</Label>
                 <Input
+                  id="control-owner"
                   value={formData.owner}
                   onChange={(e) => setFormData({ ...formData, owner: e.target.value })}
                 />
               </div>
               <div className="space-y-2">
-                <Label>Due date</Label>
+                <Label htmlFor="control-due">Due date</Label>
                 <Input
+                  id="control-due"
                   type="date"
                   value={formData.dueDate}
                   onChange={(e) => setFormData({ ...formData, dueDate: e.target.value })}
                 />
               </div>
               <div className="space-y-2">
-                <Label>Notes</Label>
+                <Label htmlFor="control-notes">Notes</Label>
                 <Textarea
+                  id="control-notes"
                   value={formData.notes}
                   onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
                   rows={3}
