@@ -113,6 +113,32 @@ describe('DeviceCodeView', () => {
     expect(await screen.findByText(/This code is not valid/)).toBeInTheDocument()
     expect(push).not.toHaveBeenCalled()
   })
+
+  it('calls eight characters that cannot be a code not valid, and fewer too short', async () => {
+    render(<DeviceCodeView />)
+    // A vowel is never part of a code: the API is not asked.
+    fireEvent.change(screen.getByLabelText('Code'), { target: { value: 'ABCD-EFGH' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    expect(await screen.findByText(/This code is not valid/)).toBeInTheDocument()
+    expect(screen.queryByText(/Enter the 8 characters/)).not.toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Code'), { target: { value: 'BCDF' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    expect(await screen.findByText(/Enter the 8 characters/)).toBeInTheDocument()
+    expect(fetchFn).not.toHaveBeenCalled()
+  })
+
+  it('a refusal names both switches and links to the settings', async () => {
+    fetchFn.mockResolvedValue(new Response(JSON.stringify({ message: 'no' }), { status: 403 }))
+    render(<DeviceCodeView />)
+    fireEvent.change(screen.getByLabelText('Code'), { target: { value: 'BCDFGHJK' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent(/AI assistants are off, or terminal sign-in with a code is/)
+    expect(screen.getByRole('link', { name: 'AI assistant settings' })).toHaveAttribute(
+      'href',
+      '/settings/mcp'
+    )
+  })
 })
 
 describe('ConsentView for a terminal sign-in', () => {
@@ -146,5 +172,10 @@ describe('ConsentView for a terminal sign-in', () => {
     render(<ConsentView requestId={REQUEST_ID} />)
     fireEvent.click(await screen.findByRole('button', { name: 'Allow' }))
     expect(await screen.findByText('The terminal is connected')).toBeInTheDocument()
+    // The place to disconnect it is a link, not only a name.
+    expect(screen.getByRole('link', { name: 'Connected applications' })).toHaveAttribute(
+      'href',
+      '/settings/me/connected-apps'
+    )
   })
 })
