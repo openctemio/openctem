@@ -121,7 +121,7 @@ func approvalListWhere(tenantID shared.ID, filter vulnerability.ApprovalFilter, 
 		// shown only to its campaign team, a client once published.
 		args = append(args, filter.PentestViewerID.String())
 		where += ` AND a.finding_id IN (SELECT f.id FROM findings f WHERE f.tenant_id = $1 AND (f.source <> 'pentest' OR ` +
-			campaignaccess.FindingVisibleSQL("f.pentest_campaign_id", "f.status", "$1", fmt.Sprintf("$%d", len(args))) + `))`
+			campaignaccess.FindingVisibleSQL("f", "$1", fmt.Sprintf("$%d", len(args))) + `))`
 	}
 	return where, args
 }

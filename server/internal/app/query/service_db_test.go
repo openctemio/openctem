@@ -283,3 +283,57 @@ func TestQuery_StatementTimeout_DB(t *testing.T) {
 		t.Errorf("want ErrTimeout, got %v", err)
 	}
 }
+
+// A campaign client gets, through the query language, only the pentest
+// findings published to them: a finding a reviewer rejected straight from
+// review is absent from counts and groups (a bare query is a count); one published and later
+// closed as a false positive is there. A tester gets both.
+func TestQuery_CampaignClientPublishedOnly_DB(t *testing.T) {
+	e := newQEnv(t)
+	a := e.tenantA.String()
+	var camp, a1 string
+	if err := e.db.QueryRowContext(context.Background(),
+		`SELECT pentest_campaign_id::text, asset_id::text FROM findings WHERE tenant_id = $1 AND source = 'pentest' LIMIT 1`, a).Scan(&camp, &a1); err != nil {
+		t.Fatal(err)
+	}
+	client := shared.NewID()
+	e.exec(`INSERT INTO users (id, email, name) VALUES ($1, $2, 'q client')`, client.String(), client.String()+"@example.com")
+	t.Cleanup(func() {
+		_, _ = e.db.ExecContext(context.Background(), `DELETE FROM users WHERE id = $1`, client.String())
+	})
+	e.exec(`INSERT INTO pentest_campaign_members (tenant_id, campaign_id, user_id, role) VALUES ($1, $2, $3, 'client')`, a, camp, client.String())
+	e.exec(`INSERT INTO user_accessible_assets (user_id, tenant_id, asset_id, ownership_type) VALUES ($1, $2, $3, 'secondary')`, client.String(), a, a1)
+	decided := func(history ...[2]string) {
+		id := shared.NewID().String()
+		e.exec(`INSERT INTO findings (id, tenant_id, asset_id, source, tool_name, message, severity, fingerprint, status, pentest_campaign_id, title)
+			VALUES ($1::uuid, $2, $3, 'pentest', 'q-tool', 'q', 'high', $1::text, 'false_positive', $4, 'q decided')`, id, a, a1, camp)
+		for _, h := range history {
+			e.exec(`INSERT INTO finding_activities (tenant_id, finding_id, activity_type, actor_type, changes, source)
+				VALUES ($1, $2, 'status_changed', 'user', jsonb_build_object('old_status', $3::text, 'new_status', $4::text), 'api')`, a, id, h[0], h[1])
+		}
+	}
+	decided([2]string{"draft", "in_review"}, [2]string{"in_review", "false_positive"}) // rejected before publishing
+	decided([2]string{"draft", "confirmed"}, [2]string{"confirmed", "false_positive"}) // published, then closed
+
+	for _, c := range []struct {
+		who         string
+		c           query.Caller
+		wantPentest int64
+		wantFP      int64
+	}{
+		{"client", e.caller(client, false), 2, 1},
+		{"tester", e.caller(e.tester, false), 3, 2},
+	} {
+		if got := e.count(c.c, "findings where source = pentest | count"); got != c.wantPentest {
+			t.Errorf("%s: pentest count = %d, want %d", c.who, got, c.wantPentest)
+		}
+		byStatus := map[string]int64{}
+		for _, r := range e.run(c.c, "findings where source = pentest | count by status").Rows {
+			n, _ := r[len(r)-1].(int64)
+			byStatus[fmt.Sprint(r[0])] = n
+		}
+		if byStatus["false_positive"] != c.wantFP || byStatus["confirmed"] != 1 {
+			t.Errorf("%s: count by status = %v, want %d false positive(s) and 1 confirmed", c.who, byStatus, c.wantFP)
+		}
+	}
+}
