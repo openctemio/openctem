@@ -41,6 +41,7 @@ import {
 } from '../api'
 import type { CtemCycle } from '../types'
 import { CharterOutcome } from './charter-outcome'
+import { cycleScopeIsNarrower } from '../charter-outcome'
 import { CharterExclusionsField } from './charter-exclusions-field'
 import { CharterAttackerProfilesField } from './charter-attacker-profiles-field'
 import { EmptyCell } from '@/features/shared/components/empty-cell'
@@ -488,13 +489,25 @@ export function CycleOutcomeTab({ cycle, onSaved }: { cycle: CtemCycle; onSaved:
     <DetailSections>
       <DetailSection title={t('scoping.cycleTabs.outcomeTitle', 'Success criteria outcome')}>
         {cycle.charter_evaluation ? (
-          <CharterOutcome evaluation={cycle.charter_evaluation} />
+          <CharterOutcome
+            evaluation={cycle.charter_evaluation}
+            scopeNarrower={cycleScopeIsNarrower(cycle.charter)}
+          />
         ) : (
           <p className="text-sm text-muted-foreground">
             {t(
               'scoping.cycleTabs.outcomePending',
               'Evaluated when the cycle closes, against the success criteria of the charter.'
-            )}
+            )}{' '}
+            {cycleScopeIsNarrower(cycle.charter)
+              ? t(
+                  'scoping.outcome.pendingNarrower',
+                  'The criteria are measured on the whole organization, which is larger than the scope of this cycle.'
+                )
+              : t(
+                  'scoping.outcome.pendingWhole',
+                  'The criteria are measured on the whole organization.'
+                )}
           </p>
         )}
       </DetailSection>
