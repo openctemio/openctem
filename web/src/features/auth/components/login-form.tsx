@@ -109,6 +109,9 @@ function hardNavigate(url: string, signedIn?: string) {
 // COMPONENT
 // ============================================
 
+/** Refused passwords after which the form explains the temporary lock. */
+const LOCK_HINT_AFTER = 3
+
 export function LoginForm({
   className,
   redirectTo = '/',
@@ -139,6 +142,11 @@ export function LoginForm({
   // toast that fades) until the next attempt starts; the text is the same one
   // the page has always shown for that refusal.
   const [failure, setFailure] = useState<string | null>(null)
+  // Refused passwords in this tab. The API answers a locked account like a
+  // wrong password (it must not tell a guesser which guess was right), so
+  // after a few refusals the form says that repeated failures lock the
+  // account for a while: true for every account, it reveals nothing.
+  const [refusedPasswords, setRefusedPasswords] = useState(0)
   // The callback error and the session-ended reason describe how the visitor
   // arrived; they give way once the visitor tries again.
   const [attempted, setAttempted] = useState(false)
@@ -315,7 +323,16 @@ export function LoginForm({
       setCaptchaRequired(true)
       setFailure(t('auth.login.captchaRequired'))
     } else {
-      setFailure(authErrorText(result.code, t, t('auth.login.failed', 'Sign-in failed')))
+      const text = authErrorText(result.code, t, t('auth.login.failed', 'Sign-in failed'))
+      if (result.code === 'INVALID_CREDENTIALS') {
+        const refused = refusedPasswords + 1
+        setRefusedPasswords(refused)
+        if (refused >= LOCK_HINT_AFTER) {
+          setFailure(`${text} ${t('auth.login.lockHint')}`)
+          return
+        }
+      }
+      setFailure(text)
     }
   }
 

@@ -192,6 +192,7 @@
   "errors.auth.USE_ADMIN_CONSOLE": "Tài khoản này đăng nhập tại trang quản trị.",
   "errors.copyReference": "Sao chép mã tham chiếu",
   "errors.generic": "Không thực hiện được. Thử lại.",
+  "errors.lockedUntil": "Tài khoản bị tạm khóa do thử sai quá nhiều lần. Hãy thử lại sau {until} hoặc đặt lại mật khẩu.",
   "errors.network": "Không kết nối được tới máy chủ. Kiểm tra kết nối mạng rồi thử lại.",
   "errors.reference": "Mã tham chiếu: {id}",
   "errors.routeError.back": "Quay lại",

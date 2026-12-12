@@ -177,7 +177,9 @@ func (h *LocalAuthHandler) StepUp(w http.ResponseWriter, r *http.Request) {
 	case errors.Is(err, authapp.ErrStepUpFailed):
 		apierror.New(http.StatusForbidden, CodeStepUpFailed, "Re-authentication failed").WriteJSON(w)
 	case errors.Is(err, authapp.ErrAccountLocked):
-		apierror.Forbidden("Account is locked due to too many failed attempts").WriteJSON(w)
+		if !writeAccountLocked(w, err) {
+			apierror.New(http.StatusForbidden, codeAccountLocked, "Account is locked due to too many failed attempts").WriteJSON(w)
+		}
 	case errors.Is(err, authapp.ErrStepUpUnavailable):
 		apierror.New(http.StatusForbidden, middleware.CodeStepUpUnavailable,
 			"Sign in again to confirm your identity").WriteJSON(w)

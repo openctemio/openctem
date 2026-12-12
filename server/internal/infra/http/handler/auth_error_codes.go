@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/auth"
 	tenantapp "github.com/openctemio/openctem/server/internal/app/tenant"
@@ -272,11 +273,31 @@ func lookupAuthError(err error) (authErrorEntry, bool) {
 // writeAuthTableError writes the coded answer for err and reports whether the
 // table knew it.
 func writeAuthTableError(w http.ResponseWriter, err error) bool {
+	if writeAccountLocked(w, err) {
+		return true
+	}
 	en, ok := lookupAuthError(err)
 	if !ok {
 		return false
 	}
 	apierror.New(en.Status, en.Code, en.Message).WriteJSON(w)
+	return true
+}
+
+// writeAccountLocked answers a lockout whose end is known (the caller has
+// already passed the password or holds a session: auth.AccountLockedError)
+// with that time in details.params.until (RFC 3339, UTC); the console shows it
+// in the person's own time. The password step of a sign-in never returns
+// it: a locked account answers there like a wrong password.
+func writeAccountLocked(w http.ResponseWriter, err error) bool {
+	var locked *auth.AccountLockedError
+	if !errors.As(err, &locked) || locked.Until.IsZero() {
+		return false
+	}
+	until := locked.Until.UTC()
+	apierror.New(http.StatusForbidden, codeAccountLocked,
+		"Too many attempts on this account. Try again after "+until.Format("15:04 MST")+" or reset your password.").
+		WithParams(apierror.Params{"until": until.Format(time.RFC3339)}).WriteJSON(w)
 	return true
 }
 

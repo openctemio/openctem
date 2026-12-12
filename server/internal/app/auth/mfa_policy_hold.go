@@ -153,7 +153,7 @@ func (s *AuthService) BeginMFAReplacement(ctx context.Context, userID, currentPa
 		return nil, ErrMFAUnavailable
 	}
 	if u.IsLocked() {
-		return nil, ErrAccountLocked
+		return nil, accountLocked(u)
 	}
 	if err := s.passwordHasher.Verify(currentPassword, *u.PasswordHash()); err != nil {
 		s.recordPasswordFailure(ctx, u)
