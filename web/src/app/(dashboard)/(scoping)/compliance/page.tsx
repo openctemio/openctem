@@ -78,6 +78,7 @@ import {
 } from '@/components/ui/status-glyphs'
 import type { StatusTone } from '@/lib/status-colors'
 import { useTranslation } from '@/context/i18n-provider'
+import { ControlOwnerPicker } from '@/features/compliance/components/control-owner-picker'
 import { formatDate } from '@/lib/app-locale'
 import { formatCount } from '@/lib/format-metric'
 
@@ -845,10 +846,10 @@ export default function CompliancePage() {
               </div>
               <div className="space-y-2">
                 <Label htmlFor="control-owner">Owner</Label>
-                <Input
+                <ControlOwnerPicker
                   id="control-owner"
                   value={formData.owner}
-                  onChange={(e) => setFormData({ ...formData, owner: e.target.value })}
+                  onChange={(owner) => setFormData({ ...formData, owner })}
                 />
               </div>
               <div className="space-y-2">
