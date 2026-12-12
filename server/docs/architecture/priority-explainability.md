@@ -143,7 +143,7 @@ false-positive step and every tenant rule:
 - **Rules raise freely, lower only to the floors**: a rule result passes
   through the exploitation floor and the attribution cap
   (`ruleClassification`). Creating, changing or deleting a rule needs a
-  recent sign-in (step-up, [step-up re-authentication](step-up-reauth.md)).
+  re-verification when the organization requires it ([step-up re-authentication](step-up-reauth.md)).
   The rule dry run (`POST /api/v1/priority-rules/dry-run`) classifies the
   open findings the caller may see (the same data scope and pentest-campaign
   membership rules as the findings list; drafts are not open) with the real

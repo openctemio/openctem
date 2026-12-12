@@ -39,7 +39,7 @@ Stored in `tenant_ai_settings.autonomy` (JSON, `version: 1`); `NULL` reads as th
 | Route | Gate |
 |---|---|
 | `GET /api/v1/organization/settings/ai/autonomy` | `settings:read` |
-| `PUT /api/v1/organization/settings/ai/autonomy` | owner or administrator with `settings:write`; a loosening needs a recent sign-in |
+| `PUT /api/v1/organization/settings/ai/autonomy` | owner or administrator with `settings:write`; a loosening needs re-verification when the organization requires it |
 
 `PUT` takes `{"paused": bool, "per_hour": int|null, "per_day": int|null}`; both limits are required
 (`null` is unlimited, so a missing field never means "unlimited").

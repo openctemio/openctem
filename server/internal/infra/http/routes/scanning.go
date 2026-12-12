@@ -198,9 +198,9 @@ func registerSensorManagementRoutes(
 		// Creating a sensor and regenerating its key mint a persistent
 		// credential, so they need a recent sign-in (step-up), as an API key
 		// does. Revoking and deleting stay one click.
-		r.POST("/", h.Create, middleware.Require(permission.SensorsWrite), requireStepUp(), requireCredentialFactor())
+		r.POST("/", h.Create, middleware.Require(permission.SensorsWrite), requireStepUpSensitive(), requireCredentialFactor())
 		r.PUT("/{id}", h.Update, middleware.Require(permission.SensorsWrite), own)
-		r.POST("/{id}/regenerate-key", h.RegenerateAPIKey, middleware.Require(permission.SensorsWrite), requireStepUp(), requireCredentialFactor(), own)
+		r.POST("/{id}/regenerate-key", h.RegenerateAPIKey, middleware.Require(permission.SensorsWrite), requireStepUpSensitive(), requireCredentialFactor(), own)
 
 		// Status operations (admin-controlled)
 		r.POST("/{id}/activate", h.Activate, middleware.Require(permission.SensorsWrite), own)
@@ -259,9 +259,9 @@ func registerToolSourceRoutes(
 
 	router.Group("/api/v1/tool-sources", func(r Router) {
 		r.GET("/", h.List, middleware.Require(permission.SecretStoreRead))
-		r.PUT("/{source}/key", h.SetKey, middleware.Require(permission.SecretStoreWrite), middleware.RequireAdmin(), requireStepUp(), requireCredentialFactor())
-		r.PATCH("/{source}", h.Update, middleware.Require(permission.SecretStoreWrite), middleware.RequireAdmin(), requireStepUp(), requireCredentialFactor())
-		r.DELETE("/{source}/key", h.DeleteKey, middleware.Require(permission.SecretStoreDelete), middleware.RequireAdmin(), requireStepUp())
+		r.PUT("/{source}/key", h.SetKey, middleware.Require(permission.SecretStoreWrite), middleware.RequireAdmin(), requireStepUpSensitive(), requireCredentialFactor())
+		r.PATCH("/{source}", h.Update, middleware.Require(permission.SecretStoreWrite), middleware.RequireAdmin(), requireStepUpSensitive(), requireCredentialFactor())
+		r.DELETE("/{source}/key", h.DeleteKey, middleware.Require(permission.SecretStoreDelete), middleware.RequireAdmin(), requireStepUpSensitive())
 	}, tenantMiddlewares...)
 }
 
@@ -606,7 +606,7 @@ func registerScanRoutes(
 			r.POST("/approval-preview", ah.Preview, middleware.Require(permission.ScansWrite))
 			r.GET("/{id}/approval", ah.ScanStatus, middleware.Require(permission.ScansRead))
 			r.POST("/{id}/approval", ah.Submit, middleware.Require(permission.ScansWrite))
-			r.POST("/{id}/emergency-run", ah.Emergency, middleware.RequireAll(permission.ScansApprove, permission.ScansExecute), requireStepUp())
+			r.POST("/{id}/emergency-run", ah.Emergency, middleware.RequireAll(permission.ScansApprove, permission.ScansExecute), requireStepUpSensitive())
 		}
 
 		// Read operations
@@ -684,7 +684,7 @@ func registerScannerTemplateRoutes(
 		r.POST("/{id}/deprecate", h.Deprecate, middleware.Require(permission.ScannerTemplatesWrite))
 		// Approving a version for sensors is a scope widening (RFC-040
 		// §5.8, §11.5): the scope approvers, with step-up.
-		r.POST("/{id}/approve", h.ApproveForSensors, middleware.Require(permission.ScopeApprove), requireStepUp())
+		r.POST("/{id}/approve", h.ApproveForSensors, middleware.Require(permission.ScopeApprove), requireStepUpSensitive())
 
 		// Delete operations
 		r.DELETE("/{id}", h.Delete, middleware.Require(permission.ScannerTemplatesDelete))
@@ -801,9 +801,9 @@ func registerContentSourceRoutes(
 		r.GET("/{id}", h.Get, middleware.Require(permission.ContentSourcesRead))
 		r.PUT("/{id}", h.Update, middleware.Require(permission.ContentSourcesWrite), requireStepUpSensitive())
 		r.DELETE("/{id}", h.Delete, middleware.Require(permission.ContentSourcesDelete), requireStepUpSensitive())
-		r.PUT("/{id}/credential", h.SetCredential, middleware.Require(permission.ContentSourcesWrite), requireStepUp())
+		r.PUT("/{id}/credential", h.SetCredential, middleware.Require(permission.ContentSourcesWrite), requireStepUpSensitive())
 		r.DELETE("/{id}/credential", h.ClearCredential, middleware.Require(permission.ContentSourcesWrite))
-		r.POST("/{id}/webhook", h.RotateWebhook, middleware.Require(permission.ContentSourcesWrite), requireStepUp())
+		r.POST("/{id}/webhook", h.RotateWebhook, middleware.Require(permission.ContentSourcesWrite), requireStepUpSensitive())
 		r.DELETE("/{id}/webhook", h.DisableWebhook, middleware.Require(permission.ContentSourcesWrite))
 		r.POST("/{id}/sync", h.Sync, middleware.Require(permission.ContentSourcesWrite))
 		r.POST("/{id}/test", h.TestExisting, middleware.Require(permission.ContentSourcesWrite), requireStepUpSensitive())
@@ -861,12 +861,12 @@ func registerSecretStoreRoutes(
 		// to an outside system (Git tokens, cloud keys), so every change
 		// needs a fresh step-up: a stolen session cannot plant, swap or
 		// remove one.
-		r.POST("/", h.Create, middleware.Require(permission.SecretStoreWrite), middleware.RequireAdmin(), requireStepUp(), requireCredentialFactor())
-		r.PUT("/{id}", h.Update, middleware.Require(permission.SecretStoreWrite), middleware.RequireAdmin(), requireStepUp(), requireCredentialFactor())
-		r.POST("/{id}/rotate", h.Rotate, middleware.Require(permission.SecretStoreWrite), middleware.RequireAdmin(), requireStepUp(), requireCredentialFactor())
+		r.POST("/", h.Create, middleware.Require(permission.SecretStoreWrite), middleware.RequireAdmin(), requireStepUpSensitive(), requireCredentialFactor())
+		r.PUT("/{id}", h.Update, middleware.Require(permission.SecretStoreWrite), middleware.RequireAdmin(), requireStepUpSensitive(), requireCredentialFactor())
+		r.POST("/{id}/rotate", h.Rotate, middleware.Require(permission.SecretStoreWrite), middleware.RequireAdmin(), requireStepUpSensitive(), requireCredentialFactor())
 
 		// Delete operations
-		r.DELETE("/{id}", h.Delete, middleware.Require(permission.SecretStoreDelete), middleware.RequireAdmin(), requireStepUp())
+		r.DELETE("/{id}", h.Delete, middleware.Require(permission.SecretStoreDelete), middleware.RequireAdmin(), requireStepUpSensitive())
 	}, tenantMiddlewares...)
 }
 

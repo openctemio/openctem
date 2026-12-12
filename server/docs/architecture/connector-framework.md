@@ -41,7 +41,7 @@ sequenceDiagram
   participant CTL as controller.TenableSCSyncController (2 min)
   participant CMD as commands table
   participant C as connector sensor
-  A->>IS: POST /api/v1/integrations (step-up, credential factor)
+  A->>IS: POST /api/v1/integrations (re-verification when the organization requires it, credential factor)
   IS->>TS: ValidateConnector - own tenant sensor, never shared, no credentials
   CTL->>TS: ScheduledSync per Tenable integration
   TS->>TS: reconcile open sync, ClaimSyncDue (CAS on next_sync_at)
