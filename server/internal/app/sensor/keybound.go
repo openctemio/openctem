@@ -20,6 +20,7 @@ import (
 	commanddom "github.com/openctemio/openctem/server/pkg/domain/command"
 	sensordom "github.com/openctemio/openctem/server/pkg/domain/sensor"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/stepup"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/sensorsig"
 )
@@ -270,7 +271,7 @@ func (s *SensorService) SetBearerKeysAllowed(ctx context.Context, actx auditapp.
 			return err
 		}
 		if !current {
-			if err := s.stepUp.RequireRecentAuth(ctx, actx.ActorID); err != nil {
+			if err := stepup.Require(ctx, s.stepUp, actx.ActorID, stepup.TierSensitive); err != nil {
 				return err
 			}
 		}

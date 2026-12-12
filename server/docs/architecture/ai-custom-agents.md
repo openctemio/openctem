@@ -28,7 +28,7 @@ console settings (L0), a playbook (L1), an own agent image (L2) or an adapter to
 ```mermaid
 flowchart LR
   D["Draft (console, import, CI publish)"] --> E["Eval gate"]
-  E -->|pass| A["Second member approves (step-up)"]
+  E -->|pass| A["Second member approves (re-verification when the organization requires it)"]
   A --> S["Shadow: compare with people and live"]
   S --> C["Canary 10 / 50 / 100 %"]
   C --> L["Live"]
@@ -40,7 +40,7 @@ flowchart LR
   the next run.
 - **Widening needs the gate.** A higher preset, a new tool, a higher data class, a new trigger, another model family,
   new instructions or a new implementation needs a new revision, the eval gate and a second member.
-- **Pause.** Any accountable owner can pause an agent. Resume needs `ai_agents:manage` with step-up.
+- **Pause.** Any accountable owner can pause an agent. Resume needs `ai_agents:manage` with re-verification when the organization requires it.
 
 ## Security properties
 

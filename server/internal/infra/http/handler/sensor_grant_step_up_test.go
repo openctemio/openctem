@@ -12,6 +12,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/sensorgrant"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	sensordom "github.com/openctemio/openctem/server/pkg/domain/sensor"
+	"github.com/openctemio/openctem/server/pkg/domain/stepup"
 )
 
 type fixedRecentAuth struct {
@@ -23,10 +24,23 @@ func (f fixedRecentAuth) RecentAuthAt(context.Context, string, string) (time.Tim
 	return f.at, f.err
 }
 
+// sensitivePolicy is a saved policy with the sensitive tier set to p.
+type sensitivePolicy struct{ rule stepup.Rule }
+
+func (s sensitivePolicy) StepUpPolicy(context.Context, string) (stepup.Policy, error) {
+	p := stepup.DefaultPolicy()
+	p.Sensitive = s.rule
+	return p, nil
+}
+
+// Widening a sensor's grant is a sensitive action: it follows the
+// organization's sensitive rule (here once per 10 minutes).
 func TestStepUpWideningApprover(t *testing.T) {
 	const window = 10 * time.Minute
+	on := sensitivePolicy{rule: stepup.Rule{Mode: stepup.ModeWindow, Window: stepup.Window10m}}
 	session := func() context.Context {
 		ctx := context.WithValue(context.Background(), middleware.UserIDKey, "u1")
+		ctx = context.WithValue(ctx, middleware.TenantIDKey, "t1")
 		return context.WithValue(ctx, middleware.SessionIDKey, "s1")
 	}
 	cases := []struct {
@@ -43,7 +57,7 @@ func TestStepUpWideningApprover(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			a := StepUpWideningApprover{Checker: tc.checker}
+			a := StepUpWideningApprover{Checker: tc.checker, Policies: on}
 			err := a.ApproveWidening(tc.ctx, sensorgrant.Actor{}, sensordom.Grant{}, sensordom.Grant{}, []string{"trust_level"})
 			if !errors.Is(err, tc.want) && !(tc.want == nil && err == nil) {
 				t.Fatalf("got %v, want %v", err, tc.want)
@@ -55,7 +69,7 @@ func TestStepUpWideningApprover(t *testing.T) {
 	// stands for the recent re-authentication; without it a stale session
 	// still needs a step-up.
 	t.Run("verified step-up in the request widens", func(t *testing.T) {
-		stale := StepUpWideningApprover{Checker: fixedRecentAuth{at: time.Now().Add(-window - time.Hour)}}
+		stale := StepUpWideningApprover{Checker: fixedRecentAuth{at: time.Now().Add(-window - time.Hour)}, Policies: on}
 		if err := stale.ApproveWidening(session(), sensorgrant.Actor{StepUpVerified: true}, sensordom.Grant{}, sensordom.Grant{}, nil); err != nil {
 			t.Fatalf("verified step-up refused: %v", err)
 		}
@@ -66,9 +80,25 @@ func TestStepUpWideningApprover(t *testing.T) {
 
 	t.Run("lookup failure fails closed", func(t *testing.T) {
 		boom := errors.New("db down")
-		a := StepUpWideningApprover{Checker: fixedRecentAuth{err: boom}}
+		a := StepUpWideningApprover{Checker: fixedRecentAuth{err: boom}, Policies: on}
 		if err := a.ApproveWidening(session(), sensorgrant.Actor{}, sensordom.Grant{}, sensordom.Grant{}, nil); !errors.Is(err, boom) {
 			t.Fatalf("got %v, want the lookup error", err)
+		}
+	})
+
+	// With the sensitive tier off (no saved policy) a session widens without
+	// a new proof; an API key is still refused.
+	t.Run("sensitive off", func(t *testing.T) {
+		stale := fixedRecentAuth{at: time.Now().Add(-window - time.Hour)}
+		for name, pol := range map[string]middleware.StepUpPolicyProvider{"no provider": nil, "off": sensitivePolicy{rule: stepup.Rule{Mode: stepup.ModeOff}}} {
+			a := StepUpWideningApprover{Checker: stale, Policies: pol}
+			if err := a.ApproveWidening(session(), sensorgrant.Actor{}, sensordom.Grant{}, sensordom.Grant{}, nil); err != nil {
+				t.Errorf("%s: session refused: %v", name, err)
+			}
+			key := context.WithValue(session(), middleware.APIKeyIDKey, "k1")
+			if err := a.ApproveWidening(key, sensorgrant.Actor{}, sensordom.Grant{}, sensordom.Grant{}, nil); !errors.Is(err, middleware.ErrStepUpUnavailable) {
+				t.Errorf("%s: an API key: got %v, want ErrStepUpUnavailable", name, err)
+			}
 		}
 	})
 }

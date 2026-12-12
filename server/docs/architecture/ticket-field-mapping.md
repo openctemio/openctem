@@ -31,7 +31,7 @@ stateDiagram-v2
   [*] --> Draft: POST (preset) creates draft v1
   Draft --> Draft: PUT draft, import, copy, suggest
   Draft --> Draft: verify against live Jira metadata
-  Draft --> Published: publish (no errors, step-up), snapshot kept
+  Draft --> Published: publish (no errors, re-verification when the organization requires it), snapshot kept
   Published --> Draft: next draft
   Published --> Published: rollback to an earlier version
   Published --> Drifted: drift check, snapshot differs from Jira now

@@ -8,8 +8,11 @@ asks the user to prove their identity again, recently, in the same session.
 
 Decision B7 (password or TOTP; SSO users re-authenticate at their identity
 provider). How often each kind of action asks is the organization's
-**re-verification policy** (below); without one saved, every action behind
-step-up asks once per 10 minutes, as before the policy existed.
+**re-verification policy** (below). Owner decision 2026-12-12: only a small
+core of actions always asks (the critical tier, once per 10 minutes unless the
+organization chose every time); every other action behind step-up is
+sensitive and asks only when the organization turns that tier on. For a new
+organization, and for one without a saved policy, the sensitive tier is off.
 
 ## Re-verification policy
 
@@ -20,9 +23,25 @@ per tier, how often its people must confirm their identity again
 
 | Tier | Actions | Allowed rules | New organization | Organization without a saved policy |
 |---|---|---|---|---|
-| Critical | Roles and owners, SSO and sign-in, MFA reset, offboard and erase, organization delete, trust and ownership transfer, API, SCIM, sensor, integration, MCP, CI-trust, SCM and storage credentials, secrets and reveals, approving active or intrusive scanning and widening scope or exclusions, audit export, security settings (this policy included), security- and dual-tier finding sign-offs | `every_time`, or `once_per_window` 10m. **Never off** (platform floor). | once per 10 minutes | once per 10 minutes |
-| Sensitive | Governance settings (risk scoring, modules, priority rules, lifecycles, retest, scope, finding-approval, CI baselines and overrides, emerging-threat, content, programs, AI agents and AI auto-triage), loosening lifecycle, cycle, EASM, closure, pentest, reconciliation and shared-sensor settings, approving false-positive, accepted-risk, severity and suppression requests, finding delete, closing two or more findings (bulk status, by-filter, Ready to close, full-coverage import) | `every_time`, `once_per_window` (10m, 1h, 4h, 8h, session), `off` | once per hour | once per 10 minutes |
+| Critical (the core) | Routes: deleting the organization; starting or accepting an ownership transfer; accepting an owner invitation; the security settings (`PATCH …/settings/security`: two-factor requirement, SSO enforcement, IP allowlist, allowed domains, this policy); approving an SSO change; a domain's sign-up policy; SCIM group mappings; resetting another member's two-factor; offboarding a member; erasing a member's personal data; deleting one's own account; revealing a stored secret (`…/reveal`); creating an API key (personal or service account), a SCIM token or rotating one; trust between organizations and support access grants. Service checks: making someone an administrator or owner or giving a privileged role, privileged team changes and the security pool group, renaming the slug, a longer API key lifetime, re-opening an external member's access, a full-data MCP consent, finding sign-offs whose approval policy asks for re-verification, a bulk dismissal over its threshold | `every_time`, or `once_per_window` 10m. **Never off** (platform floor). | once per 10 minutes | once per 10 minutes |
+| Sensitive | Everything else behind step-up. Moved from critical on 2026-12-12: invitations and created users, member, team and role changes, role definitions, integrations and their secrets, sensors and enrollment tokens, the secret store and tool source keys, content sources, storage config, CI settings, trust configs and SCM connections, MCP consent and clients, scope and exclusion approvals, intrusive settings, scan, retest and exploration approvals, emergency run, deleting a pentest secret, audit export, deleting a service account or a key, leaving an organization; and their service checks (scope approvals and the provider hold, widening a sensor grant or applying a suggested one, allowing bearer keys or self-binding, a sensor Impact option). Sensitive before: governance settings (risk scoring, modules, priority rules, lifecycles, retest, scope, finding-approval, CI baselines and overrides, emerging-threat, content, programs, AI agents and AI auto-triage), loosening lifecycle, cycle, EASM, closure, pentest, reconciliation and shared-sensor settings, approving false-positive, accepted-risk, severity and suppression requests, finding delete, closing two or more findings (bulk status, by-filter, Ready to close, full-coverage import) | `every_time`, `once_per_window` (10m, 1h, 4h, 8h, session), `off` | off | off |
 | Routine | One finding's close: `PATCH /findings/{id}/status` to a closing status, bulk status with one id, one Ready-to-close confirm | the same | off | off |
+
+An organization that saved a policy keeps exactly what it saved: the
+defaults apply only when nothing is stored (`stepup.Effective`). On the
+upgrade that brought this decision, the organizations that change are those
+that never saved a policy (they read the new default) and those still on the
+default they were created with (critical 10 minutes, sensitive 1 hour,
+routine off) that never changed it, which a deliberate save always records
+as a `tenant.step_up_policy_changed` audit entry: migration
+`step_up_creation_default_sensitive_off` sets their stored sensitive rule to
+off and leaves critical and routine as stored. Every other stored policy,
+and any organization with such an audit entry, is untouched. The migration
+writes no audit entry (the audit log is a hash chain) and its down changes
+nothing. A stored sensitive rule that is not valid reads as once per 10
+minutes, never as off.
+The full route lists, core and moved, are `stepUpCoreRoutes` and
+`stepUpMovedToSensitive` in `tests/unit/step_up_core_routes_test.go`.
 
 - **`once_per_window`**: one proof (sign-in or step-up) unlocks the tier's
   actions in that session for the window, counted from the proof. `session`
@@ -55,9 +74,15 @@ per tier, how often its people must confirm their identity again
 - The `403 STEP_UP_REQUIRED` details carry `tier`, `mode`, `window` and
   `window_seconds` (0 for every time and session); the web dialog tells the
   user how long the confirmation lasts.
-- A new route mounted with `requireStepUp()` is **critical**; a sensitive
-  route uses `requireStepUpSensitive()`; a service gate checks another tier
-  with `stepup.Require(ctx, gate, actorID, tier)`.
+- The critical core is a fixed list: `stepUpCoreRoutes` in
+  `tests/unit/step_up_core_routes_test.go` must equal the routes mounted with
+  `requireStepUp()`, so adding a route to the core is a reviewed decision.
+  Any other route behind step-up uses `requireStepUpSensitive()`. A service
+  gate checks a tier other than critical with
+  `stepup.Require(ctx, gate, actorID, tier)`; `RequireRecentAuth` alone is
+  critical.
+- **`off` is still audited**: an action admitted with the tier off carries
+  `step_up.mode = off` in its audit row.
 
 ## Model
 
@@ -72,7 +97,8 @@ per tier, how often its people must confirm their identity again
   from a session it remembers therefore opens no window. A global social
   sign-in (no `idp_tenant_id`) counts its creation, like a password.
 - A gated route accepts the request while recent authentication is within
-  the window of its tier's rule (above; 10 minutes without a saved policy).
+  the window of its tier's rule (above; without a saved policy: 10 minutes
+  for the core, the sensitive and routine tiers off).
   The window is fixed from the moment of proof; using it does not extend it.
 - The state lives on the server, on one session row. It is not a token claim
   or a client flag, so it cannot be replayed from another browser, another
@@ -180,13 +206,17 @@ changed.
 ## Protecting a route
 
 ```go
-r.POST("/", h.Create, middleware.Require(permission.APIKeysWrite), requireStepUp())
+// the critical core (listed in tests/unit/step_up_core_routes_test.go)
+r.POST("/", h.Create, middleware.Require(permission.APIKeysWrite), requireStepUp(), requireCredentialFactor())
+// any other route behind step-up
+r.POST("/", h.Create, middleware.Require(permission.SensorsWrite), requireStepUpSensitive(), requireCredentialFactor())
 ```
 
-`requireStepUp()` (routes package) wraps `middleware.RequireRecentAuth(checker,
-authapp.StepUpWindow)`. Mount it **after** the permission check, so a caller
-without the permission is told so before being asked to re-authenticate. It
-answers:
+`requireStepUp()` and `requireStepUpSensitive()` (routes package) wrap
+`middleware.RequireStepUp(checker, policies, tier)`, which reads the
+organization's rule for the tier. Mount them **after** the permission check,
+so a caller without the permission is told so before being asked to
+re-authenticate. They answer:
 
 - `403 STEP_UP_REQUIRED` (`details.window_seconds`): the session is outside its
   window, or unknown, revoked, expired or another user's.
@@ -202,68 +232,86 @@ provider again with `prompt=login` / `max_age=0` and sends the new token), and
 `STEP_UP_UNAVAILABLE` when the token has no `auth_time`. A refreshed token
 keeps its original `auth_time`, so refreshing never extends the window.
 
-Add every new protected route to `stepUpRoutes` in
-`internal/infra/http/routes/step_up_routes_test.go`; the test proves each one
-refuses outside the window and passes inside it.
+Add every new protected route to
+`internal/infra/http/routes/step_up_routes_test.go`: `stepUpCoreRoutes`
+(refused outside the 10-minute window whatever the policy) or
+`stepUpSensitiveRoutes` (not asked without a saved policy, refused outside
+the window once the organization sets one); an API key is refused on both.
+A core route also goes in `stepUpCoreRoutes` of
+`tests/unit/step_up_core_routes_test.go`, which pins the set against the
+source.
 
 Step-up follows the action, not the path. `stepUpServiceActions` in
 `tests/unit/step_up_service_mapping_test.go` lists the service actions that
-need it; the test maps each one to every user-plane route whose handler
-reaches it (directly or through a service method) and fails when one of those
-routes lacks `requireStepUp()`. A second route to the same action cannot skip
+need it, each with its tier; the test maps each one to every user-plane route
+whose handler reaches it (directly or through a service method) and fails
+when one of those routes lacks a gate of that tier. A second route to the same action cannot skip
 step-up. Offboarding has one route, `POST /api/v1/organization/members/{id}/offboard`;
 the former `DELETE /api/v1/tenants/{tenant}/members/{id}` reached the same
 offboarding without step-up and is removed.
 
 ## Protected routes
 
-| Route | Why |
-|---|---|
-| `POST /api/v1/api-keys`, `DELETE /api/v1/api-keys/{id}` | A new key outlives the session; deleting one hides it. Revoking stays one click. |
-| `POST /api/v1/roles`, `PUT`/`DELETE /api/v1/roles/{id}`, `POST /api/v1/roles/{id}/template/apply` | A role decides what its holders can do; creating, changing or deleting one changes access for everyone who holds it. |
-| `POST /api/v1/roles/{id}/members/bulk`, `POST /api/v1/users/{id}/roles`, `PUT /api/v1/users/{id}/roles` | Granting a role, to one person or many at once, gives access. Taking a role away (`DELETE /api/v1/users/{id}/roles/{role_id}`) only narrows access and stays one click. Each of these writes is audited (`role.created`, `role.updated`, `role.deleted`, `role.assigned`, `role.unassigned`, `user.roles_updated`). |
-| `POST /api/v1/groups/{id}/roles`, `PUT /api/v1/groups/{id}/access`, `POST /api/v1/groups/{id}/access/upgrade` | A team's roles reach every member of the team: binding a role or changing the team's access grants it to all of them. |
-| `POST /api/v1/tenants/{tenant}/invitations`, `POST /api/v1/tenants/{tenant}/users`, `PATCH /api/v1/tenants/{tenant}/members/{id}` | An invitation and a created user always carry roles, and a member's team role is a role: every path that grants a role needs step-up, whatever the role. |
-| `POST /api/v1/scim-tokens`, `POST /api/v1/scim-tokens/{id}/rotate` | A SCIM token creates, suspends and re-roles every member; a rotation hands out a new one. |
-| `PUT /api/v1/scim-tokens/group-mappings` | The mapping decides which role a directory group's members receive. |
-| `POST /api/v1/integrations`, `POST /api/v1/integrations/notifications`, `PUT`/`DELETE /api/v1/integrations/{id}`, `POST /api/v1/integrations/{id}/disable`, `PUT /api/v1/integrations/{id}/notification` | Connecting, repointing or removing an integration decides where data and credentials go. |
-| `PATCH /api/v1/tenants/{tenant}/settings/security` | MFA requirement, IP allowlist, allowed domains, SSO enforcement. |
-| `PATCH /api/v1/tenants/{tenant}/settings/modules`, `POST …/settings/modules/reset`, `POST …/settings/modules/presets/{presetId}/apply` | Turns features on or off for the whole organization: what it scans, which integrations and AI run, what it exposes. The validate and preview dry-runs change nothing and need no step-up. |
-| `POST /api/v1/secret-store`, `PUT`/`DELETE /api/v1/secret-store/{id}`, `POST …/{id}/rotate` | A stored secret authenticates the organization to an outside system (Git tokens, cloud keys); a stolen session must not plant, swap or remove one. |
-| `PATCH /api/v1/tenants/{tenant}/settings/risk-scoring` | Risk scoring settings: every asset's risk band and, through the ownership floor, finding priorities ([scoring versions](scoring-versions.md)). |
-| `POST /api/v1/tenants/{tenant}/settings/sso/changes/{id}/approve` | Installs who can sign in to the organization. |
-| `DELETE /api/v1/tenants/{tenant}` | Deletes the organization. |
-| `DELETE /api/v1/organization/members/{id}/mfa` | Removes a member's second factor. |
-| `POST /api/v1/organization/members/{id}/offboard`, `.../erase` | Removes a person's access; erases their personal data. Disabling (`POST /api/v1/tenants/{tenant}/members/{id}/suspend`) and re-enabling stay one click: they are reversible and keep everything the member holds. |
-| `POST /api/v1/ci/gate-overrides` | Break-glass past the CI security gate. |
-| `POST /api/v1/integrations/{id}/jira-webhook/secret/rotate`, `PUT …/{id}/jira-webhook/secret`, `POST …/{id}/github-webhook/secret/rotate` | Whoever holds the secret can forge inbound webhook events (issue sync, push events) for that integration. |
-| `POST /api/v1/integrations/{id}/signing-secret/rotate` | Whoever holds the outbound signing secret can forge deliveries the organization's receiver trusts (RFC-124). |
-| `POST /api/v1/integrations/edge-links`, `POST …/edge-links/{id}/approve`, `POST …/edge-links/{id}/revoke` | Pairing an edge sensor hands out link keys, approving pins a key whose pages become the organization's findings, revoking ends the link ([external attack-surface sync](external-asm-sync.md)). |
-| `PATCH /api/v1/attachments/storage-config` | Decides where evidence files are written and with which credentials. |
-| `POST /api/v1/sensors`, `POST /api/v1/sensors/{id}/regenerate-key` | Mints a persistent sensor key, a credential that outlives the session (the same reason as an API key). Revoking and disabling stay one click. |
-| `DELETE /api/v1/sensors/{id}` | Removes the sensor and its history; it cannot be undone. Revoking (`POST …/{id}/revoke`) cuts a sensor off at once without step-up, so an incident never waits on it. |
-| `DELETE /api/v1/service-accounts/{id}` | Ends every API key the service account holds, as deleting one of its keys (`DELETE …/{id}/api-keys/{key_id}`) does. |
-| `GET /api/v1/audit-logs/export` | The file holds every member's email and IP address for the filtered period. Reading the log in the app stays a plain read. |
-| `POST /api/v1/oauth/requests/{id}/approve` | Connects an application (MCP) for 90 days with the caller's permissions. A stolen session must not be able to mint it. Deny and the other consent steps stay one click. |
-| `POST /api/v1/scan-approvals/{id}/approve` | Lets a held scan send traffic to its targets, the same weight as approving a scope target. Reject and withdraw stay one click. |
-| `POST /api/v1/pentest/campaigns/{id}/secrets/{secret_id}/reveal`, `DELETE …/secrets/{secret_id}` | Shows a campaign test credential in clear text; deletes one for good (the same reason as the secret store and leaked credentials). |
-| `POST /api/v1/priority-rules`, `PUT`/`DELETE /api/v1/priority-rules/{id}` | A rule re-classes findings across the organization, down to the platform floors ([priority explainability](priority-explainability.md)). |
-| `POST /api/v1/approvals/{id}/approve`, `POST /api/v1/approvals/batches/{id}/approve`, `POST /api/v1/findings/{id}/severity-requests/{request_id}/approve` | Decisions that close or lower risk (false positive, accepted risk, severity change). Reject and cancel stay one click: they keep the finding as it is. |
-| `DELETE /api/v1/findings/{id}` | Removes a finding and its history. |
-| `POST /api/v1/findings/bulk/status` when the target status is a closed one (or missing) | A bulk close decides many findings at once. Moves between open states never prompt (`requireStepUpWhenClosing` reads the body status). |
-| `POST /api/v1/credentials/{id}/reveal` | Returns a leaked credential in plaintext; also audited (`credential.revealed`), and the response is not cached. |
-| `PUT /api/v1/organization/settings/scan-governance/mode` (owner), `PUT …/scan-governance/rules`, `PATCH /api/v1/organization/settings/finding-approvals` | Who must approve a scan or a finding decision. Lowering the scan approval mode (strict, on, off), loosening the rules (an enforcing rule removed, turned off, set to monitor or edited), or scheduling a lower false-positive or risk acceptance level (two people to one), second-look share or policy is audited critical and every owner and administrator is told (`TenantService.UpdateScanGovernanceSettings`, `UpdateFindingApprovalSettings`). |
+Tier "critical" is the core (always asked); "sensitive" asks only when the
+organization turns the sensitive tier on, and an API key is refused either way.
+
+| Route | Tier | Why |
+|---|---|---|
+| `POST /api/v1/api-keys`, `POST /api/v1/service-accounts/{id}/api-keys` | critical | A new key outlives the session. |
+| `DELETE /api/v1/api-keys/{id}` | sensitive | Deleting a key hides it. Revoking stays one click. |
+| `POST /api/v1/roles`, `PUT`/`DELETE /api/v1/roles/{id}`, `POST /api/v1/roles/{id}/template/apply` | sensitive | A role decides what its holders can do; creating, changing or deleting one changes access for everyone who holds it. |
+| `POST /api/v1/roles/{id}/members/bulk`, `POST /api/v1/users/{id}/roles`, `PUT /api/v1/users/{id}/roles` | sensitive | Granting a role, to one person or many at once, gives access. Taking a role away (`DELETE /api/v1/users/{id}/roles/{role_id}`) only narrows access and stays one click. Each of these writes is audited (`role.created`, `role.updated`, `role.deleted`, `role.assigned`, `role.unassigned`, `user.roles_updated`). |
+| `POST /api/v1/groups/{id}/roles`, `PUT /api/v1/groups/{id}/access`, `POST /api/v1/groups/{id}/access/upgrade` | sensitive | A team's roles reach every member of the team: binding a role or changing the team's access grants it to all of them. |
+| `POST /api/v1/tenants/{tenant}/invitations`, `POST /api/v1/tenants/{tenant}/users`, `PATCH /api/v1/tenants/{tenant}/members/{id}` | sensitive | An invitation and a created user always carry roles, and a member's team role is a role: every path that grants a role needs step-up, whatever the role. |
+| `POST /api/v1/scim-tokens`, `POST /api/v1/scim-tokens/{id}/rotate` | critical | A SCIM token creates, suspends and re-roles every member; a rotation hands out a new one. |
+| `PUT /api/v1/scim-tokens/group-mappings` | critical | The mapping decides which role a directory group's members receive. |
+| `POST /api/v1/integrations`, `POST /api/v1/integrations/notifications`, `PUT`/`DELETE /api/v1/integrations/{id}`, `POST /api/v1/integrations/{id}/disable`, `PUT /api/v1/integrations/{id}/notification` | sensitive | Connecting, repointing or removing an integration decides where data and credentials go. |
+| `PATCH /api/v1/tenants/{tenant}/settings/security` | critical | MFA requirement, IP allowlist, allowed domains, SSO enforcement. |
+| `PATCH /api/v1/tenants/{tenant}/settings/modules`, `POST …/settings/modules/reset`, `POST …/settings/modules/presets/{presetId}/apply` | sensitive | Turns features on or off for the whole organization: what it scans, which integrations and AI run, what it exposes. The validate and preview dry-runs change nothing and need no step-up. |
+| `POST /api/v1/secret-store`, `PUT`/`DELETE /api/v1/secret-store/{id}`, `POST …/{id}/rotate` | sensitive | A stored secret authenticates the organization to an outside system (Git tokens, cloud keys); a stolen session must not plant, swap or remove one. |
+| `PATCH /api/v1/tenants/{tenant}/settings/risk-scoring` | sensitive | Risk scoring settings: every asset's risk band and, through the ownership floor, finding priorities ([scoring versions](scoring-versions.md)). |
+| `POST /api/v1/tenants/{tenant}/settings/sso/changes/{id}/approve` | critical | Installs who can sign in to the organization. |
+| `DELETE /api/v1/tenants/{tenant}` | critical | Deletes the organization. |
+| `DELETE /api/v1/organization/members/{id}/mfa` | critical | Removes a member's second factor. |
+| `POST /api/v1/organization/members/{id}/offboard`, `.../erase` | critical | Removes a person's access; erases their personal data. Disabling (`POST /api/v1/tenants/{tenant}/members/{id}/suspend`) and re-enabling stay one click: they are reversible and keep everything the member holds. |
+| `POST /api/v1/ci/gate-overrides` | sensitive | Break-glass past the CI security gate. |
+| `POST /api/v1/integrations/{id}/jira-webhook/secret/rotate`, `PUT …/{id}/jira-webhook/secret`, `POST …/{id}/github-webhook/secret/rotate` | sensitive | Whoever holds the secret can forge inbound webhook events (issue sync, push events) for that integration. |
+| `POST /api/v1/integrations/{id}/signing-secret/rotate` | sensitive | Whoever holds the outbound signing secret can forge deliveries the organization's receiver trusts (RFC-124). |
+| `POST /api/v1/integrations/edge-links`, `POST …/edge-links/{id}/approve`, `POST …/edge-links/{id}/revoke` | sensitive | Pairing an edge sensor hands out link keys, approving pins a key whose pages become the organization's findings, revoking ends the link ([external attack-surface sync](external-asm-sync.md)). |
+| `PATCH /api/v1/attachments/storage-config` | sensitive | Decides where evidence files are written and with which credentials. |
+| `POST /api/v1/sensors`, `POST /api/v1/sensors/{id}/regenerate-key` | sensitive | Mints a persistent sensor key, a credential that outlives the session (the same reason as an API key). Revoking and disabling stay one click. |
+| `DELETE /api/v1/sensors/{id}` | sensitive | Removes the sensor and its history; it cannot be undone. Revoking (`POST …/{id}/revoke`) cuts a sensor off at once without step-up, so an incident never waits on it. |
+| `DELETE /api/v1/service-accounts/{id}` | sensitive | Ends every API key the service account holds, as deleting one of its keys (`DELETE …/{id}/api-keys/{key_id}`) does. |
+| `GET /api/v1/audit-logs/export` | sensitive | The file holds every member's email and IP address for the filtered period. Reading the log in the app stays a plain read. |
+| `POST /api/v1/oauth/requests/{id}/approve` | sensitive | Connects an application (MCP) for 90 days with the caller's permissions. A stolen session must not be able to mint it. Deny and the other consent steps stay one click. |
+| `POST /api/v1/scan-approvals/{id}/approve` | sensitive | Lets a held scan send traffic to its targets, the same weight as approving a scope target. Reject and withdraw stay one click. |
+| `POST /api/v1/pentest/campaigns/{id}/secrets/{secret_id}/reveal` | critical | Shows a campaign test credential in clear text (the same reason as the secret store and leaked credentials). |
+| `DELETE /api/v1/pentest/campaigns/{id}/secrets/{secret_id}` | sensitive | Deletes a campaign test credential for good. |
+| `POST /api/v1/priority-rules`, `PUT`/`DELETE /api/v1/priority-rules/{id}` | sensitive | A rule re-classes findings across the organization, down to the platform floors ([priority explainability](priority-explainability.md)). |
+| `POST /api/v1/approvals/{id}/approve`, `POST /api/v1/approvals/batches/{id}/approve`, `POST /api/v1/findings/{id}/severity-requests/{request_id}/approve` | sensitive | Decisions that close or lower risk (false positive, accepted risk, severity change). Reject and cancel stay one click: they keep the finding as it is. |
+| `DELETE /api/v1/findings/{id}` | sensitive | Removes a finding and its history. |
+| `POST /api/v1/findings/bulk/status` when the target status is a closed one (or missing) | sensitive | A bulk close decides many findings at once. Moves between open states never prompt (`requireStepUpWhenClosing` reads the body status). |
+| `POST /api/v1/credentials/{id}/reveal` | critical | Returns a leaked credential in plaintext; also audited (`credential.revealed`), and the response is not cached. |
+| `PUT /api/v1/organization/settings/scan-governance/mode` (owner), `PUT …/scan-governance/rules`, `PATCH /api/v1/organization/settings/finding-approvals` | sensitive | Who must approve a scan or a finding decision. Lowering the scan approval mode (strict, on, off), loosening the rules (an enforcing rule removed, turned off, set to monitor or edited), or scheduling a lower false-positive or risk acceptance level (two people to one), second-look share or policy is audited critical and every owner and administrator is told (`TenantService.UpdateScanGovernanceSettings`, `UpdateFindingApprovalSettings`). |
+| `POST /api/v1/findings/{id}/evidence-items/{item_id}/reveal` | critical | Returns a stored evidence secret in clear text. |
+| `POST /api/v1/me/ownership-invitations/{id}/accept`, `POST /api/v1/organization/ownership-transfer`, `…/approve` | critical | Makes the caller an owner, or starts handing the organization over. |
+| `PUT /api/v1/organization/settings/domains/{domain_id}/signup-policy` | critical | Decides who may join and who must use SSO. |
+| `DELETE /api/v1/me/account` | critical | Deletes one's own account. |
+| `POST`/`PATCH`/`DELETE /api/v1/organization/trusts…`, `POST …/trusts/{id}/approve`, `POST /api/v1/organization/support-access/grants` | critical | Trusts another organization's members, or lets a platform support administrator in. |
+| `POST /api/v1/organization/leave`, `POST /api/v1/me/memberships/{id}/leave` | sensitive | Leaving an organization. |
 
 ### Actions that need step-up only in some cases
 
-The role routes above already need step-up for every write; the role checks
-below stay in the service so that the same rule holds on any other path that
-reaches it.
+The role routes above are sensitive; the role checks below stay in the
+service, at the critical tier, so that giving someone an administrator,
+owner or privileged role asks for a fresh proof on every path that reaches
+it, even while the organization keeps the sensitive tier off.
 
 Some routes need step-up only for one kind of change, which only the service
 can tell. The service asks a `shared.RecentAuthGate` (wired at startup to
-`middleware.RecentAuthGate`, which calls `middleware.CheckRecentAuth`, the
-check behind `requireStepUp()`), and the handler answers its refusal with
+`middleware.RecentAuthGate`, which calls `middleware.CheckStepUp` for the
+tier the service names: `RequireRecentAuth` is critical, `stepup.Require`
+with `stepup.TierSensitive` is sensitive; each row below says which), and the handler answers its refusal with
 `middleware.WriteStepUpError`, exactly like the middleware
 (`403 STEP_UP_REQUIRED` with `window_seconds`, or `STEP_UP_UNAVAILABLE`), so
 the web dialog appears and the request is retried. A service with no gate
@@ -272,16 +320,16 @@ without the check; the AI settings loosenings below do so.
 
 | Action | Where it is checked |
 |---|---|
-| Making someone an administrator or an owner: `POST /api/v1/users/{id}/roles`, `PUT /api/v1/users/{id}/roles`, `POST /api/v1/roles/{id}/members/bulk` with the admin or owner role, `POST/PATCH /api/v1/tenants/{tenant}/members…` with `admin`, an invitation or a created user with the admin role | `RoleService.authorizeAdminPromotion`, `TenantService.authorizeAdminPromotion` (only when the user does not hold the role yet) |
-| Giving a user a privileged custom role they do not hold (`permission.IsPrivilegedRole`: a role with full data access or a member-management, role-management, credential or similar permission) by a direct grant: `POST /api/v1/users/{id}/roles`, `PUT /api/v1/users/{id}/roles`, `POST /api/v1/roles/{id}/members/bulk` | `RoleService.authorizePrivilegedGrant` (not asked of a system path, nor when the user already holds the role; the system admin and owner roles stay with `authorizeAdminPromotion`) |
-| Editing a custom role so that it becomes privileged while at least one user holds it directly: `PATCH /api/v1/roles/{id}` (team-bound roles: `guardBoundRolePrivilege`, owner only) | `RoleService.guardDirectRolePrivilege` |
-| Adding, removing or extending a member of a team that carries a privileged role (`POST/DELETE/PATCH /api/v1/groups/{id}/members`): owner only (403 `TEAM_PRIVILEGED_OWNER_ONLY` otherwise), then step-up (403 `STEP_UP_REQUIRED`) | `GroupService.requireOwnerStepUp` |
-| Loosening an organization policy: `PUT /api/v1/tenants/{tenant}/settings/asset-lifecycle` (turning it on, a shorter stale threshold or grace period, running while an integration is unhealthy, fewer excluded source types), `PUT /api/v1/organization/settings/cycles` (coverage requirement off), `PUT /api/v1/easm/settings` (a monitor, enrichment or the digest off, a longer interval or reappear window, web screenshots on). Tightening never prompts. | `TenantService.UpdateAssetLifecycleSettings`, `UpdateCycleSettings`, `UpdateEASMSettings` (`settings_loosening.go`); high-severity audit and an owner/admin notice |
-| Renaming the organization's slug: `PATCH /api/v1/tenants/{tenant}` with a new `slug` | `TenantService.UpdateTenant` |
-| Allowing bearer-key sensors again: `PUT /api/v1/sensors/identity-policy` with `bearer_keys_allowed: true` while the organization requires key-bound identity | `SensorService.SetBearerKeysAllowed` (requiring key-bound identity, and re-sending the current value, stay one click) |
-| Widening automatic AI triage: `PUT /api/v1/organization/settings/ai/auto-triage` turning it on, or adding a severity while it is on (more finding content goes to the AI provider without a person asking). Turning it off, fewer severities and the delay never prompt. | `tenantai.Service.SaveAutoTriage` (`tenant.AutoTriageLoosened`); high-severity audit `ai_settings.auto_triage_updated` and an owner/admin notice |
+| Making someone an administrator or an owner: `POST /api/v1/users/{id}/roles`, `PUT /api/v1/users/{id}/roles`, `POST /api/v1/roles/{id}/members/bulk` with the admin or owner role, `POST/PATCH /api/v1/tenants/{tenant}/members…` with `admin`, an invitation or a created user with the admin role | critical: `RoleService.authorizeAdminPromotion`, `TenantService.authorizeAdminPromotion` (only when the user does not hold the role yet) |
+| Giving a user a privileged custom role they do not hold (`permission.IsPrivilegedRole`: a role with full data access or a member-management, role-management, credential or similar permission) by a direct grant: `POST /api/v1/users/{id}/roles`, `PUT /api/v1/users/{id}/roles`, `POST /api/v1/roles/{id}/members/bulk` | critical: `RoleService.authorizePrivilegedGrant` (not asked of a system path, nor when the user already holds the role; the system admin and owner roles stay with `authorizeAdminPromotion`) |
+| Editing a custom role so that it becomes privileged while at least one user holds it directly: `PATCH /api/v1/roles/{id}` (team-bound roles: `guardBoundRolePrivilege`, owner only) | critical: `RoleService.guardDirectRolePrivilege` |
+| Adding, removing or extending a member of a team that carries a privileged role (`POST/DELETE/PATCH /api/v1/groups/{id}/members`): owner only (403 `TEAM_PRIVILEGED_OWNER_ONLY` otherwise), then step-up (403 `STEP_UP_REQUIRED`) | critical: `GroupService.requireOwnerStepUp` |
+| Loosening an organization policy: `PUT /api/v1/tenants/{tenant}/settings/asset-lifecycle` (turning it on, a shorter stale threshold or grace period, running while an integration is unhealthy, fewer excluded source types), `PUT /api/v1/organization/settings/cycles` (coverage requirement off), `PUT /api/v1/easm/settings` (a monitor, enrichment or the digest off, a longer interval or reappear window, web screenshots on). Tightening never prompts. | sensitive: `TenantService.UpdateAssetLifecycleSettings`, `UpdateCycleSettings`, `UpdateEASMSettings` (`settings_loosening.go`); high-severity audit and an owner/admin notice |
+| Renaming the organization's slug: `PATCH /api/v1/tenants/{tenant}` with a new `slug` | critical: `TenantService.UpdateTenant` |
+| Allowing bearer-key sensors again: `PUT /api/v1/sensors/identity-policy` with `bearer_keys_allowed: true` while the organization requires key-bound identity | sensitive: `SensorService.SetBearerKeysAllowed` (requiring key-bound identity, and re-sending the current value, stay one click) |
+| Widening automatic AI triage: `PUT /api/v1/organization/settings/ai/auto-triage` turning it on, or adding a severity while it is on (more finding content goes to the AI provider without a person asking). Turning it off, fewer severities and the delay never prompt. | sensitive: `tenantai.Service.SaveAutoTriage` (`tenant.AutoTriageLoosened`); high-severity audit `ai_settings.auto_triage_updated` and an owner/admin notice |
 | Loosening an AI use case or the AI autonomy limits: `PUT /api/v1/organization/settings/ai/use-cases/{use_case}` (auto-apply on, a higher data ceiling), `PUT /api/v1/organization/settings/ai/autonomy` (unpausing, a higher or no hourly/daily limit) | `tenantai.Service.SaveUseCase`, `SaveAutonomy` (`requireLooseningStepUp`, fail closed) |
-| Raising the organization's maximum API key lifetime: `PUT /api/v1/organization/settings/api-keys` with a longer `max_lifetime_days` (a shorter one never prompts) | `TenantService.UpdateAPIKeySettings`; high-severity audit `tenant.api_key_policy_updated` and an owner/admin notice |
+| Raising the organization's maximum API key lifetime: `PUT /api/v1/organization/settings/api-keys` with a longer `max_lifetime_days` (a shorter one never prompts) | critical: `TenantService.UpdateAPIKeySettings`; high-severity audit `tenant.api_key_policy_updated` and an owner/admin notice |
 
 The gate judges only the user making the request: a grant authorized
 earlier and applied for someone else (an invitation accepted by the invitee,
@@ -296,8 +344,8 @@ checks a step-up proof inside the request body with the same
 `VerifyStepUp`. Changing a sensor's grant (`PUT /api/v1/sensors/{id}/grant`)
 asks for step-up only when the change widens the grant or promotes the
 sensor: the grant service knows that, so the check runs there
-(`handler.StepUpWideningApprover`, `middleware.CheckRecentAuth`) and the
-answer is the same 403 `STEP_UP_REQUIRED`. Narrowing stays one click. Reads
+(`handler.StepUpWideningApprover`, the sensitive tier, like applying a
+suggested grant) and the answer is the same 403 `STEP_UP_REQUIRED`. Narrowing stays one click. Reads
 and cosmetic changes never prompt.
 
 Changing an account's sign-in methods (starting a social link, confirming a
@@ -326,12 +374,15 @@ calls `POST /auth/step-up`, and retries the original request once.
 - **Asset:** organization configuration, credentials and data.
 - **Actor:** someone holding a stolen session (cookie or bearer token) or a
   borrowed unlocked browser.
-- **Blocked:** minting a persistent API or SCIM credential, opening the IP
-  allowlist or turning MFA off, approving a hostile SSO change, deleting the
-  organization, offboarding or erasing members, overriding the CI gate,
-  rebaselining the audit chain — unless the attacker also has the password or
-  the authenticator, or uses the session within 10 minutes of the victim's
-  own sign-in or step-up.
+- **Blocked (the core, whatever the policy):** minting a persistent API or
+  SCIM credential, opening the IP allowlist or turning MFA off, approving a
+  hostile SSO change, deleting the organization, taking ownership, trusting
+  another organization, offboarding or erasing members, revealing a stored
+  secret, making someone an administrator or owner, rebaselining the audit
+  chain (console) — unless the attacker also has the password or the
+  authenticator, or uses the session within 10 minutes of the victim's own
+  sign-in or step-up. API keys and MCP tokens are refused on every critical
+  and sensitive action, off included.
 - **Guessing:** wrong proofs count towards the account lockout and the per-IP
   bucket; TOTP codes are single use.
 - **Cross-session / cross-user:** the stamp is keyed by session id and user id;
@@ -342,13 +393,18 @@ calls `POST /auth/step-up`, and retries the original request once.
   password, but that session opens no window: only a recent, signed provider
   authentication (`auth_time`, `AuthnInstant`) does, and the re-sign-in asks
   the provider for one (`prompt=login`, `max_age=0`, `ForceAuthn`).
-- **Organization choices:** an organization that turns sensitive off lets a
-  stolen session change governance, approve peer-tier decisions and bulk
-  close findings without a proof (audited with `step_up.mode = off`, owners
-  told when the policy was loosened); routine off (the default) lets it
-  close findings one at a time, as the per-finding status route always
-  did. Critical actions keep the floor: they turn a stolen session into
-  persistence or takeover.
+- **Organization choices:** with the sensitive tier off (the default) a
+  stolen session can, without a proof, invite members and change
+  non-privileged roles, connect or repoint integrations and sensors, change
+  stored secrets, approve scope, scans and findings decisions, export the
+  audit log and change governance, within the permissions of the session's
+  owner; each action is audited with `step_up.mode = off`. Giving an
+  administrator, owner or privileged role still asks (service checks above).
+  An organization that wants these confirmed turns the sensitive tier on;
+  owners are told when the policy is loosened. Routine off (the default)
+  lets it close findings one at a time, as the per-finding status route
+  always did. Critical actions keep the floor: they turn a stolen session
+  into persistence or takeover.
 - **Residual:** a stolen session used inside the victim's own window; a
   provider that ignores `prompt=login` yet reports a fresh `auth_time` is
   trusted (its signature is what we verify); a global social sign-in (Google,

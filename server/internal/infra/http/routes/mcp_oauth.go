@@ -43,15 +43,17 @@ func registerMCPOAuthRoutes(router Router, h *handler.MCPOAuthHandler, rateLimit
 	router.Group("/api/v1/oauth/requests", func(r Router) {
 		// Any member may connect an application for themselves: the grant
 		// never exceeds what they hold, so no permission gate applies.
-		// Approving needs a recent sign-in: a stolen session must not be
-		// able to mint a 90-day connector grant.
+		// Approving is a sensitive action: an API key or an MCP token can
+		// never approve, and re-verification is asked when the organization
+		// requires it (a full-data grant always asks: the critical tier, in
+		// the service).
 		r.GET("/{id}", h.GetConsentRequest)
-		r.POST("/{id}/approve", h.ApproveConsent, requireStepUp())
+		r.POST("/{id}/approve", h.ApproveConsent, requireStepUpSensitive())
 		r.POST("/{id}/deny", h.DenyConsent)
 		// Blocked application: the member asks an administrator, or a
 		// caller who may change the policy approves the publisher here.
 		r.POST("/{id}/access-request", h.RequestPublisherAccess)
-		r.POST("/{id}/allow-publisher", h.AllowPublisher, middleware.Require(permission.SettingsWrite), middleware.RequireAdmin(), requireStepUp())
+		r.POST("/{id}/allow-publisher", h.AllowPublisher, middleware.Require(permission.SettingsWrite), middleware.RequireAdmin(), requireStepUpSensitive())
 	}, tenantMiddlewares...)
 }
 
@@ -62,7 +64,7 @@ func registerMCPSettingsRoutes(router Router, h *handler.MCPSettingsHandler, aut
 	tenantMiddlewares := buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware)
 	router.Group("/api/v1/mcp-access/settings", func(r Router) {
 		r.GET("/", h.Get, middleware.Require(permission.SettingsRead), middleware.RequireAdmin())
-		r.PUT("/", h.Update, middleware.Require(permission.SettingsWrite), middleware.RequireAdmin(), requireStepUp())
+		r.PUT("/", h.Update, middleware.Require(permission.SettingsWrite), middleware.RequireAdmin(), requireStepUpSensitive())
 	}, tenantMiddlewares...)
 }
 
@@ -99,14 +101,14 @@ func registerMCPClientRoutes(router Router, h *handler.MCPClientsHandler, authMi
 	tenantMiddlewares := buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware)
 	router.Group("/api/v1/mcp-access/clients", func(r Router) {
 		r.GET("/", h.List, middleware.Require(permission.SettingsRead), middleware.RequireAdmin())
-		r.POST("/", h.Create, middleware.Require(permission.SettingsWrite), middleware.RequireAdmin(), requireStepUp())
-		r.DELETE("/{id}", h.Delete, middleware.Require(permission.SettingsWrite), middleware.RequireAdmin(), requireStepUp())
+		r.POST("/", h.Create, middleware.Require(permission.SettingsWrite), middleware.RequireAdmin(), requireStepUpSensitive())
+		r.DELETE("/{id}", h.Delete, middleware.Require(permission.SettingsWrite), middleware.RequireAdmin(), requireStepUpSensitive())
 	}, tenantMiddlewares...)
 	// Members' requests to approve a publisher: approving loosens the
 	// policy (step-up); declining does not.
 	router.Group("/api/v1/mcp-access/requests", func(r Router) {
 		r.GET("/", h.ListAccessRequests, middleware.Require(permission.SettingsRead), middleware.RequireAdmin())
-		r.POST("/{id}/approve", h.ApproveAccessRequest, middleware.Require(permission.SettingsWrite), middleware.RequireAdmin(), requireStepUp())
+		r.POST("/{id}/approve", h.ApproveAccessRequest, middleware.Require(permission.SettingsWrite), middleware.RequireAdmin(), requireStepUpSensitive())
 		r.POST("/{id}/deny", h.DenyAccessRequest, middleware.Require(permission.SettingsWrite), middleware.RequireAdmin())
 	}, tenantMiddlewares...)
 	router.POST("/oauth/register", h.Register, newAuthRateLimiter("mcp-register").RegisterMiddleware())
