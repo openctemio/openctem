@@ -1398,6 +1398,8 @@
   "admin.legal.serviceName": "Tên dịch vụ",
   "admin.legal.superAdminOnly": "Chỉ quản trị viên cấp cao mới có thể thay đổi các thiết lập này.",
   "admin.legal.termsUrl": "Liên kết điều khoản dịch vụ",
+  "admin.legal.unfilledHint": "Khách truy cập sẽ thấy chữ \"to be confirmed\" (chờ xác nhận) ở các chỗ đó. Bấm Hủy để điền, hoặc xác nhận để xuất bản các trang như hiện tại.",
+  "admin.legal.unfilledTitle": "Các trang dựng sẵn đang bật và những trường này còn trống:",
   "admin.legal.websiteUrl": "Trang web",
   "admin.login.back": "Quay lại trang đăng nhập",
   "admin.login.breakGlassNote": "Đăng nhập bằng mật khẩu dành cho tài khoản khẩn cấp khi bắt buộc dùng nhà cung cấp danh tính.",
