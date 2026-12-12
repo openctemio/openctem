@@ -19,6 +19,8 @@ import { useState, useEffect } from 'react'
 import { useSearchQuery } from '@/hooks/use-search-query'
 import { OwnershipSelectItems } from './ownership-select-items'
 import { useTranslation } from '@/context/i18n-provider'
+import { getAssetTypeLabel } from '@/features/assets/lib/asset-type-icon'
+import { cn } from '@/lib/utils'
 
 interface AddAssetDialogProps {
   open: boolean
@@ -85,10 +87,13 @@ export function AddAssetDialog({
           <div className="space-y-4 py-4">
             {/* Asset Selection */}
             <div className="space-y-2">
-              <Label>{t('org.assignAsset.select', 'Select asset')}</Label>
+              <Label htmlFor="assign-asset-search">
+                {t('org.assignAsset.select', 'Select asset')}
+              </Label>
               <div className="relative">
                 <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground" />
                 <Input
+                  id="assign-asset-search"
                   placeholder={t('org.assignAsset.search', 'Search for assets...')}
                   className="ps-9 mb-2"
                   value={search}
@@ -96,7 +101,12 @@ export function AddAssetDialog({
                 />
               </div>
 
-              <div className="border rounded-md max-h-[200px] overflow-y-auto p-1 space-y-1">
+              <div
+                role="listbox"
+                aria-label={t('org.assignAsset.select', 'Select asset')}
+                aria-busy={isLoading}
+                className="border rounded-md max-h-[200px] overflow-y-auto p-1 space-y-1"
+              >
                 {isLoading ? (
                   <div className="p-4 text-center text-muted-foreground text-sm">
                     <Loader2 className="h-4 w-4 animate-spin mx-auto mb-1" />
@@ -112,30 +122,38 @@ export function AddAssetDialog({
                     const selected = selectedAssetId === asset.id
 
                     return (
-                      <div
+                      <button
                         key={asset.id}
-                        className={`
-                        flex items-center justify-between p-2 rounded-sm cursor-pointer text-sm
-                        ${assigned ? 'opacity-50 cursor-not-allowed bg-muted/50' : 'hover:bg-muted'}
-                        ${selected ? 'bg-primary/10 border-primary/20 border' : ''}
-                      `}
+                        type="button"
+                        role="option"
+                        aria-selected={selected}
+                        aria-disabled={assigned || undefined}
+                        className={cn(
+                          'flex w-full items-center justify-between rounded-sm p-2 text-start text-sm',
+                          'focus-visible:ring-ring focus-visible:outline-hidden focus-visible:ring-2',
+                          assigned ? 'cursor-not-allowed bg-muted/50 opacity-50' : 'hover:bg-muted',
+                          selected && 'border border-primary/20 bg-primary/10'
+                        )}
                         onClick={() => !assigned && setSelectedAssetId(asset.id)}
                       >
-                        <div className="flex items-center gap-2 overflow-hidden">
-                          <Box className="h-4 w-4 text-muted-foreground flex-shrink-0" />
-                          <div className="flex flex-col truncate">
+                        <span className="flex items-center gap-2 overflow-hidden">
+                          <Box
+                            className="h-4 w-4 text-muted-foreground flex-shrink-0"
+                            aria-hidden
+                          />
+                          <span className="flex flex-col truncate">
                             <span className="font-medium truncate">{asset.name}</span>
-                            <span className="text-xs text-muted-foreground capitalize">
-                              {asset.type}
+                            <span className="text-xs text-muted-foreground">
+                              {getAssetTypeLabel(asset.type, t)}
                             </span>
-                          </div>
-                        </div>
+                          </span>
+                        </span>
                         {assigned && (
                           <Badge variant="secondary" className="text-[10px] h-5">
                             {t('org.assignAsset.assigned', 'Assigned')}
                           </Badge>
                         )}
-                      </div>
+                      </button>
                     )
                   })
                 )}
@@ -149,12 +167,14 @@ export function AddAssetDialog({
 
             {/* Ownership Type */}
             <div className="space-y-2">
-              <Label>{t('org.ownership.type', 'Ownership type')}</Label>
+              <Label htmlFor="assign-asset-ownership">
+                {t('org.ownership.type', 'Ownership type')}
+              </Label>
               <Select
                 value={ownershipType}
                 onValueChange={(value: AssetOwnershipType) => setOwnershipType(value)}
               >
-                <SelectTrigger>
+                <SelectTrigger id="assign-asset-ownership">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
