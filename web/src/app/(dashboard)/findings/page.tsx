@@ -106,6 +106,7 @@ import {
   PageStack,
   usePhoneSelectMode,
 } from '@/features/shared'
+import { GatedButton } from '@/features/shared/components/gated-button'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { cn } from '@/lib/utils'
 import { SEVERITY_DOT_COLORS } from '@/lib/severity-colors'
@@ -2929,12 +2930,23 @@ function FindingsContent() {
       }
     >
       {groupBy === 'owner_id' && hasUnassignedGroup && (
-        <Button variant="outline" size="sm" onClick={() => setAutoAssignOpen(true)}>
+        // Off, with the reason, for a person who may not assign findings: the
+        // confirm must not be offered and then refused.
+        <GatedButton
+          allowed={canAssignOne}
+          reason={
+            describePermissionDenied({ missing_permissions: [Permission.FindingsAssign] }, t) ??
+            t('errors.FORBIDDEN', 'You do not have permission to do this.')
+          }
+          variant="outline"
+          size="sm"
+          onClick={() => setAutoAssignOpen(true)}
+        >
           <UserPlus className="h-4 w-4 @2xl/actions:me-2" />
           <span className="sr-only @2xl/actions:not-sr-only">
             {t('findings.toolbar.assignOwners', 'Assign to asset owners')}
           </span>
-        </Button>
+        </GatedButton>
       )}
       {refreshButton}
       {/* Export and the task act on the filter, grouped or not: they stay. */}

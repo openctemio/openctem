@@ -26,6 +26,9 @@ vi.mock('@/lib/permissions', async (orig) => ({
   Can: ({ children }: { children: React.ReactNode }) => <>{children}</>,
   useHasPermission: () => true,
 }))
+vi.mock('@/features/shared/hooks/use-route-gate', () => ({
+  useRouteGate: () => ({ allowed: true, reason: '' }),
+}))
 vi.mock('@/lib/api/workflow-hooks', () => ({
   useWorkflows: () => ({
     data: { items: state.items, total: state.items.length },
