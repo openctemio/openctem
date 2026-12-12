@@ -258,17 +258,25 @@ export function ReviewStep({ data, ungroupedAssets }: ReviewStepProps) {
             </div>
           )}
 
-          {/* Assets Summary */}
+          {/* Assets Summary. With members that fill themselves and nothing
+              picked by hand there is no count to show: "0 total" would
+              contradict the rule's own preview. */}
           <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <h4 className="text-sm font-medium">
-                {t('assetGroups.review.assetsSummary', 'Assets summary')}
-              </h4>
-              <Badge variant="secondary">
-                <Server className="h-3 w-3 me-1" />
-                {t('assetGroups.review.total', '{count} total', { count: totalAssets })}
-              </Badge>
-            </div>
+            {!(totalAssets === 0 && (ruleOn || pasteLines > 0)) && (
+              <div className="flex items-center justify-between">
+                <h4 className="text-sm font-medium">
+                  {t('assetGroups.review.assetsSummary', 'Assets summary')}
+                </h4>
+                <Badge variant="secondary">
+                  <Server className="h-3 w-3 me-1" />
+                  {ruleOn || pasteLines > 0
+                    ? t('assetGroups.review.pickedByHand', '{count} picked by hand', {
+                        count: totalAssets,
+                      })
+                    : t('assetGroups.review.total', '{count} total', { count: totalAssets })}
+                </Badge>
+              </div>
+            )}
 
             {totalAssets === 0 && (ruleOn || pasteLines > 0) ? null : totalAssets === 0 ? (
               <div className="rounded-lg border border-dashed p-4 text-center text-muted-foreground">

@@ -396,7 +396,7 @@ export function NewScanDialog({ open, onOpenChange, onSubmit }: NewScanDialogPro
         // Trigger scan immediately if requested (and the user may run scans)
         try {
           await post(scanEndpoints.trigger(scanConfig.id), {})
-          done(t('scans.new.started', undefined, { name: formData.name }))
+          done(t('scans.trigger.triggered', undefined, { name: formData.name }))
         } catch (triggerError) {
           // Scan config was created but trigger failed - show specific error
           const triggerRefused = refusedFromError(triggerError)

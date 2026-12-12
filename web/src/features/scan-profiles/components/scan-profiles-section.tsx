@@ -75,11 +75,18 @@ export function ScanProfilesSection() {
   const canSetDefault = useCanMutate('POST /api/v1/scan-profiles/{id}/set-default')
 
   // Handlers
-  const handleRefresh = useCallback(async () => {
+  // After a create, edit or delete the dialog has already said what
+  // happened: read the list again without a second toast.
+  const reload = useCallback(async () => {
     await invalidateScanProfilesCache()
     await mutate()
+  }, [mutate])
+
+  // The Refresh button: the only act whose result is "refreshed".
+  const handleRefresh = useCallback(async () => {
+    await reload()
     toast.success(t('scans.profiles.refreshed'))
-  }, [mutate, t])
+  }, [reload, t])
 
   const handleEditProfile = useCallback((profile: ScanProfile) => {
     setSelectedProfile(profile)
@@ -334,7 +341,7 @@ export function ScanProfilesSection() {
       <AddScanProfileDialog
         open={addDialogOpen}
         onOpenChange={setAddDialogOpen}
-        onSuccess={handleRefresh}
+        onSuccess={reload}
       />
 
       <AddPresetDialog open={presetDialogOpen} onOpenChange={setPresetDialogOpen} />
@@ -345,14 +352,14 @@ export function ScanProfilesSection() {
             open={editDialogOpen}
             onOpenChange={setEditDialogOpen}
             profile={selectedProfile}
-            onSuccess={handleRefresh}
+            onSuccess={reload}
           />
 
           <CloneScanProfileDialog
             open={cloneDialogOpen}
             onOpenChange={setCloneDialogOpen}
             profile={selectedProfile}
-            onSuccess={handleRefresh}
+            onSuccess={reload}
           />
         </>
       )}
