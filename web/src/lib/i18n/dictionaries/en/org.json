@@ -419,6 +419,7 @@
   "org.leave.failed": "Could not leave the organization",
   "org.leave.soleOwner": "Transfer ownership to another member first.",
   "org.leave.title": "Leave this organization",
+  "org.leave.transferLink": "Transfer ownership",
   "org.lifecycle.chooseOwner": "Choose a new owner",
   "org.lifecycle.handOver": "Hand their work to someone else",
   "org.lifecycle.holdingsChanged": "{categories}. Their holdings changed while this dialog was open; choose a new owner and try again.",

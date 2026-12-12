@@ -419,6 +419,7 @@
   "org.leave.failed": "Không rời được tổ chức",
   "org.leave.soleOwner": "Hãy chuyển quyền sở hữu cho thành viên khác trước khi rời đi.",
   "org.leave.title": "Rời tổ chức này",
+  "org.leave.transferLink": "Chuyển quyền sở hữu",
   "org.lifecycle.chooseOwner": "Chọn người phụ trách mới",
   "org.lifecycle.handOver": "Bàn giao công việc của họ cho người khác",
   "org.lifecycle.holdingsChanged": "{categories}. Tài sản họ nắm giữ đã thay đổi khi hộp thoại đang mở; hãy chọn người phụ trách mới và thử lại.",
