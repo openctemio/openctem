@@ -75,6 +75,15 @@ describe('EmailSettingsForm', () => {
     expect(vi.mocked(saveEmailSettings).mock.calls[0][0]).toMatchObject({ password: '' })
   })
 
+  it('describes the state the Send email switch is in', async () => {
+    render(<EmailSettingsForm settings={stored} canEdit onSaved={() => {}} />)
+    expect(screen.getByText(/^On: sign-up, invitation, verification and password/)).toBeVisible()
+    expect(screen.queryByText(/^Off: no/)).toBeNull()
+    await userEvent.click(screen.getByRole('switch', { name: /Send e-?mail/ }))
+    expect(screen.getByText(/^Off: no/)).toBeVisible()
+    expect(screen.queryByText(/^On: sign-up/)).toBeNull()
+  })
+
   it('is read-only for an administrator who is not a super admin', () => {
     render(<EmailSettingsForm settings={stored} canEdit={false} onSaved={() => {}} />)
     expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull()

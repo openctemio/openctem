@@ -963,6 +963,7 @@
   "admin.email.description": "The SMTP server for sign-up, invitation, verification and password emails. An organization with its own email integration sends through that instead.",
   "admin.email.enabled": "Send email",
   "admin.email.enabledHelp": "Off: no email is sent; set-password links are shown to the administrator instead.",
+  "admin.email.enabledHelpOn": "On: sign-up, invitation, verification and password emails are sent through this server.",
   "admin.email.errorSubject": "the email settings",
   "admin.email.from": "Sender address",
   "admin.email.fromName": "Sender name",

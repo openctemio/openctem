@@ -211,10 +211,18 @@ export function EmailSettingsForm({ settings, canEdit, onSaved }: EmailSettingsF
         <SettingsSwitchRow
           id={`${id}-enabled`}
           label={t('admin.email.enabled', 'Send e-mail')}
-          hint={t(
-            'admin.email.enabledHelp',
-            'Off: no e-mail is sent; set-password links are shown to the administrator instead.'
-          )}
+          // The helper describes the state the switch is in, not only "Off".
+          hint={
+            form.enabled
+              ? t(
+                  'admin.email.enabledHelpOn',
+                  'On: sign-up, invitation, verification and password e-mails are sent through this server.'
+                )
+              : t(
+                  'admin.email.enabledHelp',
+                  'Off: no e-mail is sent; set-password links are shown to the administrator instead.'
+                )
+          }
           checked={form.enabled}
           onCheckedChange={(v) => set('enabled', v)}
           disabled={!canEdit}

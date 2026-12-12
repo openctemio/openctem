@@ -167,7 +167,7 @@ export function MyWorkPage() {
     if ((dueSoonCount ?? 0) > 0 && tab !== 'assigned') {
       return (
         <Button size="sm" onClick={() => goTab('assigned', true)}>
-          {t('myWork.next.dueSoon', 'Next: review {count} findings due in 72 hours', {
+          {t('myWork.next.dueSoon', 'Next: review {count} findings overdue or due in 72 hours', {
             count: dueSoonCount ?? 0,
           })}
           <ArrowRight className="size-4" aria-hidden="true" />
@@ -246,7 +246,7 @@ export function MyWorkPage() {
                 onClick={() => setQuery({ tab: 'assigned', due: !dueSoon })}
               >
                 <Timer className="size-4" aria-hidden="true" />
-                {t('myWork.chip.dueSoon', 'SLA due in 72 hours')}
+                {t('myWork.chip.dueSoon', 'Overdue or due in 72 hours')}
                 <span className="ms-2 tabular-nums">{dueSoonCount}</span>
               </Button>
             ) : null}
