@@ -1,5 +1,5 @@
 {
-  "programs.acceptHint": "Chỉ giám sát thụ động cho đến khi có người chấp nhận quy định và phạm vi của chương trình (điều khoản {hash}); trước đó các mục không cho phép quét chủ động.",
+  "programs.acceptHint": "Chỉ theo dõi thụ động cho đến khi có người chấp nhận quy định và phạm vi của chương trình (điều khoản {hash}); trước đó các mục không cho phép quét chủ động.",
   "programs.acceptStart": "Chấp nhận và bắt đầu kiểm thử",
   "programs.attestation": "Điều khoản đã chấp nhận",
   "programs.back": "Quay lại chương trình",
