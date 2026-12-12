@@ -127,6 +127,8 @@ export default function PriorityRulesPage() {
   const [attempted, setAttempted] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const [dryRunRule, setDryRunRule] = useState<DryRunRule | null>(null)
+  // The preview a new active rule goes through before it is saved.
+  const [createPreview, setCreatePreview] = useState<DryRunRule | null>(null)
 
   function openCreate() {
     setEditingRule(null)
@@ -218,7 +220,12 @@ export default function PriorityRulesPage() {
     [mutate, t]
   )
 
-  async function handleSave() {
+  /**
+   * Saves the form. A new rule that would be active is not saved at once: the
+   * preview of what it changes opens first, with "Save as inactive" beside
+   * "Create and activate" (`decided` is that choice coming back).
+   */
+  async function handleSave(decided?: { active: boolean }) {
     // The button stays enabled: the missing field says so, under itself.
     const nameMissing = !form.name.trim()
     const conditionsMissing = form.conditions.length === 0
@@ -282,13 +289,25 @@ export default function PriorityRulesPage() {
       normalizedConditions.push({ field: c.field, operator: c.operator, value })
     }
 
+    const active = decided ? decided.active : form.is_active
+    if (!editingRule && active && !decided) {
+      // Active on create re-prioritizes matching findings at once: show what
+      // it would change before anything is saved.
+      setCreatePreview({
+        name: form.name,
+        priority_class: form.priority_class,
+        conditions: form.conditions,
+      })
+      return
+    }
+
     const payload: Record<string, unknown> = {
       name: form.name.trim(),
       description: form.description.trim(),
       priority_class: form.priority_class,
       conditions: normalizedConditions,
       evaluation_order: orderNum,
-      is_active: form.is_active,
+      is_active: active,
     }
 
     setIsSaving(true)
@@ -300,6 +319,7 @@ export default function PriorityRulesPage() {
         await post('/api/v1/priority-rules', payload)
         toast.success(t('prioritization.rules.toast.created', 'Priority rule created'))
       }
+      setCreatePreview(null)
       setIsDialogOpen(false)
       setEditingRule(null)
       setForm(emptyForm)
@@ -871,7 +891,7 @@ export default function PriorityRulesPage() {
                 {t('prioritization.rules.action.dryRun', 'Test run')}
               </Button>
             )}
-            <Button onClick={handleSave} disabled={isSaving}>
+            <Button onClick={() => void handleSave()} disabled={isSaving}>
               {isSaving && <Loader2 className="h-4 w-4 animate-spin" />}
               {editingRule
                 ? t('prioritization.rules.form.update', 'Update')
@@ -885,6 +905,17 @@ export default function PriorityRulesPage() {
         open={!!dryRunRule}
         onOpenChange={(open) => !open && setDryRunRule(null)}
         rule={dryRunRule}
+      />
+
+      <DryRunDialog
+        open={!!createPreview}
+        onOpenChange={(open) => !open && setCreatePreview(null)}
+        rule={createPreview}
+        decision={{
+          saving: isSaving,
+          onSaveInactive: () => void handleSave({ active: false }),
+          onCreateActive: () => void handleSave({ active: true }),
+        }}
       />
 
       <ConfirmDialog
