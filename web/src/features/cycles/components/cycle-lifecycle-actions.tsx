@@ -116,7 +116,7 @@ export function CycleLifecycleAction({
                 {cycleScopeIsNarrower(cycle.charter)
                   ? t(
                       'scoping.outcome.pendingNarrower',
-                      'The criteria are measured on the whole organization, not only on the assets in the scope of this cycle.'
+                      'The criteria are measured on the whole organization, which is larger than the scope of this cycle.'
                     )
                   : t(
                       'scoping.outcome.pendingWhole',

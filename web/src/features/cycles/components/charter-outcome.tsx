@@ -65,7 +65,7 @@ export function CharterOutcome({
           <AlertDescription>
             {t(
               'scoping.outcome.scopeWarning.body',
-              'The figures below count every asset and finding of the organization, not only the assets frozen into this cycle. A criterion can be unmet because of work outside the cycle.'
+              'The figures below count every asset and finding of the organization, including those outside this cycle. A criterion can be unmet because of work outside the cycle.'
             )}
           </AlertDescription>
         </Alert>

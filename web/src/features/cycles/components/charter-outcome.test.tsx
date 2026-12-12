@@ -90,7 +90,7 @@ describe('CharterOutcome', () => {
     expect(screen.getByTestId('outcome-measured-on')).toBeInTheDocument()
     const warning = screen.getByTestId('outcome-scope-warning')
     expect(warning).toHaveTextContent('The scope of this cycle is smaller than the organization')
-    expect(warning).toHaveTextContent('not only the assets frozen into this cycle')
+    expect(warning).toHaveTextContent('including those outside this cycle')
     // A notice, not an error: it does not interrupt a screen reader.
     expect(warning).toHaveAttribute('role', 'status')
   })
