@@ -330,3 +330,49 @@ func waitFor(t *testing.T, ok func() bool) {
 	}
 	t.Fatal("timed out")
 }
+
+// The mails that ask a person to own an organization are invitations: a
+// button to the page where the person answers, and "you can ignore this"
+// instead of the security advice. The link carries no token.
+func TestOwnershipMailsAreInvitations(t *testing.T) {
+	r, _ := repoResolver(t)
+	c := &capSender{}
+	s := newLocaleService(c, r)
+	notice := func() emaildom.SecurityNoticeData {
+		t.Helper()
+		waitFor(t, func() bool { c.mu.Lock(); defer c.mu.Unlock(); return c.tmpl == emaildom.TemplateSecurityNotice })
+		c.mu.Lock()
+		defer c.mu.Unlock()
+		n := c.data.(emaildom.SecurityNoticeData)
+		c.tmpl, c.data = "", nil
+		return n
+	}
+
+	s.SendOwnershipInvitation(context.Background(), "vi@example.com", "Linh", "Example Org", time.Date(2026, 12, 25, 0, 0, 0, 0, time.UTC))
+	n := notice()
+	if !n.Invitation || n.ActionURL != "https://app.example.com/ownership-invitations" || n.ActionLabel != "Xem lời mời" {
+		t.Fatalf("ownership invitation = %+v", n)
+	}
+	if !strings.Contains(n.Message, "Example Org") || strings.Contains(n.ActionURL, "token") {
+		t.Fatalf("ownership invitation message = %q url = %q", n.Message, n.ActionURL)
+	}
+
+	s.SendOwnershipTransferRequest(context.Background(), "en@example.com", "Sam", "You have been asked to own Example Org", "The owner asked you.")
+	n = notice()
+	if !n.Invitation || n.ActionURL != "https://app.example.com/settings/members" || n.ActionLabel != "Open the Members page" {
+		t.Fatalf("transfer request = %+v", n)
+	}
+
+	// What already happened (accepted, declined, withdrawn) stays a notice.
+	s.NotifyOwnershipTransfer(context.Background(), "en@example.com", "Sam", "Ownership transferred", "Done.")
+	n = notice()
+	if n.Invitation || n.ActionURL != "" || n.ActionLabel != "" {
+		t.Fatalf("transfer notice = %+v", n)
+	}
+}
+
+// The tenant service sends the request through this method when the
+// notifier has it (internal/app/tenant, ownershipRequestMailer).
+var _ interface {
+	SendOwnershipTransferRequest(ctx context.Context, email, name, subject, message string)
+} = (*EmailService)(nil)

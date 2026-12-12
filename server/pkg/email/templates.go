@@ -78,6 +78,15 @@ type SecurityNoticeData struct {
 	OccurredAt string
 	IPAddress  string
 	AppName    string
+	// ActionURL and ActionLabel add one button under the message (the page
+	// where the person answers). Both empty: no button.
+	ActionURL   string
+	ActionLabel string
+	// Invitation marks a message that asks the person to accept something
+	// (to own an organization). Nothing changed on their account, so the
+	// closing box says it can be ignored instead of the security advice
+	// ("change your password, sign out other sessions").
+	Invitation bool
 	Branding
 	Lang
 }
@@ -277,6 +286,8 @@ const securityNoticeTemplate = `<!DOCTYPE html>
         .footer { margin-top: 30px; padding-top: 20px; border-top: 1px solid #e0e0e0; font-size: 12px; color: #666; text-align: center; }
         .warning { background: #fef2f2; border: 1px solid #ef4444; border-radius: 4px; padding: 12px; margin: 20px 0; }
         .security-info { background: #f3f4f6; border-radius: 4px; padding: 12px; margin: 20px 0; font-size: 13px; }
+        .button { display: inline-block; background: #0A1628; color: #ffffff; padding: 14px 28px; text-decoration: none; border-radius: 6px; font-weight: 600; margin: 20px 0; }
+        .note { background: #f3f4f6; border-radius: 4px; padding: 12px; margin: 20px 0; }
     </style>
 </head>
 <body>
@@ -290,16 +301,28 @@ const securityNoticeTemplate = `<!DOCTYPE html>
         <p>{{if .UserName}}{{t .Locale "common.hiName" .UserName}}{{else}}{{t .Locale "common.hi"}}{{end}}</p>
 
         <p>{{.Message}}</p>
+        {{if and .ActionURL .ActionLabel}}
+        <p style="text-align: center;">
+            <a href="{{.ActionURL}}" class="button">{{.ActionLabel}}</a>
+        </p>
+        {{end}}
 
         <div class="security-info">
             {{if .OccurredAt}}{{t .Locale "common.time" .OccurredAt}}<br>{{end}}
             {{if .IPAddress}}{{t .Locale "common.ipAddress" .IPAddress}}{{end}}
         </div>
 
+        {{if .Invitation}}
+        <div class="note">
+            <strong>{{t .Locale "notice.notExpecting"}}</strong><br>
+            {{t .Locale "notice.notExpectingBody"}}
+        </div>
+        {{else}}
         <div class="warning">
             <strong>{{t .Locale "notice.wasntYou"}}</strong><br>
             {{t .Locale "notice.wasntYouBody"}}
         </div>
+        {{end}}
 
         <div class="footer">
             <p>{{t .Locale "common.sentTo" .Email}}</p>
