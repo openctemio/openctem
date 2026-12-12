@@ -28,11 +28,18 @@ per tier, how often its people must confirm their identity again
 | Routine | One finding's close: `PATCH /findings/{id}/status` to a closing status, bulk status with one id, one Ready-to-close confirm | the same | off | off |
 
 An organization that saved a policy keeps exactly what it saved: the
-defaults apply only when nothing is stored (`stepup.Effective`). An
-organization created between the first release of the policy and this
-decision has the then-default stored (sensitive once per hour) and keeps it
-until an owner changes it; no migration rewrites stored policies. A stored
-sensitive rule that is not valid reads as once per 10 minutes, never as off.
+defaults apply only when nothing is stored (`stepup.Effective`). On the
+upgrade that brought this decision, the organizations that change are those
+that never saved a policy (they read the new default) and those still on the
+default they were created with (critical 10 minutes, sensitive 1 hour,
+routine off) that never changed it, which a deliberate save always records
+as a `tenant.step_up_policy_changed` audit entry: migration
+`step_up_creation_default_sensitive_off` sets their stored sensitive rule to
+off and leaves critical and routine as stored. Every other stored policy,
+and any organization with such an audit entry, is untouched. The migration
+writes no audit entry (the audit log is a hash chain) and its down changes
+nothing. A stored sensitive rule that is not valid reads as once per 10
+minutes, never as off.
 The full route lists, core and moved, are `stepUpCoreRoutes` and
 `stepUpMovedToSensitive` in `tests/unit/step_up_core_routes_test.go`.
 
