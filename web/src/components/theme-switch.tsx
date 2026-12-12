@@ -4,9 +4,7 @@ import { useCallback, useEffect } from 'react'
 import { Check, Moon, Sun } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useTheme } from 'next-themes'
-import { put } from '@/lib/api/client'
-import { userEndpoints } from '@/lib/api/endpoints'
-import { mutate } from '@/lib/swr-mutate'
+import { useSavedTheme } from '@/features/account/hooks/use-saved-theme'
 import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/context/i18n-provider'
 import { HEADER_ICON_BUTTON, HEADER_MENU } from '@/components/layout/header-controls'
@@ -26,18 +24,8 @@ const MODES = ['light', 'dark', 'system'] as const
  * cannot be written (no session yet), the choice stays on this device.
  */
 export function useChooseTheme() {
-  const { setTheme } = useTheme()
-  return useCallback(
-    (mode: (typeof MODES)[number]) => {
-      setTheme(mode)
-      put(userEndpoints.updatePreferences(), { theme: mode })
-        .then(() => mutate(userEndpoints.updatePreferences()))
-        .catch(() => {
-          /* device-only */
-        })
-    },
-    [setTheme]
-  )
+  const { setTheme } = useSavedTheme()
+  return useCallback((mode: (typeof MODES)[number]) => setTheme(mode), [setTheme])
 }
 
 /**

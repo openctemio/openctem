@@ -39,8 +39,11 @@
 
 import { type ReactNode, type ReactElement, cloneElement, isValidElement, Children } from 'react'
 import { usePermissions } from './hooks'
-import { type PermissionString, type RoleString, getPermissionLabel } from './constants'
+import { type PermissionString, type RoleString } from './constants'
 import { type ApiRouteKey, passesRouteGate, routeGate } from './can-mutate'
+import { routeRefusal } from './route-refusal'
+import { describePermissionDenied, type Translate } from '@/lib/api/permission-denied'
+import { useTranslation } from '@/context/i18n-provider'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 
 // ============================================
@@ -137,24 +140,32 @@ function isDisableableElement(element: ReactElement): boolean {
 }
 
 // ============================================
-// HELPER: Generate tooltip message
+// HELPER: Why the control is off
 // ============================================
 
-function generateTooltipMessage(
+/**
+ * The sentence under a control disabled for a missing permission: the same
+ * one the API's 403 carries (`describePermissionDenied`), so a permission has
+ * one name before the click and after it, in the person's language, with who
+ * holds it and whom to ask.
+ */
+export function missingPermissionReason(
   permission: PermissionString | string | (PermissionString | string)[] | undefined,
-  requireAll: boolean
+  requireAll: boolean,
+  held: readonly string[],
+  t: Translate
 ): string {
-  if (permission === undefined) {
-    return 'You do not have access to this action'
+  const forbidden = t('errors.FORBIDDEN', 'You do not have permission to do this.')
+  if (permission === undefined) return forbidden
+  if (!Array.isArray(permission)) {
+    return describePermissionDenied({ missing_permissions: [permission] }, t) ?? forbidden
   }
-  if (Array.isArray(permission)) {
-    const labels = permission.map(getPermissionLabel)
-    if (requireAll) {
-      return `Required permissions: ${labels.join(', ')}`
-    }
-    return `Required: one of ${labels.join(', ')}`
-  }
-  return `Required permission: ${getPermissionLabel(permission)}`
+  if (!requireAll) return describePermissionDenied({ any_of: permission }, t) ?? forbidden
+  const missing = permission.filter((p) => !held.includes(p))
+  return (
+    describePermissionDenied({ missing_permissions: missing.length ? missing : permission }, t) ??
+    forbidden
+  )
 }
 
 // ============================================
@@ -236,6 +247,7 @@ function DisabledWrapper({ children, tooltip }: DisabledWrapperProps) {
 export function Can(props: CanProps): ReactNode {
   const { permission, route, requireAll = false, minRole, children, mode = 'hide' } = props
   const { permissions, can, canAny, canAll, isAtLeast, isLoading, tenantRole } = usePermissions()
+  const { t } = useTranslation()
 
   // While permissions are loading, hide content by default
   // Exception: owner/admin bypass (they always have access)
@@ -243,7 +255,7 @@ export function Can(props: CanProps): ReactNode {
   if (isLoading && !isOwnerOrAdmin) {
     // For disable mode, show disabled state while loading
     if (mode === 'disable') {
-      const tooltip = 'Loading permissions...'
+      const tooltip = t('common.access.checking', 'Checking what you may do here.')
       return <DisabledWrapper tooltip={tooltip}>{children}</DisabledWrapper>
     }
     // For hide mode, don't render anything while loading
@@ -252,6 +264,7 @@ export function Can(props: CanProps): ReactNode {
 
   // Check permission
   let hasPermission = true
+  let routeReason: string | null = null
   if (Array.isArray(permission)) {
     hasPermission = requireAll ? canAll(...permission) : canAny(...permission)
   } else if (permission !== undefined) {
@@ -259,8 +272,14 @@ export function Can(props: CanProps): ReactNode {
   }
   if (route !== undefined) {
     const routes = Array.isArray(route) ? route : [route]
-    hasPermission =
-      hasPermission && routes.every((r) => passesRouteGate(routeGate(r), permissions, tenantRole))
+    const refused = routes.find((r) => !passesRouteGate(routeGate(r), permissions, tenantRole))
+    if (refused) {
+      // Only when the permission check itself passed: otherwise that one is named.
+      if (hasPermission) {
+        routeReason = routeRefusal(routeGate(refused), permissions, tenantRole, t)
+      }
+      hasPermission = false
+    }
   }
 
   // A minRole requirement is ANDed with the permission check — the backend
@@ -276,11 +295,14 @@ export function Can(props: CanProps): ReactNode {
   // No access - handle based on mode
   if (mode === 'disable') {
     const roleTooltip =
-      hasPermission && !meetsRole ? `Requires ${minRole} role or higher` : undefined
+      hasPermission && !meetsRole
+        ? (describePermissionDenied({ required_role: String(minRole) }, t) ?? undefined)
+        : undefined
     const tooltip =
       (props as CanDisableModeProps).disabledTooltip ||
       roleTooltip ||
-      generateTooltipMessage(permission, requireAll)
+      routeReason ||
+      missingPermissionReason(permission, requireAll, permissions, t)
     return <DisabledWrapper tooltip={tooltip}>{children}</DisabledWrapper>
   }
 

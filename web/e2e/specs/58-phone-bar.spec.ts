@@ -199,6 +199,14 @@ test(
     await rows.filter({ hasText: 'Dark' }).click()
     await expect(page.locator('html')).toHaveClass(/dark/)
     await expect(sheet).toBeHidden()
+
+    // The theme is saved to the account and follows it to every browser:
+    // put the default back so the specs after this one open as before.
+    await page.getByRole('button', { name: /^Open user menu/ }).click()
+    await expect(sheet).toBeVisible()
+    await rows.filter({ hasText: 'Theme' }).click()
+    await rows.filter({ hasText: 'System' }).click()
+    await expect(page.locator('html')).not.toHaveClass(/dark/)
   }
 )
 

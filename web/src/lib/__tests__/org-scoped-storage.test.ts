@@ -50,6 +50,8 @@ const CLASSIFIED: Record<string, Reason> = {
   'src/components/sign-out-dialog.tsx': 'not-org-data',
   'src/components/ui/image-upload.tsx': 'not-org-data',
   'src/features/account/api/use-preferences.ts': 'not-org-data',
+  // The language this tab last reloaded into, so applying the saved language never loops.
+  'src/features/account/hooks/use-apply-saved-preferences.ts': 'not-org-data',
   'src/features/account/components/account-sign-out.tsx': 'not-org-data',
   'src/features/activity/lib/reactions.ts': 'not-org-data',
   'src/features/announcements/components/platform-announcement-banner.tsx': 'not-org-data',

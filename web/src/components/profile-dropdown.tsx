@@ -4,7 +4,8 @@ import { useDisplayUser } from '@/hooks/use-display-user'
 import { initials } from '@/lib/initials'
 import Link from '@/components/link'
 import { LogOut, Settings, UserRound } from 'lucide-react'
-import { useTheme } from 'next-themes'
+import { selectSavedLocale } from '@/features/account/lib/saved-preferences'
+import { useSavedTheme } from '@/features/account/hooks/use-saved-theme'
 import useDialogState from '@/hooks/use-dialog-state'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
@@ -42,7 +43,7 @@ export function ProfileDropdown() {
   const [open, setOpen] = useDialogState()
   const user = useDisplayUser()
   const { t, locale } = useTranslation()
-  const { theme, setTheme } = useTheme()
+  const { theme, setTheme } = useSavedTheme()
   const { currentTenant } = useTenant()
   const orgName = currentTenant?.name
   const isMobile = useIsMobile()
@@ -99,7 +100,7 @@ export function ProfileDropdown() {
           id: `locale-${l}`,
           label: LOCALE_LABELS[l] ?? l,
           checked: l === locale,
-          onSelect: () => selectLocale(l),
+          onSelect: () => selectSavedLocale(l, selectLocale),
         })),
       },
       {
