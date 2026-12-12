@@ -369,7 +369,7 @@ export function DedupReviewQueue() {
         }
         desc={t(
           'confirm.dedup.mergeDesc',
-          '{names} are removed from the inventory and their findings move to {keep}. The merge cannot be reversed from the console.',
+          '{names} are removed from the inventory and their findings move to {keep}. The merge cannot be undone.',
           {
             names: pendingMerge?.merge_asset_names.join(', ') ?? '',
             keep: pendingMerge?.keep_asset_name ?? '',

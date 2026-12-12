@@ -11,6 +11,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useTranslation } from '@/context/i18n-provider'
 import { cn } from '@/lib/utils'
 import { RoleRiskBadge, RoleSummaryLine } from '@/features/access-control/components/role-risk'
+import { roleDisplayDescription, roleDisplayName } from '@/features/access-control/lib/system-role'
 import type { Role } from '@/features/access-control/types/role.types'
 
 export type RoleChecklistItem = Pick<
@@ -66,8 +67,19 @@ function ordered<T extends RoleChecklistItem>(roles: T[]): T[] {
   })
 }
 
+/**
+ * A role's name as shown and announced: a built-in role in the reader's
+ * language (the server names it in English), a custom role as its author
+ * wrote it.
+ */
+function useRoleName(): (role: RoleChecklistItem) => string {
+  const { t } = useTranslation()
+  return (role) => roleDisplayName(t, role).slice(0, 100)
+}
+
 function RoleText({ role, descId }: { role: RoleChecklistItem; descId: string }) {
-  const name = role.name.slice(0, 100)
+  const { t } = useTranslation()
+  const name = roleDisplayName(t, role).slice(0, 100)
   return (
     <div className="min-w-0 flex-1">
       <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
@@ -82,7 +94,7 @@ function RoleText({ role, descId }: { role: RoleChecklistItem; descId: string })
           expandable={false}
           className="mt-0.5 text-xs text-muted-foreground"
         >
-          {role.description}
+          {roleDisplayDescription(t, role)}
         </ClampedText>
         <RoleSummaryLine summary={role.summary} className="mt-1" />
       </div>
@@ -125,6 +137,7 @@ function CheckGroup({
   atMax: boolean
 }) {
   const base = useId()
+  const roleName = useRoleName()
   if (roles.length === 0) return null
   return (
     <div role="group" aria-label={title}>
@@ -141,7 +154,7 @@ function CheckGroup({
                 checked={isSelected}
                 disabled={itemDisabled}
                 onCheckedChange={() => toggle(role.id)}
-                aria-label={role.name.slice(0, 100)}
+                aria-label={roleName(role)}
                 aria-describedby={descId}
               />
               <RoleText role={role} descId={descId} />
@@ -236,6 +249,7 @@ export function RolePicker({
   className,
 }: RoleChecklistProps) {
   const { t } = useTranslation()
+  const roleName = (role: RoleChecklistItem) => roleDisplayName(t, role).slice(0, 100)
   const base = useId()
   const [showMore, setShowMore] = useState(selected.length > 1)
   if (loading) return <Loading className={className} />
@@ -273,7 +287,7 @@ export function RolePicker({
                 id={itemId}
                 value={role.id}
                 className="mt-0.5"
-                aria-label={role.name.slice(0, 100)}
+                aria-label={roleName(role)}
                 aria-describedby={descId}
               />
               <RoleText role={role} descId={descId} />

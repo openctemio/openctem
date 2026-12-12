@@ -102,6 +102,9 @@ function CommandDialog({
         </DialogHeader>
         <CommandDialogContext.Provider value>
           <Command
+            // The search field is named by this label (a placeholder is not
+            // a name): the palette's own title.
+            label={typeof title === 'string' ? title : undefined}
             filter={filter}
             value={value}
             onValueChange={onValueChange}

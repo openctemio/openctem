@@ -106,9 +106,13 @@ export function AssetStatusBadge({
         )}
         {snoozeActive && (
           <p className="mt-1 text-muted-foreground">
-            {t('assets.lifecycle.pausedUntil', 'Lifecycle worker paused until {date}.', {
-              date: formatDate(new Date(snoozedUntil)),
-            })}
+            {t(
+              'assets.lifecycle.pausedUntil',
+              'Automatic status changes are paused until {date}.',
+              {
+                date: formatDate(new Date(snoozedUntil)),
+              }
+            )}
           </p>
         )}
       </TooltipContent>

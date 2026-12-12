@@ -164,7 +164,7 @@
   "exposures.enrich.knownExploited": "Đã bị khai thác",
   "exposures.enrich.notReachable": "Không truy cập được từ internet",
   "exposures.enrich.onAttackPath": "Trên đường tấn công",
-  "exposures.enrich.percentile": "(phân vị {value})",
+  "exposures.enrich.percentile": "(phân vị thứ {value})",
   "exposures.enrich.reachability": "Khả năng tiếp cận",
   "exposures.enrich.remediateBy": "Khắc phục trước {date}",
   "exposures.enrich.securityContext": "Ngữ cảnh bảo mật",

@@ -21,6 +21,9 @@ import { cn } from '@/lib/utils'
 import { useTranslation } from '@/context/i18n-provider'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { useAssets } from '../hooks/use-assets'
+import { getAssetTypeLabel } from '../lib/asset-type-icon'
+import { useCriticalityLabel } from '@/hooks/use-scale-labels'
+import { normalizeCriticality } from '@/lib/criticality'
 import { useSearchQuery } from '@/hooks/use-search-query'
 
 export interface LinkAssetsDialogProps {
@@ -59,6 +62,12 @@ export function LinkAssetsDialog({
   resetKey,
 }: LinkAssetsDialogProps) {
   const { t } = useTranslation()
+  const criticalityLabel = useCriticalityLabel()
+  /** "High", not the stored "high"; an unknown value is shown as stored. */
+  const criticalityText = (raw: string) => {
+    const level = normalizeCriticality(raw)
+    return level ? criticalityLabel(level) : raw
+  }
   const [search, setSearch] = useState('')
   const debouncedSearch = useSearchQuery(search).term
   const [selected, setSelected] = useState<Set<string>>(new Set())
@@ -243,10 +252,10 @@ export function LinkAssetsDialog({
                         <div className="min-w-0 flex-1">
                           <p className="truncate text-sm font-medium">{asset.name}</p>
                           <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                            <span className="capitalize">{asset.type.replace(/_/g, ' ')}</span>
+                            <span>{getAssetTypeLabel(asset.type, t)}</span>
                             {asset.criticality && (
                               <Badge variant="outline" className="h-4 px-1 text-meta">
-                                {asset.criticality}
+                                {criticalityText(asset.criticality)}
                               </Badge>
                             )}
                           </div>

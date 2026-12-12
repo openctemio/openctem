@@ -2446,7 +2446,7 @@
   "admin.sharedFleet.viewTitle": "Xem đích và nhật ký của tác vụ này?",
   "admin.sharedSensorEnroll.action": "Đăng ký sensor",
   "admin.sharedSensorEnroll.copy": "Sao chép mã đăng ký",
-  "admin.sharedSensorEnroll.desc": "Tạo một mã dùng một lần và đưa cho sensor khi khởi động. Sensor ghép đôi bằng khóa của chính nó và trở thành sensor nền tảng, không thuộc tổ chức nào và chỉ có quyền tối thiểu.",
+  "admin.sharedSensorEnroll.desc": "Tạo một mã dùng một lần và đưa cho sensor khi khởi động. Sensor ghép nối bằng khóa của chính nó và trở thành sensor nền tảng, không thuộc tổ chức nào và chỉ có quyền tối thiểu.",
   "admin.sharedSensorEnroll.done": "Xong",
   "admin.sharedSensorEnroll.expires": "Có hiệu lực đến {time}, cho một sensor.",
   "admin.sharedSensorEnroll.issue": "Tạo mã",
