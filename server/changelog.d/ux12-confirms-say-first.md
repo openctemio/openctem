@@ -1,0 +1,6 @@
+### Changed: three confirmations say what will happen before it happens
+
+- Settings > Roles, Delete role: a role that members still hold offers no delete. The dialog says how many members have it now, says to remove them first and has a button that opens the role's member list. Delete (with the role's name typed) is offered once nobody holds the role. The count is read when the dialog opens, so it is right after members were removed a moment ago. It used to say the members lose the role at once, ask for the name, and then fail with "role is assigned to users".
+- Assets > Duplicates, Merge: the confirmation asks to type the name of the asset that is kept instead of the number of assets that go away. What a merge does is unchanged: the findings of the merged assets move to the kept asset.
+- Console > System > Legal: when the built-in legal pages are on and the legal name, postal address, governing law or effective date is empty, the save confirmation lists the empty fields and says visitors will read "to be confirmed" in their place. The administrator can cancel to fill them in or confirm.
+- Docs: none (dialog text and one typed word; the API, the permissions and the stored data are unchanged)

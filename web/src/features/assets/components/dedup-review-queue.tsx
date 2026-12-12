@@ -382,7 +382,14 @@ export function DedupReviewQueue() {
                 count: pendingMerge?.merge_asset_ids.length ?? 0,
               })
         }
-        typeToConfirm={pendingMerge ? String(pendingMerge.merge_asset_ids.length) : undefined}
+        // The name of the asset that stays is typed, so the person has read
+        // which record the others fold into; a kept asset without a name
+        // falls back to the count of assets that go away.
+        typeToConfirm={
+          pendingMerge
+            ? pendingMerge.keep_asset_name?.trim() || String(pendingMerge.merge_asset_ids.length)
+            : undefined
+        }
         isLoading={busyId !== null}
         handleConfirm={() => (pendingMerge ? act(pendingMerge.id, 'approve') : undefined)}
       />
