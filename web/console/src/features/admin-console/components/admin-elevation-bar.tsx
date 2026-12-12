@@ -81,6 +81,9 @@ export function AdminElevationBar({
     setBusy(true)
     try {
       await adminEndElevation()
+      // Say what just happened: the page's own actions disappear with the
+      // elevation, and nothing else on the screen names the reason.
+      toast.success(t('admin.elevation.ended', 'Elevation ended. You are read-only again.'))
       onChanged()
     } catch {
       toast.error(t('admin.elevation.endFailed', 'The elevation could not be ended. Try again.'))
@@ -125,7 +128,7 @@ export function AdminElevationBar({
             label={t('admin.elevation.chipShort', 'Until {until}', { until })}
           />
           <Button size="sm" variant="outline" disabled={busy} onClick={() => void end()}>
-            {t('admin.elevation.end', 'End now')}
+            {t('admin.elevation.end', 'End elevation')}
           </Button>
         </>
       ) : (

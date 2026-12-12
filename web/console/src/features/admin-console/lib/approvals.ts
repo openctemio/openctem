@@ -21,6 +21,9 @@ const ACTION_FALLBACK: Record<string, string> = {
   'scope_names.government_rule_off': 'Turn off the government and military name block',
 }
 
+/** Every act under the two-person rule, in the order the page lists them. */
+export const APPROVAL_ACTIONS: readonly string[] = Object.keys(ACTION_FALLBACK)
+
 /** The protected action in words. */
 export function approvalActionLabel(action: string, t: Translate): string {
   const fallback = ACTION_FALLBACK[action]
