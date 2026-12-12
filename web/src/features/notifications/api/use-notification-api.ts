@@ -217,10 +217,13 @@ export async function markNotificationAsRead(id: string): Promise<void> {
 }
 
 /**
- * Mark all notifications as read
+ * Mark all notifications as read. With a severity, only the unread
+ * notifications of that severity (what the list shows under that filter); the
+ * others stay unread.
  */
-export async function markAllNotificationsAsRead(): Promise<void> {
-  await post<void>(notificationEndpoints.markAllAsRead(), {})
+export async function markAllNotificationsAsRead(only?: { severity?: string }): Promise<void> {
+  const query = only?.severity ? `?severity=${encodeURIComponent(only.severity)}` : ''
+  await post<void>(`${notificationEndpoints.markAllAsRead()}${query}`, {})
 }
 
 /**

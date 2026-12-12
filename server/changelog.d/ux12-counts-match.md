@@ -1,0 +1,5 @@
+### Changed: a dashboard figure and "Mark all as read" cover what they say
+
+- Dashboards: the link of a figure opens a findings list with the same total. A priority or SLA figure (for example "P0-P1 open") counts informational findings, and its link now asks the list to show them, so the number no longer changes on arrival. "Within SLA" opens the findings within their SLA, the list its percentage counts; it used to open the overdue list.
+- Notifications: "Mark all as read" under a severity filter marks only the unread notifications of that severity, and the button says so ("Mark all Critical as read"). The others stay unread. A list filtered to read notifications offers no mark button. `POST /api/v1/notifications/read-all` accepts `severity` and `type` (the list's values) for this; without them it marks everything, as before. The marked rows are selected by the list's own conditions (organization, audience, preferences, data scope).
+- Docs: server/docs/architecture/findings-work-views.md, server/docs/architecture/console-api-screens.md

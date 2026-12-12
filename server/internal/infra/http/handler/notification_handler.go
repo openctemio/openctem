@@ -237,11 +237,14 @@ func (h *NotificationHandler) MarkAsRead(w http.ResponseWriter, r *http.Request)
 
 // MarkAllAsRead godoc
 // @Summary Mark all notifications as read
-// @Description Mark all notifications as read for the current user in the current tenant
+// @Description Mark all notifications as read for the current user in the current tenant. With severity or type, only the unread notifications the list shows under that filter are marked; the others stay unread.
 // @Tags notifications
 // @Accept json
 // @Produce json
+// @Param severity query string false "Mark only this severity"
+// @Param type query string false "Mark only this notification type"
 // @Success 204 "No Content"
+// @Failure 400 {object} apierror.Response
 // @Failure 401 {object} apierror.Response
 // @Failure 500 {object} apierror.Response
 // @Router /notifications/read-all [post]
@@ -251,6 +254,32 @@ func (h *NotificationHandler) MarkAllAsRead(w http.ResponseWriter, r *http.Reque
 
 	tenantID, userID, ok := h.extractTenantAndUser(w, r)
 	if !ok {
+		return
+	}
+
+	// Under a filter only what the filter shows is marked (the same values the
+	// list accepts); without one, everything.
+	var filter notification.ListFilter
+	if severity := r.URL.Query().Get("severity"); severity != "" {
+		if !notification.IsValidSeverity(severity) {
+			apierror.BadRequest("invalid severity filter value").WriteJSON(w)
+			return
+		}
+		filter.Severity = severity
+	}
+	if notifType := r.URL.Query().Get("type"); notifType != "" {
+		if !notification.IsValidType(notifType) {
+			apierror.BadRequest("invalid type filter value").WriteJSON(w)
+			return
+		}
+		filter.Type = notifType
+	}
+	if filter.Severity != "" || filter.Type != "" {
+		if _, err := h.service.MarkMatchingAsRead(ctx, tenantID, userID, filter); err != nil {
+			h.handleServiceError(w, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
 		return
 	}
 

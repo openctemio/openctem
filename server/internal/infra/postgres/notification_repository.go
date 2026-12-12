@@ -378,6 +378,34 @@ func (r *NotificationRepository) MarkAllAsRead(ctx context.Context, tenantID, us
 	return nil
 }
 
+// MarkMatchingAsRead marks as read the unread notifications the user's list
+// shows under filter. The rows come from the list's own WHERE clause, so
+// nothing outside the reader's audience, preferences or data scope is touched,
+// and a notification of another severity or type stays unread. The watermark
+// is left alone.
+func (r *NotificationRepository) MarkMatchingAsRead(ctx context.Context, tenantID, userID shared.ID, filter notification.ListFilter) (int64, error) {
+	unread := false
+	filter.IsRead = &unread
+	where, args := r.buildWhereClause(tenantID, userID, filter)
+
+	//nolint:gosec // G202: the WHERE clause is built from fixed SQL, values are bound
+	query := `
+		INSERT INTO notification_reads (notification_id, user_id)
+		SELECT n.id, $2
+		FROM notifications n
+		LEFT JOIN notification_reads nr ON nr.notification_id = n.id AND nr.user_id = $2
+		LEFT JOIN notification_state ns ON ns.tenant_id = $1 AND ns.user_id = $2
+		LEFT JOIN notification_preferences np ON np.tenant_id = $1 AND np.user_id = $2
+		` + where + `
+		ON CONFLICT DO NOTHING`
+
+	res, err := r.db.ExecContext(ctx, query, args...)
+	if err != nil {
+		return 0, fmt.Errorf("failed to mark matching notifications as read: %w", err)
+	}
+	return res.RowsAffected()
+}
+
 // DeleteOlderThan removes old notifications.
 func (r *NotificationRepository) DeleteOlderThan(ctx context.Context, age time.Duration) (int64, error) {
 	query := `DELETE FROM notifications WHERE created_at < NOW() - $1::interval`

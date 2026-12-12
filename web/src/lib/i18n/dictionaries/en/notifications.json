@@ -78,6 +78,7 @@
   "notifications.markAllFailed": "Couldn't mark the notifications as read. Try again.",
   "notifications.markAllRead": "Mark all as read",
   "notifications.markFailed": "Couldn't mark the notification as read. Try again.",
+  "notifications.markSeverityRead": "Mark all {severity} as read",
   "notifications.pagination.next": "Next",
   "notifications.pagination.page": "Page {page} of {pages} ({total} total)",
   "notifications.pagination.previous": "Previous",

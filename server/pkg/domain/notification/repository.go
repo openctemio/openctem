@@ -55,6 +55,12 @@ type Repository interface {
 	// MarkAllAsRead updates the watermark timestamp for a user.
 	MarkAllAsRead(ctx context.Context, tenantID, userID shared.ID) error
 
+	// MarkMatchingAsRead marks as read every unread notification the user's
+	// list shows under filter (the same visibility as List: audience,
+	// preferences, data scope) and returns how many it marked. filter.IsRead
+	// is ignored: only unread notifications are marked.
+	MarkMatchingAsRead(ctx context.Context, tenantID, userID shared.ID, filter ListFilter) (int64, error)
+
 	// DeleteOlderThan removes notifications older than the given duration.
 	DeleteOlderThan(ctx context.Context, age time.Duration) (int64, error)
 

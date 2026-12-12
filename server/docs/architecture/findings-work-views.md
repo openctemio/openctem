@@ -74,6 +74,14 @@ filter and `informational=true`. Show applies to the current view only and offer
 the choice as the member's preference. The "Hide informational" switch in the
 filter panel reflects the same state.
 
+A dashboard figure counted from the dashboard facts (the KPI strip, the
+CTEM loop, the exposure flow) includes informational findings, whatever its
+priority or SLA filter. Its link to the findings list therefore carries
+`informational=true`, so the list total equals the figure; a link that names a
+severity carries no `informational`, because the severity already decides. The
+"Within SLA" tile opens the findings within their SLA
+(`sla_status=on_track,warning`), the list its percentage counts.
+
 ## Security
 
 The preference and the default only add `informational=false` to a compiled
