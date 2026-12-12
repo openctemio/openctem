@@ -26,6 +26,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
 	sensordom "github.com/openctemio/openctem/server/pkg/domain/sensor"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/stepup"
 	"github.com/openctemio/openctem/server/pkg/sensorproto/pairing"
 	"github.com/openctemio/openctem/server/pkg/sensorsig"
 )
@@ -93,7 +94,7 @@ func (s *SensorService) SetKeyBindRequiresApproval(ctx context.Context, actx aud
 			return err
 		}
 		if current {
-			if err := s.stepUp.RequireRecentAuth(ctx, actx.ActorID); err != nil {
+			if err := stepup.Require(ctx, s.stepUp, actx.ActorID, stepup.TierSensitive); err != nil {
 				return err
 			}
 		}

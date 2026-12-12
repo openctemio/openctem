@@ -128,8 +128,9 @@ func TestScopeExclusionWindow_StrictExtensionStaysInEffect_DB(t *testing.T) {
 			if who.id != member.id {
 				h.expect(member, http.MethodPut, base, fmt.Sprintf(`{"expires_at":%q}`, day(2)), http.StatusForbidden)
 			}
-			// Another approver without a recent sign-in is asked to sign in again.
-			svc.SetStepUpGate(middleware.RecentAuthGate{Checker: steppedUpAt(time.Now().Add(-2 * time.Hour))})
+			// Another approver without a recent sign-in is asked to sign in again
+			// (the organization asks the sensitive tier).
+			svc.SetStepUpGate(middleware.RecentAuthGate{Checker: steppedUpAt(time.Now().Add(-2 * time.Hour)), Policies: sensitiveOnPolicies()})
 			if code, _ := h.do(b, http.MethodPut, base, fmt.Sprintf(`{"expires_at":%q}`, day(2))); code < 400 {
 				t.Fatalf("shortening without a recent sign-in answered %d", code)
 			}

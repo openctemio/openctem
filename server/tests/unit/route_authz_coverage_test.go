@@ -120,9 +120,13 @@ func routePathArg(e ast.Expr) (string, bool) {
 type routeRec struct {
 	method, path, pos string
 	gated             bool
-	// stepUp: requireStepUp() is in the route's or an enclosing group's
-	// middleware arguments.
-	stepUp bool
+	// stepUp: a step-up gate that refuses API keys whatever the policy
+	// (requireStepUp, the critical core, or requireStepUpSensitive and the
+	// closing gates, the sensitive tier) is in the route's or an enclosing
+	// group's middleware arguments. stepUpTier names the most demanding:
+	// "critical", "sensitive" or "".
+	stepUp     bool
+	stepUpTier string
 	// handlerType and handlerMethod name the handler argument, e.g.
 	// TenantHandler and OffboardMember for tenantH.OffboardMember. The type
 	// is resolved from the registering function's parameters; it is "" when
@@ -266,13 +270,28 @@ func parseRoutes(t *testing.T) []routeRec {
 		// process walks a block, resolving chi .Group(prefix, fn, mws...) nesting
 		// so a route's recorded path is the FULL path and it inherits any gate
 		// applied at the group level.
-		stepUpArgs := func(args []ast.Expr) bool {
+		stepUpArgs := func(args []ast.Expr) string {
+			tier := ""
 			for _, a := range args {
 				if exprContainsCall(a, "requireStepUp") {
-					return true
+					return "critical"
+				}
+				for _, name := range []string{"requireStepUpSensitive", "requireStepUpWhenClosing", "requireStepUpWhenConfirming", "requireStepUpWhenFullCoverage"} {
+					if exprContainsCall(a, name) {
+						tier = "sensitive"
+					}
 				}
 			}
-			return false
+			return tier
+		}
+		strongerTier := func(a, b string) string {
+			if a == "critical" || b == "critical" {
+				return "critical"
+			}
+			if a != "" {
+				return a
+			}
+			return b
 		}
 		var params map[string]string // the enclosing FuncDecl's parameter types
 		var curFn string             // the enclosing FuncDecl's name
@@ -308,8 +327,8 @@ func parseRoutes(t *testing.T) []routeRec {
 		}
 		var moduleVars map[string]string
 
-		var process func(block *ast.BlockStmt, prefix string, inheritedGated, inheritedStepUp bool, gatedVars map[string]bool)
-		process = func(block *ast.BlockStmt, prefix string, inheritedGated, inheritedStepUp bool, gatedVars map[string]bool) {
+		var process func(block *ast.BlockStmt, prefix string, inheritedGated bool, inheritedStepUp string, gatedVars map[string]bool)
+		process = func(block *ast.BlockStmt, prefix string, inheritedGated bool, inheritedStepUp string, gatedVars map[string]bool) {
 			gv := collectGatedVars(block, gatedVars)
 			outerModuleVars := moduleVars
 			moduleVars = collectModuleVars(block, moduleVars)
@@ -351,7 +370,7 @@ func parseRoutes(t *testing.T) []routeRec {
 						moduleVars[groupModuleKey] = mod
 						defer func() { moduleVars = saved }()
 					}
-					groupStepUp := inheritedStepUp || stepUpArgs(ce.Args[2:])
+					groupStepUp := strongerTier(inheritedStepUp, stepUpArgs(ce.Args[2:]))
 					if body != nil {
 						process(body, prefix+gp, groupGated, groupStepUp, gv)
 					}
@@ -370,13 +389,15 @@ func parseRoutes(t *testing.T) []routeRec {
 				if !ok {
 					return true
 				}
+				tier := strongerTier(inheritedStepUp, stepUpArgs(ce.Args[1:]))
 				rec := routeRec{
-					method: sel.Sel.Name,
-					path:   prefix + p,
-					gated:  inheritedGated || argGates(ce.Args[1:], gv),
-					stepUp: inheritedStepUp || stepUpArgs(ce.Args[1:]),
-					pos:    fileName + ":" + itoa(fset.Position(ce.Pos()).Line),
-					fn:     curFn,
+					method:     sel.Sel.Name,
+					path:       prefix + p,
+					gated:      inheritedGated || argGates(ce.Args[1:], gv),
+					stepUp:     tier != "",
+					stepUpTier: tier,
+					pos:        fileName + ":" + itoa(fset.Position(ce.Pos()).Line),
+					fn:         curFn,
 				}
 				rec.module = argModule(ce.Args[1:], moduleVars)
 				if rec.module == "" {
@@ -400,7 +421,7 @@ func parseRoutes(t *testing.T) []routeRec {
 				params = paramTypes(fn)
 				curFn = fn.Name.Name
 				moduleVars = map[string]string{}
-				process(fn.Body, "", false, false, map[string]bool{})
+				process(fn.Body, "", false, "", map[string]bool{})
 			}
 			return true
 		})

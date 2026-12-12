@@ -255,7 +255,7 @@ API for the CI/CD page (CI write, `scans:ci:write`):
   fix (an unknown reason or cause gets the reason's generic fix, never the raw
   code), and for `no_configuration` the nearest configured issuer and how it
   differs. A failed load shows an error, never "nothing refused".
-- `PUT /api/v1/ci/trust-configs/{id}` (step-up) takes `expected_updated_at`,
+- `PUT /api/v1/ci/trust-configs/{id}` (re-verification when the organization requires it) takes `expected_updated_at`,
   the `updated_at` the caller read. A change made from an older version is
   refused with 409 and `details: {reason: "changed", current: <the
   configuration now>}`, and nothing is written; the console shows "Someone
@@ -265,7 +265,7 @@ API for the CI/CD page (CI write, `scans:ci:write`):
   still the version that was read (`UPDATE ... WHERE tenant_id AND id AND
   updated_at = $read`), so two changes racing never silently undo one
   another. Another tenant's id answers 404, never 409.
-- `POST /api/v1/ci/trust-configs/{id}/allow` (step-up): `{refusal_id}` names
+- `POST /api/v1/ci/trust-configs/{id}/allow` (re-verification when the organization requires it): `{refusal_id}` names
   a verified refusal (`GET /ci/trust-refusals`, `data[].id`), read for the
   session's tenant (another tenant's id is not found). Only when this
   configuration refused it with exactly `workflow_not_allowed` or
@@ -512,7 +512,7 @@ to it like any other blocking reason.
   and `GET /api/v1/ci/gate-settings/{id}` both use it.
 - `ci_gate_baselines` and `ci_gate_baseline_findings`: one gate baseline per repository (tenant, repository
   asset), and the fingerprints it holds. Written only by `PUT /api/v1/ci/gate-baselines/{id}`
-  (`scans:ci:policy`, step-up, audited high); a default-branch run is judged against it only (RFC-051 §6.2).
+  (`scans:ci:policy`, re-verification when the organization requires it, audited high); a default-branch run is judged against it only (RFC-051 §6.2).
 - `ci_gate_overrides`: per tenant, composite FK to the repository asset. The
   creator is `created_by` (a user id); its email is read from `users` when the
   override is read and is never stored, and the gate verdict (printed in CI

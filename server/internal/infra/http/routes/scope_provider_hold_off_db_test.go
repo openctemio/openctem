@@ -22,13 +22,15 @@ import (
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
-func TestScopeSettings_TurningHoldOffNeedsCriticalStepUp_DB(t *testing.T) {
+// Lifting the hold is a sensitive action: the organization here asks the
+// sensitive tier.
+func TestScopeSettings_TurningHoldOffNeedsStepUp_DB(t *testing.T) {
 	fresh := false // a stale session
 	h := newChangeAuditHarness(t, func(s *scopeapp.Service, sh *handler.ScopeHandler, db *postgres.DB) {
 		log := logger.NewNop()
 		ts := tenantapp.NewTenantService(postgres.NewTenantRepository(db), log,
 			tenantapp.WithTenantAuditService(auditapp.NewAuditService(postgres.NewAuditRepository(db), log)))
-		ts.SetStepUpGate(middleware.RecentAuthGate{Checker: switchableStepUp{fresh: &fresh}})
+		ts.SetStepUpGate(middleware.RecentAuthGate{Checker: switchableStepUp{fresh: &fresh}, Policies: sensitiveOnPolicies()})
 		sh.SetSettingsStore(ts)
 		s.SetEntryPolicy(ts, postgres.NewMemberLifecycleRepository(db), nil)
 	})
@@ -44,7 +46,7 @@ func TestScopeSettings_TurningHoldOffNeedsCriticalStepUp_DB(t *testing.T) {
 		return v.String
 	}
 	// A stale session: the route's own step-up passes in this harness, the
-	// critical re-login does not.
+	// re-verification does not.
 	out := h.expect(owner, http.MethodPut, url, `{"hold_provider_entries":false}`, http.StatusForbidden)
 	var e struct {
 		Code string `json:"code"`
@@ -63,7 +65,7 @@ func TestScopeSettings_TurningHoldOffNeedsCriticalStepUp_DB(t *testing.T) {
 	h.expect(owner, http.MethodPut, url, `{"one_off_max_days":5}`, http.StatusOK)
 	h.expect(owner, http.MethodPut, url, `{"hold_provider_entries":true}`, http.StatusOK)
 
-	// A fresh critical re-login lets it through, audited and announced.
+	// A fresh re-verification lets it through, audited and announced.
 	fresh = true
 	before := len(h.auditRows(org, "scope.settings_updated"))
 	h.expect(owner, http.MethodPut, url, `{"hold_provider_entries":false}`, http.StatusOK)
