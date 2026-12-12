@@ -68,7 +68,9 @@ func newSensitiveHarness(t *testing.T) *sensitiveHarness {
 		out.pg = db
 		log := logger.NewNop()
 		checker := switchableStepUp{fresh: &fresh}
-		gate := middleware.RecentAuthGate{Checker: checker}
+		// The organization asks the sensitive tier too (sensor keys and policy
+		// widening are sensitive; offboarding and reveals are the core).
+		gate := middleware.RecentAuthGate{Checker: checker, Policies: sensitiveOnPolicies()}
 		v := validator.New()
 
 		tenantSvc := tenantapp.NewTenantService(postgres.NewTenantRepository(db), log)
@@ -91,6 +93,7 @@ func newSensitiveHarness(t *testing.T) *sensitiveHarness {
 		hs.CredentialImport = out.creds
 
 		hs.StepUp = checker
+		hs.StepUpPolicies = sensitiveOnPolicies()
 	})
 	out.keyRESTHarness = h
 	out.creds.SetAuditService(h.audit) // reveal is refused unless audited

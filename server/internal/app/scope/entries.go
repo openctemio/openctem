@@ -33,6 +33,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/scangov"
 	scopedom "github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/stepup"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -188,7 +189,10 @@ func (p policy) approvals(tier scopedom.Tier, request bool) int {
 	return n
 }
 
-// requireStepUp asks the actor to have re-authenticated recently.
+// requireStepUp asks the actor to have re-authenticated as the
+// organization's sensitive rule says (scope and exclusion approvals are
+// sensitive: off unless the organization turns the tier on). Fails closed
+// without a gate.
 func (s *Service) requireStepUp(ctx context.Context, a Actor) error {
 	if a.system() {
 		return nil
@@ -196,7 +200,7 @@ func (s *Service) requireStepUp(ctx context.Context, a Actor) error {
 	if s.stepUp == nil {
 		return ErrStepUpNotWired
 	}
-	return s.stepUp.RequireRecentAuth(ctx, a.UserID)
+	return stepup.Require(ctx, s.stepUp, a.UserID, stepup.TierSensitive)
 }
 
 // expiryBound is the longest an entry of tier may last, in days, and the

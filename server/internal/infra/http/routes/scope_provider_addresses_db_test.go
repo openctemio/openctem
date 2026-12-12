@@ -348,7 +348,10 @@ func TestScopeProviderAddresses_KeepAndHold_DB(t *testing.T) {
 // Keep scanning needs a recent re-authentication: a stale session is
 // refused before the handler and nothing is recorded.
 func TestScopeProviderAddresses_KeepNeedsStepUp_DB(t *testing.T) {
-	changeAuditExtraHandlers = func(hs *Handlers, _ *postgres.DB) { hs.StepUp = steppedUpAt(time.Now().Add(-2 * time.Hour)) }
+	changeAuditExtraHandlers = func(hs *Handlers, _ *postgres.DB) {
+		hs.StepUp = steppedUpAt(time.Now().Add(-2 * time.Hour))
+		hs.StepUpPolicies = sensitiveOnPolicies() // the organization asks the sensitive tier
+	}
 	t.Cleanup(func() { changeAuditExtraHandlers = nil })
 	h := newChangeAuditHarness(t, func(s *scopeapp.Service, _ *handler.ScopeHandler, db *postgres.DB) {
 		s.SetProviderAddresses(postgres.NewScopeProviderRepository(db))

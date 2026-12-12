@@ -18,7 +18,7 @@ sequenceDiagram
     participant MCP as POST /api/v1/mcp (MCPOriginGuard, MCPChallenge, MCPCredentialAuth)
     participant AS as mcpoauth.Service (/oauth/*)
     end
-    participant W as Web /oauth/consent (session, step-up)
+    participant W as Web /oauth/consent (session, re-verification when the organization requires it)
     participant DB as Postgres mcp_oauth_* tables
     AI->>MCP: request without a token
     MCP-->>AI: 401 WWW-Authenticate Bearer resource_metadata, scope
@@ -132,7 +132,7 @@ remote desktop), where the loopback redirect cannot reach it. RFC-062 §6a;
 |---|---|
 | Ask | `POST /oauth/device_authorization` with `client_id` = `octc_terminal` (the platform's terminal client, migration `mcp_oauth_device_grant`) or an organization client. Metadata-document and dynamic clients: `unauthorized_client`. Answer: `device_code` (`octm_dc_…`), `user_code` (`XXXX-XXXX`, base-20 consonants), `verification_uri` `${APP_URL}/oauth/device`, `expires_in` 600, `interval` 5; no `verification_uri_complete`. Stored in `mcp_oauth_requests` with `flow = device`, both codes as HMAC hashes, the requester's IP (trusted-proxy aware) and user agent (printable ASCII, 256 characters) |
 | Enter | Web page `/oauth/device` → `POST /api/v1/oauth/device` `{user_code}`. Normalized (case, spaces and dash ignored). The first person who enters a code owns the request; any unusable code is the same 404. Refused (403) when the session's organization has `device_flow_disabled`. Limited per address (login rate, 5 a minute) and per person (10 a minute), bucket `mcp-user-code`. A device request is never claimable by id (`ClaimRequest` only matches a code-flow request or one already bound to the caller) |
-| Decide | The consent page (same API) gets `flow: "device"`, `requester_ip`, `requester_user_agent`, `requested_at`, `your_ip`, `same_address`; `verified` is false, no redirect, `full_data_available` false. Approve (step-up, as always) stores no code and answers `redirect_to: ""`; `full_data: true` is 403. Audit `mcp_grant.authorized` / `mcp_grant.denied` carry `flow`, `requester_ip`, `requester_user_agent` |
+| Decide | The consent page (same API) gets `flow: "device"`, `requester_ip`, `requester_user_agent`, `requested_at`, `your_ip`, `same_address`; `verified` is false, no redirect, `full_data_available` false. Approve (re-verification when the organization requires it, as always) stores no code and answers `redirect_to: ""`; `full_data: true` is 403. Audit `mcp_grant.authorized` / `mcp_grant.denied` carry `flow`, `requester_ip`, `requester_user_agent` |
 | Poll | `POST /oauth/token` `grant_type=urn:ietf:params:oauth:grant-type:device_code`, `device_code`, `client_id`, optional `resource`: `authorization_pending`, `slow_down` (interval +5 s, at most 60 s), `access_denied`, `expired_token`, or tokens (same lifetimes, DPoP as usual). Judged under a row lock; a code polled with another `client_id` is `invalid_grant` and not consumed; a redeemed code presented again revokes its grant (`mcp_grant.code_reused`, `flow: device`) |
 | Use | The grant has `flow = device` (shown in connection lists as `flow`); membership, permissions and policy are re-read on every request as for any grant; `device_flow_disabled` stops it at its next request or refresh |
 
@@ -157,7 +157,7 @@ final redirect address back when the client offers that.
   them under Settings, AI assistants (MCP), Applications: a name and exact redirect URIs
   (`https`, or loopback `http` any port). `GET/POST /api/v1/mcp-access/clients`,
   `DELETE /api/v1/mcp-access/clients/{id}` (`settings:read`; changes
-  `settings:write` and a recent sign-in), audited `mcp_client.registered` /
+  `settings:write` and re-verification when the organization requires it), audited `mcp_client.registered` /
   `mcp_client.deleted`. Verified in their organization, never usable in
   another. Deleting one ends its connections.
 - **Dynamic registration** (`octd_…`, RFC 7591, `POST /oauth/register`) only
@@ -230,7 +230,7 @@ IP) is recorded at most once a minute.
 
 A call the user could make with a scope the token lacks answers `403` with
 `WWW-Authenticate: Bearer error="insufficient_scope", scope="…",
-resource_metadata="…"` (step-up); a call no scope would allow is an ordinary
+resource_metadata="…"` (re-verification when the organization requires it); a call no scope would allow is an ordinary
 tool error.
 
 ### Audit
@@ -250,7 +250,7 @@ organization and user deletion.
 ## Organization policy (shipped)
 
 `GET /api/v1/mcp-access/settings` (`settings:read`) and `PUT` (`settings:write`
-and a recent sign-in); API keys refused. Stored as the `mcp` section of the
+and re-verification when the organization requires it); API keys refused. Stored as the `mcp` section of the
 organization settings (`tenant.MCPSettings`), audited as
 `mcp_settings.updated` (high).
 
@@ -297,7 +297,7 @@ out instead of a dead end:
   (`mcp_access_request.denied`). The requester is notified either way.
 - **Administrator on the consent page:** the response carries `can_allow`;
   "Allow <host>" (`POST /api/v1/oauth/requests/{id}/allow-publisher`,
-  `settings:write` + recent sign-in) approves the publisher and closes any
+  `settings:write` + re-verification when the organization requires it) approves the publisher and closes any
   waiting request for it, then the administrator continues connecting.
 
 The consent response also carries `requestable` and `access_requested`.
@@ -419,4 +419,4 @@ A password reset, a password change and "sign out all others" revoke the person'
 
 API keys are revoked in the same step only when the request sets `revoke_api_keys` (a ticked checkbox in the web dialogs, "Also revoke API keys"). Keys without an owner (service keys) are never touched.
 
-Approving a consent needs a recent sign-in (step-up), so a stolen session cannot connect a new application. A membership whose end date has passed stops API keys and MCP tokens at once, before the expiry sweeper suspends it. A blocked or suspended account can no longer exchange or refresh a token, or open a session through a federated sign-in.
+Approving a consent is a sensitive action: an API key or an MCP token can never approve one, re-verification is asked when the organization requires it, and a consent that grants full data access always asks (the critical tier). A membership whose end date has passed stops API keys and MCP tokens at once, before the expiry sweeper suspends it. A blocked or suspended account can no longer exchange or refresh a token, or open a session through a federated sign-in.

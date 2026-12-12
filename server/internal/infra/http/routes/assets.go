@@ -280,7 +280,7 @@ func registerScopeRoutes(
 		r.PUT("/settings", h.UpdateSettings, middleware.Require(permission.ScopeApprove), requireStepUpSensitive())
 		// The owner-only part: how long an intrusive (t2) entry may last
 		// (RFC-054 §12.4). Owner, step-up, reason; audited, admins told.
-		r.PUT("/settings/intrusive", h.UpdateIntrusiveSettings, middleware.Require(permission.ScopeApprove), middleware.RequireOwner(), requireStepUp())
+		r.PUT("/settings/intrusive", h.UpdateIntrusiveSettings, middleware.Require(permission.ScopeApprove), middleware.RequireOwner(), requireStepUpSensitive())
 
 		// Scope entries on provider shared addresses (the Scope page card).
 		// Moving them out of scope only narrows (scope:write, no step-up;
@@ -288,7 +288,7 @@ func registerScopeRoutes(
 		// for a recent re-authentication.
 		r.GET("/provider-addresses", h.ListProviderAddresses, middleware.Require(permission.ScopeRead))
 		r.POST("/provider-addresses/move", h.MoveProviderAddresses, middleware.Require(permission.ScopeWrite))
-		r.POST("/provider-addresses/keep", h.KeepProviderAddresses, middleware.Require(permission.ScopeWrite), requireStepUp())
+		r.POST("/provider-addresses/keep", h.KeepProviderAddresses, middleware.Require(permission.ScopeWrite), requireStepUpSensitive())
 	}, tenantMiddlewares...)
 
 	// Scope Target routes
@@ -312,7 +312,7 @@ func registerScopeRoutes(
 		// Approving puts a pending entry (a request or a widening) into
 		// effect: approvers only, with step-up (RFC-054 §6.1). Create,
 		// update and activate ask for step-up in the service when they widen.
-		r.POST("/{id}/approve", h.ApproveTarget, middleware.Require(permission.ScopeApprove), requireStepUp())
+		r.POST("/{id}/approve", h.ApproveTarget, middleware.Require(permission.ScopeApprove), requireStepUpSensitive())
 		r.POST("/{id}/reject", h.RejectTarget, middleware.Require(permission.ScopeApprove))
 		// An owner approves their own pending entry only when no other
 		// approver exists: a fresh authenticator code in the body and a
@@ -350,21 +350,21 @@ func registerScopeRoutes(
 		r.POST("/{id}/reject", h.RejectExclusion, middleware.Require(permission.ScopeExclusionsApprove))
 		// How a path exclusion may be tested (RFC-056): the approval
 		// permission and a recent sign-in.
-		r.PUT("/{id}/testing", h.SetExclusionTesting, middleware.Require(permission.ScopeExclusionsApprove), requireStepUp())
+		r.PUT("/{id}/testing", h.SetExclusionTesting, middleware.Require(permission.ScopeExclusionsApprove), requireStepUpSensitive())
 		r.POST("/{id}/activate", h.ActivateExclusion, middleware.Require(permission.ScopeWrite))
 		// Taking an exclusion out of effect widens scope: step-up
 		// (RFC-054 §6.2); shortening one asks in the service.
-		r.POST("/{id}/deactivate", h.DeactivateExclusion, middleware.Require(permission.ScopeWrite), requireStepUp())
+		r.POST("/{id}/deactivate", h.DeactivateExclusion, middleware.Require(permission.ScopeWrite), requireStepUpSensitive())
 
 		// Bulk operations. Adding exclusions only narrows scope (scope:write,
 		// no step-up); the preview reads the caller's visible inventory;
 		// deleting widens scope (step-up), and is the undo.
 		r.POST("/bulk", h.BulkCreateExclusions, middleware.Require(permission.ScopeWrite))
 		r.POST("/bulk/preview", h.PreviewBulkExclusions, middleware.Require(permission.ScopeRead))
-		r.POST("/bulk/delete", h.BulkDeleteExclusions, middleware.Require(permission.ScopeDelete), requireStepUp())
+		r.POST("/bulk/delete", h.BulkDeleteExclusions, middleware.Require(permission.ScopeDelete), requireStepUpSensitive())
 
 		// Delete operations
-		r.DELETE("/{id}", h.DeleteExclusion, middleware.Require(permission.ScopeDelete), requireStepUp())
+		r.DELETE("/{id}", h.DeleteExclusion, middleware.Require(permission.ScopeDelete), requireStepUpSensitive())
 	}, tenantMiddlewares...)
 }
 
@@ -474,7 +474,7 @@ func registerEASMRoutes(
 			r.POST("/suggestions/addresses/add", h.AddAddresses, middleware.Require(permission.ScopeWrite))
 			r.POST("/suggestions/addresses/reject", h.RejectAddresses, middleware.Require(permission.AssetsWrite))
 			r.POST("/suggestions/addresses/lookup", h.RetryAddressLookup, middleware.Require(permission.AssetsWrite))
-			r.POST("/suggestions/networks/ours", h.NetworkIsOurs, middleware.Require(permission.ScopeWrite), requireStepUp())
+			r.POST("/suggestions/networks/ours", h.NetworkIsOurs, middleware.Require(permission.ScopeWrite), requireStepUpSensitive())
 			r.POST("/suggestions/networks/not-ours", h.NetworkNotOurs, middleware.Require(permission.AssetsWrite))
 			r.DELETE("/suggestions/declined-networks/{id}", h.UndeclineNetwork, middleware.Require(permission.AssetsWrite))
 		}

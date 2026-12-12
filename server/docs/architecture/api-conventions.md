@@ -494,7 +494,7 @@ Tenant webhooks follow the Standard Webhooks signing scheme. **Planned**
 - Headers `webhook-id`, `webhook-timestamp`,
   `webhook-signature: v1,<base64 HMAC-SHA256 of "id.timestamp.body">`.
 - A per-endpoint `whsec_` secret, shown once, write-only, rotated with a
-  24-hour overlap in which both signatures are sent. Rotation needs step-up.
+  24-hour overlap in which both signatures are sent. Rotation needs re-verification when the organization requires it.
 - Body `{ type, version, id, occurred_at, tenant_id, data }`, `type` from a
   typed catalogue (`finding.created`, `scan.completed`, ...) served at
   `GET /webhook-event-types` with a JSON Schema per type; `version` is per

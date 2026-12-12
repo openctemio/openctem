@@ -25,7 +25,7 @@ type with the new pattern takes the old entry's place.
 2. The new pattern runs every check a new entry runs: pattern validation, the
    platform guardrails (public suffixes, the deny list, CIDR caps), the
    duplicate check, then the one-off, request, tier and approval rules of the
-   organization's scan approval mode, with step-up for the caller. A widening,
+   organization's scan approval mode, with re-verification when the organization requires it for the caller. A widening,
    a narrowing and an equal-size correction all follow the rule of adding an
    entry: never a weaker one. A member without the approve permission in
    Strict can only request a one-off entry for one name or address, exactly
@@ -79,7 +79,7 @@ after. The later approval is audited as any approval.
 
 | Threat | Control |
 |---|---|
-| Widening scope by "correcting" a pattern without approval | The replacement goes through `decideNewEntry`, the rule of a new entry, with step-up; tests cover a widening and a narrowing in Strict |
+| Widening scope by "correcting" a pattern without approval | The replacement goes through `decideNewEntry`, the rule of a new entry, with re-verification when the organization requires it; tests cover a widening and a narrowing in Strict |
 | Coverage gap during the correction | The old entry stays in effect until the replacement is in effect; both change in one transaction |
 | Replacing another tenant's entry | Tenant-scoped read (404); composite `(tenant_id, id)` foreign keys keep both links inside one tenant |
 | Partial write (new entry saved, old not retired, or the reverse) | `SaveReplacement` writes both rows in one transaction |
