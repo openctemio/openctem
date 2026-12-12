@@ -63,6 +63,7 @@
   "remediationHub.deadline.source.manual": "Đặt trên công việc (chỉ rút ngắn)",
   "remediationHub.deadline.source.member": "SLA sớm nhất của các phát hiện",
   "remediationHub.detail.autoNext": "Chuyển sang phát hiện mở tiếp theo sau mỗi thao tác",
+  "remediationHub.detail.backToTasks": "Quay lại danh sách tác vụ",
   "remediationHub.detail.cancel": "Hủy công việc",
   "remediationHub.detail.counts.closed": "Đã đóng",
   "remediationHub.detail.counts.fixApplied": "Đã áp dụng bản sửa",

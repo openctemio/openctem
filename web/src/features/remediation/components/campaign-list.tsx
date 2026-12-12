@@ -222,7 +222,16 @@ export function CampaignList() {
               <EmptyState
                 icon={Flag}
                 title={t('remediationCampaigns.empty.title')}
-                description={t('remediationCampaigns.empty.description')}
+                // "Create a campaign" is no next step for someone who may
+                // not create one, and their list is cut to what they can see.
+                description={
+                  canWrite
+                    ? t('remediationCampaigns.empty.description')
+                    : t(
+                        'remediationCampaigns.empty.readOnly',
+                        'This list shows the campaigns in the data you can see. Creating one needs the permission to change remediation: ask an owner or administrator.'
+                      )
+                }
                 action={newCampaign}
                 card
               />

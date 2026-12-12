@@ -208,7 +208,7 @@
   "common.noData": "No data",
   "common.noScore": "No score yet",
   "common.nobodyRecorded": "Nobody recorded",
-  "common.notFoundDescription": "It may have been deleted, or the link is out of date.",
+  "common.notFoundDescription": "It may have been deleted, the link may be out of date, or it may be outside what you can see.",
   "common.notFoundTitle": "Couldn't find {title}",
   "common.notRecorded": "Not recorded",
   "common.notWaiting": "Not waiting for a decision",
