@@ -14,7 +14,7 @@ func TestSQLSurvivesAliasRebase(t *testing.T) {
 		"member":  MemberCampaignsSQL("$1", "$2"),
 		"roles":   MemberCampaignsWithRolesSQL("$1", "$2", "$3"),
 		"role":    RoleSQL("$1", "f.pentest_campaign_id", "$2"),
-		"visible": FindingVisibleSQL("f.pentest_campaign_id", "f.status", "$1", "$2"),
+		"visible": FindingVisibleSQL("f", "$1", "$2"),
 	} {
 		if bareA.MatchString(q) {
 			t.Errorf("%s uses the alias a., which other registries rewrite: %s", name, q)
@@ -29,7 +29,7 @@ func TestSQLSurvivesAliasRebase(t *testing.T) {
 // the database re-run the team lookup per finding), and a client sees only
 // published findings.
 func TestFindingVisibleSQL_Shape(t *testing.T) {
-	q := FindingVisibleSQL("f.pentest_campaign_id", "f.status", "$1", "$2")
+	q := FindingVisibleSQL("f", "$1", "$2")
 	for _, sub := range regexp.MustCompile(`ARRAY\(([^()]*)\)`).FindAllStringSubmatch(q, -1) {
 		if strings.Contains(sub[1], "f.") {
 			t.Errorf("subquery refers to the finding: %s", sub[1])

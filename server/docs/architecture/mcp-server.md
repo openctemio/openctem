@@ -175,16 +175,17 @@ add one `scope_notice` line:
   a member of a campaign reads nothing of it, and a key without a person is
   refused. Campaign-wide tools (`get_campaign`, `list_campaign_findings`,
   `list_retests`, `campaign_report_stats`, the campaign prompts) are for the
-  team: a client gets `not_found` from them. A client reads a published
-  finding of their campaign with `get_pentest_finding` (drafts and findings
-  under review do not exist for them, in SQL and again in the handler).
+  team: a client gets `not_found` from them. A client reads a finding of
+  their campaign published to them with `get_pentest_finding` (drafts,
+  findings under review and findings decided before publishing do not exist
+  for them, in SQL and again through the campaign gate in the handler).
 - **Discovery.** `list_campaigns` and `my_work` list only the campaigns the
   person is a member of (a SQL membership filter, tenant-scoped; being a
   tenant administrator adds nothing), with `my_role`, the phase and its label
   (Planning, Testing, Reporting, Remediation, On hold, Canceled, Closed), and
   a `next_action` computed from the role, the phase and the counts. Counts
-  are `published` (by severity, as the report counts them: no drafts,
-  findings under review, false positives or duplicates), `open_published`
+  are `published` (by severity: the findings published to the client, less
+  false positives and duplicates), `open_published`
   and `awaiting_retest`; team roles also get `drafts`, `in_review`,
   `my_drafts` and `assigned_to_me`, a client never does
   (`unpublished_hidden: true`). `my_work` scans the active phases (planning,
