@@ -237,7 +237,7 @@ func findingVisibilityWhere(filter vulnerability.FindingFilter, argOffset int) (
 	// Pentest findings only to members of their campaign; others to everyone.
 	if filter.PentestMemberOrNonPentestUserID != nil {
 		clauses = append(clauses, "(f.source != 'pentest' OR "+campaignaccess.FindingVisibleSQL(
-			"f.pentest_campaign_id", "f.status", fmt.Sprintf("$%d", argOffset+1), fmt.Sprintf("$%d", argOffset))+")")
+			"f", fmt.Sprintf("$%d", argOffset+1), fmt.Sprintf("$%d", argOffset))+")")
 		args = append(args, filter.PentestMemberOrNonPentestUserID.String(), filter.TenantID.String())
 		argOffset += 2
 	}
