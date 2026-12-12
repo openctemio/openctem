@@ -84,6 +84,7 @@
   "remediationCampaigns.empty.description": "Create a campaign to drive a set of remediation tasks to one due date, with one owner.",
   "remediationCampaigns.empty.filtered": "No campaigns match these filters",
   "remediationCampaigns.empty.filteredHint": "Remove a filter or search for another campaign.",
+  "remediationCampaigns.empty.readOnly": "This list shows the campaigns in the data you can see. Creating one needs the permission to change remediation: ask an owner or administrator.",
   "remediationCampaigns.empty.title": "No campaigns yet",
   "remediationCampaigns.filter.active": "Active",
   "remediationCampaigns.filter.all": "All",

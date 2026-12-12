@@ -1,0 +1,23 @@
+[
+  "app/(dashboard)/(discovery)/assets/changes/page.tsx",
+  "app/(dashboard)/(discovery)/assets/groups/page.tsx",
+  "app/(dashboard)/(discovery)/credentials/page.tsx",
+  "app/(dashboard)/(discovery)/exposures/page.tsx",
+  "app/(dashboard)/(discovery)/scans/page.tsx",
+  "app/(dashboard)/(discovery)/scans/workflows/page.tsx",
+  "app/(dashboard)/findings/approvals/page.tsx",
+  "app/(dashboard)/settings/audit-log/page.tsx",
+  "features/attack-surface/components/easm-certificates.tsx",
+  "features/attack-surface/components/easm-changes.tsx",
+  "features/attack-surface/components/easm-exposure-items.tsx",
+  "features/attack-surface/components/easm-network-questions.tsx",
+  "features/attack-surface/components/easm-technologies.tsx",
+  "features/components/components/components-list-view.tsx",
+  "features/emerging-threats/components/emerging-threats-list.tsx",
+  "features/scans/components/approval/scan-approvals-inbox.tsx",
+  "features/scans/components/scan-runs-tab.tsx",
+  "features/sensors/components/sensors-section.tsx",
+  "features/shared/components/queue/decision-queue.tsx",
+  "features/vulnerabilities/components/list/vulnerabilities-list.tsx",
+  "features/vulnerabilities/components/vulnerability-catalog-tab.tsx"
+]

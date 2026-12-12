@@ -1,13 +1,15 @@
 'use client'
 
 import { subjectText } from '@/lib/subject-text'
-import { AlertCircle, Copy, RefreshCw, SearchX } from 'lucide-react'
+import { AlertCircle, ArrowLeft, Copy, RefreshCw, SearchX } from 'lucide-react'
 import { toast } from 'sonner'
 import { copyToClipboard } from '@/lib/clipboard'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
+import Link from '@/components/link'
 import { useTranslation } from '@/context/i18n-provider'
 import { accessStateOf, errorDetails } from '@/lib/api/access-state'
+import { safeHref } from '@/lib/safe-href'
 import { AccessNotice } from './access-notice'
 import { EmptyState } from './empty-state'
 import { ReportProblem } from './report-problem'
@@ -19,6 +21,12 @@ interface ErrorStateProps {
   error?: unknown
   /** Retry handler — usually the SWR `mutate` for the failed key. */
   onRetry?: () => void
+  /**
+   * Where a record that is not there leads back to: the list it belongs to
+   * (`{ href: '/remediation/tasks', label: 'Back to tasks' }`). A detail page
+   * passes it, so a dead link is never a dead end.
+   */
+  back?: { href: string; label: string }
 }
 
 /**
@@ -72,7 +80,7 @@ function serverFailed(t: Translate): string {
   )
 }
 
-export function ErrorState({ title, error, onRetry }: ErrorStateProps) {
+export function ErrorState({ title, error, onRetry, back }: ErrorStateProps) {
   const { t } = useTranslation()
   const access = accessStateOf(error)
   const requestId = (error as { requestId?: unknown } | undefined)?.requestId
@@ -86,8 +94,18 @@ export function ErrorState({ title, error, onRetry }: ErrorStateProps) {
         title={t('common.notFoundTitle', "Couldn't find {title}", { title: subjectText(title) })}
         description={t(
           'common.notFoundDescription',
-          'It may have been deleted, or the link is out of date.'
+          'It may have been deleted, the link may be out of date, or it may be outside what you can see.'
         )}
+        action={
+          back && (
+            <Button asChild variant="outline" size="sm">
+              <Link href={safeHref(back.href) ?? '/'}>
+                <ArrowLeft aria-hidden />
+                {back.label}
+              </Link>
+            </Button>
+          )
+        }
       />
     )
   }
