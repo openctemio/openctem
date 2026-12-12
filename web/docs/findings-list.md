@@ -166,6 +166,10 @@ Export runs on the server only (`GET /api/v1/findings/export`, `src/features/fin
 - When the list total is above the `X-Export-Max-Rows` cap, the toast says how many findings were exported and
   asks to narrow the filters. The `/api/v1` proxy passes the export headers through.
 - A 403 names the missing permission. A 429 says an export of yours is still running.
+- "Export as CSV" saves the file with its header row in words, in the console's language (Title, Priority, Known
+  exploited). The browser rewrites the first line only (`withReadableCsvHeader`); the rows are the API's bytes.
+  "Export as CSV (raw column names)" keeps the API's column names (`display_title`, `priority_class`, `is_in_kev`)
+  for scripts. The API itself always answers with the raw names, and JSON keys are never renamed.
 
 ## More menu
 
