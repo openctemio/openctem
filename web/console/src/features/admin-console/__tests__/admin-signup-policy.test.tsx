@@ -123,6 +123,32 @@ describe('SignupPolicyForm', () => {
     await waitFor(() => expect(onSaved).toHaveBeenCalled())
   })
 
+  it('the request switch is off limits, with the reason, while organizations are self-service', () => {
+    const open: SignupPolicyResponse = {
+      ...SEEDED,
+      mode: 'self_service',
+      effective_mode: 'self_service',
+      accounts: 'open',
+      effective_accounts: 'open',
+      request_access: true,
+    }
+    render(<SignupPolicyForm policy={open} canEdit onSaved={vi.fn()} />)
+    const toggle = screen.getByRole('switch', { name: /let people request access/i })
+    // The stored choice is shown, not changed.
+    expect(toggle).toBeChecked()
+    expect(toggle).toBeDisabled()
+    expect(toggle).toHaveAccessibleDescription(/has no effect while anyone who signs up/i)
+    // No unsaved change comes from the lock itself.
+    expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull()
+  })
+
+  it('the request switch works while only administrators create organizations', () => {
+    render(<SignupPolicyForm policy={SEEDED} canEdit onSaved={vi.fn()} />)
+    const toggle = screen.getByRole('switch', { name: /let people request access/i })
+    expect(toggle).toBeEnabled()
+    expect(toggle).toHaveAccessibleDescription(/requests wait for an administrator/i)
+  })
+
   it('the personal organization switch needs self-service and is saved', async () => {
     const user = userEvent.setup()
     vi.mocked(saveSignupPolicy).mockResolvedValue({ ...SEEDED, version: 2 })

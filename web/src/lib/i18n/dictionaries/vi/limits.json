@@ -45,6 +45,7 @@
   "limits.console.page.description": "Giới hạn của các tổ chức trên bản cài đặt này. Không có giới hạn nào áp dụng trừ khi bạn đặt.",
   "limits.console.page.title": "Giới hạn",
   "limits.console.reason": "Lý do",
+  "limits.console.reasonRequired": "Bắt buộc. Nêu lý do thay đổi giới hạn này; lý do được lưu trong nhật ký kiểm toán quản trị.",
   "limits.console.save": "Lưu",
   "limits.console.saving": "Đang lưu",
   "limits.console.sources": "Cũng được đặt bởi:",
