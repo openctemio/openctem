@@ -1,5 +1,6 @@
 {
   "common.access.askGrant": "Ask an owner or administrator to give it to you through a role.",
+  "common.access.checking": "Checking what you may do here.",
   "common.access.heldBy.all": "Every built-in role has it.",
   "common.access.heldBy.none": "No built-in role has it; a custom role can grant it.",
   "common.access.heldBy.owner": "Only the owner has it among the built-in roles.",
