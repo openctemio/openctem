@@ -116,7 +116,7 @@ func (h *Health) Apply(sig Signal, now time.Time) bool {
 	case sig.OK > 0:
 		h.ConsecutiveFailures = 0
 	case failed > 0:
-		h.ConsecutiveFailures++
+		h.ConsecutiveFailures = satInc(h.ConsecutiveFailures)
 	}
 	if sig.HandshakeMsP95 > 0 {
 		p := sig.HandshakeMsP95
@@ -159,7 +159,7 @@ func (h *Health) Apply(sig Signal, now time.Time) bool {
 	case h.Score < quarantineScore || h.ConsecutiveFailures >= quarantineFailures:
 		h.quarantine(now)
 	case h.State == StateProbation:
-		h.ProbationOK += sig.OK
+		h.ProbationOK = min(h.ProbationOK+sig.OK, counterMax)
 		if h.ProbationOK >= promoteAfterOK && h.Score >= healthyScore {
 			h.State, h.StateChangedAt = StateHealthy, now
 			h.QuarantineCount, h.QuarantinedUntil = 0, nil
@@ -178,7 +178,7 @@ func (h *Health) score() float64 {
 }
 
 func (h *Health) quarantine(now time.Time) {
-	h.QuarantineCount++
+	h.QuarantineCount = satInc(h.QuarantineCount)
 	backoff := quarantineBase << min(h.QuarantineCount-1, 10)
 	if backoff > quarantineMax || backoff <= 0 {
 		backoff = quarantineMax
@@ -199,6 +199,22 @@ func clampSignal(s Signal) Signal {
 	s.TargetUnreachable, s.TargetRefused = c(s.TargetUnreachable), c(s.TargetRefused)
 	s.HandshakeMsP50, s.HandshakeMsP95 = min(max(s.HandshakeMsP50, 0), 600_000), min(max(s.HandshakeMsP95, 0), 600_000)
 	return s
+}
+
+// counterMax is the most a health counter holds. The counters are stored
+// in 32-bit columns: one that grew past them made every later report of
+// the pool fail to save, so the pool's health stopped following the
+// sensors' reports. They only matter up to small thresholds (failures in a
+// row, clean connections in probation, the back-off exponent), so they stop
+// growing here instead.
+const counterMax = math.MaxInt32
+
+// satInc adds one to a health counter, stopping at counterMax.
+func satInc(v int) int {
+	if v >= counterMax {
+		return counterMax
+	}
+	return v + 1
 }
 
 func clamp01(v float64) float64 { return math.Min(math.Max(v, 0), 1) }
