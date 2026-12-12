@@ -177,6 +177,11 @@ export function InvitationView({ hasSession }: InvitationViewProps) {
           if (response.status === 404) {
             clearInvitationToken()
             setError(t('org.acceptInvite.notFound'))
+          } else if (response.status === 400) {
+            // A link cut short (a mail client wrapped it, a partial copy):
+            // trying again cannot help, opening the mail's link again does.
+            clearInvitationToken()
+            setError(t('org.acceptInvite.incomplete'))
           } else {
             setError(await errorMessage(response, t('org.acceptInvite.loadFailed'), t))
           }

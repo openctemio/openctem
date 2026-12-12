@@ -82,6 +82,8 @@
   "account.ownershipInvitations.desc": "An administrator created these organizations for you. You become the owner only if you accept; you will be asked to confirm your identity.",
   "account.ownershipInvitations.empty": "No invitations are waiting for you",
   "account.ownershipInvitations.expires": "Expires",
+  "account.ownershipInvitations.open": "Open {name}",
+  "account.ownershipInvitations.owned": "You own this organization",
   "account.ownershipInvitations.title": "Organizations waiting for you",
   "account.password.change": "Change password",
   "account.password.changed": "Password changed. Your other sessions were signed out and connected apps were revoked.",

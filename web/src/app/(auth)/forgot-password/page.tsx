@@ -117,7 +117,9 @@ export default function ForgotPasswordPage() {
         )}
       />
       <Form {...form}>
-        <form onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-3.5">
+        {/* noValidate: a wrong address is said under the field in the app's
+            language, as on the sign-in page, not in the browser's own bubble. */}
+        <form onSubmit={form.handleSubmit(onSubmit)} className="flex flex-col gap-3.5" noValidate>
           {failed && (
             <EntryBanner tone="danger" role="alert">
               {t('auth.forgot.failed', 'Something went wrong')}
