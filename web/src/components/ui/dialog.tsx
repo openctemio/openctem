@@ -5,7 +5,6 @@ import * as DialogPrimitive from '@radix-ui/react-dialog'
 import { XIcon } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
-import { useTranslation } from '@/context/i18n-provider'
 import { ignoreToasterInteractions } from '@/components/ui/toaster-guard'
 import { FloatingFocusScope, type TouchTypingSurface } from '@/components/ui/touch-focus'
 import {
@@ -61,11 +60,10 @@ const dialogCloseClassName =
   'ring-offset-background focus-visible:ring-ring data-[state=open]:bg-accent data-[state=open]:text-muted-foreground rounded-md opacity-70 transition-opacity hover:opacity-100 focus-visible:opacity-100 focus-visible:ring-2 focus-visible:ring-offset-2 focus:outline-hidden disabled:pointer-events-none flex items-center justify-center h-10 w-10 min-h-[44px] min-w-[44px]'
 
 function DialogCloseButton({ className }: { className?: string }) {
-  const { t } = useTranslation()
   return (
     <DialogPrimitive.Close data-slot="dialog-close" className={cn(dialogCloseClassName, className)}>
       <XIcon className="size-5" aria-hidden />
-      <span className="sr-only">{t('common.close', 'Close')}</span>
+      <span className="sr-only">Close</span>
     </DialogPrimitive.Close>
   )
 }
