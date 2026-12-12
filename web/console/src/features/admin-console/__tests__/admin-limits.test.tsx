@@ -188,7 +188,11 @@ describe('OrganizationLimitsPanel', () => {
     const save = screen.getByRole('button', { name: 'Save' })
     await user.type(screen.getByLabelText('Limit'), '10')
     expect(save).toBeDisabled()
-    await user.type(screen.getByLabelText('Reason'), 'pilot extension')
+    // The field that keeps Save off says so: required, with the reason why.
+    const reason = screen.getByLabelText('Reason')
+    expect(reason).toBeRequired()
+    expect(reason).toHaveAccessibleDescription(/^Required\./)
+    await user.type(reason, 'pilot extension')
     expect(save).toBeEnabled()
     await user.click(save)
     await waitFor(() =>
