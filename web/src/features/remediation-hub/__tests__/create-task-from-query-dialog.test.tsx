@@ -136,6 +136,41 @@ describe('CreateTaskFromQueryDialog', () => {
     expect(screen.getByTestId('claim-conflict-step')).toHaveTextContent('In a task you cannot see')
   })
 
+  it('opens with an empty box and an example as the placeholder, never a typed-looking value', async () => {
+    render(<CreateTaskFromQueryDialog open onOpenChange={vi.fn()} />)
+    const box = await screen.findByLabelText('Query')
+    expect(box).toHaveValue('')
+    expect(box).toHaveAttribute(
+      'placeholder',
+      'For example: findings where severity in (critical, high)'
+    )
+    // Nothing to preview or create yet.
+    expect(screen.getByRole('button', { name: 'Preview' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Create task' })).toBeDisabled()
+  })
+
+  it('names the task after the query in words', async () => {
+    await openAndPreview(preview())
+    expect(screen.getByLabelText('Task title')).toHaveValue('Fix critical findings')
+  })
+
+  it('says why Create is off when no finding can join', async () => {
+    await openAndPreview(preview({ claimable: 0 }))
+    const create = screen.getByRole('button', { name: 'Create task' })
+    expect(create).toBeDisabled()
+    expect(create).toHaveAccessibleDescription(
+      'None of these findings can join: they already belong to other tasks. Tick the ones to move here, or change the query.'
+    )
+  })
+
+  it('says a task needs a name', async () => {
+    await openAndPreview(preview())
+    fireEvent.change(screen.getByLabelText('Task title'), { target: { value: ' ' } })
+    expect(screen.getByRole('button', { name: 'Create task' })).toHaveAccessibleDescription(
+      'Give the task a name.'
+    )
+  })
+
   it('creates a snapshot task skipping held findings, with the suggested owner', async () => {
     await openAndPreview(preview())
     api.create.mockResolvedValue({
