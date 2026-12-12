@@ -2,6 +2,7 @@
 
 import { useMemo } from 'react'
 import { useTranslation } from '@/context/i18n-provider'
+import { getAssetTypeLabel } from '@/features/assets/lib/asset-type-icon'
 import { EmptyCell } from '@/features/shared/components/empty-cell'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Main } from '@/components/layout'
@@ -362,7 +363,7 @@ export default function BusinessImpactPage() {
                       <div className="min-w-0">
                         <p className="truncate text-sm font-medium">{asset.name}</p>
                         <p className="flex gap-3 text-xs text-muted-foreground">
-                          <span className="capitalize">{asset.type}</span>
+                          <span>{getAssetTypeLabel(asset.type, t)}</span>
                           <span>
                             {t('prioritization.businessImpact.crown.findings', '{count} findings', {
                               count: asset.finding_count ?? 0,

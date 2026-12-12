@@ -21,6 +21,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useTranslation } from '@/context/i18n-provider'
+import { getAssetTypeLabel } from '@/features/assets/lib/asset-type-icon'
 import { Skeleton } from '@/components/ui/skeleton'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import {
@@ -123,7 +124,9 @@ function QuickViewAssets({
                     <p className="text-sm font-medium break-words">
                       <BreakText>{asset.name}</BreakText>
                     </p>
-                    <p className="text-xs text-muted-foreground">{asset.type}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {getAssetTypeLabel(asset.type, t)}
+                    </p>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
                     <AssetStatusBadge status={status} />
