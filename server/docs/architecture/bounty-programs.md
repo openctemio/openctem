@@ -28,7 +28,7 @@ sequenceDiagram
   R->>H: POST /api/v1/programs/preview (attack_surface:programs:write)
   H->>S: Preview: ParseScope, RFC-054 guardrails, terms_sha256
   H-->>R: items in, out, not scannable, terms hash
-  R->>H: POST /api/v1/programs {accept_terms_sha256} (step-up)
+  R->>H: POST /api/v1/programs {accept_terms_sha256} (re-verification when the organization requires it)
   H->>S: Import(tenant from token, actor)
   S->>S: Preview again, checkTerms(accepted == computed)
   S->>L: CommitEntries(program entries, policy program_attestation)
@@ -170,7 +170,7 @@ registrable domain (`program_file`), read with the SSRF-safe HTTP client
 (RFC-065 §14). A sync, on demand or by the controller, applies narrowing at
 once (removed entries, new program exclusions; a closed program is suspended)
 and keeps widening as pending terms: nothing new authorizes until a member
-accepts the pending terms hash (`/pending/apply`, step-up, audited). Every
+accepts the pending terms hash (`/pending/apply`, re-verification when the organization requires it, audited). Every
 sync write goes through the job signer's ledger hook (`CommitEntries`).
 
 ## Private programs
@@ -211,7 +211,7 @@ PROGRAMFEED_DIR ──► programfeed.VerifyDir (pinned root, key-set version �
                                           pending_attestation, admins notified
                         closed / removed → suspended
 POST /programs/subscriptions ──► tenant program (public_feed), entries inactive
-POST /programs/{id}/reactivate (step-up, terms hash) ──► entries in effect (CommitEntries)
+POST /programs/{id}/reactivate (re-verification when the organization requires it, terms hash) ──► entries in effect (CommitEntries)
 ```
 
 Before acceptance only passive work runs: the active-probe gate finds no
@@ -348,7 +348,7 @@ decides for every path:
 | Outbox view (`GET /notification-outbox`, `/{id}`) | integration admins who are neither an owner nor a member read private program names, handles and tags scrubbed in title, body, last error and metadata; resolver error = 500 |
 
 An owner may let a private program's events reach every organization
-channel (`PUT /programs/{id}/org-channels`, reason, step-up, audited);
+channel (`PUT /programs/{id}/org-channels`, reason, re-verification when the organization requires it, audited);
 program names stay scrubbed there. Members attach channels with
 `PUT /programs/{id}/notification-channels/{integration_id}` (`integrations:manage`,
 step-up, audited). Details: RFC-065 §15.4.

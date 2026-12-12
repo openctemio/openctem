@@ -33,7 +33,39 @@ func (p *policyStore) StepUpPolicy(_ context.Context, tenantID string) (stepup.P
 	if pol, ok := p.byTenant[tenantID]; ok {
 		return pol, nil
 	}
-	return stepup.LegacyPolicy(), nil
+	return sensitiveOn(), nil
+}
+
+// sensitiveOn is a saved policy that asks the sensitive tier once per 10
+// minutes: what an organization the test did not configure has saved.
+func sensitiveOn() stepup.Policy {
+	p := stepup.DefaultPolicy()
+	p.Sensitive = stepup.Rule{Mode: stepup.ModeWindow, Window: stepup.Window10m}
+	return p
+}
+
+// Without a saved policy (owner decision 2026-12-12) the critical core still
+// asks once per 10 minutes, the sensitive tier is off, and an API key is
+// refused on both.
+func TestCheckStepUp_NoSavedPolicy(t *testing.T) {
+	stale := &sessionProofs{at: time.Now().Add(-11 * time.Minute)}
+	for name, pol := range map[string]StepUpPolicyProvider{
+		"no provider": nil,
+		"legacy":      &policyStore{byTenant: map[string]stepup.Policy{"t1": stepup.LegacyPolicy()}},
+		"new default": &policyStore{byTenant: map[string]stepup.Policy{"t1": stepup.DefaultPolicy()}},
+	} {
+		if err := CheckStepUp(sessionCtx("t1"), stale, pol, stepup.TierCritical); !errors.Is(err, ErrStepUpRequired) {
+			t.Errorf("%s: critical outside 10 minutes: got %v, want ErrStepUpRequired", name, err)
+		}
+		if err := CheckStepUp(sessionCtx("t1"), stale, pol, stepup.TierSensitive); err != nil {
+			t.Errorf("%s: sensitive is off: got %v", name, err)
+		}
+		for _, tier := range []stepup.Tier{stepup.TierCritical, stepup.TierSensitive} {
+			if err := CheckStepUp(keyCtx(), stale, pol, tier); !errors.Is(err, ErrStepUpUnavailable) {
+				t.Errorf("%s: an API key on %s: got %v, want ErrStepUpUnavailable", name, tier, err)
+			}
+		}
+	}
 }
 
 // sessionProofs is one session's proof and the proof last spent, with the
@@ -188,12 +220,14 @@ func TestCheckStepUp_EveryTimeWithoutSpenderIsUnavailable(t *testing.T) {
 	}
 }
 
+// keyCtx is a request made with an API key in organization t1.
+func keyCtx() context.Context {
+	ctx := context.WithValue(context.Background(), UserIDKey, "u1")
+	ctx = context.WithValue(ctx, TenantIDKey, "t1")
+	return context.WithValue(ctx, APIKeyIDKey, "k1")
+}
+
 func TestCheckStepUp_APIKeys(t *testing.T) {
-	keyCtx := func() context.Context {
-		ctx := context.WithValue(context.Background(), UserIDKey, "u1")
-		ctx = context.WithValue(ctx, TenantIDKey, "t1")
-		return context.WithValue(ctx, APIKeyIDKey, "k1")
-	}
 	routineOn := &policyStore{byTenant: map[string]stepup.Policy{"t1": policyWith(func(p *stepup.Policy) {
 		p.Routine = stepup.Rule{Mode: stepup.ModeEveryTime}
 		p.Sensitive = stepup.Rule{Mode: stepup.ModeOff}
@@ -227,7 +261,7 @@ func TestCheckStepUp_ReadsTheRequestsOrganization(t *testing.T) {
 	// A /tenants/{tenant} route acts in the URL organization (membership
 	// checked), not the token's.
 	team := shared.NewID()
-	pol.byTenant[team.String()] = stepup.LegacyPolicy()
+	pol.byTenant[team.String()] = sensitiveOn()
 	ctx := context.WithValue(sessionCtx("t-off"), TeamIDKey, team)
 	if err := CheckStepUp(ctx, stale, pol, stepup.TierSensitive); !errors.Is(err, ErrStepUpRequired) {
 		t.Fatalf("URL organization policy: got %v", err)

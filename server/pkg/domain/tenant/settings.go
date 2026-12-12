@@ -316,7 +316,8 @@ type SecuritySettings struct {
 	// StepUp is the organization's re-verification policy: how often a
 	// person confirms their identity again before critical, sensitive and
 	// routine actions (pkg/domain/stepup). Nil (an organization that never
-	// saved one) is stepup.LegacyPolicy; read it with EffectiveStepUp.
+	// saved one) is stepup.LegacyPolicy (the critical core only); read it
+	// with EffectiveStepUp.
 	// Changed by an owner with step-up, audited.
 	StepUp *stepup.Policy `json:"step_up,omitempty"`
 }

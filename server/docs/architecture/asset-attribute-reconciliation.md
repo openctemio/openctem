@@ -107,7 +107,7 @@ feed listed, not trusted); `network` scan, integration, import, feed. TTL
 
 A save that demotes a connector (an integration rule loses trust or its
 row, or a source ranks above it that did not before; `DemotesAuthoritative`)
-needs step-up re-authentication. After a save the organization's assets are
+needs re-verification when the organization requires it. After a save the organization's assets are
 re-resolved in the background in batches of 200 (`AssetPolicyChanged`);
 only values that change get a timeline event (`policy_change`).
 
@@ -183,7 +183,7 @@ Web: the asset sheet's Timeline tab and the asset page's Timeline card
   "classes": {"ownership": […]}}` (see Precedence); `GET` adds the effective
   policy, the built-in defaults, the classes with their attributes and the
   sources seen (kind, name, last seen, assets). A save that demotes a
-  connector needs step-up re-authentication (403 `STEP_UP_REQUIRED`).
+  connector needs re-verification when the organization requires it (403 `STEP_UP_REQUIRED`).
 - `POST /api/v1/organization/settings/asset-reconciliation/preview`
   (owner/admin): the same body (+ `asset_id`); what it would change, writing
   nothing.

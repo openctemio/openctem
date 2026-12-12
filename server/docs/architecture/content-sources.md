@@ -104,7 +104,7 @@ A candidate is **not** promoted automatically when:
 | `DUPLICATE_RULE_IDS` | two definitions share an id |
 
 Promoting a candidate (`POST /{id}/snapshots/{snapshot_id}/approve`) needs
-`scans:sources:approve` and a recent sign-in. When the candidate needs review,
+`scans:sources:approve` and re-verification when the organization requires it. When the candidate needs review,
 no member who changed the configuration it was synced from can promote it:
 every snapshot records the members who changed what the source fetches (URL,
 ref, path, CA, credential or policy) since the last review
@@ -236,10 +236,10 @@ module (`template_sources`):
 | Route | Permission |
 |---|---|
 | `GET /`, `GET /{id}`, `GET /{id}/snapshots`, `GET /{id}/snapshots/{snapshot_id}` | `scans:sources:read` |
-| `POST /`, `PUT /{id}`, `PUT /{id}/credential`, `POST /{id}/webhook`, `POST /test`, `POST /{id}/test` | `scans:sources:write` + recent sign-in |
+| `POST /`, `PUT /{id}`, `PUT /{id}/credential`, `POST /{id}/webhook`, `POST /test`, `POST /{id}/test` | `scans:sources:write` + re-verification when the organization requires it |
 | `DELETE /{id}/credential`, `DELETE /{id}/webhook`, `POST /{id}/sync` | `scans:sources:write` |
-| `DELETE /{id}` | `scans:sources:delete` + recent sign-in |
-| `POST /{id}/snapshots/{snapshot_id}/approve`, `POST /{id}/rollback` | `scans:sources:approve` + recent sign-in |
+| `DELETE /{id}` | `scans:sources:delete` + re-verification when the organization requires it |
+| `POST /{id}/snapshots/{snapshot_id}/approve`, `POST /{id}/rollback` | `scans:sources:approve` + re-verification when the organization requires it |
 | `POST /{id}/snapshots/{snapshot_id}/reject` | `scans:sources:approve` |
 
 Errors: a refused sync or Test answers its code (`CONTENT_SOURCE_LINT_FAILED`,
