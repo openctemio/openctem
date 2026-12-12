@@ -9,6 +9,17 @@ import { AutomationInspector, parseConfigJson, parseTags } from '../automation-i
 vi.mock('@/lib/api/scan-hooks', () => ({
   useScanConfigs: () => ({ data: { data: [{ id: 's1', name: 'Nightly' }] }, isLoading: false }),
 }))
+vi.mock('@/features/integrations/api/use-integrations-api', () => ({
+  useNotificationIntegrationsApi: () => ({
+    data: {
+      data: [
+        { id: 'int-hook', name: 'Lab webhook', provider: 'webhook' },
+        { id: 'int-slack', name: 'Security Slack', provider: 'slack' },
+      ],
+    },
+    isLoading: false,
+  }),
+}))
 
 beforeAll(() => {
   Element.prototype.scrollIntoView ??= () => {}
@@ -26,6 +37,16 @@ const catalog: WorkflowCatalog = {
     { type: 'request_false_positive', permission: 'findings:write', allowed: true },
   ],
   notifications: [{ type: 'slack', permission: 'integrations:read', allowed: true }],
+}
+
+// Every channel kind the platform delivers.
+const allKinds: WorkflowCatalog = {
+  ...catalog,
+  notifications: ['slack', 'teams', 'webhook', 'email'].map((type) => ({
+    type,
+    permission: 'integrations:read',
+    allowed: true,
+  })),
 }
 
 function node(type: string, config: AutomationNode['data']['config']): AutomationNode {
@@ -164,6 +185,55 @@ describe('AutomationInspector', () => {
 })
 
 describe('inspector parsers', () => {
+  it('picks the organization channel a webhook step sends through by name', async () => {
+    const onChange = vi.fn()
+    render(
+      <AutomationInspector
+        node={node('notification', { notification_type: 'webhook', notification_config: {} })}
+        catalog={allKinds}
+        onChange={onChange}
+        onDelete={() => {}}
+      />
+    )
+    await userEvent.click(screen.getByRole('combobox', { name: 'Send to' }))
+    // Only the channels of this kind, by name: never an id to type.
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual(['Lab webhook'])
+    await userEvent.click(screen.getByRole('option', { name: 'Lab webhook' }))
+    expect(onChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        config: expect.objectContaining({ notification_config: { integration_id: 'int-hook' } }),
+      })
+    )
+  })
+
+  it('says when no channel of the kind is set up, with a way to add one', () => {
+    render(
+      <AutomationInspector
+        node={node('notification', { notification_type: 'teams', notification_config: {} })}
+        catalog={allKinds}
+        onChange={() => {}}
+        onDelete={() => {}}
+      />
+    )
+    expect(screen.getByTestId('channel-picker-hint')).toHaveTextContent('No channel of this kind')
+    expect(screen.getByRole('link', { name: 'Add channel' })).toHaveAttribute(
+      'href',
+      '/settings/integrations/notifications'
+    )
+  })
+
+  it('asks for no channel on an e-mail step', () => {
+    render(
+      <AutomationInspector
+        node={node('notification', { notification_type: 'email', notification_config: {} })}
+        catalog={allKinds}
+        onChange={() => {}}
+        onDelete={() => {}}
+      />
+    )
+    expect(screen.queryByRole('combobox', { name: 'Send to' })).toBeNull()
+  })
+
   it('parses tags and JSON objects', () => {
     expect(parseTags(' a, b ,,c ')).toEqual(['a', 'b', 'c'])
     expect(parseConfigJson('')).toEqual({ ok: true, value: {} })
