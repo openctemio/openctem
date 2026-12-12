@@ -133,7 +133,7 @@ asked for), `require_oidc`,
 `require_oidc`, and `resume_reopen_user_ids` for owners only (403
 otherwise). Every change is audited at high severity
 (`ci_settings.updated`, `ci_settings.reopen_resumed`); an owner resuming
-themselves is allowed (the route needs a recent sign-in, and a sole owner
+themselves is allowed (the route needs re-verification when the organization requires it, and a sole owner
 has nobody else) and audited as critical.
 
 ## Exit of a managed job

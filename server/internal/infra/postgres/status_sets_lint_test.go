@@ -23,8 +23,8 @@ var handWrittenStatusListAllowed = map[string]map[string]string{
 		"status IN ('accepted', 'false_positive')": "an excepted benchmark failure: accepted or judged a false positive, not a duplicate (docs/architecture/compliance-checks.md)",
 	},
 	"internal/infra/postgres/pentest_campaign_stats.go": {
-		"status NOT IN ('draft', 'in_review', 'false_positive', 'duplicate')": "a pentest report's published findings (publication, not lifecycle)",
-		"status IN ('confirmed', 'in_progress')":                              "the pentest 'being fixed' work bucket next to fix_applied",
+		"status NOT IN ('false_positive', 'duplicate')": "a pentest campaign's published findings less those not of the target (publication, not lifecycle; campaignaccess.PublishedToClientSQL does the rest)",
+		"status IN ('confirmed', 'in_progress')":        "the pentest 'being fixed' work bucket next to fix_applied",
 	},
 	"internal/infra/postgres/dashboard_program_metrics.go": {
 		"status NOT IN ('false_positive', 'duplicate')": "mean time to validate population: every real finding, open or closed",

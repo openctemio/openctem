@@ -25,6 +25,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
 	sensordom "github.com/openctemio/openctem/server/pkg/domain/sensor"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/stepup"
 )
 
 // maxToolDefaultsSensors bounds how many sensors' schemas one tool's
@@ -340,8 +341,8 @@ func defaultsErrors(problems []ToolDefaultsProblem) settings.Errors {
 	return out
 }
 
-// requireImpactStepUp asks for the acting user's recent re-authentication
-// when the change sets an Impact (T1) option to a new value.
+// requireImpactStepUp asks for the acting user's re-authentication (the
+// sensitive tier) when the change sets an Impact (T1) option to a new value.
 func (s *SensorService) requireImpactStepUp(ctx context.Context, schema *settings.Schema, before, after map[string]any, actx *auditapp.AuditContext) error {
 	if s.stepUp == nil || len(sensordom.ImpactChanges(schema, before, after)) == 0 {
 		return nil
@@ -350,7 +351,7 @@ func (s *SensorService) requireImpactStepUp(ctx context.Context, schema *setting
 	if actx != nil {
 		actor = actx.ActorID
 	}
-	return s.stepUp.RequireRecentAuth(ctx, actor)
+	return stepup.Require(ctx, s.stepUp, actor, stepup.TierSensitive)
 }
 
 // auditToolDefaults records the change of an organization's tool defaults
