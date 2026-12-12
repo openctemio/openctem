@@ -172,7 +172,7 @@ vi.mock('@/features/findings/types', () => ({
     pending: { label: 'Pending', variant: 'warning' },
     approved: { label: 'Approved', variant: 'success' },
     rejected: { label: 'Rejected', variant: 'destructive' },
-    canceled: { label: 'Canceled', variant: 'secondary' },
+    canceled: { label: 'Withdrawn', variant: 'secondary' },
   },
   FINDING_STATUS_CONFIG: {
     false_positive: {
@@ -1101,7 +1101,7 @@ describe('ApprovalsPage gates', () => {
     expect(within(cell('actions', otherRow).container).queryByRole('group')).toBeNull()
     const own = cell('actions', ownRow).container
     expect(within(own).getByRole('button', { name: 'Remind approvers' })).toBeInTheDocument()
-    expect(within(own).getByRole('button', { name: 'Cancel request' })).toBeInTheDocument()
+    expect(within(own).getByRole('button', { name: 'Withdraw request' })).toBeInTheDocument()
   })
 
   it('Remind and Cancel need findings:write', () => {
@@ -1174,19 +1174,19 @@ describe('ApprovalsPage gates', () => {
     )
   })
 
-  it('Cancel request asks with a destructive confirm before anything is sent', async () => {
+  it('Withdraw request asks with a destructive confirm before anything is sent', async () => {
     mockTriggerCancel.mockResolvedValue({})
     const user = userEvent.setup()
     page()
     const { container } = cell('actions', ownRow)
-    await user.click(within(container).getByRole('button', { name: 'Cancel request' }))
+    await user.click(within(container).getByRole('button', { name: 'Withdraw request' }))
     expect(mockTriggerCancel).not.toHaveBeenCalled()
     const dialog = await screen.findByRole('alertdialog')
-    expect(dialog).toHaveTextContent('Cancel this approval request?')
+    expect(dialog).toHaveTextContent('Withdraw this approval request?')
     expect(within(dialog).getByRole('button', { name: 'Keep request' })).toBeInTheDocument()
-    await user.click(within(dialog).getByRole('button', { name: 'Cancel request' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Withdraw request' }))
     await waitFor(() => expect(mockTriggerCancel).toHaveBeenCalled())
-    expect(toast.success).toHaveBeenCalledWith('Approval request canceled')
+    expect(toast.success).toHaveBeenCalledWith('Approval request withdrawn')
   })
 
   it('a reject needs a reason: the button is inert until one is typed', async () => {

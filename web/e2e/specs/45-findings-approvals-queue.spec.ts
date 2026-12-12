@@ -12,7 +12,7 @@ import { loginAs } from '../helpers/auth'
  *   the page's status region) and Reject (a reason is required first).
  * - The owner's own request: no decision controls (the four-eyes rule), "Your
  *   request" with its reason; Remind approvers once, a second reminder within
- *   the hour is refused; Cancel request after its confirm.
+ *   the hour is refused; Withdraw request after its confirm.
  */
 
 interface Created {
@@ -272,12 +272,12 @@ test.describe('approval requests decide real requests', () => {
       await page.getByRole('alertdialog').getByRole('button', { name: 'Send reminder' }).click()
       await expect(announcer(page)).toHaveText(/already reminded in the last hour/)
 
-      // Cancel: Keep request is the safe answer; Cancel request withdraws it.
-      await pickFromMore(page, more, 'Cancel request')
+      // Cancel: Keep request is the safe answer; Withdraw request withdraws it.
+      await pickFromMore(page, more, 'Withdraw request')
       const cancel = page.getByRole('alertdialog')
       await expect(cancel.getByRole('button', { name: 'Keep request' })).toBeFocused()
-      await cancel.getByRole('button', { name: 'Cancel request' }).click()
-      await expect(announcer(page)).toHaveText(/Approval request canceled/)
+      await cancel.getByRole('button', { name: 'Withdraw request' }).click()
+      await expect(announcer(page)).toHaveText(/Approval request withdrawn/)
       await expect(rowOf(page, mine.note)).toHaveCount(0)
 
       const after = await apiCall<{ data: Array<{ id: string; status: string }> }>(

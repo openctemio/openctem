@@ -1387,6 +1387,6 @@ export const APPROVAL_STATUS_CONFIG: Record<
   pending: { label: 'Pending', variant: 'warning' },
   approved: { label: 'Approved', variant: 'success' },
   rejected: { label: 'Rejected', variant: 'destructive' },
-  canceled: { label: 'Canceled', variant: 'secondary' },
+  canceled: { label: 'Withdrawn', variant: 'secondary' },
   expired: { label: 'Expired', variant: 'secondary' },
 }
