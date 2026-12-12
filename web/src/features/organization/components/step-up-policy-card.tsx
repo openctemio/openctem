@@ -6,12 +6,16 @@
  * architecture/step-up-reauth.md.
  *
  * Every action behind re-verification belongs to one tier:
- * - critical: roles, sign-in, credentials, secrets, deleting, approving
- *   active scanning, exports. Every time or once per 10 minutes, never off
- *   (the platform floor: the API refuses less, the options are disabled here);
- * - sensitive: governance settings, approving false positives and accepted
- *   risk, closing several findings at once;
- * - routine: one finding's status.
+ * - critical, shown as "Core actions": the small set a stolen session would
+ *   use to take the organization (deleting it, ownership, the security
+ *   settings, SSO, a member's two-factor, removing or erasing a member,
+ *   revealing a secret, API keys and SCIM tokens, trust, making someone an
+ *   administrator). Every time or once per 10 minutes, never off (the
+ *   platform floor: the API refuses less, the options are disabled here);
+ * - sensitive: every other action behind re-verification (people and roles,
+ *   integrations, sensors, secrets, approvals, governance, bulk closes).
+ *   Off for a new organization and one that never saved a policy;
+ * - routine: one finding's status. Off by default.
  */
 
 import {
@@ -44,10 +48,13 @@ export const STEP_UP_CHOICES: StepUpChoice[] = [
 /** The choices the platform floor allows for critical actions. */
 const CRITICAL_ALLOWED: StepUpChoice[] = ['every_time', '10m']
 
-/** What the API applies to an organization that never saved a policy. */
+/**
+ * What the API applies to an organization that never saved a policy (and
+ * gives a new one): the core once per 10 minutes, sensitive and routine off.
+ */
 export const LEGACY_STEP_UP: StepUpPolicy = {
   critical: { mode: 'once_per_window', window: '10m' },
-  sensitive: { mode: 'once_per_window', window: '10m' },
+  sensitive: { mode: 'off' },
   routine: { mode: 'off' },
 }
 
@@ -89,7 +96,7 @@ export function StepUpPolicyCard({ policy, onChange, disabled }: StepUpPolicyCar
       title={t('org.auth.stepUp.title', 'Re-verification')}
       description={t(
         'org.auth.stepUp.desc',
-        'How often people confirm their identity again (authenticator code, password or a new sign-in) before an action. One confirmation counts for every tier until its own time runs out.'
+        'How often people confirm it is them again (authenticator code, password or a new sign-in) before an action. One confirmation counts for every group until its own time runs out.'
       )}
     >
       {/* Least to most protected, as on the board. */}
@@ -131,7 +138,7 @@ export function StepUpPolicyCard({ policy, onChange, disabled }: StepUpPolicyCar
         <p className="text-cap text-muted-foreground" data-testid="step-up-floor">
           {t(
             'org.auth.stepUp.floor',
-            'Critical actions cannot be set to longer than 10 minutes or turned off: they protect who controls the organization.'
+            'Core actions are always asked and cannot be set to longer than 10 minutes: they protect who controls the organization. API keys and connected apps can never do core or sensitive actions, whatever you choose here.'
           )}
         </p>
       </SettingsBlock>
