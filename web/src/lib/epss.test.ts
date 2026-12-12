@@ -7,6 +7,7 @@ import {
   formatEpssScore,
   formatEpssTopPercent,
 } from './epss'
+import { appLocale, setAppLocale } from './app-locale'
 
 describe('formatEpssScore (0–1 probability)', () => {
   it('renders a probability as a percentage', () => {
@@ -81,5 +82,20 @@ describe('formatEpssTopPercent', () => {
   it('computes the raw share without float noise', () => {
     expect(epssTopPercent(99.9)).toBe(0.1)
     expect(epssTopPercent(120)).toBe(0)
+  })
+})
+
+describe('formatEpssPercentile outside English', () => {
+  it('gives the number alone: "42nd" and "0th" are English ordinals', () => {
+    const before = appLocale()
+    setAppLocale('vi')
+    try {
+      expect(formatEpssPercentile(0, 0)).toBe('0')
+      expect(formatEpssPercentile(42, 0)).toBe('42')
+      expect(formatEpssPercentile(99.96)).toBe('99.9')
+    } finally {
+      setAppLocale(before)
+    }
+    expect(formatEpssPercentile(42, 0)).toBe('42nd')
   })
 })

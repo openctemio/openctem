@@ -664,7 +664,7 @@
   "settings.domains.stepUpHint": "Khi lưu, bạn sẽ được yêu cầu xác nhận danh tính.",
   "settings.domains.title": "Tên miền đã xác minh",
   "settings.domains.verified": "Đã xác minh",
-  "settings.domains.whoCanJoin": "Ai được tham gia bằng địa chỉ {domain}?",
+  "settings.domains.whoCanJoin": "Ai được tham gia bằng địa chỉ thuộc {domain}?",
   "settings.filter": "Tìm trong cài đặt",
   "settings.group.access": "Người dùng và quyền truy cập",
   "settings.group.approvals": "Phê duyệt",

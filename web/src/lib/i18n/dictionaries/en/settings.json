@@ -664,7 +664,7 @@
   "settings.domains.stepUpHint": "Saving asks you to confirm it is you.",
   "settings.domains.title": "Verified domains",
   "settings.domains.verified": "Verified",
-  "settings.domains.whoCanJoin": "Who can join with an {domain} address?",
+  "settings.domains.whoCanJoin": "Who can join with an address at {domain}?",
   "settings.filter": "Search settings",
   "settings.group.access": "People and access",
   "settings.group.approvals": "Approvals",

@@ -662,7 +662,7 @@
   "org.region.current": "Data region: {region} (fixed)",
   "org.region.new": "Data region: {region}. It is fixed for the organization once created.",
   "org.role": "Your role",
-  "org.role.admin": "Admin",
+  "org.role.admin": "Administrator",
   "org.role.member": "Member",
   "org.role.owner": "Owner",
   "org.role.viewer": "Viewer",

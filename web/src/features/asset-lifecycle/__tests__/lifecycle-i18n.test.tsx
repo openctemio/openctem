@@ -54,7 +54,8 @@ describe('asset lifecycle settings (vi)', () => {
     wrap(<DryRunDialog open onOpenChange={() => {}} />)
     expect(screen.getByText('Chạy thử vòng đời')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Chạy ngay' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Đóng', hidden: true })).toBeInTheDocument()
+    // The dialog's own X and the footer button: both in the reader's language.
+    expect(screen.getAllByRole('button', { name: 'Đóng', hidden: true })).toHaveLength(2)
     expect(screen.queryByText('Lifecycle dry-run')).not.toBeInTheDocument()
   })
 })

@@ -160,7 +160,7 @@
   "confirm.dedup.merge": "Merge",
   "confirm.dedup.mergeButton": "Merge {count, plural, one {# asset} other {# assets}}",
   "confirm.dedup.mergeButtonOne": "Merge 1 asset",
-  "confirm.dedup.mergeDesc": "{names} are removed from the inventory and their findings move to {keep}. The merge cannot be reversed from the console.",
+  "confirm.dedup.mergeDesc": "{names} are removed from the inventory and their findings move to {keep}. The merge cannot be undone.",
   "confirm.dedup.mergeTitle": "Merge {count, plural, one {# asset} other {# assets}} into {keep}?",
   "confirm.dedup.mergeTitleOne": "Merge 1 asset into {keep}?",
   "confirm.delete": "Delete",
