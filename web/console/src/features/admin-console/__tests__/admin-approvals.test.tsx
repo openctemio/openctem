@@ -9,7 +9,8 @@ import {
   useAdminApprovals,
 } from '../api/use-admin-approvals'
 import { AdminApprovalPrompt } from '../components/admin-approval-prompt'
-import { approvalTargetLabel } from '../lib/approvals'
+import { ElevationRequestContext } from '../components/elevation-request'
+import { APPROVAL_ACTIONS, approvalTargetLabel } from '../lib/approvals'
 import type { AdminApproval, AdminApprovalList, AdminIdentity } from '../types'
 import {
   AdminApiError,
@@ -21,7 +22,10 @@ import ApprovalsPage from '@console/app/(console)/security/approvals/page'
 
 const mocks = vi.hoisted(() => ({ admin: { current: null as AdminIdentity | null } }))
 
-vi.mock('../components/admin-console-shell', () => ({ useAdmin: () => mocks.admin.current }))
+vi.mock('../components/admin-console-shell', () => ({
+  useAdmin: () => mocks.admin.current,
+  useAdminOrNull: () => mocks.admin.current,
+}))
 vi.mock('../api/use-admin-approvals', () => ({
   useAdminApprovals: vi.fn(),
   approveAdminApproval: vi.fn(),
@@ -81,7 +85,41 @@ describe('Approvals page', () => {
     mockList({})
     renderPage('ops_admin')
     expect(useAdminApprovals).toHaveBeenCalledWith(false)
-    expect(screen.getByText(/only a platform owner/i)).toBeInTheDocument()
+    expect(screen.getByText('Not included in your roles')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Elevate' })).not.toBeInTheDocument()
+  })
+
+  it('offers the elevation to a platform owner who is still read-only', async () => {
+    mockList({})
+    const elevate = vi.fn()
+    mocks.admin.current = {
+      id: 'a1',
+      email: 'me@op.test',
+      name: 'Me',
+      role: 'readonly',
+      max_role: 'super_admin',
+    }
+    render(
+      <ElevationRequestContext.Provider value={elevate}>
+        <ApprovalsPage />
+      </ElevationRequestContext.Provider>
+    )
+    // Not "only a platform owner can see this": they are one.
+    expect(screen.queryByText(/only a platform owner/i)).not.toBeInTheDocument()
+    expect(screen.getByText('Elevate to see this page')).toBeInTheDocument()
+    await userEvent.click(screen.getByRole('button', { name: 'Elevate' }))
+    expect(elevate).toHaveBeenCalled()
+  })
+
+  it('lists every act under the two-person rule', () => {
+    mockList({})
+    renderPage('super_admin')
+    const acts = within(screen.getByTestId('approval-acts'))
+      .getAllByRole('listitem')
+      .map((li) => li.textContent)
+    expect(acts).toHaveLength(APPROVAL_ACTIONS.length)
+    expect(acts).toContain("Reset a user's two-factor authentication")
+    expect(acts).toContain('Delete an organization now')
   })
 
   it('explains how to turn approvals on when no other platform owner can approve', () => {

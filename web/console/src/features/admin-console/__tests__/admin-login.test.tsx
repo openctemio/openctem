@@ -72,6 +72,8 @@ describe('Admin console sign-in (its own, no tenant session)', () => {
     signIn.mockResolvedValueOnce({ status: 'mfa_required' })
     await signInWith('ops@acme.io', 'Secret-pass-1')
     expect(signIn).toHaveBeenCalledWith('ops@acme.io', 'Secret-pass-1', undefined)
+    // The sign-in page has one heading, on both steps.
+    expect(screen.getByRole('heading', { level: 1, name: 'Platform administration' })).toBeVisible()
     expect(await screen.findByLabelText('Code from your authenticator app')).toBeInTheDocument()
     expect(screen.queryByLabelText('Password')).not.toBeInTheDocument()
     expect(screen.queryByRole('img', { name: /QR code/ })).not.toBeInTheDocument()

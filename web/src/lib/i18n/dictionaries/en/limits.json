@@ -45,6 +45,7 @@
   "limits.console.page.description": "Limits of organizations on this installation. None apply unless you set them.",
   "limits.console.page.title": "Limits",
   "limits.console.reason": "Reason",
+  "limits.console.reasonRequired": "Required. Say why this limit changes; it is kept in the admin audit log.",
   "limits.console.save": "Save",
   "limits.console.saving": "Saving",
   "limits.console.sources": "Also set by:",
