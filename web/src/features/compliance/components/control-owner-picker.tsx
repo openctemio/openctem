@@ -146,7 +146,7 @@ export function ControlOwnerPicker({ id, value, onChange, disabled }: ControlOwn
                   onSelect={() => choose('')}
                   className="text-muted-foreground"
                 >
-                  {t('scoping.compliance.owner.clear', 'No owner')}
+                  {t('scoping.compliance.owner.remove', 'Remove the owner')}
                 </CommandItem>
               </CommandGroup>
             </>

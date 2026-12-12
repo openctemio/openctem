@@ -78,7 +78,7 @@ describe('ControlOwnerPicker', () => {
     const user = userEvent.setup()
     render(<ControlOwnerPicker id="owner" value="Outside Auditor Ltd" onChange={onChange} />)
     await user.click(screen.getByRole('button', { name: /Outside Auditor Ltd/ }))
-    await user.click(await screen.findByRole('option', { name: 'No owner' }))
+    await user.click(await screen.findByRole('option', { name: 'Remove the owner' }))
     expect(onChange).toHaveBeenCalledWith('')
   })
 })
