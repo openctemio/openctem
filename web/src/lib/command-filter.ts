@@ -14,7 +14,9 @@
  *
  * Case and accents are ignored, so Vietnamese labels match unaccented input.
  */
-const fold = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+import { foldDiacritics } from '@/lib/utils'
+
+const fold = (s: string) => foldDiacritics(s).toLowerCase()
 
 export function commandFilter(value: string, search: string, keywords?: string[]): number {
   const words = fold(search).split(/\s+/).filter(Boolean)
