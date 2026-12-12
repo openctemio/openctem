@@ -609,25 +609,52 @@ func (s *EmailService) NotifyOwnershipTransfer(ctx context.Context, email, name,
 func (s *EmailService) SendOwnershipInvitation(ctx context.Context, email, name, organizationName string, expiresAt time.Time) {
 	link := fmt.Sprintf("%s/ownership-invitations", strings.TrimSuffix(s.config.BaseURL, "/"))
 	loc := s.localeForEmail(ctx, email, "")
-	s.sendSecurityNotice(ctx, loc, email, name, "",
+	s.sendNotice(ctx, loc, email, name, "",
 		emaildom.Text(loc, "notice.ownership.subject"),
-		emaildom.Text(loc, "notice.ownership.message", organizationName, link, emaildom.FormatDate(loc, expiresAt.UTC())))
+		emaildom.Text(loc, "notice.ownership.message", organizationName, link, emaildom.FormatDate(loc, expiresAt.UTC())),
+		noticeAction{url: link, label: emaildom.Text(loc, "notice.ownership.action"), invitation: true})
+}
+
+// SendOwnershipTransferRequest tells a member that the owner asked them to
+// become the owner. It is an invitation, not a security alert: it carries a
+// button to the Members page (where the request is answered) and says it can
+// be ignored. The page asks for the person's own sign-in; the link carries
+// no token.
+func (s *EmailService) SendOwnershipTransferRequest(ctx context.Context, email, name, subject, message string) {
+	loc := s.localeForEmail(ctx, email, "")
+	link := fmt.Sprintf("%s/settings/members", strings.TrimSuffix(s.config.BaseURL, "/"))
+	s.sendNotice(ctx, loc, email, name, "", subject, message,
+		noticeAction{url: link, label: emaildom.Text(loc, "notice.transfer.action"), invitation: true})
+}
+
+// noticeAction is what a notice adds to the plain security notice: one
+// button, and the invitation closing instead of the security advice.
+type noticeAction struct {
+	url, label string
+	invitation bool
 }
 
 func (s *EmailService) sendSecurityNotice(ctx context.Context, loc, userEmail, userName, ipAddress, subject, message string) {
+	s.sendNotice(ctx, loc, userEmail, userName, ipAddress, subject, message, noticeAction{})
+}
+
+func (s *EmailService) sendNotice(ctx context.Context, loc, userEmail, userName, ipAddress, subject, message string, action noticeAction) {
 	if !s.IsConfigured() {
 		return
 	}
 	data := emaildom.SecurityNoticeData{
-		Lang:       emaildom.Lang{Locale: loc},
-		UserName:   userName,
-		Email:      userEmail,
-		Subject:    subject,
-		Message:    message,
-		OccurredAt: emaildom.FormatTime(loc, time.Now().UTC()),
-		IPAddress:  ipAddress,
-		AppName:    s.appName,
-		Branding:   s.branding,
+		ActionURL:   action.url,
+		ActionLabel: action.label,
+		Invitation:  action.invitation,
+		Lang:        emaildom.Lang{Locale: loc},
+		UserName:    userName,
+		Email:       userEmail,
+		Subject:     subject,
+		Message:     message,
+		OccurredAt:  emaildom.FormatTime(loc, time.Now().UTC()),
+		IPAddress:   ipAddress,
+		AppName:     s.appName,
+		Branding:    s.branding,
 	}
 	bg, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 	safego.Go(s.logger, "email:security-notice", func() {
