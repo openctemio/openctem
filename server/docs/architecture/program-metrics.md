@@ -133,6 +133,12 @@ Each closed cycle stores its own metrics over its active window
 (`internal/infra/postgres/ctem_cycle_metrics_repository.go`); charter success
 criteria and the maturity breakdown read them.
 
+These metrics count the whole organization, not only the assets frozen into
+the cycle's scope. The cycle's Outcome tab says so ("Measured on the whole
+organization"), and warns when the charter narrowed the scope to in-scope
+services, because a criterion can then be unmet through work outside the
+cycle; the Close confirmation says the same before the irreversible close.
+
 - `mttr_hours`, `findings_resolved`, `validation_coverage`, `p0_resolved` and
   `p1_resolved` count only **remediated** findings
   (`vulnerability.RemediatedSQL`): a false positive, an accepted risk or an
