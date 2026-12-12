@@ -261,6 +261,7 @@
   "validation.simulation.result.prevented": "Đã ngăn chặn",
   "validation.simulation.run": "Chạy",
   "validation.simulation.runFailed": "Không chạy được mô phỏng",
+  "validation.simulation.runNeedsActive": "Chỉ mô phỏng đang hoạt động mới chạy được. Mô phỏng này: {status}.",
   "validation.simulation.searchPlaceholder": "Tìm mô phỏng…",
   "validation.simulation.status.active": "Đang hoạt động",
   "validation.simulation.status.archived": "Đã lưu trữ",
