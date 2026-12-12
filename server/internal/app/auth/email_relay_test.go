@@ -163,6 +163,9 @@ func TestEmailService_EveryMailMethodIsClassified(t *testing.T) {
 		// The ownership invitation of an organization with no member yet:
 		// no organization relay exists to carry it.
 		"SendOwnershipInvitation",
+		// The request to become the owner: the same class and sender as
+		// the other ownership transfer notices, in the invitation form.
+		"SendOwnershipTransferRequest",
 	}
 	organizationMail := []string{
 		"SendMemberReactivatedEmail", "SendMemberSuspendedEmail", "SendReport",
