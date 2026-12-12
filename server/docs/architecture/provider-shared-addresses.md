@@ -78,7 +78,7 @@ Until someone answers them, unanswered entries on a provider's shared
 addresses are paused (owner decision 2026-11-19). The organization's scope
 setting `hold_provider_entries` (Settings > Scope, "Hold shared provider
 addresses until answered"; `PUT /api/v1/scope/settings`, scope approvers
-with step-up) controls it:
+with re-verification when the organization requires it) controls it:
 
 - **On (default, also when never set)**: an unanswered entry authorizes
   nothing. `scopeauth.Load` asks the scope service (`HeldProviderEntries`,
@@ -99,7 +99,7 @@ with step-up) controls it:
   severity (`provider_hold_lifted`) and every administrator gets the notice
   "Hold on shared provider addresses turned off".
 
-Undo is one step per provider: **Keep scanning** (step-up, audited) resumes
+Undo is one step per provider: **Keep scanning** (re-verification when the organization requires it, audited) resumes
 active scanning of those entries at once; **Move to out of scope** keeps the
 entries (deactivated) and their history and never excludes the names. A
 settings read that fails refuses (the gate dispatches nothing), as every

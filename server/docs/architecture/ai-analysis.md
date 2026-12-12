@@ -137,7 +137,7 @@ end dates honoured (`AgentRepository.PeopleOf`).
 | No accountable person left (offboarding, suspension, team emptied or deactivated) | the AI agent pauses with `no_active_owner` at the next run start and at the hourly sweep (`AIAgentSweepController`) |
 | Attestation older than 90 days (`attest_due_at`) | pauses with `attestation_expired`; an owner (or an administrator) attests to resume |
 | Nothing effective left | pauses with `no_permissions` |
-| Owners replaced | needs `service_accounts:manage` and a recent sign-in; the preset must fit the new owners; a `no_active_owner` pause lifts |
+| Owners replaced | needs `service_accounts:manage` and re-verification when the organization requires it; the preset must fit the new owners; a `no_active_owner` pause lifts |
 
 Owners may pause their AI agent. `service_accounts:manage` disables it (kill switch) and, with a recent
 sign-in, resumes, deletes or changes it. Every change is a critical or high audit row
@@ -214,7 +214,7 @@ An AI agent runs **built in** (the default: the platform calls the model) or **o
 organization's AI workers** (`executor = tenant_worker`): sensors on the `ai-worker` grant profile
 ([sensor-pairing.md](sensor-pairing.md), "The AI worker profile") that hold their own model keys.
 `PUT /api/v1/ai/agents/{id}/executor` with `{"executor":"builtin"|"tenant_worker"}` sets it
-(`service_accounts:manage` and a recent sign-in; audited `ai_agent.executor_changed` with the
+(`service_accounts:manage` and re-verification when the organization requires it; audited `ai_agent.executor_changed` with the
 executor before and after). `platform_worker` and `external` are refused (400).
 
 `BuiltinExecutor.Analyze` resolves the principal and checks `findings:read` and the data scope as
@@ -346,10 +346,10 @@ levels.
 | Route | Gate |
 |---|---|
 | `GET /api/v1/ai/agents`, `GET /api/v1/ai/agents/{id}` | `ai_triage:read` |
-| `POST /api/v1/ai/agents`, `DELETE /{id}`, `PUT /{id}/owners`, `PUT /{id}/preset`, `PUT /{id}/executor`, `POST /{id}/reactivate` | `service_accounts:manage` + recent sign-in |
+| `POST /api/v1/ai/agents`, `DELETE /{id}`, `PUT /{id}/owners`, `PUT /{id}/preset`, `PUT /{id}/executor`, `POST /{id}/reactivate` | `service_accounts:manage` + re-verification when the organization requires it |
 | `POST /api/v1/ai/agents/{id}/disable` | `service_accounts:manage` |
 | `POST /api/v1/ai/agents/{id}/suspend` | `ai_triage:read`; an accountable person or `service_accounts:manage` |
-| `POST /api/v1/ai/agents/{id}/attest` | `ai_triage:read` + recent sign-in; an accountable person or an administrator |
+| `POST /api/v1/ai/agents/{id}/attest` | `ai_triage:read` + re-verification when the organization requires it; an accountable person or an administrator |
 | `GET /api/v1/ai/runs/{id}`, `GET /api/v1/findings/{id}/ai/runs` | `findings:read` + `ai_triage:read`; the subject in the caller's scope. Each run names its AI agent (`ai_agent_name`); the finding's runs are also a part of the finding page view |
 | `POST /api/v1/findings/{id}/ai/analyze` | `findings:read` + `ai_triage:trigger`, rate-limited; the finding in the caller's scope; the AI agent acts within its own principal |
 

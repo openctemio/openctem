@@ -279,6 +279,7 @@ var findingReadsReviewed = map[string]string{
 	"DataScopeRepository.FindingIDsOwnedViaTask":               "system: data scope enforcer back end",
 	"DataScopeRepository.FindingIDsVisible":                    "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"DataScopeRepository.FindingPentestAccess":                 "system: data scope enforcer back end",
+	"FindingRepository.PentestFindingPublishedToClient":        "system: by-id client publication check behind the campaign gate",
 	"ExplorationControllerRepository.MatchState":               "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"ExplorationControllerRepository.RunFindings":              "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",
 	"ExplorationControllerRepository.Subjects":                 "existing: writer, system, by-id read, or a rule the caller passes in (2026-12 sweep by name; not re-read one by one)",

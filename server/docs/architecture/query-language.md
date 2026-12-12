@@ -255,7 +255,7 @@ material, free-form properties and personal contact data.
 |---|---|---|
 | Tenant predicate (first conjunct) | filterspec actor, built from the authenticated principal | never name or change it |
 | Data scope (`user_accessible_assets`) and hidden program assets | filterspec actor (`ScopeSQL`) | never widen it |
-| Pentest member rule (`FindingMemberVisibilitySQL`: campaign members only, no draft or in-review for the client role) | the findings registry's `MemberVisibility`, for every non-administrator | never bypass it |
+| Pentest member rule (`FindingMemberVisibilitySQL`: campaign members only; for the client role, only the findings published to them, `campaignaccess.PublishedToClientSQL`) | the findings registry's `MemberVisibility`, for every non-administrator | never bypass it |
 | Draft and in-review pentest findings left out | entity mandatory filter | `status = draft` returns 0 |
 | Branch-only findings left out | entity mandatory filter | `branch_only = true` returns 0 |
 | Findings on, and assets that are, bug-bounty program assets left out | entity mandatory filter (internal field) | not name the field |

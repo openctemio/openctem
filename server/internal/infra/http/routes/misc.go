@@ -217,7 +217,7 @@ func registerAuditRoutes(
 		// audited). Same gate as the list, plus the heavy-read cap. The file
 		// holds every member's email and IP address, so it needs a recent
 		// sign-in.
-		r.GET("/export", h.Export, middleware.Require(permission.AuditRead), heavyReads.Middleware(), requireStepUp())
+		r.GET("/export", h.Export, middleware.Require(permission.AuditRead), heavyReads.Middleware(), requireStepUpSensitive())
 
 		// Get audit log statistics
 		r.GET("/stats", h.GetStats, middleware.Require(permission.AuditRead))
@@ -319,10 +319,10 @@ func registerIntegrationRoutes(
 		r.GET("/notifications", h.ListNotifications, middleware.Require(permission.IntegrationsRead))
 
 		// Create new integration
-		r.POST("/", h.Create, middleware.Require(permission.IntegrationsManage), requireStepUp(), requireCredentialFactor())
+		r.POST("/", h.Create, middleware.Require(permission.IntegrationsManage), requireStepUpSensitive(), requireCredentialFactor())
 
 		// Create notification integration
-		r.POST("/notifications", h.CreateNotification, middleware.Require(permission.IntegrationsManage), requireStepUp(), requireCredentialFactor())
+		r.POST("/notifications", h.CreateNotification, middleware.Require(permission.IntegrationsManage), requireStepUpSensitive(), requireCredentialFactor())
 
 		// Preview a channel message from sample data (reads no organization
 		// data; same permission as editing a channel).
@@ -382,14 +382,14 @@ func registerIntegrationRoutes(
 			// External attack-surface sync (RFC-159): session only (API keys
 			// refused), step-up for every change, critical audit.
 			r.GET("/edge-links", edgeLinks.List, middleware.Require(permission.IntegrationsRead))
-			r.POST("/edge-links", edgeLinks.Create, middleware.Require(permission.IntegrationsManage), requireStepUp())
+			r.POST("/edge-links", edgeLinks.Create, middleware.Require(permission.IntegrationsManage), requireStepUpSensitive())
 			r.GET("/edge-links/{id}", edgeLinks.Get, middleware.Require(permission.IntegrationsRead))
-			r.POST("/edge-links/{id}/approve", edgeLinks.Approve, middleware.Require(permission.IntegrationsManage), requireStepUp())
-			r.POST("/edge-links/{id}/revoke", edgeLinks.Revoke, middleware.Require(permission.IntegrationsManage), requireStepUp())
+			r.POST("/edge-links/{id}/approve", edgeLinks.Approve, middleware.Require(permission.IntegrationsManage), requireStepUpSensitive())
+			r.POST("/edge-links/{id}/revoke", edgeLinks.Revoke, middleware.Require(permission.IntegrationsManage), requireStepUpSensitive())
 		}
 		r.GET("/{id}", h.Get, middleware.Require(permission.IntegrationsRead))
-		r.PUT("/{id}", h.Update, middleware.Require(permission.IntegrationsManage), requireStepUp(), requireCredentialFactor())
-		r.DELETE("/{id}", h.Delete, middleware.Require(permission.IntegrationsManage), requireStepUp())
+		r.PUT("/{id}", h.Update, middleware.Require(permission.IntegrationsManage), requireStepUpSensitive(), requireCredentialFactor())
+		r.DELETE("/{id}", h.Delete, middleware.Require(permission.IntegrationsManage), requireStepUpSensitive())
 
 		// Integration actions
 		r.POST("/{id}/test", h.Test, middleware.Require(permission.IntegrationsManage))
@@ -406,8 +406,8 @@ func registerIntegrationRoutes(
 		}
 		// Enabling restarts outbound data to the destination, so it needs a
 		// recent sign-in like creating or disabling the integration.
-		r.POST("/{id}/enable", h.Enable, middleware.Require(permission.IntegrationsManage), requireStepUp())
-		r.POST("/{id}/disable", h.Disable, middleware.Require(permission.IntegrationsManage), requireStepUp())
+		r.POST("/{id}/enable", h.Enable, middleware.Require(permission.IntegrationsManage), requireStepUpSensitive())
+		r.POST("/{id}/disable", h.Disable, middleware.Require(permission.IntegrationsManage), requireStepUpSensitive())
 
 		// Inbound Jira webhook of one integration: its URL and whether a
 		// secret is set (no secret in the response), and the secret's
@@ -415,18 +415,18 @@ func registerIntegrationRoutes(
 		// IntegrationsManage plus step-up: whoever holds it can sign inbound
 		// status changes for the organization.
 		r.GET("/{id}/jira-webhook", h.GetJiraWebhook, middleware.Require(permission.IntegrationsManage))
-		r.POST("/{id}/jira-webhook/secret/rotate", h.RotateJiraWebhookSecret, middleware.Require(permission.IntegrationsManage), requireStepUp())
-		r.PUT("/{id}/jira-webhook/secret", h.SetJiraWebhookSecret, middleware.Require(permission.IntegrationsManage), requireStepUp(), requireCredentialFactor())
+		r.POST("/{id}/jira-webhook/secret/rotate", h.RotateJiraWebhookSecret, middleware.Require(permission.IntegrationsManage), requireStepUpSensitive())
+		r.PUT("/{id}/jira-webhook/secret", h.SetJiraWebhookSecret, middleware.Require(permission.IntegrationsManage), requireStepUpSensitive(), requireCredentialFactor())
 
 		// Inbound GitHub webhook of one integration: its URL and whether a
 		// secret is set, and the secret's rotation (shown once). Rotation is
 		// IntegrationsManage plus step-up (and integrations:scm:write in the
 		// handler): whoever holds the secret can sign inbound events.
 		r.GET("/{id}/github-webhook", h.GetGitHubWebhook, middleware.Require(permission.IntegrationsManage))
-		r.POST("/{id}/github-webhook/secret/rotate", h.RotateGitHubWebhookSecret, middleware.Require(permission.IntegrationsManage), requireStepUp())
+		r.POST("/{id}/github-webhook/secret/rotate", h.RotateGitHubWebhookSecret, middleware.Require(permission.IntegrationsManage), requireStepUpSensitive())
 
 		// Notification actions
-		r.PUT("/{id}/notification", h.UpdateNotification, middleware.Require(permission.IntegrationsManage), requireStepUp(), requireCredentialFactor())
+		r.PUT("/{id}/notification", h.UpdateNotification, middleware.Require(permission.IntegrationsManage), requireStepUpSensitive(), requireCredentialFactor())
 		r.POST("/{id}/test-notification", h.TestNotification, middleware.Require(permission.IntegrationsManage))
 		// NOTE: /send endpoint removed for security - notifications are triggered internally only
 		// Use BroadcastNotification from FindingService/ScanService instead
@@ -447,7 +447,7 @@ func registerIntegrationRoutes(
 		// secret once. Whoever holds the secret can forge deliveries to the
 		// receiver, so rotation needs a fresh step-up.
 		r.GET("/{id}/signing-secret", h.GetWebhookSigning, middleware.Require(permission.IntegrationsManage))
-		r.POST("/{id}/signing-secret/rotate", h.RotateWebhookSigningSecret, middleware.Require(permission.IntegrationsManage), requireStepUp())
+		r.POST("/{id}/signing-secret/rotate", h.RotateWebhookSigningSecret, middleware.Require(permission.IntegrationsManage), requireStepUpSensitive())
 
 		// List repositories from SCM integration
 		r.GET("/{id}/repositories", h.ListRepositories, middleware.Require(permission.IntegrationsRead))
@@ -580,7 +580,7 @@ func registerAPIKeyRoutes(
 		r.GET("/", h.List, middleware.Require(permission.APIKeysRead))
 		r.POST("/", h.Create, middleware.Require(permission.APIKeysWrite), requireStepUp(), requireCredentialFactor())
 		r.GET("/{id}", h.Get, middleware.Require(permission.APIKeysRead))
-		r.DELETE("/{id}", h.Delete, middleware.Require(permission.APIKeysDelete), requireStepUp())
+		r.DELETE("/{id}", h.Delete, middleware.Require(permission.APIKeysDelete), requireStepUpSensitive())
 		r.POST("/{id}/revoke", h.Revoke, middleware.Require(permission.APIKeysWrite))
 	}, tenantMiddlewares...)
 }

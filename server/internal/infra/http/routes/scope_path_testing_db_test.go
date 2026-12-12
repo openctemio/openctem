@@ -91,8 +91,9 @@ func newPathTestingHarness(t *testing.T) *pathTestingHarness {
 	sh := handler.NewScopeHandler(svc, validator.New(), log)
 	sh.SetAuditService(auditapp.NewAuditService(postgres.NewAuditRepository(db), log))
 
-	saved := stepUpChecker
-	t.Cleanup(func() { stepUpChecker = saved })
+	saved, savedPolicies := stepUpChecker, stepUpPolicies
+	t.Cleanup(func() { stepUpChecker, stepUpPolicies = saved, savedPolicies })
+	stepUpPolicies = sensitiveOnPolicies() // the organization asks the sensitive tier
 	stepUpChecker = recentAuthFunc(func() time.Time {
 		if h.stepUpAt == nil {
 			return time.Time{}

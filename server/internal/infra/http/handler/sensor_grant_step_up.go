@@ -14,7 +14,8 @@ import (
 )
 
 // StepUpWideningApprover approves a widening only when the caller
-// re-authenticated as the organization's critical rule asks. It fails closed.
+// re-authenticated as the organization's sensitive rule asks (off unless the
+// organization turns it on; an API key is still refused). It fails closed.
 type StepUpWideningApprover struct {
 	Checker  middleware.RecentAuthChecker
 	Policies middleware.StepUpPolicyProvider
@@ -29,5 +30,5 @@ func (a StepUpWideningApprover) ApproveWidening(ctx context.Context, actor senso
 	if actor.StepUpVerified {
 		return nil
 	}
-	return middleware.CheckStepUp(ctx, a.Checker, a.Policies, stepup.TierCritical)
+	return middleware.CheckStepUp(ctx, a.Checker, a.Policies, stepup.TierSensitive)
 }

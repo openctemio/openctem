@@ -138,16 +138,19 @@ func TestExchangeAndRefresh_BlockedUserRefused(t *testing.T) {
 }
 
 // Approving a connector consent mints a 90-day grant with the caller's
-// permissions, so it needs a recent sign-in like the other persistent
-// credentials. The method name (Approve) is shared by unrelated services, so
-// the service-action inventory cannot carry it; this pins the route.
+// permissions. It is a sensitive action (owner decision 2026-12-12): behind
+// requireStepUpSensitive(), so an API key or an MCP token can never approve
+// one, and re-verification is asked when the organization turns the tier on;
+// a consent that grants full data access still asks the critical tier in the
+// service. The method name (Approve) is shared by unrelated services, so the
+// service-action inventory cannot carry it; this pins the route.
 func TestMCPConsentApproveRequiresStepUp(t *testing.T) {
 	found := false
 	for _, r := range parseRoutes(t) {
 		if r.method == "POST" && r.path == "/api/v1/oauth/requests/{id}/approve" {
 			found = true
-			if !r.stepUp {
-				t.Errorf("%s %s (%s) must require requireStepUp()", r.method, r.path, r.pos)
+			if r.stepUpTier != "sensitive" && r.stepUpTier != "critical" {
+				t.Errorf("%s %s (%s) must be behind requireStepUpSensitive()", r.method, r.path, r.pos)
 			}
 		}
 	}

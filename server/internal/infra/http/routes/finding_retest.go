@@ -37,7 +37,7 @@ func registerFindingRetestCheckRoutes(router Router, h *handler.FindingRetestChe
 		r.PUT("/", h.Put, middleware.Require(permission.FindingsRetestChecksWrite))
 		r.DELETE("/", h.Delete, middleware.Require(permission.FindingsRetestChecksWrite))
 		r.POST("/test", h.Validate, middleware.Require(permission.FindingsRetestChecksWrite))
-		r.POST("/approve", h.Approve, middleware.Require(permission.ScopeApprove), requireStepUp())
+		r.POST("/approve", h.Approve, middleware.Require(permission.ScopeApprove), requireStepUpSensitive())
 	}, buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware)...)
 }
 
@@ -154,7 +154,7 @@ func registerScanApprovalRoutes(router Router, h *handler.ScanApprovalHandler, a
 		r.GET("/{id}", h.Get, middleware.Require(permission.ScansRead))
 		// Approving lets the scan send traffic to its targets, as approving a
 		// scope target does: a recent sign-in.
-		r.POST("/{id}/approve", h.Approve, middleware.Require(permission.ScansApprove), requireStepUp())
+		r.POST("/{id}/approve", h.Approve, middleware.Require(permission.ScansApprove), requireStepUpSensitive())
 		r.POST("/{id}/reject", h.Reject, middleware.Require(permission.ScansApprove))
 		r.POST("/{id}/self-approve", h.SelfApprove, middleware.Require(permission.ScansApprove))
 		r.POST("/{id}/remind", h.Remind, middleware.Require(permission.ScansWrite))
