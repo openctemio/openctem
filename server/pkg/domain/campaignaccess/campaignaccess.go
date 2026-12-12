@@ -27,15 +27,52 @@ const SourcesView = "pentest_campaign_access_sources"
 // never sees: the testers' work in progress.
 var UnpublishedStatuses = []string{"draft", "in_review"}
 
+// PublishingStatus is the status that publishes a pentest finding to the
+// campaign client: a reviewer or the lead confirms it.
+const PublishingStatus = "confirmed"
+
+// DecidedBeforePublishingStatuses are the statuses a pentest finding can
+// reach straight from draft or review, without being published: a finding in
+// one of them reached the client only if it was confirmed at some point.
+// Every other status a client can be shown (confirmed, in progress, fix
+// applied, resolved) is reached only through confirmed.
+var DecidedBeforePublishingStatuses = []string{"false_positive", "accepted", "duplicate"}
+
 // ClientRole is the read-only role of the tested organization's people.
 const ClientRole = "client"
 
-func unpublishedList() string {
-	q := make([]string, len(UnpublishedStatuses))
-	for i, s := range UnpublishedStatuses {
+func quotedList(values []string) string {
+	q := make([]string, len(values))
+	for i, s := range values {
 		q[i] = "'" + s + "'"
 	}
 	return strings.Join(q, ", ")
+}
+
+// PublishedToClientSQL is the one rule for what a campaign client may see of
+// the pentest findings of their campaign: a finding published to them at
+// least once. It is a condition on the findings row under findingAlias (a
+// table name or alias, never caller text):
+//   - not a draft and not in review;
+//   - and either in a status reached only through confirmed, or in a status
+//     that can also be decided before publishing (false positive, accepted,
+//     duplicate) with a recorded move to confirmed in the finding's history
+//     (finding_activities, status_changed).
+//
+// So a finding a reviewer rejected straight from review stays with the team,
+// while a published finding later closed as a false positive stays visible.
+// Every client read uses it: the campaign's findings list and its counts, the
+// shared findings list and dashboards (through FindingVisibleSQL), and the
+// by-id gates (the finding, its comments, activity, evidence and
+// attachments). The history lookup runs only for the rows in a decided
+// status and reads the (tenant_id, finding_id) index of finding_activities.
+// It is a scalar subquery on purpose: written as EXISTS, the planner may
+// hash every status change of every tenant once per statement instead.
+func PublishedToClientSQL(findingAlias string) string {
+	return fmt.Sprintf(`(%[1]s.status NOT IN (%[2]s) AND (%[1]s.status NOT IN (%[3]s) OR (SELECT TRUE FROM finding_activities pcpub
+		WHERE pcpub.tenant_id = %[1]s.tenant_id AND pcpub.finding_id = %[1]s.id
+		AND pcpub.activity_type = 'status_changed' AND pcpub.changes->>'new_status' = '%[4]s' LIMIT 1) IS NOT NULL))`,
+		findingAlias, quotedList(UnpublishedStatuses), quotedList(DecidedBeforePublishingStatuses), PublishingStatus)
 }
 
 // alias names the view inside every subquery here. It must not be a short
@@ -66,18 +103,20 @@ func RoleSQL(tenantExpr, campaignExpr, userExpr string) string {
 }
 
 // FindingVisibleSQL is the condition under which the user sees a pentest
-// finding whose campaign column is campaignCol and status column statusCol:
-// they are on the campaign team, and a client only once the finding is
-// published.
+// finding of the findings row under findingAlias (a table name or alias,
+// never caller text): they are on the campaign team, and a client only once
+// the finding was published to them (PublishedToClientSQL).
 //
-// Shape matters for speed: the subqueries never refer to the finding, so
+// Shape matters for speed: the team subqueries never refer to the finding, so
 // each runs once per statement (a reference to the finding's status inside
 // them made the database re-run the team lookup for every finding), and
 // "= ANY(ARRAY(...))" hands the planner the user's campaign ids up front, so
 // a pentest list reads the (tenant_id, pentest_campaign_id) index instead of
-// every pentest finding of the tenant.
-func FindingVisibleSQL(campaignCol, statusCol, tenantExpr, userExpr string) string {
+// every pentest finding of the tenant. The publication check comes last, on
+// the client's own campaign rows only.
+func FindingVisibleSQL(findingAlias, tenantExpr, userExpr string) string {
 	member := MemberCampaignsSQL(tenantExpr, userExpr)
-	return fmt.Sprintf("(%s = ANY(ARRAY(%s AND %s.role <> '%s')) OR (%s NOT IN (%s) AND %s = ANY(ARRAY(%s))))",
-		campaignCol, member, alias, ClientRole, statusCol, unpublishedList(), campaignCol, member)
+	campaignCol := findingAlias + ".pentest_campaign_id"
+	return fmt.Sprintf("(%s = ANY(ARRAY(%s AND %s.role <> '%s')) OR (%s = ANY(ARRAY(%s)) AND %s))",
+		campaignCol, member, alias, ClientRole, campaignCol, member, PublishedToClientSQL(findingAlias))
 }

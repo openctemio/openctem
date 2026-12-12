@@ -484,6 +484,32 @@ type fakePentestReader struct {
 	// memberCampaigns are the acting user's campaigns (ListMemberCampaigns).
 	memberCampaigns []compliance.MemberCampaign
 	gotCampaigns    []compliance.MemberCampaignQuery
+	// findingAccessErr is returned by CheckFindingAccess (the campaign gate
+	// of one finding, with the client rule).
+	findingAccessErr error
+	// statsPublished is what GetCampaignStats returns for publishedOnly;
+	// gotStatsPublishedOnly records the flag asked for.
+	statsPublished        *pentestdom.CampaignStats
+	gotStatsPublishedOnly bool
+	// publishedOnce marks the findings in a decided status (false positive,
+	// accepted, duplicate) that were confirmed before.
+	publishedOnce map[shared.ID]bool
+}
+
+// publishedToClient simulates campaignaccess.PublishedToClientSQL.
+func (p *fakePentestReader) publishedToClient(f *vulnerability.Finding) bool {
+	switch f.Status() {
+	case vulnerability.FindingStatusDraft, vulnerability.FindingStatusInReview:
+		return false
+	case vulnerability.FindingStatusFalsePositive, vulnerability.FindingStatusAccepted, vulnerability.FindingStatusDuplicate:
+		return p.publishedOnce[f.ID()]
+	}
+	return true
+}
+
+func (p *fakePentestReader) CheckFindingAccess(_ context.Context, tenantID, _, userID string, isAdmin bool) error {
+	p.gotTenant, p.gotUser, p.gotIsAdmin = tenantID, userID, isAdmin
+	return p.findingAccessErr
 }
 
 func (p *fakePentestReader) ListMemberCampaigns(_ context.Context, q compliance.MemberCampaignQuery) (pagination.Result[compliance.MemberCampaign], error) {
@@ -520,8 +546,12 @@ func (p *fakePentestReader) ListCampaignMembers(_ context.Context, tenantID, _ s
 	p.gotTenant = tenantID
 	return p.members, nil
 }
-func (p *fakePentestReader) GetCampaignStats(_ context.Context, tenantID, _ string, _ bool) (*pentestdom.CampaignStats, error) {
+func (p *fakePentestReader) GetCampaignStats(_ context.Context, tenantID, _ string, publishedOnly bool) (*pentestdom.CampaignStats, error) {
 	p.gotTenant = tenantID
+	p.gotStatsPublishedOnly = publishedOnly
+	if publishedOnly && p.statsPublished != nil {
+		return p.statsPublished, nil
+	}
 	if p.stats == nil {
 		return &pentestdom.CampaignStats{}, nil
 	}
@@ -536,7 +566,7 @@ func (p *fakePentestReader) QueryCampaignFindings(_ context.Context, q complianc
 	p.gotQuery = q
 	rows := make([]*vulnerability.Finding, 0, len(p.findings))
 	for _, f := range p.findings {
-		if q.PublishedOnly && !pentestdom.CampaignRoleClient.CanSeeFindingStatus(string(f.Status())) {
+		if q.PublishedOnly && !p.publishedToClient(f) {
 			continue
 		}
 		if len(q.Severities) > 0 && !slices.Contains(q.Severities, string(f.Severity())) {
@@ -983,7 +1013,9 @@ func TestMCP_ListCampaignFindings_ClientSeesPublishedOnly(t *testing.T) {
 
 func TestMCP_GetPentestFinding_ClientCannotReadDraft(t *testing.T) {
 	draft, _ := clientVisibilityFixture(t)
-	pr := &fakePentestReader{role: pentestdom.CampaignRoleClient}
+	// The campaign gate (PentestService.CheckFindingAccess) refuses a client
+	// a draft.
+	pr := &fakePentestReader{role: pentestdom.CampaignRoleClient, findingAccessErr: pentestdom.ErrNotCampaignMember}
 	h := newTestMCPWithPentest(&fakeFindingReader{finding: draft}, pr)
 	body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_pentest_finding","arguments":{"id":"018f5a1e-0000-7000-8000-0000000000aa"}}}`
 	_, resp := doRPCScoped(t, h, testTenantUUID, "user-1", []string{"pentest:findings:read"}, body)
@@ -993,23 +1025,105 @@ func TestMCP_GetPentestFinding_ClientCannotReadDraft(t *testing.T) {
 	}
 }
 
+// campaign_report_stats asks storage for the counts a client may see (the
+// findings published to them, every figure), and the full counts for the
+// team.
 func TestMCP_CampaignReportStats_ClientCountsPublishedOnly(t *testing.T) {
-	draft, published := clientVisibilityFixture(t)
-	pr := &fakePentestReader{
-		findings: []*vulnerability.Finding{draft, published},
-		stats:    &pentestdom.CampaignStats{TotalFindings: 2, HighFindings: 2, DraftCount: 1},
-		role:     pentestdom.CampaignRoleClient,
+	for _, tc := range []struct {
+		role          pentestdom.CampaignRole
+		wantPublished bool
+		wantTotal     int64
+	}{
+		{pentestdom.CampaignRoleClient, true, 1},
+		{pentestdom.CampaignRoleTester, false, 3},
+		{pentestdom.CampaignRoleReviewer, false, 3},
+		{pentestdom.CampaignRoleLead, false, 3},
+	} {
+		pr := &fakePentestReader{
+			stats:          &pentestdom.CampaignStats{TotalFindings: 3, HighFindings: 3, DraftCount: 1, FalsePositiveCount: 1},
+			statsPublished: &pentestdom.CampaignStats{TotalFindings: 1, HighFindings: 1},
+			role:           tc.role,
+		}
+		h := newTestMCPWithPentest(&fakeFindingReader{}, pr)
+		body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"campaign_report_stats","arguments":{"campaign_id":"018f5a1e-0000-7000-8000-0000000000cc"}}}`
+		_, resp := doRPCScoped(t, h, testTenantUUID, "user-1", []string{"pentest:campaigns:read"}, body)
+		text, _ := mcpToolText(t, resp)
+		var st pentestdom.CampaignStats
+		if err := json.Unmarshal([]byte(text), &st); err != nil {
+			t.Fatalf("decode stats: %v (%s)", err, text)
+		}
+		if pr.gotStatsPublishedOnly != tc.wantPublished || st.TotalFindings != tc.wantTotal {
+			t.Errorf("%s: published only = %v, total %d; want %v, %d", tc.role, pr.gotStatsPublishedOnly, st.TotalFindings, tc.wantPublished, tc.wantTotal)
+		}
+		if tc.role == pentestdom.CampaignRoleClient && (st.DraftCount != 0 || st.FalsePositiveCount != 0) {
+			t.Errorf("client stats count findings never published to them: %+v", st)
+		}
 	}
-	h := newTestMCPWithPentest(&fakeFindingReader{}, pr)
-	body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"campaign_report_stats","arguments":{"campaign_id":"018f5a1e-0000-7000-8000-0000000000cc"}}}`
-	_, resp := doRPCScoped(t, h, testTenantUUID, "user-1", []string{"pentest:campaigns:read"}, body)
-	text, _ := mcpToolText(t, resp)
-	var st pentestdom.CampaignStats
-	if err := json.Unmarshal([]byte(text), &st); err != nil {
-		t.Fatalf("decode stats: %v (%s)", err, text)
+}
+
+// A finding a reviewer rejected straight from review (a false positive never
+// confirmed) is not listed to the client; one published and then closed as a
+// false positive is. The team is listed both.
+func TestMCP_ListCampaignFindings_ClientNotListedRejectedBeforePublishing(t *testing.T) {
+	cid := shared.NewID()
+	mk := func(title string, moves ...vulnerability.FindingStatus) *vulnerability.Finding {
+		f := makePentestFinding(t)
+		f.SetTitle(title)
+		f.StartAsDraft()
+		f.SetPentestCampaignID(&cid)
+		for _, m := range moves {
+			if err := f.ApplyPentestTransition(m, nil, vulnerability.VerificationSecurityReview); err != nil {
+				t.Fatalf("%s -> %s: %v", title, m, err)
+			}
+		}
+		return f
 	}
-	if st.TotalFindings != 1 || st.HighFindings != 1 || st.DraftCount != 0 {
-		t.Fatalf("client stats must count published findings only, got %+v", st)
+	rejected := mk("REJECTED_IN_REVIEW", vulnerability.FindingStatusInReview, vulnerability.FindingStatusFalsePositive)
+	closedLater := mk("PUBLISHED_THEN_FP", vulnerability.FindingStatusConfirmed, vulnerability.FindingStatusFalsePositive)
+	for _, tc := range []struct {
+		role         pentestdom.CampaignRole
+		wantRejected bool
+	}{{pentestdom.CampaignRoleClient, false}, {pentestdom.CampaignRoleTester, true}, {pentestdom.CampaignRoleReviewer, true}, {pentestdom.CampaignRoleLead, true}} {
+		pr := &fakePentestReader{
+			findings:      []*vulnerability.Finding{rejected, closedLater},
+			role:          tc.role,
+			publishedOnce: map[shared.ID]bool{closedLater.ID(): true},
+		}
+		h := newTestMCPWithPentest(&fakeFindingReader{}, pr)
+		body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_campaign_findings","arguments":{"campaign_id":"018f5a1e-0000-7000-8000-0000000000cc"}}}`
+		_, resp := doRPCScoped(t, h, testTenantUUID, "user-1", []string{"pentest:findings:read"}, body)
+		text, _ := mcpToolText(t, resp)
+		if got := strings.Contains(text, "REJECTED_IN_REVIEW"); got != tc.wantRejected {
+			t.Errorf("%s: rejected finding listed = %v, want %v", tc.role, got, tc.wantRejected)
+		}
+		if !strings.Contains(text, "PUBLISHED_THEN_FP") {
+			t.Errorf("%s: a finding published then closed as a false positive is missing", tc.role)
+		}
+		if pr.gotQuery.PublishedOnly != (tc.role == pentestdom.CampaignRoleClient) {
+			t.Errorf("%s: published only = %v", tc.role, pr.gotQuery.PublishedOnly)
+		}
+	}
+}
+
+// get_pentest_finding refuses a finding the campaign gate refuses (for a
+// client: one never published to them), as not found.
+func TestMCP_GetPentestFinding_CampaignGateRefusal(t *testing.T) {
+	f := makePentestFinding(t)
+	f.SetTitle("REJECTED_IN_REVIEW")
+	cid := shared.NewID()
+	f.SetPentestCampaignID(&cid)
+	pr := &fakePentestReader{role: pentestdom.CampaignRoleClient, findingAccessErr: pentestdom.ErrNotCampaignMember}
+	h := newTestMCPWithPentest(&fakeFindingReader{finding: f}, pr)
+	body := `{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"get_pentest_finding","arguments":{"finding_id":"018f5a1e-0000-7000-8000-0000000000aa"}}}`
+	_, resp := doRPCScoped(t, h, testTenantUUID, "user-1", []string{"pentest:findings:read"}, body)
+	text, isErr := mcpToolText(t, resp)
+	if strings.Contains(text, "REJECTED_IN_REVIEW") || (resp.Error == nil && !isErr) {
+		t.Fatalf("the campaign gate's refusal was not applied: %s", text)
+	}
+	pr.findingAccessErr = nil
+	_, resp = doRPCScoped(t, h, testTenantUUID, "user-1", []string{"pentest:findings:read"}, body)
+	if text, _ := mcpToolText(t, resp); !strings.Contains(text, "REJECTED_IN_REVIEW") {
+		t.Fatalf("a finding the gate admits is not returned: %s", text)
 	}
 }
 

@@ -1164,6 +1164,26 @@ func (r *FindingRepository) PentestCampaignRole(ctx context.Context, tenantID, c
 	return role.String, nil
 }
 
+// PentestFindingPublishedToClient reports whether the tenant's pentest
+// finding was published to its campaign client at least once; false for a
+// finding that does not exist in the tenant or is not a pentest finding.
+func (r *FindingRepository) PentestFindingPublishedToClient(ctx context.Context, tenantID, findingID shared.ID) (bool, error) {
+	var published bool
+	err := r.db.QueryRowContext(ctx,
+		`SELECT `+campaignaccess.PublishedToClientSQL("f")+`
+		 FROM findings f WHERE f.id = $1 AND f.tenant_id = $2 AND f.source = 'pentest'`,
+		findingID.String(), tenantID.String()).Scan(&published)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("lookup pentest finding publication: %w", err)
+	}
+	return published, nil
+}
+
+var _ vulnerability.PentestPublicationReader = (*FindingRepository)(nil)
+
 // GetByID retrieves a finding by ID.
 // Security: Requires tenantID to prevent cross-tenant data access (IDOR prevention).
 func (r *FindingRepository) GetByID(ctx context.Context, tenantID, id shared.ID) (*vulnerability.Finding, error) {
@@ -3469,6 +3489,10 @@ func (r *FindingRepository) buildWhereClause(filter vulnerability.FindingFilter)
 		conditions = append(conditions, fmt.Sprintf("status IN (%s)", strings.Join(placeholders, ", ")))
 	}
 
+	if filter.PentestPublishedToClientOnly {
+		conditions = append(conditions, campaignaccess.PublishedToClientSQL("findings"))
+	}
+
 	if len(filter.ExcludeStatuses) > 0 {
 		placeholders := make([]string, len(filter.ExcludeStatuses))
 		for i, st := range filter.ExcludeStatuses {
@@ -3635,7 +3659,7 @@ func (r *FindingRepository) buildWhereClause(filter vulnerability.FindingFilter)
 		args = append(args, filter.PentestCampaignMemberUserID.String(), filter.TenantID.String())
 		argIndex += 2
 		conditions = append(conditions, campaignaccess.FindingVisibleSQL(
-			"pentest_campaign_id", "findings.status", fmt.Sprintf("$%d", tenantIdx), fmt.Sprintf("$%d", userIdx)))
+			"findings", fmt.Sprintf("$%d", tenantIdx), fmt.Sprintf("$%d", userIdx)))
 	}
 
 	// Pentest membership visibility for the GENERIC findings surface: show
@@ -3648,7 +3672,7 @@ func (r *FindingRepository) buildWhereClause(filter vulnerability.FindingFilter)
 		args = append(args, filter.PentestMemberOrNonPentestUserID.String(), filter.TenantID.String())
 		argIndex += 2
 		conditions = append(conditions, "(source != 'pentest' OR "+campaignaccess.FindingVisibleSQL(
-			"pentest_campaign_id", "findings.status", fmt.Sprintf("$%d", tenantIdx), fmt.Sprintf("$%d", userIdx))+")")
+			"findings", fmt.Sprintf("$%d", tenantIdx), fmt.Sprintf("$%d", userIdx))+")")
 	}
 
 	// RelatedToUserID: "assigned to / owned by me" — a finding is the user's when
