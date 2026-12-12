@@ -2230,6 +2230,14 @@ func newSensorPairingHandler(svc *Services, log *logger.Logger) *handler.SensorP
 	return handler.NewSensorPairingHandler(svc.SensorPairing, svc.Sensor, log)
 }
 
+// emailDeliveryAvailable is whether this server sends account and invitation
+// e-mail: local auth is on (the condition the local auth handler is built
+// under) and the e-mail service has a configured sender. GET /auth/providers
+// answers the same through the local auth handler built from these services.
+func emailDeliveryAvailable(svc *Services) bool {
+	return svc != nil && svc.Auth != nil && svc.Session != nil && svc.Email != nil && svc.Email.IsConfigured()
+}
+
 // bootstrapSession wires the session parts of GET /me/bootstrap to the same
 // code that serves /users/me, /users/me/tenants, /notifications/unread-count,
 // /easm/candidates, the pending count of /approvals, /me/pins and the organization
@@ -2293,9 +2301,11 @@ func bootstrapSession(cfg *config.Config, svc *Services, h routes.Handlers) hand
 		return mode
 	}
 	// The same answer as GET /auth/providers (routes/auth.go): a server
-	// without local auth reports no email delivery.
-	localAuth := h.LocalAuth
-	boot.EmailDelivery = func() bool { return localAuth != nil && localAuth.EmailDeliveryAvailable() }
+	// without local auth reports no email delivery. Read from the services,
+	// not from h.LocalAuth: this runs before the local auth handler is built
+	// (h is a copy), so the captured handler was always nil and the app said
+	// "this server cannot send email" on a server that sends it.
+	boot.EmailDelivery = func() bool { return emailDeliveryAvailable(svc) }
 	return boot
 }
 
