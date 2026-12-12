@@ -425,7 +425,7 @@ Planned pages that do not exist today start inside the budget.
 |  | (see screen description) | `GET /api/v1/users/me/account/view` | first view or on open |  |  | planned (new) |
 | Notifications (/notifications) | (see screen description) | `GET /api/v1/notifications` | first view or on open |  |  | shipped |
 |  | (see screen description) | `PATCH /api/v1/notifications/{id}/read` | action |  |  | shipped |
-|  | (see screen description) | `POST /api/v1/notifications/read-all` | action |  |  | shipped |
+|  | (see screen description) | `POST /api/v1/notifications/read-all` (with `?severity=` or `?type=`: only the unread notifications the list shows under that filter) | action |  |  | shipped |
 |  | (see screen description) | `GET /api/v1/notifications/unread-count` | first view or on open |  |  | shipped |
 | Sign in (/login) | (see screen description) | `POST /api/v1/auth/login` | action |  |  | shipped |
 |  | (see screen description) | `POST /api/v1/auth/mfa/verify` | action |  |  | shipped |

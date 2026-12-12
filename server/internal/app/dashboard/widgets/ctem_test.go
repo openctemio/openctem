@@ -257,7 +257,7 @@ func TestCTEMLoop_StagesFromTheReadScope(t *testing.T) {
 	if *st[1].Value != 75 || st[1].Detail.Value != 50 || st[1].State != StageWarn || st[1].Drill != drillUncovered {
 		t.Errorf("discovery %+v", st[1])
 	}
-	if *st[2].Value != 3 || st[2].Detail.Value != 7 || st[2].Flag != FlagExploitableNow || st[2].Drill != "/findings?priority_class=P0&state=open" {
+	if *st[2].Value != 3 || st[2].Detail.Value != 7 || st[2].Flag != FlagExploitableNow || st[2].Drill != "/findings?informational=true&priority_class=P0&state=open" {
 		t.Errorf("prioritize %+v", st[2])
 	}
 	if *st[3].Value != 0 || st[3].Flag != FlagNoneRunYet || st[3].State != StageCrit {
