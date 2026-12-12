@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button'
 import Link from '@/components/link'
 import { useTranslation } from '@/context/i18n-provider'
 import { accessStateOf, errorDetails } from '@/lib/api/access-state'
+import { safeHref } from '@/lib/safe-href'
 import { AccessNotice } from './access-notice'
 import { EmptyState } from './empty-state'
 import { ReportProblem } from './report-problem'
@@ -98,7 +99,7 @@ export function ErrorState({ title, error, onRetry, back }: ErrorStateProps) {
         action={
           back && (
             <Button asChild variant="outline" size="sm">
-              <Link href={back.href}>
+              <Link href={safeHref(back.href) ?? '/'}>
                 <ArrowLeft aria-hidden />
                 {back.label}
               </Link>
