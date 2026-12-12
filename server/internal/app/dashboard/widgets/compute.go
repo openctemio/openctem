@@ -192,6 +192,12 @@ func histQuantile(h [12]int64, q float64) (hours float64, n int64) {
 // measured: a median of three fixes says nothing.
 const minFixedForDuration = 5
 
+// The fact SLA states of a finding within its SLA (the keys of slaListValues).
+const (
+	slaStateOK      = "ok"
+	slaStateWarning = "warning"
+)
+
 // slaListValues maps a fact SLA state to the findings list's sla_status
 // values; "none" (no SLA) has no exact list filter.
 var slaListValues = map[string][]string{
@@ -210,11 +216,11 @@ func drillHref(f dashboard.WidgetFilter) string {
 	if len(f.Severity) > 0 {
 		q.Set("severity", strings.Join(f.Severity, ","))
 	}
-	if len(f.Severity) == 0 && len(f.PriorityClass) == 0 && len(f.SLAState) == 0 {
-		// The facts count informational findings; the findings page hides them
-		// unless asked (an explicit severity always shows them), so a plain
-		// open link asks for them and the list total equals the figure. A
-		// priority or SLA link is left as it is.
+	if len(f.Severity) == 0 {
+		// The facts count informational findings in every figure, a priority
+		// or SLA figure included; the findings page hides them unless asked
+		// (an explicit severity always shows them). The link asks for them,
+		// so the list total equals the figure.
 		q.Set("informational", "true")
 	}
 	if len(f.PriorityClass) > 0 {

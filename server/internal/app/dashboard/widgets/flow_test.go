@@ -56,12 +56,12 @@ func TestExposureFlow_OrganizationRead(t *testing.T) {
 	if f.Actionable.Value != 791 || f.Open.Value != 796 {
 		t.Errorf("actionable %d open %d, want 791 796", f.Actionable.Value, f.Open.Value)
 	}
-	if f.Actionable.Drill != "/findings?priority_class=P0,P1,P2,P3&state=open" {
+	if f.Actionable.Drill != "/findings?informational=true&priority_class=P0,P1,P2,P3&state=open" {
 		t.Errorf("actionable drill %s", f.Actionable.Drill)
 	}
 	var sum int64
 	for i, c := range f.Classes {
-		if c.Key != priorityClasses[i] || c.Drill != "/findings?priority_class="+c.Key+"&state=open" {
+		if c.Key != priorityClasses[i] || c.Drill != "/findings?informational=true&priority_class="+c.Key+"&state=open" {
 			t.Errorf("class %d = %+v", i, c)
 		}
 		sum += c.Value

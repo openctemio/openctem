@@ -50,4 +50,16 @@ describe('useMarkNotifications', () => {
     expect(api.invalidateNotificationsCache).toHaveBeenCalledTimes(1)
     expect(toast.error).toHaveBeenCalledTimes(1)
   })
+
+  it('under a severity filter marks only that severity and reads the unread count again', async () => {
+    vi.mocked(api.markAllNotificationsAsRead).mockResolvedValue(undefined)
+    const { result } = renderHook(() => useMarkNotifications())
+    await act(async () => {
+      await result.current.markAllRead({ severity: 'critical' })
+    })
+    expect(api.markAllNotificationsAsRead).toHaveBeenCalledWith({ severity: 'critical' })
+    // Other severities are still unread: the count is not forced to zero.
+    expect(api.setUnreadCountZero).not.toHaveBeenCalled()
+    expect(api.invalidateNotificationsCache).toHaveBeenCalledTimes(1)
+  })
 })

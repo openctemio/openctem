@@ -78,6 +78,7 @@
   "notifications.markAllFailed": "Không đánh dấu được các thông báo là đã đọc. Hãy thử lại.",
   "notifications.markAllRead": "Đánh dấu tất cả là đã đọc",
   "notifications.markFailed": "Không đánh dấu được thông báo là đã đọc. Hãy thử lại.",
+  "notifications.markSeverityRead": "Đánh dấu tất cả mức {severity} là đã đọc",
   "notifications.pagination.next": "Sau",
   "notifications.pagination.page": "Trang {page} / {pages} (tổng {total})",
   "notifications.pagination.previous": "Trước",
