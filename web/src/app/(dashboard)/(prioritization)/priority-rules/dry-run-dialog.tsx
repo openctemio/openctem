@@ -82,13 +82,25 @@ type FetchState =
   | { status: 'error'; message: string | null }
   | { status: 'done'; result: DryRunResult }
 
+/**
+ * The preview as the last step of creating a rule: the person sees what the
+ * rule changes, then saves it switched off or creates it active.
+ */
+export interface DryRunDecision {
+  saving: boolean
+  onSaveInactive: () => void
+  onCreateActive: () => void
+}
+
 interface DryRunDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   rule: DryRunRule | null
+  /** Given when the preview is shown before a new rule is created. */
+  decision?: DryRunDecision
 }
 
-export function DryRunDialog({ open, onOpenChange, rule }: DryRunDialogProps) {
+export function DryRunDialog({ open, onOpenChange, rule, decision }: DryRunDialogProps) {
   const { t } = useTranslation()
   const [state, setState] = useState<FetchState>({ status: 'idle' })
 
@@ -142,10 +154,15 @@ export function DryRunDialog({ open, onOpenChange, rule }: DryRunDialogProps) {
             })}
           </DialogTitle>
           <DialogDescription>
-            {t(
-              'prioritization.dryRun.description',
-              'Preview the findings this rule would re-classify. No changes are applied.'
-            )}
+            {decision
+              ? t(
+                  'prioritization.dryRun.beforeCreate',
+                  'This is what the rule changes as soon as it is active. Nothing is saved yet.'
+                )
+              : t(
+                  'prioritization.dryRun.description',
+                  'Preview the findings this rule would re-classify. No changes are applied.'
+                )}
           </DialogDescription>
         </DialogHeader>
 
@@ -184,8 +201,24 @@ export function DryRunDialog({ open, onOpenChange, rule }: DryRunDialogProps) {
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            {t('prioritization.dryRun.close', 'Close')}
+            {decision
+              ? t('prioritization.dryRun.back', 'Back to the rule')
+              : t('prioritization.dryRun.close', 'Close')}
           </Button>
+          {decision && (
+            <>
+              <Button
+                variant="outline"
+                disabled={decision.saving}
+                onClick={decision.onSaveInactive}
+              >
+                {t('prioritization.dryRun.saveInactive', 'Save as inactive')}
+              </Button>
+              <Button disabled={decision.saving} onClick={decision.onCreateActive}>
+                {t('prioritization.dryRun.createActive', 'Create and activate')}
+              </Button>
+            </>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>
