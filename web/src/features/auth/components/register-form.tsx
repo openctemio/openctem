@@ -285,6 +285,7 @@ export function RegisterForm({
         method="post"
         onSubmit={form.handleSubmit(onSubmit)}
         className={cn('flex flex-col gap-3.5', className)}
+        noValidate
         {...props}
       >
         {/* Name Fields */}

@@ -34,14 +34,10 @@ export function usesNativeValidation(source: string): boolean {
 }
 
 const BASELINE = new Set<string>([
-  'app/(auth)/forgot-password/page.tsx',
   'app/(dashboard)/settings/scim/page.tsx',
   'components/security/step-up-dialog.tsx',
   'features/api-keys/components/generate-key-dialog.tsx',
   'features/asset-lifecycle/components/lifecycle-settings-form.tsx',
-  'features/auth/components/login-form.tsx',
-  'features/auth/components/register-form.tsx',
-  'features/auth/components/resend-verification.tsx',
   'features/notifications/components/add-notification-dialog.tsx',
   'features/notifications/components/edit-notification-dialog.tsx',
   'features/organization/components/add-user-dialog.tsx',
