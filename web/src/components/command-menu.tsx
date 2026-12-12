@@ -21,7 +21,7 @@ import {
   Sun,
 } from 'lucide-react'
 import { useSearch } from '@/context/search-provider'
-import { useTheme } from 'next-themes'
+import { useSavedTheme } from '@/features/account/hooks/use-saved-theme'
 import {
   CommandDialog,
   CommandEmpty,
@@ -113,7 +113,7 @@ export function CommandMenu() {
   const helpEntries = useHelpEntries()
   const router = useRouter()
   const pathname = usePathname()
-  const { setTheme } = useTheme()
+  const { setTheme } = useSavedTheme()
   const { open, setOpen } = useSearch()
   const phone = useIsBelowSm()
 

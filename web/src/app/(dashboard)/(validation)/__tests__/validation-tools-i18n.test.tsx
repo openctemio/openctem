@@ -47,6 +47,9 @@ vi.mock('@/lib/permissions', () => ({
   Can: ({ children }: { children: React.ReactNode }) => children,
   Permission: { CompensatingControlsWrite: 'x', PentestWrite: 'y' },
 }))
+vi.mock('@/features/shared/hooks/use-route-gate', () => ({
+  useRouteGate: () => ({ allowed: true, reason: '' }),
+}))
 vi.mock('@/features/controls/components/link-assets-dialog', () => ({
   LinkAssetsDialog: () => null,
 }))

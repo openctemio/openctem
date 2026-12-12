@@ -1,5 +1,6 @@
 {
   "common.access.askGrant": "Hãy nhờ chủ sở hữu hoặc quản trị viên cấp quyền này cho bạn qua một vai trò.",
+  "common.access.checking": "Đang kiểm tra những gì bạn được làm ở đây.",
   "common.access.heldBy.all": "Mọi vai trò có sẵn đều có quyền này.",
   "common.access.heldBy.none": "Không vai trò có sẵn nào có quyền này; một vai trò tùy chỉnh có thể cấp nó.",
   "common.access.heldBy.owner": "Trong các vai trò có sẵn, chỉ chủ sở hữu có quyền này.",

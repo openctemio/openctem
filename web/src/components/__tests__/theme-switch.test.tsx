@@ -6,7 +6,10 @@ const put = vi.fn()
 const mutate = vi.fn()
 vi.mock('next-themes', () => ({ useTheme: () => ({ theme: 'system', setTheme }) }))
 vi.mock('@/lib/api/client', () => ({ put: (...a: unknown[]) => put(...a) }))
-vi.mock('@/lib/swr-mutate', () => ({ mutate: (...a: unknown[]) => mutate(...a) }))
+vi.mock('@/lib/swr-mutate', () => ({
+  mutate: (...a: unknown[]) => mutate(...a),
+  accountMutate: vi.fn(),
+}))
 vi.mock('@/context/i18n-provider', () => ({
   useTranslation: () => ({ t: (_k: string, f: string) => f }),
 }))
