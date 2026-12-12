@@ -16,6 +16,7 @@ import { toast } from 'sonner'
 import { Loader2 } from 'lucide-react'
 import { useTranslation } from '@/context/i18n-provider'
 import { Button } from '@/components/ui/button'
+import { DisabledReason } from '@/components/ui/disabled-reason'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
@@ -47,6 +48,7 @@ import {
 import { claimConflicts } from '../lib/claim-conflicts'
 import { ClaimConflictStep } from './claim-conflict-step'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useMyUserId } from '@/hooks/use-my-user-id'
 import { queryApi, type ParseResult } from '@/features/query/api/query-api'
 import { QueryPreviewPanel } from './query-preview-panel'
 import { apiMessage } from './suggestions-inbox'
@@ -64,7 +66,8 @@ function taskTextOf(parsed: ParseResult, typed: string): string {
   return parsed.valid && parsed.form === 'short' && parsed.query ? parsed.query : typed
 }
 
-export const DEFAULT_TASK_QUERY = 'findings where severity in (critical, high)'
+/** An example of the language, shown while the box is empty (never a value). */
+const QUERY_EXAMPLE = 'findings where severity in (critical, high)'
 
 export function CreateTaskFromQueryDialog({
   open,
@@ -85,6 +88,7 @@ export function CreateTaskFromQueryDialog({
   const { t } = useTranslation()
   const router = useRouter()
   const owners = useOwnerNames()
+  const me = useMyUserId()
   const revalidate = useRevalidateHub()
   const [query, setQuery] = useState('')
   // The box takes the short form too; tasks store the long form the
@@ -109,7 +113,10 @@ export function CreateTaskFromQueryDialog({
 
   useEffect(() => {
     if (!open) return
-    setQuery(initialQuery?.trim() || DEFAULT_TASK_QUERY)
+    // No filter to start from: an empty box with an example as its
+    // placeholder. A real value there looked typed, and typing after it
+    // made a text the language cannot read.
+    setQuery(initialQuery?.trim() ?? '')
     setParsed(null)
     setChecked(null)
     setPreview(null)
@@ -146,10 +153,23 @@ export function CreateTaskFromQueryDialog({
         setPreviewedText(query)
         setMove(new Set())
         setReason('')
-        if (!title.trim()) setTitle(t('remediationQuery.create.defaultTitle'))
+        // A name that says what the task fixes, from the query in words, so
+        // two query tasks are not both "Fix findings matching a query".
+        if (!title.trim()) {
+          const words = p.description?.trim()
+          setTitle(
+            words
+              ? t('remediationQuery.create.titleFrom', undefined, { query: words }).slice(0, 300)
+              : t('remediationQuery.create.defaultTitle')
+          )
+        }
+        // The owner: the common owner of the findings when there is one,
+        // else the person creating the task (they can pick another).
         const s = p.suggested_assignee
         if (s?.user_id && user === NONE) setUser(s.user_id)
         else if (s?.group_id && group === NONE) setGroup(s.group_id)
+        else if (user === NONE && group === NONE && me && owners.users.some((u) => u.id === me))
+          setUser(me)
       } catch (err) {
         setPreview(null)
         setError(apiMessage(err, t('remediationQuery.create.previewFailed')))
@@ -157,7 +177,7 @@ export function CreateTaskFromQueryDialog({
         setBusy(null)
       }
     },
-    [group, query, t, title, user]
+    [group, me, owners.users, query, t, title, user]
   )
 
   const stale = preview !== null && previewedText !== query
@@ -174,6 +194,31 @@ export function CreateTaskFromQueryDialog({
     title.trim().length > 0 &&
     capValid &&
     !moveNeedsReason
+  // The preview panel already explains "too many" and "no match" itself.
+  const blockerOnPage =
+    preview !== null && !stale && !preview.too_many && preview.total > 0 && !canCreate
+  // Why Create is off, in the order a person fixes it.
+  const createBlocker = canCreate
+    ? undefined
+    : preview === null
+      ? t('remediationQuery.create.blocked.noPreview')
+      : stale
+        ? t('remediationQuery.create.stale')
+        : preview.too_many
+          ? t('remediationQuery.create.blocked.tooMany', undefined, { max: preview.max })
+          : preview.total === 0
+            ? t('remediationQuery.create.blocked.noMatch')
+            : preview.claimable === 0 && move.size === 0
+              ? t('remediationQuery.create.blocked.noneCanJoin')
+              : title.trim().length === 0
+                ? t('remediationQuery.create.blocked.noTitle')
+                : moveNeedsReason
+                  ? t('remediationQuery.create.blocked.moveReason')
+                  : !capValid
+                    ? t('remediationQuery.create.blocked.cap', undefined, {
+                        max: MAX_QUERY_TASK_FINDINGS,
+                      })
+                    : undefined
 
   const create = useCallback(async () => {
     if (!preview) return
@@ -265,6 +310,9 @@ export function CreateTaskFromQueryDialog({
                 }}
                 onSubmit={(res) => void runPreview(res)}
                 checked={checked}
+                placeholder={t('remediationQuery.create.queryPlaceholder', undefined, {
+                  example: QUERY_EXAMPLE,
+                })}
                 multiline
               />
             </Suspense>
@@ -431,6 +479,13 @@ export function CreateTaskFromQueryDialog({
               {error}
             </p>
           )}
+          {/* What is still missing before Create works, once a preview
+              exists: in words on the page, not only on hover. */}
+          {blockerOnPage && createBlocker && (
+            <p id="query-task-blocker" className="text-muted-foreground text-sm">
+              {createBlocker}
+            </p>
+          )}
         </DialogBody>
         <DialogFooter>
           <Button
@@ -440,10 +495,16 @@ export function CreateTaskFromQueryDialog({
           >
             {t('remediationQuery.create.cancel')}
           </Button>
-          <Button onClick={create} disabled={!canCreate || busy !== null}>
-            {busy === 'create' && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
-            {t('remediationQuery.create.submit')}
-          </Button>
+          <DisabledReason reason={createBlocker}>
+            <Button
+              onClick={create}
+              disabled={!canCreate || busy !== null}
+              aria-describedby={blockerOnPage ? 'query-task-blocker' : undefined}
+            >
+              {busy === 'create' && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
+              {t('remediationQuery.create.submit')}
+            </Button>
+          </DisabledReason>
         </DialogFooter>
       </DialogContent>
     </Dialog>
