@@ -207,11 +207,7 @@ func (h *OAuthHandler) Callback(w http.ResponseWriter, r *http.Request) {
 		RefreshToken: result.RefreshToken,
 		TokenType:    result.TokenType,
 		ExpiresIn:    result.ExpiresIn,
-		User: UserInfo{
-			ID:    result.User.ID().String(),
-			Email: result.User.Email(),
-			Name:  result.User.Name(),
-		},
+		User:         signedInUserInfo(result.User),
 	}
 
 	w.Header().Set("Content-Type", "application/json")

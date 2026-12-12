@@ -181,6 +181,12 @@ account-only token under each self-hosted setting and expects 403.
   `/account/security`, `/account/preferences` and `/two-factor-setup` to `/welcome`. The account
   pages render in a slim shell with no tenant providers.
 - The browser's refresh renews the account-only token whenever no organization cookie exists.
+- Theme and language are one setting per person, stored on the account (`PUT /users/me/preferences`,
+  Account > Preferences). Every signed-in switch (the Preferences page, the user menu, the top bar,
+  the command menu) saves there. A completed sign-in returns the saved `theme` and `language` in its
+  `user` block and the web sets the `locale` cookie before the first page; the app shell applies
+  both from the profile the session bootstrap already carries, once per page load
+  (`web/src/features/account/hooks/use-apply-saved-preferences.ts`).
 - When the browser ends a session (`web/src/lib/auth/refresh-failure.ts`): only when the refresh
   is refused with 401 (unknown, spent, revoked or expired refresh token, ended session) or the
   session came from another organization's identity provider. An organization that requires

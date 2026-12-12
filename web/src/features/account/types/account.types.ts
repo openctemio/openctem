@@ -19,6 +19,8 @@ export interface UserProfile {
   email_verified: boolean
   /** "local" = signs in with a password; anything else is an identity provider. */
   auth_provider: 'local' | 'google' | 'github' | 'microsoft' | 'oidc' | 'saml'
+  /** The saved preferences (the one source of truth for theme and language). */
+  preferences?: { theme?: string; language?: string }
 }
 
 export interface UpdateProfileInput {
