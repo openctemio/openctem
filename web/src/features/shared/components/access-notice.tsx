@@ -43,10 +43,12 @@ export function AccessNotice({
   actions,
   className,
 }: AccessNoticeProps) {
-  const { t } = useTranslation()
+  const { t, locale } = useTranslation()
   const heading =
     kind === 'no_access'
-      ? t('common.noAccessTo', 'You do not have access to {title}', { title: subjectText(title) })
+      ? t('common.noAccessTo', 'You do not have access to {title}', {
+          title: subjectText(title, locale),
+        })
       : kind === 'module_off'
         ? t('common.moduleOffFor', '{title} is not enabled for this organization', { title })
         : t('limits.access.unavailableTitle', 'Not available for this organization')

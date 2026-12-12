@@ -88,6 +88,7 @@ const RESOURCE_NAMES: Record<string, string> = {
   'assets:groups': 'asset groups',
   'scans:sources': 'scan sources',
   'scans:windows': 'scan windows',
+  'scans:tenant_tools': "the organization's scan tools",
   'sensors:egress': 'sensor egress rules',
   'sensors:zones': 'scan zones',
   'sensors:commands': 'sensor commands',
@@ -121,7 +122,12 @@ export function permissionName(code: string, t?: Translate): string {
   const action = parts[parts.length - 1]
   const prefix = parts.slice(0, -1)
   const key = prefix.join(':')
-  const thing = RESOURCE_NAMES[key] ?? words(prefix.join(' '))
+  // The thing is translated like the verb, or a Vietnamese sentence ends in
+  // English ("Xem priority rules"); a code added later falls back to its words.
+  const thing = tr(
+    `common.permission.thing.${prefix.join('.')}`,
+    RESOURCE_NAMES[key] ?? words(prefix.join(' '))
+  )
   const verbFallback = VERBS[action]
   if (!verbFallback) {
     // An action we have not listed: "<action> <thing>", still plain.

@@ -12,4 +12,9 @@ describe('subjectText', () => {
     expect(subjectText('Jira projects')).toBe('Jira projects')
     expect(subjectText('the asset groups list')).toBe('the asset groups list')
   })
+  it('keeps the name as the page shows it outside English', () => {
+    // Vietnamese "Chung" (General) lowered reads "xem chung", another phrase.
+    expect(subjectText('Chung', 'vi')).toBe('Chung')
+    expect(subjectText('Programs', 'en')).toBe('programs')
+  })
 })
