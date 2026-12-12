@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/domain/campaignaccess"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/querylang"
 	"github.com/openctemio/openctem/server/pkg/querylang/pgsql"
@@ -63,8 +64,9 @@ func argText(args []any) string {
 }
 
 var (
-	ws = regexp.MustCompile(`\s+`)
-	ph = regexp.MustCompile(`\$\d+`)
+	outerLimit = regexp.MustCompile(`\bLIMIT \d+\s*$`)
+	ws         = regexp.MustCompile(`\s+`)
+	ph         = regexp.MustCompile(`\$\d+`)
 )
 
 // TestGolden pins text -> canonical text -> SQL + args for representative
@@ -117,6 +119,10 @@ func TestInjectedPredicates(t *testing.T) {
 	for _, q := range queries {
 		_, st := render(t, q, memberOf(tenantA))
 		sql := ph.ReplaceAllString(st.SQL, "$$n")
+		// The campaign client rule is the shared one, on the findings row.
+		if want := ws.ReplaceAllString(campaignaccess.PublishedToClientSQL("findings"), " "); !strings.Contains(ws.ReplaceAllString(st.SQL, " "), want) {
+			t.Errorf("%q: SQL lacks the campaign client rule %q", q, want)
+		}
 		for _, want := range []string{
 			" WHERE findings.tenant_id = $n AND ",
 			"user_accessible_assets uaa WHERE uaa.user_id = $n AND uaa.tenant_id = $n",
@@ -254,8 +260,10 @@ func TestLimitPlusOne(t *testing.T) {
 	if !strings.HasSuffix(st.SQL, " LIMIT 1001") {
 		t.Error("default cap is not 1000 + 1")
 	}
+	// The statement has no LIMIT of its own (a subquery of the visibility
+	// rule may have one).
 	_, st = render(t, "findings | count", memberOf(tenantA))
-	if strings.Contains(st.SQL, "LIMIT") || st.Grouped {
+	if outerLimit.MatchString(st.SQL) || st.Grouped {
 		t.Error("single-row aggregate grouped")
 	}
 }
