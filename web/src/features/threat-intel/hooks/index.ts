@@ -4,8 +4,6 @@ export {
   // Sync status
   useSyncStatuses,
   useSyncStatus,
-  triggerSync,
-  setSyncEnabled,
   // EPSS
   useEPSSScore,
   useEPSSStats,

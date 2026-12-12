@@ -124,8 +124,14 @@ describe('Connect a CI provider', () => {
     ).toBeChecked()
     expect(within(dialog).getByRole('radio', { name: /only protected branches/i })).toBeChecked()
     expect(within(dialog).getByText(/one configuration covers many groups/i)).toBeVisible()
+    // Nothing named yet: no scope note. Once projects are named, the step says
+    // that connecting also adds them to the scope, before the person confirms.
+    expect(within(dialog).queryByTestId('ci-connect-scope-note')).not.toBeInTheDocument()
     const groups = within(dialog).getByLabelText(/^group$/i)
     await userEvent.type(groups, 'acme{enter}beta/team{enter}')
+    expect(within(dialog).getByTestId('ci-connect-scope-note')).toHaveTextContent(
+      /adds these projects to your scope/i
+    )
     await userEvent.click(within(dialog).getByRole('button', { name: /^connect$/i }))
     await waitFor(() => expect(mockSave).toHaveBeenCalled())
     const body = mockSave.mock.calls[0][0].body
