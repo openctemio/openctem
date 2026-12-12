@@ -192,7 +192,11 @@ import {
 import { viewChanges } from '@/features/saved-views/lib/view-changes'
 import { viewFields, viewFilters, withFilter } from '@/features/findings/filters/model'
 import { findingsEmptyKind, practiceKnownToHoldFindings } from '@/features/findings/lib/empty-kind'
-import { downloadFindingsExport, exportTruncated } from '@/features/findings/api/export-findings'
+import {
+  FINDINGS_EXPORT_COLUMN_LABELS,
+  downloadFindingsExport,
+  exportTruncated,
+} from '@/features/findings/api/export-findings'
 import { FindingsEmptyState } from '@/features/findings/components/findings-empty-state'
 import {
   Download,
@@ -1366,13 +1370,24 @@ function FindingsContent() {
   // cap the API states. Without the permission there is no Export control.
   const canExport = hasPermission(Permission.FindingsExport)
   const [exporting, setExporting] = useState(false)
-  const handleExport = async (format: 'csv' | 'ndjson') => {
+  // A CSV opens with its columns in words (Title, Priority, Known exploited)
+  // in the console's language; "raw column names" keeps the API's names for
+  // scripts that read them. JSON keys are always the API's.
+  const handleExport = async (format: 'csv' | 'ndjson', rawColumnNames = false) => {
     if (exporting) return
     setExporting(true)
     try {
       const { maxRows } = await downloadFindingsExport(
         buildFindingsExportUrl(apiFilters, format),
-        format
+        format,
+        rawColumnNames
+          ? {}
+          : {
+              columnLabel: (column) =>
+                column in FINDINGS_EXPORT_COLUMN_LABELS
+                  ? t(`findings.export.column.${column}`, FINDINGS_EXPORT_COLUMN_LABELS[column])
+                  : undefined,
+            }
       )
       const listTotal = findingsResponse?.total
       if (exportTruncated(listTotal, maxRows)) {
@@ -2586,6 +2601,9 @@ function FindingsContent() {
         <DropdownMenuItem disabled={exporting} onClick={() => void handleExport('csv')}>
           {t('findings.toolbar.exportCsv', 'Export as CSV')}
         </DropdownMenuItem>
+        <DropdownMenuItem disabled={exporting} onClick={() => void handleExport('csv', true)}>
+          {t('findings.toolbar.exportCsvRaw', 'Export as CSV (raw column names)')}
+        </DropdownMenuItem>
         <DropdownMenuItem disabled={exporting} onClick={() => void handleExport('ndjson')}>
           {t('findings.toolbar.exportJson', 'Export as JSON')}
         </DropdownMenuItem>
@@ -2647,6 +2665,12 @@ function FindingsContent() {
             id: 'export-csv',
             label: t('findings.toolbar.exportCsv', 'Export as CSV'),
             onSelect: () => void handleExport('csv'),
+            disabledReason: exporting ? exportingReason : undefined,
+          },
+          {
+            id: 'export-csv-raw',
+            label: t('findings.toolbar.exportCsvRaw', 'Export as CSV (raw column names)'),
+            onSelect: () => void handleExport('csv', true),
             disabledReason: exporting ? exportingReason : undefined,
           },
           {
