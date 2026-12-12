@@ -31,7 +31,7 @@ describe('AwaitingApprovalBand', () => {
 
   it('offers no Cancel unless the caller says the viewer may cancel', () => {
     band()
-    expect(screen.queryByRole('button', { name: 'Cancel request' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Withdraw request' })).toBeNull()
   })
 
   it('asks before cancelling, then runs the cancel once', async () => {
@@ -40,8 +40,8 @@ describe('AwaitingApprovalBand', () => {
     fireEvent.click(screen.getByTestId('awaiting-approval-cancel'))
     expect(onCancel).not.toHaveBeenCalled()
     const dialog = await screen.findByRole('alertdialog')
-    expect(within(dialog).getByText('Cancel this approval request?')).toBeInTheDocument()
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel request' }))
+    expect(within(dialog).getByText('Withdraw this approval request?')).toBeInTheDocument()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Withdraw request' }))
     await waitFor(() => expect(onCancel).toHaveBeenCalledTimes(1))
   })
 
@@ -66,9 +66,9 @@ describe('AwaitingApprovalBand', () => {
   })
 
   it('disables Cancel while it runs and shows a failure beside the buttons', () => {
-    band({ onCancel: vi.fn(), cancelBusy: true, error: 'Failed to cancel request' })
+    band({ onCancel: vi.fn(), cancelBusy: true, error: 'The request could not be withdrawn' })
     expect(screen.getByTestId('awaiting-approval-cancel')).toBeDisabled()
-    expect(screen.getByRole('alert')).toHaveTextContent('Failed to cancel request')
+    expect(screen.getByRole('alert')).toHaveTextContent('The request could not be withdrawn')
   })
 
   it("renders the approver's buttons and the caller's details and dialogs", () => {

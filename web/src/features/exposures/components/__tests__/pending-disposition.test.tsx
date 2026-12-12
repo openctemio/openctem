@@ -78,10 +78,10 @@ describe('PendingDispositionPanel', () => {
     render(<PendingDispositionPanel exposure={exposure('me', 'accepted')} />)
     expect(screen.queryByRole('button', { name: /Approve/ })).toBeNull()
     expect(screen.getByText('A different approver must confirm your request.')).toBeInTheDocument()
-    await userEvent.click(screen.getByRole('button', { name: /Cancel request/ }))
+    await userEvent.click(screen.getByRole('button', { name: /Withdraw request/ }))
     expect(rejectExposureDisposition).not.toHaveBeenCalled()
     const dialog = await screen.findByRole('alertdialog')
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel request' }))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Withdraw request' }))
     await waitFor(() => expect(rejectExposureDisposition).toHaveBeenCalledWith('exp-1'))
   })
 

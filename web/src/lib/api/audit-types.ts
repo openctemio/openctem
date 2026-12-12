@@ -342,6 +342,10 @@ export interface AuditLog {
  */
 const ACTION_LABEL_OVERRIDES: Record<string, string> = {
   'auth.failed': 'Authentication failed',
+  // One verb for taking a request back: the action value keeps its name.
+  'content_package.request_canceled': 'Content package request withdrawn',
+  'finding_approval.canceled': 'Finding approval request withdrawn',
+  'scan_approval.canceled': 'Scan approval request withdrawn',
   'asset.provider_addresses_moved': 'Provider shared addresses folded into names',
   'asset.provider_addresses_restored': 'Provider shared addresses restored',
   'auth.refresh_grace': 'Refresh token accepted again within the grace period',
