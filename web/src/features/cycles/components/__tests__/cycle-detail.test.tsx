@@ -190,7 +190,7 @@ describe('CycleLifecycleAction', () => {
     )
     await userEvent.click(screen.getByRole('button', { name: /close/i }))
     expect(await screen.findByTestId('close-measured-on')).toHaveTextContent(
-      'measured on the whole organization, not only on the assets in the scope of this cycle'
+      'measured on the whole organization, which is larger than the scope of this cycle'
     )
     unmount()
 
