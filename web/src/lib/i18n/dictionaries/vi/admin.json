@@ -963,6 +963,7 @@
   "admin.email.description": "Máy chủ SMTP dùng để gửi email đăng ký, lời mời, xác minh và mật khẩu. Tổ chức có tích hợp email riêng sẽ gửi qua tích hợp đó.",
   "admin.email.enabled": "Gửi email",
   "admin.email.enabledHelp": "Tắt: không gửi email nào; liên kết đặt mật khẩu sẽ được hiển thị cho quản trị viên.",
+  "admin.email.enabledHelpOn": "Bật: email đăng ký, lời mời, xác minh và mật khẩu được gửi qua máy chủ này.",
   "admin.email.errorSubject": "cấu hình email",
   "admin.email.from": "Địa chỉ người gửi",
   "admin.email.fromName": "Tên người gửi",
