@@ -93,6 +93,7 @@ export function CharterOutcome({
       />
 
       {criteria.length === 0 ? (
+        // empty-state-ok: a result line under the outcome figures above, not an empty section
         <p className="text-sm text-muted-foreground">
           {t('scoping.outcome.noCriteria', 'The charter had no success criteria.')}
         </p>
