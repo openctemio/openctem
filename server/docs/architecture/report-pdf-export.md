@@ -200,7 +200,7 @@ flowchart TD
 | Executive summary | `GET /api/v1/dashboard/executive-summary/export` (`dashboard:read`) | `days` 1 to 365; counts with the count scope, top risks with the caller's row scope; CSV cells sanitized |
 | SBOM | `GET /api/v1/components/sbom` (`components:read`) | CycloneDX 1.6 or SPDX 2.3; one asset (`assertInScope`) or the caller's in-scope assets |
 | Campaign findings | `GET /api/v1/pentest/campaigns/{id}/findings/export` (`pentest:findings:read`, lead, tester, reviewer, observer) | CSV, XLSX or JSON; read page by page up to 10,000, cut silently; not audited |
-| Audit log | `GET /api/v1/audit-logs/export` (`audit:read`, full data, step-up, heavy reads) | 50,000 rows, newest first; audited |
+| Audit log | `GET /api/v1/audit-logs/export` (`audit:read`, full data, re-verification when the organization requires it, heavy reads) | 50,000 rows, newest first; audited |
 
 Known gaps: the scheduler renders the same summary for every report type
 (`executive_summary`, `summary`, `findings`) and ignores the stored

@@ -915,7 +915,7 @@ when people approved it and the signer recorded its digest in the ledger.
 - **Approval.** A template version (its content) is approved for sensors
   like a scope widening: the organization's approval count from the scope
   policy (`scope.Service.EffectiveApprovals`), approvers holding
-  `attack_surface:scope:approve`, with step-up, never the author of the
+  `attack_surface:scope:approve`, with re-verification when the organization requires it, never the author of the
   version (`content_author_id`: the creator, or whoever changed the
   content). `POST /api/v1/scanner-templates/{id}/approve` records one
   approval; once the count is reached the API sends `put_template {id,

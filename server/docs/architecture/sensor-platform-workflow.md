@@ -157,7 +157,7 @@ sequenceDiagram
     actor A as Admin
     participant P as Platform
     participant S as Sensor
-    A->>P: create enrollment token (sensors:approve, step-up, uses, expiry)
+    A->>P: create enrollment token (sensors:approve, re-verification when the organization requires it, uses, expiry)
     A->>S: token in a file or env
     S->>P: start with the token (signed with its new key)
     P->>P: spend one use atomically (a reused key spends none)
@@ -535,7 +535,7 @@ sequenceDiagram
 |---|---|---|
 | Disable | paused: no new work, held commands released (routed work re-queued, the rest failed, late writes fenced), heartbeat still answered | `service.go:DisableSensor`, `postgres/command_lease.go:ReleaseHeldBySensor` |
 | Revoke | final: authentication refused, held commands released, signing keys revoked; disable and activate refuse a revoked sensor | `service.go:RevokeSensor` |
-| Delete | row removed (step-up); keys, grants and events cascade; commands keep their history with no holder | `service.go:DeleteSensor` |
+| Delete | row removed (re-verification when the organization requires it); keys, grants and events cascade; commands keep their history with no holder | `service.go:DeleteSensor` |
 | Host side | `sensors.sh remove [--purge]` removes the container; revoke in the console | the sensor repository's `sensors.sh` |
 
 ## 15. Failure and edge-case matrix

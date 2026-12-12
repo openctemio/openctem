@@ -62,7 +62,7 @@ sequenceDiagram
   participant R as Relay sensor
   participant M as Mailbox
   participant E as Edge host
-  A->>P: create link (name, mailbox name, relay) [step-up]
+  A->>P: create link (name, mailbox name, relay) [re-verification when the organization requires it]
   P->>P: link id, signing key, decryption key, 80-bit code
   P-->>A: code + one install command (shown once)
   P->>R: job: write offer at p/HKDF(code)
@@ -74,7 +74,7 @@ sequenceDiagram
   R->>M: read hello (next job)
   R->>P: upload hello
   P-->>A: "edge wants to pair" + the same 12-digit check
-  A->>P: approve with the check [step-up]
+  A->>P: approve with the check [re-verification when the organization requires it]
   P->>P: pin edge keys, critical audit
   P->>R: job: write scope document #1
   R->>M: write scope #1
@@ -178,7 +178,7 @@ product plugs in as an adapter on the edge host (or on the relay host when it is
   records dropped by reason.
 - **Lag**: `behind` (pages the edge wrote that are not applied) and `last_pull_at`. A link whose scope document is a
   week old gets a new one.
-- **Revocation**: `POST /api/v1/integrations/edge-links/{id}/revoke` (step-up). An approved edge receives a revoked
+- **Revocation**: `POST /api/v1/integrations/edge-links/{id}/revoke` (re-verification when the organization requires it). An approved edge receives a revoked
   scope document and deletes its keys and results; the platform stops pulling and wipes its keys. Data already
   ingested stays.
 - **Rotation** of the platform's link keys is planned; until then, revoke and pair again.
@@ -190,9 +190,9 @@ product plugs in as an adapter on the edge host (or on the relay host when it is
 |---|---|---|
 | GET | `/api/v1/integrations/edge-links` | `integrations:read` |
 | GET | `/api/v1/integrations/edge-links/{id}` | `integrations:read` |
-| POST | `/api/v1/integrations/edge-links` | `integrations:manage` + step-up |
-| POST | `/api/v1/integrations/edge-links/{id}/approve` | `integrations:manage` + step-up |
-| POST | `/api/v1/integrations/edge-links/{id}/revoke` | `integrations:manage` + step-up |
+| POST | `/api/v1/integrations/edge-links` | `integrations:manage` + re-verification when the organization requires it |
+| POST | `/api/v1/integrations/edge-links/{id}/approve` | `integrations:manage` + re-verification when the organization requires it |
+| POST | `/api/v1/integrations/edge-links/{id}/revoke` | `integrations:manage` + re-verification when the organization requires it |
 | PUT | `/api/v2/sensor/commands/{command_id}/sync-objects/{kind}/{seq}` | signed sensor request; the sensor's own open `edge_sync` job |
 
 Session only: organization API keys are refused on the console routes.

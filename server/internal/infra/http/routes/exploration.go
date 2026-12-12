@@ -37,7 +37,7 @@ func registerExplorationLeadRoutes(router Router, h *handler.ExplorationLeadHand
 	router.Group("/api/v1/exploration/leads", func(r Router) {
 		r.GET("/", h.List, middleware.Require(permission.AssetsRead))
 		r.POST("/", h.Open, middleware.Require(permission.ScansExecute))
-		r.POST("/approve", h.Approve, middleware.Require(permission.ScansApprove), requireStepUp())
+		r.POST("/approve", h.Approve, middleware.Require(permission.ScansApprove), requireStepUpSensitive())
 		r.POST("/reject", h.Dismiss, middleware.Require(permission.ScansApprove))
 		r.GET("/{id}", h.Get, middleware.Require(permission.AssetsRead))
 	}, tenantMiddlewares...)

@@ -21,6 +21,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
 	sensordom "github.com/openctemio/openctem/server/pkg/domain/sensor"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/stepup"
 )
 
 // SuggestWindow is how far back the suggestion looks.
@@ -146,7 +147,7 @@ func (s *Service) ApplySuggestion(ctx context.Context, actor Actor, sensorID sha
 	if s.stepUp == nil {
 		return nil, ErrStepUpUnavailable
 	}
-	if err := s.stepUp.RequireRecentAuth(ctx, actor.UserID.String()); err != nil {
+	if err := stepup.Require(ctx, s.stepUp, actor.UserID.String(), stepup.TierSensitive); err != nil {
 		return nil, err
 	}
 	cur, sug, err := s.suggest(ctx, actor.TenantID, sensorID)

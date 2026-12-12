@@ -3294,10 +3294,10 @@ func (s *TenantService) UpdateScopeSettings(
 	t, err := s.writeSettingsSection(ctx, tenantID, tenantdom.SectionScope, func(t *tenantdom.Tenant) error {
 		before = t.TypedSettings().Scope
 		// Turning the hold on provider shared addresses off lifts every hold
-		// of the organization at once: the same critical re-login as Keep
-		// scanning, whatever the sensitive tier says.
+		// of the organization at once: the same sensitive re-verification as
+		// Keep scanning.
 		if tenantdom.ProviderHoldLifted(before, ss) {
-			if err := s.requireStepUp(ctx, actx.ActorID); err != nil {
+			if err := s.requireStepUpSensitive(ctx, actx.ActorID); err != nil {
 				return err
 			}
 		}
