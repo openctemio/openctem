@@ -442,6 +442,7 @@
   "scans.ci.connect.repo.direct": "Các dự án nằm trực tiếp trong các nhóm này",
   "scans.ci.connect.repo.group": "Mọi dự án trong các nhóm này, gồm cả nhóm con",
   "scans.ci.connect.repo.list": "Chỉ các dự án này",
+  "scans.ci.connect.scopeNote": "Việc kết nối cũng thêm các dự án này vào phạm vi của bạn, để những gì pipeline của chúng báo cáo được theo dõi trong kho tài sản. Bạn xem và xóa các mục này trong Phạm vi.",
   "scans.ci.connect.silentHint": "Không thấy gì sau khi job đã chạy? Nền tảng hoàn toàn không kiểm tra được token: mục Kết nối liệt kê nó trong Token bị từ chối trước khi xác minh kèm cách sửa, và \"Kiểm tra một token mẫu\" trong quy tắc của kết nối này thử một token bạn dán vào.",
   "scans.ci.connect.snippetHintGitlab": "Thêm đoạn này vào .gitlab-ci.yml của một dự án được cho phép (hoặc vào tệp mà các dự án include), rồi chạy pipeline trên một nhánh được cho phép.",
   "scans.ci.connect.step.projects": "Dự án",

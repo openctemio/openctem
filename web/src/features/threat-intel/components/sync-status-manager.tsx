@@ -2,9 +2,6 @@
 
 import { useState } from 'react'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
-import { Button } from '@/components/ui/button'
-import { ConfirmDialog } from '@/components/confirm-dialog'
-import { Switch } from '@/components/ui/switch'
 import { Badge } from '@/components/ui/badge'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { EmptyState } from '@/features/shared/components/empty-state'
@@ -13,25 +10,24 @@ import { cn } from '@/lib/utils'
 import { useTranslation } from '@/context/i18n-provider'
 import { dateFnsLocaleFor } from '@/lib/format-date'
 import {
-  RefreshCw,
   Check,
   X,
   Clock,
   AlertTriangle,
   TrendingUp,
   AlertOctagon,
-  Loader2,
   Rss,
+  Github,
+  Database,
+  ShieldAlert,
 } from 'lucide-react'
-import { toast } from 'sonner'
 import { formatDistanceToNow } from 'date-fns'
-import type { SyncStatus, ThreatIntelSource } from '@/lib/api/threatintel-types'
-import { triggerSync, setSyncEnabled } from '../hooks/use-threat-intel'
-import { getErrorMessage } from '@/lib/api/error-handler'
+import type { SyncStatus } from '@/lib/api/threatintel-types'
 import { formatNumber } from '@/lib/app-locale'
 
 interface SyncStatusManagerProps {
   statuses: SyncStatus[]
+  /** Kept for callers; the tab is read only, the page header refreshes. */
   onRefresh?: () => void
   className?: string
 }
@@ -63,6 +59,34 @@ const sourceConfig: Record<string, SourceConfig> = {
     descriptionKey: 'threatIntel.sync.vulnfeedDescription',
     icon: Rss,
   },
+  nvd: {
+    name: 'NVD',
+    descriptionKey: 'threatIntel.sync.nvdDescription',
+    icon: Database,
+  },
+  osv: {
+    name: 'OSV',
+    descriptionKey: 'threatIntel.sync.osvDescription',
+    icon: Database,
+  },
+  ghsa: {
+    name: 'GitHub advisories',
+    nameKey: 'threatIntel.sync.ghsaName',
+    descriptionKey: 'threatIntel.sync.ghsaDescription',
+    icon: Github,
+  },
+  advisory_cards: {
+    name: 'Advisory cards',
+    nameKey: 'threatIntel.sync.advisoryCardsName',
+    descriptionKey: 'threatIntel.sync.advisoryCardsDescription',
+    icon: ShieldAlert,
+  },
+  program_feed: {
+    name: 'Program feed',
+    nameKey: 'threatIntel.sync.programFeedName',
+    descriptionKey: 'threatIntel.sync.programFeedDescription',
+    icon: Rss,
+  },
 }
 
 /**
@@ -83,7 +107,7 @@ function configFor(source: string): SourceConfig {
 /**
  * Sync Status Manager - Control panel for threat intel data sync
  */
-export function SyncStatusManager({ statuses, onRefresh, className }: SyncStatusManagerProps) {
+export function SyncStatusManager({ statuses, className }: SyncStatusManagerProps) {
   const { t } = useTranslation()
   // One card, one row per source (divided) — not a bordered box per source
   // nested inside the card. No refresh button here: the page header has one.
@@ -104,7 +128,7 @@ export function SyncStatusManager({ statuses, onRefresh, className }: SyncStatus
         ) : (
           <div className="divide-y">
             {statuses.map((status) => (
-              <SyncStatusRow key={status.source} status={status} onUpdate={onRefresh} />
+              <SyncStatusRow key={status.source} status={status} />
             ))}
           </div>
         )}
@@ -115,67 +139,17 @@ export function SyncStatusManager({ statuses, onRefresh, className }: SyncStatus
 
 interface SyncStatusRowProps {
   status: SyncStatus
-  onUpdate?: () => void
 }
 
-function SyncStatusRow({ status, onUpdate }: SyncStatusRowProps) {
+function SyncStatusRow({ status }: SyncStatusRowProps) {
   const { t, locale } = useTranslation()
   const dateLocale = dateFnsLocaleFor(locale)
-  const [isToggling, setIsToggling] = useState(false)
-  const [isSyncing, setIsSyncing] = useState(false)
-  const [enableOpen, setEnableOpen] = useState(false)
+  // Read once per row: a render must not depend on the clock.
+  const [now] = useState(() => Date.now())
 
   const config = configFor(status.source)
   const feedName = config.nameKey ? t(config.nameKey) : config.name
   const Icon = config.icon
-
-  const handleToggleEnabled = async () => {
-    setEnableOpen(false)
-    setIsToggling(true)
-    try {
-      await setSyncEnabled(status.source as ThreatIntelSource, !status.enabled)
-      toast.success(
-        t(
-          status.enabled ? 'threatIntel.sync.disabledToast' : 'threatIntel.sync.enabledToast',
-          undefined,
-          {
-            name: feedName,
-          }
-        )
-      )
-      onUpdate?.()
-    } catch (error) {
-      toast.error(
-        getErrorMessage(
-          error,
-          t(
-            status.enabled ? 'threatIntel.sync.disableFailed' : 'threatIntel.sync.enableFailed',
-            undefined,
-            { name: feedName }
-          )
-        )
-      )
-      console.error(error)
-    } finally {
-      setIsToggling(false)
-    }
-  }
-
-  const handleTriggerSync = async () => {
-    setIsSyncing(true)
-    try {
-      await triggerSync(status.source as ThreatIntelSource)
-      toast.success(t('threatIntel.sync.triggeredToast', undefined, { name: feedName }))
-      onUpdate?.()
-    } catch (error) {
-      toast.error(
-        getErrorMessage(error, t('threatIntel.sync.triggerFailed', undefined, { name: feedName }))
-      )
-      console.error(error)
-    } finally {
-      setIsSyncing(false)
-    }
-  }
 
   return (
     <div className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-start">
@@ -223,16 +197,20 @@ function SyncStatusRow({ status, onUpdate }: SyncStatusRowProps) {
               })}
             </span>
           )}
-          {status.next_sync_at && (
-            <span>
-              {t('threatIntel.sync.next', undefined, {
-                time: formatDistanceToNow(new Date(status.next_sync_at), {
-                  addSuffix: true,
-                  locale: dateLocale,
-                }),
-              })}
-            </span>
-          )}
+          {status.next_sync_at &&
+            (new Date(status.next_sync_at).getTime() < now ? (
+              // A next run in the past is overdue, not "next: 3 days ago".
+              <span>{t('threatIntel.sync.nextOverdue', 'Next import: overdue')}</span>
+            ) : (
+              <span>
+                {t('threatIntel.sync.next', undefined, {
+                  time: formatDistanceToNow(new Date(status.next_sync_at), {
+                    addSuffix: true,
+                    locale: dateLocale,
+                  }),
+                })}
+              </span>
+            ))}
         </div>
 
         {/* Error message */}
@@ -244,52 +222,12 @@ function SyncStatusRow({ status, onUpdate }: SyncStatusRowProps) {
         )}
       </div>
 
-      {/* Controls */}
-      <div className="flex shrink-0 items-center gap-3">
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={handleTriggerSync}
-          disabled={isSyncing || !status.enabled}
-        >
-          {isSyncing ? (
-            <Loader2 className="me-2 h-4 w-4 animate-spin" />
-          ) : (
-            <RefreshCw className="me-2 h-4 w-4" />
-          )}
-          {t('threatIntel.sync.syncNow')}
-        </Button>
-
-        <div className="flex items-center gap-2">
-          <span className="text-sm text-muted-foreground">
-            {status.enabled ? t('threatIntel.sync.enabled') : t('threatIntel.sync.disabled')}
-          </span>
-          <Switch
-            aria-label={t('threatIntel.sync.enabledAria', undefined, { name: feedName })}
-            checked={status.enabled}
-            onCheckedChange={(on) => {
-              // Turning a feed on starts downloads on a schedule: ask first. Off is one click.
-              if (on) setEnableOpen(true)
-              else void handleToggleEnabled()
-            }}
-            disabled={isToggling}
-          />
-        </div>
-      </div>
-      <ConfirmDialog
-        open={enableOpen}
-        onOpenChange={setEnableOpen}
-        title={t('threatIntel.sync.enableConfirmTitle', 'Turn on {name} sync?', {
-          name: feedName,
-        })}
-        desc={t(
-          'threatIntel.sync.enableConfirmDesc',
-          'The {name} feed is downloaded on its schedule and its data is added to your threat intelligence. You can turn it off again at any time.',
-          { name: feedName }
-        )}
-        confirmText={t('threatIntel.sync.enableConfirmButton', 'Turn on sync')}
-        handleConfirm={handleToggleEnabled}
-      />
+      {/* Read only: the platform runs the feeds; an organization neither starts nor stops them. */}
+      {!status.enabled && (
+        <Badge variant="outline" className="shrink-0 self-start">
+          {t('threatIntel.sync.off', 'Off')}
+        </Badge>
+      )}
     </div>
   )
 }

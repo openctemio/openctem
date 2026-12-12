@@ -13,7 +13,7 @@
 
 import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
-import { Check, CircleCheck, Copy, Loader2, Plus, TriangleAlert } from 'lucide-react'
+import { Check, CircleCheck, Copy, Info, Loader2, Plus, TriangleAlert } from 'lucide-react'
 import Link from '@/components/link'
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
@@ -493,6 +493,17 @@ export function CISetupWizard({
                   )}
                 </p>
               </div>
+              {scopeNamed && (
+                <Alert data-testid="ci-connect-scope-note">
+                  <Info />
+                  <AlertDescription>
+                    {t(
+                      'scans.ci.connect.scopeNote',
+                      'Connecting also adds these projects to your scope, so what their pipelines report is tracked in your inventory. You can see and remove the entries under Scope.'
+                    )}
+                  </AlertDescription>
+                </Alert>
+              )}
               {selfManaged && (
                 <p className="text-xs text-muted-foreground">
                   {t(
