@@ -12,6 +12,7 @@ import {
   DialogTrigger,
   focusDialogBody,
 } from '../dialog'
+import { I18nProvider } from '@/context/i18n-provider'
 
 function SplitDialog({ onOpenChange }: { onOpenChange?: (o: boolean) => void }) {
   const [open, setOpen] = useState(false)
@@ -167,5 +168,34 @@ describe('focusDialogBody', () => {
     await user.click(screen.getByRole('button', { name: 'Open' }))
     expect(screen.getByTestId('body')).toHaveFocus()
     expect(screen.getByRole('textbox', { name: 'Name' })).not.toHaveFocus()
+  })
+})
+
+describe('the dialog close button', () => {
+  it("is named in the reader's language", () => {
+    render(
+      <I18nProvider locale="vi">
+        <Dialog open>
+          <DialogContent>
+            <DialogTitle>Thêm sensor</DialogTitle>
+            <DialogDescription>Mô tả</DialogDescription>
+          </DialogContent>
+        </Dialog>
+      </I18nProvider>
+    )
+    expect(screen.getByRole('button', { name: 'Đóng' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Close' })).toBeNull()
+  })
+
+  it('keeps "Close" in English', () => {
+    render(
+      <Dialog open>
+        <DialogContent>
+          <DialogTitle>Add sensor</DialogTitle>
+          <DialogDescription>About</DialogDescription>
+        </DialogContent>
+      </Dialog>
+    )
+    expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument()
   })
 })

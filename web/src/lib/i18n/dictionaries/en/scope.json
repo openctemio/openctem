@@ -577,7 +577,7 @@
   "scope.refusal.label.guardrailed": "Held by a platform guardrail",
   "scope.refusal.label.invalid_target": "Not a valid target",
   "scope.refusal.label.low_impact": "Low-impact checks only",
-  "scope.refusal.label.monitor_only": "Monitor only",
+  "scope.refusal.label.monitor_only": "Watch only",
   "scope.refusal.label.needs_review": "Needs review",
   "scope.refusal.label.no_entry": "Not in scope",
   "scope.refusal.label.not_an_asset": "Not one of your assets",

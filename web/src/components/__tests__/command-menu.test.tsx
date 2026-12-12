@@ -79,6 +79,11 @@ describe('CommandMenu', () => {
     expect(push).toHaveBeenCalledWith('/scans?new=scan')
   })
 
+  it('the search field has a name of its own, not only a placeholder', () => {
+    render(<CommandMenu />)
+    expect(screen.getByRole('combobox', { name: 'Search or go to' })).toBeInTheDocument()
+  })
+
   it('> lists commands only', () => {
     perms = new Set(['scans:write', 'findings:read'])
     render(<CommandMenu />)

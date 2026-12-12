@@ -52,7 +52,7 @@ export const SCOPE_REFUSAL_TEXT = {
       'This name runs on third-party infrastructure; only passive and takeover checks apply.',
   },
   monitor_only: {
-    label: 'Monitor only',
+    label: 'Watch only',
     message: 'This asset is watched passively only.',
   },
   wildcard_only: {

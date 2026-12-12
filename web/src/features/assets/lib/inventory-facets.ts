@@ -36,7 +36,7 @@ export const ATTRIBUTION_FILTER_LABELS: Record<string, string> = {
   needs_review: 'Needs review',
   candidate: 'Candidate',
   dependency: 'Dependency',
-  monitor_only: 'Monitor only',
+  monitor_only: 'Watch only',
   rejected: 'Not ours',
   provider_address: 'Provider addresses',
 }

@@ -166,7 +166,7 @@ const kindFilters: { value: KindFilter; key: string; en: string }[] = [
 const roleFilters: { value: RoleFilter; key: string; en: string }[] = [
   { value: 'all', key: 'org.membersPage.filter.allRoles', en: 'All roles' },
   { value: 'owner', key: 'org.role.owner', en: 'Owner' },
-  { value: 'admin', key: 'org.role.admin', en: 'Admin' },
+  { value: 'admin', key: 'org.role.admin', en: 'Administrator' },
   { value: 'member', key: 'org.role.member', en: 'Member' },
   { value: 'viewer', key: 'org.role.viewer', en: 'Viewer' },
 ]
@@ -452,7 +452,7 @@ function EditUserRolesDialog({
   const teamRoleRank: Record<string, number> = { viewer: 0, member: 1, admin: 2, owner: 3 }
   const teamRoleLabel = (r: string) =>
     r === 'admin'
-      ? t('org.role.admin', 'Admin')
+      ? t('org.role.admin', 'Administrator')
       : r === 'viewer'
         ? t('org.role.viewer', 'Viewer')
         : r === 'owner'
@@ -521,7 +521,7 @@ function EditUserRolesDialog({
                         value="admin"
                         disabled={!canGrantAdmin && member?.role !== 'admin'}
                       >
-                        {t('org.role.admin', 'Admin')}
+                        {t('org.role.admin', 'Administrator')}
                       </SelectItem>
                     )}
                     <SelectItem value="member">{t('org.role.member', 'Member')}</SelectItem>
