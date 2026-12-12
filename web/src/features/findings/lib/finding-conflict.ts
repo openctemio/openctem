@@ -35,3 +35,45 @@ export function splitRowVersion<T extends object>(
   const { rowVersion, ...body } = arg
   return [body, rowVersion]
 }
+
+/** What the API says the finding is now, from a 409 FINDING_CHANGED. */
+export interface FindingConflictCurrent {
+  rowVersion?: number
+  status?: string
+  severity?: string
+  /** null: nobody is assigned now. */
+  assigneeId?: string | null
+}
+
+export function findingConflictCurrent(error: unknown): FindingConflictCurrent | undefined {
+  if (!isFindingChanged(error)) return undefined
+  const d = (error as ApiClientError).details as Record<string, unknown> | undefined
+  if (!d) return undefined
+  return {
+    rowVersion: typeof d.row_version === 'number' ? d.row_version : undefined,
+    status: typeof d.status === 'string' ? d.status : undefined,
+    severity: typeof d.severity === 'string' ? d.severity : undefined,
+    assigneeId: typeof d.assignee_id === 'string' ? d.assignee_id : null,
+  }
+}
+
+/**
+ * Runs a conditional finding write; when it is refused because the finding
+ * moved on but the field this write is about did not change (the person's
+ * own comment, a watcher, enrichment), sends it once more on the new version.
+ * A change of the field itself is a real conflict and is thrown as is.
+ */
+export async function writeOverUnrelatedChange<T>(
+  write: () => Promise<T>,
+  fieldUnchanged: (current: FindingConflictCurrent) => boolean,
+  adopt: (rowVersion: number) => void
+): Promise<T> {
+  try {
+    return await write()
+  } catch (error) {
+    const current = findingConflictCurrent(error)
+    if (!current || current.rowVersion === undefined || !fieldUnchanged(current)) throw error
+    adopt(current.rowVersion)
+    return await write()
+  }
+}

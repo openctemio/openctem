@@ -1,7 +1,7 @@
 /**
- * The drawer locks status, severity and assignee for findings people wrote
- * (pentest, bug bounty, red team, manual), the same rule as the page's
- * properties rail; scanner findings stay editable.
+ * The drawer locks status, severity and assignee for findings another module
+ * manages (pentest, bug bounty, red team), the same rule as the page's
+ * properties rail; scanner findings and findings added by hand stay editable.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen } from '@testing-library/react'
@@ -75,7 +75,7 @@ function open(source: string) {
 beforeEach(() => vi.clearAllMocks())
 
 describe('FindingDetailDrawer lock rules', () => {
-  it.each(['pentest', 'bug_bounty', 'red_team', 'manual'])(
+  it.each(['pentest', 'bug_bounty', 'red_team'])(
     'locks status, severity and assignee for a %s finding',
     (source) => {
       open(source)
@@ -85,8 +85,8 @@ describe('FindingDetailDrawer lock rules', () => {
     }
   )
 
-  it('leaves a scanner finding editable', () => {
-    open('sast')
+  it.each(['sast', 'manual'])('leaves a %s finding editable', (source) => {
+    open(source)
     expect(screen.getByTestId('status')).toBeEnabled()
     expect(screen.getByTestId('severity')).toBeEnabled()
     expect(screen.getByTestId('assignee')).toBeEnabled()

@@ -110,3 +110,58 @@ describe('useFindingTriage — optimistic concurrency', () => {
     expect(toast.info).not.toHaveBeenCalled()
   })
 })
+
+// UX-233: the person's own comment or watcher change moves the finding's
+// version too. That is not a conflict with a status, severity or assignee
+// write: the write goes again on the new version. Only a change of the same
+// field is reported as someone else's change.
+describe('useFindingTriage — changes elsewhere on the finding', () => {
+  it('a status move goes through when only another part of the finding changed', async () => {
+    updateStatus
+      .mockRejectedValueOnce(
+        new ApiClientError('changed', 'FINDING_CHANGED', 409, {
+          row_version: 12,
+          status: 'in_progress',
+        })
+      )
+      .mockResolvedValueOnce({ row_version: 13 })
+    const { result } = renderHook(() => useFindingTriage(target({ status: 'in_progress' })))
+
+    await act(async () => {
+      await result.current.changeStatus('confirmed')
+    })
+    expect(updateStatus).toHaveBeenCalledTimes(2)
+    expect(updateStatus.mock.calls[0][0].rowVersion).toBe(7)
+    expect(updateStatus.mock.calls[1][0].rowVersion).toBe(12)
+    expect(result.current.status).toBe('confirmed')
+    expect(toast.info).not.toHaveBeenCalled()
+  })
+
+  it('another status set meanwhile is a real conflict: nothing is written again', async () => {
+    updateStatus.mockRejectedValueOnce(
+      new ApiClientError('changed', 'FINDING_CHANGED', 409, { row_version: 12, status: 'resolved' })
+    )
+    const { result } = renderHook(() => useFindingTriage(target({ status: 'in_progress' })))
+
+    await act(async () => {
+      await result.current.changeStatus('confirmed')
+    })
+    expect(updateStatus).toHaveBeenCalledTimes(1)
+    expect(result.current.status).toBe('in_progress')
+    expect(toast.info).toHaveBeenCalledTimes(1)
+  })
+
+  it('a severity change goes through when the severity itself did not change', async () => {
+    updateSeverity
+      .mockRejectedValueOnce(
+        new ApiClientError('changed', 'FINDING_CHANGED', 409, { row_version: 12, severity: 'high' })
+      )
+      .mockResolvedValueOnce({ row_version: 13, severity: 'critical' })
+    const { result } = renderHook(() => useFindingTriage(target()))
+
+    await changeSeverityWithReason(result, 'critical')
+    expect(updateSeverity).toHaveBeenCalledTimes(2)
+    expect(updateSeverity.mock.calls[1][0].rowVersion).toBe(12)
+    expect(toast.info).not.toHaveBeenCalled()
+  })
+})
