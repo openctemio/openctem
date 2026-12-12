@@ -73,4 +73,25 @@ describe('CharterOutcome', () => {
     expect(screen.getByText('—')).toBeInTheDocument()
     expect(screen.queryByText('0%')).not.toBeInTheDocument()
   })
+
+  it('always says the criteria were measured on the whole organization', () => {
+    render(<CharterOutcome evaluation={evaluation} />)
+
+    expect(screen.getByTestId('outcome-measured-on')).toHaveTextContent(
+      'Measured on the whole organization'
+    )
+    // The cycle froze every asset: nothing to warn about.
+    expect(screen.queryByTestId('outcome-scope-warning')).not.toBeInTheDocument()
+  })
+
+  it('warns when the scope of the cycle is smaller than the organization', () => {
+    render(<CharterOutcome evaluation={evaluation} scopeNarrower />)
+
+    expect(screen.getByTestId('outcome-measured-on')).toBeInTheDocument()
+    const warning = screen.getByTestId('outcome-scope-warning')
+    expect(warning).toHaveTextContent('The scope of this cycle is smaller than the organization')
+    expect(warning).toHaveTextContent('including those outside this cycle')
+    // A notice, not an error: it does not interrupt a screen reader.
+    expect(warning).toHaveAttribute('role', 'status')
+  })
 })
