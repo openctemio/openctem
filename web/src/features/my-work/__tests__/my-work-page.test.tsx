@@ -208,7 +208,7 @@ describe('My Work page', () => {
 
   it('narrows Assigned to me to findings due in 72 hours with the quick chip', () => {
     renderPage()
-    fireEvent.click(screen.getByRole('button', { name: /SLA due in 72 hours\s*4/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Overdue or due in 72 hours\s*4/ }))
     expect(replace).toHaveBeenCalledWith('/my-work?due=72h', { scroll: false })
 
     search.value = 'due=72h'
@@ -221,8 +221,8 @@ describe('My Work page', () => {
     phone = true
     try {
       renderPage()
-      const chip = screen.getByRole('button', { name: /SLA due in 72 hours\s*4/ })
-      expect(chip.textContent).toContain('SLA due in 72 hours')
+      const chip = screen.getByRole('button', { name: /Overdue or due in 72 hours\s*4/ })
+      expect(chip.textContent).toContain('Overdue or due in 72 hours')
     } finally {
       phone = false
     }
@@ -381,7 +381,9 @@ describe('My Work page', () => {
     search.value = 'tab=review'
     renderPage()
     expect(screen.getByText('Nothing waits on you')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Next: review 4 findings due in 72 hours' }))
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Next: review 4 findings overdue or due in 72 hours' })
+    )
     expect(replace).toHaveBeenCalledWith('/my-work?due=72h', { scroll: false })
   })
 
