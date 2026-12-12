@@ -307,18 +307,18 @@ export function LegalSettingsForm({ settings, canEdit, onSaved }: LegalSettingsF
       >
         {emptyOnPages.length > 0 && (
           <div className="space-y-2" data-testid="legal-empty-fields">
-            <p className="text-sm font-medium">
+            <p className="text-card-title">
               {t(
                 'admin.legal.unfilledTitle',
                 'The built-in pages are on and these fields are empty:'
               )}
             </p>
-            <ul className="list-disc space-y-1 ps-5 text-sm">
+            <ul className="list-disc space-y-1 ps-5 text-body">
               {emptyOnPages.map((k) => (
                 <li key={k}>{label[k]}</li>
               ))}
             </ul>
-            <p className="text-muted-foreground text-sm">
+            <p className="text-muted-foreground text-body">
               {t(
                 'admin.legal.unfilledHint',
                 'Visitors read "to be confirmed" in their place. Cancel to fill them in, or confirm to publish the pages as they are.'
