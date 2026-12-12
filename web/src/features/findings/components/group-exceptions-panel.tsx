@@ -369,6 +369,13 @@ export function GroupExceptionSheet({
   // The four-eyes rule: someone else decides your own request.
   const own = !!batch?.requested_by && batch.requested_by === currentUserId
   const remaining = batch ? batch.approvals_required - batch.approvals_collected : 0
+  // The findings the decision still changes: a member left out is no longer
+  // part of it (the group's member_count keeps every member it started with).
+  const waiting = batch
+    ? batch.members
+      ? batch.members.filter((m) => m.status === 'pending').length
+      : batch.member_count
+    : 0
 
   const after = async () => {
     await Promise.all([mutate(), onDecided?.()])
@@ -691,7 +698,7 @@ export function GroupExceptionSheet({
                           'findingApprovals.group.approveAll',
                           'Approve {count, plural, one {# finding} other {# findings}}',
                           {
-                            count: batch.member_count,
+                            count: waiting,
                           }
                         )}
                   </Button>
@@ -748,7 +755,7 @@ export function GroupExceptionSheet({
         title={t(
           'findingApprovals.group.approveConfirmTitle',
           'Approve the exception for {count} findings?',
-          { count: batch?.member_count ?? 0 }
+          { count: waiting }
         )}
         desc={
           remaining > 1
@@ -759,7 +766,8 @@ export function GroupExceptionSheet({
               )
             : t(
                 'findingApprovals.group.approveConfirmDesc',
-                'This is the last approval needed: every finding in the group changes to the requested status now.'
+                'This is the last approval needed: {count, plural, one {the # finding still in the group changes} other {the # findings still in the group change}} to the requested status now.',
+                { count: waiting }
               )
         }
         confirmText={
