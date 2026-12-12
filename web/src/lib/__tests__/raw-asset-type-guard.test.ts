@@ -2,7 +2,8 @@
  * An asset type is shown in words ("Cloud account"), never as its code
  * ("cloud_account"): JSX renders it through getAssetTypeLabel
  * (features/assets/lib/asset-type-icon.ts). Found on emerging threats, the
- * duplicates queue and component usages with the full-coverage seed.
+ * duplicates queue and component usages with the full-coverage seed, and as
+ * `{asset.type}` in the asset pickers of teams, asset groups and findings.
  */
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative } from 'node:path'
@@ -20,13 +21,15 @@ function tsx(dir: string): string[] {
 }
 
 describe('raw asset type in JSX', () => {
-  it('renders no `{x.asset_type}` as text', () => {
+  it('renders no `{x.asset_type}` or `{asset.type}` as text', () => {
     const offenders = tsx(SRC).flatMap((file) =>
       readFileSync(file, 'utf8')
         .split('\n')
         .map((line, i) => ({ line, i }))
         .filter(({ line }) =>
-          /^\s*\{[\w.?]+\.asset_type\}\s*$|>\{[\w.?]+\.asset_type\}</.test(line)
+          /^\s*\{(?:[\w.?]+\.asset_type|asset\??\.type)\}\s*$|>\{(?:[\w.?]+\.asset_type|asset\??\.type)\}</.test(
+            line
+          )
         )
         .map(({ i }) => `${relative(SRC, file)}:${i + 1}`)
     )

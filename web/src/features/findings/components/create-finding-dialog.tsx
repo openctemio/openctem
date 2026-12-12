@@ -1,6 +1,7 @@
 'use client'
 
 import { useTranslation } from '@/context/i18n-provider'
+import { getAssetTypeLabel } from '@/features/assets/lib/asset-type-icon'
 import { useState, useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import {
@@ -353,8 +354,8 @@ export function CreateFindingDialog({ open, onOpenChange, onSuccess }: CreateFin
                               />
                               <div className="flex-1 min-w-0">
                                 <p className="truncate font-medium">{asset.name}</p>
-                                <p className="text-xs text-muted-foreground capitalize">
-                                  {asset.type}
+                                <p className="text-xs text-muted-foreground">
+                                  {getAssetTypeLabel(asset.type, t)}
                                 </p>
                               </div>
                             </CommandItem>
