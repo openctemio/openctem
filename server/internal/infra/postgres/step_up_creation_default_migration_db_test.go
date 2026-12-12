@@ -1,6 +1,7 @@
 package postgres
 
 import (
+	"context"
 	"database/sql"
 	"testing"
 
@@ -14,6 +15,7 @@ import (
 // off) and never changed it (no tenant.step_up_policy_changed audit row of
 // its own). Everything else stays as stored (docs/architecture/step-up-reauth.md).
 func TestStepUpCreationDefaultMigration_DB(t *testing.T) {
+	ctx := context.Background()
 	dir := "../../../migrations"
 	v := testdb.MigrationVersion(t, dir, "step_up_creation_default_sensitive_off")
 	db := testdb.EmptyDatabase(t, "step_up_default")
@@ -21,7 +23,7 @@ func TestStepUpCreationDefaultMigration_DB(t *testing.T) {
 
 	exec := func(q string, args ...any) {
 		t.Helper()
-		if _, err := db.Exec(q, args...); err != nil {
+		if _, err := db.ExecContext(ctx, q, args...); err != nil {
 			t.Fatalf("%s: %v", q, err)
 		}
 	}
@@ -55,13 +57,13 @@ func TestStepUpCreationDefaultMigration_DB(t *testing.T) {
 	different := tenant(other)
 	absent := tenant("")
 	// Another organization's audit row does not protect this one.
-	neighbour := tenant(oldDefault)
+	neighbor := tenant(oldDefault)
 	policyChanged(different, false)
 
 	stored := func(id shared.ID) sql.NullString {
 		t.Helper()
 		var s sql.NullString
-		if err := db.QueryRow(`SELECT (settings->'security'->'step_up')::text FROM tenants WHERE id = $1`, id.String()).Scan(&s); err != nil {
+		if err := db.QueryRowContext(ctx, `SELECT (settings->'security'->'step_up')::text FROM tenants WHERE id = $1`, id.String()).Scan(&s); err != nil {
 			t.Fatal(err)
 		}
 		return s
@@ -72,7 +74,7 @@ func TestStepUpCreationDefaultMigration_DB(t *testing.T) {
 			return false
 		}
 		var eq bool
-		if err := db.QueryRow(`SELECT $1::jsonb = $2::jsonb`, got.String, want).Scan(&eq); err != nil {
+		if err := db.QueryRowContext(ctx, `SELECT $1::jsonb = $2::jsonb`, got.String, want).Scan(&eq); err != nil {
 			t.Fatal(err)
 		}
 		return eq
@@ -84,7 +86,7 @@ func TestStepUpCreationDefaultMigration_DB(t *testing.T) {
 			want string
 		}{
 			"old default, never changed":          {untouchedDefault, migrated},
-			"old default of another organization": {neighbour, migrated},
+			"old default of another organization": {neighbor, migrated},
 			"old default with a change audit row": {chosen, oldDefault},
 			"old default, audit row by resource":  {chosenByResource, oldDefault},
 			"a different stored policy":           {different, other},
@@ -97,13 +99,13 @@ func TestStepUpCreationDefaultMigration_DB(t *testing.T) {
 			t.Errorf("%s: no stored policy must stay absent, got %s", round, got.String)
 		}
 		var mfa bool
-		if err := db.QueryRow(`SELECT (settings->'security'->>'mfa_required')::boolean FROM tenants WHERE id = $1`, untouchedDefault.String()).Scan(&mfa); err != nil || !mfa {
+		if err := db.QueryRowContext(ctx, `SELECT (settings->'security'->>'mfa_required')::boolean FROM tenants WHERE id = $1`, untouchedDefault.String()).Scan(&mfa); err != nil || !mfa {
 			t.Errorf("%s: the other security settings must stay: mfa_required=%v err=%v", round, mfa, err)
 		}
 	}
 
 	var auditBefore int
-	if err := db.QueryRow(`SELECT count(*) FROM audit_logs`).Scan(&auditBefore); err != nil {
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM audit_logs`).Scan(&auditBefore); err != nil {
 		t.Fatal(err)
 	}
 	testdb.Migrate(t, db, dir, v, v, false)
@@ -111,7 +113,7 @@ func TestStepUpCreationDefaultMigration_DB(t *testing.T) {
 	testdb.Migrate(t, db, dir, v, v, false) // idempotent
 	check("up again")
 	var auditAfter int
-	if err := db.QueryRow(`SELECT count(*) FROM audit_logs`).Scan(&auditAfter); err != nil {
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM audit_logs`).Scan(&auditAfter); err != nil {
 		t.Fatal(err)
 	}
 	if auditAfter != auditBefore {
