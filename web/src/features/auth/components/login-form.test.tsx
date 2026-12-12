@@ -9,6 +9,7 @@
 import { configure, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { formatLockedUntil } from '@/lib/api/locked-until'
 
 import { LoginForm } from './login-form'
 import { useAuthProviders, useEmailUnavailable } from '../api/use-auth-providers'
@@ -307,6 +308,43 @@ describe('LoginForm two-factor step', () => {
     expect(await screen.findByTestId('login-notice')).toHaveTextContent(
       'This organization is suspended. Contact support.'
     )
+  })
+
+  // UX-209: the second-factor miss that locks the account (the password was
+  // right, so the lock is known to this person) says until when; the
+  // password step never says "locked" but explains the lock after a few
+  // refusals, for every account alike.
+  it('says until when a lock that the second-factor step caused ends', async () => {
+    loginAction.mockResolvedValueOnce({ success: true, mfaRequired: true, mfaPurpose: 'verify' })
+    const until = new Date(Date.now() + 15 * 60 * 1000)
+    verifyMfaAction.mockResolvedValueOnce({
+      success: false,
+      code: 'ACCOUNT_LOCKED',
+      lockedUntil: until.toISOString(),
+      error: 'SERVER SENTENCE',
+    })
+    const user = await signIn()
+    await user.type(await screen.findByLabelText('Authentication code'), '000000')
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('Too many attempts on this account. Try again after')
+    expect(alert).toHaveTextContent(formatLockedUntil(until.toISOString()) as string)
+    expect(alert).not.toHaveTextContent('SERVER SENTENCE')
+  })
+
+  it('explains the temporary lock after repeated refused passwords', async () => {
+    loginAction.mockResolvedValue({ success: false, code: 'INVALID_CREDENTIALS', error: 'x' })
+    const user = await signIn()
+    expect(await screen.findByTestId('login-notice')).not.toHaveTextContent('lock')
+    await user.click(screen.getByRole('button', { name: /sign in/i }))
+    await waitFor(() => expect(loginAction).toHaveBeenCalledTimes(2))
+    await user.click(screen.getByRole('button', { name: /sign in/i }))
+    await waitFor(() =>
+      expect(screen.getByTestId('login-notice')).toHaveTextContent(
+        'Several failed attempts lock an account for a few minutes'
+      )
+    )
+    expect(screen.getByTestId('login-notice')).toHaveTextContent('Invalid email or password.')
+    loginAction.mockReset()
   })
 
   it('forced enrollment: QR, code, recovery codes, then continue', async () => {

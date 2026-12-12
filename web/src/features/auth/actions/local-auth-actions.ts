@@ -139,6 +139,11 @@ export interface LoginResult {
   error?: string
   /** The API's error code, e.g. CAPTCHA_REQUIRED. */
   code?: string
+  /**
+   * ACCOUNT_LOCKED after the password was right (the second-factor step): when
+   * the lock ends (RFC 3339). The password step never says "locked".
+   */
+  lockedUntil?: string
   /** The API's HTTP status when it refused the call; 0 when it did not answer. */
   status?: number
   /** The API's Retry-After header (seconds or an HTTP date) on a refusal. */
@@ -265,6 +270,8 @@ async function backendFetchWithMeta<T>(
     const errorData = await response.json().catch(() => ({ message: response.statusText }))
     const err = new Error(errorData.message || errorData.error || `HTTP ${response.status}`)
     if (typeof errorData.code === 'string') (err as Error & { code?: string }).code = errorData.code
+    const until = errorData.details?.params?.until
+    if (typeof until === 'string') (err as Error & { lockedUntil?: string }).lockedUntil = until
     ;(err as Error & { status?: number }).status = response.status
     const retryAfter = response.headers.get('Retry-After')
     if (retryAfter) (err as Error & { retryAfter?: string }).retryAfter = retryAfter
@@ -630,6 +637,12 @@ function errorCode(error: unknown): string | undefined {
   return typeof code === 'string' ? code : undefined
 }
 
+/** When a lockout the person already knows about ends (ACCOUNT_LOCKED only). */
+function errorLockedUntil(error: unknown): string | undefined {
+  const until = (error as { lockedUntil?: unknown } | null)?.lockedUntil
+  return typeof until === 'string' ? until : undefined
+}
+
 const MFA_EXPIRED_MESSAGE = 'Your sign-in expired. Please enter your password again.'
 
 /**
@@ -669,6 +682,7 @@ export async function verifyMfaAction(input: {
       success: false,
       error: error instanceof Error ? error.message : 'Verification failed',
       code: errorCode(error),
+      lockedUntil: errorLockedUntil(error),
     }
   }
 }

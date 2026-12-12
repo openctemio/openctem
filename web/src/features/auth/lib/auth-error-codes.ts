@@ -10,6 +10,9 @@ import type { Translate } from '@/lib/api/error-message'
 
 import type { LoginErrorCode } from './login-error'
 
+export { lockedUntilVars } from '@/lib/api/locked-until'
+import { LOCKED_UNTIL_KEY } from '@/lib/api/locked-until'
+
 /** Every code the sign-in API can answer with. Kept in step with the API table by a test. */
 export const AUTH_ERROR_CODES = [
   'INVALID_CREDENTIALS',
@@ -125,6 +128,7 @@ export function describeAuthCode(
   vars?: Parameters<Translate>[2]
 ): string | undefined {
   if (!code || !KNOWN.has(code)) return undefined
+  if (code === 'ACCOUNT_LOCKED' && vars?.until) return t(LOCKED_UNTIL_KEY, undefined, vars)
   return t(`errors.auth.${code}`, undefined, vars)
 }
 

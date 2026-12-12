@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { formatLockedUntil } from '@/lib/api/locked-until'
 
 import { getDictionary, translate } from '@/lib/i18n'
 
@@ -151,6 +152,21 @@ describe('describeApiError', () => {
     // A caller's own sentence in a plain Error is kept.
     expect(describeApiError(new Error('Pick a sensor first.'), tEn).message).toBe(
       'Pick a sensor first.'
+    )
+  })
+
+  // UX-209: a signed-in dialog names the end of a lockout, in local time; a
+  // lockout without an end keeps the plain sentence.
+  it('words a lockout with its end time', () => {
+    const until = new Date(Date.now() + 15 * 60 * 1000)
+    const err = new ApiClientError('x', 'ACCOUNT_LOCKED', 403, {
+      params: { until: until.toISOString() },
+    })
+    const msg = describeApiError(err, tEn).message
+    expect(msg).toContain('Too many attempts on this account. Try again after')
+    expect(msg).toContain(formatLockedUntil(until.toISOString()) as string)
+    expect(describeApiError(new ApiClientError('x', 'ACCOUNT_LOCKED', 403), tEn).message).toBe(
+      'This account is locked after too many failed attempts. Try again later or reset your password.'
     )
   })
 

@@ -29,7 +29,7 @@ func (s *AuthService) VerifyFreshTOTP(ctx context.Context, userID, code string) 
 		return ErrStepUpFailed
 	}
 	if u.IsLocked() {
-		return ErrAccountLocked
+		return accountLocked(u)
 	}
 	f, err := s.mfaRepo.GetFactor(ctx, u.ID())
 	if errors.Is(err, mfa.ErrFactorNotFound) || (err == nil && !f.Enabled) {

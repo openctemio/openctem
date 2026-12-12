@@ -19,6 +19,7 @@ import { getDictionary, translate, type TranslateVars } from '@/lib/i18n'
 
 import { ApiClientError, APPROVAL_REQUIRED_CODE, isReadOnlyModuleError } from './error-handler'
 import { describePermissionDenied } from './permission-denied'
+import { LOCKED_UNTIL_KEY, formatLockedUntil } from './locked-until'
 
 // Joins regex alternatives; not a text separator.
 const REGEX_ALTERNATION = '|'
@@ -154,6 +155,15 @@ export function describeCode(
   params?: TranslateVars
 ): ErrorDescription | undefined {
   if (!code || !/^[A-Z][A-Z0-9_]*$/.test(code)) return undefined
+  if (code === 'ACCOUNT_LOCKED') {
+    // A lockout the person already knows about says until when; the end
+    // arrives as RFC 3339 and is shown in their own time.
+    const until = formatLockedUntil(typeof params?.until === 'string' ? params.until : undefined)
+    return {
+      code,
+      message: until ? t(LOCKED_UNTIL_KEY, undefined, { until }) : t('errors.auth.ACCOUNT_LOCKED'),
+    }
+  }
   const key = `errors.${code}`
   if (!has(t, key)) return undefined
   const actionKey = `${key}.action`

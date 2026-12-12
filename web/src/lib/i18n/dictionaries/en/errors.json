@@ -192,6 +192,7 @@
   "errors.auth.USE_ADMIN_CONSOLE": "This account signs in on the admin console.",
   "errors.copyReference": "Copy reference",
   "errors.generic": "Could not complete this. Try again.",
+  "errors.lockedUntil": "Too many attempts on this account. Try again after {until}, or reset your password.",
   "errors.network": "Could not reach the server. Check your connection and try again.",
   "errors.reference": "Reference: {id}",
   "errors.routeError.back": "Go back",

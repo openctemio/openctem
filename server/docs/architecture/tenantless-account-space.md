@@ -45,7 +45,19 @@ failure (`AUTH_MAX_LOGIN_ATTEMPTS`, 5) locks for `AUTH_LOCKOUT_DURATION`
 (15 min); each further run of N failures doubles the lock, capped at 24 h.
 Wrong TOTP, step-up and password-change attempts share the counter, which is
 reset only by a complete sign-in. A locked account still answers
-`INVALID_CREDENTIALS` on `/login`.
+`INVALID_CREDENTIALS` on `/login`, the right password included: that answer
+must not tell a guesser which guess was right or that the address has an
+account. After three refused passwords in one tab the sign-in page adds, for
+every account alike, that repeated failures lock an account for a few minutes.
+
+Where the lock is already known to the person asking, `403 ACCOUNT_LOCKED`
+carries its end in `details.params.until` (RFC 3339, UTC) and the console
+says "Too many attempts on this account. Try again after <local time>, or
+reset your password.": the second-factor step of a sign-in (the password was
+right; the miss that locks the account answers so at once instead of
+`MFA_CODE_INVALID`), step-up, changing the password, the account security
+dialogs and the sign-in method links (`auth.AccountLockedError`,
+`handler.writeAccountLocked`).
 
 ## States
 
