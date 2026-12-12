@@ -11,6 +11,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"errors"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -642,6 +643,40 @@ func TestRecoveryCodes(t *testing.T) {
 	}
 	if _, _, err := w.svc.RecoveryLogin(ctx, res.PendingToken, codes[1], client); !errors.Is(err, admin.ErrInvalidRecoveryCode) {
 		t.Fatalf("old code after regenerate: %v", err)
+	}
+}
+
+// Recovery codes are a factor of their own: a console without security keys
+// (no ADMIN_PUBLIC_URL, so no relying party) still generates them, offers
+// them at sign-in and accepts one. Before, generating answered
+// WEBAUTHN_UNAVAILABLE and an administrator who lost the phone had no way in.
+func TestRecoveryCodesWithoutSecurityKeys(t *testing.T) {
+	h := newHarness(t)
+	ctx := context.Background()
+	h.svc.SetFactorStore(newFakeFactors(), &fakeSettings{state: map[string]platformsetting.State{}})
+	if h.svc.WebAuthnEnabled() {
+		t.Fatal("no relying party: security keys must stay off")
+	}
+	h.enroll(t)
+	codes, err := h.svc.GenerateRecoveryCodes(ctx, h.admin, client)
+	if err != nil || len(codes) != admin.RecoveryCodeCount {
+		t.Fatalf("codes %v %v", codes, err)
+	}
+	st, err := h.svc.FactorStatus(ctx, h.admin)
+	if err != nil || st.RecoveryCodesLeft != admin.RecoveryCodeCount || st.WebAuthnCount != 0 {
+		t.Fatalf("status %+v %v", st, err)
+	}
+	res, _ := h.svc.Start(ctx, refresh, password, client)
+	if !slices.Contains(res.Methods, MethodRecoveryCode) || slices.Contains(res.Methods, MethodWebAuthn) {
+		t.Fatalf("methods %v", res.Methods)
+	}
+	if _, _, err := h.svc.RecoveryLogin(ctx, res.PendingToken, codes[0], client); err != nil {
+		t.Fatalf("recovery: %v", err)
+	}
+	// Security keys stay unavailable without the relying party.
+	res, _ = h.svc.Start(ctx, refresh, password, client)
+	if _, err := h.svc.BeginWebAuthnLogin(ctx, res.PendingToken); !errors.Is(err, admin.ErrWebAuthnUnavailable) {
+		t.Fatalf("security key sign-in without a relying party: %v", err)
 	}
 }
 

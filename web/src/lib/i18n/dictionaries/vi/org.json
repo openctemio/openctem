@@ -251,6 +251,8 @@
   "org.copyId": "Sao chép mã tổ chức",
   "org.create": "Tạo tổ chức",
   "org.createTeam.create": "Tạo tổ chức",
+  "org.createTeam.created": "Đã tạo {name}",
+  "org.createTeam.createdNeedsTwoFactor": "Đã tạo {name}. Chủ sở hữu dùng xác thực hai lớp: hãy thiết lập ngay để mở tổ chức.",
   "org.createTeam.creating": "Đang tạo tổ chức…",
   "org.createTeam.description": "Mô tả",
   "org.createTeam.descriptionPlaceholder": "Tổ chức này phụ trách việc gì?",

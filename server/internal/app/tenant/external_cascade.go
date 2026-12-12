@@ -33,6 +33,13 @@ type HomedLister interface {
 // person: their external memberships elsewhere are suspended, and, because
 // the organization that owns their identity let them go, every session ends.
 func (s *TenantService) homeAccessEnded(ctx context.Context, home shared.ID, user shared.ID) {
+	s.homeAccessEndedBy(ctx, home, user, true)
+}
+
+// homeAccessEndedBy is homeAccessEnded; endSessions is false when the person
+// left their home organization on their own (their memberships it vouched for
+// are still suspended, but nobody is signing them out).
+func (s *TenantService) homeAccessEndedBy(ctx context.Context, home shared.ID, user shared.ID, endSessions bool) {
 	uid := user
 	n := s.suspendHomed(ctx, tenantdom.HomedFilter{Home: home, User: &uid}, tenantdom.SuspendedReasonHomeAccessEnded,
 		notificationdom.Msg("trust.home_access_ended"),
@@ -46,7 +53,7 @@ func (s *TenantService) homeAccessEnded(ctx context.Context, home shared.ID, use
 				WithMetadata("user_id", user.String()).
 				WithMetadata("external_memberships_suspended", n))
 	}
-	if s.homeOf(ctx, user) == home && s.sessionService != nil {
+	if endSessions && s.homeOf(ctx, user) == home && s.sessionService != nil {
 		if err := s.sessionService.RevokeAllSessions(ctx, user.String(), ""); err != nil {
 			s.logger.Warn("failed to revoke sessions after the home organization cut a person", "error", err)
 		}

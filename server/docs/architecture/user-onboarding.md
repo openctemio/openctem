@@ -49,9 +49,22 @@ sequenceDiagram
     W->>H: POST /api/v1/auth/create-first-team (crossSite, registerRL, refresh token)
     S->>S: selfServiceTenantCreation else 403 ORGANIZATION_CREATION_DISABLED
     S->>DB: CreateWithOwner (tenants + owner membership), audit tenant.created
-    S->>S: enforceMFAPolicy after the organization exists - 403 MFA_ENROLLMENT_REQUIRED, no token
-    S-->>W: spend refresh token (no grace), owner access token
+    S->>S: apply module_preset_id (the starting set picked on the form), best effort
+    S->>S: enforceMFAPolicy after the organization exists
+    S-->>W: spend refresh token (no grace), rotated refresh token + owner access token
+    S-->>W: or, owner needs 2FA: 201 mfa_required, rotated refresh token, no access token
 ```
+
+The starting set picked on the create form (`module_preset_id`, a preset of
+`pkg/domain/module/presets.go`) travels with the create request on both
+create-first-team and `POST /tenants`; an unknown id is refused (400) before
+anything is created. When the new organization requires two-factor
+authentication from its owner, create-first-team answers 201 with
+`mfa_required: true` and no access token: the session stays signed in (it was
+valid before and opens no organization without the factor), and the web
+continues to `/two-factor-setup?org=<id>`, which completes the factor in place
+through `POST /auth/mfa/enroll/session` (that step still asks for a sign-in
+within the last 15 minutes) and then opens the organization.
 
 Invitation accept (`POST /api/v1/invitations/accept-with-refresh`, account
 with no organization yet):
@@ -357,7 +370,10 @@ organization's request id answers 404. Audited: `join_request.created`,
 ### Request access
 
 When the policy is `admin_only` with `request_access` on, the "not set up"
-page offers **Request access** (`/request-access`, en/vi):
+page, the sign-in page ("Need access? Request access", in place of the sign-up
+link) and the closed `/register` page offer **Request access**
+(`/request-access`, en/vi). `GET /auth/providers` reports the switch as
+`request_access`:
 
 - `POST /api/v1/auth/access-requests` `{company, email, note, captcha_token?}`
   (public, registration rate limit) answers 202 with one message for every
@@ -378,6 +394,10 @@ page offers **Request access** (`/request-access`, en/vi):
   email that already has an account becomes owner only when the requester
   confirmed the address (without SMTP nothing is confirmed, so the approval is
   refused with 409); that account is emailed that the request was approved.
+  A requester with no account (the usual case) is not mistaken for the
+  approving administrator: the self-approval check treats "no such account"
+  as a different person. Any other failure leaves the request pending and the
+  dialog says so.
   **Reject** sends a neutral email to a confirmed requester.
 - Retention (`access-request-retention` controller, hourly): unconfirmed
   requests are deleted after 24 hours, decided ones after 90 days.
@@ -662,6 +682,15 @@ as a tombstone. The only active owner is refused (transfer ownership or
 delete the organization first); someone who still owns assignable work is
 refused with "ask an administrator to offboard you" (nothing is reassigned
 without an administrator). Audited `member.left`; administrators notified.
+
+Leaving is not a sign-out. That organization's access ends at once (the
+membership is re-checked on every tenant request, token exchange and refresh,
+and its permission and membership caches are dropped), and the sessions that
+organization's identity provider signed in end with it. The person's other
+sessions stay, also when no organization is left: the web opens the next
+organization, or the account space (`/account/organizations`). Leaving the
+organization that owns the person's e-mail domain still suspends the
+memberships it vouched for elsewhere, without ending sessions.
 
 ### Delete my account
 
