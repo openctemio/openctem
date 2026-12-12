@@ -48,7 +48,7 @@ import {
 import { claimConflicts } from '../lib/claim-conflicts'
 import { ClaimConflictStep } from './claim-conflict-step'
 import { Skeleton } from '@/components/ui/skeleton'
-import { useAuthStore } from '@/stores/auth-store'
+import { useMyUserId } from '@/hooks/use-my-user-id'
 import { queryApi, type ParseResult } from '@/features/query/api/query-api'
 import { QueryPreviewPanel } from './query-preview-panel'
 import { apiMessage } from './suggestions-inbox'
@@ -88,7 +88,7 @@ export function CreateTaskFromQueryDialog({
   const { t } = useTranslation()
   const router = useRouter()
   const owners = useOwnerNames()
-  const me = useAuthStore((s) => s.user?.id)
+  const me = useMyUserId()
   const revalidate = useRevalidateHub()
   const [query, setQuery] = useState('')
   // The box takes the short form too; tasks store the long form the
