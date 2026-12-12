@@ -52,3 +52,39 @@ describe('ErrorState message', () => {
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull()
   })
 })
+
+describe('ErrorState for a record that is not there', () => {
+  it('says so in plain words and leads back to the list the page names', () => {
+    render(
+      <ErrorState
+        title="the task"
+        error={apiError('task not found', 404)}
+        onRetry={() => {}}
+        back={{ href: '/remediation/tasks', label: 'Back to tasks' }}
+      />
+    )
+    expect(screen.getByText("Couldn't find the task")).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'It may have been deleted, the link may be out of date, or it may be outside what you can see.'
+      )
+    ).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Back to tasks' })).toHaveAttribute(
+      'href',
+      '/remediation/tasks'
+    )
+    expect(screen.queryByText('task not found')).toBeNull()
+    expect(screen.queryByRole('button', { name: /retry/i })).toBeNull()
+  })
+
+  it('offers no way back on a failure that is not a missing record', () => {
+    render(
+      <ErrorState
+        title="the task"
+        error={apiError('internal', 500)}
+        back={{ href: '/remediation/tasks', label: 'Back to tasks' }}
+      />
+    )
+    expect(screen.queryByRole('link', { name: 'Back to tasks' })).toBeNull()
+  })
+})

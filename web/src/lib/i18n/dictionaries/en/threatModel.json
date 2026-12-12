@@ -75,6 +75,8 @@
   "threatModel.table.evidence": "Evidence",
   "threatModel.table.finding": "Finding",
   "threatModel.table.mitigation": "Mitigation",
+  "threatModel.table.noThreatsDescription": "Refresh the model once attack paths and attacker profiles are available.",
+  "threatModel.table.noThreatsTitle": "No threats in this model yet",
   "threatModel.table.score": "Score",
   "threatModel.table.status": "Status",
   "threatModel.table.tactic": "Tactic",

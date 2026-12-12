@@ -75,6 +75,8 @@
   "threatModel.table.evidence": "Bằng chứng",
   "threatModel.table.finding": "Phát hiện",
   "threatModel.table.mitigation": "Biện pháp giảm thiểu",
+  "threatModel.table.noThreatsDescription": "Làm mới mô hình khi đã có đường tấn công và hồ sơ kẻ tấn công.",
+  "threatModel.table.noThreatsTitle": "Mô hình này chưa có mối đe dọa nào",
   "threatModel.table.score": "Điểm",
   "threatModel.table.status": "Trạng thái",
   "threatModel.table.tactic": "Chiến thuật",

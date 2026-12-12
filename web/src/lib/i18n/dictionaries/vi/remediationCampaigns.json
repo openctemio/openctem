@@ -84,6 +84,7 @@
   "remediationCampaigns.empty.description": "Tạo chiến dịch để đưa một nhóm tác vụ khắc phục về cùng một hạn chót, với một người phụ trách.",
   "remediationCampaigns.empty.filtered": "Không có chiến dịch khớp bộ lọc",
   "remediationCampaigns.empty.filteredHint": "Bỏ một bộ lọc hoặc tìm chiến dịch khác.",
+  "remediationCampaigns.empty.readOnly": "Danh sách này gồm các chiến dịch trong phạm vi dữ liệu bạn được xem. Tạo chiến dịch cần quyền thay đổi việc khắc phục: hãy hỏi chủ sở hữu hoặc quản trị viên.",
   "remediationCampaigns.empty.title": "Chưa có chiến dịch",
   "remediationCampaigns.filter.active": "Đang chạy",
   "remediationCampaigns.filter.all": "Tất cả",

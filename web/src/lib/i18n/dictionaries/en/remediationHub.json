@@ -63,6 +63,7 @@
   "remediationHub.deadline.source.manual": "Set on the task (only tightens)",
   "remediationHub.deadline.source.member": "Earliest finding SLA",
   "remediationHub.detail.autoNext": "Go to the next open finding after an action",
+  "remediationHub.detail.backToTasks": "Back to tasks",
   "remediationHub.detail.cancel": "Cancel task",
   "remediationHub.detail.counts.closed": "Closed",
   "remediationHub.detail.counts.fixApplied": "Fix applied",

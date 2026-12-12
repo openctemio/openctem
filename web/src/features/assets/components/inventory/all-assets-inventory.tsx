@@ -1001,6 +1001,9 @@ export function AllAssetsInventory({ viewSwitcher }: { viewSwitcher?: ReactNode 
               total={total}
               capped={totalCapped}
               loading={isFirstLoad}
+              // A list that failed to load has no count: "0 assets" over
+              // "Couldn't load assets" would say the inventory is empty.
+              failed={isError}
               label={
                 totalCapped
                   ? t('assets.filters.resultsCapped', '{count}+ assets', {
