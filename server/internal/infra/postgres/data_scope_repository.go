@@ -245,14 +245,15 @@ func (r *DataScopeRepository) FindingIDsOwnedViaTask(ctx context.Context, tenant
 	return out, rows.Err()
 }
 
-// FindingPentestAccess reports whether a finding is a pentest finding and the
-// user's role in its campaign, in one query. A user id that is not a uuid has
-// no role.
+// FindingPentestAccess reports whether a finding is a pentest finding, the
+// user's role in its campaign and whether the finding was published to the
+// campaign client, in one query. A user id that is not a uuid has no role.
 func (r *DataScopeRepository) FindingPentestAccess(ctx context.Context, tenantID, findingID shared.ID, userID string) (datascope.PentestFindingAccess, error) {
 	var (
 		source, status string
 		campaign       sql.NullString
 		role           sql.NullString
+		published      bool
 	)
 	var uid any
 	if _, err := shared.IDFromString(userID); err == nil {
@@ -260,9 +261,10 @@ func (r *DataScopeRepository) FindingPentestAccess(ctx context.Context, tenantID
 	}
 	err := r.db.QueryRowContext(ctx,
 		`SELECT f.source, f.status, f.pentest_campaign_id::text,
-		        `+campaignaccess.RoleSQL("f.tenant_id", "f.pentest_campaign_id", "$3::uuid")+`
+		        `+campaignaccess.RoleSQL("f.tenant_id", "f.pentest_campaign_id", "$3::uuid")+`,
+		        `+campaignaccess.PublishedToClientSQL("f")+`
 		 FROM findings f WHERE f.id = $1 AND f.tenant_id = $2`,
-		findingID.String(), tenantID.String(), uid).Scan(&source, &status, &campaign, &role)
+		findingID.String(), tenantID.String(), uid).Scan(&source, &status, &campaign, &role, &published)
 	if errors.Is(err, sql.ErrNoRows) {
 		return datascope.PentestFindingAccess{}, nil
 	}
@@ -270,11 +272,12 @@ func (r *DataScopeRepository) FindingPentestAccess(ctx context.Context, tenantID
 		return datascope.PentestFindingAccess{}, fmt.Errorf("lookup finding campaign access: %w", err)
 	}
 	return datascope.PentestFindingAccess{
-		Found:       true,
-		Pentest:     source == string(vulnerability.FindingSourcePentest),
-		HasCampaign: campaign.Valid,
-		Status:      status,
-		Role:        role.String,
+		Found:             true,
+		Pentest:           source == string(vulnerability.FindingSourcePentest),
+		HasCampaign:       campaign.Valid,
+		Status:            status,
+		Role:              role.String,
+		PublishedToClient: published,
 	}, nil
 }
 

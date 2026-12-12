@@ -305,7 +305,7 @@ Details: [api-keys.md](./api-keys.md).
 
 | Endpoint | Permission Required |
 |----------|---------------------|
-| `GET /api/v1/assets` | `assets:read`; the open-findings numbers of each asset (list, detail, quick view), the `has_findings` and `finding_count` filters and the sort on the count follow the findings list's pentest member rule: a member counts a pentest finding only when on its campaign (no draft or in-review one for its client role), so neither the number, a filter nor the order reveals one; an administrator counts every finding |
+| `GET /api/v1/assets` | `assets:read`; the open-findings numbers of each asset (list, detail, quick view), the `has_findings` and `finding_count` filters and the sort on the count follow the findings list's pentest member rule: a member counts a pentest finding only when on its campaign (for its client role, only one published to them), so neither the number, a filter nor the order reveals one; an administrator counts every finding |
 | `GET /api/v1/assets/{id}` | `assets:read` |
 | `POST /api/v1/assets` | `assets:write`. A name (or correlated address) that already exists in the organization is a 409 and changes nothing; `details.existing_asset_id` is set only when that asset is in the caller's data scope, otherwise the conflict is generic. Another organization's assets never match. Ingest keeps its own merge path. |
 | `PUT /api/v1/assets/{id}` | `assets:write`. Lowering exposure or criticality is decided under the organization's approval policy when it would drop an open P0/P1 finding on the asset (202, the lowered fields wait; [asset risk governance](asset-risk-governance.md)) |
@@ -1557,11 +1557,21 @@ and the lead role):
 | tester | everything in the campaign | creates findings; edits, changes status of and retests own or assigned findings; evidence on those; checklist results |
 | reviewer | everything in the campaign | status, edits and retests on any finding (no delete) |
 | observer | everything in the campaign | nothing |
-| client | the campaign, its team, its **published** findings (never draft or in review) and its **delivered** reports | nothing |
+| client | the campaign, its team, the findings **published** to them and its **delivered** reports | nothing |
+
+A finding is published to the client once a reviewer or the lead confirms
+it, and stays published when it later moves on (in progress, fixed, retested,
+closed as a false positive or accepted). A draft, a finding in review, and a
+finding decided before it was ever confirmed (rejected as a false positive,
+accepted or marked a duplicate straight from draft or review) stay with the
+team. The one rule is `campaignaccess.PublishedToClientSQL`: not a draft or in
+review, and either in a status reached only through confirmed or with a
+recorded move to confirmed in the finding's status history
+(`finding_activities`). Every client read below applies it, and a finding it
+leaves out answers 404 exactly like a finding that does not exist.
 
 A client reads the campaign's stats (`GET /pentest/campaigns/{id}/stats`)
-counted over published findings only (drafts, findings in review and their
-retests are left out); the campaign's own finding counts and progress stay
+counted over the findings published to them only (and their retests); the campaign's own finding counts and progress stay
 hidden from a client (they include unpublished work). A client gets no other
 campaign-wide read: no exports, no campaign attachments and no
 report-writing (MCP) tools. Of the reports, a client lists, reads and
@@ -1580,7 +1590,7 @@ so the asset data scope cannot decide who sees it. For `source = pentest`,
 campaign membership replaces the data scope on `GET /findings/{id}`, its
 comments, comment reactions, activity, the live `finding:{id}` channel and the
 MCP per-finding tools and prompts: the team sees every finding of its
-campaign, a client the published ones, anyone else gets 404; admins pass.
+campaign, a client the ones published to them, anyone else gets 404; admins pass.
 
 The same rule is enforced in `middleware.DataScopeGuard` for **every** route
 under `/findings/{id}/**`, not only the ones above. In the server the guard's
@@ -1590,13 +1600,13 @@ enforcer applies the same rule through `Enforcer.AssertFindingCampaign`. The
 routes covered: AI triage (latest, history,
 a result by id, and sending the finding to the model), approvals, ticket
 links and holds, the priority explanation and any route added later. A
-non-member, a client on an unpublished finding, or a non-admin on a pentest
+non-member, a client on a finding never published to them, or a non-admin on a pentest
 finding without a campaign gets 404 before the handler runs. A lookup error
 denies. The bulk AI triage request applies the rule to each finding it names
 (reported as "finding not found"), and so does a triage result read by its
 id. Approvals follow their finding outside `/findings/{id}` too: the
 `/approvals` list (rows and per-status counts) keeps a pentest finding's
-approvals for its campaign team (a client: published findings), and approve,
+approvals for its campaign team (a client: findings published to them), and approve,
 reject, cancel, remind, self-approve and the group-exception decisions refuse
 a caller who cannot open the finding with 404.
 
