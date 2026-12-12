@@ -75,6 +75,12 @@ interface LoginFormProps extends React.HTMLAttributes<HTMLFormElement> {
   redirectTo?: string
 
   /**
+   * The address to start with, when the page that sent the visitor here knows
+   * it (the account just created, an invitation). Only fills the field.
+   */
+  defaultEmail?: string
+
+  /**
    * Whether to show social login buttons (Google, GitHub, Microsoft)
    * @default true
    */
@@ -109,6 +115,15 @@ function hardNavigate(url: string, signedIn?: string) {
 // COMPONENT
 // ============================================
 
+/**
+ * The address from the page's `email` parameter, when it looks like one. It
+ * only fills the field; anything else (a crafted link) leaves the field empty.
+ */
+export function prefillEmail(value: string | undefined): string {
+  const email = (value ?? '').trim()
+  return email.length <= 254 && /^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+$/.test(email) ? email : ''
+}
+
 /** Refused passwords after which the form explains the temporary lock. */
 const LOCK_HINT_AFTER = 3
 
@@ -118,6 +133,7 @@ export function LoginForm({
   showSocialLogin = true,
   orgSlug,
   reauth = false,
+  defaultEmail,
   ...props
 }: LoginFormProps) {
   const [isPending, startTransition] = useTransition()
@@ -222,7 +238,7 @@ export function LoginForm({
   const form = useForm<LoginInput>({
     resolver: translatingResolver(zodResolver(loginSchema), t),
     defaultValues: {
-      email: '',
+      email: prefillEmail(defaultEmail),
       password: '',
     },
   })
@@ -432,6 +448,7 @@ export function LoginForm({
         onSubmit={form.handleSubmit(onSubmit)}
         className={cn('flex flex-col gap-3.5', className)}
         aria-describedby={notice ? noticeId : undefined}
+        noValidate
         {...props}
       >
         {notice && (

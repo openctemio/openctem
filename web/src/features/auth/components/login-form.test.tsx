@@ -73,6 +73,21 @@ describe('LoginForm social-button gating', () => {
     expect(screen.getByLabelText('Password')).toBeInTheDocument()
   })
 
+  it('starts with the address the page was given, and ignores anything that is not one', () => {
+    setAuthProviders({ google: false, github: false, microsoft: false })
+    const { unmount } = render(<LoginForm defaultEmail="new.person@example.com" />)
+    expect(screen.getByLabelText('Email')).toHaveValue('new.person@example.com')
+    unmount()
+    render(<LoginForm defaultEmail={'"><script>alert(1)</script>'} />)
+    expect(screen.getByLabelText('Email')).toHaveValue('')
+  })
+
+  it('says a wrong address under the field, not in the browser bubble', async () => {
+    setAuthProviders({ google: false, github: false, microsoft: false })
+    render(<LoginForm />)
+    expect(screen.getByLabelText('Email').closest('form')).toHaveAttribute('novalidate')
+  })
+
   it('keeps the keyboard order Email, Password, then Forgot password', () => {
     setAuthProviders({ google: false, github: false, microsoft: false })
     render(<LoginForm />)

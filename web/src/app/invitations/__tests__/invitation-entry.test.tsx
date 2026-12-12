@@ -100,6 +100,18 @@ describe('InvitationView on the entry parts', () => {
     expect(screen.getByRole('link', { name: 'Go to the dashboard' })).toHaveAttribute('href', '/')
   })
 
+  it('a link cut short says so and forgets the token, instead of "try again"', async () => {
+    stubLookup(400, { code: 'BAD_REQUEST', message: 'invalid token' })
+    render(<InvitationView hasSession={false} />)
+    expect(
+      await screen.findByText(
+        'This invitation link is incomplete. Open the link from your invitation email again.'
+      )
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/try again/i)).toBeNull()
+    expect(window.sessionStorage.getItem('openctem.invitation-token')).toBeNull()
+  })
+
   it('already accepted: one h1 and the organization row', async () => {
     stubLookup(200, preview({ pending: false }))
     render(<InvitationView hasSession />)

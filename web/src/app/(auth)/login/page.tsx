@@ -31,9 +31,9 @@ interface LoginPageProps {
     // Preserved from the invitation flow — when a user clicks an
     // invite link and doesn't have an account, the invitation page
     // redirects to /login?email=alice@co.com&returnTo=/invitations.
-    // The login page passes this email (and the invitation returnTo)
-    // through to the "Sign up" link so the register form can pre-fill it
-    // and send the invitation token.
+    // The login page fills its own e-mail field with it and passes it (and
+    // the invitation returnTo) through to the "Sign up" link so the register
+    // form can pre-fill it and send the invitation token.
     email?: string
   }>
 }
@@ -89,7 +89,12 @@ export default async function SignIn({ searchParams }: LoginPageProps) {
       {/* While a second step shows (two-factor), the step's title is the page's. */}
       <EntryCard className="has-[[data-entry-step]]:[&>[data-slot=entry-header]]:hidden has-[[data-entry-step]]:[&>[data-slot=entry-note]]:hidden has-[[data-entry-step]]:[&>[data-slot=entry-line]]:hidden">
         <LoginHeader />
-        <LoginForm redirectTo={redirectTo} orgSlug={params.org} reauth={params.reauth === '1'} />
+        <LoginForm
+          redirectTo={redirectTo}
+          orgSlug={params.org}
+          reauth={params.reauth === '1'}
+          defaultEmail={params.email}
+        />
         <EntryNote>
           <LegalNotice kind="signIn" termsUrl={legal.termsUrl} privacyUrl={legal.privacyUrl} />
         </EntryNote>
