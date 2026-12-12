@@ -8,7 +8,9 @@ import {
   EntryBanner,
   EntryCard,
   EntryHeader,
+  EntryLinkProblem,
 } from '@/components/entry'
+import Link from '@/components/link'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -128,6 +130,40 @@ export function RequestAccessForm() {
           <EntryBackLink />
         </EntryActions>
       </EntryCard>
+    )
+  }
+
+  // The installation's public answer already says whether requests are
+  // taken: say so before anyone fills the form in. Unknown (still loading,
+  // or the answer failed) keeps the form; the API decides on submit.
+  if (authProviders && authProviders.request_access !== true) {
+    const signUp = authProviders.registration_enabled === true
+    return (
+      <EntryLinkProblem
+        title={
+          signUp
+            ? t('auth.requestAccess.signUpInsteadTitle', 'Sign up instead')
+            : t('auth.requestAccess.closedTitle', 'Requests are not accepted')
+        }
+        description={
+          signUp
+            ? t(
+                'auth.requestAccess.signUpInsteadBody',
+                'This installation takes sign-ups, not access requests. Create your account and your organization yourself.'
+              )
+            : t(
+                'auth.requestAccess.closedBody',
+                'This installation does not take access requests at the moment. If someone invited you, use the link in the invitation e-mail.'
+              )
+        }
+        action={
+          signUp ? (
+            <Button variant="signal" asChild>
+              <Link href="/register">{t('auth.requestAccess.signUpInsteadCta', 'Sign up')}</Link>
+            </Button>
+          ) : undefined
+        }
+      />
     )
   }
 
