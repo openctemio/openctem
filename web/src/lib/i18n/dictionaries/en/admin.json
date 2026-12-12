@@ -1398,6 +1398,8 @@
   "admin.legal.serviceName": "Service name",
   "admin.legal.superAdminOnly": "Only a super admin can change these settings.",
   "admin.legal.termsUrl": "Terms of service link",
+  "admin.legal.unfilledHint": "Visitors read \"to be confirmed\" in their place. Cancel to fill them in, or confirm to publish the pages as they are.",
+  "admin.legal.unfilledTitle": "The built-in pages are on and these fields are empty:",
   "admin.legal.websiteUrl": "Website",
   "admin.login.back": "Back to sign-in",
   "admin.login.breakGlassNote": "Password sign-in is for emergency access accounts when the identity provider is required.",

@@ -72,6 +72,8 @@ interface RoleDetailSheetProps {
   onOpenChange: (open: boolean) => void
   onEdit?: (role: Role) => void
   onDelete?: (role: Role) => void
+  /** The tab the sheet opens on (the permissions when not given). */
+  initialTab?: RoleTab
 }
 
 type RoleTab = 'permissions' | 'features' | 'members'
@@ -125,6 +127,7 @@ export function RoleDetailSheet({
   onOpenChange,
   onEdit,
   onDelete,
+  initialTab,
 }: RoleDetailSheetProps) {
   const {
     members: roleMembers,
@@ -151,7 +154,15 @@ export function RoleDetailSheet({
       : demoteTo === 'viewer'
         ? t('org.role.viewer', 'Viewer')
         : ''
-  const [activeTab, setActiveTab] = useState<RoleTab>('permissions')
+  const [activeTab, setActiveTab] = useState<RoleTab>(
+    open && initialTab ? initialTab : 'permissions'
+  )
+  // Opened on a named tab (the delete dialog leads to the members).
+  const [wasOpen, setWasOpen] = useState(open)
+  if (open !== wasOpen) {
+    setWasOpen(open)
+    if (open && initialTab) setActiveTab(initialTab)
+  }
 
   // Reset state when sheet closes
   const handleOpenChange = (open: boolean) => {

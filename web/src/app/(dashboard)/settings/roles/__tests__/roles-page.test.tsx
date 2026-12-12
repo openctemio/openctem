@@ -7,7 +7,7 @@
  * view only; a failed read says so with Retry instead of an empty list.
  */
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactNode } from 'react'
 import { I18nProvider } from '@/context/i18n-provider'
@@ -89,11 +89,22 @@ const PENTESTER = role({
 
 let rolesState: { roles: Role[]; isError: boolean; error?: unknown }
 const deleteRole = vi.fn()
+// Who holds the role being deleted, as the members endpoint answers now.
+let liveMembers: { members: { id: string }[]; isLoading: boolean; isError: boolean }
+const refreshMembers = vi.fn()
+vi.mock('@/features/access-control/api/use-roles', async (orig) => ({
+  ...(await orig<typeof import('@/features/access-control/api/use-roles')>()),
+  useRoleMembers: () => ({ ...liveMembers, mutate: refreshMembers }),
+}))
+const sheetProps = vi.fn()
 vi.mock('@/features/access-control', async (orig) => ({
   ...(await orig<typeof import('@/features/access-control')>()),
   useRoles: () => ({ ...rolesState, isLoading: false, mutate: vi.fn() }),
   useDeleteRole: () => ({ deleteRole, isDeleting: false }),
-  RoleDetailSheet: () => null,
+  RoleDetailSheet: (props: { open: boolean; initialTab?: string; role: Role | null }) => {
+    sheetProps(props)
+    return null
+  },
   CreateRoleSheet: () => null,
   EditRoleSheet: () => null,
 }))
@@ -117,6 +128,9 @@ beforeEach(() => {
   canMutate = true
   rolesState = { roles: [OWNER, TRIAGE, PENTESTER], isError: false }
   deleteRole.mockReset()
+  refreshMembers.mockReset()
+  sheetProps.mockReset()
+  liveMembers = { members: [], isLoading: false, isError: false }
 })
 
 describe('Roles list', () => {
@@ -169,16 +183,62 @@ describe('Roles list', () => {
     )
   })
 
-  it('delete says how many members hold the role and needs its name typed', async () => {
-    const user = userEvent.setup()
-    show()
+  const askDelete = async (user: ReturnType<typeof userEvent.setup>) => {
     await user.click(screen.getAllByRole('button', { name: 'Actions for Triage lead' })[0])
     await user.click(await screen.findByRole('menuitem', { name: /Delete role/ }))
-    const dialog = await screen.findByRole('alertdialog')
+    return screen.findByRole('alertdialog')
+  }
+
+  it('a role that members hold offers no delete: it says to remove them first and leads to them', async () => {
+    const user = userEvent.setup()
+    liveMembers.members = [{ id: 'm1' }, { id: 'm2' }]
+    show()
+    const dialog = await askDelete(user)
     expect(dialog).toHaveTextContent('Delete the role "Triage lead"?')
-    expect(dialog).toHaveTextContent('6 members have this role now')
-    expect(within(dialog).getByRole('button', { name: /Delete role/ })).toBeDisabled()
+    // The count read now (2), not the list's older figure (6).
+    expect(dialog).toHaveTextContent('2 members have this role. Remove them from it first')
+    expect(refreshMembers).toHaveBeenCalled()
+    expect(within(dialog).queryByRole('button', { name: /Delete role/ })).toBeNull()
+    expect(within(dialog).queryByRole('textbox')).toBeNull()
+
+    await user.click(within(dialog).getByRole('button', { name: 'Show its 2 members' }))
     expect(deleteRole).not.toHaveBeenCalled()
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(sheetProps).toHaveBeenLastCalledWith(
+      expect.objectContaining({ open: true, initialTab: 'members' })
+    )
+  })
+
+  it('once nobody holds the role, delete is offered and needs its name typed', async () => {
+    const user = userEvent.setup()
+    show()
+    const dialog = await askDelete(user)
+    // The list still says 6: the dialog goes by the members read now.
+    expect(dialog).toHaveTextContent('Nobody has this role now. This cannot be undone.')
+    const confirm = within(dialog).getByRole('button', { name: /Delete role/ })
+    expect(confirm).toBeDisabled()
+    await user.type(within(dialog).getByRole('textbox'), 'Triage lead')
+    await user.click(confirm)
+    expect(deleteRole).toHaveBeenCalledTimes(1)
+  })
+
+  it('offers no delete while the members are still being read', async () => {
+    const user = userEvent.setup()
+    liveMembers = { members: [], isLoading: true, isError: false }
+    show()
+    const dialog = await askDelete(user)
+    expect(dialog).toHaveTextContent('Checking who has this role.')
+    expect(within(dialog).getByRole('button', { name: /Delete role/ })).toBeDisabled()
+    expect(within(dialog).queryByRole('textbox')).toBeNull()
+  })
+
+  it('when the members cannot be read, the count of the list decides', async () => {
+    const user = userEvent.setup()
+    liveMembers = { members: [], isLoading: false, isError: true }
+    show()
+    const dialog = await askDelete(user)
+    expect(dialog).toHaveTextContent('6 members have this role. Remove them from it first')
+    expect(within(dialog).queryByRole('button', { name: /Delete role/ })).toBeNull()
   })
 
   it('delete of a role with no name says Untitled role, not empty quotes or an id', async () => {
