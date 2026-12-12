@@ -109,7 +109,7 @@ calibration. The rest follows [continuous retest](continuous-retest.md)
 | `POST /api/v1/findings/{id}/retest-check/test` | `findings:retest_checks:write` |
 | `PUT /api/v1/findings/{id}/retest-check` | `findings:retest_checks:write` |
 | `DELETE /api/v1/findings/{id}/retest-check` | `findings:retest_checks:write` |
-| `POST /api/v1/findings/{id}/retest-check/approve` | `scope:approve` + recent sign-in |
+| `POST /api/v1/findings/{id}/retest-check/approve` | `scope:approve` + re-verification when the organization requires it |
 
 All routes sit under `/findings/{id}/**`, so the finding data-scope guard
 applies (out of scope = 404). The tenant comes from the token. Save, remove and

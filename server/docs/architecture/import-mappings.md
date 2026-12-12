@@ -103,7 +103,7 @@ Migration `003360_import_mappings`:
 | `GET /import-mappings`, `/templates`, `/{id}`, `/{id}/versions/{version_id}` | `integrations:read` or `assets:import` |
 | `POST /import-mappings`, `/verify`, `/{id}/versions`, `PATCH /{id}` | `integrations:manage` |
 | `POST /import-mappings/preview` | `integrations:manage`, 20 per minute per organization |
-| `DELETE /{id}` | `integrations:manage`, step-up |
+| `DELETE /{id}` | `integrations:manage`, re-verification when the organization requires it |
 | import with `format=mapping:` | the import route's own gate |
 
 ## Key files

@@ -76,7 +76,7 @@ The organization's AI egress policy (pentest TLP, campaign opt-out) and masking 
 | `GET /api/v1/organization/settings/ai/use-cases` | `settings:read` (every built-in role) |
 | `PUT /api/v1/organization/settings/ai/use-cases/{use_case}` | owner or administrator with `settings:write` |
 
-A **loosening** needs a recent sign-in (403 `STEP_UP_REQUIRED`, asked by the service), is audited
+A **loosening** needs re-verification when the organization requires it (403 `STEP_UP_REQUIRED`, asked by the service), is audited
 `ai_use_case.updated` at critical severity, and every owner and administrator is told:
 
 - turning `auto_apply` on (also after an automatic downgrade);
@@ -109,7 +109,7 @@ downgrade and restarts the window.
 
 - **Prompt injection steering an automatic change.** Auto-apply never applies a severity change, a
   risk-lowering change or a flagged result; those always reach a person.
-- **A compromised or careless administrator widening egress.** Loosening needs a recent sign-in, is a
+- **A compromised or careless administrator widening egress.** Loosening needs re-verification when the organization requires it, is a
   critical audit event and notifies every owner and administrator.
 - **Cross-tenant reads or writes.** Every query is scoped by `tenant_id`; the tenant comes from the
   token; the sweep reads across organizations but writes one row per organization, conditionally.
@@ -128,5 +128,5 @@ snippet, auto-apply and confidence gate the false-positive request);
 downgrade, sweep listing, override counts);
 `internal/infra/http/routes/ai_use_case_executor_db_test.go` (off refuses before the model, suggest
 changes nothing, minimum confidence, ceiling withholds fields, isolation, AI agent override counts);
-`internal/infra/http/routes/ai_use_cases_route_db_test.go` (authorization matrix, step-up, audit
+`internal/infra/http/routes/ai_use_cases_route_db_test.go` (authorization matrix, re-verification when the organization requires it, audit
 severities, isolation).

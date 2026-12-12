@@ -1,8 +1,9 @@
 package routes
 
 // PUT /api/v1/ai/agents/{id}/executor decides where an AI agent's finding
-// data goes: service_accounts:manage and a recent sign-in, and only the
-// executors that exist (built in, the organization's AI workers).
+// data goes: service_accounts:manage and re-verification at the
+// organization's sensitive rule, and only the executors that exist (built in,
+// the organization's AI workers).
 
 import (
 	"context"
@@ -19,6 +20,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/infra/http/handler"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/stepup"
 	"github.com/openctemio/openctem/server/pkg/jwt"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -53,8 +55,9 @@ func TestAIAgentExecutorRoute_ManageStepUpAndKnownExecutors(t *testing.T) {
 	svc := aianalysis.New(nil, nil, nil, nil, nil, nil, logger.NewNop())
 	var mux http.Handler
 	// Registration captures the step-up checker: mount after setting it.
-	mount := func(c middleware.RecentAuthChecker) {
+	mount := func(c middleware.RecentAuthChecker, policies middleware.StepUpPolicyProvider) {
 		withStepUpChecker(t, c)
+		stepUpPolicies = policies // restored by withStepUpChecker
 		router := infrahttp.NewChiRouter()
 		registerAIAnalysisRoutes(router, handler.NewAIAnalysisHandler(svc, logger.NewNop()), auth, nil, pass, nil)
 		mux = router.(interface{ Handler() http.Handler }).Handler()
@@ -73,7 +76,7 @@ func TestAIAgentExecutorRoute_ManageStepUpAndKnownExecutors(t *testing.T) {
 		return rec.Code, e.Code
 	}
 
-	mount(steppedUpAt(time.Now()))
+	mount(steppedUpAt(time.Now()), nil)
 	if code, _ := call(member, "tenant_worker"); code != http.StatusForbidden {
 		t.Fatalf("a member without service_accounts:manage: %d, want 403", code)
 	}
@@ -82,7 +85,10 @@ func TestAIAgentExecutorRoute_ManageStepUpAndKnownExecutors(t *testing.T) {
 			t.Fatalf("executor %s: %d, want 400", ex, code)
 		}
 	}
-	mount(steppedUpAt(time.Now().Add(-time.Hour)))
+	// An organization that turned the sensitive tier on (10 minutes) asks.
+	withWindow := stepup.DefaultPolicy()
+	withWindow.Sensitive = stepup.Rule{Mode: stepup.ModeWindow, Window: stepup.Window10m}
+	mount(steppedUpAt(time.Now().Add(-time.Hour)), routePolicies{p: withWindow})
 	if code, problem := call(owner, "tenant_worker"); code != http.StatusForbidden || problem != string(middleware.CodeStepUpRequired) {
 		t.Fatalf("without a recent sign-in: %d %s, want 403 %s", code, problem, middleware.CodeStepUpRequired)
 	}

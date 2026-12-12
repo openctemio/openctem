@@ -43,6 +43,6 @@ func registerAttachmentRoutes(
 		// Storage config — admin only. Changing it (where evidence files go,
 		// with which credentials) needs step-up.
 		r.GET("/storage-config", h.GetStorageConfig, middleware.RequireAdmin())
-		r.PATCH("/storage-config", h.UpdateStorageConfig, middleware.RequireAdmin(), requireStepUp())
+		r.PATCH("/storage-config", h.UpdateStorageConfig, middleware.RequireAdmin(), requireStepUpSensitive())
 	}, tenantMiddlewares...)
 }

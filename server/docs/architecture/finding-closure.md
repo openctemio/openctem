@@ -80,7 +80,7 @@ flowchart TD
   MODE -- review --> PR2["Proposed in Ready to close"]
   MODE -- "auto, critical, P0 or KEV<br/>without critical_auto_close" --> PR2
   MODE -- auto --> RES["ResolveCoverageStale: resolved, closure<br/>fixed and covered_scan, timeline in the<br/>same transaction, one aggregate audit row"]
-  PR2 --> DEC["POST /findings/closure/proposals/decide<br/>(findings:verify, step-up), re-checked in SQL"]
+  PR2 --> DEC["POST /findings/closure/proposals/decide<br/>(findings:verify, re-verification when the organization requires it), re-checked in SQL"]
 ```
 
 - A held run closes nothing. Its candidates still pass the organization's

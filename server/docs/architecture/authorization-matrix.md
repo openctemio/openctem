@@ -226,44 +226,53 @@ webhook is platform-level (installation lifecycle only) and is not gated.
 
 ### Step-up re-authentication
 
-A handful of routes also need **recent authentication** in the caller's own
-session: a sign-in or a step-up (`POST /api/v1/auth/step-up`, TOTP when the
-account has it, else the password) less than 10 minutes ago. The gate
-(`requireStepUp()`, `middleware.RequireRecentAuth`) runs after the permission
-check and answers `403 STEP_UP_REQUIRED` (outside the window) or
-`403 STEP_UP_UNAVAILABLE` (no user session, e.g. an API key). The state is
-`sessions.step_up_at`, server-side and per session. Routes:
+Some routes also need **re-verification** in the caller's own session: a
+sign-in or a step-up (`POST /api/v1/auth/step-up`, TOTP when the account has
+it, else the password) recent enough for the organization's re-verification
+policy. The gate runs after the permission check and answers
+`403 STEP_UP_REQUIRED` (outside the window) or `403 STEP_UP_UNAVAILABLE` (no
+user session, e.g. an API key or an MCP token, refused whatever the policy).
+The state is `sessions.step_up_at`, server-side and per session. Two tiers
+(owner decision 2026-12-12):
 
-- `POST /api/v1/api-keys`, `DELETE /api/v1/api-keys/{id}`
-- `POST /api/v1/scim-tokens`, `POST /api/v1/scim-tokens/{id}/rotate`
-- `POST /api/v1/roles`, `PUT`/`DELETE /api/v1/roles/{roleId}`, `POST .../{roleId}/template/apply`, `POST .../{roleId}/members/bulk`, `POST`/`PUT /api/v1/users/{userId}/roles`
-- `POST /api/v1/groups/{groupId}/roles`, `PUT /api/v1/groups/{groupId}/access`, `POST .../access/upgrade`, `POST /api/v1/tenants/{tenant}/invitations`, `POST /api/v1/tenants/{tenant}/users`, `PATCH /api/v1/tenants/{tenant}/members/{userId}`
-- `PATCH /api/v1/tenants/{tenant}/settings/security` (MFA, IP allowlist, allowed domains)
-- `PATCH /api/v1/tenants/{tenant}/settings/modules`, `POST .../settings/modules/reset`, `POST .../settings/modules/presets/{presetId}/apply`
-- `POST /api/v1/secret-store`, `PUT`/`DELETE /api/v1/secret-store/{id}`, `POST .../{id}/rotate`
-- `PUT`/`DELETE /api/v1/tool-sources/{source}/key`, `PATCH /api/v1/tool-sources/{source}`
+**Critical core** (`requireStepUp()`): always asked, once per 10 minutes or
+every time, never off.
+
+- `DELETE /api/v1/tenants/{tenant}`
+- `POST /api/v1/organization/ownership-transfer`, `POST .../ownership-transfer/approve`, `POST /api/v1/me/ownership-invitations/{id}/accept`
+- `PATCH /api/v1/tenants/{tenant}/settings/security` (MFA, SSO enforcement, IP allowlist, allowed domains, the re-verification policy)
 - `POST /api/v1/tenants/{tenant}/settings/sso/changes/{id}/approve`
 - `PUT /api/v1/organization/settings/domains/{domain_id}/signup-policy`
-- `DELETE /api/v1/tenants/{tenant}`
-- `DELETE /api/v1/me/account`
-- `POST /api/v1/organization/leave`
-- `DELETE /api/v1/organization/members/{id}/mfa`, `POST .../offboard`, `POST .../erase`
-- `POST /api/v1/ci/gate-overrides`
-- `POST /api/v1/integrations/{id}/jira-webhook/secret/rotate`, `PUT .../{id}/jira-webhook/secret`, `POST .../{id}/github-webhook/secret/rotate`, `POST .../{id}/signing-secret/rotate` (outbound webhook signing secret, RFC-124)
-- `POST /api/v1/integrations`, `POST .../integrations/notifications`, `PUT`/`DELETE /api/v1/integrations/{id}`, `POST .../{id}/disable`, `PUT .../{id}/notification`
 - `PUT /api/v1/scim-tokens/group-mappings`
-- `PATCH /api/v1/attachments/storage-config`
-- `POST /api/v1/lifecycles/{id}/versions/{version_id}/publish` (finding lifecycles, RFC-110)
+- `DELETE /api/v1/organization/members/{id}/mfa`, `POST .../offboard`, `POST .../erase`
+- `DELETE /api/v1/me/account`
+- `POST /api/v1/credentials/{id}/reveal`, `POST /api/v1/findings/{id}/evidence-items/{item_id}/reveal`, `POST /api/v1/pentest/campaigns/{id}/secrets/{secret_id}/reveal`
+- `POST /api/v1/api-keys`, `POST /api/v1/service-accounts/{id}/api-keys`, `POST /api/v1/scim-tokens`, `POST /api/v1/scim-tokens/{id}/rotate`
+- `POST`/`PATCH`/`DELETE /api/v1/organization/trusts…`, `POST .../trusts/{trust_id}/approve`, `POST /api/v1/organization/support-access/grants`
+
+**Sensitive** (`requireStepUpSensitive()` and the closing gates): asked only
+when the organization turns the sensitive tier on (off for a new organization
+and without a saved policy). Every other route behind step-up, for example
+invitations, created users, member, team and role changes, integrations and
+their secrets, sensors and enrollment tokens, the secret store and tool
+source keys, content sources, storage config, CI settings and trust configs,
+SCM connections, MCP consent and clients, scope and exclusion approvals,
+scan, retest and exploration approvals, emergency run, audit export,
+deleting an API key or a service account, leaving an organization, and the
+governance settings. Where a row below says "step-up" for one of these, it
+means re-verification when the organization requires it.
 
 Some changes need it only in one case, decided by the service through the
 same check (`shared.RecentAuthGate`): making someone an administrator or an
-owner (every role-assignment, member, invitation and user-creation path) and
-renaming the organization's slug (`PATCH /api/v1/tenants/{tenant}` with a new
-`slug`).
+owner or giving a privileged role (every role-assignment, member, invitation
+and user-creation path) and renaming the organization's slug ask the
+critical tier, even while the sensitive tier is off.
 
 Sensor pairing approval checks the same proof inside its request body. Details,
-errors and the threat model: [step-up-reauth.md](step-up-reauth.md). The list is
-test-enforced (`stepUpRoutes` in `routes/step_up_routes_test.go`).
+errors and the threat model: [step-up-reauth.md](step-up-reauth.md). The lists
+are test-enforced (`stepUpCoreRoutes` and `stepUpMovedToSensitive` in
+`tests/unit/step_up_core_routes_test.go`, the behaviour in
+`routes/step_up_routes_test.go`).
 
 ## API Routes by Authorization Type
 
@@ -399,10 +408,10 @@ and SBOM import write it.
 | `GET /api/v1/lifecycle-sub-statuses`, `GET /api/v1/lifecycles` · `/{id}` · `/{id}/versions` · `/{id}/versions/{version_id}` | `findings:read` |
 | `POST /api/v1/lifecycle-sub-statuses` · `PATCH /{id}` · `DELETE /{id}` (archive) · `POST /{id}/reactivate` | `findings:lifecycles:write` |
 | `POST /api/v1/lifecycles` · `PATCH /{id}` · `DELETE /{id}` (archive) · `POST /{id}/versions` · `PUT /{id}/versions/{version_id}` · `POST /{id}/versions/{version_id}/test` | `findings:lifecycles:write` |
-| `POST /api/v1/lifecycles/{id}/versions/{version_id}/publish` | `findings:lifecycles:write` + step-up |
+| `POST /api/v1/lifecycles/{id}/versions/{version_id}/publish` | `findings:lifecycles:write` + re-verification when the organization requires it (sensitive) |
 | `GET /api/v1/findings/{id}/retest-check` | `findings:read` (finding data scope) |
 | `PUT` · `DELETE /api/v1/findings/{id}/retest-check`, `POST /api/v1/findings/{id}/retest-check/test` | `findings:retest_checks:write` (finding data scope; [retest checks](finding-retest-checks.md)) |
-| `POST /api/v1/findings/{id}/retest-check/approve` | `scope:approve` + step-up; never the author of the version |
+| `POST /api/v1/findings/{id}/retest-check/approve` | `scope:approve` + re-verification when the organization requires it (sensitive); never the author of the version |
 
 > Organization configuration (no finding data), tenant from the token; another
 > organization's sub-status, lifecycle or version is 404. A lifecycle can only
@@ -417,7 +426,7 @@ and SBOM import write it.
 |----------|---------------------|
 | `GET /api/v1/exploration/leads` · `/{id}` | `assets:read` |
 | `POST /api/v1/exploration/leads` | `scans:execute` |
-| `POST /api/v1/exploration/leads/approve` | `scans:approve` + step-up |
+| `POST /api/v1/exploration/leads/approve` | `scans:approve` + re-verification when the organization requires it (sensitive) |
 | `POST /api/v1/exploration/leads/reject` | `scans:approve` |
 | `GET /api/v1/exploration/summary` · `POST /api/v1/exploration/summary/refresh` | `assets:read` (organization-wide figures only with full data access or organization dashboards; otherwise scoped) |
 
@@ -663,7 +672,7 @@ authenticator code, and is audited.
 | `GET /api/v1/sensors` · `/stats` · `/{id}` · `/{id}/config-templates` · `/available-capabilities` · `/content-policy` | `sensors:read`; host name and addresses (`hostname`, `ip_address`, `key_last_used_ip`) are returned to owners and administrators only |
 | `GET /api/v1/sensors/{id}/config-report` (setup checklist, research/26) · `GET /quarantined-results` · `/quarantined-results/{qid}` (the preview carries asset values and finding titles from the raw report) | `sensors:write` (owner/admin) |
 | `GET /api/v1/sensors/{id}/readiness` (what still stops the sensor from scanning, research/466) | `sensors:read`, own organization's sensors only (a shared sensor and another organization's are 404). Each fix says whether the caller holds the permission it needs; the add-to-scope fix lists the zones' private ranges only with `sensors:zones:read` (otherwise the count); the host-confinement item is `unknown` without `sensors:write` |
-| `POST /api/v1/sensors` · `PUT /{id}` · `POST /{id}/regenerate-key` · `/activate` · `/deactivate` · `/revoke` | `sensors:write`; creating a sensor and regenerating its key also need **step-up** (they mint a persistent key) |
+| `POST /api/v1/sensors` · `PUT /{id}` · `POST /{id}/regenerate-key` · `/activate` · `/deactivate` · `/revoke` | `sensors:write`; creating a sensor and regenerating its key also need re-verification when the organization requires it (sensitive) (they mint a persistent key) |
 | `PUT /api/v1/sensors/content-policy` · `POST /content/refresh` · `POST /{id}/content/refresh` (scanner content, RFC-031) | `sensors:write` |
 | `DELETE /api/v1/sensors/{id}` | `sensors:delete` |
 
@@ -695,7 +704,7 @@ authenticator code, and is audited.
 | `POST /api/v1/sensor-pairings/{id}/approve` | `sensors:approve` + step-up re-authentication + the fingerprint the host shows, picked out of three (a wrong pick closes the request); stating `ranges` also needs `sensors:zones:write`, and `trusted: true` also needs `sensors:grant:widen` (a new sensor of the organization's own console expectation only; both are checked before anything is written, and the zone, the sensor and its trusted grant commit in one transaction) |
 | `GET /api/v1/sensors/{id}/grant` · `GET /api/v1/sensors/grant-profiles` · `GET /api/v1/sensors/grant-summaries` · `GET /api/v1/sensors/identity-policy` | `sensors:read` |
 | `PUT /api/v1/sensors/{id}/grant` | `sensors:grant:narrow` when every dimension narrows or stays (demoting the trust level included); `sensors:grant:widen` otherwise, promoting to trusted included (checked in the service against the stored grant) |
-| `PUT /api/v1/sensors/identity-policy` | require key-bound identity: `sensors:grant:narrow`; allow bearer keys again: `sensors:grant:widen` + **step-up** |
+| `PUT /api/v1/sensors/identity-policy` | require key-bound identity: `sensors:grant:narrow`; allow bearer keys again: `sensors:grant:widen` + re-verification when the organization requires it (sensitive) |
 | `POST /api/v1/sensors/{id}/revoke` · `POST /{id}/keys/{keyId}/revoke` | `sensors:write` or `sensors:revoke` |
 
 > `sensors:pair`, `sensors:approve`, `sensors:grant:narrow`,
@@ -728,7 +737,7 @@ authenticator code, and is audited.
 |----------|---------------------|
 | `GET /api/v1/api-keys` · `/{id}` | `integrations:api_keys:read` — owner/admin see every key of the organization; anyone else sees **only their own keys** (another user's key reads as 404) |
 | `POST /api/v1/api-keys` · `/{id}/revoke` | `integrations:api_keys:write` (owner/admin); create also needs **step-up** |
-| `DELETE /api/v1/api-keys/{id}` | `integrations:api_keys:delete` (owner/admin) + **step-up** |
+| `DELETE /api/v1/api-keys/{id}` | `integrations:api_keys:delete` (owner/admin) + **re-verification when the organization requires it** (sensitive) |
 | `GET /api/v1/organization/settings/api-keys` | `integrations:api_keys:read` or `:write`, or `settings:read` (the organization's maximum key lifetime; organization from the token) |
 | `PUT /api/v1/organization/settings/api-keys` | owner or administrator **and** `settings:write`; a longer maximum needs a recent sign-in (service-level), is audited high and every owner and administrator is told; a shorter one applies at once |
 
@@ -827,14 +836,14 @@ the billing page in the UI.
 | Endpoint | Permission Required |
 |----------|---------------------|
 | `GET /api/v1/content-sources` · `/{id}` · `/{id}/snapshots` · `/{id}/snapshots/{snapshot_id}` | `scans:sources:read` |
-| `POST /api/v1/content-sources` · `PUT /{id}` · `PUT /{id}/credential` · `POST /{id}/webhook` · `POST /test` · `POST /{id}/test` | `scans:sources:write` + **step-up** |
+| `POST /api/v1/content-sources` · `PUT /{id}` · `PUT /{id}/credential` · `POST /{id}/webhook` · `POST /test` · `POST /{id}/test` | `scans:sources:write` + **re-verification when the organization requires it** (sensitive) |
 | `DELETE /{id}/credential` · `DELETE /{id}/webhook` · `POST /{id}/sync` | `scans:sources:write` |
-| `DELETE /api/v1/content-sources/{id}` | `scans:sources:delete` + **step-up** |
-| `POST /{id}/snapshots/{snapshot_id}/approve` (promote) · `POST /{id}/rollback` | `scans:sources:approve` + **step-up** |
+| `DELETE /api/v1/content-sources/{id}` | `scans:sources:delete` + **re-verification when the organization requires it** (sensitive) |
+| `POST /{id}/snapshots/{snapshot_id}/approve` (promote) · `POST /{id}/rollback` | `scans:sources:approve` + **re-verification when the organization requires it** (sensitive) |
 | `POST /{id}/snapshots/{snapshot_id}/reject` | `scans:sources:approve` |
 | `POST /hooks/content-sources/{id}` | public: the source's own webhook secret (constant-time compare); only queues a sync |
-| Secret store `GET` / `POST`,`PUT`,`POST /{id}/rotate` / `DELETE` | `scans:secret_store:read` / `:write` and owner/admin / `:delete`; every write also needs **step-up** |
-| Tool source keys `GET /api/v1/tool-sources` / `PUT /{source}/key`,`PATCH /{source}` / `DELETE /{source}/key` ([task-secrets.md](task-secrets.md)) | `scans:secret_store:read` / `:write` and owner/admin / `:delete` and owner/admin; every write also needs **step-up**. A key is never returned |
+| Secret store `GET` / `POST`,`PUT`,`POST /{id}/rotate` / `DELETE` | `scans:secret_store:read` / `:write` and owner/admin / `:delete`; every write also needs **re-verification when the organization requires it** (sensitive) |
+| Tool source keys `GET /api/v1/tool-sources` / `PUT /{source}/key`,`PATCH /{source}` / `DELETE /{source}/key` ([task-secrets.md](task-secrets.md)) | `scans:secret_store:read` / `:write` and owner/admin / `:delete` and owner/admin; every write also needs **re-verification when the organization requires it** (sensitive). A key is never returned |
 
 > **Rule sources** ([content-sources.md](content-sources.md)). Owners and
 > administrators hold every `scans:sources:*` permission (migration
@@ -1005,7 +1014,7 @@ These routes require the tenant ID in the URL path and use database-based member
 | `PUT /api/v1/organization/settings/domains/{domain_id}/signup-policy` | **owner only** (`RequireOwner`) + `settings:write` + **step-up**; a domain of another organization is 404 (RFC-104) |
 | `DELETE /api/v1/tenants/{tenant}` | **Team owner only** + **step-up**; schedules the deletion (202, `deletion_due_at`): the organization is refused to every credential at once and deleted after 14 days (`organization-deletion.md`) |
 | `POST /api/v1/auth/organization-deletion/cancel` | refresh-token session (body, or cookie + CSRF pair); the service requires an **active owner** of the organization (same 403 otherwise, existing or not); token-exchange rate limit |
-| `POST /api/v1/organization/leave` | any member (`team:read`) + **step-up**, for themselves in the credential's organization; refused for the only owner (RFC-104) |
+| `POST /api/v1/organization/leave` | any member (`team:read`) + **re-verification when the organization requires it** (sensitive), for themselves in the credential's organization; refused for the only owner (RFC-104) |
 | `DELETE /api/v1/me/account` | the caller's own account + **step-up**; refused while the caller is the only owner of an organization (RFC-104) |
 
 > **Peer administrators are the owner's** (owner decision 2026-10-02, AUTHZ

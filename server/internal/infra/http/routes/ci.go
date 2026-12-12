@@ -98,20 +98,20 @@ func registerCIRoutes(
 		// configuration, or letting CI sensor keys back in, grants upload
 		// rights, so it needs a recent sign-in like a break-glass does.
 		// Deleting a configuration only withdraws trust.
-		r.PUT("/settings", admin.UpdateSettings, middleware.Require(permission.CIWrite), requireStepUp())
+		r.PUT("/settings", admin.UpdateSettings, middleware.Require(permission.CIWrite), requireStepUpSensitive())
 
 		r.GET("/trust-configs", admin.ListTrustConfigs, middleware.Require(permission.CIRead))
-		r.POST("/trust-configs", admin.CreateTrustConfig, middleware.Require(permission.CIWrite), requireStepUp())
+		r.POST("/trust-configs", admin.CreateTrustConfig, middleware.Require(permission.CIWrite), requireStepUpSensitive())
 		// Fetches the draft issuer's keys (SSRF-guarded): per-user budget.
 		r.POST("/trust-configs/preview", admin.PreviewTrustConfig, middleware.Require(permission.CIWrite), previewRL)
 		r.GET("/trust-configs/{id}", admin.GetTrustConfig, middleware.Require(permission.CIRead))
-		r.PUT("/trust-configs/{id}", admin.UpdateTrustConfig, middleware.Require(permission.CIWrite), requireStepUp())
+		r.PUT("/trust-configs/{id}", admin.UpdateTrustConfig, middleware.Require(permission.CIWrite), requireStepUpSensitive())
 		r.DELETE("/trust-configs/{id}", admin.DeleteTrustConfig, middleware.Require(permission.CIWrite))
 		// New repositories of an all-projects trust: names repositories that
 		// may not be assets yet (write, like the refusals); a decision widens
 		// or narrows who may send results (step-up, like a change).
 		r.GET("/trust-configs/{id}/new-repositories", admin.ListNewRepositories, middleware.Require(permission.CIWrite))
-		r.POST("/trust-configs/{id}/new-repositories/decisions", admin.DecideNewRepositories, middleware.Require(permission.CIWrite), requireStepUp())
+		r.POST("/trust-configs/{id}/new-repositories/decisions", admin.DecideNewRepositories, middleware.Require(permission.CIWrite), requireStepUpSensitive())
 
 		r.GET("/pipelines", admin.ListPipelines, middleware.Require(permission.CIRead))
 		r.GET("/pipelines/{id}", admin.GetPipeline, middleware.Require(permission.CIRead))
@@ -123,7 +123,7 @@ func registerCIRoutes(
 		r.GET("/trust-refusals/unverified", admin.ListUnverifiedRefusals, middleware.Require(permission.CIWrite))
 		// Adding a refused value widens who may send results: the same gate
 		// as changing the configuration.
-		r.POST("/trust-configs/{id}/allow", admin.AllowInTrustConfig, middleware.Require(permission.CIWrite), requireStepUp())
+		r.POST("/trust-configs/{id}/allow", admin.AllowInTrustConfig, middleware.Require(permission.CIWrite), requireStepUpSensitive())
 
 		r.GET("/coverage", admin.GetCoverage, middleware.Require(permission.CIRead))
 		r.PUT("/coverage/expectations/{id}", admin.SetCoverageExpectation, middleware.Require(permission.CIPolicy))

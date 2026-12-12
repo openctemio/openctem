@@ -6,8 +6,9 @@ package routes
 // sensitive routes refuse a session outside its window with 403
 // STEP_UP_REQUIRED; a wrong or replayed proof opens nothing, is audited and
 // counts towards the lockout; the window is not extended without a new proof.
-// The probe route is DELETE /api/v1/api-keys/{unknown id}: 404 once the
-// step-up gate lets the request through, 403 STEP_UP_REQUIRED before.
+// The probe route is POST /api/v1/api-keys (the critical core) with an
+// empty body: 400 once the step-up gate lets the request through (nothing
+// is created), 403 STEP_UP_REQUIRED before.
 
 import (
 	"context"
@@ -223,13 +224,15 @@ func (h *stepUpHarness) do(token, method, path, body string) (int, string) {
 	return resp.StatusCode, string(b)
 }
 
-// probe calls the sensitive probe route and reports whether step-up let it
-// through (404 for the unknown key) or refused it.
+// probe calls the core probe route and reports whether step-up let it
+// through (the handler refuses the empty body, or the credential factor
+// check answers) or refused it.
 func (h *stepUpHarness) probe(token string) string {
 	h.t.Helper()
-	code, body := h.do(token, http.MethodDelete, "/api/v1/api-keys/"+uuid.NewString(), "")
+	code, body := h.do(token, http.MethodPost, "/api/v1/api-keys", "{}")
 	switch {
-	case code == http.StatusNotFound:
+	case code == http.StatusBadRequest || code == http.StatusUnprocessableEntity,
+		code == http.StatusForbidden && !strings.HasPrefix(body, "STEP_UP"):
 		return "allowed"
 	case code == http.StatusForbidden && strings.HasPrefix(body, "STEP_UP"):
 		return body

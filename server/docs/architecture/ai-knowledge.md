@@ -79,7 +79,7 @@ model call and the cited flags after.
 |---|---|
 | `GET /api/v1/ai/knowledge/sources`, `GET .../sources/{id}` | `ai_knowledge:read` |
 | `POST .../sources`, `PATCH .../sources/{id}`, `POST .../sources/{id}/reject`, `.../disable`, `.../documents`, `DELETE .../documents/{id}`, `POST .../preview` | `ai_knowledge:manage` |
-| `DELETE .../sources/{id}`, `POST .../sources/{id}/approve` | `ai_knowledge:manage` + recent sign-in |
+| `DELETE .../sources/{id}`, `POST .../sources/{id}/approve` | `ai_knowledge:manage` + re-verification when the organization requires it |
 | `GET /api/v1/ai/runs/{id}` | unchanged; adds `retrieval_mode` and `knowledge[]` |
 
 All under the AI triage module gate. Audit actions `ai_knowledge.*`.

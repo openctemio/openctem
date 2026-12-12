@@ -59,7 +59,7 @@ func registerGroupRoutes(
 		// the grant ceiling, the scope cap and, for a privileged role, the
 		// owner-only rule with step-up.
 		r.GET("/{groupId}/roles", h.ListGroupRoles, middleware.RequireAll(permission.GroupsRead, permission.RolesRead))
-		r.POST("/{groupId}/roles", h.BindGroupRole, middleware.RequireAll(permission.RolesAssign, permission.GroupsWrite), requireStepUp())
+		r.POST("/{groupId}/roles", h.BindGroupRole, middleware.RequireAll(permission.RolesAssign, permission.GroupsWrite), requireStepUpSensitive())
 		r.DELETE("/{groupId}/roles/{roleId}", h.UnbindGroupRole, middleware.RequireAll(permission.RolesAssign, permission.GroupsWrite))
 
 		// Team access presets (managed roles made from role templates, and the
@@ -67,8 +67,8 @@ func registerGroupRoutes(
 		// service also applies the owner-only rule with step-up for a team
 		// with elevated access.
 		r.GET("/{groupId}/access", h.GetTeamAccess, middleware.RequireAll(permission.GroupsRead, permission.RolesRead))
-		r.PUT("/{groupId}/access", h.SetTeamAccess, middleware.RequireAll(permission.RolesAssign, permission.GroupsWrite), requireStepUp())
-		r.POST("/{groupId}/access/upgrade", h.UpgradeTeamPreset, middleware.RequireAll(permission.RolesAssign, permission.GroupsWrite), requireStepUp())
+		r.PUT("/{groupId}/access", h.SetTeamAccess, middleware.RequireAll(permission.RolesAssign, permission.GroupsWrite), requireStepUpSensitive())
+		r.POST("/{groupId}/access/upgrade", h.UpgradeTeamPreset, middleware.RequireAll(permission.RolesAssign, permission.GroupsWrite), requireStepUpSensitive())
 
 		// Group asset ownership
 		r.GET("/{groupId}/assets", h.ListGroupAssets, middleware.Require(permission.GroupsRead))
@@ -171,25 +171,25 @@ func registerRoleRoutes(
 	router.Group("/api/v1/roles", func(r Router) {
 		// List and create roles
 		r.GET("/", h.ListRoles, middleware.Require(permission.RolesRead))
-		r.POST("/", h.CreateRole, middleware.Require(permission.RolesWrite), requireStepUp())
+		r.POST("/", h.CreateRole, middleware.Require(permission.RolesWrite), requireStepUpSensitive())
 
 		// Custom-role templates (static catalog; creating one is POST /).
 		r.GET("/templates", h.ListRoleTemplates, middleware.Require(permission.RolesRead))
 
 		// Single role operations
 		r.GET("/{roleId}", h.GetRole, middleware.Require(permission.RolesRead))
-		r.PUT("/{roleId}", h.UpdateRole, middleware.Require(permission.RolesWrite), requireStepUp())
-		r.DELETE("/{roleId}", h.DeleteRole, middleware.Require(permission.RolesDelete), requireStepUp())
+		r.PUT("/{roleId}", h.UpdateRole, middleware.Require(permission.RolesWrite), requireStepUpSensitive())
+		r.DELETE("/{roleId}", h.DeleteRole, middleware.Require(permission.RolesDelete), requireStepUpSensitive())
 
 		// Apply a template update to a role created from a template (the
 		// status is the `template` field of GET /{roleId}).
-		r.POST("/{roleId}/template/apply", h.ApplyRoleTemplateUpdate, middleware.Require(permission.RolesWrite), requireStepUp())
+		r.POST("/{roleId}/template/apply", h.ApplyRoleTemplateUpdate, middleware.Require(permission.RolesWrite), requireStepUpSensitive())
 
 		// Role members
 		r.GET("/{roleId}/members", h.ListRoleMembers, middleware.Require(permission.RolesRead))
 
 		// Bulk operations (must be before /{roleId} patterns to avoid conflicts)
-		r.POST("/{roleId}/members/bulk", h.BulkAssignRoleMembers, middleware.Require(permission.RolesAssign), requireStepUp())
+		r.POST("/{roleId}/members/bulk", h.BulkAssignRoleMembers, middleware.Require(permission.RolesAssign), requireStepUpSensitive())
 	}, tenantMiddlewares...)
 
 	// User role assignments
@@ -198,10 +198,10 @@ func registerRoleRoutes(
 		r.GET("/", h.GetUserRoles, middleware.Require(permission.RolesRead))
 
 		// Assign role to user
-		r.POST("/", h.AssignRole, middleware.Require(permission.RolesAssign), requireStepUp())
+		r.POST("/", h.AssignRole, middleware.Require(permission.RolesAssign), requireStepUpSensitive())
 
 		// Set all roles for user (replace)
-		r.PUT("/", h.SetUserRoles, middleware.Require(permission.RolesAssign), requireStepUp())
+		r.PUT("/", h.SetUserRoles, middleware.Require(permission.RolesAssign), requireStepUpSensitive())
 
 		// Remove role from user
 		r.DELETE("/{roleId}", h.RemoveRole, middleware.Require(permission.RolesAssign))
@@ -242,13 +242,13 @@ func registerServiceAccountRoutes(
 		r.POST("/", h.Create, middleware.Require(permission.ServiceAccountsManage))
 		// Deleting a service account ends every key it holds: a recent
 		// sign-in, as deleting one of its keys needs.
-		r.DELETE("/{id}", h.Delete, middleware.Require(permission.ServiceAccountsManage), requireStepUp())
+		r.DELETE("/{id}", h.Delete, middleware.Require(permission.ServiceAccountsManage), requireStepUpSensitive())
 		// Its API keys: each action needs both the service-account and the API
 		// key permission; minting and deleting need a recent sign-in, as they do
 		// for your own keys.
 		// Listing is for owners and administrators only (owner decision 2026-10-02).
 		r.GET("/{id}/api-keys", h.ListKeys, middleware.RequireAdmin(), middleware.RequireAll(permission.MembersRead, permission.APIKeysRead))
 		r.POST("/{id}/api-keys", h.CreateKey, middleware.RequireAll(permission.ServiceAccountsManage, permission.APIKeysWrite), requireStepUp(), requireCredentialFactor())
-		r.DELETE("/{id}/api-keys/{key_id}", h.DeleteKey, middleware.RequireAll(permission.ServiceAccountsManage, permission.APIKeysDelete), requireStepUp())
+		r.DELETE("/{id}/api-keys/{key_id}", h.DeleteKey, middleware.RequireAll(permission.ServiceAccountsManage, permission.APIKeysDelete), requireStepUpSensitive())
 	}, tenantMiddlewares...)
 }
