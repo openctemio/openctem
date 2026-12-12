@@ -12,22 +12,39 @@ import (
 )
 
 // Step-up follows the action, not the path (docs/architecture/step-up-reauth.md).
-// A service action that needs a recent sign-in must need it on EVERY route
-// that reaches it: a second route to the same action without requireStepUp()
-// is a bypass (a stolen session uses the unprotected door). This test maps
-// each action below to every handler that reaches it, directly or through an
-// application-service method, then to every route that registers one of those
-// handlers, and fails when such a route lacks step-up.
+// A service action that needs re-verification must need it, at its tier, on
+// EVERY route that reaches it: a second route to the same action without the
+// gate, or with a lower tier, is a bypass (a stolen session uses the
+// unprotected door). This test maps each action below to every handler that
+// reaches it, directly or through an application-service method, then to
+// every route that registers one of those handlers, and fails when such a
+// route lacks the gate of the action's tier.
 
-// stepUpServiceActions are the service methods that require step-up on every
-// route that reaches them, each with the reason.
-var stepUpServiceActions = map[string]string{
-	"OffboardMember":          "strips a member's access and reassigns their work",
-	"EraseMemberPersonalData": "irreversibly anonymises a person",
-	"ResetMemberMFA":          "removes another member's second factor",
-	"CreateSensor":            "mints a persistent sensor key",
-	"RegenerateAPIKey":        "mints a persistent sensor key",
-	"RevealSecret":            "returns a leaked credential in plaintext",
+// stepUpServiceAction is a service method that needs step-up on every route
+// that reaches it: the lowest tier such a route may use, and the reason.
+type stepUpServiceAction struct{ tier, why string }
+
+// stepUpServiceActions: the critical ones are part of the core
+// (stepUpCoreRoutes); the sensitive ones moved with the owner decision of
+// 2026-12-12 and must still be behind a step-up gate (API keys refused).
+var stepUpServiceActions = map[string]stepUpServiceAction{
+	"OffboardMember":          {"critical", "strips a member's access and reassigns their work"},
+	"EraseMemberPersonalData": {"critical", "irreversibly anonymises a person"},
+	"ResetMemberMFA":          {"critical", "removes another member's second factor"},
+	"RevealSecret":            {"critical", "returns a leaked credential in plaintext"},
+	"CreateSensor":            {"sensitive", "mints a persistent sensor key"},
+	"RegenerateAPIKey":        {"sensitive", "mints a persistent sensor key"},
+}
+
+// tierAtLeast reports whether a route's tier satisfies want.
+func tierAtLeast(got, want string) bool {
+	switch want {
+	case "critical":
+		return got == "critical"
+	case "sensitive":
+		return got == "critical" || got == "sensitive"
+	}
+	return true
 }
 
 // machinePlanes authenticate a machine, or a principal that cannot
@@ -182,13 +199,14 @@ func TestStepUp_EveryRouteToAStepUpActionRequiresIt(t *testing.T) {
 		if machine {
 			continue
 		}
-		for action, why := range stepUpServiceActions {
+		for action, a := range stepUpServiceActions {
 			if !reaches(r, action) {
 				continue
 			}
 			used[action] = true
-			if !r.stepUp {
-				missing = append(missing, r.method+" "+r.path+" ("+r.pos+") reaches "+action+" ("+why+") without requireStepUp()")
+			if !tierAtLeast(r.stepUpTier, a.tier) {
+				missing = append(missing, r.method+" "+r.path+" ("+r.pos+") reaches "+action+" ("+a.why+") with step-up tier "+
+					`"`+r.stepUpTier+`"`+", want at least "+a.tier)
 			}
 		}
 	}

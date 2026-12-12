@@ -21,7 +21,9 @@ import (
 // Role writes for a member (not an administrator): without the role
 // permission the permission gate refuses first (no step-up prompt that would
 // tell them the action exists for them); with it, a session outside the
-// step-up window is asked to re-authenticate. Reads never ask for step-up.
+// window is asked to re-authenticate when the organization asks the
+// sensitive tier, and is not asked while the tier is off (the default).
+// Reads never ask for step-up.
 func TestRoleRoutes_MemberPermissionThenStepUp(t *testing.T) {
 	saved := []Middleware{csrfProtectionMiddleware, readRateLimitMiddleware, activeMembershipFromJWTMiddleware,
 		permissionSyncMiddleware, ssoEnforcementMiddleware, ipAllowlistMiddleware}
@@ -32,6 +34,7 @@ func TestRoleRoutes_MemberPermissionThenStepUp(t *testing.T) {
 	csrfProtectionMiddleware, readRateLimitMiddleware, activeMembershipFromJWTMiddleware = nil, nil, nil
 	permissionSyncMiddleware, ssoEnforcementMiddleware, ipAllowlistMiddleware = nil, nil, nil
 	withStepUpChecker(t, steppedUpAt(time.Now().Add(-11*time.Minute)))
+	withSensitiveOn()
 
 	gen := jwt.NewGenerator(jwt.TokenConfig{Secret: "role-step-up-route-test-secret-0123456789", Issuer: "test",
 		AccessTokenDuration: time.Hour, RefreshTokenDuration: time.Hour})
@@ -47,6 +50,11 @@ func TestRoleRoutes_MemberPermissionThenStepUp(t *testing.T) {
 	}
 	registerRoleRoutes(router, &handler.RoleHandler{}, auth, setPerms)
 	mux := router.(interface{ Handler() http.Handler }).Handler()
+	// The same routes registered while the organization has no saved policy.
+	stepUpPolicies = nil
+	routerOff := infrahttp.NewChiRouter()
+	registerRoleRoutes(routerOff, &handler.RoleHandler{}, auth, setPerms)
+	muxOff := routerOff.(interface{ Handler() http.Handler }).Handler()
 
 	tok, err := gen.GenerateTenantScopedAccessToken(shared.NewID().String(), "m@acme.test", "M",
 		shared.NewID().String(), jwt.TenantMembership{TenantID: shared.NewID().String(), TenantSlug: "acme", Role: "member"},
@@ -54,7 +62,7 @@ func TestRoleRoutes_MemberPermissionThenStepUp(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	call := func(perms, method, path string) (code int, errCode string) {
+	callOn := func(m http.Handler, perms, method, path string) (code int, errCode string) {
 		defer func() {
 			if recover() != nil {
 				code = reachedHandler // a zero handler panics on its nil service
@@ -64,13 +72,14 @@ func TestRoleRoutes_MemberPermissionThenStepUp(t *testing.T) {
 		req.Header.Set("Authorization", "Bearer "+tok.AccessToken)
 		req.Header.Set("X-Test-Perms", perms)
 		rec := httptest.NewRecorder()
-		mux.ServeHTTP(rec, req)
+		m.ServeHTTP(rec, req)
 		var e struct {
 			Code string `json:"code"`
 		}
 		_ = json.Unmarshal(rec.Body.Bytes(), &e)
 		return rec.Code, e.Code
 	}
+	call := func(perms, method, path string) (int, string) { return callOn(mux, perms, method, path) }
 
 	reader := permission.RolesRead.String()
 	manager := strings.Join([]string{permission.RolesRead.String(), permission.RolesWrite.String(),
@@ -92,6 +101,9 @@ func TestRoleRoutes_MemberPermissionThenStepUp(t *testing.T) {
 		}
 		if code, ec := call(manager, w.method, w.path); code != http.StatusForbidden || ec != string(middleware.CodeStepUpRequired) {
 			t.Errorf("%s outside the window: %d %q, want 403 %s", name, code, ec, middleware.CodeStepUpRequired)
+		}
+		if code, ec := callOn(muxOff, manager, w.method, w.path); code == http.StatusForbidden && strings.HasPrefix(ec, "STEP_UP") {
+			t.Errorf("%s with no saved policy: refused with %s, want no prompt", name, ec)
 		}
 	}
 	// Reads and taking a role away need no step-up.

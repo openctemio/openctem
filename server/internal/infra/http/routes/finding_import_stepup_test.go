@@ -11,8 +11,8 @@ import (
 )
 
 // An upload that declares coverage=full closes findings in bulk, so it needs
-// step-up like POST /findings/bulk/status closing findings; any other upload
-// closes nothing and passes without it.
+// step-up like POST /findings/bulk/status closing findings (the sensitive
+// tier, on here); any other upload closes nothing and passes without it.
 func TestRequireStepUpWhenFullCoverage(t *testing.T) {
 	for _, c := range []struct {
 		name   string
@@ -28,12 +28,14 @@ func TestRequireStepUpWhenFullCoverage(t *testing.T) {
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			withStepUpChecker(t, steppedUpAt(c.authAt))
+			withSensitiveOn()
 			h := requireStepUpWhenFullCoverage()(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 				w.WriteHeader(http.StatusNoContent)
 			}))
 			req := httptest.NewRequest(http.MethodPost, "/api/v1/findings/imports"+c.query, nil)
 			ctx := context.WithValue(req.Context(), middleware.UserIDKey, "u1")
 			ctx = context.WithValue(ctx, middleware.SessionIDKey, "s1")
+			ctx = context.WithValue(ctx, middleware.TenantIDKey, "t1")
 			rec := httptest.NewRecorder()
 			h.ServeHTTP(rec, req.WithContext(ctx))
 			if rec.Code != c.want {

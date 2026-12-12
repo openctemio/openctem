@@ -1516,19 +1516,26 @@ func requireCredentialFactor() Middleware {
 // (tests).
 var stepUpPolicies middleware.StepUpPolicyProvider //nolint:gochecknoglobals // set once during init
 
-// requireStepUp is the middleware for a critical route (control of the
-// organization: roles, sign-in, credentials, secrets, deletion, approving
-// active scanning, exports): the caller re-authenticates as the
-// organization's critical rule says (every time, or once per 10 minutes),
-// otherwise 403 STEP_UP_REQUIRED. Mount it after the route's permission
-// check. A new route behind step-up is critical unless it is classified.
+// requireStepUp is the middleware for a route of the critical core (an
+// action a stolen session would use to take the organization and keep it:
+// deleting it, ownership, the security settings and SSO, another member's
+// second factor, offboarding and erasing, revealing a stored secret, minting
+// an API or SCIM credential, trust between organizations): the caller
+// re-authenticates as the organization's critical rule says (every time, or
+// once per 10 minutes), otherwise 403 STEP_UP_REQUIRED. Mount it after the
+// route's permission check. The core is a fixed list
+// (stepUpCoreRoutes in tests/unit/step_up_core_routes_test.go); any other
+// route behind step-up uses requireStepUpSensitive.
 func requireStepUp() Middleware {
 	return requireStepUpTier(stepup.TierCritical)
 }
 
-// requireStepUpSensitive is requireStepUp for a sensitive route (governance
-// settings, decisions that hide or lower risk, bulk closes): it follows the
-// organization's sensitive rule, which may be off.
+// requireStepUpSensitive is requireStepUp for a sensitive route (every route
+// behind step-up outside the critical core: access, integrations, sensors,
+// secrets, scope and scan approvals, governance settings, decisions that hide
+// or lower risk, bulk closes): it follows the organization's sensitive rule,
+// which is off until the organization turns it on. API keys and MCP tokens
+// are refused whatever the rule.
 func requireStepUpSensitive() Middleware {
 	return requireStepUpTier(stepup.TierSensitive)
 }

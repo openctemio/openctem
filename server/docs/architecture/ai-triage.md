@@ -298,7 +298,7 @@ it).
   `settings:read`.
 - PUT is a partial change (consent, source, provider, base URL, model, key:
   omit to keep, `""` to remove). Needs owner or administrator,
-  `settings:write` and a recent sign-in; audited as critical
+  `settings:write` and re-verification when the organization requires it; audited as critical
   `ai_settings.updated` with before and after of everything except the key.
 - `GET/PUT .../auto-triage` is the automatic triage policy: `{enabled,
   severities, delay_seconds}` (severities `critical` to `info`, delay 0 to
@@ -308,7 +308,7 @@ it).
   `AI_AUTO_TRIAGE_DEFAULT_SEVERITIES`, `AI_AUTO_TRIAGE_DELAY`); a save writes
   every key, so an explicit "off" wins over a default that is on. Owner or
   administrator with `settings:read` / `settings:write`. A loosening (turning
-  it on, or adding a severity while on) needs a recent sign-in (`403
+  it on, or adding a severity while on) needs re-verification when the organization requires it (`403
   STEP_UP_REQUIRED`, asked by the service), is audited high
   (`ai_settings.auto_triage_updated`, metadata `loosened`) and every owner and
   administrator gets an in-app notice. Turning it off, fewer severities and

@@ -2,19 +2,26 @@
 // how often a signed-in person must confirm their identity again before an
 // action, per risk tier (docs/architecture/step-up-reauth.md).
 //
-// Every action behind step-up belongs to one tier. Critical actions (roles,
-// sign-in, credentials, secrets, deleting or erasing, approving active
-// scanning, exporting) always ask: the organization may choose every time or
-// once per 10 minutes, never less. Sensitive actions (governance changes,
-// approvals of findings and risk, bulk closes) and routine actions (one
-// finding's status) follow the organization's choice, down to off.
+// Every action behind step-up belongs to one tier. Critical actions are a
+// small core that a stolen session would use to take the organization and
+// keep it (deleting it, ownership, the security settings and SSO, another
+// member's second factor, offboarding and erasing, revealing a stored secret,
+// minting an API or SCIM credential, trust between organizations, making
+// someone an administrator): the organization may choose every time or once
+// per 10 minutes, never less. Sensitive actions (everything else behind
+// step-up: invitations, roles, integrations, sensors, secrets, scope and scan
+// approvals, governance settings, approvals of findings and risk, bulk
+// closes) and routine actions (one finding's status) follow the
+// organization's choice, and are off until the organization turns them on.
 //
 // Threat model: the policy decides how long one proof of identity unlocks
 // actions in one session. Its floor keeps a stolen session from taking over
 // the organization (credentials, roles, sign-in) without the password or the
 // authenticator; above the floor the organization trades prompts for exposure
 // of its own findings and governance, and every change of the policy is an
-// owner's decision, made with step-up and audited.
+// owner's decision, made with step-up and audited. Whatever the policy, a
+// credential that cannot re-authenticate (an API key, an MCP token) is
+// refused on critical and sensitive actions.
 package stepup
 
 import (
@@ -28,10 +35,14 @@ import (
 type Tier string
 
 const (
-	// TierCritical: control of the organization (roles, sign-in, credentials,
-	// secrets, deletion, active-scan approval, exports). Never off.
+	// TierCritical: the core that hands over control of the organization
+	// (ownership, deletion, security settings and SSO, member second factor,
+	// offboarding and erasing, secret reveals, API and SCIM credentials,
+	// trust). Never off.
 	TierCritical Tier = "critical"
-	// TierSensitive: governance and decisions that hide or lower risk.
+	// TierSensitive: every other action behind step-up (access, integrations,
+	// sensors, secrets, scope and scan approvals, governance, decisions that
+	// hide or lower risk). Off unless the organization turns it on.
 	TierSensitive Tier = "sensitive"
 	// TierRoutine: day-to-day work on one finding.
 	TierRoutine Tier = "routine"
@@ -97,29 +108,34 @@ type Policy struct {
 }
 
 // DefaultPolicy is the policy of an organization created from now on:
-// critical once per 10 minutes, sensitive once per hour, routine off.
+// critical once per 10 minutes, sensitive and routine off (owner decision
+// 2026-12-12: keep a small always-on core, everything else only when the
+// organization asks for it).
 func DefaultPolicy() Policy {
 	return Policy{
 		Critical:  Rule{Mode: ModeWindow, Window: Window10m},
-		Sensitive: Rule{Mode: ModeWindow, Window: Window1h},
+		Sensitive: Rule{Mode: ModeOff},
 		Routine:   Rule{Mode: ModeOff},
 	}
 }
 
-// LegacyPolicy is the policy of an organization that never saved one: the
-// fixed 10-minute window that applied to every step-up action before the
-// policy existed, with routine off (one finding's close no longer asks).
+// LegacyPolicy is the policy of an organization that never saved one. It is
+// DefaultPolicy: an organization without a saved policy is asked for the
+// critical core only, once per 10 minutes.
 func LegacyPolicy() Policy {
-	return Policy{
-		Critical:  Rule{Mode: ModeWindow, Window: Window10m},
-		Sensitive: Rule{Mode: ModeWindow, Window: Window10m},
-		Routine:   Rule{Mode: ModeOff},
-	}
+	return DefaultPolicy()
 }
+
+// invalidSensitiveRule replaces a stored sensitive rule that is not valid (a
+// damaged or hand-edited value): once per 10 minutes, as before the default
+// changed, so a bad value never turns the tier off.
+var invalidSensitiveRule = Rule{Mode: ModeWindow, Window: Window10m}
 
 // Effective is the policy in force for a stored one: LegacyPolicy when none
-// is stored, otherwise the stored policy with every tier clamped to the
-// platform floor (a value stored before a floor was raised never loosens it).
+// is stored, otherwise the stored policy as stored, with the critical rule
+// clamped to the platform floor (a value stored before a floor was raised
+// never loosens it), an invalid sensitive rule replaced by once per 10
+// minutes and an invalid routine rule by off.
 func Effective(p *Policy) Policy {
 	if p == nil {
 		return LegacyPolicy()
@@ -129,10 +145,10 @@ func Effective(p *Policy) Policy {
 		out.Critical = Rule{Mode: ModeWindow, Window: Window10m}
 	}
 	if !out.Sensitive.valid() {
-		out.Sensitive = LegacyPolicy().Sensitive
+		out.Sensitive = invalidSensitiveRule
 	}
 	if !out.Routine.valid() {
-		out.Routine = LegacyPolicy().Routine
+		out.Routine = Rule{Mode: ModeOff}
 	}
 	return out
 }

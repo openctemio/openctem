@@ -49,8 +49,8 @@ Rules the database enforces on its own, whatever the code does:
 
 - A draft is edited with `If-Match: <spec_hash>`, so two editors never overwrite each other; the answer
   carries the validation against the current catalog.
-- Publishing compiles the draft (an invalid one answers 422 with the issues), needs a recent sign-in
-  (step-up), supersedes the version in force and is audited (`lifecycle.published`, high, with the old and
+- Publishing compiles the draft (an invalid one answers 422 with the issues), needs re-verification when the organization requires it
+  (re-verification when the organization requires it), supersedes the version in force and is audited (`lifecycle.published`, high, with the old and
   new spec hashes). Publishing an older version copies it into a new version and publishes that (a roll
   back); history stays linear.
 - A sub-status a published lifecycle uses cannot be archived. Archiving a lifecycle stops it applying.
