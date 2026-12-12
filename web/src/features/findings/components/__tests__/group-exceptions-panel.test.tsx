@@ -228,14 +228,14 @@ describe('GroupExceptionSheet', () => {
 
   it('offers cancel to the requester only, and no decision on their own request', () => {
     renderSheet('requester-1')
-    expect(screen.getByRole('button', { name: 'Cancel request' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Withdraw request' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Add my approval' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Reject' })).not.toBeInTheDocument()
   })
 
   it('an approver gets no cancel', () => {
     renderSheet('approver-1')
-    expect(screen.queryByRole('button', { name: 'Cancel request' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Withdraw request' })).not.toBeInTheDocument()
   })
 
   it('a decided group offers no action', () => {
@@ -315,7 +315,7 @@ describe('GroupExceptionSheet', () => {
       const user = userEvent.setup()
       state.batch = { ...pendingBatch, self_approval_available: true }
       renderSheet('requester-1')
-      expect(screen.getByRole('button', { name: 'Cancel request' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Withdraw request' })).toBeInTheDocument()
       await user.click(screen.getByRole('button', { name: 'Approve myself' }))
       expect(screen.getByText('self-approve group b-1')).toBeInTheDocument()
     })

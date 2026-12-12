@@ -78,7 +78,7 @@ const APPROVAL_STATUS_LABELS: Record<ApprovalStatus, string> = {
   pending: 'Pending',
   approved: 'Approved',
   rejected: 'Rejected',
-  canceled: 'Canceled',
+  canceled: 'Withdrawn',
   expired: 'Expired',
 }
 
@@ -337,12 +337,15 @@ export default function ApprovalsPage() {
     setActionInProgress(selectedApproval.id)
     try {
       await triggerCancel()
-      announce(t('findings.approvals.toast.canceled', 'Approval request canceled'))
-      toast.success(t('findings.approvals.toast.canceled', 'Approval request canceled'))
+      announce(t('findings.approvals.toast.canceled', 'Approval request withdrawn'))
+      toast.success(t('findings.approvals.toast.canceled', 'Approval request withdrawn'))
       await mutate()
     } catch (err) {
       toast.error(
-        getErrorMessage(err, t('findings.approvals.toast.cancelFailed', 'Failed to cancel request'))
+        getErrorMessage(
+          err,
+          t('findings.approvals.toast.cancelFailed', 'The request could not be withdrawn')
+        )
       )
     } finally {
       setActionInProgress(null)
@@ -469,7 +472,7 @@ export default function ApprovalsPage() {
               },
               {
                 id: 'cancel',
-                label: t('findings.approvals.action.cancel', 'Cancel request'),
+                label: t('findings.approvals.action.cancel', 'Withdraw request'),
                 icon: Ban,
                 destructive: true,
                 onSelect: () => handleCancelClick(approval),
@@ -978,7 +981,7 @@ export default function ApprovalsPage() {
       <ConfirmDialog
         open={cancelDialogOpen}
         onOpenChange={setCancelDialogOpen}
-        title={t('confirm.findingApproval.cancelTitle', 'Cancel this approval request?')}
+        title={t('confirm.findingApproval.cancelTitle', 'Withdraw this approval request?')}
         desc={t(
           'confirm.findingApproval.cancelDesc',
           'The request is withdrawn and the finding keeps its current status. You can send a new request afterwards.'
@@ -988,10 +991,10 @@ export default function ApprovalsPage() {
           isCancelling ? (
             <>
               <Loader2 className="me-2 h-4 w-4 animate-spin" />
-              {t('confirm.findingApproval.cancelling', 'Cancelling…')}
+              {t('confirm.findingApproval.cancelling', 'Withdrawing…')}
             </>
           ) : (
-            t('confirm.findingApproval.cancel', 'Cancel request')
+            t('confirm.findingApproval.cancel', 'Withdraw request')
           )
         }
         destructive
