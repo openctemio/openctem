@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 
 import { EntryActions, EntryCard, EntryHeader, EntryLinkProblem } from '@/components/entry'
+import Link from '@/components/link'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -623,15 +624,22 @@ function TerminalDone({ approved, client }: { approved: boolean; client: string 
         }
       />
       <p role="status" className="text-body text-muted-foreground">
-        {approved
-          ? t(
+        {approved ? (
+          <>
+            {t(
               'mcp.consent.device.doneDesc',
-              'Go back to your terminal: it picks the connection up within a few seconds. You can close this page, and disconnect it any time under Connected applications.'
-            )
-          : t(
-              'mcp.consent.device.refusedDesc',
-              'Nothing was shared. The terminal is told the request was refused. You can close this page.'
-            )}
+              'Go back to your terminal: it picks the connection up within a few seconds. You can close this page, and disconnect it any time.'
+            )}{' '}
+            <Link href="/settings/me/connected-apps" className="underline underline-offset-4">
+              {t('mcp.consent.device.doneLink', 'Connected applications')}
+            </Link>
+          </>
+        ) : (
+          t(
+            'mcp.consent.device.refusedDesc',
+            'Nothing was shared. The terminal is told the request was refused. You can close this page.'
+          )
+        )}
       </p>
     </EntryCard>
   )

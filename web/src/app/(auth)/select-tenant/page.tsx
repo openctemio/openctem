@@ -11,6 +11,11 @@ import { EntryActions, EntryCard, EntryHeader } from '@/components/entry'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { getCookie } from '@/lib/cookies'
+import {
+  lastOpenedFirst,
+  readLastOrganization,
+  rememberLastOrganization,
+} from '@/features/tenant/lib/last-organization'
 import { cn } from '@/lib/utils'
 import { env } from '@/lib/env'
 import {
@@ -66,14 +71,22 @@ export default function SelectTenantPage() {
   // reads the cookie and renders the "select a team" state, causing a
   // hydration mismatch at the <CardContent> / <CardHeader> level.
   const [pendingState, setPendingState] = useState<PendingState | null>(null)
+  // The organization opened last in this browser, read with the list.
+  const [lastId, setLastId] = useState<string | null>(null)
   useEffect(() => {
     setPendingState(parsePendingTenants())
+    setLastId(readLastOrganization())
   }, [])
 
   // Memoise the empty fallback so the array reference is stable across
   // renders and the filteredTenants useMemo below doesn't recompute on
   // every parent render.
-  const tenants = useMemo(() => pendingState?.tenants ?? [], [pendingState])
+  // The organization opened last comes first, so a person in several
+  // organizations finds the usual one under the pointer and under Enter.
+  const tenants = useMemo(
+    () => lastOpenedFirst(pendingState?.tenants ?? [], lastId),
+    [pendingState, lastId]
+  )
   const parseError = pendingState?.error ?? false
 
   // Check if user already has a tenant selected - redirect to dashboard
@@ -104,6 +117,7 @@ export default function SelectTenantPage() {
       const result = await selectTenantAction(tenantId)
 
       if (result.success) {
+        rememberLastOrganization(tenantId)
         // Brief delay to ensure Set-Cookie headers are fully processed by browser
         // before hard redirect. Without this, dashboard bootstrap may race with
         // cookie initialization and flash a 401 error before auto-recovering.
@@ -210,6 +224,7 @@ export default function SelectTenantPage() {
       >
         {filteredTenants.map((tenant) => {
           const isSelected = selectedId === tenant.id
+          const isLast = tenant.id === lastId
 
           return (
             <li key={tenant.id}>
@@ -217,6 +232,11 @@ export default function SelectTenantPage() {
                 type="button"
                 onClick={() => handleSelectTenant(tenant.id)}
                 disabled={isPending}
+                // Without a search box the last opened organization takes
+                // the focus: Enter opens it.
+                autoFocus={isLast && !showSearch}
+                // The full name of a name the row cuts short.
+                title={tenant.name}
                 className={cn(
                   rowClass,
                   isSelected ? 'border-border-strong bg-accent' : 'border-border hover:bg-accent'
@@ -233,6 +253,7 @@ export default function SelectTenantPage() {
                   <span className="text-body truncate font-medium">{tenant.name}</span>
                   <span className="text-cap text-muted-foreground truncate">
                     {t(`org.role.${tenant.role}`, tenant.role)}
+                    {isLast && `, ${t('auth.selectTenant.lastOpened', 'opened last')}`}
                   </span>
                 </span>
                 {isSelected && !isPending && <Check aria-hidden className="size-4 shrink-0" />}

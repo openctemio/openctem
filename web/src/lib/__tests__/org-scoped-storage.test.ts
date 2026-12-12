@@ -66,6 +66,10 @@ const CLASSIFIED: Record<string, Reason> = {
   'src/features/findings/lib/approval-note.ts': 'not-org-data',
   'src/features/remediation-hub/components/task-detail.tsx': 'not-org-data',
   'src/features/sensors/components/tool-settings-list.tsx': 'not-org-data',
+  // The id of the organization this browser opened last, to list it first on
+  // "Select an organization": an id only, matched against the list of the
+  // person signing in, never shown and never sent.
+  'src/features/tenant/lib/last-organization.ts': 'not-org-data',
   // How many placeholder rows a list draws while it loads: a number capped at
   // the page size and the screen, no record values.
   'src/features/shared/components/data-table/loading-rows.ts': 'not-org-data',
