@@ -136,10 +136,22 @@ describe('one h1 per entry page and state', () => {
     expect(h1s()).toHaveLength(1)
   })
 
-  it('request access: form and confirmation', async () => {
+  it('request access: form, the two "not taken" answers, and confirmation', async () => {
+    providers({ request_access: true })
     const { unmount } = render(<RequestAccessForm />)
     expect(h1s().map((h) => h.textContent)).toEqual(['Request access'])
     unmount()
+
+    // The page says up front what the installation accepts, still with one h1.
+    providers({ request_access: false, registration_enabled: true })
+    const signUp = render(<RequestAccessForm />)
+    expect(h1s().map((h) => h.textContent)).toEqual(['Sign up instead'])
+    signUp.unmount()
+
+    providers({ request_access: false, registration_enabled: false })
+    const closed = render(<RequestAccessForm />)
+    expect(h1s().map((h) => h.textContent)).toEqual(['Requests are not accepted'])
+    closed.unmount()
 
     window.location.hash = '#token=synthetic'
     vi.mocked(confirmAccessRequestAction).mockResolvedValue({
@@ -278,6 +290,7 @@ describe('autofill attributes are as before', () => {
   })
 
   it('request access', () => {
+    providers({ request_access: true })
     const { container } = render(<RequestAccessForm />)
     const form = container.querySelector('form')
     expect(form).toHaveAttribute('method', 'post')
