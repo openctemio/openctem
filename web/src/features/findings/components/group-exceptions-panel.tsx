@@ -81,7 +81,7 @@ const STATUS_FALLBACK: Record<string, string> = {
   pending: 'Pending',
   approved: 'Approved',
   rejected: 'Rejected',
-  canceled: 'Canceled',
+  canceled: 'Withdrawn',
   expired: 'Expired',
 }
 
@@ -496,7 +496,7 @@ export function GroupExceptionSheet({
           ? outcome.message
           : getErrorMessage(
               err,
-              t('findings.approvals.toast.cancelFailed', 'Failed to cancel request')
+              t('findings.approvals.toast.cancelFailed', 'The request could not be withdrawn')
             )
       )
     } finally {
@@ -655,7 +655,7 @@ export function GroupExceptionSheet({
                 <Can permission={Permission.FindingsWrite}>
                   <Button variant="outline" onClick={() => setCancelOpen(true)} disabled={!!busy}>
                     <Ban className="h-4 w-4" aria-hidden />
-                    {t('findings.approvals.action.cancel', 'Cancel request')}
+                    {t('findings.approvals.action.cancel', 'Withdraw request')}
                   </Button>
                 </Can>
               )}
@@ -829,7 +829,7 @@ export function GroupExceptionSheet({
           'Every finding keeps its current status. Ask again if needed.'
         )}
         cancelBtnText={t('confirm.findingApproval.keep', 'Keep request')}
-        confirmText={t('confirm.findingApproval.cancel', 'Cancel request')}
+        confirmText={t('confirm.findingApproval.cancel', 'Withdraw request')}
         destructive
         isLoading={busy === 'cancel'}
         handleConfirm={cancel}

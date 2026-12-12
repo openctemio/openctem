@@ -116,7 +116,7 @@ export function PendingDispositionPanel({ exposure, onChanged }: PendingDisposit
       await rejectExposureDisposition(exposure.id)
       toast.success(
         mine
-          ? t('exposures.disposition.canceled', 'Request canceled')
+          ? t('exposures.disposition.canceled', 'Request withdrawn')
           : t('exposures.disposition.rejected', 'Request rejected')
       )
       setConfirm(null)
@@ -190,7 +190,7 @@ export function PendingDispositionPanel({ exposure, onChanged }: PendingDisposit
               <X className="h-4 w-4" />
             )}
             {mine
-              ? t('exposures.disposition.cancel', 'Cancel request')
+              ? t('exposures.disposition.cancel', 'Withdraw request')
               : t('exposures.disposition.reject', 'Reject')}
           </Button>
         </div>
@@ -218,7 +218,7 @@ export function PendingDispositionPanel({ exposure, onChanged }: PendingDisposit
                   }
                 )
             : mine
-              ? t('exposures.disposition.cancelTitle', 'Cancel your request for "{title}"?', {
+              ? t('exposures.disposition.cancelTitle', 'Withdraw your request for "{title}"?', {
                   title: exposure.title,
                 })
               : t('exposures.disposition.rejectTitle', 'Reject the request for "{title}"?', {
@@ -240,7 +240,7 @@ export function PendingDispositionPanel({ exposure, onChanged }: PendingDisposit
           confirm === 'approve'
             ? t('exposures.disposition.approveButton', 'Approve request')
             : mine
-              ? t('exposures.disposition.cancelButton', 'Cancel request')
+              ? t('exposures.disposition.cancelButton', 'Withdraw request')
               : t('exposures.disposition.rejectButton', 'Reject request')
         }
         destructive={confirm === 'reject'}

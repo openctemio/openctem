@@ -1126,7 +1126,7 @@ and no page rebuilds:
   what is decided, one required reason field with its length, and keeps the typed reason when the save fails.
 - **Decide by** (`QueueDecideBy`): a calendar date (the exact time on hover); once it has passed, "Overdue"
   with the date in the danger tone. A closed request shows a dash.
-- **Confirm and step-up** stay where the flow has them (a destructive confirm on Cancel request, a
+- **Confirm and step-up** stay where the flow has them (a destructive confirm on Withdraw request, a
   confirmation before a reminder, re-authentication on Approve). An undo toast only where the server can undo.
 - **Announcements** (`useQueueAnnouncer`): every outcome (decided, refused, reminded, canceled) is written to
   one polite status region, beside the toast.
@@ -1653,7 +1653,7 @@ Fallback` (a local Arial or Liberation Sans with Inter's average width,
     (`required` keeps Confirm disabled until it has text); `handleConfirm`
     receives the trimmed reason. Typed confirmation, preview and reason combine.
   - A request held for approval shows the shared `AwaitingApprovalBand` on the
-    object (what is waiting, who asked and why, Cancel request behind a
+    object (what is waiting, who asked and why, Withdraw request behind a
     confirmation, the approver's buttons). Do not build a second band.
   - The step-up dialog says the action continues right away once the identity
     is confirmed; it never describes the act.
