@@ -82,6 +82,8 @@
   "account.ownershipInvitations.desc": "Quản trị viên đã tạo các tổ chức này cho bạn. Bạn chỉ trở thành chủ sở hữu nếu chấp nhận; bạn sẽ được yêu cầu xác nhận danh tính.",
   "account.ownershipInvitations.empty": "Không có lời mời nào đang chờ bạn",
   "account.ownershipInvitations.expires": "Hết hạn",
+  "account.ownershipInvitations.open": "Mở {name}",
+  "account.ownershipInvitations.owned": "Bạn là chủ sở hữu tổ chức này",
   "account.ownershipInvitations.title": "Tổ chức đang chờ bạn",
   "account.password.change": "Đổi mật khẩu",
   "account.password.changed": "Đã đổi mật khẩu. Các phiên đăng nhập khác đã bị đăng xuất và các ứng dụng đã kết nối đã bị thu hồi.",

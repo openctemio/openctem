@@ -15,6 +15,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 
 import { EntryBanner } from '@/components/entry'
+import Link from '@/components/link'
 import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/context/i18n-provider'
 
@@ -52,6 +53,7 @@ type Phase =
   | { kind: 'step'; purpose: MfaPurpose; orgs?: string[] }
   | { kind: 'opening' }
   | { kind: 'reauth' }
+  | { kind: 'cancelled' }
   | { kind: 'error'; message: string }
 
 export function MfaSessionStep({
@@ -142,6 +144,12 @@ export function MfaSessionStep({
     [tenantId, onComplete]
   )
 
+  const accountLink = (
+    <Button asChild variant="outline">
+      <Link href="/account">{t('auth.mfaSession.toAccount', 'Back to your account')}</Link>
+    </Button>
+  )
+
   if (phase.kind === 'starting' || phase.kind === 'opening') {
     return (
       <div className="text-body text-muted-foreground flex items-center gap-2" role="status">
@@ -182,6 +190,31 @@ export function MfaSessionStep({
         <Button type="button" variant="outline" onClick={retry}>
           {t('auth.mfaSession.retry', 'Try again')}
         </Button>
+        {accountLink}
+      </div>
+    )
+  }
+
+  // The person chose Cancel: nothing failed, so no red alert, and the page
+  // is not a dead end. The account pages stay open to a session that an
+  // organization's two-factor rule holds back.
+  if (phase.kind === 'cancelled') {
+    return (
+      <div className="flex flex-col gap-3.5" data-testid="mfa-session-cancelled">
+        <EntryBanner
+          tone="info"
+          role="status"
+          title={t('auth.mfaSession.cancelledTitle', 'Two-factor authentication was cancelled')}
+        >
+          {t(
+            'auth.mfaSession.cancelledBody',
+            'Your organization still asks for it before you can keep working there. Start again when you are ready.'
+          )}
+        </EntryBanner>
+        <Button type="button" variant="signal" onClick={retry}>
+          {t('auth.mfaSession.startAgain', 'Start again')}
+        </Button>
+        {accountLink}
       </div>
     )
   }
@@ -194,15 +227,9 @@ export function MfaSessionStep({
       pageTitled
       onDone={(result) => void finish(result)}
       onCancel={(message) =>
-        setPhase({
-          kind: 'error',
-          message:
-            message ||
-            t(
-              'auth.mfaSession.cancelled',
-              'Two-factor setup was cancelled. You can start it again.'
-            ),
-        })
+        // A message means the step ended on its own (the challenge expired);
+        // none means the person chose Cancel.
+        setPhase(message ? { kind: 'error', message } : { kind: 'cancelled' })
       }
     />
   )

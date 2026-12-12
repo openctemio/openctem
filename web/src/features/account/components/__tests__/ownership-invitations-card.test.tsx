@@ -60,6 +60,36 @@ describe('OwnershipInvitationsCard', () => {
     await waitFor(() => expect(tenantCtx.refreshTenants).toHaveBeenCalled())
   })
 
+  it('an accepted row says so and offers Open, not Accept and Decline again', async () => {
+    vi.mocked(useOwnershipInvitations).mockReturnValue(listing([INV]))
+    vi.mocked(acceptOwnershipInvitation).mockResolvedValue({ organization_id: 't1' })
+    const user = userEvent.setup()
+    const { rerender } = render(<OwnershipInvitationsCard />)
+    await user.click(screen.getByRole('button', { name: /accept and become owner/i }))
+    expect(await screen.findByText('You own this organization')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /accept and become owner/i })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^decline$/i })).toBeNull()
+    // The list refreshes without the answered invitation: the row stays.
+    vi.mocked(useOwnershipInvitations).mockReturnValue(listing([]))
+    rerender(<OwnershipInvitationsCard />)
+    expect(screen.getByText('VNDS')).toBeInTheDocument()
+    // Open asks again for the organization (it may not have opened at once).
+    tenantCtx.refreshTenants.mockClear()
+    await user.click(screen.getByRole('button', { name: 'Open VNDS' }))
+    await waitFor(() => expect(tenantCtx.refreshTenants).toHaveBeenCalled())
+  })
+
+  it('a refused accept keeps Accept and Decline', async () => {
+    vi.mocked(useOwnershipInvitations).mockReturnValue(listing([INV]))
+    vi.mocked(acceptOwnershipInvitation).mockRejectedValue(new Error('refused'))
+    const user = userEvent.setup()
+    render(<OwnershipInvitationsCard />)
+    await user.click(screen.getByRole('button', { name: /accept and become owner/i }))
+    await waitFor(() => expect(acceptOwnershipInvitation).toHaveBeenCalled())
+    expect(screen.queryByText('You own this organization')).toBeNull()
+    expect(screen.getByRole('button', { name: /accept and become owner/i })).toBeInTheDocument()
+  })
+
   it('declines after confirmation', async () => {
     vi.mocked(useOwnershipInvitations).mockReturnValue(listing([INV]))
     vi.mocked(declineOwnershipInvitation).mockResolvedValue(undefined)
