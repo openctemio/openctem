@@ -668,6 +668,9 @@ export interface CreateFindingInput {
   end_column?: number
   snippet?: string
   message: string
+  /** A person's own title and description (Add finding). */
+  title?: string
+  description?: string
   severity: Severity
   scan_id?: string
 }

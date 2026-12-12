@@ -43,7 +43,6 @@ const BASELINE = new Set<string>([
   'features/auth/components/login-form.tsx',
   'features/auth/components/register-form.tsx',
   'features/auth/components/resend-verification.tsx',
-  'features/findings/components/create-finding-dialog.tsx',
   'features/notifications/components/add-notification-dialog.tsx',
   'features/notifications/components/edit-notification-dialog.tsx',
   'features/organization/components/add-user-dialog.tsx',

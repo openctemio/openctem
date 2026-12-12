@@ -54,8 +54,8 @@ analyst's priority override and the SLA deadline from its stale copy.
   `If-Match: "<row_version>"` (also `W/"…"` or a bare number; `*` is ignored).
   With it the write lands only while the finding is still at that version, and
   the server does not retry: a refusal is `409` with code `FINDING_CHANGED`
-  and `details` `{finding_id, row_version, status, updated_at}` of the stored
-  finding. A malformed value is `400`. Without the header the server writes on
+  and `details` `{finding_id, row_version, status, severity, assignee_id,
+  updated_at}` of the stored finding. A malformed value is `400`. Without the header the server writes on
   its own read and retries a lost race.
 - Bulk actions do not take If-Match. A finding whose write loses the race is
   reported as failed in the bulk result and left unchanged.
@@ -66,7 +66,12 @@ The finding detail page and drawer send the `row_version` the person sees with
 status, severity and assignment changes, and the version a write returned for
 the next one. On `FINDING_CHANGED` the change is reverted, the finding is
 reloaded and a notice (`findings.conflict.changed`) says someone else changed
-it (`web/src/features/findings/lib/finding-conflict.ts`).
+it (`web/src/features/findings/lib/finding-conflict.ts`). Every update of the
+row moves its version, the person's own comment or watcher change included,
+so a refusal whose `details` show the field being written unchanged (the same
+status for a status move, the same severity, the same assignee) is not a
+conflict: the write is sent once more on the stored version
+(`writeOverUnrelatedChange`). Only a change of that field is reported.
 
 ## Security
 

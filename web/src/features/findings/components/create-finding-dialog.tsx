@@ -2,6 +2,7 @@
 
 import { useTranslation } from '@/context/i18n-provider'
 import { useState, useMemo } from 'react'
+import { useRouter } from 'next/navigation'
 import {
   Dialog,
   DialogBody,
@@ -84,6 +85,28 @@ interface CreateFindingDialogProps {
   onSuccess?: () => void
 }
 
+/** The API's limit on `message`, the short form a scanner finding carries. */
+const MESSAGE_MAX = 2000
+
+/**
+ * The text fields of a finding a person adds: the title and description are
+ * stored as the finding's own (listed, searched and shown like any other
+ * finding); `message` is the short form, cut to the API's limit, while the
+ * description keeps everything.
+ */
+export function manualFindingText(input: {
+  title: string
+  description: string
+  locationContext?: string
+}): { title: string; description: string; message: string } {
+  const title = input.title.trim()
+  const description = [input.description.trim(), input.locationContext?.trim()]
+    .filter(Boolean)
+    .join('\n\n')
+  const message = [title, description].filter(Boolean).join('\n\n').slice(0, MESSAGE_MAX)
+  return { title, description, message }
+}
+
 export function CreateFindingDialog({ open, onOpenChange, onSuccess }: CreateFindingDialogProps) {
   const { t } = useTranslation()
   const [assetId, setAssetId] = useState('')
@@ -146,6 +169,7 @@ export function CreateFindingDialog({ open, onOpenChange, onSuccess }: CreateFin
   }, [findingSourcesData])
 
   const { trigger: createFinding, isMutating: isCreating } = useCreateFindingApi()
+  const router = useRouter()
 
   const selectedAsset = assets.find((a) => a.id === assetId)
 
@@ -210,11 +234,8 @@ export function CreateFindingDialog({ open, onOpenChange, onSuccess }: CreateFin
     }
 
     try {
-      // The API stores a finding's text in a single `message` field — there is no
-      // separate description column, nor dedicated columns for a network URL /
-      // container image / cloud ARN. Fold the required Description and any
-      // type-specific location context into the message so nothing the user
-      // typed is silently dropped.
+      // Type-specific location context has no column of its own: it is kept
+      // in the description so nothing the person typed is dropped.
       const locationContext =
         assetCategory === 'network' && affectedUrl.trim()
           ? `Affected URL: ${affectedUrl.trim()}`
@@ -223,15 +244,12 @@ export function CreateFindingDialog({ open, onOpenChange, onSuccess }: CreateFin
             : assetCategory === 'cloud' && resourceArn.trim()
               ? `Resource: ${resourceArn.trim()}`
               : ''
-      const message = [title.trim(), description.trim(), locationContext]
-        .filter(Boolean)
-        .join('\n\n')
 
-      await createFinding({
+      const created = await createFinding({
         asset_id: assetId,
         source,
         severity,
-        message,
+        ...manualFindingText({ title, description, locationContext }),
         tool_name: toolName || 'Manual Entry',
         // Code fields
         file_path: filePath || undefined,
@@ -240,7 +258,14 @@ export function CreateFindingDialog({ open, onOpenChange, onSuccess }: CreateFin
         snippet: snippet || undefined,
       })
 
-      toast.success(t('findings.createFinding.created', 'Finding created'))
+      toast.success(t('findings.createFinding.created', 'Finding created'), {
+        action: created?.id
+          ? {
+              label: t('findings.createFinding.open', 'Open'),
+              onClick: () => router.push(`/findings/${created.id}`),
+            }
+          : undefined,
+      })
       await invalidateFindingsCache()
       resetForm()
       onOpenChange(false)
