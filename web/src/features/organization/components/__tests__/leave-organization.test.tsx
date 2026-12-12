@@ -51,6 +51,16 @@ describe('LeaveOrganization', () => {
     expect(screen.getByText(/transfer ownership to another member first/i)).toBeInTheDocument()
   })
 
+  it('gives the sole owner the way to transfer ownership', () => {
+    state.owner = true
+    state.stats = { role_counts: { owner: 1 } }
+    render(<LeaveOrganization />)
+    expect(screen.getByRole('link', { name: 'Transfer ownership' })).toHaveAttribute(
+      'href',
+      '/settings/members'
+    )
+  })
+
   it('leaves only after typing the organization name', async () => {
     vi.mocked(post).mockResolvedValue({})
     const user = userEvent.setup()

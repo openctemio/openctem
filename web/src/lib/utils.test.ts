@@ -7,6 +7,7 @@
 
 import { describe, it, expect } from 'vitest'
 import {
+  foldDiacritics,
   slugify,
   generateStepKey,
   generateTempStepId,
@@ -73,8 +74,9 @@ describe('slugify', () => {
   })
 
   describe('maxLength parameter', () => {
-    it('truncates to maxLength', () => {
-      expect(slugify('a very long string that should be truncated', 10)).toBe('a-very-lon')
+    it('truncates to maxLength, on a whole word when one ends near the limit', () => {
+      expect(slugify('a very long string that should be truncated', 10)).toBe('a-very')
+      expect(slugify('a very long string that should be truncated', 11)).toBe('a-very-long')
     })
 
     it('uses default maxLength of 40', () => {
@@ -88,8 +90,8 @@ describe('slugify', () => {
   })
 
   describe('security: ASCII only (no Unicode bypass)', () => {
-    it('removes Vietnamese characters', () => {
-      expect(slugify('Tên công cụ')).toBe('tn-cng-c')
+    it('writes Vietnamese letters without their marks (still ASCII only)', () => {
+      expect(slugify('Tên công cụ')).toBe('ten-cong-cu')
     })
 
     it('removes Chinese characters', () => {
@@ -427,5 +429,33 @@ describe('getPageNumbers', () => {
     it('shows last pages when on page 8', () => {
       expect(getPageNumbers(8, 10)).toEqual([1, '...', 7, 8, 9, 10])
     })
+  })
+})
+
+// ============================================
+// Names with marks keep their letters (organization URL, role and team slugs)
+// ============================================
+
+describe('slugify keeps the letters of names with marks', () => {
+  it('a Vietnamese name reads without marks instead of losing its letters', () => {
+    expect(slugify('Công ty Cổ phần An ninh Mạng', 50)).toBe('cong-ty-co-phan-an-ninh-mang')
+    expect(slugify('Đông Nam Á', 50)).toBe('dong-nam-a')
+    expect(foldDiacritics('Kiểm thử xâm nhập Đ đ')).toBe('Kiem thu xam nhap D d')
+  })
+
+  it('still gives ASCII only', () => {
+    expect(slugify('Crème brûlée 東京 😀 Straße')).toMatch(/^[a-z0-9-]*$/)
+    expect(slugify('Crème brûlée')).toBe('creme-brulee')
+  })
+
+  it('cuts a long name on a whole word', () => {
+    const slug = slugify('Công ty Cổ phần An ninh Mạng và Kiểm thử Xâm nhập Đông Nam Á châu', 50)
+    expect(slug).toBe('cong-ty-co-phan-an-ninh-mang-va-kiem-thu-xam-nhap')
+    expect(slug.length).toBeLessThanOrEqual(50)
+    expect(slug.endsWith('-')).toBe(false)
+  })
+
+  it('cuts one very long word at the limit', () => {
+    expect(slugify('a'.repeat(80), 40)).toBe('a'.repeat(40))
   })
 })

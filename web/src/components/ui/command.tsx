@@ -5,6 +5,7 @@ import { Command as CommandPrimitive } from 'cmdk'
 import { SearchIcon, X } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
+import { commandFilter } from '@/lib/command-filter'
 import { useTranslation } from '@/context/i18n-provider'
 import { useSurfaceAutoFocus, type TouchTypingSurface } from '@/components/ui/touch-focus'
 import {
@@ -19,10 +20,18 @@ import { Button } from '@/components/ui/button'
 import { ShortcutKeys } from '@/components/layout/shortcut-keys'
 import type { ShortcutKey } from '@/config/keyboard-shortcuts'
 
-function Command({ className, ...props }: React.ComponentProps<typeof CommandPrimitive>) {
+function Command({
+  className,
+  // Every word typed must occur in the entry, and an entry that starts with
+  // the query comes first (the library's own fuzzy score ranked "Used in
+  // ransomware" above "Severity" for "sever"). A list may bring its own.
+  filter = commandFilter,
+  ...props
+}: React.ComponentProps<typeof CommandPrimitive>) {
   return (
     <CommandPrimitive
       data-slot="command"
+      filter={filter}
       className={cn(
         'bg-popover text-popover-foreground flex h-full w-full flex-col overflow-hidden rounded-md',
         className
