@@ -46,12 +46,19 @@ const NIL_UUID = '00000000-0000-0000-0000-000000000000'
 export const HUMAN_SOURCES = new Set(['pentest', 'bug_bounty', 'red_team', 'manual'])
 
 /**
- * Status, severity and assignee are managed in the campaign (or by the author)
- * for findings people wrote, so the page and the drawer lock them. One rule for
- * both; the API refuses the change too.
+ * Sources whose status, severity and assignee another module manages (a
+ * campaign or a program). A finding someone added by hand (`manual`) is not
+ * one of them: its owner triages it here like any other finding.
+ */
+export const TRIAGE_MANAGED_SOURCES = new Set(['pentest', 'bug_bounty', 'red_team'])
+
+/**
+ * Status, severity and assignee of a finding another module manages (a
+ * campaign or a program) are changed there, so the page and the drawer lock
+ * them. One rule for both; the API refuses the change for pentest findings.
  */
 export function isTriageLocked(source: string | undefined, readOnly = false): boolean {
-  return readOnly || (!!source && HUMAN_SOURCES.has(source))
+  return readOnly || (!!source && TRIAGE_MANAGED_SOURCES.has(source))
 }
 
 // The API returns only the statuses of the one registry.

@@ -659,6 +659,7 @@
   "findings.createFinding.locationDetails": "Location details",
   "findings.createFinding.networkDetails": "Network details",
   "findings.createFinding.noAssets": "No assets found.",
+  "findings.createFinding.open": "Open",
   "findings.createFinding.resourceArn": "Resource ARN/ID",
   "findings.createFinding.resourceArnPlaceholder": "e.g., arn:aws:s3:::my-bucket",
   "findings.createFinding.resourcePath": "File/resource path",
