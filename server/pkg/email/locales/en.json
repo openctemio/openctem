@@ -72,6 +72,7 @@
   "reactivated.subject": "Your access to {0} has been restored",
   "reactivated.title": "Access Restored",
   "setup.body": "An administrator of <strong>{0}</strong> created an {1} account for you. Set your password to sign in:",
+  "setup.bodyFirstOwner": "The administrator of this {1} installation created <strong>{0}</strong> for you and made you its owner. Set your password to sign in:",
   "setup.button": "Set your password",
   "setup.expires": "This link works once and expires in <strong>{0}</strong>. If it expires, ask your administrator for a new one.",
   "setup.heading": "Your account is ready",

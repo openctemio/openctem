@@ -25,6 +25,9 @@ type ErrorDetail struct {
 	// Suggestions are fixes to offer: field paths the caller may use,
 	// allowed operators or enum values. Never text from the query.
 	Suggestions []string `json:"suggestions,omitempty"`
+	// Field names the schema field the problem is about, when there is one
+	// (an unknown value): a field name, never text from the query.
+	Field string `json:"field,omitempty"`
 }
 
 // Error is an invalid query. It maps to HTTP 400 INVALID_QUERY.
@@ -74,6 +77,13 @@ func (l *errList) add(s Span, msg string) { l.addc(s, CodeInvalid, msg, nil) }
 func (l *errList) addc(s Span, code, msg string, suggestions []string) {
 	if len(l.d) < MaxErrors {
 		l.d = append(l.d, ErrorDetail{Code: code, Message: msg, Span: s, Suggestions: suggestions})
+	}
+}
+
+// addField is addc for a problem about one known field.
+func (l *errList) addField(s Span, code, msg string, suggestions []string, field string) {
+	if len(l.d) < MaxErrors {
+		l.d = append(l.d, ErrorDetail{Code: code, Message: msg, Span: s, Suggestions: suggestions, Field: field})
 	}
 }
 

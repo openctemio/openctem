@@ -54,6 +54,7 @@
   "queryInput.problem.too_complex": "Bộ lọc quá phức tạp: hãy bớt điều kiện.",
   "queryInput.problem.unknown_field": "Trường không tồn tại.",
   "queryInput.problem.unknown_value": "Không phải giá trị của trường này.",
+  "queryInput.problem.unknown_value_field": "Không phải giá trị của {field}.",
   "queryInput.problem.wrong_entity": "Ô này tìm trong danh sách khác.",
   "queryInput.results": "{count} kết quả",
   "queryInput.run": "Áp dụng truy vấn",

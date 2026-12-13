@@ -217,7 +217,7 @@ describe('second approval refusals', () => {
         new Response(
           JSON.stringify({
             code: SECOND_APPROVAL_REQUIRED,
-            message: 'Another super admin must approve this change first.',
+            message: 'Another platform owner must approve this change first.',
             details,
           }),
           { status: 428, headers: { 'content-type': 'application/json' } }
@@ -235,7 +235,7 @@ describe('second approval refusals', () => {
     expect(seen).toHaveBeenCalledWith({ action: 'console_mfa.disable', target: 'off' })
   })
 
-  it('asks another super admin with a reason from the dialog', async () => {
+  it('asks another platform owner with a reason from the dialog', async () => {
     const user = userEvent.setup()
     vi.mocked(requestAdminApproval).mockResolvedValue(approval({}))
     render(<AdminApprovalPrompt />)

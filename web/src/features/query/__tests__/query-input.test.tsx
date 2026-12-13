@@ -119,6 +119,35 @@ describe('QueryInput', () => {
     expect(screen.queryByText(/on findings/)).toBeNull()
   })
 
+  // UX-054: an unknown value names its field and the values it takes.
+  it('names the field and its values for an unknown value', async () => {
+    api.parse.mockResolvedValue(
+      ok({
+        valid: false,
+        problems: [
+          {
+            code: 'unknown_value',
+            message: 'must be one of: critical, high, medium, low, info, none',
+            start: 9,
+            end: 14,
+            line: 1,
+            column: 10,
+            field: 'severity',
+            suggestions: ['critical', 'high', 'medium', 'low', 'info', 'none'],
+          },
+        ],
+      })
+    )
+    render(<Box initial="severity=bogus" onSubmit={vi.fn()} />)
+    fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Enter' })
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300)
+    })
+    expect(
+      screen.getByText(/Not a value of severity\. Try: critical, high, medium, low, info, none\./)
+    ).toBeTruthy()
+  })
+
   it('submits a valid filter on Enter and remembers it', async () => {
     api.parse.mockResolvedValue(ok())
     const onSubmit = vi.fn()

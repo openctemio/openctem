@@ -36,6 +36,7 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/pkg/crypto"
@@ -227,7 +228,7 @@ func (s *UserProvisioningService) issueFirstOwnerLink(ctx context.Context, t *te
 	tenantID := t.ID().String()
 	switch {
 	case s.mailer != nil && s.mailer.CanDeliverTo(ctx, tenantID):
-		if err := s.mailer.SendAccountSetupEmail(ctx, tenantID, u.Email(), u.Name(), t.Name(), token, AccountSetupTTL); err != nil {
+		if err := sendFirstOwnerSetup(ctx, s.mailer, tenantID, u.Email(), u.Name(), t.Name(), token); err != nil {
 			// Never fall back to handing the link to the administrator.
 			s.logger.Error("first owner setup email failed; link not returned (owner can use forgot-password)",
 				"tenant_id", tenantID, "user_id", u.ID().String())
@@ -317,4 +318,19 @@ func (s *UserProvisioningService) IssueFirstOwnerHandOverLink(ctx context.Contex
 		WithMetadata("setup_link_returned", true).
 		WithSeverity(audit.SeverityHigh))
 	return &ProvisionedUser{User: u, Membership: m, SetupToken: token, SetupExpiresAt: expiresAt}, nil
+}
+
+// firstOwnerSetupMailer is a mailer that words the set-password mail for the
+// first owner of an organization just created for them.
+type firstOwnerSetupMailer interface {
+	SendFirstOwnerSetupEmail(ctx context.Context, tenantID, recipientEmail, recipientName, teamName, token string, expiresIn time.Duration) error
+}
+
+// sendFirstOwnerSetup sends the first owner's set-password link, worded for a
+// new organization when the mailer can (the same link and checks either way).
+func sendFirstOwnerSetup(ctx context.Context, m AccountSetupMailer, tenantID, to, name, team, token string) error {
+	if fm, ok := m.(firstOwnerSetupMailer); ok {
+		return fm.SendFirstOwnerSetupEmail(ctx, tenantID, to, name, team, token, AccountSetupTTL)
+	}
+	return m.SendAccountSetupEmail(ctx, tenantID, to, name, team, token, AccountSetupTTL)
 }
