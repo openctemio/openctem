@@ -153,6 +153,18 @@ func (c *AddressClassifier) HeldBy(ctx context.Context, tenantID shared.ID, emai
 	return ok && owner == tenantID, nil
 }
 
+// HoldsVerifiedDomain reports whether organization tenantID has verified any
+// email domain: without one, people can never be added or created directly
+// (CreateUser refuses with ErrDirectAddNeedsVerifiedDomain), only invited.
+// Unknown (no classifier wired) is false, so the console never offers an add
+// the API would refuse; the API stays the authority either way.
+func (s *TenantService) HoldsVerifiedDomain(ctx context.Context, tenantID shared.ID) (bool, error) {
+	if s.classifier == nil || s.classifier.ownsAny == nil {
+		return false, nil
+	}
+	return s.classifier.ownsAny(ctx, tenantID)
+}
+
 // SetAddressClassifier wires external-member classification. Without it every
 // invitation is refused for a non-consumer address that cannot be classified
 // (fail closed), except in tests that never set it.

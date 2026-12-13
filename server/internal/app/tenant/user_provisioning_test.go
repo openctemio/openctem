@@ -510,6 +510,31 @@ func TestCreateUser_NoVerifiedDomain_Refused(t *testing.T) {
 	}
 }
 
+// The console asks HoldsVerifiedDomain before offering Add user: it answers
+// what CreateUser will decide, and an unknown answer is false (never offer an
+// add the API refuses); a lookup error is returned, not hidden.
+func TestHoldsVerifiedDomain_MatchesDirectAdd(t *testing.T) {
+	_, tr, _, _, _ := provFixture(t)
+	tid := tr.tenant.ID()
+	svc := &TenantService{}
+	if held, err := svc.HoldsVerifiedDomain(context.Background(), tid); err != nil || held {
+		t.Fatalf("no classifier: held=%v err=%v, want false", held, err)
+	}
+	svc.SetAddressClassifier(NewAddressClassifier(fakeOwners{}, ownsAny(false, nil)))
+	if held, _ := svc.HoldsVerifiedDomain(context.Background(), tid); held {
+		t.Fatal("no verified domain: want false")
+	}
+	svc.SetAddressClassifier(NewAddressClassifier(fakeOwners{}, ownsAny(true, nil)))
+	if held, _ := svc.HoldsVerifiedDomain(context.Background(), tid); !held {
+		t.Fatal("a verified domain: want true")
+	}
+	boom := errors.New("boom")
+	svc.SetAddressClassifier(NewAddressClassifier(fakeOwners{}, ownsAny(false, boom)))
+	if _, err := svc.HoldsVerifiedDomain(context.Background(), tid); !errors.Is(err, boom) {
+		t.Fatalf("lookup error: %v, want it returned", err)
+	}
+}
+
 // A domain verified by another organization is not this organization's.
 func TestCreateUser_OtherOrganizationsDomain_Refused(t *testing.T) {
 	svc, tr, ur, _, _ := provFixture(t)

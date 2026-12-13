@@ -70,6 +70,9 @@ func (h *UserHandler) writeInviteeError(w http.ResponseWriter, err error) {
 	case middleware.WriteStepUpError(w, err, authapp.StepUpWindow):
 	case errors.Is(err, tenantdom.ErrOwnerInvitationNotFound):
 		apierror.NotFound("invitation").WriteJSON(w)
+	case errors.Is(err, tenantdom.ErrOwnerInvitationOrganizationOwned):
+		apierror.New(http.StatusConflict, "OWNER_INVITATION_ORGANIZATION_OWNED",
+			"This invitation is no longer valid: the organization already has an owner.").WriteJSON(w)
 	case errors.Is(err, tenantdom.ErrOwnerInvitationExpired):
 		apierror.BadRequest("This invitation has expired. Ask the platform administrator to send it again.").WriteJSON(w)
 	case errors.Is(err, tenantdom.ErrOwnerInviteeEmailUnverified):

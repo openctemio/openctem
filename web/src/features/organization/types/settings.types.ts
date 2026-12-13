@@ -88,6 +88,11 @@ export interface SecuritySettings {
   personal_accounts?: PersonalAccountsPolicy
   /** Who may be invited (api RFC-095). */
   invitees?: InviteesPolicy
+  /**
+   * The organization has verified at least one email domain. Without one,
+   * people can only be invited, never added directly (GET only).
+   */
+  has_verified_domain?: boolean
   /** Outside people no organization manages need an end of access. */
   external_access_end_required?: boolean
   /** Members who may sign in without SSO while it is enforced. */

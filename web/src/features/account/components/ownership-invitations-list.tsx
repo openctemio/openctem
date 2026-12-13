@@ -10,6 +10,7 @@ import { OrgAvatar } from '@/components/layout/org-avatar'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { useTranslation } from '@/context/i18n-provider'
+import { ApiClientError } from '@/lib/api/error-handler'
 import { RelativeTime } from '@/features/shared/components/relative-time'
 import {
   acceptOwnershipInvitation,
@@ -81,11 +82,9 @@ export function OwnershipInvitationsList({
       )
       await onAccepted(inv)
     } catch (err) {
-      toast.error(
-        err instanceof Error
-          ? err.message
-          : t('account.ownershipInvitations.acceptFailed', 'Could not accept the invitation')
-      )
+      toast.error(acceptErrorText(err, t))
+      // A refused invitation that is no longer valid leaves the list with
+      // the reload (the API no longer offers it).
       void mutate()
     } finally {
       setBusy(null)
@@ -261,4 +260,27 @@ export function OwnershipInvitationsList({
       {confirm}
     </Card>
   )
+}
+
+/**
+ * Why an acceptance failed, in one translated sentence: an invitation that is
+ * no longer valid says so (and why, when the organization already has an
+ * owner) instead of the server's words or nothing at all.
+ */
+export function acceptErrorText(
+  err: unknown,
+  t: (key: string, fallback?: string) => string
+): string {
+  if (err instanceof ApiClientError) {
+    if (err.code === 'OWNER_INVITATION_ORGANIZATION_OWNED')
+      return t(
+        'account.ownershipInvitations.alreadyOwned',
+        'This invitation is no longer valid: the organization already has an owner.'
+      )
+    if (err.statusCode === 404)
+      return t('account.ownershipInvitations.noLongerValid', 'This invitation is no longer valid.')
+  }
+  return err instanceof Error && err.message
+    ? err.message
+    : t('account.ownershipInvitations.acceptFailed', 'Could not accept the invitation')
 }

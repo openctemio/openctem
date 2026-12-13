@@ -53,6 +53,14 @@ describe('ScannerSelect with a scanner no sensor can run', () => {
     )
   })
 
+  it('in a quick scan (saves nothing) says it cannot run now, never "the scan is saved"', () => {
+    render(<ScannerSelect value="checkov" onChange={vi.fn()} saves={false} />)
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'No sensor has checkov. This scanner cannot run now: pick another, or try again once a sensor that has it is online.'
+    )
+    expect(screen.getByRole('status')).not.toHaveTextContent('saved')
+  })
+
   it('shows only the scanner name in the field, the reason stays in the note', () => {
     render(<ScannerSelect value="checkov" onChange={vi.fn()} />)
     const field = screen.getByRole('combobox', { name: 'Scanner' })
