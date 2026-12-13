@@ -29,7 +29,14 @@ export const SKIP_REASONS = [
   'zone_no_sensor',
   'sensor_policy',
   'invalid',
+  'window_never_opens',
 ] as const
+
+/**
+ * Targets whose scan windows never open (the console adds this group from
+ * the preview's windows; a run cannot start for them).
+ */
+export const WINDOW_NEVER_OPENS_REASON = 'window_never_opens'
 
 export type SkipReason = (typeof SKIP_REASONS)[number] | 'other'
 
