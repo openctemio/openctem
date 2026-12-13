@@ -131,6 +131,7 @@ import {
 import { MemberAccessDialog } from '@/features/organization/components/member-access-dialog'
 import { suspendedReasonText } from '@/features/organization/lib/external-access'
 import { useTenantSettings } from '@/features/organization/api/use-tenant-settings'
+import { GatedButton } from '@/features/shared/components/gated-button'
 import { usePendingOwnershipTransfer } from '@/features/organization/api/use-ownership-transfer'
 import { TransferOwnershipDialog } from '@/features/organization/components/transfer-ownership-dialog'
 import { OwnershipTransferBanner } from '@/features/organization/components/ownership-transfer-banner'
@@ -1511,10 +1512,20 @@ export default function UsersPage() {
             {/* Accounts are created by owners/admins (no self-registration);
               inviting someone who already has an account stays available. */}
             <Can route="POST /api/v1/tenants/{tenant}/users" mode="disable">
-              <Button variant="outline" onClick={() => setAddUserOpen(true)}>
+              {/* With no verified email domain the API refuses every direct
+                add: the button says so, and Invite user stays the way in. */}
+              <GatedButton
+                variant="outline"
+                allowed={tenantSettings?.security?.has_verified_domain !== false}
+                reason={t(
+                  'org.addUser.needsVerifiedDomain',
+                  'You can add people directly only on a verified domain. Invite them instead.'
+                )}
+                onClick={() => setAddUserOpen(true)}
+              >
                 <UserPlus aria-hidden />
                 {t('org.membersPage.addUser', 'Add user')}
-              </Button>
+              </GatedButton>
             </Can>
             <Can route="POST /api/v1/tenants/{tenant}/invitations" mode="disable">
               <Button onClick={() => setInviteDialogOpen(true)}>

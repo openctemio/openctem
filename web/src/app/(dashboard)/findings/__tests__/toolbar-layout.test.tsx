@@ -106,6 +106,13 @@ vi.mock('@/features/findings/api/use-quick-views', () => ({
   refreshFindingQuickViews: vi.fn(),
 }))
 
+// The person's data reach (useDataReach): undefined unless a test sets it.
+const reach = vi.hoisted(() => ({ value: undefined as 'full' | 'team' | 'no_team' | undefined }))
+vi.mock('@/features/shared/hooks/use-scoped-empty', async (orig) => ({
+  ...(await orig<typeof import('@/features/shared/hooks/use-scoped-empty')>()),
+  useDataReach: () => reach.value,
+}))
+
 import FindingsPage from '../page'
 
 /**
@@ -129,6 +136,20 @@ describe('Findings toolbar layout', () => {
   beforeEach(() => {
     listCalls.length = 0
     statsCalls.length = 0
+    reach.value = undefined
+  })
+
+  it('offers Add finding and Triage to a person who can see findings', () => {
+    renderAt()
+    expect(screen.getByRole('button', { name: /Triage/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add finding' })).toBeInTheDocument()
+  })
+
+  it('offers a person in no team no Add finding and no Triage (nothing is shared with them)', () => {
+    reach.value = 'no_team'
+    renderAt()
+    expect(screen.queryByRole('button', { name: /Triage/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Add finding' })).not.toBeInTheDocument()
   })
 
   it('puts the view title and the page actions in row 1, never in the table toolbar', () => {

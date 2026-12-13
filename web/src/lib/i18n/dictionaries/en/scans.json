@@ -2642,6 +2642,7 @@
   "scans.runs.view.user": "Runs started by people",
   "scans.scanType.single": "Single check",
   "scans.scanType.workflow": "Workflow",
+  "scans.scanner.cannotRunNow": "{reason}. This scanner cannot run now: pick another, or try again once a sensor that has it is online.",
   "scans.scanner.choose": "Choose a scanner",
   "scans.scanner.loadFailed": "Could not load scanners",
   "scans.scanner.loading": "Loading scanners…",

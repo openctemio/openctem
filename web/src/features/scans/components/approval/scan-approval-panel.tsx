@@ -52,9 +52,14 @@ const HOURS = [1, 2, 4, 8, 12, 24]
 export interface ScanApprovalPanelProps {
   scanId: string
   onRan?: () => void
+  /**
+   * A request was submitted: the page reloads the scan so its header gates
+   * Run now on the new state at once (not only after a refused start).
+   */
+  onSubmitted?: () => void
 }
 
-export function ScanApprovalPanel({ scanId, onRan }: ScanApprovalPanelProps) {
+export function ScanApprovalPanel({ scanId, onRan, onSubmitted }: ScanApprovalPanelProps) {
   const { t } = useTranslation()
   const id = useId()
   const { isOwner, isAdmin } = usePermissions()
@@ -89,6 +94,7 @@ export function ScanApprovalPanel({ scanId, onRan }: ScanApprovalPanelProps) {
       toast.success(t('scans.approvalPanel.submitted', 'Submitted for approval'))
       setSubmitOpen(false)
       await mutate()
+      onSubmitted?.()
     } catch (e) {
       toast.error(getErrorMessage(e, t('scans.approvalPanel.submitFailed', 'Could not submit')))
     } finally {

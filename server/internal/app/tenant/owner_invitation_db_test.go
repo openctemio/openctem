@@ -479,6 +479,44 @@ func TestOwnerInvitation_RefusedOnceAnOwnerExists(t *testing.T) {
 	}
 }
 
+// A pending invitation whose organization has an owner by a path that did
+// not cancel it (older or seeded data): it is not offered to the invitee, and
+// accepting it says why instead of a bare "not found". Every other check of
+// the acceptance stays: another account still gets not found, nothing is
+// granted.
+func TestOwnerInvitation_OrganizationAlreadyOwnedSaysSo(t *testing.T) {
+	e := newOIEnv(t)
+	invitee := e.account(true)
+	created, inv := e.create(invitee)
+	other := e.account(true)
+	first := e.account(true)
+	tid := created.Tenant.ID().String()
+	// The owner arrives without the cancel the normal paths do.
+	e.exec(`INSERT INTO tenant_members (id, user_id, tenant_id, role) VALUES ($1, $2, $3, 'owner')`,
+		shared.NewID().String(), first.ID().String(), tid)
+	if s := e.status(inv); s != "pending" {
+		t.Fatalf("setup: invitation %s, want it still pending", s)
+	}
+	offers, err := e.svc.ListMyOwnerInvitations(context.Background(), invitee.ID())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, o := range offers {
+		if o.ID == inv.ID {
+			t.Fatal("an invitation to an organization that has an owner is still offered")
+		}
+	}
+	if _, err := e.svc.AcceptOwnerInvitation(context.Background(), inv.ID, other, inviteeActx(other)); !errors.Is(err, tenantdom.ErrOwnerInvitationNotFound) {
+		t.Fatalf("another account: err = %v, want not found", err)
+	}
+	if _, err := e.svc.AcceptOwnerInvitation(context.Background(), inv.ID, invitee, inviteeActx(invitee)); !errors.Is(err, tenantdom.ErrOwnerInvitationOrganizationOwned) {
+		t.Fatalf("invitee: err = %v, want ErrOwnerInvitationOrganizationOwned", err)
+	}
+	if n := e.count(`SELECT count(*) FROM tenant_members WHERE tenant_id = $1 AND user_id = $2`, tid, invitee.ID().String()); n != 0 {
+		t.Fatalf("refused acceptance created %d memberships", n)
+	}
+}
+
 func TestOwnerInvitation_InactiveAccountNotInvited(t *testing.T) {
 	e := newOIEnv(t)
 	// A suspended account cannot be invited.

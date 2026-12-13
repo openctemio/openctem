@@ -281,13 +281,17 @@ export function useScanTrigger({ onTriggered, onSettled, onViewRun }: UseScanTri
 
 /**
  * What to do about a refused run start, from its code (the run failure
- * catalog's fix text), or undefined for a code without one.
+ * catalog's fix text), or undefined for a code without one. A code the error
+ * catalog already words (errors.<code>) gets no second line: the toast's
+ * sentence then already says what happens next, and the fix would repeat it
+ * ("It runs once an approver approves it" twice).
  */
 export function refusalFix(
   error: unknown,
   t: (key: string, fallback?: string) => string
 ): string | undefined {
   if (!(error instanceof ApiClientError) || !error.code) return undefined
+  if (t(`errors.${error.code}`, '')) return undefined
   const fix = t(`scans.failure.${error.code}.fix`, '')
   return fix || undefined
 }

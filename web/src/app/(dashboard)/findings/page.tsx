@@ -2476,6 +2476,12 @@ function FindingsContent() {
   // a refused read.
   // Only asked when the list is empty with nothing narrowing it.
   const dataReach = useDataReach(listUnnarrowed && (findingsResponse?.total ?? 1) === 0)
+  // A person in no team has nothing shared with them: the page offers no way
+  // to add or triage findings they cannot see (the empty state says why).
+  const noTeam = dataReach === 'no_team'
+  useEffect(() => {
+    if (noTeam) canTriageRef.current = false
+  })
   const emptyKind = findingsEmptyKind({
     orgTotal: statsFailed ? undefined : findingStats?.by_state?.all,
     practiceTotal: practiceView === 'all' ? undefined : practiceStats?.by_state?.all,
@@ -3312,7 +3318,7 @@ function FindingsContent() {
                 </Button>
               }
             />
-            {hasPermission('findings:write') && !listForbidden && (
+            {hasPermission('findings:write') && !listForbidden && !noTeam && (
               <Button
                 iconOnlyBelow="sm"
                 variant="outline"
@@ -3329,7 +3335,7 @@ function FindingsContent() {
             {/* The one primary action of the page: deciding, for someone who may
               change a finding's status. With nothing to triage it stays, as a
               secondary button that opens the same view. */}
-            {canChangeStatusOne && !listForbidden && (
+            {canChangeStatusOne && !listForbidden && !noTeam && (
               <Button
                 size="sm"
                 // Primary until the count says there is nothing to triage, so the
