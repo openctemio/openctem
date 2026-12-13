@@ -195,6 +195,19 @@ func TestActionFor_RejectedCVEIsNoAction(t *testing.T) {
 	}
 }
 
+// The advice follows the decision: an alert marked not affected carries no
+// patch advice, however exploited the CVE is; reopened, the advice returns.
+func TestActionFor_NotAffectedHasNoPatchAdvice(t *testing.T) {
+	a := &Alert{Tier: TierConfirmed, State: StateNotAffected, InKEV: true}
+	if got := ActionFor(a, Vuln{InKEV: true}); got != ActionNotAffected {
+		t.Fatalf("not affected: %q, want %q", got, ActionNotAffected)
+	}
+	a.State = StateNew
+	if got := ActionFor(a, Vuln{InKEV: true}); got != ActionPatchNow {
+		t.Fatalf("reopened, known exploited: %q, want %q", got, ActionPatchNow)
+	}
+}
+
 func TestSettings(t *testing.T) {
 	h := func(v int) *int { return &v }
 	bad := []tenant.EmergingThreatSettings{

@@ -2,7 +2,6 @@
   "app/(auth)/select-tenant/page.tsx": 1,
   "app/(dashboard)/(discovery)/credentials/page.tsx": 1,
   "app/(dashboard)/(mobilization)/automations/page.tsx": 1,
-  "app/(dashboard)/(prioritization)/priority-rules/dry-run-dialog.tsx": 1,
   "app/(dashboard)/(scoping)/business-units/page.tsx": 1,
   "app/(dashboard)/findings/page.tsx": 1,
   "app/(dashboard)/settings/integrations/ticketing/page.tsx": 1,

@@ -10,7 +10,8 @@ export type AlertTier = 'confirmed' | 'possible'
 export type AlertState = 'new' | 'acknowledged' | 'remediating' | 'not_affected' | 'resolved'
 export type AlertSeverity = 'critical' | 'high' | 'medium' | 'low' | ''
 export type AssetTier = 'confirmed' | 'likely' | 'possible'
-export type RecommendedAction = 'patch_now' | 'confirm' | 'patch_within_sla' | 'no_action'
+export type RecommendedAction =
+  'patch_now' | 'confirm' | 'patch_within_sla' | 'no_action' | 'not_affected'
 
 export interface EmergingThreatSummary {
   id: string
