@@ -95,6 +95,10 @@ type ruleOut struct {
 	Required  int    `json:"approvals_required"`
 	Collected int    `json:"approvals_collected"`
 	Reason    string `json:"reason_code"`
+	Refusal   *struct {
+		Code   string `json:"code"`
+		Reason string `json:"reason"`
+	} `json:"viewer_approval_refusal"`
 }
 
 func (h *rulePolicyHarness) createRule(u policyUser, typ, reason, ruleID string, want int) ruleOut {
@@ -158,6 +162,17 @@ func TestRulePolicy_TierByWorstMatchAndOwners_DB(t *testing.T) {
 	r := h.createRule(requester, "false_positive", "test_or_example_code", "go.mixed", http.StatusCreated)
 	if r.Tier != "security" || r.Required != 1 {
 		t.Fatalf("rule over a critical finding: %+v", r)
+	}
+	// The read tells each approver before they click whether the policy
+	// refuses them, with the same code and reason Approve answers (UX-117).
+	if got := h.getRule(owner, r.ID).Refusal; got == nil || got.Code != "APPROVER_NOT_ELIGIBLE" || got.Reason != "asset_owner" {
+		t.Fatalf("owner's read: refusal %+v, want APPROVER_NOT_ELIGIBLE/asset_owner", got)
+	}
+	if got := h.getRule(requester, r.ID).Refusal; got == nil || got.Reason != "requester" {
+		t.Fatalf("requester's read: refusal %+v, want requester", got)
+	}
+	if got := h.getRule(approver, r.ID).Refusal; got != nil {
+		t.Fatalf("an eligible approver's read carries a refusal: %+v", got)
 	}
 	_, body := h.approveRule(owner, r.ID, http.StatusForbidden)
 	if code, reason := refusalReason(t, body); code != "APPROVER_NOT_ELIGIBLE" || reason != "asset_owner" {

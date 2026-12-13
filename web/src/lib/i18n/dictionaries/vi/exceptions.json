@@ -3,6 +3,7 @@
   "exceptions.detail.approve": "Phê duyệt",
   "exceptions.detail.approved": "Đã phê duyệt",
   "exceptions.detail.asset": "Tài sản",
+  "exceptions.detail.cannotApproveTitle": "Bạn không thể phê duyệt quy tắc này",
   "exceptions.detail.copyId": "Sao chép ID",
   "exceptions.detail.created": "Đã tạo",
   "exceptions.detail.criteria": "Tiêu chí khớp",

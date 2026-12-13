@@ -20,6 +20,7 @@ import {
   usePendingTaskException,
   type ApprovalBatch,
 } from '@/features/findings/api/use-approval-batches'
+import { waitingMemberCount } from '@/features/findings/lib/group-exception-count'
 import { GroupExceptionDialog } from '@/features/findings/components/group-exception-dialog'
 import { kindLabel, tierHelp, tierLabel } from '@/features/findings/lib/approval-policy'
 
@@ -52,7 +53,7 @@ export function PendingTaskException({ batch }: { batch: ApprovalBatch }) {
           'findingApprovals.group.memberCount',
           '{count, plural, one {# finding} other {# findings}}',
           {
-            count: batch.member_count,
+            count: waitingMemberCount(batch),
           }
         )}
       </span>

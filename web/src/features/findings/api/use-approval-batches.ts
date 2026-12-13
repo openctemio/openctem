@@ -87,6 +87,11 @@ export interface ApprovalBatch {
   status: ApprovalStatus
   decide_by: string
   member_count: number
+  /**
+   * Members still waiting for the decision: a member left out or canceled is
+   * not counted. member_count keeps every member the group started with.
+   */
+  pending_count?: number
   decided_by?: string
   decided_at?: string
   rejection_reason?: string

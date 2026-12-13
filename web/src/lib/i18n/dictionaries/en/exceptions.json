@@ -3,6 +3,7 @@
   "exceptions.detail.approve": "Approve",
   "exceptions.detail.approved": "Approved",
   "exceptions.detail.asset": "Asset",
+  "exceptions.detail.cannotApproveTitle": "You cannot approve this rule",
   "exceptions.detail.copyId": "Copy ID",
   "exceptions.detail.created": "Created",
   "exceptions.detail.criteria": "Matching criteria",

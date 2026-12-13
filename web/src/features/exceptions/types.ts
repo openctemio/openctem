@@ -49,6 +49,17 @@ export interface SuppressionRule {
   review_flagged_at?: string | null
   /** Why the rule is flagged: `no_end_date`. */
   review_reason?: string
+  /**
+   * Read of one pending rule, approvers only: why the caller cannot approve
+   * it now (absent when they can). Approve re-checks on the server.
+   */
+  viewer_approval_refusal?: SuppressionApprovalRefusal
+}
+
+/** An approval policy refusal: code (APPROVER_NOT_ELIGIBLE, ...) and reason. */
+export interface SuppressionApprovalRefusal {
+  code: string
+  reason: string
 }
 
 /** `POST /api/v1/suppressions/{id}/approve`: the rule plus what the approval closed. */

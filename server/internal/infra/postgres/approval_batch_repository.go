@@ -135,7 +135,9 @@ const batchSelect = `
 	       (SELECT COUNT(*) FROM approval_signoffs so
 	        WHERE so.tenant_id = b.tenant_id AND so.subject_type = 'approval_batch' AND so.subject_id = b.id),
 	       COALESCE((SELECT t.title FROM remediation_tasks t WHERE t.tenant_id = b.tenant_id AND t.id = b.source_id
-	                 AND b.source_type = 'remediation_task'), b.source_label, '')
+	                 AND b.source_type = 'remediation_task'), b.source_label, ''),
+	       (SELECT COUNT(*) FROM finding_status_approvals m
+	        WHERE m.tenant_id = b.tenant_id AND m.batch_id = b.id AND m.status = 'pending')
 	FROM approval_batches b`
 
 type batchScanner interface {
@@ -154,7 +156,7 @@ func scanBatch(row batchScanner) (*vulnerability.ApprovalBatch, error) {
 	if err := row.Scan(&id, &tenant, &b.SourceType, &source, &requested, &reason, &b.Justification,
 		&expiresAt, &requestedBy, &b.Tier, &b.RiskClass, &b.RequiredApprovals, &b.PolicyEval,
 		&status, &b.DecideBy, &b.MemberCount, &decidedBy, &decidedAt, &b.RejectionReason,
-		&b.Version, &b.CreatedAt, &b.ApprovalsCollected, &b.SourceTitle); err != nil {
+		&b.Version, &b.CreatedAt, &b.ApprovalsCollected, &b.SourceTitle, &b.PendingMembers); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, fmt.Errorf("%w: group exception not found", shared.ErrNotFound)
 		}

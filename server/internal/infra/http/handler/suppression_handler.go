@@ -80,6 +80,9 @@ type SuppressionRuleResponse struct {
 	Tier               string `json:"tier,omitempty" enums:"peer,security,dual"`
 	ApprovalsRequired  int    `json:"approvals_required"`
 	ApprovalsCollected int    `json:"approvals_collected"`
+	// ViewerApprovalRefusal (read of one pending rule, approvers only): why
+	// the caller cannot approve it now; absent when they can.
+	ViewerApprovalRefusal *SuppressionApprovalRefusal `json:"viewer_approval_refusal,omitempty"`
 }
 
 // toSuppressionRuleResponse converts a domain rule to API response.
@@ -390,8 +393,28 @@ func (h *SuppressionHandler) GetRule(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	resp := toSuppressionRuleResponse(rule)
+	// An approver learns before clicking Approve when the policy will refuse
+	// them (they requested it, they own the matched asset, they already
+	// signed). Only code and reason travel; Approve re-checks everything.
+	if middleware.HasPermission(r.Context(), permission.SuppressionsApprove.String()) {
+		if viewer, err := shared.IDFromString(middleware.GetUserID(r.Context())); err == nil {
+			if ref := h.service.ApprovalRefusal(r.Context(), rule, viewer); ref != nil {
+				resp.ViewerApprovalRefusal = &SuppressionApprovalRefusal{Code: ref.Code, Reason: ref.Reason}
+			}
+		}
+	}
+
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(toSuppressionRuleResponse(rule))
+	json.NewEncoder(w).Encode(resp)
+}
+
+// SuppressionApprovalRefusal is why the caller cannot approve a pending rule
+// now: an approval policy code (APPROVER_NOT_ELIGIBLE, NO_ELIGIBLE_APPROVER)
+// and its reason (requester, asset_owner, already_signed, ...).
+type SuppressionApprovalRefusal struct {
+	Code   string `json:"code"`
+	Reason string `json:"reason"`
 }
 
 // ApproveRuleRequest represents a request to approve a rule.

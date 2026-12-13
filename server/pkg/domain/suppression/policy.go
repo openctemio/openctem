@@ -159,3 +159,46 @@ func (s *Service) approveUnderPolicy(ctx context.Context, rule *Rule, input Appr
 		Pending: !complete, ApprovalsCollected: collected, ApprovalsRequired: res.Required,
 	}, nil
 }
+
+// ApprovalRefusal tells, before anyone clicks, why viewer cannot approve the
+// pending rule now: the same policy check Approve runs (requester, owner of
+// the matched asset, already signed, not enough approvers). It returns nil
+// when the viewer may approve, when the rule is not pending, or when the
+// answer cannot be told; Approve re-checks everything either way.
+func (s *Service) ApprovalRefusal(ctx context.Context, rule *Rule, viewer shared.ID) *approvalpolicy.RefusalError {
+	if rule == nil || rule.Status() != RuleStatusPending || viewer.IsZero() || s.policy == nil {
+		return nil
+	}
+	if ref, ok := approvalpolicy.IsRefusal(s.trySign(ctx, rule, viewer)); ok {
+		return ref
+	}
+	return nil
+}
+
+// trySign runs Approve's policy check for viewer without signing: nil when
+// they may approve, a refusal when the policy refuses them, any other error
+// when the answer cannot be told.
+func (s *Service) trySign(ctx context.Context, rule *Rule, viewer shared.ID) error {
+	repo, ok := s.repo.(signoffRepository)
+	if !ok {
+		return shared.ErrNotImplemented
+	}
+	if !rule.RequestedBy().IsZero() && rule.RequestedBy() == viewer {
+		// The sole active owner may approve their own rule (with a reason
+		// and a code); anyone else is judged by the policy below.
+		sole, err := s.isSoleActiveOwner(ctx, rule.TenantID(), viewer)
+		if err != nil || sole {
+			return err
+		}
+	}
+	res, err := s.policy.EvaluateRule(ctx, rule)
+	if err != nil {
+		return err
+	}
+	prior, err := repo.RuleSignoffs(ctx, rule.TenantID(), rule.ID())
+	if err != nil {
+		return err
+	}
+	_, err = res.Sign(viewer, prior)
+	return err
+}

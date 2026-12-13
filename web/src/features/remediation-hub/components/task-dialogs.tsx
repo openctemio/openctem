@@ -3,6 +3,7 @@
 /** Mark a task fixed, split findings off it, cancel it. */
 
 import { useEffect, useState } from 'react'
+import Link from '@/components/link'
 import { toast } from 'sonner'
 import { useTranslation } from '@/context/i18n-provider'
 import { Button } from '@/components/ui/button'
@@ -28,6 +29,71 @@ import {
   type OwnerCandidate,
 } from '../api/use-owner-access'
 import { OwnerCombobox, gapOf, type OwnerValue } from './owner-combobox'
+
+/**
+ * What Mark fixed did, in plain counts (only the ones that happened), and the
+ * next step for each claimed finding: an automatic re-check, or a reviewer
+ * under Ready to close for a finding nothing re-checks (a manual finding).
+ */
+function MarkFixedOutcome({ result }: { result: MarkFixedResult }) {
+  const { t } = useTranslation()
+  const queued = Math.min(result.validations_queued, result.updated)
+  const manual = Math.max(0, result.updated - queued)
+  return (
+    <>
+      <p className="font-medium">
+        {t(
+          'remediationHub.markFixed.claimed',
+          '{count, plural, one {# finding claimed fixed.} other {# findings claimed fixed.}}',
+          { count: result.updated }
+        )}
+      </p>
+      {(result.skipped > 0 || result.failed > 0) && (
+        <p className="text-muted-foreground">
+          {[
+            result.skipped > 0
+              ? t(
+                  'remediationHub.markFixed.alreadyClaimed',
+                  '{count, plural, one {# was already claimed.} other {# were already claimed.}}',
+                  { count: result.skipped }
+                )
+              : null,
+            result.failed > 0
+              ? t(
+                  'remediationHub.markFixed.refused',
+                  '{count, plural, one {# was refused (reason below).} other {# were refused (reasons below).}}',
+                  { count: result.failed }
+                )
+              : null,
+          ]
+            .filter(Boolean)
+            .join(' ')}
+        </p>
+      )}
+      {queued > 0 && (
+        <p>
+          {t(
+            'remediationHub.markFixed.nextRecheck',
+            '{count, plural, one {A re-check is queued: the finding closes when it passes.} other {# re-checks are queued: each finding closes when its own check passes.}}',
+            { count: queued }
+          )}
+        </p>
+      )}
+      {manual > 0 && (
+        <p>
+          {t(
+            'remediationHub.markFixed.nextReview',
+            '{count, plural, one {Nothing re-checks this finding automatically: a reviewer verifies it under Ready to close.} other {Nothing re-checks # of these findings automatically: a reviewer verifies them under Ready to close.}}',
+            { count: manual }
+          )}{' '}
+          <Link href="/findings/ready-to-close" className="font-medium underline">
+            {t('remediationHub.markFixed.openReadyToClose', 'Open Ready to close')}
+          </Link>
+        </p>
+      )}
+    </>
+  )
+}
 
 export function MarkFixedDialog({
   task,
@@ -56,20 +122,18 @@ export function MarkFixedDialog({
         <DialogHeader>
           <DialogTitle>{t('remediationHub.markFixed.title')}</DialogTitle>
           <DialogDescription>
-            {t('remediationHub.markFixed.description', undefined, { n: openCount })}
+            {result
+              ? t(
+                  'remediationHub.markFixed.doneDescription',
+                  'What was done, and what happens next.'
+                )
+              : t('remediationHub.markFixed.description', undefined, { n: openCount })}
           </DialogDescription>
         </DialogHeader>
         <DialogBody className="space-y-3">
           {result ? (
             <div className="space-y-2 text-sm" data-testid="mark-fixed-result">
-              <p>
-                {t('remediationHub.markFixed.result', undefined, {
-                  updated: result.updated,
-                  skipped: result.skipped,
-                  failed: result.failed,
-                  queued: result.validations_queued,
-                })}
-              </p>
+              <MarkFixedOutcome result={result} />
               {result.rows.filter((r) => r.outcome === 'failed').length > 0 && (
                 <ul className="text-muted-foreground list-disc space-y-1 ps-5 text-xs">
                   {result.rows
