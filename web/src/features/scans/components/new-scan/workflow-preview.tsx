@@ -84,7 +84,11 @@ export function asRunPreview(preview: WorkflowPreview | RunPreview): RunPreview 
   return {
     ...preview,
     nodes,
-    blocking: !!preview.targets?.error || nodes.some((n) => !!n.blocking),
+    // Windows that never open decide when a run starts, not whether the scan
+    // can be saved: the review counts those targets on their own (neverCount).
+    blocking:
+      (!!preview.targets?.error && preview.targets.error.code !== SCAN_WINDOW_NEVER_OPENS) ||
+      nodes.some((n) => !!n.blocking),
     toolSkips,
     noStepRuns: nodes.length > 0 && nodes.every((n) => !!n.skipped),
   }

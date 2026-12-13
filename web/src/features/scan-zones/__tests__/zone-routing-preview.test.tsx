@@ -103,6 +103,66 @@ describe('ScanRoutingSection', () => {
   })
 })
 
+describe('ScanRoutingSection one verdict (UX-072, UX-359)', () => {
+  beforeEach(() => api.previewScanZoneRouting.mockReset())
+
+  it('counts a target whose windows never open as skipped, not as will scan', async () => {
+    api.previewScanZoneRouting.mockResolvedValue({
+      ...base,
+      resolved_targets: 1,
+      will_scan: 1,
+      skipped: [],
+      windows: {
+        waiting_count: 0,
+        never_count: 1,
+        waiting: [],
+        never: [{ target: '192.0.2.10', never: true }],
+      },
+      error: { code: 'SCAN_WINDOW_NEVER_OPENS', message: 'scan windows never open' },
+    })
+    render(
+      <ScanRoutingSection
+        zones={[]}
+        value={null}
+        onChange={() => {}}
+        request={{ ...request, targets: ['192.0.2.10'] }}
+      />
+    )
+    expect(await screen.findByTestId('outcome-will-scan', {}, { timeout: 2000 })).toHaveTextContent(
+      '0'
+    )
+    expect(screen.getByTestId('outcome-skipped')).toHaveTextContent('1')
+    expect(screen.queryByText('Every target will be scanned.')).not.toBeInTheDocument()
+    expect(screen.getByText('Scan windows never open')).toBeInTheDocument()
+  })
+
+  it('does not repeat the raw scope refusal when the page lists the refused targets', async () => {
+    api.previewScanZoneRouting.mockResolvedValue({
+      ...base,
+      will_scan: 0,
+      skipped: [],
+      error: {
+        code: 'INVALID_TARGET',
+        message: 'invalid target "203.0.113.77": no scope entry covers it',
+      },
+    })
+    render(
+      <ScanRoutingSection
+        zones={[]}
+        value={null}
+        onChange={() => {}}
+        refusalsListed
+        request={{ ...request, targets: ['203.0.113.77'] }}
+      />
+    )
+    expect(
+      await screen.findByTestId('outcome-will-scan', {}, { timeout: 2000 })
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/invalid target/)).not.toBeInTheDocument()
+    expect(screen.queryByTestId('zone-preview-refusal')).not.toBeInTheDocument()
+  })
+})
+
 describe('previewSkipGroups', () => {
   it('groups an older API answer from its rows', () => {
     const got = previewSkipGroups({
