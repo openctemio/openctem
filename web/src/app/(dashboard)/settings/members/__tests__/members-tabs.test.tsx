@@ -236,4 +236,14 @@ describe('Members page tabs and counts', () => {
     renderPage()
     expect(screen.getByRole('button', { name: /Add user/ })).toBeEnabled()
   })
+
+  // UX-344: someone below administrator is not sent when people were last
+  // active, so the list does not claim "Never" for everyone.
+  it('shows no Last active to someone below administrator', () => {
+    st.admin = false
+    st.lastLogin = undefined
+    renderPage()
+    expect(screen.queryByText('Last active')).not.toBeInTheDocument()
+    expect(screen.queryByText('Never')).not.toBeInTheDocument()
+  })
 })
