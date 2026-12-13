@@ -29,6 +29,29 @@ import (
 type ScanApprovalHandler struct {
 	svc    *scangovapp.Service
 	logger *logger.Logger
+	// actors names the requester, the decider and the approvers (current
+	// members of the tenant only). Nil leaves them unnamed.
+	actors MemberNamer
+}
+
+// SetActorNamer wires the names of the people on an approval request.
+func (h *ScanApprovalHandler) SetActorNamer(n MemberNamer) { h.actors = n }
+
+// nameRequests fills the names of every person the responses refer to, with
+// one tenant-scoped lookup: a member of another organization or a former
+// member is never named (resolveActors).
+func (h *ScanApprovalHandler) nameRequests(r *http.Request, resps ...*ScanApprovalRequestResponse) {
+	refs := make([]*ActorRef, 0, 2*len(resps))
+	for _, q := range resps {
+		if q == nil {
+			continue
+		}
+		refs = append(refs, q.RequestedBy, q.DecidedBy)
+		for i := range q.Approvals {
+			refs = append(refs, q.Approvals[i].Approver)
+		}
+	}
+	resolveActors(r.Context(), h.actors, h.logger, middleware.GetTenantID(r.Context()), refs)
 }
 
 // NewScanApprovalHandler creates the handler.
@@ -328,8 +351,9 @@ func (h *ScanApprovalHandler) List(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]*ScanApprovalRequestResponse, 0, len(items))
 	for _, it := range items {
-		out = append(out, h.requestResponse(r, it))
+		out = append(out, h.buildRequestResponse(r, it))
 	}
+	h.nameRequests(r, out...)
 	writeJSON(w, http.StatusOK, map[string]any{"data": out, "total": total, "page": page, "per_page": per})
 }
 
@@ -512,7 +536,14 @@ func redactChangeValue(v any) any {
 	return v
 }
 
+// requestResponse is one request as answered, with its people named.
 func (h *ScanApprovalHandler) requestResponse(r *http.Request, q *scangov.Request) *ScanApprovalRequestResponse {
+	out := h.buildRequestResponse(r, q)
+	h.nameRequests(r, out)
+	return out
+}
+
+func (h *ScanApprovalHandler) buildRequestResponse(r *http.Request, q *scangov.Request) *ScanApprovalRequestResponse {
 	viewer := middleware.GetUserID(r.Context())
 	out := &ScanApprovalRequestResponse{
 		ID: q.ID.String(), ScanID: q.ScanID.String(), ScanName: q.ScanName, Status: string(q.Status), Digest: q.Digest,

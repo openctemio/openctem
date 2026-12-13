@@ -28,8 +28,12 @@ interface TargetOutcomesProps {
   /** Targets the scan dispatches (or would). */
   willScan: number
   groups: SkipGroup[]
-  /** `run`: what a run did ("Scanned"); `preview`: what Start would do. */
-  variant?: 'preview' | 'run'
+  /**
+   * `run`: what a finished run did ("Scanned"); `sent`: what a run still in
+   * progress handed to sensors (not scanned yet, a job may still wait for a
+   * sensor); `preview`: what Start would do.
+   */
+  variant?: 'preview' | 'run' | 'sent'
   /** Shown inside a reason's group instead of the plain name list. */
   detail?: Partial<Record<string, React.ReactNode>>
   /**
@@ -64,7 +68,11 @@ export function TargetOutcomes({
       <DetailStatGrid className="sm:max-w-sm">
         <DetailStat
           label={
-            variant === 'run' ? t('scans.targetOutcome.scanned') : t('scans.targetOutcome.willScan')
+            variant === 'run'
+              ? t('scans.targetOutcome.scanned')
+              : variant === 'sent'
+                ? t('scans.targetOutcome.sent')
+                : t('scans.targetOutcome.willScan')
           }
           value={<span data-testid="outcome-will-scan">{formatNumber(willScan)}</span>}
         />
@@ -88,7 +96,9 @@ export function TargetOutcomes({
         <p className="text-sm text-muted-foreground">
           {variant === 'run'
             ? t('scans.targetOutcome.noneSkippedRun')
-            : t('scans.targetOutcome.noneSkipped')}
+            : variant === 'sent'
+              ? t('scans.targetOutcome.noneSkippedSent')
+              : t('scans.targetOutcome.noneSkipped')}
         </p>
       ) : (
         <ul

@@ -1202,7 +1202,9 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	if svc.ScanGovernance != nil {
 		handlers.ScanGovernance = handler.NewScanGovernanceHandler(svc.ScanGovernance, log)
 		if handlers.Scan != nil {
-			handlers.Scan.SetApprovals(handler.NewScanApprovalHandler(svc.ScanGovernance, log))
+			approvals := handler.NewScanApprovalHandler(svc.ScanGovernance, log)
+			approvals.SetActorNamer(postgres.NewScopeActorRepository(deps.DB))
+			handlers.Scan.SetApprovals(approvals)
 		}
 	}
 	// The sign-up policy exists with local auth (InitAuthServices).

@@ -134,6 +134,9 @@ export function RoleDetailSheet({
     isLoading: isLoadingMembers,
     mutate: mutateMembers,
   } = useRoleMembers(role?.id || null)
+  // People holding the role only through a team: not on the member list, but
+  // counted wherever the role's members are counted (the list says the same).
+  const teamOnlyMembers = role?.team_members_count ?? 0
   const { modules: permissionModules, isLoading: isLoadingModules } = useTenantPermissionModules()
 
   // UI state
@@ -353,7 +356,7 @@ export function RoleDetailSheet({
       label: (
         <>
           {t('org.roleDetail.tabMembers', 'Members')}
-          {!isLoadingMembers && <TabsCount value={roleMembers.length} />}
+          {!isLoadingMembers && <TabsCount value={roleMembers.length + teamOnlyMembers} />}
         </>
       ),
     },
@@ -589,7 +592,7 @@ export function RoleDetailSheet({
         {activeTab === 'members' && (
           <DetailSection
             title={t('org.roleDetail.membersTitle', 'Members')}
-            count={isLoadingMembers ? undefined : roleMembers.length}
+            count={isLoadingMembers ? undefined : roleMembers.length + teamOnlyMembers}
             actions={
               isTeamRole ? undefined : (
                 <Button size="sm" onClick={() => setAddMemberDialogOpen(true)}>
@@ -607,6 +610,18 @@ export function RoleDetailSheet({
                 )}{' '}
                 <Link href="/settings/members" className="underline underline-offset-2">
                   {t('org.roles.openMembers', 'Open the Members page')}
+                </Link>
+              </p>
+            )}
+            {teamOnlyMembers > 0 && (
+              <p className="text-sm text-muted-foreground" data-testid="role-team-holders">
+                {t(
+                  'org.roleDetail.teamHolders',
+                  '{count, plural, one {# person holds this role through a team and is not listed here.} other {# people hold this role through teams and are not listed here.}} Their access changes on the team.',
+                  { count: teamOnlyMembers }
+                )}{' '}
+                <Link href="/settings/teams" className="underline underline-offset-2">
+                  {t('org.roleDetail.openTeams', 'Open Teams')}
                 </Link>
               </p>
             )}
@@ -629,7 +644,9 @@ export function RoleDetailSheet({
                 title={
                   memberSearchQuery
                     ? t('org.roleDetail.noMemberMatch', 'No members match your search')
-                    : t('org.roleDetail.noMembers', 'No members with this role')
+                    : teamOnlyMembers > 0
+                      ? t('org.roleDetail.noDirectMembers', 'Nobody has this role directly')
+                      : t('org.roleDetail.noMembers', 'No members with this role')
                 }
                 card={false}
               />

@@ -362,7 +362,7 @@ export function RunDetailSheet({ runId, onOpenChange }: RunDetailSheetProps) {
               {isScanRun && (
                 <DetailSection title={t('scans.runDetail.dispatch')}>
                   {run.dispatch ? (
-                    <RunDispatchPanel dispatch={run.dispatch} />
+                    <RunDispatchPanel dispatch={run.dispatch} inProgress={isRunInProgress(run)} />
                   ) : (
                     <p className="text-sm text-muted-foreground">
                       {t('scans.runDetail.noDispatch')}
