@@ -12,7 +12,7 @@
 import { useTranslation } from '@/context/i18n-provider'
 import { formatCount, formatMetric } from '@/lib/format-metric'
 import { cn } from '@/lib/utils'
-import { ActHere, StageStateIcon, useStageStateText } from './stage-state'
+import { ActHere, StageStateIcon, useStageFlag, useStageStateText } from './stage-state'
 import { StagesTable } from './table-viz'
 import { ChartOrTable, DrillLink, useLabel } from './viz-parts'
 import type { StagesResult } from './types'
@@ -21,6 +21,7 @@ export function LoopViz({ result }: { result: StagesResult }) {
   const { t, locale } = useTranslation()
   const label = useLabel()
   const stateText = useStageStateText()
+  const flagOf = useStageFlag()
   // The columns follow the card, not the window: a card beside the sidebar at
   // 1024 px is 660 px wide and five stages did not fit in it. The tiles fill
   // the card's height when its row is taller than they are.
@@ -72,10 +73,15 @@ export function LoopViz({ result }: { result: StagesResult }) {
                     {t(s.detail.label_key, '{n}', { n: formatCount(s.detail.value, locale) })}
                   </DrillLink>
                 )}
-                {current ? (
-                  <ActHere label={s.flag_key ? t(s.flag_key) : undefined} inline />
+                {current && flagOf(s.flag_key).actionable ? (
+                  <ActHere
+                    label={flagOf(s.flag_key).key ? t(flagOf(s.flag_key).key!) : undefined}
+                    inline
+                  />
                 ) : (
-                  s.flag_key && <span className="text-muted-foreground">{t(s.flag_key)}</span>
+                  flagOf(s.flag_key).key && (
+                    <span className="text-muted-foreground">{t(flagOf(s.flag_key).key!)}</span>
+                  )
                 )}
               </div>
               {/* max-w-full: at 1024px a cell is about 110 px wide and "Needs attention"

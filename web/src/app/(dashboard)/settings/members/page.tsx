@@ -621,6 +621,10 @@ export default function UsersPage() {
   const canManageMembers = useCanMutate('PATCH /api/v1/tenants/{tenant}/members/{userId}')
   const currentUser = useDisplayUser()
   const caller = { isOwner: isOwner(), userId: currentUser?.id }
+  // Owners and administrators see when people were last active (the API sends
+  // it to them only); anyone else would read "Never" for everyone (UX-344),
+  // so the column and the detail line are not shown to them.
+  const seesLastActive = isAtLeast('admin')
 
   // Search and filters live in the URL so a filtered member list can be linked to.
   const [searchQuery, setSearchQueryParam] = useUrlFilter('q', '')
@@ -1602,7 +1606,13 @@ export default function UsersPage() {
                 actions are the supported way to disable / offboard a member.
               */
               <DataTable
-                columns={columns}
+                columns={
+                  seesLastActive
+                    ? columns
+                    : columns.filter(
+                        (c) => (c as { accessorKey?: string }).accessorKey !== 'last_login_at'
+                      )
+                }
                 data={members}
                 // When the table still scrolls sideways the row menu stays in view.
                 pinActions
@@ -1775,10 +1785,12 @@ export default function UsersPage() {
                     label={t('org.membersPage.col.joined', 'Joined')}
                     value={formatDate(member.joined_at, locale)}
                   />
-                  <DetailStat
-                    label={t('org.membersPage.col.lastActive', 'Last active')}
-                    value={formatLastActive(t, locale, member.last_login_at)}
-                  />
+                  {seesLastActive && (
+                    <DetailStat
+                      label={t('org.membersPage.col.lastActive', 'Last active')}
+                      value={formatLastActive(t, locale, member.last_login_at)}
+                    />
+                  )}
                 </DetailStatGrid>
 
                 <UserRolesDetailCard

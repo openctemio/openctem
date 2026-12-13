@@ -224,6 +224,7 @@
   "dashboards.loop.detail.uncovered": "{n} chưa được quét trong 30 ngày",
   "dashboards.loop.flag.designate_crown_jewels": "Chỉ định tài sản trọng yếu",
   "dashboards.loop.flag.exploitable_now": "Có thể khai thác ngay",
+  "dashboards.loop.flag.no_crown_jewels": "Chưa có tài sản trọng yếu nào được chỉ định",
   "dashboards.loop.flag.none_run_yet": "Chưa chạy lần nào",
   "dashboards.loop.flag.on_track": "Đúng tiến độ",
   "dashboards.loop.reason.no_denominator": "Không có phát hiện đang mở nào có SLA",
