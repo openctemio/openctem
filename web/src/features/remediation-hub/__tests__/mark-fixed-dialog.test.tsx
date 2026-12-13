@@ -1,0 +1,70 @@
+/**
+ * UX-366: after Mark fixed the dialog says what was done ("1 finding claimed
+ * fixed") and the next step for each finding (a queued re-check, or a reviewer
+ * under Ready to close for a finding nothing re-checks), never "Each of the 0
+ * open findings ..." from the task that changed meanwhile.
+ */
+import { describe, expect, it, vi } from 'vitest'
+import { render, screen } from '@testing-library/react'
+
+import { MarkFixedDialog } from '../components/task-dialogs'
+import type { MarkFixedResult, RemediationTask } from '../api/types'
+
+vi.mock('../api/use-owner-names', () => ({ useOwnerNames: () => ({}) }))
+
+const task = {
+  id: 't1',
+  version: 2,
+  counts: { open: 0, in_progress: 0 },
+} as unknown as RemediationTask
+
+function result(over: Partial<MarkFixedResult>): MarkFixedResult {
+  return {
+    updated: 1,
+    skipped: 0,
+    failed: 0,
+    validations_queued: 0,
+    rows: [],
+    task,
+    ...over,
+  }
+}
+
+function renderDialog(r: MarkFixedResult) {
+  render(
+    <MarkFixedDialog task={task} open onOpenChange={() => {}} onConfirm={() => {}} result={r} />
+  )
+}
+
+describe('MarkFixedDialog result', () => {
+  it('names what was done and sends a manual finding to Ready to close', () => {
+    renderDialog(result({ updated: 1 }))
+    expect(screen.getByText('1 finding claimed fixed.')).toBeInTheDocument()
+    expect(screen.queryByText(/Each of the 0 open findings/)).toBeNull()
+    expect(screen.queryByText(/0 refused|0 already claimed/)).toBeNull()
+    expect(screen.getByText(/a reviewer verifies it under Ready to close/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Open Ready to close' })).toHaveAttribute(
+      'href',
+      '/findings/ready-to-close'
+    )
+  })
+
+  it('says a queued re-check closes the finding, without the review step', () => {
+    renderDialog(result({ updated: 2, validations_queued: 2 }))
+    expect(screen.getByText('2 findings claimed fixed.')).toBeInTheDocument()
+    expect(screen.getByText(/2 re-checks are queued/)).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Open Ready to close' })).toBeNull()
+  })
+
+  it('lists refusals only when there are some', () => {
+    renderDialog(
+      result({
+        updated: 1,
+        failed: 1,
+        rows: [{ finding_id: 'f2', outcome: 'failed', reason: 'not your asset' }],
+      })
+    )
+    expect(screen.getByText('1 was refused (reason below).')).toBeInTheDocument()
+    expect(screen.getByText('not your asset')).toBeInTheDocument()
+  })
+})

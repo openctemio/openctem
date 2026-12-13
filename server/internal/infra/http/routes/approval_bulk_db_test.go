@@ -95,6 +95,7 @@ type batchDetailOut struct {
 	ID                    string `json:"id"`
 	Status                string `json:"status"`
 	MemberCount           int    `json:"member_count"`
+	PendingCount          int    `json:"pending_count"`
 	SelfApprovalAvailable bool   `json:"self_approval_available"`
 	Applied               *int   `json:"applied"`
 	Members               []struct {
@@ -269,6 +270,27 @@ func TestGroupException_LeaveOutMember_DB(t *testing.T) {
 	_ = json.Unmarshal([]byte(h.expect(a1, http.MethodPost, url(drop), body, http.StatusOK)), &d)
 	if d.Status != "pending" || d.MemberCount != 2 || len(d.Members) != 2 {
 		t.Fatalf("after leaving one out: %+v", d)
+	}
+	// The group still counts what the decision changes: the one member left
+	// waiting (member_count keeps both), in the read and in the list.
+	if d.PendingCount != 1 {
+		t.Fatalf("pending_count after leaving one out: %d, want 1", d.PendingCount)
+	}
+	var list struct {
+		Data []batchDetailOut `json:"data"`
+	}
+	_ = json.Unmarshal([]byte(h.expect(a1, http.MethodGet, "/api/v1/approvals/batches?status=pending", "", http.StatusOK)), &list)
+	found := false
+	for _, it := range list.Data {
+		if it.ID == b {
+			found = true
+			if it.PendingCount != 1 || it.MemberCount != 2 {
+				t.Fatalf("list row after leaving one out: pending %d, members %d", it.PendingCount, it.MemberCount)
+			}
+		}
+	}
+	if !found {
+		t.Fatalf("the group is missing from the pending list")
 	}
 	for _, m := range d.Members {
 		want := "pending"

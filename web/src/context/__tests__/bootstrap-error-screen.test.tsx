@@ -72,6 +72,21 @@ describe('a suspended organization', () => {
     expect(localLogoutAction).toHaveBeenCalledWith('/login')
   })
 
+  // UX-362, owner rule "account settings always reachable": a person in other
+  // organizations is not stuck behind the suspended one.
+  it('offers the other organizations and the account settings beside sign out', () => {
+    render(<OrganizationSuspendedScreen />)
+    expect(screen.getByRole('link', { name: 'Open another organization' })).toHaveAttribute(
+      'href',
+      '/auth/continue'
+    )
+    expect(screen.getByRole('link', { name: 'Account settings' })).toHaveAttribute(
+      'href',
+      '/auth/continue?next=%2Faccount'
+    )
+    expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument()
+  })
+
   it('is what the gate shows for a 403 ORGANIZATION_SUSPENDED answer, and only for it', () => {
     const value = (error: Error) =>
       ({

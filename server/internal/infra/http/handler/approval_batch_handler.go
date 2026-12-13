@@ -86,10 +86,13 @@ type ApprovalBatchResponse struct {
 	Status             string  `json:"status"`
 	DecideBy           string  `json:"decide_by"`
 	MemberCount        int     `json:"member_count"`
-	DecidedBy          *string `json:"decided_by,omitempty"`
-	DecidedAt          *string `json:"decided_at,omitempty"`
-	RejectionReason    string  `json:"rejection_reason,omitempty"`
-	CreatedAt          string  `json:"created_at"`
+	// PendingCount: the members still waiting for the decision (a member left
+	// out or canceled is not counted); member_count keeps every member.
+	PendingCount    int     `json:"pending_count"`
+	DecidedBy       *string `json:"decided_by,omitempty"`
+	DecidedAt       *string `json:"decided_at,omitempty"`
+	RejectionReason string  `json:"rejection_reason,omitempty"`
+	CreatedAt       string  `json:"created_at"`
 	// SelfApprovalAvailable (list and read): the caller requested this
 	// pending group and is the organization's only active person and its
 	// owner, so they may approve it themselves
@@ -121,7 +124,7 @@ func toApprovalBatchResponse(b *vulnerability.ApprovalBatch) ApprovalBatchRespon
 		RequestedStatus: string(b.RequestedStatus), ClosureReason: b.ClosureReason.String(), Justification: b.Justification,
 		ExpiresAt: rfc3339Ptr(b.ExpiresAt), RequestedBy: b.RequestedBy.StringOrEmpty(), Tier: b.Tier, RiskClass: b.RiskClass,
 		ApprovalsRequired: b.RequiredApprovals, ApprovalsCollected: b.ApprovalsCollected, Status: string(b.Status),
-		DecideBy: b.DecideBy.UTC().Format(time.RFC3339), MemberCount: b.MemberCount, DecidedAt: rfc3339Ptr(b.DecidedAt),
+		DecideBy: b.DecideBy.UTC().Format(time.RFC3339), MemberCount: b.MemberCount, PendingCount: b.PendingMembers, DecidedAt: rfc3339Ptr(b.DecidedAt),
 		RejectionReason: b.RejectionReason, CreatedAt: b.CreatedAt.UTC().Format(time.RFC3339),
 	}
 	if b.DecidedBy != nil {

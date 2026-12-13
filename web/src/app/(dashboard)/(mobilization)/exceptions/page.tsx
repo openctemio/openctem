@@ -47,6 +47,7 @@ import { Permission, usePermissions } from '@/lib/permissions'
 import { useOwnerNames } from '@/features/remediation-hub/api/use-owner-names'
 
 import {
+  useSuppression,
   useSuppressions,
   useApproveSuppression,
   useMarkSuppressionReviewed,
@@ -104,6 +105,12 @@ export default function ExceptionsPage() {
 
   // Selection + dialog state
   const [selectedRule, setSelectedRule] = useState<SuppressionRule | null>(null)
+  // The read of the open pending rule says whether the policy refuses this
+  // approver (requester, asset owner, already signed): Approve is disabled
+  // with that reason instead of failing after the confirmation.
+  const { data: selectedDetail } = useSuppression(
+    selectedRule?.status === 'pending' ? selectedRule.id : undefined
+  )
   const [detailOpen, setDetailOpen] = useState(false)
   const [formOpen, setFormOpen] = useState(false)
   const [editRule, setEditRule] = useState<SuppressionRule | null>(null)
@@ -724,6 +731,11 @@ export default function ExceptionsPage() {
         onReviewed={markReviewed}
         onReject={openReject}
         onDelete={openDelete}
+        approvalRefusal={
+          selectedDetail?.id === selectedRule?.id
+            ? selectedDetail?.viewer_approval_refusal
+            : undefined
+        }
       />
 
       {/* Create / edit dialog */}
