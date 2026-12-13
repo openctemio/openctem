@@ -25,6 +25,7 @@ import { archiveAndReport, deleteAssetSafely } from '../../lib/safe-delete'
 import { toastIfDuplicateAsset } from '../../lib/duplicate-asset'
 import { createInputFromForm, formFieldsForType, updateInputFromForm } from '../../lib/type-form'
 import type { Asset } from '../../types'
+import { assetDetailHref, isLinkableAssetId } from '@/features/findings/lib/asset-link'
 
 /** The view an asset is edited with; without the registry only the common fields. */
 function viewForAsset(registry: AssetTypeRegistry | undefined, asset: Asset): TypeView {
@@ -80,7 +81,19 @@ export function useInventoryAssetForms(
             asset_ids: [created.id],
           })
         }
-        toast.success(t('assets.formsHost.added', '{type} added', { type: createView.label }))
+        // The new asset is one click away: the list may not show it (sorted
+        // by risk, filtered), so the toast opens it (UX-353).
+        toast.success(
+          t('assets.formsHost.added', '{type} added', { type: createView.label }),
+          isLinkableAssetId(created.id)
+            ? {
+                action: {
+                  label: t('assets.formsHost.open', 'Open'),
+                  onClick: () => router.push(assetDetailHref(created.id)),
+                },
+              }
+            : undefined
+        )
         onChanged()
         return true
       } catch (err) {

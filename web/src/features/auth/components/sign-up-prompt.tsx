@@ -26,7 +26,7 @@ export function SignUpPrompt({ returnTo, email }: SignUpPromptProps) {
     return (
       <>
         {t('auth.requestAccess.prompt', 'Need access?')}{' '}
-        <TextLink href="/request-access" variant="inline">
+        <TextLink href="/request-access" variant="inline" className="max-sm:py-2.5">
           {t('auth.requestAccess.cta', 'Request access')}
         </TextLink>
       </>
@@ -36,7 +36,8 @@ export function SignUpPrompt({ returnTo, email }: SignUpPromptProps) {
   return (
     <>
       {t('auth.signUp.prompt', "Don't have an account?")}{' '}
-      <TextLink href={registerHref({ returnTo, email })} variant="inline">
+      {/* A 36 px touch target on a phone (UX-001), the line unchanged. */}
+      <TextLink href={registerHref({ returnTo, email })} variant="inline" className="max-sm:py-2.5">
         {t('auth.signUp.link', 'Sign up')}
       </TextLink>
     </>

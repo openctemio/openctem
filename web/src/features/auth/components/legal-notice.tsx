@@ -21,7 +21,9 @@ interface LegalNoticeProps {
   className?: string
 }
 
-const linkClass = TEXT_LINK_CLASS.inline
+// On a phone the links get vertical padding: a 36 px touch target (MVP
+// standard, UX-001) without changing the line they sit in.
+const linkClass = `${TEXT_LINK_CLASS.inline} max-sm:py-2.5`
 
 const FALLBACKS = {
   signIn: {

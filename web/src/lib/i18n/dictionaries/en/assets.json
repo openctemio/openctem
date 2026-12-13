@@ -535,6 +535,7 @@
   "assets.formsHost.added": "{type} added",
   "assets.formsHost.asset": "asset",
   "assets.formsHost.editTitle": "Edit {name}",
+  "assets.formsHost.open": "Open",
   "assets.formsHost.sentForApproval": "{name} saved. The lowered risk values are waiting for approval.",
   "assets.formsHost.updateFailed": "Failed to update the asset",
   "assets.formsHost.updated": "{name} updated",

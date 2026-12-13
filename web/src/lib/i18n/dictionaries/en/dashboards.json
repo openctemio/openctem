@@ -224,6 +224,7 @@
   "dashboards.loop.detail.uncovered": "{n} not scanned in 30 days",
   "dashboards.loop.flag.designate_crown_jewels": "Designate crown jewels",
   "dashboards.loop.flag.exploitable_now": "Exploitable now",
+  "dashboards.loop.flag.no_crown_jewels": "No crown jewels designated yet",
   "dashboards.loop.flag.none_run_yet": "None run yet",
   "dashboards.loop.flag.on_track": "On track",
   "dashboards.loop.reason.no_denominator": "No open finding has an SLA",
