@@ -149,6 +149,26 @@ describe('CreateTaskFromQueryDialog', () => {
     expect(screen.getByRole('button', { name: 'Create task' })).toBeDisabled()
   })
 
+  // UX-129: a greyed Create says why before any preview, and rows picked on a
+  // list are named in words with their query folded away.
+  it('says to preview first, and names the picked items with the query folded', async () => {
+    render(
+      <CreateTaskFromQueryDialog
+        open
+        onOpenChange={vi.fn()}
+        initialQuery="findings where cve_id in (CVE-2026-0001, CVE-2026-0002)"
+        selectionNames={['CVE-2026-0001', 'CVE-2026-0002']}
+      />
+    )
+    expect(await screen.findByTestId('query-task-selection')).toHaveTextContent(
+      'For the 2 selected items: CVE-2026-0001, CVE-2026-0002'
+    )
+    expect(screen.getByText('Write a query and preview it first.')).toBeInTheDocument()
+    expect(screen.getByLabelText('Query', { selector: 'textarea, input' })).not.toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Show as a query' }))
+    expect(screen.getByLabelText('Query', { selector: 'textarea, input' })).toBeVisible()
+  })
+
   it('names the task after the query in words', async () => {
     await openAndPreview(preview())
     expect(screen.getByLabelText('Task title')).toHaveValue('Fix critical findings')

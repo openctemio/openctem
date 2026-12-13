@@ -22,7 +22,6 @@ const ALLOW_LIST = [
   'src/features/scope/components/scope-exclusions-table.tsx',
   'src/features/threat-intel/components/detections-panel.tsx',
   'src/features/threat-intel/components/iocs-panel.tsx',
-  'src/features/threat-intel/components/threat-actors-panel.tsx',
   'src/features/threat-model/components/threat-model-table.tsx',
   'src/features/tools/components/tool-table.tsx',
 ]

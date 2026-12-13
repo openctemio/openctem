@@ -37,7 +37,8 @@ interface AddUserDialogProps {
   /** Called after the account is created (refresh the member list). */
   onCreated?: () => void
   /** Offered when direct add is refused for an address on a domain the organization has not verified. */
-  onInviteInstead?: () => void
+  /** Opens the invite form with the address typed here (UX-355). */
+  onInviteInstead?: (typed: { email: string }) => void
 }
 
 /**
@@ -229,8 +230,10 @@ export function AddUserDialog({
                   type="button"
                   variant="outline"
                   onClick={() => {
+                    // Read the address before close() clears the form.
+                    const typed = { email: email.trim() }
                     close()
-                    onInviteInstead()
+                    onInviteInstead(typed)
                   }}
                 >
                   {t('org.addUser.inviteInstead', 'Invite instead')}

@@ -135,7 +135,8 @@ describe('AddUserDialog', () => {
     ).toBeInTheDocument()
     expect(screen.queryByText('raw server text')).toBeNull()
     await userEvent.setup().click(screen.getByRole('button', { name: 'Invite instead' }))
-    expect(onInviteInstead).toHaveBeenCalled()
+    // UX-355: the typed address goes to the invite form.
+    expect(onInviteInstead).toHaveBeenCalledWith({ email: expect.stringContaining('@') })
     expect(onOpenChange).toHaveBeenCalledWith(false)
   })
 
