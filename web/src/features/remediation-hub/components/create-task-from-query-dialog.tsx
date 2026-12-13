@@ -166,7 +166,9 @@ export function CreateTaskFromQueryDialog({
         // A name that says what the task fixes, from the query in words, so
         // two query tasks are not both "Fix findings matching a query".
         if (!title.trim()) {
-          const words = p.description?.trim()
+          // The description reads like the Explain panel ("Count of findings
+          // where ..."); a task fixes the findings, it does not count them.
+          const words = p.description?.trim().replace(/^count of\s+/i, '')
           setTitle(
             words
               ? t('remediationQuery.create.titleFrom', undefined, { query: words }).slice(0, 300)

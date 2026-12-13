@@ -174,6 +174,17 @@ describe('CreateTaskFromQueryDialog', () => {
     expect(screen.getByLabelText('Task title')).toHaveValue('Fix critical findings')
   })
 
+  // UX-270: the server's description reads "Count of findings where ...";
+  // the suggested name says what the task fixes, not "Fix Count of ...".
+  it('does not start the suggested name with "Count of"', async () => {
+    await openAndPreview(
+      preview({ description: 'Count of findings where severity is one of critical' })
+    )
+    expect(screen.getByLabelText('Task title')).toHaveValue(
+      'Fix findings where severity is one of critical'
+    )
+  })
+
   it('says why Create is off when no finding can join', async () => {
     await openAndPreview(preview({ claimable: 0 }))
     const create = screen.getByRole('button', { name: 'Create task' })

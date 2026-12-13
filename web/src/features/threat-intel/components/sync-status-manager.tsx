@@ -1,6 +1,7 @@
 'use client'
 
 import { useState } from 'react'
+import Link from '@/components/link'
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card'
 import { Badge } from '@/components/ui/badge'
 import { Alert, AlertDescription } from '@/components/ui/alert'
@@ -259,8 +260,16 @@ export function CompactSyncStatus({ statuses, className }: CompactSyncStatusProp
     )
   }
 
-  const anyFailed = statuses.some((s) => s.last_sync_status === 'failed')
+  const failed = statuses.filter((s) => s.last_sync_status === 'failed')
+  const anyFailed = failed.length > 0
   const anyPending = statuses.some((s) => s.last_sync_status === 'pending')
+  // The header names the failing feeds and links to their rows (UX-125); its
+  // time is that of the failure, not of whichever feed is listed first.
+  const failedNames = failed.map((s) => {
+    const c = configFor(s.source)
+    return c.nameKey ? t(c.nameKey) : c.name
+  })
+  const shownAt = anyFailed ? failed[0].last_sync_at : statuses[0].last_sync_at
 
   // Only a failure is coloured; healthy and pending read as quiet status text.
   let statusIcon = Check
@@ -270,7 +279,10 @@ export function CompactSyncStatus({ statuses, className }: CompactSyncStatusProp
   if (anyFailed) {
     statusIcon = X
     statusColor = 'text-destructive'
-    statusLabel = t('threatIntel.sync.failed')
+    statusLabel = t('threatIntel.sync.failedNamed', undefined, {
+      count: failed.length,
+      feeds: failedNames.join(', '),
+    })
   } else if (anyPending) {
     statusIcon = Clock
     statusLabel = t('threatIntel.sync.pending')
@@ -281,11 +293,21 @@ export function CompactSyncStatus({ statuses, className }: CompactSyncStatusProp
   return (
     <div className={cn('flex items-center gap-2 text-sm', className)}>
       <StatusIcon className={cn('h-4 w-4', statusColor)} />
-      <span className="text-muted-foreground">{statusLabel}</span>
-      {statuses[0].last_sync_at && (
+      {anyFailed ? (
+        <Link
+          href="/threat-intel?tab=sync"
+          className="text-muted-foreground underline-offset-4 hover:underline"
+          data-testid="sync-failed-link"
+        >
+          {statusLabel}
+        </Link>
+      ) : (
+        <span className="text-muted-foreground">{statusLabel}</span>
+      )}
+      {shownAt && (
         <span className="text-xs text-muted-foreground">
           (
-          {formatDistanceToNow(new Date(statuses[0].last_sync_at), {
+          {formatDistanceToNow(new Date(shownAt), {
             addSuffix: true,
             locale: dateFnsLocaleFor(locale),
           })}
