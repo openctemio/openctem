@@ -114,6 +114,12 @@ vi.mock('@/lib/permissions', async (orig) => ({
 vi.mock('@/features/integrations/api/use-tenant-modules', () => ({
   useModuleEnabled: () => true,
 }))
+// The person's data reach is not what this file tests: unknown, so the page
+// offers its normal actions (the mocked SWR would otherwise read as "no team").
+vi.mock('@/features/shared/hooks/use-scoped-empty', async (orig) => ({
+  ...(await orig<typeof import('@/features/shared/hooks/use-scoped-empty')>()),
+  useDataReach: () => undefined,
+}))
 vi.mock('@/features/access-control/api/use-groups', () => ({
   useMyGroups: () => ({ groups: [] }),
 }))
