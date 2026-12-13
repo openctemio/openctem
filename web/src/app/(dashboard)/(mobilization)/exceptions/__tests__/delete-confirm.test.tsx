@@ -11,6 +11,7 @@ vi.mock('@/features/exceptions', async (orig) => {
   const real = await orig<typeof import('@/features/exceptions')>()
   return {
     ...real,
+    useSuppression: () => ({ data: undefined }),
     useSuppressions: () => ({
       data: {
         data: [
