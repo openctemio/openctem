@@ -119,9 +119,9 @@ export function AccessRequestsCard({ canEdit }: AccessRequestsCardProps) {
                       <span className="text-muted-foreground text-xs">
                         {t('mcp.requests.asksFor', 'Asks for:')}
                       </span>
-                      {r.scopes.map((s) => (
-                        <Badge key={s} variant="outline" className="text-xs">
-                          {scopeShort(s)}
+                      {[...new Set(r.scopes.map((s) => scopeShort(s)))].map((label) => (
+                        <Badge key={label} variant="outline" className="text-xs">
+                          {label}
                         </Badge>
                       ))}
                     </div>

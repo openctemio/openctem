@@ -80,6 +80,8 @@ export interface ApprovalBatch {
   justification: string
   expires_at?: string
   requested_by?: string
+  /** The requester's name while they are a current member (else "Former member"). */
+  requested_by_name?: string
   tier: ApprovalTier
   risk_class: RiskClass
   approvals_required: number

@@ -1160,7 +1160,7 @@
   "settings.perm.findingsRead": "Xem phát hiện",
   "settings.perm.findingsWrite": "Sửa phát hiện",
   "settings.perm.integrationsRead": "Xem tích hợp",
-  "settings.perm.other": "Quyền khác",
+  "settings.perm.otherNamed": "Quyền khác: {name}",
   "settings.perm.pentestCampaignsRead": "Xem chiến dịch pentest",
   "settings.perm.pentestFindingsRead": "Xem phát hiện pentest",
   "settings.perm.pentestRetestsRead": "Xem lượt kiểm tra lại pentest",

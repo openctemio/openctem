@@ -54,6 +54,7 @@ func newGroupExceptionHarness(t *testing.T) *groupExceptionHarness {
 		vh := handler.NewVulnerabilityHandler(svc, validator.New(), log)
 		vh.SetAuditService(auditapp.NewAuditService(postgres.NewAuditRepository(db), log))
 		vh.SetFindingApprovalSettings(ts)
+		vh.SetApprovalMemberNamer(actors)
 		hs.Vulnerability = vh
 		tasks := remediationapp.NewTaskService(postgres.NewRemediationTaskRepository(db), log)
 		tasks.SetExceptionRequester(svc)
@@ -366,6 +367,56 @@ func TestGroupException_ListFiltersBySource_DB(t *testing.T) {
 		t.Fatalf("unfiltered list: %+v", list)
 	}
 	h.expect(requester, http.MethodGet, "/api/v1/approvals/batches?source_id=not-an-id", "", http.StatusBadRequest)
+}
+
+// The group exceptions list names each requester (UX-043), from the caller's
+// organization only: a current member is named, a user of another
+// organization is not, and a member who leaves is no longer named.
+func TestGroupException_ListNamesRequester_DB(t *testing.T) {
+	h := newGroupExceptionHarness(t)
+	org, other := h.org(), h.tenant()
+	requester, reader := h.member(org, "admin"), h.member(org, "admin")
+	outsider := h.member(other, "owner")
+	h.exec(`UPDATE users SET name = 'Lan Requester' WHERE id = $1`, requester.id)
+	h.exec(`UPDATE users SET name = 'Other Org Person' WHERE id = $1`, outsider.id)
+	f1, _ := h.findingOnAsset(org, "low")
+	f2, _ := h.findingOnAsset(org, "low")
+	t1, t2 := h.task(org, f1), h.task(org, f2)
+	for _, task := range []string{t1, t2} {
+		h.expect(requester, http.MethodPost, "/api/v1/remediation/tasks/"+task+"/exception", h.acceptBodyAt(task, 30), http.StatusCreated)
+	}
+	// A group whose requester belongs to another organization (as after a
+	// data move): never named here.
+	h.exec(`UPDATE approval_batches SET requested_by = $1 WHERE tenant_id = $2 AND source_id = $3`, outsider.id, org, t2)
+	type row struct {
+		SourceID        string `json:"source_id"`
+		RequestedBy     string `json:"requested_by"`
+		RequestedByName string `json:"requested_by_name"`
+	}
+	list := func() map[string]row {
+		var out struct {
+			Data []row `json:"data"`
+		}
+		if err := json.Unmarshal([]byte(h.expect(reader, http.MethodGet, "/api/v1/approvals/batches", "", http.StatusOK)), &out); err != nil {
+			t.Fatal(err)
+		}
+		m := map[string]row{}
+		for _, r := range out.Data {
+			m[r.SourceID] = r
+		}
+		return m
+	}
+	got := list()
+	if got[t1].RequestedByName != "Lan Requester" {
+		t.Fatalf("member requester not named: %+v", got[t1])
+	}
+	if r := got[t2]; r.RequestedByName != "" || r.RequestedBy != outsider.id {
+		t.Fatalf("a user of another organization was named: %+v", r)
+	}
+	h.exec(`UPDATE tenant_members SET status = 'offboarded' WHERE user_id = $1 AND tenant_id = $2`, requester.id, org)
+	if r := list()[t1]; r.RequestedByName != "" {
+		t.Fatalf("an offboarded member is still named: %+v", r)
+	}
 }
 
 // An exception request names the task version it was based on: none is a 400,

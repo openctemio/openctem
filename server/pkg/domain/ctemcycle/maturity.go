@@ -69,6 +69,7 @@ const (
 	MaturityDetailNoPriorCycle      = "no_prior_cycle"
 	MaturityDetailMTTRDirection     = "mttr_direction"
 	MaturityDetailNoFindingsOpened  = "no_findings_opened"
+	MaturityDetailNoFindingsMoved   = "no_findings_moved"
 	MaturityDetailPriorityChurn     = "priority_churn"
 	MaturityDetailScopeReportedOnly = "scope_reported_only"
 )
@@ -132,8 +133,9 @@ func ComputeMaturity(cycles []CycleMetrics) MaturityBreakdown {
 		Detail: covDetail, DetailCode: covCode,
 	}})
 
-	// 2. Resolution throughput — resolved / opened, clamped to 100%; always
-	// scorable (an inactive cycle genuinely resolved nothing → 0).
+	// 2. Resolution throughput — resolved / opened, clamped to 100%. Scorable
+	// when the cycle opened or resolved something; with neither there is no
+	// sample (0 of 0 is not a failing 0), so it is excluded like the others.
 	ratio := 0.0
 	switch {
 	case opened > 0:
@@ -141,11 +143,16 @@ func ComputeMaturity(cycles []CycleMetrics) MaturityBreakdown {
 	case resolved > 0:
 		ratio = 1 // resolved backlog with nothing newly opened → full credit
 	}
-	comps = append(comps, weighted{active: true, c: MaturityComponent{
+	tpActive := opened > 0 || resolved > 0
+	tpDetail, tpCode := "Findings resolved this cycle compared with findings opened", MaturityDetailResolutionRatio
+	if !tpActive {
+		tpDetail, tpCode = "No finding was opened or resolved this cycle, so this is not scored", MaturityDetailNoFindingsMoved
+	}
+	comps = append(comps, weighted{active: tpActive, c: MaturityComponent{
 		Name: "resolution_throughput", RawValue: ratio, Score: clamp(ratio*100, 0, 100),
 		Weight:     WeightResolutionThroughput,
-		Detail:     "Findings resolved this cycle compared with findings opened",
-		DetailCode: MaturityDetailResolutionRatio,
+		Detail:     tpDetail,
+		DetailCode: tpCode,
 	}})
 
 	// 3. MTTR trend — only scorable with a prior cycle to compare against,

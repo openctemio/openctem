@@ -22,7 +22,7 @@ interface Result {
  * sign-in with a code is offered, then shows the newest connection the
  * person has, so after setting a client up they see it arrive.
  */
-export function ConnectionTest() {
+export function ConnectionTest({ mcpOff = false }: { mcpOff?: boolean } = {}) {
   const { t } = useTranslation()
   const [mine, setMine] = useState<McpConnection[]>([])
   const [running, setRunning] = useState(false)
@@ -69,6 +69,17 @@ export function ConnectionTest() {
       </Button>
       {result && (
         <ul className="space-y-1.5 text-sm" role="status">
+          {mcpOff && (
+            // The sign-in answers below are true, but every MCP request is
+            // refused while the organization's policy is Off: say that first.
+            <Row
+              state="fail"
+              text={t(
+                'mcp.test.serverOff',
+                'The MCP server is turned off for this organization: every request is refused until an owner turns it on under Policy.'
+              )}
+            />
+          )}
           <Row
             state={result.discovery}
             text={
