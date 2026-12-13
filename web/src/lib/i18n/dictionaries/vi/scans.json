@@ -2642,6 +2642,7 @@
   "scans.runs.view.user": "Lần chạy do người dùng khởi động",
   "scans.scanType.single": "Kiểm tra đơn",
   "scans.scanType.workflow": "Quy trình",
+  "scans.scanner.cannotRunNow": "{reason}. Trình quét này chưa chạy được lúc này: hãy chọn trình quét khác, hoặc thử lại khi có sensor có công cụ này trực tuyến.",
   "scans.scanner.choose": "Chọn một trình quét",
   "scans.scanner.loadFailed": "Không tải được các trình quét",
   "scans.scanner.loading": "Đang tải các trình quét…",

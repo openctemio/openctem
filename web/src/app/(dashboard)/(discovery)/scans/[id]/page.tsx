@@ -418,7 +418,7 @@ export default function ScanDetailPage() {
           <>
             <ScanOwnerBanner config={config} onChanged={() => void refetchConfig()} />
             <LivenessHint config={config} onChanged={() => void refetchConfig()} />
-            <ScanApprovalPanel scanId={config.id} onRan={refresh} />
+            <ScanApprovalPanel scanId={config.id} onRan={refresh} onSubmitted={refresh} />
           </>
         )}
 

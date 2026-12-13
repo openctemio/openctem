@@ -2268,6 +2268,10 @@ type SecuritySettingsResponse struct {
 	PersonalAccounts string `json:"personal_accounts"`
 	// Invitees: who may be invited: any, verified_domains or allow_list.
 	Invitees string `json:"invitees"`
+	// HasVerifiedDomain: the organization has verified at least one email
+	// domain. Without one, people can only be invited, never added directly
+	// (GET only; owners and administrators only, like the whole section).
+	HasVerifiedDomain bool `json:"has_verified_domain"`
 	// ExternalAccessEndRequired: outside people no organization manages must
 	// have an end of access.
 	ExternalAccessEndRequired bool `json:"external_access_end_required"`
@@ -2378,6 +2382,11 @@ func (h *TenantHandler) GetSettings(w http.ResponseWriter, r *http.Request) {
 		resp.Security.CurrentIP = getClientIP(r)
 		resp.Security.PlatformMFAFloor = string(floor)
 		resp.Security.PlatformScanIdentification = h.platformScanIdentification(r.Context())
+		held, herr := h.service.HoldsVerifiedDomain(r.Context(), tenantID)
+		if herr != nil {
+			h.logger.Warn("settings: verified domain lookup", "error", logger.SanitizeError(herr))
+		}
+		resp.Security.HasVerifiedDomain = held
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)

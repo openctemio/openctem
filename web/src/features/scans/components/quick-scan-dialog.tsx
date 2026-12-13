@@ -285,6 +285,7 @@ export function QuickScanDialog({ open, onOpenChange, onSuccess }: QuickScanDial
             {(control) => (
               <ScannerSelect
                 {...control}
+                saves={false}
                 value={scannerName}
                 onChange={(v) => {
                   setScannerName(v)

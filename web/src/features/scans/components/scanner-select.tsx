@@ -86,6 +86,12 @@ interface ScannerSelectProps {
    * offered (the API refuses the others).
    */
   intensity?: ScanIntensity
+  /**
+   * The form saves a scan (default). A quick scan saves nothing: its line
+   * under an unavailable scanner then says it cannot run now, never "the
+   * scan is saved".
+   */
+  saves?: boolean
 }
 
 export function ScannerSelect({
@@ -94,6 +100,7 @@ export function ScannerSelect({
   onChange,
   disabled,
   allowConnectors = false,
+  saves = true,
   'aria-describedby': describedBy,
   'aria-invalid': invalid,
   'aria-required': required,
@@ -170,7 +177,9 @@ export function ScannerSelect({
       </Select>
       {selectedReason && (
         <p className="text-xs text-warning" role="status">
-          {t('scans.scanner.refusedUntil', undefined, { reason: selectedReason })}
+          {saves
+            ? t('scans.scanner.refusedUntil', undefined, { reason: selectedReason })
+            : t('scans.scanner.cannotRunNow', undefined, { reason: selectedReason })}
         </p>
       )}
     </div>

@@ -44,6 +44,11 @@ var (
 	// ErrOwnerInvitationNotFound: no such invitation for this account (also
 	// the answer for another account's invitation, so it tells nothing).
 	ErrOwnerInvitationNotFound = fmt.Errorf("%w: this invitation is no longer available", shared.ErrNotFound)
+	// ErrOwnerInvitationOrganizationOwned: the invitee's own pending
+	// invitation names an organization that has an owner by now. Only the
+	// invitee reaches it (another account's invitation stays not found), so
+	// it tells them nothing they could not see in the invitation itself.
+	ErrOwnerInvitationOrganizationOwned = fmt.Errorf("%w: this invitation is no longer valid: the organization already has an owner", shared.ErrConflict)
 	// ErrOwnerInvitationExpired: the invitation lapsed; the administrator
 	// can send it again.
 	ErrOwnerInvitationExpired = fmt.Errorf("%w: this invitation has expired; ask the platform administrator to send it again", shared.ErrValidation)
