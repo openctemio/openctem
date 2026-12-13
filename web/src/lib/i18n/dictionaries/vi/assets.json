@@ -535,6 +535,7 @@
   "assets.formsHost.added": "Đã thêm {type}",
   "assets.formsHost.asset": "tài sản",
   "assets.formsHost.editTitle": "Sửa {name}",
+  "assets.formsHost.open": "Mở",
   "assets.formsHost.sentForApproval": "Đã lưu {name}. Các giá trị rủi ro đã hạ đang chờ phê duyệt.",
   "assets.formsHost.updateFailed": "Không cập nhật được tài sản",
   "assets.formsHost.updated": "Đã cập nhật {name}",
