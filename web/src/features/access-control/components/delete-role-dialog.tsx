@@ -49,6 +49,31 @@ export function DeleteRoleDialog({
   const checking = !isError && count === undefined
   const title = t('confirm.role.deleteTitle', 'Delete the role "{name}"?', { name })
 
+  // People holding the role through a team: the API refuses the delete for
+  // them too, so the dialog never says "Nobody has this role" while they do.
+  const teamOnly = role?.team_members_count ?? 0
+  if (role && count === 0 && teamOnly > 0) {
+    return (
+      <ConfirmDialog
+        open
+        onOpenChange={onOpenChange}
+        title={title}
+        desc={t(
+          'confirm.role.deleteTeamHoldersFirst',
+          '{members, plural, one {# person has this role through a team. Take the role off that team first: a role that someone still holds cannot be deleted.} other {# people have this role through teams. Take the role off those teams first: a role that someone still holds cannot be deleted.}}',
+          { members: teamOnly }
+        )}
+        confirmText={
+          <>
+            <Users aria-hidden />
+            {t('confirm.role.showWhoHasIt', 'Show who has it')}
+          </>
+        }
+        handleConfirm={() => onShowMembers(role)}
+      />
+    )
+  }
+
   if (role && count !== undefined && count > 0) {
     return (
       <ConfirmDialog

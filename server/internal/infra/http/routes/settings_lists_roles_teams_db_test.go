@@ -77,6 +77,12 @@ func TestRolesList_UsageCountsAreTenantScoped_DB(t *testing.T) {
 	if u := usage[asRole(approver)]; u.Members != 2 || u.PendingApprovals != 2 {
 		t.Errorf("approver usage = %+v, want 2 members and 2 pending approvals", u)
 	}
+	// The member holds it directly and through the team, the lead only
+	// through the team: one of the two is not on the role's member list, and
+	// the count says so (the role sheet and the delete dialog name it).
+	if u := usage[asRole(approver)]; u.TeamOnlyMembers != 1 {
+		t.Errorf("approver team-only holders = %d, want 1 (the lead)", u.TeamOnlyMembers)
+	}
 	if u := usage[asRole(h.analyst)]; u.Members != 0 || u.PendingApprovals != 0 {
 		t.Errorf("analyst (no findings:approve) usage = %+v", u)
 	}
@@ -90,7 +96,7 @@ func TestRolesList_UsageCountsAreTenantScoped_DB(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if u := foreign[asRole(approver)]; u.Members != 0 {
+	if u := foreign[asRole(approver)]; u.Members != 0 || u.TeamOnlyMembers != 0 {
 		t.Errorf("another tenant sees %d members of this tenant's role", u.Members)
 	}
 	fr, _ := h.roleSvc.ListRolesForTenant(ctx, h.other.String())

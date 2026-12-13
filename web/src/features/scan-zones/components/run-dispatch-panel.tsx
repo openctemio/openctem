@@ -48,7 +48,17 @@ function runSkipGroups(dispatch: RunDispatch): { willScan: number; groups: SkipG
  * silently, never shown as a failure), the zone each share went to when the
  * team has zones, and what each dynamic target held at the start.
  */
-export function RunDispatchPanel({ dispatch }: { dispatch: RunDispatch }) {
+export function RunDispatchPanel({
+  dispatch,
+  inProgress = false,
+}: {
+  dispatch: RunDispatch
+  /**
+   * The run has not finished: the targets were handed to sensors, not
+   * scanned yet (a job may still be queued, waiting for a sensor).
+   */
+  inProgress?: boolean
+}) {
   const { t } = useTranslation()
   const canReadSensors = useHasPermission(Permission.SensorsRead)
   const canReadZones = useHasPermission(Permission.ScanZonesRead)
@@ -70,7 +80,7 @@ export function RunDispatchPanel({ dispatch }: { dispatch: RunDispatch }) {
       <TargetOutcomes
         willScan={willScan}
         groups={groups}
-        variant="run"
+        variant={inProgress ? 'sent' : 'run'}
         detail={
           (dispatch.excluded?.length ?? 0) > 0
             ? {
