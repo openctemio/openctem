@@ -527,6 +527,7 @@ func (h *PriorityRuleHandler) DryRun(w http.ResponseWriter, r *http.Request) {
 		"evaluated":             result.Evaluated,
 		"open_findings":         result.OpenFindings,
 		"matched":               result.Matched,
+		"changed":               result.Changed,
 		"floored":               result.Floored,
 		"capped":                result.Capped,
 		"cap":                   result.Cap,

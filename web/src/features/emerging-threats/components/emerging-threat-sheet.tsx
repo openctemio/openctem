@@ -63,6 +63,7 @@ const ACTION_TONE: Record<RecommendedAction, DetailCalloutTone> = {
   confirm: 'warning',
   patch_within_sla: 'info',
   no_action: 'info',
+  not_affected: 'info',
 }
 
 const CRITICALITY_RANK: Record<string, number> = { critical: 0, high: 1, medium: 2, low: 3 }

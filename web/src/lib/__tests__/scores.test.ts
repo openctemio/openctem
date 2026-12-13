@@ -1,7 +1,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { knownCvss, knownEpssPercentile } from '../scores'
+import { epssPair, knownCvss, knownEpssPercentile } from '../scores'
 
 describe('known scores', () => {
   it('a missing CVSS stays missing, never 0', () => {
@@ -19,6 +19,29 @@ describe('known scores', () => {
     expect(knownEpssPercentile(0, 0.0004)).toBe(0)
     expect(knownEpssPercentile(0, undefined)).toBe(0)
     expect(knownEpssPercentile(97.2, 0.44)).toBe(97.2)
+  })
+
+  it('a rank under 1 next to a 1% or higher probability is not shown as "0th percentile"', () => {
+    expect(knownEpssPercentile(0.44, 0.44)).toBeUndefined()
+    expect(knownEpssPercentile(0.97, 0.05)).toBeUndefined()
+    expect(knownEpssPercentile(0.5, 0.0004)).toBe(0.5)
+  })
+
+  it('the EPSS pair comes from one record, never the finding score with the CVE rank', () => {
+    // Finding has its own score but no rank: the CVE record's rank is not borrowed.
+    expect(epssPair({ score: 0.44, percentile: null }, { score: 0.2, percentile: 96 })).toEqual({
+      score: 0.44,
+      percentile: undefined,
+    })
+    // Finding has no score: the CVE record's pair is used as a whole.
+    expect(epssPair({ score: null, percentile: null }, { score: 0.2, percentile: 96 })).toEqual({
+      score: 0.2,
+      percentile: 96,
+    })
+    expect(epssPair({ score: undefined, percentile: undefined })).toEqual({
+      score: undefined,
+      percentile: undefined,
+    })
   })
 })
 

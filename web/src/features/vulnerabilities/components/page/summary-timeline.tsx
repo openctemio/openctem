@@ -36,6 +36,9 @@ export function SummaryCard({ vuln, exposure }: { vuln?: Vulnerability; exposure
   }, [vuln?.references])
   const shown = refs.slice(0, MAX_REFERENCES)
   const { aliases, cwes } = exposure.intel
+  // One record per CVE: the catalog's description, else the CVE corpus's
+  // (the one the emerging threat page shows).
+  const description = vuln?.description || exposure.intel.corpus_description
 
   return (
     <Card data-slot="summary-card">
@@ -52,8 +55,8 @@ export function SummaryCard({ vuln, exposure }: { vuln?: Vulnerability; exposure
         </CardAction>
       </CardHeader>
       <CardContent className="grid gap-4 text-sm">
-        {vuln?.description ? (
-          <p className="max-w-[80ch] whitespace-pre-wrap">{vuln.description}</p>
+        {description ? (
+          <p className="max-w-[80ch] whitespace-pre-wrap">{description}</p>
         ) : (
           <p className="text-muted-foreground">
             {exposure.in_catalog

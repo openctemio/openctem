@@ -357,6 +357,16 @@ func (r *FindingRepository) cveExposureIntel(ctx context.Context, tx *sql.Tx, q 
 	}
 	out.Intel.CWEs = cleanCWEs(cwes)
 
+	var corpusDesc sql.NullString
+	switch err := tx.QueryRowContext(ctx,
+		`SELECT description FROM cve_records WHERE cve_id = $1`, q.CVEID).Scan(&corpusDesc); {
+	case err == nil:
+		out.Intel.InCorpus = true
+		out.Intel.CorpusDescription = corpusDesc.String
+	case !errors.Is(err, sql.ErrNoRows):
+		return fmt.Errorf("cve corpus record: %w", err)
+	}
+
 	frows, err := tx.QueryContext(ctx, `
 		SELECT source_name, last_sync_at, last_sync_status FROM threat_intel_sync_status
 		WHERE source_name IN ('kev', 'epss', 'vulnfeed') AND is_enabled
