@@ -25,7 +25,7 @@ import {
 } from 'lucide-react'
 import { toast } from 'sonner'
 import Link from '@/components/link'
-import { Main } from '@/components/layout'
+import { Main, useBreadcrumbTitle } from '@/components/layout'
 import { SignalChip } from '@/components/ui/signal-chip'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -98,6 +98,8 @@ type Tab = 'versions' | 'assets' | 'vulnerabilities' | 'vex'
 export function ComponentDetailView({ id }: { id: string }) {
   const { t } = useTranslation()
   const { data: pkg, error, isLoading } = useComponent(id)
+  // The trail ends with the package's name, not "Details".
+  useBreadcrumbTitle(pkg?.name)
   const [tabParam, setTabParam] = useUrlFilter('tab', 'versions')
   const tab = (
     ['versions', 'assets', 'vulnerabilities', 'vex'].includes(tabParam) ? tabParam : 'versions'

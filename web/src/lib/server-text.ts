@@ -83,7 +83,26 @@ function valueText(
     const shown = formatAbsoluteTime(raw, locale)
     if (shown) return shown
   }
-  return toDisplayText(raw, MAX_VALUE_CHARS)
+  return multiLineText(raw)
+}
+
+/**
+ * A free-text value (a title, a description) as display text that keeps its
+ * line breaks: each line is made safe on its own and empty lines drop, so a
+ * notice shows a title and a description as separate lines, never strung
+ * with return marks. Contexts that show one line collapse the break to a
+ * space.
+ */
+function multiLineText(raw: string): string {
+  const shown = toDisplayText(raw, MAX_VALUE_CHARS)
+  if (!/[\r\n]/.test(raw)) return shown
+  const cut = shown.endsWith('…')
+  const lines = raw
+    .slice(0, MAX_VALUE_CHARS)
+    .split(/\r\n|\r|\n/)
+    .map((l) => toDisplayText(l.trim(), MAX_VALUE_CHARS))
+    .filter((l) => l !== '')
+  return lines.join('\n') + (cut ? '…' : '')
 }
 
 function render(
@@ -112,7 +131,8 @@ function render(
           render(t, locale, line, 'body', depth + 1) ??
           render(t, locale, line, undefined, depth + 1)
         if (text === undefined) return undefined
-        lines.push(`- ${text}`)
+        // A line body that is itself written as "- ..." is not dashed twice.
+        lines.push(`- ${text.replace(/^(?:\s*-\s+)+/, '')}`)
       }
       shown = lines.join('\n')
     } else if (Array.isArray(v)) {

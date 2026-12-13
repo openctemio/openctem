@@ -81,7 +81,7 @@ export function NotificationRow({
   const bodyTranslated = coded
   // The list shows three lines of the message, the rest behind "Show more"
   // (outside the row's link, so the button is never inside a link).
-  const bodyRef = useRef<HTMLParagraphElement>(null)
+  const bodyRef = useRef<HTMLDivElement>(null)
   const bodyClamp = useClamp(bodyRef, DESCRIPTION_LINES, body, { expandable: !compact })
   const unread = !notification.is_read
   const severity = (notification.severity || '').toLowerCase()
@@ -119,7 +119,7 @@ export function NotificationRow({
         </div>
         {/* The bell's compact row keeps two lines, the rest in its title. */}
         {body && (
-          <p
+          <div
             dir="auto"
             translate={bodyTranslated ? undefined : 'no'}
             ref={compact ? undefined : bodyRef}
@@ -131,8 +131,8 @@ export function NotificationRow({
               compact ? 'text-cap line-clamp-2' : cn('text-xs', bodyClamp.textProps.className)
             )}
           >
-            {body}
-          </p>
+            <NotificationBody text={body} />
+          </div>
         )}
         <p className={cn(compact ? 'text-cap text-fg-dim' : 'text-xs text-muted-foreground')}>
           {typeLabel}, {formatTimeAgo(notification.created_at, locale)}
@@ -187,5 +187,42 @@ export function NotificationRow({
       {row}
       <div className="-mt-3 flex ps-12 pe-4 pb-3">{bodyClamp.toggle}</div>
     </div>
+  )
+}
+
+/**
+ * A notice body as lines: a run of "- " lines (a digest's changes) is a real
+ * list, other lines are paragraphs. Text stays React text (never markup).
+ */
+export function NotificationBody({ text }: { text: string }) {
+  const blocks: ({ kind: 'line'; text: string } | { kind: 'list'; items: string[] })[] = []
+  for (const raw of text.split('\n')) {
+    const line = raw.trim()
+    if (!line) continue
+    const item = line.match(/^(?:-\s+)+(.*)$/)
+    if (item) {
+      const last = blocks[blocks.length - 1]
+      if (last && last.kind === 'list') last.items.push(item[1])
+      else blocks.push({ kind: 'list', items: [item[1]] })
+    } else {
+      blocks.push({ kind: 'line', text: line })
+    }
+  }
+  return (
+    <>
+      {blocks.map((b, i) =>
+        b.kind === 'list' ? (
+          <ul key={i} className="list-disc space-y-0.5 ps-4 whitespace-normal">
+            {b.items.map((it, j) => (
+              <li key={j}>{it}</li>
+            ))}
+          </ul>
+        ) : (
+          <p key={i} className="whitespace-normal">
+            {b.text}
+          </p>
+        )
+      )}
+    </>
   )
 }

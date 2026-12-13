@@ -43,8 +43,15 @@ export function OnboardingBundlePicker({
   const { t } = useTranslation()
   const summaryLabel = useMemo(() => {
     if (selectedCount === 0) return t('limits.onboarding.everyModule', 'Every module')
-    return 'Starting set selected'
+    return t('limits.onboarding.selected', 'Starting set selected')
   }, [selectedCount, t])
+  // A starting set the console knows is shown in the reader's language; one
+  // it does not know (added on the server later) keeps the server's text.
+  const presetText = (b: ModulePreset, field: 'name' | 'description' | 'persona') => {
+    const server =
+      field === 'name' ? b.name : field === 'description' ? b.description : b.target_persona
+    return /^[a-z0-9_]+$/.test(b.id) ? t(`limits.preset.${b.id}.${field}`, server ?? '') : server
+  }
 
   if (isLoading) {
     return <Skeleton className="h-40 w-full" />
@@ -61,8 +68,10 @@ export function OnboardingBundlePicker({
       <div className="flex items-baseline justify-between gap-2">
         <div>
           <p className="text-sm font-medium">
-            Starting set
-            <span className="text-muted-foreground ms-2 text-xs font-normal">Optional</span>
+            {t('limits.onboarding.title', 'Starting set')}
+            <span className="text-muted-foreground ms-2 text-xs font-normal">
+              {t('limits.onboarding.optional', 'Optional')}
+            </span>
           </p>
           <p className="text-muted-foreground text-xs">
             {t(
@@ -95,7 +104,7 @@ export function OnboardingBundlePicker({
               <div className="flex items-start justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-2">
                   <Icon className="text-primary h-4 w-4 shrink-0" />
-                  <span className="truncate text-sm font-medium">{b.name}</span>
+                  <span className="truncate text-sm font-medium">{presetText(b, 'name')}</span>
                 </div>
                 <span
                   className={cn(
@@ -110,10 +119,12 @@ export function OnboardingBundlePicker({
                 </span>
               </div>
               <p className="text-muted-foreground line-clamp-2 min-h-[2.5rem] text-xs">
-                {b.description}
+                {presetText(b, 'description')}
               </p>
               {b.target_persona && (
-                <span className="truncate text-cap text-muted-foreground">{b.target_persona}</span>
+                <span className="truncate text-cap text-muted-foreground">
+                  {presetText(b, 'persona')}
+                </span>
               )}
             </button>
           )

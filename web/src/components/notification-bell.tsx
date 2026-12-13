@@ -125,7 +125,7 @@ export function NotificationBell() {
                   {t('notifications.markAllRead', 'Mark all as read')}
                 </span>
                 <span className="sm:hidden">
-                  {t('notifications.bell.markAllShort', 'Mark read')}
+                  {t('notifications.bell.markAllShort', 'Mark all read')}
                 </span>
               </Button>
             </DensityScope>
