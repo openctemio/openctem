@@ -72,6 +72,7 @@
   "reactivated.subject": "Quyền truy cập của bạn vào {0} đã được khôi phục",
   "reactivated.title": "Đã khôi phục quyền truy cập",
   "setup.body": "Một quản trị viên của <strong>{0}</strong> đã tạo cho bạn một tài khoản {1}. Hãy đặt mật khẩu để đăng nhập:",
+  "setup.bodyFirstOwner": "Quản trị viên của hệ thống {1} này đã tạo <strong>{0}</strong> cho bạn và đặt bạn làm chủ sở hữu. Hãy đặt mật khẩu để đăng nhập:",
   "setup.button": "Đặt mật khẩu của bạn",
   "setup.expires": "Liên kết này chỉ dùng được một lần và hết hạn sau <strong>{0}</strong>. Nếu liên kết hết hạn, hãy nhờ quản trị viên cấp liên kết mới.",
   "setup.heading": "Tài khoản của bạn đã sẵn sàng",

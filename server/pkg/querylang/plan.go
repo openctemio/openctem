@@ -581,7 +581,13 @@ func (b *docBuilder) valueOK(f *filterspec.Field, v Value) bool {
 }
 
 func (b *docBuilder) unknownValue(f *filterspec.Field, v Value) {
-	b.errs.addc(v.Span, CodeUnknownValue, "must be one of: "+strings.Join(f.Enum, ", "), closest(strings.ToLower(v.Text), f.Enum, 10))
+	// Nothing close: offer the allowed values themselves, so the person
+	// sees what the field takes instead of only "not a value" (UX-054).
+	sugg := closest(strings.ToLower(v.Text), f.Enum, 10)
+	if len(sugg) == 0 {
+		sugg = f.Enum[:min(len(f.Enum), 10)]
+	}
+	b.errs.addField(v.Span, CodeUnknownValue, "must be one of: "+strings.Join(f.Enum, ", "), sugg, f.Name)
 }
 
 func (b *docBuilder) in(n *In, path string) map[string]any {

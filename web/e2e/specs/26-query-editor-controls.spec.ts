@@ -205,7 +205,7 @@ test.describe('Query editor controls', { tag: ['@findings'] }, () => {
     await expect(
       page
         .locator('[data-slot="query-status"]')
-        .filter({ hasText: /Not a value of this field/ })
+        .filter({ hasText: /Not a value of severity\./ })
         .first()
     ).toBeVisible()
   })

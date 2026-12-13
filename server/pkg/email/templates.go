@@ -154,6 +154,11 @@ type AccountSetupData struct {
 	SetupURL  string
 	ExpiresIn string
 	AppName   string
+	// FirstOwner: the organization was just created for this person (an
+	// approved access request, or a platform administrator creating it), so
+	// no "administrator of the organization" exists yet to have made the
+	// account; the mail says who did.
+	FirstOwner bool
 	Branding
 	Lang
 }
@@ -635,7 +640,7 @@ const accountSetupTemplate = `<!DOCTYPE html>
 
         <p>{{if .UserName}}{{t .Locale "common.hiName" .UserName}}{{else}}{{t .Locale "common.hi"}}{{end}}</p>
 
-        <p>{{th .Locale "setup.body" .TeamName .AppName}}</p>
+        <p>{{if .FirstOwner}}{{th .Locale "setup.bodyFirstOwner" .TeamName .AppName}}{{else}}{{th .Locale "setup.body" .TeamName .AppName}}{{end}}</p>
 
         <div style="text-align: center;">
             <a href="{{.SetupURL}}" class="button">{{t .Locale "setup.button"}}</a>

@@ -399,6 +399,18 @@ func (s *EmailService) AccountSetupURL(token string) string {
 // a credential: it goes through the platform relay only, never an
 // organization relay (tenantID is only for the log line).
 func (s *EmailService) SendAccountSetupEmail(ctx context.Context, tenantID, recipientEmail, recipientName, teamName, token string, expiresIn time.Duration) error {
+	return s.sendAccountSetup(ctx, tenantID, recipientEmail, recipientName, teamName, token, expiresIn, false)
+}
+
+// SendFirstOwnerSetupEmail is SendAccountSetupEmail for the first owner of
+// an organization just created for them: the mail says the administrator of
+// the installation created the organization, not "an administrator of" an
+// organization that had none.
+func (s *EmailService) SendFirstOwnerSetupEmail(ctx context.Context, tenantID, recipientEmail, recipientName, teamName, token string, expiresIn time.Duration) error {
+	return s.sendAccountSetup(ctx, tenantID, recipientEmail, recipientName, teamName, token, expiresIn, true)
+}
+
+func (s *EmailService) sendAccountSetup(ctx context.Context, tenantID, recipientEmail, recipientName, teamName, token string, expiresIn time.Duration, firstOwner bool) error {
 	sender := s.platformSender()
 	if sender == nil || !sender.IsConfigured() {
 		return fmt.Errorf("email: no SMTP sender configured")
@@ -413,6 +425,7 @@ func (s *EmailService) SendAccountSetupEmail(ctx context.Context, tenantID, reci
 		AppName:   s.appName,
 		Branding:  s.branding,
 	}
+	data.FirstOwner = firstOwner
 	// tenantID reaches here from the request path; strip line breaks before
 	// logging it (CWE-117).
 	logTenant := logSafe(tenantID)
