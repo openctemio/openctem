@@ -269,6 +269,12 @@ func (r *TenantRepository) ListOpenOwnerInvitations(ctx context.Context, userID 
 		  FROM organization_owner_invitations i
 		  JOIN tenants t ON t.id = i.tenant_id
 		 WHERE i.invitee_user_id = $1 AND i.status = 'pending' AND i.expires_at > $2
+		   -- An organization that has an owner by now cannot be accepted
+		   -- (AcceptOwnerInvitation refuses it): never offer it.
+		   AND NOT EXISTS (
+		        SELECT 1 FROM tenant_members m
+		          JOIN v_user_effective_role ver ON ver.tenant_id = m.tenant_id AND ver.user_id = m.user_id
+		         WHERE m.tenant_id = i.tenant_id AND ver.role = 'owner')
 		 ORDER BY i.created_at DESC
 		 LIMIT 50`, userID.String(), now)
 	if err != nil {
@@ -338,7 +344,7 @@ func (r *TenantRepository) AcceptOwnerInvitation(ctx context.Context, id, userID
 			return err
 		}
 		if presence.Any {
-			return tenant.ErrOwnerInvitationNotFound
+			return tenant.ErrOwnerInvitationOrganizationOwned
 		}
 		if err := checkOwnerInviteeTx(ctx, tx, userID); err != nil {
 			return err

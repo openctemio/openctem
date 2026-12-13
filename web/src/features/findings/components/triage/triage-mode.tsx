@@ -271,6 +271,28 @@ export function TriageMode() {
     [reloadFinding, say, t]
   )
 
+  // A status decision the lifecycle cannot walk back leaves the Undo stack
+  // as soon as that is known: the toolbar never counts it ("Undo last 1")
+  // and then refuses. Read the same way Undo reads it; an unknown answer
+  // keeps the entry (Undo then says plainly if it cannot).
+  const dropIfIrreversible = useCallback(
+    async (entry: TriageUndo) => {
+      const back = entry.previousStatus
+      if (!back) return
+      try {
+        const moves = (await fetchTransitions(entry.id)).transitions
+        const wantRequest = requiresApproval(back)
+        const reversible = moves.some(
+          (m) => m.to === back && m.allowed && (wantRequest || m.mode !== 'request')
+        )
+        if (!reversible) dropUndo(entry)
+      } catch {
+        // Unknown: keep it.
+      }
+    },
+    [dropUndo]
+  )
+
   const writeConfirm = useCallback(
     async (move: TransitionDecision, input?: LifecycleMoveInput) => {
       if (!shown) return
@@ -286,19 +308,21 @@ export function TriageMode() {
           },
           shown.row_version
         )
-        record(shown.id, 'confirmed', {
+        const entry: TriageUndo = {
           id: shown.id,
           outcome: 'confirmed',
           previousStatus: shown.status,
-        })
+        }
+        record(shown.id, 'confirmed', entry)
         cacheFinding(updated)
+        void dropIfIrreversible(entry)
       } catch (error) {
         reportWriteError(error, t('findings.triage.statusFailed', 'Failed to update status'))
       } finally {
         setBusy(false)
       }
     },
-    [shown, record, cacheFinding, reportWriteError, t]
+    [shown, record, cacheFinding, reportWriteError, dropIfIrreversible, t]
   )
 
   // Every status decision asks the lifecycle first (the finding page's
@@ -854,12 +878,16 @@ export function TriageMode() {
                 : alone
                   ? 'accept_applied'
                   : 'accept_requested'
-            record(shown.id, outcome, {
+            const entry: TriageUndo = {
               id: shown.id,
               outcome,
               previousStatus: shown.status,
               ...(result?.id ? { approvalId: result.id } : {}),
-            })
+            }
+            record(shown.id, outcome, entry)
+            // An applied decision is walked back by a status move: count it
+            // only when the lifecycle has one (a request is cancelled instead).
+            if (alone) void dropIfIrreversible(entry)
           }}
         />
       )}

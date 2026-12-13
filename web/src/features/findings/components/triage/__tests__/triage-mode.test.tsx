@@ -486,26 +486,46 @@ describe('TriageMode decisions, part 2', () => {
     expect(writeFindingAssignee).toHaveBeenLastCalledWith(id(1), null, 7)
   })
 
-  it('u on a confirm the lifecycle cannot reverse says so and writes nothing', async () => {
+  it('u on a confirm the lifecycle cannot reverse writes nothing and shows no red toast', async () => {
     seed(2)
     await ready()
     press('c')
     await screen.findByRole('heading', { name: 'Finding 2' })
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Undo last/ })).toBeDisabled())
     writeFindingStatus.mockClear()
     const { toast } = await import('sonner')
     vi.mocked(toast.error).mockClear()
-    vi.mocked(toast.info).mockClear()
     press('u')
-    await waitFor(() => expect(toast.info).toHaveBeenCalled())
-    // One plain sentence, not a second red one for the same refusal.
-    expect(toast.info).toHaveBeenCalledTimes(1)
-    expect(toast.info).toHaveBeenCalledWith(
-      'This decision cannot be undone here. Open the finding to change it.',
-      undefined
-    )
     expect(toast.error).not.toHaveBeenCalled()
     expect(writeFindingStatus).not.toHaveBeenCalled()
+    expect(screen.getByRole('heading', { name: 'Finding 2' })).toBeInTheDocument()
+  })
+
+  it('a confirm the lifecycle cannot reverse is never counted by Undo last', async () => {
+    seed(2)
+    await ready()
+    press('c')
+    await screen.findByRole('heading', { name: 'Finding 2' })
+    // The way back (confirmed -> new) is not in the lifecycle: the entry
+    // leaves the stack once that is read, before anyone presses u.
     await waitFor(() => expect(screen.getByRole('button', { name: /^Undo last/ })).toBeDisabled())
+    expect(screen.getByRole('button', { name: /^Undo last/ })).toHaveTextContent('0 to undo')
+  })
+
+  it('a confirm the lifecycle can reverse stays counted', async () => {
+    fetchTransitions.mockResolvedValue({
+      status: 'new',
+      transitions: [
+        { to: 'confirmed', allowed: true, mode: 'direct' },
+        { to: 'new', allowed: true, mode: 'direct' },
+      ],
+    })
+    seed(2)
+    await ready()
+    press('c')
+    await screen.findByRole('heading', { name: 'Finding 2' })
+    await waitFor(() => expect(fetchTransitions).toHaveBeenCalledTimes(2))
+    expect(screen.getByRole('button', { name: /^Undo last/ })).toHaveTextContent('1 to undo')
   })
 
   it('u keeps at most ten decisions', async () => {
