@@ -45,7 +45,7 @@ func loadPDFGlyphs() {
 		}
 	}
 	pdfGlyphs = covered
-	if covered != nil && !covered[replacementRune] {
+	if len(covered) > replacementRune && !covered[replacementRune] {
 		pdfFallback = '?'
 	}
 }
@@ -98,67 +98,76 @@ func pdfDrawable(r rune) bool {
 	}
 }
 
+// fontBytes reads big-endian integers from a font file, bounds-checked.
+type fontBytes []byte
+
+func (f fontBytes) u16(off int) (int, bool) {
+	if off < 0 || off+2 > len(f) {
+		return 0, false
+	}
+	return int(binary.BigEndian.Uint16(f[off:])), true
+}
+
+func (f fontBytes) u32(off int) (int, bool) {
+	if off < 0 || off+4 > len(f) {
+		return 0, false
+	}
+	return int(binary.BigEndian.Uint32(f[off:])), true
+}
+
 // cmapCoverage reads a TrueType font's Unicode BMP cmap (format 4) and returns
 // which basic-plane characters map to a glyph. It returns nil if the table is
 // missing or malformed.
 func cmapCoverage(font []byte) []bool {
-	u16 := func(off int) (int, bool) {
-		if off < 0 || off+2 > len(font) {
-			return 0, false
-		}
-		return int(binary.BigEndian.Uint16(font[off:])), true
-	}
-	u32 := func(off int) (int, bool) {
-		if off < 0 || off+4 > len(font) {
-			return 0, false
-		}
-		return int(binary.BigEndian.Uint32(font[off:])), true
-	}
-
-	numTables, ok := u16(4)
-	if !ok {
+	f := fontBytes(font)
+	sub := f.unicodeFormat4()
+	if sub < 0 {
 		return nil
 	}
+	return f.format4Coverage(sub)
+}
+
+// unicodeFormat4 returns the offset of the font's Unicode format 4 cmap
+// subtable, or -1.
+func (f fontBytes) unicodeFormat4() int {
+	numTables, ok := f.u16(4)
+	if !ok {
+		return -1
+	}
 	cmap := -1
-	for i := 0; i < numTables; i++ {
+	for i := 0; i < numTables && 12+16*i+16 <= len(f); i++ {
 		rec := 12 + 16*i
-		if rec+16 > len(font) {
-			return nil
-		}
-		if string(font[rec:rec+4]) == "cmap" {
-			cmap, _ = u32(rec + 8)
+		if string(f[rec:rec+4]) == "cmap" {
+			cmap, _ = f.u32(rec + 8)
 			break
 		}
 	}
 	if cmap < 0 {
-		return nil
+		return -1
 	}
-	nSub, ok := u16(cmap + 2)
+	nSub, ok := f.u16(cmap + 2)
 	if !ok {
-		return nil
+		return -1
 	}
-	sub := -1
 	for i := 0; i < nSub; i++ {
 		rec := cmap + 4 + 8*i
-		platform, ok1 := u16(rec)
-		encoding, ok2 := u16(rec + 2)
-		off, ok3 := u32(rec + 4)
+		platform, ok1 := f.u16(rec)
+		encoding, ok2 := f.u16(rec + 2)
+		off, ok3 := f.u32(rec + 4)
 		if !ok1 || !ok2 || !ok3 {
-			return nil
+			return -1
 		}
-		if format, _ := u16(cmap + off); format != 4 {
-			continue
-		}
-		if (platform == 3 && encoding == 1) || platform == 0 {
-			sub = cmap + off
-			break
+		format, _ := f.u16(cmap + off)
+		if format == 4 && ((platform == 3 && encoding == 1) || platform == 0) {
+			return cmap + off
 		}
 	}
-	if sub < 0 {
-		return nil
-	}
+	return -1
+}
 
-	segX2, ok := u16(sub + 6)
+// format4Coverage marks every character a format 4 subtable maps to a glyph.
+func (f fontBytes) format4Coverage(sub int) []bool {
+	segX2, ok := f.u16(sub + 6)
 	if !ok || segX2 == 0 {
 		return nil
 	}
@@ -168,32 +177,34 @@ func cmapCoverage(font []byte) []bool {
 	ranges := deltas + segX2
 	covered := make([]bool, 0x10000)
 	for seg := 0; seg < segX2/2; seg++ {
-		end, ok1 := u16(ends + 2*seg)
-		start, ok2 := u16(starts + 2*seg)
-		delta, ok3 := u16(deltas + 2*seg)
-		rangeOff, ok4 := u16(ranges + 2*seg)
+		end, ok1 := f.u16(ends + 2*seg)
+		start, ok2 := f.u16(starts + 2*seg)
+		delta, ok3 := f.u16(deltas + 2*seg)
+		rangeOff, ok4 := f.u16(ranges + 2*seg)
 		if !ok1 || !ok2 || !ok3 || !ok4 {
 			return nil
 		}
 		for c := start; c <= end && c <= 0xFFFF; c++ {
-			glyph := 0
-			if rangeOff == 0 {
-				glyph = (c + delta) & 0xFFFF
-			} else {
-				g, ok := u16(ranges + 2*seg + rangeOff + 2*(c-start))
-				if !ok {
-					return nil
-				}
-				if g != 0 {
-					glyph = (g + delta) & 0xFFFF
-				}
+			glyph, ok := f.format4Glyph(c, start, delta, rangeOff, ranges+2*seg)
+			if !ok {
+				return nil
 			}
-			if glyph != 0 {
-				covered[c] = true
-			}
+			covered[c] = glyph != 0
 		}
 	}
 	return covered
+}
+
+// format4Glyph is the glyph id of character c in one format 4 segment.
+func (f fontBytes) format4Glyph(c, start, delta, rangeOff, rangeOffPos int) (int, bool) {
+	if rangeOff == 0 {
+		return (c + delta) & 0xFFFF, true
+	}
+	g, ok := f.u16(rangeOffPos + rangeOff + 2*(c-start))
+	if !ok || g == 0 {
+		return 0, ok
+	}
+	return (g + delta) & 0xFFFF, true
 }
 
 // pdfPanicHook lets a test make the writer fail at a given stage.

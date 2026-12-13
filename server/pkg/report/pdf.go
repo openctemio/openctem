@@ -135,30 +135,7 @@ func GeneratePDF(input ReportInput) (out []byte, err error) {
 
 	// Findings.
 	pdf.Ln(4)
-	if input.ShowDetailedFindings() {
-		sectionHeading(pdf, tr, fmt.Sprintf("Findings (%d)", len(input.Findings)))
-		if len(input.Findings) == 0 {
-			bodyText(pdf, tr, "No findings recorded for this campaign.")
-		}
-		for i, f := range input.Findings {
-			at(fmt.Sprintf("finding %d %q", i+1, f.Title))
-			renderFinding(pdf, tr, i+1, f, input.IncludePOC, input.Images)
-		}
-	} else {
-		// Executive summary: compact findings listing, no per-finding detail.
-		sectionHeading(pdf, tr, fmt.Sprintf("Findings Summary (%d)", len(input.Findings)))
-		if len(input.Findings) == 0 {
-			bodyText(pdf, tr, "No findings recorded for this campaign.")
-		}
-		at("the findings summary")
-		for i, f := range input.Findings {
-			line := fmt.Sprintf("%d. %s  [%s]", i+1, f.Title, strings.ToUpper(f.Severity))
-			if f.CVSSScore > 0 {
-				line += fmt.Sprintf("  CVSS %.1f", f.CVSSScore)
-			}
-			bulletLine(pdf, tr, line)
-		}
-	}
+	findingsSection(pdf, tr, input, at)
 
 	// Retest results.
 	at("the retest results")
@@ -262,6 +239,36 @@ func statsTable(pdf *fpdf.Fpdf, tr translator, s StatsData) {
 	pdf.SetTextColor(40, 40, 40)
 	pdf.MultiCell(0, 6, tr(fmt.Sprintf("Total findings: %d     Remediation progress: %.0f%%     Avg CVSS: %.1f     Max CVSS: %.1f",
 		s.Total, s.Progress, s.AvgCVSS, s.MaxCVSS)), "", "L", false)
+}
+
+// findingsSection renders the detailed findings, or the compact listing of an
+// executive summary. at names the part being drawn (for the error if the
+// writer stops).
+func findingsSection(pdf *fpdf.Fpdf, tr translator, input ReportInput, at func(string)) {
+	if input.ShowDetailedFindings() {
+		sectionHeading(pdf, tr, fmt.Sprintf("Findings (%d)", len(input.Findings)))
+		if len(input.Findings) == 0 {
+			bodyText(pdf, tr, "No findings recorded for this campaign.")
+		}
+		for i, f := range input.Findings {
+			at(fmt.Sprintf("finding %d %q", i+1, f.Title))
+			renderFinding(pdf, tr, i+1, f, input.IncludePOC, input.Images)
+		}
+	} else {
+		// Executive summary: compact findings listing, no per-finding detail.
+		sectionHeading(pdf, tr, fmt.Sprintf("Findings Summary (%d)", len(input.Findings)))
+		if len(input.Findings) == 0 {
+			bodyText(pdf, tr, "No findings recorded for this campaign.")
+		}
+		at("the findings summary")
+		for i, f := range input.Findings {
+			line := fmt.Sprintf("%d. %s  [%s]", i+1, f.Title, strings.ToUpper(f.Severity))
+			if f.CVSSScore > 0 {
+				line += fmt.Sprintf("  CVSS %.1f", f.CVSSScore)
+			}
+			bulletLine(pdf, tr, line)
+		}
+	}
 }
 
 func renderFinding(pdf *fpdf.Fpdf, tr translator, n int, f FindingData, includePOC bool, images map[string]markdown.Image) {
