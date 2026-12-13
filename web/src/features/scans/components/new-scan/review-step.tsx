@@ -264,7 +264,7 @@ export function ReviewStep({
                     {t('scans.summary.mayNotScan', undefined, { count: refused.length })}
                   </span>
                 </>
-              ) : results.length > 0 ? (
+              ) : results.length > 0 && review.neverCount === 0 ? (
                 <>
                   <CheckCircle2 className="h-3.5 w-3.5 text-success" aria-hidden />{' '}
                   {t('scans.summary.allInScope')}
@@ -381,6 +381,7 @@ export function ReviewStep({
             onChange={(scanZoneId) => onChange({ scanZoneId })}
             request={zoneRequest}
             removable={(target) => typedSet.has(target.toLowerCase())}
+            refusalsListed={refused.length > 0}
             onRemove={(targets) => {
               const drop = new Set(targets.map((x) => x.toLowerCase()))
               onChange({

@@ -163,6 +163,23 @@ describe('useScanReview', () => {
     expect(single.neverCount).toBe(2)
     expect(single.warnings.join(' ')).toMatch(/2 targets have scan windows that never open/)
   })
+
+  // UX-078: the server's workflow preview answers such targets with the
+  // trigger's refusal (SCAN_WINDOW_NEVER_OPENS) as its targets error; that is
+  // the run being refused, not the scan, so it must not block saving.
+  it('does not block a workflow scan on the never-opening windows refusal of its preview', () => {
+    wfData = {
+      blocking: true,
+      nodes: [],
+      targets: {
+        error: { code: 'SCAN_WINDOW_NEVER_OPENS', message: 'scan windows never open' },
+        windows: { waiting_count: 0, never_count: 1, waiting: [], never: [] },
+      },
+    }
+    const r = review(form({ mode: 'workflow', workflowId: 'w1' }))
+    expect(r.blockers).toEqual([])
+    expect(r.neverCount).toBe(1)
+  })
 })
 
 describe('save without running', () => {
