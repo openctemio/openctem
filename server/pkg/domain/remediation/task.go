@@ -139,6 +139,18 @@ const (
 // ActionKindManual is the kind of an action a person named by hand.
 const ActionKindManual = "manual"
 
+// ActionKindStorable reports whether an action of this kind can be stored: the
+// kinds the remediation_actions table accepts. A suggestion of another kind
+// is refused with a reason when accepted, instead of failing in the database.
+func ActionKindStorable(kind string) bool {
+	switch kind {
+	case KindUpgrade, KindRotate, KindSol, ActionKindManual:
+		return true
+	default:
+		return false
+	}
+}
+
 // ActionOrigin is how an action came to exist: always by a person, either by
 // hand or by accepting a suggestion.
 type ActionOrigin string

@@ -197,6 +197,9 @@ func (s *SuggestionService) buildAcceptPlan(ctx context.Context, sg *remediation
 	}
 	switch sg.Kind {
 	case remediationdom.SuggestionNewGroup:
+		if !remediationdom.ActionKindStorable(sg.KeyKind) {
+			return remediationdom.AcceptPlan{}, errUnacceptableKind(sg.KeyKind)
+		}
 		plan.NewAction = &remediationdom.Action{Key: sg.Key, Kind: sg.KeyKind, Title: title, FixSpec: sg.FixSpec}
 		for i, p := range sg.Partitions {
 			plan.Tasks = append(plan.Tasks, remediationdom.AcceptPlanTask{Title: title, Owner: owners[i],
@@ -224,6 +227,15 @@ func (s *SuggestionService) buildAcceptPlan(ctx context.Context, sg *remediation
 		return remediationdom.AcceptPlan{}, fmt.Errorf("%w: unknown suggestion kind", shared.ErrValidation)
 	}
 	return plan, nil
+}
+
+// errUnacceptableKind is the reason a suggestion whose fix kind cannot be
+// stored as a remediation action is refused.
+func errUnacceptableKind(kind string) error {
+	if kind == remediationdom.KindControl {
+		return fmt.Errorf("%w: a group of benchmark control findings cannot become a task yet; create the task from these findings by hand", shared.ErrValidation)
+	}
+	return fmt.Errorf("%w: this suggestion's kind of fix cannot become a task; create the task from these findings by hand", shared.ErrValidation)
 }
 
 // BulkAcceptItem is the outcome of one suggestion in a bulk accept.
