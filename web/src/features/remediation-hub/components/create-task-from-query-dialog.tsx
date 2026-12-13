@@ -68,6 +68,8 @@ function taskTextOf(parsed: ParseResult, typed: string): string {
 
 /** An example of the language, shown while the box is empty (never a value). */
 const QUERY_EXAMPLE = 'findings where severity in (critical, high)'
+/** Picked names listed before "and N more". */
+const SELECTION_LISTED = 5
 
 export function CreateTaskFromQueryDialog({
   open,
@@ -75,6 +77,7 @@ export function CreateTaskFromQueryDialog({
   initialQuery,
   initialTitle,
   ignoredFilters,
+  selectionNames,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -84,6 +87,11 @@ export function CreateTaskFromQueryDialog({
   initialTitle?: string
   /** List params that could not be carried into the query. */
   ignoredFilters?: string[]
+  /**
+   * What the person picked (CVE ids of selected rows): named in words at the
+   * top, with the query it became folded away as the advanced form (UX-129).
+   */
+  selectionNames?: string[]
 }) {
   const { t } = useTranslation()
   const router = useRouter()
@@ -91,6 +99,8 @@ export function CreateTaskFromQueryDialog({
   const me = useMyUserId()
   const revalidate = useRevalidateHub()
   const [query, setQuery] = useState('')
+  const picked = selectionNames ?? []
+  const [showQuery, setShowQuery] = useState(false)
   // The box takes the short form too; tasks store the long form the
   // server printed for it.
   const [parsed, setParsed] = useState<ParseResult | null>(null)
@@ -195,8 +205,11 @@ export function CreateTaskFromQueryDialog({
     capValid &&
     !moveNeedsReason
   // The preview panel already explains "too many" and "no match" itself.
+  // Before the first preview the reason is said too: a greyed Create with no
+  // word was the complaint (UX-129). An out-of-date preview says so beside
+  // the Preview button already.
   const blockerOnPage =
-    preview !== null && !stale && !preview.too_many && preview.total > 0 && !canCreate
+    !canCreate && (preview === null || (!stale && !preview.too_many && preview.total > 0))
   // Why Create is off, in the order a person fixes it.
   const createBlocker = canCreate
     ? undefined
@@ -297,7 +310,21 @@ export function CreateTaskFromQueryDialog({
           <DialogDescription>{t('remediationQuery.create.description')}</DialogDescription>
         </DialogHeader>
         <DialogBody className="space-y-5">
-          <div className="space-y-1.5">
+          {picked.length > 0 && (
+            <p className="text-sm" data-testid="query-task-selection">
+              {t('remediationQuery.create.selection', undefined, {
+                count: picked.length,
+                names:
+                  picked.slice(0, SELECTION_LISTED).join(', ') +
+                  (picked.length > SELECTION_LISTED
+                    ? t('remediationQuery.create.selectionMore', undefined, {
+                        count: picked.length - SELECTION_LISTED,
+                      })
+                    : ''),
+              })}
+            </p>
+          )}
+          <div className="space-y-1.5" hidden={picked.length > 0 && !showQuery}>
             <Label htmlFor="task-query">{t('remediationQuery.create.queryLabel')}</Label>
             <Suspense fallback={<Skeleton className="h-20 w-full" />}>
               <QueryInput
@@ -323,6 +350,8 @@ export function CreateTaskFromQueryDialog({
                 })}
               </p>
             )}
+          </div>
+          <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
               <Button
                 type="button"
@@ -340,6 +369,20 @@ export function CreateTaskFromQueryDialog({
                 <span className="text-muted-foreground text-xs">
                   {t('remediationQuery.create.stale')}
                 </span>
+              )}
+              {picked.length > 0 && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  aria-expanded={showQuery}
+                  aria-controls="task-query"
+                  onClick={() => setShowQuery((v) => !v)}
+                >
+                  {showQuery
+                    ? t('remediationQuery.create.hideQuery')
+                    : t('remediationQuery.create.showQuery')}
+                </Button>
               )}
             </div>
           </div>

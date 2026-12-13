@@ -14,6 +14,11 @@ interface TagInputProps {
   disabled?: boolean
   /** id of the text field, for a <Label htmlFor>. */
   id?: string
+  /**
+   * Add what is typed when the field loses focus, so a value typed without
+   * Enter is not silently left out of the form.
+   */
+  commitOnBlur?: boolean
 }
 
 export function TagInput({
@@ -24,6 +29,7 @@ export function TagInput({
   maxTags = 20,
   disabled = false,
   id,
+  commitOnBlur = false,
 }: TagInputProps) {
   const [input, setInput] = useState('')
   const [focused, setFocused] = useState(false)
@@ -73,10 +79,11 @@ export function TagInput({
   }, [])
 
   const handleBlur = useCallback(() => {
+    if (commitOnBlur && input.trim()) handleAdd(input)
     // Delay blur so clicking a suggestion doesn't close the list
     clearTimeout(blurTimeoutRef.current)
     blurTimeoutRef.current = setTimeout(() => setFocused(false), 150)
-  }, [])
+  }, [commitOnBlur, input, handleAdd])
 
   const filteredSuggestions = suggestions
     .filter((s) => !value.includes(s))
