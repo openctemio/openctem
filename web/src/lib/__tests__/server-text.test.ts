@@ -20,6 +20,7 @@ const dict: Dictionary = {
   'serverText.reason.held': 'held by {who}',
   'serverText.wrap.body': 'Because {reason}.',
   'serverText.digest.body': '{lines}',
+  'serverText.dashed.body': '- {count} new exposures',
   'org.role.admin': 'Admin',
   'assetCoverage.capability.capture.screenshot': 'Screenshots',
 }
@@ -65,6 +66,23 @@ describe('serverText', () => {
     expect(serverText(t, 'en', digest, 'x', 'body')).toBe('- Because held by Ann.\n- held by Bo')
     const badLine = { code: 'digest', params: { lines: [nested, 'text'] } }
     expect(serverText(t, 'en', badLine, 'x', 'body')).toBe('x')
+  })
+
+  // UX-014 / UX-363: a digest line written as "- ..." is dashed once, and a
+  // value with line breaks keeps them (no return marks).
+  it('dashes a digest line once and keeps the line breaks of a value', () => {
+    const digest = {
+      code: 'digest',
+      params: { lines: [{ code: 'dashed', params: { count: 4 } }] },
+    }
+    expect(serverText(t, 'en', digest, 'x', 'body')).toBe('- 4 new exposures')
+    const m = {
+      code: 'reason.held',
+      params: { who: 'Manual finding zebra\n\nCreated in the pass' },
+    }
+    const shown = serverText(t, 'en', m, 'x')
+    expect(shown).toBe('held by Manual finding zebra\nCreated in the pass')
+    expect(shown).not.toContain('⏎')
   })
 
   it('keeps values as literal text: no placeholder or plural injection, controls made visible', () => {

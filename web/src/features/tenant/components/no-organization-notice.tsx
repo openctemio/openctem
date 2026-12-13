@@ -5,6 +5,8 @@ import { Building2 } from 'lucide-react'
 import { useTranslation } from '@/context/i18n-provider'
 import { EmptyState } from '@/features/shared/components/empty-state'
 
+import { InstallationContactLink } from './installation-contact'
+
 interface NoOrganizationNoticeProps {
   /**
    * The user already belongs to other organizations (they came from team
@@ -31,6 +33,8 @@ export function NoOrganizationNotice({
       description={
         hasOtherTeams ? t('org.onboarding.adminCreatesDesc') : t('org.onboarding.noOrgDesc')
       }
+      // The person who runs the installation, when the console names a contact.
+      action={<InstallationContactLink />}
     />
   )
 }

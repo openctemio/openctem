@@ -563,6 +563,7 @@
   "org.onboarding.adminCreatesTitle": "Tổ chức do quản trị viên nền tảng tạo",
   "org.onboarding.anotherTitle": "Tổ chức khác",
   "org.onboarding.askToJoin": "Xin tham gia",
+  "org.onboarding.contactAdmin": "Liên hệ quản trị viên",
   "org.onboarding.createAnother": "Tạo thêm tổ chức",
   "org.onboarding.createAnotherDesc": "Mỗi tổ chức mới tách biệt với các tổ chức khác. Bạn có thể chuyển giữa các tổ chức từ thanh bên bất cứ lúc nào.",
   "org.onboarding.createFirst": "Tạo tổ chức đầu tiên",

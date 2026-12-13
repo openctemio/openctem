@@ -30,7 +30,9 @@ const BUNDLES: ModulePreset[] = [
 describe('OnboardingBundlePicker', () => {
   it('renders every bundle from the catalog', () => {
     render(<OnboardingBundlePicker bundles={BUNDLES} selected={new Set()} onToggle={vi.fn()} />)
-    expect(screen.getByText('Attack Surface Management')).toBeInTheDocument()
+    // A starting set the console knows is shown from the catalog (en and vi);
+    // one it does not know keeps the server's text.
+    expect(screen.getByText('Attack surface management')).toBeInTheDocument()
     expect(screen.getByText('Vulnerability Management Essentials')).toBeInTheDocument()
     // Default state: nothing selected = full platform.
     expect(screen.getByText('Every module')).toBeInTheDocument()
@@ -66,5 +68,35 @@ describe('OnboardingBundlePicker', () => {
       <OnboardingBundlePicker bundles={[]} selected={new Set()} onToggle={vi.fn()} />
     )
     expect(container).toBeEmptyDOMElement()
+  })
+})
+
+// UX-361: every starting set the server ships has its name, description and
+// persona in both languages (server/pkg/domain/module/presets.go).
+describe('starting set texts', () => {
+  const ids = [
+    'minimal',
+    'asset_inventory',
+    'vm_essentials',
+    'asm',
+    'offensive',
+    'aspm',
+    'sbom_supply_chain',
+    'cspm',
+    'compliance',
+    'ctem_full',
+  ]
+  it.each(['en', 'vi'])('%s has every text', async (lang) => {
+    const dict = (await import(`@/lib/i18n/dictionaries/${lang}/limits.json`)).default as Record<
+      string,
+      string
+    >
+    for (const id of ids) {
+      for (const f of ['name', 'description', 'persona']) {
+        expect(dict[`limits.preset.${id}.${f}`], `${lang} ${id}.${f}`).toBeTruthy()
+      }
+    }
+    expect(dict['limits.onboarding.title']).toBeTruthy()
+    expect(dict['limits.onboarding.optional']).toBeTruthy()
   })
 })
