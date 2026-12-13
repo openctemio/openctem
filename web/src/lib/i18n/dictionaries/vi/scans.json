@@ -2952,7 +2952,7 @@
   "scans.targetOutcome.fix.tier_exceeded": "Mục phạm vi bao phủ chúng chỉ cho phép cường độ thấp hơn. Nâng cấp mục đó trong Phạm vi, hoặc giảm cường độ.",
   "scans.targetOutcome.fix.unresolved": "Nền tảng không nhận được câu trả lời DNS cho các tên này. Phần lớn là tên cũ từ nguồn thụ động. Độ phủ tài sản vẫn tiếp tục kiểm tra DNS; hãy quét địa chỉ IP, hoặc sửa bản ghi DNS.",
   "scans.targetOutcome.fix.wildcard_only": "Tên miền của chúng trả lời mọi tên bằng cùng một bản ghi wildcard, nên các tên này có thể không tồn tại. Quét thụ động vẫn tra cứu chúng. Trên sensor nền tảng của dịch vụ được lưu trữ, kiểm tra chủ động chỉ nhận một tên sau khi bạn xác nhận tài sản đó; sensor của chính bạn quét tên đó khi có mục phạm vi bao phủ.",
-  "scans.targetOutcome.fix.window_never_opens": "Khung giờ quét của các mục tiêu này không bao giờ mở, nên lượt chạy không thể bắt đầu: bản quét được lưu mà không chạy. Đổi khung giờ trong Cài đặt, Khung giờ quét, hoặc gỡ các mục tiêu này.",
+  "scans.targetOutcome.fix.window_never_opens": "Khung giờ quét của các mục tiêu này không bao giờ mở, nên lần chạy không thể bắt đầu: bản quét được lưu mà không chạy. Đổi khung giờ trong Cài đặt, Khung giờ quét, hoặc gỡ các mục tiêu này.",
   "scans.targetOutcome.fix.zone_no_sensor": "Gán sensor cho vùng trong Cài đặt, Vùng quét.",
   "scans.targetOutcome.groupsLabel": "Mục tiêu bị bỏ qua theo lý do",
   "scans.targetOutcome.more": "{count, plural, other {và # mục khác không liệt kê}}",
