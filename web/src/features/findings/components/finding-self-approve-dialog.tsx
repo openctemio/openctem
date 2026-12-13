@@ -18,6 +18,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { useTranslation } from '@/context/i18n-provider'
 import { selfApproveFindingApproval } from '../api/use-findings-api'
 import { approvalBatchApi, type ApprovalBatch } from '../api/use-approval-batches'
+import { waitingMemberCount } from '../lib/group-exception-count'
 import type { ApiApproval } from '../types/finding.types'
 
 const MAX_REASON = 2000
@@ -71,9 +72,7 @@ export function FindingSelfApproveDialog({
 
   if (!approval && !batch) return null
   // The members still waiting (a member left out is not applied).
-  const count = batch
-    ? (batch.members?.filter((m) => m.status === 'pending').length ?? batch.member_count)
-    : 0
+  const count = batch ? waitingMemberCount(batch) : 0
 
   return (
     <StepUpDialog

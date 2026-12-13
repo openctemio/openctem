@@ -323,7 +323,8 @@ export function ConnectionErrorScreen({
 /**
  * The organization was suspended while the person was signed in. Retrying can
  * never help, so this says what happened (the same words as the sign-in page)
- * and offers to sign out, instead of "can't reach the server".
+ * and offers the person's other organizations, their account settings and
+ * sign out, instead of "can't reach the server".
  */
 export function OrganizationSuspendedScreen() {
   const { t } = useTranslation()
@@ -350,10 +351,27 @@ export function OrganizationSuspendedScreen() {
           )}
         </p>
       </div>
-      <Button onClick={signOut} disabled={pending}>
-        {pending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
-        {t('auth.welcome.signOut', 'Sign out')}
-      </Button>
+      {/* The person's other organizations and their own account stay
+          reachable. /auth/continue drops this organization from the session
+          and lands where the memberships say (another organization, the
+          picker, or the account space). Full page loads, so nothing of the
+          suspended organization's shell stays mounted. */}
+      <div className="flex flex-wrap items-center justify-center gap-2">
+        <Button asChild>
+          <a href="/auth/continue">
+            {t('auth.organizationSuspended.otherOrgs', 'Open another organization')}
+          </a>
+        </Button>
+        <Button asChild variant="outline">
+          <a href="/auth/continue?next=%2Faccount">
+            {t('auth.organizationSuspended.account', 'Account settings')}
+          </a>
+        </Button>
+        <Button variant="ghost" onClick={signOut} disabled={pending}>
+          {pending ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden /> : null}
+          {t('auth.welcome.signOut', 'Sign out')}
+        </Button>
+      </div>
     </main>
   )
 }

@@ -11,6 +11,8 @@ import userEvent from '@testing-library/user-event'
 import { toast } from 'sonner'
 import { ApiClientError } from '@/lib/api/error-handler'
 import { GroupExceptionSheet } from '../group-exceptions-panel'
+import type { ApprovalBatch } from '../../api/use-approval-batches'
+import { waitingMemberCount } from '../../lib/group-exception-count'
 
 const api = vi.hoisted(() => ({
   approve: vi.fn(),
@@ -308,6 +310,16 @@ describe('GroupExceptionSheet', () => {
         await screen.findByText(/the 1 finding still in the group changes to/)
       ).toBeInTheDocument()
     })
+
+    it('the sheet heading counts the members still waiting, not the starting number', () => {
+      state.batch = {
+        ...pendingBatch,
+        members: [{ ...pendingBatch.members[0], status: 'rejected' }, pendingBatch.members[1]],
+      }
+      renderSheet()
+      expect(screen.getByRole('heading', { name: '1 finding' })).toBeInTheDocument()
+      expect(screen.queryByRole('heading', { name: '2 findings' })).not.toBeInTheDocument()
+    })
   })
 
   describe('Approve myself (sole member)', () => {
@@ -325,5 +337,20 @@ describe('GroupExceptionSheet', () => {
       renderSheet('requester-1')
       expect(screen.queryByRole('button', { name: 'Approve myself' })).toBeNull()
     })
+  })
+})
+
+describe('waitingMemberCount', () => {
+  const listRow = { ...pendingBatch, members: undefined } as ApprovalBatch
+  it('a pending list row counts the members still waiting (the server count)', () => {
+    expect(waitingMemberCount({ ...listRow, pending_count: 1 })).toBe(1)
+  })
+  it('falls back to the member count when the server sends no waiting count', () => {
+    expect(waitingMemberCount(listRow)).toBe(2)
+  })
+  it('a decided group keeps the number it was decided with', () => {
+    expect(waitingMemberCount({ ...listRow, status: 'approved' as const, pending_count: 0 })).toBe(
+      2
+    )
   })
 })

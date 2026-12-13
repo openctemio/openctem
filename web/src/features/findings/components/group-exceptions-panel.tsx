@@ -59,6 +59,7 @@ import {
   type ApprovalBatch,
   type ApprovalBatchMember,
 } from '../api/use-approval-batches'
+import { waitingMemberCount } from '../lib/group-exception-count'
 import type { ApprovalStatus } from '../types/finding.types'
 import { approveErrorOutcome, approveResultOutcome, kindLabel } from '../lib/approval-policy'
 import { closureReasonLabel } from '../lib/closure'
@@ -264,7 +265,9 @@ export function GroupExceptionsPanel({
         meta: meta({ kind: 'number', label: label.members }),
         header: label.members,
         cell: ({ row }) => (
-          <span className="text-sm tabular-nums">{formatNumber(row.original.member_count)}</span>
+          <span className="text-sm tabular-nums">
+            {formatNumber(waitingMemberCount(row.original))}
+          </span>
         ),
       },
       {
@@ -389,11 +392,7 @@ export function GroupExceptionSheet({
   const remaining = batch ? batch.approvals_required - batch.approvals_collected : 0
   // The findings the decision still changes: a member left out is no longer
   // part of it (the group's member_count keeps every member it started with).
-  const waiting = batch
-    ? batch.members
-      ? batch.members.filter((m) => m.status === 'pending').length
-      : batch.member_count
-    : 0
+  const waiting = batch ? waitingMemberCount(batch) : 0
 
   const after = async () => {
     await Promise.all([mutate(), onDecided?.()])
@@ -600,7 +599,7 @@ export function GroupExceptionSheet({
                       'findingApprovals.group.memberCount',
                       '{count, plural, one {# finding} other {# findings}}',
                       {
-                        count: batch.member_count,
+                        count: waiting,
                       }
                     )}
                   </h3>
@@ -795,7 +794,7 @@ export function GroupExceptionSheet({
                 'findingApprovals.group.approveAll',
                 'Approve {count, plural, one {# finding} other {# findings}}',
                 {
-                  count: batch?.member_count ?? 0,
+                  count: waiting,
                 }
               )
         }
