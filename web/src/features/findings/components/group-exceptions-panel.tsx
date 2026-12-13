@@ -63,6 +63,7 @@ import type { ApprovalStatus } from '../types/finding.types'
 import { approveErrorOutcome, approveResultOutcome, kindLabel } from '../lib/approval-policy'
 import { closureReasonLabel } from '../lib/closure'
 import { ApprovalTierCell } from './approval-tier-cell'
+import { RequesterCell } from './approval-requester-cell'
 import { formatDate, formatNumber } from '@/lib/app-locale'
 import { useApprovalBulkDecide } from './approval-bulk-decide'
 import { FindingSelfApproveDialog } from './finding-self-approve-dialog'
@@ -189,6 +190,7 @@ export function GroupExceptionsPanel({
       status: t('findings.approvals.col.status', 'Status'),
       kind: t('findings.approvals.col.requestedStatus', 'Requested status'),
       tier: t('findings.approvals.col.tier', 'Approval'),
+      requester: t('findings.approvals.col.requester', 'Requester'),
       members: t('findingApprovals.group.col.members', 'Findings'),
       decideBy: t('findings.approvals.col.decideBy', 'Decide by'),
       actions: t('findingApprovals.group.col.actions', 'Open'),
@@ -242,6 +244,22 @@ export function GroupExceptionsPanel({
         cell: ({ row }) => <ApprovalTierCell approval={row.original} showSingleProgress inline />,
       },
       {
+        id: 'requester',
+        meta: meta({ kind: 'owner', dropOrder: 2, label: label.requester }),
+        header: label.requester,
+        cell: ({ row }) => (
+          <div className="truncate">
+            <RequesterCell
+              approval={{
+                requested_by: row.original.requested_by ?? '',
+                requested_by_name: row.original.requested_by_name,
+              }}
+              currentUserId={currentUserId}
+            />
+          </div>
+        ),
+      },
+      {
         id: 'members',
         meta: meta({ kind: 'number', label: label.members }),
         header: label.members,
@@ -278,7 +296,7 @@ export function GroupExceptionsPanel({
         ),
       },
     ]
-  }, [onOpenChange, t])
+  }, [currentUserId, onOpenChange, t])
 
   const decided = useCallback(async () => {
     await Promise.all([mutate(), onDecided?.()])

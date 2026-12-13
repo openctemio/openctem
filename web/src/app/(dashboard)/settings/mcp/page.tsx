@@ -69,6 +69,7 @@ export default function MCPSettingsPage() {
       keyDialogOpen={keyDialogOpen}
       onKeyDialogOpenChange={setKeyDialogOpen}
       canWriteKeys={canWriteKeys}
+      mcpOff={!!policy.data && !policy.data.enabled}
     />
   )
   const policyLoading = (

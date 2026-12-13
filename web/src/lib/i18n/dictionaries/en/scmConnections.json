@@ -57,6 +57,7 @@
   "scmConnections.sync.completedWithErrors": "Sync completed with errors",
   "scmConnections.sync.deselectAll": "Deselect all",
   "scmConnections.sync.failedCount": "{count} failed",
+  "scmConnections.sync.fixInEdit": "Fix it in Edit connection, then sync again.",
   "scmConnections.sync.importCount": "Import {count, plural, one {# repository} other {# repositories}}",
   "scmConnections.sync.importFailed": "Failed to import repositories",
   "scmConnections.sync.importNone": "Import repositories",

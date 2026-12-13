@@ -70,6 +70,22 @@ describe('Access requests', () => {
     expect(screen.getByText('Assets')).toBeInTheDocument()
   })
 
+  // UX-198: unknown scopes are named once each, never three identical chips.
+  it('names each unknown scope once with its own name', () => {
+    const before = requests
+    requests = [
+      {
+        ...before[0],
+        scopes: ['legacy.read', 'legacy.read', 'mcp:findings.read', 'other thing'],
+      },
+    ]
+    render(<AccessRequestsCard canEdit />)
+    expect(screen.getAllByText('Other access: legacy.read')).toHaveLength(1)
+    expect(screen.getByText('Other access: other thing')).toBeInTheDocument()
+    expect(screen.queryByText('Other access')).not.toBeInTheDocument()
+    requests = before
+  })
+
   it('approves only after a confirmation that names the publisher', async () => {
     render(<AccessRequestsCard canEdit />)
     fireEvent.click(screen.getByRole('button', { name: 'Approve' }))

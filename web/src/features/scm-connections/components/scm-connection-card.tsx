@@ -27,7 +27,7 @@ import { getErrorMessage } from '@/lib/api/error-handler'
 import { ProviderIcon, SCM_PROVIDER_COLORS } from './provider-icon'
 import { SyncRepositoriesDialog } from './sync-repositories-dialog'
 import { EditConnectionDialog } from './edit-connection-dialog'
-import { azureOrganizationMissing, getScmOrganization } from '../lib/azure-organization'
+import { scmSyncBlockedReason } from '../lib/azure-organization'
 import type { Integration } from '@/features/integrations'
 import { providerLabel } from '@/lib/provider-label'
 import {
@@ -59,18 +59,7 @@ export function SCMConnectionCard({
   // Sync is offered only when it can run: a connection in error, or an Azure
   // DevOps one without its organization, fails with the same sentence, so say
   // it here and point at Edit.
-  const syncDisabledReason =
-    connection.status === 'error'
-      ? t(
-          'scmConnections.card.syncBlockedError',
-          'This connection has a problem. Fix it in Edit connection (the token or its settings), then sync.'
-        )
-      : azureOrganizationMissing(connection.provider, getScmOrganization(connection))
-        ? t(
-            'scmConnections.card.syncBlockedOrganization',
-            'Add the Azure DevOps organization in Edit connection first.'
-          )
-        : undefined
+  const syncDisabledReason = scmSyncBlockedReason(connection, t)
 
   const { trigger: deleteConnection, isMutating: isDeleting } = useDeleteIntegrationApi(
     connection.id
