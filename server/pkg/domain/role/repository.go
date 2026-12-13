@@ -85,9 +85,10 @@ type Repository interface {
 	CountUsersWithRole(ctx context.Context, roleID ID) (int, error)
 
 	// CountHoldersByRole returns, for the tenant, how many distinct users hold
-	// each role, directly or through a team, in one grouped query. A role
-	// nobody holds is absent from the map.
-	CountHoldersByRole(ctx context.Context, tenantID ID) (map[ID]int, error)
+	// each role, directly or through a team, in one grouped query, and how
+	// many of them hold it only through a team. A role nobody holds is absent
+	// from the map.
+	CountHoldersByRole(ctx context.Context, tenantID ID) (map[ID]HolderCount, error)
 
 	// CountPendingApprovals returns how many finding approval requests of the
 	// tenant are waiting for a decision (pending and not past their expiry).
@@ -131,4 +132,12 @@ type Permission struct {
 	Name        string
 	Description string
 	IsActive    bool
+}
+
+// HolderCount is how many distinct users hold a role in a tenant: Total
+// counts direct assignments and team bindings together, TeamOnly those who
+// hold it only through a team (they are not on the role's own member list).
+type HolderCount struct {
+	Total    int
+	TeamOnly int
 }

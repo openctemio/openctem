@@ -247,8 +247,8 @@ func (m *mockRoleRepo) ListRoleMembers(_ context.Context, _ role.ID, _ role.ID) 
 	return m.roleMembers, nil
 }
 
-func (m *mockRoleRepo) CountHoldersByRole(context.Context, role.ID) (map[role.ID]int, error) {
-	return map[role.ID]int{}, nil
+func (m *mockRoleRepo) CountHoldersByRole(context.Context, role.ID) (map[role.ID]role.HolderCount, error) {
+	return map[role.ID]role.HolderCount{}, nil
 }
 
 func (m *mockRoleRepo) ListByIDs(context.Context, role.ID, []role.ID) ([]*role.Role, error) {

@@ -56,7 +56,9 @@ func TestScanApprovals_Routes_DB(t *testing.T) {
 		g.SetApprovers(repo, nil)
 		g.SetScans(scans)
 		sh := handler.NewScanHandler(nil, nil, nil, validator.New(), log)
-		sh.SetApprovals(handler.NewScanApprovalHandler(g, log))
+		sah := handler.NewScanApprovalHandler(g, log)
+		sah.SetActorNamer(postgres.NewScopeActorRepository(db))
+		sh.SetApprovals(sah)
 		hs.Scan = sh
 	}
 	t.Cleanup(func() { changeAuditExtraHandlers = nil })
@@ -103,6 +105,10 @@ func TestScanApprovals_Routes_DB(t *testing.T) {
 	_ = json.Unmarshal([]byte(h.expect(admin, http.MethodGet, "/api/v1/scan-approvals?status=pending", "", http.StatusOK)), &list)
 	if list.Total != 1 || list.Data[0]["can_approve"] != true {
 		t.Fatalf("inbox: %+v", list)
+	}
+	// The approver sees who asked: the requester is named, not left empty.
+	if rb, _ := list.Data[0]["requested_by"].(map[string]any); rb == nil || rb["id"] != member.id || rb["name"] != "Authz policy IT" {
+		t.Fatalf("inbox requested_by = %v, want the member named", list.Data[0]["requested_by"])
 	}
 
 	got := settingsOf(t, h.expect(admin, http.MethodPost, base+"/approve", `{"note":"ok"}`, http.StatusOK))
