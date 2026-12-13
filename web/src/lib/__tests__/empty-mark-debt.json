@@ -58,7 +58,7 @@
   "features/cycles/components/cycle-detail-tabs.tsx": 2,
   "features/dashboard/components/data-quality-view.tsx": 3,
   "features/emerging-threats/components/bits.tsx": 1,
-  "features/emerging-threats/components/emerging-threat-detail.tsx": 2,
+  "features/emerging-threats/components/emerging-threat-detail.tsx": 1,
   "features/emerging-threats/components/emerging-threat-sheet.tsx": 1,
   "features/emerging-threats/components/emerging-threats-list.tsx": 1,
   "features/exposures/components/exposure-summary.tsx": 1,
