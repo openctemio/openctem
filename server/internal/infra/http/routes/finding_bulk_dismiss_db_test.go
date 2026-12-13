@@ -223,7 +223,7 @@ func TestBulkDismiss_PartitionByLevel_DB(t *testing.T) {
 			}
 		}
 		if n := h.countRows(`SELECT COUNT(*) FROM approval_batches WHERE tenant_id = $1 AND id = $2 AND source_type = 'selection'
-			AND source_id = $3 AND status = 'pending' AND member_count = 3`, org, out.Grouped.BatchID, out.BulkID); n != 1 {
+			AND source_id = $3 AND status = 'pending' AND member_count = 3 AND source_label = '3 findings'`, org, out.Grouped.BatchID, out.BulkID); n != 1 {
 			t.Fatal("no pending selection group with the three serious findings")
 		}
 		for id := range decided {

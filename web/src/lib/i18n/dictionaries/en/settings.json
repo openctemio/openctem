@@ -1160,7 +1160,7 @@
   "settings.perm.findingsRead": "Read findings",
   "settings.perm.findingsWrite": "Change findings",
   "settings.perm.integrationsRead": "Read integrations",
-  "settings.perm.other": "Other access",
+  "settings.perm.otherNamed": "Other access: {name}",
   "settings.perm.pentestCampaignsRead": "Read pentest campaigns",
   "settings.perm.pentestFindingsRead": "Read pentest findings",
   "settings.perm.pentestRetestsRead": "Read pentest retests",

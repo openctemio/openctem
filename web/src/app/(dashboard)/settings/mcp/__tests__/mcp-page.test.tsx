@@ -6,6 +6,7 @@ import MCPSettingsPage from '../page'
 const mockCreate = vi.fn()
 let perms = new Set<string>()
 let role = 'member'
+let mcpEnabled = true
 const setTabParam = (tab: string | null) =>
   window.history.replaceState(null, '', tab ? `/settings/mcp?tab=${tab}` : '/settings/mcp')
 
@@ -47,7 +48,9 @@ vi.mock('@/features/mcp-oauth/components/access-requests-card', () => ({
   AccessRequestsCard: () => <div>requests card</div>,
 }))
 vi.mock('@/features/mcp-oauth/api/connections', () => ({
-  useMcpPolicy: (on: boolean) => ({ data: on ? { any_client: false } : undefined }),
+  useMcpPolicy: (on: boolean) => ({
+    data: on ? { any_client: false, enabled: mcpEnabled } : undefined,
+  }),
   useOrgConnections: () => ({ data: undefined, isLoading: false }),
   fetchMyConnections: vi.fn(async () => ({ data: [] })),
   revokeOrgConnection: vi.fn(),
@@ -59,7 +62,37 @@ describe('AI assistants settings page', () => {
     vi.clearAllMocks()
     perms = new Set(['integrations:api_keys:write'])
     role = 'member'
+    mcpEnabled = true
     setTabParam(null)
+  })
+
+  // UX-196: while MCP is Off, the key dialog and the connection test say the
+  // server refuses every request, instead of reading as ready to use.
+  it('says a key and a test are refused while MCP is turned off', async () => {
+    role = 'owner'
+    perms = new Set(['integrations:api_keys:write', 'settings:read'])
+    mcpEnabled = false
+    const fetchMock = vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ device_authorization_endpoint: '/device' }),
+    }))
+    vi.stubGlobal('fetch', fetchMock)
+    render(<MCPSettingsPage />)
+    await userEvent.click(screen.getByRole('button', { name: /test connection/i }))
+    expect(
+      await screen.findByText(/The MCP server is turned off for this organization/)
+    ).toBeInTheDocument()
+    await userEvent.click(screen.getAllByRole('button', { name: /generate key/i })[0])
+    expect(screen.getByTestId('mcp-key-off')).toHaveTextContent(/refuses this key/)
+    vi.unstubAllGlobals()
+  })
+
+  it('says nothing of the kind while MCP is on', async () => {
+    role = 'owner'
+    perms = new Set(['integrations:api_keys:write', 'settings:read'])
+    render(<MCPSettingsPage />)
+    await userEvent.click(screen.getAllByRole('button', { name: /generate key/i })[0])
+    expect(screen.queryByTestId('mcp-key-off')).not.toBeInTheDocument()
   })
 
   it('shows a member only how to connect, with a link to their connections', () => {

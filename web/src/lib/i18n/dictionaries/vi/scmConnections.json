@@ -57,6 +57,7 @@
   "scmConnections.sync.completedWithErrors": "Đồng bộ hoàn tất nhưng có lỗi",
   "scmConnections.sync.deselectAll": "Bỏ chọn tất cả",
   "scmConnections.sync.failedCount": "{count} không thành công",
+  "scmConnections.sync.fixInEdit": "Hãy sửa trong Sửa kết nối, rồi đồng bộ lại.",
   "scmConnections.sync.importCount": "Nhập {count, plural, other {# kho mã nguồn}}",
   "scmConnections.sync.importFailed": "Không thể nhập các kho mã nguồn",
   "scmConnections.sync.importNone": "Nhập kho mã nguồn",

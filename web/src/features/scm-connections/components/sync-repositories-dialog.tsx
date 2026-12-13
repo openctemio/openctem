@@ -18,6 +18,7 @@ import {
   Download,
 } from 'lucide-react'
 import { toast } from 'sonner'
+import { ApiClientError } from '@/lib/api/error-handler'
 import { useTranslation } from '@/context/i18n-provider'
 
 import { Button } from '@/components/ui/button'
@@ -103,8 +104,12 @@ export function SyncRepositoriesDialog({
   } = useIntegrationRepositoriesApi(
     open ? connection.id : null,
     { search: searchTerm, page, per_page: perPage },
-    { revalidateOnFocus: false }
+    // The dialog shows a load error in place, with its fix: no toast on top.
+    { revalidateOnFocus: false, onError: () => {} }
   )
+  // A refusal (4xx: the token, the settings) does not pass on a retry; a
+  // server or network failure may.
+  const retryable = !(error instanceof ApiClientError) || error.statusCode >= 500
 
   // Fetch existing repositories to check which are already imported
   const { data: existingRepos, mutate: mutateExistingRepos } = useRepositories(
@@ -527,10 +532,19 @@ export function SyncRepositoriesDialog({
                       ? error.message
                       : t('scmConnections.sync.loadFailed', 'Failed to load repositories')}
                   </p>
-                  <Button variant="outline" size="sm" onClick={() => refetch()} className="mt-4">
-                    <RefreshCw className="h-4 w-4" />
-                    {t('common.retry', 'Retry')}
-                  </Button>
+                  {retryable ? (
+                    <Button variant="outline" size="sm" onClick={() => refetch()} className="mt-4">
+                      <RefreshCw className="h-4 w-4" />
+                      {t('common.retry', 'Retry')}
+                    </Button>
+                  ) : (
+                    <p className="mt-2 text-xs text-muted-foreground">
+                      {t(
+                        'scmConnections.sync.fixInEdit',
+                        'Fix it in Edit connection, then sync again.'
+                      )}
+                    </p>
+                  )}
                 </div>
               ) : filteredRepos.length === 0 ? (
                 <div className="flex items-center justify-center h-full py-12">
