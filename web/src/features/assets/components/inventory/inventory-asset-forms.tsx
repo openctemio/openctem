@@ -112,7 +112,7 @@ export function useInventoryAssetForms(
         setSubmitting(false)
       }
     },
-    [createView, onChanged, router.push, t]
+    [createView, onChanged, router, t]
   )
 
   const submitEdit = useCallback(
