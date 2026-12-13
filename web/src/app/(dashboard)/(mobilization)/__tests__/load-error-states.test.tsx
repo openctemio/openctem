@@ -69,7 +69,7 @@ describe('/exceptions', () => {
     const retry = vi.fn()
     suppressions.mockReturnValue({ ...idle, error: apiError, mutate: retry })
     render(<ExceptionsPage />)
-    expect(screen.getByText(/Couldn't load suppression rules/i)).toBeInTheDocument()
+    expect(screen.getByText(/Couldn't load exceptions/i)).toBeInTheDocument()
     expect(screen.getByText(/Report this problem/i)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /retry/i }))
     expect(retry).toHaveBeenCalledTimes(1)

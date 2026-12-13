@@ -199,14 +199,15 @@ describe('/scans/workflows list', () => {
     ])
   })
 
-  it('offers Use template on a system template, and nothing that edits it', async () => {
+  // UX-263: one verb (Clone), the same as the template's sheet.
+  it('offers Clone on a system template, and nothing that edits it', async () => {
     render(<WorkflowsPage />)
     await userEvent.click(
       screen.getByRole('button', { name: 'Actions for Full perimeter', hidden: true })
     )
     expect((await screen.findAllByRole('menuitem')).map((i) => i.textContent)).toEqual([
       'View details',
-      'Use template',
+      'Clone',
     ])
   })
 

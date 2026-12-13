@@ -530,7 +530,8 @@ export default function ScanWorkflowsPage() {
             ? [
                 {
                   id: 'use-template',
-                  label: t('scans.workflows.useTemplate'),
+                  // One verb for a system template, as in its sheet (UX-263).
+                  label: t('scans.workflows.clone'),
                   icon: Copy,
                   disabledReason: workflow.is_retired
                     ? t('scans.workflows.useTemplateRetired', 'This template is retired.')

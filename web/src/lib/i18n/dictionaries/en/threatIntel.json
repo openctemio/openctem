@@ -201,7 +201,7 @@
   "threatIntel.sync.emptyDescription": "No threat-intelligence feeds are configured for sync.",
   "threatIntel.sync.emptyTitle": "No sync sources",
   "threatIntel.sync.epssDescription": "Exploit Prediction Scoring System — daily exploitation probability scores",
-  "threatIntel.sync.failed": "Sync failed",
+  "threatIntel.sync.failedNamed": "{count, plural, one {Sync failed: {feeds}} other {Sync failed for # feeds: {feeds}}}",
   "threatIntel.sync.ghsaDescription": "GitHub security advisories for open-source packages.",
   "threatIntel.sync.ghsaName": "GitHub advisories",
   "threatIntel.sync.kevDescription": "Known Exploited Vulnerabilities — CISA's actively exploited CVE catalog",
