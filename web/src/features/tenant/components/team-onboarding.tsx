@@ -66,7 +66,9 @@ export function TeamOnboarding({ hasOtherTeams }: TeamOnboardingProps) {
     <OnboardingFork
       variant="plain"
       header={header}
-      createSlot={<CreateTeamForm showCancel={false} isFirstTeam={true} />}
+      // An account with organizations creates another one with the ordinary
+      // call; the first-organization call refuses it.
+      createSlot={<CreateTeamForm showCancel={false} isFirstTeam={!hasOtherTeams} />}
       emptySlot={null}
     />
   )

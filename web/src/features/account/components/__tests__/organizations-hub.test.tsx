@@ -42,7 +42,9 @@ vi.mock('../../api', () => ({
   useProfile: () => ({ profile: mocks.profile() }),
 }))
 vi.mock('@/features/tenant/components/create-team-form', () => ({
-  CreateTeamForm: () => <form aria-label="create organization form" />,
+  CreateTeamForm: ({ isFirstTeam }: { isFirstTeam?: boolean }) => (
+    <form aria-label="create organization form" data-first-team={String(!!isFirstTeam)} />
+  ),
 }))
 vi.mock('@/features/auth/components/resend-verification', () => ({
   ResendVerification: ({ email }: { email?: string }) => (
@@ -215,6 +217,24 @@ describe('OrganizationsHub', () => {
     expect(screen.getByText('Create an organization')).toBeInTheDocument()
     expect(screen.getByRole('form', { name: /create organization/i })).toBeInTheDocument()
     expect(screen.queryByTestId('ask-administrator')).not.toBeInTheDocument()
+  })
+
+  it('creation allowed, no organization yet: the form uses the first-organization call', async () => {
+    mocks.tenants.mockReturnValue([])
+    await renderHub(options({ can_create_organization: true }))
+    expect(screen.getByRole('form', { name: /create organization/i })).toHaveAttribute(
+      'data-first-team',
+      'true'
+    )
+  })
+
+  it('creation allowed, already in an organization: the form creates another one (UX-360)', async () => {
+    mocks.tenants.mockReturnValue([{ id: 't1', slug: 'acme', name: 'Acme', role: 'owner' }])
+    await renderHub(options({ can_create_organization: true }))
+    expect(screen.getByRole('form', { name: /create organization/i })).toHaveAttribute(
+      'data-first-team',
+      'false'
+    )
   })
 
   it('creation allowed with invitations: create is one click away, after the invitations', async () => {

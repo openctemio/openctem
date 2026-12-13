@@ -102,6 +102,7 @@ export function OrganizationsHub({ needsSession, notice }: OrganizationsHubProps
   const { data: memberships } = useMyTenants({ skip: starting })
   const [currentId] = useState(readTenantCookieId)
   const firstRun = !!memberships && memberships.length === 0
+  const hasMemberships = !!memberships && memberships.length > 0
   // Organizations a platform administrator created for this account: they
   // are answered here, in the list, not only behind the notice's link.
   const { invitations: ownershipInvitations } = useOwnershipInvitations(!starting)
@@ -368,7 +369,10 @@ export function OrganizationsHub({ needsSession, notice }: OrganizationsHubProps
         >
           {createOpen && (
             <SettingsBlock>
-              <CreateTeamForm showCancel={false} isFirstTeam={true} />
+              {/* A person who already belongs to an organization creates
+                  another one with the ordinary create call; the first-
+                  organization call refuses them. */}
+              <CreateTeamForm showCancel={false} isFirstTeam={!hasMemberships} />
             </SettingsBlock>
           )}
         </SettingsSection>
