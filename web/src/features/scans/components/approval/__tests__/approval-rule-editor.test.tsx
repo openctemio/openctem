@@ -77,6 +77,13 @@ describe('ApprovalRuleEditor', () => {
       />
     )
     expect(screen.getByRole('button', { name: 'Save rule' })).toBeDisabled()
+    // UX-088: the disabled Save says what is missing.
+    expect(screen.getByTestId('rule-editor-missing')).toHaveTextContent(
+      'Give the rule a name first.'
+    )
+    expect(screen.getByRole('button', { name: 'Save rule' })).toHaveAccessibleDescription(
+      'Give the rule a name first.'
+    )
   })
 
   it('tries the draft alone on existing scans and saves nothing', async () => {

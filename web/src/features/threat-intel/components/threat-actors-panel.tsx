@@ -10,7 +10,7 @@
  */
 
 import { ActivePill } from '@/features/shared/components/active-pill'
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
 import {
   Plus,
@@ -24,6 +24,7 @@ import {
   Copy,
 } from 'lucide-react'
 import { toast } from 'sonner'
+import { FormField } from '@/features/shared/components/forms'
 
 import {
   DataTable,
@@ -525,7 +526,7 @@ export function ThreatActorDetailSheet({
 }
 
 // ── Create dialog ───────────────────────────────────────────────────────────
-function CreateThreatActorDialog({
+export function CreateThreatActorDialog({
   open,
   onOpenChange,
   onCreated,
@@ -545,8 +546,12 @@ function CreateThreatActorDialog({
   const [country, setCountry] = useState('')
   const [mitreId, setMitreId] = useState('')
   const [tags, setTags] = useState('')
+  // The empty-name error sits under the field (one form-error pattern, UX-134).
+  const [nameError, setNameError] = useState<string | null>(null)
+  const nameRef = useRef<HTMLInputElement>(null)
 
   const reset = () => {
+    setNameError(null)
     setName('')
     setActorType('unknown')
     setAliases('')
@@ -559,7 +564,8 @@ function CreateThreatActorDialog({
 
   const handleSubmit = async () => {
     if (!name.trim()) {
-      toast.error(t('threatIntel.actors.nameRequired'))
+      setNameError(t('threatIntel.actors.nameRequired'))
+      nameRef.current?.focus()
       return
     }
     const payload: CreateThreatActorInput = {
@@ -595,15 +601,21 @@ function CreateThreatActorDialog({
         </DialogHeader>
         <DialogBody>
           <div className="space-y-4 py-2">
-            <div className="space-y-2">
-              <Label htmlFor="ta-name">{t('threatIntel.actors.nameLabel')}</Label>
+            <FormField
+              id="ta-name"
+              label={t('threatIntel.actors.nameLabel')}
+              error={nameError ?? undefined}
+            >
               <Input
-                id="ta-name"
+                ref={nameRef}
                 value={name}
-                onChange={(e) => setName(e.target.value)}
+                onChange={(e) => {
+                  setName(e.target.value)
+                  if (e.target.value.trim()) setNameError(null)
+                }}
                 placeholder={t('threatIntel.actors.namePlaceholder')}
               />
-            </div>
+            </FormField>
             <div className="space-y-2">
               <Label htmlFor="ta-type">{t('threatIntel.actors.col.type')}</Label>
               <Select value={actorType} onValueChange={(v) => setActorType(v as ActorType)}>

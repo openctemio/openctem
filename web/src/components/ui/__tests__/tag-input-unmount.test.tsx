@@ -19,3 +19,23 @@ describe('TagInput blur timer', () => {
     expect(() => vi.advanceTimersByTime(200)).not.toThrow()
   })
 })
+
+// UX-167: a value typed without Enter is added when the field loses focus
+// (opt-in), instead of being silently left out of the form.
+describe('TagInput commitOnBlur', () => {
+  it('adds the typed value on blur when asked to, and not otherwise', () => {
+    const onChange = vi.fn()
+    const { container, rerender } = render(<TagInput value={[]} onChange={onChange} commitOnBlur />)
+    const input = container.querySelector('input') as HTMLInputElement
+    fireEvent.change(input, { target: { value: 'example-org' } })
+    fireEvent.blur(input)
+    expect(onChange).toHaveBeenCalledWith(['example-org'])
+
+    onChange.mockReset()
+    rerender(<TagInput value={[]} onChange={onChange} />)
+    const plain = container.querySelector('input') as HTMLInputElement
+    fireEvent.change(plain, { target: { value: 'other-org' } })
+    fireEvent.blur(plain)
+    expect(onChange).not.toHaveBeenCalled()
+  })
+})

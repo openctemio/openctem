@@ -720,6 +720,12 @@ export default function UsersPage() {
   // "Invite people" from the Create menu: the same gate as the Invite button.
   const canInvite = useCanMutate('POST /api/v1/tenants/{tenant}/invitations')
   const openInviteForm = useCallback(() => setInviteDialogOpen(true), [setInviteDialogOpen])
+  // "Invite instead" from Add user carries the typed address over.
+  const [inviteEmail, setInviteEmail] = useState('')
+  const inviteInstead = useCallback((typed: { email: string }) => {
+    setInviteEmail(typed.email)
+    setInviteDialogOpen(true)
+  }, [])
   useOpenForm('invite', canInvite, openInviteForm)
   const [addUserOpen, setAddUserOpen] = useState(false)
   const [setupLinkTarget, setSetupLinkTarget] = useState<SetupLinkTarget | null>(null)
@@ -1822,7 +1828,11 @@ export default function UsersPage() {
       <InviteUserDialog
         tenantSlug={tenantSlug}
         open={inviteDialogOpen}
-        onOpenChange={setInviteDialogOpen}
+        onOpenChange={(o) => {
+          setInviteDialogOpen(o)
+          if (!o) setInviteEmail('')
+        }}
+        initialEmail={inviteEmail}
         onInvited={refreshData}
         canGrantAdmin={caller.isOwner}
       />
@@ -1832,7 +1842,7 @@ export default function UsersPage() {
         open={addUserOpen}
         onOpenChange={setAddUserOpen}
         onCreated={refreshData}
-        onInviteInstead={openInviteForm}
+        onInviteInstead={inviteInstead}
         canGrantAdmin={caller.isOwner}
       />
 

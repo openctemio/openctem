@@ -377,6 +377,7 @@ export function CISetupWizard({
                   <Label htmlFor="ci-setup-owners">{groupLabel}</Label>
                   <TagInput
                     id="ci-setup-owners"
+                    commitOnBlur
                     value={groups}
                     onChange={setGroups}
                     maxTags={MAX_RULE_ENTRIES}
@@ -424,6 +425,7 @@ export function CISetupWizard({
                   </Label>
                   <TagInput
                     id="ci-setup-projects"
+                    commitOnBlur
                     value={projects}
                     onChange={setProjects}
                     maxTags={MAX_RULE_ENTRIES}
@@ -493,17 +495,17 @@ export function CISetupWizard({
                   )}
                 </p>
               </div>
-              {scopeNamed && (
-                <Alert data-testid="ci-connect-scope-note">
-                  <Info />
-                  <AlertDescription>
-                    {t(
-                      'scans.ci.connect.scopeNote',
-                      'Connecting also adds these projects to your scope, so what their pipelines report is tracked in your inventory. You can see and remove the entries under Scope.'
-                    )}
-                  </AlertDescription>
-                </Alert>
-              )}
+              {/* Said before anything is named too: connecting adds scope entries
+                  (UX-167), so the person reads it before pressing Connect. */}
+              <Alert data-testid="ci-connect-scope-note">
+                <Info />
+                <AlertDescription>
+                  {t(
+                    'scans.ci.connect.scopeNote',
+                    'Connecting also adds these projects to your scope, so what their pipelines report is tracked in your inventory. You can see and remove the entries under Scope.'
+                  )}
+                </AlertDescription>
+              </Alert>
               {selfManaged && (
                 <p className="text-xs text-muted-foreground">
                   {t(
@@ -616,7 +618,22 @@ export function CISetupWizard({
               <Button variant="outline" onClick={() => setStep('provider')}>
                 {t('scans.ci.setup.back', 'Back')}
               </Button>
-              <Button disabled={!canCreate || isMutating} onClick={create}>
+              {!scopeNamed && (
+                <span
+                  id="ci-connect-missing"
+                  className="text-xs text-muted-foreground sm:me-auto sm:self-center"
+                >
+                  {t(
+                    'scans.ci.connect.nameOneFirst',
+                    'Name at least one owner, group or project first.'
+                  )}
+                </span>
+              )}
+              <Button
+                disabled={!canCreate || isMutating}
+                onClick={create}
+                aria-describedby={!scopeNamed ? 'ci-connect-missing' : undefined}
+              >
                 {t('scans.ci.connect.create', 'Connect')}
               </Button>
             </>
