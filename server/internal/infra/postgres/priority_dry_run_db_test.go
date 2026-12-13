@@ -83,6 +83,9 @@ func TestDryRunRule_MatchesAndCap(t *testing.T) {
 	if res.Matched != 2 {
 		t.Fatalf("matched = %d, want 2 (the two critical findings)", res.Matched)
 	}
+	if res.Changed != 2 {
+		t.Fatalf("changed = %d, want 2 (neither critical finding is P0 yet)", res.Changed)
+	}
 	if res.Capped {
 		t.Fatalf("capped = true, want false (cap 1000 >= 4 findings)")
 	}
@@ -105,6 +108,23 @@ func TestDryRunRule_MatchesAndCap(t *testing.T) {
 		if s.CurrentClass == "" || s.FindingID == "" {
 			t.Fatalf("sample missing fields: %+v", s)
 		}
+	}
+
+	// A match already at the rule's class changes nothing: it is not counted
+	// as a change and never shown as "P0 -> P0" in the sample.
+	alreadyP0 := res.Sample[0].FindingID
+	if _, err := db.ExecContext(ctx, `UPDATE findings SET priority_class = 'P0' WHERE id = $1`, alreadyP0); err != nil {
+		t.Fatal(err)
+	}
+	again, err := classifier.DryRunRule(ctx, tenantID, draft, 1000, 25)
+	if err != nil {
+		t.Fatalf("DryRunRule (one already P0): %v", err)
+	}
+	if again.Matched != 2 || again.Changed != 1 || len(again.Sample) != 1 {
+		t.Fatalf("matched=%d changed=%d sample=%d, want 2/1/1 (the P0 one changes nothing)", again.Matched, again.Changed, len(again.Sample))
+	}
+	if again.Sample[0].FindingID == alreadyP0 || again.Sample[0].CurrentClass == again.Sample[0].WouldBeClass {
+		t.Fatalf("sample shows a non-change: %+v", again.Sample[0])
 	}
 
 	// Tight cap: fewer findings evaluated than exist → capped flag set.

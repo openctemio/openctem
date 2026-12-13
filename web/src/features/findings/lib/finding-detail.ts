@@ -37,7 +37,7 @@ import type { Severity } from '@/features/shared/types'
 import { ALL_FINDING_STATUSES } from '../types/finding.types'
 import { findingAssetType } from './finding-asset-type'
 import { normalizeCriticality } from '@/lib/criticality'
-import { knownCvss, knownEpssPercentile } from '@/lib/scores'
+import { epssPair, knownCvss, knownEpssPercentile } from '@/lib/scores'
 import { findingSourceLabel } from './source-labels'
 
 const NIL_UUID = '00000000-0000-0000-0000-000000000000'
@@ -241,6 +241,10 @@ function mapFixPlan(p: ApiFindingFixPlan): FindingFixPlan {
 
 export function toFindingDetail(api: ApiFinding): FindingDetail {
   const v = api.vulnerability
+  const epss = epssPair(
+    { score: api.epss_score, percentile: api.epss_percentile },
+    v ? { score: v.epss_score, percentile: v.epss_percentile } : undefined
+  )
   const c = api.component
   const meta = api.metadata
 
@@ -332,11 +336,8 @@ export function toFindingDetail(api: ApiFinding): FindingDetail {
     slaBasis: api.sla_basis,
 
     // The finding's own copy first (classifier input), then the CVE record.
-    epssScore: api.epss_score ?? v?.epss_score,
-    epssPercentile: knownEpssPercentile(
-      api.epss_percentile ?? v?.epss_percentile,
-      api.epss_score ?? v?.epss_score
-    ),
+    epssScore: epss.score,
+    epssPercentile: epss.percentile,
     isInKev: api.is_in_kev || !!v?.cisa_kev,
     branchOnly: api.branch_only || false,
     kevDueDate: api.kev_due_date || v?.cisa_kev?.due_date,

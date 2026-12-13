@@ -461,6 +461,9 @@ const (
 	ActionPatchWithinSLA = "patch_within_sla"
 	// ActionNone is the advice for a CVE its source rejected: nothing to fix.
 	ActionNone = "no_action"
+	// ActionNotAffected follows a person's decision that the organization is
+	// not affected: no patch advice beside that decision.
+	ActionNotAffected = "not_affected"
 )
 
 // RecommendedAction is the one-line advice for an alert.
@@ -484,6 +487,11 @@ func RecommendedAction(tier Tier, b Breakdown) string {
 func ActionFor(a *Alert, v Vuln) string {
 	if v.Rejected {
 		return ActionNone
+	}
+	// The advice follows the decision: an alert someone marked not affected
+	// never says "patch now" under its "Not affected" chip.
+	if a.State == StateNotAffected {
+		return ActionNotAffected
 	}
 	if b, ok := a.ScoreParts(); ok {
 		return RecommendedAction(a.Tier, b)

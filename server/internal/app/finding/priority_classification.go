@@ -1030,10 +1030,11 @@ type DryRunResult struct {
 	Evaluated    int            // findings actually evaluated (asset-backed, non-override)
 	OpenFindings int            // the tenant's open findings (evaluated or not)
 	Matched      int            // how many the draft rule matched
+	Changed      int            // matched findings whose class would really change
 	Floored      int            // matched findings a platform floor kept above the rule's class
 	Capped       bool           // true when more open findings exist than were read (a sample)
 	Cap          int            // the evaluation cap applied
-	Sample       []DryRunSample // a bounded preview of matched findings
+	Sample       []DryRunSample // a bounded preview of matched findings whose class changes
 	Distribution map[string]int // would-be priority-class histogram (P0..P3)
 }
 
@@ -1166,7 +1167,13 @@ func (s *PriorityClassificationService) tallyDryRun(result *DryRunResult, fc fin
 		}
 	}
 	result.Distribution[wouldBe]++
-	if matched && len(result.Sample) < sampleSize {
+	// A match already at the would-be class changes nothing: it is not
+	// counted as a change nor shown as "P1 -> P1" in the sample.
+	changed := matched && wouldBe != current
+	if changed {
+		result.Changed++
+	}
+	if changed && len(result.Sample) < sampleSize {
 		result.Sample = append(result.Sample, DryRunSample{
 			FindingID:    f.ID().String(),
 			Title:        f.Title(),
