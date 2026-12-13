@@ -93,7 +93,7 @@ describe('SignupPolicyForm', () => {
     render(<SignupPolicyForm policy={SEEDED} canEdit={false} onSaved={vi.fn()} />)
     expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument()
     expect(screen.getByRole('radio', { name: /anyone who signs up/i })).toBeDisabled()
-    expect(screen.getByText(/only a super admin can change it/i)).toBeInTheDocument()
+    expect(screen.getByText(/only a platform owner can change it/i)).toBeInTheDocument()
   })
 
   it('saves with the authenticator code and the version it read', async () => {

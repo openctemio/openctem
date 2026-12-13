@@ -238,7 +238,7 @@ func (h *AdminSuspensionHandler) SetOrganizationDeletion(s *orgdeletion.Service)
 // @Failure      404  {object}  apierror.Error
 // @Failure      409  {object}  apierror.Error "The system organization"
 // @Failure      503  {object}  apierror.Error "The audit entry could not be written; nothing was deleted"
-// @Failure      428  {object}  apierror.Error "SECOND_APPROVAL_REQUIRED: another super admin must approve first"
+// @Failure      428  {object}  apierror.Error "SECOND_APPROVAL_REQUIRED: another platform owner must approve first"
 // @Security     BearerAuth
 // @Router       /admin/tenants/{tenantId}/purge [post]
 func (h *AdminSuspensionHandler) PurgeOrganization(w http.ResponseWriter, r *http.Request) {

@@ -239,7 +239,7 @@ func (h *AdminConsoleHandler) GetPlatformIdP(w http.ResponseWriter, r *http.Requ
 // @Success 200 {object} PlatformIdPResponse
 // @Failure 400 {object} apierror.Error "Invalid configuration or discovery failed"
 // @Failure 409 {object} apierror.Error "require_idp without a break-glass super admin"
-// @Failure 428 {object} apierror.Error "Another super admin must approve this change first"
+// @Failure 428 {object} apierror.Error "Another platform owner must approve this change first"
 // @Security BearerAuth
 // @Router /admin/platform-idp [put]
 func (h *AdminConsoleHandler) PutPlatformIdP(w http.ResponseWriter, r *http.Request) {
