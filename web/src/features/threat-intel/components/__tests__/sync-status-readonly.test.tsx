@@ -1,7 +1,7 @@
 /** The feeds are run by the platform: an organization sees their status and no controls that would fail. */
 import { describe, it, expect } from 'vitest'
 import { render, screen } from '@testing-library/react'
-import { SyncStatusManager } from '../sync-status-manager'
+import { CompactSyncStatus, SyncStatusManager } from '../sync-status-manager'
 import type { SyncStatus } from '@/lib/api/threatintel-types'
 
 const row = (over: Partial<SyncStatus>) =>
@@ -48,5 +48,23 @@ describe('SyncStatusManager', () => {
       />
     )
     expect(screen.getByText('Next import: overdue')).toBeTruthy()
+  })
+})
+
+// UX-125: the page header names the failing feed and links to it, with the
+// time of that failure.
+describe('CompactSyncStatus', () => {
+  it('names the failing feed and links to the feeds tab', () => {
+    render(
+      <CompactSyncStatus
+        statuses={[
+          row({ source: 'kev', last_sync_at: new Date().toISOString() }),
+          row({ source: 'osv', last_sync_status: 'failed' }),
+        ]}
+      />
+    )
+    const link = screen.getByTestId('sync-failed-link')
+    expect(link).toHaveTextContent('Sync failed: OSV')
+    expect(link).toHaveAttribute('href', '/threat-intel?tab=sync')
   })
 })

@@ -54,7 +54,7 @@ describe('SuppressionFormDialog create', () => {
       expect(options).toHaveLength(PERSON_CLOSURE_REASONS[reasonStatusOf(type)]!.length)
       await userEvent.click(options[0])
       await userEvent.type(screen.getByLabelText(/^Description/), 'Only test fixtures match.')
-      await userEvent.click(screen.getByRole('button', { name: /create rule/i }))
+      await userEvent.click(screen.getByRole('button', { name: /create exception/i }))
       expect(create).toHaveBeenCalledTimes(1)
       const body = create.mock.calls[0][0]
       expect(body.suppression_type).toBe(type)
@@ -65,7 +65,7 @@ describe('SuppressionFormDialog create', () => {
 
   it('asks for the reason and the note under their fields instead of sending', async () => {
     await fill('false_positive')
-    await userEvent.click(screen.getByRole('button', { name: /create rule/i }))
+    await userEvent.click(screen.getByRole('button', { name: /create exception/i }))
     expect(create).not.toHaveBeenCalled()
     expect(screen.getByText('Choose a reason.')).toBeInTheDocument()
     expect(screen.getByText('Say why the rule is safe.')).toBeInTheDocument()
@@ -88,7 +88,7 @@ describe('SuppressionFormDialog create', () => {
     await fill('wont_fix')
     await choose(screen.getByLabelText(/^Reason/), "Won't fix")
     await userEvent.type(screen.getByLabelText(/^Description/), 'Short note')
-    await userEvent.click(screen.getByRole('button', { name: /create rule/i }))
+    await userEvent.click(screen.getByRole('button', { name: /create exception/i }))
     expect(
       await screen.findByText(/needs a description of at least 40 characters/)
     ).toBeInTheDocument()

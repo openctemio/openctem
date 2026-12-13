@@ -201,7 +201,7 @@
   "threatIntel.sync.emptyDescription": "Chưa có nguồn tình báo nào được cấu hình để đồng bộ.",
   "threatIntel.sync.emptyTitle": "Không có nguồn đồng bộ",
   "threatIntel.sync.epssDescription": "Hệ thống chấm điểm dự đoán khai thác — điểm xác suất khai thác hằng ngày",
-  "threatIntel.sync.failed": "Đồng bộ thất bại",
+  "threatIntel.sync.failedNamed": "{count, plural, other {Đồng bộ thất bại ({feeds})}}",
   "threatIntel.sync.ghsaDescription": "Các cảnh báo bảo mật của GitHub cho gói mã nguồn mở.",
   "threatIntel.sync.ghsaName": "Cảnh báo GitHub",
   "threatIntel.sync.kevDescription": "Các lỗ hổng đã bị khai thác — danh mục CVE đang bị khai thác của CISA",

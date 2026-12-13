@@ -25,10 +25,14 @@ vi.mock('@/lib/permissions', async (orig) => ({
   useHasPermission: () => true,
   usePermissions: () => ({ can: () => true, canAny: () => true, canAll: () => true }),
 }))
+const perm = vi.hoisted(() => ({ admin: true }))
 vi.mock('@/context/permission-provider', async (orig) => ({
   ...(await orig<typeof import('@/context/permission-provider')>()),
-  usePermissions: () => ({ hasPermission: () => true, can: () => true }),
-  useRolePermissions: () => ({ isAdmin: true }),
+  usePermissions: () => ({
+    hasPermission: (p: string) => perm.admin || p !== 'pentest:campaigns:delete',
+    can: () => true,
+  }),
+  useRolePermissions: () => ({ isAdmin: perm.admin }),
 }))
 vi.mock('@/context/brand-provider', async (orig) => ({
   ...(await orig<typeof import('@/context/brand-provider')>()),
@@ -127,6 +131,17 @@ describe('/pentest/campaigns', () => {
     expect(screen.queryByText(/No campaigns/i)).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /retry/i }))
     expect(retry).toHaveBeenCalledTimes(1)
+  })
+
+  // UX-295: a member sees only the campaigns they are on, so an empty list
+  // says so, and does not claim the organization has none.
+  it('tells a member on no campaign that, not "No campaigns yet"', () => {
+    perm.admin = false
+    campaigns.mockReturnValue({ ...idle, data: { data: [], total: 0 } })
+    render(<CampaignsPage />)
+    expect(screen.getByText('You are not on any campaign yet')).toBeInTheDocument()
+    expect(screen.queryByText(/No campaigns yet/i)).not.toBeInTheDocument()
+    perm.admin = true
   })
 })
 

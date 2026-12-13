@@ -3683,7 +3683,6 @@
   "scans.workflows.updateWorkflowFailed": "Không thể cập nhật quy trình",
   "scans.workflows.updated": "Đã cập nhật quy trình \"{name}\"",
   "scans.workflows.useSystemTemplate": "Dùng mẫu hệ thống",
-  "scans.workflows.useTemplate": "Dùng mẫu",
   "scans.workflows.useTemplateInactive": "Mẫu này chưa được kích hoạt.",
   "scans.workflows.useTemplateRetired": "Mẫu này đã ngừng sử dụng.",
   "scans.workflows.viewDetails": "Xem chi tiết",
