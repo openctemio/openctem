@@ -312,7 +312,7 @@ function ResultView({ result, targetClass }: { result: DryRunResult; targetClass
             {notEvaluated > 0
               ? t(
                   'prioritization.dryRun.wholeTenantSkipped',
-                  'All {evaluated} open findings that can be evaluated were checked. {skipped} more were not: they have no asset or a priority set by hand.',
+                  '{evaluated, plural, one {The # open finding that can be evaluated was checked} other {All # open findings that can be evaluated were checked}}. {skipped, plural, one {# more was not: it has} other {# more were not: they have}} no asset or a priority set by hand.',
                   { evaluated, skipped: notEvaluated }
                 )
               : t(
@@ -369,7 +369,7 @@ function ResultView({ result, targetClass }: { result: DryRunResult; targetClass
             <span className="text-muted-foreground text-xs font-normal">
               {t(
                 'prioritization.dryRun.sampleShowingChanges',
-                'Showing {shown} of {count} changes',
+                'Showing {shown} of {count, plural, one {# change} other {# changes}}',
                 {
                   shown: sample.length,
                   count: changed,
