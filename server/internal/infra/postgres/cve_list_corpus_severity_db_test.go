@@ -98,10 +98,18 @@ func TestCVEList_SeverityAndScoreComeFromOneRecord_DB(t *testing.T) {
 			if r.Severity != "critical" || r.CVSSScore == nil || *r.CVSSScore != 9.8 {
 				t.Errorf("corpus CVE: severity %q cvss %v, want critical 9.8 (the corpus, as on the emerging-threat page)", r.Severity, r.CVSSScore)
 			}
+			// Known through the corpus: never "Not in the catalog yet" beside
+			// an emerging-threat page that shows the corpus description.
+			if !r.InCatalog || r.Title != "corpus text" {
+				t.Errorf("corpus CVE: in_catalog %v title %q, want true and the corpus description", r.InCatalog, r.Title)
+			}
 		case unknown:
 			seen++
 			if r.Severity != "low" || r.CVSSScore == nil || *r.CVSSScore != 7.5 {
 				t.Errorf("CVE the corpus does not know: severity %q cvss %v, want the finding's own low 7.5", r.Severity, r.CVSSScore)
+			}
+			if r.InCatalog || r.Title != "" {
+				t.Errorf("unknown CVE: in_catalog %v title %q, want false and no title", r.InCatalog, r.Title)
 			}
 		}
 	}

@@ -203,8 +203,11 @@ func cveListStatement(q vulnerability.CVEListQuery) (string, []any, pagination.P
 	),
 	vrows AS MATERIALIZED (
 		SELECT agg.*,
-			(v.id IS NOT NULL) AS in_catalog,
-			COALESCE(v.title, '') AS title,
+			-- Known when the catalog or the CVE corpus (the record the
+			-- emerging threat page reads) holds it; the title falls back to
+			-- the corpus description so both pages show the same record.
+			(v.id IS NOT NULL OR cr.cve_id IS NOT NULL) AS in_catalog,
+			COALESCE(NULLIF(v.title, ''), LEFT(cr.description, 200), '') AS title,
 			-- Severity and score come from one record per CVE: the catalog row, else
 			-- the CVE corpus the catalog is filled from (the record the emerging
 			-- threat page reads), else what the organization's findings report.

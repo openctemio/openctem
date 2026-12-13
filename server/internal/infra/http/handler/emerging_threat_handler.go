@@ -141,7 +141,7 @@ type EmergingThreatEvent struct {
 // EmergingThreatDetail is one alert as the viewer sees it.
 type EmergingThreatDetail struct {
 	EmergingThreatSummary
-	RecommendedAction string `json:"recommended_action" enums:"patch_now,confirm,patch_within_sla,no_action"`
+	RecommendedAction string `json:"recommended_action" enums:"patch_now,confirm,patch_within_sla,no_action,not_affected"`
 	// Rejected: the source withdrew this CVE. Its alerts are closed with the
 	// reason rejected_upstream; one still open (a race, or a row older than the
 	// rule) reads as "no action" until the next planner pass closes it.
