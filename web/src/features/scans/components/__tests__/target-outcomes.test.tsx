@@ -35,6 +35,16 @@ describe('TargetOutcomes', () => {
     expect(within(row).getByText('No name matches.')).toBeInTheDocument()
   })
 
+  it('a run still in progress says the targets were sent, never "Every target was scanned"', () => {
+    const { rerender } = render(<TargetOutcomes willScan={1} groups={[]} variant="sent" />)
+    expect(screen.getByText('Sent to sensors')).toBeInTheDocument()
+    expect(screen.queryByText('Scanned')).not.toBeInTheDocument()
+    expect(screen.queryByText('Every target was scanned.')).not.toBeInTheDocument()
+    expect(screen.getByText(/a queued job is still waiting for a sensor/)).toBeInTheDocument()
+    rerender(<TargetOutcomes willScan={1} groups={[]} variant="run" />)
+    expect(screen.getByText('Every target was scanned.')).toBeInTheDocument()
+  })
+
   it('flags a reason that needs a fix in amber', () => {
     render(
       <TargetOutcomes

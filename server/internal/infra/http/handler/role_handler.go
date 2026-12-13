@@ -63,7 +63,10 @@ type RoleResponse struct {
 	// /roles): users holding the role directly or through a team, and the
 	// pending finding approval requests the role's holders may decide
 	// (the role holds findings:approve).
-	MembersCount     *int      `json:"members_count,omitempty"`
+	MembersCount *int `json:"members_count,omitempty"`
+	// TeamMembersCount is how many of MembersCount hold the role only
+	// through a team (the role's own member list does not show them).
+	TeamMembersCount *int      `json:"team_members_count,omitempty"`
 	PendingApprovals *int      `json:"pending_approvals,omitempty"`
 	CreatedAt        time.Time `json:"created_at"`
 	UpdatedAt        time.Time `json:"updated_at"`
@@ -473,8 +476,9 @@ func (h *RoleHandler) ListRoles(w http.ResponseWriter, r *http.Request) {
 	for i, ro := range roles {
 		resp[i] = toRoleResponse(ro)
 		u := usage[ro.ID()]
-		members, pending := u.Members, u.PendingApprovals
+		members, teamOnly, pending := u.Members, u.TeamOnlyMembers, u.PendingApprovals
 		resp[i].MembersCount = &members
+		resp[i].TeamMembersCount = &teamOnly
 		resp[i].PendingApprovals = &pending
 	}
 

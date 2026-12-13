@@ -256,6 +256,31 @@ describe('Roles list', () => {
     expect(dialog).toHaveTextContent('Untitled role')
   })
 
+  it('a role held only through teams is never "Nobody has this role" (one count with its source)', async () => {
+    const user = userEvent.setup()
+    rolesState.roles = [
+      OWNER,
+      role({
+        id: 'teamheld',
+        slug: 'team-held',
+        name: 'Team held',
+        members_count: 4,
+        team_members_count: 4,
+      }),
+    ]
+    show()
+    // The list names the source of its count.
+    expect(screen.getAllByText('(4 through teams)').length).toBeGreaterThan(0)
+    await user.click(screen.getAllByRole('button', { name: 'Actions for Team held' })[0])
+    await user.click(await screen.findByRole('menuitem', { name: /Delete role/ }))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).not.toHaveTextContent('Nobody has this role')
+    expect(dialog).toHaveTextContent('4 people have this role through teams')
+    expect(within(dialog).queryByRole('button', { name: /Delete role/ })).toBeNull()
+    await user.click(within(dialog).getByRole('button', { name: 'Show who has it' }))
+    expect(deleteRole).not.toHaveBeenCalled()
+  })
+
   it('a reader without the create permission is told the page is view only', () => {
     canMutate = false
     show()

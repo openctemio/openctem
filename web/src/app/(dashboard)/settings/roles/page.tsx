@@ -271,7 +271,16 @@ export default function RolesPage() {
               <DataTableColumnHeader column={column} title={membersLabel} />
             ),
             cell: ({ row }: { row: Row<Role> }) => (
-              <span className="tabular-nums">{row.original.members_count ?? 0}</span>
+              <span className="tabular-nums">
+                {row.original.members_count ?? 0}
+                {(row.original.team_members_count ?? 0) > 0 && (
+                  <span className="ms-1 text-muted-foreground">
+                    {t('org.rolesPage.throughTeams', '({count} through teams)', {
+                      count: row.original.team_members_count ?? 0,
+                    })}
+                  </span>
+                )}
+              </span>
             ),
           },
         ]
