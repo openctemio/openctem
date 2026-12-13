@@ -3683,7 +3683,6 @@
   "scans.workflows.updateWorkflowFailed": "Failed to update workflow",
   "scans.workflows.updated": "Workflow \"{name}\" updated",
   "scans.workflows.useSystemTemplate": "Use system template",
-  "scans.workflows.useTemplate": "Use template",
   "scans.workflows.useTemplateInactive": "This template is not active.",
   "scans.workflows.useTemplateRetired": "This template is retired.",
   "scans.workflows.viewDetails": "View details",

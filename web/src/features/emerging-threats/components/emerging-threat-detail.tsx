@@ -177,7 +177,9 @@ function ExploitCard({ alert }: { alert: EmergingThreatDetail }) {
     ],
     [
       t('emergingThreats.detail.severity'),
-      alert.severity ? t(`severity.${alert.severity}`, alert.severity) : '—',
+      alert.severity
+        ? t(`severity.${alert.severity}`, alert.severity)
+        : t('emergingThreats.detail.unknown'),
     ],
     [
       t('emergingThreats.detail.cvss'),
