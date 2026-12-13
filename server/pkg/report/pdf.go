@@ -25,14 +25,24 @@ var (
 	fontItalic []byte
 )
 
-// translator prepares text for the PDF. With an embedded Unicode font the
-// text is passed as UTF-8, unchanged.
+// translator prepares text for the PDF: UTF-8 for the embedded Unicode font,
+// with any character the font cannot draw replaced (pdfText).
 type translator func(string) string
 
 // GeneratePDF renders a pentest report as a PDF directly from the structured
 // report data — pure Go, no headless browser. The layout mirrors the sections
 // of the HTML report (engagement details, team, summary, findings).
-func GeneratePDF(input ReportInput) ([]byte, error) {
+func GeneratePDF(input ReportInput) (out []byte, err error) {
+	// stage names the part being drawn, for the error if the writer stops.
+	stage := "the title page"
+	defer recoverPDF(&stage, &err)
+	at := func(where string) {
+		stage = where
+		if pdfPanicHook != nil {
+			pdfPanicHook(where)
+		}
+	}
+
 	pdf := fpdf.New("P", "mm", "A4", "")
 	pdf.SetMargins(15, 15, 15)
 	pdf.SetAutoPageBreak(true, 18)
@@ -42,7 +52,7 @@ func GeneratePDF(input ReportInput) ([]byte, error) {
 	if err := pdf.Error(); err != nil {
 		return nil, fmt.Errorf("failed to load the report font: %w", err)
 	}
-	tr := translator(func(s string) string { return s })
+	tr := translator(pdfText)
 
 	classification := strings.ToUpper(strings.TrimSpace(input.Classification))
 	if classification == "" {
@@ -80,6 +90,7 @@ func GeneratePDF(input ReportInput) ([]byte, error) {
 	pdf.Ln(4)
 
 	// Engagement details.
+	at("the engagement details")
 	sectionHeading(pdf, tr, "Engagement Details")
 	for _, row := range [][2]string{
 		{"Client", input.Campaign.ClientName},
@@ -130,6 +141,7 @@ func GeneratePDF(input ReportInput) ([]byte, error) {
 			bodyText(pdf, tr, "No findings recorded for this campaign.")
 		}
 		for i, f := range input.Findings {
+			at(fmt.Sprintf("finding %d %q", i+1, f.Title))
 			renderFinding(pdf, tr, i+1, f, input.IncludePOC, input.Images)
 		}
 	} else {
@@ -138,6 +150,7 @@ func GeneratePDF(input ReportInput) ([]byte, error) {
 		if len(input.Findings) == 0 {
 			bodyText(pdf, tr, "No findings recorded for this campaign.")
 		}
+		at("the findings summary")
 		for i, f := range input.Findings {
 			line := fmt.Sprintf("%d. %s  [%s]", i+1, f.Title, strings.ToUpper(f.Severity))
 			if f.CVSSScore > 0 {
@@ -148,6 +161,7 @@ func GeneratePDF(input ReportInput) ([]byte, error) {
 	}
 
 	// Retest results.
+	at("the retest results")
 	if input.ShowRetests() {
 		pdf.Ln(4)
 		sectionHeading(pdf, tr, fmt.Sprintf("Retest Results (%d)", len(input.Retests)))
@@ -183,6 +197,7 @@ func GeneratePDF(input ReportInput) ([]byte, error) {
 		}
 	}
 
+	at("the final assembly of the report")
 	var buf bytes.Buffer
 	if err := pdf.Output(&buf); err != nil {
 		return nil, fmt.Errorf("render pdf: %w", err)
