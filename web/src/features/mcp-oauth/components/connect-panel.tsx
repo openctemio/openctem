@@ -61,6 +61,11 @@ interface ConnectPanelProps {
   keyDialogOpen: boolean
   onKeyDialogOpenChange: (open: boolean) => void
   canWriteKeys: boolean
+  /**
+   * The organization's MCP policy is Off (known to those who read it): the
+   * test and the key dialog say every MCP request is refused until it is on.
+   */
+  mcpOff?: boolean
 }
 
 /**
@@ -72,6 +77,7 @@ export function ConnectPanel({
   keyDialogOpen,
   onKeyDialogOpenChange,
   canWriteKeys,
+  mcpOff = false,
 }: ConnectPanelProps) {
   const { t } = useTranslation()
   const permissionLabel = usePermissionLabel()
@@ -173,7 +179,7 @@ export function ConnectPanel({
               'If your {product} API is on a different host, replace the URL accordingly.'
             )}
           </p>
-          <ConnectionTest />
+          <ConnectionTest mcpOff={mcpOff} />
           <Button asChild variant="link" className="h-auto p-0 whitespace-normal text-start">
             <Link href="/settings/me/connected-apps">
               {t('mcp.connect.yourConnections', 'See and disconnect your connected applications')}
@@ -296,6 +302,19 @@ export function ConnectPanel({
           </DialogHeader>
           <DialogBody>
             <div className="space-y-4">
+              {mcpOff && (
+                <p
+                  role="note"
+                  className="flex items-start gap-2 rounded-md border p-3 text-sm"
+                  data-testid="mcp-key-off"
+                >
+                  <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden />
+                  {t(
+                    'mcp.key.offWarning',
+                    'MCP is turned off for this organization: the server refuses this key until an owner turns MCP on under Policy.'
+                  )}
+                </p>
+              )}
               <div className="space-y-2">
                 <Label htmlFor="mcp-key-purpose">{t('mcp.key.purpose', 'Purpose')}</Label>
                 <Select value={preset} onValueChange={(v) => handlePresetChange(v as PresetId)}>

@@ -793,7 +793,9 @@ func (p *bulkPlan) applyGroupPreview(gp *GroupExceptionPreview) {
 func (s *VulnerabilityService) bulkGroupInput(plan *bulkPlan, in BulkDismissInput, sourceID shared.ID, ids []shared.ID) GroupExceptionInput {
 	return GroupExceptionInput{
 		TenantID: in.TenantID, SourceType: vulnerability.ApprovalBatchSourceSelection, SourceID: sourceID,
-		SourceLabel: plan.label, FindingIDs: ids, RequestedStatus: string(plan.status),
+		// The group names its own members, not the whole selection: some of
+		// the selection may have been decided at once (UX-043).
+		SourceLabel: bulkDismissLabel(len(ids), in.FilterSummary), FindingIDs: ids, RequestedStatus: string(plan.status),
 		ClosureReason: plan.reason.String(), Justification: in.Note, ExpiresAt: in.ExpiresAt, RequestedBy: in.UserID,
 	}
 }

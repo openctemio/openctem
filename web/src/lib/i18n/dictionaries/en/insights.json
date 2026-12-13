@@ -73,6 +73,7 @@
   "insights.maturity.contribution": "contribution",
   "insights.maturity.description": "A weighted score across your closed CTEM cycles.",
   "insights.maturity.detail.mttr_direction": "Whether time to fix went down since the last cycle (lower is better)",
+  "insights.maturity.detail.no_findings_moved": "No finding was opened or resolved this cycle, so this is not scored",
   "insights.maturity.detail.no_findings_opened": "No finding was opened this cycle, so this is not scored",
   "insights.maturity.detail.no_prior_cycle": "No earlier cycle to compare with, so this is not scored yet",
   "insights.maturity.detail.no_remediation": "No finding was fixed this cycle, so this is not scored",

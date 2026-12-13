@@ -37,6 +37,7 @@ import {
   invalidateSCMConnectionsCache,
 } from '@/features/repositories/hooks/use-repositories'
 import type { SCMConnection } from '@/features/repositories/types/repository.types'
+import { scmSyncBlockedReason } from '@/features/scm-connections/lib/azure-organization'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { useTranslation } from '@/context/i18n-provider'
@@ -286,6 +287,8 @@ export default function SCMConnectionsPage() {
               icon: GitBranch,
               onClick: () => handleSyncClick(connection),
               route: 'POST /api/v1/integrations/{id}/sync',
+              disabled: !!scmSyncBlockedReason(connection, t),
+              disabledReason: scmSyncBlockedReason(connection, t),
             },
             {
               label: t('scmIntegration.actions.test', 'Test connection'),
