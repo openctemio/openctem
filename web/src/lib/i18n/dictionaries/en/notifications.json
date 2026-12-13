@@ -3,7 +3,7 @@
   "notifications.bell.empty": "No notifications",
   "notifications.bell.label": "Notifications, {n} unread",
   "notifications.bell.labelNone": "Notifications",
-  "notifications.bell.markAllShort": "Mark read",
+  "notifications.bell.markAllShort": "Mark all read",
   "notifications.bell.viewAll": "View all notifications",
   "notifications.dialog.addDescription": "Choose a notification provider to receive security alerts",
   "notifications.dialog.addTitle": "Add notification channel",

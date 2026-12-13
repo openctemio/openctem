@@ -563,6 +563,7 @@
   "org.onboarding.adminCreatesTitle": "Organizations are created by the platform administrator",
   "org.onboarding.anotherTitle": "Another organization",
   "org.onboarding.askToJoin": "Ask to join",
+  "org.onboarding.contactAdmin": "Contact the administrator",
   "org.onboarding.createAnother": "Create another organization",
   "org.onboarding.createAnotherDesc": "A new organization is separate from the others. You can switch between organizations from the sidebar at any time.",
   "org.onboarding.createFirst": "Set up your first organization",

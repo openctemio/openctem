@@ -90,8 +90,10 @@ vi.mock('../../api/hooks', () => ({
     ...s.graph,
   }),
 }))
+const crumb = vi.hoisted(() => ({ title: vi.fn() }))
 vi.mock('@/components/layout', () => ({
   Main: ({ children }: { children: React.ReactNode }) => <main>{children}</main>,
+  useBreadcrumbTitle: crumb.title,
 }))
 vi.mock('../vex-statements-panel', () => ({ VexStatementsPanel: () => null }))
 vi.mock('../dependency-graph', () => ({ DependencyGraphView: () => <div>graph</div> }))
@@ -111,6 +113,12 @@ beforeEach(() => {
 })
 
 describe('component detail states', () => {
+  // UX-068: the breadcrumb ends with the package's name, not "Details".
+  it('names the package in the breadcrumb', () => {
+    render(<ComponentDetailView id="p1" />)
+    expect(crumb.title).toHaveBeenCalledWith('lodash')
+  })
+
   it('shows an error with retry on the Versions tab, then an empty state', async () => {
     s.versions = { error: new Error('boom') }
     const { unmount } = render(<ComponentDetailView id="p1" />)
