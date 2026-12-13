@@ -111,8 +111,11 @@ function useTopRiskColumns(): ColumnDef<TopRiskRow>[] {
         accessorKey: 'asset_name',
         enableSorting: false,
         header: t('insights.executive.colAsset', 'Asset'),
-        // Leaves a narrow table rather than run past its edge (Vietnamese).
-        meta: { dropOrder: 3 },
+        // An asset column: it keeps the asset floor even when every name on
+        // the page is short (as plain text it followed its content and came
+        // out a pixel under the readable width on some data). It still leaves
+        // a narrow table rather than run past its edge (Vietnamese).
+        meta: { kind: 'asset', label: t('insights.executive.colAsset', 'Asset'), dropOrder: 3 },
         cell: ({ row }) => (
           <span
             data-cut-tooltip=""
