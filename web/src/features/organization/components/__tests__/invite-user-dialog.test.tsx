@@ -119,6 +119,40 @@ describe('InviteUserDialog', () => {
     expect(onInvited).toHaveBeenCalled()
   })
 
+  // UX-176: the link is shown once, so Escape before Copy asks first.
+  it('asks before closing the link view when the link was not copied', async () => {
+    mockCreate.mockResolvedValue({
+      id: 'inv2',
+      email: 'ann@co.com',
+      role: 'member',
+      role_ids: ['r-viewer'],
+      token: 'raw-token-def',
+      invited_by: 'u1',
+      expires_at: '2026-10-08T00:00:00Z',
+      created_at: '2026-10-01T00:00:00Z',
+      pending: true,
+    })
+    const onOpenChange = vi.fn()
+    render(<InviteUserDialog tenantSlug="acme" open onOpenChange={onOpenChange} />)
+    await fillAndSend()
+    expect(await screen.findByText('Invitation created')).toBeInTheDocument()
+    await userEvent.keyboard('{Escape}')
+    expect(await screen.findByText('Close without copying the link?')).toBeInTheDocument()
+    expect(onOpenChange).not.toHaveBeenCalledWith(false)
+  })
+
+  it('starts from the address typed in Add user (UX-355)', () => {
+    render(
+      <InviteUserDialog
+        tenantSlug="acme"
+        open
+        onOpenChange={vi.fn()}
+        initialEmail="bob@example.com"
+      />
+    )
+    expect(screen.getByLabelText(/email/i)).toHaveValue('bob@example.com')
+  })
+
   it('says the invitation was emailed when the response has no token', async () => {
     mockCreate.mockResolvedValue({
       id: 'inv1',

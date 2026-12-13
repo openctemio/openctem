@@ -12,6 +12,7 @@ import { useEffect, useId, useMemo, useState } from 'react'
 import { Plus, X } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { DisabledReason } from '@/components/ui/disabled-reason'
 import { Checkbox } from '@/components/ui/checkbox'
 import {
   Dialog,
@@ -127,12 +128,22 @@ export function ApprovalRuleEditor({ open, rule, onOpenChange, onSave }: Approva
           validClock(w.end, true) &&
           w.start < (w.end === '24:00' ? '24:01' : w.end)
       ))
-  const valid =
-    draft.name.trim().length > 0 &&
-    q.approvals >= 1 &&
-    q.approvals <= 2 &&
-    hoursValid &&
-    (q.validity !== 'days' || ((q.validity_days ?? 0) >= 1 && (q.validity_days ?? 0) <= 365))
+  // What is still missing, said beside the disabled Save and Try it (UX-088):
+  // the first problem only, in the order of the form.
+  const missing =
+    draft.name.trim().length === 0
+      ? t('scans.ruleEditor.missing.name', 'Give the rule a name first.')
+      : !hoursValid
+        ? t(
+            'scans.ruleEditor.missing.hours',
+            'Fix the hours: each window needs days and a start before its end.'
+          )
+        : q.approvals < 1 || q.approvals > 2
+          ? t('scans.ruleEditor.missing.approvals', 'Ask for one or two approvals.')
+          : q.validity === 'days' && !((q.validity_days ?? 0) >= 1 && (q.validity_days ?? 0) <= 365)
+            ? t('scans.ruleEditor.missing.validity', 'An approval stays valid for 1 to 365 days.')
+            : undefined
+  const valid = !missing
 
   const editorOf = (kind: ConditionKind) => {
     const label = t(`scans.ruleEditor.kind.${kind}`, kind)
@@ -622,18 +633,43 @@ export function ApprovalRuleEditor({ open, rule, onOpenChange, onSave }: Approva
           {testing ? (
             <ApprovalRuleTester rules={[{ ...draft, enabled: true, monitor: false }]} />
           ) : (
-            <Button variant="outline" onClick={() => setTesting(true)} disabled={!valid}>
-              {t('scans.ruleEditor.tryIt', 'Try it on existing scans')}
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              <DisabledReason reason={missing}>
+                <Button
+                  variant="outline"
+                  onClick={() => setTesting(true)}
+                  disabled={!valid}
+                  aria-describedby={missing ? 'rule-editor-missing' : undefined}
+                >
+                  {t('scans.ruleEditor.tryIt', 'Try it on existing scans')}
+                </Button>
+              </DisabledReason>
+            </div>
           )}
         </DialogBody>
         <DialogFooter>
+          {missing && (
+            <p
+              id="rule-editor-missing"
+              role="status"
+              className="text-xs text-muted-foreground sm:me-auto sm:self-center"
+              data-testid="rule-editor-missing"
+            >
+              {missing}
+            </p>
+          )}
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             {t('common.cancel')}
           </Button>
-          <Button onClick={() => onSave({ ...draft, name: draft.name.trim() })} disabled={!valid}>
-            {t('scans.ruleEditor.save', 'Save rule')}
-          </Button>
+          <DisabledReason reason={missing}>
+            <Button
+              onClick={() => onSave({ ...draft, name: draft.name.trim() })}
+              disabled={!valid}
+              aria-describedby={missing ? 'rule-editor-missing' : undefined}
+            >
+              {t('scans.ruleEditor.save', 'Save rule')}
+            </Button>
+          </DisabledReason>
         </DialogFooter>
       </DialogContent>
     </Dialog>

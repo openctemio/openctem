@@ -124,9 +124,13 @@ describe('Connect a CI provider', () => {
     ).toBeChecked()
     expect(within(dialog).getByRole('radio', { name: /only protected branches/i })).toBeChecked()
     expect(within(dialog).getByText(/one configuration covers many groups/i)).toBeVisible()
-    // Nothing named yet: no scope note. Once projects are named, the step says
-    // that connecting also adds them to the scope, before the person confirms.
-    expect(within(dialog).queryByTestId('ci-connect-scope-note')).not.toBeInTheDocument()
+    // The step says from the start that connecting also adds the named
+    // projects to the scope, before the person confirms (UX-167), and why
+    // Connect is off while nothing is named.
+    expect(within(dialog).getByTestId('ci-connect-scope-note')).toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: /^connect$/i })).toHaveAccessibleDescription(
+      'Name at least one owner, group or project first.'
+    )
     const groups = within(dialog).getByLabelText(/^group$/i)
     await userEvent.type(groups, 'acme{enter}beta/team{enter}')
     expect(within(dialog).getByTestId('ci-connect-scope-note')).toHaveTextContent(

@@ -125,7 +125,12 @@ export function useVulnActions(onDone?: () => void) {
     [can, remediationEnabled]
   )
 
-  const [task, setTask] = useState<{ query: string; ignored: string[]; title: string } | null>(null)
+  const [task, setTask] = useState<{
+    query: string
+    ignored: string[]
+    title: string
+    names?: string[]
+  } | null>(null)
   const [exception, setException] = useState<VulnSelection | null>(null)
   const [retest, setRetest] = useState<VulnSelection | null>(null)
   const [busy, setBusy] = useState(false)
@@ -133,9 +138,9 @@ export function useVulnActions(onDone?: () => void) {
   const createTask = useCallback(async (sel: VulnSelection, title: string) => {
     try {
       const q = await taskQueryApi.fromFilters(selectionTaskParams(sel))
-      setTask({ ...q, title })
+      setTask({ ...q, title, names: sel.cveIds })
     } catch {
-      setTask({ query: '', ignored: [], title })
+      setTask({ query: '', ignored: [], title, names: sel.cveIds })
     }
   }, [])
 
@@ -214,6 +219,7 @@ export function useVulnActions(onDone?: () => void) {
           initialQuery={task.query}
           initialTitle={task.title}
           ignoredFilters={task.ignored}
+          selectionNames={task.names}
         />
       )}
       {target && (
