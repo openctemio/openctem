@@ -262,12 +262,12 @@ export default function AdminApprovalsPage() {
                   <p>
                     {t(
                       'admin.approvals.offBody',
-                      'No other super admin can approve, so these actions run on your confirmation alone. Each one is recorded as critical in the admin activity log and e-mailed to every administrator. Add a second named super admin to turn approvals on; emergency access accounts do not count, because their credentials are often held by the same people.'
+                      'No other platform owner can approve, so these actions run on your confirmation alone. Each one is recorded as critical in the admin activity log and e-mailed to every administrator. Add a second named platform owner to turn approvals on; emergency access accounts do not count, because their credentials are often held by the same people.'
                     )}
                   </p>
                   <Button asChild size="sm" variant="outline">
                     <Link href="/security/administrators">
-                      {t('admin.approvals.addAdmin', 'Add a super admin')}
+                      {t('admin.approvals.addAdmin', 'Add a platform owner')}
                     </Link>
                   </Button>
                 </AlertDescription>
@@ -306,7 +306,7 @@ export default function AdminApprovalsPage() {
               <p className="text-sm text-muted-foreground">
                 {t(
                   'admin.approvals.onBody',
-                  '{count} super admins can approve. A request lasts {hours} hours; once approved, the person who asked repeats the action and the approval is used up.',
+                  '{count} platform owners can approve. A request lasts {hours} hours; once approved, the person who asked repeats the action and the approval is used up.',
                   { count: data.four_eyes.approvers, hours: data.ttl_hours }
                 )}
               </p>

@@ -108,7 +108,7 @@ describe('OrganizationAuditChainPanel', () => {
     render(<OrganizationAuditChainPanel tenantId="t1" orgName="Acme" canRebaseline={false} />)
     expect(screen.getByText(/all explained by a known hashing defect/i)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Rebaseline' })).toBeDisabled()
-    expect(screen.getByText(/requires a super admin/i)).toBeInTheDocument()
+    expect(screen.getByText(/requires a platform owner/i)).toBeInTheDocument()
   })
 
   it('needs the organization name and a 6-digit code, then sends the reviewed fingerprint', async () => {

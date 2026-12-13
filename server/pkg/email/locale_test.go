@@ -186,3 +186,27 @@ func TestFormatHelpersPerLocale(t *testing.T) {
 		t.Errorf("en date = %q", got)
 	}
 }
+
+// UX-358: the set-password mail of an organization's first owner says the
+// administrator of the installation created the organization for them, not
+// that "an administrator of" the brand-new organization made the account.
+func TestAccountSetup_FirstOwnerWording(t *testing.T) {
+	e := NewTemplateEngine()
+	for _, c := range []struct {
+		locale, want, not string
+	}{
+		{LocaleEN, "The administrator of this App installation created", "An administrator of"},
+		{LocaleVI, "Quản trị viên của hệ thống App này đã tạo", "Một quản trị viên của"},
+	} {
+		_, body, err := e.Render(TemplateAccountSetup, AccountSetupData{
+			UserName: "Linh", TeamName: "Example Org", SetupURL: "https://x/s", ExpiresIn: "1 hour",
+			AppName: "App", FirstOwner: true, Lang: Lang{Locale: c.locale},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(body, c.want) || strings.Contains(body, c.not) {
+			t.Errorf("%s first-owner body: want %q, not %q", c.locale, c.want, c.not)
+		}
+	}
+}

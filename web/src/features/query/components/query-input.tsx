@@ -1054,7 +1054,12 @@ function ProblemLine({
   const known = KNOWN_CODES.has(problem.code)
   const fixes = FIXABLE.has(problem.code) ? (problem.suggestions ?? []).slice(0, 3) : []
   const message =
-    (known ? t(`queryInput.problem.${problem.code}`) : t('queryInput.problem.invalid')) +
+    (problem.code === 'unknown_value' && problem.field
+      ? // Name the field (UX-054): "Not a value of severity."
+        t('queryInput.problem.unknown_value_field', undefined, { field: problem.field })
+      : known
+        ? t(`queryInput.problem.${problem.code}`)
+        : t('queryInput.problem.invalid')) +
     (DETAILED.has(problem.code) && problem.message ? ` (${problem.message})` : '') +
     (problem.code === 'unknown_value' && problem.suggestions?.length
       ? ' ' +
