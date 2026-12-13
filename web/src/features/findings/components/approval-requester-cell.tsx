@@ -7,7 +7,6 @@
  */
 
 import { useTranslation } from '@/context/i18n-provider'
-import { cn } from '@/lib/utils'
 import type { ApiApproval } from '../types'
 import { approvalRequester } from '../lib/approvals'
 
@@ -47,7 +46,7 @@ export function RequesterCell({
   switch (who.kind) {
     case 'actor':
       return (
-        <span className={cn(!inline && 'text-sm', 'text-muted-foreground')}>
+        <span className={'text-muted-foreground text-sm'}>
           {t(
             `findings.approvals.actor.${who.actor}`,
             APPROVAL_ACTOR_LABELS[who.actor] ?? who.actor
@@ -56,15 +55,13 @@ export function RequesterCell({
       )
     case 'you':
       return (
-        <span className={cn(!inline && 'text-sm', 'font-medium')}>
-          {t('findings.approvals.requesterYou', 'You')}
-        </span>
+        <span className={'text-sm font-medium'}>{t('findings.approvals.requesterYou', 'You')}</span>
       )
     case 'member':
-      return <span className={cn(!inline && 'text-sm')}>{who.name}</span>
+      return <span className={'text-sm'}>{who.name}</span>
     default:
       return (
-        <span className={cn(!inline && 'text-sm', 'text-muted-foreground')}>
+        <span className={'text-muted-foreground text-sm'}>
           {t('findings.approvals.requesterFormer', 'Former member')}
         </span>
       )
