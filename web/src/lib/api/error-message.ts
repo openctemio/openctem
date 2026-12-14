@@ -174,8 +174,43 @@ export function describeCode(
   }
 }
 
+/**
+ * The API validator's stock sentences about a field ("must be at least 2
+ * characters", server pkg/validator formatErrorMessage) and the catalog key
+ * of each, so a field error reads in the reader's language. English is the
+ * same text the API sends.
+ */
+const FIELD_REASONS: readonly [pattern: RegExp, key: string, vars: readonly string[]][] = [
+  [/^is required$/, 'required', []],
+  [/^must be at least (\d+) characters$/, 'minChars', ['n']],
+  [/^must be at most (\d+) characters$/, 'maxChars', ['n']],
+  [/^must be at least (\d+) items$/, 'minItems', ['n']],
+  [/^must be at most (\d+) items$/, 'maxItems', ['n']],
+  [/^must be at least (-?\d+(?:\.\d+)?)$/, 'min', ['n']],
+  [/^must be at most (-?\d+(?:\.\d+)?)$/, 'max', ['n']],
+  [/^must be a valid email address$/, 'email', []],
+  [/^must be a valid URL$/, 'url', []],
+  [/^must be a valid UUID$/, 'uuid', []],
+  [/^must be a valid slug \(lowercase letters, numbers, hyphens only\)$/, 'slug', []],
+  [/^must be one of: (.+)$/, 'oneOf', ['list']],
+]
+
+/**
+ * A field's validation sentence in the reader's language when it is one of
+ * the validator's stock sentences; any other sentence as it is.
+ */
+export function fieldReasonText(message: string, t: Translate): string {
+  for (const [pattern, key, names] of FIELD_REASONS) {
+    const m = pattern.exec(message)
+    if (!m) continue
+    const vars = Object.fromEntries(names.map((name, i) => [name, m[i + 1]]))
+    return t(`errors.fieldReason.${key}`, message, vars)
+  }
+  return message
+}
+
 /** Validation reasons ({field, message}[]) as one sentence, safe parts only. */
-function validationReasons(details: unknown): string | undefined {
+function validationReasons(details: unknown, t: Translate): string | undefined {
   const list = Array.isArray(details)
     ? details
     : Array.isArray((details as { errors?: unknown } | undefined)?.errors)
@@ -184,11 +219,12 @@ function validationReasons(details: unknown): string | undefined {
   if (!list) return undefined
   const reasons = (list as { field?: unknown; message?: unknown }[])
     .filter((d) => d && isSafeMessage(d.message))
-    .map((d) =>
-      typeof d.field === 'string' && d.field && !UUID.test(d.field)
-        ? `${d.field} ${d.message as string}`
-        : (d.message as string)
-    )
+    .map((d) => {
+      const reason = fieldReasonText(d.message as string, t)
+      return typeof d.field === 'string' && d.field && !UUID.test(d.field)
+        ? `${d.field} ${reason}`
+        : reason
+    })
   return reasons.length > 0 ? reasons.join('. ') : undefined
 }
 
@@ -217,8 +253,10 @@ export function apiErrorFields(err: unknown): string[] {
  * The API's own sentence about one field ("must be an http or https
  * address"), without the field name the joined description puts in front:
  * shown under that field. Undefined when the answer has no safe sentence for it.
+ * With `t`, one of the validator's stock sentences is given in the reader's
+ * language (`fieldReasonText`).
  */
-export function apiFieldMessage(err: unknown, field: string): string | undefined {
+export function apiFieldMessage(err: unknown, field: string, t?: Translate): string | undefined {
   if (!(err instanceof ApiClientError)) return undefined
   const details = err.details as { errors?: unknown } | unknown[] | undefined
   const list: unknown[] = Array.isArray(details)
@@ -230,7 +268,8 @@ export function apiFieldMessage(err: unknown, field: string): string | undefined
         : []
   const hit = list.find((d) => (d as { field?: unknown } | null)?.field === field) as
     { message?: unknown } | undefined
-  return hit && isSafeMessage(hit.message) ? hit.message : undefined
+  if (!hit || !isSafeMessage(hit.message)) return undefined
+  return t ? fieldReasonText(hit.message, t) : hit.message
 }
 
 /**
@@ -252,7 +291,7 @@ export function describeApiError(err: unknown, t: Translate, fallback?: string):
     ) {
       return { message: err.message, code: err.code }
     }
-    const reasons = validationReasons(err.details)
+    const reasons = validationReasons(err.details, t)
     if (reasons) return { message: reasons, code: err.code }
     if (isUnexpected(err)) {
       const known = err.code !== 'UNKNOWN_ERROR' ? describeCode(err.code, t) : undefined
