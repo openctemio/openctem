@@ -533,14 +533,46 @@ def add_sensor(j: Journey, b: Browser) -> str:
 # --- the first scan -----------------------------------------------------------
 
 # Why the first scan may end partial without the test failing. A step is
-# skipped when the image ships no tool for it; the sensor reports a host it
-# could not fully cover when its connection slots were full, or when its
-# recheck saw TLS fail (the test page is plain HTTP and the web tools also
+# skipped when the image ships no tool for it, or when it runs only at a
+# deeper scan depth than the workflow's default; a step is partial with
+# COVERAGE_GAPS when its tasks report gaps, each checked below. The sensor
+# reports a host it could not fully cover when its connection slots were
+# full, or when its recheck saw TLS fail (the test page is plain HTTP and the web tools also
 # try HTTPS). Anything else (a refused or out-of-policy target, a blocked
 # host, a failed step) fails the test.
-EXPECTED_STEP_SKIP = re.compile(r"no installed tool|not installed|no tool|NO_TOOL|TOOL_MISSING|no compatible|incompatible", re.I)
+EXPECTED_STEP_SKIP = re.compile(r"when a tool that runs \S+ is installed|runs at \w+ depth or deeper", re.I)
 EXPECTED_GAPS = {"slots_full"}
 EXPECTED_GAP_CAUSES = {"tls_failed"}
+
+
+def classify_run(r: dict) -> tuple[list[str], list[str]]:
+    """Every reason a finished run gives for not being complete, and those
+    the first day does not expect (see above)."""
+    status = r.get("status")
+    reasons: list[str] = []
+    unexpected: list[str] = []
+    for st in r.get("scan_run_steps") or []:
+        if st.get("status") in ("completed", "succeeded", "success"):
+            continue
+        why = st.get("skip_reason") or st.get("error_code") or st.get("error_message") or ""
+        reasons.append("step %s (%s): %s %s" % (st.get("step_key"), st.get("tool") or "-", st.get("status"), why))
+        if not ((st.get("status") == "skipped" and EXPECTED_STEP_SKIP.search(why)) or
+                (st.get("status") == "partial" and why == "COVERAGE_GAPS")):
+            unexpected.append(reasons[-1])
+    for t in r.get("tasks") or []:
+        for g in t.get("coverage_gaps") or []:
+            reasons.append("gap %s: %s%s" % (g.get("host"), g.get("reason"), "/" + g["cause"] if g.get("cause") else ""))
+            if not (g.get("reason") in EXPECTED_GAPS or g.get("cause") in EXPECTED_GAP_CAUSES):
+                unexpected.append(reasons[-1])
+        for k in t.get("skipped_targets") or []:
+            reasons.append("skipped %s: %s" % (k.get("target"), k.get("reason")))
+            unexpected.append(reasons[-1])
+    if status not in ("completed", "partial"):
+        reasons.append("run: %s" % (r.get("error_message") or status))
+    elif status == "partial" and not reasons:
+        # Partial with no reason the run shows is itself a defect to report.
+        unexpected.append("run: partial without a step, gap or skipped target (%s)" % r.get("error_message", ""))
+    return reasons, unexpected
 
 
 def first_scan(j: Journey, b: Browser):
@@ -573,27 +605,7 @@ def first_scan(j: Journey, b: Browser):
     status = r.get("status")
     j.scan_steps = [{"step": st.get("step_key"), "tool": st.get("tool"), "status": st.get("status")}
                     for st in r.get("scan_run_steps") or []]
-    reasons, unexpected = [], []
-    for st in r.get("scan_run_steps") or []:
-        if st.get("status") in ("completed", "succeeded", "success"):
-            continue
-        why = st.get("skip_reason") or st.get("error_code") or st.get("error_message") or ""
-        reasons.append("step %s (%s): %s %s" % (st.get("step_key"), st.get("tool") or "-", st.get("status"), why))
-        if not (st.get("status") == "skipped" and EXPECTED_STEP_SKIP.search(why)):
-            unexpected.append(reasons[-1])
-    for t in r.get("tasks") or []:
-        for g in t.get("coverage_gaps") or []:
-            reasons.append("gap %s: %s%s" % (g.get("host"), g.get("reason"), "/" + g["cause"] if g.get("cause") else ""))
-            if not (g.get("reason") in EXPECTED_GAPS or g.get("cause") in EXPECTED_GAP_CAUSES):
-                unexpected.append(reasons[-1])
-        for k in t.get("skipped_targets") or []:
-            reasons.append("skipped %s: %s" % (k.get("target"), k.get("reason")))
-            unexpected.append(reasons[-1])
-    if status not in ("completed", "partial"):
-        reasons.append("run: %s" % (r.get("error_message") or status))
-    elif status == "partial" and not reasons:
-        # Partial with no reason the run shows is itself a defect to report.
-        unexpected.append("run: partial without a step, gap or skipped target (%s)" % r.get("error_message", ""))
+    reasons, unexpected = classify_run(r)
     j.scan = {"workflow": web.get("name"), "status": status, "reasons": reasons, "steps": j.scan_steps}
     for x in reasons:
         log("scan: " + x)
