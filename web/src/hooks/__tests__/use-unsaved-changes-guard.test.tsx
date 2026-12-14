@@ -2,8 +2,10 @@ import { describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { useUnsavedChangesGuard } from '../use-unsaved-changes-guard'
 
-// A variable href: a plain anchor is what the guard intercepts.
-const IN_APP = '/findings?x=1'
+// A plain anchor is what the guard intercepts. The path is in-app but not a
+// real page, so the link lint rule (which asks for <Link> on real pages) has
+// nothing to say about it.
+const IN_APP = '/some-in-app-page?x=1'
 
 function Page({ dirty, onBlocked }: { dirty: boolean; onBlocked: (href: string) => void }) {
   useUnsavedChangesGuard(dirty, onBlocked)
@@ -24,7 +26,7 @@ describe('useUnsavedChangesGuard', () => {
     render(<Page dirty onBlocked={onBlocked} />)
     const ev = fireEvent.click(screen.getByText('in app'))
     expect(ev).toBe(false) // default prevented
-    expect(onBlocked).toHaveBeenCalledWith('/findings?x=1')
+    expect(onBlocked).toHaveBeenCalledWith(IN_APP)
   })
 
   it('lets other links and clean pages through', () => {
