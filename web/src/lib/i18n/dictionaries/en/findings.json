@@ -2336,6 +2336,7 @@
   "findings.severityRequest.rejectReason": "Reason for rejecting",
   "findings.severityRequest.rejected": "Severity request rejected",
   "findings.severityRequest.withdraw": "Withdraw",
+  "findings.severitySelect.cvss": "CVSS {score}",
   "findings.severitySelect.none": "None",
   "findings.signals.criticalAsset": "Critical asset",
   "findings.signals.epss": "EPSS {score}",

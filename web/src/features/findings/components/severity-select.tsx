@@ -38,7 +38,11 @@ interface SeveritySelectProps {
   loading?: boolean
   /** `sm` (default) the kit's small control; `compact` a table cell's chip. */
   size?: TriageControlSize
-  /** Show CVSS score next to severity */
+  /**
+   * The finding's own CVSS base score, shown named ("CVSS 8.0") so the level
+   * and the number never read as one value. Not the score of the finding's
+   * CVE: that belongs with the CVE, not beside this finding's severity.
+   */
   cvss?: number
   /** Show check mark for current selection */
   showCheck?: boolean
@@ -58,6 +62,7 @@ export function SeveritySelect({
 }: SeveritySelectProps) {
   const { t } = useTranslation()
   const currentConfig = SEVERITY_CONFIG[value]
+  const own = knownCvss(cvss)
   const isProcessingRef = useRef(false)
 
   // Debounced onChange to prevent race conditions
@@ -93,8 +98,10 @@ export function SeveritySelect({
             <Shield className="me-1 h-3 w-3" />
           ) : null}
           {severityLabel(t, value, currentConfig.label)}
-          {knownCvss(cvss) !== undefined && (
-            <span className="ms-1 font-mono text-meta">({cvss})</span>
+          {own !== undefined && (
+            <span className="ms-1 text-meta font-normal tabular-nums" data-testid="severity-cvss">
+              {t('findings.severitySelect.cvss', 'CVSS {score}', { score: own.toFixed(1) })}
+            </span>
           )}
           {!disabled && <ChevronDown className="ms-1 h-3 w-3" />}
         </Button>
