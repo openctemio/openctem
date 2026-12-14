@@ -20,6 +20,10 @@ const dict: Dictionary = {
   'serverText.reason.held': 'held by {who}',
   'serverText.wrap.body': 'Because {reason}.',
   'serverText.digest.body': '{lines}',
+  'serverText.changes': '{lines}',
+  'serverText.loosened.body': '{who} changed the security settings: {what}.',
+  'serverText.change.mfa_off': 'two-factor no longer required',
+  'serverText.change.stepup_looser': 're-verification asked less often',
   'serverText.dashed.body': '- {count} new exposures',
   'org.role.admin': 'Admin',
   'assetCoverage.capability.capture.screenshot': 'Screenshots',
@@ -66,6 +70,26 @@ describe('serverText', () => {
     expect(serverText(t, 'en', digest, 'x', 'body')).toBe('- Because held by Ann.\n- held by Bo')
     const badLine = { code: 'digest', params: { lines: [nested, 'text'] } }
     expect(serverText(t, 'en', badLine, 'x', 'body')).toBe('x')
+  })
+
+  // UX-378: a list that is a value inside a sentence. One change reads on
+  // with no list dash in the middle of the sentence; several are a list.
+  it('writes one nested line as part of the sentence, several as a list', () => {
+    const notice = (codes: string[]) => ({
+      code: 'loosened',
+      params: {
+        who: 'Ann',
+        what: { code: 'changes', params: { lines: codes.map((code) => ({ code })) } },
+      },
+    })
+    expect(serverText(t, 'en', notice(['change.stepup_looser']), 'x', 'body')).toBe(
+      'Ann changed the security settings: re-verification asked less often.'
+    )
+    expect(
+      serverText(t, 'en', notice(['change.stepup_looser', 'change.mfa_off']), 'x', 'body')
+    ).toBe(
+      'Ann changed the security settings:\n- re-verification asked less often\n- two-factor no longer required.'
+    )
   })
 
   // UX-014 / UX-363: a digest line written as "- ..." is dashed once, and a

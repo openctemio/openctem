@@ -46,11 +46,42 @@ describe('WorkflowPreviewBody', () => {
   it('shows each step with its capability, tier, tool and sensors', () => {
     render(<WorkflowPreviewBody preview={base} />)
     expect(screen.getByText('Every step can run.')).toBeInTheDocument()
-    expect(screen.getByText('discover.subdomains@1')).toBeInTheDocument()
+    // The step is named; its capability id is on hover, not printed.
+    expect(screen.queryByText('discover.subdomains@1')).toBeNull()
+    expect(screen.getByText('1. Subdomain discovery')).toHaveAttribute(
+      'title',
+      'discover.subdomains@1'
+    )
     expect(screen.getByText('T0')).toBeInTheDocument()
     expect(screen.getByText('picks subfinder')).toBeInTheDocument()
     expect(screen.getByText('ready, 2/2 online')).toBeInTheDocument()
     expect(screen.getByText(/3 targets resolved, 1 excluded by scope/)).toBeInTheDocument()
+  })
+
+  it('gives no green all-clear while a target can never be scanned', () => {
+    render(
+      <WorkflowPreviewBody
+        preview={{
+          ...base,
+          targets: {
+            ...base.targets,
+            error: { code: 'SCAN_WINDOW_NEVER_OPENS', message: 'never' },
+            windows: {
+              governed: true,
+              total: 1,
+              waiting_count: 0,
+              never_count: 1,
+              never: [{ target: 'app.example.com', blocking: [] }],
+            },
+          },
+        }}
+      />
+    )
+    expect(
+      screen.getByText(/1 target can never be scanned under its scan windows/)
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Every step can run.')).toBeNull()
+    expect(screen.queryByTestId('preview-all-clear')).toBeNull()
   })
 
   it('shows what the trigger would refuse with, and the targets that wait for a scan window', () => {
