@@ -3035,7 +3035,7 @@
   "scans.targetsStep.nextBlockedOne": "Hãy sửa hoặc xóa đích bị chặn để tiếp tục.",
   "scans.targetsStep.nextBlockedUnresolvedMany": "Không tên nào trong {count} tên phân giải được trong DNS. Hãy sửa bản ghi hoặc xóa chúng để tiếp tục.",
   "scans.targetsStep.nextBlockedUnresolvedOne": "Tên này không phân giải được trong DNS. Hãy sửa bản ghi hoặc xóa nó để tiếp tục.",
-  "scans.targetsStep.partial": "{count, plural, other {# đích bị chặn sẽ được bỏ qua khi quét chạy. Bước Xem lại liệt kê chúng.}}",
+  "scans.targetsStep.partial": "{count, plural, =1 {Đích bị chặn sẽ được bỏ qua khi quét chạy. Bước Xem lại liệt kê đích đó.} other {# đích bị chặn sẽ được bỏ qua khi quét chạy. Bước Xem lại liệt kê chúng.}}",
   "scans.targetsStep.pasteList": "Dán hoặc tải lên danh sách",
   "scans.targetsStep.pickerDescription": "Chọn tài sản trong kho hoặc nhóm tài sản để quét.",
   "scans.targetsStep.pickerDescriptionScope": "Chọn tài sản trong kho, nhóm tài sản hoặc mục trong phạm vi để quét.",
