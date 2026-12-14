@@ -186,6 +186,30 @@ describe('CreateTaskFromQueryDialog', () => {
     )
   })
 
+  // UX-384: the suggested name uses the fields' display labels, the words of
+  // the filter chips, not the internal names of the server's description.
+  it('names the task with the display labels of the query fields', async () => {
+    vi.mocked(queryApi.parse).mockResolvedValueOnce({
+      entity: 'findings',
+      valid: true,
+      form: 'long',
+      text: 'severity=critical kev=true',
+      query: 'findings where severity = critical and is_in_kev = true',
+      chips: [
+        { kind: 'condition', field: 'severity', op: 'in', values: ['critical'], text: '' },
+        { kind: 'condition', field: 'is_in_kev', op: 'eq', values: [true], text: '' },
+      ],
+      advanced: false,
+      problems: [],
+    })
+    await openAndPreview(
+      preview({ description: 'Count of findings where severity is critical and is_in_kev is true' })
+    )
+    const title = (screen.getByLabelText('Task title') as HTMLInputElement).value
+    expect(title).toBe('Fix findings where severity is Critical and known exploited (KEV) is Yes')
+    expect(title).not.toContain('is_in_kev')
+  })
+
   it('says why Create is off when no finding can join', async () => {
     await openAndPreview(preview({ claimable: 0 }))
     const create = screen.getByRole('button', { name: 'Create task' })
