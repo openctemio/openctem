@@ -116,6 +116,26 @@ describe('GroupExceptionSheet', () => {
     expect(screen.getByText('0 of 2 approvals')).toBeInTheDocument()
   })
 
+  // UX-236: one figure for how many findings wait, in the heading under the
+  // title, above the list and on the button, after one was left out.
+  it('names a selection by the findings still waiting everywhere in the sheet', () => {
+    state.batch = {
+      ...pendingBatch,
+      source_type: 'selection',
+      source_id: 's-1',
+      source_title: '2 findings',
+      approvals_required: 1,
+      pending_count: 1,
+      members: [pendingBatch.members[0], { ...pendingBatch.members[1], status: 'rejected' }],
+    }
+    renderSheet()
+    expect(screen.queryByText(/2 findings/)).not.toBeInTheDocument()
+    expect(screen.getByText('1 selected finding')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: /selected finding/ })).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: '1 finding' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Approve 1 finding' })).toBeInTheDocument()
+  })
+
   it('records a sign-off while more are needed', async () => {
     const user = userEvent.setup()
     api.approve.mockResolvedValue({ ...pendingBatch, approvals_collected: 1 })

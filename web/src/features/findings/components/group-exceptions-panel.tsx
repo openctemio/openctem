@@ -59,7 +59,7 @@ import {
   type ApprovalBatch,
   type ApprovalBatchMember,
 } from '../api/use-approval-batches'
-import { waitingMemberCount } from '../lib/group-exception-count'
+import { selectionLabelFilter, waitingMemberCount } from '../lib/group-exception-count'
 import type { ApprovalStatus } from '../types/finding.types'
 import { approveErrorOutcome, approveResultOutcome, kindLabel } from '../lib/approval-policy'
 import { closureReasonLabel } from '../lib/closure'
@@ -95,7 +95,7 @@ const CVE_IN_LABEL = /CVE-\d{4}-\d{4,19}/g
  */
 export function batchSourceHref(
   batch: Pick<ApprovalBatch, 'source_type' | 'source_id' | 'source_title'>
-): string {
+): string | null {
   if (batch.source_type === 'vulnerability_selection') {
     const cves = (batch.source_title ?? '').match(CVE_IN_LABEL) ?? []
     if (cves.length === 1) return `/vulnerabilities/${encodeURIComponent(cves[0])}`
@@ -103,15 +103,39 @@ export function batchSourceHref(
       ? `/vulnerabilities?cve_id=${encodeURIComponent(cves.join(','))}`
       : '/vulnerabilities'
   }
+  // A selection of findings has no page of its own: its findings are listed
+  // in the group's sheet.
+  if (batch.source_type === 'selection') return null
   return `/remediation/tasks/${encodeURIComponent(batch.source_id)}`
 }
 
-function batchSourceTitle(batch: ApprovalBatch, t: Translate): string {
+/**
+ * The name of a group exception: its task's title, the CVE ids it was asked
+ * on, or for a selection of findings how many of them the decision still
+ * changes (never the number selected when it was asked, which goes stale as
+ * soon as one is left out).
+ */
+export function batchSourceTitle(batch: ApprovalBatch, t: Translate): string {
   if (batch.source_type === 'vulnerability_selection') {
     return (
       batch.source_title ||
       t('findingApprovals.group.untitledSelection', 'Selected vulnerabilities')
     )
+  }
+  const filter = batch.source_type === 'selection' ? selectionLabelFilter(batch.source_title) : null
+  if (filter !== null) {
+    const count = waitingMemberCount(batch)
+    return filter
+      ? t(
+          'findingApprovals.group.selectionTitleFiltered',
+          '{count, plural, one {# selected finding} other {# selected findings}}, filter: {filter}',
+          { count, filter }
+        )
+      : t(
+          'findingApprovals.group.selectionTitle',
+          '{count, plural, one {# selected finding} other {# selected findings}}',
+          { count }
+        )
   }
   return batch.source_title || t('findingApprovals.group.untitledTask', 'Remediation task')
 }
@@ -204,15 +228,28 @@ export function GroupExceptionsPanel({
         meta: meta({ kind: 'name', pin: 'start', label: label.source }),
         header: label.source,
         enableHiding: false,
-        cell: ({ row }) => (
-          <Link
-            href={batchSourceHref(row.original)}
-            className="block truncate text-sm font-medium hover:underline"
-            title={batchSourceTitle(row.original, t)}
-          >
-            {batchSourceTitle(row.original, t)}
-          </Link>
-        ),
+        cell: ({ row }) => {
+          const href = batchSourceHref(row.original)
+          const title = batchSourceTitle(row.original, t)
+          return href ? (
+            <Link
+              href={href}
+              className="block truncate text-sm font-medium hover:underline"
+              title={title}
+            >
+              {title}
+            </Link>
+          ) : (
+            <button
+              type="button"
+              onClick={() => onOpenChange(row.original.id)}
+              className="block max-w-full truncate text-left text-sm font-medium hover:underline"
+              title={title}
+            >
+              {title}
+            </button>
+          )
+        },
       },
       {
         id: 'status',
@@ -393,6 +430,7 @@ export function GroupExceptionSheet({
   // The findings the decision still changes: a member left out is no longer
   // part of it (the group's member_count keeps every member it started with).
   const waiting = batch ? waitingMemberCount(batch) : 0
+  const sourceHref = batch ? batchSourceHref(batch) : null
 
   const after = async () => {
     await Promise.all([mutate(), onDecided?.()])
@@ -529,9 +567,13 @@ export function GroupExceptionSheet({
             <SheetTitle>{t('findingApprovals.group.sheetTitle', 'Group exception')}</SheetTitle>
             <SheetDescription>
               {batch ? (
-                <Link href={batchSourceHref(batch)} className="hover:underline">
-                  {batchSourceTitle(batch, t)}
-                </Link>
+                sourceHref ? (
+                  <Link href={sourceHref} className="hover:underline">
+                    {batchSourceTitle(batch, t)}
+                  </Link>
+                ) : (
+                  batchSourceTitle(batch, t)
+                )
               ) : (
                 t('findingApprovals.group.loading', 'Loading…')
               )}
