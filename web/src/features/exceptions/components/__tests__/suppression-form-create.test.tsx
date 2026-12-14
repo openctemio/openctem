@@ -68,7 +68,7 @@ describe('SuppressionFormDialog create', () => {
     await userEvent.click(screen.getByRole('button', { name: /create exception/i }))
     expect(create).not.toHaveBeenCalled()
     expect(screen.getByText('Choose a reason.')).toBeInTheDocument()
-    expect(screen.getByText('Say why the rule is safe.')).toBeInTheDocument()
+    expect(screen.getByText('Say why the exception is safe.')).toBeInTheDocument()
     expect(screen.getByLabelText(/^Reason/)).toHaveAttribute('aria-invalid', 'true')
   })
 

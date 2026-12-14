@@ -92,12 +92,12 @@ export function SuppressionDetailSheet({
     icon: Hash,
     onSelect: () => {
       copyToClipboard(rule.id)
-      toast.success(t('exceptions.detail.idCopied', 'Rule ID copied to clipboard'))
+      toast.success(t('exceptions.detail.idCopied', 'Exception ID copied to clipboard'))
     },
   })
   if (canDelete && onDelete) {
     menu.push({
-      label: t('exceptions.detail.delete', 'Delete rule'),
+      label: t('exceptions.detail.delete', 'Delete exception'),
       icon: Trash2,
       destructive: true,
       separatorBefore: true,
@@ -162,7 +162,7 @@ export function SuppressionDetailSheet({
           <DetailCallout
             tone="warning"
             icon={AlertTriangle}
-            title={t('exceptions.detail.reviewTitle', 'Review this rule')}
+            title={t('exceptions.detail.reviewTitle', 'Review this exception')}
             actions={
               canApprove && onReviewed ? (
                 <Button size="sm" variant="outline" onClick={() => onReviewed(rule)}>
@@ -174,7 +174,7 @@ export function SuppressionDetailSheet({
           >
             {t(
               'exceptions.detail.reviewBody',
-              'This rule had no end date. It was given one ({when}). Check whether it should still suppress findings; to keep it after that date, submit a new rule.',
+              'This exception had no end date. It was given one ({when}). Check whether it should still suppress findings; to keep it after that date, submit a new exception.',
               { when: relative(rule.expires_at, locale) }
             )}
           </DetailCallout>
@@ -183,7 +183,7 @@ export function SuppressionDetailSheet({
           <DetailCallout
             tone="info"
             icon={ShieldQuestion}
-            title={t('exceptions.detail.cannotApproveTitle', 'You cannot approve this rule')}
+            title={t('exceptions.detail.cannotApproveTitle', 'You cannot approve this exception')}
           >
             <span id="suppression-approve-refusal">{refusal}</span>
           </DetailCallout>
@@ -196,7 +196,7 @@ export function SuppressionDetailSheet({
           >
             {t(
               'exceptions.detail.waitingBody',
-              'The rule suppresses nothing until someone with the approve permission accepts it.'
+              'The exception suppresses nothing until someone with the approve permission accepts it.'
             )}
           </DetailCallout>
         )}

@@ -174,7 +174,7 @@ export function SuppressionFormDialog({
         noReason ? t('findings.approvalDialog.reasonRequired', 'Choose a reason.') : null
       )
       setDescriptionError(
-        noNote ? t('exceptions.form.descriptionRequired', 'Say why the rule is safe.') : null
+        noNote ? t('exceptions.form.descriptionRequired', 'Say why the exception is safe.') : null
       )
       if (noReason || noNote) return
     }
@@ -189,7 +189,7 @@ export function SuppressionFormDialog({
           path_pattern: pathPattern.trim(),
           expires_at: expires ?? undefined,
         })
-        toast.success(t('exceptions.form.updated', 'Suppression rule updated'))
+        toast.success(t('exceptions.form.updated', 'Exception updated'))
       } else {
         await triggerCreate({
           name: name.trim(),
@@ -201,7 +201,7 @@ export function SuppressionFormDialog({
           path_pattern: pathPattern.trim() || undefined,
           expires_at: expires ?? undefined,
         })
-        toast.success(t('exceptions.form.submitted', 'Suppression rule submitted for approval'))
+        toast.success(t('exceptions.form.submitted', 'Exception submitted for approval'))
       }
       onSuccess?.()
       onOpenChange(false)
@@ -221,8 +221,8 @@ export function SuppressionFormDialog({
         getErrorMessage(
           err,
           isEdit
-            ? t('exceptions.form.updateFailed', 'Failed to update suppression rule')
-            : t('exceptions.form.createFailed', 'Failed to create suppression rule')
+            ? t('exceptions.form.updateFailed', 'Failed to update the exception')
+            : t('exceptions.form.createFailed', 'Failed to create the exception')
         )
       )
     }
@@ -234,18 +234,18 @@ export function SuppressionFormDialog({
         <DialogHeader>
           <DialogTitle>
             {isEdit
-              ? t('exceptions.form.editTitle', 'Edit Suppression Rule')
-              : t('exceptions.form.newTitle', 'New Suppression Rule')}
+              ? t('exceptions.form.editTitle', 'Edit exception')
+              : t('exceptions.form.newTitle', 'New exception')}
           </DialogTitle>
           <DialogDescription>
             {isEdit
               ? t(
                   'exceptions.form.editDescription',
-                  'Update the matching criteria or expiry for this suppression rule.'
+                  'Update the matching criteria or expiry of this exception.'
                 )
               : t(
                   'exceptions.form.newDescription',
-                  'Suppress false positives or accepted risks. New rules require approval before they take effect.'
+                  'Suppress false positives or accepted risks. New exceptions require approval before they take effect.'
                 )}
           </DialogDescription>
         </DialogHeader>
@@ -377,7 +377,7 @@ export function SuppressionFormDialog({
                 <p className="text-xs text-destructive">
                   {t(
                     'exceptions.form.criteriaRequired',
-                    'Provide a rule ID or a path pattern so the rule can match findings.'
+                    'Provide a rule ID or a path pattern so the exception can match findings.'
                   )}
                 </p>
               )}
@@ -396,16 +396,16 @@ export function SuppressionFormDialog({
               {endProblem ? (
                 <p className="text-xs text-destructive" role="alert">
                   {endProblem === 'missing'
-                    ? t('exceptions.form.endMissing', 'Choose when the rule ends.')
+                    ? t('exceptions.form.endMissing', 'Choose when the exception ends.')
                     : endProblem === 'past'
                       ? t('exceptions.form.endPast', 'The end must be in the future.')
-                      : t('exceptions.form.endTooLate', 'A rule ends within 365 days.')}
+                      : t('exceptions.form.endTooLate', 'An exception ends within 365 days.')}
                 </p>
               ) : (
                 <p className="text-xs text-muted-foreground">
                   {t(
                     'exceptions.form.endsHint',
-                    'Every rule ends: 90 days by default, at most 365 days. To keep suppressing after that, submit a new rule for approval.'
+                    'Every exception ends: 90 days by default, at most 365 days. To keep suppressing after that, submit a new exception for approval.'
                   )}
                 </p>
               )}
@@ -428,7 +428,7 @@ export function SuppressionFormDialog({
             ) : isEdit ? (
               t('exceptions.form.save', 'Save Changes')
             ) : (
-              t('exceptions.form.create', 'Create Rule')
+              t('exceptions.form.create', 'Create exception')
             )}
           </Button>
         </DialogFooter>

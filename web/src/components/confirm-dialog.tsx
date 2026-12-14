@@ -16,6 +16,7 @@ import {
   AlertDialogTitle,
 } from '@/components/ui/alert-dialog'
 import { Button } from '@/components/ui/button'
+import { ReasonNeededHint, useReasonNeeded } from '@/components/ui/reason-needed'
 import { useTranslation } from '@/context/i18n-provider'
 
 /**
@@ -154,6 +155,7 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
   const { t } = useTranslation()
   const inputId = useId()
   const reasonId = useId()
+  const reasonHintId = useId()
   const [typed, setTyped] = useState('')
   const [reasonText, setReasonText] = useState('')
   const inputRef = useRef<HTMLInputElement>(null)
@@ -168,6 +170,9 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
   }, [actions.open])
   const typedOk = !typeToConfirm || typedTextMatches(typed, typeToConfirm)
   const reasonOk = reasonIsValid(reasonText, reason)
+  // A required reason that is still missing is said, not only enforced.
+  const neededText = useReasonNeeded(reasonText, reason?.minLength)
+  const reasonNeeded = reason?.required && !reasonOk ? neededText : undefined
   const busy = !!isLoading || running
   const [typeBefore, typeAfter = ''] = t('confirm.typeToConfirm', 'Type {text} to confirm').split(
     '{text}'
@@ -241,8 +246,10 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
                   placeholder={reason.placeholder}
                   maxLength={reason.maxLength}
                   aria-required={reason.required || undefined}
+                  aria-describedby={reasonNeeded ? reasonHintId : undefined}
                   rows={3}
                 />
+                <ReasonNeededHint id={reasonHintId} reason={reasonNeeded} />
               </div>
             )}
             {typeToConfirm && (
@@ -279,6 +286,7 @@ export function ConfirmDialog(props: ConfirmDialogProps) {
             variant={destructive ? 'destructive' : 'default'}
             onClick={onConfirm}
             disabled={disabled || busy || !typedOk || !reasonOk}
+            aria-describedby={reasonNeeded ? reasonHintId : undefined}
           >
             {confirmText ?? t('confirm.continue', 'Continue')}
           </Button>

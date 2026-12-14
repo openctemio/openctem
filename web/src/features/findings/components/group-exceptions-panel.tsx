@@ -38,6 +38,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import { ConfirmDialog } from '@/components/confirm-dialog'
+import { ReasonNeededHint, useReasonNeeded } from '@/components/ui/reason-needed'
 import { DataTable } from '@/features/shared/components/data-table/data-table'
 import type { DataTableColumnMeta } from '@/features/shared/components/data-table/column-meta'
 import { ApprovalStatusLozenge } from '@/features/shared/components/approval-status-lozenge'
@@ -377,6 +378,7 @@ export function GroupExceptionSheet({
   const [busy, setBusy] = useState<null | 'approve' | 'reject' | 'cancel'>(null)
   const [rejectOpen, setRejectOpen] = useState(false)
   const [reason, setReason] = useState('')
+  const reasonNeeded = useReasonNeeded(reason)
   const [cancelOpen, setCancelOpen] = useState(false)
   const [approveOpen, setApproveOpen] = useState(false)
   const [selfApproveOpen, setSelfApproveOpen] = useState(false)
@@ -747,8 +749,13 @@ export function GroupExceptionSheet({
               onChange={(e) => setReason(e.target.value)}
               rows={3}
               maxLength={2000}
+              aria-required
+              aria-describedby={reasonNeeded ? 'group-reject-reason-needed' : undefined}
             />
-            <p className="text-end text-xs text-muted-foreground">{reason.length}/2000</p>
+            <div className="flex items-start justify-between gap-3">
+              <ReasonNeededHint id="group-reject-reason-needed" reason={reasonNeeded} />
+              <p className="ms-auto text-end text-xs text-muted-foreground">{reason.length}/2000</p>
+            </div>
           </DialogBody>
           <DialogFooter>
             <Button variant="outline" onClick={() => setRejectOpen(false)} disabled={!!busy}>
@@ -757,7 +764,8 @@ export function GroupExceptionSheet({
             <Button
               variant="destructive"
               onClick={() => void reject()}
-              disabled={!!busy || !reason.trim()}
+              disabled={!!busy || !!reasonNeeded}
+              aria-describedby={reasonNeeded ? 'group-reject-reason-needed' : undefined}
             >
               {busy === 'reject' && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
               {t('findings.approvals.action.reject', 'Reject')}
