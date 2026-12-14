@@ -14,6 +14,7 @@ import { useTranslation } from '@/context/i18n-provider'
 import { cn } from '@/lib/utils'
 import type { QueryEntity } from '../api/query-api'
 import { formatCount, type Completion } from '../lib/complete'
+import { valueLabel } from '../lib/value-label'
 
 // Operator words, by the operator a row ends with.
 const OPERATOR_KEYS: Record<string, string> = {
@@ -79,13 +80,21 @@ export function SuggestionList({
       const op = OPERATOR_KEYS[o.label.replace(/^[\w.]+/, '')]
       return { text: op ? t(`queryInput.op.${op}`) : t('queryInput.kind.operator') }
     }
+    if (o.kind === 'value' && o.field) {
+      // A choice value: its plain words beside the token.
+      return {
+        text: valueLabel(t, locale, entity, o.field.path, o.label) ?? '',
+        tag: t('queryInput.kind.value'),
+      }
+    }
     return { text: '', tag: t(`queryInput.kind.${o.kind}`) }
   }
 
   const row = ({ option: o, index: i }: Run['items'][number]) => {
     const d = detail(o)
-    // A field or operator name is never cut; a long value or recent query is.
-    const named = o.kind === 'field' || o.kind === 'operator'
+    // A field or operator name, or a choice value shown with its plain words,
+    // is never cut; a long value or recent query is.
+    const named = o.kind === 'field' || o.kind === 'operator' || (o.kind === 'value' && !!d.text)
     return (
       <li
         key={`${o.kind}-${o.label}`}

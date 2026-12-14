@@ -331,7 +331,7 @@ export function FindingProperties({
                 onChange={triage.changeSeverity}
                 loading={triage.severityBusy}
                 disabled={locked || !canRescore || !!finding.pendingSeverityRequest}
-                cvss={finding.cvss}
+                cvss={finding.cvssOwn}
                 showIcon={false}
               />
               <SeverityProvenance

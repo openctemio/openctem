@@ -257,6 +257,9 @@ export function toFindingDetail(api: ApiFinding): FindingDetail {
     status: STATUS_MAP[api.status] || 'new',
 
     cvss: knownCvss(api.cvss_score ?? v?.cvss_score ?? (meta?.cvss as number)),
+    // The score reported for this finding itself, without the fallback to
+    // its CVE's score (the severity control shows only this one).
+    cvssOwn: knownCvss(api.cvss_score ?? (meta?.cvss as number)),
     cvssVector: api.cvss_vector || v?.cvss_vector || (meta?.cvss_vector as string) || undefined,
     cve: api.cve_id || v?.cve_id || (meta?.cve as string) || undefined,
     cwe: api.cwe_ids?.[0] || (meta?.cwe as string) || undefined,

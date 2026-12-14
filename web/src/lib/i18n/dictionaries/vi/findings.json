@@ -2336,6 +2336,7 @@
   "findings.severityRequest.rejectReason": "Lý do từ chối",
   "findings.severityRequest.rejected": "Đã từ chối yêu cầu thay đổi mức độ",
   "findings.severityRequest.withdraw": "Rút lại",
+  "findings.severitySelect.cvss": "CVSS {score}",
   "findings.severitySelect.none": "Không có",
   "findings.signals.criticalAsset": "Tài sản cực kỳ quan trọng",
   "findings.signals.epss": "EPSS {score}",

@@ -645,7 +645,10 @@ export interface Finding {
   findingType?: FindingType
 
   // Technical Details
+  /** The CVSS base score to show for the finding: its own, else its CVE's. */
   cvss?: number
+  /** The score reported for the finding itself; undefined when only its CVE has one. */
+  cvssOwn?: number
   cvssVector?: string
   cve?: string
   cwe?: string
