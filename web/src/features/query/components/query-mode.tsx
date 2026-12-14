@@ -16,6 +16,7 @@ import { toDisplayText } from '@/lib/untrusted-text'
 import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 import { queryApi, type ParseResult, type QueryEntity } from '../api/query-api'
+import { readBareCondition } from '../lib/bare-condition'
 
 // The editor (completion, checks) loads when a list first switches to Query
 // mode, not with the list.
@@ -249,6 +250,7 @@ export function useListQueryMode(opts: ListQueryModeOptions): {
       }
       queryApi
         .parse({ entity, text })
+        .then((first) => readBareCondition(entity, text, first))
         .then((r) => {
           if (!r.valid) {
             setRefused(r)

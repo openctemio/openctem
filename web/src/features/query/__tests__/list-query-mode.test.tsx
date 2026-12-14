@@ -217,6 +217,121 @@ describe('the list search field Query mode', () => {
     expect(query()).toHaveAttribute('aria-pressed', 'true')
   })
 
+  // UX-381: the bar reads a long-form condition typed without "findings
+  // where" as the condition, like the task dialog, not as a search for its
+  // words (0 findings and no hint).
+  describe('a bare long-form condition', () => {
+    const TYPED = 'severity in (critical, high)'
+    const WORDS = result({
+      form: 'short',
+      text: TYPED,
+      chips: [{ kind: 'text', text: TYPED }],
+      params: { search: TYPED },
+    })
+    const CONDITION = result({
+      form: 'long',
+      text: 'severity=critical,high',
+      query: 'findings where severity in (critical, high)',
+      chips: [{ kind: 'condition', field: 'severity', text: 'severity=critical,high' }],
+      params: { severity: 'critical,high' },
+    })
+
+    it('Enter applies the condition, not a text search', async () => {
+      serve({ [TYPED]: WORDS, [`findings where ${TYPED}`]: CONDITION })
+      const onApply = vi.fn()
+      render(<Harness onApply={onApply} />)
+      fireEvent.click(query())
+      await settle()
+      fireEvent.change(box(), { target: { value: TYPED } })
+      fireEvent.keyDown(box(), { key: 'Enter' })
+      await settle()
+      expect(onApply).toHaveBeenCalledTimes(1)
+      const applied = onApply.mock.calls[0][0] as ParseResult
+      expect(applied.params).toEqual({ severity: 'critical,high' })
+      expect(applied.text).toBe('severity=critical,high')
+    })
+
+    it('the switch to Basic applies the condition too', async () => {
+      serve({ [TYPED]: WORDS, [`findings where ${TYPED}`]: CONDITION })
+      const onApply = vi.fn()
+      render(<Harness onApply={onApply} />)
+      fireEvent.click(query())
+      await settle()
+      fireEvent.change(box(), { target: { value: TYPED } })
+      fireEvent.click(basic())
+      await settle()
+      expect((onApply.mock.calls[0][0] as ParseResult).params).toEqual({
+        severity: 'critical,high',
+      })
+    })
+
+    it('a value that is not one of the field is said in the bar and nothing is applied', async () => {
+      const typed = 'severity in (urgent)'
+      const prefix = 'findings where '
+      serve({
+        [typed]: result({ form: 'short', text: typed, chips: [{ kind: 'text', text: typed }] }),
+        [prefix + typed]: result({
+          valid: false,
+          form: 'long',
+          problems: [
+            {
+              code: 'unknown_value',
+              message: 'must be one of: critical, high, medium, low, info, none',
+              start: prefix.length + 13,
+              end: prefix.length + 19,
+              line: 1,
+              column: prefix.length + 14,
+            },
+          ],
+        }),
+      })
+      const onApply = vi.fn()
+      render(<Harness onApply={onApply} />)
+      fireEvent.click(query())
+      await settle()
+      fireEvent.change(box(), { target: { value: typed } })
+      fireEvent.keyDown(box(), { key: 'Enter' })
+      await settle()
+      expect(onApply).not.toHaveBeenCalled()
+      expect(box()).toHaveAttribute('aria-invalid', 'true')
+    })
+
+    it('words that are not a condition stay a text search', async () => {
+      const typed = 'login is broken'
+      const words = result({
+        form: 'short',
+        text: typed,
+        chips: [{ kind: 'text', text: typed }],
+        params: { search: typed },
+      })
+      serve({
+        [typed]: words,
+        [`findings where ${typed}`]: result({
+          valid: false,
+          form: 'long',
+          problems: [
+            {
+              code: 'unknown_field',
+              message: 'unknown field',
+              start: 15,
+              end: 20,
+              line: 1,
+              column: 16,
+            },
+          ],
+        }),
+      })
+      const onApply = vi.fn()
+      render(<Harness onApply={onApply} />)
+      fireEvent.click(query())
+      await settle()
+      fireEvent.change(box(), { target: { value: typed } })
+      fireEvent.keyDown(box(), { key: 'Enter' })
+      await settle()
+      expect(onApply).toHaveBeenCalledWith(words)
+    })
+  })
+
   it('Enter on the text already in force writes nothing (an open saved view keeps its own scope)', async () => {
     serve({ [PRINTED.text]: PRINTED })
     const onApply = vi.fn()
