@@ -92,6 +92,41 @@ export function pendingTenantsFor(rows: MembershipRow[]) {
   }))
 }
 
+/** One organization of the sign-in answer (`tenants`, `suspended_tenants`). */
+interface SignInOrganization {
+  id: string
+  slug: string
+  name: string
+  role: string
+  organization_suspended?: boolean
+}
+
+/**
+ * The picker's list right after sign-in, from the sign-in answer: the
+ * organizations that open, then the ones a platform administrator suspended,
+ * marked. The same list `pendingTenantsFor` gives when the picker is reached
+ * later ("Open another organization"), so a suspended organization does not
+ * appear in one and vanish from the other. A suspended or ended membership
+ * (not the organization) is not listed, as there.
+ */
+export function pendingTenantsFromSignIn(
+  open: SignInOrganization[],
+  unavailable: SignInOrganization[] | undefined
+) {
+  return [
+    ...open.map(({ id, slug, name, role }) => ({ id, slug, name, role })),
+    ...(unavailable ?? [])
+      .filter((o) => o.organization_suspended === true)
+      .map(({ id, slug, name, role }) => ({
+        id,
+        slug,
+        name,
+        role,
+        organization_suspended: true as const,
+      })),
+  ]
+}
+
 /** The admission of an organization that opens for this session. */
 const ADMISSION_OPEN = 'open'
 
