@@ -26,6 +26,12 @@ export interface TypeView {
   type: string
   /** The stored sub-type the view is narrowed to, when an alias names one. */
   subType?: string
+  /**
+   * The registry name of the type or alias the view shows (`domain`,
+   * `iam_user`): the key of its label in the console language (typeLabel).
+   */
+  name?: string
+  /** The registry's English label; show typeLabel(t, view) to a person. */
   label: string
   plural: string
   /** The type's attributes (an alias's first), each once. */
@@ -36,6 +42,26 @@ export interface TypeView {
   facets: TypeAttribute[]
   /** Scanners can scan the type (registry `scannable_by`). */
   scannable: boolean
+}
+
+type TranslateFn = (key: string, fallback?: string) => string
+
+/**
+ * A type's name in the console language. The registry serves the English
+ * label, which stays the English name; for another language the catalog
+ * (`assets.typeLabel.<name>`) carries it, so the Add asset picker, the form
+ * title and the toast read like the rest of the page. A type the catalog
+ * does not know keeps the registry label.
+ */
+export function typeLabel(
+  t: TranslateFn,
+  view: { name?: string; type: string; subType?: string; label: string },
+  locale?: string
+): string {
+  if (!locale || locale.startsWith('en')) return view.label
+  // An alias narrows a stored type to a sub-type: never name it by the core type.
+  const name = view.name ?? (view.subType ? undefined : view.type)
+  return name ? t(`assets.typeLabel.${name}`, view.label) : view.label
 }
 
 /**
@@ -109,6 +135,7 @@ export function typeViewOf(
   return {
     type,
     subType: subType || undefined,
+    name: def.type ?? type,
     label: def.label ?? type,
     plural: def.plural ?? def.label ?? type,
     attributes,
