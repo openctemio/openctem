@@ -153,6 +153,23 @@ describe('InviteUserDialog', () => {
     expect(screen.getByLabelText(/email/i)).toHaveValue('bob@example.com')
   })
 
+  it('shows the name typed in Add user, until the address is changed (UX-355)', async () => {
+    render(
+      <InviteUserDialog
+        tenantSlug="acme"
+        open
+        onOpenChange={vi.fn()}
+        initialEmail="bob@example.com"
+        initialName="Bob Builder"
+      />
+    )
+    expect(screen.getByTestId('invite-for-name')).toHaveTextContent(
+      'For Bob Builder. They enter their own name when they accept.'
+    )
+    await userEvent.type(screen.getByLabelText(/email/i), 'x')
+    expect(screen.queryByTestId('invite-for-name')).toBeNull()
+  })
+
   it('says the invitation was emailed when the response has no token', async () => {
     mockCreate.mockResolvedValue({
       id: 'inv1',
