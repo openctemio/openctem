@@ -1535,7 +1535,7 @@
   "findings.markFixed.noneReason": "Chúng không thuộc phần bạn sửa (giao cho bạn, nhóm của bạn hoặc tài sản bạn sở hữu), hoặc không còn mở.",
   "findings.markFixed.noteLabel": "Bạn đã làm gì để khắc phục?",
   "findings.markFixed.notePlaceholder": "Ví dụ: Nâng cấp log4j-core từ 2.14.0 lên 2.17.1 bằng Ansible playbook",
-  "findings.markFixed.noteRequired": "Vui lòng mô tả bạn đã làm gì để khắc phục sự cố",
+  "findings.markFixed.noteRequired": "Hãy cho biết bạn đã làm gì để khắc phục sự cố.",
   "findings.markFixed.referenceLabel": "Tham chiếu (tùy chọn)",
   "findings.markFixed.relatedCount": "{count} phát hiện",
   "findings.markFixed.someNotMarked": "{count} không được đánh dấu: không thuộc phần bạn sửa, hoặc không còn mở.",

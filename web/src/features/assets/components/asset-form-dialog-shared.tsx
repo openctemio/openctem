@@ -1,6 +1,11 @@
 'use client'
 
-import { useState, useMemo, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
+import {
+  FieldError,
+  fieldErrorProps,
+  focusFirstInvalid,
+} from '@/features/shared/components/forms/field-error'
 import { normalizeAssetName } from '@/features/assets/lib/normalize'
 import { nameProblemText, typedNameProblem } from '@/features/assets/lib/typed-name'
 import { Button } from '@/components/ui/button'
@@ -27,7 +32,6 @@ import {
   SelectValue,
 } from '@/components/ui/select'
 import { AssetGroupSelect } from '@/features/asset-groups'
-import { FieldError, fieldErrorProps } from '@/features/shared/components/forms/field-error'
 import { AssetRiskImpactNotice, type RiskNoticeState } from './asset-risk-impact-notice'
 import type { FormFieldConfig } from '../types/form-field.types'
 import type { Asset } from '../types'
@@ -172,6 +176,7 @@ export function AssetFormDialogShared({
   )
   const [groupId, setGroupId] = useState(asset?.groupId || '')
   const [errors, setErrors] = useState<Record<string, string>>({})
+  const formRef = useRef<HTMLDivElement>(null)
   const [riskReason, setRiskReason] = useState('')
   const [riskState, setRiskState] = useState<RiskNoticeState>({
     needsReason: false,
@@ -249,7 +254,12 @@ export function AssetFormDialogShared({
   }, [])
 
   const handleSubmit = async () => {
-    if (!validate()) return
+    // The button stays pressable: pressing it with a required field empty
+    // names every such field under it and moves to the first.
+    if (!validate()) {
+      focusFirstInvalid(formRef.current)
+      return
+    }
 
     const data: Record<string, unknown> = {}
 
@@ -301,19 +311,13 @@ export function AssetFormDialogShared({
     }
   }
 
-  // Check if form is valid (for disabling submit button)
+  // A change the approval policy blocks, or one that still needs its reason
+  // (asked in the notice above the footer), keeps the button off.
   const riskBlocksSubmit =
     !!asset && (riskState.blocked || (riskState.needsReason && !riskReason.trim()))
-  const hasRequiredEmpty = useMemo(() => {
-    return fields.some((f) => {
-      if (!f.required || f.type === 'boolean') return false
-      const raw = formData[f.name]
-      return raw === undefined || raw === '' || raw === null
-    })
-  }, [fields, formData])
-
   const renderField = (field: FormFieldConfig) => {
     const value = formData[field.name]
+    const invalid = fieldErrorProps(field.name, errors[field.name]).control
 
     switch (field.type) {
       case 'textarea':
@@ -324,13 +328,14 @@ export function AssetFormDialogShared({
             onChange={(e) => handleChange(field.name, e.target.value)}
             placeholder={field.placeholder}
             rows={3}
+            {...invalid}
           />
         )
 
       case 'select':
         return (
           <Select value={String(value ?? '')} onValueChange={(v) => handleChange(field.name, v)}>
-            <SelectTrigger>
+            <SelectTrigger id={field.name} {...invalid}>
               <SelectValue
                 placeholder={
                   field.placeholder ||
@@ -372,6 +377,7 @@ export function AssetFormDialogShared({
             value={String(value ?? '')}
             onChange={(e) => handleChange(field.name, e.target.value)}
             placeholder={field.placeholder}
+            {...invalid}
           />
         )
 
@@ -386,6 +392,7 @@ export function AssetFormDialogShared({
                 field.placeholder || t('assets.form.csvPlaceholder', 'Comma-separated values')
               }
               maxLength={500}
+              {...invalid}
             />
           )
         }
@@ -407,7 +414,7 @@ export function AssetFormDialogShared({
             onChange={(e) => handleChange(field.name, e.target.value)}
             placeholder={field.placeholder}
             maxLength={255}
-            {...fieldErrorProps(field.name, errors[field.name]).control}
+            {...invalid}
           />
         )
     }
@@ -436,7 +443,7 @@ export function AssetFormDialogShared({
         </DialogHeader>
 
         <DialogBody>
-          <div className="space-y-4 py-4">
+          <div ref={formRef} className="space-y-4 py-4">
             {fields.map((field) => (
               <div key={field.name} className={field.fullWidth ? '' : ''}>
                 {field.type !== 'boolean' && (
@@ -626,10 +633,7 @@ export function AssetFormDialogShared({
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={isSubmitting}>
             {t('common.cancel', 'Cancel')}
           </Button>
-          <Button
-            onClick={handleSubmit}
-            disabled={isSubmitting || hasRequiredEmpty || riskBlocksSubmit}
-          >
+          <Button onClick={handleSubmit} disabled={isSubmitting || riskBlocksSubmit}>
             {isSubmitting
               ? t('assets.form.saving', 'Saving...')
               : asset
