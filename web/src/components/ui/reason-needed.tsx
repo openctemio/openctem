@@ -28,7 +28,7 @@ export function useReasonNeeded(text: string, minLength = 1): string | undefined
 export function ReasonNeededHint({ id, reason }: { id: string; reason?: string }) {
   if (!reason) return null
   return (
-    <p id={id} className="text-xs text-muted-foreground" data-testid="reason-needed">
+    <p id={id} className="text-cap text-muted-foreground" data-testid="reason-needed">
       {reason}
     </p>
   )
