@@ -3179,7 +3179,7 @@
   "scans.templates.add.errors": "Lỗi kiểm tra",
   "scans.templates.add.file": "Tệp mẫu",
   "scans.templates.add.fileTooLarge": "Tệp quá lớn. Dung lượng tối đa cho {type} là {size}",
-  "scans.templates.add.fixErrors": "Hãy sửa các lỗi kiểm tra trước khi tải lên",
+  "scans.templates.add.fixErrors": "Mẫu có lỗi. Hãy sửa các lỗi bên dưới rồi tải lên lại.",
   "scans.templates.add.foundMany": "Tìm thấy {count} quy tắc",
   "scans.templates.add.foundOne": "Tìm thấy {count} quy tắc",
   "scans.templates.add.name": "Tên",

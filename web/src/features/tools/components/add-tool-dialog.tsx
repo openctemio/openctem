@@ -54,6 +54,7 @@ import {
 } from '../schemas/tool-schema'
 import { ToolCategoryIcon } from './tool-category-icon'
 import { useTranslation } from '@/context/i18n-provider'
+import { useExamplePlaceholder } from '@/features/shared/lib/example-placeholder'
 
 interface AddToolDialogProps {
   open: boolean
@@ -65,6 +66,7 @@ interface AddToolDialogProps {
 
 export function AddToolDialog({ open, onOpenChange, onSuccess, tool }: AddToolDialogProps) {
   const { t } = useTranslation()
+  const example = useExamplePlaceholder()
   const [tagInput, setTagInput] = useState('')
   const [capabilityInput, setCapabilityInput] = useState('')
   const [targetInput, setTargetInput] = useState('')
@@ -272,8 +274,7 @@ export function AddToolDialog({ open, onOpenChange, onSuccess, tool }: AddToolDi
                           <FormControl>
                             <Input
                               {...field}
-                              // i18n-ok: example tool identifier
-                              placeholder="semgrep"
+                              placeholder={example('semgrep')}
                               className="font-mono"
                             />
                           </FormControl>
@@ -291,11 +292,7 @@ export function AddToolDialog({ open, onOpenChange, onSuccess, tool }: AddToolDi
                             {t('scans.tools.form.displayName', 'Display name *')}
                           </FormLabel>
                           <FormControl>
-                            <Input
-                              {...field}
-                              // i18n-ok: example product name
-                              placeholder="Semgrep"
-                            />
+                            <Input {...field} placeholder={example('Semgrep')} />
                           </FormControl>
                           <FormMessage />
                         </FormItem>
@@ -397,7 +394,11 @@ export function AddToolDialog({ open, onOpenChange, onSuccess, tool }: AddToolDi
                         <FormItem>
                           <FormLabel>{t('scans.tools.form.githubUrl', 'GitHub URL')}</FormLabel>
                           <FormControl>
-                            <Input {...field} type="url" placeholder="https://github.com/..." />
+                            <Input
+                              {...field}
+                              type="url"
+                              placeholder={example('https://github.com/...')}
+                            />
                           </FormControl>
                           <FormMessage />
                         </FormItem>
@@ -411,7 +412,11 @@ export function AddToolDialog({ open, onOpenChange, onSuccess, tool }: AddToolDi
                         <FormItem>
                           <FormLabel>{t('scans.tools.form.docsUrl', 'Docs URL')}</FormLabel>
                           <FormControl>
-                            <Input {...field} type="url" placeholder="https://docs.example.com" />
+                            <Input
+                              {...field}
+                              type="url"
+                              placeholder={example('https://docs.example.com')}
+                            />
                           </FormControl>
                           <FormMessage />
                         </FormItem>
@@ -455,7 +460,7 @@ export function AddToolDialog({ open, onOpenChange, onSuccess, tool }: AddToolDi
                             <Input
                               {...field}
                               // i18n-ok: example command
-                              placeholder="go install github.com/example/tool@latest"
+                              placeholder={example('go install github.com/example/tool@latest')}
                               className="font-mono text-sm"
                             />
                           </FormControl>
@@ -476,7 +481,7 @@ export function AddToolDialog({ open, onOpenChange, onSuccess, tool }: AddToolDi
                             <Input
                               {...field}
                               // i18n-ok: example command
-                              placeholder="go install github.com/example/tool@latest"
+                              placeholder={example('go install github.com/example/tool@latest')}
                               className="font-mono text-sm"
                             />
                           </FormControl>
@@ -498,7 +503,7 @@ export function AddToolDialog({ open, onOpenChange, onSuccess, tool }: AddToolDi
                               <Input
                                 {...field}
                                 // i18n-ok: example command
-                                placeholder="tool --version"
+                                placeholder={example('tool --version')}
                                 className="font-mono text-sm"
                               />
                             </FormControl>
@@ -518,7 +523,7 @@ export function AddToolDialog({ open, onOpenChange, onSuccess, tool }: AddToolDi
                             <FormControl>
                               <Input
                                 {...field}
-                                placeholder="v?(\d+\.\d+\.\d+)"
+                                placeholder={example('v?(\\d+\\.\\d+\\.\\d+)')}
                                 className="font-mono text-sm"
                               />
                             </FormControl>
@@ -537,7 +542,11 @@ export function AddToolDialog({ open, onOpenChange, onSuccess, tool }: AddToolDi
                             {t('scans.tools.form.minVersion', 'Minimum version')}
                           </FormLabel>
                           <FormControl>
-                            <Input {...field} placeholder="3.2.0" className="font-mono text-sm" />
+                            <Input
+                              {...field}
+                              placeholder={example('3.2.0')}
+                              className="font-mono text-sm"
+                            />
                           </FormControl>
                           <FormDescription>
                             {t(
@@ -786,7 +795,7 @@ export function AddToolDialog({ open, onOpenChange, onSuccess, tool }: AddToolDi
                             <Input
                               {...field}
                               type="url"
-                              placeholder="https://example.com/logo.png"
+                              placeholder={example('https://example.com/logo.png')}
                             />
                           </FormControl>
                           <FormMessage />
