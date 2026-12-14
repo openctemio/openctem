@@ -187,8 +187,14 @@ export function WorkflowPreviewBody({ preview: raw }: { preview: WorkflowPreview
           <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden />
           {t('scans.wfPreview.runsInPart', undefined, { count: preview.toolSkips })}
         </p>
-      ) : (
-        <p className="flex items-center gap-1.5 text-sm text-success">
+      ) : (targets?.windows?.never_count ?? 0) > 0 ? null : (
+        // No all-clear while a target's scan windows never open: the notice
+        // below says the scan will not start, and a green line above it
+        // would say the opposite.
+        <p
+          className="flex items-center gap-1.5 text-sm text-success"
+          data-testid="preview-all-clear"
+        >
           <CheckCircle2 className="h-4 w-4" /> {t('scans.wfPreview.everyStep')}
         </p>
       )}
@@ -205,17 +211,15 @@ export function WorkflowPreviewBody({ preview: raw }: { preview: WorkflowPreview
         {(preview.nodes ?? []).map((n, i) => (
           <li key={n.step_key ?? i} className="rounded-md border p-2 text-sm">
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="font-medium">
-                {i + 1}. {n.name}
+              {/* The step's name; its capability id (probe.http@1) is an
+                  internal identifier, kept on hover and for assistive tech. */}
+              <span
+                className="font-medium"
+                title={n.capability || undefined}
+                data-capability={n.capability || undefined}
+              >
+                {i + 1}. {n.name || n.capability}
               </span>
-              {n.capability && (
-                <Badge // label-ok: a capability id is an identifier
-                  variant="outline"
-                  className="font-mono"
-                >
-                  {n.capability}
-                </Badge>
-              )}
               {n.tier && <Badge variant="outline">{n.tier}</Badge>}
               {n.tool && (
                 <span className="text-xs text-muted-foreground">

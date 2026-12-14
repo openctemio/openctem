@@ -8,6 +8,7 @@ import { toast } from 'sonner'
 import { navigateAfterSessionChange } from '@/lib/session-navigation'
 
 import { EntryActions, EntryCard, EntryHeader } from '@/components/entry'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { getCookie } from '@/lib/cookies'
@@ -83,10 +84,14 @@ export default function SelectTenantPage() {
   // every parent render.
   // The organization opened last comes first, so a person in several
   // organizations finds the usual one under the pointer and under Enter.
-  const tenants = useMemo(
-    () => lastOpenedFirst(pendingState?.tenants ?? [], lastId),
-    [pendingState, lastId]
-  )
+  // A suspended organization cannot be opened: it is listed last, marked.
+  const tenants = useMemo(() => {
+    const ordered = lastOpenedFirst(pendingState?.tenants ?? [], lastId)
+    return [
+      ...ordered.filter((o) => !o.organization_suspended),
+      ...ordered.filter((o) => o.organization_suspended),
+    ]
+  }, [pendingState, lastId])
   const parseError = pendingState?.error ?? false
 
   // Check if user already has a tenant selected - redirect to dashboard
@@ -224,19 +229,25 @@ export default function SelectTenantPage() {
       >
         {filteredTenants.map((tenant) => {
           const isSelected = selectedId === tenant.id
-          const isLast = tenant.id === lastId
+          const suspended = !!tenant.organization_suspended
+          const isLast = tenant.id === lastId && !suspended
+          const suspendedHint = t(
+            'auth.selectTenant.suspendedHint',
+            'This organization is suspended and cannot be opened. Contact support.'
+          )
 
           return (
             <li key={tenant.id}>
               <button
                 type="button"
                 onClick={() => handleSelectTenant(tenant.id)}
-                disabled={isPending}
+                disabled={isPending || suspended}
+                aria-describedby={suspended ? `suspended-${tenant.id}` : undefined}
                 // Without a search box the last opened organization takes
                 // the focus: Enter opens it.
                 autoFocus={isLast && !showSearch}
                 // The full name of a name the row cuts short.
-                title={tenant.name}
+                title={suspended ? suspendedHint : tenant.name}
                 className={cn(
                   rowClass,
                   isSelected ? 'border-border-strong bg-accent' : 'border-border hover:bg-accent'
@@ -256,6 +267,16 @@ export default function SelectTenantPage() {
                     {isLast && `, ${t('auth.selectTenant.lastOpened', 'opened last')}`}
                   </span>
                 </span>
+                {suspended && (
+                  <Badge variant="outline" className="shrink-0">
+                    {t('auth.selectTenant.suspended', 'Suspended')}
+                  </Badge>
+                )}
+                {suspended && (
+                  <span id={`suspended-${tenant.id}`} className="sr-only">
+                    {suspendedHint}
+                  </span>
+                )}
                 {isSelected && !isPending && <Check aria-hidden className="size-4 shrink-0" />}
               </button>
             </li>
