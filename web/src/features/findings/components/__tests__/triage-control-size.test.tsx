@@ -65,7 +65,7 @@ describe('triage controls in one row', () => {
 
   it('show the CVSS score at the label size, not under 12 px', () => {
     header()
-    const score = screen.getByText('(7.8)')
+    const score = screen.getByText('CVSS 7.8')
     expect(score.className).toContain('text-meta')
     expect(score.className).not.toMatch(/text-\[\d+px\]/)
   })
