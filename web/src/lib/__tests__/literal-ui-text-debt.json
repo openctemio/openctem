@@ -95,7 +95,6 @@
   "features/organization/components/storage-config-card.tsx": 3,
   "features/programs/components/program-preview.tsx": 4,
   "features/remediation/components/create-jira-epic-dialog.tsx": 1,
-  "features/scanner-templates/components/add-scanner-template-dialog.tsx": 2,
   "features/scanner-templates/components/scanner-templates-section.tsx": 2,
   "features/sensors/components/enrollment-tokens-panel.tsx": 2,
   "features/sensors/components/sensor-cells.tsx": 8,

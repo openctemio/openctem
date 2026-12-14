@@ -56,6 +56,7 @@ import {
 } from '@/lib/api/scanner-template-types'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { useTranslation } from '@/context/i18n-provider'
+import { useExamplePlaceholder } from '@/features/shared/lib/example-placeholder'
 
 // Form schema
 type Translate = ReturnType<typeof useTranslation>['t']
@@ -93,6 +94,7 @@ export function AddScannerTemplateDialog({
   onSuccess,
 }: AddScannerTemplateDialogProps) {
   const { t } = useTranslation()
+  const example = useExamplePlaceholder()
   const [validationResult, setValidationResult] = useState<TemplateValidationResult | null>(null)
   const [isValidating, setIsValidating] = useState(false)
   const [fileName, setFileName] = useState<string | null>(null)
@@ -125,18 +127,19 @@ export function AddScannerTemplateDialog({
 
   // Validate content
   const validateContent = useCallback(
-    async (content: string, type: TemplateType) => {
-      if (!content || !type) return
+    async (content: string, type: TemplateType): Promise<TemplateValidationResult | null> => {
+      if (!content || !type) return null
 
       setIsValidating(true)
       try {
-        const result = await validateTemplate({
+        const result = (await validateTemplate({
           template_type: type,
           content: encodeTemplateContent(content),
-        })
+        })) as TemplateValidationResult | undefined
         setValidationResult(result ?? null)
+        return result ?? null
       } catch (_err) {
-        setValidationResult({
+        const failed: TemplateValidationResult = {
           valid: false,
           errors: [
             {
@@ -146,7 +149,9 @@ export function AddScannerTemplateDialog({
             },
           ],
           rule_count: 0,
-        })
+        }
+        setValidationResult(failed)
+        return failed
       } finally {
         setIsValidating(false)
       }
@@ -213,11 +218,18 @@ export function AddScannerTemplateDialog({
   // Submit form
   const onSubmit = useCallback(
     async (values: FormValues) => {
-      // Require validation before submit
-      if (!validationResult?.valid) {
-        toast.error(
-          t('scans.templates.add.fixErrors', 'Please fix validation errors before uploading')
-        )
+      // The button stays pressable: a template that was not checked yet is
+      // checked now, and what is wrong shows in the form (the errors list),
+      // not as a button that is disabled with no reason.
+      const checked =
+        validationResult ?? (await validateContent(values.content, values.template_type))
+      if (!checked?.valid) {
+        form.setError('content', {
+          message: t(
+            'scans.templates.add.fixErrors',
+            'The template has errors. Fix them below, then upload again.'
+          ),
+        })
         return
       }
 
@@ -249,7 +261,7 @@ export function AddScannerTemplateDialog({
         )
       }
     },
-    [createTemplate, validationResult, onOpenChange, onSuccess, t]
+    [createTemplate, validationResult, validateContent, form, onOpenChange, onSuccess, t]
   )
 
   return (
@@ -321,7 +333,7 @@ export function AddScannerTemplateDialog({
                   <FormItem>
                     <FormLabel>{t('scans.templates.add.name', 'Name')}</FormLabel>
                     <FormControl>
-                      <Input placeholder="my-custom-template" {...field} />
+                      <Input placeholder={example('my-custom-template')} {...field} />
                     </FormControl>
                     <FormMessage />
                   </FormItem>
@@ -427,7 +439,7 @@ export function AddScannerTemplateDialog({
                   <FormItem>
                     <FormLabel>{t('scans.templates.add.tags', 'Tags (optional)')}</FormLabel>
                     <FormControl>
-                      <Input placeholder="sqli, owasp, web" {...field} />
+                      <Input placeholder={example('sqli, owasp, web')} {...field} />
                     </FormControl>
                     <FormDescription>
                       {t('scans.templates.add.tagsHint', 'Comma-separated tags for filtering')}
@@ -496,7 +508,7 @@ export function AddScannerTemplateDialog({
               >
                 {t('common.cancel', 'Cancel')}
               </Button>
-              <Button type="submit" disabled={isCreating || !validationResult?.valid}>
+              <Button type="submit" disabled={isCreating || isValidating}>
                 {isCreating && <Loader2 className="h-4 w-4 animate-spin" />}
                 {t('scans.templates.upload', 'Upload template')}
               </Button>

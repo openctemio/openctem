@@ -15,6 +15,7 @@ import {
 } from '@/components/ui/select'
 import { Textarea } from '@/components/ui/textarea'
 import { useTranslation } from '@/context/i18n-provider'
+import { useExamplePlaceholder } from '@/features/shared/lib/example-placeholder'
 import { DetailCallout, DetailDisclosure } from '@/features/shared'
 
 import {
@@ -47,6 +48,7 @@ export function PasteListField({
   rows = 6,
 }: PasteListFieldProps) {
   const { t } = useTranslation()
+  const example = useExamplePlaceholder()
   const id = useId()
   const clear = clearCredentialLines(value)
   return (
@@ -61,7 +63,7 @@ export function PasteListField({
         spellCheck={false}
         autoComplete="off"
         autoCapitalize="off"
-        placeholder="socks5://user:pass@host:1080#label"
+        placeholder={example('socks5://user:pass@host:1080#label')}
         className="font-mono text-xs"
         aria-invalid={error ? true : undefined}
         aria-describedby={`${id}-help${error ? ` ${id}-error` : ''}`}
