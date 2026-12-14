@@ -452,6 +452,13 @@ func (s *AssetService) CreateAsset(ctx context.Context, input CreateAssetInput) 
 		}
 	}
 
+	// A typed name must be a name of its type (a host name for a domain, an
+	// address for an IP address): it is refused, never trimmed into one.
+	// Ingest and imports do not come through here.
+	if err := assetdom.CheckTypedName(input.Name, assetType, subType); err != nil {
+		return nil, err
+	}
+
 	// Normalize name before lookup so it matches existing normalized assets
 	// (RFC-001). The sub-type is part of the identity key (RFC-043 section 10):
 	// normalize, look up and create with the same (type, sub-type).
@@ -1003,6 +1010,14 @@ func (s *AssetService) updateAsset(ctx context.Context, assetID string, tenantID
 	a, err := s.repo.GetByID(ctx, parsedTenantID, parsedID)
 	if err != nil {
 		return nil, nil, err
+	}
+
+	// A rename is checked like a typed create, before anything is applied or
+	// held; an unchanged name (one a scanner reported) never blocks the edit.
+	if input.Name != nil && assetdom.NormalizeName(*input.Name, a.Type(), a.SubType()) != a.Name() {
+		if err := assetdom.CheckTypedName(*input.Name, a.Type(), a.SubType()); err != nil {
+			return nil, nil, err
+		}
 	}
 
 	// Lowering exposure or criticality is decided before anything is applied.
