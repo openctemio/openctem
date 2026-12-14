@@ -20,6 +20,7 @@ import { CellText, DataTable, FilterSelect, PageStack, ToolbarAction } from '@/f
 import { MetricStrip, type MetricStripItem } from '@/features/shared/components/metric-strip'
 import { EmptyState } from '@/features/shared/components/empty-state'
 import { MetaLine } from '@/features/shared/components/text-layout'
+import { PersonPhoneCard } from '@/features/organization/components/person-phone-card'
 import {
   ContextFilterChips,
   type ContextFilterChip,
@@ -358,6 +359,70 @@ export default function ExceptionsPage() {
     [nameOf, t]
   )
 
+  // The row's actions, one menu for the table row and the phone card (a
+  // sheet from the bottom on a phone): what a person may do never depends
+  // on the width of the screen.
+  const ruleMenu = useCallback(
+    (rule: SuppressionRule) => {
+      const label = t('common.actionMenu.label', 'Actions for {name}', { name: rule.name })
+      const items: ActionMenuEntry[] = [
+        ...(rule.status === 'pending' && can(Permission.SuppressionsApprove)
+          ? [
+              {
+                id: 'approve',
+                section: 'review',
+                label: t('exceptions.page.approve', 'Approve'),
+                icon: Check,
+                onSelect: () => openApprove(rule),
+              },
+              {
+                id: 'reject',
+                section: 'review',
+                label: t('exceptions.page.reject', 'Reject'),
+                icon: X,
+                onSelect: () => openReject(rule),
+              },
+            ]
+          : []),
+        ...(can(Permission.SuppressionsWrite)
+          ? [
+              {
+                id: 'edit',
+                label: t('exceptions.page.edit', 'Edit'),
+                icon: Pencil,
+                onSelect: () => openEdit(rule),
+              },
+            ]
+          : []),
+        ...(can(Permission.SuppressionsDelete)
+          ? [
+              {
+                id: 'delete',
+                label: t('exceptions.page.delete', 'Delete'),
+                icon: Trash2,
+                destructive: true,
+                onSelect: () => openDelete(rule),
+              },
+            ]
+          : []),
+      ]
+      if (items.length === 0) return null
+      return (
+        <ActionMenu
+          title={rule.name}
+          label={label}
+          items={items}
+          trigger={
+            <Button size="icon" variant="ghost" aria-label={label}>
+              <MoreHorizontal aria-hidden />
+            </Button>
+          }
+        />
+      )
+    },
+    [openApprove, openReject, openEdit, openDelete, can, t]
+  )
+
   // ── Columns ───────────────────────────────────────────────────────
   const columns: ColumnDef<SuppressionRule>[] = useMemo(
     () => [
@@ -453,67 +518,10 @@ export default function ExceptionsPage() {
         id: 'actions',
         enableHiding: false,
         meta: { kind: 'actions' },
-        cell: ({ row }) => {
-          const rule = row.original
-          const label = t('common.actionMenu.label', 'Actions for {name}', { name: rule.name })
-          const items: ActionMenuEntry[] = [
-            ...(rule.status === 'pending' && can(Permission.SuppressionsApprove)
-              ? [
-                  {
-                    id: 'approve',
-                    section: 'review',
-                    label: t('exceptions.page.approve', 'Approve'),
-                    icon: Check,
-                    onSelect: () => openApprove(rule),
-                  },
-                  {
-                    id: 'reject',
-                    section: 'review',
-                    label: t('exceptions.page.reject', 'Reject'),
-                    icon: X,
-                    onSelect: () => openReject(rule),
-                  },
-                ]
-              : []),
-            ...(can(Permission.SuppressionsWrite)
-              ? [
-                  {
-                    id: 'edit',
-                    label: t('exceptions.page.edit', 'Edit'),
-                    icon: Pencil,
-                    onSelect: () => openEdit(rule),
-                  },
-                ]
-              : []),
-            ...(can(Permission.SuppressionsDelete)
-              ? [
-                  {
-                    id: 'delete',
-                    label: t('exceptions.page.delete', 'Delete'),
-                    icon: Trash2,
-                    destructive: true,
-                    onSelect: () => openDelete(rule),
-                  },
-                ]
-              : []),
-          ]
-          if (items.length === 0) return null
-          return (
-            <ActionMenu
-              title={rule.name}
-              label={label}
-              items={items}
-              trigger={
-                <Button size="icon" variant="ghost" aria-label={label}>
-                  <MoreHorizontal aria-hidden />
-                </Button>
-              }
-            />
-          )
-        },
+        cell: ({ row }) => ruleMenu(row.original),
       },
     ],
-    [openApprove, openReject, openEdit, openDelete, can, t, locale, approversOf, requesterOf]
+    [ruleMenu, t, locale, approversOf, requesterOf]
   )
 
   const pickStatus = (next: SuppressionStatus | '') => {
@@ -707,32 +715,36 @@ export default function ExceptionsPage() {
             paginationNoun={t('exceptions.page.noun', 'exceptions')}
             getRowId={(r) => r.id}
             onRowClick={openDetail}
+            // On a phone a card opens the exception on a tap and carries the row's
+            // menu, so Approve, Reject (with its reason), Edit and Delete are all
+            // there at 390 px.
             mobileRow={(r) => (
-              <div data-slot="exception-card" className="flex min-w-0 flex-col gap-1 px-3 py-3">
-                <div className="flex min-w-0 items-center justify-between gap-3">
-                  <span data-cut-tooltip className="min-w-0 truncate font-medium" title={r.name}>
-                    {r.name}
-                  </span>
-                  <span className="shrink-0">
+              <PersonPhoneCard
+                title={r.name}
+                address={<span className="font-mono">{suppressionScopeSummary(r, t)}</span>}
+                onOpen={() => openDetail(r)}
+                menu={ruleMenu(r) ?? undefined}
+                facts={
+                  <>
                     <SuppressionStatusBadge status={r.status} />
-                  </span>
-                </div>
-                <p className="text-meta font-mono [overflow-wrap:anywhere]">
-                  {suppressionScopeSummary(r, t)}
-                </p>
-                <MetaLine
-                  items={[
-                    suppressionTypeLabel(r.suppression_type, t),
-                    r.expires_at
-                      ? t('exceptions.page.endsWhen', 'Ends {when}', {
-                          when: relative(r.expires_at, locale),
-                        })
-                      : t('exceptions.page.neverEnds', 'Never ends'),
-                    // The table's "—" for nobody is noise on a card: leave the item out.
-                    approversOf(r) === '—' ? null : approversOf(r),
-                  ]}
-                />
-              </div>
+                    {r.review_flagged_at && (
+                      <Badge variant="outline">{t('exceptions.page.reviewBadge', 'Review')}</Badge>
+                    )}
+                    <MetaLine
+                      items={[
+                        suppressionTypeLabel(r.suppression_type, t),
+                        r.expires_at
+                          ? t('exceptions.page.endsWhen', 'Ends {when}', {
+                              when: relative(r.expires_at, locale),
+                            })
+                          : t('exceptions.page.neverEnds', 'Never ends'),
+                        // The table's "—" for nobody is noise on a card: leave the item out.
+                        approversOf(r) === '—' ? null : approversOf(r),
+                      ]}
+                    />
+                  </>
+                }
+              />
             )}
           />
         </PageStack>

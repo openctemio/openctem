@@ -510,8 +510,15 @@ const NAME_COLUMN_FLOOR = 'min-w-[min(12rem,36vw)]'
  * and the room left, never by its text: a long title is cut by its ellipsis instead of
  * widening the table past its frame (a one-line, truncating cell still asks
  * for its whole text as its narrowest width).
+ *
+ * A button shrinks to its text, and under that containment its text counts
+ * as nothing: a name drawn as a bare button was laid out 0 px wide (the
+ * Request cell of a group exception at 1440 px was blank). A button that is
+ * the cell's own child therefore takes the cell's width, its text at the
+ * start as a link's would be.
  */
-const NAME_SIZED_BY_FLOOR = '[&>*]:[contain:inline-size]'
+export const NAME_SIZED_BY_FLOOR =
+  '[&>*]:[contain:inline-size] [&>button]:w-full [&>button]:justify-start [&>button]:text-start'
 
 /** Fixed width of the selection column, so the pinned column after it knows its offset. */
 const SELECT_COL_WIDTH = PIN_SELECT_WIDTH
