@@ -100,6 +100,46 @@ class Command(unittest.TestCase):
                             firstday.normalize_command(good, firstday.SNIPPET_API_URL, firstday.SNIPPET_CODE))
 
 
+class Run(unittest.TestCase):
+    # The first scan's run as the API returned it in a local run (trimmed).
+    OBSERVED = {
+        "status": "partial",
+        "scan_run_steps": [
+            {"step_key": "http", "tool": "httpx", "status": "completed"},
+            {"step_key": "screenshots", "status": "skipped",
+             "skip_reason": "available when a tool that runs capture.screenshot is installed"},
+            {"step_key": "crawl", "status": "skipped",
+             "skip_reason": "this step runs at Deep depth or deeper, and the scan runs at Standard depth"},
+            {"step_key": "templates", "tool": "nuclei", "status": "partial", "error_code": "COVERAGE_GAPS"},
+        ],
+        "tasks": [{"coverage_gaps": [{"host": "192.0.2.20", "reason": "slots_full"},
+                                     {"host": "192.0.2.20:8080", "reason": "breaker_open", "cause": "tls_failed"}]}],
+    }
+
+    def test_the_observed_first_scan_is_expected(self):
+        reasons, unexpected = firstday.classify_run(self.OBSERVED)
+        self.assertEqual(len(reasons), 5)
+        self.assertEqual(unexpected, [])
+
+    def test_other_reasons_fail(self):
+        import copy
+        cases = {
+            "failed step": ("scan_run_steps", {"step_key": "x", "status": "failed", "error_code": "TIMEOUT"}),
+            "skipped by policy": ("scan_run_steps", {"step_key": "x", "status": "skipped", "skip_reason": "denied by policy"}),
+        }
+        for name, (key, extra) in cases.items():
+            with self.subTest(name=name):
+                r = copy.deepcopy(self.OBSERVED)
+                r[key].append(extra)
+                self.assertEqual(len(firstday.classify_run(r)[1]), 1)
+        r = copy.deepcopy(self.OBSERVED)
+        r["tasks"][0]["coverage_gaps"].append({"host": "192.0.2.20", "reason": "blocked"})
+        r["tasks"][0]["skipped_targets"] = [{"target": "192.0.2.20", "reason": "denied_by_policy"}]
+        self.assertEqual(len(firstday.classify_run(r)[1]), 2)
+        self.assertEqual(len(firstday.classify_run({"status": "partial"})[1]), 1)
+        self.assertEqual(firstday.classify_run({"status": "completed"}), ([], []))
+
+
 class Helpers(unittest.TestCase):
     def test_totp_rfc6238_vector(self):
         # RFC 6238 appendix B, SHA-1, T=59: 94287082 (8 digits) -> 287082.
