@@ -458,13 +458,16 @@ func TestGroupException_RequesterToldOfDecision_DB(t *testing.T) {
 		}
 		return out
 	}
-	request := func() batchOut {
-		f1, _ := h.findingOnAsset(org, "low")
-		f2, _ := h.findingOnAsset(org, "medium")
-		task := h.task(org, f1, f2)
+	requestWith := func(findings ...string) batchOut {
+		task := h.task(org, findings...)
 		var b batchOut
 		_ = json.Unmarshal([]byte(h.expect(requester, http.MethodPost, "/api/v1/remediation/tasks/"+task+"/exception", h.acceptBodyAt(task, 30), http.StatusCreated)), &b)
 		return b
+	}
+	request := func() batchOut {
+		f1, _ := h.findingOnAsset(org, "low")
+		f2, _ := h.findingOnAsset(org, "medium")
+		return requestWith(f1, f2)
 	}
 
 	b := request()
@@ -477,8 +480,29 @@ func TestGroupException_RequesterToldOfDecision_DB(t *testing.T) {
 	b = request()
 	h.rec.reset()
 	h.expect(a1, http.MethodPost, "/api/v1/approvals/batches/"+b.ID+"/approve", "", http.StatusOK)
-	if got := toRequester(); len(got) != 1 || got[0] != "Your accepted risk group request was approved | 2 findings" {
+	if got := toRequester(); len(got) != 1 || got[0] != "Your accepted risk group request was approved | 2 findings approved" {
 		t.Fatalf("approved group notice: %v", got)
+	}
+
+	// One finding left out, the rest approved: the notice counts what was
+	// approved (2), not what was asked for (3), and says one was left out.
+	f1, _ := h.findingOnAsset(org, "low")
+	f2, _ := h.findingOnAsset(org, "medium")
+	f3, _ := h.findingOnAsset(org, "low")
+	b = requestWith(f1, f2, f3)
+	h.expect(a1, http.MethodPost, "/api/v1/approvals/batches/"+b.ID+"/items/"+f3+"/reject", `{"reason":"SECRET-BATCH-REASON"}`, http.StatusOK)
+	h.rec.reset()
+	h.expect(a1, http.MethodPost, "/api/v1/approvals/batches/"+b.ID+"/approve", "", http.StatusOK)
+	if got := toRequester(); len(got) != 1 || got[0] != "Your accepted risk group request was approved | 2 findings approved, 1 left out" {
+		t.Fatalf("approved group notice after a finding was left out: %v", got)
+	}
+	for _, p := range h.rec.inApp {
+		if p.Message == nil || p.AudienceID == nil || p.AudienceID.String() != requester.id {
+			continue
+		}
+		if p.Message.Code != "finding.approval.batch_approved" || p.Message.Params["count"] != 2 {
+			t.Fatalf("approved group message: %+v", p.Message)
+		}
 	}
 
 	b = request()

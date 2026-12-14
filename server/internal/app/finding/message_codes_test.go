@@ -2,6 +2,7 @@ package finding
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -56,7 +57,7 @@ func TestApprovalRequestedMessage(t *testing.T) {
 	exp := time.Date(2027, 1, 2, 3, 4, 5, 0, time.UTC)
 	by := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
 	a := &vulnerability.Approval{RequestedStatus: "false_positive", ExpiresAt: &exp, DecideBy: &by}
-	m := approvalRequestedMessage(a, "  SQL   injection ", false)
+	m := approvalRequestedMessage(a, findingNotice{Title: "  SQL   injection "}, false)
 	pre, _ := m.Params["finding_prefix"].(*notificationdom.Message)
 	ex, _ := m.Params["expiry"].(*notificationdom.Message)
 	dl, _ := m.Params["deadline"].(*notificationdom.Message)
@@ -66,7 +67,7 @@ func TestApprovalRequestedMessage(t *testing.T) {
 		dl.Code != "finding.approval.part.deadline" || dl.Params["decide_by"] != "2026-12-01T00:00:00Z" {
 		t.Fatalf("unexpected %+v", m)
 	}
-	m = approvalRequestedMessage(&vulnerability.Approval{RequestedStatus: "accepted"}, "", true)
+	m = approvalRequestedMessage(&vulnerability.Approval{RequestedStatus: "accepted"}, findingNotice{}, true)
 	if m.Code != "finding.approval.reminder" {
 		t.Fatalf("unexpected %+v", m)
 	}
@@ -101,7 +102,7 @@ func TestNotifyApprovers_SendsMessage(t *testing.T) {
 	s := &VulnerabilityService{logger: logger.NewNop(), approvalInApp: inApp,
 		approverDir: fixedApprovers{list: []FindingApprover{{UserID: uid.String()}}}}
 	a := &vulnerability.Approval{TenantID: shared.NewID(), FindingID: shared.NewID(), RequestedStatus: "false_positive"}
-	if n := s.notifyApprovers(context.Background(), a, "XSS", true); n != 1 {
+	if n := s.notifyApprovers(context.Background(), a, findingNotice{Title: "XSS"}, true); n != 1 {
 		t.Fatalf("reached %d", n)
 	}
 	m := msgOf(t, inApp)
@@ -260,4 +261,94 @@ func hasCodes(v any, want ...string) bool {
 		}
 	}
 	return true
+}
+
+// An approved group counts the findings the approval was given to: a member
+// the approver left out and a member whose finding had changed are named
+// apart, in the English line and in the message the web words.
+func TestBatchDecidedNotice_ApprovedCountsWhatWasApproved(t *testing.T) {
+	member := func(st vulnerability.ApprovalStatus) vulnerability.ApprovalBatchMember {
+		return vulnerability.ApprovalBatchMember{ApprovalID: shared.NewID(), FindingID: shared.NewID(), Status: st}
+	}
+	members := []vulnerability.ApprovalBatchMember{
+		member(vulnerability.ApprovalStatusApproved), member(vulnerability.ApprovalStatusRejected), member(vulnerability.ApprovalStatusApproved),
+	}
+	title, body, m := batchDecidedNotice(vulnerability.FindingStatusFalsePositive, members, decisionApproved)
+	if title != "Your false positive group request was approved" || body != "2 findings approved, 1 left out" {
+		t.Fatalf("unexpected %q / %q", title, body)
+	}
+	if err := m.Validate(); err != nil {
+		t.Fatalf("invalid message: %v", err)
+	}
+	left, _ := m.Params["left_out"].(*notificationdom.Message)
+	if m.Code != "finding.approval.batch_approved" || m.Params["count"] != 2 ||
+		nested(t, m.Params["subject"]) != "finding.approval.subject.false_positive" ||
+		left == nil || left.Code != "finding.approval.part.left_out" || left.Params["count"] != 1 || m.Params["skipped"] != "" {
+		t.Fatalf("unexpected %+v", m)
+	}
+
+	// Nothing left out: no part, and one finding reads in the singular.
+	_, body, m = batchDecidedNotice(vulnerability.FindingStatusAccepted, members[:1], decisionApproved)
+	if body != "1 finding approved" || m.Params["count"] != 1 || m.Params["left_out"] != "" || m.Params["skipped"] != "" {
+		t.Fatalf("unexpected %q %+v", body, m)
+	}
+
+	// A member whose finding had changed while the group waited was canceled.
+	members = append(members, member(vulnerability.ApprovalStatusCanceled))
+	_, body, m = batchDecidedNotice(vulnerability.FindingStatusFalsePositive, members, decisionApproved)
+	skipped, _ := m.Params["skipped"].(*notificationdom.Message)
+	if body != "2 findings approved, 1 left out, 1 skipped (already changed)" || m.Params["count"] != 2 ||
+		skipped == nil || skipped.Code != "finding.approval.part.skipped" || skipped.Params["count"] != 1 {
+		t.Fatalf("unexpected %q %+v", body, m)
+	}
+}
+
+// A rejected group still counts every member: all of them were refused.
+func TestBatchDecidedNotice_RejectedCountsEveryMember(t *testing.T) {
+	members := []vulnerability.ApprovalBatchMember{{Status: vulnerability.ApprovalStatusRejected}, {Status: vulnerability.ApprovalStatusRejected}}
+	title, body, m := batchDecidedNotice(vulnerability.FindingStatusAccepted, members, decisionRejected)
+	if title != "Your accepted risk group request was rejected" || body != "2 findings" ||
+		m.Code != "finding.approval.batch_decided" || m.Params["count"] != 2 ||
+		nested(t, m.Params["outcome"]) != "finding.approval.outcome.rejected" {
+		t.Fatalf("unexpected %q / %q / %+v", title, body, m)
+	}
+}
+
+// The word between a finding's title and its target belongs to the reader's
+// language: the message carries the two as values, the English line joins
+// them with " on ".
+func TestFindingNotice_PartsNotAnEnglishSentence(t *testing.T) {
+	n := findingNotice{Title: "SQL injection", Target: "app.example.com:443"}
+	if n.text() != "SQL injection on app.example.com:443" {
+		t.Fatalf("text %q", n.text())
+	}
+	m, ok := n.value().(*notificationdom.Message)
+	if !ok || m.Code != "finding.display_title" || m.Params["title"] != "SQL injection" || m.Params["target"] != "app.example.com:443" {
+		t.Fatalf("unexpected %+v", n.value())
+	}
+	for _, s := range []any{m.Params["title"], m.Params["target"]} {
+		if strings.Contains(s.(string), " on ") {
+			t.Fatalf("a part carries the English joining word: %q", s)
+		}
+	}
+	// One known part is plain text; none is the empty part.
+	if v := (findingNotice{Title: "XSS"}).value(); v != "XSS" {
+		t.Fatalf("title only: %+v", v)
+	}
+	if v := (findingNotice{Target: "app.example.com"}).value(); v != "app.example.com" {
+		t.Fatalf("target only: %+v", v)
+	}
+	if v := (findingNotice{}).value(); v != "" {
+		t.Fatalf("empty: %+v", v)
+	}
+
+	// The request notice carries the parts too, under its finding part.
+	req := approvalRequestedMessage(&vulnerability.Approval{RequestedStatus: "false_positive"}, n, false)
+	pre, _ := req.Params["finding_prefix"].(*notificationdom.Message)
+	if pre == nil || nested(t, pre.Params["finding"]) != "finding.display_title" {
+		t.Fatalf("unexpected %+v", req)
+	}
+	if err := req.Validate(); err != nil {
+		t.Fatalf("invalid message: %v", err)
+	}
 }
