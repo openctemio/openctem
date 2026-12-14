@@ -117,7 +117,7 @@ func (s *VulnerabilityService) eligibleApprovers(ctx context.Context, a *vulnera
 // notifyApprovers tells the eligible approvers that a request waits for
 // them: in-app and by email. Best effort (the request is saved already); it
 // answers how many approvers it reached.
-func (s *VulnerabilityService) notifyApprovers(ctx context.Context, a *vulnerability.Approval, findingTitle string, reminder bool) int {
+func (s *VulnerabilityService) notifyApprovers(ctx context.Context, a *vulnerability.Approval, finding findingNotice, reminder bool) int {
 	eligible, err := s.eligibleApprovers(ctx, a)
 	if err != nil {
 		s.logger.Warn("finding approvers: list", "error", logger.SanitizeError(err))
@@ -130,8 +130,8 @@ func (s *VulnerabilityService) notifyApprovers(ctx context.Context, a *vulnerabi
 	if reminder {
 		title = "Reminder: " + title
 	}
-	body := approvalSummary(a, findingTitle)
-	msg := approvalRequestedMessage(a, findingTitle, reminder)
+	body := approvalSummary(a, finding.text())
+	msg := approvalRequestedMessage(a, finding, reminder)
 	emails := make([]string, 0, len(eligible))
 	for _, ap := range eligible {
 		if ap.Email != "" {
@@ -154,7 +154,7 @@ func (s *VulnerabilityService) notifyApprovers(ctx context.Context, a *vulnerabi
 		}
 	}
 	if s.approvalMail != nil && len(emails) > 0 {
-		s.approvalMail.SendFindingApprovalMail(ctx, a.TenantID.String(), emails, "[Findings] "+title, s.approvalMailBody(a, findingTitle))
+		s.approvalMail.SendFindingApprovalMail(ctx, a.TenantID.String(), emails, "[Findings] "+title, s.approvalMailBody(a, finding.text()))
 	}
 	return len(eligible)
 }
@@ -207,22 +207,65 @@ func (s *VulnerabilityService) RemindApprovers(ctx context.Context, tenantID, ap
 	return a, s.notifyApprovers(ctx, a, s.findingTitle(ctx, a), true), nil
 }
 
-// findingTitle is the title of the request's finding ("" when it cannot be
-// read; the notification still goes out).
-func (s *VulnerabilityService) findingTitle(ctx context.Context, a *vulnerability.Approval) string {
+// findingTitle names the request's finding (nothing when it cannot be read;
+// the notification still goes out).
+func (s *VulnerabilityService) findingTitle(ctx context.Context, a *vulnerability.Approval) findingNotice {
 	f, err := s.findingRepo.GetByID(ctx, a.TenantID, a.FindingID)
 	if err != nil {
-		return ""
+		return findingNotice{}
 	}
 	return s.noticeTitle(ctx, f)
 }
 
-// noticeTitle is "<title> on <target>" for a notice about f: the
+// noticeTitle names f for a notice, "<title> on <target>": the
 // asset is read in f's own tenant. Every caller sends it only to people the
 // finding's data scope admits (eligibleApprovers, requesterMayHear), so the
 // asset name reaches no one who could not open the finding.
-func (s *VulnerabilityService) noticeTitle(ctx context.Context, f *vulnerability.Finding) string {
-	return vulnerability.FindingDisplayTitle(f, s.findingAssetName(ctx, f))
+func (s *VulnerabilityService) noticeTitle(ctx context.Context, f *vulnerability.Finding) findingNotice {
+	return s.noticeTitleMax(ctx, f, vulnerability.MaxDisplayTitleRunes)
+}
+
+// noticeTitleMax is noticeTitle capped at maxRunes.
+func (s *VulnerabilityService) noticeTitleMax(ctx context.Context, f *vulnerability.Finding, maxRunes int) findingNotice {
+	title, target := vulnerability.FindingDisplayTitlePartsMax(f, s.findingAssetName(ctx, f), maxRunes)
+	return findingNotice{Title: title, Target: target}
+}
+
+// findingNotice names a finding in a notice: its title and where it is
+// (vulnerability.DisplayTitlePartsMax), either of them empty when unknown.
+// The two are kept apart because the word between them belongs to the
+// reader's language: the English line (an e-mail, the stored text of the
+// notice) joins them with " on ", and the message the web renders carries
+// them as the values of finding.display_title.
+type findingNotice struct {
+	Title  string
+	Target string
+}
+
+// text is the English line, "<title> on <target>".
+func (n findingNotice) text() string {
+	switch {
+	case n.Target == "":
+		return n.Title
+	case n.Title == "":
+		return n.Target
+	}
+	return n.Title + " on " + n.Target
+}
+
+// value is what a message carries for the finding: the nested message
+// finding.display_title when both parts are known, else the one known part
+// as plain text ("" when there is none).
+func (n findingNotice) value() any {
+	if n.Title == "" || n.Target == "" {
+		return n.text()
+	}
+	return notificationdom.Msg("finding.display_title", "title", n.Title, "target", n.Target)
+}
+
+// oneLine bounds both parts for a notification line.
+func (n findingNotice) oneLine() findingNotice {
+	return findingNotice{Title: oneLineTitle(n.Title), Target: oneLineTitle(n.Target)}
 }
 
 // findingAssetName is the name of f's asset, read in f's tenant ("" when it
@@ -292,14 +335,14 @@ func approvalSummary(a *vulnerability.Approval, findingTitle string) string {
 // finding.approval.reminder for a reminder. The optional parts of the body
 // (finding prefix, expiry, deadline) are nested messages: a
 // finding.approval.part.* message when they apply, an empty value when not.
-func approvalRequestedMessage(a *vulnerability.Approval, findingTitle string, reminder bool) *notificationdom.Message {
+func approvalRequestedMessage(a *vulnerability.Approval, finding findingNotice, reminder bool) *notificationdom.Message {
 	code := "finding.approval.requested"
 	if reminder {
 		code = "finding.approval.reminder"
 	}
 	var prefix, expiry, deadline any = "", "", ""
-	if t := oneLineTitle(findingTitle); t != "" {
-		prefix = notificationdom.Msg("finding.approval.part.finding", "finding", t)
+	if n := finding.oneLine(); n.text() != "" {
+		prefix = notificationdom.Msg("finding.approval.part.finding", "finding", n.value())
 	}
 	if a.ExpiresAt != nil {
 		expiry = notificationdom.Msg("finding.approval.part.expiry", "expires_at", a.ExpiresAt.UTC().Format(time.RFC3339))
@@ -627,10 +670,10 @@ func (s *VulnerabilityService) notifyRequesterDecided(ctx context.Context, tenan
 	if err != nil || !s.requesterMayHear(ctx, tenantID, f, requester) {
 		return
 	}
-	finding := vulnerability.FindingDisplayTitleMax(f, s.findingAssetName(ctx, f), noticeTitleRunes)
+	finding := s.noticeTitleMax(ctx, f, noticeTitleRunes)
 	s.sendDecisionNotice(ctx, tenantID, findingID, requester,
-		fmt.Sprintf("Your %s request was %s", subject, outcome), finding, "/findings/"+findingID.String(),
-		notificationdom.Msg("finding.approval.decided", "subject", approvalSubject(subject), "outcome", decisionOutcomeMsg(outcome), "finding", finding))
+		fmt.Sprintf("Your %s request was %s", subject, outcome), finding.text(), "/findings/"+findingID.String(),
+		notificationdom.Msg("finding.approval.decided", "subject", approvalSubject(subject), "outcome", decisionOutcomeMsg(outcome), "finding", finding.value()))
 }
 
 func (s *VulnerabilityService) sendDecisionNotice(ctx context.Context, tenantID shared.ID, findingID, requester shared.ID, title, body, url string, msg *notificationdom.Message) {
@@ -657,14 +700,47 @@ func (s *VulnerabilityService) notifyBatchRequesterDecided(ctx context.Context, 
 			return
 		}
 	}
-	n := notifymsg.Counted(len(members), "finding", "findings")
-	if len(members) == 1 {
-		n = "1 finding"
+	title, body, msg := batchDecidedNotice(b.RequestedStatus, members, outcome)
+	s.sendDecisionNotice(ctx, tenantID, members[0].FindingID, b.RequestedBy, title, body, "/findings/approvals", msg)
+}
+
+// batchDecidedNotice words the notice of a decided group exception. An
+// approved group counts the findings the approval was given to, never the
+// findings asked for: a member the approver left out, and a member whose
+// finding had changed while the group waited (its request was canceled),
+// are named apart ("2 findings approved, 1 left out"). A rejected group
+// counts every member.
+func batchDecidedNotice(requested vulnerability.FindingStatus, members []vulnerability.ApprovalBatchMember, outcome decisionOutcome) (title, body string, msg *notificationdom.Message) {
+	subject := statusLabel(string(requested))
+	title = fmt.Sprintf("Your %s group request was %s", subject, outcome)
+	if outcome != decisionApproved {
+		return title, notifymsg.Counted(len(members), "finding", "findings"),
+			notificationdom.Msg("finding.approval.batch_decided", "subject", approvalSubject(subject),
+				"outcome", decisionOutcomeMsg(outcome), "count", len(members))
 	}
-	s.sendDecisionNotice(ctx, tenantID, members[0].FindingID, b.RequestedBy,
-		fmt.Sprintf("Your %s group request was %s", statusLabel(string(b.RequestedStatus)), outcome), n, "/findings/approvals",
-		notificationdom.Msg("finding.approval.batch_decided", "subject", approvalSubject(statusLabel(string(b.RequestedStatus))),
-			"outcome", decisionOutcomeMsg(outcome), "count", len(members)))
+	var approved, leftOut, skipped int
+	for _, m := range members {
+		switch m.Status {
+		case vulnerability.ApprovalStatusApproved:
+			approved++
+		case vulnerability.ApprovalStatusRejected:
+			leftOut++
+		default:
+			skipped++
+		}
+	}
+	body = notifymsg.Counted(approved, "finding", "findings") + " approved"
+	var leftOutPart, skippedPart any = "", ""
+	if leftOut > 0 {
+		body += fmt.Sprintf(", %d left out", leftOut)
+		leftOutPart = notificationdom.Msg("finding.approval.part.left_out", "count", leftOut)
+	}
+	if skipped > 0 {
+		body += fmt.Sprintf(", %d skipped (already changed)", skipped)
+		skippedPart = notificationdom.Msg("finding.approval.part.skipped", "count", skipped)
+	}
+	return title, body, notificationdom.Msg("finding.approval.batch_approved", "subject", approvalSubject(subject),
+		"count", approved, "left_out", leftOutPart, "skipped", skippedPart)
 }
 
 // awaitVerb agrees "await" with a count.
