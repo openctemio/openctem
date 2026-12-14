@@ -49,6 +49,7 @@
   "exceptions.form.endsHint": "Every exception ends: 90 days by default, at most 365 days. To keep suppressing after that, submit a new exception for approval.",
   "exceptions.form.name": "Name",
   "exceptions.form.namePlaceholder": "e.g. Ignore test-fixture secrets",
+  "exceptions.form.nameRequired": "Give the exception a name.",
   "exceptions.form.newDescription": "Suppress false positives or accepted risks. New exceptions require approval before they take effect.",
   "exceptions.form.newTitle": "New exception",
   "exceptions.form.pathPattern": "Path pattern",

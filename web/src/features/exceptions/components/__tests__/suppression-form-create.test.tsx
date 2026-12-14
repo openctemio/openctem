@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { render, screen, within } from '@testing-library/react'
+import { render, screen, waitFor, within } from '@testing-library/react'
 import userEventLib from '@testing-library/user-event'
 
 import { PERSON_CLOSURE_REASONS } from '@/features/findings/lib/closure'
@@ -70,6 +70,40 @@ describe('SuppressionFormDialog create', () => {
     expect(screen.getByText('Choose a reason.')).toBeInTheDocument()
     expect(screen.getByText('Say why the exception is safe.')).toBeInTheDocument()
     expect(screen.getByLabelText(/^Reason/)).toHaveAttribute('aria-invalid', 'true')
+  })
+
+  // UX-385: Create is pressable from the start; one press marks every
+  // missing field and moves to the first, and nothing is sent.
+  it('marks every missing field on one press of an empty form', async () => {
+    render(<SuppressionFormDialog open onOpenChange={() => {}} />)
+    const createButton = screen.getByRole('button', { name: /create exception/i })
+    expect(createButton).toBeEnabled()
+    await userEvent.click(createButton)
+    expect(create).not.toHaveBeenCalled()
+    const name = screen.getByLabelText(/^Name/)
+    expect(name).toHaveAttribute('aria-invalid', 'true')
+    expect(name).toHaveAccessibleDescription('Give the exception a name.')
+    expect(screen.getByText('Choose a reason.')).toBeInTheDocument()
+    expect(screen.getByText('Say why the exception is safe.')).toBeInTheDocument()
+    expect(screen.getByLabelText('Rule ID')).toHaveAccessibleDescription(
+      'Provide a rule ID or a path pattern so the exception can match findings.'
+    )
+    expect(screen.getByLabelText('Path pattern')).toHaveAttribute('aria-invalid', 'true')
+    await waitFor(() => expect(name).toHaveFocus())
+    // Typing the name takes its message away; the others stay until given.
+    await userEvent.type(name, 'Test fixtures')
+    expect(screen.queryByText('Give the exception a name.')).not.toBeInTheDocument()
+    expect(screen.getByText('Choose a reason.')).toBeInTheDocument()
+  })
+
+  it('shows its example values as examples, not as typed text', () => {
+    render(<SuppressionFormDialog open onOpenChange={() => {}} />)
+    expect(screen.getByLabelText('Tool name')).toHaveAttribute('placeholder', 'e.g. semgrep')
+    expect(screen.getByLabelText('Rule ID')).toHaveAttribute(
+      'placeholder',
+      'e.g. semgrep.sql-injection'
+    )
+    expect(screen.getByLabelText('Path pattern')).toHaveAttribute('placeholder', 'e.g. tests/**')
   })
 
   it('drops a reason that does not belong to the new type', async () => {

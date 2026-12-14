@@ -1535,7 +1535,7 @@
   "findings.markFixed.noneReason": "They are not yours to fix (assigned to you, your group or an asset you own), or no longer open.",
   "findings.markFixed.noteLabel": "What did you do to fix this?",
   "findings.markFixed.notePlaceholder": "e.g., Upgraded log4j-core from 2.14.0 to 2.17.1 via Ansible playbook",
-  "findings.markFixed.noteRequired": "Please describe what you did to fix the issue",
+  "findings.markFixed.noteRequired": "Say what you did to fix the issue.",
   "findings.markFixed.referenceLabel": "Reference (optional)",
   "findings.markFixed.relatedCount": "{count, plural, one {# finding} other {# findings}}",
   "findings.markFixed.someNotMarked": "{count} not marked: not yours to fix, or no longer open.",
