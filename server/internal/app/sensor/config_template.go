@@ -42,6 +42,9 @@ type SensorConfigTemplateService struct {
 
 	mu        sync.RWMutex
 	templates map[string]*template.Template // key: templateKey(set, format)
+
+	// now stamps GeneratedAt when the caller leaves it empty (SetClock).
+	now func() time.Time
 }
 
 // templateFormats is every format, in response order.
@@ -223,6 +226,7 @@ func NewSensorConfigTemplateService(templatesDir string, log *logger.Logger) *Se
 		templatesDir: templatesDir,
 		logger:       log.With("service", "sensor_config_template"),
 		templates:    make(map[string]*template.Template),
+		now:          time.Now,
 	}
 	if err := s.Reload(); err != nil {
 		s.logger.Warn("failed to load sensor config templates, using built-in defaults",
@@ -284,6 +288,15 @@ func (s *SensorConfigTemplateService) Reload() error {
 	return nil
 }
 
+// SetClock sets the time a render without GeneratedAt is stamped with. The
+// release's docs snippets use the release commit's time, so the same tag
+// renders the same files. Not safe to call while rendering.
+func (s *SensorConfigTemplateService) SetClock(now func() time.Time) {
+	if now != nil {
+		s.now = now
+	}
+}
+
 // RenderedTemplates is the output of rendering all templates for one sensor.
 type RenderedTemplates struct {
 	YAML       string `json:"yaml"`
@@ -304,7 +317,11 @@ func (s *SensorConfigTemplateService) Render(data SensorTemplateData) (*Rendered
 	s.mu.RUnlock()
 
 	if data.GeneratedAt == "" {
-		data.GeneratedAt = time.Now().UTC().Format(time.RFC3339)
+		now := s.now
+		if now == nil {
+			now = time.Now
+		}
+		data.GeneratedAt = now().UTC().Format(time.RFC3339)
 	}
 	if data.Sensor == nil {
 		return nil, fmt.Errorf("render sensor templates: no sensor")

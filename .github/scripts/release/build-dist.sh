@@ -25,6 +25,11 @@
 #                    script, CI and configuration templates)
 #   compose          openctem-compose-<v>.tar.gz: server/deploy with VERSION,
 #                    the Compose install without a git checkout (install.sh)
+#   docs-snippets    docs-snippets-<v>.tar.gz: the commands the public docs
+#                    include (server/cmd/render-snippets: every Add sensor
+#                    command, the one-command install), the help of
+#                    install.sh, setup.sh, bootstrap-admin and the sensor, and
+#                    the web console's English strings
 #
 # Environment:
 #   VERSION      release version, e.g. v0.13.0 (default: dev)
@@ -283,7 +288,41 @@ build_compose() {
 	pack "$WORK" "$name" "$name.tar.gz"
 }
 
-[ $# -gt 0 ] || die "usage: build-dist.sh server|bootstrap-admin|gateway|web|console|image-kit|compose ..."
+# The docs snippets of this release (server/docs/development/docs-snippets.md):
+# what the public docs include instead of hand-written copies. Text only;
+# covered by checksums-sha256.txt and its signature like every archive.
+# The sensor's help needs Docker and the network (the image the release's
+# versions.yaml names); without them the archive leaves it out and says so.
+build_docs_snippets() {
+	local name="docs-snippets-${VERSION}" d bin img
+	d="$WORK/$name"
+	mkdir -p "$d/help"
+	bash "$ROOT/server/deploy/install.sh" --help >"$d/help/install.txt"
+	bash "$ROOT/server/deploy/setup.sh" --help >"$d/help/setup.txt"
+	bin="$WORK/bootstrap-admin-help"
+	(cd "$ROOT/server" && CGO_ENABLED=0 GOOS='' GOARCH='' go build -trimpath -o "$bin" ./cmd/bootstrap-admin) ||
+		die "bootstrap-admin did not build"
+	# The flag package prints the usage and exits 2 on -h.
+	"$bin" -h >"$d/help/bootstrap-admin.txt" 2>&1 || true
+	grep -q '^Usage of bootstrap-admin' "$d/help/bootstrap-admin.txt" || die "bootstrap-admin -h printed no usage"
+	img="$(awk '/^sensor:/{s=1;next} /^[^ #]/{s=0} s&&$1=="image:"{i=$2} s&&$1=="latest:"{l=$2} END{if(i!=""&&l!="")print i":"l}' "$ROOT/versions.yaml")"
+	if [ -n "$img" ] && command -v docker >/dev/null 2>&1 &&
+		timeout 300 docker pull -q "$img" >/dev/null 2>&1 &&
+		timeout 60 docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges:true --network none \
+			"$img" -h >"$d/help/sensor.txt" 2>&1 && grep -q '^Usage:' "$d/help/sensor.txt"; then
+		sed -i "1i # openctemio-sensor -h of ${img}" "$d/help/sensor.txt"
+	else
+		rm -f "$d/help/sensor.txt"
+		echo "build-dist: the sensor's help is left out (needs Docker and ${img:-the image in versions.yaml})" >&2
+	fi
+	(cd "$ROOT/server" && go run ./cmd/render-snippets -out "$d" -version "$VERSION" \
+		-templates configs/sensor-products -deploy deploy -ca cmd/render-snippets/example-ca.pem \
+		-i18n ../web/src/lib/i18n/dictionaries/en) || die "render-snippets failed"
+	cp "$ROOT/LICENSE" "$d/LICENSE"
+	pack "$WORK" "$name" "$name.tar.gz"
+}
+
+[ $# -gt 0 ] || die "usage: build-dist.sh server|bootstrap-admin|gateway|web|console|image-kit|compose|docs-snippets ..."
 for c in "$@"; do
 	case "$c" in
 	server) build_server ;;
@@ -293,6 +332,7 @@ for c in "$@"; do
 	console) build_console ;;
 	image-kit) build_image_kit ;;
 	compose) build_compose ;;
+	docs-snippets) build_docs_snippets ;;
 	*) die "unknown component $c" ;;
 	esac
 done
