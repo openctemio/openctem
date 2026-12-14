@@ -50,6 +50,7 @@ import { ClaimConflictStep } from './claim-conflict-step'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useMyUserId } from '@/hooks/use-my-user-id'
 import { queryApi, type ParseResult } from '@/features/query/api/query-api'
+import { readBareCondition } from '@/features/query/lib/bare-condition'
 import { QueryPreviewPanel } from './query-preview-panel'
 import { apiMessage } from './suggestions-inbox'
 
@@ -111,6 +112,9 @@ export function CreateTaskFromQueryDialog({
   const [preview, setPreview] = useState<QueryTaskPreview | null>(null)
   const [previewedText, setPreviewedText] = useState('')
   const [title, setTitle] = useState('')
+  // The title is the dialog's suggestion until the person types one (or the
+  // page that opened the dialog gave one): a suggestion follows each preview.
+  const [titleIsTheirs, setTitleIsTheirs] = useState(false)
   const [user, setUser] = useState(NONE)
   const [group, setGroup] = useState(NONE)
   const [deadline, setDeadline] = useState('')
@@ -132,6 +136,7 @@ export function CreateTaskFromQueryDialog({
     setPreview(null)
     setPreviewedText('')
     setTitle(initialTitle?.trim() ?? '')
+    setTitleIsTheirs(!!initialTitle?.trim())
     setUser(NONE)
     setGroup(NONE)
     setDeadline('')
@@ -151,7 +156,13 @@ export function CreateTaskFromQueryDialog({
       setBusy('preview')
       setError(null)
       try {
-        const res = checkedText ?? (await queryApi.parse({ entity: 'findings', text: query }))
+        // A long-form condition typed without "findings where" is read as
+        // that condition, not as a search for its words.
+        const res = await readBareCondition(
+          'findings',
+          query,
+          checkedText ?? (await queryApi.parse({ entity: 'findings', text: query }))
+        )
         if (!res.valid) {
           setChecked(res)
           setPreview(null)
@@ -164,8 +175,9 @@ export function CreateTaskFromQueryDialog({
         setMove(new Set())
         setReason('')
         // A name that says what the task fixes, from the query in words, so
-        // two query tasks are not both "Fix findings matching a query".
-        if (!title.trim()) {
+        // two query tasks are not both "Fix findings matching a query". It
+        // follows the latest preview until the person writes their own.
+        if (!titleIsTheirs || !title.trim()) {
           // The description reads like the Explain panel ("Count of findings
           // where ..."); a task fixes the findings, it does not count them.
           const words = p.description?.trim().replace(/^count of\s+/i, '')
@@ -189,7 +201,7 @@ export function CreateTaskFromQueryDialog({
         setBusy(null)
       }
     },
-    [group, me, owners.users, query, t, title, user]
+    [group, me, owners.users, query, t, title, titleIsTheirs, user]
   )
 
   const stale = preview !== null && previewedText !== query
@@ -416,7 +428,10 @@ export function CreateTaskFromQueryDialog({
                   id="query-task-title"
                   value={title}
                   maxLength={300}
-                  onChange={(e) => setTitle(e.target.value)}
+                  onChange={(e) => {
+                    setTitle(e.target.value)
+                    setTitleIsTheirs(e.target.value.trim().length > 0)
+                  }}
                 />
               </div>
               <div className="grid gap-4 sm:grid-cols-3">

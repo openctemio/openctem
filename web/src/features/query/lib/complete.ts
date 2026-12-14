@@ -23,7 +23,10 @@ export interface Completion {
   label: string
   insert: string
   count?: number
-  /** The schema field a field or operator row is about (its description, type). */
+  /**
+   * The schema field a field or operator row is about (its description,
+   * type), or the choice field a value row belongs to.
+   */
   field?: QuerySchemaField
   /** The heading a field row sits under while nothing is typed. */
   group?: string
@@ -185,7 +188,13 @@ export function localValues(
   if (!pool) return null
   return pool
     .filter((v) => v.toLowerCase().startsWith(p) && v.toLowerCase() !== p)
-    .map((v) => ({ kind: 'value' as const, label: v, insert: v }))
+    .map((v) => ({
+      kind: 'value' as const,
+      label: v,
+      insert: v,
+      // A choice value keeps its field, so its row can say the value in plain words.
+      ...(field.type === 'enum' ? { field } : {}),
+    }))
 }
 
 /** Words the query grammar reads as keywords, so a value spelled like one is quoted. */

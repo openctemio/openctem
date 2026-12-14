@@ -10,6 +10,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { CreateTaskFromQueryDialog } from '../components/create-task-from-query-dialog'
 import type { QueryTaskPreview } from '../api/use-task-query'
 import { ApiClientError } from '@/lib/api/error-handler'
+import { queryApi } from '@/features/query/api/query-api'
 
 const api = vi.hoisted(() => ({
   preview: vi.fn(),
@@ -252,6 +253,76 @@ describe('CreateTaskFromQueryDialog', () => {
     await waitFor(() => expect(api.create).toHaveBeenCalled())
     expect(api.create.mock.calls[0][0]).toMatchObject({ mode: 'auto', cap: 200 })
     expect(api.create.mock.calls[0][0]).not.toHaveProperty('conflicts')
+  })
+
+  // UX-370: the suggested title is a suggestion: it follows the latest
+  // preview until the person writes their own.
+  it('renames the suggested title after a new preview of a corrected query', async () => {
+    await openAndPreview(preview({ description: 'findings where the text contains "severity"' }))
+    expect(screen.getByLabelText('Task title')).toHaveValue(
+      'Fix findings where the text contains "severity"'
+    )
+    api.preview.mockResolvedValue(
+      preview({ description: 'Count of findings where severity is one of critical, high' })
+    )
+    fireEvent.change(screen.getByLabelText('Query'), {
+      target: { value: 'findings where severity in (critical, high)' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Preview again' }))
+    await waitFor(() =>
+      expect(screen.getByLabelText('Task title')).toHaveValue(
+        'Fix findings where severity is one of critical, high'
+      )
+    )
+  })
+
+  it('keeps a title the person typed across previews', async () => {
+    await openAndPreview(preview())
+    fireEvent.change(screen.getByLabelText('Task title'), { target: { value: 'Patch the edge' } })
+    api.preview.mockResolvedValue(preview({ description: 'high findings' }))
+    fireEvent.change(screen.getByLabelText('Query'), {
+      target: { value: 'findings where severity = high' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Preview again' }))
+    await waitFor(() => expect(api.preview).toHaveBeenCalledTimes(2))
+    expect(screen.getByLabelText('Task title')).toHaveValue('Patch the edge')
+  })
+
+  // UX-370: "severity in (critical, high)" without "findings where" was read
+  // as a search for those words: 0 matching findings.
+  it('reads a condition typed without "findings where" as that condition', async () => {
+    const parse = vi.mocked(queryApi.parse)
+    const base = { entity: 'findings' as const, advanced: false, problems: [] }
+    parse.mockImplementation(async ({ text }) =>
+      text?.startsWith('findings where ')
+        ? {
+            ...base,
+            valid: true,
+            form: 'long',
+            text: 'severity=critical,high',
+            query: text,
+            chips: [],
+          }
+        : {
+            ...base,
+            valid: true,
+            form: 'short',
+            text: text ?? '',
+            query: `findings where text ~ "${text}"`,
+            chips: [{ kind: 'text', text: text ?? '' }],
+          }
+    )
+    api.preview.mockResolvedValue(preview())
+    render(
+      <CreateTaskFromQueryDialog
+        open
+        onOpenChange={vi.fn()}
+        initialQuery="severity in (critical, high)"
+      />
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Preview' }))
+    await screen.findByTestId('query-preview')
+    expect(api.preview).toHaveBeenCalledWith('findings where severity in (critical, high)')
   })
 
   it('asks for a new preview after the query changes', async () => {

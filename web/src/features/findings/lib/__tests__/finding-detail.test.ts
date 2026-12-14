@@ -119,6 +119,22 @@ describe('toFindingDetail', () => {
     expect(toFindingDetail(crossSpawn()).scannerOutput).toBeUndefined()
   })
 
+  // UX-371: the severity control shows only the finding's own score; the
+  // score of its CVE still fills the Identifiers and scores section.
+  it("keeps the finding's own CVSS score apart from its CVE's", () => {
+    const own = toFindingDetail(crossSpawn())
+    expect(own.cvss).toBe(7.5)
+    expect(own.cvssOwn).toBe(7.5)
+    const fromCve = toFindingDetail(
+      crossSpawn({
+        cvss_score: undefined,
+        vulnerability: { cve_id: 'CVE-2024-21538', cvss_score: 9.3 },
+      } as Partial<ApiFinding>)
+    )
+    expect(fromCve.cvss).toBe(9.3)
+    expect(fromCve.cvssOwn).toBeUndefined()
+  })
+
   it('shows the feed exploitation evidence with its source beside the scanner verdict', () => {
     const d = toFindingDetail(
       crossSpawn({
