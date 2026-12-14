@@ -135,9 +135,72 @@ describe('AddUserDialog', () => {
     ).toBeInTheDocument()
     expect(screen.queryByText('raw server text')).toBeNull()
     await userEvent.setup().click(screen.getByRole('button', { name: 'Invite instead' }))
-    // UX-355: the typed address goes to the invite form.
-    expect(onInviteInstead).toHaveBeenCalledWith({ email: expect.stringContaining('@') })
+    // UX-355: what was typed goes to the invite form.
+    expect(onInviteInstead).toHaveBeenCalledWith({ email: 'bob@co.com', name: 'Bob Builder' })
     expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+
+  // UX-355 (reopened): every refusal that means "invite this person" gets
+  // the console's sentence and Invite instead, not only the unverified domain.
+  it.each([
+    [
+      'an address outside the organization',
+      new ApiClientError(
+        'people outside your organization join by accepting an invitation; invite them instead',
+        'EXTERNAL_NEEDS_INVITATION',
+        400
+      ),
+      'This address is outside your organization. People outside it join by accepting an invitation.',
+    ],
+    [
+      'an email that already has an account',
+      new ApiClientError(
+        'An account with this email already exists. Invite them instead.',
+        'CONFLICT',
+        409,
+        { reason: 'account_exists' }
+      ),
+      'This email already has an account. Invite them to join instead.',
+    ],
+  ])(
+    'offers Invite instead for %s and carries what was typed',
+    async (_name, refusal, sentence) => {
+      mockCreate.mockRejectedValue(refusal)
+      const onInviteInstead = vi.fn()
+      const onOpenChange = vi.fn()
+      render(
+        <AddUserDialog
+          tenantSlug="acme"
+          open
+          onOpenChange={onOpenChange}
+          onInviteInstead={onInviteInstead}
+        />
+      )
+      await fillForm()
+      expect(await screen.findByText(sentence)).toBeInTheDocument()
+      expect(screen.queryByText(refusal.message)).toBeNull()
+      await userEvent.setup().click(screen.getByRole('button', { name: 'Invite instead' }))
+      expect(onInviteInstead).toHaveBeenCalledWith({ email: 'bob@co.com', name: 'Bob Builder' })
+      expect(onOpenChange).toHaveBeenCalledWith(false)
+    }
+  )
+
+  it('does not offer Invite instead for a refusal an invitation would not fix', async () => {
+    mockCreate.mockRejectedValue(
+      new ApiClientError(
+        'This email domain is not allowed for this organization.',
+        'BAD_REQUEST',
+        400
+      )
+    )
+    render(
+      <AddUserDialog tenantSlug="acme" open onOpenChange={vi.fn()} onInviteInstead={vi.fn()} />
+    )
+    await fillForm()
+    expect(
+      await screen.findByText('This email domain is not allowed for this organization.')
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Invite instead' })).toBeNull()
   })
 
   it('requires at least one role', async () => {
