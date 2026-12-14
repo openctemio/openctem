@@ -14,6 +14,7 @@ import {
   apiFieldMessage,
   describeApiError,
   describeCode,
+  fieldReasonText,
   isSafeMessage,
   shortReference,
   toastError,
@@ -239,5 +240,46 @@ describe('apiFieldMessage', () => {
     expect(apiFieldMessage(err, 'website')).toBe('must be an http or https address')
     expect(apiFieldMessage(err, 'name')).toBeUndefined()
     expect(apiFieldMessage(new Error('x'), 'website')).toBeUndefined()
+  })
+})
+
+describe('fieldReasonText', () => {
+  const vi_ = (key: string, fallback?: string, vars?: Record<string, string | number>) =>
+    translate(getDictionary('vi'), key, fallback, vars)
+
+  it("keeps the validator's own words in English", () => {
+    for (const sentence of [
+      'is required',
+      'must be at least 2 characters',
+      'must be at most 1000 items',
+      'must be at least 30',
+      'must be a valid email address',
+      'must be a valid URL',
+      'must be one of: public, private, internal',
+    ]) {
+      expect(fieldReasonText(sentence, tEn)).toBe(sentence)
+    }
+  })
+
+  it('gives them in Vietnamese with their numbers and lists', () => {
+    expect(fieldReasonText('must be at least 2 characters', vi_)).toBe('phải có ít nhất 2 ký tự')
+    expect(fieldReasonText('must be at most 1000 items', vi_)).toBe('chỉ được có tối đa 1000 mục')
+    expect(fieldReasonText('is required', vi_)).toBe('là bắt buộc')
+    expect(fieldReasonText('must be one of: a, b', vi_)).toBe('phải là một trong: a, b')
+  })
+
+  it('leaves any other sentence as the API wrote it', () => {
+    expect(fieldReasonText('must be an http or https address', vi_)).toBe(
+      'must be an http or https address'
+    )
+  })
+
+  it('is used for the joined validation sentence and for one field', () => {
+    const err = new ApiClientError('Validation failed', 'VALIDATION_FAILED', 422, [
+      { field: 'name', message: 'must be at least 2 characters' },
+    ] as never)
+    expect(describeApiError(err, vi_).message).toBe('name phải có ít nhất 2 ký tự')
+    expect(apiFieldMessage(err, 'name', vi_)).toBe('phải có ít nhất 2 ký tự')
+    expect(apiFieldMessage(err, 'name')).toBe('must be at least 2 characters')
   })
 })
