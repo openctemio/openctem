@@ -7,7 +7,7 @@
 import { describe, expect, it } from 'vitest'
 import { render } from '@testing-library/react'
 import type { ColumnDef } from '@tanstack/react-table'
-import { DataTable } from '../data-table'
+import { DataTable, NAME_SIZED_BY_FLOOR } from '../data-table'
 
 type Row = { id: string; name: string }
 const columns: ColumnDef<Row>[] = [
@@ -25,5 +25,31 @@ describe('DataTable name column', () => {
     )
     const cell = container.querySelector('tbody td') as HTMLElement
     expect(cell.className).toContain('[contain:inline-size]')
+  })
+
+  // jsdom lays nothing out, so the rule itself is what is checked: a button
+  // shrinks to its text, the containment above counts that text as nothing,
+  // and without a width of its own the name is 0 px wide (a blank cell).
+  it('gives a name that is a bare button the width of its cell', () => {
+    const named: ColumnDef<Row>[] = [
+      {
+        accessorKey: 'name',
+        header: 'Name',
+        meta: { kind: 'name', label: 'Name' },
+        cell: ({ row }) => <button type="button">{row.original.name}</button>,
+      },
+    ]
+    const { container } = render(
+      <DataTable columns={named} data={[{ id: '1', name: 'Open me' }]} getRowId={(r) => r.id} />
+    )
+    const cell = container.querySelector('tbody td') as HTMLElement
+    const button = cell.querySelector(':scope > button')
+    expect(button).toHaveTextContent('Open me')
+    const rules = cell.className.split(/\s+/)
+    expect(rules).toContain('[&>*]:[contain:inline-size]')
+    expect(rules).toContain('[&>button]:w-full')
+    expect(NAME_SIZED_BY_FLOOR.split(' ')).toEqual(
+      expect.arrayContaining(['[&>*]:[contain:inline-size]', '[&>button]:w-full'])
+    )
   })
 })
