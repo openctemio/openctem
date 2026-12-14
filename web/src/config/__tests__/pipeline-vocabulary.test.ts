@@ -103,6 +103,10 @@ const ALLOWED: { path: RegExp; why: string }[] = [
     why: 'lists the CI pipeline sheet by its file path',
   },
   {
+    path: /^src\/features\/shared\/lib\/__tests__\/silent-disabled-submit-debt\.json$/,
+    why: 'lists a CI pipelines dialog by its file path (silent-disabled-submit ratchet baseline)',
+  },
+  {
     path: /^src\/hooks\/__tests__\/list-params-guard\.test\.ts$/,
     why: 'names the CI pipelines view',
   },
