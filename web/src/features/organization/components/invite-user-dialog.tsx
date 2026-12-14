@@ -73,6 +73,11 @@ interface InviteUserDialogProps {
   onInvited?: () => void
   /** An address to start from (typed in Add user before "Invite instead"). */
   initialEmail?: string
+  /**
+   * The name typed with that address. An invitation holds no name (the
+   * person enters their own when they accept), so it is shown, not sent.
+   */
+  initialName?: string
 }
 
 /**
@@ -92,6 +97,7 @@ export function InviteUserDialog({
   onInvited,
   canGrantAdmin = false,
   initialEmail,
+  initialName,
 }: InviteUserDialogProps) {
   const { t } = useTranslation()
   const [email, setEmail] = useState('')
@@ -333,6 +339,11 @@ export function InviteUserDialog({
                         aria-describedby="invite-email-note"
                       />
                     </div>
+                    {initialName && initialEmail && trimmed === initialEmail && (
+                      <p className="text-cap text-muted-foreground" data-testid="invite-for-name">
+                        {t('org.invite.forName', undefined, { name: initialName })}
+                      </p>
+                    )}
                     <div id="invite-email-note" aria-live="polite">
                       {refused && (
                         <p className="text-sm text-destructive" data-testid="invite-refusal">
