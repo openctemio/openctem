@@ -152,6 +152,29 @@ source; `EncodedRemnant`) is dropped only when the name without it is in the
 same report or already in the tenant's inventory; otherwise it is kept
 (`3ds.example.com` is a real name).
 
+**Names typed by hand** (`pkg/domain/asset/typed_name.go`). The create and
+edit requests (`POST /assets`, `PUT /assets/{id}`: the console's Add and Edit
+forms and API clients) check a name against its type before it is normalized,
+and refuse it with 422 `VALIDATION_FAILED`, `details: [{field: "name",
+message, reason}]`, instead of trimming it into something else:
+
+| Type | The name must be | `reason` |
+|---|---|---|
+| domain, subdomain | a host name (the rule of `ValidHostname`), not an IP address | `not_a_host_name` |
+| ip_address | an IPv4 or IPv6 address | `not_an_ip_address` |
+| application/website, service/http, service/discovered_url | an http or https address with a host (the scheme may be left out), no credentials | `not_a_url` |
+| service/open_port | `host:port` with an optional `tcp`, `udp` or `sctp` | `not_a_port` |
+| network (every sub-type) | a real range when it is written as one (`10.0.0.0/33` is refused; a plain name such as `corp-lan` is fine) | `not_a_cidr` |
+
+The cleanup the table above documents (letter case, a scheme, a port or a
+path around a host name, a trailing dot, `/32`) is still accepted and
+applied. Types whose name is free text (host, application, API, repository,
+identity, ...) are not checked. An edit that sends the asset's stored name
+back is not a rename and is never refused, so an asset a scanner reported
+under an unusual name stays editable. Ingest, sensors, connectors and file
+imports do not go through this check: they keep every name they are given,
+under the rules of "Discovered names" above.
+
 ## Correlation (legacy identifiers)
 
 When neither an identifier nor the name matches, the correlator checks:
