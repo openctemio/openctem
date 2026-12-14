@@ -6,14 +6,14 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/go-pdf/fpdf"
-
 	"github.com/openctemio/openctem/server/pkg/report/markdown"
 )
 
-// The report font is DejaVu Sans, embedded (subset into each PDF) so every
-// language a finding is written in renders, Vietnamese included. The core
-// PDF fonts only cover cp1252. License: fonts/LICENSE-DejaVu.txt.
+// The report font is DejaVu Sans, embedded (subset into each PDF): Latin
+// (Vietnamese included), Greek, Cyrillic, Hebrew and Arabic print as written
+// (right-to-left text is shaped and ordered in pdf_bidi.go). The core PDF
+// fonts only cover cp1252. All text reaches the writer through pdfDoc.
+// License: fonts/LICENSE-DejaVu.txt.
 const pdfFont = "DejaVu"
 
 var (
@@ -25,14 +25,17 @@ var (
 	fontItalic []byte
 )
 
-// translator prepares text for the PDF: UTF-8 for the embedded Unicode font,
-// with any character the font cannot draw replaced (pdfText).
-type translator func(string) string
-
 // GeneratePDF renders a pentest report as a PDF directly from the structured
 // report data — pure Go, no headless browser. The layout mirrors the sections
 // of the HTML report (engagement details, team, summary, findings).
-func GeneratePDF(input ReportInput) (out []byte, err error) {
+func GeneratePDF(input ReportInput) ([]byte, error) {
+	_, out, err := renderPDF(input)
+	return out, err
+}
+
+// renderPDF draws the report and also returns the writer, which knows what
+// text could not be printed as written.
+func renderPDF(input ReportInput) (pdf *pdfDoc, out []byte, err error) {
 	// stage names the part being drawn, for the error if the writer stops.
 	stage := "the title page"
 	defer recoverPDF(&stage, &err)
@@ -43,16 +46,15 @@ func GeneratePDF(input ReportInput) (out []byte, err error) {
 		}
 	}
 
-	pdf := fpdf.New("P", "mm", "A4", "")
+	pdf = newPDFDoc()
 	pdf.SetMargins(15, 15, 15)
 	pdf.SetAutoPageBreak(true, 18)
 	pdf.AddUTF8FontFromBytes(pdfFont, "", fontRegular)
 	pdf.AddUTF8FontFromBytes(pdfFont, "B", fontBold)
 	pdf.AddUTF8FontFromBytes(pdfFont, "I", fontItalic)
 	if err := pdf.Error(); err != nil {
-		return nil, fmt.Errorf("failed to load the report font: %w", err)
+		return pdf, nil, fmt.Errorf("failed to load the report font: %w", err)
 	}
-	tr := translator(pdfText)
 
 	classification := strings.ToUpper(strings.TrimSpace(input.Classification))
 	if classification == "" {
@@ -68,7 +70,7 @@ func GeneratePDF(input ReportInput) (out []byte, err error) {
 		if strings.TrimSpace(input.Watermark) != "" {
 			foot += "  -  " + input.Watermark
 		}
-		pdf.CellFormat(0, 6, tr(foot), "", 0, "L", false, 0, "")
+		pdf.CellFormat(0, 6, foot, "", 0, "L", false, 0, "")
 		pdf.CellFormat(0, 6, fmt.Sprintf("Page %d", pdf.PageNo()), "", 0, "R", false, 0, "")
 	})
 
@@ -77,21 +79,21 @@ func GeneratePDF(input ReportInput) (out []byte, err error) {
 	// Title block.
 	pdf.SetFont(pdfFont, "B", 22)
 	pdf.SetTextColor(20, 20, 20)
-	pdf.MultiCell(0, 10, tr(input.TypeLabel()), "", "L", false)
+	pdf.MultiCell(0, 10, input.TypeLabel(), "", "L", false)
 	if input.Campaign.Name != "" {
 		pdf.SetFont(pdfFont, "B", 14)
 		pdf.SetTextColor(70, 70, 70)
-		pdf.MultiCell(0, 8, tr(input.Campaign.Name), "", "L", false)
+		pdf.MultiCell(0, 8, input.Campaign.Name, "", "L", false)
 	}
 	pdf.SetFont(pdfFont, "", 10)
 	pdf.SetTextColor(120, 120, 120)
-	pdf.CellFormat(0, 6, tr(fmt.Sprintf("Classification: %s     Generated: %s",
-		classification, input.GeneratedAt.Format("2006-01-02 15:04 MST"))), "", 1, "L", false, 0, "")
+	pdf.CellFormat(0, 6, fmt.Sprintf("Classification: %s     Generated: %s",
+		classification, input.GeneratedAt.Format("2006-01-02 15:04 MST")), "", 1, "L", false, 0, "")
 	pdf.Ln(4)
 
 	// Engagement details.
 	at("the engagement details")
-	sectionHeading(pdf, tr, "Engagement Details")
+	sectionHeading(pdf, "Engagement Details")
 	for _, row := range [][2]string{
 		{"Client", input.Campaign.ClientName},
 		{"Contact", input.Campaign.ClientContact},
@@ -104,18 +106,18 @@ func GeneratePDF(input ReportInput) (out []byte, err error) {
 		{"Methodology", input.Campaign.Methodology},
 	} {
 		if strings.TrimSpace(row[1]) != "" {
-			kvRow(pdf, tr, row[0], row[1])
+			kvRow(pdf, row[0], row[1])
 		}
 	}
 	if strings.TrimSpace(input.Campaign.Description) != "" {
 		pdf.Ln(2)
-		writeMarkdown(pdf, tr, input.Campaign.Description, input.Images)
+		writeMarkdown(pdf, input.Campaign.Description, input.Images)
 	}
 
 	// Team.
 	if len(input.Campaign.Team) > 0 {
 		pdf.Ln(3)
-		sectionHeading(pdf, tr, "Team")
+		sectionHeading(pdf, "Team")
 		for _, m := range input.Campaign.Team {
 			line := m.Name
 			if m.Role != "" {
@@ -124,24 +126,24 @@ func GeneratePDF(input ReportInput) (out []byte, err error) {
 			if m.Email != "" {
 				line += " - " + m.Email
 			}
-			bulletLine(pdf, tr, line)
+			bulletLine(pdf, line)
 		}
 	}
 
 	// Summary stats.
 	pdf.Ln(3)
-	sectionHeading(pdf, tr, "Summary")
-	statsTable(pdf, tr, input.Stats)
+	sectionHeading(pdf, "Summary")
+	statsTable(pdf, input.Stats)
 
 	// Findings.
 	pdf.Ln(4)
-	findingsSection(pdf, tr, input, at)
+	findingsSection(pdf, input, at)
 
 	// Retest results.
 	at("the retest results")
 	if input.ShowRetests() {
 		pdf.Ln(4)
-		sectionHeading(pdf, tr, fmt.Sprintf("Retest Results (%d)", len(input.Retests)))
+		sectionHeading(pdf, fmt.Sprintf("Retest Results (%d)", len(input.Retests)))
 		for _, rt := range input.Retests {
 			line := fmt.Sprintf("%s  [%s]  -  %s", rt.FindingTitle, strings.ToUpper(rt.FindingSeverity), strings.ToUpper(rt.Status))
 			if rt.TestedAt != "" {
@@ -150,9 +152,9 @@ func GeneratePDF(input ReportInput) (out []byte, err error) {
 			if rt.Environment != "" {
 				line += "  " + rt.Environment
 			}
-			bulletLine(pdf, tr, line)
+			bulletLine(pdf, line)
 			if strings.TrimSpace(rt.Notes) != "" {
-				bodyText(pdf, tr, rt.Notes)
+				bodyText(pdf, rt.Notes)
 			}
 		}
 	}
@@ -160,61 +162,84 @@ func GeneratePDF(input ReportInput) (out []byte, err error) {
 	// Methodology coverage.
 	if len(input.Checklists) > 0 {
 		pdf.Ln(4)
-		sectionHeading(pdf, tr, "Methodology Coverage")
+		sectionHeading(pdf, "Methodology Coverage")
 		for _, c := range input.Checklists {
 			name := c.Name
 			if c.StandardVersion != "" {
 				name += " (" + c.StandardVersion + ")"
 			}
-			bulletLine(pdf, tr, fmt.Sprintf("%s: %.1f%% covered - %d passed, %d failed, %d not applicable, %d untested of %d",
+			bulletLine(pdf, fmt.Sprintf("%s: %.1f%% covered - %d passed, %d failed, %d not applicable, %d untested of %d",
 				name, c.Counts.Coverage(), c.Counts.Passed, c.Counts.Failed, c.Counts.NotApplicable, c.Counts.Untested, c.Counts.Total))
 			for _, it := range c.FailedItems {
-				bodyText(pdf, tr, "Failed: "+it.ID+" "+it.Title)
+				bodyText(pdf, "Failed: "+it.ID+" "+it.Title)
 			}
 		}
 	}
 
+	at("the note on text the PDF could not print")
+	unprintedNote(pdf)
+
 	at("the final assembly of the report")
 	var buf bytes.Buffer
 	if err := pdf.Output(&buf); err != nil {
-		return nil, fmt.Errorf("render pdf: %w", err)
+		return pdf, nil, fmt.Errorf("render pdf: %w", err)
 	}
-	return buf.Bytes(), nil
+	return pdf, buf.Bytes(), nil
 }
 
-func sectionHeading(pdf *fpdf.Fpdf, tr translator, text string) {
+// unprintedNote closes the report by saying which text the PDF could not print
+// as written, so a row of marks is never left unexplained and the reader
+// knows where the full text is.
+func unprintedNote(pdf *pdfDoc) {
+	scripts, symbols := pdf.note.scriptNames(), pdf.note.symbols
+	if len(scripts) == 0 && symbols == 0 {
+		return
+	}
+	pdf.Ln(4)
+	sectionHeading(pdf, "About the text in this PDF")
+	if len(scripts) > 0 {
+		bodyText(pdf, fmt.Sprintf("This PDF's font has no letters for: %s. Each such letter prints as %c.",
+			strings.Join(scripts, ", "), pdfFallback))
+	}
+	if symbols > 0 {
+		bodyText(pdf, "An emoji or symbol the font cannot draw is written as its name in square brackets, for example [rocket].")
+	}
+	bodyText(pdf, "The HTML and JSON versions of this report carry the text exactly as written.")
+}
+
+func sectionHeading(pdf *pdfDoc, text string) {
 	pdf.SetFont(pdfFont, "B", 13)
 	pdf.SetTextColor(30, 30, 30)
-	pdf.CellFormat(0, 8, tr(text), "", 1, "L", false, 0, "")
+	pdf.CellFormat(0, 8, text, "", 1, "L", false, 0, "")
 	x, y := pdf.GetX(), pdf.GetY()
 	pdf.SetDrawColor(200, 200, 200)
 	pdf.Line(x, y, x+180, y)
 	pdf.Ln(2)
 }
 
-func kvRow(pdf *fpdf.Fpdf, tr translator, label, value string) {
+func kvRow(pdf *pdfDoc, label, value string) {
 	pdf.SetFont(pdfFont, "B", 10)
 	pdf.SetTextColor(80, 80, 80)
-	pdf.CellFormat(38, 6, tr(label), "", 0, "L", false, 0, "")
+	pdf.CellFormat(38, 6, label, "", 0, "L", false, 0, "")
 	pdf.SetFont(pdfFont, "", 10)
 	pdf.SetTextColor(40, 40, 40)
-	pdf.MultiCell(0, 6, tr(value), "", "L", false)
+	pdf.MultiCell(0, 6, value, "", "L", false)
 }
 
-func bulletLine(pdf *fpdf.Fpdf, tr translator, text string) {
+func bulletLine(pdf *pdfDoc, text string) {
 	pdf.SetFont(pdfFont, "", 10)
 	pdf.SetTextColor(40, 40, 40)
-	pdf.CellFormat(5, 6, tr("-"), "", 0, "L", false, 0, "")
-	pdf.MultiCell(0, 6, tr(text), "", "L", false)
+	pdf.CellFormat(5, 6, "-", "", 0, "L", false, 0, "")
+	pdf.MultiCell(0, 6, text, "", "L", false)
 }
 
-func bodyText(pdf *fpdf.Fpdf, tr translator, text string) {
+func bodyText(pdf *pdfDoc, text string) {
 	pdf.SetFont(pdfFont, "", 10)
 	pdf.SetTextColor(40, 40, 40)
-	pdf.MultiCell(0, 5, tr(text), "", "L", false)
+	pdf.MultiCell(0, 5, text, "", "L", false)
 }
 
-func statsTable(pdf *fpdf.Fpdf, tr translator, s StatsData) {
+func statsTable(pdf *pdfDoc, s StatsData) {
 	cells := []struct {
 		label   string
 		count   int64
@@ -231,34 +256,34 @@ func statsTable(pdf *fpdf.Fpdf, tr translator, s StatsData) {
 		pdf.SetFillColor(c.r, c.g, c.b)
 		pdf.SetTextColor(255, 255, 255)
 		pdf.SetFont(pdfFont, "B", 10)
-		pdf.CellFormat(w, 8, tr(fmt.Sprintf("%s: %d", c.label, c.count)), "", 0, "C", true, 0, "")
+		pdf.CellFormat(w, 8, fmt.Sprintf("%s: %d", c.label, c.count), "", 0, "C", true, 0, "")
 		pdf.CellFormat(2, 8, "", "", 0, "C", false, 0, "")
 	}
 	pdf.Ln(10)
 	pdf.SetFont(pdfFont, "", 10)
 	pdf.SetTextColor(40, 40, 40)
-	pdf.MultiCell(0, 6, tr(fmt.Sprintf("Total findings: %d     Remediation progress: %.0f%%     Avg CVSS: %.1f     Max CVSS: %.1f",
-		s.Total, s.Progress, s.AvgCVSS, s.MaxCVSS)), "", "L", false)
+	pdf.MultiCell(0, 6, fmt.Sprintf("Total findings: %d     Remediation progress: %.0f%%     Avg CVSS: %.1f     Max CVSS: %.1f",
+		s.Total, s.Progress, s.AvgCVSS, s.MaxCVSS), "", "L", false)
 }
 
 // findingsSection renders the detailed findings, or the compact listing of an
 // executive summary. at names the part being drawn (for the error if the
 // writer stops).
-func findingsSection(pdf *fpdf.Fpdf, tr translator, input ReportInput, at func(string)) {
+func findingsSection(pdf *pdfDoc, input ReportInput, at func(string)) {
 	if input.ShowDetailedFindings() {
-		sectionHeading(pdf, tr, fmt.Sprintf("Findings (%d)", len(input.Findings)))
+		sectionHeading(pdf, fmt.Sprintf("Findings (%d)", len(input.Findings)))
 		if len(input.Findings) == 0 {
-			bodyText(pdf, tr, "No findings recorded for this campaign.")
+			bodyText(pdf, "No findings recorded for this campaign.")
 		}
 		for i, f := range input.Findings {
 			at(fmt.Sprintf("finding %d %q", i+1, f.Title))
-			renderFinding(pdf, tr, i+1, f, input.IncludePOC, input.Images)
+			renderFinding(pdf, i+1, f, input.IncludePOC, input.Images)
 		}
 	} else {
 		// Executive summary: compact findings listing, no per-finding detail.
-		sectionHeading(pdf, tr, fmt.Sprintf("Findings Summary (%d)", len(input.Findings)))
+		sectionHeading(pdf, fmt.Sprintf("Findings Summary (%d)", len(input.Findings)))
 		if len(input.Findings) == 0 {
-			bodyText(pdf, tr, "No findings recorded for this campaign.")
+			bodyText(pdf, "No findings recorded for this campaign.")
 		}
 		at("the findings summary")
 		for i, f := range input.Findings {
@@ -266,12 +291,12 @@ func findingsSection(pdf *fpdf.Fpdf, tr translator, input ReportInput, at func(s
 			if f.CVSSScore > 0 {
 				line += fmt.Sprintf("  CVSS %.1f", f.CVSSScore)
 			}
-			bulletLine(pdf, tr, line)
+			bulletLine(pdf, line)
 		}
 	}
 }
 
-func renderFinding(pdf *fpdf.Fpdf, tr translator, n int, f FindingData, includePOC bool, images map[string]markdown.Image) {
+func renderFinding(pdf *pdfDoc, n int, f FindingData, includePOC bool, images map[string]markdown.Image) {
 	pdf.Ln(3)
 
 	// Severity badge + title.
@@ -283,11 +308,11 @@ func renderFinding(pdf *fpdf.Fpdf, tr translator, n int, f FindingData, includeP
 	pdf.SetFillColor(sr, sg, sb)
 	pdf.SetTextColor(255, 255, 255)
 	pdf.SetFont(pdfFont, "B", 9)
-	pdf.CellFormat(28, 7, tr(sev), "", 0, "C", true, 0, "")
+	pdf.CellFormat(28, 7, sev, "", 0, "C", true, 0, "")
 	pdf.CellFormat(2, 7, "", "", 0, "L", false, 0, "")
 	pdf.SetTextColor(20, 20, 20)
 	pdf.SetFont(pdfFont, "B", 12)
-	pdf.MultiCell(0, 7, tr(fmt.Sprintf("%d. %s", n, f.Title)), "", "L", false)
+	pdf.MultiCell(0, 7, fmt.Sprintf("%d. %s", n, f.Title), "", "L", false)
 
 	// Meta line.
 	meta := []string{}
@@ -312,43 +337,43 @@ func renderFinding(pdf *fpdf.Fpdf, tr translator, n int, f FindingData, includeP
 	if len(meta) > 0 {
 		pdf.SetFont(pdfFont, "I", 9)
 		pdf.SetTextColor(110, 110, 110)
-		pdf.MultiCell(0, 5, tr(strings.Join(meta, "   |   ")), "", "L", false)
+		pdf.MultiCell(0, 5, strings.Join(meta, "   |   "), "", "L", false)
 	}
 
-	markdownField(pdf, tr, "Description", f.Description, images)
+	markdownField(pdf, "Description", f.Description, images)
 	if len(f.Steps) > 0 {
 		pdf.SetFont(pdfFont, "B", 10)
 		pdf.SetTextColor(80, 80, 80)
-		pdf.CellFormat(0, 6, tr("Steps to reproduce"), "", 1, "L", false, 0, "")
+		pdf.CellFormat(0, 6, "Steps to reproduce", "", 1, "L", false, 0, "")
 		pdf.SetFont(pdfFont, "", 10)
 		pdf.SetTextColor(40, 40, 40)
 		for i, step := range f.Steps {
-			pdf.CellFormat(8, 5, tr(fmt.Sprintf("%d.", i+1)), "", 0, "L", false, 0, "")
-			writeMarkdown(pdf, tr, step, images)
+			pdf.CellFormat(8, 5, fmt.Sprintf("%d.", i+1), "", 0, "L", false, 0, "")
+			writeMarkdown(pdf, step, images)
 		}
 	}
-	markdownField(pdf, tr, "Business impact", f.Impact, images)
-	markdownField(pdf, tr, "Technical impact", f.TechImpact, images)
-	markdownField(pdf, tr, "Remediation", f.Remediation, images)
+	markdownField(pdf, "Business impact", f.Impact, images)
+	markdownField(pdf, "Technical impact", f.TechImpact, images)
+	markdownField(pdf, "Remediation", f.Remediation, images)
 	if includePOC {
-		findingField(pdf, tr, "Proof of concept", f.POC)
+		findingField(pdf, "Proof of concept", f.POC)
 	}
 	if len(f.Targets) > 0 {
-		findingField(pdf, tr, "Affected targets", strings.Join(f.Targets, ", "))
+		findingField(pdf, "Affected targets", strings.Join(f.Targets, ", "))
 	}
 	if len(f.References) > 0 {
-		findingField(pdf, tr, "References", strings.Join(f.References, "\n"))
+		findingField(pdf, "References", strings.Join(f.References, "\n"))
 	}
 }
 
-func findingField(pdf *fpdf.Fpdf, tr translator, label, value string) {
+func findingField(pdf *pdfDoc, label, value string) {
 	if strings.TrimSpace(value) == "" {
 		return
 	}
 	pdf.SetFont(pdfFont, "B", 10)
 	pdf.SetTextColor(80, 80, 80)
-	pdf.CellFormat(0, 6, tr(label), "", 1, "L", false, 0, "")
-	bodyText(pdf, tr, value)
+	pdf.CellFormat(0, 6, label, "", 1, "L", false, 0, "")
+	bodyText(pdf, value)
 }
 
 func severityRGB(severity string) (int, int, int) {

@@ -4,63 +4,140 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"sort"
 	"strings"
 	"sync"
+	"unicode"
 	"unicode/utf8"
+
+	"golang.org/x/text/unicode/runenames"
 )
 
 // ErrUnrenderable reports that the PDF writer could not draw the report. The
 // message names the part of the report it stopped on.
 var ErrUnrenderable = errors.New("the PDF could not be drawn")
 
-// replacementRune stands in for a character the report font cannot draw. It is
+// replacementRune stands in for a letter the report font cannot draw. It is
 // in DejaVu Sans; '?' is the fallback if a font without it is ever embedded.
 const replacementRune = '\uFFFD'
 
-// pdfGlyphs is the set of basic-plane characters every embedded report font
-// style can draw. The PDF writer only handles the basic plane: a character
-// above U+FFFF (an emoji, for example) made it panic, and a basic-plane
-// character the font lacks prints as an empty box.
+// The report font has three styles, and they do not cover the same
+// characters: regular and bold draw Arabic, oblique does not. pdfGlyphs holds
+// the basic-plane coverage of each style (regular, bold, italic), read from
+// the font's cmap. The PDF writer only handles the basic plane: a character
+// above U+FFFF (an emoji, for example) made it panic.
 var (
 	pdfGlyphsOnce sync.Once
-	pdfGlyphs     []bool
+	pdfGlyphs     [3][]bool
 	pdfFallback   = replacementRune
 )
 
+const (
+	styleRegular = iota
+	styleBold
+	styleItalic
+)
+
 func loadPDFGlyphs() {
-	var covered []bool
-	for _, font := range [][]byte{fontRegular, fontBold, fontItalic} {
-		set := cmapCoverage(font)
-		if set == nil {
-			// A font we cannot read: trust it for the basic plane, still
-			// replace what the writer cannot handle at all.
-			continue
-		}
-		if covered == nil {
-			covered = set
-			continue
-		}
-		for i := range covered {
-			covered[i] = covered[i] && set[i]
-		}
+	for i, font := range [][]byte{fontRegular, fontBold, fontItalic} {
+		// A font we cannot read stays nil: trusted for the basic plane.
+		pdfGlyphs[i] = cmapCoverage(font)
 	}
-	pdfGlyphs = covered
-	if len(covered) > replacementRune && !covered[replacementRune] {
+	if regular := pdfGlyphs[styleRegular]; len(regular) > replacementRune && !regular[replacementRune] {
 		pdfFallback = '?'
 	}
 }
 
-// pdfText prepares text for the PDF writer: every character the report font
-// can draw is kept as is; any other character is replaced by U+FFFD, so the
-// report still renders and the reader sees that something was there. Line
-// breaks and tabs are kept. Emoji presentation selectors and zero-width
-// joiners, which only shape the character before them, are dropped when the
-// font has no glyph for them.
-func pdfText(s string) string {
+func styleIndex(style string) int {
+	switch {
+	case strings.Contains(style, "B"):
+		return styleBold
+	case strings.Contains(style, "I"):
+		return styleItalic
+	default:
+		return styleRegular
+	}
+}
+
+// styleDraws reports whether the given font style has a glyph for every
+// character of s. Text is prepared against the regular style (the widest);
+// a bold or italic run the style cannot draw is set in regular instead.
+func styleDraws(style string, s string) bool {
+	pdfGlyphsOnce.Do(loadPDFGlyphs)
+	set := pdfGlyphs[styleIndex(style)]
+	if set == nil {
+		return true
+	}
+	for _, r := range s {
+		if r >= 0x20 && r <= 0xFFFF && !set[r] {
+			return false
+		}
+	}
+	return true
+}
+
+// unprinted collects what a report's text held that the PDF could not draw as
+// written, so the report can say so instead of leaving bare marks.
+type unprinted struct {
+	scripts map[string]int // letters replaced by the mark, by script
+	symbols int            // emoji and symbols written as their names
+}
+
+func (u *unprinted) letter(r rune) {
+	if u == nil {
+		return
+	}
+	if u.scripts == nil {
+		u.scripts = map[string]int{}
+	}
+	u.scripts[scriptOf(r)]++
+}
+
+func (u *unprinted) symbol() {
+	if u != nil {
+		u.symbols++
+	}
+}
+
+// scriptNames lists the scripts whose letters were replaced, sorted.
+func (u *unprinted) scriptNames() []string {
+	names := make([]string, 0, len(u.scripts))
+	for name := range u.scripts {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	return names
+}
+
+func scriptOf(r rune) string {
+	for name, table := range unicode.Scripts {
+		if name != "Common" && name != "Inherited" && unicode.Is(table, r) {
+			return strings.ReplaceAll(name, "_", " ")
+		}
+	}
+	return "other scripts"
+}
+
+// pdfText prepares text for the PDF writer; see cleanPDFText.
+func pdfText(s string) string { return cleanPDFText(s, nil) }
+
+// cleanPDFText prepares text for the PDF writer, never dropping what a person
+// wrote:
+//   - a character the report font draws is kept as is;
+//   - an emoji or symbol it cannot draw is written as its Unicode name in
+//     square brackets ("[rocket]"), a sequence joined into one bracket;
+//   - a letter of a script the font lacks becomes U+FFFD and is counted in
+//     note, so the report can name the scripts and point to the full text;
+//   - joiners, variation selectors and direction marks, which only shape or
+//     order the characters next to them, are dropped (shaping and ordering
+//     have been done by then).
+//
+// Line breaks and tabs are kept.
+func cleanPDFText(s string, note *unprinted) string {
 	pdfGlyphsOnce.Do(loadPDFGlyphs)
 	clean := true
 	for _, r := range s {
-		if !pdfDrawable(r) {
+		if !pdfDrawable(r) || isShapingOnly(r) {
 			clean = false
 			break
 		}
@@ -69,20 +146,98 @@ func pdfText(s string) string {
 		return s
 	}
 	var b strings.Builder
-	b.Grow(len(s))
-	for _, r := range s {
-		switch {
-		case pdfDrawable(r):
-			b.WriteRune(r)
-		case r == '\u200D' || (r >= '\uFE00' && r <= '\uFE0F'):
-			// shaping only; nothing to show
-		default:
-			b.WriteRune(pdfFallback)
+	b.Grow(len(s) + 16)
+	named := false    // a "[name" bracket is open
+	flagOpen := false // the last name written was a regional indicator
+	closeName := func() {
+		if named {
+			b.WriteByte(']')
+			named, flagOpen = false, false
 		}
 	}
+	for _, r := range s {
+		switch {
+		case isShapingOnly(r):
+			// nothing to show; an open emoji sequence continues
+		case pdfDrawable(r):
+			closeName()
+			b.WriteRune(r)
+		case r == utf8.RuneError:
+			// The mark itself (or bytes that were not text): keep a mark.
+			closeName()
+			b.WriteRune(pdfFallback)
+		case isRegionalIndicator(r):
+			letter := 'A' + r - 0x1F1E6
+			switch {
+			case flagOpen:
+				b.WriteRune(letter)
+				flagOpen = false
+			case named:
+				b.WriteString(", flag ")
+				b.WriteRune(letter)
+				flagOpen = true
+			default:
+				b.WriteString("[flag ")
+				b.WriteRune(letter)
+				named, flagOpen = true, true
+			}
+			note.symbol()
+		case isSymbolRune(r):
+			if named {
+				b.WriteString(", ")
+			} else {
+				b.WriteByte('[')
+				named = true
+			}
+			flagOpen = false
+			b.WriteString(symbolName(r))
+			note.symbol()
+		default:
+			closeName()
+			b.WriteRune(pdfFallback)
+			if unicode.IsLetter(r) || unicode.IsMark(r) || unicode.IsNumber(r) {
+				note.letter(r)
+			}
+		}
+	}
+	closeName()
 	return b.String()
 }
 
+// isShapingOnly reports characters with no glyph of their own: joiners,
+// variation selectors, direction marks, the byte order mark and emoji tags.
+func isShapingOnly(r rune) bool {
+	switch {
+	case r == '\u200C' || r == '\u200D' || r == '\u200E' || r == '\u200F' || r == '\uFEFF':
+		return true
+	case r >= '\u202A' && r <= '\u202E', r >= '\u2066' && r <= '\u2069':
+		return true
+	case r >= '\uFE00' && r <= '\uFE0F', r >= 0xE0000 && r <= 0xE007F, r >= 0xE0100 && r <= 0xE01EF:
+		return true
+	}
+	return false
+}
+
+func isRegionalIndicator(r rune) bool { return r >= 0x1F1E6 && r <= 0x1F1FF }
+
+// isSymbolRune reports an emoji or other symbol (not a letter of a script).
+func isSymbolRune(r rune) bool {
+	return unicode.IsSymbol(r) || (r >= 0x1F000 && r <= 0x1FAFF)
+}
+
+// symbolName is the lower-case Unicode name of a symbol ("rocket").
+func symbolName(r rune) string {
+	name := strings.ToLower(runenames.Name(r))
+	if name == "" || strings.HasPrefix(name, "<") {
+		return fmt.Sprintf("U+%04X", r)
+	}
+	if tone, ok := strings.CutPrefix(name, "emoji modifier fitzpatrick type-"); ok {
+		return "skin tone " + tone
+	}
+	return name
+}
+
+// pdfDrawable reports whether the regular report font draws r.
 func pdfDrawable(r rune) bool {
 	switch {
 	case r == '\n' || r == '\t' || r == '\r':
@@ -91,10 +246,10 @@ func pdfDrawable(r rune) bool {
 		return false
 	case r > 0xFFFF:
 		return false
-	case pdfGlyphs == nil:
+	case pdfGlyphs[styleRegular] == nil:
 		return true
 	default:
-		return pdfGlyphs[r]
+		return pdfGlyphs[styleRegular][r]
 	}
 }
 
