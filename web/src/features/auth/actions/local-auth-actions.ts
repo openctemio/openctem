@@ -27,6 +27,7 @@ import {
   requestAccountToken,
   storeAccountSession,
 } from '@/features/auth/lib/account-session'
+import { pendingTenantsFromSignIn } from '@/features/auth/lib/sign-in-landing'
 
 import type { AuthSuccessResponse, AuthErrorResponse } from '../schemas/auth.schema'
 
@@ -545,7 +546,10 @@ async function completeLoginTenants(
     // tenant names/ids the user already belongs to), so a longer TTL has
     // no security cost. /login also falls back to a server-side API call
     // when this cookie is missing as a defence-in-depth.
-    await setServerCookie(env.cookies.pendingTenants, JSON.stringify(loginData.tenants), {
+    // An organization a platform administrator suspended is listed too,
+    // marked: the picker shows the same list as when it is opened later.
+    const pickerTenants = pendingTenantsFromSignIn(loginData.tenants, loginData.suspended_tenants)
+    await setServerCookie(env.cookies.pendingTenants, JSON.stringify(pickerTenants), {
       httpOnly: false, // Client needs to read this
       secure: process.env.SECURE_COOKIES !== 'false',
       sameSite: 'lax',
