@@ -137,6 +137,10 @@ export function PageHeader({
             data-slot="page-header-actions"
             className={cn(
               'flex max-w-full shrink-0 flex-wrap items-center gap-2 [&>div]:max-w-full [&>div]:flex-wrap',
+              // An action disabled for this person (Can mode="disable") is wrapped in a
+              // full-width block, which gave each one a line of its own: here it is
+              // as wide as its button, so the actions stay in one row.
+              '[&>div[aria-disabled=true]]:w-auto',
               // With a switcher: full row under the title on a phone, left of it from sm.
               viewSwitcher && 'order-3 basis-full sm:order-2 sm:basis-auto',
               actionsClassName

@@ -34,3 +34,28 @@ describe('PoolDialog without a name', () => {
     expect(create).not.toHaveBeenCalled()
   })
 })
+
+describe('PoolDialog enabled without a proxy', () => {
+  it('keeps Save pressable and says what is missing on the list', async () => {
+    create.mockClear()
+    render(<PoolDialog open onOpenChange={vi.fn()} pool={null} />)
+    await userEvent.type(screen.getByLabelText('Name'), 'Egress')
+    // A new pool starts enabled with an empty list: Save used to sit disabled.
+    const save = screen.getByRole('button', { name: 'Save' })
+    expect(save).toBeEnabled()
+    await userEvent.click(save)
+    const error = await screen.findByRole('alert')
+    expect(error).toHaveTextContent('Add at least one proxy before enabling the pool')
+    expect(screen.getByTestId('proxy-paste-list')).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByTestId('proxy-paste-list')).toHaveFocus()
+    expect(create).not.toHaveBeenCalled()
+  })
+
+  it('shows the example in the list as a hint', () => {
+    render(<PoolDialog open onOpenChange={vi.fn()} pool={null} />)
+    expect(screen.getByTestId('proxy-paste-list')).toHaveAttribute(
+      'placeholder',
+      'e.g. socks5://user:pass@host:1080#label'
+    )
+  })
+})

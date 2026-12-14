@@ -259,6 +259,19 @@ export const LEGACY_ACCOUNT_ROUTE_REDIRECTS: LegacyRouteRedirect[] = [
   },
 ]
 
+/**
+ * A section whose pages all live one level down has no page of its own, and
+ * its bare path (typed, or the address trimmed by hand) answered 404. It lands
+ * on the section's first page, or on the Settings index that lists the
+ * section's pages. __tests__/legacy-routes.test.ts keeps new sections on it.
+ */
+export const SECTION_PARENT_REDIRECTS: LegacyRouteRedirect[] = [
+  { source: '/settings/scanning', destination: '/settings', permanent: true },
+  { source: '/insights', destination: '/insights/executive', permanent: true },
+  { source: '/pentest', destination: '/pentest/campaigns', permanent: true },
+  { source: '/about', destination: '/about/licenses', permanent: true },
+]
+
 export const LEGACY_ROUTE_REDIRECTS: LegacyRouteRedirect[] = [
   ...LEGACY_ACCOUNT_ROUTE_REDIRECTS,
   ...LEGACY_SENSOR_ROUTE_REDIRECTS,
@@ -267,6 +280,7 @@ export const LEGACY_ROUTE_REDIRECTS: LegacyRouteRedirect[] = [
   ...LEGACY_DISCOVERY_ROUTE_REDIRECTS,
   ...LEGACY_ORPHAN_ROUTE_REDIRECTS,
   ...LEGACY_CI_ROUTE_REDIRECTS,
+  ...SECTION_PARENT_REDIRECTS,
 ]
 
 /**

@@ -325,7 +325,11 @@ describe('Proxies page', () => {
     const dialog = within(await screen.findByRole('dialog'))
     fireEvent.change(dialog.getByTestId('proxy-paste-list'), { target: { value: '' } })
     expect(dialog.getByTestId('pool-needs-proxy')).toHaveTextContent('Turn proxies off')
-    expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled()
+    // Save stays pressable; pressing it sends nothing and marks the list.
+    fireEvent.click(dialog.getByRole('button', { name: 'Save' }))
+    expect(await dialog.findByTestId('proxy-paste-error')).toHaveTextContent('Turn proxies off')
+    expect(saveEndpoints).not.toHaveBeenCalled()
+    expect(updatePool).not.toHaveBeenCalled()
   })
 
   it('shows the server validation error with its line inline', async () => {
@@ -464,10 +468,15 @@ describe('New pool dialog', () => {
     const dialog = within(await screen.findByRole('dialog'))
     fireEvent.change(dialog.getByLabelText('Name'), { target: { value: 'seg' } })
     expect(dialog.getByTestId('pool-needs-proxy')).toBeInTheDocument()
-    expect(dialog.getByRole('button', { name: 'Save' })).toBeDisabled()
+    // Save stays pressable; pressing it sends nothing and marks the list.
+    fireEvent.click(dialog.getByRole('button', { name: 'Save' }))
+    expect(await dialog.findByTestId('proxy-paste-error')).toHaveTextContent(
+      'Add at least one proxy'
+    )
+    expect(createPool).not.toHaveBeenCalled()
     fireEvent.click(dialog.getByLabelText('Enabled'))
     expect(dialog.queryByTestId('pool-needs-proxy')).not.toBeInTheDocument()
-    expect(dialog.getByRole('button', { name: 'Save' })).toBeEnabled()
+    expect(dialog.queryByTestId('proxy-paste-error')).not.toBeInTheDocument()
   })
 
   it('turns a pool off before emptying its list (the API refuses an enabled empty pool)', async () => {
