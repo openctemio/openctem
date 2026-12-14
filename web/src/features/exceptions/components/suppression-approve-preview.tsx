@@ -21,7 +21,10 @@ export function SuppressionApprovePreview({ ruleId }: { ruleId: string | undefin
     return (
       <p className="text-muted-foreground flex items-center gap-2 text-sm" role="status">
         <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
-        {t('confirm.suppression.previewLoading', 'Counting the open findings this rule matches…')}
+        {t(
+          'confirm.suppression.previewLoading',
+          'Counting the open findings this exception matches…'
+        )}
       </p>
     )
   }
@@ -33,7 +36,7 @@ export function SuppressionApprovePreview({ ruleId }: { ruleId: string | undefin
         <AlertDescription>
           {t(
             'confirm.suppression.previewError',
-            'Could not count the open findings this rule matches. Approving still closes them.'
+            'Could not count the open findings this exception matches. Approving still closes them.'
           )}
         </AlertDescription>
       </Alert>
@@ -51,7 +54,7 @@ export function SuppressionApprovePreview({ ruleId }: { ruleId: string | undefin
   } else if (count === 0) {
     text = t(
       'confirm.suppression.previewNone',
-      'No open findings match this rule now. It applies to new findings as they arrive.'
+      'No open findings match this exception now. It applies to new findings as they arrive.'
     )
   } else if (count === 1) {
     text = t('confirm.suppression.previewOne', 'This will close 1 open finding.')
@@ -86,7 +89,7 @@ export function SuppressionApprovePreview({ ruleId }: { ruleId: string | undefin
             className="divide-y rounded-md border"
             aria-label={t(
               'confirm.suppression.previewSampleAria',
-              'Findings this rule matches within your access'
+              'Findings this exception matches within your access'
             )}
           >
             {sample.map((f) => (

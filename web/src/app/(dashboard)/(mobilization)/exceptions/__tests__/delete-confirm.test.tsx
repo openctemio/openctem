@@ -59,14 +59,14 @@ vi.mock('@/hooks/use-my-user-id', () => ({ useMyUserId: () => undefined }))
 import ExceptionsPage from '../page'
 
 describe('Exceptions page delete', () => {
-  it('needs the rule name typed before Delete rule is enabled', async () => {
+  it('needs the name typed before Delete exception is enabled', async () => {
     triggerDelete.mockResolvedValue(undefined)
     render(<ExceptionsPage />)
     const menus = await screen.findAllByRole('button', { name: /^Actions for / })
     await userEvent.click(menus[0])
     await userEvent.click(await screen.findByRole('menuitem', { name: 'Delete' }))
     const dialog = await screen.findByRole('alertdialog')
-    const confirm = within(dialog).getByRole('button', { name: 'Delete rule' })
+    const confirm = within(dialog).getByRole('button', { name: 'Delete exception' })
     expect(confirm).toBeDisabled()
     expect(triggerDelete).not.toHaveBeenCalled()
     await userEvent.type(within(dialog).getByRole('textbox'), 'Ignore staging scanner noise')
