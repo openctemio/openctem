@@ -112,6 +112,8 @@
   "findingApprovals.group.requestFailed": "Could not request the exception.",
   "findingApprovals.group.requested": "Exception requested",
   "findingApprovals.group.requestedDesc": "{count, plural, one {# finding waits} other {# findings wait}} for one decision ({tier}).",
+  "findingApprovals.group.selectionTitle": "{count, plural, one {# selected finding} other {# selected findings}}",
+  "findingApprovals.group.selectionTitleFiltered": "{count, plural, one {# selected finding} other {# selected findings}}, filter: {filter}",
   "findingApprovals.group.sheetTitle": "Group exception",
   "findingApprovals.group.shortened": "Shortened to its limit",
   "findingApprovals.group.shortenedHelp": "The date you chose is past this finding's limit, so it ends at its limit.",
