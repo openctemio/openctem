@@ -35,6 +35,8 @@
   "remediationQuery.create.team": "Team",
   "remediationQuery.create.title": "Create a task from a query",
   "remediationQuery.create.titleFrom": "Fix {query}",
+  "remediationQuery.create.titleText": "the text contains \"{text}\"",
+  "remediationQuery.create.titleWhere": "Fix findings where {conditions}",
   "remediationQuery.findings.fromFilters": "Create a remediation task from these filters",
   "remediationQuery.findings.fromFiltersShort": "Task from filters",
   "remediationQuery.mode.auto": "Auto include",

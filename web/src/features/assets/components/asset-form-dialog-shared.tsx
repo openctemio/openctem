@@ -1,12 +1,13 @@
 'use client'
 
-import { useState, useEffect, useCallback, useRef } from 'react'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
 import {
   FieldError,
   fieldErrorProps,
   focusFirstInvalid,
 } from '@/features/shared/components/forms/field-error'
 import { normalizeAssetName } from '@/features/assets/lib/normalize'
+import { nameProblemText, typedNameProblem } from '@/features/assets/lib/typed-name'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { TagInput } from '@/components/ui/tag-input'
@@ -45,10 +46,18 @@ interface AssetFormDialogSharedProps {
   fields: FormFieldConfig[]
   asset?: Asset | null
   assetType?: string // For normalize preview (RFC-001)
-  onSubmit: (data: Record<string, unknown>) => Promise<boolean>
+  /** The sub-type the name is checked for (a website's name is a web address). */
+  assetSubType?: string
+  onSubmit: (data: Record<string, unknown>) => Promise<AssetFormResult>
   isSubmitting: boolean
   includeGroupSelect?: boolean
 }
+
+/**
+ * What a submit answers: saved (true), not saved (false), or not saved
+ * because of these fields (field name to the sentence shown under it).
+ */
+export type AssetFormResult = boolean | { fieldErrors: Record<string, string> }
 
 // Universal CTEM classification fields shown on every asset form regardless of
 // per-type config. The backend infers these on ingest, but an operator must be
@@ -151,6 +160,7 @@ export function AssetFormDialogShared({
   title,
   description,
   assetType,
+  assetSubType,
   fields,
   asset,
   onSubmit,
@@ -185,15 +195,33 @@ export function AssetFormDialogShared({
 
   const handleChange = useCallback((name: string, value: string | boolean | number) => {
     setFormData((prev) => ({ ...prev, [name]: value }))
-    // What was missing is being given: its message goes.
+    // A field that is being corrected no longer shows its old error.
     setErrors((prev) => {
-      if (!prev[name]) return prev
-      const { [name]: _gone, ...rest } = prev
+      if (!(name in prev)) return prev
+      const { [name]: _fixed, ...rest } = prev
       return rest
     })
   }, [])
 
-  // Validate required fields
+  // Every invalid field is marked in one pass and the first one gets the focus.
+  const showErrors = useCallback(
+    (found: Record<string, string>) => {
+      setErrors(found)
+      const first = fields.find((f) => found[f.name])
+      if (first) document.getElementById(first.name)?.focus()
+    },
+    [fields]
+  )
+
+  // The name as a name of its type. An edit that leaves the name alone is
+  // never held up by it (a scanner may have reported an unusual one).
+  const nameProblem = useMemo(() => {
+    const typed = String(formData.name ?? '')
+    if (asset && typed.trim() === asset.name) return null
+    return typedNameProblem(typed, assetType, assetSubType)
+  }, [asset, assetSubType, assetType, formData.name])
+
+  // Required fields, and the name as a name of its type.
   const validate = useCallback((): boolean => {
     const newErrors: Record<string, string> = {}
     for (const field of fields) {
@@ -206,9 +234,12 @@ export function AssetFormDialogShared({
         })
       }
     }
-    setErrors(newErrors)
+    if (!newErrors.name && nameProblem && fields.some((f) => f.name === 'name')) {
+      newErrors.name = nameProblemText(t, nameProblem)
+    }
+    showErrors(newErrors)
     return Object.keys(newErrors).length === 0
-  }, [fields, formData, t])
+  }, [fields, formData, nameProblem, showErrors, t])
 
   // List properties (comma-separated): dedup and length validation
   const sanitizeList = useCallback((raw: string): string[] => {
@@ -272,9 +303,11 @@ export function AssetFormDialogShared({
       data.groupId = groupId
     }
 
-    const success = await onSubmit(data)
-    if (success) {
+    const result = await onSubmit(data)
+    if (result === true) {
       onOpenChange(false)
+    } else if (result !== false) {
+      showErrors(result.fieldErrors)
     }
   }
 
@@ -428,6 +461,7 @@ export function AssetFormDialogShared({
                 {field.name === 'name' &&
                   assetType &&
                   formData.name &&
+                  !nameProblem &&
                   (() => {
                     const normalized = normalizeAssetName(String(formData.name), assetType)
                     if (normalized && normalized !== String(formData.name)) {

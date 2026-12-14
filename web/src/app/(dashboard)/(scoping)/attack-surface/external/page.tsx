@@ -71,6 +71,13 @@ import { propertyValue } from '@/features/asset-types/lib/property-schema'
 import type { AssetMetadata } from '@/features/assets/types'
 import { toastIfDuplicateAsset } from '@/features/assets/lib/duplicate-asset'
 import {
+  nameProblemFromError,
+  nameProblemText,
+  typedNameProblem,
+  type NameProblem,
+} from '@/features/assets/lib/typed-name'
+import { FieldError, fieldErrorProps } from '@/features/shared/components/forms/field-error'
+import {
   LabelChips,
   OpenFindingsCell,
   SurfaceFactsLine,
@@ -320,6 +327,13 @@ export default function ExternalSurfacePage() {
   const [deleteAsset, setDeleteAsset] = useState<Asset | null>(null)
   const [formData, setFormData] = useState<FormState>(EMPTY_FORM)
   const [submitting, setSubmitting] = useState(false)
+  // The name as a name of its type (a host name for a domain): said under
+  // the field, by the form's own check or from the API's refusal.
+  const [nameError, setNameError] = useState<string | null>(null)
+  const refuseName = (problem: NameProblem) => {
+    setNameError(nameProblemText(t, problem))
+    document.getElementById('ext-name')?.focus()
+  }
   const [scanCandidates, setScanCandidates] = useState<ScanCandidate[]>([])
   const [scanDialogOpen, setScanDialogOpen] = useState(false)
 
@@ -333,6 +347,11 @@ export default function ExternalSurfacePage() {
     if (submitting) return
     if (!formData.name) {
       toast.error(t('attackSurface.external.enterName', 'Enter an asset name'))
+      return
+    }
+    const problem = typedNameProblem(formData.name, formData.type)
+    if (problem) {
+      refuseName(problem)
       return
     }
     setSubmitting(true)
@@ -351,6 +370,11 @@ export default function ExternalSurfacePage() {
       setFormData(EMPTY_FORM)
       await refetchAssets()
     } catch (e) {
+      const refused = nameProblemFromError(e)
+      if (refused) {
+        refuseName(refused)
+        return
+      }
       // A name that already exists is a 409 that may link to the asset.
       if (!toastIfDuplicateAsset(e, router.push)) {
         toast.error(
@@ -366,6 +390,15 @@ export default function ExternalSurfacePage() {
     if (submitting) return
     if (!editAsset || !formData.name) {
       toast.error(t('attackSurface.external.enterName', 'Enter an asset name'))
+      return
+    }
+    // A rename is checked; a name left as a scanner reported it is not.
+    const problem =
+      formData.name.trim() === editAsset.name
+        ? null
+        : typedNameProblem(formData.name, editAsset.type, editAsset.subType)
+    if (problem) {
+      refuseName(problem)
       return
     }
     setSubmitting(true)
@@ -394,6 +427,11 @@ export default function ExternalSurfacePage() {
       setFormData(EMPTY_FORM)
       await refetchAssets()
     } catch (e) {
+      const refused = nameProblemFromError(e)
+      if (refused) {
+        refuseName(refused)
+        return
+      }
       toast.error(
         getErrorMessage(
           e,
@@ -431,6 +469,7 @@ export default function ExternalSurfacePage() {
       port: port != null ? String(port) : '',
       notes: a.description || '',
     })
+    setNameError(null)
     setEditAsset(a)
   }, [])
 
@@ -746,15 +785,23 @@ export default function ExternalSurfacePage() {
             id="ext-name"
             placeholder="api.example.com"
             value={formData.name}
-            onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+            onChange={(e) => {
+              setNameError(null)
+              setFormData({ ...formData, name: e.target.value })
+            }}
+            {...fieldErrorProps('ext-name', nameError).control}
           />
+          <FieldError {...fieldErrorProps('ext-name', nameError).message} />
         </div>
         {!editAsset && (
           <div className="space-y-2">
             <Label htmlFor="ext-type">{t('attackSurface.external.form.type', 'Type')}</Label>
             <Select
               value={formData.type}
-              onValueChange={(v) => setFormData({ ...formData, type: v as FormState['type'] })}
+              onValueChange={(v) => {
+                setNameError(null)
+                setFormData({ ...formData, type: v as FormState['type'] })
+              }}
             >
               <SelectTrigger id="ext-type">
                 <SelectValue />
@@ -826,7 +873,13 @@ export default function ExternalSurfacePage() {
             )}
           >
             <Can permission={Permission.AssetsWrite}>
-              <Button size="sm" onClick={() => setIsCreateOpen(true)}>
+              <Button
+                size="sm"
+                onClick={() => {
+                  setNameError(null)
+                  setIsCreateOpen(true)
+                }}
+              >
                 <Plus className="h-4 w-4" />
                 {t('attackSurface.external.addAsset', 'Add asset')}
               </Button>

@@ -35,6 +35,32 @@ describe('PoolDialog without a name', () => {
   })
 })
 
+// UX-390: an empty New pool marks every missing field on the first press, the
+// top one focused, instead of one field per press with the lower one first.
+describe('PoolDialog with nothing filled in', () => {
+  it('marks the name and the list at once and focuses the name', async () => {
+    create.mockClear()
+    render(<PoolDialog open onOpenChange={vi.fn()} pool={null} />)
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+
+    const alerts = (await screen.findAllByRole('alert')).map((a) => a.textContent ?? '')
+    expect(alerts).toHaveLength(2)
+    expect(alerts[0]).toBe('Give the pool a name.')
+    expect(alerts[1]).toContain('Add at least one proxy before enabling the pool')
+    const name = screen.getByLabelText('Name')
+    expect(name).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByTestId('proxy-paste-list')).toHaveAttribute('aria-invalid', 'true')
+    expect(name).toHaveFocus()
+    expect(create).not.toHaveBeenCalled()
+
+    // Fixing the name leaves the list marked: the next press goes there.
+    await userEvent.type(name, 'Egress')
+    await userEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(screen.getByTestId('proxy-paste-list')).toHaveFocus()
+    expect(create).not.toHaveBeenCalled()
+  })
+})
+
 describe('PoolDialog enabled without a proxy', () => {
   it('keeps Save pressable and says what is missing on the list', async () => {
     create.mockClear()

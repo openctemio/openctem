@@ -10,7 +10,7 @@
  * them, with a reason, out of a task they may change.
  */
 
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { Loader2 } from 'lucide-react'
@@ -49,7 +49,9 @@ import { claimConflicts } from '../lib/claim-conflicts'
 import { ClaimConflictStep } from './claim-conflict-step'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useMyUserId } from '@/hooks/use-my-user-id'
-import { queryApi, type ParseResult } from '@/features/query/api/query-api'
+import { queryApi, useQuerySchema, type ParseResult } from '@/features/query/api/query-api'
+import { useFilterLabels } from '@/features/findings/filters/use-filter-labels'
+import { describedWithLabels, taskTitleFromQuery } from '../lib/task-title'
 import { readBareCondition } from '@/features/query/lib/bare-condition'
 import { QueryPreviewPanel } from './query-preview-panel'
 import { apiMessage } from './suggestions-inbox'
@@ -94,7 +96,12 @@ export function CreateTaskFromQueryDialog({
    */
   selectionNames?: string[]
 }) {
-  const { t } = useTranslation()
+  const { t, locale } = useTranslation()
+  // The words of the suggested title: the filter chips' own, and the field
+  // names the query schema knows (the editor loads the same schema).
+  const filterLabels = useFilterLabels()
+  const { data: schema } = useQuerySchema('findings', open)
+  const fieldPaths = useMemo(() => (schema?.fields ?? []).map((f) => f.path), [schema])
   const router = useRouter()
   const owners = useOwnerNames()
   const me = useMyUserId()
@@ -178,13 +185,21 @@ export function CreateTaskFromQueryDialog({
         // two query tasks are not both "Fix findings matching a query". It
         // follows the latest preview until the person writes their own.
         if (!titleIsTheirs || !title.trim()) {
+          // The conditions in the reader's language, in the filter chips'
+          // words (never a field's internal name). A query with no such
+          // sentence (an OR, a group) falls back to the server's English
+          // description for an English reader, with field names as labels,
+          // and to the plain default title in any other language.
           // The description reads like the Explain panel ("Count of findings
           // where ..."); a task fixes the findings, it does not count them.
           const words = p.description?.trim().replace(/^count of\s+/i, '')
           setTitle(
-            words
-              ? t('remediationQuery.create.titleFrom', undefined, { query: words }).slice(0, 300)
-              : t('remediationQuery.create.defaultTitle')
+            taskTitleFromQuery(res, t, locale, filterLabels) ??
+              (words && locale.startsWith('en')
+                ? t('remediationQuery.create.titleFrom', undefined, {
+                    query: describedWithLabels(words, fieldPaths, t),
+                  }).slice(0, 300)
+                : t('remediationQuery.create.defaultTitle'))
           )
         }
         // The owner: the common owner of the findings when there is one,
@@ -201,7 +216,19 @@ export function CreateTaskFromQueryDialog({
         setBusy(null)
       }
     },
-    [group, me, owners.users, query, t, title, titleIsTheirs, user]
+    [
+      fieldPaths,
+      filterLabels,
+      group,
+      locale,
+      me,
+      owners.users,
+      query,
+      t,
+      title,
+      titleIsTheirs,
+      user,
+    ]
   )
 
   const stale = preview !== null && previewedText !== query
