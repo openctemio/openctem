@@ -268,14 +268,15 @@ build_image_kit() {
 
 # The Compose deployment files (server/deploy) with this release's VERSION, so
 # install.sh runs without a git checkout. Tracked files only (never a local
-# .env or key), without tests and the Kubernetes example. Covered by
+# .env or key), without tests, the Kubernetes example and the
+# first-day test (e2e/). Covered by
 # checksums-sha256.txt and its signature like every archive.
 build_compose() {
 	local name="openctem-compose-${VERSION}" d f
 	d="$WORK/$name"
 	mkdir -p "$d"
 	while IFS= read -r -d '' f; do
-		case "$f" in *_test.go | *.test.sh | kubernetes/*) continue ;; esac
+		case "$f" in *_test.go | *.test.sh | kubernetes/* | e2e/*) continue ;; esac
 		install -D -m "$([ -x "$ROOT/server/deploy/$f" ] && echo 0755 || echo 0644)" "$ROOT/server/deploy/$f" "$d/$f"
 	done < <(git -C "$ROOT/server/deploy" ls-files -z -- .)
 	[ "$VERSION" = dev ] || printf '%s\n' "$VERSION" >"$d/VERSION"

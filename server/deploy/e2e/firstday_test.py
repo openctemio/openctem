@@ -1,0 +1,122 @@
+#!/usr/bin/env python3
+"""Unit tests of firstday.py (run by selftest.sh with SNIPPETS set to a
+directory render-snippets wrote from this tree)."""
+
+import os
+import re
+import sys
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import firstday  # noqa: E402
+
+SNIPPETS = os.environ.get("SNIPPETS", "")
+ARGS = "--yes --host 192.0.2.10 --admin-email admin@example.com --backup-admin-email bg@example.com --no-sensor"
+
+
+def snippet(*parts):
+    with open(os.path.join(SNIPPETS, *parts)) as f:
+        return f.read()
+
+
+@unittest.skipUnless(SNIPPETS, "SNIPPETS is not set (selftest.sh sets it)")
+class InstallScript(unittest.TestCase):
+    def setUp(self):
+        self.block = snippet("install", "one-command.sh")
+
+    def test_release_mode_keeps_the_block(self):
+        out = firstday.install_script(self.block, "release", "", ARGS)
+        self.assertIn(firstday.RELEASE_URL, out)
+        self.assertIn("verify-blob checksums-sha256.txt", out)
+        self.assertIn("checksums-sha256.txt.sigstore.json", out)
+        self.assertTrue(out.rstrip().endswith("./install.sh " + ARGS))
+        # Everything but the appended flags is the published block.
+        self.assertEqual(out.replace("set -euo pipefail\n", "", 1).replace(" " + ARGS, ""), self.block)
+
+    def test_local_mode_downloads_here_and_keeps_the_checksum(self):
+        out = firstday.install_script(self.block, "local", "http://192.0.2.1:28080", ARGS)
+        self.assertIn("u=http://192.0.2.1:28080", out)
+        self.assertNotIn("github.com/openctemio/openctem/releases", out)
+        self.assertNotIn("verify-blob", out)
+        self.assertNotIn("sigstore.json", out)
+        self.assertIn("sha256sum --ignore-missing -c checksums-sha256.txt &&", out)
+        self.assertIn('tar -xzf "openctem-compose-$v.tar.gz"', out)
+
+    def test_a_changed_block_is_refused(self):
+        broken = {
+            "installer renamed": self.block.replace("./install.sh", "./setup.sh"),
+            "no checksum step": self.block.replace("sha256sum --ignore-missing -c checksums-sha256.txt &&\n", ""),
+            "unrendered": re.sub(r"^v=v\S+", "v={{.Version}}", self.block, flags=re.M),
+            "another download": self.block.replace("releases/download", "archive"),
+        }
+        for name, b in broken.items():
+            for mode in ("release", "local"):
+                with self.subTest(name=name, mode=mode), self.assertRaises(firstday.BlockError):
+                    firstday.install_script(b, mode, "http://192.0.2.1:1", ARGS)
+
+    def test_install_arguments_are_plain(self):
+        with self.assertRaises(firstday.BlockError):
+            firstday.install_script(self.block, "release", "", ARGS + "; rm -rf /")
+
+
+@unittest.skipUnless(SNIPPETS, "SNIPPETS is not set (selftest.sh sets it)")
+class Command(unittest.TestCase):
+    def test_docs_commands_pass(self):
+        for variant, ca in (("console", False), ("private-ca", True)):
+            for purpose, private in (("internet", False), ("internal", True), ("both", True)):
+                with self.subTest(variant=variant, purpose=purpose):
+                    cmd = snippet("sensor", variant, purpose, "docker.sh")
+                    self.assertEqual(firstday.check_command(cmd, firstday.SNIPPET_API_URL, firstday.SNIPPET_CODE,
+                                                            private, ca), [])
+
+    def test_host_variant_has_no_code(self):
+        cmd = snippet("sensor", "host", "internal", "docker.sh")
+        self.assertEqual(firstday.check_command(cmd, firstday.SNIPPET_API_URL, None, True, False), [])
+
+    def test_breaks_are_found(self):
+        good = snippet("sensor", "private-ca", "internal", "docker.sh")
+        cases = {
+            "unrendered": good.replace("ABCD-2345", "{{.PairingCode}}"),
+            "no value": good.replace("ABCD-2345", "<no value>"),
+            "no private switch": good.replace("-e SENSOR_ALLOW_PRIVATE_TARGETS=1 \\\n", ""),
+            "no pin": good.replace("SENSOR_CA_SHA256", "SENSOR_CA_DIGEST"),
+            "hardening": good.replace("--cap-drop ALL ", ""),
+            "other platform": good.replace(firstday.SNIPPET_API_URL, "https://other.example.com"),
+            "shell": good.replace("docker run -d", "docker run -d '"),
+        }
+        for name, cmd in cases.items():
+            with self.subTest(name=name):
+                self.assertNotEqual(firstday.check_command(cmd, firstday.SNIPPET_API_URL, firstday.SNIPPET_CODE,
+                                                           True, True), [])
+
+    def test_normalize_maps_run_values_back(self):
+        good = snippet("sensor", "private-ca", "internal", "docker.sh")
+        run = good.replace(firstday.SNIPPET_API_URL, "https://192.0.2.10").replace(firstday.SNIPPET_CODE, "WXYZ-6789")
+        run = run.replace("MIICBTCC", "MIIBxyzz")  # another CA
+        self.assertEqual(firstday.normalize_command(run, "https://192.0.2.10", "WXYZ-6789"),
+                         firstday.normalize_command(good, firstday.SNIPPET_API_URL, firstday.SNIPPET_CODE))
+        changed = run.replace("--read-only", "--read-only --privileged")
+        self.assertNotEqual(firstday.normalize_command(changed, "https://192.0.2.10", "WXYZ-6789"),
+                            firstday.normalize_command(good, firstday.SNIPPET_API_URL, firstday.SNIPPET_CODE))
+
+
+class Helpers(unittest.TestCase):
+    def test_totp_rfc6238_vector(self):
+        # RFC 6238 appendix B, SHA-1, T=59: 94287082 (8 digits) -> 287082.
+        secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"  # base32 of "12345678901234567890"
+        self.assertEqual(firstday.totp(secret, 59), "287082")
+
+    def test_credentials_file(self):
+        # bootstrap-admin -print-secrets, as install.sh --credentials-file writes it.
+        text = ("=== Administrator created ===\n  ID:       1\n  Name:     admin-1\n"
+                "  Email:    admin-1@example.com\n  Role:     super_admin\n  Password: Tmp-aaa111\n\n"
+                "=== Break-glass administrator created ===\n  ID:       2\n  Name:     bg-1\n"
+                "  Email:    bg-1@example.com\n  Role:     super_admin\n  Type:     break-glass\n"
+                "  Password: Tmp-bbb222\n\nAdmin console (browser): open https://192.0.2.10:8443 and sign in "
+                "with the email and\ntemporary password, then change the password.\n")
+        self.assertEqual(firstday.parse_credentials(text),
+                         {"admin-1@example.com": "Tmp-aaa111", "bg-1@example.com": "Tmp-bbb222"})
+
+
+if __name__ == "__main__":
+    unittest.main()
