@@ -633,9 +633,37 @@ func (h *AssetHandler) handleValidationError(w http.ResponseWriter, err error) {
 	apierror.BadRequest("Validation error").WriteJSON(w)
 }
 
+// AssetNameRefusal is one entry of the details of the 422 answered when a
+// typed asset name is not a name of its type.
+type AssetNameRefusal struct {
+	Field   string `json:"field" example:"name"`
+	Message string `json:"message" example:"must be a host name such as example.com"`
+	// Reason is the stable word for the refusal: not_a_host_name,
+	// not_an_ip_address, not_a_url, not_a_port or not_a_cidr.
+	Reason string `json:"reason" example:"not_a_host_name"`
+}
+
+// assetNameField is the request field an asset name refusal is about.
+const assetNameField = "name"
+
+// writeInvalidAssetName answers a typed name that is not a name of its type:
+// 422 naming the field, so the form can mark it. Nothing is stored.
+func writeInvalidAssetName(w http.ResponseWriter, e *asset.InvalidNameError) {
+	apierror.ValidationFailed("Validation failed", []AssetNameRefusal{{
+		Field:   assetNameField,
+		Message: e.Message(),
+		Reason:  string(e.Problem),
+	}}).WriteJSON(w)
+}
+
 // handleServiceError converts service errors to API errors and writes response.
 func (h *AssetHandler) handleServiceError(w http.ResponseWriter, err error) {
 	if WriteLimitError(w, err) {
+		return
+	}
+	var badName *asset.InvalidNameError
+	if errors.As(err, &badName) {
+		writeInvalidAssetName(w, badName)
 		return
 	}
 	apierror.WriteServiceError(w, h.logger, err, "Asset")
@@ -1218,6 +1246,7 @@ func (h *AssetHandler) serveList(w http.ResponseWriter, r *http.Request, lq asse
 // @Failure      400  {object}  map[string]string
 // @Failure      401  {object}  map[string]string
 // @Failure      409  {object}  map[string]string
+// @Failure      422  {object}  apierror.Error{details=[]AssetNameRefusal}  "The name is not a name of the type (a host name for a domain, an address for an IP address)"
 // @Failure      500  {object}  map[string]string
 // @Router       /assets [post]
 func (h *AssetHandler) Create(w http.ResponseWriter, r *http.Request) {
@@ -1350,6 +1379,7 @@ func (h *AssetHandler) Get(w http.ResponseWriter, r *http.Request) {
 // @Failure      400  {object}  map[string]string
 // @Failure      401  {object}  map[string]string
 // @Failure      404  {object}  map[string]string
+// @Failure      422  {object}  apierror.Error{details=[]AssetNameRefusal}  "The new name is not a name of the asset's type"
 // @Failure      500  {object}  map[string]string
 // @Router       /assets/{id} [put]
 func (h *AssetHandler) Update(w http.ResponseWriter, r *http.Request) {

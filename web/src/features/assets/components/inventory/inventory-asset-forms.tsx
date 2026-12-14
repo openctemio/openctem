@@ -23,12 +23,13 @@ import {
   type TypeView,
 } from '@/features/asset-types/lib/type-view'
 import type { AssetTypeRegistry } from '@/features/asset-types/lib/asset-registry'
-import { AssetFormDialogShared } from '../asset-form-dialog-shared'
+import { AssetFormDialogShared, type AssetFormResult } from '../asset-form-dialog-shared'
 import { AssetDeleteDialogShared } from '../asset-delete-dialog-shared'
 import { createAsset, updateAsset } from '../../hooks/use-assets'
 import { archiveAndReport, deleteAssetSafely } from '../../lib/safe-delete'
 import { toastIfDuplicateAsset } from '../../lib/duplicate-asset'
 import { createInputFromForm, formFieldsForType, updateInputFromForm } from '../../lib/type-form'
+import { nameProblemFromError, nameProblemText } from '../../lib/typed-name'
 import type { Asset } from '../../types'
 import { assetDetailHref, isLinkableAssetId } from '@/features/findings/lib/asset-link'
 
@@ -74,7 +75,7 @@ export function useInventoryAssetForms(
   )
 
   const submitCreate = useCallback(
-    async (data: Record<string, unknown>) => {
+    async (data: Record<string, unknown>): Promise<AssetFormResult> => {
       if (!createView) return false
       setSubmitting(true)
       try {
@@ -102,6 +103,10 @@ export function useInventoryAssetForms(
         onChanged()
         return true
       } catch (err) {
+        // A name the API refuses for the type is said on the field, like the
+        // form's own check; nothing was saved.
+        const problem = nameProblemFromError(err)
+        if (problem) return { fieldErrors: { name: nameProblemText(t, problem) } }
         if (!toastIfDuplicateAsset(err, router.push)) {
           toast.error(
             getErrorMessage(
@@ -121,7 +126,7 @@ export function useInventoryAssetForms(
   )
 
   const submitEdit = useCallback(
-    async (data: Record<string, unknown>) => {
+    async (data: Record<string, unknown>): Promise<AssetFormResult> => {
       if (!editing) return false
       setSubmitting(true)
       try {
@@ -147,6 +152,8 @@ export function useInventoryAssetForms(
         onChanged()
         return true
       } catch (err) {
+        const problem = nameProblemFromError(err)
+        if (problem) return { fieldErrors: { name: nameProblemText(t, problem) } }
         toast.error(
           getErrorMessage(err, t('assets.formsHost.updateFailed', 'Failed to update the asset'))
         )
@@ -196,6 +203,7 @@ export function useInventoryAssetForms(
         )}
         fields={createFields}
         assetType={createView?.type}
+        assetSubType={createView?.subType}
         onSubmit={submitCreate}
         isSubmitting={submitting}
         includeGroupSelect
@@ -207,6 +215,7 @@ export function useInventoryAssetForms(
         fields={editFields}
         asset={editing?.asset}
         assetType={editing?.asset.type}
+        assetSubType={editing?.asset.subType}
         onSubmit={submitEdit}
         isSubmitting={submitting}
       />
