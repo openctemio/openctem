@@ -56,4 +56,38 @@ describe('InventoryAddButton', () => {
     expect(await screen.findByRole('menu')).toBeInTheDocument()
     expect(screen.getByRole('menuitem', { name: 'Website' })).toBeInTheDocument()
   })
+
+  // UX-373: with Vietnamese chosen the picker listed every type in English
+  // (Domain, Subdomain, IP Address, Certificate ...).
+  it('names types and groups in the console language', async () => {
+    setWidth(1280)
+    const surface = {
+      lenses: [
+        { id: 'external_surface', label: 'External surface' },
+        { id: 'network', label: 'Network' },
+      ],
+      types: [
+        { type: 'domain', label: 'Domain', lens: 'external_surface' },
+        { type: 'subdomain', label: 'Subdomain', lens: 'external_surface' },
+        { type: 'ip_address', label: 'IP Address', lens: 'external_surface' },
+        { type: 'certificate', label: 'Certificate', lens: 'external_surface' },
+        { type: 'host', label: 'Host', lens: 'network' },
+      ],
+    } as unknown as AssetTypeRegistry
+    render(
+      <I18nProvider locale="vi">
+        <InventoryAddButton registry={surface} view={null} onAdd={vi.fn()} compact />
+      </I18nProvider>
+    )
+    await waitFor(() => expect(document.querySelector('[data-action-menu-pending]')).toBeNull())
+    await userEvent.click(screen.getByRole('button', { name: 'Thêm tài sản' }))
+    const menu = await screen.findByRole('menu')
+    for (const name of ['Tên miền', 'Tên miền con', 'Địa chỉ IP', 'Chứng chỉ']) {
+      expect(within(menu).getByRole('menuitem', { name })).toBeInTheDocument()
+    }
+    expect(menu).toHaveTextContent('Bề mặt bên ngoài')
+    expect(menu).not.toHaveTextContent(
+      /Domain|Subdomain|IP Address|Certificate|External surface|Host/
+    )
+  })
 })

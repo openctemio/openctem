@@ -16,7 +16,12 @@ import { toast } from 'sonner'
 import { post } from '@/lib/api/client'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { useTranslation } from '@/context/i18n-provider'
-import { inSentence, typeViewOf, type TypeView } from '@/features/asset-types/lib/type-view'
+import {
+  inSentence,
+  typeLabel,
+  typeViewOf,
+  type TypeView,
+} from '@/features/asset-types/lib/type-view'
 import type { AssetTypeRegistry } from '@/features/asset-types/lib/asset-registry'
 import { AssetFormDialogShared } from '../asset-form-dialog-shared'
 import { AssetDeleteDialogShared } from '../asset-delete-dialog-shared'
@@ -60,12 +65,12 @@ export function useInventoryAssetForms(
   const [submitting, setSubmitting] = useState(false)
 
   const createFields = useMemo(
-    () => (createView ? formFieldsForType(createView, locale) : []),
-    [createView, locale]
+    () => (createView ? formFieldsForType(createView, locale, t) : []),
+    [createView, locale, t]
   )
   const editFields = useMemo(
-    () => (editing ? formFieldsForType(editing.view, locale) : []),
-    [editing, locale]
+    () => (editing ? formFieldsForType(editing.view, locale, t) : []),
+    [editing, locale, t]
   )
 
   const submitCreate = useCallback(
@@ -84,7 +89,7 @@ export function useInventoryAssetForms(
         // The new asset is one click away: the list may not show it (sorted
         // by risk, filtered), so the toast opens it (UX-353).
         toast.success(
-          t('assets.formsHost.added', '{type} added', { type: createView.label }),
+          t('assets.formsHost.added', '{type} added', { type: typeLabel(t, createView, locale) }),
           isLinkableAssetId(created.id)
             ? {
                 action: {
@@ -102,7 +107,7 @@ export function useInventoryAssetForms(
             getErrorMessage(
               err,
               t('assets.formsHost.addFailed', 'Failed to add the {type}', {
-                type: inSentence(createView.label),
+                type: inSentence(typeLabel(t, createView, locale)),
               })
             )
           )
@@ -112,7 +117,7 @@ export function useInventoryAssetForms(
         setSubmitting(false)
       }
     },
-    [createView, onChanged, router, t]
+    [createView, locale, onChanged, router, t]
   )
 
   const submitEdit = useCallback(
@@ -181,7 +186,9 @@ export function useInventoryAssetForms(
         open={!!createView}
         onOpenChange={(o) => !o && setCreateView(null)}
         title={t('assets.formsHost.addTitle', 'Add {type}', {
-          type: createView ? inSentence(createView.label) : t('assets.formsHost.asset', 'asset'),
+          type: createView
+            ? inSentence(typeLabel(t, createView, locale))
+            : t('assets.formsHost.asset', 'asset'),
         })}
         description={t(
           'assets.formsHost.addDesc',
