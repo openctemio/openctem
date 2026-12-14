@@ -103,14 +103,17 @@ export function PoolDialog({ open, onOpenChange, pool, asDefault = false }: Pool
       )
 
   async function submit() {
-    if (needsProxy) {
-      setListError(needsProxyText)
-      document.querySelector<HTMLTextAreaElement>('[data-testid="proxy-paste-list"]')?.focus()
+    // Every missing field is marked on the first press, and the focus goes
+    // to the first one from the top (the name, then the list).
+    const needsName = name.trim() === ''
+    if (needsName) setNameError(t('proxyPools.error.name'))
+    if (needsProxy) setListError(needsProxyText)
+    if (needsName) {
+      document.getElementById('pool-name')?.focus()
       return
     }
-    if (name.trim() === '') {
-      setNameError(t('proxyPools.error.name'))
-      document.getElementById('pool-name')?.focus()
+    if (needsProxy) {
+      document.querySelector<HTMLTextAreaElement>('[data-testid="proxy-paste-list"]')?.focus()
       return
     }
     setSaving(true)

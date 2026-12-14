@@ -189,4 +189,72 @@ describe('serverText catalog', () => {
     expect(body).not.toContain('capture.screenshot')
     expect(body).toContain('3 tài sản')
   })
+
+  // UX-387: the word between a finding's title and its target is the
+  // reader's, not the server's English "on".
+  it("joins a finding's title and target in the reader's language", () => {
+    const finding = {
+      code: 'finding.display_title',
+      params: { title: 'SQL injection', target: 'app.example.com:443' },
+    }
+    const decided = {
+      code: 'finding.approval.decided',
+      params: {
+        subject: { code: 'finding.approval.subject.false_positive' },
+        outcome: { code: 'finding.approval.outcome.rejected' },
+        finding,
+      },
+    }
+    const english = 'SQL injection on app.example.com:443'
+    expect(serverText(tr(vi, 'vi'), 'vi', decided, english, 'body')).toBe(
+      'SQL injection trên app.example.com:443'
+    )
+    expect(serverText(tr(en, 'en'), 'en', decided, 'fallback', 'body')).toBe(english)
+    const asked = {
+      code: 'finding.approval.requested',
+      params: {
+        status: { code: 'finding.approval.subject.false_positive' },
+        finding_prefix: { code: 'finding.approval.part.finding', params: { finding } },
+        expiry: '',
+        deadline: '',
+      },
+    }
+    const body = serverText(tr(vi, 'vi'), 'vi', asked, 'English', 'body')
+    expect(body).toContain('SQL injection trên app.example.com:443: ')
+    expect(body).not.toContain(' on ')
+    // A notice stored before the change carries the whole line as one value.
+    const old = { ...decided, params: { ...decided.params, finding: english } }
+    expect(serverText(tr(vi, 'vi'), 'vi', old, 'x', 'body')).toBe(english)
+  })
+
+  // UX-386: an approved group counts what was approved and names the rest.
+  it('counts the findings a group approval was given to, and those left out', () => {
+    const approved = (left: number, skipped: number) => ({
+      code: 'finding.approval.batch_approved',
+      params: {
+        subject: { code: 'finding.approval.subject.false_positive' },
+        count: 2,
+        left_out: left ? { code: 'finding.approval.part.left_out', params: { count: left } } : '',
+        skipped: skipped
+          ? { code: 'finding.approval.part.skipped', params: { count: skipped } }
+          : '',
+      },
+    })
+    const enT = tr(en, 'en')
+    const viT = tr(vi, 'vi')
+    expect(serverText(enT, 'en', approved(1, 0), 'x', 'title')).toBe(
+      'Your false positive group request was approved'
+    )
+    expect(serverText(enT, 'en', approved(1, 0), 'x', 'body')).toBe(
+      '2 findings approved, 1 left out'
+    )
+    expect(serverText(enT, 'en', approved(0, 0), 'x', 'body')).toBe('2 findings approved')
+    expect(serverText(enT, 'en', approved(1, 1), 'x', 'body')).toBe(
+      '2 findings approved, 1 left out, 1 skipped because it had already changed'
+    )
+    expect(serverText(viT, 'vi', approved(1, 0), 'x', 'body')).toBe(
+      'Đã phê duyệt 2 phát hiện, 1 phát hiện bị bỏ ra khỏi nhóm'
+    )
+    expect(serverText(viT, 'vi', approved(1, 0), 'x', 'title')).not.toBe('x')
+  })
 })

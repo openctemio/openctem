@@ -89,7 +89,7 @@ describe('FindingsEmptyState', () => {
       />
     )
     expect(
-      screen.getByText('1,204 open findings are hidden by 2 filters and your search.')
+      screen.getByText('All 1,204 open findings are hidden by 2 filters and your search.')
     ).toBeInTheDocument()
     const clear = screen.getByRole('button', { name: 'Clear filters' })
     fireEvent.click(clear)
@@ -98,6 +98,22 @@ describe('FindingsEmptyState', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Search all states' }))
     expect(onSearchAllStates).toHaveBeenCalled()
     expect(filled()).toEqual([clear])
+  })
+
+  // UX-382: "403 all findings are hidden by your search." read like error
+  // 403. The sentence never opens with the bare count.
+  it('no match on every state: the sentence does not open with the number', () => {
+    const { rerender } = render(
+      <FindingsEmptyState {...base} kind="no_match" hiddenCount={403} hasSearch />
+    )
+    expect(screen.getByText('All 403 findings are hidden by your search.')).toBeInTheDocument()
+    expect(screen.queryByText(/^\d/)).toBeNull()
+    rerender(<FindingsEmptyState {...base} kind="no_match" hiddenCount={1} hasSearch />)
+    expect(screen.getByText('The only finding is hidden by your search.')).toBeInTheDocument()
+    rerender(
+      <FindingsEmptyState {...base} kind="no_match" hiddenCount={1} stateLabel="Open" hasSearch />
+    )
+    expect(screen.getByText('The only open finding is hidden by your search.')).toBeInTheDocument()
   })
 
   it('no match: one filter reads in the singular, search alone offers to clear the search', () => {
@@ -110,7 +126,7 @@ describe('FindingsEmptyState', () => {
         filterCount={1}
       />
     )
-    expect(screen.getByText('3 open findings are hidden by 1 filter.')).toBeInTheDocument()
+    expect(screen.getByText('All 3 open findings are hidden by 1 filter.')).toBeInTheDocument()
     rerender(<FindingsEmptyState {...base} kind="no_match" hasSearch />)
     expect(screen.getByRole('button', { name: 'Clear search' })).toBeInTheDocument()
   })

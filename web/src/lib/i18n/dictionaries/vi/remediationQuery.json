@@ -35,6 +35,8 @@
   "remediationQuery.create.team": "Nhóm",
   "remediationQuery.create.title": "Tạo công việc từ truy vấn",
   "remediationQuery.create.titleFrom": "Khắc phục {query}",
+  "remediationQuery.create.titleText": "nội dung chứa \"{text}\"",
+  "remediationQuery.create.titleWhere": "Khắc phục phát hiện có {conditions}",
   "remediationQuery.findings.fromFilters": "Tạo công việc khắc phục từ các bộ lọc này",
   "remediationQuery.findings.fromFiltersShort": "Công việc từ bộ lọc",
   "remediationQuery.mode.auto": "Tự động thêm",
