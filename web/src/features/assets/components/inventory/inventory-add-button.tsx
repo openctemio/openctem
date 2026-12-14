@@ -11,7 +11,12 @@ import { Button } from '@/components/ui/button'
 import { ActionMenu, type ActionMenuEntry } from '@/components/ui/action-menu'
 import type { AssetTypeRegistry } from '@/features/asset-types/lib/asset-registry'
 import { lensLabel } from '@/features/asset-types/lib/asset-registry'
-import { inSentence, typeViewOf, type TypeView } from '@/features/asset-types/lib/type-view'
+import {
+  inSentence,
+  typeLabel,
+  typeViewOf,
+  type TypeView,
+} from '@/features/asset-types/lib/type-view'
 import type { AssetLens } from '@/features/asset-types/registry.generated'
 
 interface Choice {
@@ -70,7 +75,7 @@ export function InventoryAddButton({
   open?: boolean
   onOpenChange?: (open: boolean) => void
 }) {
-  const { t } = useTranslation()
+  const { t, locale } = useTranslation()
   const content = (label: string) =>
     compact ? (
       <>
@@ -84,7 +89,9 @@ export function InventoryAddButton({
       </>
     )
   if (view) {
-    const label = t('assets.addButton.addType', 'Add {type}', { type: inSentence(view.label) })
+    const label = t('assets.addButton.addType', 'Add {type}', {
+      type: inSentence(typeLabel(t, view, locale)),
+    })
     return (
       <Button
         size="sm"
@@ -104,8 +111,11 @@ export function InventoryAddButton({
   const items: ActionMenuEntry[] = choicesByLens(registry).flatMap(({ lens, choices }) =>
     choices.map((c): ActionMenuEntry => ({
       id: c.key,
-      label: c.label,
-      group: lens ? lensLabel(registry, lens as AssetLens) : t('assets.addButton.other', 'Other'),
+      // Type and group names in the console language, like the inventory tabs.
+      label: typeLabel(t, { name: c.key, type: c.type, label: c.label }, locale),
+      group: lens
+        ? t(`assets.lens.${lens}`, lensLabel(registry, lens as AssetLens))
+        : t('assets.addButton.other', 'Other'),
       onSelect: () => {
         const v = typeViewOf(registry, [c.type], c.subType)
         if (v) onAdd(v)

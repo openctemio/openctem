@@ -23,7 +23,16 @@ import type {
   UpdateAssetInput,
 } from '../types'
 
-function fieldFor(a: TypeAttribute, locale?: string): FormFieldConfig | null {
+type TranslateFn = (key: string, fallback?: string) => string
+/** Without a translator (a unit test of the request) the labels are English. */
+const english: TranslateFn = (_key, fallback) => fallback ?? ''
+
+function fieldFor(
+  a: TypeAttribute,
+  locale: string | undefined,
+  t: TranslateFn
+): FormFieldConfig | null {
+  const notKnown = t('assets.form.notKnown', 'Not known')
   const base = { name: a.key, label: propertyLabel(a.key, locale), isMetadata: true }
   switch (a.kind) {
     case 'object':
@@ -32,24 +41,29 @@ function fieldFor(a: TypeAttribute, locale?: string): FormFieldConfig | null {
       return {
         ...base,
         type: 'select',
-        placeholder: 'Not known',
+        placeholder: notKnown,
         options: [
-          { label: 'Yes', value: 'true' },
-          { label: 'No', value: 'false' },
+          { label: t('common.yes', 'Yes'), value: 'true' },
+          { label: t('common.no', 'No'), value: 'false' },
         ],
       }
     case 'enum':
       return {
         ...base,
         type: 'select',
-        placeholder: 'Not known',
+        placeholder: notKnown,
         options: (a.values ?? []).map((v) => ({ label: v, value: v })),
       }
     case 'int':
     case 'number':
       return { ...base, type: 'number' }
     case 'list':
-      return { ...base, type: 'tags', placeholder: 'Comma-separated values', fullWidth: true }
+      return {
+        ...base,
+        type: 'tags',
+        placeholder: t('assets.form.csvPlaceholder', 'Comma-separated values'),
+        fullWidth: true,
+      }
     case 'time':
       return { ...base, type: 'text', placeholder: 'YYYY-MM-DD' }
     default:
@@ -58,17 +72,37 @@ function fieldFor(a: TypeAttribute, locale?: string): FormFieldConfig | null {
 }
 
 /** The form fields of a type: name, description, its attributes, labels. */
-export function formFieldsForType(view: TypeView, locale?: string): FormFieldConfig[] {
+export function formFieldsForType(
+  view: TypeView,
+  locale?: string,
+  t: TranslateFn = english
+): FormFieldConfig[] {
   // A derived attribute (a service's kind) is the platform's: never a field.
   const attributes = view.attributes
     .filter((a) => !a.derived)
-    .map((a) => fieldFor(a, locale))
+    .map((a) => fieldFor(a, locale, t))
     .filter((f): f is FormFieldConfig => f !== null)
   return [
-    { name: 'name', label: 'Name', type: 'text', required: true, fullWidth: true },
-    { name: 'description', label: 'Description', type: 'textarea', fullWidth: true },
+    {
+      name: 'name',
+      label: t('assets.form.name', 'Name'),
+      type: 'text',
+      required: true,
+      fullWidth: true,
+    },
+    {
+      name: 'description',
+      label: t('assets.form.description', 'Description'),
+      type: 'textarea',
+      fullWidth: true,
+    },
     ...attributes,
-    { name: 'tags', label: 'Labels', type: 'tags', placeholder: 'production, web' },
+    {
+      name: 'tags',
+      label: t('assets.form.labels', 'Labels'),
+      type: 'tags',
+      placeholder: t('assets.form.labelsPlaceholder', 'e.g. production, web'),
+    },
   ]
 }
 
