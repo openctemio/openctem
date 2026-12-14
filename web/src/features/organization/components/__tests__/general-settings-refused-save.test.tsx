@@ -62,13 +62,13 @@ vi.mock('../storage-config-card', () => ({
 
 import { GeneralSettings } from '../general-settings'
 
-function open() {
+function open(locale: 'en' | 'vi' = 'en') {
   current.settings = {
     general: { timezone: 'UTC', language: 'en', industry: '', website: '' },
     branding: {},
   }
   return render(
-    <I18nProvider locale="en">
+    <I18nProvider locale={locale}>
       <GeneralSettings />
     </I18nProvider>
   )
@@ -118,12 +118,66 @@ describe('Settings › General refused save', () => {
     )
     const user = userEvent.setup()
     open()
-    await user.type(screen.getByLabelText('Website'), 'ftp://example.com')
+    await user.type(screen.getByLabelText('Website'), 'https://example.com')
     await user.click(screen.getByRole('button', { name: /save/i }))
     const alerts = await screen.findAllByRole('alert')
     expect(screen.getByLabelText('Website')).toHaveAttribute('aria-invalid', 'true')
     // The field's own sentence, without the field name in front.
     expect(alerts.some((a) => a.textContent === 'must be an http or https address')).toBe(true)
     expect(screen.getByLabelText('Organization name')).not.toHaveAttribute('aria-invalid')
+  })
+
+  // UX-383: an empty name and a web site that is not an address are both
+  // marked on the first press, in the reader's language, and nothing is sent.
+  it('marks every invalid field in one pass, focuses the first and sends nothing', async () => {
+    const user = userEvent.setup()
+    open()
+    const name = screen.getByLabelText('Organization name')
+    await user.clear(name)
+    await user.type(screen.getByLabelText('Website'), 'not a url')
+    await user.click(screen.getByRole('button', { name: /save/i }))
+
+    const alerts = (await screen.findAllByRole('alert')).map((a) => a.textContent)
+    expect(alerts).toContain('Enter an organization name of at least 2 characters.')
+    expect(alerts).toContain(
+      'Enter a web address that starts with http:// or https://, such as https://example.com.'
+    )
+    expect(name).toHaveAttribute('aria-invalid', 'true')
+    expect(screen.getByLabelText('Website')).toHaveAttribute('aria-invalid', 'true')
+    expect(name).toHaveFocus()
+    expect(updateTenant).not.toHaveBeenCalled()
+    expect(updateGeneral).not.toHaveBeenCalled()
+    expect(toastError).not.toHaveBeenCalled()
+  })
+
+  it('says both in Vietnamese, never the raw English server sentence', async () => {
+    const user = userEvent.setup()
+    open('vi')
+    const name = screen.getByLabelText('Tên tổ chức')
+    await user.clear(name)
+    await user.type(screen.getByLabelText('Trang web'), 'not a url')
+    await user.click(screen.getByRole('button', { name: /lưu/i }))
+
+    const alerts = (await screen.findAllByRole('alert')).map((a) => a.textContent)
+    expect(alerts).toContain('Nhập tên tổ chức có ít nhất 2 ký tự.')
+    expect(alerts.some((a) => a?.startsWith('Nhập địa chỉ web'))).toBe(true)
+    expect(alerts.join(' ')).not.toMatch(/must be|characters/)
+    expect(updateTenant).not.toHaveBeenCalled()
+  })
+
+  it("gives a stock sentence of the API's validator in the reader's language", async () => {
+    updateTenant.mockRejectedValue(
+      new ApiClientError('Validation failed', 'VALIDATION_FAILED', 422, [
+        { field: 'name', message: 'must be at most 100 characters' },
+      ] as never)
+    )
+    const user = userEvent.setup()
+    open('vi')
+    const name = screen.getByLabelText('Tên tổ chức')
+    await user.type(name, ' Hai')
+    await user.click(screen.getByRole('button', { name: /lưu/i }))
+    const alerts = (await screen.findAllByRole('alert')).map((a) => a.textContent)
+    expect(alerts).toContain('chỉ được dài tối đa 100 ký tự')
+    expect(alerts.join(' ')).not.toContain('must be at most')
   })
 })
