@@ -58,6 +58,56 @@ function sampleSource(r: LegacyRouteRedirect): string {
   return qs ? `${path}?${qs}` : path
 }
 
+/**
+ * Paths that are steps of a flow, not sections: they are only ever reached
+ * with the rest of their path, so the bare path has nothing to show.
+ */
+const FLOW_PARENTS = new Set(['/ci-cd/github-app', '/mcp', '/mcp/confirm', '/oauth', '/onboarding'])
+
+/** Every URL path that has pages below it and none of its own. */
+function pagelessParents(): string[] {
+  const found: string[] = []
+  function hasPageBelow(dir: string): boolean {
+    return readdirSync(dir).some((entry) => {
+      const full = join(dir, entry)
+      return statSync(full).isDirectory() ? hasPageBelow(full) : entry === 'page.tsx'
+    })
+  }
+  function walk(dir: string, url: string) {
+    for (const entry of readdirSync(dir)) {
+      const full = join(dir, entry)
+      if (!statSync(full).isDirectory()) continue
+      if (/^[[_@]/.test(entry) || entry === 'api' || entry === '__tests__') continue
+      if (entry.startsWith('(')) {
+        walk(full, url)
+        continue
+      }
+      const path = `${url}/${entry}`
+      const own = existsSync(join(full, 'page.tsx')) || existsSync(join(full, 'route.ts'))
+      if (!own && hasPageBelow(full) && !pageExists(path)) found.push(path)
+      walk(full, path)
+    }
+  }
+  walk(APP, '')
+  return [...new Set(found)].sort()
+}
+
+describe('section paths', () => {
+  // /settings/scanning answered 404 while every page of the section lives
+  // under it: a section's bare path opens a page or redirects to one.
+  it('a path with pages below it opens a page or redirects to one', () => {
+    const dead = pagelessParents().filter(
+      (path) => !FLOW_PARENTS.has(path) && resolveLegacyRoute(path) === null
+    )
+    expect(dead, 'add a page, or a rule to SECTION_PARENT_REDIRECTS').toEqual([])
+  })
+
+  it('/settings/scanning opens the Settings index', () => {
+    expect(resolveLegacyRoute('/settings/scanning')).toBe('/settings')
+    expect(resolveLegacyRoute('/settings/scanning/profiles')).toBeNull()
+  })
+})
+
 describe('legacy route redirects', () => {
   it('next.config serves exactly this list', async () => {
     expect(await nextConfig.redirects?.()).toEqual(LEGACY_ROUTE_REDIRECTS)

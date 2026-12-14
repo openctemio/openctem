@@ -3179,7 +3179,7 @@
   "scans.templates.add.errors": "Validation errors",
   "scans.templates.add.file": "Template file",
   "scans.templates.add.fileTooLarge": "File too large. Maximum size for {type} is {size}",
-  "scans.templates.add.fixErrors": "Please fix validation errors before uploading",
+  "scans.templates.add.fixErrors": "The template has errors. Fix them below, then upload again.",
   "scans.templates.add.foundMany": "Found {count, plural, one {# rule} other {# rules}}",
   "scans.templates.add.foundOne": "Found {count} rule",
   "scans.templates.add.name": "Name",
