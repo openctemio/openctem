@@ -34,7 +34,7 @@ describe('suppression review flag', () => {
     render(
       <SuppressionDetailSheet rule={rule} open onOpenChange={() => {}} onReviewed={onReviewed} />
     )
-    expect(screen.getByText('Review this rule')).toBeInTheDocument()
+    expect(screen.getByText('Review this exception')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: /Mark as reviewed/ }))
     expect(onReviewed).toHaveBeenCalledWith(rule)
   })
@@ -67,7 +67,7 @@ describe('approve refused by the policy', () => {
     expect(approve).toHaveAccessibleDescription(
       'You own the asset this request is about, so another person must approve it.'
     )
-    expect(screen.getByText('You cannot approve this rule')).toBeInTheDocument()
+    expect(screen.getByText('You cannot approve this exception')).toBeInTheDocument()
   })
 
   it('keeps Approve enabled when the policy lets the viewer approve', () => {
@@ -76,6 +76,6 @@ describe('approve refused by the policy', () => {
       <SuppressionDetailSheet rule={pending} open onOpenChange={() => {}} onApprove={vi.fn()} />
     )
     expect(screen.getByRole('button', { name: /^Approve/ })).toBeEnabled()
-    expect(screen.queryByText('You cannot approve this rule')).toBeNull()
+    expect(screen.queryByText('You cannot approve this exception')).toBeNull()
   })
 })

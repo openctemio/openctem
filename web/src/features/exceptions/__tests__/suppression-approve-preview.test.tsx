@@ -66,7 +66,7 @@ describe('SuppressionApprovePreview', () => {
       },
     })
     render(<SuppressionApprovePreview ruleId="r1" />)
-    expect(screen.getByText(/no open findings match this rule now/i)).toBeInTheDocument()
+    expect(screen.getByText(/no open findings match this exception now/i)).toBeInTheDocument()
   })
 
   it('says when the count is capped', () => {

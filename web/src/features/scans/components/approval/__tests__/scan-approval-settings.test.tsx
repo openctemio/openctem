@@ -125,7 +125,11 @@ describe('ScanApprovalSettings', () => {
     expect(dialog).toHaveTextContent('New mode: On.')
     const confirm = within(dialog).getByRole('button', { name: 'Confirm' })
     expect(confirm).toBeDisabled()
+    // UX-088: the disabled Confirm says what it waits for.
+    expect(confirm).toHaveAccessibleDescription('Type a reason to continue.')
+    expect(within(dialog).getByTestId('reason-needed')).toBeVisible()
     await user.type(within(dialog).getByLabelText('Reason'), 'Quét môi trường sản xuất')
+    expect(within(dialog).queryByTestId('reason-needed')).toBeNull()
     await user.click(confirm)
     expect(gov.saveMode).toHaveBeenCalledWith('on', 'Quét môi trường sản xuất')
     expect(gov.mutate).toHaveBeenCalled()
