@@ -51,7 +51,7 @@ const ALLOWED: { path: RegExp; why: string }[] = [
   },
   { path: /^src\/features\/shared\/components\/tone-pill\.tsx$/, why: 'a CI pipeline status' },
   {
-    path: /^src\/features\/query\/components\/query-input\.tsx$/,
+    path: /^src\/features\/query\/(components\/query-input\.tsx|lib\/bare-condition\.ts)$/,
     why: "the query API's problem code pipeline_not_allowed (a | pipe in a query)",
   },
   {
