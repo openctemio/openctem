@@ -727,8 +727,10 @@ export default function UsersPage() {
   const openInviteForm = useCallback(() => setInviteDialogOpen(true), [setInviteDialogOpen])
   // "Invite instead" from Add user carries the typed address over.
   const [inviteEmail, setInviteEmail] = useState('')
-  const inviteInstead = useCallback((typed: { email: string }) => {
+  const [inviteName, setInviteName] = useState('')
+  const inviteInstead = useCallback((typed: { email: string; name: string }) => {
     setInviteEmail(typed.email)
+    setInviteName(typed.name)
     setInviteDialogOpen(true)
   }, [])
   useOpenForm('invite', canInvite, openInviteForm)
@@ -1853,9 +1855,13 @@ export default function UsersPage() {
         open={inviteDialogOpen}
         onOpenChange={(o) => {
           setInviteDialogOpen(o)
-          if (!o) setInviteEmail('')
+          if (!o) {
+            setInviteEmail('')
+            setInviteName('')
+          }
         }}
         initialEmail={inviteEmail}
+        initialName={inviteName}
         onInvited={refreshData}
         canGrantAdmin={caller.isOwner}
       />
