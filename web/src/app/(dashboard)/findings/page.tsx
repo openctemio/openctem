@@ -3257,7 +3257,7 @@ function FindingsContent() {
             <FindingsEmptyState
               kind={emptyKind}
               hiddenCount={typeof hiddenByFilters === 'number' ? hiddenByFilters : undefined}
-              stateLabel={t(lensLabelKey(lens), lens)}
+              stateLabel={lens === 'all' ? undefined : t(lensLabelKey(lens), lens)}
               filterCount={activeCount}
               hasSearch={searchQuery.trim() !== ''}
               canImport={canImport}

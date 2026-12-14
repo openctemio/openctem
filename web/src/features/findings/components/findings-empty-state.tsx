@@ -15,7 +15,10 @@ interface FindingsEmptyStateProps {
   kind: FindingsEmptyKind
   /** Findings in the page's scope that the filters and search hide, when known. */
   hiddenCount?: number
-  /** Name of the state being viewed (Open, Fixed...), for the "hidden" sentence. */
+  /**
+   * Name of the state being viewed (Open, Fixed...), for the "hidden"
+   * sentence; left out when every state is shown.
+   */
   stateLabel?: string
   /** Filters the person applied (chips and facets), not counting search. */
   filterCount: number
@@ -175,6 +178,36 @@ export function FindingsEmptyState({
   if (hasSearch) reasons.push(t('findings.empty.bySearch', 'your search'))
   const reasonText = reasons.join(` ${t('findings.empty.and', 'and')} `)
   const canClear = filterCount > 0 || hasSearch
+  // The sentence never opens with the bare number ("403 all findings are
+  // hidden" read like error 403): it says that all of them are hidden.
+  const hiddenVars = {
+    count: formatNumber(hiddenCount ?? 0),
+    state: (stateLabel ?? '').toLowerCase(),
+    reasons: reasonText,
+  }
+  const hiddenText = stateLabel
+    ? hiddenCount === 1
+      ? t(
+          'findings.empty.hiddenOne',
+          'The only {state} finding is hidden by {reasons}.',
+          hiddenVars
+        )
+      : t(
+          'findings.empty.hidden',
+          'All {count} {state} findings are hidden by {reasons}.',
+          hiddenVars
+        )
+    : hiddenCount === 1
+      ? t(
+          'findings.empty.hiddenOneAnyState',
+          'The only finding is hidden by {reasons}.',
+          hiddenVars
+        )
+      : t(
+          'findings.empty.hiddenAnyState',
+          'All {count} findings are hidden by {reasons}.',
+          hiddenVars
+        )
 
   return (
     <Body
@@ -183,11 +216,7 @@ export function FindingsEmptyState({
       title={t('findings.empty.noMatchTitle', 'No findings match')}
       description={
         typeof hiddenCount === 'number' && hiddenCount > 0 && reasonText
-          ? t('findings.empty.hidden', '{count} {state} findings are hidden by {reasons}.', {
-              count: formatNumber(hiddenCount),
-              state: (stateLabel ?? '').toLowerCase(),
-              reasons: reasonText,
-            })
+          ? hiddenText
           : t(
               'findings.empty.noMatchHint',
               'Nothing in this view matches. Widen the view to see more.'

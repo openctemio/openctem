@@ -48,6 +48,7 @@ import {
   type QueryEntity,
   type QueryProblem,
 } from '../api/query-api'
+import { readBareCondition } from '../lib/bare-condition'
 import {
   applyCompletion,
   applyFix,
@@ -503,8 +504,12 @@ export function QueryInput({
     setRefused(null)
     setFailed(null)
     setChecking(true)
+    // A long-form condition typed without "<entity> where" is read as that
+    // condition in every box (a list's bar, the task dialog), never as a
+    // search for its words.
     queryApi
       .parse({ entity, text })
+      .then((first) => readBareCondition(entity, text, first))
       .then((res) => {
         setAnswer({ text, result: res })
         if (res.valid) {
