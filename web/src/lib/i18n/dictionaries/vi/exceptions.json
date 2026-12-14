@@ -49,6 +49,7 @@
   "exceptions.form.endsHint": "Mọi ngoại lệ đều có hạn: mặc định 90 ngày, tối đa 365 ngày. Muốn tiếp tục ẩn sau thời điểm đó, hãy gửi một ngoại lệ mới để phê duyệt.",
   "exceptions.form.name": "Tên",
   "exceptions.form.namePlaceholder": "ví dụ: Bỏ qua secret trong dữ liệu kiểm thử",
+  "exceptions.form.nameRequired": "Hãy đặt tên cho ngoại lệ.",
   "exceptions.form.newDescription": "Ẩn dương tính giả hoặc rủi ro đã chấp nhận. Ngoại lệ mới cần được phê duyệt trước khi có hiệu lực.",
   "exceptions.form.newTitle": "Ngoại lệ mới",
   "exceptions.form.pathPattern": "Mẫu đường dẫn",

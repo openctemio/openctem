@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 
@@ -26,7 +26,12 @@ import {
 } from '@/components/ui/select'
 import { useTranslation } from '@/context/i18n-provider'
 import { getErrorMessage } from '@/lib/api/error-handler'
-import { FieldError, fieldErrorProps } from '@/features/shared/components/forms/field-error'
+import {
+  FieldError,
+  fieldErrorProps,
+  focusFirstInvalid,
+} from '@/features/shared/components/forms/field-error'
+import { useExamplePlaceholder } from '@/features/shared/lib/example-placeholder'
 import {
   ClosureReasonSelect,
   isClosureReasonOf,
@@ -112,7 +117,9 @@ export function SuppressionFormDialog({
   onSuccess,
 }: SuppressionFormDialogProps) {
   const { t } = useTranslation()
+  const example = useExamplePlaceholder()
   const isEdit = Boolean(rule)
+  const formRef = useRef<HTMLDivElement>(null)
 
   const [name, setName] = useState('')
   const [description, setDescription] = useState('')
@@ -124,6 +131,9 @@ export function SuppressionFormDialog({
   const [reasonCode, setReasonCode] = useState('')
   const [reasonError, setReasonError] = useState<string | null>(null)
   const [descriptionError, setDescriptionError] = useState<string | null>(null)
+  const [nameError, setNameError] = useState<string | null>(null)
+  // Create was pressed without a rule ID or a path pattern.
+  const [criteriaAsked, setCriteriaAsked] = useState(false)
 
   const { trigger: triggerCreate, isMutating: isCreating } = useCreateSuppression()
   const { trigger: triggerUpdate, isMutating: isUpdating } = useUpdateSuppression(rule?.id ?? '')
@@ -142,6 +152,8 @@ export function SuppressionFormDialog({
     setReasonCode('')
     setReasonError(null)
     setDescriptionError(null)
+    setNameError(null)
+    setCriteriaAsked(false)
     setExpiresAt(
       toLocalInput(
         rule?.expires_at ?? new Date(Date.now() + DEFAULT_RULE_DAYS * DAY_MS).toISOString()
@@ -155,7 +167,16 @@ export function SuppressionFormDialog({
   // The console exposes rule_id and path_pattern; require one of them.
   const hasCriteria = ruleId.trim() !== '' || pathPattern.trim() !== ''
   const endProblem = ruleEndProblem(expiresAt)
-  const canSubmit = name.trim() !== '' && hasCriteria && endProblem === null && !isSubmitting
+
+  // Said once Create was pressed, or as soon as the person has started on the
+  // rule (a name or a tool) and still gave nothing to match on.
+  const criteriaError =
+    !hasCriteria && (criteriaAsked || name.trim() !== '' || toolName.trim() !== '')
+      ? t(
+          'exceptions.form.criteriaRequired',
+          'Provide a rule ID or a path pattern so the exception can match findings.'
+        )
+      : null
 
   const reasonStatus = reasonStatusOf(suppressionType)
   const changeType = (type: SuppressionType) => {
@@ -165,18 +186,24 @@ export function SuppressionFormDialog({
   }
 
   const handleSubmit = async () => {
-    if (!canSubmit) return
-    if (!isEdit) {
-      // Validate on submit: a new rule says why, with a reason and a note.
-      const noReason = reasonCode === ''
-      const noNote = description.trim() === ''
-      setReasonError(
-        noReason ? t('findings.approvalDialog.reasonRequired', 'Choose a reason.') : null
-      )
-      setDescriptionError(
-        noNote ? t('exceptions.form.descriptionRequired', 'Say why the exception is safe.') : null
-      )
-      if (noReason || noNote) return
+    if (isSubmitting) return
+    // Validate on submit: the button stays pressable, and one press marks
+    // every field that is missing (the name, the reason and the note of a
+    // new rule, a rule ID or a path pattern, the end) and moves to the first.
+    const noName = name.trim() === ''
+    const noReason = !isEdit && reasonCode === ''
+    const noNote = !isEdit && description.trim() === ''
+    setNameError(noName ? t('exceptions.form.nameRequired', 'Give the exception a name.') : null)
+    setReasonError(
+      noReason ? t('findings.approvalDialog.reasonRequired', 'Choose a reason.') : null
+    )
+    setDescriptionError(
+      noNote ? t('exceptions.form.descriptionRequired', 'Say why the exception is safe.') : null
+    )
+    setCriteriaAsked(!hasCriteria)
+    if (noName || noReason || noNote || !hasCriteria || endProblem !== null) {
+      focusFirstInvalid(formRef.current)
+      return
     }
     const expires = toRfc3339(expiresAt)
     try {
@@ -251,7 +278,7 @@ export function SuppressionFormDialog({
         </DialogHeader>
 
         <DialogBody>
-          <div className="grid gap-4 py-2">
+          <div ref={formRef} className="grid gap-4 py-2">
             <div className="grid gap-2">
               <Label htmlFor="suppression-name">
                 {t('exceptions.form.name', 'Name')} <span className="text-destructive">*</span>
@@ -263,9 +290,15 @@ export function SuppressionFormDialog({
                   'e.g. Ignore test-fixture secrets'
                 )}
                 value={name}
-                onChange={(e) => setName(e.target.value)}
+                onChange={(e) => {
+                  setName(e.target.value)
+                  setNameError(null)
+                }}
                 maxLength={200}
+                aria-required
+                {...fieldErrorProps('suppression-name', nameError).control}
               />
+              <FieldError {...fieldErrorProps('suppression-name', nameError).message} />
             </div>
 
             {!isEdit && (
@@ -342,7 +375,7 @@ export function SuppressionFormDialog({
                   </Label>
                   <Input
                     id="suppression-tool"
-                    placeholder="semgrep"
+                    placeholder={example('semgrep')}
                     value={toolName}
                     onChange={(e) => setToolName(e.target.value)}
                     maxLength={100}
@@ -354,7 +387,8 @@ export function SuppressionFormDialog({
                   </Label>
                   <Input
                     id="suppression-rule-id"
-                    placeholder="semgrep.sql-injection"
+                    placeholder={example('semgrep.sql-injection')}
+                    {...fieldErrorProps('suppression-criteria', criteriaError).control}
                     value={ruleId}
                     onChange={(e) => setRuleId(e.target.value)}
                     maxLength={200}
@@ -367,20 +401,14 @@ export function SuppressionFormDialog({
                 </Label>
                 <Input
                   id="suppression-path"
-                  placeholder="tests/**"
+                  placeholder={example('tests/**')}
+                  {...fieldErrorProps('suppression-criteria', criteriaError).control}
                   value={pathPattern}
                   onChange={(e) => setPathPattern(e.target.value)}
                   maxLength={500}
                 />
               </div>
-              {!hasCriteria && (name.trim() !== '' || toolName.trim() !== '') && (
-                <p className="text-xs text-destructive">
-                  {t(
-                    'exceptions.form.criteriaRequired',
-                    'Provide a rule ID or a path pattern so the exception can match findings.'
-                  )}
-                </p>
-              )}
+              <FieldError {...fieldErrorProps('suppression-criteria', criteriaError).message} />
             </div>
 
             <div className="grid gap-2">
@@ -417,7 +445,7 @@ export function SuppressionFormDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={isSubmitting}>
             {t('exceptions.form.cancel', 'Cancel')}
           </Button>
-          <Button onClick={handleSubmit} disabled={!canSubmit}>
+          <Button onClick={handleSubmit} disabled={isSubmitting}>
             {isSubmitting ? (
               <>
                 <Loader2 className="me-2 h-4 w-4 animate-spin" />
