@@ -12,7 +12,7 @@ import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useTranslation } from '@/context/i18n-provider'
 import { EmptyState } from '@/features/shared'
 import { getErrorMessage } from '@/lib/api/error-handler'
-import { formatRelative } from '@/lib/format-date'
+import { formatRelativePast } from '@/lib/format-date'
 
 import {
   approveAccessRequest,
@@ -31,8 +31,42 @@ interface AccessRequestsCardProps {
  * the publisher host to the approved publishers (a recent sign-in is asked
  * for); declining only closes the request. The requester is notified.
  */
+/** Above this many, the count of repeated requests reads as "more than". */
+export const REQUEST_COUNT_SHOWN_MAX = 999
+
+/**
+ * Who asked, how often and when, as one line. Only what can be true is
+ * stated: a count past the cap reads "more than 999 requests" instead of a
+ * ten-digit figure, and a time that lies in the future is left out instead
+ * of reading "in about 73 years".
+ */
+export function requestMeta(
+  t: ReturnType<typeof useTranslation>['t'],
+  r: Pick<McpAccessRequest, 'requester_name' | 'request_count' | 'updated_at'>,
+  locale?: string
+): string {
+  const parts = [
+    t('mcp.requests.metaBy', 'Requested by {name}', {
+      name: r.requester_name || t('mcp.requests.formerMember', 'a former member'),
+    }),
+    r.request_count > REQUEST_COUNT_SHOWN_MAX
+      ? t(
+          'mcp.requests.metaCountMany',
+          'more than {max, plural, one {# request} other {# requests}}',
+          {
+            max: REQUEST_COUNT_SHOWN_MAX,
+          }
+        )
+      : t('mcp.requests.metaCount', '{count, plural, one {# request} other {# requests}}', {
+          count: Math.max(1, r.request_count),
+        }),
+    formatRelativePast(r.updated_at, locale),
+  ]
+  return parts.filter(Boolean).join(', ')
+}
+
 export function AccessRequestsCard({ canEdit }: AccessRequestsCardProps) {
-  const { t } = useTranslation()
+  const { t, locale } = useTranslation()
   const { scopeShort } = useMcpLabels()
   const { data, isLoading } = useAccessRequests(true)
   const [pending, setPending] = useState<{ req: McpAccessRequest; approve: boolean } | null>(null)
@@ -103,17 +137,7 @@ export function AccessRequestsCard({ canEdit }: AccessRequestsCardProps) {
                       {t('mcp.client.publishedBy', 'Published by {host}', { host: r.client_host })}
                     </span>
                   </div>
-                  <p className="text-muted-foreground text-xs">
-                    {t(
-                      'mcp.requests.meta',
-                      'Requested by {name}, {count, plural, one {# request} other {# requests}}, {when}',
-                      {
-                        name: r.requester_name || t('mcp.requests.formerMember', 'a former member'),
-                        count: r.request_count,
-                        when: formatRelative(r.updated_at),
-                      }
-                    )}
-                  </p>
+                  <p className="text-muted-foreground text-xs">{requestMeta(t, r, locale)}</p>
                   {r.scopes.length > 0 && (
                     <div className="flex flex-wrap items-center gap-1">
                       <span className="text-muted-foreground text-xs">

@@ -42,6 +42,33 @@ export function formatRelative(
   }
 }
 
+/** How far ahead of this clock a past time may read before it is not believed. */
+const FUTURE_TOLERANCE_MS = 5 * 60 * 1000
+
+/**
+ * "3 hours ago" for a time something happened. Such a time cannot lie in the
+ * future: one that does (a wrong clock, bad data) is not stated as a fact
+ * ("in about 73 years"), the function answers null and the caller leaves the
+ * time out. A few minutes ahead is clock drift and reads as now.
+ */
+export function formatRelativePast(
+  value: string | number | Date | null | undefined,
+  locale?: string
+): string | null {
+  const d = toDate(value)
+  if (!d) return null
+  const ahead = d.getTime() - Date.now()
+  if (ahead > FUTURE_TOLERANCE_MS) return null
+  try {
+    return formatDistanceToNow(ahead > 0 ? new Date() : d, {
+      addSuffix: true,
+      locale: dateFnsLocaleFor(locale),
+    })
+  } catch {
+    return null
+  }
+}
+
 /**
  * A date (or, with `time`, a date and time) in the console language, safe
  * against missing/invalid input. `locale` is the i18n locale from
