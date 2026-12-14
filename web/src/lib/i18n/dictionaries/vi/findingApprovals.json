@@ -112,6 +112,8 @@
   "findingApprovals.group.requestFailed": "Không thể yêu cầu ngoại lệ.",
   "findingApprovals.group.requested": "Đã yêu cầu ngoại lệ",
   "findingApprovals.group.requestedDesc": "{count} phát hiện chờ một quyết định chung ({tier}).",
+  "findingApprovals.group.selectionTitle": "{count} phát hiện đã chọn",
+  "findingApprovals.group.selectionTitleFiltered": "{count} phát hiện đã chọn, bộ lọc: {filter}",
   "findingApprovals.group.sheetTitle": "Ngoại lệ nhóm",
   "findingApprovals.group.shortened": "Rút ngắn theo giới hạn",
   "findingApprovals.group.shortenedHelp": "Ngày bạn chọn vượt quá giới hạn của phát hiện này, nên nó kết thúc tại giới hạn đó.",
