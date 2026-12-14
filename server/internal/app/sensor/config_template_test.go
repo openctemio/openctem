@@ -537,3 +537,28 @@ func TestTemplates_CollectorRunsTheAssetCollector(t *testing.T) {
 		}
 	}
 }
+
+// SetClock stamps a render without GeneratedAt (the release's docs snippets
+// carry the release commit's time); an explicit GeneratedAt still wins.
+func TestTemplates_SetClock(t *testing.T) {
+	svc := NewSensorConfigTemplateService(shippedTemplatesDir, logger.NewNop())
+	svc.SetClock(func() time.Time { return time.Date(2026, 1, 2, 3, 4, 5, 0, time.FixedZone("x", 3600)) })
+	data := fullData(t)
+	data.GeneratedAt = ""
+	out, err := svc.Render(data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.Docker, "at 2026-01-02T02:04:05Z") {
+		t.Errorf("docker does not carry the clock's time in UTC:\n%s", out.Docker)
+	}
+	data.GeneratedAt = "2020-01-01T00:00:00Z"
+	if out, err = svc.Render(data); err != nil || !strings.Contains(out.Docker, "at 2020-01-01T00:00:00Z") {
+		t.Errorf("an explicit GeneratedAt must win: %v", err)
+	}
+	svc.SetClock(nil) // ignored: keeps the clock
+	data.GeneratedAt = ""
+	if out, err = svc.Render(data); err != nil || !strings.Contains(out.Docker, "at 2026-01-02T02:04:05Z") {
+		t.Errorf("SetClock(nil) must keep the clock: %v", err)
+	}
+}
