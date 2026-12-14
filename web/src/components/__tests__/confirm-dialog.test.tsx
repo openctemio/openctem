@@ -155,6 +155,32 @@ describe('ConfirmDialog reason', () => {
     expect(handleConfirm).toHaveBeenCalledWith('decommissioned host')
   })
 
+  // UX-088, UX-372: a confirm button that waits for a reason says so.
+  it('says a reason is needed while the action is off, and stops saying it once typed', async () => {
+    renderDialog({ reason: { required: true } })
+    const confirm = screen.getByRole('button', { name: 'Delete' })
+    expect(screen.getByTestId('reason-needed')).toHaveTextContent('Type a reason to continue.')
+    expect(confirm).toHaveAccessibleDescription('Type a reason to continue.')
+    expect(screen.getByLabelText('Reason')).toHaveAccessibleDescription(
+      'Type a reason to continue.'
+    )
+    await userEvent.type(screen.getByLabelText('Reason'), 'decommissioned host')
+    expect(screen.queryByTestId('reason-needed')).not.toBeInTheDocument()
+    expect(confirm).not.toHaveAccessibleDescription()
+  })
+
+  it('names the minimum length it waits for', async () => {
+    renderDialog({ reason: { required: true, minLength: 10 } })
+    expect(screen.getByTestId('reason-needed')).toHaveTextContent(
+      'Type a reason of at least 10 characters to continue.'
+    )
+  })
+
+  it('an optional reason shows no such hint', () => {
+    renderDialog({ reason: {} })
+    expect(screen.queryByTestId('reason-needed')).not.toBeInTheDocument()
+  })
+
   it('honours a minimum length', async () => {
     renderDialog({ reason: { required: true, minLength: 10 } })
     const confirm = screen.getByRole('button', { name: 'Delete' })

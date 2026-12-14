@@ -38,6 +38,8 @@ import {
   DialogBody,
 } from '@/components/ui/dialog'
 import { Textarea } from '@/components/ui/textarea'
+import { Label } from '@/components/ui/label'
+import { ReasonNeededHint, useReasonNeeded } from '@/components/ui/reason-needed'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useMyUserId } from '@/hooks/use-my-user-id'
 import { confirmName } from '@/lib/confirm-name'
@@ -59,6 +61,7 @@ import {
   SuppressionStatusBadge,
   SuppressionTypeBadge,
   suppressionScopeSummary,
+  approvalRefusalText,
   suppressionTypeLabel,
   suppressionStatusLabel,
   endsWithin,
@@ -69,7 +72,6 @@ import {
 import { useTranslation } from '@/context/i18n-provider'
 import { formatRelative } from '@/lib/format-date'
 import { SelfApproveDialog } from '@/features/shared/components/self-approve-dialog'
-import { formatNumber } from '@/lib/app-locale'
 
 function relative(iso: string | null | undefined, locale: string): string {
   return formatRelative(iso, '—', locale)
@@ -108,19 +110,22 @@ export default function ExceptionsPage() {
   // The read of the open pending rule says whether the policy refuses this
   // approver (requester, asset owner, already signed): Approve is disabled
   // with that reason instead of failing after the confirmation.
-  const { data: selectedDetail } = useSuppression(
+  const { data: selectedDetail, error: selectedDetailError } = useSuppression(
     selectedRule?.status === 'pending' ? selectedRule.id : undefined
   )
   const [detailOpen, setDetailOpen] = useState(false)
   const [formOpen, setFormOpen] = useState(false)
   const [editRule, setEditRule] = useState<SuppressionRule | null>(null)
-  const [approveOpen, setApproveOpen] = useState(false)
-  const [selfApproveOpen, setSelfApproveOpen] = useState(false)
+  // The person asked to approve the selected rule (from the row menu or the
+  // detail sheet). Which dialog answers is decided below, once the read of
+  // the rule has said whether the policy refuses them.
+  const [approveAsked, setApproveAsked] = useState(false)
   const [selfReviewOpen, setSelfReviewOpen] = useState(false)
   const userId = useMyUserId()
   const [rejectOpen, setRejectOpen] = useState(false)
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [rejectionReason, setRejectionReason] = useState('')
+  const rejectReasonNeeded = useReasonNeeded(rejectionReason)
 
   // Mutation hooks bound to the currently-selected rule
   const { trigger: triggerApprove, isMutating: isApproving } = useApproveSuppression(
@@ -189,17 +194,22 @@ export default function ExceptionsPage() {
 
   // Your own rule: only an owner with no other approver may approve it, with
   // a reason and a fresh authenticator code (the API decides and audits).
-  const openApprove = useCallback(
-    (rule: SuppressionRule) => {
-      setSelectedRule(rule)
-      if (userId && rule.requested_by === userId) {
-        setSelfApproveOpen(true)
-      } else {
-        setApproveOpen(true)
-      }
-    },
-    [userId]
-  )
+  const openApprove = useCallback((rule: SuppressionRule) => {
+    setSelectedRule(rule)
+    setApproveAsked(true)
+  }, [])
+
+  // Every way to Approve (row menu, detail sheet) passes the same answer of
+  // the rule's read: a person the policy refuses (requester, owner of the
+  // matched asset, already signed) is told why and gets no Approve to press.
+  // A read that fails does not block: the approve call checks everything.
+  const approveDetail = selectedDetail?.id === selectedRule?.id ? selectedDetail : undefined
+  const approveChecking = approveAsked && !approveDetail && !selectedDetailError
+  const approveRefusal = approveDetail?.viewer_approval_refusal
+  const approveRefusalText = approveRefusal ? approvalRefusalText(t, approveRefusal) : null
+  const approvingOwn = !!userId && selectedRule?.requested_by === userId
+  const selfApproveOpen = approveAsked && !approveChecking && !approveRefusal && approvingOwn
+  const approveOpen = approveAsked && !selfApproveOpen
 
   const confirmSelfApprove = async (reason: string, code: string) => {
     if (!selectedRule) return
@@ -208,7 +218,7 @@ export default function ExceptionsPage() {
       self_approval_reason: reason,
       totp_code: code,
     })
-    toast.success(t('confirm.suppression.approved', 'Rule approved.'))
+    toast.success(t('confirm.suppression.approved', 'Exception approved.'))
     setDetailOpen(false)
     await mutate()
   }
@@ -231,7 +241,7 @@ export default function ExceptionsPage() {
 
   // ── Action confirmers ─────────────────────────────────────────────
   const confirmApprove = async () => {
-    if (!selectedRule) return
+    if (!selectedRule || approveChecking || approveRefusal) return
     try {
       const approved = await triggerApprove({ reviewed_updated_at: selectedRule.updated_at })
       const closed = approved?.applied_findings ?? 0
@@ -239,21 +249,24 @@ export default function ExceptionsPage() {
         closed > 0
           ? t(
               'confirm.suppression.approvedClosed',
-              'Rule approved; {count} open findings closed.',
+              'Exception approved; {count, plural, one {# open finding} other {# open findings}} closed.',
               {
-                count: formatNumber(closed),
+                count: closed,
               }
             )
-          : t('confirm.suppression.approved', 'Rule approved.')
+          : t('confirm.suppression.approved', 'Exception approved.')
       )
       setDetailOpen(false)
       await mutate()
     } catch (err) {
       toast.error(
-        getErrorMessage(err, t('confirm.suppression.approveFailed', 'Failed to approve the rule'))
+        getErrorMessage(
+          err,
+          t('confirm.suppression.approveFailed', 'Failed to approve the exception')
+        )
       )
     } finally {
-      setApproveOpen(false)
+      setApproveAsked(false)
     }
   }
 
@@ -273,7 +286,7 @@ export default function ExceptionsPage() {
       toast.error(
         getErrorMessage(
           err,
-          t('exceptions.page.reviewFailed', 'Could not mark the rule as reviewed')
+          t('exceptions.page.reviewFailed', 'Could not mark the exception as reviewed')
         )
       )
     }
@@ -291,11 +304,13 @@ export default function ExceptionsPage() {
     if (!selectedRule || !rejectionReason.trim()) return
     try {
       await triggerReject({ reason: rejectionReason.trim() })
-      toast.success(t('exceptions.page.rejected', 'Suppression rule rejected'))
+      toast.success(t('exceptions.page.rejected', 'Exception rejected'))
       setDetailOpen(false)
       await mutate()
     } catch (err) {
-      toast.error(getErrorMessage(err, t('exceptions.page.rejectFailed', 'Failed to reject rule')))
+      toast.error(
+        getErrorMessage(err, t('exceptions.page.rejectFailed', 'Failed to reject the exception'))
+      )
     } finally {
       setRejectOpen(false)
     }
@@ -305,11 +320,13 @@ export default function ExceptionsPage() {
     if (!selectedRule) return
     try {
       await triggerDelete()
-      toast.success(t('exceptions.page.deleted', 'Suppression rule deleted'))
+      toast.success(t('exceptions.page.deleted', 'Exception deleted'))
       setDetailOpen(false)
       await mutate()
     } catch (err) {
-      toast.error(getErrorMessage(err, t('exceptions.page.deleteFailed', 'Failed to delete rule')))
+      toast.error(
+        getErrorMessage(err, t('exceptions.page.deleteFailed', 'Failed to delete the exception'))
+      )
     } finally {
       setDeleteOpen(false)
     }
@@ -317,7 +334,7 @@ export default function ExceptionsPage() {
 
   const handleRefresh = async () => {
     await mutate()
-    toast.success(t('exceptions.page.refreshed', 'Suppressions refreshed'))
+    toast.success(t('exceptions.page.refreshed', 'Exceptions refreshed'))
   }
 
   const nameOf = useCallback(
@@ -585,7 +602,7 @@ export default function ExceptionsPage() {
             title={t('exceptions.page.title', 'Exceptions')}
             description={t(
               'exceptions.page.description',
-              'Rules that hide false positives and accepted risks, with an approval step.'
+              'Exceptions hide false positives and accepted risks, with an approval step.'
             )}
           />
 
@@ -656,7 +673,7 @@ export default function ExceptionsPage() {
             isLoading={isInitialLoading}
             error={error && !data ? error : undefined}
             onRetry={() => void mutate()}
-            errorTitle={t('exceptions.page.errorTitle', 'suppression rules')}
+            errorTitle={t('exceptions.page.errorTitle', 'exceptions')}
             isFiltered={filtered}
             onClearFilters={clearFilters}
             emptyState={{
@@ -683,11 +700,11 @@ export default function ExceptionsPage() {
                 title: t('exceptions.page.emptyFiltered', 'No exceptions match these filters'),
                 hint: t(
                   'exceptions.page.emptyFilteredHint',
-                  'Clear the filters to see every rule.'
+                  'Clear the filters to see every exception.'
                 ),
               },
             }}
-            paginationNoun={t('exceptions.page.noun', 'rules')}
+            paginationNoun={t('exceptions.page.noun', 'exceptions')}
             getRowId={(r) => r.id}
             onRowClick={openDetail}
             mobileRow={(r) => (
@@ -746,17 +763,38 @@ export default function ExceptionsPage() {
         onSuccess={() => mutate()}
       />
 
-      {/* Approve confirm */}
+      {/* Approve confirm, or why this person cannot approve */}
       <ConfirmDialog
         open={approveOpen}
-        onOpenChange={setApproveOpen}
-        title={t('confirm.suppression.approveTitle', 'Approve the suppression rule "{name}"?', {
-          name: selectedRule?.name ?? '',
-        })}
-        desc={t(
-          'confirm.suppression.approveDesc',
-          'Matching findings are suppressed while this rule is active.'
-        )}
+        onOpenChange={setApproveAsked}
+        title={
+          approveRefusalText
+            ? t('exceptions.detail.cannotApproveTitle', 'You cannot approve this exception')
+            : t('confirm.suppression.approveTitle', 'Approve the exception "{name}"?', {
+                name: selectedRule?.name ?? '',
+              })
+        }
+        desc={
+          approveRefusalText ? (
+            <span role="alert" data-testid="approve-refusal">
+              {approveRefusalText}
+            </span>
+          ) : approveChecking ? (
+            <span role="status">
+              {t(
+                'exceptions.detail.checkingApprove',
+                'Checking whether you can approve this exception…'
+              )}
+            </span>
+          ) : (
+            t(
+              'confirm.suppression.approveDesc',
+              'Matching findings are suppressed while this exception is active.'
+            )
+          )
+        }
+        cancelBtnText={approveRefusalText ? t('common.close', 'Close') : undefined}
+        disabled={approveChecking || !!approveRefusalText}
         confirmText={
           isApproving ? (
             <>
@@ -770,12 +808,14 @@ export default function ExceptionsPage() {
         isLoading={isApproving}
         handleConfirm={confirmApprove}
       >
-        <SuppressionApprovePreview ruleId={approveOpen ? selectedRule?.id : undefined} />
+        {!approveChecking && !approveRefusalText && (
+          <SuppressionApprovePreview ruleId={approveOpen ? selectedRule?.id : undefined} />
+        )}
       </ConfirmDialog>
 
       <SelfApproveDialog
         open={selfApproveOpen}
-        onOpenChange={setSelfApproveOpen}
+        onOpenChange={setApproveAsked}
         subject={selectedRule?.name ?? ''}
         onSubmit={confirmSelfApprove}
       />
@@ -790,9 +830,12 @@ export default function ExceptionsPage() {
       <Dialog open={rejectOpen} onOpenChange={setRejectOpen}>
         <DialogContent size="sm">
           <DialogHeader>
-            <DialogTitle>{t('exceptions.page.rejectTitle', 'Reject suppression rule')}</DialogTitle>
+            <DialogTitle>{t('exceptions.page.rejectTitle', 'Reject exception')}</DialogTitle>
             <DialogDescription>
-              {t('exceptions.page.rejectDescription', 'Provide a reason for rejecting this rule.')}
+              {t(
+                'exceptions.page.rejectDescription',
+                'The exception takes no effect. Give a reason; the requester sees it.'
+              )}
             </DialogDescription>
           </DialogHeader>
           <DialogBody className="grid gap-4">
@@ -805,16 +848,24 @@ export default function ExceptionsPage() {
               </div>
             )}
             <div className="grid gap-2">
+              <Label htmlFor="exception-reject-reason">
+                {t('exceptions.page.rejectReasonLabel', 'Reason for rejection')}
+              </Label>
               <Textarea
-                placeholder={t('exceptions.page.rejectPlaceholder', 'Reason for rejection...')}
+                id="exception-reject-reason"
                 value={rejectionReason}
                 onChange={(e) => setRejectionReason(e.target.value)}
                 rows={3}
                 maxLength={2000}
+                aria-required
+                aria-describedby={rejectReasonNeeded ? 'exception-reject-reason-needed' : undefined}
               />
-              <p className="text-xs text-muted-foreground text-end">
-                {rejectionReason.length}/2000
-              </p>
+              <div className="flex items-start justify-between gap-3">
+                <ReasonNeededHint id="exception-reject-reason-needed" reason={rejectReasonNeeded} />
+                <p className="ms-auto text-end text-xs text-muted-foreground">
+                  {rejectionReason.length}/2000
+                </p>
+              </div>
             </div>
           </DialogBody>
           <DialogFooter>
@@ -824,7 +875,8 @@ export default function ExceptionsPage() {
             <Button
               variant="destructive"
               onClick={confirmReject}
-              disabled={isRejecting || !rejectionReason.trim()}
+              disabled={isRejecting || !!rejectReasonNeeded}
+              aria-describedby={rejectReasonNeeded ? 'exception-reject-reason-needed' : undefined}
             >
               {isRejecting ? (
                 <>
@@ -843,16 +895,16 @@ export default function ExceptionsPage() {
       <ConfirmDialog
         open={deleteOpen}
         onOpenChange={setDeleteOpen}
-        title={t('confirm.suppression.deleteTitle', 'Delete the suppression rule "{name}"?', {
+        title={t('confirm.suppression.deleteTitle', 'Delete the exception "{name}"?', {
           name: selectedRule?.name ?? '',
         })}
         desc={t(
           'confirm.suppression.deleteDesc',
-          'Findings it suppressed are no longer suppressed by it and return to the open queues. The rule is removed for good.'
+          'Findings it suppressed are no longer suppressed by it and return to the open queues. The exception is removed for good.'
         )}
         typeToConfirm={selectedRule ? confirmName(selectedRule.name, selectedRule.id) : undefined}
         destructive
-        cancelBtnText={t('confirm.suppression.keep', 'Keep rule')}
+        cancelBtnText={t('confirm.suppression.keep', 'Keep exception')}
         confirmText={
           isDeleting ? (
             <>
@@ -860,7 +912,7 @@ export default function ExceptionsPage() {
               {t('confirm.deleting', 'Deleting…')}
             </>
           ) : (
-            t('confirm.suppression.deleteButton', 'Delete rule')
+            t('confirm.suppression.deleteButton', 'Delete exception')
           )
         }
         isLoading={isDeleting}
