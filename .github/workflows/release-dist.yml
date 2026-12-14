@@ -43,6 +43,7 @@ on:
       - server/cmd/server/main.go
       - server/internal/server/main.go
       - server/cmd/signer/main.go
+      - server/cmd/render-snippets/**
       - web/package.json
       - web/package-lock.json
       - web/.nvmrc
@@ -178,6 +179,33 @@ jobs:
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: dist-kit
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 3
+
+  # The commands the public docs include, rendered by the release's own code
+  # (server/docs/development/docs-snippets.md). Release signs it with the
+  # other archives (checksums-sha256.txt); the docs build verifies it.
+  docs-snippets:
+    name: Docs snippets
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: server/go.mod
+          cache: false
+      - name: Render the docs snippets
+        env:
+          COMMIT: ${{ github.sha }}
+          OUT_DIR: ${{ github.workspace }}/dist
+        run: bash .github/scripts/release/build-dist.sh docs-snippets
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: dist-docs-snippets
           path: dist/*
           if-no-files-found: error
           retention-days: 3

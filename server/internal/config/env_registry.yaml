@@ -1947,6 +1947,11 @@ vars:
     group: "Administration tools"
     type: path
     description: "`seed`: path of a saved `bootstrap-admin -print-secrets` output. The synthetic-data generator reads the administrators' temporary passwords and the first owner's set-password link from it once, to sign in as them. Unset: the generator creates no console sign-ins."
+  - name: SOURCE_DATE_EPOCH
+    component: tool
+    group: "Administration tools"
+    type: int
+    description: "`render-snippets` (release build only): Unix time stamped into the docs snippets, normally the release commit's time, so the same tag always renders the same files. `-generated-at` overrides it."
   - name: BOOTSTRAP_SMTP_HOST
     component: tool
     group: "Administration tools"
