@@ -156,7 +156,7 @@ function isCloudResourceId(name: string): boolean {
   return (
     (lower.startsWith('arn:') && (name.match(/:/g) ?? []).length >= 5) ||
     (lower.startsWith('/subscriptions/') && lower.includes('/providers/')) ||
-    (name.startsWith('//') && name.includes('.googleapis.com/')) ||
+    /^\/\/[a-z0-9-]+\.googleapis\.com\//.test(name) ||
     /^projects\/[^/]+\/(zones|regions|locations|global)\//.test(name)
   )
 }
