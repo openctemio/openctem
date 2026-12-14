@@ -20,7 +20,8 @@
  * `finding_status` and `*_finding_status` (findings.status.*); a name ending in `_at` is a time
  * shown in the reader's locale. A nested `{ code, params }` value is a
  * message of its own (a reason, an action); `lines` is a list of messages,
- * one per line (a digest); any other list of messages reads as one phrase
+ * one per line (a digest; inside a sentence one item reads on undashed and
+ * several start a list on a new line); any other list of messages reads as one phrase
  * joined by commas.
  */
 
@@ -132,9 +133,16 @@ function render(
           render(t, locale, line, undefined, depth + 1)
         if (text === undefined) return undefined
         // A line body that is itself written as "- ..." is not dashed twice.
-        lines.push(`- ${text.replace(/^(?:\s*-\s+)+/, '')}`)
+        lines.push(text.replace(/^(?:\s*-\s+)+/, ''))
       }
-      shown = lines.join('\n')
+      if (depth > 0) {
+        // The list is a value inside a sentence ("... changed the settings:
+        // {what}."). One item reads on as part of that sentence, with no list
+        // dash in the middle of it; several start a list on a line of its own.
+        shown = lines.length === 1 ? lines[0] : `\n${lines.map((l) => `- ${l}`).join('\n')}`
+      } else {
+        shown = lines.map((l) => `- ${l}`).join('\n')
+      }
     } else if (Array.isArray(v)) {
       // A list of messages (changed fields, reasons) reads as one phrase.
       const items: string[] = []
@@ -158,7 +166,10 @@ function render(
     }
   }
   const text = t(key, '', vars)
-  return text.replace(/(\d+)/g, (_, i: string) => inserted[Number(i)] ?? '')
+  // A list that starts on its own line leaves no space at the end of the line before it.
+  return text
+    .replace(/(\d+)/g, (_, i: string) => inserted[Number(i)] ?? '')
+    .replace(/[ \t]+\n/g, '\n')
 }
 
 /**

@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('next/headers', () => ({ cookies: vi.fn() }))
 
 import { continueHref, landingHref } from '../continue-href'
-import { landingFor, type MembershipRow } from '../sign-in-landing'
+import { landingFor, pendingTenantsFor, type MembershipRow } from '../sign-in-landing'
 
 const ORG = '0b1e2c3d-0000-4000-8000-000000000001'
 
@@ -32,6 +32,25 @@ describe('landingFor', () => {
     const got = landingFor([row(), row({ id: 'b' }), row({ id: 'c', blocked_reason: 'suspended' })])
     expect(got.kind).toBe('choose')
     expect(got.kind === 'choose' && got.open.map((r) => r.id)).toEqual([ORG, 'b'])
+  })
+})
+
+describe('pendingTenantsFor', () => {
+  // The picker offered a suspended organization like the others; choosing it
+  // only led back to the suspension page. The list keeps the mark.
+  it('marks an organization the platform suspended, and only that one', () => {
+    const got = pendingTenantsFor([
+      row({ admission: 'open' }),
+      row({ id: 'b', admission: 'ORGANIZATION_SUSPENDED' }),
+      row({ id: 'c', admission: 'MFA_ENROLLMENT_REQUIRED' }),
+    ])
+    expect(got.map((o) => [o.id, 'organization_suspended' in o])).toEqual([
+      [row().id, false],
+      ['b', true],
+      ['c', false],
+    ])
+    // Nothing but what the picker shows goes into the cookie.
+    expect(Object.keys(got[0]).sort()).toEqual(['id', 'name', 'role', 'slug'])
   })
 })
 
