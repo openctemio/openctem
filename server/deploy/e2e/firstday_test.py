@@ -2,6 +2,7 @@
 """Unit tests of firstday.py (run by selftest.sh with SNIPPETS set to a
 directory render-snippets wrote from this tree)."""
 
+import base64
 import os
 import re
 import sys
@@ -143,7 +144,7 @@ class Run(unittest.TestCase):
 class Helpers(unittest.TestCase):
     def test_totp_rfc6238_vector(self):
         # RFC 6238 appendix B, SHA-1, T=59: 94287082 (8 digits) -> 287082.
-        secret = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"  # base32 of "12345678901234567890"
+        secret = base64.b32encode(b"12345678901234567890").decode()  # the RFC key
         self.assertEqual(firstday.totp(secret, 59), "287082")
 
     def test_credentials_file(self):
