@@ -23,7 +23,7 @@ func TestResolveDispatchTargets_PlatformNamesAreNoOracle(t *testing.T) {
 	zones := &gateZones{zones: []*scanzone.Zone{mustZone(t, tenant, "office", []string{"192.0.2.0/24"}, shared.NewID())}}
 	calls := 0
 	inner := mapResolver{calls: &calls, addrs: map[string][]string{
-		"postgres.": {"172.30.90.3"}, "redis.": {"172.30.90.2"}, "api.": {"172.30.90.4"}, "x.": {"192.168.1.124"},
+		"postgres.": {"172.30.90.3"}, "redis.": {"172.30.90.2"}, "api.": {"172.30.90.4"}, "x.": {"10.44.0.124"},
 		"rebind.example.com.": {"172.30.90.3", "fd00::3"},
 	}}
 	svc := &Service{
@@ -49,7 +49,7 @@ func TestResolveDispatchTargets_PlatformNamesAreNoOracle(t *testing.T) {
 		t.Fatalf("codes %v", codes)
 	}
 	body, _ := json.Marshal(got.Refused)
-	for _, addr := range []string{"172.30.90.", "192.168.1.124", "fd00::3", `"resolved"`} {
+	for _, addr := range []string{"172.30.90.", "10.44.0.124", "fd00::3", `"resolved"`} {
 		if strings.Contains(string(body), addr) {
 			t.Errorf("a refusal carries %s: %s", addr, body)
 		}
