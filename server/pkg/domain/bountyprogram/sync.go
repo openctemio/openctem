@@ -6,6 +6,7 @@ package bountyprogram
 // keeps any widening as pending terms until a member accepts them.
 
 import (
+	"errors"
 	"fmt"
 	"net/url"
 	"regexp"
@@ -65,6 +66,9 @@ var (
 	ErrSyncNotConfigured = shared.NewDomainError("PROGRAM_SYNC_NOT_CONFIGURED", "the program has no scope source to sync from", shared.ErrValidation)
 	ErrSyncFailed        = shared.NewDomainError("PROGRAM_SYNC_FAILED", "the program scope source could not be read", shared.ErrValidation)
 	ErrNoPendingTerms    = shared.NewDomainError("PROGRAM_NO_PENDING_TERMS", "the program has no new terms to accept", shared.ErrConflict)
+	// ErrSourceUnreadable: the source answered, but not with a scope this
+	// platform reads (a body that does not decode, a link off its API).
+	ErrSourceUnreadable = errors.New("the source's answer could not be read")
 )
 
 // ValidateSyncSource checks a source against the program's URL: a scope file

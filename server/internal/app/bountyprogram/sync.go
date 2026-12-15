@@ -22,6 +22,8 @@ import (
 	moduledom "github.com/openctemio/openctem/server/pkg/domain/module"
 	scopedom "github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/httpsec"
+	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
 // ScopeFetcher reads a program's scope from its source
@@ -137,7 +139,7 @@ func (s *Service) SyncDue(ctx context.Context, interval time.Duration, limit int
 
 func (s *Service) fetch(ctx context.Context, p *bp.Program) ([]bp.Item, bool, error) {
 	if s.fetcher == nil {
-		return nil, false, fmt.Errorf("program sync is not configured")
+		return nil, false, errSyncUnavailable
 	}
 	switch p.ScopeSource {
 	case bp.ScopeSourceFile:
@@ -145,16 +147,47 @@ func (s *Service) fetch(ctx context.Context, p *bp.Program) ([]bp.Item, bool, er
 		return items, true, err
 	case bp.ScopeSourceAPI:
 		if s.cipher == nil || p.Sync.TokenEncrypted == "" {
-			return nil, false, fmt.Errorf("the API token is not available")
+			return nil, false, errTokenMissing
 		}
 		token, err := s.cipher.DecryptString(p.Sync.TokenEncrypted)
 		if err != nil {
 			// Fail closed: a token that does not decrypt is never used.
-			return nil, false, fmt.Errorf("the API token could not be decrypted; set it again")
+			return nil, false, errTokenUnreadable
 		}
 		return s.fetcher.FetchAPI(ctx, p.Sync.Handle, p.Sync.Username, token)
 	}
 	return nil, false, bp.ErrSyncNotConfigured
+}
+
+// Fixed refusals of the sync itself.
+var (
+	errSyncUnavailable = errors.New("program sync is not configured")
+	errTokenMissing    = errors.New("the API token is not available")
+	errTokenUnreadable = errors.New("the API token could not be decrypted; set it again")
+	errSourceGone      = "the program scope source is gone"
+)
+
+// syncFailureText words a failed source read for the program's status and
+// the caller. Only fixed sentences come out: the scope rules of the domain
+// (too large, empty, a file in another format), the sync's own refusals,
+// or the class of an outbound failure. The cause itself (a dial error with
+// the address the platform connected to, the outbound guard's refusal, the
+// source's answer) is logged, never stored: a stored or returned cause would
+// tell a member what the platform can reach or resolve.
+func syncFailureText(err error, gone bool) string {
+	for _, known := range []error{errSyncUnavailable, errTokenMissing, errTokenUnreadable, bp.ErrSourceUnreadable} {
+		if errors.Is(err, known) {
+			return known.Error()
+		}
+	}
+	switch {
+	case gone:
+		return errSourceGone
+	case errors.Is(err, shared.ErrValidation):
+		// The domain's scope rules (ParseScope, NormalizeItems): fixed text.
+		return err.Error()
+	}
+	return httpsec.ClassifyOutbound(err).Message
 }
 
 //nolint:cyclop // one decision per outcome of the fetch
@@ -172,8 +205,9 @@ func (s *Service) sync(ctx context.Context, p *bp.Program, actor shared.ID) (*Sy
 		items, err = bp.NormalizeItems(items)
 	}
 	if err != nil {
-		p.Sync.LastError = bp.ClipSyncError(err.Error())
 		gone := s.isGone != nil && s.isGone(err)
+		p.Sync.LastError = bp.ClipSyncError(syncFailureText(err, gone))
+		s.log.Info("program scope source read failed", "program_id", p.ID.String(), "error", logger.SanitizeError(err))
 		stale := p.Sync.LastSyncedAt == nil || now.Sub(*p.Sync.LastSyncedAt) > bp.ClosedGrace
 		if gone && stale && p.Status == bp.StatusActive {
 			if serr := s.suspend(ctx, p, actor, "the scope source is gone", "source_gone"); serr == nil {
