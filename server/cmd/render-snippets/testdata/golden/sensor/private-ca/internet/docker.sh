@@ -75,7 +75,7 @@ docker run -d --name openctem-sensor --restart unless-stopped \
   -e SENSOR_CA_SHA256=805437a1e1322b67d5e7f6f6bfc9069ba7006444da415fe7acad15fbd8bfbd5b \
   -v /etc/openctem:/etc/openctem:ro \
   -v openctem-sensor-data:/var/lib/openctem \
-  ghcr.io/openctemio/sensor:v0.42.1
+  ghcr.io/openctemio/sensor:SENSOR_TAG
 
 # 4. The sensor prints its pairing code, the link to approve it on and its
 # fingerprint; this watch ends by itself once it is paired (Ctrl-C only stops

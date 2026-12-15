@@ -39,6 +39,7 @@ ALTER TABLE vuln_event_state ADD COLUMN IF NOT EXISTS ssvc_rank smallint NOT NUL
 
 -- The emitter's progress for the stream, and its event kind.
 ALTER TABLE vuln_event_cursors DROP CONSTRAINT IF EXISTS vuln_event_cursors_name_check;
+-- lock-ok(constraint): vuln_event_cursors holds one row per event stream (five at most); checking it under the lock is instant.
 ALTER TABLE vuln_event_cursors ADD CONSTRAINT vuln_event_cursors_name_check
     CHECK (name IN ('corpus', 'kev', 'epss', 'planner', 'ssvc'));
 

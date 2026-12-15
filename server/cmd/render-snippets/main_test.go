@@ -12,9 +12,14 @@ import (
 	"time"
 
 	"gopkg.in/yaml.v3"
+
+	"github.com/openctemio/openctem/server/internal/versions"
 )
 
 // go test ./cmd/render-snippets -run Golden -update rewrites testdata/golden.
+// goldenSensorTag stands for the release catalog's sensor tag in the goldens.
+const goldenSensorTag = "SENSOR_TAG"
+
 var update = flag.Bool("update", false, "rewrite the golden files")
 
 var testTime = time.Date(2026, 12, 14, 0, 0, 0, 0, time.UTC)
@@ -63,8 +68,11 @@ var goldenFiles = []string{
 
 func TestGolden(t *testing.T) {
 	out := render(t, "v1.2.3")
+	// The sensor tag comes from the release catalog, which every release cut
+	// moves; the goldens hold a placeholder so they do not change with it.
+	sensorTag := versions.SensorLatest()
 	for _, rel := range goldenFiles {
-		got := read(t, out, rel)
+		got := strings.ReplaceAll(read(t, out, rel), sensorTag, goldenSensorTag)
 		golden := filepath.Join("testdata", "golden", filepath.FromSlash(rel))
 		if *update {
 			if err := os.MkdirAll(filepath.Dir(golden), 0o750); err != nil {
