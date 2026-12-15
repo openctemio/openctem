@@ -167,7 +167,10 @@ A program's scope can come from the researcher API of the platform that runs
 it (`program_api`: handle, username and an API token stored encrypted and
 never returned) or from a scope file the program publishes on its own
 registrable domain (`program_file`), read with the SSRF-safe HTTP client
-(RFC-065 §14). A sync, on demand or by the controller, applies narrowing at
+on public addresses only (`httpsec.RequestPolicyHTTPClient`, never marked
+for the installation's private ranges: a range an operator opened for the
+installation's integrations does not apply to a URL an organization typed)
+(RFC-065 §14). A failed read is stored and returned in fixed words. A sync, on demand or by the controller, applies narrowing at
 once (removed entries, new program exclusions; a closed program is suspended)
 and keeps widening as pending terms: nothing new authorizes until a member
 accepts the pending terms hash (`/pending/apply`, re-verification when the organization requires it, audited). Every

@@ -33,7 +33,7 @@ const FIX: Record<string, Record<string, string>> = {
     '': 'The platform could not use the signing keys of {issuer}. Check that the platform can reach it, or paste its keys in the connection (Signing keys, Use keys I paste).',
     blocked_address:
       '{issuer} resolves to a private or blocked address. A platform administrator opens its range under System, Private networks; or paste its keys in the connection (Signing keys, Use keys I paste).',
-    dns: 'The host name of {issuer} did not resolve from the platform. Check the name and the DNS the platform uses, or paste the keys in the connection.',
+    dns: 'The host name of {issuer} does not resolve to an address the platform connects to: the name does not resolve, or it resolves to a private network address that is not opened. Check the name; a platform administrator opens a private range under System, Private networks; or paste the keys in the connection.',
     tls: 'The platform does not trust the TLS certificate of {issuer} (often a private certificate authority). Add that authority to the platform, or paste the keys in the connection.',
     timeout:
       '{issuer} did not answer in time. Check the firewalls between the platform and the CI server, or paste the keys in the connection.',

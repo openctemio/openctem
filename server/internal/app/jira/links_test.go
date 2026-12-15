@@ -32,6 +32,7 @@ func (c *linkClient) IssueIdentity(_ context.Context, key string) (string, strin
 type memLinks struct {
 	rows      []*ticketlink.Link
 	createErr error
+	syncNote  string // the last note RecordSync stored
 }
 
 type fixedMapping MappingConfig
@@ -167,7 +168,8 @@ func (m *memLinks) RecordPush(_ context.Context, _, id shared.ID, state, status 
 func (m *memLinks) TaskLinksBehindForPlatform(context.Context, int, []shared.ID) ([]ticketlink.TaskLinkRef, error) {
 	return nil, nil
 }
-func (m *memLinks) RecordSync(context.Context, shared.ID, shared.ID, string, string, time.Time) error {
+func (m *memLinks) RecordSync(_ context.Context, _, _ shared.ID, _, note string, _ time.Time) error {
+	m.syncNote = note
 	return nil
 }
 
