@@ -7,6 +7,7 @@ import {
   ArrowLeft,
   Download,
   FlaskConical,
+  Link2,
   RefreshCw,
   ShieldCheck,
   Trash2,
@@ -46,7 +47,15 @@ import {
   useMappingProfile,
   useProjectMeta,
 } from '../api/use-ticket-mapping-api'
-import { exportDocument, normalizeSpec } from '../lib/mapping-utils'
+import {
+  MAP_FIELD_CODES,
+  REMOVE_ROW_CODES,
+  clearFitNotes,
+  exportDocument,
+  fitNotesFor,
+  normalizeSpec,
+  withoutIssueRow,
+} from '../lib/mapping-utils'
 import { issueText } from '../lib/issue-text'
 import type { MappingSpec, ValidationIssue } from '../types/ticket-mapping.types'
 import { FieldMapper, MappingSettingsBar } from './field-mapper'
@@ -54,7 +63,15 @@ import { WorkflowMapper } from './workflow-mapper'
 import { MappingPreview } from './mapping-preview'
 import { MappingHistory } from './mapping-history'
 
-export function IssueList({ issues }: { issues: ValidationIssue[] }) {
+interface IssueListProps {
+  issues: ValidationIssue[]
+  /** One-click fix of a row whose field is not on the create screen. */
+  onRemoveRow?: (issue: ValidationIssue) => void
+  /** One-click start on a required field without a mapping. */
+  onMapField?: (issue: ValidationIssue) => void
+}
+
+export function IssueList({ issues, onRemoveRow, onMapField }: IssueListProps) {
   const { t, locale } = useTranslation()
   if (issues.length === 0) {
     return (
@@ -82,6 +99,20 @@ export function IssueList({ issues }: { issues: ValidationIssue[] }) {
             {t(`ticketMapping.severity.${i.severity}`, i.severity)}
           </span>
           {issueText(t, locale, i)}
+          {onRemoveRow &&
+            (REMOVE_ROW_CODES as readonly string[]).includes(i.code) &&
+            (i.row_id || i.field_id) && (
+              <Button variant="outline" size="sm" className="ms-2" onClick={() => onRemoveRow(i)}>
+                <Trash2 className="me-1 h-3 w-3" aria-hidden />
+                {t('ticketMapping.fix.removeRow', 'Remove this row')}
+              </Button>
+            )}
+          {onMapField && (MAP_FIELD_CODES as readonly string[]).includes(i.code) && i.field_id && (
+            <Button variant="outline" size="sm" className="ms-2" onClick={() => onMapField(i)}>
+              <Link2 className="me-1 h-3 w-3" aria-hidden />
+              {t('ticketMapping.fix.mapField', 'Map this field')}
+            </Button>
+          )}
         </li>
       ))}
     </ul>
@@ -123,6 +154,11 @@ export function MappingEditor({ id }: { id: string }) {
   const [deleteOpen, setDeleteOpen] = useState(false)
   const [askDryRunOff, setAskDryRunOff] = useState(false)
   const [tab, setTab] = useState('fields')
+  // Rows a preset or a reload left out (their field is not on the create screen).
+  const [fitNotes, setFitNotes] = useState<ValidationIssue[]>(() => fitNotesFor(id))
+  // A required field the admin chose to map: the field mapper asks for its source.
+  const [targetField, setTargetField] = useState<string | null>(null)
+  const [focusRow, setFocusRow] = useState<string | null>(null)
 
   const setDryRun = async (value: boolean) => {
     try {
@@ -163,6 +199,7 @@ export function MappingEditor({ id }: { id: string }) {
       const res = await mappingApi.saveDraft(id, spec, profile.draft_version)
       setIssues(res.issues)
       setDirty(false)
+      clearFitNotes(id)
       await mutate()
       toast.success(t('ticketMapping.editor.saved', 'Draft v{v} saved', { v: res.version.version }))
       return res.version.version
@@ -256,6 +293,62 @@ export function MappingEditor({ id }: { id: string }) {
         getErrorMessage(err, t('ticketMapping.editor.suggestFailed', 'Could not suggest rows'))
       )
     }
+  }
+
+  // Reload from Jira: read the create screen again and fit the editor's spec
+  // to it (rows whose field is gone left out, required fields filled where
+  // the meaning is clear). The result is an unsaved edit the admin reviews.
+  const reload = async () => {
+    await reloadMeta()
+    if (!canManage || !spec) return
+    try {
+      const res = await mappingApi.suggest(id, spec)
+      const fitted = normalizeSpec(res.spec)
+      const before = new Set(spec.fields.map((r) => r.id))
+      const filled = fitted.fields.filter((r) => !before.has(r.id)).length
+      setFitNotes(res.notes ?? [])
+      if ((res.notes?.length ?? 0) === 0 && filled === 0) return
+      edit(fitted)
+      toast.info(
+        t(
+          'ticketMapping.editor.fitted',
+          'Fitted to Jira: {left} rows left out, {filled} fields filled in. Review, then save.',
+          { left: res.notes?.length ?? 0, filled }
+        )
+      )
+    } catch {
+      /* the fields are still reloaded; the check shows what is left */
+    }
+  }
+
+  const removeIssueRow = (issue: ValidationIssue) => {
+    if (!spec) return
+    edit(withoutIssueRow(spec, issue))
+    setIssues((all) =>
+      all.filter((i) =>
+        issue.row_id
+          ? i.row_id !== issue.row_id
+          : !(i.field_id === issue.field_id && i.code === issue.code)
+      )
+    )
+  }
+
+  const mapField = async (issue: ValidationIssue) => {
+    if (!spec || !issue.field_id) return
+    setTab('fields')
+    try {
+      const res = await mappingApi.suggest(id, spec)
+      const row = res.rows.find((r) => r.target.field_id === issue.field_id)
+      if (row) {
+        edit({ ...spec, fields: [...spec.fields, { ...row, suggested: true }] })
+        setFocusRow(row.id)
+        setTargetField(null)
+        return
+      }
+    } catch {
+      /* no suggestion: the admin picks the source */
+    }
+    setTargetField(issue.field_id)
   }
 
   const doImport = async () => {
@@ -370,7 +463,7 @@ export function MappingEditor({ id }: { id: string }) {
         )}
 
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="ghost" size="sm" onClick={() => reloadMeta()} disabled={metaLoading}>
+          <Button variant="ghost" size="sm" onClick={() => void reload()} disabled={metaLoading}>
             <RefreshCw className={cn('me-1 h-4 w-4', metaLoading && 'animate-spin')} aria-hidden />
             {t('ticketMapping.editor.reloadJira', 'Reload from Jira')}
           </Button>
@@ -434,7 +527,11 @@ export function MappingEditor({ id }: { id: string }) {
         </div>
 
         <div>
-          <IssueList issues={issues} />
+          <IssueList
+            issues={[...issues, ...fitNotes]}
+            onRemoveRow={canManage ? removeIssueRow : undefined}
+            onMapField={canManage ? (i) => void mapField(i) : undefined}
+          />
         </div>
 
         {!catalog ? (
@@ -460,6 +557,9 @@ export function MappingEditor({ id }: { id: string }) {
                   issues={issues}
                   readOnly={readOnly}
                   onSuggest={canManage ? suggest : undefined}
+                  targetFieldId={targetField}
+                  onTargetDone={() => setTargetField(null)}
+                  focusRowId={focusRow}
                 />
               )}
             </TabsContent>
