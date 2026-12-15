@@ -408,7 +408,9 @@ describe('the list search field Query mode', () => {
     // token chips and the page's chips row).
     expect(status).toHaveClass(
       'h-control',
-      'max-md:h-control-touch',
+      'max-md:min-h-control-touch',
+      // UX-391: on a phone the row grows with a wrapped problem.
+      '@max-md/toolbar:h-auto',
       'basis-full',
       '@max-md/toolbar:row-start-4',
       '@max-md/toolbar:col-end-4'
@@ -424,6 +426,10 @@ describe('the list search field Query mode', () => {
     expect(text).toHaveClass('truncate')
     expect(text).toHaveAttribute('title', 'Unknown field.')
     expect(text.parentElement).toHaveClass('flex-nowrap')
+    // UX-391: on a phone toolbar the sentence wraps instead ("K…" was all a
+    // phone showed of "Not a value of severity. Try: ...").
+    expect(text).toHaveClass('@max-md/toolbar:whitespace-normal')
+    expect(text.parentElement).toHaveClass('@max-md/toolbar:flex-wrap')
     // The fix stays a button that keeps its size, and it works.
     const fix = screen.getByRole('button', { name: 'severity' })
     expect(status.contains(fix)).toBe(true)
