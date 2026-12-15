@@ -479,6 +479,20 @@ describe('New pool dialog', () => {
     expect(dialog.queryByTestId('proxy-paste-error')).not.toBeInTheDocument()
   })
 
+  // UX-395: one press, two messages, one look (they were 12 px and 14 px).
+  it('draws the name and the list messages of one press in the same style', async () => {
+    openNew()
+    const dialog = within(await screen.findByRole('dialog'))
+    fireEvent.click(dialog.getByRole('button', { name: 'Save' }))
+    const list = await dialog.findByTestId('proxy-paste-error')
+    const alerts = dialog.getAllByRole('alert')
+    expect(alerts.map((a) => a.textContent)).toEqual(
+      expect.arrayContaining([expect.stringContaining('Give the pool a name')])
+    )
+    for (const a of alerts) expect(a.className).toBe(list.className)
+    expect(list).toHaveClass('text-cap')
+  })
+
   it('turns a pool off before emptying its list (the API refuses an enabled empty pool)', async () => {
     const order: string[] = []
     saveEndpoints.mockImplementation(async () => void order.push('list'))

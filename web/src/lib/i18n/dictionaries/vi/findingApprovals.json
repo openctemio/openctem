@@ -86,6 +86,7 @@
   "findingApprovals.group.leaveOutTitle": "Bỏ phát hiện này ra khỏi nhóm?",
   "findingApprovals.group.leftOut": "Đã bỏ ra khỏi nhóm",
   "findingApprovals.group.leftOutClosed": "Không còn phát hiện nào đang chờ, nên nhóm được đóng ở trạng thái bị từ chối.",
+  "findingApprovals.group.leftOutCount": "{count} bị bỏ ra khỏi nhóm",
   "findingApprovals.group.leftOutDesc": "Người yêu cầu sẽ thấy lý do của bạn. Phần còn lại của nhóm vẫn chờ quyết định.",
   "findingApprovals.group.loadFailed": "Không thể tải ngoại lệ nhóm này.",
   "findingApprovals.group.loading": "Đang tải…",

@@ -78,17 +78,24 @@ type ApprovalBatchResponse struct {
 	RequestedBy     string  `json:"requested_by,omitempty"`
 	// RequestedByName is the requester's display name, named only while they
 	// are a current member of this organization (empty reads "Former member").
-	RequestedByName    string  `json:"requested_by_name,omitempty"`
-	Tier               string  `json:"tier" enums:"peer,security,dual"`
-	RiskClass          string  `json:"risk_class"`
-	ApprovalsRequired  int     `json:"approvals_required"`
-	ApprovalsCollected int     `json:"approvals_collected"`
-	Status             string  `json:"status"`
-	DecideBy           string  `json:"decide_by"`
-	MemberCount        int     `json:"member_count"`
+	RequestedByName    string `json:"requested_by_name,omitempty"`
+	Tier               string `json:"tier" enums:"peer,security,dual"`
+	RiskClass          string `json:"risk_class"`
+	ApprovalsRequired  int    `json:"approvals_required"`
+	ApprovalsCollected int    `json:"approvals_collected"`
+	Status             string `json:"status"`
+	DecideBy           string `json:"decide_by"`
+	MemberCount        int    `json:"member_count"`
 	// PendingCount: the members still waiting for the decision (a member left
 	// out or canceled is not counted); member_count keeps every member.
-	PendingCount    int     `json:"pending_count"`
+	PendingCount int `json:"pending_count"`
+	// ApprovedCount, LeftOutCount and SkippedCount: the members by their own
+	// outcome, so a decided group lists what it did (1 approved, 2 left
+	// out). LeftOutCount is every member of a rejected group; SkippedCount
+	// changed meanwhile and was canceled.
+	ApprovedCount   int     `json:"approved_count"`
+	LeftOutCount    int     `json:"left_out_count"`
+	SkippedCount    int     `json:"skipped_count"`
 	DecidedBy       *string `json:"decided_by,omitempty"`
 	DecidedAt       *string `json:"decided_at,omitempty"`
 	RejectionReason string  `json:"rejection_reason,omitempty"`
@@ -125,6 +132,7 @@ func toApprovalBatchResponse(b *vulnerability.ApprovalBatch) ApprovalBatchRespon
 		ExpiresAt: rfc3339Ptr(b.ExpiresAt), RequestedBy: b.RequestedBy.StringOrEmpty(), Tier: b.Tier, RiskClass: b.RiskClass,
 		ApprovalsRequired: b.RequiredApprovals, ApprovalsCollected: b.ApprovalsCollected, Status: string(b.Status),
 		DecideBy: b.DecideBy.UTC().Format(time.RFC3339), MemberCount: b.MemberCount, PendingCount: b.PendingMembers, DecidedAt: rfc3339Ptr(b.DecidedAt),
+		ApprovedCount: b.ApprovedMembers, LeftOutCount: b.RejectedMembers, SkippedCount: b.CanceledMembers,
 		RejectionReason: b.RejectionReason, CreatedAt: b.CreatedAt.UTC().Format(time.RFC3339),
 	}
 	if b.DecidedBy != nil {

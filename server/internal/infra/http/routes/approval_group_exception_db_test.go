@@ -504,6 +504,39 @@ func TestGroupException_RequesterToldOfDecision_DB(t *testing.T) {
 			t.Fatalf("approved group message: %+v", p.Message)
 		}
 	}
+	// The list and the read of the decided group count what it did: 2
+	// approved, 1 left out, out of the 3 it was asked for.
+	type groupCounts struct {
+		ID       string `json:"id"`
+		Members  int    `json:"member_count"`
+		Pending  int    `json:"pending_count"`
+		Approved int    `json:"approved_count"`
+		LeftOut  int    `json:"left_out_count"`
+		Skipped  int    `json:"skipped_count"`
+	}
+	var counted groupCounts
+	_ = json.Unmarshal([]byte(h.expect(a1, http.MethodGet, "/api/v1/approvals/batches/"+b.ID, "", http.StatusOK)), &counted)
+	if counted.Members != 3 || counted.Pending != 0 || counted.Approved != 2 || counted.LeftOut != 1 || counted.Skipped != 0 {
+		t.Fatalf("decided group counts (read): %+v", counted)
+	}
+	var listed struct {
+		Data []json.RawMessage `json:"data"`
+	}
+	_ = json.Unmarshal([]byte(h.expect(a1, http.MethodGet, "/api/v1/approvals/batches?status=approved", "", http.StatusOK)), &listed)
+	found := false
+	for _, raw := range listed.Data {
+		var row groupCounts
+		_ = json.Unmarshal(raw, &row)
+		if row.ID == b.ID {
+			found = true
+			if row.Approved != 2 || row.LeftOut != 1 || row.Members != 3 {
+				t.Fatalf("decided group counts (list): %+v", row)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("the decided group is not listed")
+	}
 
 	b = request()
 	h.rec.reset()

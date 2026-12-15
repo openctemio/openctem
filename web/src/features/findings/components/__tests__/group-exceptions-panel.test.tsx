@@ -10,9 +10,10 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { toast } from 'sonner'
 import { ApiClientError } from '@/lib/api/error-handler'
-import { GroupExceptionSheet } from '../group-exceptions-panel'
+import { batchSourceTitle, GroupExceptionSheet } from '../group-exceptions-panel'
+import { translate } from '@/lib/i18n'
 import type { ApprovalBatch } from '../../api/use-approval-batches'
-import { waitingMemberCount } from '../../lib/group-exception-count'
+import { notApprovedMemberCount, waitingMemberCount } from '../../lib/group-exception-count'
 
 const api = vi.hoisted(() => ({
   approve: vi.fn(),
@@ -372,5 +373,34 @@ describe('waitingMemberCount', () => {
     expect(waitingMemberCount({ ...listRow, status: 'approved' as const, pending_count: 0 })).toBe(
       2
     )
+  })
+  // UX-399: 1 approved and 2 left out reads 1 (and "2 left out"), not 3.
+  it('an approved group counts what it approved and how many were left out', () => {
+    const decided = {
+      ...listRow,
+      status: 'approved' as const,
+      member_count: 3,
+      pending_count: 0,
+      approved_count: 1,
+      left_out_count: 2,
+      skipped_count: 0,
+    }
+    expect(waitingMemberCount(decided)).toBe(1)
+    expect(notApprovedMemberCount(decided)).toBe(2)
+    expect(notApprovedMemberCount({ ...decided, left_out_count: 1, skipped_count: 1 })).toBe(2)
+    expect(
+      batchSourceTitle({ ...decided, source_type: 'selection', source_title: '3 findings' }, ((
+        k: string,
+        d?: string,
+        v?: Record<string, string | number>
+      ) => translate({ [k]: d ?? k }, k, undefined, v, 'en')) as Parameters<
+        typeof batchSourceTitle
+      >[1])
+    ).toBe('1 selected finding')
+  })
+  it('a rejected group counts every member, none left out', () => {
+    const rejected = { ...listRow, status: 'rejected' as const, member_count: 3, left_out_count: 3 }
+    expect(waitingMemberCount(rejected)).toBe(3)
+    expect(notApprovedMemberCount(rejected)).toBe(0)
   })
 })

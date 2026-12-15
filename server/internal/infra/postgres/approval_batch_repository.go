@@ -136,8 +136,10 @@ const batchSelect = `
 	        WHERE so.tenant_id = b.tenant_id AND so.subject_type = 'approval_batch' AND so.subject_id = b.id),
 	       COALESCE((SELECT t.title FROM remediation_tasks t WHERE t.tenant_id = b.tenant_id AND t.id = b.source_id
 	                 AND b.source_type = 'remediation_task'), b.source_label, ''),
-	       (SELECT COUNT(*) FROM finding_status_approvals m
-	        WHERE m.tenant_id = b.tenant_id AND m.batch_id = b.id AND m.status = 'pending')
+	       (SELECT ARRAY[COUNT(*) FILTER (WHERE m.status = 'pending'), COUNT(*) FILTER (WHERE m.status = 'approved'),
+	                     COUNT(*) FILTER (WHERE m.status = 'rejected'), COUNT(*) FILTER (WHERE m.status = 'canceled')]
+	        FROM finding_status_approvals m
+	        WHERE m.tenant_id = b.tenant_id AND m.batch_id = b.id)
 	FROM approval_batches b`
 
 type batchScanner interface {
@@ -152,15 +154,21 @@ func scanBatch(row batchScanner) (*vulnerability.ApprovalBatch, error) {
 		decidedBy                          sql.NullString
 		decidedAt                          sql.NullTime
 		expiresAt                          sql.NullTime
+		// Member requests by outcome: pending, approved, rejected, canceled.
+		members []int64
 	)
 	if err := row.Scan(&id, &tenant, &b.SourceType, &source, &requested, &reason, &b.Justification,
 		&expiresAt, &requestedBy, &b.Tier, &b.RiskClass, &b.RequiredApprovals, &b.PolicyEval,
 		&status, &b.DecideBy, &b.MemberCount, &decidedBy, &decidedAt, &b.RejectionReason,
-		&b.Version, &b.CreatedAt, &b.ApprovalsCollected, &b.SourceTitle, &b.PendingMembers); err != nil {
+		&b.Version, &b.CreatedAt, &b.ApprovalsCollected, &b.SourceTitle, pq.Array(&members)); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, fmt.Errorf("%w: group exception not found", shared.ErrNotFound)
 		}
 		return nil, fmt.Errorf("scan group exception: %w", err)
+	}
+	if len(members) == 4 {
+		b.PendingMembers, b.ApprovedMembers = int(members[0]), int(members[1])
+		b.RejectedMembers, b.CanceledMembers = int(members[2]), int(members[3])
 	}
 	b.ID, _ = shared.IDFromString(id)
 	b.TenantID, _ = shared.IDFromString(tenant)
