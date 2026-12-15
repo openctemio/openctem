@@ -105,6 +105,11 @@ jobs:
             echo "::notice::Denylist secrets are not required here (fork or Dependabot run); the checks skip when they are unset."
           fi
 
+      # A job that runs a local action (uses: ./...) checks out the repository
+      # first; a tag-only job would otherwise fail only on release day.
+      - name: Local actions are checked out first
+        run: python3 .github/scripts/check-local-action-checkout.py
+
       # Fails when a tracked file holds stray markup or an absolute local path.
       # Legitimate lines go in .github/stray-text-allow.txt.
       - name: Stray text (self-test)
