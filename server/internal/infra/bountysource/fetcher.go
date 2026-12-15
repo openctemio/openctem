@@ -2,8 +2,9 @@
 // program publishes it (RFC-065 §14): HackerOne's researcher API
 // (structured scopes, with the researcher's own API token) or a scope file
 // on the program's own domain. Every request goes through the platform's
-// outbound guard (pkg/httpsec: no private, loopback or metadata address),
-// with a body limit and a timeout.
+// outbound guard (pkg/httpsec: no private, loopback or metadata address,
+// even in a private range the installation opened), with a body limit and
+// a timeout.
 package bountysource
 
 import (
@@ -40,9 +41,14 @@ type Fetcher struct {
 	apiBase string
 }
 
-// New returns a fetcher on the outbound guard.
+// New returns a fetcher on the outbound guard, public addresses only: a
+// scope file and the program API are published on the internet, and the
+// private ranges an operator opened for the installation's own integrations
+// never apply to a URL an organization typed (the file's lines become scope
+// items members read). The request context is never marked with
+// httpsec.WithInstancePrivate here.
 func New() *Fetcher {
-	return &Fetcher{client: httpsec.SafeHTTPClient(timeout), apiBase: DefaultAPIBase}
+	return &Fetcher{client: httpsec.RequestPolicyHTTPClient(timeout), apiBase: DefaultAPIBase}
 }
 
 // NewWithClient returns a fetcher on the given client and API base (tests).
