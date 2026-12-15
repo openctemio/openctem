@@ -129,6 +129,34 @@ func TestOrganizationSuspension_DB(t *testing.T) {
 		}
 	})
 
+	t.Run("the switcher list marks the suspended organization, and only the caller's", func(t *testing.T) {
+		uid, other := newUser(), newUser()
+		exec(`INSERT INTO tenant_members (user_id, tenant_id, role) VALUES ($1, $2, 'owner'), ($1, $3, 'member')`,
+			uid.String(), suspended.String(), active.String())
+		exec(`INSERT INTO tenant_members (user_id, tenant_id, role) VALUES ($1, $2, 'member')`, other.String(), active.String())
+		repo := NewTenantRepository(db)
+		rows, err := repo.ListTenantsByUser(ctx, uid)
+		if err != nil {
+			t.Fatal(err)
+		}
+		marked := map[string]bool{}
+		for _, r := range rows {
+			marked[r.Tenant.ID().String()] = r.OrganizationSuspended
+			// The membership itself is active: the organization is what is suspended.
+			if r.BlockedReason() != "" {
+				t.Fatalf("blocked reason of %s = %q, want none", r.Tenant.ID(), r.BlockedReason())
+			}
+		}
+		if len(marked) != 2 || !marked[suspended.String()] || marked[active.String()] {
+			t.Fatalf("marks = %v", marked)
+		}
+		// Another member of the active organization sees only it, unmarked.
+		rows, err = repo.ListTenantsByUser(ctx, other)
+		if err != nil || len(rows) != 1 || rows[0].Tenant.ID() != active || rows[0].OrganizationSuspended {
+			t.Fatalf("other user's rows = %+v %v", rows, err)
+		}
+	})
+
 	t.Run("lifting restores scheduling", func(t *testing.T) {
 		if ok, err := store.Unsuspend(ctx, suspended); err != nil || !ok {
 			t.Fatalf("unsuspend: %v %v", ok, err)
