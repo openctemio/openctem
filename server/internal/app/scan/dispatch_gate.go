@@ -12,7 +12,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/netip"
 	"slices"
 	"strings"
 
@@ -205,9 +204,6 @@ type RefusedTarget struct {
 	Target string `json:"target"`
 	Reason string `json:"reason"`
 	Code   string `json:"code"`
-	// Resolved are the addresses a hostname resolved to, when zone routing
-	// refused it (shown to the tenant that owns the target only).
-	Resolved []string `json:"resolved,omitempty"`
 	// SensorID is the tenant's own zone sensor a zone_sensor_new or
 	// zone_sensor_no_private fix acts on.
 	SensorID string `json:"sensor_id,omitempty"`
@@ -886,7 +882,7 @@ func (s *Service) routeDispatchTargets(ctx context.Context, in DispatchTargetsIn
 			case r.Kind == scanzone.KindAmbiguousZone:
 				code = scopedom.RefusalAmbiguousZone
 			}
-			out.Refused = append(out.Refused, RefusedTarget{Target: r.Target, Reason: reason, Code: code, Resolved: s.revealedAddrs(r)})
+			out.Refused = append(out.Refused, RefusedTarget{Target: r.Target, Reason: reason, Code: code})
 		case r.Zone != nil && len(r.Zone.SensorIDs) == 0:
 			out.Refused = append(out.Refused, RefusedTarget{Target: r.Target,
 				Reason: fmt.Sprintf("scan zone %q has no sensors assigned", r.Zone.Name), Code: scopedom.RefusalZoneNoSensor})
@@ -933,28 +929,6 @@ func dedupeTargets(in []string) []string {
 		}
 		seen[strings.ToLower(t)] = true
 		out = append(out, t)
-	}
-	return out
-}
-
-// revealedAddrs is what a refused hostname resolved to, for the tenant's
-// own scope check: only private answers the platform may show (see
-// WithRevealResolved), at most 8. Nothing otherwise.
-func (s *Service) revealedAddrs(r scanzone.Route) []string {
-	if !s.revealResolved || !r.OutsideZones {
-		return nil
-	}
-	return addrStrings(r.Addrs)
-}
-
-// addrStrings renders resolved addresses (at most 8).
-func addrStrings(addrs []netip.Addr) []string {
-	if len(addrs) == 0 {
-		return nil
-	}
-	out := make([]string, 0, min(len(addrs), 8))
-	for _, a := range addrs[:min(len(addrs), 8)] {
-		out = append(out, a.String())
 	}
 	return out
 }

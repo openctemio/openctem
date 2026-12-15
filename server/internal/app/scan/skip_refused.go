@@ -89,13 +89,3 @@ func recordSkippedTargets(sc *scan.Scan, runContext map[string]any) {
 	}
 	runContext[RunContextKeySkippedTargets] = sc.SkippedTargets
 }
-
-// WithRevealResolved lets the scope check show the private address a
-// refused hostname resolved to. The wiring sets it only when that answer
-// cannot come from the platform's own internal DNS: zone routing resolves
-// through a public resolver, or organizations are not self-service (the
-// operator runs them). Otherwise the answer could disclose the platform's
-// internal names to a tenant.
-func WithRevealResolved(on bool) ServiceOption {
-	return func(s *Service) { s.revealResolved = on }
-}
