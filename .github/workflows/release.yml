@@ -29,7 +29,7 @@ env:
 
 jobs:
   # The release archives: server, signer, migrations, gateway, web, console,
-  # bootstrap-admin and the image kit (release-dist.yml, the same build a pull
+  # bootstrap-admin, the image kit and the docs snippets (release-dist.yml, the same build a pull
   # request dry-runs).
   dist:
     name: Archives
