@@ -113,6 +113,12 @@ type TenantWithRole struct {
 	HomeDomain      string
 	ExpiresAt       *time.Time
 	SuspendedReason string
+	// OrganizationSuspended: a platform administrator suspended the
+	// organization itself (tenants.status = suspended), whatever the
+	// membership. Display only: the API refuses its credentials whatever
+	// this says. An organization being deleted is not marked here; it keeps
+	// its own notice.
+	OrganizationSuspended bool
 }
 
 // Blocked reasons of the organization switcher (RFC-058).
