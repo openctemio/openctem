@@ -667,10 +667,7 @@ export function QueryInput({
       ) : checking ? (
         <span>{t('queryInput.checking')}</span>
       ) : failed === value ? (
-        <span
-          className={slotted ? 'min-w-0 truncate' : undefined}
-          title={slotted ? unavailable : undefined}
-        >
+        <span className={slotted ? ROW_TEXT : undefined} title={slotted ? unavailable : undefined}>
           {unavailable}
         </span>
       ) : dirty ? (
@@ -1017,6 +1014,15 @@ function QuerySyntaxHelp({ entity }: { entity: QueryEntity }) {
   )
 }
 
+/**
+ * A line in a list toolbar's status row: one line, cut, in full in its title.
+ * On a phone toolbar the row is a line of its own: the text wraps there, so
+ * the sentence is read in full (a title is no help on a touch screen).
+ */
+const ROW_TEXT = 'min-w-0 truncate @max-md/toolbar:whitespace-normal @max-md/toolbar:break-words'
+/** The problem line's own row: its parts wrap onto lines on a phone toolbar. */
+const ROW_WRAPS = '@max-md/toolbar:flex-wrap @max-md/toolbar:gap-y-1'
+
 /** A quote or parenthesis that does not pair up, found while typing. */
 function LocalProblemLine({
   problem,
@@ -1033,7 +1039,7 @@ function LocalProblemLine({
   const message = t(`queryInput.local.${problem.code}`)
   return (
     <span
-      className={cn(strong && 'text-destructive', row && 'min-w-0 truncate')}
+      className={cn(strong && 'text-destructive', row && ROW_TEXT)}
       title={row ? message : undefined}
     >
       {message}
@@ -1078,10 +1084,10 @@ function ProblemLine({
       data-slot="query-problem"
       className={cn(
         'text-destructive flex items-center gap-x-2',
-        row ? 'min-w-0 flex-nowrap' : 'flex-wrap gap-y-1'
+        row ? cn('min-w-0 flex-nowrap', ROW_WRAPS) : 'flex-wrap gap-y-1'
       )}
     >
-      <span className={row ? 'min-w-0 truncate' : undefined} title={row ? message : undefined}>
+      <span className={row ? ROW_TEXT : undefined} title={row ? message : undefined}>
         {message}
       </span>
       {fixes.length > 0 && (
