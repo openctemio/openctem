@@ -256,7 +256,7 @@
         "id": "storage.store_persistent"
       }
     ],
-    "ref": "main"
+    "ref": "v0.52.0"
   },
   "sensor": {
     "checks": [
@@ -298,6 +298,6 @@
         "id": "lookup.asn_dataset"
       }
     ],
-    "ref": "main"
+    "ref": "v0.43.0"
   }
 }
