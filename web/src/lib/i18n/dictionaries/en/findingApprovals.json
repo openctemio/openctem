@@ -86,6 +86,7 @@
   "findingApprovals.group.leaveOutTitle": "Leave this finding out?",
   "findingApprovals.group.leftOut": "Left out of the group",
   "findingApprovals.group.leftOutClosed": "No finding is left waiting, so the group is closed as rejected.",
+  "findingApprovals.group.leftOutCount": "{count} left out",
   "findingApprovals.group.leftOutDesc": "The requester sees your reason. The rest of the group still waits for a decision.",
   "findingApprovals.group.loadFailed": "Could not load this group exception.",
   "findingApprovals.group.loading": "Loading…",

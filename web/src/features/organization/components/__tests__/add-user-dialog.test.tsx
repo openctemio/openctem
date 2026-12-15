@@ -140,6 +140,31 @@ describe('AddUserDialog', () => {
     expect(onOpenChange).toHaveBeenCalledWith(false)
   })
 
+  // UX-400: after the refusal the way forward is the primary button.
+  it('makes Invite instead the primary button after the refusal, and Add user again for a new address', async () => {
+    mockCreate.mockRejectedValue(
+      new ApiClientError('raw server text', 'EXTERNAL_NEEDS_INVITATION', 403)
+    )
+    render(
+      <AddUserDialog tenantSlug="acme" open onOpenChange={vi.fn()} onInviteInstead={vi.fn()} />
+    )
+    const add = () => screen.getByRole('button', { name: /^add user$/i })
+    expect(add()).toHaveAttribute('data-variant', 'default')
+    await fillForm()
+    const invite = await screen.findByRole('button', { name: 'Invite instead' })
+    expect(invite).toHaveAttribute('data-variant', 'default')
+    expect(add()).toHaveAttribute('data-variant', 'outline')
+    // Last in the footer: on top of the stacked phone footer.
+    const footer = invite.closest('[data-slot="dialog-footer"]')!
+    const buttons = Array.from(footer.querySelectorAll('button'))
+    expect(buttons[buttons.length - 1]).toBe(invite)
+
+    // A new address: the refusal no longer applies.
+    await userEvent.setup().type(screen.getByLabelText('Email'), 'x')
+    expect(screen.queryByRole('button', { name: 'Invite instead' })).toBeNull()
+    expect(add()).toHaveAttribute('data-variant', 'default')
+  })
+
   // UX-355 (reopened): every refusal that means "invite this person" gets
   // the console's sentence and Invite instead, not only the unverified domain.
   it.each([
