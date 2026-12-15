@@ -103,6 +103,7 @@ export function AddUserDialog({
   const [error, setError] = useState<string | null>(null)
   // The refusal that has a better road: invite the person instead.
   const [needsInvite, setNeedsInvite] = useState(false)
+  const inviteOffered = needsInvite && !!onInviteInstead
   // Held only in this component's state; dropped when the dialog closes.
   const [created, setCreated] = useState<CreatedTenantUser | null>(null)
 
@@ -221,7 +222,15 @@ export function AddUserDialog({
                       autoComplete="off"
                       placeholder={t('org.addUser.emailPlaceholder', 'colleague@company.com')}
                       value={email}
-                      onChange={(e) => setEmail(e.target.value)}
+                      onChange={(e) => {
+                        setEmail(e.target.value)
+                        // The refusal was about the address typed then: a
+                        // new address makes Add user the way forward again.
+                        if (needsInvite) {
+                          setNeedsInvite(false)
+                          setError(null)
+                        }
+                      }}
                     />
                   </div>
                 </div>
@@ -263,21 +272,14 @@ export function AddUserDialog({
               <Button type="button" variant="ghost" onClick={close}>
                 {t('common.cancel', 'Cancel')}
               </Button>
-              {needsInvite && onInviteInstead && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => {
-                    // Read what was typed before close() clears the form.
-                    const typed = { email: email.trim(), name: name.trim() }
-                    close()
-                    onInviteInstead(typed)
-                  }}
-                >
-                  {t('org.addUser.inviteInstead', 'Invite instead')}
-                </Button>
-              )}
-              <Button type="submit" disabled={busy || !tenantSlug}>
+              {/* After a refusal an invitation fixes, Invite instead is the
+                  way forward: it becomes the primary button (last, so it is
+                  on top on a phone) and Add user the secondary one. */}
+              <Button
+                type="submit"
+                variant={inviteOffered ? 'outline' : 'default'}
+                disabled={busy || !tenantSlug}
+              >
                 {busy ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
                 ) : (
@@ -285,6 +287,19 @@ export function AddUserDialog({
                 )}
                 {t('org.addUser.title', 'Add user')}
               </Button>
+              {inviteOffered && (
+                <Button
+                  type="button"
+                  onClick={() => {
+                    // Read what was typed before close() clears the form.
+                    const typed = { email: email.trim(), name: name.trim() }
+                    close()
+                    onInviteInstead?.(typed)
+                  }}
+                >
+                  {t('org.addUser.inviteInstead', 'Invite instead')}
+                </Button>
+              )}
             </DialogFooter>
           </DialogForm>
         )}

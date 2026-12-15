@@ -94,6 +94,14 @@ export interface ApprovalBatch {
    * not counted. member_count keeps every member the group started with.
    */
   pending_count?: number
+  /**
+   * The members by their own outcome: a decided group says what it did
+   * (1 approved, 2 left out), not how many it was asked for. left_out_count
+   * is every member of a rejected group; skipped_count changed meanwhile.
+   */
+  approved_count?: number
+  left_out_count?: number
+  skipped_count?: number
   decided_by?: string
   decided_at?: string
   rejection_reason?: string

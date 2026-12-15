@@ -8,7 +8,9 @@
  * the reason hint is not counted.
  *
  * What is counted: a `disabled={...}` on one line whose condition is a
- * missing value (`!x.trim()`, `!canSubmit`, `!isValid`, ...). Buttons written
+ * missing value (`!x.trim()`, `!canSubmit`, `!isValid`, a trimmed value kept
+ * in a variable such as `!trimmed` or `!noteTrimmed`, or a bare text value
+ * such as `!note`, `!reason`, `!name`, ...). Buttons written
  * before the rule are listed in silent-disabled-submit-debt.json:
  *
  * - a file that is not listed may have none;
@@ -39,7 +41,7 @@ function sources(dir: string): string[] {
 
 /** `disabled={...}` on one line whose condition is a value that is missing. */
 const MISSING_RE =
-  /\bdisabled=\{[^}\n]*(?:\.trim\(\)|!can(?:Submit|Save|Create|Add|Send)\b|!isValid\b|!formState\.isValid\b|!valid\b|hasRequiredEmpty)[^}\n]*\}/g
+  /\bdisabled=\{[^}\n]*(?:\.trim\(\)|!can(?:Submit|Save|Create|Add|Send)\b|!isValid\b|!formState\.isValid\b|!valid\b|hasRequiredEmpty|(?<!!)!(?:[a-z]\w*Trimmed|trimmed|note|reason|comment|justification|title|name)\b)[^}\n]*\}/g
 /** The file says why its button is off (components/ui/reason-needed.tsx). */
 const SAYS_WHY_RE = /from '@\/components\/ui\/reason-needed'/
 
@@ -64,6 +66,12 @@ describe('a button that waits for a value says what is missing', () => {
     expect(silentDisabled('<Button disabled={isSubmitting || !note.trim()}>')).toBe(1)
     expect(silentDisabled('<Button onClick={save} disabled={!canSubmit}>')).toBe(1)
     expect(silentDisabled('<Button disabled={saving || hasRequiredEmpty}>')).toBe(1)
+    // The value trimmed into a variable first (the finding page's Mark fixed).
+    expect(silentDisabled('<Button disabled={!trimmed} onClick={save}>')).toBe(1)
+    expect(silentDisabled('<Button disabled={busy || !reasonTrimmed}>')).toBe(1)
+    expect(silentDisabled('<Button disabled={!note || saving}>')).toBe(1)
+    expect(silentDisabled('<Button disabled={!nameValid}>')).toBe(0)
+    expect(silentDisabled('<Button disabled={!!reason && other}>')).toBe(0)
     expect(silentDisabled('<Button disabled={isSubmitting}>')).toBe(0)
     expect(silentDisabled('<Button disabled={!canEdit}>')).toBe(0)
     expect(

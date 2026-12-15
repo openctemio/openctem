@@ -60,7 +60,11 @@ import {
   type ApprovalBatch,
   type ApprovalBatchMember,
 } from '../api/use-approval-batches'
-import { selectionLabelFilter, waitingMemberCount } from '../lib/group-exception-count'
+import {
+  notApprovedMemberCount,
+  selectionLabelFilter,
+  waitingMemberCount,
+} from '../lib/group-exception-count'
 import type { ApprovalStatus } from '../types/finding.types'
 import { approveErrorOutcome, approveResultOutcome, kindLabel } from '../lib/approval-policy'
 import { closureReasonLabel } from '../lib/closure'
@@ -302,11 +306,23 @@ export function GroupExceptionsPanel({
         id: 'members',
         meta: meta({ kind: 'number', label: label.members }),
         header: label.members,
-        cell: ({ row }) => (
-          <span className="text-sm tabular-nums">
-            {formatNumber(waitingMemberCount(row.original))}
-          </span>
-        ),
+        cell: ({ row }) => {
+          // A decided group counts what it did: the findings approved, and
+          // how many were left out (never the number it was asked for).
+          const leftOut = notApprovedMemberCount(row.original)
+          return (
+            <span className="flex flex-col text-sm tabular-nums">
+              <span>{formatNumber(waitingMemberCount(row.original))}</span>
+              {leftOut > 0 && (
+                <span className="text-cap text-muted-foreground">
+                  {t('findingApprovals.group.leftOutCount', '{count} left out', {
+                    count: formatNumber(leftOut),
+                  })}
+                </span>
+              )}
+            </span>
+          )
+        },
       },
       {
         id: 'decide_by',

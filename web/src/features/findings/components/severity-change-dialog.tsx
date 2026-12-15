@@ -21,6 +21,7 @@ import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { useTranslation } from '@/context/i18n-provider'
+import { FieldError, fieldErrorProps } from '@/features/shared/components/forms/field-error'
 
 const SEVERITY_RANK: Record<string, number> = {
   critical: 5,
@@ -61,7 +62,19 @@ export function SeverityChangeDialog({
 }: SeverityChangeDialogProps) {
   const { t } = useTranslation()
   const [reason, setReason] = useState('')
+  const [reasonError, setReasonError] = useState<string | null>(null)
+  const reasonField = fieldErrorProps('severity-reason', reasonError)
   const trimmed = reason.trim()
+  // The button stays pressable: pressing it without a reason says so under
+  // the field and moves there.
+  const confirm = () => {
+    if (!trimmed) {
+      setReasonError(t('findings.severityChange.reasonMissing', 'Say why the severity changes.'))
+      document.getElementById('severity-reason')?.focus()
+      return
+    }
+    onConfirm(trimmed)
+  }
   const fromLabel = t(`severity.${from}`, from)
   const toLabel = t(`severity.${to}`, to)
   const downgrade = isSeverityDowngrade(from, to)
@@ -104,15 +117,21 @@ export function SeverityChangeDialog({
                 'findings.severityChange.reasonPlaceholder',
                 'e.g. Only reachable from the build network; no customer data'
               )}
-              onChange={(e) => setReason(e.target.value)}
+              onChange={(e) => {
+                setReason(e.target.value)
+                setReasonError(null)
+              }}
+              aria-required
+              {...reasonField.control}
             />
+            <FieldError {...reasonField.message} />
           </div>
         </DialogBody>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             {t('common.cancel', 'Cancel')}
           </Button>
-          <Button disabled={!trimmed || busy} onClick={() => onConfirm(trimmed)}>
+          <Button disabled={busy} onClick={confirm}>
             {restore
               ? t('findings.severityChange.restoreConfirm', 'Restore')
               : t('findings.severityChange.confirm', 'Change severity')}
