@@ -108,4 +108,62 @@ describe('readBareCondition', () => {
     const first = words(typed)
     expect(await readBareCondition('findings', typed, first)).toBe(first)
   })
+
+  // UX-392: conditions joined with "and"/"or" are offered to the parser whole.
+  it('reads conditions joined with "and" as one expression', async () => {
+    const query = 'findings where severity in (critical, high) and status = new'
+    parse.mockResolvedValue({
+      ...words(''),
+      form: 'long',
+      text: query,
+      query,
+      chips: [],
+      advanced: true,
+    })
+    const typed = 'severity in (critical, high) and status = new'
+    // The first reading searched for the words of the first condition and
+    // kept "status = new" as a filter.
+    const first = words('severity in critical, high', {
+      chips: [
+        { kind: 'text', text: 'severity in critical, high' },
+        { kind: 'condition', field: 'status', text: 'status=new' },
+      ],
+    })
+    const res = await readBareCondition('findings', typed, first)
+    expect(parse).toHaveBeenCalledWith({ entity: 'findings', text: `findings where ${typed}` })
+    expect(res.valid).toBe(true)
+    expect(res.query).toBe(query)
+  })
+
+  it('reads conditions joined with "or" whose first is short-form shaped', async () => {
+    const typed = 'status = new or severity = critical'
+    const query = `findings where ${typed}`
+    parse.mockResolvedValue({ ...words(''), form: 'long', text: query, query, chips: [] })
+    const res = await readBareCondition('findings', typed, words(typed))
+    expect(parse).toHaveBeenCalledTimes(1)
+    expect(res.query).toBe(query)
+  })
+
+  it('keeps a text search joined with "and" when the parser does not read a condition', async () => {
+    parse.mockResolvedValue({
+      ...words(''),
+      valid: false,
+      problems: [{ code: 'syntax', message: 'x', start: 15, end: 18, line: 1, column: 16 }],
+    })
+    const typed = 'sql injection and xss'
+    const first = words(typed)
+    expect(await readBareCondition('findings', typed, first)).toBe(first)
+  })
+
+  it('asks nothing more when every part was already read as a condition', async () => {
+    const typed = 'severity=high and status=new'
+    const first = words('', {
+      chips: [
+        { kind: 'condition', field: 'severity', text: 'severity=high' },
+        { kind: 'condition', field: 'status', text: 'status=new' },
+      ],
+    })
+    expect(await readBareCondition('findings', typed, first)).toBe(first)
+    expect(parse).not.toHaveBeenCalled()
+  })
 })
