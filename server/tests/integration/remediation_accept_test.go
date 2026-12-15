@@ -267,3 +267,40 @@ func TestRemediationAccept_BulkAndScope(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, tasks.Data, 2)
 }
+
+// A suggestion whose fix kind the action table does not hold (a benchmark
+// control group, or a key written by hand) used to fail Accept with a
+// database check error, answered as 500 "Something went wrong". It is refused
+// with a plain reason, nothing is created, and the suggestion stays open.
+func TestRemediationAccept_UnstorableKindIsRefusedWithAReason(t *testing.T) {
+	for _, tc := range []struct{ key, kind string }{
+		{"control:cis-linux:1.1.1", ""},
+		{djangoKey, "seedfull"}, // a kind written into the table by hand
+	} {
+		t.Run(tc.key+tc.kind, func(t *testing.T) {
+			r := newAcceptRig(t)
+			ctx := r.adminCtx()
+			r.keyed(r.assetA, tc.key, "P1")
+			r.keyed(r.assetA, tc.key, "P2")
+			r.run()
+			ss := r.list(ctx)
+			require.Len(t, ss, 1)
+			sg := ss[0]
+			if tc.kind != "" {
+				r.exec(`UPDATE remediation_suggestions SET key_kind = $2 WHERE id = $1`, sg.ID.String(), tc.kind)
+			}
+
+			_, err := r.sug.Accept(ctx, remediationapp.AcceptInput{TenantID: r.tenant, ID: sg.ID, Version: sg.Version, ActorID: &r.admin}, auditapp.AuditContext{})
+			require.Error(t, err)
+			assert.ErrorIs(t, err, shared.ErrValidation, "a reason the person can read, not a server error")
+			assert.NotContains(t, err.Error(), "chk_", "no database detail in the message")
+
+			var actions int
+			require.NoError(t, r.db.QueryRowContext(context.Background(), `SELECT count(*) FROM remediation_actions WHERE tenant_id = $1`, r.tenant.String()).Scan(&actions))
+			assert.Zero(t, actions)
+			got := r.list(ctx)
+			require.Len(t, got, 1)
+			assert.True(t, got[0].State.IsOpen(), "the suggestion stays open")
+		})
+	}
+}

@@ -106,6 +106,7 @@ import {
   PageStack,
   usePhoneSelectMode,
 } from '@/features/shared'
+import { GatedButton } from '@/features/shared/components/gated-button'
 import { useIsMobile } from '@/hooks/use-mobile'
 import { cn } from '@/lib/utils'
 import { SEVERITY_DOT_COLORS } from '@/lib/severity-colors'
@@ -191,7 +192,11 @@ import {
 import { viewChanges } from '@/features/saved-views/lib/view-changes'
 import { viewFields, viewFilters, withFilter } from '@/features/findings/filters/model'
 import { findingsEmptyKind, practiceKnownToHoldFindings } from '@/features/findings/lib/empty-kind'
-import { downloadFindingsExport, exportTruncated } from '@/features/findings/api/export-findings'
+import {
+  FINDINGS_EXPORT_COLUMN_LABELS,
+  downloadFindingsExport,
+  exportTruncated,
+} from '@/features/findings/api/export-findings'
 import { FindingsEmptyState } from '@/features/findings/components/findings-empty-state'
 import {
   Download,
@@ -299,6 +304,9 @@ import { FINDINGS_LIST_HIDDEN_STATUSES } from '@/features/findings/lib/list-defa
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { formatNumber } from '@/lib/app-locale'
+import { useDataReach } from '@/features/shared/hooks/use-scoped-empty'
+import { useBulkAssignableMembers } from '@/features/findings/api/use-bulk-assignable-members'
+import { knownCvss, knownEpssPercentile } from '@/lib/scores'
 
 // ============================================
 // Transform API Finding to UI Finding
@@ -341,7 +349,7 @@ function transformApiToUiFinding(api: ApiFinding): Finding {
     severity: api.severity as Severity,
     status: api.status as FindingStatus,
     subStatusId: api.sub_status_id,
-    cvss: api.cvss_score,
+    cvss: knownCvss(api.cvss_score),
     cvssVector: api.cvss_vector,
     cve: api.cve_id,
     cwe: api.cwe_ids?.[0],
@@ -422,7 +430,7 @@ function transformApiToUiFinding(api: ApiFinding): Finding {
     slaKevCapped: api.sla_kev_capped,
     // Threat Intel Enrichment (RFC-004)
     epssScore: api.epss_score,
-    epssPercentile: api.epss_percentile,
+    epssPercentile: knownEpssPercentile(api.epss_percentile, api.epss_score),
     isInKev: api.is_in_kev,
     kevDueDate: api.kev_due_date,
     kevRansomware: api.kev_ransomware,
@@ -600,6 +608,7 @@ function FindingsContent() {
     [bulkSelection]
   )
   const selectedFindingIds = useMemo(() => selectedFindings.map((f) => f.id), [selectedFindings])
+  const bulkAssignable = useBulkAssignableMembers(selectedFindingIds, selectedFindingIds.length > 0)
   const byFilter = bulkSelection?.kind === 'filter'
   // How many findings a bulk change asks for: the rows, or the filter's total.
   const selectedTotal =
@@ -1361,13 +1370,24 @@ function FindingsContent() {
   // cap the API states. Without the permission there is no Export control.
   const canExport = hasPermission(Permission.FindingsExport)
   const [exporting, setExporting] = useState(false)
-  const handleExport = async (format: 'csv' | 'ndjson') => {
+  // A CSV opens with its columns in words (Title, Priority, Known exploited)
+  // in the console's language; "raw column names" keeps the API's names for
+  // scripts that read them. JSON keys are always the API's.
+  const handleExport = async (format: 'csv' | 'ndjson', rawColumnNames = false) => {
     if (exporting) return
     setExporting(true)
     try {
       const { maxRows } = await downloadFindingsExport(
         buildFindingsExportUrl(apiFilters, format),
-        format
+        format,
+        rawColumnNames
+          ? {}
+          : {
+              columnLabel: (column) =>
+                column in FINDINGS_EXPORT_COLUMN_LABELS
+                  ? t(`findings.export.column.${column}`, FINDINGS_EXPORT_COLUMN_LABELS[column])
+                  : undefined,
+            }
       )
       const listTotal = findingsResponse?.total
       if (exportTruncated(listTotal, maxRows)) {
@@ -1751,7 +1771,11 @@ function FindingsContent() {
                 })}
                 chips={
                   <>
-                    <FindingRowId cve={row.original.cve} ruleId={row.original.ruleId} />
+                    <FindingRowId
+                      title={row.original.title}
+                      cve={row.original.cve}
+                      ruleId={row.original.ruleId}
+                    />
                     <DuplicatesChip count={row.original.duplicatesMarked} interactive={false} />
                     {row.original.branchOnly && <BranchOnlyBadge />}
                     {hasDataFlow && (
@@ -2187,6 +2211,11 @@ function FindingsContent() {
           variant="ghost"
           placeholder={t('findings.bulk.assignTo', 'Assign to…')}
           disabled={bulkBusy}
+          // Only people who can take every selected finding; while the list
+          // is unknown the picker falls back to the plain member list and the
+          // server refuses per finding.
+          members={bulkAssignable.members}
+          membersLoading={bulkAssignable.isLoading}
           onChange={(user) => {
             if (user) setBulkPending({ kind: 'assign', user })
           }}
@@ -2445,6 +2474,14 @@ function FindingsContent() {
   // Which kind of empty this is: from the organization's total (scope-only
   // stats), the practice's total, the filters the person set, the search, and
   // a refused read.
+  // Only asked when the list is empty with nothing narrowing it.
+  const dataReach = useDataReach(listUnnarrowed && (findingsResponse?.total ?? 1) === 0)
+  // A person in no team has nothing shared with them: the page offers no way
+  // to add or triage findings they cannot see (the empty state says why).
+  const noTeam = dataReach === 'no_team'
+  useEffect(() => {
+    if (noTeam) canTriageRef.current = false
+  })
   const emptyKind = findingsEmptyKind({
     orgTotal: statsFailed ? undefined : findingStats?.by_state?.all,
     practiceTotal: practiceView === 'all' ? undefined : practiceStats?.by_state?.all,
@@ -2570,6 +2607,9 @@ function FindingsContent() {
         <DropdownMenuItem disabled={exporting} onClick={() => void handleExport('csv')}>
           {t('findings.toolbar.exportCsv', 'Export as CSV')}
         </DropdownMenuItem>
+        <DropdownMenuItem disabled={exporting} onClick={() => void handleExport('csv', true)}>
+          {t('findings.toolbar.exportCsvRaw', 'Export as CSV (raw column names)')}
+        </DropdownMenuItem>
         <DropdownMenuItem disabled={exporting} onClick={() => void handleExport('ndjson')}>
           {t('findings.toolbar.exportJson', 'Export as JSON')}
         </DropdownMenuItem>
@@ -2631,6 +2671,12 @@ function FindingsContent() {
             id: 'export-csv',
             label: t('findings.toolbar.exportCsv', 'Export as CSV'),
             onSelect: () => void handleExport('csv'),
+            disabledReason: exporting ? exportingReason : undefined,
+          },
+          {
+            id: 'export-csv-raw',
+            label: t('findings.toolbar.exportCsvRaw', 'Export as CSV (raw column names)'),
+            onSelect: () => void handleExport('csv', true),
             disabledReason: exporting ? exportingReason : undefined,
           },
           {
@@ -2914,12 +2960,23 @@ function FindingsContent() {
       }
     >
       {groupBy === 'owner_id' && hasUnassignedGroup && (
-        <Button variant="outline" size="sm" onClick={() => setAutoAssignOpen(true)}>
+        // Off, with the reason, for a person who may not assign findings: the
+        // confirm must not be offered and then refused.
+        <GatedButton
+          allowed={canAssignOne}
+          reason={
+            describePermissionDenied({ missing_permissions: [Permission.FindingsAssign] }, t) ??
+            t('errors.FORBIDDEN', 'You do not have permission to do this.')
+          }
+          variant="outline"
+          size="sm"
+          onClick={() => setAutoAssignOpen(true)}
+        >
           <UserPlus className="h-4 w-4 @2xl/actions:me-2" />
           <span className="sr-only @2xl/actions:not-sr-only">
             {t('findings.toolbar.assignOwners', 'Assign to asset owners')}
           </span>
-        </Button>
+        </GatedButton>
       )}
       {refreshButton}
       {/* Export and the task act on the filter, grouped or not: they stay. */}
@@ -3200,7 +3257,7 @@ function FindingsContent() {
             <FindingsEmptyState
               kind={emptyKind}
               hiddenCount={typeof hiddenByFilters === 'number' ? hiddenByFilters : undefined}
-              stateLabel={t(lensLabelKey(lens), lens)}
+              stateLabel={lens === 'all' ? undefined : t(lensLabelKey(lens), lens)}
               filterCount={activeCount}
               hasSearch={searchQuery.trim() !== ''}
               canImport={canImport}
@@ -3211,6 +3268,7 @@ function FindingsContent() {
               onSearchAllStates={lens !== 'all' ? () => setLensParam('all') : undefined}
               denial={denialText}
               practice={practiceView}
+              reach={dataReach}
             />
           }
           errorState={
@@ -3260,7 +3318,7 @@ function FindingsContent() {
                 </Button>
               }
             />
-            {hasPermission('findings:write') && !listForbidden && (
+            {hasPermission('findings:write') && !listForbidden && !noTeam && (
               <Button
                 iconOnlyBelow="sm"
                 variant="outline"
@@ -3277,7 +3335,7 @@ function FindingsContent() {
             {/* The one primary action of the page: deciding, for someone who may
               change a finding's status. With nothing to triage it stays, as a
               secondary button that opens the same view. */}
-            {canChangeStatusOne && !listForbidden && (
+            {canChangeStatusOne && !listForbidden && !noTeam && (
               <Button
                 size="sm"
                 // Primary until the count says there is nothing to triage, so the

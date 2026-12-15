@@ -18,6 +18,7 @@ import { useAssetNameMap } from '@/features/threat-model/hooks/use-threat-model-
 import { useGateOverrides, useRevokeGateOverride } from '../api/use-ci'
 import { shortSHA } from '../lib/ci'
 import { CIOverrideDialog } from './ci-override-dialog'
+import { EmptyState } from '@/features/shared/components/empty-state'
 
 // ───────────────────────────────────────────────────── break-glass ───
 
@@ -96,9 +97,14 @@ export function CIOverrides({ canOverride }: { canOverride: boolean }) {
       ) : (
         <>
           {active.length === 0 && (
-            <p className="text-sm text-muted-foreground" data-testid="ci-overrides-none-active">
-              {t('scans.ci.breakGlass.noneActive', 'No commit passes the gate by override now.')}
-            </p>
+            <EmptyState
+              card={false}
+              title={t(
+                'scans.ci.breakGlass.noneActive',
+                'No commit passes the gate by override now'
+              )}
+              data-testid="ci-overrides-none-active"
+            />
           )}
           {shown.length > 0 && (
             <ul className="divide-y rounded-lg border" data-testid="ci-overrides">

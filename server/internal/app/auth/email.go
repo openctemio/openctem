@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/openctemio/openctem/server/internal/config"
+	"github.com/openctemio/openctem/server/internal/safego"
 	emaildom "github.com/openctemio/openctem/server/pkg/email"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -398,6 +399,18 @@ func (s *EmailService) AccountSetupURL(token string) string {
 // a credential: it goes through the platform relay only, never an
 // organization relay (tenantID is only for the log line).
 func (s *EmailService) SendAccountSetupEmail(ctx context.Context, tenantID, recipientEmail, recipientName, teamName, token string, expiresIn time.Duration) error {
+	return s.sendAccountSetup(ctx, tenantID, recipientEmail, recipientName, teamName, token, expiresIn, false)
+}
+
+// SendFirstOwnerSetupEmail is SendAccountSetupEmail for the first owner of
+// an organization just created for them: the mail says the administrator of
+// the installation created the organization, not "an administrator of" an
+// organization that had none.
+func (s *EmailService) SendFirstOwnerSetupEmail(ctx context.Context, tenantID, recipientEmail, recipientName, teamName, token string, expiresIn time.Duration) error {
+	return s.sendAccountSetup(ctx, tenantID, recipientEmail, recipientName, teamName, token, expiresIn, true)
+}
+
+func (s *EmailService) sendAccountSetup(ctx context.Context, tenantID, recipientEmail, recipientName, teamName, token string, expiresIn time.Duration, firstOwner bool) error {
 	sender := s.platformSender()
 	if sender == nil || !sender.IsConfigured() {
 		return fmt.Errorf("email: no SMTP sender configured")
@@ -412,6 +425,7 @@ func (s *EmailService) SendAccountSetupEmail(ctx context.Context, tenantID, reci
 		AppName:   s.appName,
 		Branding:  s.branding,
 	}
+	data.FirstOwner = firstOwner
 	// tenantID reaches here from the request path; strip line breaks before
 	// logging it (CWE-117).
 	logTenant := logSafe(tenantID)
@@ -559,10 +573,10 @@ func (s *EmailService) NotifyIdentityUnlinked(ctx context.Context, userEmail, us
 // NotifyPasswordChanged sends the existing password-changed email.
 func (s *EmailService) NotifyPasswordChanged(ctx context.Context, userEmail, userName, ipAddress string) {
 	bg, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
-	go func() {
+	safego.Go(s.logger, "email:password-changed", func() {
 		defer cancel()
 		_ = s.SendPasswordChangedEmail(bg, userEmail, userName, ipAddress)
-	}()
+	})
 }
 
 // NotifySSOChangePending tells an organization owner that a platform
@@ -608,33 +622,60 @@ func (s *EmailService) NotifyOwnershipTransfer(ctx context.Context, email, name,
 func (s *EmailService) SendOwnershipInvitation(ctx context.Context, email, name, organizationName string, expiresAt time.Time) {
 	link := fmt.Sprintf("%s/ownership-invitations", strings.TrimSuffix(s.config.BaseURL, "/"))
 	loc := s.localeForEmail(ctx, email, "")
-	s.sendSecurityNotice(ctx, loc, email, name, "",
+	s.sendNotice(ctx, loc, email, name, "",
 		emaildom.Text(loc, "notice.ownership.subject"),
-		emaildom.Text(loc, "notice.ownership.message", organizationName, link, emaildom.FormatDate(loc, expiresAt.UTC())))
+		emaildom.Text(loc, "notice.ownership.message", organizationName, link, emaildom.FormatDate(loc, expiresAt.UTC())),
+		noticeAction{url: link, label: emaildom.Text(loc, "notice.ownership.action"), invitation: true})
+}
+
+// SendOwnershipTransferRequest tells a member that the owner asked them to
+// become the owner. It is an invitation, not a security alert: it carries a
+// button to the Members page (where the request is answered) and says it can
+// be ignored. The page asks for the person's own sign-in; the link carries
+// no token.
+func (s *EmailService) SendOwnershipTransferRequest(ctx context.Context, email, name, subject, message string) {
+	loc := s.localeForEmail(ctx, email, "")
+	link := fmt.Sprintf("%s/settings/members", strings.TrimSuffix(s.config.BaseURL, "/"))
+	s.sendNotice(ctx, loc, email, name, "", subject, message,
+		noticeAction{url: link, label: emaildom.Text(loc, "notice.transfer.action"), invitation: true})
+}
+
+// noticeAction is what a notice adds to the plain security notice: one
+// button, and the invitation closing instead of the security advice.
+type noticeAction struct {
+	url, label string
+	invitation bool
 }
 
 func (s *EmailService) sendSecurityNotice(ctx context.Context, loc, userEmail, userName, ipAddress, subject, message string) {
+	s.sendNotice(ctx, loc, userEmail, userName, ipAddress, subject, message, noticeAction{})
+}
+
+func (s *EmailService) sendNotice(ctx context.Context, loc, userEmail, userName, ipAddress, subject, message string, action noticeAction) {
 	if !s.IsConfigured() {
 		return
 	}
 	data := emaildom.SecurityNoticeData{
-		Lang:       emaildom.Lang{Locale: loc},
-		UserName:   userName,
-		Email:      userEmail,
-		Subject:    subject,
-		Message:    message,
-		OccurredAt: emaildom.FormatTime(loc, time.Now().UTC()),
-		IPAddress:  ipAddress,
-		AppName:    s.appName,
-		Branding:   s.branding,
+		ActionURL:   action.url,
+		ActionLabel: action.label,
+		Invitation:  action.invitation,
+		Lang:        emaildom.Lang{Locale: loc},
+		UserName:    userName,
+		Email:       userEmail,
+		Subject:     subject,
+		Message:     message,
+		OccurredAt:  emaildom.FormatTime(loc, time.Now().UTC()),
+		IPAddress:   ipAddress,
+		AppName:     s.appName,
+		Branding:    s.branding,
 	}
 	bg, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
-	go func() {
+	safego.Go(s.logger, "email:security-notice", func() {
 		defer cancel()
 		if err := s.sender.SendTemplate(bg, userEmail, emaildom.TemplateSecurityNotice, data); err != nil {
 			s.logger.Error("failed to send security notice email", "error", err)
 		}
-	}()
+	})
 }
 
 // logSafe strips line breaks from a caller-supplied value before it is

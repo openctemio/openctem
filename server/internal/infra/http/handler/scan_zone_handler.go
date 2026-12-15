@@ -414,6 +414,9 @@ func (h *ScanZoneHandler) Preview(w http.ResponseWriter, r *http.Request) {
 		apierror.BadRequest("Invalid request body").WriteJSON(w)
 		return
 	}
+	if !requestIDs(w, "asset_group_ids", &req.AssetGroupIDs, maxSettingRequestIDs) {
+		return
+	}
 	in := scanapp.ZoneRoutingPreviewInput{
 		TenantID:      middleware.GetTenantID(r.Context()),
 		UserID:        middleware.GetUserID(r.Context()),
@@ -454,8 +457,7 @@ func (h *ScanZoneHandler) handleError(w http.ResponseWriter, err error) {
 		apierror.New(http.StatusBadRequest, scanZoneErrorCode(err, apierror.CodeBadRequest),
 			cleanErrorMessage(err, "Invalid scan zone")).WriteJSON(w)
 	default:
-		h.logger.Error("scan zone service error", "error", sanitizeLogField(err.Error()))
-		apierror.InternalError(err).WriteJSON(w)
+		apierror.WriteServiceError(w, h.logger, err, "")
 	}
 }
 

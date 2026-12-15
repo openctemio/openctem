@@ -138,7 +138,7 @@ const ACTIONS: ActionSpec[] = [
     labelKey: 'admin.users.action.mfaReset',
     label: 'Reset two-factor',
     whatKey: 'admin.users.action.mfaResetWhat',
-    what: 'Turns off two-factor authentication for {email} and ends every session. Use it for someone who lost their device and recovery codes and has no organization administrator above them. Another super admin must approve first.',
+    what: 'Turns off two-factor authentication for {email} and ends every session. Use it for someone who lost their device and recovery codes and has no organization administrator above them. Another platform owner must approve first.',
     doneKey: 'admin.users.action.mfaResetDone',
     done: 'Two-factor authentication reset.',
     reasonKey: 'admin.users.action.mfaResetReason',

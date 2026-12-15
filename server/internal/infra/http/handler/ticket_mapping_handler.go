@@ -30,6 +30,8 @@ type TicketMappingHandler struct {
 	logger *logger.Logger
 	// policy serves the ticket create policy routes (nil: not served).
 	policy *jira.PolicyGate
+	// routes serves the organization's ticket route table (nil: not served).
+	routes *jira.RouteService
 }
 
 // NewTicketMappingHandler builds the handler.

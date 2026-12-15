@@ -250,6 +250,37 @@ func TestKPIs_NotMeasuredWithoutDenominators(t *testing.T) {
 	}
 }
 
+// A tile's link opens the list of what the tile counts: the priority tile
+// asks for informational findings (the figure counts them, the list hides
+// them unless asked), and the within-SLA tile opens the findings within their
+// SLA, not the ones past it.
+func TestKPIs_TilesLinkToWhatTheyCount(t *testing.T) {
+	s := NewService(nil, nil, richFacts(), nil)
+	k, err := s.kpis(context.Background(), orgScope(shared.NewID()), newWindow(time.Now(), dashboard.WidgetTime{}), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{
+		KPIPriorityOpen: "/findings?informational=true&priority_class=P0,P1&state=open",
+		KPIKEVOpen:      "/findings?informational=true&is_in_kev=true&state=open",
+		KPISLAWithin:    "/findings?informational=true&sla_status=on_track,warning&state=open",
+	}
+	seen := 0
+	for _, tile := range k.Tiles {
+		w, ok := want[tile.Key]
+		if !ok {
+			continue
+		}
+		seen++
+		if tile.Drill != w {
+			t.Errorf("%s drill = %q, want %q", tile.Key, tile.Drill, w)
+		}
+	}
+	if seen != len(want) {
+		t.Errorf("tiles %+v", k.Tiles)
+	}
+}
+
 func TestMask_AssetPartsNeedAssetsRead(t *testing.T) {
 	facts := richFacts()
 	s := NewService(nil, nil, facts, nil)

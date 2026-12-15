@@ -1,5 +1,6 @@
 import { test, type Page } from '@playwright/test'
 import { submitSignIn } from './auth'
+import { findTextClasses, type TextClassBreaks } from './text-classes'
 
 /**
  * MVP acceptance v2 (agent-ops/ui-v2/MVP-ACCEPTANCE.md): the viewport matrix
@@ -248,10 +249,12 @@ import { submitSignIn } from './auth'
  *                    only block is an empty state is not counted. A line
  *                    reads `content ends at N% of the page (X of Y px)`
  * The ones from unfilledPlaceholder to bareCounts, and pageDeadRoom, are
- * reported only for now (MATRIX_REPORT_ONLY).
+ * reported only for now (MATRIX_REPORT_ONLY), and so are the kinds of
+ * helpers/text-classes.ts (actionOverlap, tinyText, rawI18n, blankName,
+ * brokenTokens, ungroupedNumber).
  */
 
-export type MatrixBreaks = {
+export type MatrixBreaks = TextClassBreaks & {
   pastPanel: string[]
   cutText: string[]
   wastedRow: string[]
@@ -353,6 +356,12 @@ export const MATRIX_REPORT_ONLY: (keyof MatrixBreaks)[] = [
   'bareCounts',
   'pageDeadRoom',
   'cutBesideName',
+  'actionOverlap',
+  'tinyText',
+  'rawI18n',
+  'blankName',
+  'brokenTokens',
+  'ungroupedNumber',
 ]
 
 /** Widths of the v2 matrix with the height of their device class. */
@@ -1045,7 +1054,7 @@ export async function findMatrixBreaks(
   page: Page,
   { scope = 'main' }: { scope?: string } = {}
 ): Promise<MatrixBreaks> {
-  return page.evaluate(async (scope) => {
+  const found = await page.evaluate(async (scope) => {
     const out = {
       pastPanel: [] as string[],
       cutText: [] as string[],
@@ -3678,4 +3687,5 @@ export async function findMatrixBreaks(
     for (const k of Object.keys(out) as (keyof typeof out)[]) out[k] = [...new Set(out[k])]
     return out
   }, scope)
+  return { ...found, ...(await findTextClasses(page, { scope })) }
 }

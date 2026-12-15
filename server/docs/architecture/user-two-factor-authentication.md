@@ -274,4 +274,4 @@ An operator can still delete the row directly as a last resort:
 - `internal/infra/redis/session_revocation.go`; `internal/infra/http/middleware/unified_auth.go` (`RevokedSessions`)
 - `internal/infra/http/handler/local_auth_mfa_handler.go`; routes in `internal/infra/http/routes/auth.go`
 - Tests: `tests/unit/auth_mfa_test.go`, `tests/unit/auth_mfa_handler_test.go`
-- UI: `src/app/(dashboard)/account/security/page.tsx`, `src/features/account/`, `src/features/auth/components/mfa-step.tsx`
+- UI: `web/src/app/(account)/account/security/page.tsx`, `src/features/account/`, `src/features/auth/components/mfa-step.tsx`

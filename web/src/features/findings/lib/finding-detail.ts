@@ -37,6 +37,8 @@ import type { Severity } from '@/features/shared/types'
 import { ALL_FINDING_STATUSES } from '../types/finding.types'
 import { findingAssetType } from './finding-asset-type'
 import { normalizeCriticality } from '@/lib/criticality'
+import { epssPair, knownCvss, knownEpssPercentile } from '@/lib/scores'
+import { findingSourceLabel } from './source-labels'
 
 const NIL_UUID = '00000000-0000-0000-0000-000000000000'
 
@@ -44,12 +46,19 @@ const NIL_UUID = '00000000-0000-0000-0000-000000000000'
 export const HUMAN_SOURCES = new Set(['pentest', 'bug_bounty', 'red_team', 'manual'])
 
 /**
- * Status, severity and assignee are managed in the campaign (or by the author)
- * for findings people wrote, so the page and the drawer lock them. One rule for
- * both; the API refuses the change too.
+ * Sources whose status, severity and assignee another module manages (a
+ * campaign or a program). A finding someone added by hand (`manual`) is not
+ * one of them: its owner triages it here like any other finding.
+ */
+export const TRIAGE_MANAGED_SOURCES = new Set(['pentest', 'bug_bounty', 'red_team'])
+
+/**
+ * Status, severity and assignee of a finding another module manages (a
+ * campaign or a program) are changed there, so the page and the drawer lock
+ * them. One rule for both; the API refuses the change for pentest findings.
  */
 export function isTriageLocked(source: string | undefined, readOnly = false): boolean {
-  return readOnly || (!!source && HUMAN_SOURCES.has(source))
+  return readOnly || (!!source && TRIAGE_MANAGED_SOURCES.has(source))
 }
 
 // The API returns only the statuses of the one registry.
@@ -232,6 +241,10 @@ function mapFixPlan(p: ApiFindingFixPlan): FindingFixPlan {
 
 export function toFindingDetail(api: ApiFinding): FindingDetail {
   const v = api.vulnerability
+  const epss = epssPair(
+    { score: api.epss_score, percentile: api.epss_percentile },
+    v ? { score: v.epss_score, percentile: v.epss_percentile } : undefined
+  )
   const c = api.component
   const meta = api.metadata
 
@@ -243,7 +256,10 @@ export function toFindingDetail(api: ApiFinding): FindingDetail {
     severity: api.severity as Severity,
     status: STATUS_MAP[api.status] || 'new',
 
-    cvss: api.cvss_score ?? v?.cvss_score ?? (meta?.cvss as number) ?? undefined,
+    cvss: knownCvss(api.cvss_score ?? v?.cvss_score ?? (meta?.cvss as number)),
+    // The score reported for this finding itself, without the fallback to
+    // its CVE's score (the severity control shows only this one).
+    cvssOwn: knownCvss(api.cvss_score ?? (meta?.cvss as number)),
     cvssVector: api.cvss_vector || v?.cvss_vector || (meta?.cvss_vector as string) || undefined,
     cve: api.cve_id || v?.cve_id || (meta?.cve as string) || undefined,
     cwe: api.cwe_ids?.[0] || (meta?.cwe as string) || undefined,
@@ -323,12 +339,19 @@ export function toFindingDetail(api: ApiFinding): FindingDetail {
     slaBasis: api.sla_basis,
 
     // The finding's own copy first (classifier input), then the CVE record.
-    epssScore: api.epss_score ?? v?.epss_score,
-    epssPercentile: api.epss_percentile ?? v?.epss_percentile,
+    epssScore: epss.score,
+    epssPercentile: epss.percentile,
     isInKev: api.is_in_kev || !!v?.cisa_kev,
     branchOnly: api.branch_only || false,
     kevDueDate: api.kev_due_date || v?.cisa_kev?.due_date,
     kevRansomware: api.kev_ransomware,
+    exploitFeed: api.exploit_feed
+      ? {
+          exploitation: api.exploit_feed,
+          source: api.exploit_feed_source || '',
+          at: api.exploit_feed_at || undefined,
+        }
+      : undefined,
 
     priorityClass: api.priority_class as PriorityClass | undefined,
     priorityClassReason: api.priority_class_reason,
@@ -410,10 +433,10 @@ export function toFindingDetail(api: ApiFinding): FindingDetail {
           cveId: v.cve_id,
           title: v.title,
           description: v.description,
-          cvss: v.cvss_score,
+          cvss: knownCvss(v.cvss_score),
           cvssVector: v.cvss_vector,
           epssScore: v.epss_score,
-          epssPercentile: v.epss_percentile,
+          epssPercentile: knownEpssPercentile(v.epss_percentile, v.epss_score),
           exploitAvailable: v.exploit_available,
           exploitMaturity: v.exploit_maturity,
           kev: v.cisa_kev
@@ -532,33 +555,7 @@ export function findingShortName(f: Pick<FindingDetail, 'cve' | 'title' | 'compo
   return f.title
 }
 
-const SOURCE_LABELS: Record<string, string> = {
-  sast: 'SAST',
-  dast: 'DAST',
-  sca: 'SCA',
-  secret: 'Secret scan',
-  iac: 'IaC scan',
-  container: 'Container scan',
-  cspm: 'CSPM',
-  easm: 'EASM',
-  rasp: 'RASP',
-  waf: 'WAF',
-  siem: 'SIEM',
-  va: 'Vulnerability scan',
-  manual: 'Manual review',
-  pentest: 'Pentest',
-  bug_bounty: 'Bug bounty',
-  red_team: 'Red team',
-  external: 'External',
-  threat_intel: 'Threat intel',
-  vendor: 'Vendor assessment',
-}
-
-/** "SCA", "Secret scan", "Pentest"… — how a finding was found. */
-export function findingSourceLabel(source: string | undefined): string {
-  if (!source) return 'Unknown'
-  return SOURCE_LABELS[source] ?? source.charAt(0).toUpperCase() + source.slice(1)
-}
+export { findingSourceLabel, isKnownFindingSource } from './source-labels'
 
 type Translate = (key: string, fallback?: string, vars?: Record<string, string | number>) => string
 

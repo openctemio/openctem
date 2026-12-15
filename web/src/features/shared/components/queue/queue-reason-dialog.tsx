@@ -12,6 +12,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Button } from '@/components/ui/button'
+import { ReasonNeededHint, useReasonNeeded } from '@/components/ui/reason-needed'
 import { Textarea } from '@/components/ui/textarea'
 import { useTranslation } from '@/context/i18n-provider'
 
@@ -75,6 +76,8 @@ export function QueueReasonDialog({
 }) {
   const { t } = useTranslation()
   const errorId = useId()
+  const neededId = useId()
+  const reasonNeeded = useReasonNeeded(reason)
   // The control that had the focus when the dialog opened, and how to find it
   // again: a list may draw the row's cell anew when the dialog opens (even in
   // the same render), so the node itself can be gone. While the dialog is
@@ -133,16 +136,19 @@ export function QueueReasonDialog({
               aria-label={reasonLabel}
               aria-required="true"
               aria-invalid={error ? true : undefined}
-              aria-describedby={error ? errorId : undefined}
+              aria-describedby={error ? errorId : reasonNeeded ? neededId : undefined}
             />
             {error && (
               <p id={errorId} role="alert" className="text-sm text-destructive">
                 {error}
               </p>
             )}
-            <p className="text-end text-xs text-muted-foreground tabular-nums">
-              {reason.length}/{maxLength}
-            </p>
+            <div className="flex items-start justify-between gap-3">
+              <ReasonNeededHint id={neededId} reason={reasonNeeded} />
+              <p className="ms-auto text-end text-xs text-muted-foreground tabular-nums">
+                {reason.length}/{maxLength}
+              </p>
+            </div>
           </div>
         </DialogBody>
         <DialogFooter>
@@ -152,7 +158,8 @@ export function QueueReasonDialog({
           <Button
             variant={destructive ? 'destructive' : 'default'}
             onClick={onConfirm}
-            disabled={busy || !reason.trim()}
+            disabled={busy || !!reasonNeeded}
+            aria-describedby={reasonNeeded ? neededId : undefined}
           >
             {busy ? (
               <>

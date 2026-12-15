@@ -1,5 +1,8 @@
 'use client'
 
+import { AssetStatusBadge } from '@/features/asset-lifecycle/components/asset-status-badge'
+import { CriticalityBadge } from '@/features/assets/components/classification-badges'
+import { ClampedText, DESCRIPTION_LINES } from '@/features/shared/components/clamped-text'
 import { useRouter } from 'next/navigation'
 import { useState } from 'react'
 import {
@@ -18,6 +21,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useTranslation } from '@/context/i18n-provider'
+import { getAssetTypeLabel } from '@/features/assets/lib/asset-type-icon'
 import { Skeleton } from '@/components/ui/skeleton'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import {
@@ -35,10 +39,8 @@ import {
   type DetailMenuItem,
 } from '@/features/shared'
 import { copyToClipboard } from '@/lib/clipboard'
-import { CRITICALITY_BADGE_SOFT, type CriticalityLevel } from '@/lib/criticality-colors'
-import { CRITICALITY_LABEL_KEYS } from '@/lib/criticality'
+import { type CriticalityLevel } from '@/lib/criticality-colors'
 import { Can, Permission, useHasPermission } from '@/lib/permissions'
-import { cn } from '@/lib/utils'
 import { useGroupAssets, useRemoveAssetsFromGroup } from '../hooks'
 import type { AssetGroup } from '../types'
 import { shareableLink } from '@/lib/org-link'
@@ -122,17 +124,12 @@ function QuickViewAssets({
                     <p className="text-sm font-medium break-words">
                       <BreakText>{asset.name}</BreakText>
                     </p>
-                    <p className="text-xs text-muted-foreground">{asset.type}</p>
+                    <p className="text-xs text-muted-foreground">
+                      {getAssetTypeLabel(asset.type, t)}
+                    </p>
                   </div>
                   <div className="flex shrink-0 items-center gap-2">
-                    <Badge
-                      variant="outline"
-                      className={cn(
-                        status === 'active' && 'border-success/30 bg-success/10 text-success'
-                      )}
-                    >
-                      {status}
-                    </Badge>
+                    <AssetStatusBadge status={status} />
                     <Can permission={Permission.AssetGroupsWrite}>
                       <Button
                         variant="ghost"
@@ -256,9 +253,7 @@ export function GroupQuickView({
                 <Badge variant="secondary">
                   {t(`assetGroups.environment.${group.environment}`, group.environment)}
                 </Badge>
-                <Badge variant="outline" className={CRITICALITY_BADGE_SOFT[criticality]}>
-                  {t(CRITICALITY_LABEL_KEYS[criticality] ?? '', group.criticality)}
-                </Badge>
+                <CriticalityBadge criticality={criticality} />
               </>
             }
             meta={[
@@ -305,9 +300,14 @@ export function GroupQuickView({
           <DetailSections>
             {group.description && (
               <DetailSection title={t('assetGroups.basic.description', 'Description')}>
-                <p className="text-sm leading-relaxed whitespace-pre-wrap text-muted-foreground">
+                <ClampedText
+                  as="p"
+                  lines={DESCRIPTION_LINES}
+                  keepLines
+                  className="text-sm leading-relaxed text-muted-foreground"
+                >
                   {group.description}
-                </p>
+                </ClampedText>
               </DetailSection>
             )}
 
@@ -316,7 +316,7 @@ export function GroupQuickView({
             <DetailSection title={t('assetGroups.quickView.details', 'Details')}>
               <DetailFieldGrid>
                 <DetailField label={t('assetGroups.detail.owner', 'Owner')}>
-                  {group.owner || t('assetGroups.detail.notAssigned', 'Not assigned')}
+                  {group.owner || t('assetGroups.detail.unassigned', 'Unassigned')}
                 </DetailField>
                 <DetailField label={t('assetGroups.detail.info.created', 'Created')}>
                   {formatDate(new Date(group.createdAt))}

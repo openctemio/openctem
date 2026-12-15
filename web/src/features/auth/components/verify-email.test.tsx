@@ -38,6 +38,38 @@ describe('verify email', () => {
     expect(window.location.hash).toBe('')
   })
 
+  it('sends a person who came from an invitation back to it after sign-in', async () => {
+    vi.mocked(verifyEmailAction).mockResolvedValue({ success: true, data: null, message: 'ok' })
+    window.sessionStorage.setItem('openctem.invitation-token', 'invite-token-invite-token-0123')
+    window.history.replaceState(null, '', '/verify-email#token=tok-2')
+    render(<VerifyEmail />)
+    expect(await screen.findByRole('link', { name: 'Sign in' })).toHaveAttribute(
+      'href',
+      '/login?returnTo=%2Finvitations'
+    )
+    window.sessionStorage.clear()
+  })
+
+  it('signs in plainly when no invitation waits in this tab', async () => {
+    vi.mocked(verifyEmailAction).mockResolvedValue({ success: true, data: null, message: 'ok' })
+    window.sessionStorage.clear()
+    window.history.replaceState(null, '', '/verify-email#token=tok-3')
+    render(<VerifyEmail />)
+    expect(await screen.findByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login')
+  })
+
+  it('says a wrong address for a new link under the field', async () => {
+    vi.mocked(verifyEmailAction).mockResolvedValue({ success: false, error: 'expired' })
+    window.history.replaceState(null, '', '/verify-email#token=old')
+    render(<VerifyEmail />)
+    const field = await screen.findByLabelText('Email address')
+    expect(field.closest('form')).toHaveAttribute('novalidate')
+    await userEvent.type(field, 'nobody')
+    await userEvent.click(screen.getByRole('button', { name: /send a new verification link/i }))
+    expect(await screen.findByText('Enter a valid email address')).toBeInTheDocument()
+    expect(post).not.toHaveBeenCalled()
+  })
+
   it('says the link is invalid when the API refuses it', async () => {
     vi.mocked(verifyEmailAction).mockResolvedValue({ success: false, error: 'expired' })
     window.history.replaceState(null, '', '/verify-email#token=old')

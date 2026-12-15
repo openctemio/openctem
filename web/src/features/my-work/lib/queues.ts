@@ -33,7 +33,7 @@ export const FINDING_QUEUE_VIEW: Record<FindingQueueTab, string> = {
   expiring: 'my_accepted_expiring',
 }
 
-/** The "SLA due in 72 hours" chip on Assigned to me (overdue included). */
+/** The "Overdue or due in 72 hours" chip on Assigned to me. */
 export const DUE_SOON_VIEW = 'my_due_soon'
 /** Triage mode's queue: findings still to be decided. */
 export const NEEDS_TRIAGE_VIEW = 'needs_triage'

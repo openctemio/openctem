@@ -24,7 +24,9 @@ export interface Role {
   summary?: RoleSummary
   /** Set for a role created from a role template. */
   template?: RoleTemplateStatus
-  members_count?: number // Number of users assigned to this role
+  members_count?: number // Users holding this role, directly or through a team
+  /** How many of members_count hold the role only through a team (not on its member list). */
+  team_members_count?: number
   created_at: string
   updated_at: string
 }
@@ -102,6 +104,11 @@ export interface Permission {
   name: string
   description: string
   is_active: boolean
+  /**
+   * The API's classification: true when the permission only shows data (a
+   * read that is not a secret read). Missing counts as not view-only.
+   */
+  view_only?: boolean
 }
 
 /**

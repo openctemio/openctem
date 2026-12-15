@@ -1,0 +1,1 @@
+CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_findings_high_risk_exposure ON findings USING btree (tenant_id) WHERE ((is_internet_accessible = true) AND ((severity)::text = ANY ((ARRAY['critical'::character varying, 'high'::character varying])::text[])) AND ((status)::text <> ALL ((ARRAY['resolved'::character varying, 'false_positive'::character varying])::text[])));

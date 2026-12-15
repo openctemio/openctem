@@ -1,6 +1,6 @@
 'use client'
 
-import { Badge } from '@/components/ui/badge'
+import { TonePill } from '@/features/shared/components/tone-pill'
 import { useTranslation } from '@/context/i18n-provider'
 
 import type { MemberMfaStatus } from '../types/member.types'
@@ -21,19 +21,27 @@ export function MemberMfaBadge({
   switch (status) {
     case 'enabled':
       return (
-        <Badge variant="outline" className="border-success/40 text-success">
-          {labelled
-            ? t('org.membersPage.mfa.onLabelled', 'Two-factor on')
-            : t('org.membersPage.mfa.on', 'On')}
-        </Badge>
+        <TonePill
+          tone="success"
+          state="enabled"
+          label={
+            labelled
+              ? t('org.membersPage.mfa.onLabelled', 'Two-factor on')
+              : t('org.membersPage.mfa.on', 'On')
+          }
+        />
       )
     case 'disabled':
       return (
-        <Badge variant="outline">
-          {labelled
-            ? t('org.membersPage.mfa.offLabelled', 'Two-factor off')
-            : t('org.membersPage.mfa.off', 'Off')}
-        </Badge>
+        <TonePill
+          tone="muted"
+          state="disabled"
+          label={
+            labelled
+              ? t('org.membersPage.mfa.offLabelled', 'Two-factor off')
+              : t('org.membersPage.mfa.off', 'Off')
+          }
+        />
       )
     case 'idp':
       return (

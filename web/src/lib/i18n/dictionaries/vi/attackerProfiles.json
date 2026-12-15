@@ -3,6 +3,7 @@
   "attackerProfiles.cap.cred": "Thông tin xác thực: {value}",
   "attackerProfiles.cap.net": "Mạng: {value}",
   "attackerProfiles.cap.persistent": "Duy trì truy cập",
+  "attackerProfiles.capabilitiesLabel": "năng lực",
   "attackerProfiles.col.capabilities": "Năng lực",
   "attackerProfiles.col.default": "Mặc định",
   "attackerProfiles.col.name": "Tên",

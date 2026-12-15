@@ -257,7 +257,9 @@ describe('SensorTable', () => {
 
   it('shows a quiet dash for a host never reported and no bar while no job runs', () => {
     renderTable([{ ...base, hostname: undefined, ip_address: undefined } as unknown as Sensor])
-    const none = document.querySelector('[data-slot="sensor-host-none"]') as HTMLElement
+    const none = document.querySelector(
+      '[data-slot="empty-cell"][title="No host reported yet"]'
+    ) as HTMLElement
     expect(none).toHaveAttribute('title', 'No host reported yet')
     expect(none).toHaveTextContent('—')
     expect(document.querySelector('[data-slot="sensor-jobs-bar"]')).toBeNull()

@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { ApiFinding } from '../../api/finding-api.types'
-import { findingDescription, findingShortName, toFindingDetail } from '../finding-detail'
+import {
+  findingDescription,
+  findingShortName,
+  isTriageLocked,
+  toFindingDetail,
+} from '../finding-detail'
 import { riskSignals } from '../finding-signals'
 import { dependencyVia, fixGuidance, upgradeCommands } from '../fix-guidance'
 
@@ -112,6 +117,58 @@ describe('toFindingDetail', () => {
       true
     )
     expect(toFindingDetail(crossSpawn()).scannerOutput).toBeUndefined()
+  })
+
+  // UX-371: the severity control shows only the finding's own score; the
+  // score of its CVE still fills the Identifiers and scores section.
+  it("keeps the finding's own CVSS score apart from its CVE's", () => {
+    const own = toFindingDetail(crossSpawn())
+    expect(own.cvss).toBe(7.5)
+    expect(own.cvssOwn).toBe(7.5)
+    const fromCve = toFindingDetail(
+      crossSpawn({
+        cvss_score: undefined,
+        vulnerability: { cve_id: 'CVE-2024-21538', cvss_score: 9.3 },
+      } as Partial<ApiFinding>)
+    )
+    expect(fromCve.cvss).toBe(9.3)
+    expect(fromCve.cvssOwn).toBeUndefined()
+  })
+
+  it('shows the feed exploitation evidence with its source beside the scanner verdict', () => {
+    const d = toFindingDetail(
+      crossSpawn({
+        exploit_available: true,
+        exploit_feed: 'active',
+        exploit_feed_source: 'cisa_ssvc',
+        exploit_feed_at: '2026-03-01T00:00:00Z',
+      })
+    )
+    expect(d.exploitFeed).toEqual({
+      exploitation: 'active',
+      source: 'cisa_ssvc',
+      at: '2026-03-01T00:00:00Z',
+    })
+    const signals = riskSignals(d)
+    const feed = signals.find((s) => s.key === 'exploitFeed')
+    expect(feed).toMatchObject({
+      label: 'Exploited in the wild (CISA SSVC)',
+      effect: 'raises',
+      detail: 'Reported by CISA SSVC, updated 2026-03-01',
+    })
+    // Both values are kept: the scanner's own verdict is still its own signal.
+    expect(signals.some((s) => s.key === 'exploit' && s.label === 'Public exploit')).toBe(true)
+
+    const poc = riskSignals(
+      toFindingDetail(crossSpawn({ exploit_feed: 'poc', exploit_feed_source: 'cisa_ssvc' }))
+    ).find((s) => s.key === 'exploitFeed')
+    expect(poc?.label).toBe('Public proof-of-concept exploit (CISA SSVC)')
+    // "none" changes nothing and adds no signal.
+    const none = toFindingDetail(
+      crossSpawn({ exploit_feed: 'none', exploit_feed_source: 'cisa_ssvc' })
+    )
+    expect(riskSignals(none).some((s) => s.key === 'exploitFeed')).toBe(false)
+    expect(toFindingDetail(crossSpawn()).exploitFeed).toBeUndefined()
   })
 
   it('maps the CTEM signals the old page dropped', () => {
@@ -395,5 +452,18 @@ describe('fixGuidance', () => {
       )
     )
     expect(g).toBeNull()
+  })
+})
+
+// UX-237: a finding someone added by hand is triaged here like any other;
+// only findings another module manages (a campaign, a program) are locked.
+describe('isTriageLocked', () => {
+  it('locks only sources another module manages', () => {
+    expect(isTriageLocked('manual')).toBe(false)
+    expect(isTriageLocked('sast')).toBe(false)
+    expect(isTriageLocked('pentest')).toBe(true)
+    expect(isTriageLocked('bug_bounty')).toBe(true)
+    expect(isTriageLocked('red_team')).toBe(true)
+    expect(isTriageLocked('manual', true)).toBe(true)
   })
 })

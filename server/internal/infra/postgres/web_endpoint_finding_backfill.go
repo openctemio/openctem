@@ -66,7 +66,7 @@ func (r *WebEndpointRepository) FindingEndpointCandidates(ctx context.Context, t
 	for rows.Next() {
 		var c FindingEndpointCandidate
 		var asset string
-		if err := rows.Scan(&c.FindingID, &c.Fingerprint, &asset, &c.OriginName, &c.LocationKey, &c.Method,
+		if err := scanNullAsZero(rows, &c.FindingID, &c.Fingerprint, &asset, &c.OriginName, &c.LocationKey, &c.Method,
 			&c.StatusCode, &c.Parameter, &c.HasWebLocation); err != nil {
 			return nil, fmt.Errorf("scan finding endpoint candidate: %w", err)
 		}

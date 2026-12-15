@@ -31,6 +31,7 @@ import { formatScanDate } from '../../lib/format'
 import { runTaskProgress } from '../../lib/run-display'
 import { MIN_RUNS_FOR_RATE } from '../../lib/run-history'
 import { isManagedScan, lastRunOf } from '../../lib/scan-status'
+import { formatNumber } from '@/lib/app-locale'
 
 type RunCounts = {
   total: number
@@ -139,7 +140,7 @@ export function ScanFacts({
           label={t('scanDetail.metric.runs')}
           value={
             <Link href={safeHref(scanRunsHref(config.id)) ?? '/scans/runs'} className={linkClass}>
-              {total}
+              {formatNumber(total)}
             </Link>
           }
           caption={

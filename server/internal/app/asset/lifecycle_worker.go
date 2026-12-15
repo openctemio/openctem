@@ -363,7 +363,9 @@ func (w *AssetLifecycleWorker) applyTransitions(
 	totalCount := 0
 	ids := make([]string, 0, maxAffectedIDsInReport)
 
-	for totalCount < maxTransitionsPerRun {
+	// runBatch transitions one batch and returns the ids it moved; the rows
+	// are closed when it returns, on every path.
+	runBatch := func() ([]string, error) {
 		rows, err := w.db.QueryContext(ctx, query,
 			tenantID.String(),
 			settings.EffectiveStaleThresholdDays(),
@@ -372,28 +374,35 @@ func (w *AssetLifecycleWorker) applyTransitions(
 			batchSize,
 		)
 		if err != nil {
-			return fmt.Errorf("lifecycle update: %w", err)
+			return nil, fmt.Errorf("lifecycle update: %w", err)
 		}
-		batchCount := 0
+		defer func() { _ = rows.Close() }()
 		batchIDs := make([]string, 0, batchSize)
 		for rows.Next() {
 			var id string
 			if err := rows.Scan(&id); err != nil {
-				_ = rows.Close()
-				return fmt.Errorf("scan updated row: %w", err)
+				return nil, fmt.Errorf("scan updated row: %w", err)
 			}
-			batchCount++
-			totalCount++
 			batchIDs = append(batchIDs, id)
+		}
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
+		return batchIDs, nil
+	}
+
+	for totalCount < maxTransitionsPerRun {
+		batchIDs, err := runBatch()
+		if err != nil {
+			return err
+		}
+		batchCount := len(batchIDs)
+		totalCount += batchCount
+		for _, id := range batchIDs {
 			if len(ids) < maxAffectedIDsInReport {
 				ids = append(ids, id)
 			}
 		}
-		if err := rows.Err(); err != nil {
-			_ = rows.Close()
-			return err
-		}
-		_ = rows.Close()
 
 		// Record state history for every asset in this batch (not just the
 		// capped report sample). Best-effort — never blocks the transition.

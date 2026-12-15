@@ -1,5 +1,7 @@
 'use client'
 
+import { permissionName } from '@/lib/permissions/permission-name'
+import { ClampedText } from '@/features/shared/components/clamped-text'
 import type { ReactNode } from 'react'
 import { Pencil, Trash2 } from 'lucide-react'
 
@@ -48,7 +50,8 @@ export function PoolCard({
   const s = summarizeEndpoints(pool.endpoints)
   const noWrite = t(
     'proxyPools.noWrite',
-    'You need the sensors:egress:write permission to change pools'
+    'You need the “{permission}” permission to change pools',
+    { permission: permissionName('sensors:egress:write', t) }
   )
 
   const health = [
@@ -102,9 +105,9 @@ export function PoolCard({
               )}
             </p>
             {pool.description && (
-              <p className="text-sm break-words text-muted-foreground text-pretty">
+              <ClampedText as="p" lines={2} className="text-sm text-muted-foreground text-pretty">
                 {pool.description}
-              </p>
+              </ClampedText>
             )}
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-2">

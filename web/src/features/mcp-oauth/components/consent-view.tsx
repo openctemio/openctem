@@ -15,6 +15,7 @@ import {
 } from 'lucide-react'
 
 import { EntryActions, EntryCard, EntryHeader, EntryLinkProblem } from '@/components/entry'
+import Link from '@/components/link'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
@@ -44,6 +45,7 @@ import {
 import { TERMINAL_CLIENT_ID } from '../lib/client-snippets'
 import { useMcpLabels } from '../lib/use-mcp-labels'
 import { formatDateTime } from '@/lib/app-locale'
+import { BreakText } from '@/features/shared/components/break-text'
 
 interface ConsentViewProps {
   requestId: string | null
@@ -369,7 +371,9 @@ export function ConsentView({ requestId }: ConsentViewProps) {
             <h2 id="consent-return" className="text-sm font-medium">
               {t('mcp.consent.returnTo', 'You will be sent back to')}
             </h2>
-            <p className="break-all font-mono text-sm">{request.redirect_host}</p>
+            <p className="[overflow-wrap:anywhere] font-mono text-sm">
+              <BreakText>{request.redirect_host}</BreakText>
+            </p>
           </section>
         )}
         {device && (
@@ -620,15 +624,22 @@ function TerminalDone({ approved, client }: { approved: boolean; client: string 
         }
       />
       <p role="status" className="text-body text-muted-foreground">
-        {approved
-          ? t(
+        {approved ? (
+          <>
+            {t(
               'mcp.consent.device.doneDesc',
-              'Go back to your terminal: it picks the connection up within a few seconds. You can close this page, and disconnect it any time under Connected applications.'
-            )
-          : t(
-              'mcp.consent.device.refusedDesc',
-              'Nothing was shared. The terminal is told the request was refused. You can close this page.'
-            )}
+              'Go back to your terminal: it picks the connection up within a few seconds. You can close this page, and disconnect it any time.'
+            )}{' '}
+            <Link href="/settings/me/connected-apps" className="underline underline-offset-4">
+              {t('mcp.consent.device.doneLink', 'Connected applications')}
+            </Link>
+          </>
+        ) : (
+          t(
+            'mcp.consent.device.refusedDesc',
+            'Nothing was shared. The terminal is told the request was refused. You can close this page.'
+          )
+        )}
       </p>
     </EntryCard>
   )

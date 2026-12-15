@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
 import useSWR from 'swr'
 import { Main } from '@/components/layout'
@@ -40,6 +40,11 @@ import { get, post, del } from '@/lib/api/client'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { Can, Permission } from '@/lib/permissions'
 import { toast } from 'sonner'
+import {
+  FieldError,
+  fieldErrorProps,
+  focusFirstInvalid,
+} from '@/features/shared/components/forms/field-error'
 import { LinkAssetsDialog } from '@/features/controls/components/link-assets-dialog'
 import {
   CONTROL_TYPES,
@@ -113,6 +118,8 @@ export default function CompensatingControlsPage() {
   const [deleteControl, setDeleteControl] = useState<CompensatingControl | null>(null)
   const [linkControl, setLinkControl] = useState<CompensatingControl | null>(null)
   const [isCreating, setIsCreating] = useState(false)
+  const [fieldErrors, setFieldErrors] = useState<{ name?: string; reduction?: string }>({})
+  const formRef = useRef<HTMLDivElement>(null)
   const [formData, setFormData] = useState({
     name: '',
     description: '',
@@ -123,6 +130,7 @@ export default function CompensatingControlsPage() {
   })
 
   const resetForm = () => {
+    setFieldErrors({})
     setFormData({
       name: '',
       description: '',
@@ -132,18 +140,20 @@ export default function CompensatingControlsPage() {
   }
 
   const handleCreate = async () => {
-    if (!formData.name.trim()) {
-      toast.error(t('validation.controls.nameRequired', 'Enter a control name.'))
-      return
-    }
+    // What is wrong shows under the field and focus moves there (the console's
+    // one form-error pattern), not in a toast.
+    const errors: { name?: string; reduction?: string } = {}
+    if (!formData.name.trim())
+      errors.name = t('validation.controls.nameRequired', 'Enter a control name.')
     const percent = Number(formData.reduction_percent)
-    if (!isValidReductionPercent(percent)) {
-      toast.error(
-        t(
-          'validation.controls.reductionRange',
-          'Reduction must be between 1% and 100%. A 0% control would have no effect.'
-        )
+    if (!isValidReductionPercent(percent))
+      errors.reduction = t(
+        'validation.controls.reductionRange',
+        'Reduction must be between 1% and 100%. A 0% control would have no effect.'
       )
+    setFieldErrors(errors)
+    if (errors.name || errors.reduction) {
+      focusFirstInvalid(formRef.current)
       return
     }
     setIsCreating(true)
@@ -219,16 +229,18 @@ export default function CompensatingControlsPage() {
     () => [
       {
         accessorKey: 'name',
+        meta: { kind: 'name' },
         header: ({ column }) => (
           <DataTableColumnHeader
             column={column}
             title={t('validation.controls.col.name', 'Name')}
           />
         ),
-        cell: ({ row }) => <span className="font-medium">{row.original.name}</span>,
+        cell: ({ row }) => <p className="truncate font-medium">{row.original.name}</p>,
       },
       {
         accessorKey: 'control_type',
+        meta: { kind: 'status' },
         header: ({ column }) => (
           <DataTableColumnHeader
             column={column}
@@ -246,6 +258,7 @@ export default function CompensatingControlsPage() {
       },
       {
         accessorKey: 'status',
+        meta: { kind: 'status' },
         header: ({ column }) => (
           <DataTableColumnHeader
             column={column}
@@ -266,10 +279,11 @@ export default function CompensatingControlsPage() {
       },
       {
         accessorKey: 'reduction_factor',
+        meta: { kind: 'number' },
         header: ({ column }) => (
           <DataTableColumnHeader
             column={column}
-            title={t('validation.controls.col.reduction', 'Reduction')}
+            title={t('validation.controls.col.reduction', 'Stated reduction (reference)')}
           />
         ),
         // The API stores a 0-1 fraction; render it as the percent the form
@@ -283,6 +297,7 @@ export default function CompensatingControlsPage() {
       },
       {
         accessorKey: 'last_tested_at',
+        meta: { kind: 'date' },
         header: ({ column }) => (
           <DataTableColumnHeader
             column={column}
@@ -299,6 +314,7 @@ export default function CompensatingControlsPage() {
       },
       {
         accessorKey: 'test_result',
+        meta: { kind: 'status' },
         header: ({ column }) => (
           <DataTableColumnHeader
             column={column}
@@ -322,6 +338,7 @@ export default function CompensatingControlsPage() {
       },
       {
         id: 'actions',
+        meta: { kind: 'actions' },
         enableSorting: false,
         enableHiding: false,
         cell: ({ row }) => {
@@ -443,18 +460,23 @@ export default function CompensatingControlsPage() {
             </DialogDescription>
           </DialogHeader>
           <DialogBody>
-            <div className="space-y-4">
+            <div ref={formRef} className="space-y-4">
               <div className="space-y-2">
                 <Label htmlFor="name">{t('validation.controls.field.name', 'Name *')}</Label>
                 <Input
                   id="name"
                   value={formData.name}
-                  onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+                  {...fieldErrorProps('name', fieldErrors.name).control}
+                  onChange={(e) => {
+                    setFormData({ ...formData, name: e.target.value })
+                    setFieldErrors((f) => ({ ...f, name: undefined }))
+                  }}
                   placeholder={t(
                     'validation.controls.field.namePlaceholder',
                     'e.g., WAF rate limiting'
                   )}
                 />
+                <FieldError {...fieldErrorProps('name', fieldErrors.name).message} />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="description">
@@ -508,9 +530,14 @@ export default function CompensatingControlsPage() {
                     min={MIN_REDUCTION_PERCENT}
                     max={MAX_REDUCTION_PERCENT}
                     value={formData.reduction_percent}
-                    onChange={(e) =>
+                    {...fieldErrorProps('reduction_percent', fieldErrors.reduction).control}
+                    onChange={(e) => {
                       setFormData({ ...formData, reduction_percent: e.target.value })
-                    }
+                      setFieldErrors((f) => ({ ...f, reduction: undefined }))
+                    }}
+                  />
+                  <FieldError
+                    {...fieldErrorProps('reduction_percent', fieldErrors.reduction).message}
                   />
                 </div>
               </div>

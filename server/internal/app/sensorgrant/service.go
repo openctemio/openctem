@@ -25,6 +25,7 @@ import (
 	sensordom "github.com/openctemio/openctem/server/pkg/domain/sensor"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/notifymsg"
 )
 
 // Errors.
@@ -328,7 +329,7 @@ func (s *Service) onChanged(ctx context.Context, actor Actor, cur, next sensordo
 // onChangedWith audits a change (with extra metadata) and notifies the
 // administrators of a widening.
 func (s *Service) onChangedWith(ctx context.Context, actor Actor, cur, next sensordom.Grant, changed, widened []string, extra map[string]any) {
-	name := sensorID(next)
+	name := "an unnamed sensor"
 	if s.sensors != nil {
 		if sen, err := s.sensors.GetByTenantAndID(ctx, actor.TenantID, next.SensorID); err == nil && sen != nil {
 			name = sen.Name
@@ -350,12 +351,55 @@ func (s *Service) onChangedWith(ctx context.Context, actor Actor, cur, next sens
 	s.logAudit(ctx, actor, ev)
 	if len(widened) > 0 {
 		s.notifyAdminsMsg(ctx, actor.TenantID,
-			notificationdom.Msg("sensor.grant_widened", "sensor", name, "by", actor.Email, "changed", strings.Join(changed, ", ")),
-			"Sensor grant widened: "+name, msg)
+			notificationdom.Msg("sensor.grant_widened", "sensor", name, "by", actor.Email, "changed", dimMessages(changed)),
+			"Sensor grant widened: "+name,
+			fmt.Sprintf("The grant of sensor %q was widened by %s (%s).", name, actor.Email, dimWords(changed)))
 	}
 }
 
-func sensorID(g sensordom.Grant) string { return g.SensorID.String() }
+// dimLabels are the grant dimensions as people name them.
+var dimLabels = map[string]string{
+	sensordom.DimTrust:         "trust level",
+	sensordom.DimJobTypes:      "job types",
+	sensordom.DimZones:         "zones",
+	sensordom.DimTools:         "tools",
+	sensordom.DimCapabilities:  "capabilities",
+	sensordom.DimTier:          "highest scan intensity",
+	sensordom.DimTargetNetwork: "networks it may reach",
+	sensordom.DimTargetScope:   "targets it may scan",
+	sensordom.DimCredentials:   "use of credentials",
+	sensordom.DimPushIngest:    "pushing results in",
+	sensordom.DimRemoteActions: "remote actions",
+}
+
+func dimLabel(code string) string {
+	if l, ok := dimLabels[code]; ok {
+		return l
+	}
+	return notifymsg.Words(code)
+}
+
+// dimWords reads the changed dimensions as a sentence part.
+func dimWords(codes []string) string {
+	out := make([]string, 0, len(codes))
+	for _, c := range codes {
+		out = append(out, dimLabel(c))
+	}
+	return notifymsg.List(out)
+}
+
+// dimMessages is the changed dimensions as messages the console words in the
+// reader's language.
+func dimMessages(codes []string) []*notificationdom.Message {
+	out := make([]*notificationdom.Message, 0, len(codes))
+	for _, c := range codes {
+		if _, ok := dimLabels[c]; !ok {
+			c = "other"
+		}
+		out = append(out, notificationdom.Msg("sensor.grant_dim."+c))
+	}
+	return out
+}
 
 // ---------------------------------------------------------------------------
 // Pairing approval hook

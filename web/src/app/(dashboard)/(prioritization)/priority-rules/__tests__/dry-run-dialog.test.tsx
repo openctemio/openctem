@@ -117,10 +117,37 @@ describe('DryRunDialog', () => {
     render(<DryRunDialog open onOpenChange={() => {}} rule={rule} />)
 
     const sampled = await screen.findByText(/^Sample:/)
-    expect(sampled).toHaveTextContent('20000')
+    expect(sampled).toHaveTextContent('20,000')
     expect(sampled).toHaveTextContent('54,321')
-    const note = screen.getByText(/Showing 50 of 200 matches/)
+    const note = screen.getByText(/Showing 50 of 200 changes/)
     expect(note).toBeInTheDocument()
+  })
+
+  test('counts only real changes: matches already at the class are named apart, one total', async () => {
+    mockPost.mockResolvedValue(
+      result({ matched: 43, changed: 40, evaluated: 378, open_findings: 382 })
+    )
+    render(<DryRunDialog open onOpenChange={() => {}} rule={rule} />)
+
+    // The headline is the 40 that change, not the 43 that match.
+    expect(await screen.findByText('40')).toBeInTheDocument()
+    expect(screen.queryByText('43')).not.toBeInTheDocument()
+    expect(screen.getByTestId('dry-run-unchanged')).toHaveTextContent(
+      '3 more matching findings already have this priority'
+    )
+    // One total: the evaluated figure, and the open findings not evaluated named.
+    expect(screen.getByText(/All 378 open findings that can be evaluated/)).toHaveTextContent(
+      '4 more were not'
+    )
+    expect(screen.queryByText(/All 382 open findings/)).not.toBeInTheDocument()
+  })
+
+  test('says nothing changes when every match already has the class', async () => {
+    mockPost.mockResolvedValue(result({ matched: 5, changed: 0, sample: [] }))
+    render(<DryRunDialog open onOpenChange={() => {}} rule={rule} />)
+    expect(
+      await screen.findByText(/Every matching finding already has this priority/)
+    ).toBeInTheDocument()
   })
 
   test('renders sample rows with title, severity and current→would-be classes', async () => {

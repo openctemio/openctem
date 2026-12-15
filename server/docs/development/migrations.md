@@ -95,12 +95,65 @@ case, so check for it in review.
 
 - Create and drop an index on an existing table with `CONCURRENTLY`, as the
   only statement in its file (it cannot run inside a transaction block).
-  A partitioned parent cannot use `CONCURRENTLY`: set `lock_timeout` and keep
-  the statement short.
+  A partitioned parent cannot use `CONCURRENTLY`: set `lock_timeout`, keep
+  the statement short and mark it `-- lock-ok(index): <reason>` (see "Lock
+  safety" below).
 - Before dropping a unique index, check `pg_constraint.conindid`: a foreign
   key bound to it blocks the drop, and PostgreSQL cannot re-point it.
   `003191_drop_dup_unique_indexes` shows the pattern (drop the dependent keys,
   drop the index, re-add the keys unchanged and validate them).
+
+### Lock safety
+
+The database of a running install has populated tables, and the API keeps
+reading and writing them while a migration runs. A statement that takes a
+strong lock and then works through a whole table (or waits behind a long
+transaction) makes every query on that table queue behind it. The "Migration
+Safety" CI step (`scripts/check-migrations.sh`) runs `tools/migcheck` on the
+migrations a pull request adds (merged files are never checked or changed) and
+fails on these shapes. A table that one of the new files creates is new and
+empty, so no rule applies to it.
+
+| Rule | Fails on | Safe shape |
+|------|----------|------------|
+| `index` | `CREATE [UNIQUE] INDEX` without `CONCURRENTLY`; `ADD UNIQUE` / `ADD PRIMARY KEY` without `USING INDEX` | `CREATE INDEX CONCURRENTLY`, the only statement of its own file; for a unique or primary key constraint build the index concurrently, then `ADD CONSTRAINT ... USING INDEX` in a later file. `CREATE INDEX ... ON ONLY parent` (a partitioned parent) passes. |
+| `constraint` | `ADD [CONSTRAINT] FOREIGN KEY` or `CHECK` without `NOT VALID` | add it `NOT VALID`; validate in a later file |
+| `validate` | `VALIDATE CONSTRAINT` in the file that adds that constraint `NOT VALID` (one transaction: the add's lock is held for the whole check) | move the `VALIDATE` to a later file |
+| `not-null` | `SET NOT NULL` with no `CHECK (col IS NOT NULL)` validated in an earlier file (PostgreSQL then scans the whole table under an exclusive lock) | add the check `NOT VALID`, validate it in a later file, `SET NOT NULL` in a file after that (and drop the check) |
+| `type` | `ALTER COLUMN ... TYPE` (most type changes rewrite the table) | new column, batched backfill, switch the code, drop the old column later |
+| `dml` | a top-level `UPDATE` or `DELETE` | a batched backfill from code (the `*_backfill.go` jobs) or a `DO` block that loops in batches |
+
+Statements in function bodies are not checked (they run when the function is
+called); statements in a `DO` block are, except `UPDATE` and `DELETE` (a block
+that loops over batches is the batching pattern).
+
+**Opting out after review.** When a statement is safe anyway (a table with a
+handful of rows on every install, a binary-compatible type change such as
+`varchar(64)` to `text`, a seed update of one row by primary key), put a marker
+line in the file that names the rule and the reason:
+
+```sql
+-- lock-ok(dml): one seed row of the modules table, by primary key
+-- lock-ok(type): varchar(64) to text is binary compatible, no table rewrite
+```
+
+The reason is required (at least a short sentence); a marker without one, or
+with an unknown rule name, fails the check. A marker waives that rule for the
+whole file, so keep files that need one small. The `expand-contract-ok` marker
+and the `allow-destructive-migration` label do not waive these rules.
+
+Run it locally on your files:
+
+```bash
+scripts/check-migrations.sh migrations/<version>_<name>.up.sql
+```
+
+**At run time** `openctem-migrate` runs every file with a PostgreSQL
+`lock_timeout` (`-statement-lock-timeout`, default `10s`), so a statement that
+cannot get its lock fails fast. A file that runs as one transaction is tried 3
+times and then left not applied and not dirty; run `up` again when the table is
+less busy. A file that builds or drops an index `CONCURRENTLY` runs without the
+timeout. Details: [safe-deploy-and-migrations.md](../deployment/safe-deploy-and-migrations.md#the-migration-runner-openctem-migrate).
 
 ## Migration baseline
 
@@ -346,7 +399,10 @@ Configure via `.env` file or environment:
 
 When a migration fails, its file is rolled back (one implicit transaction
 unless the file manages its own) and the database is marked dirty at its
-version: every command but `force` refuses, and so does the API.
+version: every command but `force` refuses, and so does the API. The one
+exception is a lock timeout in a file that runs as one transaction: nothing was
+applied, the database stays clean, and the next `up` runs the file again (see
+"Lock safety").
 
 ```bash
 make migrate-status

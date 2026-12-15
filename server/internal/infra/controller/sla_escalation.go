@@ -300,6 +300,7 @@ func (c *SLAEscalationController) runBatch(ctx context.Context, query string, pu
 	if err != nil {
 		return 0, fmt.Errorf("sla escalation: %w", err)
 	}
+	defer func() { _ = rows.Close() }() // also on early return; the explicit Close below frees the tx for the next statement
 	// Collect + close BEFORE enqueuing: lib/pq forbids a second statement on
 	// the same tx while these rows are still open.
 	batch, scanErr := scanEscalationRows(rows)

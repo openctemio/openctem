@@ -149,7 +149,7 @@ func (s *TenantService) StartOwnershipTransfer(ctx context.Context, input StartO
 	org := s.orgName(ctx, tenantID)
 	s.auditTransfer(ctx, actx, audit.ActionMemberOwnershipTransferRequested, t, audit.SeverityHigh,
 		fmt.Sprintf("Ownership transfer to %s requested", displayOr(view.ToName, "a member")))
-	s.emailTransfer(ctx, t.ToUserID, "You have been asked to own "+org,
+	s.emailTransferRequest(ctx, t.ToUserID, "You have been asked to own "+org,
 		fmt.Sprintf("%s asked you to become the owner of %s. Open the Members page in %s to accept or decline. Accepting asks you to sign in again. The request expires on %s.",
 			displayOr(view.FromName, "The owner"), org, org, t.ExpiresAt.Format("January 2, 2006 at 3:04 PM MST")))
 	s.emailTransfer(ctx, t.FromUserID, "You asked to transfer ownership of "+org,
@@ -354,12 +354,33 @@ func (s *TenantService) auditTransfer(ctx context.Context, actx auditapp.AuditCo
 }
 
 func (s *TenantService) emailTransfer(ctx context.Context, userID shared.ID, subject, message string) {
+	s.emailTransferAs(ctx, userID, subject, message, false)
+}
+
+// ownershipRequestMailer is a notifier that can send the request to become
+// the owner as an invitation (a link to the page where it is answered, and
+// "you can ignore this" instead of security advice).
+type ownershipRequestMailer interface {
+	SendOwnershipTransferRequest(ctx context.Context, email, name, subject, message string)
+}
+
+// emailTransferRequest mails the person asked to become the owner. A
+// notifier without the invitation form sends the plain notice.
+func (s *TenantService) emailTransferRequest(ctx context.Context, userID shared.ID, subject, message string) {
+	s.emailTransferAs(ctx, userID, subject, message, true)
+}
+
+func (s *TenantService) emailTransferAs(ctx context.Context, userID shared.ID, subject, message string, request bool) {
 	if s.ownershipNotifier == nil || s.userService == nil {
 		return
 	}
 	users, err := s.userService.GetUsersByIDs(ctx, []string{userID.String()})
 	if err != nil || len(users) == 0 || users[0].Email() == "" {
 		s.logger.Warn("ownership transfer email skipped: user lookup failed", "user_id", userID.String(), "error", err)
+		return
+	}
+	if mailer, ok := s.ownershipNotifier.(ownershipRequestMailer); ok && request {
+		mailer.SendOwnershipTransferRequest(ctx, users[0].Email(), users[0].Name(), subject, message)
 		return
 	}
 	s.ownershipNotifier.NotifyOwnershipTransfer(ctx, users[0].Email(), users[0].Name(), subject, message)

@@ -26,6 +26,7 @@ export {
   useExposureBulkActions,
   APPROVE_REQUIRED_REASON,
   useCanApproveExposures,
+  useExposureStateGates,
   type ExposureActionType,
 } from './exposure-state-actions'
 export {

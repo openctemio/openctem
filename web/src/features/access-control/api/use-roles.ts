@@ -130,9 +130,10 @@ export function useRoleMembers(roleId: string | null) {
 /**
  * Fetch current user's roles
  */
-export function useMyRoles() {
+/** `enabled` false loads nothing: a surface that needs the roles only when it opens asks then. */
+export function useMyRoles(enabled = true) {
   const { data, error, isLoading, mutate } = useSWR<Role[] | { roles: Role[] }>(
-    '/api/v1/me/roles',
+    enabled ? '/api/v1/me/roles' : null,
     fetcher,
     {
       revalidateOnFocus: false,

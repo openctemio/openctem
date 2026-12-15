@@ -72,7 +72,7 @@ describe('AssetNextSteps', () => {
     render(<AssetNextSteps assetId={ASSET} />)
     expect(screen.getByRole('region', { name: 'Next steps' })).toBeInTheDocument()
     expect(screen.getByTestId('next-steps-empty')).toHaveTextContent(
-      'No next step is planned for this asset.'
+      'No next step is planned for this asset'
     )
     expect(screen.queryByRole('link', { name: 'See all' })).toBeNull()
   })

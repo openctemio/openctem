@@ -12,13 +12,47 @@ import { RequestAccessConfirm } from './request-access-confirm'
 import { RequestAccessForm } from './request-access-form'
 import { SIGNUP_NOT_AVAILABLE } from '../lib/signup-outcome'
 
+const providers = vi.hoisted(() => ({
+  current: undefined as { request_access?: boolean; registration_enabled?: boolean } | undefined,
+}))
+vi.mock('../api/use-auth-providers', () => ({
+  useAuthProviders: () => ({ data: providers.current }),
+}))
+
 vi.mock('../actions/local-auth-actions', () => ({
   submitAccessRequestAction: vi.fn(),
   confirmAccessRequestAction: vi.fn(),
 }))
 
 describe('request access', () => {
-  beforeEach(() => vi.clearAllMocks())
+  beforeEach(() => {
+    vi.clearAllMocks()
+    providers.current = undefined
+  })
+
+  it('says up front that this installation takes sign-ups, before any typing', () => {
+    providers.current = { request_access: false, registration_enabled: true }
+    render(<RequestAccessForm />)
+    expect(screen.getByRole('heading', { name: 'Sign up instead' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Sign up' })).toHaveAttribute('href', '/register')
+    // No form to fill in for nothing.
+    expect(screen.queryByLabelText(/company/i)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /send request/i })).not.toBeInTheDocument()
+  })
+
+  it('says up front when neither requests nor sign-ups are taken', () => {
+    providers.current = { request_access: false, registration_enabled: false }
+    render(<RequestAccessForm />)
+    expect(screen.getByRole('heading', { name: 'Requests are not accepted' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Sign up' })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /back to sign in/i })).toBeInTheDocument()
+  })
+
+  it('shows the form when requests are taken', () => {
+    providers.current = { request_access: true, registration_enabled: false }
+    render(<RequestAccessForm />)
+    expect(screen.getByLabelText(/company/i)).toBeInTheDocument()
+  })
 
   it('has en and vi text and opens without a session', () => {
     const keys = Object.keys(en).filter((k) => k.startsWith('auth.requestAccess.'))

@@ -10,7 +10,7 @@
  */
 
 import { useEffect, useId, useState } from 'react'
-import { Loader2 } from 'lucide-react'
+import { ListChecks, Loader2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
@@ -23,6 +23,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { Label } from '@/components/ui/label'
+import { ReasonNeededHint, useReasonNeeded } from '@/components/ui/reason-needed'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
 import { Textarea } from '@/components/ui/textarea'
 import { useTranslation } from '@/context/i18n-provider'
@@ -46,6 +47,7 @@ import { moveRule, newRule } from '@/features/scans/lib/approval-rules'
 import { ApprovalRuleEditor } from './approval-rule-editor'
 import { ApprovalRuleList } from './approval-rule-list'
 import { ApprovalRuleTester } from './approval-rule-tester'
+import { EmptyState } from '@/features/shared/components/empty-state'
 
 type Pending =
   | { kind: 'mode'; mode: ScanApprovalMode }
@@ -62,6 +64,7 @@ export function ScanApprovalSettings() {
   const [choice, setChoice] = useState<ScanApprovalMode>('off')
   const [pending, setPending] = useState<Pending | null>(null)
   const [reason, setReason] = useState('')
+  const reasonNeeded = useReasonNeeded(reason)
   const [busy, setBusy] = useState(false)
   // The rule being edited: its index (-1 for a new rule) and the rule.
   const [editing, setEditing] = useState<{ index: number; rule: ScanApprovalRule } | null>(null)
@@ -288,12 +291,14 @@ export function ScanApprovalSettings() {
         )}
         <SettingsBlock>
           {data.rules.length === 0 ? (
-            <p className="text-dense text-muted-foreground">
-              {t(
+            <EmptyState
+              icon={ListChecks}
+              title={t('scans.approvalSettings.noRulesTitle', 'No rules yet')}
+              description={t(
                 'scans.approvalSettings.noRules',
-                'No rules: no scan needs approval even when the mode is On.'
+                'No scan needs approval, even when the mode is On.'
               )}
-            </p>
+            />
           ) : (
             <ApprovalRuleList
               rules={data.rules}
@@ -378,13 +383,20 @@ export function ScanApprovalSettings() {
               maxLength={1000}
               value={reason}
               onChange={(e) => setReason(e.target.value)}
+              aria-required
+              aria-describedby={reasonNeeded ? `${id}-reason-needed` : undefined}
             />
+            <ReasonNeededHint id={`${id}-reason-needed`} reason={reasonNeeded} />
           </DialogBody>
           <DialogFooter>
             <Button variant="outline" onClick={() => setPending(null)} disabled={busy}>
               {t('common.cancel')}
             </Button>
-            <Button onClick={() => void save()} disabled={busy || !reason.trim()}>
+            <Button
+              onClick={() => void save()}
+              disabled={busy || !!reasonNeeded}
+              aria-describedby={reasonNeeded ? `${id}-reason-needed` : undefined}
+            >
               {busy && <Loader2 className="me-1.5 size-4 animate-spin" />}
               {t('scans.approvalSettings.confirm', 'Confirm')}
             </Button>

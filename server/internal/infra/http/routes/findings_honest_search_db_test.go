@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"net/url"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -109,9 +110,18 @@ func TestFindingsSearch_TrigramIndexesUsable(t *testing.T) {
 	}
 }
 
+// assetArmIndexCond is the asset arm as an index condition. EXPLAIN names the
+// InitPlan array "(InitPlan 2).col1" from PostgreSQL 17 on and "$1" before it
+// (16): both are the same plan, so the test reads the index condition on
+// asset_id, not the spelling of its right-hand side. A recheck Filter line is
+// not an index condition and does not match.
+var assetArmIndexCond = regexp.MustCompile(`Index Cond: \(asset_id = ANY \((\(InitPlan \d+\)\.col\d+|\$\d+)\)\)`)
+
 // The whole q predicate is one BitmapOr over its arms' indexes. Written as
-// "asset_id IN (SELECT ...)" the asset arm became a hashed SubPlan, which a
-// bitmap cannot OR with, so every search read all of the tenant's findings.
+// "asset_id IN (SELECT ...)" alone the asset arm became a hashed SubPlan, which
+// a bitmap cannot OR with, so every search read all of the tenant's findings.
+// The arm keeps its InitPlan array as an index condition inside the BitmapOr;
+// its hashed IN guard (findingAssetInSQL) is only a recheck filter.
 func TestFindingsSearch_PredicateIsOneBitmapOr(t *testing.T) {
 	h := newGroupScopeHarness(t)
 	ctx := context.Background()
@@ -129,9 +139,11 @@ func TestFindingsSearch_PredicateIsOneBitmapOr(t *testing.T) {
 		filterspec.TenantToken, tenant).Replace(vulnerability.FindingFields.Search.Template)
 	// Without the tenant filter (a tiny test table would rather walk the
 	// tenant index) the only plan without a seq scan is the BitmapOr, and it
-	// exists only when no arm is a SubPlan.
+	// exists only when every arm, the asset arm included, has an index
+	// condition.
 	plan := explainPlan(ctx, t, conn, "SELECT count(*) FROM findings WHERE "+pred)
-	if !strings.Contains(plan, "BitmapOr") || strings.Contains(plan, "SubPlan") {
+	if !strings.Contains(plan, "BitmapOr") || !assetArmIndexCond.MatchString(plan) ||
+		strings.Contains(plan, "Seq Scan on findings") {
 		t.Errorf("findings q predicate is not one BitmapOr:\n%s", plan)
 	}
 }

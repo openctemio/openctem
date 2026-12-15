@@ -339,7 +339,7 @@ func (r *FindingRepository) cveExposureIntel(ctx context.Context, tx *sql.Tx, q 
 	defer rows.Close()
 	for rows.Next() {
 		var a vulnerability.CVEAlias
-		if err := rows.Scan(&a.ID, &a.Source, &a.SyncedAt); err != nil {
+		if err := scanNullAsZero(rows, &a.ID, &a.Source, &a.SyncedAt); err != nil {
 			return fmt.Errorf("scan cve alias: %w", err)
 		}
 		out.Intel.Aliases = append(out.Intel.Aliases, a)
@@ -356,6 +356,16 @@ func (r *FindingRepository) cveExposureIntel(ctx context.Context, tx *sql.Tx, q 
 		return fmt.Errorf("cve weaknesses: %w", err)
 	}
 	out.Intel.CWEs = cleanCWEs(cwes)
+
+	var corpusDesc sql.NullString
+	switch err := tx.QueryRowContext(ctx,
+		`SELECT description FROM cve_records WHERE cve_id = $1`, q.CVEID).Scan(&corpusDesc); {
+	case err == nil:
+		out.Intel.InCorpus = true
+		out.Intel.CorpusDescription = corpusDesc.String
+	case !errors.Is(err, sql.ErrNoRows):
+		return fmt.Errorf("cve corpus record: %w", err)
+	}
 
 	frows, err := tx.QueryContext(ctx, `
 		SELECT source_name, last_sync_at, last_sync_status FROM threat_intel_sync_status

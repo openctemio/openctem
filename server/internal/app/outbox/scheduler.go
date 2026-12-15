@@ -7,6 +7,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/openctemio/openctem/server/internal/safego"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -89,15 +90,15 @@ func (s *Scheduler) Start() {
 
 	// Start processing goroutine
 	s.wg.Add(1)
-	go s.processLoop()
+	safego.Go(s.log, "outbox:process-loop", s.processLoop)
 
 	// Start cleanup goroutine
 	s.wg.Add(1)
-	go s.cleanupLoop()
+	safego.Go(s.log, "outbox:cleanup-loop", s.cleanupLoop)
 
 	// Start unlock goroutine
 	s.wg.Add(1)
-	go s.unlockLoop()
+	safego.Go(s.log, "outbox:unlock-loop", s.unlockLoop)
 }
 
 // Stop stops the notification scheduler gracefully.
@@ -128,7 +129,7 @@ func (s *Scheduler) processLoop() {
 		case <-s.stopCh:
 			return
 		case <-ticker.C:
-			s.processBatch()
+			_ = safego.Run(s.log, "outbox:process", s.processBatch)
 		}
 	}
 }
@@ -190,7 +191,7 @@ func (s *Scheduler) cleanupLoop() {
 	defer s.wg.Done()
 
 	// Run cleanup immediately on start
-	s.cleanup()
+	_ = safego.Run(s.log, "outbox:cleanup", s.cleanup)
 
 	ticker := time.NewTicker(s.config.CleanupInterval)
 	defer ticker.Stop()
@@ -200,7 +201,7 @@ func (s *Scheduler) cleanupLoop() {
 		case <-s.stopCh:
 			return
 		case <-ticker.C:
-			s.cleanup()
+			_ = safego.Run(s.log, "outbox:cleanup", s.cleanup)
 		}
 	}
 }
@@ -249,7 +250,7 @@ func (s *Scheduler) unlockLoop() {
 		case <-s.stopCh:
 			return
 		case <-ticker.C:
-			s.unlockStale()
+			_ = safego.Run(s.log, "outbox:unlock", s.unlockStale)
 		}
 	}
 }

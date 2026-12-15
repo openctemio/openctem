@@ -546,7 +546,30 @@ func (f fakeUsers) GetByEmail(_ context.Context, email string) (*userdom.User, e
 	if u := f.byEmail[strings.ToLower(email)]; u != nil {
 		return u, nil
 	}
-	return nil, userdom.ErrUserNotFound
+	// The same error the postgres repository returns for a miss.
+	return nil, userdom.NotFoundByEmailError(email)
+}
+
+// The normal case: the requester has no account yet and the approving
+// administrator has a linked application account. The lookup misses with the
+// repository's own not-found error; that means "not the same person", not a
+// failure, so the organization and the new owner account are created.
+func TestApprove_RequesterWithNoAccount(t *testing.T) {
+	ctx := context.Background()
+	svc, repo, orgs := newSvc(t, openPolicy, nil, nil)
+	_ = submit(svc, "new.person@corp.example", "203.0.113.1")
+	id := onePending(t, repo)
+	svc.SetUserLookup(fakeUsers{byEmail: map[string]*userdom.User{}})
+	uid := shared.NewID()
+	approver := admin.Reconstitute(shared.NewID(), "ops@op.example", "Ops", admin.AdminRoleOpsAdmin, true, &uid,
+		nil, "", 0, nil, nil, "", time.Now(), nil, time.Now())
+	req, _, err := svc.Approve(ctx, approver, id, ApproveInput{Slug: "corp"}, auditapp.AuditContext{})
+	if err != nil {
+		t.Fatalf("approving a requester with no account must work, got %v", err)
+	}
+	if req.Status != ardom.StatusApproved || len(orgs.calls) != 1 || orgs.calls[0].OwnerEmail != "new.person@corp.example" {
+		t.Fatalf("the organization is created for the requester, got %+v %+v", req, orgs.calls)
+	}
 }
 
 // The requester's application account can carry a different e-mail than the

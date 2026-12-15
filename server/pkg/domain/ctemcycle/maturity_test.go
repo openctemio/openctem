@@ -149,10 +149,35 @@ func TestComputeMaturity_TrivialCycleNearZero(t *testing.T) {
 	approx(t, "scope_stability.weight", byName["scope_stability"].Weight, 0)
 	approx(t, "mttr_trend.weight", byName["mttr_trend"].Weight, 0)
 	approx(t, "priority_stability.weight", byName["priority_stability"].Weight, 0)
-	// The two remaining active components still renormalize to sum 1.0.
+	// Nothing opened and nothing resolved: 0 of 0 is no sample (UX-161).
+	approx(t, "resolution_throughput.weight", byName["resolution_throughput"].Weight, 0)
+	// The remaining active component still renormalizes to sum 1.0.
 	approx(t, "weightSum", weightSum, 1.0)
-	// Both active components score 0 here → composite is exactly 0.
+	// The active component scores 0 here → composite is exactly 0.
 	approx(t, "score", b.Score, 0)
+}
+
+// A cycle in which nothing could be measured (nothing opened, resolved or
+// fixed) scores no component at all: the client then says the overall cannot
+// be computed yet instead of a failing 0/100 at weight 100% (UX-161).
+func TestComputeMaturity_IdleCycleScoresNothing(t *testing.T) {
+	b := ComputeMaturity([]CycleMetrics{{CycleID: shared.NewID(), ClosedAt: time.Now().UTC(),
+		Metrics: map[string]float64{MetricFindingsOpened: 0, MetricFindingsResolved: 0}}})
+	for _, c := range b.Components {
+		if c.Weight != 0 {
+			t.Errorf("%s is weighted %.2f in a cycle with nothing to measure", c.Name, c.Weight)
+		}
+	}
+	approx(t, "score", b.Score, 0)
+	// Resolving backlog with nothing new is still full credit.
+	backlog := ComputeMaturity([]CycleMetrics{{CycleID: shared.NewID(), ClosedAt: time.Now().UTC(),
+		Metrics: map[string]float64{MetricFindingsOpened: 0, MetricFindingsResolved: 3}}})
+	for _, c := range backlog.Components {
+		if c.Name == "resolution_throughput" {
+			approx(t, "backlog.weight", c.Weight, 1)
+			approx(t, "backlog.score", c.Score, 100)
+		}
+	}
 }
 
 // A cycle that remediated nothing has no MTTR and no validation coverage
@@ -192,7 +217,7 @@ func TestComputeMaturity_DetailCodes(t *testing.T) {
 
 	want := map[string][2]string{ // component -> {scored cycle, idle single cycle}
 		"validation_coverage":   {MaturityDetailValidationShare, MaturityDetailNoRemediation},
-		"resolution_throughput": {MaturityDetailResolutionRatio, MaturityDetailResolutionRatio},
+		"resolution_throughput": {MaturityDetailResolutionRatio, MaturityDetailNoFindingsMoved},
 		"mttr_trend":            {MaturityDetailMTTRDirection, MaturityDetailNoRemediation},
 		"priority_stability":    {MaturityDetailPriorityChurn, MaturityDetailNoFindingsOpened},
 		"scope_stability":       {MaturityDetailScopeReportedOnly, MaturityDetailScopeReportedOnly},

@@ -56,6 +56,7 @@ type SignalInput = Pick<
   | 'cve'
   | 'isInKev'
   | 'kevDueDate'
+  | 'exploitFeed'
   | 'epssScore'
   | 'epssPercentile'
   | 'advisory'
@@ -67,6 +68,11 @@ type SignalInput = Pick<
   | 'metadata'
   | 'scannerFacts'
 >
+
+/** A feed source as people read it. */
+function feedSourceLabel(source: string): string {
+  return source === 'cisa_ssvc' || source === '' ? 'CISA SSVC' : source
+}
 
 export function riskSignals(f: SignalInput, t: TFn = defaultT): RiskSignal[] {
   const out: RiskSignal[] = []
@@ -84,6 +90,30 @@ export function riskSignals(f: SignalInput, t: TFn = defaultT): RiskSignal[] {
             date: f.kevDueDate.slice(0, 10),
           })
         : undefined,
+    })
+  }
+
+  // The vulnerability feed's own evidence (CISA SSVC), shown with its source
+  // beside the scanner's verdict below: both values are kept. "none" adds no
+  // signal (it changes nothing).
+  const feed = f.exploitFeed
+  if (feed && (feed.exploitation === 'active' || feed.exploitation === 'poc')) {
+    const source = feedSourceLabel(feed.source)
+    const since = feed.at ? feed.at.slice(0, 10) : undefined
+    out.push({
+      key: 'exploitFeed',
+      group: 'exploitation',
+      label:
+        feed.exploitation === 'active'
+          ? t('findings.signals.feedExploited', 'Exploited in the wild ({source})', { source })
+          : t('findings.signals.feedPoc', 'Public proof-of-concept exploit ({source})', { source }),
+      effect: 'raises',
+      detail: since
+        ? t('findings.signals.feedDetailDated', 'Reported by {source}, updated {date}', {
+            source,
+            date: since,
+          })
+        : t('findings.signals.feedDetail', 'Reported by {source}', { source }),
     })
   }
 

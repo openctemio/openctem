@@ -94,7 +94,7 @@ type Backup struct {
 type Certificate struct {
 	Name          string    `json:"name"`
 	OK            bool      `json:"ok"`
-	NotAfter      time.Time `json:"not_after,omitempty"`
+	NotAfter      time.Time `json:"not_after,omitzero"`
 	ExpiresInSecs int64     `json:"expires_in_seconds,omitempty"`
 	Level         int       `json:"level"`
 }

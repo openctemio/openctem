@@ -36,6 +36,7 @@ vi.mock('@/features/remediation-hub/api/use-owner-names', () => ({
 vi.mock('@/features/exceptions', async (orig) => ({
   ...(await orig<typeof import('@/features/exceptions')>()),
   useSuppressions: () => ({ data: { data: rules, total: rules.length }, mutate: vi.fn() }),
+  useSuppression: () => ({ data: undefined }),
   useApproveSuppression: () => ({ trigger: vi.fn(), isMutating: false }),
   useMarkSuppressionReviewed: () => ({ trigger: vi.fn() }),
   useRejectSuppression: () => ({ trigger: vi.fn(), isMutating: false }),

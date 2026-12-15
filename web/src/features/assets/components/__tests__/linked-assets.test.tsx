@@ -10,6 +10,7 @@ import userEvent from '@testing-library/user-event'
 import { SWRConfig } from 'swr'
 import type { ReactNode } from 'react'
 import { LinkAssetsDialog, linkInBatches } from '../link-assets-dialog'
+import { getAssetTypeLabel } from '../../lib/asset-type-icon'
 import { BusinessUnitAssets } from '@/features/business-units/components/business-unit-assets'
 import { BusinessServiceAssets } from '@/features/business-services/components/business-service-assets'
 import { InventoryBusinessContextActions } from '../inventory/inventory-business-context-actions'
@@ -101,6 +102,23 @@ describe('LinkAssetsDialog (shared picker)', () => {
     expect(onLink).toHaveBeenCalledWith(['a2'])
     expect(toast.success).toHaveBeenCalledWith('1 asset linked to Payments')
     expect(onOpenChange).toHaveBeenCalledWith(false)
+  })
+
+  it('names an asset type and criticality in words, not as stored', () => {
+    wrap(
+      <LinkAssetsDialog
+        open
+        onOpenChange={vi.fn()}
+        targetName="Payments"
+        description="d"
+        onLink={vi.fn()}
+      />
+    )
+    const row = screen.getByText('web-01').closest('[role="button"]')!
+    expect(row).toHaveTextContent(getAssetTypeLabel('host'))
+    expect(row).toHaveTextContent('High')
+    expect(row.textContent).not.toMatch(/\bhigh\b/)
+    expect(screen.getByText('db-01').closest('[role="button"]')).toHaveTextContent('Critical')
   })
 
   it('reports a partial failure and stays open when every link failed', async () => {

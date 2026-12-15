@@ -55,7 +55,7 @@ import { MfaStep } from './mfa-step'
 import { initiateSocialLogin, type SocialProvider } from '../actions/social-auth-actions'
 
 // SSO imports
-import { useAuthProviders } from '../api/use-auth-providers'
+import { useAuthProviders, useEmailUnavailable } from '../api/use-auth-providers'
 import { TurnstileWidget } from './turnstile-widget'
 import { useTenantSSOProviders } from '@/features/sso/api/use-sso-api'
 import { useEmailDiscovery } from '../hooks/use-email-discovery'
@@ -73,6 +73,12 @@ interface LoginFormProps extends React.HTMLAttributes<HTMLFormElement> {
    * @default '/'
    */
   redirectTo?: string
+
+  /**
+   * The address to start with, when the page that sent the visitor here knows
+   * it (the account just created, an invitation). Only fills the field.
+   */
+  defaultEmail?: string
 
   /**
    * Whether to show social login buttons (Google, GitHub, Microsoft)
@@ -109,12 +115,25 @@ function hardNavigate(url: string, signedIn?: string) {
 // COMPONENT
 // ============================================
 
+/**
+ * The address from the page's `email` parameter, when it looks like one. It
+ * only fills the field; anything else (a crafted link) leaves the field empty.
+ */
+export function prefillEmail(value: string | undefined): string {
+  const email = (value ?? '').trim()
+  return email.length <= 254 && /^[^\s@<>"']+@[^\s@<>"']+\.[^\s@<>"']+$/.test(email) ? email : ''
+}
+
+/** Refused passwords after which the form explains the temporary lock. */
+const LOCK_HINT_AFTER = 3
+
 export function LoginForm({
   className,
   redirectTo = '/',
   showSocialLogin = true,
   orgSlug,
   reauth = false,
+  defaultEmail,
   ...props
 }: LoginFormProps) {
   const [isPending, startTransition] = useTransition()
@@ -139,6 +158,11 @@ export function LoginForm({
   // toast that fades) until the next attempt starts; the text is the same one
   // the page has always shown for that refusal.
   const [failure, setFailure] = useState<string | null>(null)
+  // Refused passwords in this tab. The API answers a locked account like a
+  // wrong password (it must not tell a guesser which guess was right), so
+  // after a few refusals the form says that repeated failures lock the
+  // account for a while: true for every account, it reveals nothing.
+  const [refusedPasswords, setRefusedPasswords] = useState(0)
   // The callback error and the session-ended reason describe how the visitor
   // arrived; they give way once the visitor tries again.
   const [attempted, setAttempted] = useState(false)
@@ -153,6 +177,7 @@ export function LoginForm({
   // only render buttons that will work (no 404 dead-affordances). While it
   // loads, the block keeps its place (SocialProviderButtons).
   const { data: authProviders, error: authProvidersError } = useAuthProviders()
+  const emailUnavailable = useEmailUnavailable()
 
   // Check for error from OAuth/SSO callback
   // Only a known code's message is shown, never the raw parameter: a crafted
@@ -213,7 +238,7 @@ export function LoginForm({
   const form = useForm<LoginInput>({
     resolver: translatingResolver(zodResolver(loginSchema), t),
     defaultValues: {
-      email: '',
+      email: prefillEmail(defaultEmail),
       password: '',
     },
   })
@@ -314,7 +339,16 @@ export function LoginForm({
       setCaptchaRequired(true)
       setFailure(t('auth.login.captchaRequired'))
     } else {
-      setFailure(authErrorText(result.code, t, t('auth.login.failed', 'Sign-in failed')))
+      const text = authErrorText(result.code, t, t('auth.login.failed', 'Sign-in failed'))
+      if (result.code === 'INVALID_CREDENTIALS') {
+        const refused = refusedPasswords + 1
+        setRefusedPasswords(refused)
+        if (refused >= LOCK_HINT_AFTER) {
+          setFailure(`${text} ${t('auth.login.lockHint')}`)
+          return
+        }
+      }
+      setFailure(text)
     }
   }
 
@@ -414,6 +448,7 @@ export function LoginForm({
         onSubmit={form.handleSubmit(onSubmit)}
         className={cn('flex flex-col gap-3.5', className)}
         aria-describedby={notice ? noticeId : undefined}
+        noValidate
         {...props}
       >
         {notice && (
@@ -478,12 +513,7 @@ export function LoginForm({
           name="password"
           render={({ field }) => (
             <FormItem>
-              <div className="flex items-baseline justify-between gap-2">
-                <FormLabel>{t('auth.login.password', 'Password')}</FormLabel>
-                <TextLink href="/forgot-password" variant="inline" className="text-dense">
-                  {t('auth.login.forgotPassword', 'Forgot password?')}
-                </TextLink>
-              </div>
+              <FormLabel>{t('auth.login.password', 'Password')}</FormLabel>
               <FormControl>
                 <PasswordInput
                   placeholder={t('auth.login.passwordPlaceholder', 'Enter your password')}
@@ -493,6 +523,27 @@ export function LoginForm({
                 />
               </FormControl>
               <FormMessage />
+              {/* After the field, so Tab goes Email, Password, then this link.
+                  Where the server cannot send mail the link would lead to a
+                  dead end: the line says who can help instead. */}
+              {emailUnavailable ? (
+                <p className="text-dense text-muted-foreground" data-testid="login-forgot-no-email">
+                  {t(
+                    'auth.login.forgotNoEmail',
+                    'Forgot your password? This server cannot send email: ask your administrator for a reset link.'
+                  )}
+                </p>
+              ) : (
+                <div className="flex justify-end">
+                  <TextLink
+                    href="/forgot-password"
+                    variant="inline"
+                    className="text-dense max-sm:inline-flex max-sm:min-h-9 max-sm:items-center"
+                  >
+                    {t('auth.login.forgotPassword', 'Forgot password?')}
+                  </TextLink>
+                </div>
+              )}
             </FormItem>
           )}
         />

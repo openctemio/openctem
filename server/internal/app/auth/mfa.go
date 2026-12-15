@@ -323,7 +323,7 @@ func (s *AuthService) openChallenge(ctx context.Context, token string, purpose m
 		return nil, nil, fmt.Errorf("failed to get user: %w", err)
 	}
 	if u.IsLocked() {
-		return nil, nil, ErrAccountLocked
+		return nil, nil, accountLocked(u)
 	}
 	if !u.IsActive() {
 		return nil, nil, ErrAccountSuspended
@@ -398,6 +398,11 @@ func (s *AuthService) VerifyMFALogin(ctx context.Context, input VerifyMFAInput) 
 	}
 	if !ok {
 		s.recordSecondFactorFailure(ctx, c, u, input.IPAddress, input.UserAgent)
+		if u.IsLocked() {
+			// This miss locked the account (the password was right, so the
+			// lock is already known to this person): say until when.
+			return nil, accountLocked(u)
+		}
 		return nil, ErrMFACodeInvalid
 	}
 	consumed, err := s.mfaRepo.ConsumeChallenge(ctx, c.ID)
@@ -446,6 +451,9 @@ func (s *AuthService) CompleteMFAEnrollmentFromChallenge(ctx context.Context, in
 	if err != nil {
 		if errors.Is(err, ErrMFACodeInvalid) {
 			s.recordSecondFactorFailure(ctx, c, u, input.IPAddress, input.UserAgent)
+			if u.IsLocked() {
+				return nil, nil, accountLocked(u)
+			}
 		}
 		return nil, nil, err
 	}
@@ -564,7 +572,7 @@ func (s *AuthService) EnableMFA(ctx context.Context, actx auditapp.AuditContext,
 		return nil, ErrMFAUnavailable
 	}
 	if u.IsLocked() {
-		return nil, ErrAccountLocked
+		return nil, accountLocked(u)
 	}
 	if err := s.passwordHasher.Verify(currentPassword, *u.PasswordHash()); err != nil {
 		s.recordPasswordFailure(ctx, u)
@@ -597,7 +605,7 @@ func (s *AuthService) DisableMFA(ctx context.Context, actx auditapp.AuditContext
 		return ErrMFAUnavailable
 	}
 	if u.IsLocked() {
-		return ErrAccountLocked
+		return accountLocked(u)
 	}
 	if err := s.passwordHasher.Verify(currentPassword, *u.PasswordHash()); err != nil {
 		s.recordPasswordFailure(ctx, u)
@@ -655,7 +663,7 @@ func (s *AuthService) RegenerateRecoveryCodes(ctx context.Context, actx auditapp
 		return nil, ErrMFAUnavailable
 	}
 	if u.IsLocked() {
-		return nil, ErrAccountLocked
+		return nil, accountLocked(u)
 	}
 	f, err := s.mfaRepo.GetFactor(ctx, u.ID())
 	if err != nil || !f.Enabled {
@@ -833,7 +841,7 @@ func (s *AuthService) SessionMFAChallenge(ctx context.Context, refreshToken, ip,
 		return nil, fmt.Errorf("failed to get user: %w", err)
 	}
 	if u.IsLocked() {
-		return nil, ErrAccountLocked
+		return nil, accountLocked(u)
 	}
 	if !u.IsActive() {
 		return nil, ErrAccountSuspended

@@ -1,5 +1,6 @@
 'use client'
 
+import { ActivePill } from '@/features/shared/components/active-pill'
 import { useState, useEffect, useCallback, useMemo } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -51,7 +52,6 @@ import {
   type DetailMenuItem,
 } from '@/features/shared'
 import { useCanMutate } from '@/lib/permissions'
-import { cn } from '@/lib/utils'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useTranslation } from '@/context/i18n-provider'
 
@@ -280,17 +280,11 @@ export function AssignmentRuleDetailSheet({
             }
             badges={
               rule ? (
-                <Badge
-                  variant="outline"
-                  className={cn(
-                    'text-xs',
-                    rule.is_active && 'border-success/30 bg-success/10 text-success'
-                  )}
-                >
-                  {rule.is_active
-                    ? t('org.assignmentRules.status.active', 'Active')
-                    : t('org.assignmentRules.status.inactive', 'Inactive')}
-                </Badge>
+                <ActivePill
+                  active={!!rule.is_active}
+                  activeLabel={t('org.assignmentRules.status.active', 'Active')}
+                  inactiveLabel={t('org.assignmentRules.status.inactive', 'Inactive')}
+                />
               ) : undefined
             }
             meta={

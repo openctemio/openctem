@@ -18,6 +18,8 @@ export interface QueryProblem {
   line: number
   column: number
   suggestions?: string[]
+  /** The schema field the problem is about (an unknown value), when known. */
+  field?: string
 }
 
 export interface QueryChip {

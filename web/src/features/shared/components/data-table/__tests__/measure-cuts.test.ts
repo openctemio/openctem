@@ -74,6 +74,11 @@ describe('cellCuts for a title cell', () => {
     expect(cellCuts(cell(html, ''), true)).toBe(true)
     expect(cellCuts(cell(html, ''))).toBe(false)
   })
+
+  it('gives way for a blank name: one row without a name never holds the column at its widest', () => {
+    expect(cellCuts(cell('', ''), true)).toBe(true)
+    expect(cellCuts(cell('<div style="display:block"></div>', ''), true)).toBe(true)
+  })
 })
 
 describe('cellCuts and a line clamp', () => {

@@ -6,6 +6,7 @@
  * unread dot, and one click (or `C`) to open the ActivityPanel.
  */
 
+import { ClampedText, TITLE_LINES } from '@/features/shared/components/clamped-text'
 import { CornerDot } from '@/components/ui/corner-dot'
 import { forwardRef, useEffect } from 'react'
 import { AlertCircle, ChevronRight, MessageSquare } from 'lucide-react'
@@ -175,7 +176,15 @@ export const ActivityTrigger = forwardRef<HTMLButtonElement, ActivityTriggerProp
             </span>
           ) : preview ? (
             <span className="mt-0.5 flex min-w-0 items-baseline gap-2 text-sm text-muted-foreground">
-              <span className="min-w-0 flex-1 truncate">{preview}</span>
+              {/* Two lines before it is cut: the event is the card's one fact. */}
+              <ClampedText
+                lines={TITLE_LINES}
+                text={previewText}
+                expandable={false}
+                className="flex-1"
+              >
+                {preview}
+              </ClampedText>
               {previewAt && <ActivityTime at={previewAt} className="shrink-0" />}
             </span>
           ) : (

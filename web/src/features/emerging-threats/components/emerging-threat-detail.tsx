@@ -32,6 +32,7 @@ import {
   useEventKindLabel,
 } from './bits'
 import { formatDate } from '@/lib/app-locale'
+import { EmptyState } from '@/features/shared/components/empty-state'
 
 export function EmergingThreatDetailView({ id }: { id: string }) {
   const { t } = useTranslation()
@@ -159,7 +160,10 @@ function ExploitCard({ alert }: { alert: EmergingThreatDetail }) {
       t('emergingThreats.detail.kev'),
       alert.in_kev
         ? alert.kev_date_added
-          ? t('emergingThreats.detail.kevAdded', undefined, { date: alert.kev_date_added })
+          ? t('emergingThreats.detail.kevAdded', undefined, {
+              // A calendar day (YYYY-MM-DD): read in UTC so no time zone moves it.
+              date: formatDate(alert.kev_date_added, { dateStyle: 'medium', timeZone: 'UTC' }),
+            })
           : t('emergingThreats.detail.yes')
         : t('emergingThreats.detail.no'),
     ],
@@ -173,7 +177,9 @@ function ExploitCard({ alert }: { alert: EmergingThreatDetail }) {
     ],
     [
       t('emergingThreats.detail.severity'),
-      alert.severity ? t(`severity.${alert.severity}`, alert.severity) : '—',
+      alert.severity
+        ? t(`severity.${alert.severity}`, alert.severity)
+        : t('emergingThreats.detail.unknown'),
     ],
     [
       t('emergingThreats.detail.cvss'),
@@ -214,7 +220,7 @@ function Timeline({ alert }: { alert: EmergingThreatDetail }) {
       </CardHeader>
       <CardContent>
         {alert.timeline.length === 0 ? (
-          <p className="text-sm text-muted-foreground">{t('emergingThreats.detail.noEvents')}</p>
+          <EmptyState card={false} title={t('emergingThreats.detail.noEvents')} />
         ) : (
           <ol className="space-y-3">
             {alert.timeline.map((ev, i) => {

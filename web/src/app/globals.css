@@ -91,6 +91,19 @@
   .truncate [data-email-part]:not([data-phone-card] [data-email-part]) {
     display: inline;
   }
+  /* A phone card's title: every line of it (a block or paragraph that holds
+     text, or a text beside an icon in a row) ends in an ellipsis after two
+     lines, whatever shape the name cell draws. The title's box counts lines
+     too (DataTable), so nothing in it can run on. It sits in this layer on
+     purpose: an element that sets its own display (hidden, a row, a chip)
+     keeps it. Keep the selector equal to CARD_TITLE_LINE_SELECTOR. */
+  [data-slot='mobile-card-title-text']
+    :is(div, p, .flex > span):not(.flex, .inline-flex, .grid, :has(div, p)) {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+  }
   * {
     @apply border-border outline-ring/50;
     scrollbar-width: thin;

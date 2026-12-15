@@ -106,7 +106,7 @@ func (r *ComplianceControlRepository) scanControl(scan func(dest ...any) error) 
 		createdAt                               time.Time
 	)
 
-	err := scan(&idStr, &frameworkIDStr, &controlID, &title, &description, &category,
+	err := scanNullAsZero(scanFunc(scan), &idStr, &frameworkIDStr, &controlID, &title, &description, &category,
 		&parentControlIDStr, &sortOrder, &metaJSON, &createdAt)
 	if err != nil {
 		return nil, err

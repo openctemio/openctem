@@ -1,7 +1,5 @@
 'use client'
 
-import { useEffect, useMemo, useState } from 'react'
-import useSWR from 'swr'
 import { AlertCircle, AlertTriangle, Info } from 'lucide-react'
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -17,16 +15,22 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useTranslation } from '@/context/i18n-provider'
 import { SCAN_WINDOW_NEVER_OPENS, WindowWaits } from '@/features/scan-windows'
 import { TargetOutcomes } from '@/features/scans/components/target-outcomes'
-import { isSkipWarning, type SkipGroup } from '@/features/scans/lib/skip-groups'
-import { previewScanZoneRouting } from '@/lib/api/scan-zone-hooks'
+import {
+  isSkipWarning,
+  WINDOW_NEVER_OPENS_REASON,
+  type SkipGroup,
+} from '@/features/scans/lib/skip-groups'
 import type { ScanZone, ScanZonePreview, ScanZonePreviewRequest } from '@/lib/api/scan-zone-types'
 import { Permission, useHasPermission } from '@/lib/permissions'
 
+import { useZoneRoutingPreview } from '../hooks/use-zone-routing-preview'
 import { useZoneSensors } from '../hooks/use-zone-sensors'
 import { describeScanZoneError, scanZoneErrorHint } from '../lib/errors'
 import { ZoneShareTable } from './zone-share-table'
 
 const AUTOMATIC = 'automatic'
+/** The preview's code for a target the scope refuses (zone_preview.go). */
+const INVALID_TARGET = 'INVALID_TARGET'
 
 interface ScanZonePickerProps {
   zones: ScanZone[]
@@ -64,21 +68,42 @@ export function ScanZonePicker({ zones, value, onChange, id = 'scan-zone' }: Sca
   )
 }
 
-function useDebounced<T>(value: T, ms: number): T {
-  const [v, setV] = useState(value)
-  useEffect(() => {
-    const t = setTimeout(() => setV(value), ms)
-    return () => clearTimeout(t)
-  }, [value, ms])
-  return v
-}
-
 /**
  * The skip groups of a preview. An API older than the groups sends only the
  * per-target rows: they are grouped here by status (excluded rows are not
  * listed there, only counted).
  */
 export function previewSkipGroups(data: ScanZonePreview): {
+  willScan: number
+  groups: SkipGroup[]
+} {
+  return withNeverOpening(data, previewSkipGroupsRaw(data))
+}
+
+/**
+ * Targets whose scan windows never open are not scanned either: they count
+ * as skipped (with their own reason) and not in "Will scan", so the figures
+ * agree with the windows' verdict instead of "Every target will be scanned".
+ */
+function withNeverOpening(
+  data: ScanZonePreview,
+  out: { willScan: number; groups: SkipGroup[] }
+): { willScan: number; groups: SkipGroup[] } {
+  const never = data.windows?.never_count ?? 0
+  if (never <= 0 || out.groups.some((g) => g.reason === WINDOW_NEVER_OPENS_REASON)) return out
+  const groups: SkipGroup[] = [
+    ...out.groups,
+    {
+      reason: WINDOW_NEVER_OPENS_REASON,
+      tone: 'warning' as const,
+      count: never,
+      targets: (data.windows?.never ?? []).map((w) => w.target).filter((x): x is string => !!x),
+    },
+  ].sort((a, b) => b.count - a.count)
+  return { willScan: Math.max(out.willScan - never, 0), groups }
+}
+
+function previewSkipGroupsRaw(data: ScanZonePreview): {
   willScan: number
   groups: SkipGroup[]
 } {
@@ -113,6 +138,11 @@ export function previewSkipGroups(data: ScanZonePreview): {
 
 interface ZoneRoutingPreviewProps {
   request: ScanZonePreviewRequest
+  /**
+   * The page already lists the targets the scope refuses, in plain words:
+   * the server's own refusal text for them is not repeated here.
+   */
+  refusalsListed?: boolean
   /** Typed targets the user may take out of the scan from the review. */
   removable?: (target: string) => boolean
   onRemove?: (targets: string[]) => void
@@ -124,23 +154,17 @@ interface ZoneRoutingPreviewProps {
  * target grouped by reason, and, when the team has scan zones and targets
  * go to them, each zone's share. Teams without zones see no zone wording.
  */
-export function ZoneRoutingPreview({ request, removable, onRemove }: ZoneRoutingPreviewProps) {
+export function ZoneRoutingPreview({
+  request,
+  removable,
+  onRemove,
+  refusalsListed,
+}: ZoneRoutingPreviewProps) {
   const { t } = useTranslation()
   const canRead = useHasPermission(Permission.ScanZonesRead)
   const canReadSensors = useHasPermission(Permission.SensorsRead)
   const { byId: sensorsById } = useZoneSensors(canReadSensors)
-  const debounced = useDebounced(request, 400)
-  const key = useMemo(
-    () =>
-      canRead && (debounced.targets.length > 0 || debounced.asset_group_ids.length > 0)
-        ? ['scan-zone-preview', JSON.stringify(debounced)]
-        : null,
-    [canRead, debounced]
-  )
-  const { data, error, isLoading } = useSWR(key, () => previewScanZoneRouting(debounced), {
-    revalidateOnFocus: false,
-    shouldRetryOnError: false,
-  })
+  const { key, data, error, isLoading } = useZoneRoutingPreview(request, canRead)
 
   if (!canRead) return null
   if (!key) {
@@ -172,25 +196,26 @@ export function ZoneRoutingPreview({ request, removable, onRemove }: ZoneRouting
   return (
     <div className="min-w-0 space-y-3 [overflow-wrap:anywhere]" data-testid="zone-routing-preview">
       {data.windows && (
+        // Targets whose windows never open are a skip group below, with the fix.
         <WindowWaits
           waitingCount={data.windows.waiting_count}
           waiting={data.windows.waiting}
           nextOpenAt={data.windows.next_open_at}
-          neverCount={data.windows.never_count}
-          never={data.windows.never}
         />
       )}
 
-      {data.error && !(data.windows && data.error.code === SCAN_WINDOW_NEVER_OPENS) && (
-        <Alert variant="destructive" data-testid="zone-preview-refusal">
-          <AlertCircle className="h-4 w-4" />
-          <AlertTitle>{t('scans.targetOutcome.wouldNotStart')}</AlertTitle>
-          <AlertDescription>
-            <p>{data.error.message}</p>
-            {scanZoneErrorHint(data.error.code) && <p>{scanZoneErrorHint(data.error.code)}</p>}
-          </AlertDescription>
-        </Alert>
-      )}
+      {data.error &&
+        !(data.windows && data.error.code === SCAN_WINDOW_NEVER_OPENS) &&
+        !(refusalsListed && data.error.code === INVALID_TARGET) && (
+          <Alert variant="destructive" data-testid="zone-preview-refusal">
+            <AlertCircle className="h-4 w-4" />
+            <AlertTitle>{t('scans.targetOutcome.wouldNotStart')}</AlertTitle>
+            <AlertDescription>
+              <p>{data.error.message}</p>
+              {scanZoneErrorHint(data.error.code) && <p>{scanZoneErrorHint(data.error.code)}</p>}
+            </AlertDescription>
+          </Alert>
+        )}
 
       <TargetOutcomes
         willScan={willScan}
@@ -243,6 +268,7 @@ interface ScanRoutingSectionProps {
   request: ScanZonePreviewRequest
   removable?: (target: string) => boolean
   onRemove?: (targets: string[]) => void
+  refusalsListed?: boolean
 }
 
 /**
@@ -256,6 +282,7 @@ export function ScanRoutingSection({
   request,
   removable,
   onRemove,
+  refusalsListed,
 }: ScanRoutingSectionProps) {
   const { t } = useTranslation()
   return (
@@ -271,7 +298,12 @@ export function ScanRoutingSection({
         <p className="text-xs text-muted-foreground">{t('scans.targetOutcome.subtitle')}</p>
       </div>
       {zones.length > 0 && <ScanZonePicker zones={zones} value={value} onChange={onChange} />}
-      <ZoneRoutingPreview request={request} removable={removable} onRemove={onRemove} />
+      <ZoneRoutingPreview
+        request={request}
+        removable={removable}
+        onRemove={onRemove}
+        refusalsListed={refusalsListed}
+      />
     </section>
   )
 }

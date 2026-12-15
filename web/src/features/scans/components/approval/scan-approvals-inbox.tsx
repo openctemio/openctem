@@ -134,13 +134,22 @@ function RequestDetails({ req }: { req: ScanApprovalRequest }) {
       <div className="space-y-1">
         <p className="font-medium">{t('scans.approval.what', 'What runs')}</p>
         <p className="text-muted-foreground">
-          {req.definition.scanner_name ||
-            (req.definition.workflow_steps ?? []).join(', ') ||
-            req.definition.scan_type}
-          {', '}
-          {t('scans.approval.schedule', 'schedule: {value}', {
-            value: req.definition.schedule_type ?? '—',
-          })}
+          {[
+            req.definition.scanner_name ||
+              (req.definition.workflow_steps ?? []).join(', ') ||
+              req.definition.scan_type,
+            knownIntensity(req) ? t(`scans.intensity.${knownIntensity(req)}`) : undefined,
+            req.definition.schedule_type
+              ? t('scans.approval.schedule', 'Schedule: {value}', {
+                  value: t(
+                    `scans.scheduleType.${req.definition.schedule_type}`,
+                    req.definition.schedule_type
+                  ),
+                })
+              : undefined,
+          ]
+            .filter(Boolean)
+            .join(', ')}
         </p>
         {req.justification && (
           <p>

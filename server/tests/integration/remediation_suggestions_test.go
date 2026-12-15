@@ -319,3 +319,35 @@ func TestRemediationSuggestions_TenantIsolationAndDataScope(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, 1, counts.Proposed)
 }
+
+// One suggestion whose version sits at the integer maximum does not stop the
+// organization's run: it is updated in place, a decision on it succeeds, and
+// it expires when its findings close (each writes version = version + 1).
+func TestRemediationSuggestions_VersionAtIntegerMaximumKeepsTheRunGoing(t *testing.T) {
+	r := newRSRig(t)
+	ctx := r.adminCtx()
+	r.keyed(r.assetA, djangoKey, "P1")
+	r.keyed(r.assetA, djangoKey, "P1")
+	r.run()
+	s := r.list(ctx)[0]
+	const intMax = 2147483647
+	r.exec(`UPDATE remediation_suggestions SET version = $2 WHERE id = $1`, s.ID.String(), intMax)
+
+	// The run updates it in place (a changed membership bumps the version).
+	r.keyed(r.assetA, djangoKey, "P1")
+	r.run()
+	s = r.list(ctx)[0]
+	assert.Greater(t, s.Version, intMax)
+
+	// A decision on it succeeds.
+	sn, err := r.sug.Snooze(ctx, remediationapp.SnoozeInput{TenantID: r.tenant, ID: s.ID, Version: s.Version,
+		Until: time.Now().Add(48 * time.Hour), ActorID: &r.admin}, auditapp.AuditContext{})
+	require.NoError(t, err)
+	assert.Equal(t, remediation.SuggestionSnoozed, sn.State)
+
+	// Its findings close: the run expires it instead of failing.
+	r.exec(`UPDATE remediation_suggestions SET state = 'proposed', snoozed_until = NULL, version = $2 WHERE id = $1`, s.ID.String(), intMax)
+	r.exec(`UPDATE findings SET status = 'resolved' WHERE tenant_id = $1`, r.tenant.String())
+	st := r.run()
+	assert.Equal(t, 1, st.Expired)
+}

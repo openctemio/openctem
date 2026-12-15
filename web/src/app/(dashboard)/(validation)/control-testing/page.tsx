@@ -1,6 +1,8 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { summarizeControlTests } from '@/features/controls/lib/control-test-summary'
+import { clampRate, formatRate } from '@/lib/format-metric'
+import { useMemo, useRef, useState } from 'react'
 import { useUrlFilter } from '@/hooks/use-url-param'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Main } from '@/components/layout'
@@ -52,7 +54,15 @@ import {
 } from '@/features/simulation/api/use-simulation-api'
 import { CONTROL_TEST_RESULTS } from '@/features/simulation/vocabulary'
 import { useModuleEnabled } from '@/features/integrations/api/use-tenant-modules'
-import { Can, Permission } from '@/lib/permissions'
+import { Can } from '@/lib/permissions'
+import { getErrorMessage } from '@/lib/api/error-handler'
+import { GatedButton } from '@/features/shared/components/gated-button'
+import { useRouteGate } from '@/features/shared/hooks/use-route-gate'
+import {
+  FieldError,
+  fieldErrorProps,
+  focusFirstInvalid,
+} from '@/features/shared/components/forms/field-error'
 import { toast } from 'sonner'
 import { mutate } from '@/lib/swr-mutate'
 import { useTranslation } from '@/context/i18n-provider'
@@ -148,7 +158,9 @@ interface MitreCoverage {
   techniqueId: string
   techniqueName: string
   tactic: string
+  /** Mean detection rate of the technique's simulations, a fraction in 0..1. */
   detectionRate: number
+  /** Mean prevention rate, a fraction in 0..1. */
   preventionRate: number
   simulationCount: number
 }
@@ -157,6 +169,7 @@ function getMitreColumns(t: TFn): ColumnDef<MitreCoverage>[] {
   return [
     {
       accessorKey: 'techniqueName',
+      meta: { kind: 'name' },
       header: ({ column }) => (
         <DataTableColumnHeader
           column={column}
@@ -174,6 +187,7 @@ function getMitreColumns(t: TFn): ColumnDef<MitreCoverage>[] {
     },
     {
       accessorKey: 'tactic',
+      meta: { kind: 'status' },
       header: ({ column }) => (
         <DataTableColumnHeader
           column={column}
@@ -188,6 +202,7 @@ function getMitreColumns(t: TFn): ColumnDef<MitreCoverage>[] {
     },
     {
       accessorKey: 'detectionRate',
+      meta: { kind: 'number' },
       header: ({ column }) => (
         <DataTableColumnHeader
           column={column}
@@ -196,15 +211,16 @@ function getMitreColumns(t: TFn): ColumnDef<MitreCoverage>[] {
       ),
       cell: ({ row }) => (
         <div className="flex items-center gap-2">
-          <Progress value={row.original.detectionRate} className="h-1.5 w-20" />
+          <Progress value={clampRate(row.original.detectionRate) * 100} className="h-1.5 w-20" />
           <span className="text-xs tabular-nums text-muted-foreground">
-            {row.original.detectionRate}%
+            {formatRate(row.original.detectionRate)}
           </span>
         </div>
       ),
     },
     {
       accessorKey: 'preventionRate',
+      meta: { kind: 'number' },
       header: ({ column }) => (
         <DataTableColumnHeader
           column={column}
@@ -213,15 +229,16 @@ function getMitreColumns(t: TFn): ColumnDef<MitreCoverage>[] {
       ),
       cell: ({ row }) => (
         <div className="flex items-center gap-2">
-          <Progress value={row.original.preventionRate} className="h-1.5 w-20" />
+          <Progress value={clampRate(row.original.preventionRate) * 100} className="h-1.5 w-20" />
           <span className="text-xs tabular-nums text-muted-foreground">
-            {row.original.preventionRate}%
+            {formatRate(row.original.preventionRate)}
           </span>
         </div>
       ),
     },
     {
       accessorKey: 'simulationCount',
+      meta: { kind: 'number' },
       header: ({ column }) => (
         <DataTableColumnHeader
           column={column}
@@ -246,7 +263,7 @@ function RecordResultAction({ ct }: { ct: ControlTest }) {
   const { t } = useTranslation()
   const [recordOpen, setRecordOpen] = useState(false)
   return (
-    <Can permission={Permission.PentestWrite}>
+    <Can route="PATCH /api/v1/control-tests/{id}/result">
       <Button
         iconOnlyBelow="sm"
         variant="ghost"
@@ -270,6 +287,7 @@ function getControlColumns(t: TFn): ColumnDef<ControlTest>[] {
   return [
     {
       accessorKey: 'name',
+      meta: { kind: 'name' },
       header: ({ column }) => (
         <DataTableColumnHeader
           column={column}
@@ -285,6 +303,7 @@ function getControlColumns(t: TFn): ColumnDef<ControlTest>[] {
     },
     {
       accessorKey: 'framework',
+      meta: { kind: 'status' },
       header: ({ column }) => (
         <DataTableColumnHeader
           column={column}
@@ -295,6 +314,7 @@ function getControlColumns(t: TFn): ColumnDef<ControlTest>[] {
     },
     {
       accessorKey: 'category',
+      meta: { kind: 'status' },
       header: ({ column }) => (
         <DataTableColumnHeader
           column={column}
@@ -310,6 +330,7 @@ function getControlColumns(t: TFn): ColumnDef<ControlTest>[] {
     },
     {
       accessorKey: 'risk_level',
+      meta: { kind: 'severity' },
       header: ({ column }) => (
         <DataTableColumnHeader
           column={column}
@@ -327,6 +348,7 @@ function getControlColumns(t: TFn): ColumnDef<ControlTest>[] {
     },
     {
       accessorKey: 'status',
+      meta: { kind: 'status' },
       header: ({ column }) => (
         <DataTableColumnHeader
           column={column}
@@ -337,6 +359,7 @@ function getControlColumns(t: TFn): ColumnDef<ControlTest>[] {
     },
     {
       accessorKey: 'last_tested_at',
+      meta: { kind: 'date' },
       header: ({ column }) => (
         <DataTableColumnHeader
           column={column}
@@ -397,8 +420,13 @@ function RecordResultDialog({
       setEvidence('')
       setNotes('')
       setStatus('pass')
-    } catch {
-      toast.error(t('validation.controlTesting.recordFailed', 'Could not record the test result'))
+    } catch (err) {
+      toast.error(
+        getErrorMessage(
+          err,
+          t('validation.controlTesting.recordFailed', 'Could not record the test result')
+        )
+      )
     }
   }
 
@@ -543,6 +571,10 @@ function CreateControlTestDialog({ open, onOpenChange, onSuccess }: CreateContro
   const [expectedResult, setExpectedResult] = useState('')
 
   const { trigger: createControlTest, isMutating } = useCreateControlTest()
+  // A missing value is said under its field, both at once, in the person's
+  // language (never the browser's own bubble, never a toast).
+  const [missing, setMissing] = useState<{ name?: string; framework?: string }>({})
+  const formRef = useRef<HTMLFormElement>(null)
 
   function resetForm() {
     setName('')
@@ -554,12 +586,22 @@ function CreateControlTestDialog({ open, onOpenChange, onSuccess }: CreateContro
     setRiskLevel('medium')
     setTestProcedure('')
     setExpectedResult('')
+    setMissing({})
   }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault()
-    if (!name || !framework) {
-      toast.error(t('validation.controlTesting.required', 'Name and framework are required'))
+    const problems = {
+      name: name.trim()
+        ? undefined
+        : t('validation.controlTesting.nameRequired', 'Give the control test a name.'),
+      framework: framework
+        ? undefined
+        : t('validation.controlTesting.frameworkRequired', 'Choose a framework.'),
+    }
+    if (problems.name || problems.framework) {
+      setMissing(problems)
+      focusFirstInvalid(formRef.current)
       return
     }
     try {
@@ -583,8 +625,13 @@ function CreateControlTestDialog({ open, onOpenChange, onSuccess }: CreateContro
       onSuccess()
       onOpenChange(false)
       resetForm()
-    } catch {
-      toast.error(t('validation.controlTesting.createFailed', 'Failed to create control test'))
+    } catch (err) {
+      toast.error(
+        getErrorMessage(
+          err,
+          t('validation.controlTesting.createFailed', 'Failed to create control test')
+        )
+      )
     }
   }
 
@@ -601,7 +648,7 @@ function CreateControlTestDialog({ open, onOpenChange, onSuccess }: CreateContro
           </DialogDescription>
         </DialogHeader>
 
-        <DialogForm onSubmit={handleSubmit}>
+        <DialogForm ref={formRef} noValidate onSubmit={handleSubmit}>
           <DialogBody className="space-y-4">
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div className="col-span-2 space-y-2">
@@ -611,21 +658,37 @@ function CreateControlTestDialog({ open, onOpenChange, onSuccess }: CreateContro
                 <Input
                   id="ct-name"
                   value={name}
-                  onChange={(e) => setName(e.target.value)}
+                  onChange={(e) => {
+                    setName(e.target.value)
+                    setMissing((m) => ({ ...m, name: undefined }))
+                  }}
                   placeholder={t(
                     'validation.controlTesting.field.namePlaceholder',
                     'e.g. MFA enforcement test'
                   )}
-                  required
+                  aria-required
+                  {...fieldErrorProps('ct-name', missing.name).control}
                 />
+                <FieldError {...fieldErrorProps('ct-name', missing.name).message} />
               </div>
 
               <div className="space-y-2">
                 <Label htmlFor="ct-framework">
                   {t('validation.controlTesting.field.framework', 'Framework *')}
                 </Label>
-                <Select value={framework} onValueChange={setFramework} required>
-                  <SelectTrigger id="ct-framework" className="w-full">
+                <Select
+                  value={framework}
+                  onValueChange={(v) => {
+                    setFramework(v)
+                    setMissing((m) => ({ ...m, framework: undefined }))
+                  }}
+                >
+                  <SelectTrigger
+                    id="ct-framework"
+                    className="w-full"
+                    aria-required
+                    {...fieldErrorProps('ct-framework', missing.framework).control}
+                  >
                     <SelectValue
                       placeholder={t(
                         'validation.controlTesting.field.frameworkPlaceholder',
@@ -643,6 +706,7 @@ function CreateControlTestDialog({ open, onOpenChange, onSuccess }: CreateContro
                     ))}
                   </SelectContent>
                 </Select>
+                <FieldError {...fieldErrorProps('ct-framework', missing.framework).message} />
               </div>
 
               <div className="space-y-2">
@@ -802,6 +866,7 @@ export default function ControlTestingPage() {
   const mitreColumns = useMemo(() => getMitreColumns(t), [t])
   const controlColumns = useMemo(() => getControlColumns(t), [t])
   const [dialogOpen, setDialogOpen] = useState(false)
+  const createGate = useRouteGate('POST /api/v1/control-tests')
   // The metric tiles filter the controls list; the value lives in the URL so a view can be linked.
   const [statusParam, setStatusParam] = useUrlFilter('status', 'all')
   const statusFilter: ControlStatusFilter = CONTROL_STATUS_FILTERS.includes(
@@ -827,15 +892,7 @@ export default function ControlTestingPage() {
 
   // Derive summary stats from test list
   const summaryStats = useMemo(() => {
-    const tests = testsData?.data ?? []
-    const total = tests.length
-    const passed = tests.filter((t) => t.status === 'pass').length
-    const failed = tests.filter((t) => t.status === 'fail').length
-    const untested = tests.filter((t) => t.status === 'untested').length
-    const tested = passed + failed
-    // Nothing tested yet: there is no coverage figure to show, not 0%.
-    const coveragePct = tested > 0 ? Math.round((tested / total) * 100) : null
-    return { total, passed, failed, untested, coveragePct }
+    return summarizeControlTests(testsData?.data ?? [])
   }, [testsData])
 
   // Derive MITRE coverage from simulations
@@ -847,20 +904,18 @@ export default function ControlTestingPage() {
       const existing = byTechnique.get(sim.mitre_technique_id)
       if (existing) {
         const n = existing.simulationCount
-        existing.detectionRate = Math.round(
-          (existing.detectionRate * n + sim.detection_rate * 100) / (n + 1)
-        )
-        existing.preventionRate = Math.round(
-          (existing.preventionRate * n + sim.prevention_rate * 100) / (n + 1)
-        )
+        existing.detectionRate =
+          (existing.detectionRate * n + clampRate(sim.detection_rate)) / (n + 1)
+        existing.preventionRate =
+          (existing.preventionRate * n + clampRate(sim.prevention_rate)) / (n + 1)
         existing.simulationCount += 1
       } else {
         byTechnique.set(sim.mitre_technique_id, {
           techniqueId: sim.mitre_technique_id,
           techniqueName: sim.mitre_technique_name,
           tactic: sim.mitre_tactic,
-          detectionRate: Math.round(sim.detection_rate * 100),
-          preventionRate: Math.round(sim.prevention_rate * 100),
+          detectionRate: clampRate(sim.detection_rate),
+          preventionRate: clampRate(sim.prevention_rate),
           simulationCount: 1,
         })
       }
@@ -920,15 +975,29 @@ export default function ControlTestingPage() {
             'Track whether your security controls pass their tests, framework by framework.'
           )}
         >
-          <Button iconOnlyBelow="sm" size="sm" onClick={() => setDialogOpen(true)}>
+          {/* Off, with the reason, for a person who may not add one: the form
+              must not be filled and then refused. */}
+          <GatedButton
+            allowed={createGate.allowed}
+            reason={createGate.reason}
+            iconOnlyBelow="sm"
+            size="sm"
+            onClick={() => setDialogOpen(true)}
+          >
             <Plus className="h-4 w-4 sm:me-2" />
             <span className="sr-only sm:not-sr-only">
               {t('validation.controlTesting.add', 'Add control test')}
             </span>
-          </Button>
+          </GatedButton>
         </PageHeader>
 
-        <MetricStrip items={metrics} listFirst />
+        <MetricStrip
+          items={metrics}
+          listFirst
+          error={
+            testsError ? t('common.metricsFailed', 'Could not read these numbers.') : undefined
+          }
+        />
 
         {/* Validation coverage KPI: how much exposure has been re-checked. */}
         <ValidationCoverageCard />

@@ -266,6 +266,8 @@ export type AuthErrorResponse = {
   errors?: Record<string, string[]> // Field-specific errors
   /** The API's error code, when it sent one (e.g. SIGNUP_NOT_AVAILABLE). */
   code?: string
+  /** The API's Retry-After header (seconds or an HTTP date) on a rate-limit refusal. */
+  retryAfter?: string
 }
 
 /**

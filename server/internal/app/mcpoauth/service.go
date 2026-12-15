@@ -616,7 +616,7 @@ func (s *Service) exchangeCode(ctx context.Context, form url.Values, dpopProof s
 		// redemption issued.
 		if req.GrantID != nil {
 			if req.TenantID != nil {
-				_ = s.repo.RevokeGrant(ctx, *req.TenantID, *req.GrantID, mcpoauth.RevokedCodeReuse, now)
+				s.revokeGrant(ctx, *req.TenantID, *req.GrantID, mcpoauth.RevokedCodeReuse, now)
 			}
 		}
 		s.logAudit(ctx, idString(req.TenantID), idString(req.UserID), actor,
@@ -717,7 +717,7 @@ func (s *Service) refresh(ctx context.Context, form url.Values, dpopProof string
 	}
 	if ok, err := s.members.IsActiveMember(ctx, grant.TenantID, grant.UserID); err != nil || !ok {
 		if err == nil {
-			_ = s.repo.RevokeGrant(ctx, grant.TenantID, grant.ID, mcpoauth.RevokedMembershipGone, now)
+			s.revokeGrant(ctx, grant.TenantID, grant.ID, mcpoauth.RevokedMembershipGone, now)
 		}
 		return nil, invalid
 	}
@@ -739,7 +739,7 @@ func (s *Service) refresh(ctx context.Context, form url.Values, dpopProof string
 	}
 	if s.blockedReason(pol, grant.Client, grant.TenantID) != "" || !now.Before(grant.CreatedAt.Add(grantLifetime(pol))) ||
 		(pol.RequireDPoP && grant.DPoPJKT == "") || deviceRefused(pol, grant.Flow) {
-		_ = s.repo.RevokeGrant(ctx, grant.TenantID, grant.ID, mcpoauth.RevokedByPolicy, now)
+		s.revokeGrant(ctx, grant.TenantID, grant.ID, mcpoauth.RevokedByPolicy, now)
 		return nil, invalid
 	}
 	var narrowed []mcpoauth.Scope
@@ -771,7 +771,7 @@ func (s *Service) revokeForReuse(ctx context.Context, grant *mcpoauth.Grant, act
 	if grant == nil {
 		return
 	}
-	_ = s.repo.RevokeGrant(ctx, grant.TenantID, grant.ID, mcpoauth.RevokedRefreshReuse, now)
+	s.revokeGrant(ctx, grant.TenantID, grant.ID, mcpoauth.RevokedRefreshReuse, now)
 	s.logAudit(ctx, grant.TenantID.String(), grant.UserID.String(), actor,
 		auditapp.NewDeniedEvent(auditdom.ActionMCPRefreshReused, auditdom.ResourceTypeMCPGrant, grant.ID.String(), "refresh token reused").
 			WithResourceName(grant.Client.Name).
@@ -1032,5 +1032,14 @@ func (s *Service) logAudit(ctx context.Context, tenantID, userID string, actor A
 		TenantID: tenantID, ActorID: userID, ActorIP: actor.IP, UserAgent: actor.UserAgent, RequestID: actor.RequestID,
 	}, event); err != nil {
 		s.log.Warn("mcp oauth: audit", "error", err.Error())
+	}
+}
+
+// revokeGrant revokes a grant on a refused or reused credential. The request
+// is refused either way; a failed revocation is logged as an error because
+// the grant stays usable until it expires.
+func (s *Service) revokeGrant(ctx context.Context, tenantID, grantID shared.ID, reason string, now time.Time) {
+	if err := s.repo.RevokeGrant(ctx, tenantID, grantID, reason, now); err != nil {
+		s.log.Error("revoke grant failed", "grant_id", grantID.String(), "reason", reason, "error", logger.SanitizeError(err))
 	}
 }

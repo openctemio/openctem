@@ -158,16 +158,6 @@ func (s *Service) CreateTool(ctx context.Context, input CreateInput) (*tooldom.T
 	return t, nil
 }
 
-// GetTool retrieves a tool by ID.
-func (s *Service) GetTool(ctx context.Context, toolID string) (*tooldom.Tool, error) {
-	id, err := shared.IDFromString(toolID)
-	if err != nil {
-		return nil, fmt.Errorf("%w: invalid tool id", shared.ErrValidation)
-	}
-
-	return s.toolRepo.GetByID(ctx, id)
-}
-
 // GetToolByName retrieves a tool by name.
 func (s *Service) GetToolByName(ctx context.Context, tenantID, name string) (*tooldom.Tool, error) {
 	if name == "" {
@@ -226,240 +216,6 @@ func (s *Service) ListTools(ctx context.Context, input ListInput) (pagination.Re
 
 	page := pagination.New(input.Page, input.PerPage)
 	return s.toolRepo.List(ctx, filter, page)
-}
-
-// ListToolsByCapability lists tools by capability.
-func (s *Service) ListToolsByCapability(ctx context.Context, capability string) ([]*tooldom.Tool, error) {
-	if capability == "" {
-		return nil, fmt.Errorf("%w: capability is required", shared.ErrValidation)
-	}
-
-	return s.toolRepo.ListByCapability(ctx, capability)
-}
-
-// UpdateInput represents the input for updating a tool.
-type UpdateInput struct {
-	ToolID       string `json:"tool_id" validate:"required,uuid"`
-	TenantID     string `json:"-"` // set from the JWT tenant context, not the body
-	DisplayName  string `json:"display_name" validate:"max=100"`
-	Description  string `json:"description" validate:"max=1000"`
-	InstallCmd   string `json:"install_cmd" validate:"max=500"`
-	UpdateCmd    string `json:"update_cmd" validate:"max=500"`
-	VersionCmd   string `json:"version_cmd" validate:"max=500"`
-	VersionRegex string `json:"version_regex" validate:"max=200"`
-	// MinVersion is the oldest tool version the catalog accepts (a release
-	// version such as "3.2.0"; empty: no minimum).
-	MinVersion       string         `json:"min_version" validate:"max=50"`
-	ConfigSchema     map[string]any `json:"config_schema"`
-	DefaultConfig    map[string]any `json:"default_config"`
-	Capabilities     []string       `json:"capabilities" validate:"max=20,dive,max=50"`
-	SupportedTargets []string       `json:"supported_targets" validate:"max=10,dive,max=50"`
-	OutputFormats    []string       `json:"output_formats" validate:"max=10,dive,max=20"`
-	DocsURL          string         `json:"docs_url" validate:"omitempty,url,max=500"`
-	GithubURL        string         `json:"github_url" validate:"omitempty,url,max=500"`
-	LogoURL          string         `json:"logo_url" validate:"omitempty,url,max=500"`
-	Tags             []string       `json:"tags" validate:"max=20,dive,max=50"`
-}
-
-// UpdateTool updates an existing tool.
-func (s *Service) UpdateTool(ctx context.Context, input UpdateInput) (*tooldom.Tool, error) {
-	s.logger.Info("updating tool", "tool_id", input.ToolID)
-
-	t, err := s.GetTool(ctx, input.ToolID)
-	if err != nil {
-		return nil, err
-	}
-
-	// Tenant scoping: a tenant may only manage its OWN custom tools. Platform/
-	// builtin tools are not tenant-editable — without this a tenant admin could
-	// rewrite a shared scanner's install/version command (executed by sensors
-	// across all tenants) or tamper with another tenant's custom tool.
-	tenantID, err := shared.IDFromString(input.TenantID)
-	if err != nil {
-		return nil, fmt.Errorf("%w: invalid tenant id", shared.ErrValidation)
-	}
-	if err := t.CanManage(tenantID); err != nil {
-		return nil, err
-	}
-
-	if err := t.Update(input.DisplayName, input.Description, input.InstallCmd, input.UpdateCmd, input.DefaultConfig); err != nil {
-		return nil, err
-	}
-
-	// Update additional fields
-	t.VersionCmd = input.VersionCmd
-	t.VersionRegex = input.VersionRegex
-	if t.MinVersion, err = minVersionOf(input.MinVersion); err != nil {
-		return nil, err
-	}
-	t.DocsURL = input.DocsURL
-	t.GithubURL = input.GithubURL
-	t.LogoURL = input.LogoURL
-
-	if input.ConfigSchema != nil {
-		t.ConfigSchema = input.ConfigSchema
-	}
-	if input.Capabilities != nil {
-		t.Capabilities = input.Capabilities
-	}
-	if input.SupportedTargets != nil {
-		t.SupportedTargets = input.SupportedTargets
-	}
-	if input.OutputFormats != nil {
-		t.OutputFormats = input.OutputFormats
-	}
-	if input.Tags != nil {
-		t.Tags = input.Tags
-	}
-
-	if err := s.toolRepo.Update(ctx, t); err != nil {
-		return nil, err
-	}
-
-	return t, nil
-}
-
-// DeleteTool deletes a tool from the registry.
-// Before deleting, cascade deactivates any active scan workflows that use this tool.
-func (s *Service) DeleteTool(ctx context.Context, tenantID, toolID string) error {
-	s.logger.Info("deleting tool", "tool_id", toolID)
-
-	t, err := s.GetTool(ctx, toolID)
-	if err != nil {
-		return err
-	}
-
-	// Tenant scoping (see UpdateTool): only the owning tenant may delete its
-	// custom tools; platform/builtin tools are not tenant-deletable.
-	tid, err := shared.IDFromString(tenantID)
-	if err != nil {
-		return fmt.Errorf("%w: invalid tenant id", shared.ErrValidation)
-	}
-	if err := t.CanManage(tid); err != nil {
-		return err
-	}
-
-	if err := t.CanDelete(); err != nil {
-		return err
-	}
-
-	// Cascade deactivate scan workflows using this tool before deletion
-	if s.scanWorkflowDeactivator != nil {
-		count, scanWorkflowIDs, err := s.scanWorkflowDeactivator.DeactivateScanWorkflowsByTool(ctx, tid, t.Name)
-		if err != nil {
-			s.logger.Warn("failed to deactivate pipelines before tool deletion",
-				"tool_id", toolID,
-				"tool_name", t.Name,
-				"error", err)
-			// Don't fail the deletion - log and continue
-		} else if count > 0 {
-			s.logger.Info("cascade deactivated pipelines before tool deletion",
-				"tool_id", toolID,
-				"tool_name", t.Name,
-				"deactivated_count", count,
-				"scan_workflow_ids", scanWorkflowIDs)
-		}
-	}
-
-	return s.toolRepo.Delete(ctx, t.ID)
-}
-
-// ActivateTool activates a tool. tenantID scopes the mutation: like UpdateTool
-// and DeleteTool it enforces CanManage, so a tenant can only (de)activate its
-// own custom tools and never a platform tool or another tenant's tool.
-func (s *Service) ActivateTool(ctx context.Context, tenantID, toolID string) (*tooldom.Tool, error) {
-	s.logger.Info("activating tool", "tool_id", toolID)
-
-	t, err := s.GetTool(ctx, toolID)
-	if err != nil {
-		return nil, err
-	}
-
-	tid, err := shared.IDFromString(tenantID)
-	if err != nil {
-		return nil, fmt.Errorf("%w: invalid tenant id", shared.ErrValidation)
-	}
-	if err := t.CanManage(tid); err != nil {
-		return nil, err
-	}
-
-	t.Activate()
-
-	if err := s.toolRepo.Update(ctx, t); err != nil {
-		return nil, err
-	}
-
-	return t, nil
-}
-
-// DeactivateTool deactivates a tool.
-// Also cascade deactivates any active scan workflows that use this tool.
-func (s *Service) DeactivateTool(ctx context.Context, tenantID, toolID string) (*tooldom.Tool, error) {
-	s.logger.Info("deactivating tool", "tool_id", toolID)
-
-	t, err := s.GetTool(ctx, toolID)
-	if err != nil {
-		return nil, err
-	}
-
-	tid, err := shared.IDFromString(tenantID)
-	if err != nil {
-		return nil, fmt.Errorf("%w: invalid tenant id", shared.ErrValidation)
-	}
-	if err := t.CanManage(tid); err != nil {
-		return nil, err
-	}
-
-	// Cascade deactivate scan workflows using this tool
-	if s.scanWorkflowDeactivator != nil {
-		count, scanWorkflowIDs, err := s.scanWorkflowDeactivator.DeactivateScanWorkflowsByTool(ctx, tid, t.Name)
-		if err != nil {
-			s.logger.Warn("failed to deactivate pipelines for tool",
-				"tool_id", toolID,
-				"tool_name", t.Name,
-				"error", err)
-			// Don't fail the tool deactivation - log and continue
-		} else if count > 0 {
-			s.logger.Info("cascade deactivated pipelines for tool",
-				"tool_id", toolID,
-				"tool_name", t.Name,
-				"deactivated_count", count,
-				"scan_workflow_ids", scanWorkflowIDs)
-		}
-	}
-
-	t.Deactivate()
-
-	if err := s.toolRepo.Update(ctx, t); err != nil {
-		return nil, err
-	}
-
-	return t, nil
-}
-
-// UpdateToolVersionInput represents the input for updating tool version.
-type UpdateToolVersionInput struct {
-	ToolID         string `json:"tool_id" validate:"required,uuid"`
-	CurrentVersion string `json:"current_version" validate:"max=50"`
-	LatestVersion  string `json:"latest_version" validate:"max=50"`
-}
-
-// UpdateToolVersion updates the version information of a tool.
-func (s *Service) UpdateToolVersion(ctx context.Context, input UpdateToolVersionInput) (*tooldom.Tool, error) {
-	s.logger.Info("updating tool version", "tool_id", input.ToolID, "current", input.CurrentVersion, "latest", input.LatestVersion)
-
-	t, err := s.GetTool(ctx, input.ToolID)
-	if err != nil {
-		return nil, err
-	}
-
-	t.SetVersion(input.CurrentVersion, input.LatestVersion)
-
-	if err := s.toolRepo.Update(ctx, t); err != nil {
-		return nil, err
-	}
-
-	return t, nil
 }
 
 // =============================================================================
@@ -761,7 +517,7 @@ func (s *Service) UpdateCustomTool(ctx context.Context, input UpdateCustomToolIn
 		t.Tags = input.Tags
 	}
 
-	if err := s.toolRepo.Update(ctx, t); err != nil {
+	if err := s.toolRepo.UpdateTenantTool(ctx, tenantID, t); err != nil {
 		return nil, err
 	}
 
@@ -838,7 +594,7 @@ func (s *Service) ActivateCustomTool(ctx context.Context, tenantID, toolID strin
 
 	t.Activate()
 
-	if err := s.toolRepo.Update(ctx, t); err != nil {
+	if err := s.toolRepo.UpdateTenantTool(ctx, tid, t); err != nil {
 		return nil, err
 	}
 
@@ -886,7 +642,7 @@ func (s *Service) DeactivateCustomTool(ctx context.Context, tenantID, toolID str
 
 	t.Deactivate()
 
-	if err := s.toolRepo.Update(ctx, t); err != nil {
+	if err := s.toolRepo.UpdateTenantTool(ctx, tid, t); err != nil {
 		return nil, err
 	}
 
@@ -987,7 +743,7 @@ func (s *Service) GetEffectiveToolConfig(ctx context.Context, tenantID, toolID s
 // not-found, the same as a tool that does not exist, so its existence, its
 // definition and its default config never cross the tenant boundary.
 func (s *Service) visibleTool(ctx context.Context, tenantID, toolID shared.ID) (*tooldom.Tool, error) {
-	t, err := s.toolRepo.GetByID(ctx, toolID)
+	t, err := s.toolRepo.GetVisibleToTenant(ctx, tenantID, toolID)
 	if err != nil {
 		return nil, err
 	}

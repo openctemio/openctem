@@ -93,7 +93,7 @@ describe('SignupPolicyForm', () => {
     render(<SignupPolicyForm policy={SEEDED} canEdit={false} onSaved={vi.fn()} />)
     expect(screen.queryByRole('button', { name: 'Save changes' })).not.toBeInTheDocument()
     expect(screen.getByRole('radio', { name: /anyone who signs up/i })).toBeDisabled()
-    expect(screen.getByText(/only a super admin can change it/i)).toBeInTheDocument()
+    expect(screen.getByText(/only a platform owner can change it/i)).toBeInTheDocument()
   })
 
   it('saves with the authenticator code and the version it read', async () => {
@@ -121,6 +121,32 @@ describe('SignupPolicyForm', () => {
       })
     )
     await waitFor(() => expect(onSaved).toHaveBeenCalled())
+  })
+
+  it('the request switch is off limits, with the reason, while organizations are self-service', () => {
+    const open: SignupPolicyResponse = {
+      ...SEEDED,
+      mode: 'self_service',
+      effective_mode: 'self_service',
+      accounts: 'open',
+      effective_accounts: 'open',
+      request_access: true,
+    }
+    render(<SignupPolicyForm policy={open} canEdit onSaved={vi.fn()} />)
+    const toggle = screen.getByRole('switch', { name: /let people request access/i })
+    // The stored choice is shown, not changed.
+    expect(toggle).toBeChecked()
+    expect(toggle).toBeDisabled()
+    expect(toggle).toHaveAccessibleDescription(/has no effect while anyone who signs up/i)
+    // No unsaved change comes from the lock itself.
+    expect(screen.queryByRole('button', { name: 'Save changes' })).toBeNull()
+  })
+
+  it('the request switch works while only administrators create organizations', () => {
+    render(<SignupPolicyForm policy={SEEDED} canEdit onSaved={vi.fn()} />)
+    const toggle = screen.getByRole('switch', { name: /let people request access/i })
+    expect(toggle).toBeEnabled()
+    expect(toggle).toHaveAccessibleDescription(/requests wait for an administrator/i)
   })
 
   it('the personal organization switch needs self-service and is saved', async () => {

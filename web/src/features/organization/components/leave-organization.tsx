@@ -5,6 +5,7 @@ import { LogOut } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { ConfirmDialog } from '@/components/confirm-dialog'
+import Link from '@/components/link'
 import { Button } from '@/components/ui/button'
 import { useTenant } from '@/context/tenant-provider'
 import { useTranslation } from '@/context/i18n-provider'
@@ -74,7 +75,15 @@ export function LeaveOrganization() {
         title={t('org.leave.title')}
         description={soleOwner ? t('org.leave.soleOwner') : t('org.leave.desc')}
         actions={
-          soleOwner ? undefined : (
+          soleOwner ? (
+            // The way to what the sentence asks for: ownership moves from a
+            // member's row on the Members page.
+            <Button asChild variant="outline" size="sm">
+              <Link href="/settings/members">
+                {t('org.leave.transferLink', 'Transfer ownership')}
+              </Link>
+            </Button>
+          ) : (
             <Button
               variant="outline"
               size="sm"

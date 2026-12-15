@@ -162,6 +162,9 @@ export function isTransientApiError(error: ApiClientError): boolean {
  * }
  * ```
  */
+/** The one toast every server failure shares (sonner replaces it in place). */
+export const SERVER_ERROR_TOAST_ID = 'api-server-error'
+
 export function handleApiError(
   error: unknown,
   options: {
@@ -271,7 +274,11 @@ export function handleApiError(
         description: message,
       })
     } else if (apiError.isServerError()) {
+      // One toast for server failures, which each further one replaces: a
+      // page whose reads fail (and SWR retries) stacked one per attempt and
+      // covered the page; each panel shows its own error with Retry.
       toast.error(t('errors.title.server', 'Server error'), {
+        id: SERVER_ERROR_TOAST_ID,
         description: message,
       })
     } else {

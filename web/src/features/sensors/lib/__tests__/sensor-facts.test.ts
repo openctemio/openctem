@@ -89,6 +89,11 @@ describe('sensorFacts', () => {
     expect(sensorReason(facts(fresh))).toBeUndefined()
   })
 
+  it('says nothing about when it was added when that time is not a real time', () => {
+    const odd = sensor({ last_seen_at: undefined, created_at: '1970-01-01T00:00:00Z' })
+    expect(facts(odd).map((f) => f.key)).not.toContain('never')
+  })
+
   it('skips what the Version column already says', () => {
     const s = sensor({ version: 'v0.1.0', version_status: 'unsupported' })
     expect(sensorReason(facts(s))?.key).toBe('unsupported')

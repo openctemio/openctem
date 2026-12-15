@@ -505,7 +505,7 @@ func (h *ScopeHandler) UpdateIntrusiveSettings(w http.ResponseWriter, r *http.Re
 	}
 	if id, err := shared.IDFromString(tenantID); err == nil {
 		h.service.NotifyAdminsMsg(ctx, id, "Intrusive scope settings changed",
-			"An owner changed how long intrusive (t2) scope entries may last to "+out.T2Duration()+". Reason: "+strings.TrimSpace(req.Reason),
+			t2DurationText(out.T2Duration(), strings.TrimSpace(req.Reason)),
 			t2DurationMessage(out.T2Duration(), strings.TrimSpace(req.Reason)))
 	}
 	resp, err := h.settingsResponse(ctx, tenantID, *out)

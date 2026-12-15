@@ -1062,7 +1062,7 @@ func (r *SensorRepository) scanSensorRow(row sensorRowScanner) (*sensor.Sensor, 
 		manifestPosture  []byte
 	)
 
-	err := row.Scan(
+	err := scanNullAsZero(row,
 		&id,
 		&tenantID,
 		&a.Name,
@@ -1586,7 +1586,9 @@ SELECT category, key, value FROM (
 	for rows.Next() {
 		var category, key string
 		var value float64
-		if err := rows.Scan(&category, &key, &value); err != nil {
+		// A grouped column that is NULL on some sensor (execution_mode,
+		// status, ...) yields a NULL key: counted under "".
+		if err := scanNullAsZero(rows, &category, &key, &value); err != nil {
 			return nil, fmt.Errorf("failed to scan tenant sensor stats row: %w", err)
 		}
 		switch category {

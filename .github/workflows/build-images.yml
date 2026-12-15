@@ -315,25 +315,22 @@ jobs:
           cache-from: type=registry,ref=${{ env.REGISTRY }}/web:buildcache
       - name: Attest api
         if: steps.api.outputs.digest != ''
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        uses: ./.github/actions/attest-provenance
         with:
           subject-name: ${{ env.REGISTRY }}/api
           subject-digest: ${{ steps.api.outputs.digest }}
-          push-to-registry: true
       - name: Attest web
         if: steps.web.outputs.digest != ''
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        uses: ./.github/actions/attest-provenance
         with:
           subject-name: ${{ env.REGISTRY }}/web
           subject-digest: ${{ steps.web.outputs.digest }}
-          push-to-registry: true
       - name: Attest console
         if: steps.console.outputs.digest != ''
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        uses: ./.github/actions/attest-provenance
         with:
           subject-name: ${{ env.REGISTRY }}/console
           subject-digest: ${{ steps.console.outputs.digest }}
-          push-to-registry: true
 
   # The all-in-one image is assembled FROM the three component images, pulled by
   # digest, so it is built after them.
@@ -401,11 +398,10 @@ jobs:
           sbom: false
       - name: Attest all-in-one
         if: steps.b.outputs.digest != ''
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        uses: ./.github/actions/attest-provenance
         with:
           subject-name: ${{ env.REGISTRY }}/allinone
           subject-digest: ${{ steps.b.outputs.digest }}
-          push-to-registry: true
 
   # The digests every caller uses. Verifies again after the builds, so a caller
   # only ever gets an image whose attestation checks out.

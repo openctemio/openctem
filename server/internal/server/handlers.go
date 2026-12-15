@@ -243,7 +243,11 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	}
 	adminConsoleSvc.SetInvitationMailer(adminInvitationMailer{email: svc.Email})
 	adminConsoleSvc.SetRosterChangeNotifier(rosterChangeMailer{email: svc.Email, appName: cfg.Brand.DisplayName(), log: log})
-	// Console security keys (RFC-078): the relying party is the console origin.
+	// Recovery codes and the console MFA policy need only the factor store;
+	// security keys (RFC-078) also need the console origin as relying party.
+	if repos.AdminFactor != nil && repos.PlatformSetting != nil {
+		adminConsoleSvc.SetFactorStore(repos.AdminFactor, repos.PlatformSetting)
+	}
 	if cfg.AdminPublicURL != "" && repos.AdminFactor != nil && repos.PlatformSetting != nil {
 		rp, err := adminconsole.NewConsoleWebAuthn(adminconsole.WebAuthnConfig{
 			PublicURL: cfg.AdminPublicURL, DisplayName: cfg.Brand.DisplayName() + " Admin",
@@ -476,10 +480,16 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	jiraWebhookHandler.SetGitHubTicketService(svc.GitHubTicket)
 	jiraWebhookHandler.SetAuditService(svc.Audit)
 	jiraWebhookHandler.SetCreatePolicy(svc.TicketPolicy)
+	if svc.TicketRoutes != nil {
+		jiraWebhookHandler.SetTicketRoutes(svc.TicketRoutes)
+	}
 	var ticketMappingHandler *handler.TicketMappingHandler
 	if svc.TicketMapping != nil {
 		ticketMappingHandler = handler.NewTicketMappingHandler(svc.TicketMapping, svc.Audit, log)
 		ticketMappingHandler.SetCreatePolicy(svc.TicketPolicy)
+		if svc.TicketRoutes != nil {
+			ticketMappingHandler.SetTicketRoutes(svc.TicketRoutes)
+		}
 	}
 	// Inbound Jira deliveries: the integration in the URL and its own secret
 	// authenticate them; replays are ignored for 24 hours (all replicas).
@@ -1020,7 +1030,7 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	handlers.Asset.SetLiveness(postgres.NewAssetLivenessRepository(deps.DB))
 	if svc.ActiveGate != nil {
 		// Triage fields on list rows: the dispatcher's own gate (research/124).
-		handlers.Asset.SetTriage(svc.ActiveGate, repos.Attribution, svc.Scope)
+		handlers.Asset.SetTriage(svc.ActiveGate, repos.Attribution, svc.Scope, svc.ActiveGate)
 		handlers.Asset.SetMonitoring(svc.ActiveGate, repos.Asset)
 		handlers.Exposure.SetItemsView(svc.ActiveGate)
 	}
@@ -1192,7 +1202,9 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	if svc.ScanGovernance != nil {
 		handlers.ScanGovernance = handler.NewScanGovernanceHandler(svc.ScanGovernance, log)
 		if handlers.Scan != nil {
-			handlers.Scan.SetApprovals(handler.NewScanApprovalHandler(svc.ScanGovernance, log))
+			approvals := handler.NewScanApprovalHandler(svc.ScanGovernance, log)
+			approvals.SetActorNamer(postgres.NewScopeActorRepository(deps.DB))
+			handlers.Scan.SetApprovals(approvals)
 		}
 	}
 	// The sign-up policy exists with local auth (InitAuthServices).
@@ -1213,6 +1225,10 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		}
 		sys := newSystemCollector(cfg, deps.DB.DB, ping, svc.VersionCheck)
 		handlers.AdminSystem = handler.NewAdminSystemHandler(sys.Collect)
+	}
+	if handlers.AdminKeys == nil {
+		keys := newKeyInventory(cfg, svc, repos, deps.DB, platformCA)
+		handlers.AdminKeys = handler.NewAdminKeysHandler(keys.Build)
 	}
 	handlers.SensorV3 = newSensorV3Server(cfg, repos, svc, deps.RedisClient, handlers.SensorResultsV2, log)
 	if handlers.AdminOperations != nil {
@@ -2216,6 +2232,14 @@ func newSensorPairingHandler(svc *Services, log *logger.Logger) *handler.SensorP
 	return handler.NewSensorPairingHandler(svc.SensorPairing, svc.Sensor, log)
 }
 
+// emailDeliveryAvailable is whether this server sends account and invitation
+// e-mail: local auth is on (the condition the local auth handler is built
+// under) and the e-mail service has a configured sender. GET /auth/providers
+// answers the same through the local auth handler built from these services.
+func emailDeliveryAvailable(svc *Services) bool {
+	return svc != nil && svc.Auth != nil && svc.Session != nil && svc.Email != nil && svc.Email.IsConfigured()
+}
+
 // bootstrapSession wires the session parts of GET /me/bootstrap to the same
 // code that serves /users/me, /users/me/tenants, /notifications/unread-count,
 // /easm/candidates, the pending count of /approvals, /me/pins and the organization
@@ -2279,9 +2303,11 @@ func bootstrapSession(cfg *config.Config, svc *Services, h routes.Handlers) hand
 		return mode
 	}
 	// The same answer as GET /auth/providers (routes/auth.go): a server
-	// without local auth reports no email delivery.
-	localAuth := h.LocalAuth
-	boot.EmailDelivery = func() bool { return localAuth != nil && localAuth.EmailDeliveryAvailable() }
+	// without local auth reports no email delivery. Read from the services,
+	// not from h.LocalAuth: this runs before the local auth handler is built
+	// (h is a copy), so the captured handler was always nil and the app said
+	// "this server cannot send email" on a server that sends it.
+	boot.EmailDelivery = func() bool { return emailDeliveryAvailable(svc) }
 	return boot
 }
 

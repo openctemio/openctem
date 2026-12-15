@@ -207,7 +207,7 @@ func (s *Service) exchangeDeviceCode(ctx context.Context, form url.Values, dpopP
 		// A redeemed device code presented again: someone else holds a copy.
 		// Revoke what the first redemption issued (RFC 9700 §4.2.4 by analogy).
 		if req.GrantID != nil && req.TenantID != nil {
-			_ = s.repo.RevokeGrant(ctx, *req.TenantID, *req.GrantID, mcpoauth.RevokedCodeReuse, now)
+			s.revokeGrant(ctx, *req.TenantID, *req.GrantID, mcpoauth.RevokedCodeReuse, now)
 		}
 		s.logAudit(ctx, idString(req.TenantID), idString(req.UserID), actor,
 			auditapp.NewDeniedEvent(auditdom.ActionMCPCodeReused, auditdom.ResourceTypeMCPGrant, idString(req.GrantID), "device code reused").

@@ -16,14 +16,16 @@ import (
 )
 
 const (
-	auditExportCSV   = "csv"
-	auditExportJSONL = "jsonl"
+	auditExportMessageColumn = "message"
+	auditExportCSV           = "csv"
+	auditExportJSONL         = "jsonl"
 )
 
 // auditExportHeader is the column set of the export, in order.
 var auditExportHeader = []string{
 	"time", "action", "severity", "result", "actor_id", "actor_email",
 	"resource_type", "resource_id", "resource_name", "ip", "request_id", "changes",
+	auditExportMessageColumn, "metadata",
 }
 
 // auditExportLine is one JSON lines record: the CSV columns, with the changes
@@ -41,6 +43,8 @@ type auditExportLine struct {
 	IP           string         `json:"ip"`
 	RequestID    string         `json:"request_id"`
 	Changes      *audit.Changes `json:"changes,omitempty"`
+	Message      string         `json:"message"`
+	Metadata     map[string]any `json:"metadata,omitempty"`
 }
 
 func auditExportColumns(l *audit.AuditLog) auditExportLine {
@@ -56,6 +60,8 @@ func auditExportColumns(l *audit.AuditLog) auditExportLine {
 		IP:           l.ActorIP(),
 		RequestID:    l.RequestID(),
 		Changes:      l.Changes(),
+		Message:      l.Message(),
+		Metadata:     l.Metadata(),
 	}
 	if l.ActorID() != nil {
 		line.ActorID = l.ActorID().String()
@@ -71,8 +77,15 @@ func auditExportCSVRow(l *audit.AuditLog) []string {
 			changes = string(b)
 		}
 	}
+	metadata := ""
+	if len(c.Metadata) > 0 {
+		if b, err := json.Marshal(c.Metadata); err == nil {
+			metadata = string(b)
+		}
+	}
 	row := []string{c.Time, c.Action, c.Severity, c.Result, c.ActorID, c.ActorEmail,
-		c.ResourceType, c.ResourceID, c.ResourceName, c.IP, c.RequestID, changes}
+		c.ResourceType, c.ResourceID, c.ResourceName, c.IP, c.RequestID, changes,
+		c.Message, metadata}
 	for i := range row {
 		row[i] = csvSafe(row[i])
 	}

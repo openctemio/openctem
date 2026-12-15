@@ -340,13 +340,8 @@ func (h *SensorResultHandler) fail(w http.ResponseWriter, err error) {
 		apierror.New(http.StatusServiceUnavailable, "UNAVAILABLE", "The results quarantine is not configured.").WriteJSON(w)
 	case errors.Is(err, sensorresult.ErrAlreadyReviewed):
 		apierror.Conflict("The quarantined result was already accepted or discarded.").WriteJSON(w)
-	case errors.Is(err, shared.ErrNotFound):
-		apierror.NotFound("Quarantined result").WriteJSON(w)
-	case errors.Is(err, shared.ErrValidation):
-		apierror.BadRequest(err.Error()).WriteJSON(w)
 	default:
-		h.logger.Error("sensor results request failed", "error", logger.SanitizeError(err))
-		apierror.InternalError(err).WriteJSON(w)
+		apierror.WriteServiceError(w, h.logger, err, "Quarantined result")
 	}
 }
 

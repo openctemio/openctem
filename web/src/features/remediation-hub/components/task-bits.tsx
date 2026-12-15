@@ -3,6 +3,7 @@
 /** Small shared pieces of the remediation hub: state, deadline, progress. */
 
 import { useTranslation } from '@/context/i18n-provider'
+import { EmptyDue } from '@/features/shared/components/empty-due'
 import { TonePill } from '@/features/shared/components/tone-pill'
 import { StatusChip } from '@/features/shared/components/status-chip'
 import { ProgressCell } from '@/features/shared/components/progress-cell'
@@ -40,9 +41,7 @@ export function DeadlinePill({
   const { t } = useTranslation()
   const status = deadlineStatus(task.deadline)
   if (status === 'none' || !task.deadline) {
-    return (
-      <span className="text-muted-foreground text-xs">{t('remediationHub.deadline.none')}</span>
-    )
+    return <EmptyDue className="text-xs" />
   }
   const date = formatDate(new Date(task.deadline), {
     day: 'numeric',

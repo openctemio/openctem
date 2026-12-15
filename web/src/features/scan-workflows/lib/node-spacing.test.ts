@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { spreadOverlapping } from './node-spacing'
+import { spreadColumns, spreadOverlapping } from './node-spacing'
 
 const card = (id: string, x: number, y: number, height = 300) => ({
   id,
@@ -31,5 +31,27 @@ describe('spreadOverlapping', () => {
       10
     )
     expect(Object.fromEntries(moved)).toEqual({ b: 210, c: 320 })
+  })
+})
+
+describe('spreadColumns', () => {
+  const w = (id: string, x: number, y = 0, width = 280) => ({ id, x, y, width, height: 200 })
+
+  it('opens room for a connection label between columns saved 300 px apart', () => {
+    // A system template: 280 px cards at x 100, 400, 700 (the third column has two rows).
+    const moved = spreadColumns([w('a', 100), w('b', 400), w('c', 700), w('d', 700, 300)], 120)
+    expect(Object.fromEntries(moved)).toEqual({ b: 500, c: 900, d: 900 })
+  })
+
+  it('keeps columns that are already far enough apart, and wider gaps after a move', () => {
+    expect(spreadColumns([w('a', 0), w('b', 400), w('c', 800)], 120).size).toBe(0)
+    const moved = spreadColumns([w('a', 0), w('b', 300), w('c', 1000)], 120)
+    // b moves 100 right; c keeps its 420 px gap after b.
+    expect(Object.fromEntries(moved)).toEqual({ b: 400, c: 1100 })
+  })
+
+  it('treats a card a few px off a column as part of it', () => {
+    const moved = spreadColumns([w('a', 0), w('b', 300), w('c', 305, 300)], 120)
+    expect(Object.fromEntries(moved)).toEqual({ b: 400, c: 405 })
   })
 })

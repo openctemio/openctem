@@ -120,7 +120,7 @@ const STATE_LABEL: Record<AttributionState, [string, string]> = {
   needs_review: ['assets.attribution.state.needsReview', 'Needs review'],
   candidate: ['assets.attribution.state.candidate', 'Candidate'],
   dependency: ['assets.attribution.state.dependency', 'Dependency'],
-  monitor_only: ['assets.attribution.state.monitorOnly', 'Monitor only'],
+  monitor_only: ['assets.attribution.state.monitorOnly', 'Watch only'],
   rejected: ['assets.attribution.state.rejected', 'Not ours'],
 }
 

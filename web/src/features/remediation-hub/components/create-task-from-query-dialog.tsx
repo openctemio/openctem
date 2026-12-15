@@ -10,12 +10,13 @@
  * them, with a reason, out of a task they may change.
  */
 
-import { lazy, Suspense, useCallback, useEffect, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { Loader2 } from 'lucide-react'
 import { useTranslation } from '@/context/i18n-provider'
 import { Button } from '@/components/ui/button'
+import { DisabledReason } from '@/components/ui/disabled-reason'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
@@ -47,7 +48,11 @@ import {
 import { claimConflicts } from '../lib/claim-conflicts'
 import { ClaimConflictStep } from './claim-conflict-step'
 import { Skeleton } from '@/components/ui/skeleton'
-import { queryApi, type ParseResult } from '@/features/query/api/query-api'
+import { useMyUserId } from '@/hooks/use-my-user-id'
+import { queryApi, useQuerySchema, type ParseResult } from '@/features/query/api/query-api'
+import { useFilterLabels } from '@/features/findings/filters/use-filter-labels'
+import { describedWithLabels, taskTitleFromQuery } from '../lib/task-title'
+import { readBareCondition } from '@/features/query/lib/bare-condition'
 import { QueryPreviewPanel } from './query-preview-panel'
 import { apiMessage } from './suggestions-inbox'
 
@@ -64,7 +69,10 @@ function taskTextOf(parsed: ParseResult, typed: string): string {
   return parsed.valid && parsed.form === 'short' && parsed.query ? parsed.query : typed
 }
 
-export const DEFAULT_TASK_QUERY = 'findings where severity in (critical, high)'
+/** An example of the language, shown while the box is empty (never a value). */
+const QUERY_EXAMPLE = 'findings where severity in (critical, high)'
+/** Picked names listed before "and N more". */
+const SELECTION_LISTED = 5
 
 export function CreateTaskFromQueryDialog({
   open,
@@ -72,6 +80,7 @@ export function CreateTaskFromQueryDialog({
   initialQuery,
   initialTitle,
   ignoredFilters,
+  selectionNames,
 }: {
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -81,12 +90,25 @@ export function CreateTaskFromQueryDialog({
   initialTitle?: string
   /** List params that could not be carried into the query. */
   ignoredFilters?: string[]
+  /**
+   * What the person picked (CVE ids of selected rows): named in words at the
+   * top, with the query it became folded away as the advanced form (UX-129).
+   */
+  selectionNames?: string[]
 }) {
-  const { t } = useTranslation()
+  const { t, locale } = useTranslation()
+  // The words of the suggested title: the filter chips' own, and the field
+  // names the query schema knows (the editor loads the same schema).
+  const filterLabels = useFilterLabels()
+  const { data: schema } = useQuerySchema('findings', open)
+  const fieldPaths = useMemo(() => (schema?.fields ?? []).map((f) => f.path), [schema])
   const router = useRouter()
   const owners = useOwnerNames()
+  const me = useMyUserId()
   const revalidate = useRevalidateHub()
   const [query, setQuery] = useState('')
+  const picked = selectionNames ?? []
+  const [showQuery, setShowQuery] = useState(false)
   // The box takes the short form too; tasks store the long form the
   // server printed for it.
   const [parsed, setParsed] = useState<ParseResult | null>(null)
@@ -97,6 +119,9 @@ export function CreateTaskFromQueryDialog({
   const [preview, setPreview] = useState<QueryTaskPreview | null>(null)
   const [previewedText, setPreviewedText] = useState('')
   const [title, setTitle] = useState('')
+  // The title is the dialog's suggestion until the person types one (or the
+  // page that opened the dialog gave one): a suggestion follows each preview.
+  const [titleIsTheirs, setTitleIsTheirs] = useState(false)
   const [user, setUser] = useState(NONE)
   const [group, setGroup] = useState(NONE)
   const [deadline, setDeadline] = useState('')
@@ -109,12 +134,16 @@ export function CreateTaskFromQueryDialog({
 
   useEffect(() => {
     if (!open) return
-    setQuery(initialQuery?.trim() || DEFAULT_TASK_QUERY)
+    // No filter to start from: an empty box with an example as its
+    // placeholder. A real value there looked typed, and typing after it
+    // made a text the language cannot read.
+    setQuery(initialQuery?.trim() ?? '')
     setParsed(null)
     setChecked(null)
     setPreview(null)
     setPreviewedText('')
     setTitle(initialTitle?.trim() ?? '')
+    setTitleIsTheirs(!!initialTitle?.trim())
     setUser(NONE)
     setGroup(NONE)
     setDeadline('')
@@ -134,7 +163,13 @@ export function CreateTaskFromQueryDialog({
       setBusy('preview')
       setError(null)
       try {
-        const res = checkedText ?? (await queryApi.parse({ entity: 'findings', text: query }))
+        // A long-form condition typed without "findings where" is read as
+        // that condition, not as a search for its words.
+        const res = await readBareCondition(
+          'findings',
+          query,
+          checkedText ?? (await queryApi.parse({ entity: 'findings', text: query }))
+        )
         if (!res.valid) {
           setChecked(res)
           setPreview(null)
@@ -146,10 +181,34 @@ export function CreateTaskFromQueryDialog({
         setPreviewedText(query)
         setMove(new Set())
         setReason('')
-        if (!title.trim()) setTitle(t('remediationQuery.create.defaultTitle'))
+        // A name that says what the task fixes, from the query in words, so
+        // two query tasks are not both "Fix findings matching a query". It
+        // follows the latest preview until the person writes their own.
+        if (!titleIsTheirs || !title.trim()) {
+          // The conditions in the reader's language, in the filter chips'
+          // words (never a field's internal name). A query with no such
+          // sentence (an OR, a group) falls back to the server's English
+          // description for an English reader, with field names as labels,
+          // and to the plain default title in any other language.
+          // The description reads like the Explain panel ("Count of findings
+          // where ..."); a task fixes the findings, it does not count them.
+          const words = p.description?.trim().replace(/^count of\s+/i, '')
+          setTitle(
+            taskTitleFromQuery(res, t, locale, filterLabels) ??
+              (words && locale.startsWith('en')
+                ? t('remediationQuery.create.titleFrom', undefined, {
+                    query: describedWithLabels(words, fieldPaths, t),
+                  }).slice(0, 300)
+                : t('remediationQuery.create.defaultTitle'))
+          )
+        }
+        // The owner: the common owner of the findings when there is one,
+        // else the person creating the task (they can pick another).
         const s = p.suggested_assignee
         if (s?.user_id && user === NONE) setUser(s.user_id)
         else if (s?.group_id && group === NONE) setGroup(s.group_id)
+        else if (user === NONE && group === NONE && me && owners.users.some((u) => u.id === me))
+          setUser(me)
       } catch (err) {
         setPreview(null)
         setError(apiMessage(err, t('remediationQuery.create.previewFailed')))
@@ -157,7 +216,19 @@ export function CreateTaskFromQueryDialog({
         setBusy(null)
       }
     },
-    [group, query, t, title, user]
+    [
+      fieldPaths,
+      filterLabels,
+      group,
+      locale,
+      me,
+      owners.users,
+      query,
+      t,
+      title,
+      titleIsTheirs,
+      user,
+    ]
   )
 
   const stale = preview !== null && previewedText !== query
@@ -174,6 +245,34 @@ export function CreateTaskFromQueryDialog({
     title.trim().length > 0 &&
     capValid &&
     !moveNeedsReason
+  // The preview panel already explains "too many" and "no match" itself.
+  // Before the first preview the reason is said too: a greyed Create with no
+  // word was the complaint (UX-129). An out-of-date preview says so beside
+  // the Preview button already.
+  const blockerOnPage =
+    !canCreate && (preview === null || (!stale && !preview.too_many && preview.total > 0))
+  // Why Create is off, in the order a person fixes it.
+  const createBlocker = canCreate
+    ? undefined
+    : preview === null
+      ? t('remediationQuery.create.blocked.noPreview')
+      : stale
+        ? t('remediationQuery.create.stale')
+        : preview.too_many
+          ? t('remediationQuery.create.blocked.tooMany', undefined, { max: preview.max })
+          : preview.total === 0
+            ? t('remediationQuery.create.blocked.noMatch')
+            : preview.claimable === 0 && move.size === 0
+              ? t('remediationQuery.create.blocked.noneCanJoin')
+              : title.trim().length === 0
+                ? t('remediationQuery.create.blocked.noTitle')
+                : moveNeedsReason
+                  ? t('remediationQuery.create.blocked.moveReason')
+                  : !capValid
+                    ? t('remediationQuery.create.blocked.cap', undefined, {
+                        max: MAX_QUERY_TASK_FINDINGS,
+                      })
+                    : undefined
 
   const create = useCallback(async () => {
     if (!preview) return
@@ -252,7 +351,21 @@ export function CreateTaskFromQueryDialog({
           <DialogDescription>{t('remediationQuery.create.description')}</DialogDescription>
         </DialogHeader>
         <DialogBody className="space-y-5">
-          <div className="space-y-1.5">
+          {picked.length > 0 && (
+            <p className="text-sm" data-testid="query-task-selection">
+              {t('remediationQuery.create.selection', undefined, {
+                count: picked.length,
+                names:
+                  picked.slice(0, SELECTION_LISTED).join(', ') +
+                  (picked.length > SELECTION_LISTED
+                    ? t('remediationQuery.create.selectionMore', undefined, {
+                        count: picked.length - SELECTION_LISTED,
+                      })
+                    : ''),
+              })}
+            </p>
+          )}
+          <div className="space-y-1.5" hidden={picked.length > 0 && !showQuery}>
             <Label htmlFor="task-query">{t('remediationQuery.create.queryLabel')}</Label>
             <Suspense fallback={<Skeleton className="h-20 w-full" />}>
               <QueryInput
@@ -265,6 +378,9 @@ export function CreateTaskFromQueryDialog({
                 }}
                 onSubmit={(res) => void runPreview(res)}
                 checked={checked}
+                placeholder={t('remediationQuery.create.queryPlaceholder', undefined, {
+                  example: QUERY_EXAMPLE,
+                })}
                 multiline
               />
             </Suspense>
@@ -275,6 +391,8 @@ export function CreateTaskFromQueryDialog({
                 })}
               </p>
             )}
+          </div>
+          <div className="space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
               <Button
                 type="button"
@@ -292,6 +410,20 @@ export function CreateTaskFromQueryDialog({
                 <span className="text-muted-foreground text-xs">
                   {t('remediationQuery.create.stale')}
                 </span>
+              )}
+              {picked.length > 0 && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  aria-expanded={showQuery}
+                  aria-controls="task-query"
+                  onClick={() => setShowQuery((v) => !v)}
+                >
+                  {showQuery
+                    ? t('remediationQuery.create.hideQuery')
+                    : t('remediationQuery.create.showQuery')}
+                </Button>
               )}
             </div>
           </div>
@@ -323,7 +455,10 @@ export function CreateTaskFromQueryDialog({
                   id="query-task-title"
                   value={title}
                   maxLength={300}
-                  onChange={(e) => setTitle(e.target.value)}
+                  onChange={(e) => {
+                    setTitle(e.target.value)
+                    setTitleIsTheirs(e.target.value.trim().length > 0)
+                  }}
                 />
               </div>
               <div className="grid gap-4 sm:grid-cols-3">
@@ -431,6 +566,13 @@ export function CreateTaskFromQueryDialog({
               {error}
             </p>
           )}
+          {/* What is still missing before Create works, once a preview
+              exists: in words on the page, not only on hover. */}
+          {blockerOnPage && createBlocker && (
+            <p id="query-task-blocker" className="text-muted-foreground text-sm">
+              {createBlocker}
+            </p>
+          )}
         </DialogBody>
         <DialogFooter>
           <Button
@@ -440,10 +582,16 @@ export function CreateTaskFromQueryDialog({
           >
             {t('remediationQuery.create.cancel')}
           </Button>
-          <Button onClick={create} disabled={!canCreate || busy !== null}>
-            {busy === 'create' && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
-            {t('remediationQuery.create.submit')}
-          </Button>
+          <DisabledReason reason={createBlocker}>
+            <Button
+              onClick={create}
+              disabled={!canCreate || busy !== null}
+              aria-describedby={blockerOnPage ? 'query-task-blocker' : undefined}
+            >
+              {busy === 'create' && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
+              {t('remediationQuery.create.submit')}
+            </Button>
+          </DisabledReason>
         </DialogFooter>
       </DialogContent>
     </Dialog>

@@ -2100,17 +2100,6 @@ export const threatIntelEndpoints = {
    */
   syncStatus: (source: ThreatIntelSource) => `${API_BASE.THREAT_INTEL}/sync/${source}`,
 
-  /**
-   * Trigger sync. The API is POST /sync with the source in the body
-   * (empty/"all" = all sources); there is no per-source /trigger path.
-   */
-  triggerSync: () => `${API_BASE.THREAT_INTEL}/sync`,
-
-  /**
-   * Enable/disable sync for a source: PATCH /sync/{source} with { enabled }.
-   */
-  setSyncEnabled: (source: ThreatIntelSource) => `${API_BASE.THREAT_INTEL}/sync/${source}`,
-
   // ============================================
   // CVE ENRICHMENT
   // ============================================

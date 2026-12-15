@@ -23,6 +23,7 @@ import { FieldError, fieldErrorProps } from '@/features/shared/components/forms/
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { Badge } from '@/components/ui/badge'
+import { ChipList } from '@/features/assets/components/service-cells'
 import { Switch } from '@/components/ui/switch'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
@@ -52,6 +53,7 @@ import { PriorityClassBadge } from '@/features/findings/components/priority-clas
 import type { PriorityClass } from '@/features/findings/types/finding.types'
 import { DryRunDialog, type DryRunRule } from './dry-run-dialog'
 import { useTranslation } from '@/context/i18n-provider'
+import { nameOrUntitled } from '@/lib/display-name'
 import {
   FIELD_CONFIG,
   describeCondition,
@@ -125,6 +127,8 @@ export default function PriorityRulesPage() {
   const [attempted, setAttempted] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const [dryRunRule, setDryRunRule] = useState<DryRunRule | null>(null)
+  // The preview a new active rule goes through before it is saved.
+  const [createPreview, setCreatePreview] = useState<DryRunRule | null>(null)
 
   function openCreate() {
     setEditingRule(null)
@@ -216,7 +220,12 @@ export default function PriorityRulesPage() {
     [mutate, t]
   )
 
-  async function handleSave() {
+  /**
+   * Saves the form. A new rule that would be active is not saved at once: the
+   * preview of what it changes opens first, with "Save as inactive" beside
+   * "Create and activate" (`decided` is that choice coming back).
+   */
+  async function handleSave(decided?: { active: boolean }) {
     // The button stays enabled: the missing field says so, under itself.
     const nameMissing = !form.name.trim()
     const conditionsMissing = form.conditions.length === 0
@@ -280,13 +289,25 @@ export default function PriorityRulesPage() {
       normalizedConditions.push({ field: c.field, operator: c.operator, value })
     }
 
+    const active = decided ? decided.active : form.is_active
+    if (!editingRule && active && !decided) {
+      // Active on create re-prioritizes matching findings at once: show what
+      // it would change before anything is saved.
+      setCreatePreview({
+        name: form.name,
+        priority_class: form.priority_class,
+        conditions: form.conditions,
+      })
+      return
+    }
+
     const payload: Record<string, unknown> = {
       name: form.name.trim(),
       description: form.description.trim(),
       priority_class: form.priority_class,
       conditions: normalizedConditions,
       evaluation_order: orderNum,
-      is_active: form.is_active,
+      is_active: active,
     }
 
     setIsSaving(true)
@@ -298,6 +319,7 @@ export default function PriorityRulesPage() {
         await post('/api/v1/priority-rules', payload)
         toast.success(t('prioritization.rules.toast.created', 'Priority rule created'))
       }
+      setCreatePreview(null)
       setIsDialogOpen(false)
       setEditingRule(null)
       setForm(emptyForm)
@@ -333,6 +355,7 @@ export default function PriorityRulesPage() {
     () => [
       {
         accessorKey: 'name',
+        meta: { kind: 'name' },
         header: ({ column }) => (
           <DataTableColumnHeader
             column={column}
@@ -340,11 +363,16 @@ export default function PriorityRulesPage() {
           />
         ),
         cell: ({ row }) => (
-          <StackedCell primary={row.original.name} secondary={row.original.description} />
+          <StackedCell
+            primary={row.original.name}
+            secondary={row.original.description}
+            fallback={t('prioritization.rules.untitled', 'Untitled rule')}
+          />
         ),
       },
       {
         accessorKey: 'priority_class',
+        meta: { kind: 'priority' },
         header: ({ column }) => (
           <DataTableColumnHeader
             column={column}
@@ -357,29 +385,31 @@ export default function PriorityRulesPage() {
       },
       {
         id: 'conditions',
+        meta: { kind: 'tags' },
         header: t('prioritization.rules.col.conditions', 'Conditions'),
         enableSorting: false,
         cell: ({ row }) => {
           const conditions = row.original.conditions ?? []
+          if (conditions.length === 0)
+            return (
+              <span className="text-xs text-destructive">
+                {t('prioritization.rules.noConditions', 'No conditions: add one before enabling')}
+              </span>
+            )
           return (
-            <div className="flex flex-wrap gap-1">
-              {conditions.length === 0 ? (
-                <span className="text-xs text-destructive">
-                  {t('prioritization.rules.noConditions', 'No conditions: add one before enabling')}
-                </span>
-              ) : (
-                conditions.map((c, i) => (
-                  <Badge key={i} variant="outline">
-                    {describeCondition(c, t, locale)}
-                  </Badge>
-                ))
-              )}
-            </div>
+            <ChipList
+              label={t('prioritization.rules.conditionsLabel', 'conditions')}
+              items={conditions.map((c, i) => {
+                const text = describeCondition(c, t, locale)
+                return { key: `${i}`, text, node: <Badge variant="outline">{text}</Badge> }
+              })}
+            />
           )
         },
       },
       {
         accessorKey: 'evaluation_order',
+        meta: { kind: 'number' },
         header: ({ column }) => (
           <DataTableColumnHeader
             column={column}
@@ -390,13 +420,26 @@ export default function PriorityRulesPage() {
       },
       {
         id: 'active',
+        meta: { kind: 'status-edit' },
         header: t('prioritization.rules.col.active', 'Active'),
         enableSorting: false,
         cell: ({ row }) => (
           <Switch
             aria-label={t('prioritization.rules.activeAria', '{name} active', {
-              name: row.original.name,
+              name: nameOrUntitled(
+                row.original.name,
+                t,
+                t('prioritization.rules.untitled', 'Untitled rule')
+              ),
             })}
+            // A rule with no condition cannot be switched on: the row already says
+            // why, and the switch does not offer what would be refused.
+            disabled={!row.original.is_active && (row.original.conditions ?? []).length === 0}
+            title={
+              !row.original.is_active && (row.original.conditions ?? []).length === 0
+                ? t('prioritization.rules.addConditionFirst', 'Add a condition first')
+                : undefined
+            }
             checked={row.original.is_active}
             onCheckedChange={(checked) =>
               checked ? setActivatingRule(row.original) : void toggleActive(row.original, false)
@@ -406,6 +449,7 @@ export default function PriorityRulesPage() {
       },
       {
         id: 'actions',
+        meta: { kind: 'actions' },
         header: '',
         enableSorting: false,
         enableHiding: false,
@@ -414,7 +458,11 @@ export default function PriorityRulesPage() {
           return (
             <Can permission={Permission.PriorityRulesWrite}>
               <DataTableRowActions
-                title={rule.name}
+                title={nameOrUntitled(
+                  rule.name,
+                  t,
+                  t('prioritization.rules.untitled', 'Untitled rule')
+                )}
                 label={t('common.rowActions.actionsFor', 'Actions for {name}', { name: rule.name })}
                 actions={[
                   {
@@ -843,7 +891,7 @@ export default function PriorityRulesPage() {
                 {t('prioritization.rules.action.dryRun', 'Test run')}
               </Button>
             )}
-            <Button onClick={handleSave} disabled={isSaving}>
+            <Button onClick={() => void handleSave()} disabled={isSaving}>
               {isSaving && <Loader2 className="h-4 w-4 animate-spin" />}
               {editingRule
                 ? t('prioritization.rules.form.update', 'Update')
@@ -859,11 +907,26 @@ export default function PriorityRulesPage() {
         rule={dryRunRule}
       />
 
+      <DryRunDialog
+        open={!!createPreview}
+        onOpenChange={(open) => !open && setCreatePreview(null)}
+        rule={createPreview}
+        decision={{
+          saving: isSaving,
+          onSaveInactive: () => void handleSave({ active: false }),
+          onCreateActive: () => void handleSave({ active: true }),
+        }}
+      />
+
       <ConfirmDialog
         open={!!activatingRule}
         onOpenChange={(open) => !open && setActivatingRule(null)}
         title={t('confirm.priorityRule.activateTitle', undefined, {
-          name: activatingRule?.name ?? '',
+          name: nameOrUntitled(
+            activatingRule?.name,
+            t,
+            t('prioritization.rules.untitled', 'Untitled rule')
+          ),
         })}
         desc={t('confirm.priorityRule.activateDesc')}
         confirmText={t('confirm.priorityRule.activateBtn')}

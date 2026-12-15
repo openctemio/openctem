@@ -21,7 +21,7 @@ import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useRoles } from '@/features/access-control/api/use-roles'
 import { SetupLinkResult } from '@/features/shared/components/one-time-setup-link'
-import { getErrorMessage } from '@/lib/api/error-handler'
+import { ApiClientError, getErrorMessage } from '@/lib/api/error-handler'
 import { useTranslation } from '@/context/i18n-provider'
 
 import { createTenantUser } from '../api/use-members'
@@ -36,6 +36,49 @@ interface AddUserDialogProps {
   canGrantAdmin?: boolean
   /** Called after the account is created (refresh the member list). */
   onCreated?: () => void
+  /**
+   * Offered for every refusal that means "invite this person": opens the
+   * invite form with what was typed here (UX-355).
+   */
+  onInviteInstead?: (typed: { email: string; name: string }) => void
+}
+
+/**
+ * The refusals of direct add that an invitation fixes, and the sentence for
+ * each. The API marks them (a code, or a reason on the 409); any other
+ * refusal (a domain the organization does not allow, a role the caller may
+ * not grant) is not one.
+ */
+type InviteRefusal = 'needsVerifiedDomain' | 'outsideOrganization' | 'accountExists'
+
+export function inviteRefusalOf(err: unknown): InviteRefusal | null {
+  if (!(err instanceof ApiClientError)) return null
+  if (err.code === 'DIRECT_ADD_NEEDS_VERIFIED_DOMAIN') return 'needsVerifiedDomain'
+  if (err.code === 'EXTERNAL_NEEDS_INVITATION') return 'outsideOrganization'
+  if (err.statusCode === 409 && err.details?.reason === 'account_exists') return 'accountExists'
+  return null
+}
+
+type Translate = (key: string, fallback?: string) => string
+
+function inviteRefusalText(t: Translate, refusal: InviteRefusal): string {
+  switch (refusal) {
+    case 'needsVerifiedDomain':
+      return t(
+        'org.addUser.needsVerifiedDomain',
+        'You can add people directly only on a verified domain. Invite them instead.'
+      )
+    case 'outsideOrganization':
+      return t(
+        'org.addUser.outsideOrganization',
+        'This address is outside your organization. People outside it join by accepting an invitation.'
+      )
+    case 'accountExists':
+      return t(
+        'org.addUser.accountExists',
+        'This email already has an account. Invite them to join instead.'
+      )
+  }
 }
 
 /**
@@ -47,6 +90,7 @@ export function AddUserDialog({
   open,
   onOpenChange,
   onCreated,
+  onInviteInstead,
   canGrantAdmin = false,
 }: AddUserDialogProps) {
   const { t } = useTranslation()
@@ -57,6 +101,9 @@ export function AddUserDialog({
   const [seeded, setSeeded] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  // The refusal that has a better road: invite the person instead.
+  const [needsInvite, setNeedsInvite] = useState(false)
+  const inviteOffered = needsInvite && !!onInviteInstead
   // Held only in this component's state; dropped when the dialog closes.
   const [created, setCreated] = useState<CreatedTenantUser | null>(null)
 
@@ -74,6 +121,7 @@ export function AddUserDialog({
     setRoleIds([])
     setSeeded(false)
     setError(null)
+    setNeedsInvite(false)
     setCreated(null)
   }
 
@@ -86,6 +134,7 @@ export function AddUserDialog({
     }
     setBusy(true)
     setError(null)
+    setNeedsInvite(false)
     try {
       const res = await createTenantUser(tenantSlug, {
         email: email.trim(),
@@ -100,10 +149,17 @@ export function AddUserDialog({
       )
       onCreated?.()
     } catch (err) {
-      // 400 (validation, e.g. email domain not allowed), 403 (granting a role
-      // you do not hold), 409 (account exists — invite instead): show the
-      // server's message where the admin is looking.
-      setError(getErrorMessage(err, t('org.addUser.createFailed', 'Could not create the user')))
+      // A refusal an invitation fixes (outside address, unverified domain,
+      // existing account) is said in the console's words with Invite instead.
+      // Anything else (a domain that is not allowed, a role you do not hold)
+      // shows the server's message where the admin is looking.
+      const refusal = inviteRefusalOf(err)
+      if (refusal) {
+        setNeedsInvite(true)
+        setError(inviteRefusalText(t, refusal))
+      } else {
+        setError(getErrorMessage(err, t('org.addUser.createFailed', 'Could not create the user')))
+      }
     } finally {
       setBusy(false)
     }
@@ -166,7 +222,15 @@ export function AddUserDialog({
                       autoComplete="off"
                       placeholder={t('org.addUser.emailPlaceholder', 'colleague@company.com')}
                       value={email}
-                      onChange={(e) => setEmail(e.target.value)}
+                      onChange={(e) => {
+                        setEmail(e.target.value)
+                        // The refusal was about the address typed then: a
+                        // new address makes Add user the way forward again.
+                        if (needsInvite) {
+                          setNeedsInvite(false)
+                          setError(null)
+                        }
+                      }}
                     />
                   </div>
                 </div>
@@ -208,7 +272,14 @@ export function AddUserDialog({
               <Button type="button" variant="ghost" onClick={close}>
                 {t('common.cancel', 'Cancel')}
               </Button>
-              <Button type="submit" disabled={busy || !tenantSlug}>
+              {/* After a refusal an invitation fixes, Invite instead is the
+                  way forward: it becomes the primary button (last, so it is
+                  on top on a phone) and Add user the secondary one. */}
+              <Button
+                type="submit"
+                variant={inviteOffered ? 'outline' : 'default'}
+                disabled={busy || !tenantSlug}
+              >
                 {busy ? (
                   <Loader2 className="h-4 w-4 animate-spin" />
                 ) : (
@@ -216,6 +287,19 @@ export function AddUserDialog({
                 )}
                 {t('org.addUser.title', 'Add user')}
               </Button>
+              {inviteOffered && (
+                <Button
+                  type="button"
+                  onClick={() => {
+                    // Read what was typed before close() clears the form.
+                    const typed = { email: email.trim(), name: name.trim() }
+                    close()
+                    onInviteInstead?.(typed)
+                  }}
+                >
+                  {t('org.addUser.inviteInstead', 'Invite instead')}
+                </Button>
+              )}
             </DialogFooter>
           </DialogForm>
         )}

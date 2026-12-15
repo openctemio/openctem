@@ -17,6 +17,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { useTranslation } from '@/context/i18n-provider'
+import { EmptyState } from '@/features/shared/components/empty-state'
 import type {
   PlannedEntry,
   PlannedExclusion,
@@ -82,11 +83,7 @@ export function ProgramEntriesTable({ entries }: { entries: PlannedEntry[] }) {
 export function ProgramExclusionsTable({ exclusions }: { exclusions: PlannedExclusion[] }) {
   const { t } = useTranslation()
   if (exclusions.length === 0) {
-    return (
-      <p className="text-muted-foreground text-sm">
-        {t('programs.preview.noExclusions', 'No program exclusions.')}
-      </p>
-    )
+    return <EmptyState title={t('programs.preview.noExclusions', 'No program exclusions')} />
   }
   return (
     <Table>

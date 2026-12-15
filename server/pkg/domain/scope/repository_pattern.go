@@ -18,6 +18,7 @@ package scope
 import (
 	"fmt"
 	"regexp"
+	"sort"
 	"strings"
 
 	"github.com/openctemio/openctem/server/pkg/domain/asset"
@@ -113,4 +114,34 @@ func matchRepository(pattern, value string) bool {
 	}
 	prefix := strings.TrimSuffix(p, "/*")
 	return v == prefix || strings.HasPrefix(v, prefix+"/")
+}
+
+// RepositoryCoverers lists the patterns among others that cover pattern
+// without being it ("git.example.com/team/*" covers
+// "git.example.com/team/sub/app"), widest first. An entry for pattern is
+// redundant while one of them is in scope.
+func RepositoryCoverers(pattern string, others []string) []string {
+	p := NormalizeRepositoryPattern(pattern)
+	if p == "" {
+		return nil
+	}
+	var out []string
+	seen := map[string]bool{}
+	for _, o := range others {
+		o = NormalizeRepositoryPattern(o)
+		if o == "" || o == p || seen[o] || !matchRepository(o, p) {
+			continue
+		}
+		seen[o] = true
+		out = append(out, o)
+	}
+	sort.SliceStable(out, func(i, j int) bool { return repositoryDepth(out[i]) < repositoryDepth(out[j]) })
+	return out
+}
+
+// repositoryDepth is the number of path segments of a normalized pattern:
+// fewer is wider.
+func repositoryDepth(pattern string) int {
+	_, segs, _ := repositoryParts(pattern)
+	return len(segs)
 }

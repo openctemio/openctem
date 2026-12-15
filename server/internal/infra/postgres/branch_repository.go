@@ -266,6 +266,9 @@ func (r *BranchRepository) ListByRepository(ctx context.Context, repositoryID sh
 		}
 		branches = append(branches, b)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read branches: %w", err)
+	}
 
 	return branches, nil
 }

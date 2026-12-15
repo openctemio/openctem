@@ -2,8 +2,15 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { usePathname } from 'next/navigation'
-import { ArrowLeft, Search, Settings2 } from 'lucide-react'
-import { SidebarInput, SidebarMenu, SidebarMenuItem } from '@/components/ui/sidebar'
+import { ArrowLeft, ListTree, Search, Settings2 } from 'lucide-react'
+import {
+  SidebarInput,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  useSidebar,
+  useSidebarActions,
+} from '@/components/ui/sidebar'
 import { useTranslation } from '@/context/i18n-provider'
 import { settingsSections, useSettingsNav } from '@/hooks/use-settings-nav'
 import { activeSettingsItem, isSettingsShellPath } from '@/config/settings-nav'
@@ -57,6 +64,13 @@ export function SettingsSidebarNav() {
   const groups = useSettingsNav()
   const [query, setQuery] = useState('')
   const [backHref, setBackHref] = useState('/')
+  // At 768-1023 px the docked sidebar is an icon rail, and about 25 settings
+  // icons with no names (a touch screen has no hover) cannot be told apart.
+  // The rail keeps Back, All settings and one button that opens the labelled
+  // list; inside that sheet the full navigation shows.
+  const { isTablet, state } = useSidebar()
+  const { setOpenMobile } = useSidebarActions()
+  const tabletRail = isTablet && state === 'collapsed'
 
   // Read after mount: sessionStorage does not exist during server rendering.
   useEffect(() => {
@@ -137,6 +151,21 @@ export function SettingsSidebarNav() {
           />
         </SidebarMenuItem>
       </SidebarMenu>
+      {tabletRail && (
+        <SidebarMenu>
+          <SidebarMenuItem>
+            <SidebarMenuButton
+              type="button"
+              tooltip={t('settings.sections', 'Settings sections')}
+              onClick={() => setOpenMobile(true)}
+              data-testid="settings-sections-button"
+            >
+              <ListTree aria-hidden />
+              <span>{t('settings.sections', 'Settings sections')}</span>
+            </SidebarMenuButton>
+          </SidebarMenuItem>
+        </SidebarMenu>
+      )}
       {/* The filter needs room to type; on the icon rail it is hidden. */}
       <div className="relative mt-1 group-data-[collapsible=icon]:hidden">
         {/* The icon sits on the nav icons' axis and the text starts where the
@@ -160,7 +189,7 @@ export function SettingsSidebarNav() {
           className="ps-[34px] text-sm in-data-[mobile=true]:h-11 in-data-[mobile=true]:text-base"
         />
       </div>
-      <GroupedNav sections={sections} activeUrl={activeUrl} />
+      {!tabletRail && <GroupedNav sections={sections} activeUrl={activeUrl} />}
       {noMatch && (
         <p
           role="status"

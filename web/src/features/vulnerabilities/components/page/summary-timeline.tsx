@@ -13,6 +13,7 @@ import {
 import type { Vulnerability } from '../../types'
 import type { CveExposure } from '../../types/exposure'
 import { formatDateOnly } from '@/lib/date-only'
+import { EmptyState } from '@/features/shared/components/empty-state'
 
 const MAX_REFERENCES = 12
 
@@ -35,6 +36,9 @@ export function SummaryCard({ vuln, exposure }: { vuln?: Vulnerability; exposure
   }, [vuln?.references])
   const shown = refs.slice(0, MAX_REFERENCES)
   const { aliases, cwes } = exposure.intel
+  // One record per CVE: the catalog's description, else the CVE corpus's
+  // (the one the emerging threat page shows).
+  const description = vuln?.description || exposure.intel.corpus_description
 
   return (
     <Card data-slot="summary-card">
@@ -51,8 +55,8 @@ export function SummaryCard({ vuln, exposure }: { vuln?: Vulnerability; exposure
         </CardAction>
       </CardHeader>
       <CardContent className="grid gap-4 text-sm">
-        {vuln?.description ? (
-          <p className="max-w-[80ch] whitespace-pre-wrap">{vuln.description}</p>
+        {description ? (
+          <p className="max-w-[80ch] whitespace-pre-wrap">{description}</p>
         ) : (
           <p className="text-muted-foreground">
             {exposure.in_catalog
@@ -216,9 +220,7 @@ export function ExposureTimeline({
       </CardHeader>
       <CardContent>
         {present.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            {t('vulnPage.timeline.none', 'No dates known yet.')}
-          </p>
+          <EmptyState card={false} title={t('vulnPage.timeline.none', 'No dates known yet')} />
         ) : (
           <ol className="relative space-y-3 border-s ps-4">
             {present.map((e) => (

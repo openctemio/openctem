@@ -207,6 +207,7 @@
   "nav.palette.theme.system": "System theme",
   "nav.palette.title": "Search or go to",
   "nav.pins.full": "You can pin up to {max, plural, one {# item} other {# items}}",
+  "nav.pins.key": "press P on the item",
   "nav.pins.pin": "Pin {name} to the top",
   "nav.pins.saveFailed": "The pins could not be saved. Try again.",
   "nav.pins.title": "Pinned",

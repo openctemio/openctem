@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
 import { ALL_FINDING_STATUSES, FINDING_STATUS_CONFIG } from '../../types'
-import { HUMAN_SOURCES } from '../finding-detail'
+import { TRIAGE_MANAGED_SOURCES } from '../finding-detail'
 import { ROW_MENU_REASON_FALLBACK, rowMenuBlocks } from '../row-menu-state'
 
 describe('rowMenuBlocks', () => {
@@ -34,13 +34,18 @@ describe('rowMenuBlocks', () => {
   })
 
   it('blocks assign, status and false positive for the sources the drawer locks', () => {
-    for (const source of HUMAN_SOURCES) {
+    for (const source of TRIAGE_MANAGED_SOURCES) {
       expect(rowMenuBlocks({ status: 'confirmed', source: source as never })).toEqual({
         assign: 'managedElsewhere',
         status: 'managedElsewhere',
         false_positive: 'managedElsewhere',
       })
     }
+  })
+
+  // A finding someone added by hand is triaged here like any other.
+  it('leaves a manual finding open to triage', () => {
+    expect(rowMenuBlocks({ status: 'confirmed', source: 'manual' as never }).status).toBeUndefined()
   })
 
   it('has a sentence for every reason code', () => {

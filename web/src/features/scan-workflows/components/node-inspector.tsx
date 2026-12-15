@@ -1,10 +1,10 @@
 'use client'
 
+import { TimeoutField } from './timeout-field'
 import { useState } from 'react'
 import { AlertTriangle, X } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import {
@@ -219,16 +219,23 @@ export function NodeInspector({
             <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
               {t('workflowStages.inspector.run')}
             </h3>
-            <NumberField
-              id={`${step.id}-timeout`}
-              label={t('workflowStages.inspector.timeout')}
-              help={t('workflowStages.inspector.timeoutHelp')}
-              value={step.timeout_seconds ?? 3600}
-              min={60}
-              max={86400}
-              readOnly={readOnly}
-              onChange={(n) => onChange({ ...step, timeout_seconds: n ?? 3600 })}
-            />
+            <div className="space-y-1">
+              <Label htmlFor={`${step.id}-timeout`} className="text-sm font-normal">
+                {t('workflowStages.inspector.timeout')}
+              </Label>
+              <TimeoutField
+                id={`${step.id}-timeout`}
+                seconds={step.timeout_seconds ?? 3600}
+                min={60}
+                max={86400}
+                disabled={readOnly}
+                onCommit={(n) => onChange({ ...step, timeout_seconds: n })}
+                className="text-xs"
+              />
+              <p className="text-xs text-muted-foreground">
+                {t('workflowStages.inspector.timeoutHelp')}
+              </p>
+            </div>
           </section>
         </div>
       </ScrollArea>
@@ -337,56 +344,4 @@ function defaultOverlayValue(param: CapabilityParam): unknown {
     default:
       return param.enum[0] ?? ''
   }
-}
-
-function NumberField({
-  id,
-  label,
-  help,
-  value,
-  min,
-  max,
-  readOnly,
-  onChange,
-}: {
-  id: string
-  label: string
-  help: string
-  value: number
-  min: number
-  max: number
-  readOnly?: boolean
-  onChange: (n: number | undefined) => void
-}) {
-  const { t } = useTranslation()
-  const [error, setError] = useState<string | undefined>()
-  return (
-    <div className="space-y-1">
-      <Label htmlFor={id} className="text-sm font-normal">
-        {label}
-      </Label>
-      <Input
-        id={id}
-        type="number"
-        min={min}
-        max={max}
-        defaultValue={value}
-        disabled={readOnly}
-        className="text-xs"
-        aria-invalid={!!error}
-        onBlur={(e) => {
-          const n = Number(e.target.value)
-          if (!Number.isInteger(n) || n < min || n > max) {
-            setError(t('workflowStages.inspector.rangeError', '{min} to {max}.', { min, max }))
-            return
-          }
-          setError(undefined)
-          onChange(n)
-        }}
-      />
-      <p className={error ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'}>
-        {error ?? help}
-      </p>
-    </div>
-  )
 }

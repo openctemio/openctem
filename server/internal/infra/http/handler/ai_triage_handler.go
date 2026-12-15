@@ -309,6 +309,8 @@ func (h *AITriageHandler) RequestBulkTriage(w http.ResponseWriter, r *http.Reque
 
 	// SECURITY: Limit payload size to prevent DoS (64KB should be enough for 100 UUIDs)
 	const maxBulkPayloadSize = 64 * 1024 // 64KB
+	// One page of findings at the largest page size.
+	const maxBulkTriageFindings = 100
 	if r.ContentLength > maxBulkPayloadSize {
 		apierror.BadRequest("Request payload too large. Maximum size is 64KB.").WriteJSON(w)
 		return
@@ -331,8 +333,7 @@ func (h *AITriageHandler) RequestBulkTriage(w http.ResponseWriter, r *http.Reque
 		return
 	}
 
-	if len(req.FindingIDs) > 100 {
-		apierror.BadRequest("Maximum 100 findings per bulk request").WriteJSON(w)
+	if !requestIDs(w, "finding_ids", &req.FindingIDs, maxBulkTriageFindings) {
 		return
 	}
 

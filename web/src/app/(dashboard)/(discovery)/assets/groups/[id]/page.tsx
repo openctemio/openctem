@@ -1,5 +1,7 @@
 'use client'
 
+import { AssetStatusBadge } from '@/features/asset-lifecycle/components/asset-status-badge'
+import { ClampedText, DESCRIPTION_LINES } from '@/features/shared/components/clamped-text'
 import { SEVERITY_PROGRESS_COLORS } from '@/lib/severity-colors'
 import { use, useState, useMemo, useCallback } from 'react'
 import NextLink from '@/components/link'
@@ -26,6 +28,7 @@ import { Can, Permission, usePermissions } from '@/lib/permissions'
 import { CriticalityBadge } from '@/features/assets/components/classification-badges'
 import type { Criticality } from '@/features/assets/types'
 import { Button } from '@/components/ui/button'
+import { IconButton } from '@/components/ui/icon-button'
 import { Badge } from '@/components/ui/badge'
 import { FindingStatusBadge } from '@/features/findings/components/finding-status-badge'
 import type { FindingStatus } from '@/features/findings/types'
@@ -86,15 +89,10 @@ import { useTranslation } from '@/context/i18n-provider'
 import { useAssetTypeRegistry } from '@/features/asset-types/api/use-asset-type-registry'
 import { confirmName } from '@/lib/confirm-name'
 import { shareableLink } from '@/lib/org-link'
-import { formatDate } from '@/lib/app-locale'
+import { formatDate, formatNumber } from '@/lib/app-locale'
 
 /** Most severe first when sorted descending. */
 const SEVERITY_RANK: Record<string, number> = { critical: 5, high: 4, medium: 3, low: 2, info: 1 }
-
-const assetStatusClass: Record<string, string> = {
-  active: 'border-success/30 bg-success/15 text-success',
-  monitoring: 'border-info/30 bg-info/15 text-info',
-}
 
 const assetTypeIcons: Record<string, React.ReactNode> = {
   domain: <Globe className="h-4 w-4" />,
@@ -325,16 +323,7 @@ function AssetGroupDetailContent({ params }: PageProps) {
             title={t('assetGroups.detail.col.status', 'Status')}
           />
         ),
-        cell: ({ row }) => (
-          <Badge
-            variant="outline"
-            className={cn(
-              assetStatusClass[row.original.status] ?? 'bg-muted text-muted-foreground'
-            )}
-          >
-            {t(`assets.status.${row.original.status}`, row.original.status.replace(/_/g, ' '))}
-          </Badge>
-        ),
+        cell: ({ row }) => <AssetStatusBadge status={row.original.status} />,
       },
       {
         accessorKey: 'riskScore',
@@ -481,9 +470,9 @@ function AssetGroupDetailContent({ params }: PageProps) {
         <Main>
           {/* Header skeleton */}
           <div className="flex items-center gap-4">
-            <Button variant="ghost" size="icon" disabled>
+            <IconButton variant="ghost" label={t('common.goBack', 'Go back')} disabled>
               <ArrowLeft className="h-5 w-5" />
-            </Button>
+            </IconButton>
             <div className="flex-1">
               <div className="flex items-center gap-3">
                 <Skeleton className="h-12 w-12 rounded-xl" />
@@ -739,9 +728,11 @@ function AssetGroupDetailContent({ params }: PageProps) {
             title={group.name}
             description={
               <div className="flex flex-wrap items-center gap-2">
-                <span>
-                  {group.description || t('assetGroups.detail.noDescription', 'No description')}
-                </span>
+                {group.description && (
+                  <ClampedText lines={DESCRIPTION_LINES} className="basis-full">
+                    {group.description}
+                  </ClampedText>
+                )}
                 <Badge variant="outline">{envLabel(group.environment)}</Badge>
                 <CriticalityBadge
                   criticality={group.criticality as Criticality}
@@ -772,6 +763,7 @@ function AssetGroupDetailContent({ params }: PageProps) {
             />
           </PageHeader>
 
+          {/* metric-error-ok: both numbers are the loaded group's own counts (a failed load shows the error state instead) */}
           <MetricStrip
             items={[
               {
@@ -856,7 +848,9 @@ function AssetGroupDetailContent({ params }: PageProps) {
                             <div className="flex-1">
                               <div className="flex items-center justify-between mb-1">
                                 <span className="text-sm font-medium">{typeLabel(type)}</span>
-                                <span className="text-sm text-muted-foreground">{count}</span>
+                                <span className="text-sm text-muted-foreground">
+                                  {formatNumber(count)}
+                                </span>
                               </div>
                               <Progress
                                 value={(count / Math.max(safeAssets.length, 1)) * 100}
@@ -901,7 +895,7 @@ function AssetGroupDetailContent({ params }: PageProps) {
                           <div className="flex items-center gap-2">
                             <SeverityBadge severity={severity as GroupFinding['severity']} />
                           </div>
-                          <span className="font-medium tabular-nums">{count}</span>
+                          <span className="font-medium tabular-nums">{formatNumber(count)}</span>
                         </NextLink>
                       ))}
                     </div>
@@ -1020,7 +1014,7 @@ function AssetGroupDetailContent({ params }: PageProps) {
                         </div>
                         <div>
                           <p className="font-medium">
-                            {group.owner || t('assetGroups.detail.notAssigned', 'Not assigned')}
+                            {group.owner || t('assetGroups.detail.unassigned', 'Unassigned')}
                           </p>
                           {group.ownerEmail && (
                             <p className="text-sm text-muted-foreground flex items-center gap-1">

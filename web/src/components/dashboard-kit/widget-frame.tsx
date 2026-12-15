@@ -14,6 +14,7 @@ import {
   useId,
   useMemo,
   useState,
+  type ComponentProps,
   type ErrorInfo,
   type ReactNode,
 } from 'react'
@@ -27,6 +28,7 @@ import {
   MoreHorizontal,
   Plug,
   RefreshCw,
+  SearchX,
   ShieldAlert,
   Table2,
   X,
@@ -45,6 +47,7 @@ import {
   formatDuration,
   formatTimeAgo,
 } from '@/lib/format-metric'
+import { EmptyState } from '@/features/shared/components/empty-state'
 import { safeInternalHref } from '@/lib/safe-href'
 import { cn } from '@/lib/utils'
 import type { SkeletonKind, WidgetState } from './types'
@@ -162,6 +165,21 @@ function WidgetSkeleton({ kind }: { kind: SkeletonKind }) {
 }
 
 /** A centred message for the states that show no figures. */
+/**
+ * An empty widget body (nothing yet, no results, not measured): the shared
+ * `EmptyState`, centred in the widget, so a widget's empty state reads like
+ * every other empty section.
+ */
+function WidgetEmpty(props: Omit<ComponentProps<typeof EmptyState>, 'card' | 'className'>) {
+  return (
+    <EmptyState
+      {...props}
+      card={false}
+      className={cn('flex-1 justify-center py-4', SKELETON_HEIGHT)}
+    />
+  )
+}
+
 function StateMessage({
   icon,
   title,
@@ -248,42 +266,47 @@ function FrameBody(props: WidgetFrameProps) {
       )
     case 'no_data_yet':
       return (
-        <StateMessage
-          icon={<Info />}
+        <WidgetEmpty
+          icon={Info}
           title={t('dashboardKit.state.noDataYet', 'No data yet')}
-          body={props.emptyMessage}
-        >
-          {props.emptyAction && safeInternalHref(props.emptyAction.href) && (
-            <Button asChild variant="outline" size="sm" className="mt-1">
-              <Link href={safeInternalHref(props.emptyAction.href) ?? '/'}>
-                {props.emptyAction.label}
-              </Link>
-            </Button>
-          )}
-        </StateMessage>
+          description={props.emptyMessage}
+          action={
+            props.emptyAction && safeInternalHref(props.emptyAction.href) ? (
+              <Button asChild variant="outline" size="sm">
+                <Link href={safeInternalHref(props.emptyAction.href) ?? '/'}>
+                  {props.emptyAction.label}
+                </Link>
+              </Button>
+            ) : undefined
+          }
+        />
       )
     case 'no_results':
       return (
-        <StateMessage
-          icon={<Info />}
+        <WidgetEmpty
+          icon={SearchX}
           title={t('dashboardKit.state.noResults', 'Nothing matches these filters')}
-        >
-          {props.onClearFilters && (
-            <Button variant="outline" size="sm" className="mt-1" onClick={props.onClearFilters}>
-              {t('dashboardKit.action.clearFilters', 'Clear filters')}
-            </Button>
-          )}
-        </StateMessage>
+          action={
+            props.onClearFilters ? (
+              <Button variant="outline" size="sm" onClick={props.onClearFilters}>
+                {t('dashboardKit.action.clearFilters', 'Clear filters')}
+              </Button>
+            ) : undefined
+          }
+        />
       )
     case 'not_measured':
+      // The "not enough data" kind: what is missing, never a figure or a
+      // lone dash in a tall card.
       return (
-        <div className={cn('flex flex-1 flex-col justify-center gap-1', SKELETON_HEIGHT)}>
-          <p className="text-figure tabular-nums text-muted-foreground">—</p>
-          <p className="text-cap text-muted-foreground">
-            {props.notMeasuredReason ??
-              t('dashboardKit.state.notMeasured', 'Not measured yet for this period')}
-          </p>
-        </div>
+        <WidgetEmpty
+          icon={Info}
+          title={t('dashboardKit.state.notMeasuredTitle', 'Not measured yet')}
+          description={
+            props.notMeasuredReason ??
+            t('dashboardKit.state.notMeasured', 'Not measured yet for this period')
+          }
+        />
       )
     case 'no_access':
       return (

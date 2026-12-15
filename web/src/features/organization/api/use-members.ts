@@ -4,6 +4,7 @@
  * SWR hooks for managing team members and invitations
  */
 
+import { useMemo } from 'react'
 import useSWR from 'swr'
 import useSWRMutation from 'swr/mutation'
 import { tenantEndpoints } from '@/lib/api/endpoints'
@@ -132,14 +133,28 @@ export function useMembers(tenantIdOrSlug: string | undefined, options?: UseMemb
     }
   )
 
+  const members = useMemo(() => (data?.data ?? []).map(withPersonText), [data])
+
   return {
-    members: data?.data ?? [],
+    members,
     total: data?.total ?? 0,
     isLoading: shouldFetch ? isLoading : false,
     isError: !!error,
     error,
     mutate,
   }
+}
+
+/**
+ * A row the reader may not see all of (a viewer or member is not given every
+ * person's name or address) arrives with the field missing. Every consumer
+ * reads `name` and `email` as text, so a missing one becomes an empty string
+ * here, once, instead of breaking each table cell.
+ */
+export function withPersonText<T extends { name?: string | null; email?: string | null }>(
+  m: T
+): Omit<T, 'name' | 'email'> & { name: string; email: string } {
+  return { ...m, name: m.name ?? '', email: m.email ?? '' }
 }
 
 /**

@@ -705,7 +705,7 @@ func (r *FindingRepository) groupByComponent(
 			total, open, ip, fa, resolved  int
 			affectedAssets, resolvedAssets int
 		)
-		if err := rows.Scan(
+		if err := scanNullAsZero(rows,
 			&groupKey, &label, &ecosystem,
 			&total, &open, &ip, &fa, &resolved, &affectedAssets, &resolvedAssets,
 		); err != nil {

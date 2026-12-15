@@ -74,7 +74,9 @@ func (s *Service) kpis(ctx context.Context, scope dashboard.ReadScope, win Windo
 		return nil, err
 	}
 	sla := KPITile{Key: KPISLAWithin, Metric: "sla.within", State: StateReady, Unit: UnitPercent, Polarity: dashboard.PolarityHigherBetter,
-		Drill: drillHref(dashboard.WidgetFilter{SLAState: []string{"breached"}})}
+		// The list of what the figure counts as within the SLA (its numerator),
+		// not the findings past it.
+		Drill: drillHref(dashboard.WidgetFilter{SLAState: []string{slaStateOK, slaStateWarning}})}
 	if den == 0 {
 		sla.State, sla.Reason = StateNotMeasured, ReasonNoDenominator
 	} else {

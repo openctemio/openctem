@@ -4,7 +4,7 @@ import { ShieldAlert } from 'lucide-react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslation } from '@/context/i18n-provider'
 import { cn } from '@/lib/utils'
-import { slaCountdown, slaCountLabel } from '../lib/sla'
+import { slaCountdown, SLA_COUNT_MAX } from '../lib/sla'
 import { SlaStatusBadge } from './sla-status-badge'
 import { slaStateClass } from '@/lib/sla-colors'
 import { SLA_STATUS_LABELS, type SLAStatus } from '@/features/repositories/types/repository.types'
@@ -19,7 +19,7 @@ import { SLA_STATUS_LABELS, type SLAStatus } from '@/features/repositories/types
  * every list shows an SLA the same way.
  *
  * The chip never ends in an ellipsis: a count above 999 reads "999+", so its
- * longest text is known ("999+ d overdue", "Trễ 999+ ngày") and a list sizes
+ * longest text is known ("999+ days overdue", "Trễ 999+ ngày") and a list sizes
  * its column to hold it (the `due` column kind in data-table/column-meta.ts).
  */
 export function SlaDueChip({
@@ -43,12 +43,13 @@ export function SlaDueChip({
   const key = (SLA_STATUS_LABELS[status as SLAStatus] ? status : 'not_applicable') as SLAStatus
   const stateWord = t(`findings.sla.${key}`, SLA_STATUS_LABELS[key])
   const c = slaCountdown(deadline)
-  const unit = c?.unit === 'hours' ? 'h' : 'd'
+  // Whole words, never "d" or "h": plural blocks give "1 day" and "2 days". A
+  // count above the cap reads "999+" from its own text.
   const countdown = c
     ? t(
-        `findings.slaDue.${c.overdue ? 'overdue' : 'left'}${c.unit === 'hours' ? 'Hours' : 'Days'}`,
-        c.overdue ? `{count} ${unit} overdue` : `In {count} ${unit}`,
-        { count: slaCountLabel(c.count) }
+        `findings.slaDue.${c.overdue ? 'overdue' : 'left'}${c.unit === 'hours' ? 'Hours' : 'Days'}${c.count > SLA_COUNT_MAX ? 'Max' : ''}`,
+        undefined,
+        { count: c.count }
       )
     : null
   // Late by the clock even before the server's state catches up.

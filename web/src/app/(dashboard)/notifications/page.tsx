@@ -33,7 +33,7 @@ import {
 } from '@/features/notifications/api/use-notification-api'
 import { useMarkNotifications } from '@/features/notifications/api/use-mark-notifications'
 import { NotificationRow } from '@/features/notifications/components/notification-row'
-import { SEVERITY_LABELS, SEVERITY_LEVELS } from '@/lib/severity'
+import { SEVERITY_LABELS, SEVERITY_LEVELS, type SeverityLevel } from '@/lib/severity'
 import { useTranslation } from '@/context/i18n-provider'
 
 const PER_PAGE = 20
@@ -100,10 +100,29 @@ export default function NotificationsPage() {
               <span className="text-sm text-muted-foreground">
                 {t('notifications.unreadCount', '{n} unread', { n: unreadCount })}
               </span>
-              <Button variant="outline" size="sm" onClick={() => void markAllRead()}>
-                <CheckCheck className="h-4 w-4 me-1.5" />
-                {t('notifications.markAllRead', 'Mark all as read')}
-              </Button>
+              {/* Under a filter the button marks what the filter shows and says
+                  so; a list of read notifications has nothing to mark. */}
+              {readFilter !== 'read' && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() =>
+                    void markAllRead(
+                      severityFilter !== 'all' ? { severity: severityFilter } : undefined
+                    )
+                  }
+                >
+                  <CheckCheck className="h-4 w-4 me-1.5" />
+                  {severityFilter !== 'all'
+                    ? t('notifications.markSeverityRead', 'Mark all {severity} as read', {
+                        severity: t(
+                          `severity.${severityFilter}`,
+                          SEVERITY_LABELS[severityFilter as SeverityLevel] ?? severityFilter
+                        ),
+                      })
+                    : t('notifications.markAllRead', 'Mark all as read')}
+                </Button>
+              )}
             </>
           )}
           <Button variant="outline" size="sm" asChild>

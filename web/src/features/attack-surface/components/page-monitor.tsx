@@ -669,12 +669,14 @@ function SuggestionsSection({
         ) : isLoading ? (
           <RowsSkeleton />
         ) : suggestions.length === 0 ? (
-          <p className="text-sm text-muted-foreground">
-            {t(
-              'pageMonitor.suggestions.empty',
-              'No suggestions: every known page is watched, or no web service was found yet.'
+          <EmptyState
+            card={false}
+            title={t('pageMonitor.suggestions.empty', 'No suggestions')}
+            description={t(
+              'pageMonitor.suggestions.emptyHint',
+              'Every known page is watched, or no web service was found yet.'
             )}
-          </p>
+          />
         ) : (
           <ul className="divide-y" data-testid="page-suggestions">
             {suggestions.map((s) => (

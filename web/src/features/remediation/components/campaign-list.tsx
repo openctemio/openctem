@@ -222,7 +222,16 @@ export function CampaignList() {
               <EmptyState
                 icon={Flag}
                 title={t('remediationCampaigns.empty.title')}
-                description={t('remediationCampaigns.empty.description')}
+                // "Create a campaign" is no next step for someone who may
+                // not create one, and their list is cut to what they can see.
+                description={
+                  canWrite
+                    ? t('remediationCampaigns.empty.description')
+                    : t(
+                        'remediationCampaigns.empty.readOnly',
+                        'This list shows the campaigns in the data you can see. Creating one needs the permission to change remediation: ask an owner or administrator.'
+                      )
+                }
                 action={newCampaign}
                 card
               />
@@ -258,11 +267,14 @@ export function CampaignList() {
               </div>
               <MetaLine
                 items={[
-                  <CampaignTasksCell key="tasks" summary={c.summary} inline />,
-                  <CampaignDue key="due" campaign={c} />,
+                  // A phone card leaves out what is empty (a label-less dash says nothing).
+                  (c.summary.tasks > 0 || c.summary.hidden_tasks > 0) && (
+                    <CampaignTasksCell key="tasks" summary={c.summary} inline />
+                  ),
+                  !!c.due_date && <CampaignDue key="due" campaign={c} />,
                 ]}
               />
-              <FindingsProgress summary={c.summary} />
+              {c.summary.findings > 0 && <FindingsProgress summary={c.summary} />}
             </div>
           )}
         />

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 
 const elevate = vi.fn()
@@ -8,7 +8,10 @@ vi.mock('../api/use-admin-session', () => ({
   adminElevate: (...a: unknown[]) => elevate(...a),
   adminEndElevation: (...a: unknown[]) => end(...a),
 }))
-vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+const toastSuccess = vi.fn()
+vi.mock('sonner', () => ({
+  toast: { success: (...a: unknown[]) => toastSuccess(...a), error: vi.fn() },
+}))
 const factors = vi.fn()
 vi.mock('../api/use-console-factors', () => ({
   useConsoleFactors: () => ({ data: factors() }),
@@ -107,8 +110,12 @@ describe('AdminElevationBar', () => {
     // sentence for screen readers.
     expect(screen.getByRole('status')).toHaveTextContent(/Acting as .+ until/)
     expect(screen.getByTestId('elevation-control')).toHaveTextContent(/until/)
-    await user.click(screen.getByRole('button', { name: 'End now' }))
+    // The button names what it ends: a page may have its own "End now".
+    await user.click(screen.getByRole('button', { name: 'End elevation' }))
     expect(end).toHaveBeenCalled()
+    await waitFor(() =>
+      expect(toastSuccess).toHaveBeenCalledWith('Elevation ended. You are read-only again.')
+    )
   })
 
   it('stays out of the way for a read-only administrator, and when elevation is not required', () => {

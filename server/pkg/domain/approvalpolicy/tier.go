@@ -52,6 +52,21 @@ func (t Tier) Rank() int {
 	return 3
 }
 
+// Label is who decides, in plain words, for notice text.
+func (t Tier) Label() string {
+	switch t {
+	case TierSingle:
+		return "Requester decides"
+	case TierPeer:
+		return "Peer review"
+	case TierSecurity:
+		return "Security review"
+	case TierDual:
+		return "Two reviewers"
+	}
+	return "Review"
+}
+
 // IsValid reports whether t is a known tier.
 func (t Tier) IsValid() bool {
 	for _, v := range Tiers {

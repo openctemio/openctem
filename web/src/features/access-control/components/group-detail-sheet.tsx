@@ -99,7 +99,9 @@ export function GroupDetailSheet({
   } = useGroupMembers(groupId, { skip: !open, limit: PAGE_SIZE, offset: membersOffset })
   const { updateGroup, isUpdating } = useUpdateGroup(open ? groupId : null)
   const { addMember, isAdding: isAddingMember } = useAddGroupMember(open ? groupId : null)
-  const { members: tenantMembers } = useMembers(open ? tenantSlug : undefined)
+  const { members: tenantMembers } = useMembers(open ? tenantSlug : undefined, {
+    account: 'person',
+  })
   const {
     assets,
     totalCount: assetsTotalCount,
@@ -566,6 +568,7 @@ export function GroupDetailSheet({
         availableMembers={availableMembers}
         requireEnd={groupType === 'external'}
         carriesFullData={group?.carries_full_data ?? false}
+        groupId={groupId ?? undefined}
       />
 
       {groupId && (

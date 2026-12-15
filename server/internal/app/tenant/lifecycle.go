@@ -296,6 +296,30 @@ func (s *TenantService) cutAccess(ctx context.Context, tenantID, userID string) 
 	}
 }
 
+// leaveAccess closes one organization's access for a person who left it on
+// their own. The organization's access ends at once (caches dropped; every
+// tenant request, token exchange and refresh re-checks the membership) and
+// the sessions this organization's identity provider signed in end with it.
+// The person's other sessions stay, also when no organization is left: they
+// chose to leave, nobody is being locked out, and a signed-in person always
+// reaches their account (they land in the account space).
+func (s *TenantService) leaveAccess(ctx context.Context, tenantID, userID string) {
+	s.invalidateUserPermissions(ctx, tenantID, userID)
+	s.invalidateMembershipCache(ctx, tenantID, userID)
+	if s.sessionService != nil {
+		if _, err := s.sessionService.RevokeSessionsIssuedBy(ctx, userID, tenantID); err != nil {
+			s.logger.Warn("failed to revoke the tenant's sessions", "user_id", userID, "tenant_id", tenantID, "error", err)
+		}
+	}
+	if tid, err := shared.IDFromString(tenantID); err == nil {
+		if uid, uerr := shared.IDFromString(userID); uerr == nil {
+			if _, derr := s.repo.DeletePendingInvitationsByUserID(ctx, tid, uid); derr != nil {
+				s.logger.Warn("failed to clean up invitations", "error", derr)
+			}
+		}
+	}
+}
+
 // endTenantSessions is the session side of cutting one member's access to
 // one tenant. Users are global, so the person's sessions also serve their
 // other organizations: a suspension or removal here must not sign them out
@@ -478,9 +502,9 @@ func (s *TenantService) LeaveOrganization(ctx context.Context, tenantID, userID 
 		}
 		return err
 	}
-	s.cutAccess(ctx, tenantID.String(), userID.String())
+	s.leaveAccess(ctx, tenantID.String(), userID.String())
 	if !membership.IsExternal() {
-		s.homeAccessEnded(ctx, tenantID, userID)
+		s.homeAccessEndedBy(ctx, tenantID, userID, false)
 	}
 	actx.TenantID = tenantID.String()
 	s.logAudit(ctx, actx, auditapp.NewSuccessEvent(audit.ActionMemberLeft, audit.ResourceTypeMembership, membership.ID().String()).

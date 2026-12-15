@@ -60,7 +60,8 @@ vi.mock('@/features/assets/hooks/use-assets', () => ({ fetchAllAssets: vi.fn() }
 vi.mock('@/features/assets/components/service-cells', () => ({
   OpenFindingsCell: () => null,
   LabelChips: () => null,
-  SurfaceFacts: () => null,
+  SurfaceFactsLine: () => null,
+  cellsForType: () => null,
 }))
 vi.mock('@/features/assets/components/asset-delete-dialog-shared', () => ({
   AssetDeleteDialogShared: () => null,

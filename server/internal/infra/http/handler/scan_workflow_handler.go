@@ -617,7 +617,7 @@ type RunZoneRoute struct {
 	Targets    int      `json:"targets"`
 	Jobs       int      `json:"jobs"`
 	QueuedJobs int      `json:"queued_jobs"` // waiting for a healthy sensor of the zone
-	SensorIDs  []string `json:"sensor_ids"`  // sensors the jobs were pinned to
+	SensorIDs  []string `json:"sensor_ids"`  // sensors the jobs were pinned to; empty, never null
 }
 
 // FilteringResultResponse represents smart filtering result in API response.
@@ -1824,6 +1824,15 @@ func toRunDispatchResponse(runContext map[string]any) *RunDispatchResponse {
 	if err := json.Unmarshal(raw, &in); err != nil {
 		return nil
 	}
+	if in.Routing != nil {
+		// Runs recorded before the trigger wrote an empty list stored null
+		// for a zone with no sensor; the response always carries a list.
+		for i := range in.Routing.Zones {
+			if in.Routing.Zones[i].SensorIDs == nil {
+				in.Routing.Zones[i].SensorIDs = []string{}
+			}
+		}
+	}
 	out := &RunDispatchResponse{
 		ResolvedTargets:  in.Resolved,
 		ExcludedTargets:  in.Excluded,
@@ -2000,19 +2009,8 @@ func (h *ScanWorkflowHandler) handleServiceError(w http.ResponseWriter, err erro
 		apierror.New(http.StatusConflict, apierror.Code(scanworkflow.ErrScanWorkflowRetired.Code), scanworkflow.ErrScanWorkflowRetired.Message).WriteJSON(w)
 	case errors.Is(err, scanworkflow.ErrScanWorkflowInUse):
 		apierror.FromCode(apierror.CodeScanWorkflowInUse).WriteJSON(w)
-	case errors.Is(err, shared.ErrNotFound):
-		apierror.NotFound("Scan workflow").WriteJSON(w)
-	case errors.Is(err, shared.ErrAlreadyExists):
-		apierror.Conflict("A scan workflow with this name already exists").WriteJSON(w)
-	case errors.Is(err, shared.ErrValidation):
-		apierror.BadRequest(err.Error()).WriteJSON(w)
-	case errors.Is(err, shared.ErrUnauthorized):
-		apierror.Unauthorized("").WriteJSON(w)
-	case errors.Is(err, shared.ErrForbidden):
-		apierror.Forbidden("").WriteJSON(w)
 	default:
-		h.logger.Error("service error", "error", logger.SanitizeError(err))
-		apierror.InternalError(err).WriteJSON(w)
+		apierror.WriteServiceError(w, h.logger, err, "Scan workflow")
 	}
 }
 
@@ -2024,19 +2022,8 @@ func (h *ScanWorkflowHandler) handleStepError(w http.ResponseWriter, err error) 
 		apierror.New(http.StatusConflict, apierror.Code(scanworkflow.ErrScanWorkflowRunActive.Code), scanworkflow.ErrScanWorkflowRunActive.Message).WriteJSON(w)
 	case errors.Is(err, scanworkflow.ErrScanWorkflowRetired):
 		apierror.New(http.StatusConflict, apierror.Code(scanworkflow.ErrScanWorkflowRetired.Code), scanworkflow.ErrScanWorkflowRetired.Message).WriteJSON(w)
-	case errors.Is(err, shared.ErrNotFound):
-		apierror.NotFound("Step").WriteJSON(w)
-	case errors.Is(err, shared.ErrAlreadyExists):
-		apierror.Conflict("Another step of this scan workflow already uses this key").WriteJSON(w)
-	case errors.Is(err, shared.ErrValidation):
-		apierror.BadRequest(err.Error()).WriteJSON(w)
-	case errors.Is(err, shared.ErrUnauthorized):
-		apierror.Unauthorized("").WriteJSON(w)
-	case errors.Is(err, shared.ErrForbidden):
-		apierror.Forbidden("").WriteJSON(w)
 	default:
-		h.logger.Error("step service error", "error", logger.SanitizeError(err))
-		apierror.InternalError(err).WriteJSON(w)
+		apierror.WriteServiceError(w, h.logger, err, "Step")
 	}
 }
 

@@ -249,8 +249,12 @@ function AccessDenied({
   const router = useRouter()
   const item = activeSettingsItem(pathname)
   const isModuleDenied = reason === 'module'
+  // A settings page is named as the page it is, so "You do not have access to
+  // the "General" settings page", not to a lone lower-cased word.
   const pageTitle = item
-    ? t(`settings.item.${item.id}`, item.title)
+    ? t('common.access.settingsPage', 'the "{title}" settings page', {
+        title: t(`settings.item.${item.id}`, item.title),
+      })
     : isModuleDenied
       ? t('common.access.thisFeature', 'This feature')
       : t('common.access.thisPage', 'this page')

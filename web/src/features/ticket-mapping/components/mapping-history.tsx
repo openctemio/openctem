@@ -12,6 +12,7 @@ import { useTranslation } from '@/context/i18n-provider'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { invalidateMappings, mappingApi, useMappingVersions } from '../api/use-ticket-mapping-api'
 import type { SpecChange } from '../types/ticket-mapping.types'
+import { EmptyState } from '@/features/shared/components/empty-state'
 
 function short(v: unknown): string {
   if (v == null) return '—'
@@ -127,9 +128,7 @@ export function MappingHistory({
             })}
           </h3>
           {changes.length === 0 ? (
-            <p className="text-sm text-muted-foreground">
-              {t('ticketMapping.history.noChanges', 'No changes.')}
-            </p>
+            <EmptyState card={false} title={t('ticketMapping.history.noChanges', 'No changes')} />
           ) : (
             <ul className="grid gap-2 text-xs">
               {changes.map((c, i) => (

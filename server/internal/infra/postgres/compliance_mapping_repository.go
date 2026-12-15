@@ -111,7 +111,7 @@ func (r *ComplianceMappingRepository) scanMapping(scan func(dest ...any) error) 
 		createdByStr                                   sql.NullString
 	)
 
-	err := scan(&idStr, &tenantIDStr, &findingIDStr, &controlIDStr, &impact, &notes, &createdAt, &createdByStr)
+	err := scanNullAsZero(scanFunc(scan), &idStr, &tenantIDStr, &findingIDStr, &controlIDStr, &impact, &notes, &createdAt, &createdByStr)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, compliance.ErrMappingNotFound

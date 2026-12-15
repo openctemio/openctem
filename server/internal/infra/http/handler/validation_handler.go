@@ -120,8 +120,8 @@ type evidenceRequest struct {
 	Summary         string           `json:"summary,omitempty"`
 	Artifacts       []string         `json:"artifacts,omitempty"`
 	RawMeta         map[string]any   `json:"raw_meta,omitempty"`
-	StartedAt       time.Time        `json:"started_at,omitempty"`
-	EndedAt         time.Time        `json:"ended_at,omitempty"`
+	StartedAt       time.Time        `json:"started_at,omitzero"`
+	EndedAt         time.Time        `json:"ended_at,omitzero"`
 }
 
 type evidenceResponse struct {
@@ -399,8 +399,8 @@ type storedEvidenceOut struct {
 	Summary         string         `json:"summary,omitempty"`
 	Artifacts       []string       `json:"artifacts,omitempty"`
 	RawMeta         map[string]any `json:"raw_meta,omitempty"`
-	StartedAt       time.Time      `json:"started_at,omitempty"`
-	EndedAt         time.Time      `json:"ended_at,omitempty"`
+	StartedAt       time.Time      `json:"started_at,omitzero"`
+	EndedAt         time.Time      `json:"ended_at,omitzero"`
 	CreatedAt       time.Time      `json:"created_at"`
 
 	// DetectionStatus answers "did any control observe this validation?" —

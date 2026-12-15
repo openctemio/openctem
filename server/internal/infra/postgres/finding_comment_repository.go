@@ -148,6 +148,9 @@ func (r *FindingCommentRepository) ListByFinding(ctx context.Context, tenantID, 
 		}
 		comments = append(comments, comment)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read finding comments: %w", err)
+	}
 
 	return comments, nil
 }

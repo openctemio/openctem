@@ -24,6 +24,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	tenantdom "github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/notifymsg"
 )
 
 // Errors the handlers map.
@@ -350,10 +351,9 @@ func (s *Service) noticeApprovalOff(ctx context.Context, tenantID shared.ID, act
 		if err := s.notifier.Notify(ctx, notificationdom.NotificationParams{
 			TenantID: tenantID, Audience: notificationdom.AudienceUser, AudienceID: &u,
 			NotificationType: notificationdom.TypeSystemAlert, Severity: notificationdom.SeverityHigh,
-			Message: notificationdom.Msg("content.approval_off", "effective_at", at.UTC().Format(time.RFC3339)),
-			Title:   "Content install approval is being switched off",
-			Body: "Installs, updates, rollbacks and uninstalls of content will no longer need a second person from " +
-				at.Format(time.RFC3339) + ". Turn approval back on before then to cancel.",
+			Message:      notificationdom.Msg("content.approval_off", "effective_at", at.UTC().Format(time.RFC3339)),
+			Title:        "Content install approval is being switched off",
+			Body:         approvalOffBody(at),
 			ResourceType: "settings", URL: "/settings/content", ActorID: actor,
 		}); err != nil {
 			s.logger.Warn("content approval notice", "error", err)
@@ -871,4 +871,9 @@ func clip(s string) string {
 		return s[:maxNote]
 	}
 	return s
+}
+
+func approvalOffBody(at time.Time) string {
+	return "Installs, updates, rollbacks and uninstalls of content will no longer need a second person from " +
+		notifymsg.Time(at) + ". Turn approval back on before then to cancel."
 }

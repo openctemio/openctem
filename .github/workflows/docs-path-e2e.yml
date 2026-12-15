@@ -1,0 +1,188 @@
+name: Docs path e2e
+
+# The first-day path of the public docs as a test (server/deploy/e2e/run.sh,
+# server/docs/development/docs-path-e2e.md): on two throwaway hosts, each a
+# Docker-in-Docker container with its OWN daemon (no Docker socket is mounted
+# anywhere), run the documented one-command install, create the first
+# administrator, organization and owner through the API, scope, pair a sensor
+# with the console's Add sensor command, approve and trust it, and run a Web
+# scan of a synthetic target. Asserts install < 5 min, sensor online < 3 min,
+# the run completed or partial for expected reasons only, at least one asset.
+# Timings: first-day-<ref>.json (artifact; on a tag also a release asset).
+#
+# - Release (release.yml) calls it on every tag with that tag's archives
+#   (dist-kit, dist-docs-snippets) and images; Create Release needs it, so a
+#   tag whose first day fails is not published.
+# - Nightly: develop's tree (bundle and snippets built here) with the newest
+#   published release's images.
+# - Pull requests that change the install bundle, the sensor templates or the
+#   snippet renderer: the same, report-only (not a required check).
+# - By hand: a published release exactly as the docs give it (mode release:
+#   downloads and verifies the bundle's signature like a user).
+#
+# No secrets: accounts and authenticator secrets are generated per run and
+# masked; the job has contents: read only.
+
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: The release tag (vX.Y.Z); its archives are this run's dist-* artifacts
+        required: true
+        type: string
+  pull_request:
+    paths:
+      - server/deploy/**
+      - server/configs/sensor-products/**
+      - server/cmd/render-snippets/**
+      - .github/workflows/docs-path-e2e.yml
+      - .github/scripts/release/build-dist.sh
+  schedule:
+    - cron: "23 1 * * *"
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: "tree: build from the chosen ref; release: a published release as the docs give it"
+        type: choice
+        options: [tree, release]
+        default: tree
+      version:
+        description: "release mode: the release (default: the newest); tree mode: the images (default: the newest release)"
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-path-e2e-${{ github.event.pull_request.number || inputs.version || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  GOWORK: "off"
+
+jobs:
+  first-day:
+    name: First-day path
+    runs-on: ubuntu-latest
+    # A tag waits for its images (docker-publish.yml builds them on the same tag).
+    timeout-minutes: ${{ inputs.version != '' && inputs.mode == '' && 150 || 50 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # The nightly run tests develop (a schedule runs on the default branch).
+          ref: ${{ github.event_name == 'schedule' && 'develop' || '' }}
+
+      - name: What to test
+        id: what
+        env:
+          # Called by Release: a version and no mode (release.yml itself
+          # may run on a tag push or by dispatch).
+          CALL_VERSION: ${{ inputs.mode == '' && inputs.version || '' }}
+          DISPATCH_MODE: ${{ inputs.mode }}
+          DISPATCH_VERSION: ${{ inputs.mode != '' && inputs.version || '' }}
+          # A pull request's branch comes from the runner's GITHUB_HEAD_REF, never
+          # interpolated into the workflow.
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          newest="$(git ls-remote --tags --refs "https://github.com/${GITHUB_REPOSITORY}.git" 'v*' |
+            sed 's#.*refs/tags/##' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1)"
+          [ -n "$newest" ] || { echo "::error::could not list the release tags"; exit 1; }
+          if [ -n "$CALL_VERSION" ]; then
+            kind=tag version="$CALL_VERSION"
+          elif [ "$DISPATCH_MODE" = release ]; then
+            kind=release version="${DISPATCH_VERSION:-$newest}"
+          else
+            kind=tree version="${DISPATCH_VERSION:-$newest}"
+          fi
+          [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::$version is not vX.Y.Z"; exit 1; }
+          ref="$(printf '%s' "${CALL_VERSION:-${GITHUB_HEAD_REF:-$REF_NAME}}" | tr -c 'A-Za-z0-9._-' '-')"
+          [ "$kind" = release ] && ref="$version"
+          {
+            echo "kind=$kind"
+            echo "version=$version"
+            echo "ref=$ref"
+          } >> "$GITHUB_OUTPUT"
+          echo "testing: $kind, images $version, report first-day-$ref.json"
+
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: steps.what.outputs.kind == 'tree'
+        with:
+          go-version-file: server/go.mod
+          cache: false
+
+      # The test's own checks: the install block transform, the command
+      # checks, and that a deliberately broken template copy fails them.
+      - name: Self-test
+        if: steps.what.outputs.kind == 'tree'
+        run: bash server/deploy/e2e/selftest.sh
+
+      - name: Build the bundle and the docs snippets from this tree
+        if: steps.what.outputs.kind == 'tree'
+        env:
+          VERSION: ${{ steps.what.outputs.version }}
+          OUT_DIR: ${{ runner.temp }}/dist
+          COMMIT: ${{ github.sha }}
+        run: bash .github/scripts/release/build-dist.sh compose docs-snippets
+
+      - name: This tag's archives
+        if: steps.what.outputs.kind == 'tag'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: ${{ runner.temp }}/dist
+          pattern: dist-{kit,docs-snippets}
+          merge-multiple: true
+
+      - name: Wait for this tag's images
+        if: steps.what.outputs.kind == 'tag'
+        env:
+          VERSION: ${{ steps.what.outputs.version }}
+        run: |
+          set -euo pipefail
+          for i in $(seq 1 100); do
+            missing=""
+            for img in openctem-server openctem-web openctem-console openctem-gateway migrations; do
+              docker buildx imagetools inspect "ghcr.io/openctemio/$img:$VERSION" >/dev/null 2>&1 || missing="$missing $img"
+            done
+            [ -z "$missing" ] && { echo "images of $VERSION are published"; exit 0; }
+            echo "waiting for:$missing ($i/100)"
+            sleep 60
+          done
+          echo "::error::the images of $VERSION were not published within 100 minutes"
+          exit 1
+
+      - name: First day
+        env:
+          KIND: ${{ steps.what.outputs.kind }}
+          VERSION: ${{ steps.what.outputs.version }}
+          REF: ${{ steps.what.outputs.ref }}
+          DIST: ${{ runner.temp }}/dist
+          # A tag renders its snippets and runs its server from one commit:
+          # the docs snippet must equal the console's command.
+          E2E_STRICT_SNIPPETS: ${{ steps.what.outputs.kind == 'tag' && '1' || '0' }}
+        run: |
+          set -euo pipefail
+          if [ "$KIND" = release ]; then
+            bash server/deploy/e2e/run.sh --mode release --version "$VERSION" --out "$RUNNER_TEMP/first-day-$REF.json"
+          else
+            bash server/deploy/e2e/run.sh --mode local --dist "$DIST" --version "$VERSION" --out "$RUNNER_TEMP/first-day-$REF.json"
+          fi
+
+      - name: Timings
+        if: always()
+        env:
+          REF: ${{ steps.what.outputs.ref }}
+        run: |
+          f="$RUNNER_TEMP/first-day-$REF.json"
+          [ -f "$f" ] || exit 0
+          python3 server/deploy/e2e/firstday.py summary "$f" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: first-day-${{ steps.what.outputs.ref }}
+          path: ${{ runner.temp }}/first-day-${{ steps.what.outputs.ref }}.json
+          if-no-files-found: warn
+          retention-days: 30

@@ -1003,28 +1003,33 @@ func (r *RoleRepository) CountUsersWithRole(ctx context.Context, roleID role.ID)
 // CountHoldersByRole counts the distinct users holding each role in the tenant
 // (direct assignments and team bindings, v_user_role_grants), one GROUP BY for
 // every role of the list.
-func (r *RoleRepository) CountHoldersByRole(ctx context.Context, tenantID role.ID) (map[role.ID]int, error) {
+func (r *RoleRepository) CountHoldersByRole(ctx context.Context, tenantID role.ID) (map[role.ID]role.HolderCount, error) {
+	// TeamOnly: a team grant of a user who has no direct assignment of the
+	// same role in the same tenant.
 	rows, err := r.db.QueryContext(ctx,
-		`SELECT role_id, COUNT(DISTINCT user_id)
-		   FROM v_user_role_grants
-		  WHERE tenant_id = $1
-		  GROUP BY role_id`, tenantID.String())
+		`SELECT g.role_id, COUNT(DISTINCT g.user_id),
+		        COUNT(DISTINCT g.user_id) FILTER (WHERE g.source = 'group' AND NOT EXISTS (
+		            SELECT 1 FROM user_roles ur
+		             WHERE ur.tenant_id = g.tenant_id AND ur.user_id = g.user_id AND ur.role_id = g.role_id))
+		   FROM v_user_role_grants g
+		  WHERE g.tenant_id = $1
+		  GROUP BY g.role_id`, tenantID.String())
 	if err != nil {
 		return nil, fmt.Errorf("failed to count role holders: %w", err)
 	}
 	defer rows.Close()
-	out := make(map[role.ID]int)
+	out := make(map[role.ID]role.HolderCount)
 	for rows.Next() {
 		var s string
-		var n int
-		if err := rows.Scan(&s, &n); err != nil {
+		var n, teamOnly int
+		if err := rows.Scan(&s, &n, &teamOnly); err != nil {
 			return nil, fmt.Errorf("failed to scan role holder count: %w", err)
 		}
 		id, err := role.ParseID(s)
 		if err != nil {
 			return nil, fmt.Errorf("role id: %w", err)
 		}
-		out[id] = n
+		out[id] = role.HolderCount{Total: n, TeamOnly: teamOnly}
 	}
 	return out, rows.Err()
 }

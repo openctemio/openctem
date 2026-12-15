@@ -18,6 +18,7 @@ import {
   type ValidationEvidenceItem,
 } from '../../api/use-findings-api'
 import { formatDateTime } from '@/lib/app-locale'
+import { EmptyState } from '@/features/shared/components/empty-state'
 
 interface ValidationEvidencePanelProps {
   findingId: string
@@ -264,12 +265,14 @@ export function ValidationEvidencePanel({ findingId }: ValidationEvidencePanelPr
           {t('findings.validationEvidence.loading', 'Loading validation evidence…')}
         </p>
       ) : evidence.length === 0 ? (
-        <p className="text-muted-foreground text-sm">
-          {t(
-            'findings.validationEvidence.empty',
-            'No validation evidence yet. A reachability check shows whether the target still answers; it does not prove a fix.'
+        <EmptyState
+          card={false}
+          title={t('findings.validationEvidence.empty', 'No validation evidence yet')}
+          description={t(
+            'findings.validationEvidence.emptyHint',
+            'A reachability check shows whether the target still answers; it does not prove a fix.'
           )}
-        </p>
+        />
       ) : (
         <ul className="space-y-2">
           {evidence.map((item) => (

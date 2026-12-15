@@ -512,7 +512,7 @@ func (h *AdminConsoleHandler) EndElevation(w http.ResponseWriter, r *http.Reques
 // @Failure 400 {object} apierror.Error "Bad Request"
 // @Failure 403 {object} apierror.Error "Forbidden"
 // @Failure 404 {object} apierror.Error "Not Found"
-// @Failure 428 {object} apierror.Error "Another super admin must approve this change first"
+// @Failure 428 {object} apierror.Error "Another platform owner must approve this change first"
 // @Security BearerAuth
 // @Router /admin/users/{id}/reset-credentials [post]
 func (h *AdminConsoleHandler) ResetCredentials(w http.ResponseWriter, r *http.Request) {

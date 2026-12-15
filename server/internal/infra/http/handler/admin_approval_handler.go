@@ -25,7 +25,7 @@ import (
 )
 
 // CodeSecondApprovalRequired is the 428 error code of a protected action that
-// needs another super admin's approval first. Its details name the action, the
+// needs another platform owner's approval first. Its details name the action, the
 // target and the caller's open request, if any.
 const CodeSecondApprovalRequired apierror.Code = "SECOND_APPROVAL_REQUIRED"
 
@@ -72,7 +72,7 @@ func requireSecondApprovalWithReason(w http.ResponseWriter, r *http.Request, gat
 			d.PendingApprovalID = required.PendingID.String()
 		}
 		apierror.New(http.StatusPreconditionRequired, CodeSecondApprovalRequired,
-			"Another super admin must approve this change first.").WithDetails(d).WriteJSON(w)
+			"Another platform owner must approve this change first.").WithDetails(d).WriteJSON(w)
 		return nil, false
 	}
 	log.Error("four-eyes approval check", "action", string(action), "error", sanitizeLogField(err.Error()))
@@ -127,7 +127,7 @@ type AdminApprovalListResponse struct {
 
 // AdminFourEyesStatus says whether approvals are on for the caller.
 type AdminFourEyesStatus struct {
-	// Active: another super admin can approve the caller's requests.
+	// Active: another platform owner can approve the caller's requests.
 	Active bool `json:"active"`
 	// Approvers counts the active, named (not break-glass) super admins.
 	Approvers int `json:"approvers"`
@@ -193,7 +193,7 @@ func (h *AdminApprovalHandler) List(w http.ResponseWriter, r *http.Request) {
 }
 
 // Create handles POST /api/v1/admin/approvals.
-// @Summary Ask another super admin to approve a protected action
+// @Summary Ask another platform owner to approve a protected action
 // @Description Super admin with a step-up. The action and its exact target come from the SECOND_APPROVAL_REQUIRED refusal of the protected action; a reason is required. One open request per action and target (an existing one is returned). Refused (409) when no other super admin can approve. Audited critical; the other administrators are e-mailed.
 // @Tags Admin Approvals
 // @Accept json
@@ -201,7 +201,7 @@ func (h *AdminApprovalHandler) List(w http.ResponseWriter, r *http.Request) {
 // @Param request body AdminApprovalRequest true "Action, target and reason"
 // @Success 201 {object} AdminApprovalResponse
 // @Failure 400 {object} apierror.Error "Unknown action, bad target or no reason"
-// @Failure 409 {object} apierror.Error "No other super admin can approve"
+// @Failure 409 {object} apierror.Error "No other platform owner can approve"
 // @Security BearerAuth
 // @Router /admin/approvals [post]
 func (h *AdminApprovalHandler) Create(w http.ResponseWriter, r *http.Request) {
@@ -221,7 +221,7 @@ func (h *AdminApprovalHandler) Create(w http.ResponseWriter, r *http.Request) {
 }
 
 // Approve handles POST /api/v1/admin/approvals/{id}/approve.
-// @Summary Approve another super admin's request
+// @Summary Approve another platform owner's request
 // @Description Super admin with a fresh step-up; never the requester, never a break-glass account. The requester then repeats the action within the request's 24 hours, once. Audited critical; the administrators are e-mailed.
 // @Tags Admin Approvals
 // @Accept json
@@ -239,7 +239,7 @@ func (h *AdminApprovalHandler) Approve(w http.ResponseWriter, r *http.Request) {
 }
 
 // Reject handles POST /api/v1/admin/approvals/{id}/reject.
-// @Summary Reject another super admin's request
+// @Summary Reject another platform owner's request
 // @Description Super admin with a step-up; never the requester. Audited critical.
 // @Tags Admin Approvals
 // @Accept json
@@ -303,15 +303,15 @@ func (h *AdminApprovalHandler) writeError(w http.ResponseWriter, err error, what
 	case errors.Is(err, admin.ErrApprovalNotFound):
 		apierror.NotFound("approval").WriteJSON(w)
 	case errors.Is(err, admin.ErrSelfApproval):
-		apierror.Forbidden("Another super admin must decide on your request.").WriteJSON(w)
+		apierror.Forbidden("Another platform owner must decide on your request.").WriteJSON(w)
 	case errors.Is(err, admin.ErrApproverNotEligible):
-		apierror.Forbidden("Only an active super admin who is not a break-glass account can approve.").WriteJSON(w)
+		apierror.Forbidden("Only an active platform owner who is not a break-glass account can approve.").WriteJSON(w)
 	case errors.Is(err, admin.ErrNotRequester):
 		apierror.Forbidden("Only the administrator who asked can cancel this request.").WriteJSON(w)
 	case errors.Is(err, admin.ErrApprovalNotPending):
 		apierror.Conflict("This request is no longer pending.").WriteJSON(w)
 	case errors.Is(err, admin.ErrFourEyesInactive):
-		apierror.Conflict("No other super admin can approve, so the action runs on your confirmation alone.").WriteJSON(w)
+		apierror.Conflict("No other platform owner can approve, so the action runs on your confirmation alone.").WriteJSON(w)
 	case errors.Is(err, admin.ErrInvalidApproval):
 		apierror.BadRequest("Give a known action, its exact target and a reason (at most 1000 characters).").WriteJSON(w)
 	default:

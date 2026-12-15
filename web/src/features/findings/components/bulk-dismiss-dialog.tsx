@@ -122,6 +122,7 @@ export function BulkDismissDialog({
   const [changedTo, setChangedTo] = useState<number | null>(null)
   const [tooLarge, setTooLarge] = useState<number | null>(null)
   const [submitting, setSubmitting] = useState(false)
+  const inFlight = useRef(false)
   const [submitError, setSubmitError] = useState<{ message: string; requestId?: string } | null>(
     null
   )
@@ -236,7 +237,10 @@ export function BulkDismissDialog({
     (preview.kind === 'failed' || actionable > 0)
 
   const submit = useCallback(async () => {
-    if (!canSubmit || !effective) return
+    // A ref, not the state: two quick clicks both see submitting=false before
+    // the first render, and a second request would send a second approval.
+    if (!canSubmit || !effective || inFlight.current) return
+    inFlight.current = true
     const body = dismissBody(effective, { status, closureReason: reason, note, expiresAt })
     keyRef.current = idempotencyKeyFor(keyRef.current, body)
     setSubmitting(true)
@@ -269,6 +273,7 @@ export function BulkDismissDialog({
         })
       }
     } finally {
+      inFlight.current = false
       setSubmitting(false)
     }
   }, [canSubmit, effective, status, reason, note, expiresAt, onOpenChange, onApplied, total, t])
@@ -499,6 +504,14 @@ export function BulkDismissDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             {t('common.cancel', 'Cancel')}
           </Button>
+          {overCap === null && !submitting && noteMissing && !!reason && (
+            <span
+              className="me-auto text-sm text-muted-foreground"
+              data-testid="bulk-dismiss-need-note"
+            >
+              {t('findings.bulkDismiss.needNote', 'Add a note to continue')}
+            </span>
+          )}
           {overCap === null && (
             <Button
               onClick={() => void submit()}

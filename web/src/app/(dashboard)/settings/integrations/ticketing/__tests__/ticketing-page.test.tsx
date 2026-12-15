@@ -147,6 +147,24 @@ describe('TicketingIntegrationPage', () => {
     expect(mockCreate.mock.calls[0][0]).toMatchObject({ provider: 'jira', category: 'ticketing' })
   })
 
+  // An empty Connect names every missing field under it, in the console's
+  // words, instead of the browser's own one-at-a-time bubble (UX-119).
+  it('says what is missing under each field when Connect is pressed empty', async () => {
+    withRows([])
+    render(<TicketingIntegrationPage />)
+    fireEvent.click(screen.getAllByRole('button', { name: /connect jira/i })[0])
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog.querySelector('form')).toHaveAttribute('novalidate')
+    await userEvent.clear(screen.getByLabelText('Connection name'))
+    fireEvent.click(screen.getByRole('button', { name: /^connect$/i }))
+
+    expect(await screen.findByText('Enter a name for this connection.')).toBeInTheDocument()
+    expect(screen.getByText('Enter the Jira address.')).toBeInTheDocument()
+    expect(screen.getByText('Enter the email of the Atlassian account.')).toBeInTheDocument()
+    expect(screen.getByText('Paste the API token.')).toBeInTheDocument()
+    expect(mockCreate).not.toHaveBeenCalled()
+  })
+
   it('Sync now asks first: it creates and updates tickets in the tracker', async () => {
     withRows([row({ id: 'jira', name: 'Security board', status: 'connected', supported: true })])
     mockSync.mockResolvedValue({})

@@ -17,7 +17,7 @@ vi.mock('@/lib/permissions', () => ({
   Permission: { MembersRead: 'team:members:read' },
 }))
 
-import { useMembers } from '../use-members'
+import { useMembers, withPersonText } from '../use-members'
 
 function lastParams(): URLSearchParams {
   const calls = vi.mocked(useSWR).mock.calls
@@ -75,5 +75,16 @@ describe('settings members page', () => {
 
   it('lists people only: service accounts have their own page', () => {
     expect(src).toMatch(/account: 'person'/)
+  })
+})
+
+describe('members a reader is not given every field of', () => {
+  it('gets an empty string for a missing name or address, never undefined', () => {
+    expect(withPersonText({ id: 'm1' } as { name?: string; email?: string })).toMatchObject({
+      name: '',
+      email: '',
+    })
+    expect(withPersonText({ name: 'A', email: null }).email).toBe('')
+    expect(withPersonText({ name: 'A', email: 'a@example.com' }).email).toBe('a@example.com')
   })
 })

@@ -148,12 +148,15 @@ function PendingRequest({
     setError(false)
     try {
       await cancel()
-      toast.success(t('findings.approvals.toast.canceled', 'Approval request canceled'))
+      toast.success(t('findings.approvals.toast.canceled', 'Approval request withdrawn'))
       onChanged()
     } catch (err) {
       setError(true)
       toast.error(
-        getErrorMessage(err, t('findings.approvals.toast.cancelFailed', 'Failed to cancel request'))
+        getErrorMessage(
+          err,
+          t('findings.approvals.toast.cancelFailed', 'The request could not be withdrawn')
+        )
       )
     }
   }
@@ -180,14 +183,16 @@ function PendingRequest({
       onCancel={mayCancel ? onCancel : undefined}
       cancelBusy={isMutating}
       cancelDialog={{
-        title: t('confirm.findingApproval.cancelTitle', 'Cancel this approval request?'),
+        title: t('confirm.findingApproval.cancelTitle', 'Withdraw this approval request?'),
         description: t(
           'confirm.findingApproval.cancelDesc',
           'The request is withdrawn and the finding keeps its current status. You can send a new request afterwards.'
         ),
       }}
       error={
-        error ? t('findings.approvals.toast.cancelFailed', 'Failed to cancel request') : undefined
+        error
+          ? t('findings.approvals.toast.cancelFailed', 'The request could not be withdrawn')
+          : undefined
       }
       actions={
         maySelfApprove ? (

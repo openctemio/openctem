@@ -1,6 +1,8 @@
 'use client'
 
-import { useState } from 'react'
+import { ActivePill } from '@/features/shared/components/active-pill'
+import { useCallback, useRef, useState } from 'react'
+import { useDiscardPrompt } from '@/features/shared/components/forms'
 
 import { Main } from '@/components/layout'
 import type { ColumnDef } from '@tanstack/react-table'
@@ -60,7 +62,6 @@ import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import {
   Workflow,
-  Plus,
   RefreshCw,
   Eye,
   MoreHorizontal,
@@ -349,9 +350,20 @@ export default function ScanWorkflowsPage() {
   }
 
   const handleCloseForm = () => {
+    formDirty.current = false
     setEditingWorkflow(null)
     setIsFormOpen(false)
   }
+  // Escape, a click outside, the X and Cancel ask before dropping what was
+  // typed; a save closes at once.
+  const formDirty = useRef(false)
+  const setFormDirty = useCallback((dirty: boolean) => {
+    formDirty.current = dirty
+  }, [])
+  const { requestClose: requestCloseForm, prompt: discardFormPrompt } = useDiscardPrompt(
+    () => formDirty.current,
+    handleCloseForm
+  )
 
   // Owner filter: tenant-owned workflows vs system templates.
   const tenantWorkflows = workflows?.data?.filter((p) => !p.is_system_template) ?? []
@@ -518,7 +530,8 @@ export default function ScanWorkflowsPage() {
             ? [
                 {
                   id: 'use-template',
-                  label: t('scans.workflows.useTemplate'),
+                  // One verb for a system template, as in its sheet (UX-263).
+                  label: t('scans.workflows.clone'),
                   icon: Copy,
                   disabledReason: workflow.is_retired
                     ? t('scans.workflows.useTemplateRetired', 'This template is retired.')
@@ -807,7 +820,7 @@ export default function ScanWorkflowsPage() {
       </FilterSheet>
 
       {/* Create/Edit Workflow Sheet */}
-      <Sheet open={isFormOpen} onOpenChange={handleCloseForm}>
+      <Sheet open={isFormOpen} onOpenChange={(open) => !open && requestCloseForm()}>
         <SheetContent className="w-full sm:max-w-xl lg:max-w-3xl">
           <SheetHeader>
             <SheetTitle className="flex items-center gap-2">
@@ -826,11 +839,13 @@ export default function ScanWorkflowsPage() {
             workflow={editingWorkflow}
             hasDraft={!!editingWorkflow && editingDraft}
             onSubmit={editingWorkflow ? handleUpdateWorkflow : handleCreateWorkflow}
-            onCancel={handleCloseForm}
+            onCancel={requestCloseForm}
+            onDirtyChange={setFormDirty}
             isSubmitting={creatingWorkflow || updatingWorkflow}
           />
         </SheetContent>
       </Sheet>
+      {discardFormPrompt}
 
       {/* Workflow Detail Sheet */}
       {selectedWorkflow &&
@@ -858,17 +873,11 @@ export default function ScanWorkflowsPage() {
                           {t('scans.workflows.systemTemplate', 'System template')}
                         </Badge>
                       ) : (
-                        <Badge
-                          variant="outline"
-                          className={cn(
-                            'text-xs',
-                            pl.is_active && 'border-success/30 bg-success/10 text-success'
-                          )}
-                        >
-                          {pl.is_active
-                            ? t('scans.workflows.statusActive', 'Active')
-                            : t('scans.workflows.statusInactive', 'Inactive')}
-                        </Badge>
+                        <ActivePill
+                          active={!!pl.is_active}
+                          activeLabel={t('scans.workflows.statusActive', 'Active')}
+                          inactiveLabel={t('scans.workflows.statusInactive', 'Inactive')}
+                        />
                       )}
                       {pl.is_retired && <RetiredBadge workflow={pl} />}
                       <Badge variant="outline" className="text-xs">
@@ -888,8 +897,8 @@ export default function ScanWorkflowsPage() {
                             setSelectedWorkflow(null)
                           }}
                         >
-                          <Plus className="h-4 w-4" />
-                          {t('scans.workflows.addToMine')}
+                          <Copy className="h-4 w-4" />
+                          {t('scans.workflows.clone')}
                         </Button>
                       </>
                     ) : (
@@ -1068,11 +1077,6 @@ export default function ScanWorkflowsPage() {
                 <>
                   <RefreshCw className="me-2 h-4 w-4 animate-spin" />
                   {t('scans.workflows.creating')}
-                </>
-              ) : cloningWorkflow?.is_system_template ? (
-                <>
-                  <Plus className="me-2 h-4 w-4" />
-                  {t('scans.workflows.addToMine')}
                 </>
               ) : (
                 <>

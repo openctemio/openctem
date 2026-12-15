@@ -77,7 +77,7 @@ func resolvePackageProducts(ctx context.Context, q pkgQueryer, tenantID shared.I
 		for rows.Next() {
 			var p pkgProduct
 			var k pkgIdentity
-			if err := rows.Scan(&p.id, &p.global, &k.typ, &k.ns, &k.name); err != nil {
+			if err := scanNullAsZero(rows, &p.id, &p.global, &k.typ, &k.ns, &k.name); err != nil {
 				return fmt.Errorf("resolve packages: %w", err)
 			}
 			// The tenant's own row wins over a global one.

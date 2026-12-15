@@ -251,7 +251,8 @@ when the template changed since the preview (`template_digest`, 409).
 `POST .../template-update/reject` keeps the copy and moves the base
 (audited). A tenant workflow is never changed without one of these calls;
 every lookup is by the caller's tenant (another tenant's copy is not found)
-and the source must be a system template.
+and the source must be a system template (flagged and owned by the system
+tenant).
 
 #### EASM recon set
 

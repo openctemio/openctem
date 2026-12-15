@@ -84,7 +84,9 @@ export function useLifecycleSnooze({
         toast.success(
           isStaleOrInactive
             ? t('assets.snooze.reactivated', 'Reactivated and snoozed for {days} days.', { days })
-            : t('assets.snooze.snoozed', 'Lifecycle worker snoozed for {days} days.', { days })
+            : t('assets.snooze.snoozed', 'Automatic status changes are paused for {days} days.', {
+                days,
+              })
         )
         onUpdated?.()
       } catch (err) {

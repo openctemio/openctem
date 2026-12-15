@@ -76,7 +76,36 @@ export function cn(...inputs: ClassValue[]) {
 // =============================================================================
 
 /**
+ * Letters with marks as their plain ASCII letter: "Công ty Đông Nam" reads
+ * "Cong ty Dong Nam". Marks are removed after Unicode decomposition; "đ"
+ * and "Đ" have no decomposition and are mapped by hand. Anything else is
+ * left as it is (the callers drop what is not ASCII).
+ */
+export function foldDiacritics(text: string): string {
+  return text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+}
+
+/**
+ * A slug cut to `maxLength` at a word boundary when one is near: a long name
+ * ends on a whole word, not in the middle of one.
+ */
+function cutSlug(slug: string, maxLength: number): string {
+  if (slug.length <= maxLength) return slug
+  const cut = slug.slice(0, maxLength)
+  // The next character starts a new word: the cut already ends on one.
+  if (slug[maxLength] === '-') return cut
+  const lastHyphen = cut.lastIndexOf('-')
+  return (lastHyphen >= maxLength / 2 ? cut.slice(0, lastHyphen) : cut).replace(/-+$/g, '')
+}
+
+/**
  * Slugify a string into a valid ASCII identifier
+ * - Letters with marks become their plain letter (Vietnamese names keep
+ *   their letters instead of losing them)
  * - Lowercase
  * - Replace spaces/underscores with hyphens
  * - Remove ALL non-ASCII and special characters (security: explicit ASCII only)
@@ -88,13 +117,13 @@ export function slugify(text: string, maxLength: number = 40): string {
   if (!text || typeof text !== 'string') {
     return ''
   }
-  return text
+  const slug = foldDiacritics(text)
     .toLowerCase()
     .trim()
     .replace(/[^a-z0-9\s-]/g, '') // SECURITY: Explicit ASCII only (no \w which includes Unicode)
     .replace(/[\s_-]+/g, '-') // Replace spaces/underscores with hyphens
     .replace(/^-+|-+$/g, '') // Remove leading/trailing hyphens
-    .slice(0, maxLength)
+  return cutSlug(slug, maxLength)
 }
 
 /**

@@ -1,5 +1,6 @@
 'use client'
 
+import { ClampedText, TITLE_LINES } from '@/features/shared/components/clamped-text'
 import { formatPercent } from '@/lib/format-metric'
 import { useState, useMemo } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
@@ -64,6 +65,7 @@ import {
 } from '@/features/compliance/api/use-compliance-api'
 import { mutate as swrMutate } from '@/lib/swr-mutate'
 import { exportToCsv } from '@/hooks/use-csv-export'
+import { frameworkMissing } from '@/features/compliance/lib/framework-missing'
 import { useUrlFilter } from '@/hooks/use-url-param'
 import { Tag } from '@/components/ui/tag'
 import { StatusLozenge } from '@/components/ui/status-lozenge'
@@ -76,7 +78,9 @@ import {
 } from '@/components/ui/status-glyphs'
 import type { StatusTone } from '@/lib/status-colors'
 import { useTranslation } from '@/context/i18n-provider'
+import { ControlOwnerPicker } from '@/features/compliance/components/control-owner-picker'
 import { formatDate } from '@/lib/app-locale'
+import { formatCount } from '@/lib/format-metric'
 
 // ── Local view types ──────────────────────────────────────────────────────────
 
@@ -184,6 +188,10 @@ function FrameworkCard({
   // Nothing assessed yet: no score. "0% compliant" with 0 of 103 controls
   // assessed read as a failed audit.
   const assessed = implemented + partial + notImpl + notApplicable
+  // A control nobody has assessed is listed as "Not implemented" on the
+  // Controls tab, so it counts as missing here too: the card and the list
+  // give one number.
+  const missing = frameworkMissing({ total, implemented, partial, notApplicable })
   const score =
     assessed > 0 && total > 0 ? Math.round(((implemented + partial * 0.5) / total) * 100) : null
   const counts = [
@@ -196,7 +204,7 @@ function FrameworkCard({
     {
       key: 'missing',
       label: t('scoping.compliance.card.missing', 'Missing'),
-      value: notImpl,
+      value: missing,
       danger: true,
     },
     { key: 'na', label: t('scoping.compliance.card.notApplicable', 'N/A'), value: notApplicable },
@@ -217,8 +225,12 @@ function FrameworkCard({
     >
       <CardHeader className="flex flex-row items-start justify-between gap-4 space-y-0">
         <div className="min-w-0 space-y-1.5">
-          <CardTitle>{fw.name}</CardTitle>
-          <CardDescription>{fw.description}</CardDescription>
+          <CardTitle>
+            <ClampedText lines={TITLE_LINES}>{fw.name}</ClampedText>
+          </CardTitle>
+          <CardDescription>
+            <ClampedText lines={2}>{fw.description}</ClampedText>
+          </CardDescription>
         </div>
         <div className="shrink-0 text-end">
           {score === null ? (
@@ -399,6 +411,48 @@ export default function CompliancePage() {
   }
 
   const handleExport = () => {
+    // The Frameworks tab exports what it shows: one row per framework with
+    // its counts. The Controls tab exports the controls of the framework it
+    // lists, as filtered.
+    if (activeTab === 'frameworks') {
+      exportToCsv(
+        frameworks,
+        [
+          {
+            header: t('scoping.compliance.export.framework', 'Framework'),
+            accessor: (f) => f.name,
+          },
+          {
+            header: t('scoping.compliance.export.controls', 'Controls'),
+            accessor: (f) => f.stats?.TotalControls ?? f.total_controls,
+          },
+          {
+            header: t('scoping.compliance.card.implemented', 'Implemented'),
+            accessor: (f) => f.stats?.Implemented ?? 0,
+          },
+          {
+            header: t('scoping.compliance.card.partial', 'Partial'),
+            accessor: (f) => f.stats?.Partial ?? 0,
+          },
+          {
+            header: t('scoping.compliance.card.missing', 'Missing'),
+            accessor: (f) =>
+              frameworkMissing({
+                total: f.stats?.TotalControls ?? f.total_controls,
+                implemented: f.stats?.Implemented ?? 0,
+                partial: f.stats?.Partial ?? 0,
+                notApplicable: f.stats?.NotApplicable ?? 0,
+              }),
+          },
+          {
+            header: t('scoping.compliance.card.notApplicable', 'N/A'),
+            accessor: (f) => f.stats?.NotApplicable ?? 0,
+          },
+        ],
+        'compliance-frameworks'
+      )
+      return
+    }
     exportToCsv(
       filteredRows,
       [
@@ -453,11 +507,12 @@ export default function CompliancePage() {
   const columns: ColumnDef<ControlRow>[] = [
     {
       accessorKey: 'title',
+      meta: { kind: 'name' },
       header: ({ column }) => <DataTableColumnHeader column={column} title="Control" />,
       cell: ({ row }) => (
         <div className="min-w-0">
-          <p className="font-medium">{row.original.title}</p>
-          <p className="text-xs text-muted-foreground">
+          <p className="truncate font-medium">{row.original.title}</p>
+          <p className="truncate text-xs text-muted-foreground">
             <span className="font-mono">{row.original.controlId}</span>
             {row.original.category ? `, ${row.original.category}` : ''}
           </p>
@@ -466,30 +521,35 @@ export default function CompliancePage() {
     },
     {
       accessorKey: 'frameworkName',
+      meta: { kind: 'status' },
       header: 'Framework',
       cell: ({ row }) => <Tag label={row.original.frameworkName} />,
     },
     {
       accessorKey: 'status',
+      meta: { kind: 'status' },
       header: ({ column }) => <DataTableColumnHeader column={column} title="Status" />,
       cell: ({ row }) => <ControlStatusBadge status={row.original.status} />,
     },
     {
       accessorKey: 'priority',
+      meta: { kind: 'status' },
       header: ({ column }) => <DataTableColumnHeader column={column} title="Priority" />,
       cell: ({ row }) => <ControlPriorityTag priority={row.original.priority} />,
     },
     {
       accessorKey: 'evidenceCount',
+      meta: { kind: 'number' },
       header: ({ column }) => <DataTableColumnHeader column={column} title="Evidence" />,
       cell: ({ row }) => (
         <span className="text-sm tabular-nums text-muted-foreground">
-          {row.original.evidenceCount}
+          {formatCount(row.original.evidenceCount)}
         </span>
       ),
     },
     {
       id: 'actions',
+      meta: { kind: 'actions' },
       enableSorting: false,
       enableHiding: false,
       cell: ({ row }) => (
@@ -558,7 +618,9 @@ export default function CompliancePage() {
           >
             <Button iconOnlyBelow="sm" variant="outline" size="sm" onClick={handleExport}>
               <Download className="h-4 w-4 sm:me-2" />
-              <span className="sr-only sm:not-sr-only">Export</span>
+              <span className="sr-only sm:not-sr-only">
+                {t('scoping.compliance.export.button', 'Export')}
+              </span>
             </Button>
           </PageHeader>
 
@@ -567,8 +629,12 @@ export default function CompliancePage() {
             onValueChange={(v) => setTab(v === 'controls' ? 'controls' : 'frameworks')}
           >
             <TabsList>
-              <TabsTrigger value="frameworks">Frameworks</TabsTrigger>
-              <TabsTrigger value="controls">Controls</TabsTrigger>
+              <TabsTrigger value="frameworks">
+                {t('scoping.compliance.tab.frameworks', 'Frameworks')}
+              </TabsTrigger>
+              <TabsTrigger value="controls">
+                {t('scoping.compliance.tab.controls', 'Controls')}
+              </TabsTrigger>
             </TabsList>
 
             {statsError && !apiStats ? (
@@ -579,6 +645,7 @@ export default function CompliancePage() {
               />
             ) : (
               <MetricStrip
+                error={statsError && !apiStats ? statsError : undefined}
                 items={metrics}
                 listFirst
                 listEmpty={!loadingFrameworks && !frameworksError && frameworks.length === 0}
@@ -628,11 +695,19 @@ export default function CompliancePage() {
                   ))}
                 </div>
               ) : controlRows.length === 0 && !controlsError ? (
-                <EmptyState
-                  icon={ClipboardCheck}
-                  title="No controls"
-                  description="This framework has no controls yet."
-                />
+                <div className="space-y-4">
+                  <div className="flex flex-wrap items-center gap-2">{filterSelects}</div>
+                  <EmptyState
+                    icon={ClipboardCheck}
+                    title={t('scoping.compliance.noControls.title', 'No controls in {name}', {
+                      name: frameworks.find((f) => f.id === activeFrameworkId)?.name ?? '',
+                    })}
+                    description={t(
+                      'scoping.compliance.noControls.description',
+                      'Pick another framework above to see its controls.'
+                    )}
+                  />
+                </div>
               ) : (
                 <DataTable
                   columns={columns}
@@ -735,12 +810,12 @@ export default function CompliancePage() {
             <div className="space-y-4">
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
-                  <Label>Status</Label>
+                  <Label htmlFor="control-status">Status</Label>
                   <Select
                     value={formData.status}
                     onValueChange={(v) => setFormData({ ...formData, status: v as ControlStatus })}
                   >
-                    <SelectTrigger>
+                    <SelectTrigger id="control-status">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -752,12 +827,12 @@ export default function CompliancePage() {
                   </Select>
                 </div>
                 <div className="space-y-2">
-                  <Label>Priority</Label>
+                  <Label htmlFor="control-priority">Priority</Label>
                   <Select
                     value={formData.priority}
                     onValueChange={(v) => setFormData({ ...formData, priority: v as Priority })}
                   >
-                    <SelectTrigger>
+                    <SelectTrigger id="control-priority">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -770,23 +845,26 @@ export default function CompliancePage() {
                 </div>
               </div>
               <div className="space-y-2">
-                <Label>Owner</Label>
-                <Input
+                <Label htmlFor="control-owner">Owner</Label>
+                <ControlOwnerPicker
+                  id="control-owner"
                   value={formData.owner}
-                  onChange={(e) => setFormData({ ...formData, owner: e.target.value })}
+                  onChange={(owner) => setFormData({ ...formData, owner })}
                 />
               </div>
               <div className="space-y-2">
-                <Label>Due date</Label>
+                <Label htmlFor="control-due">Due date</Label>
                 <Input
+                  id="control-due"
                   type="date"
                   value={formData.dueDate}
                   onChange={(e) => setFormData({ ...formData, dueDate: e.target.value })}
                 />
               </div>
               <div className="space-y-2">
-                <Label>Notes</Label>
+                <Label htmlFor="control-notes">Notes</Label>
                 <Textarea
+                  id="control-notes"
                   value={formData.notes}
                   onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
                   rows={3}

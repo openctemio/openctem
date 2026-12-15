@@ -14,6 +14,7 @@ import {
 import { NoAccessState } from '@/features/shared/components/no-access-state'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Badge } from '@/components/ui/badge'
+import { getAssetTypeLabel } from '@/features/assets/lib/asset-type-icon'
 import { useTranslation } from '@/context/i18n-provider'
 import { Permission, useHasPermission } from '@/lib/permissions'
 import { accessStateOf } from '@/lib/api/access-state'
@@ -150,7 +151,7 @@ export function DedupReviewQueue() {
               {row.original.normalized_name}
             </span>
             <span className="shrink-0 text-xs text-muted-foreground">
-              {row.original.asset_type}
+              {getAssetTypeLabel(row.original.asset_type, t)}
             </span>
           </span>
         ),
@@ -309,7 +310,7 @@ export function DedupReviewQueue() {
                     {review.normalized_name}
                   </span>
                   <span className="shrink-0 text-xs text-muted-foreground">
-                    {review.asset_type}
+                    {getAssetTypeLabel(review.asset_type, t)}
                   </span>
                 </span>
               }
@@ -368,7 +369,7 @@ export function DedupReviewQueue() {
         }
         desc={t(
           'confirm.dedup.mergeDesc',
-          '{names} are removed from the inventory and their findings move to {keep}. The merge cannot be reversed from the console.',
+          '{names} are removed from the inventory and their findings move to {keep}. The merge cannot be undone.',
           {
             names: pendingMerge?.merge_asset_names.join(', ') ?? '',
             keep: pendingMerge?.keep_asset_name ?? '',
@@ -381,7 +382,14 @@ export function DedupReviewQueue() {
                 count: pendingMerge?.merge_asset_ids.length ?? 0,
               })
         }
-        typeToConfirm={pendingMerge ? String(pendingMerge.merge_asset_ids.length) : undefined}
+        // The name of the asset that stays is typed, so the person has read
+        // which record the others fold into; a kept asset without a name
+        // falls back to the count of assets that go away.
+        typeToConfirm={
+          pendingMerge
+            ? pendingMerge.keep_asset_name?.trim() || String(pendingMerge.merge_asset_ids.length)
+            : undefined
+        }
         isLoading={busyId !== null}
         handleConfirm={() => (pendingMerge ? act(pendingMerge.id, 'approve') : undefined)}
       />

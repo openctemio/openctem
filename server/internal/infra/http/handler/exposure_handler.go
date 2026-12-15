@@ -302,11 +302,8 @@ func (h *ExposureHandler) handleServiceError(w http.ResponseWriter, err error) {
 		apierror.Conflict("exposure event already exists").WriteJSON(w)
 	case exposure.IsInvalidStateTransition(err):
 		apierror.BadRequest(err.Error()).WriteJSON(w)
-	case errors.Is(err, shared.ErrValidation):
-		apierror.BadRequest(err.Error()).WriteJSON(w)
 	default:
-		h.logger.Error("exposure handler error", "error", err)
-		apierror.InternalError(err).WriteJSON(w)
+		apierror.WriteServiceError(w, h.logger, err, "")
 	}
 }
 

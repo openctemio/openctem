@@ -44,7 +44,7 @@ export function AdminApprovalPrompt() {
     <p>
       {t(
         'admin.approvals.prompt.what',
-        '{action}: {target}. Another super admin must approve this before it runs. When they have, repeat the action within 24 hours; the approval works once.',
+        '{action}: {target}. Another platform owner must approve this before it runs. When they have, repeat the action within 24 hours; the approval works once.',
         {
           action: approvalActionLabel(needed.action, t),
           target: approvalTargetLabel(needed, t),
@@ -98,7 +98,7 @@ export function AdminApprovalPrompt() {
       )}
       open
       onOpenChange={(open) => !open && setNeeded(null)}
-      title={t('admin.approvals.prompt.title', 'Another super admin must approve')}
+      title={t('admin.approvals.prompt.title', 'Another platform owner must approve')}
       description={what}
       confirmLabel={t('admin.approvals.prompt.ask', 'Ask for approval')}
       onConfirm={async ({ reason }) => {

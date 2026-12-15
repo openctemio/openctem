@@ -6,12 +6,30 @@
 
 import type { HealthState } from '@/lib/health-colors'
 import type { useTranslation } from '@/context/i18n-provider'
-import type { CharterEvaluation, CriterionEvaluation, CriterionOutcome } from './types'
+import type { CharterEvaluation, CriterionEvaluation, CriterionOutcome, CtemCharter } from './types'
 
 export const OUTCOME_LABEL: Record<CriterionOutcome, string> = {
   met: 'Met',
   unmet: 'Unmet',
   not_measurable: 'Not measurable',
+}
+
+type Translate = ReturnType<typeof useTranslation>['t']
+
+/** The verdict word in the person's language. */
+export function outcomeLabel(outcome: CriterionOutcome, t: Translate): string {
+  return t(`scoping.outcome.verdict.${outcome}`, OUTCOME_LABEL[outcome])
+}
+
+/**
+ * Whether the cycle froze less than the whole organization into its scope.
+ * Activation snapshots the assets of the charter's in-scope services, or every
+ * asset when the charter names none, so a charter with services is narrower.
+ * The success criteria are still measured on the whole organization; the
+ * outcome uses this to say so where the two differ.
+ */
+export function cycleScopeIsNarrower(charter: CtemCharter | null | undefined): boolean {
+  return (charter?.in_scope_services ?? []).some((s) => s.trim() !== '')
 }
 
 /** A criterion's verdict is computed by the platform, so it reads as a health state. */
@@ -62,16 +80,18 @@ export function formatThreshold(c: CriterionEvaluation): string {
  * One-line explanation under a criterion: the measured value against the
  * interpreted target, or why it could not be measured.
  */
-export function describeCriterion(c: CriterionEvaluation): string {
+export function describeCriterion(c: CriterionEvaluation, t?: Translate): string {
   if (c.outcome === 'not_measurable' || c.actual === undefined) {
-    return c.reason ? capitalize(c.reason) : 'Could not be measured'
+    if (c.reason) return capitalize(c.reason)
+    return t ? t('scoping.outcome.notMeasured', 'Could not be measured') : 'Could not be measured'
   }
   const target = formatThreshold(c)
   const actual = formatCriterionValue(c.actual, c.unit)
-  return target ? `Measured ${actual}, target ${target}` : `Measured ${actual}`
+  if (!t) return target ? `Measured ${actual}, target ${target}` : `Measured ${actual}`
+  return target
+    ? t('scoping.outcome.measuredTarget', 'Measured {actual}, target {target}', { actual, target })
+    : t('scoping.outcome.measured', 'Measured {actual}', { actual })
 }
-
-type Translate = ReturnType<typeof useTranslation>['t']
 
 /**
  * "2 of 3 measurable criteria met": the table cell / toast summary. With `t`

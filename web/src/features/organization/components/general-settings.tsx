@@ -68,6 +68,16 @@ const ORG_FIELDS = ['name', 'slug', 'website', 'timezone'] as const
 type OrgField = (typeof ORG_FIELDS)[number]
 type FieldErrors = Partial<Record<OrgField, string>>
 
+/** An http or https address with a host, as the Website field takes. */
+function isWebAddress(value: string): boolean {
+  try {
+    const url = new URL(value)
+    return (url.protocol === 'http:' || url.protocol === 'https:') && url.hostname !== ''
+  } catch {
+    return false
+  }
+}
+
 /** Downscale an image file to at most 200×200 px, as a JPEG data URL. */
 function readLogo(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -223,8 +233,49 @@ export function GeneralSettings() {
     return out
   }, [plan, general, savedGeneral, storage.dirty, t])
 
+  // What the form can tell is wrong before anything is sent: every changed
+  // field at once, in the reader's language, so one press marks them all
+  // (the API answers one request at a time, in English).
+  const invalidFields = (): FieldErrors => {
+    const found: FieldErrors = {}
+    const { name, slug } = plan.orgChanges ?? {}
+    if (name !== undefined && name.trim().length < 2) {
+      found.name = t(
+        'org.general.nameTooShort',
+        'Enter an organization name of at least 2 characters.'
+      )
+    }
+    if (slug !== undefined && !/^[a-z0-9-]{3,}$/.test(slug)) {
+      found.slug = t(
+        'org.general.slugInvalid',
+        'Use at least 3 characters: lowercase letters, numbers and hyphens.'
+      )
+    }
+    const website = general.website.trim()
+    if (
+      plan.general &&
+      website !== savedGeneral.website &&
+      website !== '' &&
+      !isWebAddress(website)
+    ) {
+      found.website = t(
+        'org.general.websiteInvalid',
+        'Enter a web address that starts with http:// or https://, such as https://example.com.'
+      )
+    }
+    return found
+  }
+
   const saveOrg = async (): Promise<boolean> => {
     if (!planHasChanges(plan)) return true
+    const invalid = invalidFields()
+    // In the order the fields stand on the page.
+    const firstInvalid = (['name', 'website', 'slug'] as const).find((f) => invalid[f])
+    if (firstInvalid) {
+      setFieldErrors(invalid)
+      document.getElementById(`org-${firstInvalid}`)?.focus()
+      return false
+    }
     // The fields of the request being sent, to mark the one a refusal is about.
     let sent: OrgField[] = []
     try {
@@ -262,7 +313,7 @@ export function GeneralSettings() {
       const marked = named.length > 0 ? named : sent.length === 1 ? sent : []
       if (marked.length > 0) {
         setFieldErrors(
-          Object.fromEntries(marked.map((f) => [f, apiFieldMessage(err, f) ?? message]))
+          Object.fromEntries(marked.map((f) => [f, apiFieldMessage(err, f, t) ?? message]))
         )
         document.getElementById(`org-${marked[0]}`)?.focus()
       } else {

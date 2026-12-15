@@ -80,6 +80,15 @@ compose)
 			esac
 			echo "configuration valid: APP_ENV=production AUTH_PROVIDER=local SIGNUP_MODE=disabled" ;;
 		*bootstrap-admin*) echo "Temporary password: TEMPSECRET-0123456789" ;;
+		*recovery-kit\ help*)
+			[ -n "${STUB_NO_KIT:-}" ] && { echo 'exec: "/app/recovery-kit": stat /app/recovery-kit: no such file or directory' >&2; exit 127; }
+			echo "  recovery-kit create  [-host NAME]" >&2 ;;
+		*recovery-kit\ create*)
+			# The passphrase arrives on stdin, never as an argument.
+			cat >"$STUB_ROOT/kit-stdin"
+			printf 'age-encryption.org/v1 stub\n'
+			echo "recovery kit: 6 files (.env, job signer key)" >&2
+			echo "check_code: K7Q2XM" >&2 ;;
 		esac ;;
 	esac ;;
 esac
@@ -353,6 +362,53 @@ rc="$(run_install "$d" --yes --host ctem.example.com --version v9.9.9 --no-senso
 check "summary, explicit --no-sensor on a DNS name: no IP-address remark" bash -c "[ '$rc' = 0 ] && ! grep -q 'left out because' '$d/out'"
 check "summary, bundle dir: offline folder, 7-day rule" bash -c "grep -q 'Vulnerability feed: offline folder' '$d/out' && grep -q 'older than 7 days is refused' '$d/out' && ! grep -q 'Vulnerability feed: direct' '$d/out'"
 check "summary has no middle-dot separator" bash -c "! grep -q ' · ' '$d/out'"
+
+# 26. The recovery kit, unattended: a passphrase file writes the kit (0600)
+# with the passphrase on the container's stdin only; without one the install
+# finishes with one loud warning and writes nothing secret.
+d="$(fixture)"
+pass_file="$d/recovery-pass"
+kit_pass="generated-$(od -An -N12 -tx1 /dev/urandom | tr -d ' \n')"
+(umask 077 && printf '%s\n' "$kit_pass" >"$pass_file")
+rm -f "$d/log"
+rc="$(run_install "$d" "${full_args[@]}" --credentials-file "$d/first-admin.txt" --recovery-kit-out "$d/kit.age" --recovery-passphrase-file "$pass_file")"
+check "kit: exit 0" [ "$rc" = 0 ] || cat "$d/out"
+check "kit: written, mode 0600" bash -c "[ \$(stat -c %a '$d/kit.age') = 600 ] && grep -q age-encryption '$d/kit.age'"
+check "kit: the passphrase went to the container on stdin" bash -c "[ \"\$(cat '$d/kit-stdin')\" = '$kit_pass' ]"
+check "kit: the passphrase is on no command line and in no output" bash -c "! grep -qF -- '$kit_pass' '$d/log' '$d/out'"
+check "kit: check code and path in the summary" bash -c "grep -q 'Check code: K7Q2XM' '$d/out' && grep -q 'Recovery kit: $d/kit.age' '$d/out'"
+check "kit: written after the stack is healthy, before the administrators" bash -c "[ \$(grep -n 'recovery-kit create' '$d/log' | cut -d: -f1) -gt \$(grep -n '^compose up' '$d/log' | cut -d: -f1) ] && [ \$(grep -n 'recovery-kit create' '$d/log' | cut -d: -f1) -lt \$(grep -n 'bootstrap-admin' '$d/log' | cut -d: -f1) ]"
+check "kit: no partial file left" bash -c "! ls '$d'/kit.age.partial.* >/dev/null 2>&1"
+check "kit: backup cipher_pass made once, 0600 in a 0700 directory" bash -c "[ \$(stat -c %a '$d/deploy/backup-secrets') = 700 ] && [ \$(stat -c %a '$d/deploy/backup-secrets/cipher_pass') = 600 ] && [ \$(wc -c <'$d/deploy/backup-secrets/cipher_pass') -ge 40 ]"
+check "kit: no warning about a missing kit" bash -c "! grep -q 'NO RECOVERY KIT' '$d/out'"
+cp_sum="$(sha256sum "$d/deploy/backup-secrets/cipher_pass")"
+rm -f "$d/log"
+rc="$(run_install "$d" --yes)"
+check "kit rerun: no second kit, says it was made" bash -c "[ '$rc' = 0 ] && ! grep -q 'recovery-kit create' '$d/log' && grep -q 'Recovery kit: made by an earlier run' '$d/out'"
+check "kit rerun: cipher_pass kept" [ "$(sha256sum "$d/deploy/backup-secrets/cipher_pass")" = "$cp_sum" ]
+
+d="$(fixture)"
+rc="$(run_install "$d" --yes --host ctem.example.com --version v9.9.9)"
+check "no kit flags, no terminal: finishes" [ "$rc" = 0 ] || cat "$d/out"
+check "no kit flags: one loud warning with the command" bash -c "[ \$(grep -c 'NO RECOVERY KIT WAS WRITTEN' '$d/out') = 1 ] && grep -q './openctem recovery-kit create' '$d/out'"
+check "no kit flags: no kit command ran" bash -c "! grep -q 'recovery-kit create' '$d/log'"
+
+d="$(fixture)"
+touch "$d/exists.age"
+rc="$(run_install "$d" --yes --host ctem.example.com --version v9.9.9 --recovery-kit-out "$d/exists.age" --recovery-passphrase-file "$pass_file")"
+check "kit over an existing file: fails before .env" bash -c "[ '$rc' != 0 ] && grep -q 'never written over a file' '$d/out' && [ ! -e '$d/deploy/.env' ]"
+rc="$(run_install "$d" --yes --host ctem.example.com --version v9.9.9 --recovery-kit-out "$d/new.age")"
+check "--recovery-kit-out without a passphrase file and no terminal: fails before .env" bash -c "[ '$rc' != 0 ] && grep -q -- '--recovery-passphrase-file' '$d/out' && [ ! -e '$d/deploy/.env' ]"
+printf 'short\n' >"$d/short-pass"
+rc="$(run_install "$d" --yes --host ctem.example.com --version v9.9.9 --recovery-passphrase-file "$d/short-pass")"
+check "short passphrase: fails before .env, value not echoed" bash -c "[ '$rc' != 0 ] && grep -q 'at least 12 characters' '$d/out' && ! grep -qsw short '$d/log' && [ ! -e '$d/deploy/.env' ]"
+
+d="$(fixture)"
+rc="$(STUB_NO_KIT=1 run_install "$d" --yes --host ctem.example.com --version v9.9.9 --recovery-kit-out "$d/kit.age" --recovery-passphrase-file "$pass_file")"
+check "release without the command: finishes, says what to back up" bash -c "[ '$rc' = 0 ] && grep -q 'cannot write a recovery kit' '$d/out' && [ ! -e '$d/kit.age' ]"
+
+check "lib: a typed check code is read the forgiving way" bash -c "here='$d/deploy'; . '$d/deploy/lib/common.sh'; . '$d/deploy/lib/recovery-kit.sh'; [ \"\$(rk_normalize ' k7q-2xm ')\" = K7Q2XM ] && [ \"\$(rk_normalize 'o1l')\" = 011 ]"
+check "lib: the code must be typed back (a wrong answer asks again)" bash -c "here='$d/deploy'; oc_prog=t; . '$d/deploy/lib/common.sh'; . '$d/deploy/lib/recovery-kit.sh'; rk_code=K7Q2XM; printf 'WRONG1\nk7q 2xm\n' | rk_show_and_confirm '$d/kit.age' 1 | grep -q 'recovery kit confirmed'"
 
 echo "${pass} passed, ${failed} failed"
 [ "$failed" -eq 0 ]

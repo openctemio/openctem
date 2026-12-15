@@ -147,7 +147,7 @@ jobs:
           name: release-feed-payload
           path: feed
 
-      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
       - name: Sign
         run: |
@@ -203,7 +203,7 @@ jobs:
           # signer identity it names, as an instance would.
           go run ./cmd/release-feed verify "$RUNNER_TEMP/openctem-releases.json" | tee -a "$GITHUB_STEP_SUMMARY"
 
-      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
 
       # Verified exactly as the documentation build verifies it: this workflow,
       # on main or a release tag. A manifest that fails is not uploaded.

@@ -66,16 +66,26 @@ vi.mock('@/context/permission-provider', () => ({
   }),
 }))
 
-const exportCalls: Array<{ path: string; format: string }> = []
+const exportCalls: Array<{
+  path: string
+  format: string
+  columnLabel?: (column: string) => string | undefined
+}> = []
 const exportResult: { value: unknown } = { value: { filename: 'f.csv', maxRows: 10000 } }
 vi.mock('@/features/findings/api/export-findings', async (orig) => ({
   ...(await orig<typeof import('@/features/findings/api/export-findings')>()),
-  downloadFindingsExport: vi.fn((path: string, format: string) => {
-    exportCalls.push({ path, format })
-    return exportResult.value instanceof Error
-      ? Promise.reject(exportResult.value)
-      : Promise.resolve(exportResult.value)
-  }),
+  downloadFindingsExport: vi.fn(
+    (
+      path: string,
+      format: string,
+      options?: { columnLabel?: (column: string) => string | undefined }
+    ) => {
+      exportCalls.push({ path, format, columnLabel: options?.columnLabel })
+      return exportResult.value instanceof Error
+        ? Promise.reject(exportResult.value)
+        : Promise.resolve(exportResult.value)
+    }
+  ),
 }))
 const toasts = vi.hoisted(() => ({ success: vi.fn(), warning: vi.fn(), error: vi.fn() }))
 vi.mock('sonner', () => ({ toast: toasts }))
@@ -164,6 +174,25 @@ describe('Findings export', () => {
     expect(exportCalls[0].path).not.toMatch(/[?&](page|per_page)=/)
     await waitFor(() => expect(toasts.success).toHaveBeenCalled())
     expect(toasts.warning).not.toHaveBeenCalled()
+  })
+
+  it('a CSV has its columns in words unless the raw column names are asked for', async () => {
+    listTotal.value = 50
+    await exportCsv()
+    await waitFor(() => expect(exportCalls).toHaveLength(1))
+    // Default: the header row reads in words; a column the console has no
+    // word for keeps its name.
+    expect(exportCalls[0].columnLabel?.('priority_class')).toBe('Priority')
+    expect(exportCalls[0].columnLabel?.('is_in_kev')).toBe('Known exploited')
+    expect(exportCalls[0].columnLabel?.('a_new_column')).toBeUndefined()
+
+    await userEvent.click(screen.getAllByRole('button', { name: 'Export' })[0])
+    await userEvent.click(
+      await screen.findByRole('menuitem', { name: 'Export as CSV (raw column names)' })
+    )
+    await waitFor(() => expect(exportCalls).toHaveLength(2))
+    expect(exportCalls[1].format).toBe('csv')
+    expect(exportCalls[1].columnLabel).toBeUndefined()
   })
 
   it('says when the list holds more findings than the export cap', async () => {

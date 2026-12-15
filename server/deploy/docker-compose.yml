@@ -601,6 +601,38 @@ services:
       driver: none
 
   # ---------------------------------------------------------------------------
+  # Recovery kit (one-off, profile "tools"; docs/deployment/recovery-kit.md)
+  # ---------------------------------------------------------------------------
+  # Reads what a restore needs besides the database dump (.env, the job
+  # signer's keys, the gateway's CA, the sensor CA, backup-secrets/cipher_pass)
+  # and writes it as ONE file encrypted with age to the recovery passphrase.
+  # Run it through ./openctem recovery-kit (create | verify | extract), which
+  # passes the passphrase on stdin and writes the kit outside this directory.
+  # Read-only mounts, no network, root only to read the other services' key
+  # files (DAC_READ_SEARCH, no other capability); it writes nothing but stdout.
+  recovery-kit:
+    profiles: [tools]
+    image: ${API_IMAGE:-ghcr.io/openctemio/openctem-server}:${API_VERSION:-${OPENCTEM_VERSION:?OPENCTEM_VERSION is not set (run ./setup.sh, or set it in .env)}}
+    entrypoint: ["/app/recovery-kit"]
+    user: "0:0"
+    network_mode: none
+    read_only: true
+    cap_drop: [ALL]
+    cap_add: [DAC_READ_SEARCH]
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      - ./.env:/kit/env/.env:ro
+      - signer-keys:/kit/signer-keys:ro
+      - gateway-data:/kit/gateway-data:ro
+      - api-data:/kit/api-data:ro
+      - ${BACKUP_SECRETS_DIR:-./backup-secrets}:/kit/backup-secrets:ro
+    restart: "no"
+    # stdout is the encrypted kit; nothing of it is kept in a container log.
+    logging:
+      driver: none
+
+  # ---------------------------------------------------------------------------
   # Postgres and Redis: internal only, TLS on the internal network
   # ---------------------------------------------------------------------------
   # The API in production refuses a database or Redis connection without TLS.

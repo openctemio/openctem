@@ -125,7 +125,7 @@ describe('FindingApprovalBand', () => {
     expect(cancel).not.toHaveBeenCalled()
     fireEvent.click(
       within(await screen.findByRole('alertdialog')).getByRole('button', {
-        name: 'Cancel request',
+        name: 'Withdraw request',
       })
     )
     await waitFor(() => expect(cancel).toHaveBeenCalledTimes(1))

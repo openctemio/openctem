@@ -23,6 +23,7 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
+import { FieldError, fieldErrorProps } from '@/features/shared/components/forms/field-error'
 import { CIRepositoryPicker } from './ci-repository-picker'
 import { useTranslation } from '@/context/i18n-provider'
 import { getErrorMessage } from '@/lib/api/error-handler'
@@ -50,6 +51,10 @@ export function CIOverrideDialog({
   const [sha, setSha] = useState(initialSha)
   const [reason, setReason] = useState('')
   const [hours, setHours] = useState('24')
+  // A field says what is wrong once the person has been in it (typed or left
+  // it), so the greyed button is never the only sign.
+  const [touched, setTouched] = useState<Record<string, boolean>>({})
+  const touch = (k: string) => setTouched((prev) => ({ ...prev, [k]: true }))
 
   // Each opening starts from the prefill, never from a previous draft.
   useEffect(() => {
@@ -58,15 +63,17 @@ export function CIOverrideDialog({
       setSha(initialSha)
       setReason('')
       setHours('24')
+      setTouched({})
     }
   }, [open, initialAssetId, initialSha])
 
   const hoursValue = Number(hours)
-  const invalid =
-    !assetId.trim() ||
-    !/^([0-9a-fA-F]{40}|[0-9a-fA-F]{64})$/.test(sha.trim()) ||
-    reason.trim().length < 10 ||
-    !(hoursValue >= 1 && hoursValue <= 168)
+  const shaOk = /^([0-9a-fA-F]{40}|[0-9a-fA-F]{64})$/.test(sha.trim())
+  const reasonOk = reason.trim().length >= 10
+  const hoursOk =
+    hours.trim() !== '' && Number.isInteger(hoursValue) && hoursValue >= 1 && hoursValue <= 168
+  const invalid = !assetId.trim() || !shaOk || !reasonOk || !hoursOk
+  const errShow = (k: string, ok: boolean) => touched[k] && !ok
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -92,12 +99,22 @@ export function CIOverrideDialog({
                 'scans.ci.breakGlass.commitHint',
                 'The full commit id (40 or 64 characters). The override covers exactly this commit.'
               )}
+              error={
+                errShow('sha', shaOk)
+                  ? t(
+                      'scans.ci.breakGlass.errCommit',
+                      'Use the full commit id: 40 or 64 letters and digits (0 to 9, a to f).'
+                    )
+                  : undefined
+              }
             >
               <Input
                 id="ov-sha"
                 className="font-mono"
                 value={sha}
+                {...fieldErrorProps('ov-sha', errShow('sha', shaOk) ? 'x' : undefined).control}
                 onChange={(e) => setSha(e.target.value)}
+                onBlur={() => touch('sha')}
               />
             </Field>
             <Field
@@ -107,15 +124,41 @@ export function CIOverrideDialog({
                 'scans.ci.breakGlass.reasonHint',
                 'At least 10 characters; recorded in the audit log.'
               )}
+              error={
+                errShow('reason', reasonOk)
+                  ? t('scans.ci.breakGlass.errReason', 'Write at least 10 characters.')
+                  : undefined
+              }
             >
-              <Textarea id="ov-reason" value={reason} onChange={(e) => setReason(e.target.value)} />
+              <Textarea
+                id="ov-reason"
+                value={reason}
+                {...fieldErrorProps('ov-reason', errShow('reason', reasonOk) ? 'x' : undefined)
+                  .control}
+                onChange={(e) => setReason(e.target.value)}
+                onBlur={() => touch('reason')}
+              />
             </Field>
-            <Field label={t('scans.ci.breakGlass.hours', 'Hours (1 to 168)')} id="ov-hours">
+            <Field
+              label={t('scans.ci.breakGlass.hours', 'Hours (1 to 168)')}
+              id="ov-hours"
+              error={
+                errShow('hours', hoursOk)
+                  ? t(
+                      'scans.ci.breakGlass.errHours',
+                      'Enter a whole number of hours from 1 to 168.'
+                    )
+                  : undefined
+              }
+            >
               <Input
                 id="ov-hours"
                 inputMode="numeric"
                 value={hours}
+                {...fieldErrorProps('ov-hours', errShow('hours', hoursOk) ? 'x' : undefined)
+                  .control}
                 onChange={(e) => setHours(e.target.value)}
+                onBlur={() => touch('hours')}
               />
             </Field>
           </div>
@@ -160,18 +203,21 @@ function Field({
   label,
   id,
   hint,
+  error,
   children,
 }: {
   label: string
   id: string
   hint?: string
+  error?: string
   children: React.ReactNode
 }) {
   return (
     <div className="space-y-1">
       <Label htmlFor={id}>{label}</Label>
       {children}
-      {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
+      <FieldError {...fieldErrorProps(id, error).message} />
+      {!error && hint && <p className="text-xs text-muted-foreground">{hint}</p>}
     </div>
   )
 }

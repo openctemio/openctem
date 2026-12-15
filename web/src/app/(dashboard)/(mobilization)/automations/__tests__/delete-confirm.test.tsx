@@ -30,6 +30,14 @@ vi.mock('@/lib/permissions', async (orig) => ({
   Can: ({ children }: { children: React.ReactNode }) => <>{children}</>,
   useHasPermission: () => true,
 }))
+// The row menu follows the API's route gates; a test sets the routes it refuses.
+const refused = vi.hoisted(() => ({ routes: [] as string[] }))
+vi.mock('@/features/shared/hooks/use-route-gate', () => ({
+  useRouteGate: (route: string) =>
+    refused.routes.includes(route)
+      ? { allowed: false, reason: 'You need the permission Change automations.' }
+      : { allowed: true, reason: '' },
+}))
 vi.mock('@/lib/api/workflow-hooks', () => ({
   useWorkflows: () => ({
     data: {
@@ -111,6 +119,31 @@ describe('Automations delete', () => {
     await userEvent.click(confirm)
     await waitFor(() => expect(deleteCalls).toEqual(['w1']))
     expect(hookId.current).toBe('')
+  })
+})
+
+describe('Automations row menu without the permission to change', () => {
+  it('keeps Edit in builder, Run now and Duplicate off with the one reason', async () => {
+    refused.routes = ['POST /api/v1/workflows', 'POST /api/v1/workflows/{id}/runs']
+    try {
+      render(<WorkflowsPage />)
+      await openRowMenu()
+      for (const name of ['Edit in builder', 'Run now', 'Duplicate']) {
+        const item = await screen.findByRole('menuitem', { name: new RegExp(name) })
+        expect(item).toHaveAttribute('aria-disabled', 'true')
+        // The reason is on the focusable wrapper: the sentence a refusal carries.
+        expect(item.closest('[aria-label]')).toHaveAttribute(
+          'aria-label',
+          `${name}: You need the permission Change automations.`
+        )
+      }
+      // Reading stays open.
+      expect(screen.getByRole('menuitem', { name: 'View details' })).not.toHaveAttribute(
+        'aria-disabled'
+      )
+    } finally {
+      refused.routes = []
+    }
   })
 })
 

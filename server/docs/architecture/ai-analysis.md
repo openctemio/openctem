@@ -364,7 +364,7 @@ one live run under a race of eight workers, activity label and provenance, not a
 `internal/infra/http/routes/ai_executor_db_test.go`: a suggest AI agent comments and opens a pending
 false-positive request but changes nothing; a triage AI agent confirms and raises severity, and a
 downgrade becomes a request; unsafe output only comments; scope, cross-tenant and owner-left refusals
-record no run; a concurrent change is never overwritten. `internal/app/retest/agent_scope_db_test.go`:
+record no run; a concurrent change is never overwritten. `internal/app/retest/ai_agent_scope_db_test.go`:
 an AI agent's retest of an out-of-scope target is refused before any job exists.
 `internal/infra/http/routes/ai_worker_executor_db_test.go`: a worker agent queues exactly one
 schema-valid `analyze` job with the masked text only (no host, address or secret), bound to a queued
@@ -380,5 +380,5 @@ a result its request left untaken. `sensor_analyze_claim_db_test.go`: a legacy-b
 scanner, another organization and a claim without a grant read get no analysis job; only a request signed by the worker's key under its lease epoch ends one.
 `TestAIAssist_CannotWrite_DB`: in an assistance context comment, status, severity and approval
 request are refused and nothing is written; no principal is resolved.
-`pkg/domain/aianalysis/agent_test.go`: deny list, ceiling, presets, health, provenance stamping,
+`pkg/domain/aianalysis/ai_agent_test.go`: deny list, ceiling, presets, health, provenance stamping,
 AI agent requests always need a person.

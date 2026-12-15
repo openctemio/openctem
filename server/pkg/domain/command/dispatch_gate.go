@@ -30,6 +30,12 @@ type DispatchGate struct {
 	// zones (a connector scan runs outside every zone, on its pinned
 	// sensor), so the claim does not either.
 	NoZoneRouting bool `json:"no_zone_routing,omitempty"`
+	// ZonePinned: the scan the job belongs to picked its scan zone, so the
+	// targets were routed inside that zone alone (a target several sites'
+	// zones hold is not ambiguous then). The claim re-check routes them the
+	// same way, inside the command's zone, instead of asking again which
+	// zone holds them.
+	ZonePinned bool `json:"zone_pinned,omitempty"`
 	// Intensity is the scan intensity the command was queued under
 	// ("passive", "active", "intrusive"; "" = none): the claim refuses it
 	// when its tier, or the tier the sensor's tool contract gives it, is

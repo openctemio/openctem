@@ -150,6 +150,7 @@ export function ReviewQueue({
         }
         shown={rows.length}
         total={total}
+        moreHref="/findings/approvals"
       >
         {rows.length === 0 ? (
           empty

@@ -1,7 +1,6 @@
 package handler
 
 import (
-	"errors"
 	"io"
 	"net/http"
 	"time"
@@ -82,15 +81,7 @@ func driftItems(in []apispec.DriftItem) []APISpecDriftItem {
 }
 
 func (h *APISpecHandler) writeErr(w http.ResponseWriter, err error) {
-	switch {
-	case errors.Is(err, shared.ErrNotFound):
-		apierror.NotFound("API description").WriteJSON(w)
-	case errors.Is(err, shared.ErrValidation):
-		apierror.BadRequest(err.Error()).WriteJSON(w)
-	default:
-		h.logger.Error("api specs", "error", err)
-		apierror.InternalError(err).WriteJSON(w)
-	}
+	apierror.WriteServiceError(w, h.logger, err, "API description")
 }
 
 func (h *APISpecHandler) tenantAnd(w http.ResponseWriter, r *http.Request) (shared.ID, shared.ID, bool) {

@@ -149,10 +149,14 @@ func (h *APIKeyHandler) orgMaxLifetime(r *http.Request, tenantID string) int {
 }
 
 // exceedsLifetime reports an active key minted for longer than maxDays (a
-// key minted before the organization lowered its maximum).
+// key minted before the organization lowered its maximum), including a key
+// with no expiry at all, which outlives any maximum.
 func exceedsLifetime(key *apikeydom.APIKey, maxDays int) bool {
-	if maxDays <= 0 || key == nil || key.ExpiresAt() == nil || key.EffectiveStatus(time.Now()) != apikeydom.StatusActive {
+	if maxDays <= 0 || key == nil || key.EffectiveStatus(time.Now()) != apikeydom.StatusActive {
 		return false
+	}
+	if key.ExpiresAt() == nil {
+		return true
 	}
 	return key.ExpiresAt().Sub(key.CreatedAt()) > time.Duration(maxDays)*24*time.Hour+time.Minute
 }

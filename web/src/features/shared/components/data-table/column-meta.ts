@@ -109,9 +109,9 @@ export const KIND_LAYOUT: Record<ColumnKind, KindLayout> = {
   'datetime-recent': { align: 'end', width: 168, maxWidth: 168, sortFirst: 'desc' },
   // The longest date whole at 14px: "25 thg 11, 2026" (vi) plus the cell padding.
   date: { align: 'end', width: 124, sortFirst: 'desc' },
-  // The SLA chip's longest text whole, never cut: "999+ d overdue" (128 with
+  // The SLA chip's longest text whole, never cut: "999+ days overdue" (150 with
   // the KEV mark; "Trễ 999+ ngày" 121) plus the cell padding.
-  due: { align: 'start', width: 140, sortFirst: 'asc' },
+  due: { align: 'start', width: 164, sortFirst: 'asc' },
   number: { align: 'end', minWidth: 72, maxWidth: 96, sortFirst: 'desc' },
   signals: { align: 'start', width: 140, sortFirst: 'desc' },
   tags: { align: 'start', minWidth: 160, maxWidth: 240, sortFirst: 'asc' },

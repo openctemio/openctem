@@ -126,3 +126,42 @@ func TestGuardrails_RepositoryEntries(t *testing.T) {
 		t.Error("PublicCodeHost")
 	}
 }
+
+func TestRepositoryCoverers(t *testing.T) {
+	all := []string{
+		"git.example.com/team/*",
+		"git.example.com/team/sub/app",
+		"git.example.com/team/sub/*",
+		"git.example.com/team-other/*",
+		"GIT.example.com/Team/*", // the same as the first, spelled differently
+		"git.example.com/*",
+	}
+	cases := map[string][]string{
+		// Widest first; the pattern itself and look-alike prefixes never count.
+		"git.example.com/team/sub/app": {"git.example.com/*", "git.example.com/team/*", "git.example.com/team/sub/*"},
+		"git.example.com/team/sub/*":   {"git.example.com/*", "git.example.com/team/*"},
+		"git.example.com/team/*":       {"git.example.com/*"},
+		"git.example.com/team-other/*": {"git.example.com/*"},
+		"git.example.com/*":            nil,
+		"git.example.com/other/app":    {"git.example.com/*"},
+		"":                             nil,
+	}
+	for p, want := range cases {
+		got := RepositoryCoverers(p, all)
+		if len(got) != len(want) {
+			t.Errorf("RepositoryCoverers(%q) = %v, want %v", p, got, want)
+			continue
+		}
+		for i := range want {
+			if got[i] != want[i] {
+				t.Errorf("RepositoryCoverers(%q) = %v, want %v", p, got, want)
+				break
+			}
+		}
+	}
+	// An exact repository never covers another, and a namespace never
+	// covers a sibling namespace with a shared prefix.
+	if got := RepositoryCoverers("git.example.com/team/app", []string{"git.example.com/team/app", "git.example.com/tea/*"}); got != nil {
+		t.Errorf("unexpected coverers %v", got)
+	}
+}

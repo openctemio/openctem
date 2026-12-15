@@ -69,6 +69,7 @@ import {
 } from '../lib/program-health'
 import { ShieldCheck, Lock } from 'lucide-react'
 import { useTranslation } from '@/context/i18n-provider'
+import { orderedOpenPoints } from '@/features/dashboard/lib/trend-points'
 
 // ============================================
 // LINKS
@@ -117,6 +118,7 @@ function OverviewSkeleton() {
           <Skeleton className="mt-3 h-4 w-full" />
         </div>
       </div>
+      {/* metric-error-ok: the loading skeleton, no read */}
       <MetricStrip
         loading
         items={Array.from({ length: 5 }, (_, i) => ({ key: String(i), label: '', value: 0 }))}
@@ -169,7 +171,7 @@ export function ProgramHealthView() {
   // The stored history, ending at today's live open count (the same figure
   // as the rest of the page), so the trend never ends on yesterday's snapshot.
   const openPoints = useMemo(() => {
-    const points = (riskTrend ?? []).map((p) => ({ date: p.date, open: p.findings_open }))
+    const points = orderedOpenPoints(riskTrend ?? [])
     if (!summary || summary.scoped) return summary?.scoped ? [] : points
     return points.length > 0
       ? [...points.slice(0, -1), { ...points[points.length - 1], open: summary.findings_total }]
@@ -197,12 +199,20 @@ export function ProgramHealthView() {
     const pastSla = summary?.sla_breached ?? 0
 
     const trendStatus = exposureTrendState(trendDelta)
+    // A change in a count reads as words, never "-922 open" (a minus sign
+    // before a count reads as a negative number of findings).
     const trendDisplay =
       trendDelta === null
         ? null
-        : t('insights.programHealth.openDelta', '{delta} open', {
-            delta: `${trendDelta > 0 ? '+' : ''}${formatCount(trendDelta, locale)}`,
-          })
+        : trendDelta === 0
+          ? t('insights.programHealth.openDeltaSame', 'No change in open findings')
+          : trendDelta < 0
+            ? t('insights.programHealth.openDeltaFewer', '{count} fewer open than at the start', {
+                count: formatCount(Math.abs(trendDelta), locale),
+              })
+            : t('insights.programHealth.openDeltaMore', '{count} more open than at the start', {
+                count: formatCount(trendDelta, locale),
+              })
 
     const dgValidated = validation?.downgrade_validated
     const dgPct = validation?.downgrade_pct
@@ -292,7 +302,17 @@ export function ProgramHealthView() {
     addAct(
       dgStatus,
       'downgrade',
-      t('insights.programHealth.act.downgrade', 'Too many findings ranked lower after validation'),
+      // The label follows the direction of the miss: under the target range
+      // too few findings are re-ranked, over it too many.
+      typeof dgPct === 'number' && dgPct < 25
+        ? t(
+            'insights.programHealth.act.downgradeFew',
+            'Too few findings ranked again after validation'
+          )
+        : t(
+            'insights.programHealth.act.downgrade',
+            'Too many findings ranked lower after validation'
+          ),
       dgDisplay ?? undefined,
       PROGRAM_HEALTH_LINKS.validation
     )
@@ -599,6 +619,7 @@ export function ProgramHealthView() {
               />
             </div>
 
+            {/* metric-error-ok: a figure whose read failed shows its own Not measured tile; all reads failing shows the error state above */}
             <MetricStrip items={view.strip} />
 
             <section className="space-y-3">

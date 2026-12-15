@@ -73,6 +73,60 @@ export function landingFor(
   return { kind: 'account' }
 }
 
+/** The admission of an organization a platform administrator suspended. */
+export const ADMISSION_ORGANIZATION_SUSPENDED = 'ORGANIZATION_SUSPENDED'
+
+/**
+ * The organizations the picker lists, as stored in its cookie. A suspended
+ * organization keeps its mark, so the picker shows it as suspended instead of
+ * offering it like the others (choosing it only led back to the suspension
+ * page).
+ */
+export function pendingTenantsFor(rows: MembershipRow[]) {
+  return rows.map(({ id, slug, name, role, admission }) => ({
+    id,
+    slug,
+    name,
+    role,
+    ...(admission === ADMISSION_ORGANIZATION_SUSPENDED ? { organization_suspended: true } : {}),
+  }))
+}
+
+/** One organization of the sign-in answer (`tenants`, `suspended_tenants`). */
+interface SignInOrganization {
+  id: string
+  slug: string
+  name: string
+  role: string
+  organization_suspended?: boolean
+}
+
+/**
+ * The picker's list right after sign-in, from the sign-in answer: the
+ * organizations that open, then the ones a platform administrator suspended,
+ * marked. The same list `pendingTenantsFor` gives when the picker is reached
+ * later ("Open another organization"), so a suspended organization does not
+ * appear in one and vanish from the other. A suspended or ended membership
+ * (not the organization) is not listed, as there.
+ */
+export function pendingTenantsFromSignIn(
+  open: SignInOrganization[],
+  unavailable: SignInOrganization[] | undefined
+) {
+  return [
+    ...open.map(({ id, slug, name, role }) => ({ id, slug, name, role })),
+    ...(unavailable ?? [])
+      .filter((o) => o.organization_suspended === true)
+      .map(({ id, slug, name, role }) => ({
+        id,
+        slug,
+        name,
+        role,
+        organization_suspended: true as const,
+      })),
+  ]
+}
+
 /** The admission of an organization that opens for this session. */
 const ADMISSION_OPEN = 'open'
 
@@ -181,11 +235,11 @@ export async function prepareLanding(): Promise<Landing> {
   if (first.kind === 'choose') {
     // The picker is an organization page: not an account-only session.
     jar.delete(env.cookies.accountOnly)
-    jar.set(
-      env.cookies.pendingTenants,
-      JSON.stringify(first.open.map(({ id, slug, name, role }) => ({ id, slug, name, role }))),
-      { ...cookieBase(), httpOnly: false, maxAge: 60 * 60 }
-    )
+    jar.set(env.cookies.pendingTenants, JSON.stringify(pendingTenantsFor(first.open)), {
+      ...cookieBase(),
+      httpOnly: false,
+      maxAge: 60 * 60,
+    })
     return { kind: 'choose' }
   }
 

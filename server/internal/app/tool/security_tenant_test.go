@@ -19,11 +19,19 @@ type fakeToolRepo struct {
 	updated bool
 }
 
-func (f *fakeToolRepo) GetByID(context.Context, shared.ID) (*tooldom.Tool, error) {
+// GetByTenantAndID answers only for the tool's own tenant, like the SQL
+// (WHERE id = $1 AND tenant_id = $2).
+func (f *fakeToolRepo) GetByTenantAndID(_ context.Context, tenantID, _ shared.ID) (*tooldom.Tool, error) {
+	if f.tool == nil || f.tool.TenantID == nil || *f.tool.TenantID != tenantID {
+		return nil, shared.ErrNotFound
+	}
 	return f.tool, nil
 }
 
-func (f *fakeToolRepo) Update(context.Context, *tooldom.Tool) error {
+func (f *fakeToolRepo) UpdateTenantTool(_ context.Context, tenantID shared.ID, t *tooldom.Tool) error {
+	if t.TenantID == nil || *t.TenantID != tenantID {
+		return shared.ErrNotFound
+	}
 	f.updated = true
 	return nil
 }
@@ -44,7 +52,7 @@ func TestListTools_RequiresTenant(t *testing.T) {
 
 // A tenant must not be able to (de)activate a platform tool — those are shared
 // across all tenants and sensors run them.
-func TestActivateTool_RejectsPlatformTool(t *testing.T) {
+func TestActivateCustomTool_RejectsPlatformTool(t *testing.T) {
 	platform, err := tooldom.NewTool("nmap", "Nmap", nil, tooldom.InstallBinary)
 	if err != nil {
 		t.Fatalf("build platform tool: %v", err)
@@ -52,7 +60,7 @@ func TestActivateTool_RejectsPlatformTool(t *testing.T) {
 	repo := &fakeToolRepo{tool: platform}
 	s := newToolTestService(repo)
 
-	if _, err := s.ActivateTool(context.Background(), shared.NewID().String(), platform.ID.String()); err == nil {
+	if _, err := s.ActivateCustomTool(context.Background(), shared.NewID().String(), platform.ID.String()); err == nil {
 		t.Fatal("expected activation of a platform tool by a tenant to be rejected")
 	}
 	if repo.updated {
@@ -61,7 +69,7 @@ func TestActivateTool_RejectsPlatformTool(t *testing.T) {
 }
 
 // A tenant must not be able to (de)activate another tenant's custom tool.
-func TestActivateTool_RejectsForeignTenantCustomTool(t *testing.T) {
+func TestActivateCustomTool_RejectsForeignTenantCustomTool(t *testing.T) {
 	owner := shared.NewID()
 	attacker := shared.NewID()
 	custom, err := tooldom.NewTenantCustomTool(owner, shared.ID{}, "mytool", "My Tool", nil, tooldom.InstallBinary)
@@ -71,7 +79,7 @@ func TestActivateTool_RejectsForeignTenantCustomTool(t *testing.T) {
 	repo := &fakeToolRepo{tool: custom}
 	s := newToolTestService(repo)
 
-	if _, err := s.ActivateTool(context.Background(), attacker.String(), custom.ID.String()); err == nil {
+	if _, err := s.ActivateCustomTool(context.Background(), attacker.String(), custom.ID.String()); err == nil {
 		t.Fatal("expected activation of another tenant's custom tool to be rejected")
 	}
 	if repo.updated {
@@ -81,7 +89,7 @@ func TestActivateTool_RejectsForeignTenantCustomTool(t *testing.T) {
 
 // The owning tenant CAN activate its own custom tool — the guard tightens, it
 // does not break the legitimate path.
-func TestActivateTool_AllowsOwningTenant(t *testing.T) {
+func TestActivateCustomTool_AllowsOwningTenant(t *testing.T) {
 	owner := shared.NewID()
 	custom, err := tooldom.NewTenantCustomTool(owner, shared.ID{}, "mytool", "My Tool", nil, tooldom.InstallBinary)
 	if err != nil {
@@ -90,7 +98,7 @@ func TestActivateTool_AllowsOwningTenant(t *testing.T) {
 	repo := &fakeToolRepo{tool: custom}
 	s := newToolTestService(repo)
 
-	if _, err := s.ActivateTool(context.Background(), owner.String(), custom.ID.String()); err != nil {
+	if _, err := s.ActivateCustomTool(context.Background(), owner.String(), custom.ID.String()); err != nil {
 		t.Fatalf("owning tenant must be allowed to activate its own tool: %v", err)
 	}
 	if !repo.updated {
@@ -98,8 +106,8 @@ func TestActivateTool_AllowsOwningTenant(t *testing.T) {
 	}
 }
 
-// DeactivateTool enforces the same tenant-ownership gate as ActivateTool.
-func TestDeactivateTool_RejectsForeignTenantCustomTool(t *testing.T) {
+// DeactivateCustomTool enforces the same tenant-ownership gate as ActivateCustomTool.
+func TestDeactivateCustomTool_RejectsForeignTenantCustomTool(t *testing.T) {
 	owner := shared.NewID()
 	attacker := shared.NewID()
 	custom, err := tooldom.NewTenantCustomTool(owner, shared.ID{}, "mytool", "My Tool", nil, tooldom.InstallBinary)
@@ -109,7 +117,7 @@ func TestDeactivateTool_RejectsForeignTenantCustomTool(t *testing.T) {
 	repo := &fakeToolRepo{tool: custom}
 	s := newToolTestService(repo)
 
-	if _, err := s.DeactivateTool(context.Background(), attacker.String(), custom.ID.String()); err == nil {
+	if _, err := s.DeactivateCustomTool(context.Background(), attacker.String(), custom.ID.String()); err == nil {
 		t.Fatal("expected deactivation of another tenant's custom tool to be rejected")
 	}
 	if repo.updated {

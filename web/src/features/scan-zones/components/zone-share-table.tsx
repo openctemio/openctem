@@ -16,7 +16,8 @@ export interface ZoneShare {
   targets: number
   jobs: number
   queued_jobs: number
-  sensor_ids: string[]
+  /** Null on runs recorded before the server sent an empty list. */
+  sensor_ids?: string[] | null
 }
 
 /**
@@ -49,40 +50,45 @@ export function ZoneShareTable({
           </tr>
         </thead>
         <tbody className="divide-y">
-          {zones.map((z) => (
-            <tr key={z.zone_id}>
-              <td className="px-3 py-2 font-medium">{z.zone_name}</td>
-              <td className="px-3 py-2 text-end tabular-nums">{formatNumber(z.targets)}</td>
-              <td className="px-3 py-2 text-end tabular-nums">
-                {formatNumber(z.jobs)}
-                {z.queued_jobs > 0 && (
-                  <span className="block text-xs text-warning">
-                    {t('scans.routing.waiting', undefined, { count: z.queued_jobs })}
-                  </span>
-                )}
-              </td>
-              <td className="px-3 py-2">
-                <div className="flex flex-wrap gap-1">
-                  {z.sensor_ids.length === 0 ? (
-                    <span className="text-xs text-muted-foreground">
-                      {workflow ? t('scans.routing.claimedByZone') : t('scans.routing.noSensorYet')}
+          {zones.map((z) => {
+            const sensorIds = z.sensor_ids ?? []
+            return (
+              <tr key={z.zone_id}>
+                <td className="px-3 py-2 font-medium">{z.zone_name}</td>
+                <td className="px-3 py-2 text-end tabular-nums">{formatNumber(z.targets)}</td>
+                <td className="px-3 py-2 text-end tabular-nums">
+                  {formatNumber(z.jobs)}
+                  {z.queued_jobs > 0 && (
+                    <span className="block text-xs text-warning">
+                      {t('scans.routing.waiting', undefined, { count: z.queued_jobs })}
                     </span>
-                  ) : (
-                    z.sensor_ids.map((id) => {
-                      const s = sensorsById.get(id)
-                      return s ? (
-                        <SensorHealthChip key={id} sensor={s} />
-                      ) : (
-                        <Badge key={id} variant="outline" className={SENSOR_ID_CLASS}>
-                          {id.slice(0, 8)}
-                        </Badge>
-                      )
-                    })
                   )}
-                </div>
-              </td>
-            </tr>
-          ))}
+                </td>
+                <td className="px-3 py-2">
+                  <div className="flex flex-wrap gap-1">
+                    {sensorIds.length === 0 ? (
+                      <span className="text-xs text-muted-foreground">
+                        {workflow
+                          ? t('scans.routing.claimedByZone')
+                          : t('scans.routing.noSensorYet')}
+                      </span>
+                    ) : (
+                      sensorIds.map((id) => {
+                        const s = sensorsById.get(id)
+                        return s ? (
+                          <SensorHealthChip key={id} sensor={s} />
+                        ) : (
+                          <Badge key={id} variant="outline" className={SENSOR_ID_CLASS}>
+                            {id.slice(0, 8)}
+                          </Badge>
+                        )
+                      })
+                    )}
+                  </div>
+                </td>
+              </tr>
+            )
+          })}
         </tbody>
       </table>
     </div>

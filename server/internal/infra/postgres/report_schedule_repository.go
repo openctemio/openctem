@@ -233,7 +233,7 @@ func (r *ReportScheduleRepository) scan(row reportScanner) (*reportschedule.Repo
 		createdAt, updatedAt        time.Time
 	)
 
-	err := row.Scan(
+	err := scanNullAsZero(row,
 		&id, &tenantID, &name, &reportType, &format, &optionsJSON, &recipientsJSON,
 		&deliveryChannel, &integrationID, &cronExpression, &timezone,
 		&isActive, &lastRunAt, &lastStatus, &nextRunAt, &runCount,

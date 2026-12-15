@@ -37,6 +37,7 @@ import {
   useRemediationCampaigns,
 } from '../api/use-remediation-campaigns'
 import { useSearchQuery } from '@/hooks/use-search-query'
+import { NameOrUntitled } from '@/features/shared/components/name-or-untitled'
 
 const OPEN_STATES = ['open', 'in_progress', 'verifying', 'on_hold'] as const
 
@@ -179,7 +180,10 @@ export function AddTasksDialog({
               {conflicts.map((c) => (
                 <li key={c.task_id} className="p-3 text-sm">
                   <div className="font-medium">
-                    {picked.get(c.task_id)?.title ?? t('remediationCampaigns.addTasks.aTask')}
+                    <NameOrUntitled
+                      name={picked.get(c.task_id)?.title}
+                      fallback={t('remediationCampaigns.addTasks.aTask')}
+                    />
                   </div>
                   <div className="text-muted-foreground text-xs">
                     {c.campaign_name
@@ -239,7 +243,13 @@ export function AddTasksDialog({
                           className="min-w-0 flex-1 cursor-pointer flex-col items-start gap-0.5 font-normal"
                         >
                           <span className="block max-w-full font-medium break-words">
-                            {task.title}
+                            <NameOrUntitled
+                              name={task.title}
+                              fallback={t(
+                                'remediationCampaigns.addTasks.untitled',
+                                'Untitled task'
+                              )}
+                            />
                           </span>
                           <span className="text-muted-foreground block max-w-full text-xs break-words">
                             {ownerOf(task)},{' '}

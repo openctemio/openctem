@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { plainText } from './cell-text'
+import { isBlankName, NameOrUntitled } from './name-or-untitled'
 
 interface StackedCellProps {
   /** Bold top line (name, title, id…). */
@@ -19,19 +20,32 @@ interface StackedCellProps {
    * must be read whole in a narrow column. The full text belongs in a title.
    */
   secondaryLines?: 1 | 2
+  /**
+   * Muted words shown when the primary line is blank, naming the kind of
+   * record ("Untitled rule"). Default: "Untitled".
+   */
+  fallback?: string
   className?: string
 }
 
 /**
- * Two-line table cell: a bold primary over a muted secondary. Replaces the
+ * A cell's two facts: a bold primary and a muted secondary. Replaces the
  * `<div><div className="font-medium">…</div><div className="text-xs
  * text-muted-foreground">…</div></div>` block hand-rolled across most tables.
+ *
+ * In a DataTable row at the default (40 px) or compact (32 px) density the
+ * secondary follows the primary on the same line, muted, and gives way first
+ * (`STACKED_CELL_INLINE_CLASS` in data-table.tsx): two lines in a 40 px row
+ * touched its edges (decision D6, every list row one line). At the
+ * comfortable (52 px) density, in a phone card and outside a table the
+ * secondary sits under the primary.
  */
 export function StackedCell({
   primary,
   secondary,
   truncate,
   secondaryLines,
+  fallback,
   className,
 }: StackedCellProps) {
   const hasSecondary = secondary !== null && secondary !== undefined && secondary !== ''
@@ -52,12 +66,14 @@ export function StackedCell({
               : 'line-clamp-2 break-words',
         }
       : { className: undefined }
-  const top = clamp(primary, hasSecondary ? 1 : 2)
+  // A blank name never leaves an empty top line.
+  const blank = isBlankName(primary)
+  const top = clamp(blank ? undefined : primary, hasSecondary ? 1 : 2)
   const bottom = clamp(secondary, 2)
   return (
-    <div className={cn('min-w-0', className)}>
-      <div {...top} className={cn('font-medium', top.className)}>
-        {primary}
+    <div data-slot="stacked-cell" className={cn('min-w-0', className)}>
+      <div {...top} data-slot="stacked-cell-primary" className={cn('font-medium', top.className)}>
+        {blank ? <NameOrUntitled name={null} fallback={fallback} /> : primary}
       </div>
       {hasSecondary && (
         <div

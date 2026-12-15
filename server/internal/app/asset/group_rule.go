@@ -31,6 +31,7 @@ import (
 	assetdom "github.com/openctemio/openctem/server/pkg/domain/asset"
 	assetgroupdom "github.com/openctemio/openctem/server/pkg/domain/assetgroup"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/validator"
 )
 
@@ -621,7 +622,9 @@ func (s *AssetGroupService) ChangeGroupRule(ctx context.Context, tenantIDStr str
 		return nil, err
 	}
 	if res.OverCap {
-		_ = s.ruleStore.SetRuleStatus(ctx, tenantID, groupID, assetgroupdom.RuleStatusOverCap)
+		if err := s.ruleStore.SetRuleStatus(ctx, tenantID, groupID, assetgroupdom.RuleStatusOverCap); err != nil {
+			s.logger.Warn("set group rule status failed", "group_id", groupID.String(), "error", logger.SanitizeError(err))
+		}
 	}
 	s.afterMembershipChange(ctx, tenantID, groupID, res.Joined+res.Left)
 	st, err := s.ruleStore.GetRuleState(ctx, tenantID, groupID)

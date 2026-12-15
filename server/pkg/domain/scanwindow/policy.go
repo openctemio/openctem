@@ -131,6 +131,12 @@ type Policy struct {
 	Timezone string
 	Slots    []Slot
 	OneOffs  []OneOff
+	// Unreadable: a stored setting (selector, slots, one-offs) this release
+	// could not read. The field is left empty and the policy's source is
+	// Broken, so it fails closed: an allow window is never open and a
+	// blackout is always active. Saving the policy again replaces it.
+	// Read-only; never stored.
+	Unreadable bool
 	// GraceMinutes is how long a running chunk may continue after its
 	// window closes.
 	GraceMinutes int

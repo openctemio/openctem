@@ -71,10 +71,19 @@ import { propertyValue } from '@/features/asset-types/lib/property-schema'
 import type { AssetMetadata } from '@/features/assets/types'
 import { toastIfDuplicateAsset } from '@/features/assets/lib/duplicate-asset'
 import {
+  nameProblemFromError,
+  nameProblemText,
+  typedNameProblem,
+  type NameProblem,
+} from '@/features/assets/lib/typed-name'
+import { FieldError, fieldErrorProps } from '@/features/shared/components/forms/field-error'
+import {
   LabelChips,
   OpenFindingsCell,
-  SurfaceFacts,
+  SurfaceFactsLine,
+  cellsForType,
 } from '@/features/assets/components/service-cells'
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { useExposures } from '@/features/exposures/hooks'
 import type { ScanCandidate } from '@/features/scans/components/scan-assets-dialog'
 import { LazyScanAssetsDialog } from '@/features/scans/components/lazy-dialogs'
@@ -183,8 +192,8 @@ const EMPTY_FORM: FormState = {
 
 /** A count from the assets API: one row is fetched, only `total` is used. */
 function useAssetCount(filters: AssetSearchFilters) {
-  const { total, isLoading } = useAssets({ ...filters, page: 1, pageSize: 1 })
-  return { total, isLoading }
+  const { total, isLoading, error } = useAssets({ ...filters, page: 1, pageSize: 1 })
+  return { total, isLoading, error }
 }
 
 export default function ExternalSurfacePage() {
@@ -318,6 +327,13 @@ export default function ExternalSurfacePage() {
   const [deleteAsset, setDeleteAsset] = useState<Asset | null>(null)
   const [formData, setFormData] = useState<FormState>(EMPTY_FORM)
   const [submitting, setSubmitting] = useState(false)
+  // The name as a name of its type (a host name for a domain): said under
+  // the field, by the form's own check or from the API's refusal.
+  const [nameError, setNameError] = useState<string | null>(null)
+  const refuseName = (problem: NameProblem) => {
+    setNameError(nameProblemText(t, problem))
+    document.getElementById('ext-name')?.focus()
+  }
   const [scanCandidates, setScanCandidates] = useState<ScanCandidate[]>([])
   const [scanDialogOpen, setScanDialogOpen] = useState(false)
 
@@ -331,6 +347,11 @@ export default function ExternalSurfacePage() {
     if (submitting) return
     if (!formData.name) {
       toast.error(t('attackSurface.external.enterName', 'Enter an asset name'))
+      return
+    }
+    const problem = typedNameProblem(formData.name, formData.type)
+    if (problem) {
+      refuseName(problem)
       return
     }
     setSubmitting(true)
@@ -349,6 +370,11 @@ export default function ExternalSurfacePage() {
       setFormData(EMPTY_FORM)
       await refetchAssets()
     } catch (e) {
+      const refused = nameProblemFromError(e)
+      if (refused) {
+        refuseName(refused)
+        return
+      }
       // A name that already exists is a 409 that may link to the asset.
       if (!toastIfDuplicateAsset(e, router.push)) {
         toast.error(
@@ -364,6 +390,15 @@ export default function ExternalSurfacePage() {
     if (submitting) return
     if (!editAsset || !formData.name) {
       toast.error(t('attackSurface.external.enterName', 'Enter an asset name'))
+      return
+    }
+    // A rename is checked; a name left as a scanner reported it is not.
+    const problem =
+      formData.name.trim() === editAsset.name
+        ? null
+        : typedNameProblem(formData.name, editAsset.type, editAsset.subType)
+    if (problem) {
+      refuseName(problem)
       return
     }
     setSubmitting(true)
@@ -392,6 +427,11 @@ export default function ExternalSurfacePage() {
       setFormData(EMPTY_FORM)
       await refetchAssets()
     } catch (e) {
+      const refused = nameProblemFromError(e)
+      if (refused) {
+        refuseName(refused)
+        return
+      }
       toast.error(
         getErrorMessage(
           e,
@@ -429,6 +469,7 @@ export default function ExternalSurfacePage() {
       port: port != null ? String(port) : '',
       notes: a.description || '',
     })
+    setNameError(null)
     setEditAsset(a)
   }, [])
 
@@ -517,7 +558,6 @@ export default function ExternalSurfacePage() {
         cell: ({ row }) => (
           <StackedCell
             truncate
-            className="max-w-[360px]"
             primary={<span className="font-medium">{row.original.name}</span>}
             secondary={typeLabel(t, row.original.type)}
           />
@@ -528,18 +568,34 @@ export default function ExternalSurfacePage() {
         // chosen per type by cellsForType. IPs are among them, so there is
         // no separate IP column.
         id: 'service',
+        meta: {
+          // Chips that fold into "+N", as on the inventory.
+          kind: 'tags',
+          minWidth: 268,
+          maxWidth: 440,
+          sizeReason:
+            'service facts fold into "+N": a floor for the status, the port and "+N", a cap so the facts line does not take the row',
+          label: t('attackSurface.external.col.service', 'Service facts'),
+        },
         header: t('attackSurface.external.col.service', 'Service facts'),
         enableSorting: false,
-        cell: ({ row }) => <SurfaceFacts asset={row.original} className="max-w-[380px]" />,
+        cell: ({ row }) =>
+          cellsForType(row.original.type, row.original.subType) ? (
+            <SurfaceFactsLine asset={row.original} />
+          ) : (
+            <EmptyCell />
+          ),
       },
       {
         id: 'risk',
+        meta: { kind: 'risk' },
         header: t('attackSurface.external.col.risk', 'Risk'),
         enableSorting: false,
         cell: ({ row }) => <RiskScoreBadge score={row.original.riskScore} size="sm" />,
       },
       {
         id: 'findings',
+        meta: { kind: 'number' },
         header: t('assets.col.openFindings', 'Open findings'),
         enableSorting: false,
         cell: ({ row }) => (
@@ -569,7 +625,7 @@ export default function ExternalSurfacePage() {
       {
         id: 'last_seen',
         meta: {
-          kind: 'text',
+          kind: 'datetime-recent',
           dropOrder: 2,
           label: t('attackSurface.external.col.lastSeen', 'Last seen'),
         },
@@ -579,11 +635,12 @@ export default function ExternalSurfacePage() {
           row.original.lastSeen ? (
             <RelativeTime date={row.original.lastSeen} past />
           ) : (
-            <span className="text-muted-foreground">—</span>
+            <EmptyCell />
           ),
       },
       {
         id: 'actions',
+        meta: { kind: 'actions' },
         enableSorting: false,
         cell: ({ row }) => (
           <span onClick={(e) => e.stopPropagation()}>
@@ -728,15 +785,23 @@ export default function ExternalSurfacePage() {
             id="ext-name"
             placeholder="api.example.com"
             value={formData.name}
-            onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+            onChange={(e) => {
+              setNameError(null)
+              setFormData({ ...formData, name: e.target.value })
+            }}
+            {...fieldErrorProps('ext-name', nameError).control}
           />
+          <FieldError {...fieldErrorProps('ext-name', nameError).message} />
         </div>
         {!editAsset && (
           <div className="space-y-2">
             <Label htmlFor="ext-type">{t('attackSurface.external.form.type', 'Type')}</Label>
             <Select
               value={formData.type}
-              onValueChange={(v) => setFormData({ ...formData, type: v as FormState['type'] })}
+              onValueChange={(v) => {
+                setNameError(null)
+                setFormData({ ...formData, type: v as FormState['type'] })
+              }}
             >
               <SelectTrigger id="ext-type">
                 <SelectValue />
@@ -808,14 +873,25 @@ export default function ExternalSurfacePage() {
             )}
           >
             <Can permission={Permission.AssetsWrite}>
-              <Button size="sm" onClick={() => setIsCreateOpen(true)}>
+              <Button
+                size="sm"
+                onClick={() => {
+                  setNameError(null)
+                  setIsCreateOpen(true)
+                }}
+              >
                 <Plus className="h-4 w-4" />
                 {t('attackSurface.external.addAsset', 'Add asset')}
               </Button>
             </Can>
           </PageHeader>
 
-          <MetricStrip loading={metricsLoading} items={metrics} listFirst />
+          <MetricStrip
+            loading={metricsLoading}
+            error={allCount.error ?? criticalCount.error ?? withFindingsCount.error}
+            items={metrics}
+            listFirst
+          />
 
           {error && !isLoading ? (
             <ErrorState

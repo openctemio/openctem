@@ -38,6 +38,7 @@ import {
   useEASMVerifiedDomains,
 } from '../hooks/use-easm-verified-domains'
 import { proofDomainOf } from '../lib/proof-domain'
+import { BreakText } from '@/features/shared/components/break-text'
 
 function CopyValue({ label, value }: { label: string; value: string }) {
   const { t } = useTranslation()
@@ -45,8 +46,8 @@ function CopyValue({ label, value }: { label: string; value: string }) {
     <div className="space-y-1">
       <div className="text-cap text-muted-foreground">{label}</div>
       <div className="flex items-center gap-1">
-        <code className="min-w-0 flex-1 break-all rounded bg-muted px-2 py-1 font-mono text-xs">
-          {value}
+        <code className="min-w-0 flex-1 [overflow-wrap:anywhere] rounded bg-muted px-2 py-1 font-mono text-xs">
+          <BreakText>{value}</BreakText>
         </code>
         <Button
           type="button"

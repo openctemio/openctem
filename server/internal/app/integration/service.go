@@ -429,6 +429,12 @@ func (s *IntegrationService) CreateIntegration(ctx context.Context, input Create
 		return nil, err
 	}
 
+	if category == integrationdom.CategorySCM {
+		if err := requireSCMOrganization(provider, input.SCMOrganization); err != nil {
+			return nil, err
+		}
+	}
+
 	// Build the SCM extension (if any) up front so the integration row and its
 	// extension can be inserted in a single transaction.
 	var scmExt *integrationdom.SCMExtension
@@ -480,8 +486,7 @@ func (s *IntegrationService) createIntegrationWithSCM(ctx context.Context, intg 
 		}
 		if scmExt != nil {
 			if err := s.scmExtRepo.Create(ctx, scmExt); err != nil {
-				_ = s.repo.Delete(ctx, intg.TenantID(), intg.ID())
-				return fmt.Errorf("create scm extension: %w", err)
+				return errors.Join(fmt.Errorf("create scm extension: %w", err), s.rollbackCreate(ctx, intg))
 			}
 		}
 		return nil
@@ -519,8 +524,7 @@ func (s *IntegrationService) createIntegrationWithNotification(ctx context.Conte
 		}
 		if notifExt != nil {
 			if err := s.notificationExtRepo.Create(ctx, notifExt); err != nil {
-				_ = s.repo.Delete(ctx, intg.TenantID(), intg.ID())
-				return fmt.Errorf("create notification extension: %w", err)
+				return errors.Join(fmt.Errorf("create notification extension: %w", err), s.rollbackCreate(ctx, intg))
 			}
 		}
 		return nil
@@ -677,6 +681,14 @@ func (s *IntegrationService) UpdateIntegration(ctx context.Context, id string, t
 	}
 	if input.BaseURL != nil {
 		intg.SetBaseURL(*input.BaseURL)
+	}
+
+	// An edit that clears the organization of an Azure DevOps connection is
+	// refused, like creating one without it.
+	if intg.IsSCM() && input.SCMOrganization != nil {
+		if err := requireSCMOrganization(intg.Provider(), *input.SCMOrganization); err != nil {
+			return nil, err
+		}
 	}
 
 	// Chosen issue types are checked against the tracker as they will be
@@ -945,6 +957,10 @@ func (s *IntegrationService) TestIntegrationCredentials(ctx context.Context, inp
 		return nil, integrationdom.ErrInvalidProvider
 	}
 
+	if err := requireSCMOrganization(provider, input.SCMOrganization); err != nil {
+		return nil, err
+	}
+
 	// Determine base URL
 	baseURL := input.BaseURL
 	if baseURL == "" {
@@ -1055,6 +1071,12 @@ func (s *IntegrationService) ListSCMRepositories(ctx context.Context, input Inte
 	scmOrg := ""
 	if scmExt != nil {
 		scmOrg = scmExt.SCMOrganization()
+	}
+
+	// A connection stored without its organization cannot list anything: say
+	// what to fix (400), do not let the provider call fail as a 500.
+	if err := requireSCMOrganization(intg.Provider(), scmOrg); err != nil {
+		return nil, err
 	}
 
 	// Determine base URL
@@ -1985,6 +2007,12 @@ func (s *IntegrationService) GetSCMRepository(ctx context.Context, input GetSCMR
 	scmOrg := ""
 	if scmExt != nil {
 		scmOrg = scmExt.SCMOrganization()
+	}
+
+	// A connection stored without its organization cannot list anything: say
+	// what to fix (400), do not let the provider call fail as a 500.
+	if err := requireSCMOrganization(intg.Provider(), scmOrg); err != nil {
+		return nil, err
 	}
 
 	// Determine base URL
@@ -3086,4 +3114,13 @@ func (s *IntegrationService) GetNotificationEvents(ctx context.Context, input Ge
 		Limit:  limit,
 		Offset: offset,
 	}, nil
+}
+
+// rollbackCreate removes an integration whose extension row could not be
+// created; a failure is returned so the caller reports it with the cause.
+func (s *IntegrationService) rollbackCreate(ctx context.Context, intg *integrationdom.Integration) error {
+	if err := s.repo.Delete(ctx, intg.TenantID(), intg.ID()); err != nil {
+		return fmt.Errorf("remove partial integration: %w", err)
+	}
+	return nil
 }

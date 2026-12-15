@@ -34,6 +34,8 @@ export interface CreateTenantRequest {
   name: string
   slug: string
   description?: string
+  /** The starting set (a module preset id); the server applies it at creation. */
+  module_preset_id?: string
 }
 
 /**

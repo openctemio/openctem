@@ -177,11 +177,8 @@ func (h *SLAHandler) handleServiceError(w http.ResponseWriter, err error) {
 		apierror.Conflict("SLA Policy already exists").WriteJSON(w)
 	case errors.Is(err, sladom.ErrDefaultProtected):
 		apierror.New(http.StatusConflict, "SLA_DEFAULT_POLICY_PROTECTED", sladom.ErrDefaultProtected.Error()).WriteJSON(w)
-	case errors.Is(err, shared.ErrValidation):
-		apierror.BadRequest(err.Error()).WriteJSON(w)
 	default:
-		h.logger.Error("service error", "error", err)
-		apierror.InternalError(err).WriteJSON(w)
+		apierror.WriteServiceError(w, h.logger, err, "")
 	}
 }
 

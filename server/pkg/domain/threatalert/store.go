@@ -128,6 +128,11 @@ type PlannerStore interface {
 	// ResolveVuln resolves every open alert of a vulnerability (a rejection
 	// upstream) and reports how many.
 	ResolveVuln(ctx context.Context, vulnID, reason string, at time.Time) (int, error)
+	// ResolveRejected resolves every open alert of a CVE whose record the
+	// source has rejected or withdrawn, whatever order the rejection and the
+	// alert were written in, and reports how many. The history stays: the
+	// alert is resolved with a reason, never deleted.
+	ResolveRejected(ctx context.Context, reason string, at time.Time) (int, error)
 	// PendingImmediate lists the organization's open immediate alerts not
 	// sent yet, highest score first.
 	PendingImmediate(ctx context.Context, tenantID shared.ID) ([]*Alert, error)

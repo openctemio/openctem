@@ -78,9 +78,14 @@ describe('Duplicate review', () => {
     expect(dialog).toHaveTextContent('Merge 2 assets into web-01?')
     expect(dialog).toHaveTextContent('WEB-01, web-01.local')
     const confirm = within(dialog).getByRole('button', { name: 'Merge 2 assets' })
-    // The count of assets that go away is typed before the merge runs.
+    // The name of the asset that is kept is typed before the merge runs;
+    // the number of assets is not enough.
     expect(confirm).toBeDisabled()
+    expect(within(dialog).getByRole('textbox')).toHaveAccessibleName(/web-01/)
     await userEvent.type(within(dialog).getByRole('textbox'), '2')
+    expect(confirm).toBeDisabled()
+    await userEvent.clear(within(dialog).getByRole('textbox'))
+    await userEvent.type(within(dialog).getByRole('textbox'), 'web-01')
     await userEvent.click(confirm)
     await waitFor(() => expect(approveDedupReview).toHaveBeenCalledWith('r1'))
   })

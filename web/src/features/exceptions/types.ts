@@ -1,3 +1,5 @@
+import type { components } from '@/lib/api/generated/api.types'
+
 /**
  * Suppression / Exception types.
  *
@@ -47,6 +49,17 @@ export interface SuppressionRule {
   review_flagged_at?: string | null
   /** Why the rule is flagged: `no_end_date`. */
   review_reason?: string
+  /**
+   * Read of one pending rule, approvers only: why the caller cannot approve
+   * it now (absent when they can). Approve re-checks on the server.
+   */
+  viewer_approval_refusal?: SuppressionApprovalRefusal
+}
+
+/** An approval policy refusal: code (APPROVER_NOT_ELIGIBLE, ...) and reason. */
+export interface SuppressionApprovalRefusal {
+  code: string
+  reason: string
 }
 
 /** `POST /api/v1/suppressions/{id}/approve`: the rule plus what the approval closed. */
@@ -88,18 +101,13 @@ export interface SuppressionListResponse {
   total: number
 }
 
-/** Body for `POST /api/v1/suppressions`. */
-export interface CreateSuppressionInput {
-  name: string
-  description?: string
-  suppression_type: SuppressionType
-  rule_id?: string
-  tool_name?: string
-  path_pattern?: string
-  asset_id?: string | null
-  /** RFC3339 timestamp; omit for a rule that never expires. */
-  expires_at?: string | null
-}
+/**
+ * Body for `POST /api/v1/suppressions`: the API contract's own request type,
+ * so a form that leaves out a field the API requires (the reason, the note)
+ * fails the type check instead of every create failing at run time.
+ */
+export type CreateSuppressionInput =
+  components['schemas']['internal_infra_http_handler.CreateSuppressionRuleRequest']
 
 /** Body for `PUT /api/v1/suppressions/{id}`. */
 export interface UpdateSuppressionInput {

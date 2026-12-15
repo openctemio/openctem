@@ -15,6 +15,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/ticketlink"
 	"github.com/openctemio/openctem/server/pkg/domain/ticketmap"
+	"github.com/openctemio/openctem/server/pkg/domain/ticketroute"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/safetext"
@@ -198,6 +199,8 @@ type SyncService struct {
 	// criticality, groups) so routing rules can match on them. nil → routing
 	// matches only on finding-level fields (severity, tags).
 	assetRouteResolver AssetRouteResolver
+	// routes is the organization's ticket route table (nil: none).
+	routes ticketroute.Repository
 
 	// B3: optional hook fired when a Jira webhook transitions
 	// a finding into `fix_applied`. Wired to the verification-scan
@@ -591,6 +594,11 @@ type CreateTicketInput struct {
 	// only (never decoded from a request); the zero value is the generic
 	// finding route.
 	Route ticketing.Route `json:"-"`
+	// routesApplied: the organization's saved route table was consulted
+	// (the integration's own routing then no longer applies).
+	routesApplied bool
+	// issueTypeID is the route's id of IssueType in its project.
+	issueTypeID string
 }
 
 // jiraBrowseKeyRe extracts a Jira issue key from a browse URL,
@@ -743,6 +751,19 @@ func (s *SyncService) CreateTicketFromFinding(ctx context.Context, input CreateT
 		return nil, fmt.Errorf("%w: invalid finding ID", shared.ErrValidation)
 	}
 
+	finding, err := s.findingRepo.GetByID(ctx, tenantID, findingID)
+	if err != nil {
+		return nil, fmt.Errorf("get finding: %w", err)
+	}
+	if err := s.egress.Check(ctx, tenantID, input.Route, finding); err != nil {
+		return nil, err
+	}
+	// The organization's ticket routes pick the integration, project and
+	// issue type when the request leaves them open.
+	if err := s.applyRoute(ctx, tenantID, finding, &input); err != nil {
+		return nil, err
+	}
+
 	var integrationID shared.ID
 	if v := strings.TrimSpace(input.IntegrationID); v != "" {
 		if integrationID, err = shared.IDFromString(v); err != nil {
@@ -764,14 +785,6 @@ func (s *SyncService) CreateTicketFromFinding(ctx context.Context, input CreateT
 		mapping = DefaultMappingConfig()
 	}
 
-	finding, err := s.findingRepo.GetByID(ctx, tenantID, findingID)
-	if err != nil {
-		return nil, fmt.Errorf("get finding: %w", err)
-	}
-	if err := s.egress.Check(ctx, tenantID, input.Route, finding); err != nil {
-		return nil, err
-	}
-
 	// Destination project resolution, in priority order:
 	//   1. explicit request project_key (caller knows best),
 	//   2. a matching routing rule (route by team/severity/asset attributes),
@@ -780,7 +793,8 @@ func (s *SyncService) CreateTicketFromFinding(ctx context.Context, input CreateT
 	// A routing rule may also override the issue type for that route.
 	projectKey := strings.TrimSpace(input.ProjectKey)
 	routeIssueType := ""
-	if projectKey == "" {
+	// A saved organization table replaces the integration's own routing.
+	if projectKey == "" && !input.routesApplied {
 		if rule, ok := mapping.RouteFor(s.routeContext(ctx, tenantID, finding)); ok {
 			projectKey = rule.ProjectKey
 			routeIssueType = rule.IssueType
@@ -828,7 +842,7 @@ func (s *SyncService) CreateTicketFromFinding(ctx context.Context, input CreateT
 
 	// Issue type: explicit request wins, else the matched route's override,
 	// else the integration's finding type (by id in its default project).
-	issueType := IssueTypeRef{Name: strings.TrimSpace(input.IssueType)}
+	issueType := IssueTypeRef{Name: strings.TrimSpace(input.IssueType), ID: input.issueTypeID}
 	if issueType.Name == "" {
 		issueType.Name = routeIssueType
 	}

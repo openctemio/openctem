@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { Plus, Link2, AlertCircle, RefreshCw, Loader2, ChevronRight } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
+import { IconButton } from '@/components/ui/icon-button'
 import { Badge } from '@/components/ui/badge'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -101,13 +102,19 @@ export function SCMConnectionsSection({
             </Button>
           </CollapsibleTrigger>
           <div className="flex items-center gap-2">
-            <Button variant="ghost" size="icon-sm" onClick={handleRefresh} disabled={isLoading}>
+            <IconButton
+              label={t('common.refresh', 'Refresh')}
+              variant="ghost"
+              size="icon-sm"
+              onClick={handleRefresh}
+              disabled={isLoading}
+            >
               {isLoading ? (
                 <Loader2 className="h-4 w-4 animate-spin" />
               ) : (
                 <RefreshCw className="h-4 w-4" />
               )}
-            </Button>
+            </IconButton>
             <Button size="sm" onClick={() => setAddDialogOpen(true)}>
               <Plus className="h-4 w-4" />
               {t('scmIntegration.page.addConnection', 'Add connection')}

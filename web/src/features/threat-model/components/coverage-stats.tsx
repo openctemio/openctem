@@ -47,5 +47,6 @@ export function CoverageStats({ model }: CoverageStatsProps) {
       hint: t('threatModel.stats.compensating', 'compensating control'),
     },
   ]
+  // metric-error-ok: the figures come from the loaded model prop; no read here
   return <MetricStrip items={items} />
 }

@@ -51,6 +51,9 @@ func (h *RemediationTaskHandler) moveInput(w http.ResponseWriter, r *http.Reques
 		apierror.BadRequest("invalid request body").WriteJSON(w)
 		return remediationapp.MoveInput{}, false
 	}
+	if !requestIDs(w, "finding_ids", &req.FindingIDs, maxBulkRequestIDs) {
+		return remediationapp.MoveInput{}, false
+	}
 	in := remediationapp.MoveInput{TenantID: tid, FromVersion: req.FromVersion, ToVersion: req.ToVersion,
 		Confirm: req.Confirm, ActorID: callerID(r)}
 	from, err := shared.IDFromString(req.FromTaskID)
@@ -192,6 +195,9 @@ func (h *RemediationTaskHandler) Split(w http.ResponseWriter, r *http.Request) {
 	var req SplitRemediationTaskRequest
 	if err := decodeTaskBody(w, r, &req); err != nil {
 		apierror.BadRequest("invalid request body").WriteJSON(w)
+		return
+	}
+	if !requestIDs(w, "finding_ids", &req.FindingIDs, maxBulkRequestIDs) {
 		return
 	}
 	in := remediationapp.SplitInput{TenantID: tid, TaskID: id, Version: req.Version, Title: req.Title, ActorID: callerID(r),

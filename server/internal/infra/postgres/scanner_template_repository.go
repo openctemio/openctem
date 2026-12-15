@@ -159,6 +159,9 @@ func (r *ScannerTemplateRepository) List(ctx context.Context, filter scannertemp
 		}
 		templates = append(templates, t)
 	}
+	if err := rows.Err(); err != nil {
+		return result, fmt.Errorf("failed to list scanner templates: %w", err)
+	}
 
 	return pagination.NewResult(templates, total, page), nil
 }
@@ -193,6 +196,9 @@ func (r *ScannerTemplateRepository) ListByIDs(ctx context.Context, tenantID shar
 			return nil, err
 		}
 		templates = append(templates, t)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("failed to list scanner templates by ids: %w", err)
 	}
 
 	return templates, nil
@@ -429,7 +435,7 @@ func (r *ScannerTemplateRepository) scanTemplate(row *sql.Row) (*scannertemplate
 		contentAuthor   sql.NullString
 	)
 
-	err := row.Scan(
+	err := scanNullAsZero(row,
 		&id,
 		&tenantID,
 		&sourceID,
@@ -524,7 +530,7 @@ func (r *ScannerTemplateRepository) scanTemplateFromRows(rows *sql.Rows) (*scann
 		contentAuthor   sql.NullString
 	)
 
-	err := rows.Scan(
+	err := scanNullAsZero(rows,
 		&id,
 		&tenantID,
 		&sourceID,

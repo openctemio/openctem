@@ -144,8 +144,7 @@ func (h *AssignmentRuleHandler) handleServiceError(w http.ResponseWriter, err er
 		}
 		apierror.BadRequest(msg).WriteJSON(w)
 	default:
-		h.logger.Error("service error", "error", err)
-		apierror.InternalError(err).WriteJSON(w)
+		apierror.WriteServiceError(w, h.logger, err, "")
 	}
 }
 

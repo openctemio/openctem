@@ -177,7 +177,7 @@ viewer's language and opens on the dashboard.
 - `web/src/features/dashboards/api/widget-spec.ts` — spec types, catalog hook, helpers
 - `web/src/features/dashboards/components/dashboard-home.tsx` — the `/` page (switcher,
   freshness, actions); `dashboard-view.tsx` and `widget-view.tsx` — the one renderer
-  (a frame and error boundary per widget); `api/widget-adapter.ts` — widget results to
+  (a frame and error boundary per widget); `web/src/features/dashboards/api/widget-adapter.ts` — widget results to
   kit shapes and states; `landing.ts` — which dashboard `/` opens; `metrics.ts` — names,
   definitions and units of the catalog metrics (i18n namespace `dashboards`);
   `editor/` — `dashboard-editor.tsx` (grid, keyboard, undo), `widget-gallery.tsx`,
@@ -1172,6 +1172,15 @@ linked finding (about 1.5 s per asset at 13.5k findings, 281 s for a claim of
 115 assets). Each finding of a group is now read by its id (0.44 s for the
 same claim), and the asset's findings are read with one index condition per
 case (with an asset, or the findings without one).
+
+Planning was the next cost: under the default plan cache mode PostgreSQL kept
+choosing a custom plan for the recompute statement, so every call planned it
+again. At 500k findings and 50k assets that was about 85 % of a claim (200
+assets: 2.9 s with custom plans, 0.45 s with the generic plan, same facts
+written). `dash_recompute_asset` and `compliance_posture_recompute` therefore
+run with `plan_cache_mode = force_generic_plan` (migration
+`dash_recompute_generic_plan`); a `CREATE OR REPLACE` of either function must
+repeat that setting, which `TestDashboardRecomputeGenericPlan_DB` checks.
 
 ### Full runs: `dashboard-facts-reconcile` (every minute, up to 4 minutes a tick)
 

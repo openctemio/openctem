@@ -417,7 +417,9 @@ func (s *SecretStoreService) DecryptCredentialData(ctx context.Context, tenantID
 	}
 
 	// Update last used (with tenant validation)
-	_ = s.repo.UpdateLastUsedByTenantAndID(ctx, tenantID, id)
+	if err := s.repo.UpdateLastUsedByTenantAndID(ctx, tenantID, id); err != nil {
+		s.logger.Warn("record credential use failed", "credential_id", id.String(), "error", logger.SanitizeError(err))
+	}
 
 	// Audit access (high sensitivity): the person who started the sync, or a
 	// named system actor for a scheduled one.

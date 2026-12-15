@@ -101,3 +101,44 @@ describe('SignUpPrompt (login page)', () => {
     expect(url.searchParams.get('email')).toBe('a@co.com')
   })
 })
+
+// Sign-up closed, access requests open: the only way in must be reachable
+// from both entry pages, not only by typing /request-access.
+describe('request access when sign-up is closed', () => {
+  beforeEach(() => {
+    vi.clearAllMocks()
+    search = new URLSearchParams()
+  })
+
+  it('the login prompt links to /request-access', () => {
+    providers({ social, registration_enabled: false, request_access: true })
+    render(<SignUpPrompt />)
+    expect(screen.getByRole('link', { name: 'Request access' })).toHaveAttribute(
+      'href',
+      '/request-access'
+    )
+    expect(screen.queryByRole('link', { name: 'Sign up' })).not.toBeInTheDocument()
+  })
+
+  it('the register page offers Request access', () => {
+    providers({ social, registration_enabled: false, request_access: true })
+    render(<RegisterGate />)
+    expect(screen.getByRole('link', { name: 'Request access' })).toHaveAttribute(
+      'href',
+      '/request-access'
+    )
+  })
+
+  it('offers no request link when requests are off', () => {
+    providers({ social, registration_enabled: false, request_access: false })
+    render(<RegisterGate />)
+    expect(screen.queryByRole('link', { name: 'Request access' })).not.toBeInTheDocument()
+  })
+
+  it('open sign-up wins over a request', () => {
+    providers({ social, registration_enabled: true, request_access: true })
+    render(<SignUpPrompt />)
+    expect(screen.getByRole('link', { name: 'Sign up' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Request access' })).not.toBeInTheDocument()
+  })
+})

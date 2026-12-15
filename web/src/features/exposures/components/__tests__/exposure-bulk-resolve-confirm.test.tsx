@@ -4,6 +4,14 @@ import userEvent from '@testing-library/user-event'
 
 import { ExposureBulkActions } from '../exposure-state-actions'
 
+// The route gates of the state moves read the caller's permissions.
+vi.mock('@/lib/permissions/hooks', async (orig) => ({
+  ...(await orig<typeof import('@/lib/permissions/hooks')>()),
+  usePermissions: () => ({
+    permissions: ['findings:write', 'findings:exposures:triage'],
+    tenantRole: 'member',
+  }),
+}))
 vi.mock('@/lib/permissions', async (orig) => ({
   ...(await orig<typeof import('@/lib/permissions')>()),
   useHasPermission: () => true,

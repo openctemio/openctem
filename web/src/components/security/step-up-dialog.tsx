@@ -38,6 +38,7 @@ import {
 import { Label } from '@/components/ui/label'
 import { PasswordInput } from '@/components/password-input'
 import { useTranslation } from '@/context/i18n-provider'
+import { LOCKED_UNTIL_KEY, formatLockedUntil } from '@/lib/api/locked-until'
 
 import { TOTP_CODE_LENGTH, VerificationCodeInput } from './verification-code-input'
 
@@ -126,7 +127,14 @@ export function stepUpProofErrorMessage(t: Translate, err: unknown): string {
   if (status === 429) {
     return t('components.stepUp.tooMany', 'Too many attempts. Wait a minute and try again.')
   }
-  if (status === 403 && /locked/i.test(message)) {
+  const code = (err as { code?: unknown } | null)?.code
+  if (status === 403 && code === 'ACCOUNT_LOCKED') {
+    // The person is signed in, so the API names the end of the lock.
+    const params = (err as { details?: { params?: { until?: unknown } } } | null)?.details?.params
+    const until = formatLockedUntil(typeof params?.until === 'string' ? params.until : undefined)
+    if (until) return t(LOCKED_UNTIL_KEY, undefined, { until })
+  }
+  if (status === 403 && (code === 'ACCOUNT_LOCKED' || /locked/i.test(message))) {
     return t(
       'components.stepUp.locked',
       'Your account is locked after too many failed attempts. Try again later.'

@@ -10,6 +10,7 @@ import { OrgAvatar } from '@/components/layout/org-avatar'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
 import { useTranslation } from '@/context/i18n-provider'
+import { ApiClientError } from '@/lib/api/error-handler'
 import { RelativeTime } from '@/features/shared/components/relative-time'
 import {
   acceptOwnershipInvitation,
@@ -50,13 +51,30 @@ export function OwnershipInvitationsList({
   const { invitations, isLoading, mutate } = useOwnershipInvitations()
   const [busy, setBusy] = useState<string | null>(null)
   const [declining, setDeclining] = useState<OwnershipInvitation | null>(null)
+  // Accepted here: the row stays and says so with a way to open the
+  // organization, instead of still offering Accept and Decline until a reload
+  // (or vanishing when the organization does not open at once).
+  const [owned, setOwned] = useState<OwnershipInvitation[]>([])
+  const ownedIds = new Set(owned.map((inv) => inv.id))
+  const rows = [...owned, ...invitations.filter((inv) => !ownedIds.has(inv.id))]
 
-  if (hideWhenEmpty && (isLoading || invitations.length === 0)) return null
+  if (hideWhenEmpty && (isLoading || rows.length === 0)) return null
+
+  const open = async (inv: OwnershipInvitation) => {
+    setBusy(inv.id)
+    try {
+      await onAccepted(inv)
+    } finally {
+      setBusy(null)
+    }
+  }
 
   const accept = async (inv: OwnershipInvitation) => {
     setBusy(inv.id)
     try {
       await acceptOwnershipInvitation(inv.id)
+      setOwned((list) => [...list.filter((o) => o.id !== inv.id), inv])
+      void mutate()
       toast.success(
         t('account.ownershipInvitations.accepted', 'You now own {name}', {
           name: inv.organization_name,
@@ -64,11 +82,9 @@ export function OwnershipInvitationsList({
       )
       await onAccepted(inv)
     } catch (err) {
-      toast.error(
-        err instanceof Error
-          ? err.message
-          : t('account.ownershipInvitations.acceptFailed', 'Could not accept the invitation')
-      )
+      toast.error(acceptErrorText(err, t))
+      // A refused invitation that is no longer valid leaves the list with
+      // the reload (the API no longer offers it).
       void mutate()
     } finally {
       setBusy(null)
@@ -94,7 +110,7 @@ export function OwnershipInvitationsList({
   const entry = surface === 'entry'
   // One filled button per screen: Accept is the filled action only when it is
   // the one choice; with several invitations no row outranks another.
-  const single = invitations.length === 1
+  const single = rows.length === 1
   const title = t('account.ownershipInvitations.title', 'Organizations waiting for you')
   const description = t(
     'account.ownershipInvitations.desc',
@@ -103,14 +119,14 @@ export function OwnershipInvitationsList({
 
   const body = isLoading ? (
     <Loader2 className="size-4 animate-spin text-muted-foreground" aria-hidden="true" />
-  ) : invitations.length === 0 ? (
+  ) : rows.length === 0 ? (
     <EmptyState
       card={false}
       title={t('account.ownershipInvitations.empty', 'No invitations are waiting for you')}
     />
   ) : (
     <ul className="divide-y">
-      {invitations.map((inv) => (
+      {rows.map((inv) => (
         <li
           key={inv.id}
           className="flex flex-wrap items-center justify-between gap-3 py-3 first:pt-0 last:pb-0"
@@ -130,12 +146,31 @@ export function OwnershipInvitationsList({
                   entry ? 'text-cap text-muted-foreground' : 'text-sm text-muted-foreground'
                 }
               >
-                {t('account.ownershipInvitations.expires', 'Expires')}{' '}
-                <RelativeTime date={inv.expires_at} />
+                {ownedIds.has(inv.id) ? (
+                  t('account.ownershipInvitations.owned', 'You own this organization')
+                ) : (
+                  <>
+                    {t('account.ownershipInvitations.expires', 'Expires')}{' '}
+                    <RelativeTime date={inv.expires_at} />
+                  </>
+                )}
               </p>
             </div>
           </div>
-          {entry ? (
+          {ownedIds.has(inv.id) ? (
+            <Button
+              size={entry ? undefined : 'sm'}
+              variant={entry ? (single ? 'signal' : 'outline') : single ? 'default' : 'outline'}
+              className={entry ? 'max-sm:w-full' : undefined}
+              disabled={busy !== null}
+              onClick={() => void open(inv)}
+            >
+              {busy === inv.id && <Loader2 className="size-4 animate-spin" aria-hidden="true" />}
+              {t('account.ownershipInvitations.open', 'Open {name}', {
+                name: inv.organization_name,
+              })}
+            </Button>
+          ) : entry ? (
             <EntryActions layout="row" className="max-sm:w-full">
               <Button variant="outline" disabled={busy !== null} onClick={() => setDeclining(inv)}>
                 {t('account.ownershipInvitations.decline', 'Decline')}
@@ -225,4 +260,27 @@ export function OwnershipInvitationsList({
       {confirm}
     </Card>
   )
+}
+
+/**
+ * Why an acceptance failed, in one translated sentence: an invitation that is
+ * no longer valid says so (and why, when the organization already has an
+ * owner) instead of the server's words or nothing at all.
+ */
+export function acceptErrorText(
+  err: unknown,
+  t: (key: string, fallback?: string) => string
+): string {
+  if (err instanceof ApiClientError) {
+    if (err.code === 'OWNER_INVITATION_ORGANIZATION_OWNED')
+      return t(
+        'account.ownershipInvitations.alreadyOwned',
+        'This invitation is no longer valid: the organization already has an owner.'
+      )
+    if (err.statusCode === 404)
+      return t('account.ownershipInvitations.noLongerValid', 'This invitation is no longer valid.')
+  }
+  return err instanceof Error && err.message
+    ? err.message
+    : t('account.ownershipInvitations.acceptFailed', 'Could not accept the invitation')
 }

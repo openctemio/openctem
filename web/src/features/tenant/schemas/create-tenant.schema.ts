@@ -6,6 +6,8 @@
 
 import { z } from 'zod'
 
+import { slugify } from '@/lib/utils'
+
 /**
  * Regex for slug validation:
  * - Only lowercase letters, numbers, and hyphens
@@ -34,15 +36,10 @@ export const createTenantSchema = z.object({
 export type CreateTenantInput = z.infer<typeof createTenantSchema>
 
 /**
- * Generate a URL-friendly slug from a name
+ * Generate a URL-friendly slug from a name: the shared slug rules (letters
+ * with marks keep their letter, ASCII only, cut on a whole word), at most 50
+ * characters.
  */
 export function generateSlug(name: string): string {
-  return name
-    .toLowerCase()
-    .trim()
-    .replace(/[^a-z0-9\s-]/g, '') // Remove special characters
-    .replace(/\s+/g, '-') // Replace spaces with hyphens
-    .replace(/-+/g, '-') // Replace multiple hyphens with single
-    .replace(/^-+|-+$/g, '') // Trim hyphens from start/end
-    .slice(0, 50) // Max length
+  return slugify(name, 50)
 }

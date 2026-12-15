@@ -119,9 +119,10 @@ describe('/threat-intel', () => {
     expect(retry).toHaveBeenCalledTimes(1)
   })
 
-  async function lookup(rejection: unknown) {
+  async function lookup(rejection: unknown, answer?: unknown) {
     threatStats.mockReturnValue({ ...stats, error: undefined })
-    enrich.mockRejectedValue(rejection)
+    if (answer) enrich.mockResolvedValue(answer)
+    else enrich.mockRejectedValue(rejection)
     vi.spyOn(console, 'error').mockImplementation(() => {})
     render(<ThreatIntelPage />)
     fireEvent.mouseDown(screen.getByRole('tab', { name: /lookup/i }))
@@ -144,5 +145,40 @@ describe('/threat-intel', () => {
     await lookup(Object.assign(new Error('missing'), { statusCode: 404 }))
     await waitFor(() => expect(screen.getByText(/CVE not found/i)).toBeInTheDocument())
     expect(screen.queryByText(/Couldn't load/i)).not.toBeInTheDocument()
+  })
+
+  it('shows the KEV entry and the EPSS score the API answers with (the CVE page shows the same)', async () => {
+    await lookup(undefined, {
+      cve_id: 'CVE-2099-20084',
+      in_kev: true,
+      epss_score: 0.484,
+      risk_level: 'critical',
+      enriched_at: '2026-12-10T10:00:00Z',
+      epss: {
+        cve_id: 'CVE-2099-20084',
+        score: 0.484,
+        percentile: 97.2,
+        model_version: 'v2025.03.14',
+        score_date: '2026-12-06',
+        risk_level: 'high',
+      },
+      kev: {
+        cve_id: 'CVE-2099-20084',
+        vendor_project: 'Example Vendor',
+        product: 'Example Product',
+        vulnerability_name: 'Remote code execution',
+        short_description: 'Allows a remote attacker to run code',
+        date_added: '2026-02-19',
+        due_date: '2026-03-12',
+        ransomware_use: 'Unknown',
+        notes: 'Apply the vendor update.',
+      },
+    })
+    await waitFor(() =>
+      expect(screen.getByText(/Example Vendor - Example Product/)).toBeInTheDocument()
+    )
+    expect(screen.getAllByText('Apply the vendor update.').length).toBeGreaterThan(0)
+    expect(screen.queryByText(/not in the CISA KEV/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/No threat intelligence data/i)).not.toBeInTheDocument()
   })
 })

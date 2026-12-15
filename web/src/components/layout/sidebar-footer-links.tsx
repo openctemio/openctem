@@ -1,7 +1,8 @@
 'use client'
 
 import { useDocsHref } from '@/context/brand-provider'
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
+import { isTyping } from '@/hooks/use-create-chords'
 import { usePathname } from 'next/navigation'
 import { BookOpen, CircleHelp, ExternalLink, Info, Keyboard, Settings } from 'lucide-react'
 import {
@@ -105,6 +106,17 @@ function HelpMenu({ shell }: { shell: ShortcutShell }) {
   const shortcutsEverOpened = useOpenedOnce(shortcutsOpen)
   const aboutEverOpened = useOpenedOnce(aboutOpen)
   const label = t('help.menu', 'Help')
+  // "?" opens the shortcut list from anywhere (never while typing in a field).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === '?' && !e.metaKey && !e.ctrlKey && !e.altKey && !isTyping(e.target)) {
+        e.preventDefault()
+        setShortcutsOpen(true)
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
   const newTab = t('help.opensInNewTab', '(opens in a new tab)')
 
   return (

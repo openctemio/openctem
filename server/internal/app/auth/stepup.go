@@ -136,7 +136,7 @@ func (s *AuthService) VerifyStepUp(ctx context.Context, userID, sessionID string
 		return ErrStepUpRequired
 	}
 	if u.IsLocked() {
-		return ErrAccountLocked
+		return accountLocked(u)
 	}
 	switch method {
 	case StepUpTOTP:

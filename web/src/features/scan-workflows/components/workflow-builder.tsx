@@ -7,7 +7,6 @@ import {
   ReactFlow,
   Background,
   BackgroundVariant,
-  Controls,
   MiniMap,
   addEdge,
   useNodesState,
@@ -37,7 +36,8 @@ import type { ScanWorkflowStep, UIPosition } from '@/lib/api'
 import { connectionMessageText, makeIsValidConnection } from '@/components/flow/connection-rules'
 import { useTranslation } from '@/context/i18n-provider'
 import { DataFlowEdge } from './data-flow-edge'
-import { spreadOverlapping } from '../lib/node-spacing'
+import { ReadableFitControls, useReadableFit } from '@/components/flow/readable-fit'
+import { spreadColumns, spreadOverlapping } from '../lib/node-spacing'
 import {
   EMPTY_TABLE,
   capabilityForStep,
@@ -110,14 +110,9 @@ const END_NODE_ID = '__end__'
 const NODE_WIDTH = 200
 const NODE_HEIGHT = 80
 const HORIZONTAL_GAP = 80
-/**
- * How the canvas fits its steps: a small margin (the tool list already takes
- * a side of the frame, so a wide margin left the steps unreadably small at
- * 1024 px) and never larger than life (a single step is not blown up).
- */
-const FIT_OPTIONS = { padding: 0.1, maxZoom: 1 }
-
 const VERTICAL_GAP = 40
+/** The least room between columns of steps: a connection label (12 px text) fits in it. */
+const COLUMN_GAP = 120
 const START_X = 50
 const START_Y = 100
 
@@ -308,7 +303,10 @@ function WorkflowBuilderInner({
   const { t } = useTranslation()
   const reactFlowWrapper = useRef<HTMLDivElement>(null)
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null)
-  const { screenToFlowPosition, getNodes, fitView } = useReactFlow()
+  const { screenToFlowPosition, getNodes } = useReactFlow()
+  // Every automatic fit is readable: never larger than life, never so small
+  // that step text drops under 12 px (a larger workflow is panned instead).
+  const fitReadable = useReadableFit()
   const nodesInitialized = useNodesInitialized()
   const spreadFor = useRef('')
   const updateNodeInternals = useUpdateNodeInternals()
@@ -453,6 +451,8 @@ function WorkflowBuilderInner({
             issues,
             warnings,
             ...(issues.length > 0 ? { isValid: false, validationMessage: undefined } : {}),
+            // A read-only view shows the values as text, not as inputs.
+            readOnly,
             // Add callbacks if not readOnly
             ...(!readOnly && onStepUpdate
               ? {
@@ -525,27 +525,44 @@ function WorkflowBuilderInner({
       .join(',')
     if (!key || spreadFor.current === key) return
     spreadFor.current = key
-    const moved = spreadOverlapping(
-      getNodes()
-        .filter((n) => n.type === 'scanner' && n.measured?.width && n.measured?.height)
-        .map((n) => ({
-          id: n.id,
-          x: n.position.x,
-          y: n.position.y,
-          width: n.measured!.width!,
-          height: n.measured!.height!,
-        })),
+    const measuredNodes = getNodes()
+      .filter(
+        (n) => (n.type === 'scanner' || n.type === 'end') && n.measured?.width && n.measured?.height
+      )
+      .map((n) => ({
+        id: n.id,
+        type: n.type,
+        x: n.position.x,
+        y: n.position.y,
+        width: n.measured!.width!,
+        height: n.measured!.height!,
+      }))
+    // Columns first (room for the connection labels between them), then
+    // cards in the same column that overlap.
+    const movedX = spreadColumns(measuredNodes, COLUMN_GAP)
+    const movedY = spreadOverlapping(
+      measuredNodes
+        .filter((n) => n.type === 'scanner')
+        .map((n) => ({ ...n, x: movedX.get(n.id) ?? n.x })),
       VERTICAL_GAP
     )
-    if (moved.size) {
+    if (movedX.size || movedY.size) {
       setNodes((current) =>
         current.map((n) =>
-          moved.has(n.id) ? { ...n, position: { x: n.position.x, y: moved.get(n.id)! } } : n
+          movedX.has(n.id) || movedY.has(n.id)
+            ? {
+                ...n,
+                position: {
+                  x: movedX.get(n.id) ?? n.position.x,
+                  y: movedY.get(n.id) ?? n.position.y,
+                },
+              }
+            : n
         )
       )
     }
-    if (!viewMoved.current) requestAnimationFrame(() => void fitView(FIT_OPTIONS))
-  }, [nodesInitialized, steps, getNodes, setNodes, fitView])
+    if (!viewMoved.current) requestAnimationFrame(() => fitReadable())
+  }, [nodesInitialized, steps, getNodes, setNodes, fitReadable])
 
   // The canvas fits its steps whenever its frame changes size (the tool
   // list loads beside it, the window or the sidebar changes) until the
@@ -558,14 +575,14 @@ function WorkflowBuilderInner({
     const ro = new ResizeObserver(() => {
       if (viewMoved.current) return
       cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(() => void fitView(FIT_OPTIONS))
+      frame = requestAnimationFrame(() => fitReadable())
     })
     ro.observe(el)
     return () => {
       cancelAnimationFrame(frame)
       ro.disconnect()
     }
-  }, [fitView])
+  }, [fitReadable])
   // A step card that changes size after the first fit (its text in another
   // language, its tool list arriving) refits the view, until the person
   // pans or zooms: a card grown after the fit ran past the tool list (1920
@@ -574,8 +591,8 @@ function WorkflowBuilderInner({
   const fitOnResize = useCallback(() => {
     if (viewMoved.current) return
     cancelAnimationFrame(sizeFitFrame.current)
-    sizeFitFrame.current = requestAnimationFrame(() => void fitView(FIT_OPTIONS))
-  }, [fitView])
+    sizeFitFrame.current = requestAnimationFrame(() => fitReadable())
+  }, [fitReadable])
   useEffect(() => () => cancelAnimationFrame(sizeFitFrame.current), [])
 
   // A move with an event is the person's (a fit has none).
@@ -912,8 +929,6 @@ function WorkflowBuilderInner({
         onDrop={onDrop}
         nodeTypes={nodeTypes}
         edgeTypes={edgeTypes}
-        fitView
-        fitViewOptions={FIT_OPTIONS}
         onMoveStart={onMoveStart}
         minZoom={0.1}
         maxZoom={2}
@@ -932,7 +947,7 @@ function WorkflowBuilderInner({
         }}
       >
         <Background variant={BackgroundVariant.Dots} gap={16} size={1} color="#d1d5db" />
-        <Controls showInteractive={!readOnly} />
+        <ReadableFitControls showInteractive={!readOnly} />
         {/* Below 1536 px the canvas beside its tool list is too narrow: the
             minimap covered the steps it maps (1440 px, 2026-11-26). */}
         <MiniMap nodeColor={nodeColor} zoomable pannable className="max-2xl:hidden" />

@@ -171,6 +171,9 @@ func (r *AutomationRunStepRepository) GetByWorkflowRunID(ctx context.Context, wo
 		}
 		nodeRuns = append(nodeRuns, nr)
 	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read node runs: %w", err)
+	}
 
 	return nodeRuns, nil
 }
@@ -216,6 +219,9 @@ func (r *AutomationRunStepRepository) List(ctx context.Context, filter automatio
 			return nil, err
 		}
 		nodeRuns = append(nodeRuns, nr)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read node runs: %w", err)
 	}
 
 	return nodeRuns, nil
@@ -367,6 +373,9 @@ func (r *AutomationRunStepRepository) GetPendingByDependencies(ctx context.Conte
 			return nil, err
 		}
 		nodeRuns = append(nodeRuns, nr)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read pending node runs: %w", err)
 	}
 
 	return nodeRuns, nil

@@ -44,9 +44,12 @@ type mockNotificationRepo struct {
 	unreadCountCalls   int
 	markAsReadCalls    int
 	markAllAsReadCalls int
-	deleteOlderCalls   int
-	getPrefsCalls      int
-	upsertPrefsCalls   int
+	markMatchingCalls  int
+	// The filter of the last MarkMatchingAsRead call.
+	lastMarkMatchingFilter notification.ListFilter
+	deleteOlderCalls       int
+	getPrefsCalls          int
+	upsertPrefsCalls       int
 
 	// Captured arguments
 	lastFilter     notification.ListFilter
@@ -157,6 +160,15 @@ func (m *mockNotificationRepo) MarkAllAsRead(_ context.Context, tenantID, userID
 	key := fmt.Sprintf("%s:%s", tenantID, userID)
 	m.allReadAt[key] = time.Now()
 	return nil
+}
+
+func (m *mockNotificationRepo) MarkMatchingAsRead(_ context.Context, _, _ shared.ID, filter notification.ListFilter) (int64, error) {
+	m.markMatchingCalls++
+	m.lastMarkMatchingFilter = filter
+	if m.markAllAsReadErr != nil {
+		return 0, m.markAllAsReadErr
+	}
+	return 3, nil
 }
 
 func (m *mockNotificationRepo) DeleteOlderThan(_ context.Context, age time.Duration) (int64, error) {
@@ -789,6 +801,34 @@ func TestMarkAllAsRead_RepoError(t *testing.T) {
 		t.Fatal("expected error, got nil")
 	}
 	if !errors.Is(err, repo.markAllAsReadErr) {
+		t.Errorf("expected wrapped db error, got: %v", err)
+	}
+}
+
+// Under a filter the service marks only what the filter matches: it never
+// moves the read-all watermark, which would mark everything.
+func TestMarkMatchingAsRead_KeepsTheWatermark(t *testing.T) {
+	repo := newMockNotificationRepo()
+	svc := newTestNotificationService(repo, newMockWSBroadcaster())
+
+	n, err := svc.MarkMatchingAsRead(context.Background(), shared.NewID(), shared.NewID(), notification.ListFilter{Severity: "critical"})
+	if err != nil || n != 3 {
+		t.Fatalf("marked %d, %v; want 3", n, err)
+	}
+	if repo.markMatchingCalls != 1 || repo.lastMarkMatchingFilter.Severity != "critical" {
+		t.Errorf("filter not passed on: calls %d, filter %+v", repo.markMatchingCalls, repo.lastMarkMatchingFilter)
+	}
+	if repo.markAllAsReadCalls != 0 {
+		t.Errorf("a filtered mark moved the read-all watermark (%d calls)", repo.markAllAsReadCalls)
+	}
+}
+
+func TestMarkMatchingAsRead_RepoError(t *testing.T) {
+	repo := newMockNotificationRepo()
+	repo.markAllAsReadErr = errors.New("db error")
+	svc := newTestNotificationService(repo, newMockWSBroadcaster())
+
+	if _, err := svc.MarkMatchingAsRead(context.Background(), shared.NewID(), shared.NewID(), notification.ListFilter{Severity: "high"}); !errors.Is(err, repo.markAllAsReadErr) {
 		t.Errorf("expected wrapped db error, got: %v", err)
 	}
 }

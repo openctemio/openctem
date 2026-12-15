@@ -97,6 +97,9 @@ func (h *ProxyPoolHandler) Test(w http.ResponseWriter, r *http.Request) {
 	if !decodeProxyPoolBody(w, r, &req) {
 		return
 	}
+	if !requestIDs(w, "sensor_ids", &req.SensorIDs, maxSettingRequestIDs) {
+		return
+	}
 	actx := buildScanZoneAuditContext(r)
 	handles, err := h.service.RequestTest(r.Context(), proxypoolapp.TestRequest{TenantID: actx.TenantID,
 		PoolID: chi.URLParam(r, "id"), SensorIDs: req.SensorIDs}, actx)

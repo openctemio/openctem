@@ -3,7 +3,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Background,
-  Controls,
   Handle,
   Position,
   ReactFlow,
@@ -24,6 +23,7 @@ import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { connectionMessageText, makeIsValidConnection } from '@/components/flow/connection-rules'
+import { ReadableFitControls } from '@/components/flow/readable-fit'
 import { cn } from '@/lib/utils'
 import type { WorkflowCatalog, WorkflowNodeType } from '@/lib/api/workflow-types'
 import {
@@ -135,7 +135,7 @@ function AutomationNodeView({ data, type, selected }: NodeProps<AutomationNode>)
             id="no"
             className="!left-[70%] !h-2.5 !w-2.5 !bg-foreground/60"
           />
-          <div className="mt-1 flex justify-between px-6 text-[10px] text-muted-foreground">
+          <div className="mt-1 flex justify-between px-6 text-cap text-muted-foreground">
             <span>{t('automations.canvas.yes', 'Yes')}</span>
             <span>{t('automations.canvas.no', 'No')}</span>
           </div>
@@ -553,12 +553,12 @@ export function AutomationCanvas({
               setSelectedId(sel.length === 1 ? sel[0].id : null)
             }
             nodeTypes={nodeTypes}
-            fitView
-            fitViewOptions={{ maxZoom: 1 }}
             className="bg-background"
           >
             <Background />
-            <Controls />
+            {/* Fits once loaded and on "Fit view", never below the zoom that
+                keeps step text readable; a larger graph is panned. */}
+            <ReadableFitControls fitOnLoad />
           </ReactFlow>
         </div>
 

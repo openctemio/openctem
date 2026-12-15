@@ -21,6 +21,12 @@ func NewAutomationNodeRepository(db *DB) *AutomationNodeRepository {
 
 // Create creates a new workflow node.
 func (r *AutomationNodeRepository) Create(ctx context.Context, n *automation.Node) error {
+	return insertAutomationNode(ctx, r.db, n)
+}
+
+// insertAutomationNode inserts one node through ex (the pool or a
+// transaction).
+func insertAutomationNode(ctx context.Context, ex automationExecer, n *automation.Node) error {
 	config, err := json.Marshal(n.Config)
 	if err != nil {
 		return fmt.Errorf("failed to marshal node config: %w", err)
@@ -34,7 +40,7 @@ func (r *AutomationNodeRepository) Create(ctx context.Context, n *automation.Nod
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 	`
 
-	_, err = r.db.ExecContext(ctx, query,
+	_, err = ex.ExecContext(ctx, query,
 		n.ID.String(),
 		n.WorkflowID.String(),
 		n.NodeKey,
@@ -158,6 +164,9 @@ func (r *AutomationNodeRepository) GetByWorkflowID(ctx context.Context, workflow
 			return nil, err
 		}
 		nodes = append(nodes, node)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read workflow nodes: %w", err)
 	}
 
 	return nodes, nil

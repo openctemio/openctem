@@ -225,6 +225,10 @@ func (m *mockTemplateRepo) Create(_ context.Context, t *scanworkflow.Workflow) e
 	return nil
 }
 
+func (m *mockTemplateRepo) CreateWithSteps(ctx context.Context, t *scanworkflow.Workflow) error {
+	return m.Create(ctx, t)
+}
+
 func (m *mockTemplateRepo) GetByID(_ context.Context, id shared.ID) (*scanworkflow.Workflow, error) {
 	t, ok := m.templates[id.String()]
 	if !ok {
@@ -678,7 +682,7 @@ func newMockToolRepo() *mockToolRepo {
 }
 
 func (m *mockToolRepo) Create(_ context.Context, _ *tool.Tool) error { return nil }
-func (m *mockToolRepo) GetByID(_ context.Context, _ shared.ID) (*tool.Tool, error) {
+func (m *mockToolRepo) GetVisibleToTenant(_ context.Context, _, _ shared.ID) (*tool.Tool, error) {
 	return nil, nil
 }
 func (m *mockToolRepo) GetByName(_ context.Context, _ shared.ID, name string) (*tool.Tool, error) {
@@ -697,9 +701,6 @@ func (m *mockToolRepo) ListByNames(_ context.Context, _ []string) ([]*tool.Tool,
 func (m *mockToolRepo) ListByCategoryID(_ context.Context, _, _ shared.ID) ([]*tool.Tool, error) {
 	return nil, nil
 }
-func (m *mockToolRepo) ListByCapability(_ context.Context, _ string) ([]*tool.Tool, error) {
-	return nil, nil
-}
 func (m *mockToolRepo) FindByCapabilities(_ context.Context, _ shared.ID, _ []string) (*tool.Tool, error) {
 	// Return the first registered active tool so workflow step tool-resolution
 	// can succeed in tests that seed a tool; unseeded tests still get nil.
@@ -710,12 +711,10 @@ func (m *mockToolRepo) FindByCapabilities(_ context.Context, _ shared.ID, _ []st
 	}
 	return nil, nil
 }
-func (m *mockToolRepo) Update(_ context.Context, _ *tool.Tool) error       { return nil }
-func (m *mockToolRepo) Delete(_ context.Context, _ shared.ID) error        { return nil }
-func (m *mockToolRepo) BulkCreate(_ context.Context, _ []*tool.Tool) error { return nil }
-func (m *mockToolRepo) BulkUpdateVersions(_ context.Context, _ map[shared.ID]tool.VersionInfo) error {
+func (m *mockToolRepo) UpdateTenantTool(_ context.Context, _ shared.ID, _ *tool.Tool) error {
 	return nil
 }
+func (m *mockToolRepo) BulkCreate(_ context.Context, _ []*tool.Tool) error        { return nil }
 func (m *mockToolRepo) Count(_ context.Context, _ tool.ToolFilter) (int64, error) { return 0, nil }
 func (m *mockToolRepo) GetAllCapabilities(_ context.Context) ([]string, error)    { return nil, nil }
 func (m *mockToolRepo) GetByTenantAndID(_ context.Context, _, _ shared.ID) (*tool.Tool, error) {

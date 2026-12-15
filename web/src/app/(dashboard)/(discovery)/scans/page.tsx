@@ -102,9 +102,16 @@ import { ScanMobileCard } from '@/features/scans/components/scan-mobile-card'
 import { ScanNameCell } from '@/features/scans/components/scan-name-cell'
 import { ScheduleCell } from '@/features/scans/components/schedule-cell'
 import { scheduleTypeName } from '@/features/scans/lib/labels'
-import { isManagedScan, lastRunOf, scanTypeLabel } from '@/features/scans/lib/scan-status'
+import {
+  hasSchedule,
+  isManagedScan,
+  lastRunOf,
+  scanTypeLabel,
+} from '@/features/scans/lib/scan-status'
 import { useScanTrigger } from '@/features/scans/hooks/use-scan-trigger'
+import { scanRunGate } from '@/features/scans/lib/run-gate'
 import { ScanQueryChip, useScanQueryMode } from '@/features/scans/components/scan-query-bar'
+import { formatNumber } from '@/lib/app-locale'
 import {
   DEFAULT_SCAN_CONFIG_SORT,
   DEFAULT_SCAN_PAGE_SIZE,
@@ -211,7 +218,7 @@ function ConfigActionsCell({ config, onAction, triggering = false }: ConfigActio
             icon: triggering ? Loader2 : Play,
             disabledReason: triggering
               ? t('scans.row.startingReason', 'This scan is already starting.')
-              : undefined,
+              : scanRunGate(config, t).reason || undefined,
             onSelect: () => onAction('trigger', config),
           },
         ]
@@ -226,7 +233,7 @@ function ConfigActionsCell({ config, onAction, triggering = false }: ConfigActio
           },
         ]
       : []),
-    ...(canWrite && !managed && config.status === 'active'
+    ...(canWrite && !managed && hasSchedule(config) && config.status === 'active'
       ? [
           {
             id: 'pause',
@@ -237,7 +244,7 @@ function ConfigActionsCell({ config, onAction, triggering = false }: ConfigActio
           },
         ]
       : []),
-    ...(canWrite && !managed && config.status === 'paused'
+    ...(canWrite && !managed && hasSchedule(config) && config.status === 'paused'
       ? [
           {
             id: 'resume',
@@ -715,7 +722,9 @@ function ConfigurationsTab() {
         header: ({ column }) => (
           <DataTableColumnHeader column={column} title={t('scans.col.runs')} />
         ),
-        cell: ({ row }) => <span className="text-sm tabular-nums">{row.original.total_runs}</span>,
+        cell: ({ row }) => (
+          <span className="text-sm tabular-nums">{formatNumber(row.original.total_runs)}</span>
+        ),
       },
       {
         // The schedule and its on/off switch; manual scans have neither.
@@ -1120,7 +1129,12 @@ function ConfigurationsTab() {
           />
         </div>
       ) : (
-        <MetricStrip loading={isLoadingStats} items={metrics} listFirst />
+        <MetricStrip
+          loading={isLoadingStats}
+          error={statsError && !stats ? statsError : undefined}
+          items={metrics}
+          listFirst
+        />
       )}
 
       <ListTitleRow

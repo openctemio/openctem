@@ -521,7 +521,12 @@ export function WebSurfaceView() {
           )}
         />
         <AttackSurfaceSectionTabs />
-        <MetricStrip loading={stats.isLoading && !s} items={metrics} listFirst />
+        <MetricStrip
+          loading={stats.isLoading && !s}
+          error={stats.error && !s ? stats.error : undefined}
+          items={metrics}
+          listFirst
+        />
         <div>
           {tab === 'origins' ? (
             <DataTable

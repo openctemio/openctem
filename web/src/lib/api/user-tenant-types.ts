@@ -75,6 +75,11 @@ export interface TenantMembership {
    * personal_accounts_blocked.
    */
   blocked_reason?: string
+  /**
+   * A platform administrator suspended the organization itself. Display only:
+   * the API refuses its token request whatever this says.
+   */
+  organization_suspended?: boolean
 }
 
 /**

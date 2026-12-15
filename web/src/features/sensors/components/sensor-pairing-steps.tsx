@@ -34,6 +34,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { SignalChip } from '@/components/ui/signal-chip'
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { KeyValueList } from '@/features/shared/components/text-layout'
 import {
   Select,
@@ -72,6 +73,7 @@ import {
   formatRequestAge,
   grantProfileValue,
   normalizePairingCode,
+  isRangesError,
   pairingErrorMessage,
   secondsUntil,
   splitSas,
@@ -546,9 +548,22 @@ export function RepairComparison({ view }: { view: SensorPairingView }) {
                 <th scope="row" className="py-1 pr-2 text-left font-normal text-muted-foreground">
                   {t(`sensors.repair.compare.${r.key}`)}
                 </th>
-                <td className="py-1 pr-2 break-words">{r.before || '-'}</td>
+                <td className="py-1 pr-2 break-words">
+                  {r.before || (
+                    <EmptyCell
+                      title={t(
+                        'sensors.repair.compare.noBefore',
+                        'The platform has no record of this fact'
+                      )}
+                    />
+                  )}
+                </td>
                 <td className="py-1 break-words">
-                  {r.now || '-'}
+                  {r.now || (
+                    <EmptyCell
+                      title={t('sensors.repair.compare.noNow', 'The host did not send this fact')}
+                    />
+                  )}
                   {changed && (
                     <SignalChip className="ml-1.5">
                       {t('sensors.repair.compare.changed')}
@@ -622,6 +637,9 @@ function ApprovalForm({
   const [profile, setProfile] = useState(DEFAULT_GRANT_PROFILE)
   const [integration, setIntegration] = useState('')
   const [ranges, setRanges] = useState((defaultRanges ?? []).join(', '))
+  // The server's refusal of the networks, shown under that field.
+  const [rangesError, setRangesError] = useState<string | null>(null)
+  const rangesRef = useRef<HTMLInputElement>(null)
   const [alsoScope, setAlsoScope] = useState(true)
   // Trusting a sensor widens what it may do: an explicit choice, never ticked by default.
   const [trustChoice, setTrustChoice] = useState(false)
@@ -657,6 +675,7 @@ function ApprovalForm({
   const approve = async () => {
     if (!view.id) return
     setError(null)
+    setRangesError(null)
     setBusy('approve')
     try {
       const res = await approvePairing(view.id, {
@@ -684,7 +703,14 @@ function ApprovalForm({
       onApproved({ ...view, ...res })
     } catch (err) {
       setSecret('')
-      setError(pairingErrorMessage(err, t('sensors.pair.err.approve'), t))
+      const message = pairingErrorMessage(err, t('sensors.pair.err.approve'), t)
+      if (isRangesError(err) && showNetworks) {
+        // Say it where the fix is: under the networks, with the field focused.
+        setRangesError(message)
+        rangesRef.current?.focus()
+        return
+      }
+      setError(message)
       if ((err as { code?: string } | null)?.code === 'FINGERPRINT_MISMATCH') {
         onClosed()
         await invalidateSensorsCache()
@@ -764,16 +790,28 @@ function ApprovalForm({
                   </Label>
                   <Input
                     id={ids.ranges}
+                    ref={rangesRef}
                     value={ranges}
                     maxLength={2000}
                     placeholder="10.0.0.0/16"
                     spellCheck={false}
                     className="font-mono"
-                    onChange={(e) => setRanges(e.target.value)}
+                    aria-invalid={rangesError ? true : undefined}
+                    aria-describedby={rangesError ? `${ids.ranges}-error` : undefined}
+                    onChange={(e) => {
+                      setRanges(e.target.value)
+                      setRangesError(null)
+                    }}
                   />
-                  <p className="text-xs text-muted-foreground">
-                    {t('sensors.pair.setup.rangesHint')}
-                  </p>
+                  {rangesError ? (
+                    <p id={`${ids.ranges}-error`} role="alert" className="text-sm text-destructive">
+                      {rangesError}
+                    </p>
+                  ) : (
+                    <p className="text-xs text-muted-foreground">
+                      {t('sensors.pair.setup.rangesHint')}
+                    </p>
+                  )}
                 </div>
               )}
               {showScope && (

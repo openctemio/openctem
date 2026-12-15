@@ -5,6 +5,7 @@ import Link from '@/components/link'
 import { safeInternalHref } from '@/lib/safe-href'
 import { cn } from '@/lib/utils'
 import { plainText } from './cell-text'
+import { isBlankName, NameOrUntitled, useUntitledLabel } from './name-or-untitled'
 
 /**
  * Whether a click is the plain one (primary button, no modifier key). A
@@ -37,6 +38,11 @@ export interface RowNameLinkProps {
   lines?: 1 | 2
   /** `data-slot` of the link. Default "row-name-link". */
   slot?: string
+  /**
+   * Muted words shown when the name is blank, naming the kind of record
+   * ("Untitled rule"). Default: "Untitled".
+   */
+  fallback?: string
   className?: string
   /** The name, already escaped where it is untrusted text (`toDisplayText`). */
   children: ReactNode
@@ -57,10 +63,14 @@ export function RowNameLink({
   title,
   lines = 1,
   slot = 'row-name-link',
+  fallback,
   className,
   children,
 }: RowNameLinkProps) {
-  const full = title ?? plainText(children)
+  // A row with no name still gets a visible, named link.
+  const untitled = useUntitledLabel(fallback)
+  const blank = isBlankName(children)
+  const full = blank ? untitled : title || plainText(children)
   return (
     <Link
       // A page of this app only: anything else leads nowhere.
@@ -68,6 +78,8 @@ export function RowNameLink({
       prefetch={false}
       dir="auto"
       data-slot={slot}
+      // The row's keyboard way to its detail: the row itself is then no tab stop.
+      data-row-open=""
       title={full}
       // The row's name may end in an ellipsis: its full text is the title.
       data-cut-tooltip={full !== undefined ? '' : undefined}
@@ -85,7 +97,7 @@ export function RowNameLink({
         onOpen()
       }}
     >
-      {children}
+      {blank ? <NameOrUntitled name={null} fallback={untitled} /> : children}
     </Link>
   )
 }

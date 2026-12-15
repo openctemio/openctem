@@ -50,8 +50,9 @@ describe('Authorization letters on a phone', () => {
         'hidden'
       )
       // The issuer is the card's subtitle (its value, no label); the validity
-      // period is a labelled field.
-      expect(screen.getByText('Valid', { selector: 'dt' })).toBeInTheDocument()
+      // dates are labelled fields.
+      expect(screen.getByText('Valid from', { selector: 'dt' })).toBeInTheDocument()
+      expect(screen.getByText('Valid until', { selector: 'dt' })).toBeInTheDocument()
       expect(document.querySelector('[data-slot="mobile-card-subtitle"]')).toHaveTextContent('Acme')
       // The state stays on the card (its title line), not dropped.
       expect(screen.getAllByText(/In effect|Ends in|Expired/).length).toBeGreaterThan(0)

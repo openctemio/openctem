@@ -183,6 +183,24 @@ describe('InvitationView', () => {
     expect(push).not.toHaveBeenCalled()
   })
 
+  // UX-206: /login sends a signed-in visitor straight back, so signing in as
+  // the invited person first signs this session out (after a confirmation).
+  it('"Sign in with a different account" signs out first, then opens sign-in for the invited address', async () => {
+    localLogoutAction.mockReset()
+    localLogoutAction.mockResolvedValue(undefined)
+    render(<InvitationView hasSession />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Sign in with a different account' }))
+    expect(await screen.findByText('Sign in with another account?')).toBeInTheDocument()
+    expect(localLogoutAction).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out and continue' }))
+    await waitFor(() =>
+      expect(localLogoutAction).toHaveBeenCalledWith(
+        '/login?returnTo=%2Finvitations&email=new.person%40co.com'
+      )
+    )
+    expect(push).not.toHaveBeenCalled()
+  })
+
   it('offers decline without a session too', async () => {
     render(<InvitationView hasSession={false} />)
     expect(await screen.findByRole('button', { name: /^decline$/i })).toBeInTheDocument()

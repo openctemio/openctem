@@ -75,7 +75,8 @@ describe('ScanApprovalPanel', () => {
   it('submits with the justification the rules ask for', async () => {
     api.status = status()
     const user = userEvent.setup()
-    render(<ScanApprovalPanel scanId="s1" />)
+    const onSubmitted = vi.fn()
+    render(<ScanApprovalPanel scanId="s1" onSubmitted={onSubmitted} />)
     expect(screen.getByText('Needs approval before it runs')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Emergency run/ })).not.toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Submit for approval' }))
@@ -95,6 +96,8 @@ describe('ScanApprovalPanel', () => {
         run_on_approval: true,
       })
     )
+    // The page reloads the scan, so Run now is gated on the request at once.
+    await waitFor(() => expect(onSubmitted).toHaveBeenCalled())
   })
 
   it('offers an administrator an emergency run with a reason and a window', async () => {

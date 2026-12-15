@@ -856,7 +856,9 @@ func (s *ExposureService) ReactivateExposure(ctx context.Context, tenantID, expo
 	}
 	history, err := exposuredom.NewStateHistory(event.ID(), previousState, exposuredom.StateActive, changedBy, "Reactivated")
 	if err == nil {
-		_ = s.historyRepo.Create(ctx, history)
+		if herr := s.historyRepo.Create(ctx, history); herr != nil {
+			s.logger.Warn("record state history failed", "error", logger.SanitizeError(herr))
+		}
 	}
 
 	s.logger.Info("exposure reactivated",
@@ -925,7 +927,9 @@ func (s *ExposureService) applyState(ctx context.Context, event *exposuredom.Exp
 	// Record state change history
 	history, err := exposuredom.NewStateHistory(event.ID(), previousState, newState, &parsedUserID, notes)
 	if err == nil {
-		_ = s.historyRepo.Create(ctx, history)
+		if herr := s.historyRepo.Create(ctx, history); herr != nil {
+			s.logger.Warn("record state history failed", "error", logger.SanitizeError(herr))
+		}
 	}
 
 	s.logger.Info("exposure state changed",

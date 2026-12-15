@@ -44,6 +44,13 @@ export const KEYBOARD_SHORTCUTS: KeyboardShortcut[] = [
     shells: ['app'],
   },
   {
+    id: 'show-shortcuts',
+    label: 'Show the keyboard shortcuts',
+    keys: ['?'],
+    group: 'general',
+    shells: ['app', 'admin'],
+  },
+  {
     id: 'toggle-sidebar',
     label: 'Show or hide the sidebar',
     keys: ['mod', 'B'],

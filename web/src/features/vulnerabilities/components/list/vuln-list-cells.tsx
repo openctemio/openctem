@@ -8,6 +8,7 @@
  */
 
 import { Bug, Clock, Flame, Globe } from 'lucide-react'
+import { knownCvss } from '@/lib/scores'
 import Link from '@/components/link'
 import { KevBadge } from '@/components/ui/kev-badge'
 import { SignalChip } from '@/components/ui/signal-chip'
@@ -168,8 +169,10 @@ export function SeverityCell({ item }: { item: VulnListItem }) {
   return (
     <span className="flex items-center gap-2 whitespace-nowrap">
       <SeverityBadge severity={item.severity} />
-      {item.cvss_score != null && (
-        <span className="text-muted-foreground tabular-nums">{item.cvss_score.toFixed(1)}</span>
+      {knownCvss(item.cvss_score) !== undefined && (
+        <span className="text-muted-foreground tabular-nums">
+          {knownCvss(item.cvss_score)?.toFixed(1)}
+        </span>
       )}
     </span>
   )

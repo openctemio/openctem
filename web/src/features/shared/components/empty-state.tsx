@@ -32,6 +32,8 @@ interface EmptyStateProps {
   /** Clears the search and filters; with `filtered` it adds the "Clear filters" button. */
   onClearFilters?: () => void
   className?: string
+  /** Test hook on the block (`data-testid`). */
+  'data-testid'?: string
 }
 
 /** Inside a card, a table cell or a list frame, the box loses its own frame. */
@@ -56,6 +58,7 @@ export function EmptyState({
   filtered = false,
   onClearFilters,
   className,
+  'data-testid': testId,
 }: EmptyStateProps) {
   if (filtered) {
     return <NoResultsState card={card} onClearFilters={onClearFilters} className={className} />
@@ -68,6 +71,7 @@ export function EmptyState({
       action={action}
       card={card}
       className={className}
+      testId={testId}
     />
   )
 }
@@ -130,6 +134,7 @@ function EmptyBlock({
   action,
   card,
   className,
+  testId,
 }: {
   kind?: 'empty' | 'no-results'
   icon?: LucideIcon
@@ -138,11 +143,13 @@ function EmptyBlock({
   action?: ReactNode
   card: boolean
   className?: string
+  testId?: string
 }) {
   return (
     <div
       data-slot="empty-state"
       data-kind={kind}
+      data-testid={testId}
       className={cn(
         'flex w-full min-w-0 flex-col items-center gap-1 px-4 py-8 text-center',
         card && cn('rounded-lg border bg-card text-card-foreground', NESTED),

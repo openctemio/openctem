@@ -608,7 +608,7 @@ func (s *VulnerabilityService) NotifyMaterialChange(ctx context.Context, d vulne
 	}
 	parts := make([]string, 0, len(signals))
 	for _, sg := range signals {
-		parts = append(parts, strings.ReplaceAll(string(sg), "_", " "))
+		parts = append(parts, signalWords(string(sg)))
 	}
 	body := "Changes since the decision: " + strings.Join(parts, ", ") + "."
 	seen := map[shared.ID]bool{}
@@ -666,4 +666,22 @@ func (s *VulnerabilityService) isAIAgent(ctx context.Context, tenantID, requeste
 		memo.setAIAgent(requester, v)
 	}
 	return v, err
+}
+
+var signalWordsByCode = map[string]string{
+	"epss_crossed":      "exploit prediction score crossed its threshold",
+	"exploit_validated": "exploit validated",
+	"exposure_raised":   "exposure raised",
+	"kev_added":         "added to the known exploited list",
+	"priority_raised":   "priority raised",
+	"secret_live":       "the secret is live",
+	"severity_raised":   "severity raised",
+}
+
+// signalWords is a change signal in words, as the console words it.
+func signalWords(code string) string {
+	if w, ok := signalWordsByCode[code]; ok {
+		return w
+	}
+	return "other change"
 }

@@ -115,6 +115,8 @@ type fakeTriageRepo struct {
 	created int
 	// settings are the tenant settings the slot query joins in.
 	settings func() map[string]any
+	// updateErr, when set, is what Update returns (nothing is saved).
+	updateErr error
 }
 
 func newFakeTriageRepo() *fakeTriageRepo {
@@ -132,6 +134,9 @@ func (f *fakeTriageRepo) Create(_ context.Context, r *aitriagedom.TriageResult) 
 func (f *fakeTriageRepo) Update(_ context.Context, r *aitriagedom.TriageResult) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	if f.updateErr != nil {
+		return f.updateErr
+	}
 	f.rows[r.ID()] = r
 	return nil
 }

@@ -18,7 +18,7 @@ const CHORD_KEYS: ReadonlySet<string> = new Set(
   CREATE_ACTION_DEFS.flatMap((d) => (d.chord ? [d.chord] : []))
 )
 
-function isTyping(target: EventTarget | null): boolean {
+export function isTyping(target: EventTarget | null): boolean {
   const el = target as HTMLElement | null
   if (!el || typeof el.closest !== 'function') return false
   return (

@@ -357,6 +357,7 @@ var PagesWithoutViews = map[string]string{
 	"console:/system/configuration":       noViewsAdmin,
 	"console:/system/content-packs":       noViewsAdmin,
 	"console:/system/email":               noViewsAdmin,
+	"console:/system/keys-and-trust":      noViewsAdmin,
 	"console:/system/leaked-credentials":  noViewsAdmin,
 	"console:/system/legal":               noViewsAdmin,
 	"console:/system/limits":              noViewsAdmin,

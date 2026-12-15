@@ -13,6 +13,7 @@ import {
   DialogTitle,
   DialogBody,
 } from '@/components/ui/dialog'
+import { DialogSubmitError } from '@/components/ui/dialog-submit-error'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -28,6 +29,7 @@ import { useCreateFindingTicketApi } from '../api/use-findings-api'
 import { useJiraProjectsApi } from '@/features/integrations/api/use-integrations-api'
 import { safeHref } from '@/lib/safe-href'
 import { ApiClientError } from '@/lib/api/error-handler'
+import { useTicketTrackerConnected } from '../hooks/use-can-create-ticket'
 import { useSeverityLabel } from '@/hooks/use-scale-labels'
 import type { SeverityLevel } from '@/lib/severity'
 
@@ -72,6 +74,8 @@ export function CreateTicketDialog({
   const { trigger, isMutating } = useCreateFindingTicketApi(findingId)
   const { data: projectsData } = useJiraProjectsApi(open)
   const projects = projectsData?.projects ?? []
+  // Asked only while the dialog is open; false says up front what would fail on submit.
+  const noTrackerConnected = useTicketTrackerConnected(open) === false
 
   async function handleCreate() {
     try {
@@ -113,13 +117,21 @@ export function CreateTicketDialog({
       // error that merely contains the word "project" (e.g. "project not found",
       // permission errors) — those should surface their real message.
       const noProject = /no default project|project_key is required/i.test(message)
+      // The tracker was disconnected after the dialog opened: say it in plain
+      // words, not the API's sentence about the "tenant".
+      const noTracker = /no connected .*integration/i.test(message)
       toast.error(t('findings.createTicket.couldNot', 'Could not create ticket'), {
-        description: noProject
+        description: noTracker
           ? t(
-              'findings.createTicket.noProject',
-              'No project specified and no default project is configured. Set a default project under Settings → Integrations → Ticketing, or enter a project key here.'
+              'findings.createTicket.noTracker',
+              'No ticket tracker is connected. Connect Jira under Settings, Integrations, Ticketing first.'
             )
-          : message,
+          : noProject
+            ? t(
+                'findings.createTicket.noProject',
+                'No project specified and no default project is configured. Set a default project under Settings → Integrations → Ticketing, or enter a project key here.'
+              )
+            : message,
       })
     }
   }
@@ -235,12 +247,22 @@ export function CreateTicketDialog({
             </div>
           </div>
         </DialogBody>
+        <DialogSubmitError
+          message={
+            noTrackerConnected
+              ? t(
+                  'findings.createTicket.noTracker',
+                  'No ticket tracker is connected. Connect Jira under Settings, Integrations, Ticketing first.'
+                )
+              : null
+          }
+        />
 
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
             {t('common.cancel', 'Cancel')}
           </Button>
-          <Button type="button" onClick={handleCreate} disabled={isMutating}>
+          <Button type="button" onClick={handleCreate} disabled={isMutating || noTrackerConnected}>
             <ExternalLink className="h-4 w-4" />
             {isMutating
               ? t('findings.createTicket.creating', 'Creating...')

@@ -24,6 +24,7 @@ import (
 	"golang.org/x/time/rate"
 
 	"github.com/openctemio/openctem/server/internal/metrics"
+	"github.com/openctemio/openctem/server/internal/safego"
 	sensordom "github.com/openctemio/openctem/server/pkg/domain/sensor"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
@@ -119,7 +120,7 @@ func (s *SensorService) SetLiveness(mode sensordom.LivenessMode, store sensordom
 		done:         make(chan struct{}),
 	}
 	s.live = p
-	go p.run(s.now)
+	safego.Go(p.log, "sensor:liveness-loop", func() { p.run(s.now) })
 }
 
 // LivenessMode is the configured mode (postgres when no store is wired).
@@ -161,19 +162,22 @@ func (p *livenessPlane) run(now func() time.Time) {
 	for {
 		select {
 		case <-p.stop:
-			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-			p.flushCheckpoints(ctx)
-			p.flushHistory(ctx, now(), true)
-			cancel()
+			_ = safego.Run(p.log, "sensor:liveness-flush", func() { p.flush(now(), true) })
 			return
 		case <-t.C:
 		case <-p.kick:
 		}
-		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		p.flushCheckpoints(ctx)
-		p.flushHistory(ctx, now(), false)
-		cancel()
+		_ = safego.Run(p.log, "sensor:liveness-flush", func() { p.flush(now(), false) })
 	}
+}
+
+// flush writes the pending checkpoints and heartbeat history (all of it when
+// all is set: shutdown).
+func (p *livenessPlane) flush(now time.Time, all bool) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	p.flushCheckpoints(ctx)
+	p.flushHistory(ctx, now, all)
 }
 
 // markDegraded tells the other replicas that heartbeat writes are failing
@@ -189,13 +193,13 @@ func (p *livenessPlane) markDegraded(now time.Time) {
 	if now.UnixNano()-last < int64(livenessDegradedEvery) || !p.degradedAt.CompareAndSwap(last, now.UnixNano()) {
 		return
 	}
-	go func() {
+	safego.Go(p.log, "sensor:liveness-degraded", func() {
 		ctx, cancel := context.WithTimeout(context.Background(), livenessStoreTimeout)
 		defer cancel()
 		if err := sig.MarkDegraded(ctx, sensordom.LivenessDegradedTTL); err != nil {
 			p.log.Debug("cannot set the sensor liveness degraded marker", "error", err)
 		}
-	}()
+	})
 }
 
 // enqueueCheckpoint adds a checkpoint row (the latest per sensor wins).
@@ -386,7 +390,11 @@ func (s *SensorService) heartbeatWriteFailed(ctx context.Context, w heartbeatWri
 	s.live.markDegraded(s.now())
 	sctx, cancel := context.WithTimeout(ctx, livenessStoreTimeout)
 	defer cancel()
-	_ = s.live.store.Invalidate(sctx, w.key)
+	if err := s.live.store.Invalidate(sctx, w.key); err != nil {
+		// The digest stays recorded until it expires: the next heartbeats
+		// may skip their Postgres write until then.
+		s.logger.Warn("liveness store invalidate failed", "error", logger.SanitizeError(err))
+	}
 }
 
 // touchLiveness records a key use in the store (redis mode). It reports

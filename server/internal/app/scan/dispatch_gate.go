@@ -12,7 +12,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"net/netip"
 	"slices"
 	"strings"
 
@@ -89,6 +88,11 @@ type DispatchTargetsInput struct {
 	// Placement is where the job the targets go to runs (placement.go).
 	// Unknown is judged as a platform job on the hosted service.
 	Placement attribution.Placement
+	// PinnedZoneID is the scan zone the scan picked (the zone picker): the
+	// targets are routed inside that zone alone, as the trigger routed them,
+	// so a target several sites' zones hold is not ambiguous. Nil routes over
+	// every zone (Automatic).
+	PinnedZoneID *shared.ID
 	// DryRun answers POST /scope/check: nothing is logged as refused.
 	DryRun bool
 	// Tier is the probe's tier (RFC-054 §4.2 step 6): a target the scope
@@ -200,9 +204,6 @@ type RefusedTarget struct {
 	Target string `json:"target"`
 	Reason string `json:"reason"`
 	Code   string `json:"code"`
-	// Resolved are the addresses a hostname resolved to, when zone routing
-	// refused it (shown to the tenant that owns the target only).
-	Resolved []string `json:"resolved,omitempty"`
 	// SensorID is the tenant's own zone sensor a zone_sensor_new or
 	// zone_sensor_no_private fix acts on.
 	SensorID string `json:"sensor_id,omitempty"`
@@ -824,7 +825,28 @@ func (s *Service) routeDispatchTargets(ctx context.Context, in DispatchTargetsIn
 		out.Allowed = kept
 		return nil
 	}
-	plan := s.zoneRouter(ctx, in.TenantID, zones, kept).LookupOnly(in.lookupOnly()).Plan(ctx, kept)
+	var plan *scanzone.Plan
+	if in.PinnedZoneID != nil {
+		var pinned *scanzone.Zone
+		for _, z := range zones {
+			if z.ID == *in.PinnedZoneID {
+				pinned = z
+				break
+			}
+		}
+		if pinned == nil {
+			// The picked zone is gone: nothing is routed anywhere else.
+			for _, t := range kept {
+				out.Refused = append(out.Refused, RefusedTarget{Target: t,
+					Reason: "the scan zone this scan picked no longer exists", Code: scopedom.RefusalZoneNone})
+			}
+			return nil
+		}
+		zones = []*scanzone.Zone{pinned}
+		plan = s.zoneRouter(ctx, in.TenantID, zones, kept).LookupOnly(in.lookupOnly()).Plan(ctx, kept).RestrictTo(pinned)
+	} else {
+		plan = s.zoneRouter(ctx, in.TenantID, zones, kept).LookupOnly(in.lookupOnly()).Plan(ctx, kept)
+	}
 	// A sensor's private answer is never a scope grant: the address must not
 	// be excluded nor rejected (vantage.go). Fail closed.
 	vantageRefused, err := s.vantageScopeRefusals(ctx, in.TenantID, plan.Routes)
@@ -860,7 +882,7 @@ func (s *Service) routeDispatchTargets(ctx context.Context, in DispatchTargetsIn
 			case r.Kind == scanzone.KindAmbiguousZone:
 				code = scopedom.RefusalAmbiguousZone
 			}
-			out.Refused = append(out.Refused, RefusedTarget{Target: r.Target, Reason: reason, Code: code, Resolved: s.revealedAddrs(r)})
+			out.Refused = append(out.Refused, RefusedTarget{Target: r.Target, Reason: reason, Code: code})
 		case r.Zone != nil && len(r.Zone.SensorIDs) == 0:
 			out.Refused = append(out.Refused, RefusedTarget{Target: r.Target,
 				Reason: fmt.Sprintf("scan zone %q has no sensors assigned", r.Zone.Name), Code: scopedom.RefusalZoneNoSensor})
@@ -907,28 +929,6 @@ func dedupeTargets(in []string) []string {
 		}
 		seen[strings.ToLower(t)] = true
 		out = append(out, t)
-	}
-	return out
-}
-
-// revealedAddrs is what a refused hostname resolved to, for the tenant's
-// own scope check: only private answers the platform may show (see
-// WithRevealResolved), at most 8. Nothing otherwise.
-func (s *Service) revealedAddrs(r scanzone.Route) []string {
-	if !s.revealResolved || !r.OutsideZones {
-		return nil
-	}
-	return addrStrings(r.Addrs)
-}
-
-// addrStrings renders resolved addresses (at most 8).
-func addrStrings(addrs []netip.Addr) []string {
-	if len(addrs) == 0 {
-		return nil
-	}
-	out := make([]string, 0, min(len(addrs), 8))
-	for _, a := range addrs[:min(len(addrs), 8)] {
-		out = append(out, a.String())
 	}
 	return out
 }

@@ -72,7 +72,7 @@ func (r *SensorReachRepository) SensorReachInputs(ctx context.Context, tenantID,
 	defer func() { _ = zrows.Close() }()
 	for zrows.Next() {
 		var rng string
-		if err := zrows.Scan(&rng); err != nil {
+		if err := scanNullAsZero(zrows, &rng); err != nil {
 			return out, fmt.Errorf("scan zone range: %w", err)
 		}
 		out.ZoneRanges = append(out.ZoneRanges, rng)

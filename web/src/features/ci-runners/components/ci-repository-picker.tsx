@@ -19,12 +19,16 @@ import type { CIPipeline } from '../types'
 /** How many matches the picker lists. */
 export const REPOSITORY_MATCHES = 8
 
-/** One entry per repository (a repository may run several pipelines). */
+/**
+ * One entry per repository (a repository may run several pipelines). A
+ * pipeline stored without a repository name gives an empty name here: the
+ * picker then reads the name from the repository's asset, so no row is blank.
+ */
 export function repositoryChoices(pipelines: CIPipeline[]): { id: string; name: string }[] {
   const seen = new Map<string, string>()
   for (const p of pipelines) {
     if (p.repository_asset_id && !seen.has(p.repository_asset_id))
-      seen.set(p.repository_asset_id, p.repository ?? p.repository_asset_id)
+      seen.set(p.repository_asset_id, p.repository?.trim() || '')
   }
   return [...seen].map(([id, name]) => ({ id, name }))
 }
@@ -50,7 +54,8 @@ export function CIRepositoryPicker({
     () => repositoryChoices(data?.data ?? []).slice(0, REPOSITORY_MATCHES),
     [data]
   )
-  const { nameFor } = useAssetNameMap(value ? [value] : [])
+  const unnamed = choices.filter((c) => !c.name).map((c) => c.id)
+  const { nameFor } = useAssetNameMap(value ? [value] : unnamed)
 
   if (value)
     return (
@@ -97,7 +102,7 @@ export function CIRepositoryPicker({
                     setInput('')
                   }}
                 >
-                  <BreakText>{c.name}</BreakText>
+                  <BreakText>{c.name || nameFor(c.id)}</BreakText>
                 </button>
               </li>
             ))

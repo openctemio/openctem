@@ -12,6 +12,7 @@ import {
   formatEpssTopPercent,
 } from '@/lib/epss'
 import { TrendingUp } from 'lucide-react'
+import { knownEpssPercentile } from '@/lib/scores'
 
 /**
  * EPSS is a probability, not a severity, so it has no hue of its own: the band
@@ -66,12 +67,13 @@ interface EPSSScoreBadgeProps {
  */
 export function EPSSScoreBadge({
   score,
-  percentile,
+  percentile: rawPercentile,
   showPercentile = false,
   size = 'md',
   className,
 }: EPSSScoreBadgeProps) {
   const { t } = useTranslation()
+  const percentile = knownEpssPercentile(rawPercentile, score)
   const { label: bandLabel, hint } = useBandText(score ?? 0)
   if (score === null || score === undefined) {
     return (

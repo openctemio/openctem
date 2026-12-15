@@ -49,3 +49,38 @@ describe('SCMConnectionCard delete', () => {
     await waitFor(() => expect(del).toHaveBeenCalledTimes(1))
   })
 })
+
+describe('SCMConnectionCard sync', () => {
+  const openMenu = async () => {
+    const user = userEvent.setup()
+    const view = (c: Integration) =>
+      render(<SCMConnectionCard connection={c} repositoryCount={0} />)
+    return { user, view }
+  }
+
+  it('does not offer Sync on a connection in error, and says what to fix', async () => {
+    const { user, view } = await openMenu()
+    const { container } = view({ ...connection, status: 'error' } as Integration)
+    await user.click(container.querySelector('button[aria-haspopup="menu"]') as HTMLElement)
+    const item = await screen.findByRole('menuitem', { name: /Sync repositories/ })
+    expect(item).toHaveAttribute('aria-disabled', 'true')
+    expect(item).toHaveTextContent(/Fix it in Edit connection/)
+  })
+
+  it('does not offer Sync on an Azure DevOps connection without its organization', async () => {
+    const { user, view } = await openMenu()
+    const { container } = view({ ...connection, provider: 'azure_devops' } as Integration)
+    await user.click(container.querySelector('button[aria-haspopup="menu"]') as HTMLElement)
+    const item = await screen.findByRole('menuitem', { name: /Sync repositories/ })
+    expect(item).toHaveAttribute('aria-disabled', 'true')
+    expect(item).toHaveTextContent(/Add the Azure DevOps organization/)
+  })
+
+  it('offers Sync on a healthy connection', async () => {
+    const { user, view } = await openMenu()
+    const { container } = view(connection)
+    await user.click(container.querySelector('button[aria-haspopup="menu"]') as HTMLElement)
+    const item = await screen.findByRole('menuitem', { name: /Sync repositories/ })
+    expect(item).not.toHaveAttribute('aria-disabled', 'true')
+  })
+})

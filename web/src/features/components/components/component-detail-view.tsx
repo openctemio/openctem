@@ -11,18 +11,21 @@ import type { ColumnDef } from '@tanstack/react-table'
 import {
   AlertTriangle,
   ArrowLeft,
+  Boxes,
   ChevronRight,
   Copy,
   GitBranch,
+  Globe,
   Layers,
   Network,
+  Package,
   PackageX,
+  Scale,
   ShieldCheck,
 } from 'lucide-react'
 import { toast } from 'sonner'
 import Link from '@/components/link'
-import { Main } from '@/components/layout'
-import { Badge } from '@/components/ui/badge'
+import { Main, useBreadcrumbTitle } from '@/components/layout'
 import { SignalChip } from '@/components/ui/signal-chip'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
@@ -51,6 +54,7 @@ import {
   TableRow,
 } from '@/components/ui/table'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
+import { getAssetTypeLabel } from '@/features/assets/lib/asset-type-icon'
 import { useTranslation } from '@/context/i18n-provider'
 import {
   DataTable,
@@ -78,7 +82,6 @@ import {
 } from '../api/hooks'
 import type { ComponentUsage, ComponentVersion } from '../api/types'
 import {
-  EcosystemBadge,
   FixPill,
   KevPill,
   LicenseList,
@@ -95,6 +98,8 @@ type Tab = 'versions' | 'assets' | 'vulnerabilities' | 'vex'
 export function ComponentDetailView({ id }: { id: string }) {
   const { t } = useTranslation()
   const { data: pkg, error, isLoading } = useComponent(id)
+  // The trail ends with the package's name, not "Details".
+  useBreadcrumbTitle(pkg?.name)
   const [tabParam, setTabParam] = useUrlFilter('tab', 'versions')
   const tab = (
     ['versions', 'assets', 'vulnerabilities', 'vex'].includes(tabParam) ? tabParam : 'versions'
@@ -210,12 +215,12 @@ export function ComponentDetailView({ id }: { id: string }) {
               pkg && (
                 <div className="flex flex-col gap-1.5">
                   <div className="flex flex-wrap items-center gap-2">
-                    <EcosystemBadge ecosystem={pkg.ecosystem} />
-                    <Badge variant="secondary">
+                    <SignalChip icon={Package}>{pkg.ecosystem}</SignalChip>
+                    <SignalChip icon={pkg.global ? Globe : Boxes}>
                       {pkg.global
                         ? t('components.detail.public', 'Public package')
                         : t('components.detail.private', 'Seen in your inventory')}
-                    </Badge>
+                    </SignalChip>
                     <code className="break-all font-mono text-xs">{pkg.purl}</code>
                     <Button
                       variant="ghost"
@@ -225,7 +230,19 @@ export function ComponentDetailView({ id }: { id: string }) {
                     >
                       <Copy className="h-3.5 w-3.5" aria-hidden />
                     </Button>
-                    <LicenseList licenses={pkg.licenses} max={3} />
+                    {pkg.licenses.slice(0, 3).map((l) => (
+                      <SignalChip key={l} icon={Scale} title={l}>
+                        <span className="truncate">{l}</span>
+                      </SignalChip>
+                    ))}
+                    {pkg.licenses.length > 3 && (
+                      <span
+                        className="text-xs text-muted-foreground"
+                        title={pkg.licenses.join(', ')}
+                      >
+                        +{pkg.licenses.length - 3}
+                      </span>
+                    )}
                     <KevPill count={pkg.kev} />
                     <FixPill available={pkg.fix_available} />
                   </div>
@@ -245,6 +262,7 @@ export function ComponentDetailView({ id }: { id: string }) {
           </PageHeader>
         </div>
 
+        {/* metric-error-ok: every figure comes from the loaded package; a failed read returned the error state above */}
         <MetricStrip loading={isLoading && !pkg} items={metrics} />
 
         <Tabs value={tab} onValueChange={setTabParam}>
@@ -642,7 +660,7 @@ function UsageRow({
           <Link href={assetDetailHref(u.asset_id)} className="font-medium hover:underline">
             {u.asset_name}
           </Link>
-          <div className="text-xs text-muted-foreground">{u.asset_type}</div>
+          <div className="text-xs text-muted-foreground">{getAssetTypeLabel(u.asset_type, t)}</div>
         </TableCell>
         <TableCell className="font-mono text-sm">{u.version}</TableCell>
         <TableCell>

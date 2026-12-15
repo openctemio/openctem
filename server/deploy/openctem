@@ -14,6 +14,20 @@
 #       a feed relay (at most three). Each token is audited.
 #       A relay on THIS host needs no command: add docker-compose.relay-sensor.yml
 #       to COMPOSE_FILE in .env.
+#
+#   ./openctem recovery-kit create [--out FILE] [--passphrase-file FILE]
+#   ./openctem recovery-kit verify <kit> [--passphrase-file FILE]
+#   ./openctem recovery-kit extract <kit> <new dir> [--passphrase-file FILE]
+#       The recovery kit (docs/deployment/recovery-kit.md): one file,
+#       encrypted with age to a recovery passphrase, with what a restore
+#       needs besides the database dump (.env, the job signer's keys, the
+#       gateway and sensor CAs, the backup cipher_pass). create writes a new
+#       kit (after any key change); verify is the restore drill: it opens the
+#       kit, checks every checksum and compares each piece with this
+#       installation and the running API (pass, or the piece that is missing
+#       or differs); extract unpacks it into a new 0700 directory to restore.
+#       The passphrase is asked at the terminal (never echoed) or read from
+#       the first line of --passphrase-file; it never goes on a command line.
 set -euo pipefail
 umask 077
 
@@ -22,10 +36,12 @@ here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 oc_prog=openctem
 # shellcheck source=lib/common.sh
 . "$here/lib/common.sh"
+# shellcheck source=lib/recovery-kit.sh
+. "$here/lib/recovery-kit.sh"
 dc() { (cd "$here" && docker compose "$@"); }
 
 usage() {
-	sed -n '3,16p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
+	sed -n '3,32p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'
 	exit "${1:-0}"
 }
 
@@ -67,8 +83,63 @@ relay_command() {
 	dc run --rm --no-deps -T --entrypoint /app/bootstrap-admin api "${args[@]}"
 }
 
+recovery_kit() {
+	local sub="${1:-}" out="" pfile="" pos=() host version
+	[[ $# -gt 0 ]] && shift
+	while [[ $# -gt 0 ]]; do
+		case "$1" in
+		--out) out="${2:-}"; shift 2 ;;
+		--passphrase-file) pfile="${2:-}"; shift 2 ;;
+		-h | --help) usage 0 ;;
+		-*) die "unknown option: $1 (see ./openctem --help)" ;;
+		*) pos+=("$1"); shift ;;
+		esac
+	done
+	if [[ "$sub" != extract ]]; then
+		[[ -f "$here/.env" ]] || die "no .env here: run ./install.sh first"
+		rk_available || die "this release's API image has no recovery-kit command: upgrade first, and meanwhile keep ./backup.sh backups (encrypted) off this host"
+	fi
+	if [[ -n "$pfile" ]]; then
+		rk_passphrase_from_file "$pfile"
+	elif [[ -t 0 ]]; then
+		if [[ "$sub" == create ]]; then
+			rk_ask_passphrase
+		else
+			IFS= read -r -s -p "Recovery passphrase: " rk_pass || die "no answer (end of input)"
+			printf '
+'
+		fi
+	else
+		die "no terminal: give the passphrase with --passphrase-file FILE"
+	fi
+	case "$sub" in
+	create)
+		((${#pos[@]} == 0)) || die "create takes no argument (use --out FILE)"
+		host="$(env_get "$here/.env" OPENCTEM_HOSTNAME)"
+		version="$(env_get "$here/.env" OPENCTEM_VERSION)"
+		out="${out:-$(rk_default_out "${host:-openctem}")}"
+		rk_check_out "$out"
+		rk_create "$out" "$host" "$version" || die "the recovery kit was not written (above)"
+		rk_show_and_confirm "$out" "$([[ -t 0 && -z "$pfile" ]] && echo 1)"
+		[[ -t 0 && -z "$pfile" ]] || say "  Check it: ./openctem recovery-kit verify $out"
+		;;
+	verify)
+		((${#pos[@]} == 1)) || die "usage: ./openctem recovery-kit verify <kit>"
+		[[ -f "${pos[0]}" ]] || die "${pos[0]} is not a file"
+		rk_verify "${pos[0]}"
+		;;
+	extract)
+		((${#pos[@]} == 2)) || die "usage: ./openctem recovery-kit extract <kit> <new dir>"
+		[[ -f "${pos[0]}" ]] || die "${pos[0]} is not a file"
+		rk_extract "${pos[0]}" "${pos[1]}"
+		;;
+	*) die "usage: ./openctem recovery-kit create | verify <kit> | extract <kit> <new dir>" ;;
+	esac
+}
+
 case "${1:-}" in
 relay-command) shift; relay_command "$@" ;;
+recovery-kit) shift; recovery_kit "$@" ;;
 "" | -h | --help | help) usage 0 ;;
 *) die "unknown command: $1 (see ./openctem --help)" ;;
 esac

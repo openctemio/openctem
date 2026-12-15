@@ -15,6 +15,7 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/config"
 	"github.com/openctemio/openctem/server/internal/metrics"
+	"github.com/openctemio/openctem/server/pkg/apierror"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
@@ -239,7 +240,7 @@ func RecoveryWithConfig(log *logger.Logger, isProduction bool) func(http.Handler
 						)
 					}
 
-					http.Error(w, http.StatusText(http.StatusInternalServerError), http.StatusInternalServerError)
+					apierror.InternalServerError("").WriteJSON(w)
 				}
 			}()
 

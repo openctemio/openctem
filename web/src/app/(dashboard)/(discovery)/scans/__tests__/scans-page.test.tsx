@@ -205,6 +205,24 @@ describe('Scans › Configurations', () => {
     expect(confirm).toBeEnabled()
   })
 
+  it('offers Pause only on a scan that has a schedule', async () => {
+    configsResponse = {
+      ...(configsResponse as object),
+      data: [
+        { ...scan(1), name: 'Manual one' },
+        { ...scan(2), name: 'Nightly', schedule_type: 'daily' },
+      ],
+      total: 2,
+    }
+    render(<ScansPage />)
+    await userEvent.click(screen.getByRole('button', { name: 'Actions for Manual one' }))
+    await screen.findByRole('menuitem', { name: 'Delete' })
+    expect(screen.queryByRole('menuitem', { name: 'Pause' })).toBeNull()
+    await userEvent.keyboard('{Escape}')
+    await userEvent.click(screen.getByRole('button', { name: 'Actions for Nightly' }))
+    expect(await screen.findByRole('menuitem', { name: 'Pause' })).toBeInTheDocument()
+  })
+
   it('a single scan delete from the row menu asks for the scan name', async () => {
     render(<ScansPage />)
     await userEvent.click(screen.getAllByRole('button', { name: /^Actions for / })[0])

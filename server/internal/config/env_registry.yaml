@@ -477,13 +477,13 @@ vars:
     group: "Encryption keys"
     type: string
     secret: true
-    description: "Master secret the per-organization signing keys of custom scanner templates are derived from. Same formats as `APP_ENCRYPTION_KEY` and must differ from it. Set it to rotate template keys independently of the encryption key. Unset: derived from `APP_ENCRYPTION_KEY`."
+    description: "Master secret the per-organization signing keys of custom scanner templates are derived from. Same formats as `APP_ENCRYPTION_KEY` and must differ from it. Set it to rotate template keys independently of the encryption key. Unset: derived from `APP_ENCRYPTION_KEY`. Sensors given the key in `SENSOR_TEMPLATE_SIGNING_KEYS` refuse custom templates when it changes; set it before rotating the encryption key (`rekey -write-signing-keys` writes the current value)."
   - name: APP_CONTENT_SIGNING_KEY
     component: api
     group: "Encryption keys"
     type: string
     secret: true
-    description: "Master secret of each organization's content pack signing key (Ed25519). Same formats as `APP_ENCRYPTION_KEY` and must differ from it and from `APP_TEMPLATE_SIGNING_KEY`. Unset: derived from `APP_ENCRYPTION_KEY` under its own label."
+    description: "Master secret of each organization's content pack signing key (Ed25519). Same formats as `APP_ENCRYPTION_KEY` and must differ from it and from `APP_TEMPLATE_SIGNING_KEY`. Unset: derived from `APP_ENCRYPTION_KEY` under its own label, so it changes when that key is rotated and every paired sensor then refuses new content packs; set it before a rotation (`rekey -write-signing-keys` writes the current value)."
   - name: FINGERPRINT_KEY
     component: api
     group: "Encryption keys"
@@ -668,7 +668,7 @@ vars:
     group: "Organizations and scope guardrails"
     type: bool
     default: "false"
-    description: "First-start value of the sign-up policy switch \"Create a personal organization on sign-up\": a person who signs up with no other way in (no invitation, no organization that verified their e-mail domain) gets their own organization at their first sign-in after their address is verified. Used only when no sign-up policy is stored yet and `SIGNUP_MODE=open`; afterwards the switch is changed in the console (Console > System > Sign-up)."
+    description: "First-start value of the sign-up policy switch \"Create a personal organization on sign-up\": a person who signs up with no other way in (no invitation, no organization that verified their e-mail domain) gets their own organization at their first sign-in after their address is verified. Used only when no sign-up policy is stored yet and `SIGNUP_MODE=open`; afterwards the switch is changed in the console (Console > Settings > Sign-up)."
   - name: SIGNUP_CAPTCHA
     component: api
     group: "Organizations and scope guardrails"
@@ -1561,7 +1561,7 @@ vars:
     group: "Discovery feeds and background jobs"
     type: url
     default: "https://github.com/openctemio/vulnfeed-bundles/releases"
-    description: "Release base URL of the signed vulnerability bundles. Unset: the platform owner may change it in the console (System > Threat intelligence > Vulnerability feed address); set: it pins the address and the console shows it locked. A mirror on a private address needs its range in `OPENCTEM_HTTPSEC_ALLOW_PRIVATE_CIDRS`, checked at start-up. Compose passes it from `.env`."
+    description: "Release base URL of the signed vulnerability bundles. Unset: the platform owner may change it in the console (Sensors and scanning > Threat intelligence > Vulnerability feed address); set: it pins the address and the console shows it locked. A mirror on a private address needs its range in `OPENCTEM_HTTPSEC_ALLOW_PRIVATE_CIDRS`, checked at start-up. Compose passes it from `.env`."
   - name: VULNFEED_BUNDLE_DIR
     component: api
     group: "Discovery feeds and background jobs"
@@ -1641,7 +1641,7 @@ vars:
     component: api
     group: "Integrations"
     type: string
-    description: "Comma-separated private ranges that outbound calls of the API (webhook and notification channels, self-hosted Jira or GitLab, an SMTP relay) may reach, for example `10.20.0.0/16`. Each entry must be a CIDR inside `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16` or `fc00::/7`, otherwise the API refuses to start. The list applies to every organization, so name only the subnets of your own services; the API refuses to start when it is set together with `SIGNUP_MODE=open`. Loopback, link-local, CGNAT and cloud metadata addresses stay blocked whatever the list says. A platform owner can also open ranges at runtime in the console (System > Private networks); the guard allows both lists, and the console shows this one read only. This is also where a vulnerability feed mirror (`VULNFEED_BASE_URL`, `VULNFEED_MIRRORS`) on a private address needs its range: it is checked at start-up. Compose passes it from `.env`."
+    description: "Comma-separated private ranges that outbound calls of the API (webhook and notification channels, self-hosted Jira or GitLab, an SMTP relay) may reach, for example `10.20.0.0/16`. Each entry must be a CIDR inside `10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16` or `fc00::/7`, otherwise the API refuses to start. The list applies to every organization, so name only the subnets of your own services; the API refuses to start when it is set together with `SIGNUP_MODE=open`. Loopback, link-local, CGNAT and cloud metadata addresses stay blocked whatever the list says. A platform owner can also open ranges at runtime in the console (Settings > General > Private networks); the guard allows both lists, and the console shows this one read only. This is also where a vulnerability feed mirror (`VULNFEED_BASE_URL`, `VULNFEED_MIRRORS`) on a private address needs its range: it is checked at start-up. Compose passes it from `.env`."
   - name: OPENCTEM_HTTPSEC_FEED_PROXY
     component: api
     group: "Integrations"
@@ -1791,7 +1791,7 @@ vars:
     type: string
     default: "the origin of APP_URL"
     example: "https://admin.ctem.example.com"
-    description: "Public origin of the platform console (`https://<OPENCTEM_ADMIN_HOST>` or `https://<host>:8443` when the console has its own site). It is the console's WebAuthn relying party: security keys and passkeys registered there are bound to its host, and assertions from any other origin are refused. Changing the host makes registered keys unusable (administrators sign in with TOTP or a recovery code and register again). Empty and no `APP_URL`: console security keys are off."
+    description: "Public origin of the platform console (`https://<OPENCTEM_ADMIN_HOST>` or `https://<host>:8443` when the console has its own site). It is the console's WebAuthn relying party: security keys and passkeys registered there are bound to its host, and assertions from any other origin are refused. Changing the host makes registered keys unusable (administrators sign in with TOTP or a recovery code and register again). Empty and no `APP_URL`: console security keys are off; recovery codes still work."
   - name: ADMIN_SESSION_PURGE_INTERVAL
     component: api
     group: "Audit log retention"
@@ -1942,6 +1942,16 @@ vars:
     type: string
     secret: true
     description: "Platform key for the `openai` provider."
+  - name: SEED_BOOTSTRAP_OUT
+    component: tool
+    group: "Administration tools"
+    type: path
+    description: "`seed`: path of a saved `bootstrap-admin -print-secrets` output. The synthetic-data generator reads the administrators' temporary passwords and the first owner's set-password link from it once, to sign in as them. Unset: the generator creates no console sign-ins."
+  - name: SOURCE_DATE_EPOCH
+    component: tool
+    group: "Administration tools"
+    type: int
+    description: "`render-snippets` (release build only): Unix time stamped into the docs snippets, normally the release commit's time, so the same tag always renders the same files. `-generated-at` overrides it."
   - name: BOOTSTRAP_SMTP_HOST
     component: tool
     group: "Administration tools"

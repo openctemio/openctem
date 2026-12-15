@@ -245,7 +245,7 @@ func (s *NetworkSeedService) expand(ctx context.Context, tenantID shared.ID, id 
 		return
 	}
 	if !s.lookupsAllowed(ctx, tenantID) {
-		_ = s.store.SaveExpansion(ctx, tenantID, id, "", nil, nil, "lookups in public routing data are turned off for the organization")
+		s.saveExpansionError(ctx, tenantID, id, "lookups in public routing data are turned off for the organization")
 		return
 	}
 	var holder string
@@ -262,7 +262,7 @@ func (s *NetworkSeedService) expand(ctx context.Context, tenantID shared.ID, id 
 	}
 	if err != nil {
 		s.log.Warn("network seed expansion failed", "tenant_id", tenantID.String(), "seed_id", id, "error", logger.SanitizeError(err))
-		_ = s.store.SaveExpansion(ctx, tenantID, id, "", nil, nil, "the public routing data source did not answer; retried later")
+		s.saveExpansionError(ctx, tenantID, id, "the public routing data source did not answer; retried later")
 		return
 	}
 	if err := s.store.SaveExpansion(ctx, tenantID, id, holder, prefixes, sugg, ""); err != nil {
@@ -316,4 +316,12 @@ func inPrefixes(addr string, prefixes []string) bool {
 		}
 	}
 	return false
+}
+
+// saveExpansionError stores why a seed was not expanded; a failure to store it
+// is logged, since the expansion runs in the background.
+func (s *NetworkSeedService) saveExpansionError(ctx context.Context, tenantID shared.ID, id, reason string) {
+	if err := s.store.SaveExpansion(ctx, tenantID, id, "", nil, nil, reason); err != nil {
+		s.log.Warn("network seed expansion status not saved", "tenant_id", tenantID.String(), "seed_id", id, "error", logger.SanitizeError(err))
+	}
 }

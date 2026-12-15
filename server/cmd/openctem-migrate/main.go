@@ -72,6 +72,9 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	source := fs.String("source", "", "file://DIR, the same as -path")
 	dbURL := fs.String("database", "", "postgres://user@host:port/db?sslmode=...")
 	lockTimeout := fs.Int("lock-timeout", 15, "seconds to wait for another run's migration lock")
+	stmtLockTimeout := fs.Duration("statement-lock-timeout", migrate.DefaultStatementLockTimeout,
+		"PostgreSQL lock_timeout of each migration file: how long a statement waits for a table lock before "+
+			"the file fails (one that runs as one transaction is tried 3 times, then left not applied); 0 = wait forever")
 	assumeFile := fs.String("assume-applied", "", "file listing the versions the earlier tool applied (one per line), "+
 		"to take over a database no release in released.json matches")
 	fs.Bool("verbose", false, "accepted for compatibility; progress is always printed")
@@ -95,7 +98,7 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 	if dir == "" && *source != "" {
 		dir = strings.TrimPrefix(*source, "file://")
 	}
-	if dir == "" || *dbURL == "" || fs.NArg() == 0 || *lockTimeout < 0 {
+	if dir == "" || *dbURL == "" || fs.NArg() == 0 || *lockTimeout < 0 || *stmtLockTimeout < 0 {
 		fs.Usage()
 		return 2
 	}
@@ -138,6 +141,11 @@ func run(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		Takeover:    tk,
 		LockTimeout: time.Duration(*lockTimeout) * time.Second,
 		Logf:        func(f string, a ...any) { _, _ = fmt.Fprintf(stdout, f+"\n", a...) },
+
+		StatementLockTimeout: *stmtLockTimeout,
+	}
+	if *stmtLockTimeout == 0 {
+		r.StatementLockTimeout = -1 // the runner's "none"
 	}
 	return command(ctx, r, fs.Arg(0), fs.Args()[1:], stdout, errf)
 }

@@ -10,12 +10,7 @@ import type {
 } from '../api/use-ai-knowledge'
 
 /** Bytes as a short human size (1024 based). */
-export function formatBytes(n: number): string {
-  if (!Number.isFinite(n) || n < 0) return '—'
-  if (n < 1024) return `${n} B`
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(n < 10 * 1024 ? 1 : 0)} KB`
-  return `${(n / (1024 * 1024)).toFixed(1)} MB`
-}
+export { formatBytes } from '@/lib/format-metric'
 
 /** The text length in UTF-8 bytes, which is what the API caps. */
 export function utf8Bytes(text: string): number {

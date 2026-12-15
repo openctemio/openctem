@@ -209,6 +209,7 @@ export function EASMPosture() {
         </CardContent>
       </Card>
 
+      {/* metric-error-ok: the figures come from the loaded posture; a failed read returned the error state above */}
       {strip.length > 0 && <MetricStrip items={strip} />}
 
       {posture.score.measured && (

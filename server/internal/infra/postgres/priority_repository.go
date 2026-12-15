@@ -112,7 +112,7 @@ func (r *PriorityRuleRepository) ListActiveByTenant(ctx context.Context, tenantI
 			createdBy, updatedBy  sql.NullString
 			createdAt, updatedAt  time.Time
 		)
-		if err := rows.Scan(&id, &tid, &name, &description, &pc, &conditionsJSON,
+		if err := scanNullAsZero(rows, &id, &tid, &name, &description, &pc, &conditionsJSON,
 			&isActive, &evalOrder, &createdBy, &updatedBy, &createdAt, &updatedAt); err != nil {
 			return nil, fmt.Errorf("scan priority rule: %w", err)
 		}

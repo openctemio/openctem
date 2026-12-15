@@ -28,6 +28,19 @@ describe('forgot password', () => {
     expect(screen.queryByLabelText(/email/i)).toBeNull()
   })
 
+  it('says a wrong address under the field in the app language, and sends nothing', async () => {
+    vi.mocked(useEmailUnavailable).mockReturnValue(false)
+    vi.mocked(forgotPasswordAction).mockClear()
+    render(<ForgotPasswordPage />)
+    const field = screen.getByLabelText(/email/i)
+    // The browser's own bubble (its language, one field at a time) is off.
+    expect(field.closest('form')).toHaveAttribute('novalidate')
+    fireEvent.change(field, { target: { value: 'not-an-address' } })
+    fireEvent.click(screen.getByRole('button', { name: /send reset link/i }))
+    expect(await screen.findByText('Enter a valid email address')).toBeInTheDocument()
+    expect(forgotPasswordAction).not.toHaveBeenCalled()
+  })
+
   it('shows a refused request once, as a banner on the page', async () => {
     vi.mocked(useEmailUnavailable).mockReturnValue(false)
     vi.mocked(forgotPasswordAction).mockResolvedValue({ success: false, error: 'refused' })

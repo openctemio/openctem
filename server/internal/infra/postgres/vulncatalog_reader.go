@@ -136,7 +136,7 @@ func scanVulnCatalogFact(sc interface{ Scan(...any) error }, extra ...any) (vuln
 	dest = append(dest, &f.CVEID, &f.Status, &f.Severity, &cvss, &f.CVSSVersion, &f.CVSSVector, &published, &modified,
 		pq.Array(&cwes), &isKEV, &kev.Name, &kev.VendorProject, &kev.Product, &added, &due, &ransomware, &epss, &pct)
 	dest = append(dest, extra...)
-	if err := sc.Scan(dest...); err != nil {
+	if err := scanNullAsZero(sc, dest...); err != nil {
 		return f, err
 	}
 	f.CVSSScore = nullFloatPtr(cvss)
@@ -299,6 +299,39 @@ func (r *VulnCatalogReader) EPSS(ctx context.Context, cveIDs []string) ([]vulnca
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("vulnerability catalog epss: %w", err)
+	}
+	return out, nil
+}
+
+// SSVC implements vulncatalog.Reader. A value is a baseline value when its
+// row was not synced after the stream's first apply
+// (vuln_ssvc_state.first_applied_at; a held copy without that time is
+// treated as changed).
+func (r *VulnCatalogReader) SSVC(ctx context.Context, cveIDs []string) ([]vulncatalog.SSVC, error) {
+	ids, err := vulncatalog.NormalizeIDs(cveIDs)
+	if err != nil || len(ids) == 0 {
+		return nil, err
+	}
+	rows, err := r.db.QueryContext(ctx, `
+		SELECT s.cve_id, s.exploitation, s.updated_at,
+		       COALESCE(s.synced_at <= st.first_applied_at, false)
+		FROM vuln_ssvc s
+		LEFT JOIN vuln_ssvc_state st ON st.singleton
+		WHERE s.cve_id = ANY($1) ORDER BY s.cve_id`, pq.Array(ids))
+	if err != nil {
+		return nil, fmt.Errorf("vulnerability catalog ssvc: %w", err)
+	}
+	defer rows.Close()
+	out := make([]vulncatalog.SSVC, 0, len(ids))
+	for rows.Next() {
+		var v vulncatalog.SSVC
+		if err := rows.Scan(&v.CVEID, &v.Exploitation, &v.Updated, &v.Baseline); err != nil {
+			return nil, fmt.Errorf("vulnerability catalog ssvc: %w", err)
+		}
+		out = append(out, v)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("vulnerability catalog ssvc: %w", err)
 	}
 	return out, nil
 }

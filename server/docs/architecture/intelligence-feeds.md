@@ -100,7 +100,7 @@ platform's vulnerability data whatever the delivery mode (direct or relay):
 | `newest_record_old` | the newest published CVE in the corpus is older than 12 hours, or than the bundle limit when that is higher (about 280 CVEs are published a day) | yes |
 | `volume_low` | the CVEs published in each of the last two 24-hour windows are under 30% of the usual count for that weekday (the median of the same window 1 to 8 weeks earlier, at least 4 weeks of history, a usual count of at least 50). Both windows must fall short, so a weekend or public holiday (a single quiet day) never alerts, while two days of a real shortfall, or none at all, do | no |
 
-**Limits.** KEV and EPSS arrive only inside the signed vulnerability release, published every 2 to 6 hours, so
+**Limits.** KEV and EPSS arrive only inside the signed vulnerability release, published every hour, so
 their limits follow the bundle's (a fixed 6-hour KEV limit made the banner come and go between two releases; the default
 KEV limit moved from 6 to 12 hours): the bundle and KEV 12 hours by default, EPSS the bundle limit plus a day, at least
 36 hours (scores are dated by day) and at most the 7 days a release is valid. A platform super admin may set the bundle
@@ -186,3 +186,26 @@ queue the priority recompute, reconcile the KEV flags, emit events), not only th
 - A release's copy the collector read longer ago than the feed's stale limit is a failed check (`source_stale`).
 
 Shipped: KEV and EPSS only from the signed release (see the flow above and [feed-transfer.md](feed-transfer.md), "KEV and EPSS"); the platform no longer fetches them itself.
+
+### CISA SSVC (the `ssvc` stream)
+
+The same signed intel manifest carries a third stream, `ssvc`: the SSVC decision points the CISA ADP
+container publishes in the CVE List records (CISA Vulnrichment): `exploitation` (`none`, `poc`, `active`),
+`automatable`, `technical_impact` and the container's date. Shipped:
+
+- The importer (`internal/app/vulnfeed`) reads the stream when it is newer than the copy held
+  (`vuln_ssvc_state.as_of`), parses it strictly (`vulnbundle.ParseIntelSSVC`: unknown exploitation values refuse
+  the stream, ids ascending, count as the manifest states) and replaces the global table `vuln_ssvc` in one
+  transaction (changed rows upserted, CVEs CISA dropped removed). A copy under 90 % of the stored rows is refused
+  (`ErrSSVCShrunk`). A release without the stream (an older collector) leaves the held copy untouched.
+- The alert planner reads `vuln_ssvc` next to KEV and EPSS: `active` scores 40 points with the basis
+  "exploited (CISA SSVC)", `poc` scores 20 with the basis `poc_public`; the strongest evidence wins and the
+  value counts as a public exploit for the possible-match check.
+- `EmitSSVC` writes an `ssvc_raised` event when a tracked CVE's value rises. The first apply is a baseline and
+  emits nothing.
+- Finding priority: `active` gets the CISA KEV treatment and `poc` raises the class one level; the value is
+  stored on the finding (`exploit_feed`, source `cisa_ssvc`) beside the scanner's own verdict, and the first
+  apply is a quiet baseline (`vuln_ssvc_state.first_applied_at`). See
+  [scoring-versions.md](scoring-versions.md), "Feed exploitation evidence". The stream shows in the vulnfeed
+  status metadata (`ssvc_as_of`, `ssvc_records`, `ssvc_sequence`), not as a feed card of its own.
+- Tables: `vuln_ssvc`, `vuln_ssvc_state`, global reference data with no tenant column.

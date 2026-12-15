@@ -30,6 +30,7 @@ import { bindGroupRole, unbindGroupRole, useGroupRoles } from '../../api/use-gro
 import { useRoleMembers, useRoles } from '../../api/use-roles'
 import type { OutsideMember, Role } from '../../types'
 import { AddMemberToRoleDialog } from '../add-member-to-role-dialog'
+import { RoleSummaryLine } from '../role-risk'
 import { OutsideMembersNotice } from './outside-members-notice'
 import {
   DropdownMenu,
@@ -242,45 +243,50 @@ export function RolesTab({
         <ul className="space-y-2">
           {bound.map((b) => (
             <li key={b.role_id} className="flex items-center justify-between rounded-lg border p-3">
-              <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <span className="text-sm font-medium break-words">{b.name}</span>
-                {b.managed && (
-                  <Badge
-                    variant="outline"
-                    className="text-xs"
-                    title={t(
-                      'org.teamRoles.managedHint',
-                      'Set by the Access tab; it cannot be changed here'
-                    )}
-                  >
-                    {t('org.teamRoles.managed', 'Preset')}
-                  </Badge>
-                )}
-                {b.privileged && (
-                  <Badge
-                    variant="outline"
-                    className="gap-1 text-xs"
-                    title={t(
-                      'org.teamRoles.privilegedHint',
-                      'Grants an administrator-level permission: only an owner changes this team'
-                    )}
-                  >
-                    <ShieldAlert className="h-3 w-3" />
-                    {t('org.teamRoles.privileged', 'Privileged')}
-                  </Badge>
-                )}
-                {fullData.has(b.role_id) && (
-                  <Badge
-                    variant="outline"
-                    className="text-xs"
-                    title={t(
-                      'org.teamRoles.fullDataHint',
-                      'Members see every asset; external members and service accounts cannot join'
-                    )}
-                  >
-                    {t('org.teamRoles.fullData', 'Full data access')}
-                  </Badge>
-                )}
+              <div className="min-w-0 space-y-1">
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                  <span className="text-sm font-medium break-words">{b.name}</span>
+                  {b.managed && (
+                    <Badge
+                      variant="outline"
+                      className="text-xs"
+                      title={t(
+                        'org.teamRoles.managedHint',
+                        'Set by the Access tab; it cannot be changed here'
+                      )}
+                    >
+                      {t('org.teamRoles.managed', 'Preset')}
+                    </Badge>
+                  )}
+                  {b.privileged && (
+                    <Badge
+                      variant="outline"
+                      className="gap-1 text-xs"
+                      title={t(
+                        'org.teamRoles.privilegedHint',
+                        'Grants an administrator-level permission: only an owner changes this team'
+                      )}
+                    >
+                      <ShieldAlert className="h-3 w-3" />
+                      {t('org.teamRoles.privileged', 'Privileged')}
+                    </Badge>
+                  )}
+                  {fullData.has(b.role_id) && (
+                    <Badge
+                      variant="outline"
+                      className="text-xs"
+                      title={t(
+                        'org.teamRoles.fullDataHint',
+                        'Members see every asset; external members and service accounts cannot join'
+                      )}
+                    >
+                      {t('org.teamRoles.fullData', 'Full data access')}
+                    </Badge>
+                  )}
+                </div>
+                {/* What members get through it, so a person is not surprised that a
+                  team grants more than their own organization role. */}
+                <RoleSummaryLine summary={allRoles.find((r) => r.id === b.role_id)?.summary} />
               </div>
               {canUnbind && !b.managed && (
                 <Button
@@ -306,16 +312,26 @@ export function RolesTab({
           name: allRoles.find((r) => r.id === selected)?.name ?? '',
         })}
         desc={
-          memberCount !== undefined
-            ? t(
-                'confirm.team.bindRoleDescCount',
-                'All {count} members of the team get every permission of this role at once, and so does everyone who joins later. You can remove the role again.',
-                { count: memberCount }
-              )
-            : t(
-                'confirm.team.bindRoleDesc',
-                'Every member of the team gets every permission of this role at once, and so does everyone who joins later. You can remove the role again.'
-              )
+          <div className="space-y-2">
+            <p>
+              {memberCount !== undefined
+                ? t(
+                    'confirm.team.bindRoleDescCount',
+                    'All {count} members of the team get every permission of this role at once, and so does everyone who joins later. You can remove the role again.',
+                    { count: memberCount }
+                  )
+                : t(
+                    'confirm.team.bindRoleDesc',
+                    'Every member of the team gets every permission of this role at once, and so does everyone who joins later. You can remove the role again.'
+                  )}
+            </p>
+            <RoleSummaryLine
+              summary={allRoles.find((r) => r.id === selected)?.summary}
+              max={8}
+              className="text-foreground"
+            />
+            <p>{t('org.teamRoles.addsOnTop')}</p>
+          </div>
         }
         confirmText={t('confirm.team.bindRoleConfirm', 'Add role')}
         handleConfirm={handleBind}

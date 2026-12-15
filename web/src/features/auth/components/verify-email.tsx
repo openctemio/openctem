@@ -7,6 +7,7 @@ import { EntryActions, EntryCard, EntryHeader, EntryLinkProblem } from '@/compon
 import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/context/i18n-provider'
 import { verifyEmailAction } from '../actions/local-auth-actions'
+import { readStashedInvitationToken } from '../lib/invitation-token'
 import { ResendVerification } from './resend-verification'
 
 type State = 'verifying' | 'verified' | 'failed'
@@ -20,10 +21,14 @@ export function VerifyEmail() {
   const { t } = useTranslation()
   const [state, setState] = useState<State>('verifying')
   const ran = useRef(false)
+  // A person who signed up from an invitation in this tab goes back to it
+  // after signing in (the token is kept for the tab, never in a URL).
+  const [fromInvitation, setFromInvitation] = useState(false)
 
   useEffect(() => {
     if (ran.current) return
     ran.current = true
+    if (readStashedInvitationToken()) setFromInvitation(true)
     const token = new URLSearchParams(window.location.hash.slice(1)).get('token') ?? ''
     window.history.replaceState(null, '', window.location.pathname)
     if (!token) {
@@ -59,7 +64,9 @@ export function VerifyEmail() {
         />
         <EntryActions>
           <Button asChild variant="signal">
-            <Link href="/login">{t('auth.passwordToken.signIn', 'Sign in')}</Link>
+            <Link href={fromInvitation ? '/login?returnTo=%2Finvitations' : '/login'}>
+              {t('auth.passwordToken.signIn', 'Sign in')}
+            </Link>
           </Button>
         </EntryActions>
       </EntryCard>

@@ -514,6 +514,7 @@ const KNOWN_KINDS = [
   'ranges_widened',
   'severity_up',
   'kev_added',
+  'ssvc_raised',
   'epss_crossed',
   'rejected',
 ]

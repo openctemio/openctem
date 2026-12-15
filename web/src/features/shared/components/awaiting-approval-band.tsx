@@ -4,7 +4,7 @@
  * "Waiting on someone": the band an object shows while a guarded act on it
  * (a status change, an exception, a scope change) is held for approval.
  * Findings were first; every guarded act uses the same band so a requester
- * always finds "Awaiting approval" and Cancel request in the same place.
+ * always finds "Awaiting approval" and Withdraw request in the same place.
  *
  * The band is the frame: an hourglass, the pending requests as a list, and
  * the dialogs the owner of the data wants rendered beside them. A request row
@@ -124,7 +124,7 @@ export function AwaitingApprovalRequest({
           onOpenChange={setCancelOpen}
           title={
             cancelDialog?.title ??
-            t('common.awaitingApproval.cancelTitle', 'Cancel this approval request?')
+            t('common.awaitingApproval.cancelTitle', 'Withdraw this approval request?')
           }
           desc={
             cancelDialog?.description ??
@@ -134,7 +134,7 @@ export function AwaitingApprovalRequest({
             )
           }
           cancelBtnText={t('common.awaitingApproval.keep', 'Keep request')}
-          confirmText={t('common.awaitingApproval.cancel', 'Cancel request')}
+          confirmText={t('common.awaitingApproval.cancel', 'Withdraw request')}
           destructive
           handleConfirm={() => {
             setCancelOpen(false)
@@ -153,7 +153,7 @@ export function AwaitingApprovalRequest({
             data-testid={cancelTestId}
           >
             {cancelBusy && <Loader2 className="me-1 h-3.5 w-3.5 animate-spin" aria-hidden />}
-            {t('common.awaitingApproval.cancel', 'Cancel request')}
+            {t('common.awaitingApproval.cancel', 'Withdraw request')}
           </Button>
         )}
         {actions}

@@ -1,13 +1,10 @@
 {
   "pages": [
     "(account)/account/security/page.tsx",
-    "(dashboard)/(scoping)/attack-surface/page.tsx",
     "(dashboard)/(validation)/pentest/findings/[id]/edit/page.tsx",
     "(dashboard)/findings/[id]/page.tsx",
     "(dashboard)/notifications/page.tsx",
-    "(dashboard)/settings/pentest/checklists/page.tsx",
     "(dashboard)/settings/pentest/page.tsx",
-    "(dashboard)/settings/pentest/report-templates/page.tsx",
     "(dashboard)/settings/pentest/templates/new/page.tsx",
     "(dashboard)/settings/support-access/page.tsx",
     "(dashboard)/settings/tenant/create/page.tsx"

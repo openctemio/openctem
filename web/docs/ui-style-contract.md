@@ -185,9 +185,12 @@ its ellipsis). Widths hold the cell padding, so the visible columns' widths add 
 A second label beside the name in the same cell (an asset's type) is shown only when the cell has
 room for both (the cell is a size container): at the floor the name gets the width, and the label moves
 into the name's tooltip.
-A cell's second fact (a reason or a time under a state, marks under a name) goes on a line under its
-first (`StackedCell`; `secondaryLines={2}` lets a reason wrap rather than end in an ellipsis), never
-cut beside it. A cell shows one status chip at most (the worst of what it knows, the rest in its hover
+A cell's second fact (a reason or a time beside a state, a description beside a name) is drawn by
+`StackedCell`. In a table row at the default (40 px) or compact (32 px) density it follows the first on
+the same line, muted, and gives way first: it takes only the room the first leaves and ends in its
+ellipsis with its full text in the cell's title (two lines in a 40 px row touched the row's edges). At
+the comfortable (52 px) density, in a phone card and outside a table it goes on a line under the first
+(`secondaryLines={2}` lets a reason wrap there rather than end in an ellipsis). A cell shows one status chip at most (the worst of what it knows, the rest in its hover
 text), a list of names shows the first ones then "+N" with all of them on hover, and a value no row
 reports is a quiet dash with the words in its hover text.
 
@@ -314,7 +317,8 @@ Every page, top to bottom:
      rather than leaving the button alone on a row).
    - Actions (children): at most **one primary** button (`size="sm"`) plus up
      to **two** `variant="outline"` buttons. Anything more goes into a `⋯`
-     "More" dropdown. Icon-only buttons need `aria-label` and a tooltip.
+     "More" dropdown. Icon-only buttons are `IconButton` (see "Keyboard and
+     screen readers" under Lists and tables).
    - **Every header action has an icon** (a lucide icon before its label).
      Below 640px the header shows each one as a square icon button (its label
      stays its accessible name), so the title keeps its line: a text-only
@@ -882,7 +886,12 @@ reference.
   | `signals`              | 80             | 240      | 0      | never (folds)     |
   | `masked`               | 160            | 280      | 0      | never             |
   | `select`               | 40             | 40       | 0      | never             |
-  | `actions`, `decisions` | content        | 200, 400 | 0      | never             |
+  | `actions`, `decisions` | content        | none     | 0      | never (reserved)  |
+  0. The row's controls (`actions`, `decisions`) are reserved first: their
+     column is exactly as wide as its measured buttons, with no cap, and never
+     gives way; the other columns are fitted in what is left. A button cell
+     cannot end in an ellipsis, and held under its content its buttons were
+     drawn over the cell before them.
   1. Each column asks for its content (widest cell or header, padding
      included), up to its cap. The floor only bounds how far it may give
      way; it never widens a column past what it holds, except the row's
@@ -1117,7 +1126,7 @@ and no page rebuilds:
   what is decided, one required reason field with its length, and keeps the typed reason when the save fails.
 - **Decide by** (`QueueDecideBy`): a calendar date (the exact time on hover); once it has passed, "Overdue"
   with the date in the danger tone. A closed request shows a dash.
-- **Confirm and step-up** stay where the flow has them (a destructive confirm on Cancel request, a
+- **Confirm and step-up** stay where the flow has them (a destructive confirm on Withdraw request, a
   confirmation before a reminder, re-authentication on Approve). An undo toast only where the server can undo.
 - **Announcements** (`useQueueAnnouncer`): every outcome (decided, refused, reminded, canceled) is written to
   one polite status region, beside the toast.
@@ -1144,6 +1153,35 @@ and no page rebuilds:
     and a title row line whose start is empty.
 - A column whose value is the same on every row of the current lens (Status under Pending) is left out on
   that lens. Anything an AI proposed keeps its AI mark in the row, on the card and in the dialogs.
+
+### Keyboard and screen readers
+
+- **An icon-only button is `IconButton`** (`components/ui/icon-button.tsx`).
+  Its `label` is required (TypeScript refuses a call without one), already
+  translated and in plain words ("Close", "Refresh", "Remove {name}"); it is
+  both the accessible name and the tooltip, so the two never differ. A
+  tooltip alone is not a name: a screen reader would say "button" and
+  nothing else. A small remove control inside a chip keeps its own markup
+  and takes an `aria-label` ("Remove {name}").
+- **A row that opens a detail on click opens from the keyboard too.** The
+  shared `DataTable` does it for every `onRowClick` table and its automatic
+  phone cards, and `PersonPhoneCard` for the phone cards that open on a tap
+  (helpers in `data-table/row-open.ts`): the row is a tab stop, Enter or Space on it opens the detail,
+  the keyboard focus draws the ring colour as an outline inside the row, and
+  the row is described as "Press Enter to open". Keys pressed on a control in
+  the row (its checkbox, its menu, a link) stay with that control. A row whose
+  name is a `RowNameLink` is not a tab stop of its own: the link is its
+  keyboard way to the same detail. The detail opens over the list and Escape
+  closes it, which returns the focus to the row or link that opened it.
+- Anything else that acts on a click is a button or a link. A `div`, `span`,
+  card or row with `onClick` and no key handler is unreachable from the
+  keyboard.
+- `src/lib/__tests__/a11y-controls-ratchet.test.ts` (the scan is
+  `scripts/a11y-controls.mjs`) fails an icon-only `<Button>` or `<button>`
+  with no name and an `onClick` on an element that is not a control without
+  a key handler. Its baselines (`icon-button-name-debt.json`,
+  `click-only-debt.json`) only go down; a real exception carries
+  `a11y-ok: <reason>` on its line.
 
 ## 4. Cards and sections
 
@@ -1615,7 +1653,7 @@ Fallback` (a local Arial or Liberation Sans with Inter's average width,
     (`required` keeps Confirm disabled until it has text); `handleConfirm`
     receives the trimmed reason. Typed confirmation, preview and reason combine.
   - A request held for approval shows the shared `AwaitingApprovalBand` on the
-    object (what is waiting, who asked and why, Cancel request behind a
+    object (what is waiting, who asked and why, Withdraw request behind a
     confirmation, the approver's buttons). Do not build a second band.
   - The step-up dialog says the action continues right away once the identity
     is confirmed; it never describes the act.
@@ -1666,6 +1704,14 @@ The shared pieces are in `src/features/shared/components/forms/`.
   submit shows above the actions as an alert; the reason for a disabled primary action is read with the button.
   Sizes are the dialog sizes (`md` by default, `lg` for long forms, `xl` for editors). A result view inside the same
   dialog (after a submit that keeps the dialog open) passes `cancelLabel={null}`: its one action (Done) closes it.
+- **Missing values.** The primary action of a form is never turned off because a value is missing: it stays
+  pressable, and a press marks every missing field under it (`fieldErrorProps`, `FieldError`) and moves to the
+  first one (`focusFirstInvalid`), sending nothing. It is off only while the form is sending, or for a reason the
+  form shows in words (a policy that blocks the change). A confirm that waits for a typed reason is the one
+  exception: it stays off and says so under the reason (`useReasonNeeded`, `ReasonNeededHint` in
+  `components/ui/reason-needed.tsx`). `silent-disabled-submit.test.ts` keeps new buttons on this rule. An example
+  value in an empty field goes through `useExamplePlaceholder` ("e.g. semgrep"), never a bare literal
+  (`placeholder-hints.test.ts`).
 - **Leaving with unsaved changes.** A dialog form asks before it closes (`dirty` on `FormDialog`, or
   `useDiscardPrompt`): Keep editing, Discard, and Keep as draft where the form keeps a draft. A page form renders
   `LeaveGuard`: the browser asks on reload or close, and an in-app link is held until the person chooses. A

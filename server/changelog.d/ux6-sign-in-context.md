@@ -1,0 +1,5 @@
+### Fixed: lockout and invitation sign-in wording
+
+- Where the person already knows the account is locked (the second-factor step after a right password, step-up, changing the password and the account security dialogs), `403 ACCOUNT_LOCKED` now carries the end of the lock (`details.params.until`) and the console says "Too many attempts on this account. Try again after <time>, or reset your password." in the person's own time, with the same words everywhere. The second-factor miss that locks the account says so at once. The password step of the sign-in still answers a locked account like a wrong password; after three refused passwords the sign-in page explains, for every account, that repeated failures lock an account for a few minutes.
+- On an invitation opened while signed in with another account, "Sign in with a different account" now signs this account out (after a confirmation) and opens sign-in with the invited address filled in; it used to bounce back to the invitation.
+- Docs: server/docs/architecture/tenantless-account-space.md

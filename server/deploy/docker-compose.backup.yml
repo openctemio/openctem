@@ -17,7 +17,8 @@
 # set BACKUP_POSTGRES_IMAGE=postgres:17-alpine, BACKUP_IMAGE_TAG=17-alpine and
 # BACKUP_PG_UID=70 (never switch an existing data directory between the two).
 # Credentials are files, never environment variables:
-#   backup-secrets/cipher_pass         always (>= 24 characters, KEEP A COPY OFF THIS HOST)
+#   backup-secrets/cipher_pass         always; install.sh (or ./openctem recovery-kit create)
+#                                      makes it and puts it in the recovery kit
 #   backup-secrets/s3_access_key       target s3
 #   backup-secrets/s3_secret_key       target s3
 #   backup-secrets/s3_ca.pem           target s3, optional (a private CA)

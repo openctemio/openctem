@@ -37,20 +37,15 @@ import {
   invalidateSCMConnectionsCache,
 } from '@/features/repositories/hooks/use-repositories'
 import type { SCMConnection } from '@/features/repositories/types/repository.types'
+import { scmSyncBlockedReason } from '@/features/scm-connections/lib/azure-organization'
 import { getErrorMessage } from '@/lib/api/error-handler'
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { useTranslation } from '@/context/i18n-provider'
+import { providerLabel } from '@/lib/provider-label'
 import {
   IntegrationList,
   integrationStatusGroup,
 } from '@/features/integrations/components/integration-list'
-
-// Only a problem (error) is coloured; the other states stay neutral.
-const PROVIDER_LABELS: Record<string, string> = {
-  github: 'GitHub',
-  gitlab: 'GitLab',
-  bitbucket: 'Bitbucket',
-  azure_devops: 'Azure DevOps',
-}
 
 export default function SCMConnectionsPage() {
   const { t } = useTranslation()
@@ -202,7 +197,7 @@ export default function SCMConnectionsPage() {
         ),
         cell: ({ row }) => (
           <Badge variant="outline" className="text-xs">
-            {PROVIDER_LABELS[row.original.provider] || row.original.provider}
+            {providerLabel(row.original.provider)}
           </Badge>
         ),
       },
@@ -214,7 +209,14 @@ export default function SCMConnectionsPage() {
             title={t('scmIntegration.col.organization', 'Organization')}
           />
         ),
-        cell: ({ row }) => <span className="text-sm">{row.original.scmOrganization || '-'}</span>,
+        cell: ({ row }) =>
+          row.original.scmOrganization ? (
+            <span className="text-sm">{row.original.scmOrganization}</span>
+          ) : (
+            <EmptyCell
+              title={t('scmIntegration.col.noOrganization', 'Not limited to one organization')}
+            />
+          ),
       },
       {
         accessorKey: 'status',
@@ -285,6 +287,8 @@ export default function SCMConnectionsPage() {
               icon: GitBranch,
               onClick: () => handleSyncClick(connection),
               route: 'POST /api/v1/integrations/{id}/sync',
+              disabled: !!scmSyncBlockedReason(connection, t),
+              disabledReason: scmSyncBlockedReason(connection, t),
             },
             {
               label: t('scmIntegration.actions.test', 'Test connection'),

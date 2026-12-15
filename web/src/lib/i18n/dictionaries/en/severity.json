@@ -1,7 +1,7 @@
 {
   "severity.critical": "Critical",
   "severity.high": "High",
-  "severity.info": "Info",
+  "severity.info": "Informational",
   "severity.informational": "Informational",
   "severity.low": "Low",
   "severity.medium": "Medium",

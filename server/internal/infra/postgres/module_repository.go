@@ -51,7 +51,7 @@ func (r *ModuleRepository) GetModuleByID(ctx context.Context, id string) (*modul
 		parentModuleID sql.NullString
 	)
 
-	err := r.db.QueryRowContext(ctx, query, id).Scan(
+	err := scanNullAsZero(r.db.QueryRowContext(ctx, query, id),
 		&moduleID, &slug, &name, &description, &icon,
 		&category, &displayOrder, &isActive, &isCore, &releaseStatus, &parentModuleID,
 	)
@@ -123,7 +123,7 @@ func (r *ModuleRepository) listModules(ctx context.Context, condition string) ([
 			parentModuleID sql.NullString
 		)
 
-		if err := rows.Scan(
+		if err := scanNullAsZero(rows,
 			&id, &slug, &name, &description, &icon,
 			&category, &displayOrder, &isActive, &isCore, &releaseStatus, &parentModuleID,
 		); err != nil {
@@ -190,7 +190,7 @@ func (r *ModuleRepository) ListAllSubModules(ctx context.Context) (map[string][]
 			parentID      sql.NullString
 		)
 
-		if err := rows.Scan(
+		if err := scanNullAsZero(rows,
 			&id, &slug, &name, &description, &icon,
 			&category, &displayOrder, &isActive, &isCore, &releaseStatus, &parentID,
 		); err != nil {
@@ -250,7 +250,7 @@ func (r *ModuleRepository) GetSubModules(ctx context.Context, parentModuleID str
 			parentID      sql.NullString
 		)
 
-		if err := rows.Scan(
+		if err := scanNullAsZero(rows,
 			&id, &slug, &name, &description, &icon,
 			&category, &displayOrder, &isActive, &isCore, &releaseStatus, &parentID,
 		); err != nil {

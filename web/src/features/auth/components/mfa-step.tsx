@@ -30,7 +30,8 @@ import {
   VerificationCodeInput,
 } from '@/components/security'
 import { useTranslation } from '@/context/i18n-provider'
-import { authErrorText } from '@/features/auth/lib/auth-error-codes'
+import { authErrorText, lockedUntilVars } from '@/features/auth/lib/auth-error-codes'
+import type { Translate } from '@/lib/api/error-message'
 
 import {
   cancelMfaAction,
@@ -78,13 +79,18 @@ const RESTART_CODES: ReadonlySet<string> = new Set([
 
 /** The words for a failed step, from the API's code. */
 function stepError(
-  result: { code?: string },
-  t: (key: string, fallback?: string) => string,
+  result: { code?: string; lockedUntil?: string },
+  t: Translate,
   fallbackKey: string,
   fallback: string
 ): { msg: string; restart: boolean } {
   return {
-    msg: authErrorText(result.code, t, t(fallbackKey, fallback)),
+    msg: authErrorText(
+      result.code,
+      t,
+      t(fallbackKey, fallback),
+      lockedUntilVars(result.lockedUntil)
+    ),
     restart: !!result.code && RESTART_CODES.has(result.code),
   }
 }

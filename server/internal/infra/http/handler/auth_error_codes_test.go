@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/openctemio/openctem/server/internal/app/auth"
 	tenantapp "github.com/openctemio/openctem/server/internal/app/tenant"
@@ -212,5 +213,50 @@ func TestInvitationForAnotherAddressHasItsCode(t *testing.T) {
 	(&LocalAuthHandler{logger: logger.NewNop()}).handleAuthError(rec, tenantapp.ErrInvitationForAnotherAddress)
 	if rec.Code != http.StatusForbidden || !strings.Contains(rec.Body.String(), "INVITATION_FOR_ANOTHER_ADDRESS") {
 		t.Fatalf("accept-with-refresh: %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+// A taken organization URL is a conflict: 409 with its own code on creating
+// or renaming an organization and on sign-up, never a 400 validation error,
+// and the answer does not echo the slug.
+func TestOrganizationURLNotAvailableIsAConflict(t *testing.T) {
+	for _, h := range []func(http.ResponseWriter, error){
+		(&TenantHandler{logger: logger.NewNop()}).handleServiceError,
+		(&LocalAuthHandler{logger: logger.NewNop()}).handleAuthError,
+	} {
+		for _, sentinel := range []error{tenantapp.ErrSlugNotAvailable, auth.ErrTeamURLNotAvailable} {
+			rec := httptest.NewRecorder()
+			h(rec, fmt.Errorf("update tenant: %w", sentinel))
+			if rec.Code != http.StatusConflict || !strings.Contains(rec.Body.String(), `"ORGANIZATION_URL_NOT_AVAILABLE"`) {
+				t.Errorf("%v: %d %s", sentinel, rec.Code, rec.Body.String())
+			}
+		}
+	}
+}
+
+// A lockout whose end is known answers ACCOUNT_LOCKED with the time in
+// details.params.until; the bare sentinel keeps the table's answer, no time.
+func TestWriteAccountLocked_CarriesTheEnd(t *testing.T) {
+	until := time.Date(2026, 12, 11, 8, 38, 0, 0, time.UTC)
+	rec := httptest.NewRecorder()
+	if !writeAuthTableError(rec, fmt.Errorf("verify: %w", &auth.AccountLockedError{Until: until})) {
+		t.Fatal("a known lockout is answered")
+	}
+	var body struct {
+		Code    string `json:"code"`
+		Details struct {
+			Params map[string]string `json:"params"`
+		} `json:"details"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if rec.Code != http.StatusForbidden || body.Code != "ACCOUNT_LOCKED" || body.Details.Params["until"] != "2026-12-11T08:38:00Z" {
+		t.Fatalf("got %d %s", rec.Code, rec.Body)
+	}
+
+	rec = httptest.NewRecorder()
+	if !writeAuthTableError(rec, auth.ErrAccountLocked) || strings.Contains(rec.Body.String(), "until") {
+		t.Fatalf("the sentinel alone carries no time: %s", rec.Body)
 	}
 }

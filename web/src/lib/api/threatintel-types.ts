@@ -20,8 +20,8 @@ export interface EPSSScore {
   percentile?: number
   model_version: string
   score_date: string
-  created_at: string
-  updated_at: string
+  created_at?: string
+  updated_at?: string
 }
 
 /**
@@ -51,24 +51,17 @@ export interface KEVEntry {
   product: string
   vulnerability_name: string
   date_added: string
-  short_description: string
-  required_action: string
-  due_date: string
-  known_ransomware_campaign_use: string
+  short_description?: string
+  due_date?: string
+  days_until_due?: number
+  is_past_due?: boolean
+  /** "Known" when the entry is tied to ransomware campaigns. */
+  ransomware_use?: string
+  /** The catalog's note; for a KEV entry it carries the required action. */
   notes?: string
-  created_at: string
-  updated_at: string
+  cwes?: string[]
 }
 
-/**
- * KEV Statistics (from backend)
- */
-/**
- * KEV figures of GET /threat-intel/stats. Catalog: `total_entries`,
- * `recently_added_last_30_days`, `ransomware_related_count`. The organization's
- * open findings in the reader's data scope: the `tenant_*` counts and
- * `past_due_count`.
- */
 export interface KEVStats {
   total_entries: number
   past_due_count: number
@@ -153,6 +146,7 @@ export interface CVEEnrichment {
   cve_id: string
   epss?: EPSSScore
   kev?: KEVEntry
+  /** When this answer was read. */
   enriched_at: string
 }
 

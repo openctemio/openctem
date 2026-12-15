@@ -149,6 +149,23 @@ func (s *NotificationService) MarkAllAsRead(ctx context.Context, tenantID, userI
 	return nil
 }
 
+// MarkMatchingAsRead marks as read the unread notifications the user's list
+// shows under filter (a severity, a type), in the caller's data scope, and
+// returns how many. Notifications the filter leaves out stay unread.
+func (s *NotificationService) MarkMatchingAsRead(ctx context.Context, tenantID, userID shared.ID, filter notificationdom.ListFilter) (int64, error) {
+	scope, err := s.readerScope(ctx, tenantID, userID)
+	if err != nil {
+		return 0, err
+	}
+	filter.DataScope = scope
+	n, err := s.repo.MarkMatchingAsRead(ctx, tenantID, userID, filter)
+	if err != nil {
+		s.logger.Error("failed to mark matching notifications as read", "tenant_id", tenantID, "user_id", userID, "error", err)
+		return 0, fmt.Errorf("mark matching as read: %w", err)
+	}
+	return n, nil
+}
+
 // =============================================================================
 // Preferences
 // =============================================================================

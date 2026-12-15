@@ -51,7 +51,7 @@ const ALLOWED: { path: RegExp; why: string }[] = [
   },
   { path: /^src\/features\/shared\/components\/tone-pill\.tsx$/, why: 'a CI pipeline status' },
   {
-    path: /^src\/features\/query\/components\/query-input\.tsx$/,
+    path: /^src\/features\/query\/(components\/query-input\.tsx|lib\/bare-condition\.ts)$/,
     why: "the query API's problem code pipeline_not_allowed (a | pipe in a query)",
   },
   {
@@ -95,8 +95,16 @@ const ALLOWED: { path: RegExp; why: string }[] = [
     why: 'lists the CI pipeline sheet by its file path (empty-mark ratchet baseline)',
   },
   {
+    path: /^src\/lib\/__tests__\/name-break-debt\.json$/,
+    why: 'lists the CI pipeline files by their paths (name-break ratchet baseline)',
+  },
+  {
     path: /^src\/lib\/__tests__\/literal-ui-text-debt\.json$/,
     why: 'lists the CI pipeline sheet by its file path',
+  },
+  {
+    path: /^src\/features\/shared\/lib\/__tests__\/silent-disabled-submit-debt\.json$/,
+    why: 'lists a CI pipelines dialog by its file path (silent-disabled-submit ratchet baseline)',
   },
   {
     path: /^src\/hooks\/__tests__\/list-params-guard\.test\.ts$/,

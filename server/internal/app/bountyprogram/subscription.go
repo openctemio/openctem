@@ -257,7 +257,7 @@ func (s *Service) replaceAwaitingAcceptance(ctx context.Context, p *bp.Program, 
 		body := fmt.Sprintf("%s changed its scope or terms; a member must accept the new terms before its targets are scanned actively", p.Name)
 		msg := notificationdom.Msg("program.terms_changed", "program", p.Name)
 		if added > 0 {
-			body = fmt.Sprintf("%s lists %d new in-scope targets; a member must accept the new terms before they are scanned actively", p.Name, added)
+			body = newTargetsBody(p.Name, added, " actively")
 			msg = notificationdom.Msg("program.terms_new_targets", "program", p.Name, "count", added)
 		}
 		s.notifier.NotifyAdminsMsg(ctx, p.TenantID, "Program scope changed: accept the terms again", body, msg)

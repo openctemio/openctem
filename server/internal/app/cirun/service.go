@@ -518,7 +518,9 @@ func (s *Service) Exchange(ctx context.Context, in ExchangeInput) (*ExchangeOutp
 	if err != nil {
 		return nil, err
 	}
-	_ = s.repo.TouchTrustConfig(ctx, tenantID, cfg.ID, s.now(), tok.KeyID)
+	if err := s.repo.TouchTrustConfig(ctx, tenantID, cfg.ID, s.now(), tok.KeyID); err != nil {
+		s.log.Warn("record trust config use failed", "trust_config_id", cfg.ID.String(), "error", logger.SanitizeError(err))
+	}
 	if !legacy && cfg.LegacyAudience != "" {
 		// The pipeline uses the new audience: its legacy one is refused from
 		// now on.

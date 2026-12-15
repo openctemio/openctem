@@ -6,6 +6,7 @@ import { Loader2, Pause, Play, Power } from 'lucide-react'
 import { toast } from 'sonner'
 
 import { Button } from '@/components/ui/button'
+import { GatedButton } from '@/features/shared/components/gated-button'
 import { post } from '@/lib/api/client'
 import { scanEndpoints } from '@/lib/api/endpoints'
 import { getErrorMessage } from '@/lib/api/error-handler'
@@ -13,6 +14,7 @@ import { invalidateScanConfigsCache } from '@/lib/api/scan-hooks'
 import type { ScanConfig } from '@/lib/api/scan-types'
 import { Can, Permission } from '@/lib/permissions'
 import { useScanTrigger } from '../hooks/use-scan-trigger'
+import { scanRunGate } from '../lib/run-gate'
 import { hasSchedule, isManagedScan, scheduleOn } from '../lib/scan-status'
 import { enTranslate, type Translate } from '../lib/translate'
 import { ScheduleOnConfirm } from './schedule-on-confirm'
@@ -54,6 +56,9 @@ export function useScanControls(
     onSettled: onChanged,
   })
   const triggering = isTriggering(config.id)
+  // A scan waiting for approval cannot be started (the API refuses it): the
+  // button says so instead of failing after the confirm.
+  const runGate = scanRunGate(config, t)
 
   // A platform policy owns a managed scan: no Run now, no schedule switch, no
   // enable here (the API refuses them with SCAN_MANAGED_BY_POLICY).
@@ -107,15 +112,17 @@ export function useScanControls(
   return {
     run: (
       <Can permission={[Permission.ScansWrite, Permission.ScansExecute]} requireAll mode="disable">
-        <Button
+        <GatedButton
           size="sm"
+          allowed={runGate.allowed}
+          reason={runGate.reason}
           onClick={() => void trigger(config)}
           disabled={triggering || busy}
           aria-busy={triggering}
         >
           {triggering ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
           {t('scans.controls.runNow')}
-        </Button>
+        </GatedButton>
       </Can>
     ),
     schedule: hasSchedule(config) ? (

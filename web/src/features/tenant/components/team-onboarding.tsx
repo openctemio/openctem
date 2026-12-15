@@ -4,6 +4,7 @@ import { EntryHeader } from '@/components/entry'
 import { useTranslation } from '@/context/i18n-provider'
 
 import { CreateTeamForm } from './create-team-form'
+import { InstallationContactLink } from './installation-contact'
 import { OnboardingFork, type OnboardingOffer } from './onboarding-fork'
 
 interface TeamOnboardingProps {
@@ -44,7 +45,11 @@ export function TeamOnboarding({ hasOtherTeams }: TeamOnboardingProps) {
         return hasOtherTeams ? (
           <EntryHeader
             title={t('org.onboarding.adminCreatesTitle')}
-            description={t('org.onboarding.adminCreatesDesc')}
+            description={
+              <>
+                {t('org.onboarding.adminCreatesDesc')} <InstallationContactLink />
+              </>
+            }
           />
         ) : (
           <EntryHeader
@@ -66,7 +71,9 @@ export function TeamOnboarding({ hasOtherTeams }: TeamOnboardingProps) {
     <OnboardingFork
       variant="plain"
       header={header}
-      createSlot={<CreateTeamForm showCancel={false} isFirstTeam={true} />}
+      // An account with organizations creates another one with the ordinary
+      // call; the first-organization call refuses it.
+      createSlot={<CreateTeamForm showCancel={false} isFirstTeam={!hasOtherTeams} />}
       emptySlot={null}
     />
   )

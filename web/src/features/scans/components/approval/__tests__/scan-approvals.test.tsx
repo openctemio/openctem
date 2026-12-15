@@ -175,6 +175,9 @@ describe('Approvals inbox', () => {
     // action, so it is a button, not a menu of one item.
     await user.click(screen.getAllByRole('button', { name: 'Details' })[0])
     expect(await screen.findByText('Changed since the last approval')).toBeInTheDocument()
+    // Plain words, no raw keys and no stray comma: tool, intensity, schedule, singular counts.
+    expect(screen.getByText(/zap, Intrusive \(full\)/)).toBeInTheDocument()
+    expect(screen.getByText(/1 target,/)).toBeInTheDocument()
     await user.keyboard('{Escape}')
     await user.click(screen.getAllByRole('button', { name: 'Approve Web pentest' })[0])
     await user.type(await screen.findByLabelText('Note (optional)'), 'ok')

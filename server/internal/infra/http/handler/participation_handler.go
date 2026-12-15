@@ -7,7 +7,6 @@ package handler
 
 import (
 	"encoding/json"
-	"errors"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
@@ -125,17 +124,7 @@ func (h *ParticipationHandler) item(w http.ResponseWriter, r *http.Request, kind
 }
 
 func (h *ParticipationHandler) fail(w http.ResponseWriter, err error) {
-	switch {
-	case errors.Is(err, shared.ErrNotFound):
-		apierror.NotFound("not found").WriteJSON(w)
-	case errors.Is(err, shared.ErrForbidden):
-		apierror.Forbidden("Access denied").WriteJSON(w)
-	case errors.Is(err, shared.ErrValidation):
-		apierror.BadRequest(err.Error()).WriteJSON(w)
-	default:
-		h.logger.Error("participation", "error", err)
-		apierror.InternalError(err).WriteJSON(w)
-	}
+	apierror.WriteServiceError(w, h.logger, err, "not found")
 }
 
 func toParticipantsResponse(p *participation.Participants) ParticipantsResponse {
@@ -197,6 +186,9 @@ func (h *ParticipationHandler) addWatchers(w http.ResponseWriter, r *http.Reques
 	var req AddWatchersRequest
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&req); err != nil {
 		apierror.BadRequest("invalid request body").WriteJSON(w)
+		return
+	}
+	if !requestIDs(w, "user_ids", &req.UserIDs, domain.MaxAddPerRequest) {
 		return
 	}
 	ids := make([]shared.ID, 0, len(req.UserIDs))

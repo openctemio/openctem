@@ -35,6 +35,7 @@ export function ResendVerification({
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState(false)
   const [error, setError] = useState(false)
+  const [invalid, setInvalid] = useState(false)
   const email = (knownEmail ?? typed).trim()
 
   if (emailUnavailable) {
@@ -62,6 +63,12 @@ export function ResendVerification({
   async function submit(e: FormEvent) {
     e.preventDefault()
     if (!email) return
+    // Said under the field in the app's language (the form is noValidate, so
+    // the browser's own bubble never shows).
+    if (knownEmail === undefined && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      setInvalid(true)
+      return
+    }
     setBusy(true)
     setError(false)
     try {
@@ -75,7 +82,7 @@ export function ResendVerification({
   }
 
   return (
-    <form onSubmit={submit} className="flex w-full flex-col gap-2 text-start">
+    <form onSubmit={submit} className="flex w-full flex-col gap-2 text-start" noValidate>
       {/* A refusal is one banner in the card, above the fields (entry rule). */}
       {error && (
         <EntryBanner tone="danger" role="alert">
@@ -93,8 +100,22 @@ export function ResendVerification({
             autoComplete="email"
             value={typed}
             disabled={busy}
-            onChange={(e) => setTyped(e.target.value)}
+            aria-invalid={invalid || undefined}
+            aria-describedby={invalid ? 'resend-verification-email-error' : undefined}
+            onChange={(e) => {
+              setTyped(e.target.value)
+              setInvalid(false)
+            }}
           />
+          {invalid && (
+            <p
+              id="resend-verification-email-error"
+              role="alert"
+              className="text-dense text-destructive"
+            >
+              {t('auth.validation.emailInvalid', 'Enter a valid email address')}
+            </p>
+          )}
         </>
       )}
       <Button type="submit" variant={primary ? 'signal' : 'outline'} disabled={busy || !email}>

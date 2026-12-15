@@ -205,12 +205,24 @@ func TestAccountDeletionAndLeave(t *testing.T) {
 		t.Fatal("a failed request leaves no deletion pending")
 	}
 
-	// A member leaves on their own: offboarded, the owner stays.
+	// A member leaves on their own: offboarded, the owner stays. Leaving is
+	// not a sign-out: the person's password session stays, even with no
+	// organization left (they land in the account space); only that
+	// organization's access ends.
+	leaverSess, _ := sessiondom.New(leaver, "tok-leaver-"+stamp, "127.0.0.1", "UA", time.Hour)
+	if err := postgres.NewSessionRepository(db).Create(ctx, leaverSess); err != nil {
+		t.Fatal(err)
+	}
 	if err := tsvc.LeaveOrganization(ctx, org, leaver, auditapp.AuditContext{ActorEmail: "leaver"}); err != nil {
 		t.Fatalf("leave: %v", err)
 	}
 	if m, err := repo.GetMembership(ctx, leaver, org); err != nil || !m.IsOffboarded() {
 		t.Fatalf("the leaver is offboarded: %+v %v", m, err)
+	}
+	var leaverActive int
+	_ = db.QueryRowContext(ctx, `SELECT COUNT(*) FROM sessions WHERE user_id = $1 AND status = 'active'`, leaver.String()).Scan(&leaverActive)
+	if leaverActive != 1 {
+		t.Fatalf("leaving an organization keeps the person signed in, %d active sessions", leaverActive)
 	}
 	if err := tsvc.LeaveOrganization(ctx, other, leaver, auditapp.AuditContext{}); !errors.Is(err, shared.ErrNotFound) {
 		t.Fatalf("leaving an organization one is not in answers not found, got %v", err)

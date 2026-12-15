@@ -53,7 +53,7 @@ describe('ApprovalRuleEditor', () => {
     const onSave = vi.fn()
     const user = userEvent.setup()
     render(<ApprovalRuleEditor open rule={rule()} onOpenChange={() => {}} onSave={onSave} />)
-    expect(screen.getByText('Intensity intrusive or above')).toBeInTheDocument()
+    expect(screen.getByText('Intensity Intrusive (full) or above')).toBeInTheDocument()
     expect(screen.getByText('Through: Personal API key')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Remove Origin' }))
     expect(screen.queryByText('Through: Personal API key')).not.toBeInTheDocument()
@@ -77,6 +77,13 @@ describe('ApprovalRuleEditor', () => {
       />
     )
     expect(screen.getByRole('button', { name: 'Save rule' })).toBeDisabled()
+    // UX-088: the disabled Save says what is missing.
+    expect(screen.getByTestId('rule-editor-missing')).toHaveTextContent(
+      'Give the rule a name first.'
+    )
+    expect(screen.getByRole('button', { name: 'Save rule' })).toHaveAccessibleDescription(
+      'Give the rule a name first.'
+    )
   })
 
   it('tries the draft alone on existing scans and saves nothing', async () => {

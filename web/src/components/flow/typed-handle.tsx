@@ -49,12 +49,12 @@ export function PortChips({
   if (ports.length === 0) return null
   return (
     <div className="flex flex-wrap items-center gap-1">
-      <span className="text-[10px] text-muted-foreground">{label}</span>
+      <span className="text-cap text-muted-foreground">{label}</span>
       {ports.map((p) => (
         <span
           key={p}
           title={labels?.[p] ?? p}
-          className="rounded border bg-muted px-1 font-mono text-[9px] leading-4 text-muted-foreground"
+          className="rounded border bg-muted px-1 font-mono text-cap text-muted-foreground"
         >
           {p}
         </span>

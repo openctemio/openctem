@@ -157,12 +157,18 @@ func TestEmailService_EveryMailMethodIsClassified(t *testing.T) {
 		"SendWelcomeEmail",
 		// A set-password link is a credential: platform relay only.
 		"SendAccountSetupEmail",
+		// The same set-password link, worded for the first owner of an
+		// organization the installation's administrator created: platform relay only.
+		"SendFirstOwnerSetupEmail",
 		// The administrator invitation is the same link for a platform
 		// administrator: no organization, so only the platform sender exists.
 		"SendAdminInvitationEmail",
 		// The ownership invitation of an organization with no member yet:
 		// no organization relay exists to carry it.
 		"SendOwnershipInvitation",
+		// The request to become the owner: the same class and sender as
+		// the other ownership transfer notices, in the invitation form.
+		"SendOwnershipTransferRequest",
 	}
 	organizationMail := []string{
 		"SendMemberReactivatedEmail", "SendMemberSuspendedEmail", "SendReport",

@@ -91,6 +91,9 @@ func (h *SensorPairingHandler) CreateEnrollmentToken(w http.ResponseWriter, r *h
 		apierror.BadRequest("Invalid request body").WriteJSON(w)
 		return
 	}
+	if !requestIDs(w, "zone_ids", &req.ZoneIDs, maxSettingRequestIDs) {
+		return
+	}
 	if req.TTLHours < 0 || req.TTLHours > int(sensordom.MaxEnrollmentTokenTTL/time.Hour) {
 		apierror.BadRequest("ttl_hours must be between 1 and 720").WriteJSON(w)
 		return

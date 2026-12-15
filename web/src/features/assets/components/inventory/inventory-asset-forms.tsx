@@ -16,15 +16,22 @@ import { toast } from 'sonner'
 import { post } from '@/lib/api/client'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { useTranslation } from '@/context/i18n-provider'
-import { inSentence, typeViewOf, type TypeView } from '@/features/asset-types/lib/type-view'
+import {
+  inSentence,
+  typeLabel,
+  typeViewOf,
+  type TypeView,
+} from '@/features/asset-types/lib/type-view'
 import type { AssetTypeRegistry } from '@/features/asset-types/lib/asset-registry'
-import { AssetFormDialogShared } from '../asset-form-dialog-shared'
+import { AssetFormDialogShared, type AssetFormResult } from '../asset-form-dialog-shared'
 import { AssetDeleteDialogShared } from '../asset-delete-dialog-shared'
 import { createAsset, updateAsset } from '../../hooks/use-assets'
 import { archiveAndReport, deleteAssetSafely } from '../../lib/safe-delete'
 import { toastIfDuplicateAsset } from '../../lib/duplicate-asset'
 import { createInputFromForm, formFieldsForType, updateInputFromForm } from '../../lib/type-form'
+import { nameProblemFromError, nameProblemText } from '../../lib/typed-name'
 import type { Asset } from '../../types'
+import { assetDetailHref, isLinkableAssetId } from '@/features/findings/lib/asset-link'
 
 /** The view an asset is edited with; without the registry only the common fields. */
 function viewForAsset(registry: AssetTypeRegistry | undefined, asset: Asset): TypeView {
@@ -59,16 +66,16 @@ export function useInventoryAssetForms(
   const [submitting, setSubmitting] = useState(false)
 
   const createFields = useMemo(
-    () => (createView ? formFieldsForType(createView, locale) : []),
-    [createView, locale]
+    () => (createView ? formFieldsForType(createView, locale, t) : []),
+    [createView, locale, t]
   )
   const editFields = useMemo(
-    () => (editing ? formFieldsForType(editing.view, locale) : []),
-    [editing, locale]
+    () => (editing ? formFieldsForType(editing.view, locale, t) : []),
+    [editing, locale, t]
   )
 
   const submitCreate = useCallback(
-    async (data: Record<string, unknown>) => {
+    async (data: Record<string, unknown>): Promise<AssetFormResult> => {
       if (!createView) return false
       setSubmitting(true)
       try {
@@ -80,16 +87,32 @@ export function useInventoryAssetForms(
             asset_ids: [created.id],
           })
         }
-        toast.success(t('assets.formsHost.added', '{type} added', { type: createView.label }))
+        // The new asset is one click away: the list may not show it (sorted
+        // by risk, filtered), so the toast opens it (UX-353).
+        toast.success(
+          t('assets.formsHost.added', '{type} added', { type: typeLabel(t, createView, locale) }),
+          isLinkableAssetId(created.id)
+            ? {
+                action: {
+                  label: t('assets.formsHost.open', 'Open'),
+                  onClick: () => router.push(assetDetailHref(created.id)),
+                },
+              }
+            : undefined
+        )
         onChanged()
         return true
       } catch (err) {
+        // A name the API refuses for the type is said on the field, like the
+        // form's own check; nothing was saved.
+        const problem = nameProblemFromError(err)
+        if (problem) return { fieldErrors: { name: nameProblemText(t, problem) } }
         if (!toastIfDuplicateAsset(err, router.push)) {
           toast.error(
             getErrorMessage(
               err,
               t('assets.formsHost.addFailed', 'Failed to add the {type}', {
-                type: inSentence(createView.label),
+                type: inSentence(typeLabel(t, createView, locale)),
               })
             )
           )
@@ -99,11 +122,11 @@ export function useInventoryAssetForms(
         setSubmitting(false)
       }
     },
-    [createView, onChanged, router.push, t]
+    [createView, locale, onChanged, router, t]
   )
 
   const submitEdit = useCallback(
-    async (data: Record<string, unknown>) => {
+    async (data: Record<string, unknown>): Promise<AssetFormResult> => {
       if (!editing) return false
       setSubmitting(true)
       try {
@@ -129,6 +152,8 @@ export function useInventoryAssetForms(
         onChanged()
         return true
       } catch (err) {
+        const problem = nameProblemFromError(err)
+        if (problem) return { fieldErrors: { name: nameProblemText(t, problem) } }
         toast.error(
           getErrorMessage(err, t('assets.formsHost.updateFailed', 'Failed to update the asset'))
         )
@@ -168,7 +193,9 @@ export function useInventoryAssetForms(
         open={!!createView}
         onOpenChange={(o) => !o && setCreateView(null)}
         title={t('assets.formsHost.addTitle', 'Add {type}', {
-          type: createView ? inSentence(createView.label) : t('assets.formsHost.asset', 'asset'),
+          type: createView
+            ? inSentence(typeLabel(t, createView, locale))
+            : t('assets.formsHost.asset', 'asset'),
         })}
         description={t(
           'assets.formsHost.addDesc',
@@ -176,6 +203,7 @@ export function useInventoryAssetForms(
         )}
         fields={createFields}
         assetType={createView?.type}
+        assetSubType={createView?.subType}
         onSubmit={submitCreate}
         isSubmitting={submitting}
         includeGroupSelect
@@ -187,6 +215,7 @@ export function useInventoryAssetForms(
         fields={editFields}
         asset={editing?.asset}
         assetType={editing?.asset.type}
+        assetSubType={editing?.asset.subType}
         onSubmit={submitEdit}
         isSubmitting={submitting}
       />

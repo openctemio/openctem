@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { formatLockedUntil } from '@/lib/api/locked-until'
 
 import { getDictionary, translate } from '@/lib/i18n'
 
@@ -13,6 +14,7 @@ import {
   apiFieldMessage,
   describeApiError,
   describeCode,
+  fieldReasonText,
   isSafeMessage,
   shortReference,
   toastError,
@@ -154,6 +156,21 @@ describe('describeApiError', () => {
     )
   })
 
+  // UX-209: a signed-in dialog names the end of a lockout, in local time; a
+  // lockout without an end keeps the plain sentence.
+  it('words a lockout with its end time', () => {
+    const until = new Date(Date.now() + 15 * 60 * 1000)
+    const err = new ApiClientError('x', 'ACCOUNT_LOCKED', 403, {
+      params: { until: until.toISOString() },
+    })
+    const msg = describeApiError(err, tEn).message
+    expect(msg).toContain('Too many attempts on this account. Try again after')
+    expect(msg).toContain(formatLockedUntil(until.toISOString()) as string)
+    expect(describeApiError(new ApiClientError('x', 'ACCOUNT_LOCKED', 403), tEn).message).toBe(
+      'This account is locked after too many failed attempts. Try again later or reset your password.'
+    )
+  })
+
   it('interpolates safe params only', () => {
     expect(describeCode('NOT_A_KNOWN_CODE', tEn)).toBeUndefined()
     expect(describeCode('lowercase', tEn)).toBeUndefined()
@@ -223,5 +240,46 @@ describe('apiFieldMessage', () => {
     expect(apiFieldMessage(err, 'website')).toBe('must be an http or https address')
     expect(apiFieldMessage(err, 'name')).toBeUndefined()
     expect(apiFieldMessage(new Error('x'), 'website')).toBeUndefined()
+  })
+})
+
+describe('fieldReasonText', () => {
+  const vi_ = (key: string, fallback?: string, vars?: Record<string, string | number>) =>
+    translate(getDictionary('vi'), key, fallback, vars)
+
+  it("keeps the validator's own words in English", () => {
+    for (const sentence of [
+      'is required',
+      'must be at least 2 characters',
+      'must be at most 1000 items',
+      'must be at least 30',
+      'must be a valid email address',
+      'must be a valid URL',
+      'must be one of: public, private, internal',
+    ]) {
+      expect(fieldReasonText(sentence, tEn)).toBe(sentence)
+    }
+  })
+
+  it('gives them in Vietnamese with their numbers and lists', () => {
+    expect(fieldReasonText('must be at least 2 characters', vi_)).toBe('phải có ít nhất 2 ký tự')
+    expect(fieldReasonText('must be at most 1000 items', vi_)).toBe('chỉ được có tối đa 1000 mục')
+    expect(fieldReasonText('is required', vi_)).toBe('là bắt buộc')
+    expect(fieldReasonText('must be one of: a, b', vi_)).toBe('phải là một trong: a, b')
+  })
+
+  it('leaves any other sentence as the API wrote it', () => {
+    expect(fieldReasonText('must be an http or https address', vi_)).toBe(
+      'must be an http or https address'
+    )
+  })
+
+  it('is used for the joined validation sentence and for one field', () => {
+    const err = new ApiClientError('Validation failed', 'VALIDATION_FAILED', 422, [
+      { field: 'name', message: 'must be at least 2 characters' },
+    ] as never)
+    expect(describeApiError(err, vi_).message).toBe('name phải có ít nhất 2 ký tự')
+    expect(apiFieldMessage(err, 'name', vi_)).toBe('phải có ít nhất 2 ký tự')
+    expect(apiFieldMessage(err, 'name')).toBe('must be at least 2 characters')
   })
 })

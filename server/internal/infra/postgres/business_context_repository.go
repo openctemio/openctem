@@ -136,7 +136,7 @@ func (r *BusinessContextLookupRepo) reduceMaxCriticality(
 
 	for rows.Next() {
 		var aidStr, critStr, name string
-		if err := rows.Scan(&aidStr, &critStr, &name); err != nil {
+		if err := scanNullAsZero(rows, &aidStr, &critStr, &name); err != nil {
 			continue
 		}
 		aid, err := shared.IDFromString(aidStr)

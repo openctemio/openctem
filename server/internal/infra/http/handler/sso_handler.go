@@ -231,9 +231,11 @@ func (h *SSOHandler) Callback(w http.ResponseWriter, r *http.Request) {
 		"tenant_id":     result.TenantID,
 		"tenant_slug":   result.TenantSlug,
 		"user": UserInfo{
-			ID:    result.User.ID().String(),
-			Email: result.User.Email(),
-			Name:  result.User.Name(),
+			ID:       result.User.ID().String(),
+			Email:    result.User.Email(),
+			Name:     result.User.Name(),
+			Theme:    result.User.Preferences().Theme,
+			Language: result.User.Preferences().Language,
 		},
 	}
 

@@ -28,6 +28,7 @@ import {
   manifestSourceLabel,
   resourcesText,
 } from '../lib/manifest'
+import { EmptyState } from '@/features/shared/components/empty-state'
 
 /** Versions shown before "Show all". */
 const HISTORY_PREVIEW = 5
@@ -336,12 +337,14 @@ export function SensorManifestTab({ sensor, now }: { sensor: Sensor; now: number
   }
   if (!current) {
     return (
-      <p className="text-sm text-muted-foreground">
-        {t(
-          'sensors.manifest.empty',
-          'No manifest yet. A sensor registers one when it connects, and the platform derives one from the first heartbeat that reports its tools.'
+      <EmptyState
+        card={false}
+        title={t('sensors.manifest.empty', 'No manifest yet')}
+        description={t(
+          'sensors.manifest.emptyHint',
+          'A sensor registers one when it connects, and the platform derives one from the first heartbeat that reports its tools.'
         )}
-      </p>
+      />
     )
   }
   return (

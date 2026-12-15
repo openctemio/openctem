@@ -38,6 +38,7 @@ import {
   SheetTitle,
 } from '@/components/ui/sheet'
 import { ConfirmDialog } from '@/components/confirm-dialog'
+import { ReasonNeededHint, useReasonNeeded } from '@/components/ui/reason-needed'
 import { DataTable } from '@/features/shared/components/data-table/data-table'
 import type { DataTableColumnMeta } from '@/features/shared/components/data-table/column-meta'
 import { ApprovalStatusLozenge } from '@/features/shared/components/approval-status-lozenge'
@@ -59,10 +60,16 @@ import {
   type ApprovalBatch,
   type ApprovalBatchMember,
 } from '../api/use-approval-batches'
+import {
+  notApprovedMemberCount,
+  selectionLabelFilter,
+  waitingMemberCount,
+} from '../lib/group-exception-count'
 import type { ApprovalStatus } from '../types/finding.types'
 import { approveErrorOutcome, approveResultOutcome, kindLabel } from '../lib/approval-policy'
 import { closureReasonLabel } from '../lib/closure'
 import { ApprovalTierCell } from './approval-tier-cell'
+import { RequesterCell } from './approval-requester-cell'
 import { formatDate, formatNumber } from '@/lib/app-locale'
 import { useApprovalBulkDecide } from './approval-bulk-decide'
 import { FindingSelfApproveDialog } from './finding-self-approve-dialog'
@@ -81,7 +88,7 @@ const STATUS_FALLBACK: Record<string, string> = {
   pending: 'Pending',
   approved: 'Approved',
   rejected: 'Rejected',
-  canceled: 'Canceled',
+  canceled: 'Withdrawn',
   expired: 'Expired',
 }
 
@@ -93,7 +100,7 @@ const CVE_IN_LABEL = /CVE-\d{4}-\d{4,19}/g
  */
 export function batchSourceHref(
   batch: Pick<ApprovalBatch, 'source_type' | 'source_id' | 'source_title'>
-): string {
+): string | null {
   if (batch.source_type === 'vulnerability_selection') {
     const cves = (batch.source_title ?? '').match(CVE_IN_LABEL) ?? []
     if (cves.length === 1) return `/vulnerabilities/${encodeURIComponent(cves[0])}`
@@ -101,15 +108,39 @@ export function batchSourceHref(
       ? `/vulnerabilities?cve_id=${encodeURIComponent(cves.join(','))}`
       : '/vulnerabilities'
   }
+  // A selection of findings has no page of its own: its findings are listed
+  // in the group's sheet.
+  if (batch.source_type === 'selection') return null
   return `/remediation/tasks/${encodeURIComponent(batch.source_id)}`
 }
 
-function batchSourceTitle(batch: ApprovalBatch, t: Translate): string {
+/**
+ * The name of a group exception: its task's title, the CVE ids it was asked
+ * on, or for a selection of findings how many of them the decision still
+ * changes (never the number selected when it was asked, which goes stale as
+ * soon as one is left out).
+ */
+export function batchSourceTitle(batch: ApprovalBatch, t: Translate): string {
   if (batch.source_type === 'vulnerability_selection') {
     return (
       batch.source_title ||
       t('findingApprovals.group.untitledSelection', 'Selected vulnerabilities')
     )
+  }
+  const filter = batch.source_type === 'selection' ? selectionLabelFilter(batch.source_title) : null
+  if (filter !== null) {
+    const count = waitingMemberCount(batch)
+    return filter
+      ? t(
+          'findingApprovals.group.selectionTitleFiltered',
+          '{count, plural, one {# selected finding} other {# selected findings}}, filter: {filter}',
+          { count, filter }
+        )
+      : t(
+          'findingApprovals.group.selectionTitle',
+          '{count, plural, one {# selected finding} other {# selected findings}}',
+          { count }
+        )
   }
   return batch.source_title || t('findingApprovals.group.untitledTask', 'Remediation task')
 }
@@ -185,10 +216,11 @@ export function GroupExceptionsPanel({
 
   const columns = useMemo<ColumnDef<ApprovalBatch>[]>(() => {
     const label = {
-      source: t('findingApprovals.group.col.source', 'Asked from'),
+      source: t('findingApprovals.group.col.source', 'Request'),
       status: t('findings.approvals.col.status', 'Status'),
       kind: t('findings.approvals.col.requestedStatus', 'Requested status'),
       tier: t('findings.approvals.col.tier', 'Approval'),
+      requester: t('findings.approvals.col.requester', 'Requester'),
       members: t('findingApprovals.group.col.members', 'Findings'),
       decideBy: t('findings.approvals.col.decideBy', 'Decide by'),
       actions: t('findingApprovals.group.col.actions', 'Open'),
@@ -201,15 +233,28 @@ export function GroupExceptionsPanel({
         meta: meta({ kind: 'name', pin: 'start', label: label.source }),
         header: label.source,
         enableHiding: false,
-        cell: ({ row }) => (
-          <Link
-            href={batchSourceHref(row.original)}
-            className="block truncate text-sm font-medium hover:underline"
-            title={batchSourceTitle(row.original, t)}
-          >
-            {batchSourceTitle(row.original, t)}
-          </Link>
-        ),
+        cell: ({ row }) => {
+          const href = batchSourceHref(row.original)
+          const title = batchSourceTitle(row.original, t)
+          return href ? (
+            <Link
+              href={href}
+              className="block truncate text-sm font-medium hover:underline"
+              title={title}
+            >
+              {title}
+            </Link>
+          ) : (
+            <button
+              type="button"
+              onClick={() => onOpenChange(row.original.id)}
+              className="block max-w-full truncate text-left text-sm font-medium hover:underline"
+              title={title}
+            >
+              {title}
+            </button>
+          )
+        },
       },
       {
         id: 'status',
@@ -242,12 +287,42 @@ export function GroupExceptionsPanel({
         cell: ({ row }) => <ApprovalTierCell approval={row.original} showSingleProgress inline />,
       },
       {
+        id: 'requester',
+        meta: meta({ kind: 'owner', dropOrder: 2, label: label.requester }),
+        header: label.requester,
+        cell: ({ row }) => (
+          <div className="truncate">
+            <RequesterCell
+              approval={{
+                requested_by: row.original.requested_by ?? '',
+                requested_by_name: row.original.requested_by_name,
+              }}
+              currentUserId={currentUserId}
+            />
+          </div>
+        ),
+      },
+      {
         id: 'members',
         meta: meta({ kind: 'number', label: label.members }),
         header: label.members,
-        cell: ({ row }) => (
-          <span className="text-sm tabular-nums">{formatNumber(row.original.member_count)}</span>
-        ),
+        cell: ({ row }) => {
+          // A decided group counts what it did: the findings approved, and
+          // how many were left out (never the number it was asked for).
+          const leftOut = notApprovedMemberCount(row.original)
+          return (
+            <span className="flex flex-col text-sm tabular-nums">
+              <span>{formatNumber(waitingMemberCount(row.original))}</span>
+              {leftOut > 0 && (
+                <span className="text-cap text-muted-foreground">
+                  {t('findingApprovals.group.leftOutCount', '{count} left out', {
+                    count: formatNumber(leftOut),
+                  })}
+                </span>
+              )}
+            </span>
+          )
+        },
       },
       {
         id: 'decide_by',
@@ -278,7 +353,7 @@ export function GroupExceptionsPanel({
         ),
       },
     ]
-  }, [onOpenChange, t])
+  }, [currentUserId, onOpenChange, t])
 
   const decided = useCallback(async () => {
     await Promise.all([mutate(), onDecided?.()])
@@ -356,6 +431,7 @@ export function GroupExceptionSheet({
   const [busy, setBusy] = useState<null | 'approve' | 'reject' | 'cancel'>(null)
   const [rejectOpen, setRejectOpen] = useState(false)
   const [reason, setReason] = useState('')
+  const reasonNeeded = useReasonNeeded(reason)
   const [cancelOpen, setCancelOpen] = useState(false)
   const [approveOpen, setApproveOpen] = useState(false)
   const [selfApproveOpen, setSelfApproveOpen] = useState(false)
@@ -369,6 +445,10 @@ export function GroupExceptionSheet({
   // The four-eyes rule: someone else decides your own request.
   const own = !!batch?.requested_by && batch.requested_by === currentUserId
   const remaining = batch ? batch.approvals_required - batch.approvals_collected : 0
+  // The findings the decision still changes: a member left out is no longer
+  // part of it (the group's member_count keeps every member it started with).
+  const waiting = batch ? waitingMemberCount(batch) : 0
+  const sourceHref = batch ? batchSourceHref(batch) : null
 
   const after = async () => {
     await Promise.all([mutate(), onDecided?.()])
@@ -489,7 +569,7 @@ export function GroupExceptionSheet({
           ? outcome.message
           : getErrorMessage(
               err,
-              t('findings.approvals.toast.cancelFailed', 'Failed to cancel request')
+              t('findings.approvals.toast.cancelFailed', 'The request could not be withdrawn')
             )
       )
     } finally {
@@ -505,9 +585,13 @@ export function GroupExceptionSheet({
             <SheetTitle>{t('findingApprovals.group.sheetTitle', 'Group exception')}</SheetTitle>
             <SheetDescription>
               {batch ? (
-                <Link href={batchSourceHref(batch)} className="hover:underline">
-                  {batchSourceTitle(batch, t)}
-                </Link>
+                sourceHref ? (
+                  <Link href={sourceHref} className="hover:underline">
+                    {batchSourceTitle(batch, t)}
+                  </Link>
+                ) : (
+                  batchSourceTitle(batch, t)
+                )
               ) : (
                 t('findingApprovals.group.loading', 'Loading…')
               )}
@@ -575,7 +659,7 @@ export function GroupExceptionSheet({
                       'findingApprovals.group.memberCount',
                       '{count, plural, one {# finding} other {# findings}}',
                       {
-                        count: batch.member_count,
+                        count: waiting,
                       }
                     )}
                   </h3>
@@ -648,7 +732,7 @@ export function GroupExceptionSheet({
                 <Can permission={Permission.FindingsWrite}>
                   <Button variant="outline" onClick={() => setCancelOpen(true)} disabled={!!busy}>
                     <Ban className="h-4 w-4" aria-hidden />
-                    {t('findings.approvals.action.cancel', 'Cancel request')}
+                    {t('findings.approvals.action.cancel', 'Withdraw request')}
                   </Button>
                 </Can>
               )}
@@ -691,7 +775,7 @@ export function GroupExceptionSheet({
                           'findingApprovals.group.approveAll',
                           'Approve {count, plural, one {# finding} other {# findings}}',
                           {
-                            count: batch.member_count,
+                            count: waiting,
                           }
                         )}
                   </Button>
@@ -723,8 +807,13 @@ export function GroupExceptionSheet({
               onChange={(e) => setReason(e.target.value)}
               rows={3}
               maxLength={2000}
+              aria-required
+              aria-describedby={reasonNeeded ? 'group-reject-reason-needed' : undefined}
             />
-            <p className="text-end text-xs text-muted-foreground">{reason.length}/2000</p>
+            <div className="flex items-start justify-between gap-3">
+              <ReasonNeededHint id="group-reject-reason-needed" reason={reasonNeeded} />
+              <p className="ms-auto text-end text-xs text-muted-foreground">{reason.length}/2000</p>
+            </div>
           </DialogBody>
           <DialogFooter>
             <Button variant="outline" onClick={() => setRejectOpen(false)} disabled={!!busy}>
@@ -733,7 +822,8 @@ export function GroupExceptionSheet({
             <Button
               variant="destructive"
               onClick={() => void reject()}
-              disabled={!!busy || !reason.trim()}
+              disabled={!!busy || !!reasonNeeded}
+              aria-describedby={reasonNeeded ? 'group-reject-reason-needed' : undefined}
             >
               {busy === 'reject' && <Loader2 className="h-4 w-4 animate-spin" aria-hidden />}
               {t('findings.approvals.action.reject', 'Reject')}
@@ -748,7 +838,7 @@ export function GroupExceptionSheet({
         title={t(
           'findingApprovals.group.approveConfirmTitle',
           'Approve the exception for {count} findings?',
-          { count: batch?.member_count ?? 0 }
+          { count: waiting }
         )}
         desc={
           remaining > 1
@@ -759,7 +849,8 @@ export function GroupExceptionSheet({
               )
             : t(
                 'findingApprovals.group.approveConfirmDesc',
-                'This is the last approval needed: every finding in the group changes to the requested status now.'
+                'This is the last approval needed: {count, plural, one {the # finding still in the group changes} other {the # findings still in the group change}} to the requested status now.',
+                { count: waiting }
               )
         }
         confirmText={
@@ -769,7 +860,7 @@ export function GroupExceptionSheet({
                 'findingApprovals.group.approveAll',
                 'Approve {count, plural, one {# finding} other {# findings}}',
                 {
-                  count: batch?.member_count ?? 0,
+                  count: waiting,
                 }
               )
         }
@@ -821,7 +912,7 @@ export function GroupExceptionSheet({
           'Every finding keeps its current status. Ask again if needed.'
         )}
         cancelBtnText={t('confirm.findingApproval.keep', 'Keep request')}
-        confirmText={t('confirm.findingApproval.cancel', 'Cancel request')}
+        confirmText={t('confirm.findingApproval.cancel', 'Withdraw request')}
         destructive
         isLoading={busy === 'cancel'}
         handleConfirm={cancel}

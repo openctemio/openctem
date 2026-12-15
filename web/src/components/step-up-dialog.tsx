@@ -71,7 +71,10 @@ export function stepUpErrorMessage(
           })
         : t('components.stepUp.enterPassword', 'Enter your password.')
     }
-    if (err.statusCode === 429 || (err.statusCode === 403 && /locked/i.test(err.message))) {
+    if (
+      err.statusCode === 429 ||
+      (err.statusCode === 403 && (err.code === 'ACCOUNT_LOCKED' || /locked/i.test(err.message)))
+    ) {
       return stepUpProofErrorMessage(t, err)
     }
   }

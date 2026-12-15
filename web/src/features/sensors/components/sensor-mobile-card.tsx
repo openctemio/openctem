@@ -1,5 +1,6 @@
 'use client'
 
+import { sensorName } from '../lib/format'
 import type * as React from 'react'
 
 import type { SensorGrantSummary } from '@/lib/api/sensor-grant-hooks'
@@ -71,14 +72,20 @@ export function SensorMobileCard({
           className="mt-0.5 shrink-0"
           checked={selection.selected}
           onCheckedChange={(v) => selection.onSelectedChange(!!v)}
-          aria-label={t('sensors.table.selectNamed', 'Select sensor {name}', { name: sensor.name })}
+          aria-label={t('sensors.table.selectNamed', 'Select sensor {name}', {
+            name: sensorName(sensor, t),
+          })}
         />
       )}
       <div className="flex min-w-0 flex-1 flex-col gap-2">
         <div className="flex w-full items-start gap-2">
           <div data-slot="sensor-card-title" className="flex min-w-0 flex-1 flex-col">
-            <span data-cut-tooltip title={sensor.name} className="max-w-full truncate font-medium">
-              {sensor.name}
+            <span
+              data-cut-tooltip
+              title={sensorName(sensor, t)}
+              className="max-w-full truncate font-medium"
+            >
+              {sensorName(sensor, t)}
             </span>
             {sensor.ip_address || sensor.hostname ? (
               <span className="max-w-full font-mono text-xs text-muted-foreground [overflow-wrap:anywhere]">

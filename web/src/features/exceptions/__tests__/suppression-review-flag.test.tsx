@@ -34,7 +34,7 @@ describe('suppression review flag', () => {
     render(
       <SuppressionDetailSheet rule={rule} open onOpenChange={() => {}} onReviewed={onReviewed} />
     )
-    expect(screen.getByText('Review this rule')).toBeInTheDocument()
+    expect(screen.getByText('Review this exception')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: /Mark as reviewed/ }))
     expect(onReviewed).toHaveBeenCalledWith(rule)
   })
@@ -43,5 +43,39 @@ describe('suppression review flag', () => {
     canApprove = false
     render(<SuppressionDetailSheet rule={rule} open onOpenChange={() => {}} onReviewed={vi.fn()} />)
     expect(screen.queryByRole('button', { name: /Mark as reviewed/ })).toBeNull()
+  })
+})
+
+// UX-117: an approver the policy refuses (the owner of the matched asset, the
+// requester) sees Approve disabled with the reason before any confirmation.
+describe('approve refused by the policy', () => {
+  const pending = { ...rule, status: 'pending', review_flagged_at: null } as SuppressionRule
+  it('disables Approve and says why', () => {
+    canApprove = true
+    const onApprove = vi.fn()
+    render(
+      <SuppressionDetailSheet
+        rule={pending}
+        open
+        onOpenChange={() => {}}
+        onApprove={onApprove}
+        approvalRefusal={{ code: 'APPROVER_NOT_ELIGIBLE', reason: 'asset_owner' }}
+      />
+    )
+    const approve = screen.getByRole('button', { name: /^Approve/ })
+    expect(approve).toBeDisabled()
+    expect(approve).toHaveAccessibleDescription(
+      'You own the asset this request is about, so another person must approve it.'
+    )
+    expect(screen.getByText('You cannot approve this exception')).toBeInTheDocument()
+  })
+
+  it('keeps Approve enabled when the policy lets the viewer approve', () => {
+    canApprove = true
+    render(
+      <SuppressionDetailSheet rule={pending} open onOpenChange={() => {}} onApprove={vi.fn()} />
+    )
+    expect(screen.getByRole('button', { name: /^Approve/ })).toBeEnabled()
+    expect(screen.queryByText('You cannot approve this exception')).toBeNull()
   })
 })

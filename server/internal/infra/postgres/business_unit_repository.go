@@ -44,7 +44,7 @@ func (r *BusinessUnitRepository) scanBU(scan func(dest ...any) error) (*business
 		tags                                pq.StringArray
 		createdAt, updatedAt                time.Time
 	)
-	err := scan(&id, &tenantID, &name, &desc, &ownerName, &ownerEmail,
+	err := scanNullAsZero(scanFunc(scan), &id, &tenantID, &name, &desc, &ownerName, &ownerEmail,
 		&criticality, &riskTolerance, &parentID,
 		&assetCount, &findingCount, &avgRisk, &critCount,
 		&tags, &createdAt, &updatedAt)

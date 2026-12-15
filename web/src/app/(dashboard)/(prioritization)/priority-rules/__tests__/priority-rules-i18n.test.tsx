@@ -105,4 +105,30 @@ describe('Priority rules page i18n', () => {
     expect(screen.queryByText(/is_in_kev|epss_score|asset_exposure/)).toBeNull()
     swr.data = { data: [] }
   })
+
+  it('does not offer to switch on a rule that has no condition', () => {
+    swr.data = {
+      data: [
+        {
+          id: 'r2',
+          name: '',
+          priority_class: 'P1',
+          conditions: [],
+          is_active: false,
+          evaluation_order: 20,
+          created_at: '2026-11-01T00:00:00Z',
+          updated_at: '2026-11-01T00:00:00Z',
+        },
+      ],
+    }
+    render(
+      <I18nProvider locale="en">
+        <PriorityRulesPage />
+      </I18nProvider>
+    )
+    const sw = screen.getAllByRole('switch', { name: 'Untitled rule active' })[0]
+    expect(sw).toBeDisabled()
+    expect(sw).toHaveAttribute('title', 'Add a condition first')
+    swr.data = { data: [] }
+  })
 })

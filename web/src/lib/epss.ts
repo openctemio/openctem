@@ -12,6 +12,8 @@
  * (they once did, and CVE-2021-44228 rendered as "Top -9890.0%").
  */
 
+import { appLocale } from '@/lib/app-locale'
+
 export const EPSS_PLACEHOLDER = '—'
 
 type Maybe = number | null | undefined
@@ -72,6 +74,9 @@ export function formatEpssPercentile(
 ): string {
   if (!isNum(percentile)) return placeholder
   const text = floorTo(clamp(percentile, 0, 100), digits)
+  // "42nd", "99.9th" are English ordinals: other languages get the number
+  // and say "percentile" in their own words around it.
+  if (!appLocale().startsWith('en')) return text
   const suffix = digits === 0 ? ordinalSuffix(Number(text)) : 'th'
   return `${text}${suffix}`
 }

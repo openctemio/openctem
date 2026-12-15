@@ -384,7 +384,9 @@ type scanWithExtra struct {
 	extra []any
 }
 
-func (s scanWithExtra) Scan(dest ...any) error { return s.rows.Scan(append(dest, s.extra...)...) }
+func (s scanWithExtra) Scan(dest ...any) error {
+	return scanNullAsZero(s.rows, append(dest, s.extra...)...)
+}
 
 // ListVersions returns every version of a package the organization sees,
 // newest first.
