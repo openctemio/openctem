@@ -346,6 +346,11 @@ type TenantMembershipResponse struct {
 	Kind            string     `json:"kind"`
 	AccessExpiresAt *time.Time `json:"access_expires_at,omitempty"`
 	BlockedReason   string     `json:"blocked_reason,omitempty"`
+	// OrganizationSuspended: the organization itself cannot be opened (a
+	// platform administrator suspended it), whatever the membership. The
+	// switcher lists it last, marked, and does not offer it; the API refuses
+	// its token request either way.
+	OrganizationSuspended bool `json:"organization_suspended,omitempty"`
 	// Admission is what this organization answers the caller's current
 	// session: "open" when its token request would succeed, otherwise the
 	// code that request would be refused with (MFA_ENROLLMENT_REQUIRED,
@@ -487,6 +492,8 @@ func (h *UserHandler) MyTenantsResponse(ctx context.Context, userID shared.ID) (
 			AccessExpiresAt: t.ExpiresAt,
 			BlockedReason:   t.BlockedReason(),
 			Requires:        membershipRequirements(t.Tenant, t.Role.String()),
+
+			OrganizationSuspended: t.OrganizationSuspended,
 		}
 	}
 	return response, nil
