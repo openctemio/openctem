@@ -75,6 +75,21 @@ A failure recorded on a row is shown later in a 200 response, so it follows
 the same rule: store a code and a safe sentence, log the cause. Reads pass
 older rows through `SafeMessage`.
 
+## Outbound calls to an address an organization chose
+
+A call the platform makes for an organization (a connection test, a rule
+source fetch, a program scope sync, a ticket move, a notification) fails in
+fixed words only: `httpsec.ClassifyOutbound` maps the error to a class
+(could not connect, timed out, certificate not trusted, credentials refused,
+not found, rate limited, server error, unusable answer, failed) and its
+sentence. A URL refused before any call is worded by
+`httpsec.DestinationRefusal`. A name that does not resolve and a name that
+resolves to an address the outbound policy does not allow are one answer on
+purpose, and a failed lookup is never a "timeout": any difference would tell
+which names exist inside the platform's network. The cause goes to the log,
+sanitized (`logger.SanitizeError`). Stored delivery failures are worded on
+read (`integration.PublicDeliveryError`), so older rows are covered.
+
 ## Writing a message
 
 "Could not <action> <object>." + why, if known + what to do. No ids, no

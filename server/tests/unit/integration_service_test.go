@@ -2830,7 +2830,9 @@ func TestTestIntegration_FailureStoresCodeNotErrorText(t *testing.T) {
 		{"unreadable", integration.ErrCredentialsUnreadable, apierror.CodeIntegrationCredentialsUnreadable},
 		{"forbidden", &httpsec.UpstreamStatusError{Provider: "jira", Status: 403}, apierror.CodeIntegrationForbidden},
 		{"dns", &net.DNSError{Err: "no such host", Name: "jira.internal", Server: "127.0.0.11:53"}, apierror.CodeIntegrationUnreachable},
-		{"blocked", errors.New("host \"10.0.0.5\" resolves to blocked address 10.0.0.5"), apierror.CodeIntegrationURLBlocked},
+		// A refused destination answers like an unreachable one: a separate
+		// code would tell names inside the platform's network apart.
+		{"blocked", errors.New("host \"10.0.0.5\" resolves to blocked address 10.0.0.5"), apierror.CodeIntegrationUnreachable},
 		{"other", errors.New("integration 99999999-9999-4999-8999-999999999999: boom"), apierror.CodeIntegrationTestFailed},
 	}
 	for _, c := range cases {
