@@ -111,6 +111,19 @@ expect "fixing a merged down file passes" 0 "$d" base
 echo "-- note" >> "$d/server/migrations/000001_a.up.sql"; commit "$d" edit-up
 expect "changing a merged up file fails" 1 "$d" base "000001_a.up.sql is changed, but it has merged"
 
+# 7a. The one allowed change to a merged up file: added reviewed lock markers.
+d="$(repo)"; mig "$d" 000001 a; commit "$d" base
+printf 'SELECT 1;\nUPDATE t SET x = 1;\n' > "$d/server/migrations/000001_a.up.sql"; commit "$d" body
+git -C "$d" branch base
+printf 'SELECT 1;\n-- lock-ok(dml): one row\nUPDATE t SET x = 1;\n' > "$d/server/migrations/000001_a.up.sql"; commit "$d" marker
+expect "adding a lock-ok marker to a merged up file passes" 0 "$d" base "reviewed lock marker added"
+printf 'SELECT 1;\n-- lock-ok(dml): one row\nUPDATE t SET x = 2;\n' > "$d/server/migrations/000001_a.up.sql"; commit "$d" marker-and-sql
+expect "a marker with a changed statement fails" 1 "$d" base "000001_a.up.sql is changed, but it has merged"
+printf 'SELECT 1;\n-- lock-ok(dml): one row\n-- see RFC\nUPDATE t SET x = 1;\n' > "$d/server/migrations/000001_a.up.sql"; commit "$d" other-comment
+expect "a marker with another comment fails" 1 "$d" base "000001_a.up.sql is changed, but it has merged"
+printf -- '-- lock-ok(dml): one row\nUPDATE t SET x = 1;\n' > "$d/server/migrations/000001_a.up.sql"; commit "$d" removed-line
+expect "a marker with a removed statement fails" 1 "$d" base "000001_a.up.sql is changed, but it has merged"
+
 # 7b. Renumbering or removing a merged migration fails.
 d="$(repo)"; mig "$d" 000001 a; mig "$d" 000002 b; commit "$d" base
 git -C "$d" branch base
