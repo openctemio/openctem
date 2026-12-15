@@ -58,9 +58,12 @@ func ClassifyConnFailure(err error) ConnFailure {
 		return connFailure(apierror.CodeIntegrationCredentialsUnreadable)
 	case errors.Is(err, emailpkg.ErrTenantRelayPolicy):
 		return connFailure(apierror.CodeIntegrationEmailRelayPolicy)
-	case blockedRe.MatchString(err.Error()):
-		return connFailure(apierror.CodeIntegrationURLBlocked)
-	case isUnreachable(err):
+	// A refused destination and an unreachable one are one answer: a
+	// separate "blocked" would tell a name that resolves inside the
+	// platform's network from one that does not resolve (httpsec,
+	// OutboundUnreachable).
+	case blockedRe.MatchString(err.Error()), errors.Is(err, httpsec.ErrBlockedDestination),
+		errors.Is(err, httpsec.ErrUnresolvable), isUnreachable(err):
 		return connFailure(apierror.CodeIntegrationUnreachable)
 	}
 	if code, ok := upstreamStatusCode(err); ok {
@@ -147,11 +150,45 @@ func ClassifySendFailure(text string) ConnFailure {
 	}
 	lower := strings.ToLower(text)
 	switch {
-	case blockedRe.MatchString(text):
-		return connFailure(apierror.CodeIntegrationURLBlocked)
-	case strings.Contains(lower, "send request failed"), strings.Contains(lower, "timeout"),
+	case blockedRe.MatchString(text), strings.Contains(lower, "does not resolve"),
+		strings.Contains(lower, "send request failed"), strings.Contains(lower, "timeout"),
 		strings.Contains(lower, "no such host"), strings.Contains(lower, "connection refused"):
+		// One answer for a refused and an unreachable destination (see
+		// ClassifyConnFailure).
 		return connFailure(apierror.CodeIntegrationUnreachable)
 	}
 	return connFailure(apierror.CodeIntegrationTestFailed)
+}
+
+// deliveryFailedMessage words a delivery failure that is neither an upstream
+// status nor a failure to reach the service.
+const deliveryFailedMessage = "The delivery failed. Test the connection to see why."
+
+// addressLikeRe finds an IPv4 address or an IPv6 address with "::".
+var addressLikeRe = regexp.MustCompile(`\b\d{1,3}(\.\d{1,3}){3}\b|[0-9a-fA-F]*::[0-9a-fA-F]+`)
+
+// PublicDeliveryError is the text of a stored delivery failure as the
+// organization reads it (notification history). The stored text is the
+// notifier's own: it can name the address the platform dialed, the
+// outbound guard's refusal or quote the remote server's answer. An upstream
+// status and a failure to reach the service are told in their fixed words;
+// any other text that looks technical gets one fixed sentence. Applied on
+// read, so rows stored before are covered too.
+func PublicDeliveryError(text string) string {
+	if strings.TrimSpace(text) == "" {
+		return ""
+	}
+	f := ClassifySendFailure(text)
+	switch f.Code {
+	case apierror.CodeIntegrationTestFailed:
+		lower := strings.ToLower(text)
+		if apierror.IsTechnical(text) || strings.Contains(lower, "ssrf guard") || strings.Contains(lower, "returned status") ||
+			strings.Contains(lower, "send request") || strings.Contains(lower, "client:") || strings.Contains(lower, "://") ||
+			strings.Contains(lower, "eof") || addressLikeRe.MatchString(text) {
+			return deliveryFailedMessage
+		}
+		return text
+	default:
+		return f.Message
+	}
 }
