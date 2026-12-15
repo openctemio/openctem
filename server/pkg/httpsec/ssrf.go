@@ -571,7 +571,20 @@ func instancePrivateAllowed(ctx context.Context) bool {
 // Keep-alives are off, so a connection opened under one policy is never
 // reused for a request under another.
 func RequestPolicyHTTPClient(timeout time.Duration) *http.Client {
+	return RequestPolicyHTTPClientWithResolver(timeout, net.DefaultResolver)
+}
+
+// Resolver is the name lookup the guarded dialer uses (*net.Resolver).
+type Resolver interface {
+	LookupIPAddr(ctx context.Context, host string) ([]net.IPAddr, error)
+}
+
+// RequestPolicyHTTPClientWithResolver is RequestPolicyHTTPClient with its
+// own resolver (a scripted one in tests of a caller's policy). The guard and
+// the per-connection private-range decision are the same.
+func RequestPolicyHTTPClientWithResolver(timeout time.Duration, r Resolver) *http.Client {
 	d := defaultDialer
+	d.resolver = r
 	d.perRequest = true
 	c := newSafeHTTPClient(timeout, d)
 	if tr, ok := c.Transport.(*http.Transport); ok {

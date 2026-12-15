@@ -3077,7 +3077,7 @@ func (s *IntegrationService) GetNotificationEvents(ctx context.Context, input Ge
 			IntegrationsMatched:   event.IntegrationsMatched(),
 			IntegrationsSucceeded: event.IntegrationsSucceeded(),
 			IntegrationsFailed:    event.IntegrationsFailed(),
-			LastError:             event.LastError(),
+			LastError:             PublicDeliveryError(event.LastError()),
 			RetryCount:            event.RetryCount(),
 			CreatedAt:             event.CreatedAt(),
 			ProcessedAt:           event.ProcessedAt(),
@@ -3097,7 +3097,7 @@ func (s *IntegrationService) GetNotificationEvents(ctx context.Context, input Ge
 					Provider:        sr.Provider,
 					Status:          sr.Status,
 					MessageID:       sr.MessageID,
-					Error:           sr.Error,
+					Error:           PublicDeliveryError(sr.Error),
 					SentAt:          sr.SentAt,
 					Attempts:        sr.Attempts,
 				})
