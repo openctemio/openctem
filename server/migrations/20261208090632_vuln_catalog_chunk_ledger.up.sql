@@ -35,6 +35,7 @@ CREATE TABLE vuln_catalog_pending_removals (
 COMMENT ON TABLE vuln_catalog_pending_removals IS
     'Keys inside an applied snapshot chunk that the chunk no longer lists; the snapshot''s finish step removes them behind the removal guard (RFC-143).';
 
+-- lock-ok(dml): feed_checkpoints holds one row per feed; this touches at most the one vulnfeed row with a snapshot in progress.
 UPDATE feed_checkpoints
 SET in_progress_sequence = 0, kind = '', manifest_sha256 = '', next_chunk = 0, updated_at = now()
 WHERE feed = 'vulnfeed' AND in_progress_sequence <> 0 AND kind = 'snapshot';

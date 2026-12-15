@@ -9,7 +9,7 @@
 # subfinder, httpx, ...); the container image ships them, this binary does not.
 
 # 1. Download the release and check it against the published checksums.
-V='v0.42.1'
+V='SENSOR_TAG'
 ARCH=$(uname -m | sed -e 's/x86_64/amd64/' -e 's/aarch64/arm64/')
 F="openctemio-sensor_${V#v}_linux_${ARCH}.tar.gz"
 curl -fsSLO "https://github.com/openctemio/sensor/releases/download/${V}/${F}"
