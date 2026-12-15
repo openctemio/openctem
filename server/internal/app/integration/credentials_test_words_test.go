@@ -56,7 +56,7 @@ func TestCredentialsTestFailure_FixedWords(t *testing.T) {
 func TestTestIntegrationCredentials_BlockedBaseURLFixedWords(t *testing.T) {
 	svc := NewIntegrationService(nil, nil, nil, logger.NewNop())
 	res, err := svc.TestIntegrationCredentials(context.Background(), TestIntegrationCredentialsInput{
-		Category: "scm", Provider: "gitlab", BaseURL: "https://192.168.1.124", AuthType: "token", Credentials: "glpat-xxxxxxxxxxxxxxxxxxxx",
+		Category: "scm", Provider: "gitlab", BaseURL: "https://10.44.0.124", AuthType: "token", Credentials: "glpat-xxxxxxxxxxxxxxxxxxxx",
 	})
 	if err != nil {
 		t.Fatalf("err = %v", err)
