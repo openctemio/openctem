@@ -233,12 +233,39 @@ func (s *Service) CreateProfile(ctx context.Context, in CreateProfileInput) (*Pr
 	if meta != nil && len(meta.Workflow.Statuses) > 0 {
 		spec.Status = ticketmapdom.AutoMapStatus(in.ObjectKind, meta.Workflow)
 	}
+	note := "created"
+	var notes []ticketmapdom.Issue //nolint:prealloc // set once by FitToProject
+	if in.Preset != "" && meta != nil {
+		// A preset names common fields; keep only those on this project's
+		// create screen and fill required fields whose meaning is clear.
+		spec, notes = ticketmapdom.FitToProject(in.ObjectKind, spec, *meta)
+		note = fitNote(in.Preset, notes)
+	}
 	v := &ticketmapdom.Version{ProfileID: p.ID, TenantID: p.TenantID, Version: 1, State: ticketmapdom.VersionDraft,
-		Spec: spec, Snapshot: meta, Note: "created", CreatedBy: in.By, CreatedAt: p.CreatedAt}
+		Spec: spec, Snapshot: meta, Note: note, CreatedBy: in.By, CreatedAt: p.CreatedAt}
 	if err := s.repo.CreateProfile(ctx, p, v); err != nil {
 		return nil, nil, err
 	}
-	return &ProfileView{Profile: p, Draft: v}, ticketmapdom.Validate(in.ObjectKind, spec, meta), nil
+	return &ProfileView{Profile: p, Draft: v}, append(notes, ticketmapdom.Validate(in.ObjectKind, spec, meta)...), nil
+}
+
+// fitNote is the first version's history note: the preset and the rows left
+// out because their fields are not on the create screen.
+func fitNote(preset string, notes []ticketmapdom.Issue) string {
+	n := "created from preset " + preset
+	var left []string
+	for _, i := range notes {
+		if i.Code == "row_left_out" {
+			left = append(left, i.FieldID)
+		}
+	}
+	if len(left) > 0 {
+		n += "; left out (not on the create screen): " + strings.Join(left, ", ")
+	}
+	if r := []rune(n); len(r) > 500 {
+		n = string(r[:500])
+	}
+	return n
 }
 
 // GetProfile returns a profile with its published and draft versions.
@@ -509,17 +536,47 @@ func statusIDsExist(m ticketmapdom.StatusMap, wf ticketmapdom.Workflow) bool {
 	return true
 }
 
-// Suggest proposes rows for unmapped fields of the destination.
-func (s *Service) Suggest(ctx context.Context, tenantID, id shared.ID) ([]ticketmapdom.Row, error) {
+// SuggestResult is what Suggest proposes for a spec against the live create
+// screen. Nothing is saved.
+type SuggestResult struct {
+	// Rows are suggestions for every unmapped field the platform can match.
+	Rows []ticketmapdom.Row `json:"rows"`
+	// Spec is the spec fitted to the create screen: rows whose field is not
+	// on it left out, required fields filled where the meaning is clear
+	// (marked suggested).
+	Spec ticketmapdom.Spec `json:"spec"`
+	// Notes say which rows were left out and why (info).
+	Notes []ticketmapdom.Issue `json:"notes"`
+}
+
+// Suggest proposes rows for unmapped fields of the destination and fits the
+// spec to its create screen. spec is the editor's current spec (nil = the
+// stored draft, else the published version).
+func (s *Service) Suggest(ctx context.Context, tenantID, id shared.ID, spec *ticketmapdom.Spec) (*SuggestResult, error) {
 	p, v, err := s.version(ctx, tenantID, id, 0)
 	if err != nil {
 		return nil, err
+	}
+	base := v.Spec
+	if spec != nil {
+		if err := spec.CheckShape(p.ObjectKind); err != nil {
+			return nil, err
+		}
+		base = *spec
 	}
 	meta := s.liveMeta(ctx, p)
 	if meta == nil {
 		return nil, fmt.Errorf("%w: the tracker could not be reached", shared.ErrValidation)
 	}
-	return ticketmapdom.SuggestRows(p.ObjectKind, v.Spec, *meta), nil
+	fitted, notes := ticketmapdom.FitToProject(p.ObjectKind, base, *meta)
+	rows := ticketmapdom.SuggestRows(p.ObjectKind, base, *meta)
+	if rows == nil {
+		rows = []ticketmapdom.Row{}
+	}
+	if notes == nil {
+		notes = []ticketmapdom.Issue{}
+	}
+	return &SuggestResult{Rows: rows, Spec: fitted, Notes: notes}, nil
 }
 
 // ---------------------------------------------------------------------------

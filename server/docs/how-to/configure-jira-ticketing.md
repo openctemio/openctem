@@ -71,6 +71,33 @@ policy, and can always be created by hand after a confirmation (audited). Use
 **Preview** to see how many findings a change would let through. See
 [ticket create policy](../architecture/ticket-create-policy.md).
 
+### Ticket field mapping for a project with its own fields
+
+When an issue type has required custom fields, or lacks fields the built-in
+create sends, map them under **Settings > Integrations > Ticketing > Ticket
+field mapping**: **New field mapping**, pick the project, the issue type and a
+starting point (a preset such as "Security bug", or an empty mapping).
+
+- The draft is fitted to the project's create screen. Preset rows for fields
+  that are not on that screen (often Priority, Labels, Due date, Assignee) are
+  left out, and the problems list says which, as information, not an error.
+- Required fields whose name makes the meaning clear are filled in for you,
+  in English or Vietnamese, in any case, with or without accents: a severity
+  or "Mức độ" list from the finding severity (its options matched by name:
+  Critical / Nghiêm trọng, High / Cao, Medium / Trung bình, Low / Thấp, Info /
+  Thông tin), a location, path or URL field from the finding location, a
+  source or "Nguồn" field from the finding source, a tool or scanner field
+  from the tool, an affected system or "Hệ thống bị ảnh hưởng" field from the
+  asset name, a due date or "Hạn xử lý" field from the SLA deadline. Each such
+  row shows **Suggested** until you **Accept** or change it. A severity level
+  with no matching option is sent as the row's default, and a warning names it.
+- A required field nothing matches (for example "Target Environment") stays a
+  problem: press **Map this field** and pick the attribute (or a template).
+  A row whose field is not on the create screen has **Remove this row**.
+- **Reload from Jira** reads the create screen again and fits the draft the
+  same way, as unsaved changes you review and save.
+- Publish once the problems list has no errors.
+
 ## 4. (Optional) Inbound webhook for status sync
 
 Each Jira integration has its own inbound webhook. In **Organization settings >

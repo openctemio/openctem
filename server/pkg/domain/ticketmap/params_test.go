@@ -89,7 +89,15 @@ func TestIssues_CodesAndParams(t *testing.T) {
 		{ID: "c", Target: Target{FieldID: "customfield_10050"}},
 	}})...)
 
+	preset, _ := PresetByID(ObjectFinding, "security_bug")
+	fitted, fitNotes := FitToProject(ObjectFinding, preset.Spec, *findingScreen())
+	all = append(all, fitNotes...)
+	all = append(all, Validate(ObjectFinding, fitted, findingScreen())...)
+
 	want := map[string][]string{
+		"row_left_out":            {"field", "issue_type", "project"},
+		"suggested_row":           {"name", "attr"},
+		"value_map_default":       {"name", "values", "value"},
 		"shape":                   {"detail"},
 		"unknown_attr":            {"attr", "kind"},
 		"minimized":               {"attr", "level"},

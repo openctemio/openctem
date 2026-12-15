@@ -168,6 +168,10 @@ type Row struct {
 	Sync      SyncMode  `json:"sync,omitempty" yaml:"sync,omitempty"`
 	Winner    Winner    `json:"winner,omitempty" yaml:"winner,omitempty"`
 	Transform Transform `json:"transform,omitempty" yaml:"transform,omitempty"`
+	// Suggested marks a row the platform filled in from the field's name and
+	// type (FitToProject, SuggestRows) that the admin has not accepted or
+	// changed yet. It changes nothing in what is sent; the editor shows it.
+	Suggested bool `json:"suggested,omitempty" yaml:"suggested,omitempty"`
 }
 
 // Spec is one version of a mapping profile.

@@ -61,6 +61,50 @@ sequenceDiagram
   P-->>S: intent: in progress, reopen, fix claim, request accept or FP, suggest duplicate
 ```
 
+## Fitting a draft to the create screen
+
+A preset names common fields; a project's create screen may lack some and
+require others. `ticketmap.FitToProject` (`pkg/domain/ticketmap/fit.go`) fits a
+spec to the live metadata:
+
+- A row whose target field is not on the create screen is left out, with an
+  info issue `row_left_out` (params `field`, `issue_type`, `project`), so a
+  fresh draft never starts with `unknown_field` errors from the preset.
+- Each required field without a default and without an outbound row gets the
+  row `SuggestRows` proposes for it, marked `suggested: true`. The marker
+  changes nothing in what is sent; the editor shows a "Suggested" badge until
+  the admin accepts or edits the row. Every suggested row still goes through
+  `Validate`, which adds an info `suggested_row` (params `name`, `attr`).
+- `SuggestRows` matches field names after normalization (lower case, no
+  diacritics, `đ` to `d`) against English and Vietnamese words: severity / mức
+  độ, priority / ưu tiên (option fields from the severity), location / path /
+  url / vị trí / đường dẫn, source / nguồn, tool / scanner / công cụ, asset /
+  system / affected / application / hệ thống / ứng dụng / tài sản, due /
+  deadline / hạn xử lý, assignee / owner, CVSS, EPSS, CVE, CWE. A hint applies
+  only to a field shape its attribute fits (text, number, date, user, labels,
+  option) and only to catalog attributes (`LookupAttr`): nothing is invented.
+  There is no environment attribute, so an environment field stays
+  `required_unmapped`.
+- For an option field the value map is built by matching option names to the
+  enum values (severity levels: critical / nghiêm trọng / highest, high / cao,
+  medium / trung bình, low / thấp, info / thông tin / lowest; finding sources by
+  technique name). The longest matching phrase wins ("Rất cao" is critical). An
+  option field none of whose options match gets no suggestion. Unmatched values
+  go to the default (the option of the nearest level, or an "Other" / "Khác"
+  option), and `Validate` warns `value_map_default` (params `name`, `values`,
+  `value`) for a suggested row.
+
+Where it runs: `CreateProfile` from a preset (when the metadata can be read;
+the first version's note lists the rows left out), and `POST
+/{mapping_id}/suggest`, which takes the editor's unsaved spec (optional body
+`{spec}`, else the stored draft) and returns `{rows, spec, notes}` without
+saving. The editor's "Reload from Jira" applies the fitted `spec` as unsaved
+changes. In the problems list, `unknown_field` (and drift's `field_removed`)
+offers "Remove this row"; `required_unmapped` (and `new_required_field`)
+offers "Map this field", which adds the suggestion for that field or asks for
+the source attribute. Authorization is unchanged: suggest stays
+`integrations:read` and saves nothing; the profile is read tenant-scoped.
+
 ## Invariants
 
 - One profile per (tenant, integration, object kind, project, issue type); one open draft and one published
