@@ -12,6 +12,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/ticketlink"
 	"github.com/openctemio/openctem/server/pkg/domain/ticketmap"
+	"github.com/openctemio/openctem/server/pkg/httpsec"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/safetext"
 	"github.com/openctemio/openctem/server/pkg/weblink"
@@ -274,7 +275,7 @@ func (s *SyncService) SyncTaskIssue(ctx context.Context, tenantID, taskID shared
 	status := link.LastStatus
 	if handled, moved, err := s.syncTaskFromProfile(ctx, client, tenantID, task, link.ExternalKey, comment); handled {
 		if err != nil {
-			_ = s.links.RecordSync(ctx, tenantID, link.ID, link.LastStatus, safetext.SingleLine(err.Error(), 200), time.Now().UTC())
+			_ = s.links.RecordSync(ctx, tenantID, link.ID, link.LastStatus, linkSyncText(err), time.Now().UTC())
 			if isPermanent(err) {
 				// A mapping problem: retrying cannot help, and the state is
 				// recorded so the next pass does not try again until it moves.
@@ -300,7 +301,7 @@ func (s *SyncService) SyncTaskIssue(ctx context.Context, tenantID, taskID shared
 				return cerr
 			}
 		default:
-			_ = s.links.RecordSync(ctx, tenantID, link.ID, link.LastStatus, safetext.SingleLine(terr.Error(), 200), time.Now().UTC())
+			_ = s.links.RecordSync(ctx, tenantID, link.ID, link.LastStatus, linkSyncText(terr), time.Now().UTC())
 			return terr
 		}
 	} else if cerr := client.AddComment(ctx, link.ExternalKey, comment); cerr != nil && !isPermanent(cerr) {
@@ -520,4 +521,16 @@ func isTaskEcho(l *ticketlink.Link, jiraStatus string, now time.Time) bool {
 		return false
 	}
 	return now.Sub(*l.LastSyncedAt) <= ticketmap.EchoWindow
+}
+
+// linkSyncText is the sync note stored on a ticket link and shown to the
+// organization. A failure to reach the ticketing server is told in fixed
+// words (httpsec.ClassifyOutbound): its text names the address the platform
+// connected to. Other failures (a workflow or mapping problem) keep their
+// own sentence.
+func linkSyncText(err error) string {
+	if httpsec.IsConnectionFailure(err) {
+		return httpsec.ClassifyOutbound(err).Message
+	}
+	return safetext.SingleLine(err.Error(), 200)
 }

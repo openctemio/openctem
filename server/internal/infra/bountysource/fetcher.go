@@ -2,8 +2,9 @@
 // program publishes it (RFC-065 §14): HackerOne's researcher API
 // (structured scopes, with the researcher's own API token) or a scope file
 // on the program's own domain. Every request goes through the platform's
-// outbound guard (pkg/httpsec: no private, loopback or metadata address),
-// with a body limit and a timeout.
+// outbound guard (pkg/httpsec: no private, loopback or metadata address,
+// even in a private range the installation opened), with a body limit and
+// a timeout.
 package bountysource
 
 import (
@@ -40,9 +41,14 @@ type Fetcher struct {
 	apiBase string
 }
 
-// New returns a fetcher on the outbound guard.
+// New returns a fetcher on the outbound guard, public addresses only: a
+// scope file and the program API are published on the internet, and the
+// private ranges an operator opened for the installation's own integrations
+// never apply to a URL an organization typed (the file's lines become scope
+// items members read). The request context is never marked with
+// httpsec.WithInstancePrivate here.
 func New() *Fetcher {
-	return &Fetcher{client: httpsec.SafeHTTPClient(timeout), apiBase: DefaultAPIBase}
+	return &Fetcher{client: httpsec.RequestPolicyHTTPClient(timeout), apiBase: DefaultAPIBase}
 }
 
 // NewWithClient returns a fetcher on the given client and API base (tests).
@@ -68,10 +74,9 @@ func (f *Fetcher) get(ctx context.Context, rawURL, user, token string) ([]byte, 
 	switch {
 	case resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusGone:
 		return nil, ErrGone
-	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
-		return nil, fmt.Errorf("the source refused the credentials (%d)", resp.StatusCode)
 	case resp.StatusCode < 200 || resp.StatusCode > 299:
-		return nil, fmt.Errorf("the source answered %d", resp.StatusCode)
+		// The status only, never the body (httpsec.UpstreamStatusError).
+		return nil, httpsec.NewUpstreamStatusError(ctx, "scope source", resp.StatusCode, nil)
 	}
 	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBody+1))
 	if err != nil {
@@ -124,7 +129,7 @@ func (f *Fetcher) FetchAPI(ctx context.Context, handle, username, token string) 
 	}
 	var prog h1Program
 	if err := json.Unmarshal(body, &prog); err != nil {
-		return nil, false, fmt.Errorf("decode program: %w", err)
+		return nil, false, fmt.Errorf("%w: the program does not decode", bp.ErrSourceUnreadable)
 	}
 	open = prog.Data.Attributes.SubmissionState == "" || prog.Data.Attributes.SubmissionState == "open"
 
@@ -133,7 +138,7 @@ func (f *Fetcher) FetchAPI(ctx context.Context, handle, username, token string) 
 		// Only follow links on the API host (a response never sends the
 		// credentials elsewhere).
 		if !strings.HasPrefix(next, f.apiBase+"/") {
-			return nil, false, fmt.Errorf("the source linked outside its API")
+			return nil, false, fmt.Errorf("%w: the source linked outside its API", bp.ErrSourceUnreadable)
 		}
 		body, err := f.get(ctx, next, username, token)
 		if err != nil {
@@ -141,7 +146,7 @@ func (f *Fetcher) FetchAPI(ctx context.Context, handle, username, token string) 
 		}
 		var sc h1Scopes
 		if err := json.Unmarshal(body, &sc); err != nil {
-			return nil, false, fmt.Errorf("decode scopes: %w", err)
+			return nil, false, fmt.Errorf("%w: the scopes do not decode", bp.ErrSourceUnreadable)
 		}
 		for _, d := range sc.Data {
 			it := bp.ClassifyTyped(d.Attributes.AssetIdentifier, d.Attributes.AssetType)

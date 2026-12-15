@@ -27,11 +27,14 @@ import (
 // fetched. Never an address: the job and the organization learn the class,
 // not the platform's network.
 const (
-	// IssuerCauseBlockedAddress: the issuer's host resolves to an address
-	// the platform does not reach (a private address not opened, or one never
-	// reachable).
+	// IssuerCauseBlockedAddress is no longer produced (IssuerCauseDNS covers
+	// it); it stays for the records written before.
 	IssuerCauseBlockedAddress = "blocked_address"
-	// IssuerCauseDNS: the issuer's host name does not resolve.
+	// IssuerCauseDNS: the issuer's host name does not resolve to an address
+	// the platform connects to: it does not resolve, or it resolves to an
+	// address the outbound policy does not allow. One class on purpose: two
+	// would tell an organization which names exist inside the platform's
+	// network.
 	IssuerCauseDNS = "dns"
 	// IssuerCauseTLS: the issuer's certificate is not trusted, or TLS failed.
 	IssuerCauseTLS = "tls"
@@ -84,7 +87,7 @@ func IssuerCause(err error) string {
 	case errors.Is(err, oidc.ErrKeyNotFound):
 		return IssuerCauseKeyNotFound
 	case errors.Is(err, httpsec.ErrBlockedDestination):
-		return IssuerCauseBlockedAddress
+		return IssuerCauseDNS
 	case errors.Is(err, oidc.ErrIssuerMismatch):
 		return IssuerCauseIssuerMismatch
 	case errors.Is(err, oidc.ErrDiscoveryInvalid):
@@ -111,7 +114,7 @@ func IssuerUnavailableMessage(cause string) string {
 	case IssuerCauseBlockedAddress:
 		return "The platform could not fetch the CI provider's signing keys: the provider's host name resolves to an address the platform does not connect to (a private network address that is not opened). A platform administrator opens it under System > Private networks in the platform console." + retry
 	case IssuerCauseDNS:
-		return "The platform could not fetch the CI provider's signing keys: the provider's host name does not resolve from the platform. Check the issuer address in the trust configuration and the platform's DNS." + retry
+		return "The platform could not fetch the CI provider's signing keys: the provider's host name does not resolve to an address the platform connects to (the name does not resolve, or it resolves to a private network address that is not opened). Check the issuer address in the trust configuration and the platform's DNS; a platform administrator opens a private range under System > Private networks in the platform console." + retry
 	case IssuerCauseTLS:
 		return "The platform could not fetch the CI provider's signing keys: the provider's TLS certificate is not trusted by the platform (a private certificate authority, an expired certificate or another host name). A platform operator adds the certificate authority to the API server (a PEM bundle of the public roots and the private authority in SSL_CERT_FILE, or its directory added to SSL_CERT_DIR) and restarts it, or the provider's certificate is fixed." + retry
 	case IssuerCauseTimeout:
