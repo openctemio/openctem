@@ -24,6 +24,7 @@ or use OpenCTEM, see [docs.openctem.io](https://docs.openctem.io)
 - [CI/CD and releases](development/ci-cd.md), [docs snippets of a release](development/docs-snippets.md), [versioning and releases](architecture/versioning-and-releases.md), [version check](architecture/version-check.md), [versions manifest](architecture/versions-manifest.md), [sensor compatibility](architecture/sensor-compatibility.md), [signing keys](architecture/signing-keys.md), [keys and trust (installation key inventory)](architecture/keys-and-trust.md)
 - [Pre-commit and security tooling](development/pre-commit-security.md)
 - [Asset type registry](development/asset-type-registry.md), [relationship types](development/relationship-types.md)
+- [The first-day path of the docs as a test and a release gate](development/docs-path-e2e.md)
 - [Makefile reference](MAKEFILE.md), [Swagger annotations](SWAGGER_GUIDE.md)
 
 ## API
