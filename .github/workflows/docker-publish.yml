@@ -478,6 +478,11 @@ jobs:
         env:
           REF: ${{ env.REGISTRY }}/${{ matrix.name }}:${{ needs.prepare.outputs.version }}
         run: echo "digest=$(crane digest "$REF")" >> "$GITHUB_OUTPUT"
+      # The local action below lives in the repository: check out only it.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/actions
       # SLSA build provenance (this workflow, commit, runner) signed through
       # Sigstore and stored next to the image, so a consumer can check where and
       # from what an image was built, not only who signed it.
