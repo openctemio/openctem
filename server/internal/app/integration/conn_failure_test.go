@@ -26,7 +26,9 @@ func TestClassifyConnFailure(t *testing.T) {
 		{"unreadable (domain)", integrationdom.ErrCredentialsUnreadable, apierror.CodeIntegrationCredentialsUnreadable},
 		{"dial beats auth wrapper", errors.Join(scm.ErrAuthFailed, dial), apierror.CodeIntegrationUnreachable},
 		{"deadline", context.DeadlineExceeded, apierror.CodeIntegrationUnreachable},
-		{"blocked", errors.New(`host "metadata.internal" is blocked`), apierror.CodeIntegrationURLBlocked},
+		{"blocked", errors.New(`host "metadata.internal" is blocked`), apierror.CodeIntegrationUnreachable},
+		{"guard refusal", fmt.Errorf("ssrf guard: %w", httpsec.ErrBlockedDestination), apierror.CodeIntegrationUnreachable},
+		{"guard unresolvable", fmt.Errorf("ssrf guard: %w", httpsec.ErrUnresolvable), apierror.CodeIntegrationUnreachable},
 		{"401", &httpsec.UpstreamStatusError{Provider: "jira", Status: 401}, apierror.CodeIntegrationAuthFailed},
 		{"404 beats not-found wrapper", errors.Join(scm.ErrNotFound, &httpsec.UpstreamStatusError{Status: 403}), apierror.CodeIntegrationForbidden},
 		{"429", &httpsec.UpstreamStatusError{Status: 429}, apierror.CodeIntegrationRateLimited},
@@ -56,7 +58,8 @@ func TestClassifySendFailure(t *testing.T) {
 		"webhook returned status 401: {\"error\":\"bad token\"}": apierror.CodeIntegrationAuthFailed,
 		"webhook returned status 502: <html>":                    apierror.CodeIntegrationUpstreamError,
 		"send request failed: dial tcp 10.0.0.1:443: timeout":    apierror.CodeIntegrationUnreachable,
-		"blocked hostname: localhost":                            apierror.CodeIntegrationURLBlocked,
+		"blocked hostname: localhost":                            apierror.CodeIntegrationUnreachable,
+		"ssrf guard: host does not resolve":                      apierror.CodeIntegrationUnreachable,
 		"telegram said no":                                       apierror.CodeIntegrationTestFailed,
 	}
 	for text, want := range cases {

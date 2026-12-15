@@ -77,6 +77,8 @@ var (
 	ErrLFSPointer         = errors.New("the repository stores files in Git LFS, which rule sources do not support")
 	ErrTooManyFiles       = errors.New("the path holds more files than a rule source may")
 	ErrTooMuchContent     = errors.New("the path holds more content than a rule source may")
+	ErrFileTooLarge       = errors.New("a file is larger than a rule source file may be")
+	ErrHTTPSOnly          = errors.New("rule sources are fetched over https only")
 	ErrLowDisk            = errors.New("the server is low on free disk space and does not fetch repositories right now")
 )
 
@@ -188,7 +190,7 @@ func SnapshotGit(ctx context.Context, req GitRequest) (*GitSnapshot, error) {
 			return nil, fmt.Errorf("read %s: %w", name, err)
 		}
 		if req.MaxFile > 0 && blob.Size > req.MaxFile {
-			return nil, fmt.Errorf("%s is larger than %d bytes", name, req.MaxFile)
+			return nil, fmt.Errorf("%w: %s is larger than %d bytes", ErrFileTooLarge, name, req.MaxFile)
 		}
 		total += blob.Size
 		if req.MaxTotal > 0 && total > req.MaxTotal {
@@ -403,7 +405,7 @@ func checkRemote(ctx context.Context, rawURL string) error {
 		return nil
 	}
 	if !strings.HasPrefix(strings.ToLower(rawURL), "https://") {
-		return errors.New("rule sources are fetched over https only")
+		return ErrHTTPSOnly
 	}
 	if _, err := httpsec.ValidateURL(rawURL); err != nil {
 		return fmt.Errorf("the repository host is not allowed: %w", err)
