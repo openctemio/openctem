@@ -1691,8 +1691,9 @@ type ScopeCheckResult struct {
 	Message string            `json:"message,omitempty"`
 	Rule    *scopedom.RuleRef `json:"rule,omitempty"`
 	Fixes   []scopedom.Fix    `json:"fixes,omitempty"`
-	// Resolved: for zone_none, the private addresses the hostname resolved
-	// to (when the platform may show them).
+	// Resolved is never set: the platform does not tell what a name
+	// resolves to (its answer may come from its own network). Kept so
+	// older clients keep decoding the result.
 	Resolved []string `json:"resolved,omitempty"`
 	// Remedies: for a refused target, what a scan form can do about it,
 	// best first (run_on_tenant_sensor, verify_domain, lower_intensity,
@@ -1862,7 +1863,7 @@ func (h *ScopeHandler) CheckScope(w http.ResponseWriter, r *http.Request) {
 			// only, or no sensor of the organization can take the job).
 			ref.Message = res.Reason
 		}
-		item.Code, item.Message, item.Rule, item.Resolved = ref.Code, ref.Message, ref.Rule, res.Resolved
+		item.Code, item.Message, item.Rule = ref.Code, ref.Message, ref.Rule
 		item.Fixes = scopedom.FilterFixes(ref.Fixes, has)
 		out.Results = append(out.Results, item)
 	}
