@@ -83,7 +83,7 @@ spec:
           localhostProfile: openctem/sensor-seccomp.json
       containers:
         - name: sensor
-          image: ghcr.io/openctemio/sensor:v0.42.1
+          image: ghcr.io/openctemio/sensor:SENSOR_TAG
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
