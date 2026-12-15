@@ -362,7 +362,8 @@ function PolicySummary({ p }: { p: CIGatePolicy }) {
 /** The pipelines list filtered to repositories with their own gate settings. */
 export const OVERRIDES_LIST_HREF = '/ci-cd?overrides=1'
 
-function PolicyDialog({
+/** Add or edit one gate policy (exported for its test). */
+export function PolicyDialog({
   policy,
   overrideCounts,
   onClose,
@@ -530,6 +531,13 @@ function PolicyDialog({
             <Field
               label={t('scans.ci.gatePolicy.epss', 'EPSS threshold (0 to 1, optional)')}
               id="gp-epss"
+              // Save is off while the value is out of range: say so under
+              // the field, as the grace field does.
+              hint={
+                epssInvalid
+                  ? t('scans.ci.gatePolicy.epssInvalid', 'EPSS must be between 0 and 1')
+                  : undefined
+              }
             >
               <Input
                 id="gp-epss"

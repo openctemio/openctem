@@ -291,7 +291,13 @@ export function CICoverageView({ toolbarStart }: CICoverageViewProps) {
   const empty = !isLoading && !error && (s?.repositories ?? 0) === 0 && !q && !filter
   return (
     <PageStack>
-      {!empty && <MetricStrip loading={isLoading && !data} items={metrics} />}
+      {!empty && (
+        <MetricStrip
+          loading={isLoading && !data}
+          error={error && !data ? error : undefined}
+          items={metrics}
+        />
+      )}
       {data?.truncated && (
         <p className="text-sm text-muted-foreground">
           {t('scans.ci.coverage.truncated', 'Only the first 5,000 repositories are counted.')}

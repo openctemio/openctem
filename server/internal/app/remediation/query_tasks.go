@@ -21,6 +21,8 @@ import (
 	"slices"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/notifymsg"
+
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	queryapp "github.com/openctemio/openctem/server/internal/app/query"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
@@ -673,7 +675,7 @@ func (s *TaskService) suspend(ctx context.Context, t *remediationdom.Task, q *re
 		WithMetadata("from", string(remediationdom.AutoStateActive)).WithMetadata("to", string(remediationdom.AutoStateSuspended)).
 		WithMetadata("reason", string(reason)))
 	if reason != remediationdom.AutoReasonOwnerRemoved {
-		s.notifyQueryOwner(ctx, t, q, fmt.Sprintf("Auto include of task '%s' was suspended (%s). Open the task to resume it.", t.Title, reason),
+		s.notifyQueryOwner(ctx, t, q, fmt.Sprintf("Auto include of task '%s' was suspended (%s). Open the task to resume it.", t.Title, notifymsg.Words(string(reason))),
 			notificationdom.Msg("remediation.query_suspended", "task", t.Title,
 				"reason", notificationdom.Msg("remediation.query_reason."+safeReasonSegment(string(reason)))))
 	}

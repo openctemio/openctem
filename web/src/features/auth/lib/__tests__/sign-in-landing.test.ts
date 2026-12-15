@@ -7,7 +7,12 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('next/headers', () => ({ cookies: vi.fn() }))
 
 import { continueHref, landingHref } from '../continue-href'
-import { landingFor, type MembershipRow } from '../sign-in-landing'
+import {
+  landingFor,
+  pendingTenantsFor,
+  pendingTenantsFromSignIn,
+  type MembershipRow,
+} from '../sign-in-landing'
 
 const ORG = '0b1e2c3d-0000-4000-8000-000000000001'
 
@@ -32,6 +37,65 @@ describe('landingFor', () => {
     const got = landingFor([row(), row({ id: 'b' }), row({ id: 'c', blocked_reason: 'suspended' })])
     expect(got.kind).toBe('choose')
     expect(got.kind === 'choose' && got.open.map((r) => r.id)).toEqual([ORG, 'b'])
+  })
+})
+
+describe('pendingTenantsFor', () => {
+  // The picker offered a suspended organization like the others; choosing it
+  // only led back to the suspension page. The list keeps the mark.
+  it('marks an organization the platform suspended, and only that one', () => {
+    const got = pendingTenantsFor([
+      row({ admission: 'open' }),
+      row({ id: 'b', admission: 'ORGANIZATION_SUSPENDED' }),
+      row({ id: 'c', admission: 'MFA_ENROLLMENT_REQUIRED' }),
+    ])
+    expect(got.map((o) => [o.id, 'organization_suspended' in o])).toEqual([
+      [row().id, false],
+      ['b', true],
+      ['c', false],
+    ])
+    // Nothing but what the picker shows goes into the cookie.
+    expect(Object.keys(got[0]).sort()).toEqual(['id', 'name', 'role', 'slug'])
+  })
+})
+
+// UX-389: right after sign-in the picker left the suspended organization
+// out (4), and listed it marked after "Open another organization" (5).
+describe('pendingTenantsFromSignIn', () => {
+  const open = [
+    { id: 'a', slug: 'a', name: 'A', role: 'owner' },
+    { id: 'b', slug: 'b', name: 'B', role: 'member' },
+  ]
+
+  it('lists a suspended organization too, marked, after the ones that open', () => {
+    const got = pendingTenantsFromSignIn(open, [
+      { id: 's', slug: 's', name: 'S', role: 'member', organization_suspended: true },
+    ])
+    expect(got).toEqual([
+      ...open,
+      { id: 's', slug: 's', name: 'S', role: 'member', organization_suspended: true },
+    ])
+  })
+
+  it('is the list the picker gets when it is opened later', () => {
+    const later = pendingTenantsFor([
+      row({ id: 'a', slug: 'a', name: 'A', role: 'owner', admission: 'open' }),
+      row({ id: 'b', slug: 'b', name: 'B', role: 'member', admission: 'open' }),
+      row({ id: 's', slug: 's', name: 'S', role: 'member', admission: 'ORGANIZATION_SUSPENDED' }),
+    ])
+    const atSignIn = pendingTenantsFromSignIn(open, [
+      { id: 's', slug: 's', name: 'S', role: 'member', organization_suspended: true },
+    ])
+    expect(atSignIn).toEqual(later)
+  })
+
+  it('does not list a suspended or ended membership, and carries nothing else', () => {
+    const got = pendingTenantsFromSignIn(
+      [{ ...open[0], deletion_due_at: '2027-01-01T00:00:00Z' } as (typeof open)[number]],
+      [{ id: 'm', slug: 'm', name: 'M', role: 'member' }]
+    )
+    expect(got).toEqual([open[0]])
+    expect(pendingTenantsFromSignIn(open, undefined)).toEqual(open)
   })
 })
 

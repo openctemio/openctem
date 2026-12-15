@@ -57,6 +57,7 @@ import {
   type Role,
   type RoleMember,
 } from '@/features/access-control'
+import { permissionKind } from '../lib/permission-kind'
 import { AddMemberToRoleDialog } from './add-member-to-role-dialog'
 import { RoleCapabilities } from './role-capabilities'
 import { isAdminBypassRole } from '../lib/authz-reference'
@@ -71,6 +72,8 @@ interface RoleDetailSheetProps {
   onOpenChange: (open: boolean) => void
   onEdit?: (role: Role) => void
   onDelete?: (role: Role) => void
+  /** The tab the sheet opens on (the permissions when not given). */
+  initialTab?: RoleTab
 }
 
 type RoleTab = 'permissions' | 'features' | 'members'
@@ -110,31 +113,6 @@ const permissionTypeConfig: Record<
   },
 }
 
-function getPermissionType(permissionId: string): 'read' | 'write' | 'delete' {
-  // Extract the action (last part after the last colon)
-  // Permission format: {module}:{subfeature}:{action}
-  const action = permissionId.split(':').pop() || ''
-
-  if (action === 'delete' || action === 'remove') return 'delete'
-  if (
-    [
-      'write',
-      'create',
-      'update',
-      'manage',
-      'assign',
-      'trigger',
-      'cancel',
-      'schedule',
-      'invite',
-      'bulk',
-      'export',
-    ].includes(action)
-  )
-    return 'write'
-  return 'read'
-}
-
 const formatDate = (dateString: string) => {
   return localeFormatDate(new Date(dateString), {
     year: 'numeric',
@@ -149,12 +127,16 @@ export function RoleDetailSheet({
   onOpenChange,
   onEdit,
   onDelete,
+  initialTab,
 }: RoleDetailSheetProps) {
   const {
     members: roleMembers,
     isLoading: isLoadingMembers,
     mutate: mutateMembers,
   } = useRoleMembers(role?.id || null)
+  // People holding the role only through a team: not on the member list, but
+  // counted wherever the role's members are counted (the list says the same).
+  const teamOnlyMembers = role?.team_members_count ?? 0
   const { modules: permissionModules, isLoading: isLoadingModules } = useTenantPermissionModules()
 
   // UI state
@@ -175,7 +157,15 @@ export function RoleDetailSheet({
       : demoteTo === 'viewer'
         ? t('org.role.viewer', 'Viewer')
         : ''
-  const [activeTab, setActiveTab] = useState<RoleTab>('permissions')
+  const [activeTab, setActiveTab] = useState<RoleTab>(
+    open && initialTab ? initialTab : 'permissions'
+  )
+  // Opened on a named tab (the delete dialog leads to the members).
+  const [wasOpen, setWasOpen] = useState(open)
+  if (open !== wasOpen) {
+    setWasOpen(open)
+    if (open && initialTab) setActiveTab(initialTab)
+  }
 
   // Reset state when sheet closes
   const handleOpenChange = (open: boolean) => {
@@ -297,7 +287,7 @@ export function RoleDetailSheet({
     const stats = { read: 0, write: 0, delete: 0, total: 0 }
     for (const permModule of groupedPermissions) {
       for (const perm of permModule.permissions) {
-        const type = getPermissionType(perm.id)
+        const type = permissionKind(perm)
         stats[type as keyof typeof stats]++
         stats.total++
       }
@@ -366,7 +356,7 @@ export function RoleDetailSheet({
       label: (
         <>
           {t('org.roleDetail.tabMembers', 'Members')}
-          {!isLoadingMembers && <TabsCount value={roleMembers.length} />}
+          {!isLoadingMembers && <TabsCount value={roleMembers.length + teamOnlyMembers} />}
         </>
       ),
     },
@@ -382,6 +372,7 @@ export function RoleDetailSheet({
         header={
           <DetailHeader
             title={roleDisplayName(t, role)}
+            titleFallback={t('org.rolesPage.untitled', 'Untitled role')}
             badges={
               <>
                 {role.is_system ? (
@@ -554,7 +545,7 @@ export function RoleDetailSheet({
                               )}
                               <div className="flex flex-wrap gap-1.5">
                                 {module.permissions.map((permission) => {
-                                  const cfg = permissionTypeConfig[getPermissionType(permission.id)]
+                                  const cfg = permissionTypeConfig[permissionKind(permission)]
                                   return (
                                     <Tooltip key={permission.id}>
                                       <TooltipTrigger asChild>
@@ -601,7 +592,7 @@ export function RoleDetailSheet({
         {activeTab === 'members' && (
           <DetailSection
             title={t('org.roleDetail.membersTitle', 'Members')}
-            count={isLoadingMembers ? undefined : roleMembers.length}
+            count={isLoadingMembers ? undefined : roleMembers.length + teamOnlyMembers}
             actions={
               isTeamRole ? undefined : (
                 <Button size="sm" onClick={() => setAddMemberDialogOpen(true)}>
@@ -619,6 +610,18 @@ export function RoleDetailSheet({
                 )}{' '}
                 <Link href="/settings/members" className="underline underline-offset-2">
                   {t('org.roles.openMembers', 'Open the Members page')}
+                </Link>
+              </p>
+            )}
+            {teamOnlyMembers > 0 && (
+              <p className="text-sm text-muted-foreground" data-testid="role-team-holders">
+                {t(
+                  'org.roleDetail.teamHolders',
+                  '{count, plural, one {# person holds this role through a team and is not listed here.} other {# people hold this role through teams and are not listed here.}} Their access changes on the team.',
+                  { count: teamOnlyMembers }
+                )}{' '}
+                <Link href="/settings/teams" className="underline underline-offset-2">
+                  {t('org.roleDetail.openTeams', 'Open Teams')}
                 </Link>
               </p>
             )}
@@ -641,7 +644,9 @@ export function RoleDetailSheet({
                 title={
                   memberSearchQuery
                     ? t('org.roleDetail.noMemberMatch', 'No members match your search')
-                    : t('org.roleDetail.noMembers', 'No members with this role')
+                    : teamOnlyMembers > 0
+                      ? t('org.roleDetail.noDirectMembers', 'Nobody has this role directly')
+                      : t('org.roleDetail.noMembers', 'No members with this role')
                 }
                 card={false}
               />

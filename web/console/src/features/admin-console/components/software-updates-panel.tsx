@@ -16,6 +16,7 @@ import { importReleaseFeed, setVersionCheckEnabled } from '../api/use-version-ch
 import { Switch } from '@/components/ui/switch'
 import type { ReleaseFeedAdvisory, VersionCheckErrorCode, VersionCheckStatus } from '../types'
 import { formatDate } from '@/lib/app-locale'
+import { EmptyState } from '@/features/shared/components/empty-state'
 
 /** The largest file the API accepts (releasefeed.MaxBundleBytes). */
 export const MAX_RELEASE_FEED_BYTES = 256 * 1024
@@ -138,6 +139,15 @@ export function SoftwareUpdatesPanel({ status, canImport, onChanged }: Props) {
   }
 
   const errorText = (code: VersionCheckErrorCode) => t(`admin.versionCheck.error.${code}`)
+  // The server reports a code from the list above, but an older or newer
+  // server may send other text: show a generic sentence, never a missing key.
+  const lastErrorText = (value: string) =>
+    ERROR_CODES.has(value)
+      ? errorText(value as VersionCheckErrorCode)
+      : t(
+          'admin.versionCheck.error.unknown',
+          'The last check failed. Check the connection to the release feed and try again.'
+        )
 
   // A component the console has no name for (a product added later) shows
   // its id.
@@ -302,7 +312,9 @@ export function SoftwareUpdatesPanel({ status, canImport, onChanged }: Props) {
                   <Field label={t('admin.versionCheck.lastCheck', 'Last check')}>
                     {status.last_attempt_at && <RelativeTime date={status.last_attempt_at} />}
                     {status.last_error && (
-                      <span className="block text-destructive">{errorText(status.last_error)}</span>
+                      <span className="block text-destructive">
+                        {lastErrorText(status.last_error)}
+                      </span>
                     )}
                   </Field>
                 )}
@@ -424,12 +436,14 @@ export function SoftwareUpdatesPanel({ status, canImport, onChanged }: Props) {
         </CardHeader>
         <CardContent>
           {(status.components ?? []).length === 0 ? (
-            <p className="text-muted-foreground text-sm">
-              {t(
-                'admin.versionCheck.components.none',
-                'No release information yet: the versions this release was built with apply, and they may be outdated.'
+            <EmptyState
+              card={false}
+              title={t('admin.versionCheck.components.none', 'No release information yet')}
+              description={t(
+                'admin.versionCheck.components.noneHint',
+                'The versions this release was built with apply, and they may be outdated.'
               )}
-            </p>
+            />
           ) : (
             <ul className="divide-y text-sm">
               {(status.components ?? []).map((c) => {

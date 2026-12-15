@@ -1,7 +1,7 @@
 'use client'
 
 import * as React from 'react'
-import { ClipboardCheck, FileUp, Inbox, Lock, SearchX, type LucideIcon } from 'lucide-react'
+import { ClipboardCheck, FileUp, Inbox, Lock, SearchX, Users, type LucideIcon } from 'lucide-react'
 import Link from '@/components/link'
 import { Button } from '@/components/ui/button'
 import { useTranslation } from '@/context/i18n-provider'
@@ -9,12 +9,16 @@ import { EmptyState } from '@/features/shared/components/empty-state'
 import type { FindingsEmptyKind } from '../lib/empty-kind'
 import { PRACTICE_VIEW_TEXT, practiceLabelKey, type PracticeView } from '../lib/practice'
 import { formatNumber } from '@/lib/app-locale'
+import { useScopedEmptyText, type DataReach } from '@/features/shared/hooks/use-scoped-empty'
 
 interface FindingsEmptyStateProps {
   kind: FindingsEmptyKind
   /** Findings in the page's scope that the filters and search hide, when known. */
   hiddenCount?: number
-  /** Name of the state being viewed (Open, Fixed...), for the "hidden" sentence. */
+  /**
+   * Name of the state being viewed (Open, Fixed...), for the "hidden"
+   * sentence; left out when every state is shown.
+   */
   stateLabel?: string
   /** Filters the person applied (chips and facets), not counting search. */
   filterCount: number
@@ -32,6 +36,8 @@ interface FindingsEmptyStateProps {
   denial?: string
   /** The chosen practice, for its first run (`practice_nothing`). */
   practice?: PracticeView
+  /** How far the person's reach goes: a narrow reach changes why the list is empty. */
+  reach?: DataReach
 }
 
 /**
@@ -53,8 +59,12 @@ export function FindingsEmptyState({
   onSearchAllStates,
   denial,
   practice,
+  reach,
 }: FindingsEmptyStateProps) {
   const { t } = useTranslation()
+  // Only a person in no team gets the scoped words here: a team member keeps
+  // the first-run actions their permissions allow.
+  const scoped = useScopedEmptyText('findings', reach === 'no_team' ? reach : undefined)
 
   // A practice with nothing yet: what it covers and the one action that brings
   // it in (the sentence stays without the permission to import).
@@ -116,6 +126,11 @@ export function FindingsEmptyState({
     )
   }
 
+  // Nothing is shared with this person: say so, and offer no way to create.
+  if (kind === 'nothing' && scoped) {
+    return <Body kind={kind} icon={Users} title={scoped.title} description={scoped.description} />
+  }
+
   // First run: the first way to bring findings in that the viewer may use is
   // the filled button.
   if (kind === 'nothing') {
@@ -163,6 +178,36 @@ export function FindingsEmptyState({
   if (hasSearch) reasons.push(t('findings.empty.bySearch', 'your search'))
   const reasonText = reasons.join(` ${t('findings.empty.and', 'and')} `)
   const canClear = filterCount > 0 || hasSearch
+  // The sentence never opens with the bare number ("403 all findings are
+  // hidden" read like error 403): it says that all of them are hidden.
+  const hiddenVars = {
+    count: formatNumber(hiddenCount ?? 0),
+    state: (stateLabel ?? '').toLowerCase(),
+    reasons: reasonText,
+  }
+  const hiddenText = stateLabel
+    ? hiddenCount === 1
+      ? t(
+          'findings.empty.hiddenOne',
+          'The only {state} finding is hidden by {reasons}.',
+          hiddenVars
+        )
+      : t(
+          'findings.empty.hidden',
+          'All {count} {state} findings are hidden by {reasons}.',
+          hiddenVars
+        )
+    : hiddenCount === 1
+      ? t(
+          'findings.empty.hiddenOneAnyState',
+          'The only finding is hidden by {reasons}.',
+          hiddenVars
+        )
+      : t(
+          'findings.empty.hiddenAnyState',
+          'All {count} findings are hidden by {reasons}.',
+          hiddenVars
+        )
 
   return (
     <Body
@@ -171,11 +216,7 @@ export function FindingsEmptyState({
       title={t('findings.empty.noMatchTitle', 'No findings match')}
       description={
         typeof hiddenCount === 'number' && hiddenCount > 0 && reasonText
-          ? t('findings.empty.hidden', '{count} {state} findings are hidden by {reasons}.', {
-              count: formatNumber(hiddenCount),
-              state: (stateLabel ?? '').toLowerCase(),
-              reasons: reasonText,
-            })
+          ? hiddenText
           : t(
               'findings.empty.noMatchHint',
               'Nothing in this view matches. Widen the view to see more.'

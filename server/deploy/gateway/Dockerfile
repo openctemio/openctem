@@ -42,7 +42,7 @@ RUN printf '%s\n' 'package main' \
 # The upgrade runs in its own stage and the patched root filesystem is copied
 # into one layer: a RUN on top of the base would keep the old OpenSSL in the
 # base layer and add the new one beside it (+12 MB per image).
-FROM alpine:3.24@sha256:f59abe656b692d901e184be3445e084786602108599d2a51d229c0f5a48c71bf AS alpine-patched
+FROM alpine:3.25@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc AS alpine-patched
 RUN apk upgrade --no-cache
 
 FROM scratch

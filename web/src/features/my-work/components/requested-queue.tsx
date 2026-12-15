@@ -78,11 +78,14 @@ export function RequestedQueue({
     setBusy(a.id)
     try {
       await cancelApproval(a.id)
-      toast.success(t('findings.approvals.toast.canceled', 'Approval request canceled'))
+      toast.success(t('findings.approvals.toast.canceled', 'Approval request withdrawn'))
       await Promise.all([onChanged(), refreshPendingApprovalCount()])
     } catch (err) {
       toast.error(
-        getErrorMessage(err, t('findings.approvals.toast.cancelFailed', 'Failed to cancel request'))
+        getErrorMessage(
+          err,
+          t('findings.approvals.toast.cancelFailed', 'The request could not be withdrawn')
+        )
       )
     } finally {
       setBusy(null)
@@ -105,6 +108,7 @@ export function RequestedQueue({
         }
         shown={rows.length}
         total={total}
+        moreHref="/findings/approvals"
       >
         {rows.length === 0 ? (
           empty

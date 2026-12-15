@@ -4,6 +4,8 @@
 
 import { useCallback } from 'react'
 import { useTranslation } from '@/context/i18n-provider'
+import { EmptyCell } from '@/features/shared/components/empty-cell'
+import { EmptyDue } from '@/features/shared/components/empty-due'
 import { useOwnerNames } from '@/features/remediation-hub/api/use-owner-names'
 import { cn } from '@/lib/utils'
 import { ProgressCell } from '@/features/shared/components/progress-cell'
@@ -59,7 +61,7 @@ export function CampaignDue({
 }) {
   const { t, locale } = useTranslation()
   if (!campaign.due_date) {
-    return <span className="text-muted-foreground">{t('remediationCampaigns.due.none')}</span>
+    return <EmptyDue />
   }
   const late = isLate(campaign)
   const days = daysUntil(campaign.due_date)
@@ -129,11 +131,7 @@ export function FindingsProgress({
 }) {
   const { t } = useTranslation()
   if (!summary.findings) {
-    return (
-      <span className="text-muted-foreground" aria-label={t('remediationCampaigns.progress.none')}>
-        —
-      </span>
-    )
+    return <EmptyCell title={t('remediationCampaigns.progress.none')} />
   }
   return (
     <ProgressCell
@@ -166,7 +164,7 @@ export function CampaignTasksCell({
   const { t } = useTranslation()
   const n = summary.tasks
   if (n === 0 && summary.hidden_tasks === 0) {
-    return <span className="text-muted-foreground">{t('remediationCampaigns.tasks.noneYet')}</span>
+    return <EmptyCell title={t('remediationCampaigns.tasks.noneYetTitle', 'No tasks yet')} />
   }
   const count = t(`remediationCampaigns.tasks.count.${n === 1 ? 'one' : 'other'}`, undefined, {
     count: n,

@@ -63,7 +63,7 @@ func (r *SharedFleetRepository) ListSharedSensors(ctx context.Context) ([]sensor
 			tools pq.StringArray
 			seen  sql.NullTime
 		)
-		if err := rows.Scan(&id, &s.Name, &s.Region, &s.Status, &s.Health, &s.Version, &tools,
+		if err := scanNullAsZero(rows, &id, &s.Name, &s.Region, &s.Status, &s.Health, &s.Version, &tools,
 			&s.CurrentJobs, &s.MaxJobs, &seen, &s.CreatedAt); err != nil {
 			return nil, fmt.Errorf("scan shared sensor: %w", err)
 		}
@@ -161,7 +161,7 @@ func scanSharedJob(row interface{ Scan(...any) error }, extra ...any) (sensorapp
 	)
 	dest := append([]any{&id, &tid, &j.TenantName, &j.Type, &j.Tool, &j.Status, &sensorID, &j.SensorName,
 		&j.CreatedAt, &started, &completed}, extra...)
-	if err := row.Scan(dest...); err != nil {
+	if err := scanNullAsZero(row, dest...); err != nil {
 		return j, err
 	}
 	var err error
@@ -246,7 +246,7 @@ func (r *SharedFleetRepository) GetSharedJob(ctx context.Context, id shared.ID) 
 // GetSharedSensorStateForPlatform returns an instance sensor's name and status.
 func (r *SharedFleetRepository) GetSharedSensorStateForPlatform(ctx context.Context, id shared.ID) (string, string, error) {
 	var name, status string
-	err := r.db.QueryRowContext(ctx, `SELECT name, status FROM sensors WHERE id = $1 AND scope = 'instance'`, id.String()).Scan(&name, &status)
+	err := scanNullAsZero(r.db.QueryRowContext(ctx, `SELECT name, status FROM sensors WHERE id = $1 AND scope = 'instance'`, id.String()), &name, &status)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", "", fmt.Errorf("%w: shared sensor not found", shared.ErrNotFound)
 	}

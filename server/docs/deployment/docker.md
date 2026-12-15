@@ -19,6 +19,7 @@ deploy OpenCTEM with Docker Compose or the all-in-one image, follow
 | `server/docker-compose.dev.yml` | The API in the `development` target, source bind-mounted |
 | `server/deploy/docker-compose.yml` | The supported Compose deployment: gateway (one HTTPS port), web, API, PostgreSQL and Redis with TLS, and the one-shot `datastore-tls`, `db-roles` and `migrate` services |
 | `server/deploy/backup.sh` | Backup (`backup`), restore check (`verify`) and restore (`restore <dir> --yes`) of that stack; encrypts with age when `BACKUP_AGE_RECIPIENT` is set (decrypt with `BACKUP_AGE_IDENTITY`) |
+| `server/deploy/openctem` | Operator commands: `relay-command`, and `recovery-kit create`, `verify <kit>` (restore drill), `extract <kit> <dir>` ([recovery kit](recovery-kit.md)) |
 | `server/deploy/docker-compose.backup.yml` | Optional overlay: WAL archiving and scheduled full/differential backups to S3-compatible storage, an SFTP host or a local path ([guide](backup-and-restore.md)) |
 | `server/deploy/gateway/` | Gateway Caddyfile, TLS modes, entrypoint and `smoke-test.sh`. `planes.caddy` is generated from the API's plane table: do not edit it by hand |
 | `deploy/allinone/` | The all-in-one image (`ghcr.io/openctemio/openctem`): API, web, platform console and gateway in one container |
@@ -141,7 +142,9 @@ never a prompt:
 ```bash
 ./install.sh --yes --host ctem.example.com \
   --admin-email admin@example.com --backup-admin-email breakglass@example.com \
-  --credentials-file /root/openctem-first-admin.txt
+  --credentials-file /root/openctem-first-admin.txt \
+  --recovery-kit-out /root/openctem-recovery-kit.age \
+  --recovery-passphrase-file /root/recovery-passphrase.txt
 ```
 
 What it does, and what it refuses:
@@ -156,9 +159,10 @@ What it does, and what it refuses:
 | Signatures | Every release image of the file set is verified keyless (`docker-publish.yml` at the image's tag; the bundled sensor against the sensor repository's workflow at its tag) in a cosign container pinned by digest: nothing to install, no volume or Docker socket mounted. After the pull, each image's digest must equal the verified one. A failed check stops the install. An image override (`API_IMAGE` and the like) is refused: the release identity cannot vouch for it. `--no-verify` skips the check, says so in capitals and prints the `cosign verify` command of every image. Postgres and Redis are the official images, pulled by tag and not signed by this project. |
 | Start | `docker compose pull`, `docker compose run --rm --no-deps api -check-config` (skipped while the API runs: it checked the same configuration at its start), `docker compose up -d`, then a deadline (`--timeout`, default 900 s) for the gateway to turn healthy (it waits for the API, web and console). On a failure it names the service and prints the one `docker compose logs` command that shows why. Then it requests `/login` through the gateway. |
 | First administrator | `bootstrap-admin` as before: the administrators' one-time credentials are shown once, on the terminal. Without a terminal it needs `--credentials-file`, a new file written mode 0600 (read it, then delete it); without either it refuses before changing anything. A later run does not repeat it (`.install-state`). `--org-name` and `--org-owner-email` also create the first organization. |
+| Recovery kit | One file encrypted with age to a recovery passphrase, with what a restore needs besides the database: `.env` (`APP_ENCRYPTION_KEY`, `FINGERPRINT_KEY` and the other secrets), the job signer's key, the gateway and sensor CAs and the backup `cipher_pass` (which the installer creates). At a terminal it asks the passphrase twice (not echoed) and the file name (default `~/openctem-recovery-kit-<host>-<date>.age`, mode 0600, never over an existing file), writes the kit once the stack is healthy, shows its 6-character check code and asks for it back; it cannot be skipped. Without a terminal: `--recovery-kit-out` and `--recovery-passphrase-file`; without them the install writes no kit and ends with one warning in capitals. A later run does not repeat it. Details, the restore drill and restore: [recovery kit](recovery-kit.md). |
 | Sensor | With the bundled sensor, the summary shows whether it enrolled. |
 | Feed relay sensor | Optional, not started by the installer: `docker-compose.relay-sensor.yml` adds a container from the sensor's `-relay` image (no tools) that only relays the signed feeds for a platform without outbound access. Add it to `COMPOSE_FILE` in `.env` and run `./install.sh` (or `docker compose up -d`) again; its enrollment token is `SENSOR_RELAY_ENROLLMENT_TOKEN`. It is designated as a relay when it enrolls (a new install starts in relay mode; an existing one chooses Relay under Console > System > Feed delivery). A relay on another host: `./openctem relay-command` prints one block to paste there. |
-| Summary | The app and console URLs, the CA certificate to trust (built-in CA), where `.env` is and the reminder to back up `APP_ENCRYPTION_KEY`, and the day-2 commands. It never prints a secret. |
+| Summary | The app and console URLs, the CA certificate to trust (built-in CA), where `.env` and the recovery kit are (or the warning that no kit was written), and the day-2 commands. It never prints a secret. |
 
 Every other `.env` setting can be given for a new `.env` with `--set
 NAME=VALUE` (also `./setup.sh --set`), for example a port other than 443:

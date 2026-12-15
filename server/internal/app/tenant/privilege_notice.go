@@ -30,7 +30,7 @@ func (s *TenantService) NotifyPrivilegeIncreaseMsg(ctx context.Context, tenantID
 // notifyPrivilegeIncrease is NotifyPrivilegeIncrease with the language-neutral
 // form of what (nil leaves the English text only).
 func (s *TenantService) notifyPrivilegeIncrease(ctx context.Context, tenantID, userID shared.ID, what string, whatMsg *notificationdom.Message) {
-	who := userID.String()
+	who := "A member"
 	if s.userInfoProvider != nil {
 		if name, err := s.userInfoProvider.GetUserNameByID(ctx, userID); err == nil && name != "" {
 			who = name

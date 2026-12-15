@@ -53,7 +53,7 @@ describe('LabelChips on one line', () => {
     expect(screen.queryByText('Nginx')).toBeNull()
     expect(
       screen.getByRole('button', {
-        name: '3 more labels: Nginx, Elementor:3.2, Google Tag Manager',
+        name: 'labels, 3 more: Nginx, Elementor:3.2, Google Tag Manager',
       })
     ).toHaveTextContent('+3')
     expect(row).toHaveAttribute('data-folded', '3')
@@ -72,7 +72,7 @@ describe('LabelChips on one line', () => {
     // 240 is short of all four (252): "+N" (40) and three 60 px chips with their gaps fit.
     expect(screen.getByText('Elementor:3.2')).toBeInTheDocument()
     expect(screen.queryByText('Google Tag Manager')).toBeNull()
-    expect(screen.getByRole('button', { name: /^1 more labels/ })).toHaveTextContent('+1')
+    expect(screen.getByRole('button', { name: /^labels, 1 more/ })).toHaveTextContent('+1')
   })
 
   it('keeps room for "Add label" so a chip never sits under it', () => {
@@ -102,7 +102,7 @@ describe('LabelChips on one line', () => {
     rowWidth = 100
     render(<LabelChips labels={labels} />)
     expect(screen.getByText('HSTS')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /^3 more labels/ })).toHaveTextContent('+3')
+    expect(screen.getByRole('button', { name: /^labels, 3 more/ })).toHaveTextContent('+3')
     const first = document.querySelector('[data-fit-key="HSTS"]')!
     expect(first.className).toContain('min-w-0')
     expect(first.className).not.toContain('shrink-0')
@@ -112,7 +112,7 @@ describe('LabelChips on one line', () => {
     rowWidth = 91
     render(<LabelChips labels={labels} />)
     expect(screen.queryByText('HSTS')).toBeNull()
-    expect(screen.getByRole('button', { name: /^4 more labels/ })).toHaveTextContent('+4')
+    expect(screen.getByRole('button', { name: /^labels, 4 more/ })).toHaveTextContent('+4')
   })
 
   it('measures every chip whole before it folds (a cut first chip is not its width)', () => {
@@ -191,7 +191,7 @@ describe('ChipLine', () => {
     expect(screen.getByText('a.example.com')).toBeInTheDocument()
     expect(screen.queryByText('b.example.com')).toBeNull()
     expect(
-      screen.getByRole('button', { name: '6 more names: b.example.com, c.example.com' })
+      screen.getByRole('button', { name: 'names, 6 more: b.example.com, c.example.com' })
     ).toHaveTextContent('+6')
   })
 

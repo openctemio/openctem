@@ -1507,9 +1507,17 @@ not a gate. The owner also decided that self-hosted code hosts may be claimed wh
   - A managed entry refuses tier, expiry, reason, discovery, activate, deactivate and delete through scope
     (`409 CI_TRUST_MANAGED`). To keep one repository out, add an exclusion.
   - An existing entry a person deletes is recorded on the link and is never created again by the trust.
+  - **Covered patterns.** A pattern that a wider pattern of the same trust covers (`<host>/team/*` covers
+    `<host>/team/sub/app`) gets no entry of its own: the sync reports it as `covered` with the covering pattern,
+    and the trust card shows it as "Inside `<host>/team/*`". An entry the trust created for it earlier is retired
+    only once the covering entry existed before that sync and is in effect, so the repository never leaves scope;
+    the next sync, or the trust's next verified pipeline run, retires it. An entry a person made for it is linked
+    and kept as before, and a link recording a person's deletion stays. When the wider pattern leaves the trust,
+    the same sync creates (or links) the narrower entry before the wider one retires. Exclusions are unaffected.
 - **Evidence.** The first verified, tenant-bound pipeline run under a pattern is recorded (time, run, repository,
   owner id) and shown on the trust and the entry. A legacy-audience run never counts. A run never creates an entry;
-  it may only link an existing equal one.
+  it may only link an existing equal one. A run from a repository under a covered pattern is recorded on the
+  covering pattern, whose entry is the one in scope.
 - **Opt-in governance.** The scope setting `ci_scope_requires_proof` (default off) keeps new managed entries
   inactive until such a run.
 - **Audit.** Each entry a trust adds, puts into effect after its first verified run, or retires is recorded as a

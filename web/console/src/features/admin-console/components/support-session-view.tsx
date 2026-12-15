@@ -50,6 +50,8 @@ import {
   useSupportFindings,
   useSupportOverview,
 } from '../api/use-admin-support'
+import { BreakText } from '@/features/shared/components/break-text'
+import { EmptyState } from '@/features/shared/components/empty-state'
 
 export interface SupportSessionState {
   id: string
@@ -232,9 +234,7 @@ function FindingsTab({ session, onEnded }: { session: SupportSessionState; onEnd
       ) : isLoading && !data ? (
         <Skeleton className="h-40 w-full" />
       ) : rows.length === 0 ? (
-        <p className="py-6 text-center text-sm text-muted-foreground">
-          {t('admin.support.noFindings', 'No findings match.')}
-        </p>
+        <EmptyState card={false} title={t('admin.support.noFindings', 'No findings match')} />
       ) : (
         <div>
           <Table>
@@ -333,7 +333,9 @@ function FindingDetail({
           )}
           {data.rule_id && (
             <DetailField label={t('admin.support.rule', 'Rule')}>
-              <code className="text-code break-all">{data.rule_id}</code>
+              <code className="text-code [overflow-wrap:anywhere]">
+                <BreakText>{data.rule_id}</BreakText>
+              </code>
             </DetailField>
           )}
           {data.cve_id && (
@@ -354,8 +356,8 @@ function FindingDetail({
           )}
           {data.file_path && (
             <DetailField label={t('admin.support.location', 'Location')} full>
-              <code className="text-code break-all">
-                {`${data.file_path}${data.start_line ? `:${data.start_line}` : ''}`}
+              <code className="text-code [overflow-wrap:anywhere]">
+                <BreakText>{`${data.file_path}${data.start_line ? `:${data.start_line}` : ''}`}</BreakText>
               </code>
             </DetailField>
           )}
@@ -420,9 +422,7 @@ function AssetsTab({ session, onEnded }: { session: SupportSessionState; onEnded
       ) : isLoading && !data ? (
         <Skeleton className="h-40 w-full" />
       ) : rows.length === 0 ? (
-        <p className="py-6 text-center text-sm text-muted-foreground">
-          {t('admin.support.noAssets', 'No assets match.')}
-        </p>
+        <EmptyState card={false} title={t('admin.support.noAssets', 'No assets match')} />
       ) : (
         <div>
           <Table>

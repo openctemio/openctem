@@ -107,9 +107,9 @@ const REVIEWED = new Set([
   'features/account/components/account-shell.tsx|Link|href={item.url}',
   "features/account/components/account-shell.tsx|Link|href={organizationName === undefined ? ACCOUNT_HOME_PATH : '/account'}",
   // Exception batch source link: batchSourceHref() is a fixed same-origin path (/vulnerabilities or
-  // /remediation/tasks) with the id or CVE ids passed through encodeURIComponent.
-  'features/findings/components/group-exceptions-panel.tsx|Link|href={batchSourceHref(row.original)}',
-  'features/findings/components/group-exceptions-panel.tsx|Link|href={batchSourceHref(batch)}',
+  // /remediation/tasks) with the id or CVE ids passed through encodeURIComponent; href and sourceHref hold its result.
+  'features/findings/components/group-exceptions-panel.tsx|Link|href={href}',
+  'features/findings/components/group-exceptions-panel.tsx|Link|href={sourceHref}',
   // Asset group page: findingsHref() is a fixed same-origin /findings prefix with the group id encoded and a severity from a fixed list.
   'app/(dashboard)/(discovery)/assets/groups/[id]/page.tsx|NextLink|href={findingsHref(severity)}',
   // Attack surface asset-type rows: typeHref() is a fixed same-origin /assets prefix with the type passed through encodeURIComponent.

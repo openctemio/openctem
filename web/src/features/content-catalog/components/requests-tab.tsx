@@ -159,7 +159,7 @@ export function RequestsTab({
       setCanceling(req.id)
       try {
         await cancelRequest(req.id)
-        toast.success(t('contentCatalog.request.canceled', 'Request canceled'))
+        toast.success(t('contentCatalog.request.canceled', 'Request withdrawn'))
         refresh()
       } catch (err) {
         toast.error(
@@ -264,7 +264,7 @@ export function RequestsTab({
                   onClick={() => void cancel(req)}
                 >
                   {canceling === req.id && <Loader2 className="size-4 animate-spin" aria-hidden />}
-                  {t('contentCatalog.request.cancel', 'Cancel request')}
+                  {t('contentCatalog.request.cancel', 'Withdraw request')}
                 </Button>
               )}
             </div>

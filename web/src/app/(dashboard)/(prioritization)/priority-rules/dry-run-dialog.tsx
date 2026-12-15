@@ -60,6 +60,8 @@ export interface DryRunResult {
   /** The tenant's open findings; above `cap` the counts are a sample. */
   open_findings: number
   matched: number
+  /** Matches whose class would really change (an older server omits it: then `matched`). */
+  changed?: number
   /** Matches a platform floor (KEV / validated ⇒ at least P1) keeps above the rule's class. */
   floored: number
   capped: boolean
@@ -82,13 +84,25 @@ type FetchState =
   | { status: 'error'; message: string | null }
   | { status: 'done'; result: DryRunResult }
 
+/**
+ * The preview as the last step of creating a rule: the person sees what the
+ * rule changes, then saves it switched off or creates it active.
+ */
+export interface DryRunDecision {
+  saving: boolean
+  onSaveInactive: () => void
+  onCreateActive: () => void
+}
+
 interface DryRunDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   rule: DryRunRule | null
+  /** Given when the preview is shown before a new rule is created. */
+  decision?: DryRunDecision
 }
 
-export function DryRunDialog({ open, onOpenChange, rule }: DryRunDialogProps) {
+export function DryRunDialog({ open, onOpenChange, rule, decision }: DryRunDialogProps) {
   const { t } = useTranslation()
   const [state, setState] = useState<FetchState>({ status: 'idle' })
 
@@ -142,10 +156,15 @@ export function DryRunDialog({ open, onOpenChange, rule }: DryRunDialogProps) {
             })}
           </DialogTitle>
           <DialogDescription>
-            {t(
-              'prioritization.dryRun.description',
-              'Preview the findings this rule would re-classify. No changes are applied.'
-            )}
+            {decision
+              ? t(
+                  'prioritization.dryRun.beforeCreate',
+                  'This is what the rule changes as soon as it is active. Nothing is saved yet.'
+                )
+              : t(
+                  'prioritization.dryRun.description',
+                  'Preview the findings this rule would re-classify. No changes are applied.'
+                )}
           </DialogDescription>
         </DialogHeader>
 
@@ -184,8 +203,24 @@ export function DryRunDialog({ open, onOpenChange, rule }: DryRunDialogProps) {
 
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
-            {t('prioritization.dryRun.close', 'Close')}
+            {decision
+              ? t('prioritization.dryRun.back', 'Back to the rule')
+              : t('prioritization.dryRun.close', 'Close')}
           </Button>
+          {decision && (
+            <>
+              <Button
+                variant="outline"
+                disabled={decision.saving}
+                onClick={decision.onSaveInactive}
+              >
+                {t('prioritization.dryRun.saveInactive', 'Save as inactive')}
+              </Button>
+              <Button disabled={decision.saving} onClick={decision.onCreateActive}>
+                {t('prioritization.dryRun.createActive', 'Create and activate')}
+              </Button>
+            </>
+          )}
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -217,6 +252,11 @@ function ResultView({ result, targetClass }: { result: DryRunResult; targetClass
   const { t } = useTranslation()
   const { evaluated, open_findings, matched, floored, capped, cap, sample, would_be_distribution } =
     result
+  // Only real changes count: a match already at the rule's class moves nothing.
+  const changed = result.changed ?? matched
+  const unchanged = Math.max(matched - changed, 0)
+  // Open findings that could not be evaluated (no asset, or a class set by hand).
+  const notEvaluated = Math.max(open_findings - evaluated, 0)
 
   // Nothing to evaluate — no open findings were in scope at all.
   if (evaluated === 0) {
@@ -245,7 +285,7 @@ function ResultView({ result, targetClass }: { result: DryRunResult; targetClass
           {t('prioritization.dryRun.impact', 'Impact')}
         </div>
         <div className="flex items-baseline gap-2">
-          <span className="text-figure tabular-nums">{matched}</span>
+          <span className="text-figure tabular-nums">{changed}</span>
           <span className="text-muted-foreground text-sm">
             {t(
               'prioritization.dryRun.matchedOf',
@@ -269,13 +309,28 @@ function ResultView({ result, targetClass }: { result: DryRunResult; targetClass
           </p>
         ) : (
           <p className="text-muted-foreground mt-2 text-xs">
-            {t(
-              'prioritization.dryRun.wholeTenant',
-              'All {total} open findings of the organization were evaluated.',
-              { total: open_findings }
-            )}
+            {notEvaluated > 0
+              ? t(
+                  'prioritization.dryRun.wholeTenantSkipped',
+                  '{evaluated, plural, one {The # open finding that can be evaluated was checked} other {All # open findings that can be evaluated were checked}}. {skipped, plural, one {# more was not: it has} other {# more were not: they have}} no asset or a priority set by hand.',
+                  { evaluated, skipped: notEvaluated }
+                )
+              : t(
+                  'prioritization.dryRun.wholeTenant',
+                  'All {total} open findings of the organization were evaluated.',
+                  { total: evaluated }
+                )}
           </p>
         )}
+        {unchanged > 0 ? (
+          <p className="text-muted-foreground mt-1 text-xs" data-testid="dry-run-unchanged">
+            {t(
+              'prioritization.dryRun.unchanged',
+              '{count, plural, one {# more matching finding already has this priority and does not change.} other {# more matching findings already have this priority and do not change.}}',
+              { count: unchanged }
+            )}
+          </p>
+        ) : null}
         {floored > 0 ? (
           <p className="text-muted-foreground mt-1 text-xs">
             {t(
@@ -310,12 +365,16 @@ function ResultView({ result, targetClass }: { result: DryRunResult; targetClass
       <div className="space-y-2">
         <div className="flex items-center justify-between text-sm font-medium">
           <span>{t('prioritization.dryRun.samples', 'Sample findings')}</span>
-          {sample.length < matched ? (
+          {sample.length < changed ? (
             <span className="text-muted-foreground text-xs font-normal">
-              {t('prioritization.dryRun.sampleShowing', 'Showing {shown} of {matched} matches', {
-                shown: sample.length,
-                matched,
-              })}
+              {t(
+                'prioritization.dryRun.sampleShowingChanges',
+                'Showing {shown} of {count, plural, one {# change} other {# changes}}',
+                {
+                  shown: sample.length,
+                  count: changed,
+                }
+              )}
             </span>
           ) : null}
         </div>
@@ -346,10 +405,15 @@ function ResultView({ result, targetClass }: { result: DryRunResult; targetClass
           </ul>
         ) : (
           <p className="text-muted-foreground rounded-md border border-dashed p-4 text-center text-sm">
-            {t(
-              'prioritization.dryRun.noMatch',
-              'No findings match this rule, so nothing would be reclassified.'
-            )}
+            {matched > 0
+              ? t(
+                  'prioritization.dryRun.noChange',
+                  'Every matching finding already has this priority, so nothing would change.'
+                )
+              : t(
+                  'prioritization.dryRun.noMatch',
+                  'No findings match this rule, so nothing would be reclassified.'
+                )}
           </p>
         )}
       </div>

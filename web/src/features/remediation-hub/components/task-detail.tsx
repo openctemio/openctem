@@ -105,6 +105,7 @@ import { TaskFindingDrawer } from './task-finding-drawer'
 import { TaskRowStatus } from './task-row-status'
 import { nextWorkFinding, positionOf, stepFinding } from '../lib/task-nav'
 import type { FindingStatus } from '@/features/findings/types'
+import { EmptyState } from '@/features/shared/components/empty-state'
 
 const MEMBER_PAGE = 200
 
@@ -390,6 +391,10 @@ export function TaskDetail({ taskId }: { taskId: string }) {
         title={t('remediationHub.detail.loadError')}
         error={error}
         onRetry={() => void mutate()}
+        back={{
+          href: '/remediation/tasks',
+          label: t('remediationHub.detail.backToTasks', 'Back to tasks'),
+        }}
       />
     )
   }
@@ -635,9 +640,11 @@ export function TaskDetail({ taskId }: { taskId: string }) {
                   ) : !members.data ? (
                     <Skeleton className="m-3 h-40" />
                   ) : rows.length === 0 ? (
-                    <p className="text-muted-foreground p-4 text-sm">
-                      {t('remediationHub.detail.noFindings')}
-                    </p>
+                    <EmptyState
+                      card={false}
+                      title={t('remediationHub.detail.noFindings')}
+                      description={t('remediationHub.detail.noFindingsHint')}
+                    />
                   ) : (
                     <VirtualRows
                       rows={rows}

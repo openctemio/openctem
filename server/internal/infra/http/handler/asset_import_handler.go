@@ -80,6 +80,7 @@ func (h *AssetImportHandler) ImportCSV(w http.ResponseWriter, r *http.Request) {
 	// A row that sets a tag a rule reads needs the permission of that rule.
 	guard := func(tags []string) error {
 		if _, refusal := checkTagChange(r.Context(), h.tagGovernor, tenantID, nil, tags); refusal != nil {
+			refusal.logUnreadable(h.logger, tenantID)
 			return fmt.Errorf("%s", refusal.message)
 		}
 		return nil

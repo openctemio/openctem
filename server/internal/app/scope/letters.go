@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/notifymsg"
+
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
 
 	scopedom "github.com/openctemio/openctem/server/pkg/domain/scope"
@@ -170,7 +172,7 @@ func (ls *LetterService) Revoke(ctx context.Context, tenantID, id, by shared.ID)
 	if ls.notify != nil {
 		n, _ := ls.repo.CountEntries(ctx, tenantID, id)
 		ls.notify(ctx, tenantID, "Authorization letter revoked",
-			fmt.Sprintf("%s: %d scope entries naming it no longer authorize scans", l.Title, n),
+			fmt.Sprintf("%s: scope entries naming it no longer authorize scans (%s)", l.Title, notifymsg.Counted(n, "entry", "entries")),
 			notificationdom.Msg("scope.letter_revoked", "letter", l.Title, "count", n))
 	}
 	return l, nil

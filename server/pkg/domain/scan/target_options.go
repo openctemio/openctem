@@ -97,6 +97,7 @@ func (s *Scan) SetTargetOptions(o TargetOptions) error {
 	// was saved without a choice (it sweeps; a new scan with a range gets
 	// liveness instead, see the scan service).
 	s.TargetOptions = o
+	s.settingSupplied("target_options")
 	s.UpdatedAt = time.Now()
 	return nil
 }

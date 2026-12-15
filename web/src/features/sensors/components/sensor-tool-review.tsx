@@ -4,6 +4,7 @@ import { useId, useState } from 'react'
 import { AlertTriangle, Check, Download, Info } from 'lucide-react'
 
 import { Button } from '@/components/ui/button'
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { useTranslation } from '@/context/i18n-provider'
 import { DetailField, DetailFieldGrid } from '@/features/shared'
 import type { Sensor } from '@/lib/api/sensor-types'
@@ -170,14 +171,24 @@ export function SensorFirstReport({
           <DetailField label={t('sensors.review.host', 'Host')}>
             <span className="flex flex-col gap-0.5">
               <span className="break-words">
-                {sensor.hostname || t('sensors.review.notReported', 'Not reported')}
+                {sensor.hostname || (
+                  <EmptyCell
+                    title={t('sensors.review.noHost', 'The sensor has not reported its host name')}
+                  />
+                )}
               </span>
               {platform && <span className="text-xs text-muted-foreground">{platform}</span>}
             </span>
           </DetailField>
           <DetailField label={t('sensors.review.version', 'Version')}>
             <span className="flex flex-col gap-0.5 tabular-nums">
-              <span>{version ?? t('sensors.review.notReported', 'Not reported')}</span>
+              <span>
+                {version ?? (
+                  <EmptyCell
+                    title={t('sensors.review.noVersion', 'The sensor has not reported its version')}
+                  />
+                )}
+              </span>
               {sdk && (
                 <span className="text-xs text-muted-foreground">
                   {t('sensors.review.sdk', 'SDK {version}', { version: sdk })}
@@ -196,14 +207,23 @@ export function SensorFirstReport({
                 )}
               </span>
             ) : (
-              t('sensors.review.notReported', 'Not reported')
+              <EmptyCell
+                title={t('sensors.review.noProtocol', 'The sensor has not reported its protocol')}
+              />
             )}
           </DetailField>
           <DetailField label={t('sensors.review.capacity', 'Capacity')}>
             <span className="tabular-nums">
-              {slots != null && slots > 0
-                ? t('sensors.review.slots', '{count} jobs at once', { count: slots })
-                : t('sensors.review.notReported', 'Not reported')}
+              {slots != null && slots > 0 ? (
+                t('sensors.review.slots', '{count} jobs at once', { count: slots })
+              ) : (
+                <EmptyCell
+                  title={t(
+                    'sensors.review.noCapacity',
+                    'The sensor has not reported its job slots'
+                  )}
+                />
+              )}
             </span>
           </DetailField>
         </DetailFieldGrid>

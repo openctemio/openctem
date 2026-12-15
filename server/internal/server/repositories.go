@@ -114,6 +114,7 @@ type Repositories struct {
 	RemediationCampaign       *postgres.RemediationCampaignRepository
 	RemediationCampaignTicket *postgres.RemediationCampaignTicketRepository
 	TicketLink                *postgres.TicketLinkRepository
+	AssetRouteGroups          *postgres.AssetRouteGroupReader
 	RemediationTask           *postgres.RemediationTaskRepository
 	WorkItemSubscription      *postgres.WorkItemSubscriptionRepository
 	RemediationOwnerAccess    *postgres.RemediationOwnerAccessRepository
@@ -121,6 +122,7 @@ type Repositories struct {
 	TicketMapping             *postgres.TicketMappingRepository
 	ImportMapping             *postgres.ImportMappingRepository
 	TicketCreatePolicy        *postgres.TicketCreatePolicyRepository
+	TicketRoute               *postgres.TicketRouteRepository
 	FindingRemediationKey     *postgres.FindingRemediationKeyRepository
 
 	// Business Units
@@ -525,6 +527,7 @@ func newRepositories(db *postgres.DB) *Repositories {
 		RemediationCampaign:       postgres.NewRemediationCampaignRepository(db),
 		RemediationCampaignTicket: postgres.NewRemediationCampaignTicketRepository(db),
 		TicketLink:                postgres.NewTicketLinkRepository(db),
+		AssetRouteGroups:          postgres.NewAssetRouteGroupReader(db),
 		RemediationTask:           postgres.NewRemediationTaskRepository(db),
 		WorkItemSubscription:      postgres.NewWorkItemSubscriptionRepository(db),
 		RemediationOwnerAccess:    postgres.NewRemediationOwnerAccessRepository(db),
@@ -532,6 +535,7 @@ func newRepositories(db *postgres.DB) *Repositories {
 		TicketMapping:             postgres.NewTicketMappingRepository(db),
 		ImportMapping:             postgres.NewImportMappingRepository(db),
 		TicketCreatePolicy:        postgres.NewTicketCreatePolicyRepository(db),
+		TicketRoute:               postgres.NewTicketRouteRepository(db),
 		FindingRemediationKey:     postgres.NewFindingRemediationKeyRepository(db),
 
 		// Business Units

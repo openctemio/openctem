@@ -94,6 +94,33 @@ describe('CITrustScopeEntries', () => {
     await waitFor(() => expect(onChanged).toHaveBeenCalled())
   })
 
+  it('shows a pattern a wider one covers as inside it, without a seen badge or a warning', () => {
+    const covered = {
+      ...base,
+      scope_entries: [
+        {
+          pattern: 'git.example.com/team/*',
+          scope_target_id: 's1',
+          seen_at: '2026-10-15T01:00:00Z',
+          seen_repository: 'git.example.com/team/sub/app',
+        },
+        { pattern: 'git.example.com/team/sub/app', covered_by: 'git.example.com/team/*' },
+      ],
+    } as CITrustConfig
+    render(<CITrustScopeEntries config={covered} />)
+    const badge = screen.getByTestId('ci-trust-scope-covered')
+    expect(badge.textContent).toBe('Inside git.example.com/team/*')
+    expect(badge.getAttribute('title')).toContain('Already in scope through git.example.com/team/*')
+    // Only the wide pattern carries the evidence; the covered one is not
+    // "not seen" and not "could not be added".
+    expect(screen.getAllByText('Seen in a verified pipeline')).toHaveLength(1)
+    expect(screen.queryByText('No verified pipeline yet')).toBeNull()
+    expect(screen.queryByText(/could not be added/)).toBeNull()
+    expect(
+      screen.getByRole('link', { name: 'git.example.com/team/sub/app' }).getAttribute('href')
+    ).toBe('/scope?search=git.example.com%2Fteam%2F*')
+  })
+
   it('says a disabled trust adds nothing', () => {
     render(<CITrustScopeEntries config={{ ...base, enabled: false }} />)
     expect(screen.getByTestId('ci-trust-scope-off').textContent).toContain('disabled')

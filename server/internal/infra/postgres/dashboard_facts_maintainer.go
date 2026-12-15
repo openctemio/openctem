@@ -369,8 +369,8 @@ func (r *DashboardFactsRepository) RequestRebuild(ctx context.Context, tenantID 
 		return time.Time{}, fmt.Errorf("request dashboard rebuild: %w", err)
 	}
 	var last time.Time
-	if err := r.db.QueryRowContext(ctx,
-		`SELECT rebuild_requested_at FROM dash_fact_status WHERE tenant_id = $1`, tenantID.String()).Scan(&last); err != nil {
+	if err := scanNullAsZero(r.db.QueryRowContext(ctx,
+		`SELECT rebuild_requested_at FROM dash_fact_status WHERE tenant_id = $1`, tenantID.String()), &last); err != nil {
 		return time.Time{}, fmt.Errorf("read dashboard rebuild request: %w", err)
 	}
 	return time.Time{}, &dashboardfact.TooSoonError{RetryAt: last.Add(interval)}

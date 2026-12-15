@@ -5,6 +5,7 @@ import { enTranslate, type Translate } from './translate'
 const REASON_KEYS: Record<string, string> = {
   platform_unavailable: 'scans.missed.reason.platformUnavailable',
   once_grace_exceeded: 'scans.missed.reason.onceGraceExceeded',
+  settings_unreadable: 'scans.missed.reason.settingsUnreadable',
 }
 
 /** The reason in words; an unknown code reads as the generic reason. */

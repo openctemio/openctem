@@ -1,5 +1,6 @@
 'use client'
 
+import { HealthStatus } from '@/components/ui/health-status'
 import { useEffect, useMemo, useState } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Main } from '@/components/layout'
@@ -15,7 +16,6 @@ import {
   SettingsBlock,
   SettingsSection,
 } from '@/features/shared'
-import { Badge } from '@/components/ui/badge'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
@@ -57,6 +57,7 @@ import { usePermissions } from '@/lib/permissions'
 import { useTranslation } from '@/context/i18n-provider'
 import { ExtensionSlot } from '@/lib/extension/slot'
 import { formatDate } from '@/lib/app-locale'
+import { BreakText } from '@/features/shared/components/break-text'
 
 function scimOwnerOnlyReason(tr: ReturnType<typeof useTranslation>['t']): string {
   return tr(
@@ -72,12 +73,12 @@ function isActive(t: ScimToken): boolean {
 function StatusBadge({ t }: { t: ScimToken }) {
   const { t: tr } = useTranslation()
   if (t.status === 'expired') {
-    return <Badge variant="outline">{tr('settings.scim.status.expired', 'Expired')}</Badge>
+    return <HealthStatus state="down" label={tr('settings.scim.status.expired', 'Expired')} />
   }
   if (!isActive(t)) {
-    return <Badge variant="secondary">{tr('settings.scim.status.revoked', 'Revoked')}</Badge>
+    return <HealthStatus state="off" label={tr('settings.scim.status.revoked', 'Revoked')} />
   }
-  return <Badge variant="outline">{tr('settings.scim.status.active', 'Active')}</Badge>
+  return <HealthStatus state="ok" label={tr('settings.scim.status.active', 'Active')} />
 }
 
 // ─────────────────────────────────────────────────────────
@@ -204,7 +205,9 @@ function RevealTokenDialog({ value, onClose }: { value: string; onClose: () => v
         </DialogHeader>
         <DialogBody>
           <div className="bg-muted flex items-center gap-2 rounded-md p-3">
-            <code className="flex-1 break-all text-xs">{value}</code>
+            <code className="flex-1 [overflow-wrap:anywhere] text-xs">
+              <BreakText>{value}</BreakText>
+            </code>
             <Button
               size="icon"
               variant="ghost"
@@ -259,7 +262,9 @@ function ScimEndpointCard() {
     >
       <SettingsBlock>
         <div className="flex min-w-0 items-center gap-2">
-          <code className="min-w-0 flex-1 break-all text-dense">{baseURL || '…'}</code>
+          <code className="min-w-0 flex-1 [overflow-wrap:anywhere] text-dense">
+            <BreakText>{baseURL || '…'}</BreakText>
+          </code>
           <Button
             size="icon"
             variant="ghost"

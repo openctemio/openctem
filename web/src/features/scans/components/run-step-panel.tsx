@@ -15,6 +15,7 @@ import { runResultHelp } from '../lib/run-display'
 import { RunTasksTable } from './run-tasks-table'
 import { StepFailureHelp, StepOutcome } from './code-help'
 import { FAILURE_FIX, SENSOR_TEXT_CODES } from '../lib/placement-help'
+import { formatNumber } from '@/lib/app-locale'
 
 const PREVIEW_LIMIT = 20
 
@@ -155,7 +156,7 @@ export function RunStepPanel({
             {outputs.map(([type, count]) => (
               <li key={type} className="flex justify-between">
                 <span>{type.replace(/_/g, ' ')}</span>
-                <span className="tabular-nums">{count}</span>
+                <span className="tabular-nums">{formatNumber(count)}</span>
               </li>
             ))}
           </ul>

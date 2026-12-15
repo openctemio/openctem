@@ -10,6 +10,11 @@ export interface CanSelfRegister {
   viaInvitation: boolean
   /** The provider list is still loading and there is no invitation. */
   isLoading: boolean
+  /**
+   * Sign-up is closed but the installation takes access requests: every place
+   * that would offer sign-up offers "Request access" instead.
+   */
+  canRequestAccess: boolean
 }
 
 /**
@@ -22,8 +27,10 @@ export interface CanSelfRegister {
 export function useCanSelfRegister(returnTo: string | null | undefined): CanSelfRegister {
   const viaInvitation = isInvitationReturnTo(returnTo)
   const { data, isLoading } = useAuthProviders()
+  const canRegister = canSelfRegister(data?.registration_enabled, returnTo)
   return {
-    canRegister: canSelfRegister(data?.registration_enabled, returnTo),
+    canRegister,
+    canRequestAccess: !canRegister && data?.request_access === true,
     viaInvitation,
     isLoading: !viaInvitation && isLoading && !data,
   }

@@ -36,7 +36,7 @@ doing, and ends with one Settings entry:
 
 On a settings page the sidebar shows the settings rail instead (sections with
 `rail: 'settings'`), led by "Back to console" (the last console page outside
-the rail, same-origin only): General (Configuration, Legal), Sign-in and
+the rail, same-origin only): General (Configuration, Keys and trust, Private networks, Legal), Sign-in and
 sign-up (Sign-up, Social login, CAPTCHA, Admin sign-in), Organizations
 (Limits, Two-factor), Scanning (Scan approval, Scan identification, Platform
 scanning), Notifications (E-mail, Alerts), AI (AI provider). The palette lists
@@ -135,6 +135,24 @@ import a signed bundle, publish an instance package, revoke a version. The
 listing reads the instance catalog only, never an organization's private
 packages or installations. The program feed admin routes were removed
 (no console page used them).
+
+## Keys and trust
+
+Settings > General > Keys and trust (`GET /api/v1/admin/keys`, any role holding
+`platform.settings.read`, `internal/app/keyinventory`) lists the
+installation's keys, certificates and signature roots, read-only: the job
+signer's keys and root, the sensor CA, the platform CA, the pairing and
+content signing keys, the template keys, the organizations' SAML
+certificates, the encryption and fingerprint keys and the keys derived from
+the encryption key. Each row shows what it is for in plain words, where it
+comes from (generated, set on the server, set in a console, derived from the
+encryption key), its expiry and a status (healthy, expires soon, expired,
+unknown); the detail overlay adds the algorithm, public key ids or
+fingerprints, the server setting and how many sensors follow it. The
+encryption key, the fingerprint key and the leaked-credential key show a lock
+and the reason they are never rotated. No key material or secret value is
+ever returned. Rotate and revoke actions are planned. Design and the full
+list: [keys-and-trust.md](keys-and-trust.md).
 
 ## Configuration page
 
@@ -386,7 +404,10 @@ unavailable, end their console sessions from the console and change the
 roster with `bootstrap-admin` on the server. Resetting an administrator's
 console second factor needs another super admin too: an administrator who lost
 their authenticator signs in with a recovery code, or the operator re-creates
-the account with `bootstrap-admin -force` on the server.
+the account with `bootstrap-admin -force` on the server. Recovery codes
+(Security > Keys, "Generate recovery codes") work on every console, also one
+without security keys (`ADMIN_PUBLIC_URL` and `APP_URL` empty); the second
+sign-in step offers "recovery code" once the administrator holds unused ones.
 A new authenticator entry is labeled with the console host (for example
 "OpenCTEM Admin (admin.example.com)", from `ADMIN_PUBLIC_URL`) so entries of two
 installations differ; existing entries keep their label and secret.

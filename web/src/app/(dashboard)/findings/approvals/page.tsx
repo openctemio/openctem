@@ -47,8 +47,8 @@ import { FINDING_STATUS_CONFIG, type FindingStatus } from '@/features/findings/t
 import { FindingStatusBadge } from '@/features/findings/components/finding-status-badge'
 import { ApprovalFindingLink } from '@/features/findings/components/approval-finding-link'
 import { useListParams } from '@/hooks/use-list-params'
+import { RequesterCell } from '@/features/findings/components/approval-requester-cell'
 import {
-  approvalRequester,
   approvalTabCounts,
   canCancelApproval,
   isOwnApproval,
@@ -78,15 +78,8 @@ const APPROVAL_STATUS_LABELS: Record<ApprovalStatus, string> = {
   pending: 'Pending',
   approved: 'Approved',
   rejected: 'Rejected',
-  canceled: 'Canceled',
+  canceled: 'Withdrawn',
   expired: 'Expired',
-}
-
-/** English fallbacks for the platform actors that request changes. */
-const APPROVAL_ACTOR_LABELS: Record<string, string> = {
-  ai_triage: 'AI triage',
-  vex: 'VEX statement',
-  ticket: 'Linked ticket',
 }
 
 /**
@@ -110,6 +103,7 @@ function parseApprovalLens(raw: string): ApprovalLens {
  * Model or member input: plain text, capped, bidi-isolated.
  */
 function JustificationCell({ approval, lines = 1 }: { approval: ApiApproval; lines?: 1 | 2 }) {
+  const { t } = useTranslation()
   const text = toDisplayText(approval.justification, 500)
   return (
     // In a row the text takes the room the column has and never widens it
@@ -127,14 +121,23 @@ function JustificationCell({ approval, lines = 1 }: { approval: ApiApproval; lin
         // none). A phone card gets two lines. The full text is the title.
         data-cut-tooltip=""
         className={cn(
-          'text-sm text-muted-foreground [unicode-bidi:isolate]',
+          'text-sm text-muted-foreground [unicode-bidi:isolate] empty:hidden',
           lines === 1 ? 'min-w-8 flex-1 truncate' : 'line-clamp-2 break-words'
         )}
-        title={text}
+        title={text || undefined}
       >
         {/* On a card, with no column header over it, the note is quoted: the
-            requester's words, never a bare value ("False") of unclear meaning. */}
-        {lines === 2 ? <q>{text}</q> : text}
+            requester's words, never a bare value ("False") of unclear meaning.
+            No reason: the row shows the empty mark, the card leaves it out. */}
+        {text ? (
+          lines === 2 ? (
+            <q>{text}</q>
+          ) : (
+            text
+          )
+        ) : lines === 1 ? (
+          <EmptyCell title={t('findings.approvals.noJustification', 'No reason given')} />
+        ) : null}
       </span>
     </div>
   )
@@ -151,59 +154,6 @@ function RelativeTime({ value, locale }: { value: string; locale: string }) {
       {formatTimeAgo(value, locale)}
     </time>
   )
-}
-
-function RequesterCell({
-  approval,
-  currentUserId,
-  inline = false,
-}: {
-  approval: ApiApproval
-  currentUserId: string | undefined
-  /** In a facts line: the line's own size. */
-  inline?: boolean
-}) {
-  const { t } = useTranslation()
-  const who = approvalRequester(approval, currentUserId)
-  // In a card's facts line a bare name ("You", "Alice") says nothing about
-  // its role there: the fact is the whole phrase.
-  if (inline) {
-    if (who.kind === 'you') {
-      return <span>{t('findings.approvals.requestedByYou', 'Requested by you')}</span>
-    }
-    const name =
-      who.kind === 'actor'
-        ? t(`findings.approvals.actor.${who.actor}`, APPROVAL_ACTOR_LABELS[who.actor] ?? who.actor)
-        : who.kind === 'member'
-          ? who.name
-          : t('findings.approvals.requesterFormer', 'Former member')
-    return <span>{t('findings.approvals.requestedBy', 'Requested by {name}', { name })}</span>
-  }
-  switch (who.kind) {
-    case 'actor':
-      return (
-        <span className={cn(!inline && 'text-sm', 'text-muted-foreground')}>
-          {t(
-            `findings.approvals.actor.${who.actor}`,
-            APPROVAL_ACTOR_LABELS[who.actor] ?? who.actor
-          )}
-        </span>
-      )
-    case 'you':
-      return (
-        <span className={cn(!inline && 'text-sm', 'font-medium')}>
-          {t('findings.approvals.requesterYou', 'You')}
-        </span>
-      )
-    case 'member':
-      return <span className={cn(!inline && 'text-sm')}>{who.name}</span>
-    default:
-      return (
-        <span className={cn(!inline && 'text-sm', 'text-muted-foreground')}>
-          {t('findings.approvals.requesterFormer', 'Former member')}
-        </span>
-      )
-  }
 }
 
 // ============================================
@@ -327,12 +277,15 @@ export default function ApprovalsPage() {
     setActionInProgress(selectedApproval.id)
     try {
       await triggerCancel()
-      announce(t('findings.approvals.toast.canceled', 'Approval request canceled'))
-      toast.success(t('findings.approvals.toast.canceled', 'Approval request canceled'))
+      announce(t('findings.approvals.toast.canceled', 'Approval request withdrawn'))
+      toast.success(t('findings.approvals.toast.canceled', 'Approval request withdrawn'))
       await mutate()
     } catch (err) {
       toast.error(
-        getErrorMessage(err, t('findings.approvals.toast.cancelFailed', 'Failed to cancel request'))
+        getErrorMessage(
+          err,
+          t('findings.approvals.toast.cancelFailed', 'The request could not be withdrawn')
+        )
       )
     } finally {
       setActionInProgress(null)
@@ -459,7 +412,7 @@ export default function ApprovalsPage() {
               },
               {
                 id: 'cancel',
-                label: t('findings.approvals.action.cancel', 'Cancel request'),
+                label: t('findings.approvals.action.cancel', 'Withdraw request'),
                 icon: Ban,
                 destructive: true,
                 onSelect: () => handleCancelClick(approval),
@@ -968,7 +921,7 @@ export default function ApprovalsPage() {
       <ConfirmDialog
         open={cancelDialogOpen}
         onOpenChange={setCancelDialogOpen}
-        title={t('confirm.findingApproval.cancelTitle', 'Cancel this approval request?')}
+        title={t('confirm.findingApproval.cancelTitle', 'Withdraw this approval request?')}
         desc={t(
           'confirm.findingApproval.cancelDesc',
           'The request is withdrawn and the finding keeps its current status. You can send a new request afterwards.'
@@ -978,10 +931,10 @@ export default function ApprovalsPage() {
           isCancelling ? (
             <>
               <Loader2 className="me-2 h-4 w-4 animate-spin" />
-              {t('confirm.findingApproval.cancelling', 'Cancelling…')}
+              {t('confirm.findingApproval.cancelling', 'Withdrawing…')}
             </>
           ) : (
-            t('confirm.findingApproval.cancel', 'Cancel request')
+            t('confirm.findingApproval.cancel', 'Withdraw request')
           )
         }
         destructive

@@ -47,7 +47,7 @@ func (r *ThreatModelRepository) scanModel(scan func(dest ...any) error) (*threat
 		coveragePct               float64
 		createdAt, updatedAt      time.Time
 	)
-	if err := scan(&id, &tenantID, &scopeType, &scopeRefID, &name,
+	if err := scanNullAsZero(scanFunc(scan), &id, &tenantID, &scopeType, &scopeRefID, &name,
 		&generatedAt, &inputHash, &datasetVersion,
 		&total, &open, &mit, &cov, &coveragePct,
 		&createdAt, &updatedAt); err != nil {
@@ -88,7 +88,7 @@ func (r *ThreatModelRepository) scanThreat(scan func(dest ...any) error) (*threa
 		score                             float64
 		createdAt                         time.Time
 	)
-	if err := scan(&id, &tenantID, &modelID, &attackerID,
+	if err := scanNullAsZero(scanFunc(scan), &id, &tenantID, &modelID, &attackerID,
 		&entryID, &targetID, &hopID, &hopIndex, &chainFP,
 		&techniqueID, &tactic, &mitigationID, &status, &statusReason, &evidenceID,
 		&score, &createdAt); err != nil {
@@ -435,7 +435,7 @@ func (r *ThreatModelRepository) ListApplicability(ctx context.Context, datasetVe
 	for rows.Next() {
 		var a threatmodel.TechniqueApplicability
 		var edge, minNet, minCred sql.NullString
-		if err := rows.Scan(&a.TechniqueID, &a.AssetType, &a.SubType, &edge,
+		if err := scanNullAsZero(rows, &a.TechniqueID, &a.AssetType, &a.SubType, &edge,
 			&minNet, &minCred, &a.RequiresPersistence, &a.DatasetVersion); err != nil {
 			return nil, fmt.Errorf("failed to scan technique applicability: %w", err)
 		}

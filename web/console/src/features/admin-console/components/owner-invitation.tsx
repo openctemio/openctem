@@ -1,11 +1,11 @@
 'use client'
 
+import { TonePill } from '@/features/shared/components/tone-pill'
 import { useState } from 'react'
 import { Check, Copy, MailCheck, MailX, RotateCw, XCircle } from 'lucide-react'
 import { toast } from 'sonner'
 import { useTranslation } from '@/context/i18n-provider'
 import { Alert, AlertDescription } from '@/components/ui/alert'
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { RelativeTime } from '@/features/shared'
@@ -13,6 +13,7 @@ import { copyToClipboard } from '@/lib/clipboard'
 import { AdminApiError } from '@console/lib/admin-api/client'
 import { cancelOwnerInvitation, resendOwnerInvitation } from '../api/use-admin-organizations'
 import type { AdminOwnerInvitation, AdminOwnerInvitationStatus } from '../types'
+import { BreakText } from '@/features/shared/components/break-text'
 
 /**
  * Ownership invitations in the console
@@ -42,16 +43,11 @@ function useStatusLabel() {
 export function OwnerInvitationBadge({ invitation }: { invitation: AdminOwnerInvitation }) {
   const label = useStatusLabel()
   return (
-    <Badge
-      variant="outline"
-      className={
-        invitation.status === 'pending'
-          ? 'border-info/50 text-info'
-          : 'border-warning/50 text-warning'
-      }
-    >
-      {label(invitation.status)}
-    </Badge>
+    <TonePill
+      tone={invitation.status === 'pending' ? 'info' : 'warning'}
+      state={invitation.status}
+      label={label(invitation.status)}
+    />
   )
 }
 
@@ -67,10 +63,10 @@ export function OwnerInvitationAcceptAddress({ url }: { url?: string }) {
   return (
     <div className="flex min-w-0 items-center gap-2">
       <code
-        className="min-w-0 flex-1 rounded bg-muted px-2 py-1.5 font-mono text-xs break-all select-all"
+        className="min-w-0 flex-1 rounded bg-muted px-2 py-1.5 font-mono text-code [overflow-wrap:anywhere] select-all"
         data-testid="owner-invitation-accept-url"
       >
-        {url}
+        <BreakText>{url}</BreakText>
       </code>
       <Button
         type="button"

@@ -1,5 +1,6 @@
 'use client'
 
+import { TonePill } from '@/features/shared/components/tone-pill'
 import { useMemo } from 'react'
 import { useRouter } from 'next/navigation'
 import type { ColumnDef } from '@tanstack/react-table'
@@ -17,6 +18,7 @@ import {
 import { ListCount, ListToolbarTitle } from '@/features/shared/components/list-title-row'
 import { RowNameLink } from '@/features/shared/components/row-name-link'
 import { useTranslation } from '@/context/i18n-provider'
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { useListParams } from '@/hooks/use-list-params'
 import { toDisplayText } from '@/lib/untrusted-text'
 import { useOrganizations } from '@console/features/admin-console/api/use-admin-organizations'
@@ -108,9 +110,11 @@ export default function AdminOrganizationsPage() {
             return <OwnerInvitationBadge invitation={row.original.owner_invitation} />
           if (owners.length === 0)
             return (
-              <Badge variant="outline" className="border-warning/50 text-warning">
-                {t('admin.org.noOwner', 'No owner')}
-              </Badge>
+              <TonePill
+                tone="warning"
+                state="unassigned"
+                label={t('admin.org.unassigned', 'Unassigned')}
+              />
             )
           return (
             <span className="flex min-w-0 gap-1" title={owners.join(', ')}>
@@ -136,7 +140,9 @@ export default function AdminOrganizationsPage() {
               {t('admin.org.limitsSet', 'Limited')}
             </Badge>
           ) : (
-            <span className="text-muted-foreground">{t('admin.org.noLimits', 'None')}</span>
+            <EmptyCell
+              title={t('admin.org.noLimitsTitle', 'No usage limits apply to this organization')}
+            />
           ),
       },
       {

@@ -121,6 +121,9 @@ type CITrustConfigResponse struct {
 	SigningKeysUpdatedAt *time.Time `json:"signing_keys_updated_at,omitempty"`
 	// LastKeyID is the kid of the key that verified the last admitted token.
 	LastKeyID string `json:"last_key_id,omitempty"`
+	// scopePatterns are the repository patterns the trust claims (for the
+	// covered ones, which have no link of their own).
+	scopePatterns []string
 }
 
 // CITrustSigningKey is one pasted signing key.
@@ -150,6 +153,11 @@ type CITrustScopeEntry struct {
 	SeenAt         *time.Time `json:"seen_at,omitempty"`
 	SeenRunID      string     `json:"seen_run_id,omitempty"`
 	SeenRepository string     `json:"seen_repository,omitempty"`
+	// CoveredBy is the trust's wider pattern whose scope entry already
+	// covers this one (git.example.com/team/* for
+	// git.example.com/team/sub/app); the pattern has no entry of its own,
+	// and a verified pipeline under it is recorded on the wider pattern.
+	CoveredBy string `json:"covered_by,omitempty"`
 }
 
 // ciTrustScopeLister is the optional part of the service that lists the
@@ -179,17 +187,55 @@ func (h *CIAdminHandler) withScopes(ctx context.Context, tenantID shared.ID, tru
 		return
 	}
 	for i := range resps {
-		for _, l := range links[resps[i].ID] {
-			e := CITrustScopeEntry{Pattern: l.Pattern, SeenAt: l.SeenAt, SeenRepository: l.SeenRepository, RemovedAt: l.TargetRemovedAt}
-			if l.TargetID != nil {
-				e.ScopeTargetID = l.TargetID.String()
-			}
-			if l.SeenRunID != nil {
-				e.SeenRunID = l.SeenRunID.String()
-			}
-			resps[i].ScopeEntries = append(resps[i].ScopeEntries, e)
+		resps[i].ScopeEntries = trustScopeEntries(resps[i].scopePatterns, links[resps[i].ID])
+	}
+}
+
+// trustScopeEntries is a trust's scope entries: each link, and each pattern
+// of the trust that has no entry of its own because a wider pattern of the
+// trust holds one (covered_by). A link that only records a person's
+// deletion is shown as covered while a wider entry covers it.
+func trustScopeEntries(patterns []string, links []scopedom.CITrustLink) []CITrustScopeEntry {
+	held := map[string]bool{}
+	for _, l := range links {
+		if l.TargetID != nil {
+			held[l.Pattern] = true
 		}
 	}
+	coveredBy := func(p string) string {
+		for _, c := range scopedom.RepositoryCoverers(p, patterns) {
+			if held[c] {
+				return c
+			}
+		}
+		return ""
+	}
+	out := make([]CITrustScopeEntry, 0, len(links))
+	listed := map[string]bool{}
+	for _, l := range links {
+		listed[l.Pattern] = true
+		e := CITrustScopeEntry{Pattern: l.Pattern, SeenAt: l.SeenAt, SeenRepository: l.SeenRepository, RemovedAt: l.TargetRemovedAt}
+		if l.TargetID != nil {
+			e.ScopeTargetID = l.TargetID.String()
+		} else if c := coveredBy(l.Pattern); c != "" {
+			e = CITrustScopeEntry{Pattern: l.Pattern, CoveredBy: c}
+		}
+		if l.SeenRunID != nil && e.CoveredBy == "" {
+			e.SeenRunID = l.SeenRunID.String()
+		}
+		out = append(out, e)
+	}
+	for _, p := range patterns {
+		p = scopedom.NormalizeRepositoryPattern(p)
+		if listed[p] {
+			continue
+		}
+		if c := coveredBy(p); c != "" {
+			listed[p] = true
+			out = append(out, CITrustScopeEntry{Pattern: p, CoveredBy: c})
+		}
+	}
+	return out
 }
 
 // withScope is withScopes for one configuration.
@@ -214,7 +260,7 @@ func toCITrustResponse(c *cirun.TrustConfig) CITrustConfigResponse {
 		ManageScope: c.ManageScope, LastUsedAt: c.LastUsedAt, CreatedAt: c.CreatedAt, UpdatedAt: c.UpdatedAt,
 		LegacyAudience: c.LegacyAudience, LegacyAudienceUntil: c.LegacyAudienceUntil,
 		KeySource: string(c.KeySource), SigningKeys: c.SigningKeys, SigningKeysUpdatedAt: c.SigningKeysUpdatedAt,
-		LastKeyID: c.LastKeyID, Warnings: trustWarnings(c)}
+		LastKeyID: c.LastKeyID, Warnings: trustWarnings(c), scopePatterns: cirun.ScopePatterns(c)}
 	if out.KeySource == "" {
 		out.KeySource = string(cirun.KeySourceFetch)
 	}

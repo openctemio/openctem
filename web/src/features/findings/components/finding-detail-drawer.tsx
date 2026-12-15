@@ -335,7 +335,7 @@ export function FindingDetailDrawer({
                   onChange={triage.changeSeverity}
                   loading={triage.severityBusy}
                   disabled={locked || !canRescore || !!detail.pendingSeverityRequest}
-                  cvss={detail.cvss}
+                  cvss={detail.cvssOwn}
                   showCheck
                 />
                 <AssigneeSelect

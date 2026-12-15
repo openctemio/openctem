@@ -1,5 +1,6 @@
 'use client'
 
+import { permissionName } from '@/lib/permissions/permission-name'
 import { useState } from 'react'
 import { Plus, Waypoints } from 'lucide-react'
 import { toast } from 'sonner'
@@ -111,7 +112,8 @@ export function DefaultPoolSection({ pool, canWrite }: DefaultPoolSectionProps) 
         <ReadOnlyNotice
           reason={t(
             'proxyPools.readOnly',
-            'You can view proxies but not change them: that needs the sensors:egress:write permission.'
+            'You can view proxies but not change them: that needs the “{permission}” permission.',
+            { permission: permissionName('sensors:egress:write', t) }
           )}
         />
       )}
@@ -138,7 +140,8 @@ export function DefaultPoolSection({ pool, canWrite }: DefaultPoolSectionProps) 
               allowed={canWrite}
               reason={t(
                 'proxyPools.noWrite',
-                'You need the sensors:egress:write permission to change pools'
+                'You need the “{permission}” permission to change pools',
+                { permission: permissionName('sensors:egress:write', t) }
               )}
               size="sm"
               onClick={() => setEditing(true)}

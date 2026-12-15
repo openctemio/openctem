@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -473,7 +474,7 @@ func TestAssetService_CreateAsset_WithTenantID(t *testing.T) {
 
 	input := assetapp.CreateAssetInput{
 		TenantID:    tenantID,
-		Name:        "Tenant Asset",
+		Name:        "tenant.example.com",
 		Type:        "domain",
 		Criticality: "medium",
 	}
@@ -754,8 +755,16 @@ func TestAssetService_CreateAsset_AllAssetTypes(t *testing.T) {
 	for at, want := range stored {
 		t.Run(at, func(t *testing.T) {
 			svc, _ := newTestService()
+			// A typed name is a name of its type; the rest are free text.
+			name := "test-" + at
+			switch at {
+			case "domain", "subdomain", "website", "web_application":
+				name = "test-" + strings.ReplaceAll(at, "_", "-") + ".example.com"
+			case "ip_address":
+				name = "192.0.2.10"
+			}
 			input := assetapp.CreateAssetInput{
-				Name:        "test-" + at,
+				Name:        name,
 				Type:        at,
 				Criticality: "medium",
 			}

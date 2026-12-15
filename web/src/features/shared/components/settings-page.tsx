@@ -98,7 +98,7 @@ export function SettingsPage({
                 {message ||
                   t(
                     'settings.page.loadFailedHint',
-                    'The server did not answer. Nothing was changed.'
+                    'The server ran into a problem. Nothing was changed.'
                   )}
               </p>
               {onRetry && (

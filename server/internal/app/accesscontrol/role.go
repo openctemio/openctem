@@ -687,6 +687,10 @@ type RoleUsage struct {
 	// Members is the number of distinct users (people and service accounts)
 	// holding the role, directly or through a team.
 	Members int
+	// TeamOnlyMembers is how many of Members hold the role only through a
+	// team: the role's own member list does not show them, so every count
+	// the page shows names this part.
+	TeamOnlyMembers int
 	// PendingApprovals is the number of pending finding approval requests the
 	// role's holders may decide: the tenant's pending count when the role
 	// holds findings:approve, otherwise 0.
@@ -710,7 +714,8 @@ func (s *RoleService) RoleUsageForTenant(ctx context.Context, tenantID string, r
 	}
 	out := make(map[roledom.ID]RoleUsage, len(roles))
 	for _, r := range roles {
-		u := RoleUsage{Members: holders[r.ID()]}
+		h := holders[r.ID()]
+		u := RoleUsage{Members: h.Total, TeamOnlyMembers: h.TeamOnly}
 		if r.HasPermission(string(permission.FindingsApprove)) {
 			u.PendingApprovals = pending
 		}

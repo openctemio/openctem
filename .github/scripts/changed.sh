@@ -201,7 +201,7 @@ if [[ -n "$docs" ]]; then out docs true "$docs"; else out docs false "$(unch 'no
 if hit="$(matches "${api_paths[@]}")"; then out api true "$hit"; else out api false "$(unch "nothing under ${api_paths[*]}")"; fi
 if hit="$(matches "${web_paths[@]}")"; then out web true "$hit"; else out web false "$(unch "nothing under ${web_paths[*]}")"; fi
 if hit="$(matches server/migrations/ server/deploy/postgres/)"; then out migrations true "$hit"; else out migrations false "$(unch 'no migration or role script')"; fi
-if hit="$(matches server/migrations/ server/deploy/postgres/ server/internal/infra/postgres/ server/tools/lint/tenantsql/)"; then out schema true "$hit"; else out schema false "$(unch 'nothing that can change or read the schema')"; fi
+if hit="$(matches server/migrations/ server/deploy/postgres/ server/internal/infra/postgres/ server/tools/lint/tenantsql/ server/tools/lint/nullscan/)"; then out schema true "$hit"; else out schema false "$(unch 'nothing that can change or read the schema')"; fi
 out full "$full_out" "$full_why"
 out incremental "$incremental" "${since:+since ${since:0:12}}"
 out since "$since"

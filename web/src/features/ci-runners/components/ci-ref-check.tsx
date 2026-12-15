@@ -30,7 +30,7 @@ export function CIRefCheck({ entries }: { entries: string[] }) {
     >
       <Input
         id="ci-ref-check"
-        placeholder={t('scans.ci.trust.refsCheckPlaceholder', 'feature/SDLCLAB-7-template-mr')}
+        placeholder={t('scans.ci.trust.refsCheckPlaceholder', 'feature/PROJ-7-template-mr')}
         value={typed}
         onChange={(e) => setTyped(e.target.value)}
       />

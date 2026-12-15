@@ -30,7 +30,8 @@ Fixing what you find: the `fix-defect-class` skill.
   the viewport alone for sticky bars.
 - Run the detectors in the page where practical, they are the automated form of this review:
   `layoutIssues()` in `web/e2e/design/layout-checks.ts` (sideways scroll, clipped text, overlap, popups
-  near the edge, small touch rows, misaligned tabs), `web/e2e/helpers/layout-matrix.ts` (past-panel
+  near the edge, small touch rows, misaligned tabs; it reads boxes as drawn, so the page behind an open
+  layer, inert content and items scrolled out of their scroller are not reported), `web/e2e/helpers/layout-matrix.ts` (past-panel
   controls, cut text, wasted rows, duplicate actions, wide stretch, joined field and button, empty tail,
   cut meaning) and `web/e2e/helpers/text-breaks.ts`. The specs run them for you:
   `LAYOUT_MATRIX=v2 LAYOUT_ROUTES=/findings LAYOUT_SWEEP_OUT=<dir> npx playwright test e2e/specs/75e-layout-matrix.spec.ts`.

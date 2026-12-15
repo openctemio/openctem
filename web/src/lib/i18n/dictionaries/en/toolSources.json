@@ -27,6 +27,8 @@
   "toolSources.errorTitle": "tool source keys",
   "toolSources.keySet": "Set",
   "toolSources.neverUsed": "Never",
+  "toolSources.noKeyToEnable": "No key set, so nothing to turn on",
+  "toolSources.noKeyUpdated": "No key set",
   "toolSources.notSet": "Not set",
   "toolSources.remove": "Remove key",
   "toolSources.removeFailed": "Could not remove the key",

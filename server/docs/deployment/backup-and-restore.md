@@ -18,7 +18,7 @@ It is **off by default**: without the overlay the stack is unchanged. The tool i
 |---|---|
 | RPO | `BACKUP_ARCHIVE_TIMEOUT` (300 s by default: an idle segment is closed after at most 5 minutes) plus upload time: about 5 to 6 minutes. A busy database ships segments sooner. |
 | RTO | download and unpack of the newest full and differential backup, plus WAL replay. Measured in the drill ([Drill](#drill)); it grows with database size and bandwidth, so time your own. |
-| Scope | the database. Uploaded files, the job-signer volumes, the gateway CA and `.env` stay in `backup.sh`; keep running it. Point-in-time recovery does not replace those. |
+| Scope | the database. Uploaded files, the job-signer volumes, the gateway CA and `.env` stay in `backup.sh`; keep running it. Point-in-time recovery does not replace those. The keys among them (and `cipher_pass`) are also in the [recovery kit](recovery-kit.md). |
 | Retention | `BACKUP_RETENTION_FULL` full backups (4) and `BACKUP_RETENTION_DIFF` differential backups (7); WAL is kept for the oldest retained full backup. State this in your privacy policy: erased personal data stays in backups until it ages out. |
 
 ## Flow: `backup.sh` and its restore
@@ -76,8 +76,9 @@ the database only.
 
 - Everything is encrypted with AES-256 **on this host, before upload**. Whoever reads the
   bucket, the SFTP host or the disk sees only ciphertext. The key is the file
-  `backup-secrets/cipher_pass`. **Losing it makes every backup unreadable: keep a copy
-  off this host** (a password manager, an offline note). Do not store it in the same bucket.
+  `backup-secrets/cipher_pass`, created by `install.sh` (0600) and carried in the
+  [recovery kit](recovery-kit.md). **Losing it makes every backup unreadable: keep the kit
+  off this host.** Do not store it in the same bucket.
 - Credentials are **files** under `backup-secrets/` mounted read-only, never environment variables
   (an environment variable shows in `docker inspect` and process listings). The entrypoint
   copies them to an in-memory filesystem the database user can read, only inside the two backup containers.
@@ -93,12 +94,15 @@ the database only.
 
    ```bash
    cd server/deploy
-   install -d -m 0700 backup-secrets
-   openssl rand -base64 32 | tr -d '\n' > backup-secrets/cipher_pass   # then copy it off this host
+   install -d -m 0700 backup-secrets   # install.sh made it, with cipher_pass, on installs since the recovery kit
+   [ -e backup-secrets/cipher_pass ] || openssl rand -base64 32 | tr -d '\n' > backup-secrets/cipher_pass
    printf '%s' '<access key id>'     > backup-secrets/s3_access_key      # target s3
    printf '%s' '<secret access key>' > backup-secrets/s3_secret_key      # target s3
    chmod 0600 backup-secrets/*
    ```
+
+   If you created `cipher_pass` here, make a new recovery kit so it is kept off this host:
+   `./openctem recovery-kit create`.
 
 3. Put the target in `.env` (see each provider) and start with the overlay:
 
@@ -248,7 +252,8 @@ docker compose up -d
 `--delta` reuses files already in the data directory and replaces the changed ones; on an empty
 volume it is a plain restore. On a new host: install the stack, put the same `backup-secrets/`
 (the same `cipher_pass`) and the same `.env` in place (`APP_ENCRYPTION_KEY` decrypts stored
-credentials; it comes from `backup.sh`'s `env.tar.gz`), then run the three commands above.
+credentials; both come from the [recovery kit](recovery-kit.md#restore-on-a-new-host), or
+`.env` from `backup.sh`'s `env.tar.gz`), then run the three commands above.
 PostgreSQL replays WAL to the end of the archive on start.
 
 ### Point in time (undo a bad delete or migration)
@@ -273,6 +278,10 @@ Rows written after the target time are gone for good unless you restore again to
 ## Drill
 
 Do it monthly, and after changing the target or the key. A backup nobody restored is a hope.
+
+0. **The recovery kit**: `./openctem recovery-kit verify <kit>` opens it with the passphrase and
+   checks that its keys, CAs and `cipher_pass` are the ones this installation uses
+   ([recovery kit](recovery-kit.md#restore-drill)). A backup without a matching kit cannot be read.
 
 1. **Scratch restore of the real repository** (does not touch the live database): restore the
    newest state into a throwaway volume and start a database on it that does not archive:

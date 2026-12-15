@@ -11,6 +11,10 @@
 
 import { CheckCircle2, CircleMinus, TriangleAlert, XCircle } from 'lucide-react'
 import { useTranslation } from '@/context/i18n-provider'
+import { usePermissionsSafe } from '@/context/permission-provider'
+import { routeGate } from '@/lib/permissions/can-mutate'
+import { passesRouteGate } from '@/lib/permissions/route-gate'
+import { useAuthStore } from '@/stores/auth-store'
 import { cn } from '@/lib/utils'
 import type { StageState } from './types'
 
@@ -86,4 +90,33 @@ export function ActHere({
       {label ?? t('dashboardKit.stage.actHere', 'Act here')}
     </span>
   )
+}
+
+/** A stage flag that asks for an action, and the fact shown to someone who cannot take it. */
+const DESIGNATE_FLAG = 'dashboards.loop.flag.designate_crown_jewels'
+const DESIGNATE_FACT = 'dashboards.loop.flag.no_crown_jewels'
+
+/**
+ * The flag a stage shows to this person: an action they cannot take
+ * ("Designate crown jewels" for a viewer) becomes the plain fact instead
+ * (UX-019: never suggest what the role cannot do). `actionable` says whether
+ * the flag is still a call to act.
+ */
+export function useStageFlag(): (flagKey: string | undefined) => {
+  key: string | undefined
+  actionable: boolean
+} {
+  // The route gate read without the tenant context: dashboard cards also
+  // render outside it (previews, shared views), where nobody may act.
+  const { permissions } = usePermissionsSafe()
+  const tenantRole = useAuthStore((st) => st.user?.tenantRole)
+  const canDesignate = passesRouteGate(
+    routeGate('PATCH /api/v1/assets/{id}/crown-jewel'),
+    permissions,
+    tenantRole
+  )
+  return (flagKey) =>
+    flagKey === DESIGNATE_FLAG && !canDesignate
+      ? { key: DESIGNATE_FACT, actionable: false }
+      : { key: flagKey, actionable: true }
 }

@@ -9,10 +9,7 @@ import {
   Loader2,
   Trash2,
   Download,
-  CheckCircle,
-  XCircle,
   Archive,
-  FileWarning,
   Upload,
   GitBranch,
   Cloud,
@@ -57,33 +54,14 @@ import type {
 } from '@/lib/api/scanner-template-types'
 import {
   TEMPLATE_TYPE_DISPLAY_NAMES,
-  TEMPLATE_STATUS_DISPLAY_NAMES,
   TEMPLATE_TYPES,
   isManuallyUploadedTemplate,
 } from '@/lib/api/scanner-template-types'
+import { TemplateStatusBadge } from './template-status-badge'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { useTranslation } from '@/context/i18n-provider'
 import { useSearchQuery } from '@/hooks/use-search-query'
 import { formatDate } from '@/lib/app-locale'
-
-function TemplateStatusBadge({ status }: { status: TemplateStatus }) {
-  const { t } = useTranslation()
-  const IconMap: Record<TemplateStatus, React.ElementType> = {
-    active: CheckCircle,
-    pending_review: FileWarning,
-    deprecated: Archive,
-    revoked: XCircle,
-  }
-  const Icon = IconMap[status]
-
-  // Only a revoked template is a problem worth colour; the icon carries the rest.
-  return (
-    <Badge variant={status === 'revoked' ? 'destructive' : 'outline'} className="gap-1">
-      <Icon className="h-3 w-3" />
-      {t(`scans.templates.status.${status}`, TEMPLATE_STATUS_DISPLAY_NAMES[status])}
-    </Badge>
-  )
-}
 
 function TemplateSourceBadge({ template }: { template: ScannerTemplate }) {
   const { t } = useTranslation()
@@ -97,7 +75,10 @@ function TemplateSourceBadge({ template }: { template: ScannerTemplate }) {
     http: { icon: Globe, label: 'HTTP' },
   }
 
-  const config = syncSource ? sourceConfig[syncSource] : sourceConfig.manual
+  // A source this build does not know still shows its own name.
+  const config = syncSource
+    ? (sourceConfig[syncSource] ?? { icon: Globe, label: String(syncSource) })
+    : sourceConfig.manual
   const Icon = config.icon
 
   return (
@@ -308,7 +289,7 @@ export function ScannerTemplatesSection() {
       },
       {
         id: 'type',
-        accessorFn: (t) => TEMPLATE_TYPE_DISPLAY_NAMES[t.template_type],
+        accessorFn: (t) => TEMPLATE_TYPE_DISPLAY_NAMES[t.template_type] ?? t.template_type,
         header: ({ column }) => (
           <DataTableColumnHeader column={column} title={t('scans.templates.col.type', 'Type')} />
         ),

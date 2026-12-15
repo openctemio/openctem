@@ -100,7 +100,8 @@ export function DetectionsPanel() {
               href={`/findings/${finding_id}`}
               className="text-primary max-w-xs truncate hover:underline"
             >
-              {finding_title || finding_id}
+              {/* Never a raw id: a finding with no title reads as a link to it. */}
+              {finding_title || t('threatIntel.detections.untitledFinding', 'Open the finding')}
             </Link>
           )
         },

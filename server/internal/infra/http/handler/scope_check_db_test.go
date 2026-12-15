@@ -297,8 +297,9 @@ func TestScopeCheck_ScannerNameSetsTier_DB(t *testing.T) {
 }
 
 // The scope check says where the scan would run (the organization's own
-// sensor by name, never a platform sensor), shows the private address a
-// refused hostname resolved to, and offers "use your own sensor" for proof
+// sensor by name, never a platform sensor), never shows what a refused
+// hostname resolved to (the answer may come from the platform's own
+// network), and offers "use your own sensor" for proof
 // at every tier (proof applies only to platform sensors).
 func TestScopeCheck_RoutingResolvedAndProofFixes_DB(t *testing.T) {
 	db, ctx := openScopingTestDB(t)
@@ -308,7 +309,7 @@ func TestScopeCheck_RoutingResolvedAndProofFixes_DB(t *testing.T) {
 	h := NewScopeHandler(svc, validator.New(), logger.NewNop())
 	h.SetDryRun(fakeDryRun{
 		results: []scansvc.DryRunResult{
-			{Target: "intra.acme.example", Code: scopedom.RefusalZoneNone, Resolved: []string{"10.20.0.7"}},
+			{Target: "intra.acme.example", Code: scopedom.RefusalZoneNone},
 			{Target: "www.acme.example", Code: scopedom.RefusalProofRequired},
 		},
 		routing: scansvc.DryRunRouting{Preference: "auto", RunsOn: scansvc.RoutingTenant, Reason: scansvc.RoutingReasonProof,
@@ -335,7 +336,7 @@ func TestScopeCheck_RoutingResolvedAndProofFixes_DB(t *testing.T) {
 	if out.Routing.RunsOn != "tenant" || out.Routing.Reason != "platform_needs_proof" || out.Routing.Sensor == nil || out.Routing.Sensor.Name != "sensor-docker-01" {
 		t.Fatalf("routing: %+v", out.Routing)
 	}
-	if len(out.Results[0].Resolved) != 1 || out.Results[0].Resolved[0] != "10.20.0.7" {
+	if len(out.Results[0].Resolved) != 0 {
 		t.Fatalf("resolved: %+v", out.Results[0])
 	}
 	hasFix := func(r ScopeCheckResult, action string) bool {

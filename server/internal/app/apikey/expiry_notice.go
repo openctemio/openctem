@@ -12,6 +12,7 @@ import (
 	apikeydom "github.com/openctemio/openctem/server/pkg/domain/apikey"
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
 	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/notifymsg"
 )
 
 // ExpiryNoticeLead is how long before expiry the holder is told.
@@ -62,8 +63,7 @@ func (s *Service) NotifyExpiring(ctx context.Context, now time.Time, batch int) 
 			AudienceID:       to,
 			NotificationType: notificationdom.TypeSystemAlert,
 			Title:            "API key expires soon",
-			Body: fmt.Sprintf("The API key %q (%s…) expires on %s, in about %d day(s). Create a new key and switch to it before then.",
-				k.Name, k.Prefix, k.ExpiresAt.UTC().Format("2006-01-02"), days),
+			Body:             expiryBody(k.Name, k.Prefix, k.ExpiresAt, days),
 			Message: notificationdom.Msg("api_key.expiring", "key_name", k.Name, "prefix", k.Prefix,
 				"expires_at", k.ExpiresAt.UTC().Format(time.RFC3339), "days", days),
 			Severity:     notificationdom.SeverityMedium,
@@ -77,4 +77,9 @@ func (s *Service) NotifyExpiring(ctx context.Context, now time.Time, batch int) 
 		sent++
 	}
 	return sent, nil
+}
+
+func expiryBody(name, prefix string, expires time.Time, days int) string {
+	return fmt.Sprintf("The API key %q (%s…) expires on %s, in about %s. Create a new key and switch to it before then.",
+		name, prefix, notifymsg.Date(expires), notifymsg.Counted(days, "day", "days"))
 }

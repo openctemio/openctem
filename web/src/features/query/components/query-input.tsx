@@ -48,6 +48,7 @@ import {
   type QueryEntity,
   type QueryProblem,
 } from '../api/query-api'
+import { readBareCondition } from '../lib/bare-condition'
 import {
   applyCompletion,
   applyFix,
@@ -503,8 +504,12 @@ export function QueryInput({
     setRefused(null)
     setFailed(null)
     setChecking(true)
+    // A long-form condition typed without "<entity> where" is read as that
+    // condition in every box (a list's bar, the task dialog), never as a
+    // search for its words.
     queryApi
       .parse({ entity, text })
+      .then((first) => readBareCondition(entity, text, first))
       .then((res) => {
         setAnswer({ text, result: res })
         if (res.valid) {
@@ -658,14 +663,11 @@ export function QueryInput({
           }
         />
       ) : local ? (
-        <LocalProblemLine problem={local} text={value} strong={localShown} row={slotted} />
+        <LocalProblemLine problem={local} strong={localShown} row={slotted} />
       ) : checking ? (
         <span>{t('queryInput.checking')}</span>
       ) : failed === value ? (
-        <span
-          className={slotted ? 'min-w-0 truncate' : undefined}
-          title={slotted ? unavailable : undefined}
-        >
+        <span className={slotted ? ROW_TEXT : undefined} title={slotted ? unavailable : undefined}>
           {unavailable}
         </span>
       ) : dirty ? (
@@ -1012,25 +1014,32 @@ function QuerySyntaxHelp({ entity }: { entity: QueryEntity }) {
   )
 }
 
+/**
+ * A line in a list toolbar's status row: one line, cut, in full in its title.
+ * On a phone toolbar the row is a line of its own: the text wraps there, so
+ * the sentence is read in full (a title is no help on a touch screen).
+ */
+const ROW_TEXT = 'min-w-0 truncate @max-md/toolbar:whitespace-normal @max-md/toolbar:break-words'
+/** The problem line's own row: its parts wrap onto lines on a phone toolbar. */
+const ROW_WRAPS = '@max-md/toolbar:flex-wrap @max-md/toolbar:gap-y-1'
+
 /** A quote or parenthesis that does not pair up, found while typing. */
 function LocalProblemLine({
   problem,
-  text,
   strong,
   row,
 }: {
   problem: LocalProblem
-  text: string
   strong: boolean
   /** One line of a fixed height: the text is cut, in full in its title. */
   row?: boolean
 }) {
   const { t } = useTranslation()
-  const column = [...text.slice(0, problem.start)].length + 1
-  const message = `${t(`queryInput.local.${problem.code}`)} ${t('queryInput.atColumn', undefined, { column })}`
+  // No column number: it means nothing to a person typing a filter.
+  const message = t(`queryInput.local.${problem.code}`)
   return (
     <span
-      className={cn(strong && 'text-destructive', row && 'min-w-0 truncate')}
+      className={cn(strong && 'text-destructive', row && ROW_TEXT)}
       title={row ? message : undefined}
     >
       {message}
@@ -1056,10 +1065,16 @@ function ProblemLine({
   const known = KNOWN_CODES.has(problem.code)
   const fixes = FIXABLE.has(problem.code) ? (problem.suggestions ?? []).slice(0, 3) : []
   const message =
-    (known ? t(`queryInput.problem.${problem.code}`) : t('queryInput.problem.invalid')) +
+    (problem.code === 'unknown_value' && problem.field
+      ? // Name the field (UX-054): "Not a value of severity."
+        t('queryInput.problem.unknown_value_field', undefined, { field: problem.field })
+      : known
+        ? t(`queryInput.problem.${problem.code}`)
+        : t('queryInput.problem.invalid')) +
     (DETAILED.has(problem.code) && problem.message ? ` (${problem.message})` : '') +
-    (problem.column > 0
-      ? ` ${t('queryInput.atColumn', undefined, { column: problem.column })}`
+    (problem.code === 'unknown_value' && problem.suggestions?.length
+      ? ' ' +
+        t('queryInput.tryValues', undefined, { values: problem.suggestions.slice(0, 6).join(', ') })
       : '') +
     (problem.code === 'operator_not_allowed' && problem.suggestions?.length
       ? ' ' + t('queryInput.allowedOperators', undefined, { ops: problem.suggestions.join(' ') })
@@ -1069,10 +1084,10 @@ function ProblemLine({
       data-slot="query-problem"
       className={cn(
         'text-destructive flex items-center gap-x-2',
-        row ? 'min-w-0 flex-nowrap' : 'flex-wrap gap-y-1'
+        row ? cn('min-w-0 flex-nowrap', ROW_WRAPS) : 'flex-wrap gap-y-1'
       )}
     >
-      <span className={row ? 'min-w-0 truncate' : undefined} title={row ? message : undefined}>
+      <span className={row ? ROW_TEXT : undefined} title={row ? message : undefined}>
         {message}
       </span>
       {fixes.length > 0 && (

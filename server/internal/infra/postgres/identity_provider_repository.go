@@ -28,7 +28,7 @@ var _ identityprovider.Repository = (*IdentityProviderRepository)(nil)
 const ipSelectFields = `
 	id, tenant_id, provider, display_name, client_id, client_secret_encrypted,
 	issuer_url, tenant_identifier, scopes, allowed_domains,
-	auto_provision, default_role, is_active, metadata,
+	auto_provision, default_role, COALESCE(is_active, false) AS is_active, metadata,
 	created_at, updated_at, created_by
 `
 
@@ -185,7 +185,7 @@ func (r *IdentityProviderRepository) scanIP(row *sql.Row) (*identityprovider.Ide
 		createdAt, updatedAt                                           sql.NullTime
 	)
 
-	err := row.Scan(
+	err := scanNullAsZero(row,
 		&id, &tenantID, &provider, &displayName, &clientID, &clientSecretEnc,
 		&issuerURL, &tenantIdentifier, &scopes, &allowedDomains,
 		&autoProvision, &defaultRole, &isActive, &metadataJSON,
@@ -218,7 +218,7 @@ func (r *IdentityProviderRepository) scanIPRow(rows *sql.Rows) (*identityprovide
 		createdAt, updatedAt                                           sql.NullTime
 	)
 
-	err := rows.Scan(
+	err := scanNullAsZero(rows,
 		&id, &tenantID, &provider, &displayName, &clientID, &clientSecretEnc,
 		&issuerURL, &tenantIdentifier, &scopes, &allowedDomains,
 		&autoProvision, &defaultRole, &isActive, &metadataJSON,

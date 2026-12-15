@@ -114,9 +114,20 @@ export function InvitationView({ hasSession }: InvitationViewProps) {
   const router = useRouter()
   const { t } = useTranslation()
   const [confirmDecline, setConfirmDecline] = useState(false)
+  // Signing in as someone else needs this session to end first: the sign-in
+  // page sends a signed-in visitor straight back here.
+  const [confirmSwitch, setConfirmSwitch] = useState(false)
   const [declined, setDeclined] = useState(false)
 
   const [isPending, startTransition] = useTransition()
+  // Sign this session out, then open href (a same-origin path); a failed
+  // sign-out still goes there with a full page load.
+  const signOutThenOpen = (href: string) =>
+    startTransition(async () => {
+      await localLogoutAction(href).catch(() => {
+        window.location.href = href
+      })
+    })
   const [isLoading, setIsLoading] = useState(true)
   const [token, setToken] = useState<string | null>(null)
   const [invitation, setInvitation] = useState<InvitationData | null>(null)
@@ -166,6 +177,11 @@ export function InvitationView({ hasSession }: InvitationViewProps) {
           if (response.status === 404) {
             clearInvitationToken()
             setError(t('org.acceptInvite.notFound'))
+          } else if (response.status === 400) {
+            // A link cut short (a mail client wrapped it, a partial copy):
+            // trying again cannot help, opening the mail's link again does.
+            clearInvitationToken()
+            setError(t('org.acceptInvite.incomplete'))
           } else {
             setError(await errorMessage(response, t('org.acceptInvite.loadFailed'), t))
           }
@@ -481,12 +497,7 @@ export function InvitationView({ hasSession }: InvitationViewProps) {
       invitationPath,
     })
     // This session cannot do it: sign it out, then continue at the step.
-    const continueAtStep = () =>
-      startTransition(async () => {
-        await localLogoutAction(href).catch(() => {
-          window.location.href = href
-        })
-      })
+    const continueAtStep = () => signOutThenOpen(href)
     return (
       <EntryCard data-testid="invitation-next-step">
         <EntryHeader title={text[nextStep].title} description={text[nextStep].body} />
@@ -644,7 +655,7 @@ export function InvitationView({ hasSession }: InvitationViewProps) {
             <button
               type="button"
               className={TEXT_LINK_CLASS.inline}
-              onClick={() => router.push(invitationLoginHref)}
+              onClick={() => setConfirmSwitch(true)}
             >
               {t('org.acceptInvite.otherAccount')}
             </button>
@@ -661,6 +672,20 @@ export function InvitationView({ hasSession }: InvitationViewProps) {
         destructive
         isLoading={isPending}
         handleConfirm={handleDecline}
+      />
+
+      <ConfirmDialog
+        open={confirmSwitch}
+        onOpenChange={setConfirmSwitch}
+        title={t('org.acceptInvite.switchTitle')}
+        desc={t('org.acceptInvite.switchBody', undefined, {
+          email: invitation?.invitation.email ?? '',
+        })}
+        confirmText={t('org.acceptInvite.switchConfirm')}
+        isLoading={isPending}
+        // Sign out, then open sign-in with the invited address filled in;
+        // after sign-in the invitation opens again.
+        handleConfirm={() => signOutThenOpen(invitationLoginHref)}
       />
     </>
   )

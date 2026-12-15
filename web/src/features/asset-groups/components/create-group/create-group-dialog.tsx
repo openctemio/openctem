@@ -170,26 +170,16 @@ export function CreateGroupDialog({
           : undefined,
       }
 
-      // Call submit handler
+      // The submit handler (the create mutation) reports the outcome itself,
+      // success and failure: a second toast here said the same thing twice.
       await onSubmit?.(input)
-
-      const totalAssets = formData.selectedAssetIds.length + formData.newAssets.length
-      toast.success(
-        totalAssets > 0
-          ? t(
-              'assetGroups.create.successWithAssets',
-              'Group "{name}" created with {count, plural, one {# asset} other {# assets}}',
-              { name: formData.name, count: totalAssets }
-            )
-          : t('assetGroups.filterActions.saved', 'Group "{name}" created', { name: formData.name })
-      )
 
       // Reset and close
       setFormData(DEFAULT_CREATE_GROUP_FORM)
       setCurrentStep('basic')
       onOpenChange(false)
     } catch {
-      toast.error(t('assetGroups.create.failed', 'Failed to create group. Please try again.'))
+      // Already reported by the mutation; the dialog stays open with what was typed.
     } finally {
       setIsSubmitting(false)
     }

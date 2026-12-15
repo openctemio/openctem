@@ -80,12 +80,16 @@ type CITrustLinkRepository interface {
 }
 
 // CITrustSyncOutcome is what a sync did with one pattern: created, linked
-// (an equal entry existed), kept, retired, or refused (Err).
+// (an equal entry existed), kept, retired, covered (CoveredBy) or refused
+// (Err).
 type CITrustSyncOutcome struct {
 	Pattern  string
 	Action   string
 	TargetID *shared.ID
-	Err      error
+	// CoveredBy is the trust's wider pattern whose entry covers this one
+	// (Action covered); TargetID is then that entry, when it exists.
+	CoveredBy string
+	Err       error
 }
 
 // Sync actions.
@@ -98,4 +102,9 @@ const (
 	// CITrustRemoved: a person deleted the linked entry; it is not created
 	// again.
 	CITrustRemoved = "removed"
+	// CITrustCovered: another pattern of the same trust covers this one
+	// ("host/team/*" covers "host/team/sub/app"), so it gets no entry of its
+	// own; an entry the trust created for it earlier is retired once the
+	// covering entry is in effect.
+	CITrustCovered = "covered"
 )

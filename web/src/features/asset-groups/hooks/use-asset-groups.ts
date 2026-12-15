@@ -27,6 +27,7 @@ import {
   useBulkUpdateAssetGroupsApi,
   useBulkDeleteAssetGroupsApi,
   invalidateAssetGroupsCache,
+  invalidateAssetGroupsCacheAfterDelete,
   invalidateAssetGroupCache,
 } from '../api'
 import {
@@ -502,7 +503,9 @@ export function useDeleteAssetGroup(groupId: string): MutationResult {
     if (USE_REAL_API) {
       try {
         await apiMutation.trigger()
-        await invalidateAssetGroupsCache()
+        // The group is gone: its own reads are dropped, not asked again
+        // (each one answered "not found" in a toast of its own).
+        await invalidateAssetGroupsCacheAfterDelete(groupId)
         toast.success(t('assetGroups.toast.deleted', 'Asset group deleted'))
       } catch (error) {
         toast.error(

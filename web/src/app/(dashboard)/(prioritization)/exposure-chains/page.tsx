@@ -243,6 +243,7 @@ export default function ExposureChainsPage() {
           <>
             {/* On a phone the chains come first (list-first): the totals follow them. */}
             <MetricStrip
+              error={error}
               className="max-sm:order-last"
               items={[
                 {

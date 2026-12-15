@@ -81,6 +81,7 @@ import { Download, ListChecks, MoreHorizontal, RefreshCw } from 'lucide-react'
 import { toast } from 'sonner'
 import { exportToCsv } from '@/hooks/use-csv-export'
 import { getErrorMessage } from '@/lib/api/error-handler'
+import { formatNumber } from '@/lib/app-locale'
 import {
   RUN_EXPORT_CAP,
   RUN_EXPORT_FIELDS,
@@ -132,7 +133,7 @@ function CountedLabel({ label, count }: { label: string; count?: number }) {
     <span className="flex min-w-0 items-center justify-between gap-2">
       <span className="min-w-0 truncate">{label}</span>
       {count !== undefined && (
-        <span className="shrink-0 tabular-nums text-muted-foreground">{count}</span>
+        <span className="shrink-0 tabular-nums text-muted-foreground">{formatNumber(count)}</span>
       )}
     </span>
   )
@@ -239,6 +240,7 @@ function ScanRunsTable() {
   const {
     data: overview,
     isLoading: isLoadingStats,
+    error: statsError,
     isValidating: isValidatingStats,
     mutate: mutateStats,
   } = useScanManagementStats({
@@ -304,7 +306,7 @@ function ScanRunsTable() {
         ),
         cell: ({ row }) =>
           row.original.total_findings > 0 ? (
-            <span className="tabular-nums">{row.original.total_findings}</span>
+            <span className="tabular-nums">{formatNumber(row.original.total_findings)}</span>
           ) : (
             <EmptyCell />
           ),
@@ -711,7 +713,14 @@ function ScanRunsTable() {
   const moreLabel = t('scans.runs.more', 'More actions')
 
   const noAccess = accessStateOf(error) === 'no_access'
-  const strip = <MetricStrip loading={isLoadingStats} items={metrics} listFirst />
+  const strip = (
+    <MetricStrip
+      loading={isLoadingStats}
+      error={statsError && !overview ? statsError : undefined}
+      items={metrics}
+      listFirst
+    />
+  )
   const total = data?.total ?? 0
 
   return (

@@ -25,6 +25,12 @@
  *    value (a chip, a date, a number, a status) never goes below its
  *    content. What is still missing, the frame scrolls.
  *
+ * The row's own controls (the row menu, decision buttons: `RESERVED_KINDS`)
+ * are reserved before any of this: their column is exactly as wide as its
+ * measured buttons, past the kind's cap, and never gives way. A button cell
+ * cannot end in an ellipsis; held under its content, its buttons were drawn
+ * over the cell before it.
+ *
  * Pure functions only: the same inputs always give the same widths, so a
  * resize recomputes without measuring again.
  */
@@ -75,6 +81,13 @@ export const KIND_SIZING: Record<ColumnKind, KindSizing> = {
   actions: { min: 0, max: 200, weight: 0, shrink: false },
   decisions: { min: 0, max: 400, weight: 0, shrink: false },
 }
+
+/**
+ * The row's controls: buttons that are never cut, wrapped or capped. Their
+ * column is reserved at its measured content before the other columns are
+ * fitted (the kind's `max` does not hold it under its buttons).
+ */
+export const RESERVED_KINDS: ReadonlySet<ColumnKind> = new Set<ColumnKind>(['actions', 'decisions'])
 
 /** The row's title kinds: they keep their floor whatever their content. */
 export const TITLE_KINDS: ReadonlySet<ColumnKind> = new Set<ColumnKind>(['name', 'asset'])
@@ -225,8 +238,12 @@ export function allocateColumnWidths(
     }
     const kindMin = c.kind === 'name' ? nameFloor(viewport) : kind.min
     const min = pageFloor(c, kindMin)
-    const max = Math.max(min, Math.round(c.max ?? kind.max))
     const natural = Math.ceil(c.natural ?? min)
+    // The row's controls are reserved whole: no cap holds them under their
+    // buttons (they would be drawn over the cell before them).
+    const max = RESERVED_KINDS.has(c.kind)
+      ? Math.max(min, natural)
+      : Math.max(min, Math.round(c.max ?? kind.max))
     // A column is as wide as its content (header included), up to its cap:
     // the kind's floor only bounds how far it may give way when room is
     // short, it never widens a column past what it holds (a "Fix" column of
@@ -267,12 +284,27 @@ export function allocateColumnWidths(
   let gap = Math.floor(frame) - sum()
 
   if (gap > 0) {
-    // (a) Content longer than its cap: give it its content first.
-    const cut = cols
-      .filter((c) => !c.fixed && c.natural > c.desired)
-      .map((c) => ({ id: c.id, weight: Math.max(1, c.weight), room: c.natural - c.desired }))
-    for (const [id, add] of distribute(gap, cut)) widths.set(id, widths.get(id)! + add)
-    gap = Math.floor(frame) - sum()
+    // (a) Content longer than its cap: give it its content first, the other
+    // values before the titles (a run count with its rate was cut beside a
+    // long name that shared this room by its weight and took most of it).
+    for (const titles of [false, true]) {
+      const cut = cols
+        .filter(
+          (c) =>
+            !c.fixed &&
+            TITLE_KINDS.has(c.kind) === titles &&
+            widths.get(c.id)! < c.natural &&
+            c.natural > c.desired
+        )
+        .map((c) => ({
+          id: c.id,
+          weight: Math.max(1, c.weight),
+          room: c.natural - widths.get(c.id)!,
+        }))
+      for (const [id, add] of distribute(gap, cut)) widths.set(id, widths.get(id)! + add)
+      gap = Math.floor(frame) - sum()
+      if (gap <= 0) break
+    }
     // (b) The row's name takes what the frame has over (decision D6): it is
     // the one column that flexes, so the other columns, each as wide as its
     // content, and the row menu sit together at the row's end instead of
@@ -394,6 +426,9 @@ export function columnFloor(c: SizingColumn, viewport = 0): number {
   if (c.fixed !== undefined) return Math.round(c.fixed)
   const kind = KIND_SIZING[c.kind]
   const min = pageFloor(c, c.kind === 'name' ? nameFloor(viewport) : kind.min)
+  // The row's controls take their whole content, as in allocateColumnWidths.
+  if (RESERVED_KINDS.has(c.kind))
+    return c.natural === undefined ? min : Math.max(min, Math.ceil(c.natural))
   // A title that cannot end in an ellipsis holds its content, as in
   // allocateColumnWidths: the drops count the room it really takes.
   if (TITLE_KINDS.has(c.kind) && (!c.whole || c.natural === undefined)) return min

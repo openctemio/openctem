@@ -139,6 +139,9 @@ func (h *ThreatActorHandler) Delete(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *ThreatActorHandler) handleError(w http.ResponseWriter, err error) {
+	if writeUniqueConflict(w, err) {
+		return
+	}
 	switch {
 	case errors.Is(err, shared.ErrNotFound):
 		apierror.NotFound("resource not found").WriteJSON(w)

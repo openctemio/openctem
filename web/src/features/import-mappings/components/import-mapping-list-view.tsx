@@ -1,5 +1,6 @@
 'use client'
 
+import { ClampedText } from '@/features/shared/components/clamped-text'
 import { FileSpreadsheet, Plus } from 'lucide-react'
 import { Main } from '@/components/layout'
 import Link from '@/components/link'
@@ -78,9 +79,13 @@ export function ImportMappingListView() {
                         {m.name}
                       </Link>
                       {m.description && (
-                        <p className="mt-0.5 text-sm text-muted-foreground break-words">
+                        <ClampedText
+                          as="p"
+                          lines={2}
+                          className="mt-0.5 text-sm text-muted-foreground"
+                        >
                           {m.description}
-                        </p>
+                        </ClampedText>
                       )}
                       <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                         <span>

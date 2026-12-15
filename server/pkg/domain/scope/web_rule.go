@@ -35,6 +35,19 @@ const (
 	TestingAllowed  Testing = "allowed"
 )
 
+// Label is the testing mode in plain words ("read only").
+func (t Testing) Label() string {
+	switch t {
+	case TestingBlocked:
+		return "blocked"
+	case TestingReadOnly:
+		return "read only"
+	case TestingAllowed:
+		return "allowed"
+	}
+	return "unknown"
+}
+
 // Valid reports whether t is a known mode.
 func (t Testing) Valid() bool {
 	return t == TestingBlocked || t == TestingReadOnly || t == TestingAllowed

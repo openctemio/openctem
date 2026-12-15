@@ -22,6 +22,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/notifymsg"
+
 	"github.com/openctemio/openctem/server/pkg/domain/approvalpolicy"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -261,7 +263,7 @@ func (s *VulnerabilityService) RequestGroupException(ctx context.Context, in Gro
 	res := preview.Result
 	// A group is always decided by another person: it always needs a note.
 	if need := noteRequired(false, approvalpolicy.Facts{}, 0, res.MinNoteLength); noteLength(in.Justification) < need {
-		return nil, fmt.Errorf("%w: this exception needs a note of at least %d characters (%s tier)", shared.ErrValidation, need, res.Tier)
+		return nil, fmt.Errorf("%w: this exception needs a note of at least %d characters (%s)", shared.ErrValidation, need, strings.ToLower(res.Tier.Label()))
 	}
 	now := time.Now()
 	status := vulnerability.FindingStatus(in.RequestedStatus)
@@ -303,13 +305,13 @@ func (s *VulnerabilityService) notifyBatchApprovers(ctx context.Context, b *vuln
 	if s.approvalInApp == nil {
 		return
 	}
-	title := fmt.Sprintf("Group exception requested: %s for %d finding(s)", statusLabel(string(b.RequestedStatus)), b.MemberCount)
+	title := fmt.Sprintf("Group exception requested: %s for %s", statusLabel(string(b.RequestedStatus)), notifymsg.Counted(b.MemberCount, "finding", "findings"))
 	for _, uid := range res.Eligible {
 		u := uid
 		if err := s.approvalInApp.Notify(ctx, notificationdom.NotificationParams{
 			TenantID: b.TenantID, Audience: notificationdom.AudienceUser, AudienceID: &u,
 			NotificationType: notificationdom.TypeFindingApproval, Title: title,
-			Body: fmt.Sprintf("Tier %s, %d approval(s) needed.", res.Tier, res.Required),
+			Body: batchRequestBody(res.Tier, res.Required),
 			Message: notificationdom.Msg("finding.approval.batch_requested", "status", approvalSubject(statusLabel(string(b.RequestedStatus))),
 				"count", b.MemberCount, "tier", notificationdom.Msg("finding.approval.tier."+codeSegment(string(res.Tier))), "required", res.Required),
 			Severity: notificationdom.SeverityMedium, ResourceType: "approval_batch", ResourceID: &b.ID, URL: approvalInboxURL,
@@ -621,4 +623,10 @@ func (s *VulnerabilityService) ListGroupExceptions(ctx context.Context, tenantID
 		return pagination.Result[*vulnerability.ApprovalBatch]{}, fmt.Errorf("failed to resolve data scope: %w", err)
 	}
 	return store.ListBatches(ctx, tenantID, status, source, scope, page)
+}
+
+// batchRequestBody says who decides a group request and how many approvals
+// it needs, in plain words: "Peer review, 1 approval needed."
+func batchRequestBody(tier approvalpolicy.Tier, required int) string {
+	return fmt.Sprintf("%s, %s needed.", tier.Label(), notifymsg.Counted(required, "approval", "approvals"))
 }

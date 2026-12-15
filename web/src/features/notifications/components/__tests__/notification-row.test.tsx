@@ -66,7 +66,9 @@ describe('NotificationRow', () => {
       />
     )
     expect(screen.getByText('Something new')).toBeTruthy()
-    expect(screen.getByText('Stored body').getAttribute('translate')).toBe('no')
+    expect(screen.getByText('Stored body').closest('[translate]')?.getAttribute('translate')).toBe(
+      'no'
+    )
   })
 
   it('keeps the line breaks of the body instead of return marks', () => {
@@ -76,10 +78,27 @@ describe('NotificationRow', () => {
         onMarkAsRead={() => {}}
       />
     )
-    const body = screen.getByText(/Coverage changed/)
-    expect(body.textContent).toBe('Coverage changed:\n- one\n- two')
-    expect(body.textContent).not.toContain('⏎')
-    expect(body).toHaveClass('whitespace-pre-line')
+    // UX-014: the dash lines are a real list, not text.
+    expect(screen.getByText('Coverage changed:').tagName).toBe('P')
+    const items = screen.getAllByRole('listitem').map((li) => li.textContent)
+    expect(items).toEqual(['one', 'two'])
+    expect(document.body.textContent).not.toContain('⏎')
+  })
+
+  it('never dashes a list line twice, and keeps a title and its description on separate lines', () => {
+    render(
+      <NotificationRow
+        notification={{
+          ...base,
+          body: 'Weekly digest\n- - 4 new exposures\n- Lookalike domain\n\nManual finding zebra\n\nCreated during the pass',
+        }}
+        onMarkAsRead={() => {}}
+      />
+    )
+    const items = screen.getAllByRole('listitem').map((li) => li.textContent)
+    expect(items).toEqual(['4 new exposures', 'Lookalike domain'])
+    expect(screen.getByText('Manual finding zebra').tagName).toBe('P')
+    expect(screen.getByText('Created during the pass').tagName).toBe('P')
   })
 
   it('navigates on the first click of an unread linked row and marks it read', () => {

@@ -8,6 +8,8 @@ describe('scan formatting', () => {
     expect(formatScanDuration(42_000)).toBe('42s')
     expect(formatScanDuration(192_000)).toBe('3m 12s')
     expect(formatScanDuration(3_900_000)).toBe('1h 5m')
+    // A far deadline: years and days, never "640500h 15m".
+    expect(formatScanDuration(640500.25 * 3_600_000)).toBe('73y 42d')
   })
 
   it('shows a dash without a date', () => {

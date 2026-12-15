@@ -24,6 +24,7 @@ import { useAssets } from '@/features/assets/hooks/use-assets'
 import type { Asset } from '@/features/assets/types'
 import { useSearchQuery } from '@/hooks/use-search-query'
 import { useTranslation } from '@/context/i18n-provider'
+import { getAssetTypeLabel } from '@/features/assets/lib/asset-type-icon'
 import { useAddAssetsToGroup, useGroupAssets } from '../hooks/use-asset-groups'
 import type { AssetGroup } from '../types'
 
@@ -119,7 +120,9 @@ export function GroupAddAssetsDialog({
                       />
                       <div className="min-w-0 flex-1">
                         <p className="truncate font-medium">{asset.name}</p>
-                        <p className="text-sm text-muted-foreground">{asset.type}</p>
+                        <p className="text-sm text-muted-foreground">
+                          {getAssetTypeLabel(asset.type, t)}
+                        </p>
                       </div>
                       <RiskScoreBadge score={asset.riskScore} size="sm" labelled />
                     </label>

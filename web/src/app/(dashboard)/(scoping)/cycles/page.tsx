@@ -146,17 +146,22 @@ export default function CtemCyclesPage() {
     () => [
       {
         accessorKey: 'name',
+        meta: { kind: 'name' },
         header: ({ column }) => (
           <DataTableColumnHeader column={column} title={t('scoping.cycles.col.name', 'Name')} />
         ),
         cell: ({ row }) => (
-          <Link href={`/cycles/${row.original.id}`} className="font-medium hover:underline">
+          <Link
+            href={`/cycles/${row.original.id}`}
+            className="block truncate font-medium hover:underline"
+          >
             {row.original.name}
           </Link>
         ),
       },
       {
         accessorKey: 'status',
+        meta: { kind: 'status' },
         header: ({ column }) => (
           <DataTableColumnHeader column={column} title={t('scoping.cycles.col.status', 'Status')} />
         ),
@@ -164,27 +169,33 @@ export default function CtemCyclesPage() {
       },
       {
         accessorKey: 'start_date',
+        meta: { kind: 'date' },
         header: ({ column }) => (
           <DataTableColumnHeader
             column={column}
             title={t('scoping.cycles.col.start', 'Start date')}
           />
         ),
-        cell: ({ row }) => formatDate(row.original.start_date, locale),
+        cell: ({ row }) => formatDateOnly(row.original.start_date, locale) || <EmptyCell />,
       },
       {
         accessorKey: 'end_date',
+        meta: { kind: 'date' },
         header: ({ column }) => (
           <DataTableColumnHeader column={column} title={t('scoping.cycles.col.end', 'End date')} />
         ),
-        cell: ({ row }) => formatDate(row.original.end_date, locale),
+        cell: ({ row }) => formatDateOnly(row.original.end_date, locale) || <EmptyCell />,
       },
       {
         id: 'criteria',
         // Steps aside on a 768 screen (frame about 650), where the long vi
         // header "Tiêu chí thành công" ran past the frame; the outcome is
         // on the cycle's page.
-        meta: { dropOrder: 1, label: t('scoping.cycles.col.criteria', 'Success criteria') },
+        meta: {
+          kind: 'text',
+          dropOrder: 1,
+          label: t('scoping.cycles.col.criteria', 'Success criteria'),
+        },
         header: () => <span>{t('scoping.cycles.col.criteria', 'Success criteria')}</span>,
         enableSorting: false,
         cell: ({ row }) => {

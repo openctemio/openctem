@@ -18,6 +18,7 @@ import {
   StackedCell,
 } from '@/features/shared'
 import { ListCount, ListToolbarTitle } from '@/features/shared/components/list-title-row'
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { useTranslation } from '@/context/i18n-provider'
 import {
   approveAdminApproval,
@@ -28,9 +29,11 @@ import {
 import { useAdmin } from '@console/features/admin-console/components/admin-console-shell'
 import { AdminConfirmDialog } from '@console/features/admin-console/components/admin-confirm-dialog'
 import {
+  APPROVAL_ACTIONS,
   approvalActionLabel,
   approvalTargetLabel,
 } from '@console/features/admin-console/lib/approvals'
+import { RoleRequiredNotice } from '@console/features/admin-console/components/role-required-notice'
 import { adminErrorMessage } from '@console/features/admin-console/components/totp-step-form'
 import {
   type AdminApproval,
@@ -89,7 +92,14 @@ export default function AdminApprovalsPage() {
             <div>
               {row.original.mine
                 ? t('admin.approvals.you', 'You')
-                : row.original.requested_by_email || '-'}
+                : row.original.requested_by_email || (
+                    <EmptyCell
+                      title={t(
+                        'admin.approvals.noRequester',
+                        'The account that asked is not recorded'
+                      )}
+                    />
+                  )}
             </div>
             <RelativeTime
               date={row.original.requested_at}
@@ -214,13 +224,28 @@ export default function AdminApprovalsPage() {
           title={t('admin.nav.approvals', 'Approvals')}
           description={t(
             'admin.approvals.description',
-            'Making or removing a super admin, turning off security keys, removing the administrators’ identity provider, opening sign-up and re-signing an audit chain need a second super admin. Approve only what you have checked with the person who asked.'
+            'The acts listed below need a second platform owner. Approve only what you have checked with the person who asked.'
           )}
         />
+        {/* Every act under the two-person rule, from the same list that
+            names a request in the table: a new act cannot be left out. */}
+        <section aria-labelledby="approval-acts-title" className="space-y-1.5">
+          <h2 id="approval-acts-title" className="text-sm font-medium">
+            {t('admin.approvals.actsTitle', 'Acts that need a second platform owner')}
+          </h2>
+          <ul
+            className="grid list-disc gap-x-8 gap-y-1 ps-5 text-sm text-muted-foreground md:grid-cols-2"
+            data-testid="approval-acts"
+          >
+            {APPROVAL_ACTIONS.map((a) => (
+              <li key={a}>{approvalActionLabel(a, t)}</li>
+            ))}
+          </ul>
+        </section>
         {!isSuper ? (
-          <p className="text-sm text-muted-foreground">
-            {t('admin.approvals.superOnly', 'Only a super admin can see approvals.')}
-          </p>
+          // An owner who has not elevated is offered the elevation here, not
+          // told that it takes a role they already hold.
+          <RoleRequiredNotice permission="platform.approvals.read" variant="page" />
         ) : error ? (
           <ErrorState
             title={t('admin.approvals.errorTitle', 'Approvals')}
@@ -237,12 +262,12 @@ export default function AdminApprovalsPage() {
                   <p>
                     {t(
                       'admin.approvals.offBody',
-                      'No other super admin can approve, so these actions run on your confirmation alone. Each one is recorded as critical in the admin activity log and e-mailed to every administrator. Add a second named super admin to turn approvals on; emergency access accounts do not count, because their credentials are often held by the same people.'
+                      'No other platform owner can approve, so these actions run on your confirmation alone. Each one is recorded as critical in the admin activity log and e-mailed to every administrator. Add a second named platform owner to turn approvals on; emergency access accounts do not count, because their credentials are often held by the same people.'
                     )}
                   </p>
                   <Button asChild size="sm" variant="outline">
                     <Link href="/security/administrators">
-                      {t('admin.approvals.addAdmin', 'Add a super admin')}
+                      {t('admin.approvals.addAdmin', 'Add a platform owner')}
                     </Link>
                   </Button>
                 </AlertDescription>
@@ -281,7 +306,7 @@ export default function AdminApprovalsPage() {
               <p className="text-sm text-muted-foreground">
                 {t(
                   'admin.approvals.onBody',
-                  '{count} super admins can approve. A request lasts {hours} hours; once approved, the person who asked repeats the action and the approval is used up.',
+                  '{count} platform owners can approve. A request lasts {hours} hours; once approved, the person who asked repeats the action and the approval is used up.',
                   { count: data.four_eyes.approvers, hours: data.ttl_hours }
                 )}
               </p>
@@ -319,7 +344,9 @@ export default function AdminApprovalsPage() {
                   'admin.approvals.decideWhat',
                   '{email} asks: {action} ({target}). Reason: {reason}',
                   {
-                    email: deciding.approval.requested_by_email || '-',
+                    email:
+                      deciding.approval.requested_by_email ||
+                      t('admin.approvals.unknownRequester', 'An account not recorded'),
                     action: approvalActionLabel(deciding.approval.action, t),
                     target: approvalTargetLabel(deciding.approval, t),
                     reason: deciding.approval.reason,

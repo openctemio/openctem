@@ -44,7 +44,8 @@ const (
 	Canceled CancelOutcome = iota
 	// CancelNotPending: no deletion was scheduled.
 	CancelNotPending
-	// CancelPurgeStarted: the grace ended or the purge was claimed.
+	// CancelPurgeStarted: the grace ended, the purge was claimed, or the
+	// purge already removed the organization.
 	CancelPurgeStarted
 )
 

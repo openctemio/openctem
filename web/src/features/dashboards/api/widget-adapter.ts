@@ -29,6 +29,7 @@ import type {
   PostureResult,
   WidgetState as KitState,
 } from '@/components/dashboard-kit'
+import { humanizeIdentifier } from '@/lib/humanize-identifier'
 import { safeInternalHref } from '@/lib/safe-href'
 import {
   dimensionValueKey,
@@ -519,4 +520,29 @@ export function unitOf(v: WidgetValue | undefined) {
   if (v?.shape === 'ratio') return 'percent' as const
   if (v?.shape === 'duration') return 'hours' as const
   return metricMeta(v?.metric)?.unit ?? 'count'
+}
+
+/** Names of the earlier tile ids a layout may still hold (no typed spec). */
+const LEGACY_TILE_TITLES: Record<string, [key: string, fallback: string]> = {
+  assets_total: ['dashboards.legacyTile.assetsTotal', 'Assets'],
+  risk_score: ['dashboards.legacyTile.riskScore', 'Risk score'],
+  scan_coverage: ['dashboards.legacyTile.scanCoverage', 'Scan coverage'],
+  reachable_assets: ['dashboards.legacyTile.reachableAssets', 'Reachable assets'],
+}
+
+/**
+ * The title of a tile saved before typed widgets: its own id in words
+ * ("my_open_tasks" is "My open tasks"), never a generic "Earlier tile". The
+ * generic name is only for a tile with no id at all.
+ */
+export function legacyTileTitle(
+  widgetType: string | undefined,
+  t: (key: string, fallback?: string) => string
+): string {
+  const known = widgetType ? LEGACY_TILE_TITLES[widgetType] : undefined
+  if (known) return t(known[0], known[1])
+  if (widgetType && widgetType !== 'metric' && widgetType !== 'note') {
+    return humanizeIdentifier(widgetType)
+  }
+  return t('dashboards.widget.legacy', 'Earlier tile')
 }

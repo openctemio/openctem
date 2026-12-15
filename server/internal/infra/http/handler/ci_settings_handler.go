@@ -92,8 +92,7 @@ func (h *CIAdminHandler) UpdateSettings(w http.ResponseWriter, r *http.Request) 
 		apierror.BadRequest("require_oidc, reopen_on_decision or resume_reopen_user_ids is required").WriteJSON(w)
 		return
 	}
-	if len(req.ResumeReopenUserIDs) > cirunapp.MaxResumeReopen {
-		apierror.BadRequest("too many resume_reopen_user_ids").WriteJSON(w)
+	if !requestIDs(w, "resume_reopen_user_ids", &req.ResumeReopenUserIDs, cirunapp.MaxResumeReopen) {
 		return
 	}
 	in := cirunapp.SettingsUpdate{RequireOIDC: req.RequireOIDC, ReopenOnDecision: req.ReopenOnDecision}

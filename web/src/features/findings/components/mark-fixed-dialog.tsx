@@ -22,6 +22,8 @@ import { post } from '@/lib/api/client'
 import { getErrorMessage } from '@/lib/api/error-handler'
 import { useRelatedCVEs, type RelatedCVE } from '../api/use-finding-groups'
 import { SeverityBadge } from '@/features/shared'
+import { FieldError, fieldErrorProps } from '@/features/shared/components/forms/field-error'
+import { useExamplePlaceholder } from '@/features/shared/lib/example-placeholder'
 
 interface MarkFixedDialogProps {
   open: boolean
@@ -56,6 +58,9 @@ export function MarkFixedDialog({
   const [includeRelated, setIncludeRelated] = useState(true)
   const [showAdvanced, setShowAdvanced] = useState(false)
   const [isSubmitting, setIsSubmitting] = useState(false)
+  const [noteError, setNoteError] = useState<string | null>(null)
+  const noteField = fieldErrorProps('fix-note', noteError)
+  const example = useExamplePlaceholder()
   const [selectedRelatedCVEs, setSelectedRelatedCVEs] = useState<Set<string>>(new Set())
 
   const cveId = groupType === 'cve' ? groupKey : null
@@ -71,10 +76,12 @@ export function MarkFixedDialog({
   const totalFindings = findingCount + relatedCount
 
   const handleSubmit = async () => {
+    // The button stays pressable: pressing it without a note says what is
+    // missing under the note and moves there, instead of sitting disabled
+    // with no reason.
     if (!note.trim()) {
-      toast.error(
-        t('findings.markFixed.noteRequired', 'Please describe what you did to fix the issue')
-      )
+      setNoteError(t('findings.markFixed.noteRequired', 'Say what you did to fix the issue.'))
+      document.getElementById('fix-note')?.focus()
       return
     }
 
@@ -157,6 +164,7 @@ export function MarkFixedDialog({
 
   const resetForm = () => {
     setNote('')
+    setNoteError(null)
     setReference('')
     setShowAdvanced(false)
     setSelectedRelatedCVEs(new Set())
@@ -216,10 +224,16 @@ export function MarkFixedDialog({
                   'e.g., Upgraded log4j-core from 2.14.0 to 2.17.1 via Ansible playbook'
                 )}
                 value={note}
-                onChange={(e) => setNote(e.target.value)}
+                onChange={(e) => {
+                  setNote(e.target.value)
+                  setNoteError(null)
+                }}
                 rows={3}
                 className="resize-none"
+                aria-required
+                {...noteField.control}
               />
+              <FieldError {...noteField.message} />
             </div>
 
             {/* Advanced options toggle */}
@@ -246,7 +260,7 @@ export function MarkFixedDialog({
                   </Label>
                   <Input
                     id="fix-ref"
-                    placeholder="commit:abc123, PR #456, KB5033898"
+                    placeholder={example('commit:abc123, PR #456, KB5033898')}
                     value={reference}
                     onChange={(e) => setReference(e.target.value)}
                   />
@@ -308,7 +322,7 @@ export function MarkFixedDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={isSubmitting}>
             {t('common.cancel', 'Cancel')}
           </Button>
-          <Button onClick={handleSubmit} disabled={isSubmitting || !note.trim()}>
+          <Button onClick={handleSubmit} disabled={isSubmitting}>
             {isSubmitting ? (
               <>
                 <Loader2 className="me-2 h-4 w-4 animate-spin" />

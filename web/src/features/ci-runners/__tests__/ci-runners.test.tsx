@@ -858,7 +858,7 @@ describe('CIConnections (Connections tab)', () => {
       at: new Date(Date.now() - (10 * 86_400_000 + i * 60_000)).toISOString(),
       repository: 'acme/web',
       provider: 'github',
-      ref: 'refs/heads/feature/SDLCLAB-7-template-mr',
+      ref: 'refs/heads/feature/PROJ-7-template-mr',
       event: 'push',
       reasons: ['ref_not_allowed'],
       now,

@@ -837,6 +837,10 @@ type Services struct {
 	// jobs are not signed.
 	JobSigner *signerclient.Client
 
+	// ContentSigner signs content packs; nil when no key is configured (see
+	// initContentSigner). The console's key inventory reads its public key.
+	ContentSigner *contentpackdom.Signer
+
 	// ContentPacks is the content pack store (RFC-061).
 	ContentPacks *contentpackapp.Service
 	// PlatformContentPacks are the platform's packs and channels (RFC-061).
@@ -980,6 +984,9 @@ type Services struct {
 	// the automatic and manual finding → issue paths (nil without its
 	// repository).
 	TicketPolicy *jira.PolicyGate
+	// TicketRoutes is the organization's ticket route table (nil without
+	// its repository).
+	TicketRoutes *jira.RouteService
 	// TicketMapping manages ticket field and status mapping profiles.
 	TicketMapping *appticketmap.Service
 	// ImportMapping manages the organization's import mappings (RFC-126).
@@ -1236,6 +1243,8 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 
 	// Initialize audit service first (used by others)
 	s.Audit = audit.NewAuditService(repos.Audit, log)
+	// A write that holds only the actor's id still records who acted.
+	s.Audit.SetActorEmailLookup(audit.NewUserActorEmails(repos.User))
 
 	// Limits and feature denies: every creation path checks the
 	// organization's limits (docs/architecture/limits.md). Seats and
@@ -1751,6 +1760,8 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	)
 	// Wire compensating controls into priority classification (RFC-005 Gap 6)
 	s.PriorityClassification.SetDataScope(s.DataScope)
+	// Feed exploitation evidence (CISA SSVC) as a priority input.
+	s.PriorityClassification.SetSSVCLookup(postgres.NewSSVCLookup(deps.DB))
 	s.PriorityClassification.SetControlLookup(postgres.NewCompensatingControlLookupRepo(deps.DB))
 
 	// Business-aligned prioritization: raise an asset's effective criticality to
@@ -2274,7 +2285,13 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.JiraSync.SetMappingResolver(jiraResolver)
 	// Routing rules can match on a finding's asset scope/criticality — resolve
 	// that context from the asset repository.
-	s.JiraSync.SetAssetRouteResolver(infrajira.NewAssetRouteResolver(repos.Asset))
+	// Asset groups too, so an asset_group rule matches the asset's groups by
+	// id or name.
+	assetRoutes := infrajira.NewAssetRouteResolver(repos.Asset)
+	if repos.AssetRouteGroups != nil {
+		assetRoutes.SetGroupReader(repos.AssetRouteGroups)
+	}
+	s.JiraSync.SetAssetRouteResolver(assetRoutes)
 	// Inbound status changes are recorded with the integration as the actor.
 	s.JiraSync.SetActivityRecorder(s.FindingActivity)
 	// Inbound status changes go through the finding service rules (transition
@@ -2299,6 +2316,13 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.Pentest.SetCampaignTicketing(pentestJiraTicketing{svc: s.JiraSync})
 	if repos.TicketCreatePolicy != nil {
 		s.TicketPolicy = jira.NewPolicyGate(s.JiraSync, repos.TicketCreatePolicy, repos.Integration, log)
+	}
+	// The organization's ticket route table across its Jira integrations:
+	// it picks the integration, project and issue type of a finding create
+	// that names none (docs/architecture/ticket-routing.md).
+	if repos.TicketRoute != nil {
+		s.JiraSync.SetTicketRoutes(repos.TicketRoute)
+		s.TicketRoutes = jira.NewRouteService(repos.TicketRoute, repos.Integration, jiraResolver, s.JiraSync)
 	}
 	// Ticket field and status mapping profiles: the editor reads the
 	// integration's own Jira site; previews load objects through the caller's
@@ -2529,6 +2553,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// Content packs are stored in each tenant's namespace of the operator
 	// file storage and signed with the tenant's content key.
 	contentSigner := initContentSigner(cfg, log)
+	s.ContentSigner = contentSigner
 	s.ContentPacks = contentpackapp.NewService(repos.ContentPack, fileStorage, contentSigner, s.Audit, log)
 	// Platform packs: their own storage namespace (not a tenant id, so an
 	// organization's erasure never reaches it) and the platform content key.
@@ -3040,10 +3065,6 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		// Shared-sensor scans per day (RFC-100 §10): generic limits by key;
 		// unset means unlimited.
 		scan.WithSharedScanLimits(s.Entitlement),
-		// The scope check names the private address a refused hostname
-		// resolves to, unless that answer may come from the platform's own
-		// DNS in a self-service (multi-tenant) install.
-		scan.WithRevealResolved(cfg.Scope.ZoneResolver != config.ScanZoneResolverSystem || !cfg.Auth.SignupOpen()),
 		// Scan windows (RFC-067): never-opening targets refuse the run, a
 		// scheduled run with nothing open is deferred to the next opening.
 		scan.WithScanWindows(s.ScanWindowResolver),
@@ -3790,6 +3811,13 @@ func (s *Services) InitAuthServices(cfg *config.Config, repos *Repositories, log
 	s.Auth.SetOrganizationGate(s.OrganizationGate)
 	if s.Entitlement != nil {
 		s.Auth.SetSelfServiceLimits(s.Entitlement)
+	}
+	// The starting set picked when a first organization is created.
+	if s.Module != nil {
+		s.Auth.SetModulePresetApplier(func(ctx context.Context, tenantID, presetID string, actx audit.AuditContext) error {
+			_, err := s.Module.ApplyPreset(ctx, tenantID, presetID, actx)
+			return err
+		})
 	}
 	// Self-service account deletion: signing in again within the grace
 	// period cancels it.

@@ -149,6 +149,7 @@ function CycleDetail() {
             />
           </PageHeader>
 
+          {/* metric-error-ok: the scope and profile tiles already show their own failure (a dash and a hint); the rest comes from the loaded cycle */}
           <MetricStrip items={metrics} />
 
           <Tabs value={tab} onValueChange={setTab}>

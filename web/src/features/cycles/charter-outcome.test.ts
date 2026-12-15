@@ -7,6 +7,7 @@
 import { describe, it, expect } from 'vitest'
 
 import {
+  cycleScopeIsNarrower,
   describeCriterion,
   formatCriterionValue,
   formatThreshold,
@@ -85,5 +86,19 @@ describe('summarizeEvaluation', () => {
   it('returns null when there is no evaluation or no criteria', () => {
     expect(summarizeEvaluation(undefined)).toBeNull()
     expect(summarizeEvaluation({ met: 0, unmet: 0, not_measurable: 0, criteria: [] })).toBeNull()
+  })
+})
+
+describe('cycleScopeIsNarrower', () => {
+  it('is false when the charter names no in-scope service (every asset is frozen)', () => {
+    expect(cycleScopeIsNarrower(undefined)).toBe(false)
+    expect(cycleScopeIsNarrower(null)).toBe(false)
+    expect(cycleScopeIsNarrower({})).toBe(false)
+    expect(cycleScopeIsNarrower({ in_scope_services: [] })).toBe(false)
+    expect(cycleScopeIsNarrower({ in_scope_services: ['  '] })).toBe(false)
+  })
+
+  it('is true when the charter narrows the scope to services', () => {
+    expect(cycleScopeIsNarrower({ in_scope_services: ['svc-1'] })).toBe(true)
   })
 })

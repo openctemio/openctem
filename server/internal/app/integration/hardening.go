@@ -13,6 +13,20 @@ import (
 // credentials of an integration its owner switched off.
 var ErrIntegrationDisabled = fmt.Errorf("%w: integration is disabled; enable it first", shared.ErrValidation)
 
+// ErrSCMOrganizationRequired is returned for an Azure DevOps connection without
+// its organization: Azure DevOps lists projects and repositories inside one
+// organization, so nothing can be read or synced without it.
+var ErrSCMOrganizationRequired = fmt.Errorf("%w: Azure DevOps needs the organization name; add it in the connection's settings", shared.ErrValidation)
+
+// requireSCMOrganization returns ErrSCMOrganizationRequired when the provider
+// works inside an organization and none is set.
+func requireSCMOrganization(provider integrationdom.Provider, organization string) error {
+	if provider == integrationdom.ProviderAzureDevOps && strings.TrimSpace(organization) == "" {
+		return ErrSCMOrganizationRequired
+	}
+	return nil
+}
+
 // ErrCredentialsRequiredForNewHost is returned when base_url moves to another
 // host without new credentials: the stored token was issued for the old host
 // and must not be sent to a host someone else chose.

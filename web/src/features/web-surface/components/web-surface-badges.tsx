@@ -7,6 +7,7 @@ import { TonePill, type PillTone } from '@/features/shared'
 import { cn } from '@/lib/utils'
 import { useTranslation } from '@/context/i18n-provider'
 import type { WebPathCatalogEntry } from '@/lib/api/generated'
+import { BreakText } from '@/features/shared/components/break-text'
 
 /** An HTTP method as a fixed-width mono label; write methods stand out. */
 export function MethodBadge({ method }: { method?: string }) {
@@ -30,8 +31,8 @@ export function MethodBadge({ method }: { method?: string }) {
  */
 export function PathText({ path, className }: { path?: string; className?: string }) {
   return (
-    <span className={cn('font-mono text-sm break-all', className)} title={path}>
-      {path || '/'}
+    <span className={cn('font-mono text-sm [overflow-wrap:anywhere]', className)} title={path}>
+      <BreakText>{path || '/'}</BreakText>
     </span>
   )
 }

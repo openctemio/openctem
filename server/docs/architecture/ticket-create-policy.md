@@ -1,8 +1,9 @@
 # Ticket create policy
 
 Which findings become tracker issues automatically, per Jira integration. The
-policy decides **whether** an automatic create happens; routing rules decide
-**where**, mapping profiles decide **what** the issue contains, and the outbound
+policy decides **whether** an automatic create happens; the organization's
+[ticket routes](ticket-routing.md) (or, before they are saved, the
+integration's routing rules) decide **where**, mapping profiles decide **what** the issue contains, and the outbound
 gate decides what may leave the platform. It is a noise filter, not a security
 control: it can only hold a finding back, and every create it lets through
 still passes the outbound (egress / TLP) gate.
@@ -31,7 +32,9 @@ flowchart TD
 ## Policy
 
 One row per integration in `ticket_create_policies` (migration
-`ticket_create_policy`); no row means the defaults.
+`ticket_create_policy`); no row means the defaults. The policy, daily cap,
+hold and lock are those of the integration the finding's
+[ticket route](ticket-routing.md) chooses: the gate applies the route first.
 
 | Field | Default | Meaning |
 |---|---|---|

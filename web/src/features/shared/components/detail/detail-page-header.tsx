@@ -29,6 +29,8 @@ import { Button } from '@/components/ui/button'
 import { usePhoneBarTitle } from '@/components/layout/phone-bar-title'
 import { useTranslation } from '@/context/i18n-provider'
 import { safeHref } from '@/lib/safe-href'
+import { breakLongWords } from '../break-text'
+import { TITLE_LINES, useClamp } from '../clamped-text'
 import { keepIdsWhole } from '../keep-ids-whole'
 import { cn } from '@/lib/utils'
 import { PAGE_TITLE_ID } from '../page-header'
@@ -73,6 +75,8 @@ export function DetailPageHeader({
   const { t } = useTranslation()
   const titleRef = useRef<HTMLHeadingElement>(null)
   usePhoneBarTitle(titleRef, title)
+  // At most two lines whatever the data: the whole title is its hover title and "Show more".
+  const titleClamp = useClamp(titleRef, TITLE_LINES, title)
   const moreLabel = t('common.actionMenu.more', 'More actions')
   const hasButtons = !!primary || !!secondary
   const hasActions = hasButtons || (menu?.length ?? 0) > 0
@@ -118,12 +122,14 @@ export function DetailPageHeader({
         <h1
           id={PAGE_TITLE_ID}
           ref={titleRef}
+          {...titleClamp.textProps}
           className={cn(
             'min-w-0 flex-1 basis-60 text-page tracking-tight break-words text-balance',
-            !hasButtons && 'max-md:basis-0'
+            !hasButtons && 'max-md:basis-0',
+            titleClamp.textProps.className
           )}
         >
-          {keepIdsWhole(title)}
+          {keepIdsWhole(title, breakLongWords)}
         </h1>
         {hasActions && (
           <div
@@ -171,6 +177,7 @@ export function DetailPageHeader({
           </div>
         )}
       </div>
+      {titleClamp.toggle}
       {facts && (
         <div data-slot="detail-facts" className="flex min-w-0 flex-col gap-1">
           {facts}

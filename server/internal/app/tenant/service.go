@@ -543,7 +543,7 @@ func (s *TenantService) createTenant(ctx context.Context, input CreateTenantInpu
 		return nil, fmt.Errorf("failed to check slug existence: %w", err)
 	}
 	if exists {
-		return nil, fmt.Errorf("%w: this URL is not available; choose another", shared.ErrValidation)
+		return nil, ErrSlugNotAvailable
 	}
 
 	// Create tenant (createdBy still uses string for now as it's stored separately)
@@ -622,6 +622,10 @@ type UpdateTenantInput struct {
 // ErrSlugChangeOwnerOnly: only the organization owner may rename the slug.
 var ErrSlugChangeOwnerOnly = fmt.Errorf("%w: only the organization owner can change the slug", shared.ErrForbidden)
 
+// ErrSlugNotAvailable: another organization already uses the URL (slug).
+// A conflict, not a malformed value; it names no slug and no organization.
+var ErrSlugNotAvailable = fmt.Errorf("%w: this URL is not available; choose another", shared.ErrConflict)
+
 // ErrSlugChangeWithSSO: the slug is frozen while an OIDC identity provider is
 // configured (HasUsableSSOPath counts OIDC connections only): sign-in links
 // such as /login?org=<slug> name the organization by it. SAML addresses are
@@ -667,7 +671,7 @@ func (s *TenantService) UpdateTenant(ctx context.Context, tenantID string, input
 			return nil, fmt.Errorf("failed to check slug existence: %w", err)
 		}
 		if exists {
-			return nil, fmt.Errorf("%w: slug '%s' is already taken", shared.ErrValidation, *input.Slug)
+			return nil, ErrSlugNotAvailable
 		}
 		// The slug is in every sign-in and share link: renaming it needs the
 		// owner's recent re-authentication (asked once the rename is valid).

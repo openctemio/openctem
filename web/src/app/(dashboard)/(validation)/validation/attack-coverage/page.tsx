@@ -463,6 +463,7 @@ export default function MitreCoveragePage() {
           </Button>
         </PageHeader>
 
+        {/* metric-error-ok: a failed read returned the error state above, before this strip */}
         <MetricStrip
           items={[
             {

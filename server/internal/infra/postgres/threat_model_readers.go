@@ -55,7 +55,7 @@ func (r *AttackerProfileReader) ListAttackerProfiles(ctx context.Context, tenant
 			capsRaw               []byte
 			isDefault             bool
 		)
-		if err := rows.Scan(&id, &name, &profileType, &capsRaw, &isDefault); err != nil {
+		if err := scanNullAsZero(rows, &id, &name, &profileType, &capsRaw, &isDefault); err != nil {
 			return nil, fmt.Errorf("failed to scan attacker profile: %w", err)
 		}
 		pid, _ := shared.IDFromString(id)

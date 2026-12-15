@@ -1,5 +1,10 @@
 'use client'
 
+import {
+  FieldError,
+  fieldErrorProps,
+  focusFirstInvalid,
+} from '@/features/shared/components/forms/field-error'
 import { useState, useMemo, useEffect } from 'react'
 import { ColumnDef } from '@tanstack/react-table'
 import { Main } from '@/components/layout'
@@ -26,6 +31,7 @@ import {
   type MetricStripItem,
   CappedNotice,
 } from '@/features/shared'
+import { ChipList } from '@/features/assets/components/service-cells'
 import { BUSINESS_CONTEXT_SECTION_TABS } from '@/config/section-tabs'
 import { Can, Permission, useHasPermission } from '@/lib/permissions'
 import { useCsvExport, type ExportFieldConfig } from '@/hooks/use-csv-export'
@@ -77,8 +83,11 @@ import {
 import { mutate } from '@/lib/swr-mutate'
 import { Progress } from '@/components/ui/progress'
 import { cn } from '@/lib/utils'
-import { CRITICALITY_BADGE_SOFT, type CriticalityLevel } from '@/lib/criticality-colors'
+import { type CriticalityLevel } from '@/lib/criticality-colors'
+import { CriticalityBadge } from '@/features/assets/components/classification-badges'
+import { SignalChip } from '@/components/ui/signal-chip'
 import { useTranslation } from '@/context/i18n-provider'
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { useSearchQuery } from '@/hooks/use-search-query'
 import { getAssetTypeIcon } from '@/features/assets/lib/asset-type-icon'
 import { ASSET_TYPE_LABELS } from '@/features/assets/types/asset.types'
@@ -112,7 +121,13 @@ function isExposed(j: CrownJewel) {
 
 // Compact findings-by-severity chips (only non-zero bands).
 function SeverityChips({ sev, t }: { sev?: CrownJewel['findingSeverity']; t: TFn }) {
-  if (!sev) return <span className="text-muted-foreground text-xs">—</span>
+  if (!sev)
+    return (
+      <EmptyCell
+        className="text-xs"
+        title={t('crownJewels.noSeverityTitle', 'No findings are linked to this crown jewel')}
+      />
+    )
   const parts = SEVERITY_LEVELS.map((level) => ({
     n: sev[level] ?? 0,
     level,
@@ -121,24 +136,31 @@ function SeverityChips({ sev, t }: { sev?: CrownJewel['findingSeverity']; t: TFn
   if (parts.length === 0)
     return <span className="text-muted-foreground text-xs">{t('crownJewels.none', 'None')}</span>
   return (
-    <span className="inline-flex items-center gap-1">
-      {parts.map((p) => (
-        <span
-          key={p.k}
-          title={t('crownJewels.severityChip', '{count} {level}', {
-            count: p.n,
-            level: t(`severity.${p.level}`, p.level),
-          })}
-          className={cn(
-            'rounded px-1.5 py-0.5 text-xs font-semibold tabular-nums',
-            SEVERITY_BADGE_SOLID[p.level]
-          )}
-        >
-          {p.n}
-          {p.k}
-        </span>
-      ))}
-    </span>
+    <ChipList
+      label={t('crownJewels.col.findings', 'Findings')}
+      items={parts.map((p) => {
+        const text = t('crownJewels.severityChip', '{count} {level}', {
+          count: p.n,
+          level: t(`severity.${p.level}`, p.level),
+        })
+        return {
+          key: p.k,
+          text,
+          node: (
+            <span
+              title={text}
+              className={cn(
+                'rounded px-1.5 py-0.5 text-xs font-semibold tabular-nums',
+                SEVERITY_BADGE_SOLID[p.level]
+              )}
+            >
+              {p.n}
+              {p.k}
+            </span>
+          ),
+        }
+      })}
+    />
   )
 }
 
@@ -159,6 +181,7 @@ export default function CrownJewelsPage() {
   // Asset search for the "designate" create dialog
   const [assetSearch, setAssetSearch] = useState('')
   const [selectedAssetId, setSelectedAssetId] = useState<string>('')
+  const [designateErrors, setDesignateErrors] = useState<{ asset?: string; notes?: string }>({})
   const debouncedAssetSearch = useSearchQuery(assetSearch).term
   const [isCreateOpen, setIsCreateOpen] = useState(false)
   // Only fetch candidates while the designate dialog is open.
@@ -341,12 +364,13 @@ export default function CrownJewelsPage() {
   }
 
   const handleCreate = async () => {
-    if (!selectedAssetId) {
-      toast.error(t('crownJewels.toast.selectAsset', 'Select an asset to designate.'))
-      return
-    }
-    if (!formData.businessImpact) {
-      toast.error(t('crownJewels.toast.notesRequired', 'Enter the business impact notes.'))
+    // Both missing values are named at once, under their fields.
+    const errors: { asset?: string; notes?: string } = {}
+    if (!selectedAssetId) errors.asset = t('crownJewels.error.asset')
+    if (!formData.businessImpact.trim()) errors.notes = t('crownJewels.error.notes')
+    setDesignateErrors(errors)
+    if (errors.asset || errors.notes) {
+      focusFirstInvalid(document.querySelector('[role="dialog"]'))
       return
     }
     try {
@@ -453,6 +477,7 @@ export default function CrownJewelsPage() {
   const columns: ColumnDef<CrownJewel>[] = [
     {
       accessorKey: 'name',
+      meta: { kind: 'name' },
       header: ({ column }) => (
         <DataTableColumnHeader column={column} title={t('crownJewels.col.asset', 'Asset')} />
       ),
@@ -465,7 +490,7 @@ export default function CrownJewelsPage() {
             <TypeIcon className="h-4 w-4 shrink-0 text-muted-foreground" />
             <div className="min-w-0">
               <div className="truncate font-medium">{jewel.name}</div>
-              <div className="text-xs text-muted-foreground">
+              <div className="truncate text-xs text-muted-foreground">
                 {assetTypeLabel(jewel.assetType)}
                 {jewel.criticality ? `, ${criticalityText(jewel.criticality)}` : ''}
               </div>
@@ -476,6 +501,7 @@ export default function CrownJewelsPage() {
     },
     {
       accessorKey: 'riskScore',
+      meta: { kind: 'risk' },
       header: ({ column }) => (
         <DataTableColumnHeader column={column} title={t('crownJewels.col.risk', 'Risk')} />
       ),
@@ -483,6 +509,7 @@ export default function CrownJewelsPage() {
     },
     {
       accessorKey: 'businessImpactScore',
+      meta: { kind: 'number' },
       header: ({ column }) => (
         <DataTableColumnHeader
           column={column}
@@ -507,6 +534,7 @@ export default function CrownJewelsPage() {
     },
     {
       id: 'findings',
+      meta: { kind: 'signals' },
       header: ({ column }) => (
         <DataTableColumnHeader column={column} title={t('crownJewels.col.findings', 'Findings')} />
       ),
@@ -514,16 +542,16 @@ export default function CrownJewelsPage() {
     },
     {
       id: 'exposure',
+      meta: { kind: 'status' },
       header: ({ column }) => (
         <DataTableColumnHeader column={column} title={t('crownJewels.col.exposure', 'Exposure')} />
       ),
       cell: ({ row }) => {
         const exposed = isExposed(row.original)
         return exposed ? (
-          <Badge variant="outline" className="border-destructive/30 text-destructive">
-            <ShieldX className="me-1 h-3 w-3" />
+          <SignalChip icon={ShieldX} tone="alert">
             {t('crownJewels.exposed', 'Internet-exposed')}
-          </Badge>
+          </SignalChip>
         ) : (
           <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
             <ShieldCheck className="h-3 w-3" />
@@ -534,6 +562,7 @@ export default function CrownJewelsPage() {
     },
     {
       accessorKey: 'owner',
+      meta: { kind: 'owner' },
       header: ({ column }) => (
         <DataTableColumnHeader column={column} title={t('crownJewels.col.owner', 'Owner')} />
       ),
@@ -545,6 +574,7 @@ export default function CrownJewelsPage() {
     },
     {
       id: 'actions',
+      meta: { kind: 'actions' },
       cell: ({ row }) => {
         const jewel = row.original
         return (
@@ -601,7 +631,7 @@ export default function CrownJewelsPage() {
             label={t('businessContext.sectionsLabel', 'Business context sections')}
           />
 
-          <MetricStrip loading={isLoading} items={metrics} listFirst />
+          <MetricStrip loading={isLoading} error={loadError} items={metrics} listFirst />
 
           <div>
             <DataTable
@@ -723,9 +753,12 @@ export default function CrownJewelsPage() {
                   onChange={(e) => {
                     setAssetSearch(e.target.value)
                     setSelectedAssetId('')
+                    setDesignateErrors((d) => ({ ...d, asset: undefined }))
                   }}
                   placeholder={t('crownJewels.dialog.searchPh', 'Type to search assets...')}
+                  {...fieldErrorProps('asset-search', designateErrors.asset).control}
                 />
+                <FieldError {...fieldErrorProps('asset-search', designateErrors.asset).message} />
                 {allAssets?.data && allAssets.data.length > 0 && (
                   <div className="border rounded-md max-h-64 overflow-y-auto overscroll-contain">
                     {allAssets.data.map((a) => (
@@ -765,13 +798,18 @@ export default function CrownJewelsPage() {
                 <Textarea
                   id="businessImpact"
                   value={formData.businessImpact}
-                  onChange={(e) => setFormData({ ...formData, businessImpact: e.target.value })}
+                  onChange={(e) => {
+                    setFormData({ ...formData, businessImpact: e.target.value })
+                    setDesignateErrors((d) => ({ ...d, notes: undefined }))
+                  }}
                   placeholder={t(
                     'crownJewels.dialog.notesPh',
                     'Describe the impact if this asset is compromised...'
                   )}
                   rows={3}
+                  {...fieldErrorProps('businessImpact', designateErrors.notes).control}
                 />
+                <FieldError {...fieldErrorProps('businessImpact', designateErrors.notes).message} />
               </div>
             </div>
           </DialogBody>
@@ -854,23 +892,12 @@ export default function CrownJewelsPage() {
                     {assetTypeLabel(viewJewel.assetType)}
                   </Badge>
                   {viewJewel.criticality && (
-                    <Badge
-                      variant="outline"
-                      className={cn(
-                        'text-xs',
-                        CRITICALITY_BADGE_SOFT[viewJewel.criticality as CriticalityLevel]
-                      )}
-                    >
-                      {criticalityText(viewJewel.criticality)}
-                    </Badge>
+                    <CriticalityBadge criticality={viewJewel.criticality as CriticalityLevel} />
                   )}
                   {isExposed(viewJewel) && (
-                    <Badge
-                      variant="outline"
-                      className="border-destructive/30 bg-destructive/10 text-xs text-destructive"
-                    >
+                    <SignalChip icon={ShieldX} tone="alert">
                       {t('crownJewels.exposed', 'Internet-exposed')}
-                    </Badge>
+                    </SignalChip>
                   )}
                 </>
               }

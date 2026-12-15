@@ -121,9 +121,36 @@ business/technical impact, remediation, PoC when `include_poc`, targets,
 references). Pagination is automatic (`SetAutoPageBreak`).
 
 Text is set in DejaVu Sans, embedded in the binary (`pkg/report/fonts`, license
-`LICENSE-DejaVu.txt`) and subset into each PDF, so every language a finding is
-written in renders, Vietnamese included. The core PDF fonts (cp1252 only) are
-not used.
+`LICENSE-DejaVu.txt`) and subset into each PDF. The core PDF fonts (cp1252
+only) are not used. Every piece of text reaches the writer through `pdfDoc`
+(`pkg/report/pdf_doc.go`), which keeps what a person wrote:
+
+- **Scripts the font has** (Latin with Vietnamese, Greek, Cyrillic, Hebrew,
+  Arabic) print as written. Right-to-left text is prepared in
+  `pkg/report/pdf_bidi.go`: Arabic letters take their joined forms, and each
+  printed line is put in visual order after wrapping. A paragraph that mixes
+  directions keeps the left-to-right base of the report; a paragraph written
+  only in a right-to-left script runs right to left. A Markdown block that
+  holds right-to-left text prints in its base style (bold and italic inside it
+  are not shown; every word is).
+- **A bold or italic piece the style cannot draw** (the oblique style has no
+  Arabic) is set in regular.
+- **An emoji or symbol the font lacks** is written as its Unicode name in
+  square brackets (`[rocket]`, `[flag VN]`); a joined sequence shares one
+  bracket.
+- **A letter of a script the font lacks** (Han, Thai, Devanagari, ...) prints
+  as U+FFFD, and the report ends with "About the text in this PDF", which
+  names those scripts and points to the HTML and JSON versions for the exact
+  text.
+- Joiners, variation selectors and direction marks are not printed; a
+  direction override in a finding cannot reorder the text of the report.
+
+## Reports that stopped generating
+
+A report is generated inside the request that creates it. One still marked
+generating 15 minutes after it was created belongs to a request that ended
+without finishing it; reading it (list or get) stores it as failed with a
+reason, so the list shows Failed with Generate again and Delete.
 
 ## Code map
 
@@ -143,7 +170,7 @@ steps, campaign description). The HTML and PDF reports render it through
 bold, italic, code and links. Every text is escaped, raw HTML stays text, and
 links are kept only for http(s) and mailto.
 
-Screenshots referenced as `![alt](/api/v1/attachments/{id})` are embedded
+Screenshots referenced as `![alt]` with the address `/api/v1/attachments/{id}` are embedded
 (data URI in HTML, image in PDF) when the attachment is evidence of that
 finding, of its retests or of the campaign, in the same tenant; when it is
 PNG, JPEG or GIF and decodes as one; and within 5 MiB per image, 40 MiB and

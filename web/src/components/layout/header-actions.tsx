@@ -20,6 +20,7 @@
 import { Search } from '@/components/search'
 import { ThemeSwitch } from '@/components/theme-switch'
 import { ProfileDropdown } from '@/components/profile-dropdown'
+import { useApplySavedPreferences } from '@/features/account/hooks/use-apply-saved-preferences'
 import { NotificationBell } from '@/components/notification-bell'
 import { FullscreenToggle } from '@/components/fullscreen-toggle'
 import { HeaderApprovals } from './header-approvals'
@@ -51,6 +52,8 @@ export function HeaderActions({
   hideThemeSwitch = false,
   hideProfile = false,
 }: HeaderActionsProps) {
+  // Saved theme and language follow the person to every browser.
+  useApplySavedPreferences()
   // The breadcrumb takes the free room (app-header.tsx); the search sits next
   // to the right group, which never shrinks. Below 768 px (the phone bar):
   // Search, Approvals, Notifications, Account, 36 px and 8 apart; Create, Full

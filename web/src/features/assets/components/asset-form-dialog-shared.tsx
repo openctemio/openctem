@@ -1,7 +1,13 @@
 'use client'
 
-import { useState, useMemo, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, useMemo, useRef } from 'react'
+import {
+  FieldError,
+  fieldErrorProps,
+  focusFirstInvalid,
+} from '@/features/shared/components/forms/field-error'
 import { normalizeAssetName } from '@/features/assets/lib/normalize'
+import { nameProblemText, typedNameProblem } from '@/features/assets/lib/typed-name'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { TagInput } from '@/components/ui/tag-input'
@@ -40,10 +46,18 @@ interface AssetFormDialogSharedProps {
   fields: FormFieldConfig[]
   asset?: Asset | null
   assetType?: string // For normalize preview (RFC-001)
-  onSubmit: (data: Record<string, unknown>) => Promise<boolean>
+  /** The sub-type the name is checked for (a website's name is a web address). */
+  assetSubType?: string
+  onSubmit: (data: Record<string, unknown>) => Promise<AssetFormResult>
   isSubmitting: boolean
   includeGroupSelect?: boolean
 }
+
+/**
+ * What a submit answers: saved (true), not saved (false), or not saved
+ * because of these fields (field name to the sentence shown under it).
+ */
+export type AssetFormResult = boolean | { fieldErrors: Record<string, string> }
 
 // Universal CTEM classification fields shown on every asset form regardless of
 // per-type config. The backend infers these on ingest, but an operator must be
@@ -146,6 +160,7 @@ export function AssetFormDialogShared({
   title,
   description,
   assetType,
+  assetSubType,
   fields,
   asset,
   onSubmit,
@@ -161,6 +176,7 @@ export function AssetFormDialogShared({
   )
   const [groupId, setGroupId] = useState(asset?.groupId || '')
   const [errors, setErrors] = useState<Record<string, string>>({})
+  const formRef = useRef<HTMLDivElement>(null)
   const [riskReason, setRiskReason] = useState('')
   const [riskState, setRiskState] = useState<RiskNoticeState>({
     needsReason: false,
@@ -179,9 +195,33 @@ export function AssetFormDialogShared({
 
   const handleChange = useCallback((name: string, value: string | boolean | number) => {
     setFormData((prev) => ({ ...prev, [name]: value }))
+    // A field that is being corrected no longer shows its old error.
+    setErrors((prev) => {
+      if (!(name in prev)) return prev
+      const { [name]: _fixed, ...rest } = prev
+      return rest
+    })
   }, [])
 
-  // Validate required fields
+  // Every invalid field is marked in one pass and the first one gets the focus.
+  const showErrors = useCallback(
+    (found: Record<string, string>) => {
+      setErrors(found)
+      const first = fields.find((f) => found[f.name])
+      if (first) document.getElementById(first.name)?.focus()
+    },
+    [fields]
+  )
+
+  // The name as a name of its type. An edit that leaves the name alone is
+  // never held up by it (a scanner may have reported an unusual one).
+  const nameProblem = useMemo(() => {
+    const typed = String(formData.name ?? '')
+    if (asset && typed.trim() === asset.name) return null
+    return typedNameProblem(typed, assetType, assetSubType)
+  }, [asset, assetSubType, assetType, formData.name])
+
+  // Required fields, and the name as a name of its type.
   const validate = useCallback((): boolean => {
     const newErrors: Record<string, string> = {}
     for (const field of fields) {
@@ -194,9 +234,12 @@ export function AssetFormDialogShared({
         })
       }
     }
-    setErrors(newErrors)
+    if (!newErrors.name && nameProblem && fields.some((f) => f.name === 'name')) {
+      newErrors.name = nameProblemText(t, nameProblem)
+    }
+    showErrors(newErrors)
     return Object.keys(newErrors).length === 0
-  }, [fields, formData, t])
+  }, [fields, formData, nameProblem, showErrors, t])
 
   // List properties (comma-separated): dedup and length validation
   const sanitizeList = useCallback((raw: string): string[] => {
@@ -211,7 +254,12 @@ export function AssetFormDialogShared({
   }, [])
 
   const handleSubmit = async () => {
-    if (!validate()) return
+    // The button stays pressable: pressing it with a required field empty
+    // names every such field under it and moves to the first.
+    if (!validate()) {
+      focusFirstInvalid(formRef.current)
+      return
+    }
 
     const data: Record<string, unknown> = {}
 
@@ -255,25 +303,21 @@ export function AssetFormDialogShared({
       data.groupId = groupId
     }
 
-    const success = await onSubmit(data)
-    if (success) {
+    const result = await onSubmit(data)
+    if (result === true) {
       onOpenChange(false)
+    } else if (result !== false) {
+      showErrors(result.fieldErrors)
     }
   }
 
-  // Check if form is valid (for disabling submit button)
+  // A change the approval policy blocks, or one that still needs its reason
+  // (asked in the notice above the footer), keeps the button off.
   const riskBlocksSubmit =
     !!asset && (riskState.blocked || (riskState.needsReason && !riskReason.trim()))
-  const hasRequiredEmpty = useMemo(() => {
-    return fields.some((f) => {
-      if (!f.required || f.type === 'boolean') return false
-      const raw = formData[f.name]
-      return raw === undefined || raw === '' || raw === null
-    })
-  }, [fields, formData])
-
   const renderField = (field: FormFieldConfig) => {
     const value = formData[field.name]
+    const invalid = fieldErrorProps(field.name, errors[field.name]).control
 
     switch (field.type) {
       case 'textarea':
@@ -284,13 +328,14 @@ export function AssetFormDialogShared({
             onChange={(e) => handleChange(field.name, e.target.value)}
             placeholder={field.placeholder}
             rows={3}
+            {...invalid}
           />
         )
 
       case 'select':
         return (
           <Select value={String(value ?? '')} onValueChange={(v) => handleChange(field.name, v)}>
-            <SelectTrigger>
+            <SelectTrigger id={field.name} {...invalid}>
               <SelectValue
                 placeholder={
                   field.placeholder ||
@@ -332,6 +377,7 @@ export function AssetFormDialogShared({
             value={String(value ?? '')}
             onChange={(e) => handleChange(field.name, e.target.value)}
             placeholder={field.placeholder}
+            {...invalid}
           />
         )
 
@@ -346,6 +392,7 @@ export function AssetFormDialogShared({
                 field.placeholder || t('assets.form.csvPlaceholder', 'Comma-separated values')
               }
               maxLength={500}
+              {...invalid}
             />
           )
         }
@@ -367,6 +414,7 @@ export function AssetFormDialogShared({
             onChange={(e) => handleChange(field.name, e.target.value)}
             placeholder={field.placeholder}
             maxLength={255}
+            {...invalid}
           />
         )
     }
@@ -395,7 +443,7 @@ export function AssetFormDialogShared({
         </DialogHeader>
 
         <DialogBody>
-          <div className="space-y-4 py-4">
+          <div ref={formRef} className="space-y-4 py-4">
             {fields.map((field) => (
               <div key={field.name} className={field.fullWidth ? '' : ''}>
                 {field.type !== 'boolean' && (
@@ -405,13 +453,15 @@ export function AssetFormDialogShared({
                   </Label>
                 )}
                 <div className="mt-1.5">{renderField(field)}</div>
-                {errors[field.name] && (
-                  <p className="text-xs text-destructive mt-1">{errors[field.name]}</p>
-                )}
+                <FieldError
+                  {...fieldErrorProps(field.name, errors[field.name]).message}
+                  className="mt-1"
+                />
                 {/* Normalize preview for name field (RFC-001) */}
                 {field.name === 'name' &&
                   assetType &&
                   formData.name &&
+                  !nameProblem &&
                   (() => {
                     const normalized = normalizeAssetName(String(formData.name), assetType)
                     if (normalized && normalized !== String(formData.name)) {
@@ -583,10 +633,7 @@ export function AssetFormDialogShared({
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={isSubmitting}>
             {t('common.cancel', 'Cancel')}
           </Button>
-          <Button
-            onClick={handleSubmit}
-            disabled={isSubmitting || hasRequiredEmpty || riskBlocksSubmit}
-          >
+          <Button onClick={handleSubmit} disabled={isSubmitting || riskBlocksSubmit}>
             {isSubmitting
               ? t('assets.form.saving', 'Saving...')
               : asset

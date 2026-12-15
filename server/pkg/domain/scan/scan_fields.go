@@ -7,6 +7,7 @@ package scan
 import (
 	"context"
 
+	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/filterspec"
 	"github.com/openctemio/openctem/server/pkg/pagination"
 )
@@ -166,6 +167,19 @@ func WithListVisibility(spec *filterspec.Spec, includeAdHoc bool) *filterspec.Sp
 	}
 	cp.Root = &filterspec.Node{All: rules}
 	return &cp
+}
+
+// CompileList compiles spec into the WHERE of a scans list of tenantID: the
+// tenant predicate first, then WithListVisibility's rules. Every scans list
+// and the scans headline counts (Repository.GetStats, with an empty spec)
+// compile through it, so the counts select exactly the rows the default list
+// shows and the two cannot drift.
+func CompileList(tenantID shared.ID, spec *filterspec.Spec, includeAdHoc bool) (*filterspec.Where, error) {
+	actor, err := filterspec.UserActor(filterspec.UserActorInput{TenantID: tenantID})
+	if err != nil {
+		return nil, err
+	}
+	return filterspec.Compile(WithListVisibility(spec, includeAdHoc), ListFields, actor)
 }
 
 // asksForSystemScans reports whether the top-level AND of spec holds

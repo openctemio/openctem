@@ -229,7 +229,7 @@ type rowsPrefixScanner struct {
 }
 
 func (p rowsPrefixScanner) Scan(dest ...any) error {
-	return p.rows.Scan(append(append([]any{}, p.prefix...), dest...)...)
+	return scanNullAsZero(p.rows, append(append([]any{}, p.prefix...), dest...)...)
 }
 
 // GetGrantForAdmin returns a grant only when it names adminID and is usable at now.
@@ -329,7 +329,7 @@ type prefixScanner struct {
 }
 
 func (p prefixScanner) Scan(dest ...any) error {
-	return p.row.Scan(append(append([]any{}, p.prefix...), dest...)...)
+	return scanNullAsZero(p.row, append(append([]any{}, p.prefix...), dest...)...)
 }
 
 // EndSessionForPlatform ends an open session of adminID (a platform

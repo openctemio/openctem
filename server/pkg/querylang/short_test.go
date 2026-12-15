@@ -142,7 +142,7 @@ func TestShortForm_Problems(t *testing.T) {
 		{`foo=bar`, CodeUnknownField, "foo", ""},
 		{`severty=high`, CodeUnknownField, "severty", "severity"},
 		{`last_sen<7d`, CodeUnknownField, "last_sen", "last_seen"},
-		{`severity=urgent`, CodeUnknownValue, "urgent", ""},
+		{`severity=urgent`, CodeUnknownValue, "urgent", "critical"},
 		{`severity=criticl`, CodeUnknownValue, "criticl", "critical"},
 		{`severity>=urgent`, CodeUnknownValue, "urgent", ""},
 		{`severity>critical`, CodeBadValue, "severity>critical", ""},
@@ -174,6 +174,25 @@ func TestShortForm_Problems(t *testing.T) {
 		}
 		if c.suggest != "" && !slices.Contains(d.Suggestions, c.suggest) {
 			t.Errorf("%q: suggestions %v miss %q", c.src, d.Suggestions, c.suggest)
+		}
+	}
+}
+
+// An unknown value names its field and, with nothing close, offers the
+// allowed values (UX-054).
+func TestShortForm_UnknownValueNamesFieldAndValues(t *testing.T) {
+	_, err := buildShort(t, Findings, `severity=bogus`, memberAll())
+	qe, ok := AsError(err)
+	if !ok {
+		t.Fatalf("want a problem, got %v", err)
+	}
+	d := qe.Details[0]
+	if d.Code != CodeUnknownValue || d.Field != "severity" {
+		t.Fatalf("got %+v, want unknown_value on severity", d)
+	}
+	for _, want := range []string{"critical", "high", "low"} {
+		if !slices.Contains(d.Suggestions, want) {
+			t.Errorf("suggestions %v miss %q", d.Suggestions, want)
 		}
 	}
 }

@@ -20,51 +20,61 @@ func (s *Service) PlanCITrust(ctx context.Context, tenantID shared.ID, in CITrus
 	if err != nil {
 		return nil, err
 	}
-	wanted := map[string]bool{}
-	var want []string
-	for _, p := range in.Patterns {
-		if p = scopedom.NormalizeRepositoryPattern(p); p != "" && !wanted[p] {
-			wanted[p] = true
-			want = append(want, p)
-		}
-	}
-	out := make([]scopedom.CITrustSyncOutcome, 0, len(want)+len(links))
-	have := map[string]scopedom.CITrustLink{}
-	for _, l := range links {
-		if wanted[l.Pattern] {
-			have[l.Pattern] = l
-		} else {
-			out = append(out, scopedom.CITrustSyncOutcome{Pattern: l.Pattern, Action: scopedom.CITrustRetired, TargetID: l.TargetID})
-		}
-	}
+	w := ciTrustWanted(in.Patterns)
+	have, drop := w.split(links)
+	held := map[string]ciTrustHold{}
+	res := make(map[string]scopedom.CITrustSyncOutcome, len(w.patterns))
 	g := s.guardrailsFor(tenantID)
-	for _, p := range want {
-		if l, ok := have[p]; ok {
-			action := scopedom.CITrustKept
-			if l.TargetID == nil {
-				action = scopedom.CITrustRemoved
+	for _, p := range w.order {
+		l, linked := have[p]
+		if cover, h, ok := w.covering(held, p); ok {
+			step, existing, err := s.coveredCITrustStep(ctx, tenantID, p, l, linked, h)
+			if err != nil {
+				return w.outcomes(res), err
 			}
-			out = append(out, scopedom.CITrustSyncOutcome{Pattern: p, Action: action, TargetID: l.TargetID})
+			o := coveredOutcome(p, step, l, existing, cover, h)
+			res[p], held[p] = o, coveredHold(o, h)
 			continue
 		}
-		existing, err := s.targetRepo.FindByPattern(ctx, tenantID, scopedom.TargetTypeRepository, p)
+		o, err := s.planCITrustPattern(ctx, tenantID, g, p, l, linked)
 		if err != nil {
-			return out, fmt.Errorf("find scope entry: %w", err)
+			return w.outcomes(res), err
 		}
-		if existing != nil {
-			id := existing.ID
-			out = append(out, scopedom.CITrustSyncOutcome{Pattern: p, Action: scopedom.CITrustLinked, TargetID: &id})
-			continue
-		}
-		if err := scopedom.ValidatePattern(scopedom.TargetTypeRepository, p); err != nil {
-			out = append(out, scopedom.CITrustSyncOutcome{Pattern: p, Action: scopedom.CITrustRefused, Err: err})
-			continue
-		}
-		if err := g.CheckPattern(scopedom.TargetTypeRepository, p); err != nil {
-			out = append(out, scopedom.CITrustSyncOutcome{Pattern: p, Action: scopedom.CITrustRefused, Err: err})
-			continue
-		}
-		out = append(out, scopedom.CITrustSyncOutcome{Pattern: p, Action: scopedom.CITrustCreated})
+		res[p], held[p] = o, outcomeHold(o)
+	}
+	out := w.outcomes(res)
+	for _, l := range drop {
+		out = append(out, scopedom.CITrustSyncOutcome{Pattern: l.Pattern, Action: scopedom.CITrustRetired, TargetID: l.TargetID})
 	}
 	return out, nil
+}
+
+// planCITrustPattern answers what the sync does with a pattern no other
+// pattern of the trust covers.
+func (s *Service) planCITrustPattern(ctx context.Context, tenantID shared.ID, g scopedom.Guardrails, p string,
+	l scopedom.CITrustLink, linked bool) (scopedom.CITrustSyncOutcome, error) {
+	if linked {
+		action := scopedom.CITrustKept
+		if l.TargetID == nil {
+			action = scopedom.CITrustRemoved
+		}
+		return scopedom.CITrustSyncOutcome{Pattern: p, Action: action, TargetID: l.TargetID}, nil
+	}
+	existing, err := s.targetRepo.FindByPattern(ctx, tenantID, scopedom.TargetTypeRepository, p)
+	if err != nil {
+		return scopedom.CITrustSyncOutcome{Pattern: p}, fmt.Errorf("find scope entry: %w", err)
+	}
+	if existing != nil {
+		id := existing.ID
+		return scopedom.CITrustSyncOutcome{Pattern: p, Action: scopedom.CITrustLinked, TargetID: &id}, nil
+	}
+	// A pattern the platform refuses is an outcome, not a failure of the plan.
+	refusal := scopedom.ValidatePattern(scopedom.TargetTypeRepository, p)
+	if refusal == nil {
+		refusal = g.CheckPattern(scopedom.TargetTypeRepository, p)
+	}
+	if refusal != nil {
+		return scopedom.CITrustSyncOutcome{Pattern: p, Action: scopedom.CITrustRefused, Err: refusal}, nil //nolint:nilerr // a refusal is an outcome
+	}
+	return scopedom.CITrustSyncOutcome{Pattern: p, Action: scopedom.CITrustCreated}, nil
 }

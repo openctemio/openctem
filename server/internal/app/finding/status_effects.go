@@ -4,6 +4,8 @@ import (
 	"context"
 	"fmt"
 
+	"github.com/openctemio/openctem/server/pkg/notifymsg"
+
 	"github.com/openctemio/openctem/server/internal/app/participation"
 	"github.com/openctemio/openctem/server/pkg/domain/durablejob"
 	"github.com/openctemio/openctem/server/pkg/domain/notification"
@@ -173,7 +175,7 @@ func (s *VulnerabilityService) afterStatusChange(ctx context.Context, tenantID s
 			s.notifyFinding(ctx, c.f, findingEvent{
 				actorID: actorID,
 				typ:     notification.TypeFindingStatusChange,
-				title:   fmt.Sprintf("Finding status changed: %s → %s", c.old, newStatus),
+				title:   fmt.Sprintf("Finding status changed: %s → %s", statusLabel(c.old.String()), statusLabel(newStatus.String())),
 				body:    c.f.Message(),
 				message: notification.Msg("finding.status_changed", "old_finding_status", c.old.String(), "finding_status", newStatus.String(), "message", c.f.Message()),
 				// The feed hides status changes from pentest clients (they may
@@ -356,8 +358,8 @@ func statusDigestText(d *statusDigest) (title, url string) {
 	n := len(d.findings)
 	if len(d.statuses) == 1 {
 		for st := range d.statuses {
-			return fmt.Sprintf("%d findings moved to %s", n, st), "/findings?status=" + st.String()
+			return fmt.Sprintf("%s moved to %s", notifymsg.Counted(n, "finding", "findings"), statusLabel(st.String())), "/findings?status=" + st.String()
 		}
 	}
-	return fmt.Sprintf("%d findings changed status", n), "/my-work"
+	return notifymsg.Counted(n, "finding", "findings") + " changed status", "/my-work"
 }

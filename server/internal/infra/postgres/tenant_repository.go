@@ -734,45 +734,31 @@ func (r *TenantRepository) UpdateMembershipStatus(ctx context.Context, m *tenant
 	return nil
 }
 
-// DeleteMembership removes a membership.
-// Also removes all user_roles for this user in this tenant.
+// DeleteMembership removes a membership and all user_roles of its user in
+// its tenant, in one transaction: either both are gone or neither is. (A
+// database trigger also removes the roles; the explicit delete keeps this
+// method correct without it.)
 func (r *TenantRepository) DeleteMembership(ctx context.Context, memberTenantID, id shared.ID) error {
-	// First get user_id and tenant_id for user_roles cleanup
-	var userID, tenantID string
-	err := r.db.QueryRowContext(ctx,
-		"SELECT user_id, tenant_id FROM tenant_members WHERE id = $1 AND tenant_id = $2",
-		id.String(), memberTenantID.String(),
-	).Scan(&userID, &tenantID)
-	if err != nil {
+	return r.db.Transaction(ctx, func(tx *sql.Tx) error {
+		var userID string
+		err := tx.QueryRowContext(ctx,
+			`DELETE FROM tenant_members WHERE id = $1 AND tenant_id = $2 RETURNING user_id`,
+			id.String(), memberTenantID.String(),
+		).Scan(&userID)
 		if errors.Is(err, sql.ErrNoRows) {
 			return shared.ErrNotFound
 		}
-		return fmt.Errorf("failed to get membership: %w", err)
-	}
-
-	// Delete from tenant_members
-	query := `DELETE FROM tenant_members WHERE id = $1 AND tenant_id = $2`
-
-	result, err := r.db.ExecContext(ctx, query, id.String(), tenantID)
-	if err != nil {
-		return fmt.Errorf("failed to delete membership: %w", err)
-	}
-
-	rows, rowErr := result.RowsAffected()
-	if rowErr != nil {
-		return fmt.Errorf("rows affected: %w", rowErr)
-	}
-	if rows == 0 {
-		return shared.ErrNotFound
-	}
-
-	// Also remove all user_roles for this user in this tenant
-	// (trigger also does this as backup)
-	_, _ = r.db.ExecContext(ctx, `
-		DELETE FROM user_roles WHERE user_id = $1 AND tenant_id = $2
-	`, userID, tenantID)
-
-	return nil
+		if err != nil {
+			return fmt.Errorf("failed to delete membership: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx,
+			`DELETE FROM user_roles WHERE user_id = $1 AND tenant_id = $2`,
+			userID, memberTenantID.String(),
+		); err != nil {
+			return fmt.Errorf("failed to delete member roles: %w", err)
+		}
+		return nil
+	})
 }
 
 // ListMembersByTenant lists the members of a tenant (active and suspended;
@@ -813,7 +799,8 @@ func (r *TenantRepository) ListTenantsByUser(ctx context.Context, userID shared.
 	query := `
 		SELECT t.id, t.name, t.slug, t.description, t.logo_url, t.settings, t.created_by, t.created_at, t.updated_at,
 		       COALESCE(ver.role, 'member') as role, m.joined_at,
-		       m.status, m.kind, m.home_tenant_id, m.home_domain, m.expires_at, m.suspended_reason
+		       m.status, m.kind, m.home_tenant_id, m.home_domain, m.expires_at, m.suspended_reason,
+		       t.status = 'suspended' AS organization_suspended
 		FROM tenants t
 		INNER JOIN tenant_members m ON t.id = m.tenant_id
 		INNER JOIN v_user_effective_role ver ON ver.user_id = m.user_id AND ver.tenant_id = m.tenant_id
@@ -843,12 +830,13 @@ func (r *TenantRepository) ListTenantsByUser(ctx context.Context, userID shared.
 			homeDomain           sql.NullString
 			expiresAt            sql.NullTime
 			suspendedReason      sql.NullString
+			orgSuspended         bool
 		)
 
 		err := rows.Scan(
 			&idStr, &name, &slug, &description, &logoURL, &settingsJSON, &createdBy, &createdAt, &updatedAt,
 			&roleStr, &joinedAt,
-			&memberStatus, &kind, &homeTenantID, &homeDomain, &expiresAt, &suspendedReason,
+			&memberStatus, &kind, &homeTenantID, &homeDomain, &expiresAt, &suspendedReason, &orgSuspended,
 		)
 		if err != nil {
 			return nil, fmt.Errorf("failed to scan tenant with role: %w", err)
@@ -883,6 +871,8 @@ func (r *TenantRepository) ListTenantsByUser(ctx context.Context, userID shared.
 			HomeDomain:      homeDomain.String,
 			ExpiresAt:       nullTimeValue(expiresAt),
 			SuspendedReason: suspendedReason.String,
+
+			OrganizationSuspended: orgSuspended,
 		})
 	}
 

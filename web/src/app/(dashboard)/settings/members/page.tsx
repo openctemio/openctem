@@ -131,6 +131,7 @@ import {
 import { MemberAccessDialog } from '@/features/organization/components/member-access-dialog'
 import { suspendedReasonText } from '@/features/organization/lib/external-access'
 import { useTenantSettings } from '@/features/organization/api/use-tenant-settings'
+import { GatedButton } from '@/features/shared/components/gated-button'
 import { usePendingOwnershipTransfer } from '@/features/organization/api/use-ownership-transfer'
 import { TransferOwnershipDialog } from '@/features/organization/components/transfer-ownership-dialog'
 import { OwnershipTransferBanner } from '@/features/organization/components/ownership-transfer-banner'
@@ -166,7 +167,7 @@ const kindFilters: { value: KindFilter; key: string; en: string }[] = [
 const roleFilters: { value: RoleFilter; key: string; en: string }[] = [
   { value: 'all', key: 'org.membersPage.filter.allRoles', en: 'All roles' },
   { value: 'owner', key: 'org.role.owner', en: 'Owner' },
-  { value: 'admin', key: 'org.role.admin', en: 'Admin' },
+  { value: 'admin', key: 'org.role.admin', en: 'Administrator' },
   { value: 'member', key: 'org.role.member', en: 'Member' },
   { value: 'viewer', key: 'org.role.viewer', en: 'Viewer' },
 ]
@@ -452,7 +453,7 @@ function EditUserRolesDialog({
   const teamRoleRank: Record<string, number> = { viewer: 0, member: 1, admin: 2, owner: 3 }
   const teamRoleLabel = (r: string) =>
     r === 'admin'
-      ? t('org.role.admin', 'Admin')
+      ? t('org.role.admin', 'Administrator')
       : r === 'viewer'
         ? t('org.role.viewer', 'Viewer')
         : r === 'owner'
@@ -521,7 +522,7 @@ function EditUserRolesDialog({
                         value="admin"
                         disabled={!canGrantAdmin && member?.role !== 'admin'}
                       >
-                        {t('org.role.admin', 'Admin')}
+                        {t('org.role.admin', 'Administrator')}
                       </SelectItem>
                     )}
                     <SelectItem value="member">{t('org.role.member', 'Member')}</SelectItem>
@@ -620,6 +621,10 @@ export default function UsersPage() {
   const canManageMembers = useCanMutate('PATCH /api/v1/tenants/{tenant}/members/{userId}')
   const currentUser = useDisplayUser()
   const caller = { isOwner: isOwner(), userId: currentUser?.id }
+  // Owners and administrators see when people were last active (the API sends
+  // it to them only); anyone else would read "Never" for everyone (UX-344),
+  // so the column and the detail line are not shown to them.
+  const seesLastActive = isAtLeast('admin')
 
   // Search and filters live in the URL so a filtered member list can be linked to.
   const [searchQuery, setSearchQueryParam] = useUrlFilter('q', '')
@@ -720,6 +725,14 @@ export default function UsersPage() {
   // "Invite people" from the Create menu: the same gate as the Invite button.
   const canInvite = useCanMutate('POST /api/v1/tenants/{tenant}/invitations')
   const openInviteForm = useCallback(() => setInviteDialogOpen(true), [setInviteDialogOpen])
+  // "Invite instead" from Add user carries the typed address over.
+  const [inviteEmail, setInviteEmail] = useState('')
+  const [inviteName, setInviteName] = useState('')
+  const inviteInstead = useCallback((typed: { email: string; name: string }) => {
+    setInviteEmail(typed.email)
+    setInviteName(typed.name)
+    setInviteDialogOpen(true)
+  }, [])
   useOpenForm('invite', canInvite, openInviteForm)
   const [addUserOpen, setAddUserOpen] = useState(false)
   const [setupLinkTarget, setSetupLinkTarget] = useState<SetupLinkTarget | null>(null)
@@ -1377,21 +1390,23 @@ export default function UsersPage() {
     const isExpiringSoon = daysUntilExpiry <= 3 && daysUntilExpiry > 0
     const isExpired = daysUntilExpiry <= 0
     const date = formatDate(inv.expires_at, locale)
+    // One format in the column: the date. A date close to now is marked red and
+    // says how soon on hover; the phone card adds the word "Expires".
+    const soon = isExpiringSoon
+      ? daysUntilExpiry > 1
+        ? t('org.membersPage.expiresInOther', 'In {count} days', { count: daysUntilExpiry })
+        : t('org.membersPage.expiresInOne', 'In {count} day', { count: daysUntilExpiry })
+      : undefined
     return (
       <span
+        title={soon}
         className={`text-sm ${isExpired || isExpiringSoon ? 'text-destructive' : 'text-muted-foreground'}`}
       >
         {isExpired
           ? t('org.membersPage.expired', 'Expired')
-          : isExpiringSoon
-            ? daysUntilExpiry > 1
-              ? t('org.membersPage.expiresInOther', 'In {count} days', {
-                  count: daysUntilExpiry,
-                })
-              : t('org.membersPage.expiresInOne', 'In {count} day', { count: daysUntilExpiry })
-            : labelled
-              ? t('org.membersPage.expiresOn', 'Expires {date}', { date })
-              : date}
+          : labelled
+            ? t('org.membersPage.expiresOn', 'Expires {date}', { date })
+            : date}
       </span>
     )
   }
@@ -1509,10 +1524,20 @@ export default function UsersPage() {
             {/* Accounts are created by owners/admins (no self-registration);
               inviting someone who already has an account stays available. */}
             <Can route="POST /api/v1/tenants/{tenant}/users" mode="disable">
-              <Button variant="outline" onClick={() => setAddUserOpen(true)}>
+              {/* With no verified email domain the API refuses every direct
+                add: the button says so, and Invite user stays the way in. */}
+              <GatedButton
+                variant="outline"
+                allowed={tenantSettings?.security?.has_verified_domain !== false}
+                reason={t(
+                  'org.addUser.needsVerifiedDomain',
+                  'You can add people directly only on a verified domain. Invite them instead.'
+                )}
+                onClick={() => setAddUserOpen(true)}
+              >
                 <UserPlus aria-hidden />
                 {t('org.membersPage.addUser', 'Add user')}
-              </Button>
+              </GatedButton>
             </Can>
             <Can route="POST /api/v1/tenants/{tenant}/invitations" mode="disable">
               <Button onClick={() => setInviteDialogOpen(true)}>
@@ -1589,7 +1614,13 @@ export default function UsersPage() {
                 actions are the supported way to disable / offboard a member.
               */
               <DataTable
-                columns={columns}
+                columns={
+                  seesLastActive
+                    ? columns
+                    : columns.filter(
+                        (c) => (c as { accessorKey?: string }).accessorKey !== 'last_login_at'
+                      )
+                }
                 data={members}
                 // When the table still scrolls sideways the row menu stays in view.
                 pinActions
@@ -1762,10 +1793,12 @@ export default function UsersPage() {
                     label={t('org.membersPage.col.joined', 'Joined')}
                     value={formatDate(member.joined_at, locale)}
                   />
-                  <DetailStat
-                    label={t('org.membersPage.col.lastActive', 'Last active')}
-                    value={formatLastActive(t, locale, member.last_login_at)}
-                  />
+                  {seesLastActive && (
+                    <DetailStat
+                      label={t('org.membersPage.col.lastActive', 'Last active')}
+                      value={formatLastActive(t, locale, member.last_login_at)}
+                    />
+                  )}
                 </DetailStatGrid>
 
                 <UserRolesDetailCard
@@ -1820,7 +1853,15 @@ export default function UsersPage() {
       <InviteUserDialog
         tenantSlug={tenantSlug}
         open={inviteDialogOpen}
-        onOpenChange={setInviteDialogOpen}
+        onOpenChange={(o) => {
+          setInviteDialogOpen(o)
+          if (!o) {
+            setInviteEmail('')
+            setInviteName('')
+          }
+        }}
+        initialEmail={inviteEmail}
+        initialName={inviteName}
         onInvited={refreshData}
         canGrantAdmin={caller.isOwner}
       />
@@ -1830,6 +1871,7 @@ export default function UsersPage() {
         open={addUserOpen}
         onOpenChange={setAddUserOpen}
         onCreated={refreshData}
+        onInviteInstead={inviteInstead}
         canGrantAdmin={caller.isOwner}
       />
 

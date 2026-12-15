@@ -150,6 +150,9 @@ func (h *SensorHandler) UpdateGrant(w http.ResponseWriter, r *http.Request) {
 		apierror.BadRequest("Invalid request body").WriteJSON(w)
 		return
 	}
+	if !requestIDs(w, "zone_ids", &req.ZoneIDs, maxSettingRequestIDs) {
+		return
+	}
 	zones := []shared.ID(nil)
 	if req.ZoneIDs != nil {
 		zones = make([]shared.ID, 0, len(req.ZoneIDs))

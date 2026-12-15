@@ -190,6 +190,7 @@ func (w *Workflow) RecordRun(runID shared.ID, status string) {
 	now := time.Now()
 	w.LastRunAt = &now
 	w.LastRunStatus = status
+	w.normalizeRunCounters()
 	w.TotalRuns++
 
 	if status == string(RunStatusCompleted) || status == RunStatusSuccess {
@@ -201,12 +202,19 @@ func (w *Workflow) RecordRun(runID shared.ID, status string) {
 	w.UpdatedAt = now
 }
 
-// SuccessRate returns the success rate as a percentage.
-func (w *Workflow) SuccessRate() int {
-	if w.TotalRuns == 0 {
-		return 0
-	}
-	return int(float64(w.SuccessfulRuns) / float64(w.TotalRuns) * 100)
+// SuccessRate returns the share of runs that succeeded, in 0..1.
+func (w *Workflow) SuccessRate() float64 {
+	return shared.RateOf(w.SuccessfulRuns, w.TotalRuns)
+}
+
+// normalizeRunCounters brings counters read from storage back into a
+// consistent shape (none negative, successes + failures never above the
+// total) before a run is counted, so the next write always keeps
+// successful_runs + failed_runs <= total_runs.
+func (w *Workflow) normalizeRunCounters() {
+	w.TotalRuns = max(w.TotalRuns, 0)
+	w.SuccessfulRuns = min(max(w.SuccessfulRuns, 0), w.TotalRuns)
+	w.FailedRuns = min(max(w.FailedRuns, 0), w.TotalRuns-w.SuccessfulRuns)
 }
 
 // Clone creates a copy of the workflow with a new ID.

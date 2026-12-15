@@ -159,7 +159,7 @@ export function SharedSensorsEgressForm({
                     onClick={() => setRows(rows.filter((_, j) => j !== i))}
                     disabled={busy}
                     aria-label={t('admin.sharedEgress.removeRegion', undefined, {
-                      region: r.name || '-',
+                      region: r.name || t('admin.sharedEgress.unnamedRegion', 'without a name'),
                     })}
                   >
                     <Trash2 className="size-4" aria-hidden />
@@ -168,7 +168,7 @@ export function SharedSensorsEgressForm({
               </div>
               <Textarea
                 aria-label={t('admin.sharedEgress.regionAddresses', undefined, {
-                  region: r.name || '-',
+                  region: r.name || t('admin.sharedEgress.unnamedRegion', 'without a name'),
                 })}
                 rows={2}
                 className="font-mono text-xs"

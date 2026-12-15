@@ -1,16 +1,16 @@
 'use client'
 
+import { CriticalityBadge } from '@/features/assets/components/classification-badges'
 import { useMemo } from 'react'
 import useSWR from 'swr'
 import { AlertTriangle, X } from 'lucide-react'
 
-import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import { Label } from '@/components/ui/label'
 import { Skeleton } from '@/components/ui/skeleton'
 import { get } from '@/lib/api/client'
-import { CRITICALITY_BADGE_SOFT, type CriticalityLevel } from '@/lib/criticality-colors'
+import { normalizeCriticality } from '@/lib/criticality'
 import { useTranslation } from '@/context/i18n-provider'
 
 interface BusinessServiceOption {
@@ -110,13 +110,8 @@ export function InScopeServicesField({
                 <Label htmlFor={id} className="flex-1 cursor-pointer font-normal">
                   {s.name}
                 </Label>
-                {s.criticality && (
-                  <Badge
-                    variant="outline"
-                    className={`capitalize ${CRITICALITY_BADGE_SOFT[s.criticality as CriticalityLevel] ?? ''}`}
-                  >
-                    {s.criticality}
-                  </Badge>
+                {normalizeCriticality(s.criticality) && (
+                  <CriticalityBadge criticality={normalizeCriticality(s.criticality)!} size="sm" />
                 )}
               </div>
             )

@@ -15,6 +15,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/scangov"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/notifymsg"
 )
 
 // SubmitInput is a request for approval of a scan's current definition.
@@ -533,9 +534,8 @@ func (s *Service) notifyApprovers(ctx context.Context, req *scangov.Request, sca
 		s.log.Warn("scan approvers: list", "error", logger.SanitizeError(err))
 		return 0
 	}
-	body := fmt.Sprintf("%q (%s, %d target(s)) needs %d approval(s): %s.", scanName, req.Definition.Intensity,
-		len(req.Definition.Targets)+len(req.Definition.AssetGroupIDs), req.Remaining(), strings.Join(ruleNames(req.Evaluation.Matched), "; "))
 	targets := len(req.Definition.Targets) + len(req.Definition.AssetGroupIDs)
+	body := approvalNeededBody(scanName, req.Definition.Intensity, targets, req.Remaining(), ruleNames(req.Evaluation.Matched))
 	msg := notificationdom.Msg(code, "scan", scanName,
 		"intensity", notificationdom.Msg("scan_approval.intensity."+codeSegment(fmt.Sprint(req.Definition.Intensity))),
 		"targets", targets, "remaining", req.Remaining(), "rules", strings.Join(ruleNames(req.Evaluation.Matched), "; "))
@@ -573,4 +573,10 @@ func codeSegment(v string) string {
 		}
 	}
 	return v
+}
+
+func approvalNeededBody(scanName, intensity string, targets, remaining int, rules []string) string {
+	return fmt.Sprintf("%q (%s, %s) needs %s: %s.", scanName, intensity,
+		notifymsg.Counted(targets, "target", "targets"), notifymsg.Counted(remaining, "approval", "approvals"),
+		strings.Join(rules, "; "))
 }

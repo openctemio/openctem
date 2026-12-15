@@ -1,0 +1,1 @@
+CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_findings_fix_available ON findings USING btree (tenant_id) WHERE ((remediation IS NOT NULL) AND (((remediation ->> 'fix_available'::text))::boolean = true));

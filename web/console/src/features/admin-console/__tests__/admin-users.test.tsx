@@ -217,6 +217,18 @@ describe('PlatformUserBadges', () => {
     expect(more).toContain('Two-factor on')
     expect(shown.length).toBeLessThan(5)
   })
+
+  it('keeps a long first mark inside its chip so it never runs over the "+n"', () => {
+    render(
+      <PlatformUserBadges oneLine user={account({ email_verified: false, mfa_enabled: true })} />
+    )
+    const [phone] = [...document.querySelectorAll('[data-slot="platform-user-badges"]')]
+    const chip = phone.firstElementChild as HTMLElement
+    expect(chip.textContent).toBe('Email not verified')
+    // The chip clips and its inner row may shrink, so the text ends in an ellipsis.
+    expect(chip.className).toContain('overflow-hidden')
+    expect(chip.className).toContain('[&>span:first-child]:min-w-0')
+  })
 })
 
 describe('marksThatFit', () => {
@@ -264,7 +276,10 @@ describe('PlatformUserActions on a server that cannot send email', () => {
       'Support case 5120: lost password'
     )
     expect(screen.getByText('Shown once')).toBeInTheDocument()
+    // The link was not copied, so closing asks first (the link is not shown again).
     await user.click(screen.getByRole('button', { name: 'Done' }))
+    expect(await screen.findByText('Close without copying the link?')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Close anyway' }))
     await waitFor(() => expect(screen.queryByTestId('one-time-link')).toBeNull())
   })
 

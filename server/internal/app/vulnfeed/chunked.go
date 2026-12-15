@@ -57,6 +57,10 @@ var v2Limits = bundle.Limits{
 type ChunkStore interface {
 	// FeedCheckpoint is the feed's durable progress.
 	FeedCheckpoint() bundle.Checkpoint
+	// SkipFeedChunk advances the checkpoint to next without applying a
+	// snapshot chunk when the chunk ledger says the corpus already holds it
+	// as published (RFC-143 §14.3); it reports whether it did.
+	SkipFeedChunk(ctx context.Context, ref cvecorpus.ChunkRef, seq uint64, next bundle.State) (bool, error)
 	// ApplyFeedChunk applies one chunk and advances the checkpoint to next
 	// in the same transaction.
 	ApplyFeedChunk(ctx context.Context, c cvecorpus.Chunk, next bundle.State) (cvecorpus.PageResult, error)
@@ -121,15 +125,17 @@ type chunkApplier struct {
 	keySetVersion uint64
 	curated       bool
 	cves, ranges  int
-	finish        cvecorpus.FinishResult
-	createdAt     time.Time
-	sources       []vulnbundle.Source
+	// skipped counts the snapshot chunks the ledger skipped.
+	skipped   int
+	finish    cvecorpus.FinishResult
+	createdAt time.Time
+	sources   []vulnbundle.Source
 }
 
 // parse validates every record of a chunk: the platform's per-record
 // parser, then strictly ascending ids inside the chunk's declared range.
 func (a *chunkApplier) parse(c *bundle.Chunk) (cvecorpus.Chunk, error) {
-	out := cvecorpus.Chunk{Sequence: c.Manifest.Sequence}
+	out := cvecorpus.Chunk{Sequence: c.Manifest.Sequence, Ref: chunkRef(c), Snapshot: c.Manifest.Kind == bundle.KindSnapshot}
 	prev := ""
 	order := func(id string) error {
 		if id <= prev || id < c.Ref.FirstID || id > c.Ref.LastID {
@@ -166,10 +172,27 @@ func (a *chunkApplier) parse(c *bundle.Chunk) (cvecorpus.Chunk, error) {
 	return out, err
 }
 
-// ApplyChunk implements bundle.Applier.
+// chunkRef is a chunk's signed manifest entry.
+func chunkRef(c *bundle.Chunk) cvecorpus.ChunkRef {
+	return cvecorpus.ChunkRef{Stream: c.Stream, SHA256: c.Ref.SHA256, FirstID: c.Ref.FirstID, LastID: c.Ref.LastID, Records: c.Ref.Records}
+}
+
+// ApplyChunk implements bundle.Applier. A snapshot chunk the corpus already
+// holds as published is skipped before it is read: unchanged chunks cost
+// no parse and no write, so a snapshot costs the records that changed.
 func (a *chunkApplier) ApplyChunk(ctx context.Context, c *bundle.Chunk, next bundle.State) error {
 	if err := checkLayout(c.Manifest); err != nil {
 		return err
+	}
+	if c.Manifest.Kind == bundle.KindSnapshot {
+		skipped, err := a.im.chunks.SkipFeedChunk(ctx, chunkRef(c), c.Manifest.Sequence, next)
+		if err != nil {
+			return err
+		}
+		if skipped {
+			a.skipped++
+			return nil
+		}
 	}
 	fc, err := a.parse(c)
 	if err != nil {
@@ -197,7 +220,7 @@ func (a *chunkApplier) Complete(ctx context.Context, m *bundle.Manifest, done bu
 	if err := checkLayout(m); err != nil {
 		return err
 	}
-	res, err := a.im.chunks.FinishFeedBundle(ctx, cvecorpus.Finish{Sequence: m.Sequence, Snapshot: m.Kind == bundle.KindSnapshot,
+	res, err := a.im.chunks.FinishFeedBundle(ctx, cvecorpus.Finish{Sequence: m.Sequence, Snapshot: m.Kind == bundle.KindSnapshot, Chunks: len(m.Chunks()),
 		MaxEmptiedShare: a.im.emptiedShare, MinEmptiedLimit: a.im.minEmptied}, done)
 	if err != nil {
 		return err
@@ -355,7 +378,7 @@ func (im *Importer) runV2(ctx context.Context, cur state, dir string) (Result, e
 	}
 	res.Ran, res.Kind, res.CVEs, res.Ranges = true, out.Kind, a.cves, a.ranges
 	m := summary{Sequence: out.Sequence, KeySetVersion: a.keySetVersion, CreatedAt: a.createdAt, Kind: out.Kind, Sources: a.sources}
-	im.logger.Info("vulnerability bundle chunks applied", "format", "v2", "sequence", out.Sequence, "chunks", out.ChunksApplied,
+	im.logger.Info("vulnerability bundle chunks applied", "format", "v2", "sequence", out.Sequence, "chunks", out.ChunksApplied, "chunks_skipped", a.skipped,
 		"resumed", out.Resumed, "ranges_removed", a.finish.RangesRemoved, "withdrawn", a.finish.Withdrawn, "cves_changed", a.finish.Changed)
 	if err := im.finish(ctx, m, res); err != nil {
 		return res, err

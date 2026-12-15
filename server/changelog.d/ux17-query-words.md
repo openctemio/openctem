@@ -1,0 +1,6 @@
+### Fixed: query bars read a bare condition as a condition, and two findings sentences read plainly
+
+- Findings, Assets and Scans, Query mode: a condition typed without its "findings where" (`severity in (critical, high)`, `cvss_score between 7 and 10`) is applied as that condition, as the task dialog already did, and the bar then shows it in its short form. Before, the bar searched for the words and showed 0 results with no hint. A real field with a value that is not one of its values says so in the bar; words that are not a condition stay a text search.
+- Findings with no match: the sentence reads "All 403 findings are hidden by your search." (it opened with the bare number and read like error 403), in English and Vietnamese, with its own wording for a single finding.
+- New task from a filter: the suggested title says the conditions in the reader's language with the fields' display labels ("known exploited (KEV)", not `is_in_kev`). A query that has no such sentence (an OR, a group) keeps the English description with field labels for an English reader and gets the plain default title in Vietnamese.
+- Docs: none (defect fixes; the query language and its forms are documented as they are)

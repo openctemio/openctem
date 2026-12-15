@@ -72,13 +72,26 @@ func (r *AssetDomainMembershipRepository) ProcessQueue(ctx context.Context, limi
 	for _, ids := range byTenant {
 		res.Claimed += len(ids)
 	}
+	// Every asset the batch rewrites is named and locked before the first
+	// write, in one order for every batch (queue_lock.go).
+	sets := make(map[string][]string, len(order))
 	for _, tid := range order {
-		n, deferred, err := r.refreshTenant(ctx, tx, tid, byTenant[tid])
+		set, deferred, err := r.withDependents(ctx, tx, tid, byTenant[tid])
+		if err != nil {
+			return res, err
+		}
+		sets[tid] = set
+		res.Deferred += deferred
+	}
+	if err := lockQueueSubjects(ctx, tx, assetDomainMembershipsTable, sets); err != nil {
+		return res, err
+	}
+	for _, tid := range order {
+		n, err := r.refreshTenant(ctx, tx, tid, sets[tid])
 		if err != nil {
 			return res, err
 		}
 		res.Refreshed += n
-		res.Deferred += deferred
 	}
 	if err := tx.Commit(); err != nil {
 		return res, fmt.Errorf("commit asset domain batch: %w", err)
@@ -132,21 +145,17 @@ func (r *AssetDomainMembershipRepository) QueueDepth(ctx context.Context) (int64
 	return n, nil
 }
 
-// refreshTenant rewrites the membership of ids and their dependents in one
-// tenant. It returns the assets rewritten and the dependents queued again
-// because the batch was full.
-func (r *AssetDomainMembershipRepository) refreshTenant(ctx context.Context, tx *sql.Tx, tenantID string, ids []string) (int, int, error) {
-	set, deferred, err := r.withDependents(ctx, tx, tenantID, ids)
-	if err != nil {
-		return 0, 0, err
-	}
+// refreshTenant rewrites the membership of set (the claimed assets of one
+// tenant and their dependents, withDependents, already locked by
+// lockQueueSubjects) and returns the assets rewritten.
+func (r *AssetDomainMembershipRepository) refreshTenant(ctx context.Context, tx *sql.Tx, tenantID string, set []string) (int, error) {
 	assets, err := loadDomainEvidence(ctx, tx, tenantID, set)
 	if err != nil {
-		return 0, 0, err
+		return 0, err
 	}
 	hostsOf, err := domainHosts(ctx, tx, tenantID, set)
 	if err != nil {
-		return 0, 0, err
+		return 0, err
 	}
 	var hostIDs []string
 	for _, hs := range hostsOf {
@@ -158,14 +167,14 @@ func (r *AssetDomainMembershipRepository) refreshTenant(ctx context.Context, tx 
 	}
 	hosts, err := loadDomainEvidence(ctx, tx, tenantID, hostIDs)
 	if err != nil {
-		return 0, 0, err
+		return 0, err
 	}
 	for id, e := range assets {
 		hosts[id] = e
 	}
 	resolvers, err := domainResolvers(ctx, tx, tenantID, keysOf(hosts))
 	if err != nil {
-		return 0, 0, err
+		return 0, err
 	}
 	assetCol := make([]string, 0, len(set)*2)
 	keyCol := make([]string, 0, len(set)*2)
@@ -190,7 +199,7 @@ func (r *AssetDomainMembershipRepository) refreshTenant(ctx context.Context, tx 
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM asset_domain_memberships WHERE tenant_id = $1 AND asset_id = ANY($2::uuid[])`,
 		tenantID, pq.StringArray(set)); err != nil {
-		return 0, 0, fmt.Errorf("clear asset domain memberships: %w", err)
+		return 0, fmt.Errorf("clear asset domain memberships: %w", err)
 	}
 	if len(keyCol) > 0 {
 		// The join keeps an id that is not the tenant's asset out.
@@ -200,10 +209,10 @@ func (r *AssetDomainMembershipRepository) refreshTenant(ctx context.Context, tx 
 			FROM unnest($2::uuid[], $3::text[]) AS m(asset_id, key)
 			JOIN assets a ON a.tenant_id = $1 AND a.id = m.asset_id
 			ON CONFLICT DO NOTHING`, tenantID, pq.StringArray(assetCol), pq.StringArray(keyCol)); err != nil {
-			return 0, 0, fmt.Errorf("write asset domain memberships: %w", err)
+			return 0, fmt.Errorf("write asset domain memberships: %w", err)
 		}
 	}
-	return len(set), deferred, nil
+	return len(set), nil
 }
 
 // withDependents adds the assets whose membership reads the given ones, two
@@ -242,9 +251,14 @@ func (r *AssetDomainMembershipRepository) withDependents(ctx context.Context, tx
 		frontier = next
 	}
 	if len(overflow) > 0 {
+		// An asset still in the queue is left alone: queued already, or
+		// claimed by another batch (its delete not yet committed) that
+		// rewrites it, or puts it back when it rolls back. Inserting it
+		// would wait on that batch while it may wait on this one.
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO asset_domain_queue (asset_id, tenant_id)
 			SELECT a.id, a.tenant_id FROM assets a WHERE a.tenant_id = $1 AND a.id = ANY($2::uuid[])
+			  AND NOT EXISTS (SELECT 1 FROM asset_domain_queue q WHERE q.asset_id = a.id)
 			ORDER BY a.id
 			ON CONFLICT (asset_id) DO NOTHING`, tenantID, pq.StringArray(overflow)); err != nil {
 			return nil, 0, fmt.Errorf("queue asset domain overflow: %w", err)

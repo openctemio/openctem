@@ -45,6 +45,11 @@ describe('exposureSourceLabel', () => {
     )
   })
 
+  it('words a finding technique the way the findings pages do', () => {
+    expect(exposureSourceLabel(tEn, 'bug_bounty')).toBe('Bug bounty')
+    expect(exposureSourceLabel(tVi, 'bug_bounty')).not.toBe('bug_bounty')
+  })
+
   it('shows a source it does not know as written', () => {
     expect(exposureSourceLabel(tEn, 'acme-importer')).toBe('acme-importer')
     expect(exposureSourceLabel(tEn, 'new_kind - x')).toBe('new_kind - x')

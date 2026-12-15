@@ -74,7 +74,7 @@ func (r *CIRunRepository) CoverageObservations(ctx context.Context, tenantID sha
 	for rows.Next() {
 		var o cirun.CoverageObservation
 		var asset, capability, pipeline string
-		if err := rows.Scan(&asset, &capability, &o.At, &pipeline, &o.SourceName); err != nil {
+		if err := scanNullAsZero(rows, &asset, &capability, &o.At, &pipeline, &o.SourceName); err != nil {
 			_ = rows.Close()
 			return nil, err
 		}

@@ -1,6 +1,7 @@
 import { format, formatDistanceToNow, type Locale } from 'date-fns'
 import { enUS, vi } from 'date-fns/locale'
 import { appLocale } from '@/lib/app-locale'
+import { toKnownDate } from '@/lib/known-date'
 
 const DATE_FNS_LOCALES = { en: enUS, vi } as const
 
@@ -20,11 +21,8 @@ export function dateFnsLocaleFor(locale?: string): Locale {
  * fallback string instead of throwing.
  */
 
-function toDate(value: string | number | Date | null | undefined): Date | null {
-  if (value === null || value === undefined || value === '') return null
-  const d = value instanceof Date ? value : new Date(value)
-  return Number.isNaN(d.getTime()) ? null : d
-}
+// Missing, invalid, zero (0001-01-01) and epoch (1970) times are "no date".
+const toDate = toKnownDate
 
 /**
  * Relative time ("3 days ago"), safe against missing/invalid input. Pass the
@@ -41,6 +39,33 @@ export function formatRelative(
     return formatDistanceToNow(d, { addSuffix: true, locale: dateFnsLocaleFor(locale) })
   } catch {
     return fallback
+  }
+}
+
+/** How far ahead of this clock a past time may read before it is not believed. */
+const FUTURE_TOLERANCE_MS = 5 * 60 * 1000
+
+/**
+ * "3 hours ago" for a time something happened. Such a time cannot lie in the
+ * future: one that does (a wrong clock, bad data) is not stated as a fact
+ * ("in about 73 years"), the function answers null and the caller leaves the
+ * time out. A few minutes ahead is clock drift and reads as now.
+ */
+export function formatRelativePast(
+  value: string | number | Date | null | undefined,
+  locale?: string
+): string | null {
+  const d = toDate(value)
+  if (!d) return null
+  const ahead = d.getTime() - Date.now()
+  if (ahead > FUTURE_TOLERANCE_MS) return null
+  try {
+    return formatDistanceToNow(ahead > 0 ? new Date() : d, {
+      addSuffix: true,
+      locale: dateFnsLocaleFor(locale),
+    })
+  } catch {
+    return null
   }
 }
 

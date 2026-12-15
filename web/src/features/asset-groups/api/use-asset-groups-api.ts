@@ -438,6 +438,30 @@ export async function invalidateAssetGroupsCache() {
 }
 
 /**
+ * After a group is deleted: the lists are read again, the deleted group's own
+ * entries (detail, assets, findings, stats) are emptied without a new request.
+ */
+export async function invalidateAssetGroupsCacheAfterDelete(groupId: string) {
+  const { mutate } = await import('@/lib/swr-mutate')
+  const own = (key: unknown) => typeof key === 'string' && isAssetGroupKey(key, groupId)
+  await mutate(own, undefined, { revalidate: false })
+  await mutate(
+    (key) => typeof key === 'string' && key.includes('/asset-groups') && !own(key),
+    undefined,
+    { revalidate: true }
+  )
+}
+
+/** Whether a cache key reads the group `groupId` itself (not a list of groups). */
+export function isAssetGroupKey(key: string, groupId: string): boolean {
+  if (!groupId) return false
+  const at = key.indexOf(`/asset-groups/${groupId}`)
+  if (at < 0) return false
+  const next = key[at + `/asset-groups/${groupId}`.length]
+  return next === undefined || next === '/' || next === '?'
+}
+
+/**
  * Invalidate a specific asset group cache
  */
 export async function invalidateAssetGroupCache(groupId: string) {

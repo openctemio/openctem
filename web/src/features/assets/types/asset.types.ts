@@ -6,6 +6,7 @@
 
 import type { Status } from '@/features/shared/types'
 import type { CriticalityLevel } from '@/lib/criticality'
+import { SCM_LABELS } from '@/lib/provider-label'
 import {
   LEGACY_ASSET_CATEGORY_LABELS,
   type AssetPropertyKey,
@@ -387,6 +388,12 @@ export interface AssetTriage {
   scanBlockedBy?: string
   /** The refusal code (no_entry, excluded, rejected, ...). */
   scanRefusalCode?: string
+  /**
+   * Whether a scope entry covers it, from the scope engine (the list's
+   * scope_status values): in_scope, not_covered, excluded or internal.
+   * Independent of scanAllowed: scans may reach an asset no entry covers.
+   */
+  scopeStatus?: 'in_scope' | 'not_covered' | 'excluded' | 'internal'
 }
 
 /** The closed set of technology categories (RFC-112). */
@@ -662,14 +669,7 @@ export const REPO_VISIBILITY_LABELS: Record<RepoVisibility, string> = {
 export type SCMProvider =
   'github' | 'gitlab' | 'bitbucket' | 'azure_devops' | 'codecommit' | 'local'
 
-export const SCM_PROVIDER_LABELS: Record<SCMProvider, string> = {
-  github: 'GitHub',
-  gitlab: 'GitLab',
-  bitbucket: 'Bitbucket',
-  azure_devops: 'Azure DevOps',
-  codecommit: 'AWS CodeCommit',
-  local: 'Local',
-}
+export const SCM_PROVIDER_LABELS = SCM_LABELS as Record<SCMProvider, string>
 
 /**
  * RepositoryExtension represents extended data for repository assets.

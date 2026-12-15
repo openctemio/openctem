@@ -31,6 +31,19 @@ const (
 // String is the wire form: t0, t1, t2.
 func (t Tier) String() string { return fmt.Sprintf("t%d", int(t)) }
 
+// Label is the tier in plain words, as server-side English text writes it.
+func (t Tier) Label() string {
+	switch t {
+	case TierPassive:
+		return "passive only"
+	case TierActive:
+		return "safe active probes"
+	case TierIntrusive:
+		return "intrusive probes"
+	}
+	return "unknown"
+}
+
 // Valid reports whether t is a known tier.
 func (t Tier) Valid() bool { return t >= TierPassive && t <= TierIntrusive }
 

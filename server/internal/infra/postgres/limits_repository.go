@@ -246,9 +246,9 @@ func (r *LimitsRepository) Usage(ctx context.Context, tenantID shared.ID, withFi
 		  (SELECT count(*) FROM tenant_invitations WHERE tenant_id = $1 AND created_at > now() - interval '24 hours'),
 		  (SELECT count(*) FROM lifecycle_sub_statuses WHERE tenant_id = $1 AND archived_at IS NULL),
 		  (SELECT count(*) FROM lifecycle_schemes WHERE tenant_id = $1 AND archived_at IS NULL),
-		  (SELECT CEIL(COALESCE(SUM(size), 0) / 1048576.0)::int FROM attachments WHERE tenant_id = $1),
+		  (SELECT CEIL(COALESCE(SUM(size), 0) / 1048576.0)::bigint FROM attachments WHERE tenant_id = $1),
 		  (SELECT count(*) FROM content_sources WHERE tenant_id = $1 AND storage_mode <> 'tenant_hosted'),
-		  (SELECT CEIL(COALESCE(SUM(b.size_bytes), 0) / 1048576.0)::int FROM content_pack_blobs b
+		  (SELECT CEIL(COALESCE(SUM(b.size_bytes), 0) / 1048576.0)::bigint FROM content_pack_blobs b
 		    WHERE b.tenant_id = $1 AND EXISTS (
 		      SELECT 1 FROM content_packs p JOIN content_source_snapshots s ON s.content_pack_id = p.id
 		      WHERE p.tenant_id = b.tenant_id AND p.digest = b.digest))`,

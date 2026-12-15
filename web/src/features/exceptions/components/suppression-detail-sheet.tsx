@@ -20,7 +20,8 @@ import { useTranslation } from '@/context/i18n-provider'
 import { formatRelative } from '@/lib/format-date'
 import { Permission, useHasPermission } from '@/lib/permissions'
 
-import type { SuppressionRule } from '../types'
+import type { SuppressionApprovalRefusal, SuppressionRule } from '../types'
+import { approvalRefusalText } from '../lib/approval-refusal'
 
 interface SuppressionDetailSheetProps {
   rule: SuppressionRule | null
@@ -32,6 +33,12 @@ interface SuppressionDetailSheetProps {
   onDelete?: (rule: SuppressionRule) => void
   /** An approver confirms they reviewed a flagged rule (clears the flag). */
   onReviewed?: (rule: SuppressionRule) => void
+  /**
+   * Why the viewer cannot approve this pending rule (from the rule's read):
+   * Approve is shown disabled with this reason instead of failing after the
+   * confirmation.
+   */
+  approvalRefusal?: SuppressionApprovalRefusal
 }
 
 function relative(iso: string | null | undefined, locale: string): string {
@@ -60,6 +67,7 @@ export function SuppressionDetailSheet({
   onReject,
   onDelete,
   onReviewed,
+  approvalRefusal,
 }: SuppressionDetailSheetProps) {
   const { t, locale } = useTranslation()
   const canApprove = useHasPermission(Permission.SuppressionsApprove)
@@ -69,6 +77,7 @@ export function SuppressionDetailSheet({
 
   const isPending = rule.status === 'pending'
   const reviewing = isPending && canApprove
+  const refusal = reviewing && approvalRefusal ? approvalRefusalText(t, approvalRefusal) : null
 
   const menu: DetailMenuItem[] = []
   if (reviewing && canWrite && onEdit) {
@@ -83,12 +92,12 @@ export function SuppressionDetailSheet({
     icon: Hash,
     onSelect: () => {
       copyToClipboard(rule.id)
-      toast.success(t('exceptions.detail.idCopied', 'Rule ID copied to clipboard'))
+      toast.success(t('exceptions.detail.idCopied', 'Exception ID copied to clipboard'))
     },
   })
   if (canDelete && onDelete) {
     menu.push({
-      label: t('exceptions.detail.delete', 'Delete rule'),
+      label: t('exceptions.detail.delete', 'Delete exception'),
       icon: Trash2,
       destructive: true,
       separatorBefore: true,
@@ -122,7 +131,12 @@ export function SuppressionDetailSheet({
           actions={
             reviewing ? (
               <>
-                <Button size="sm" onClick={() => onApprove?.(rule)}>
+                <Button
+                  size="sm"
+                  onClick={() => onApprove?.(rule)}
+                  disabled={!!refusal}
+                  aria-describedby={refusal ? 'suppression-approve-refusal' : undefined}
+                >
                   <Check className="h-4 w-4" />
                   {t('exceptions.detail.approve', 'Approve')}
                 </Button>
@@ -148,7 +162,7 @@ export function SuppressionDetailSheet({
           <DetailCallout
             tone="warning"
             icon={AlertTriangle}
-            title={t('exceptions.detail.reviewTitle', 'Review this rule')}
+            title={t('exceptions.detail.reviewTitle', 'Review this exception')}
             actions={
               canApprove && onReviewed ? (
                 <Button size="sm" variant="outline" onClick={() => onReviewed(rule)}>
@@ -160,9 +174,18 @@ export function SuppressionDetailSheet({
           >
             {t(
               'exceptions.detail.reviewBody',
-              'This rule had no end date. It was given one ({when}). Check whether it should still suppress findings; to keep it after that date, submit a new rule.',
+              'This exception had no end date. It was given one ({when}). Check whether it should still suppress findings; to keep it after that date, submit a new exception.',
               { when: relative(rule.expires_at, locale) }
             )}
+          </DetailCallout>
+        )}
+        {refusal && (
+          <DetailCallout
+            tone="info"
+            icon={ShieldQuestion}
+            title={t('exceptions.detail.cannotApproveTitle', 'You cannot approve this exception')}
+          >
+            <span id="suppression-approve-refusal">{refusal}</span>
           </DetailCallout>
         )}
         {isPending && !canApprove && (
@@ -173,7 +196,7 @@ export function SuppressionDetailSheet({
           >
             {t(
               'exceptions.detail.waitingBody',
-              'The rule suppresses nothing until someone with the approve permission accepts it.'
+              'The exception suppresses nothing until someone with the approve permission accepts it.'
             )}
           </DetailCallout>
         )}

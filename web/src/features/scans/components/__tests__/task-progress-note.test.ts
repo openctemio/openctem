@@ -17,7 +17,7 @@ describe('taskProgressNote', () => {
     )
     expect(n).toEqual({
       kind: 'progress',
-      text: '12/72 targets done, last 1m 0s ago, budget 10m 0s',
+      text: '12/72 targets done, last 1m ago, budget 10m',
     })
   })
 
@@ -33,7 +33,7 @@ describe('taskProgressNote', () => {
       now
     )
     expect(n?.kind).toBe('stalling')
-    expect(n?.text).toBe('No target finished for 4m 0s; taken back as stalled after 5m 0s')
+    expect(n?.text).toBe('No target finished for 4m; taken back as stalled after 5m')
   })
 
   it('says nothing for a task that is not running or reports nothing', () => {
@@ -42,7 +42,7 @@ describe('taskProgressNote', () => {
     ).toBeNull()
     expect(taskProgressNote({ status: 'running' }, undefined, now)).toBeNull()
     expect(taskProgressNote({ status: 'running', budget_seconds: 300 }, undefined, now)?.text).toBe(
-      'budget 5m 0s'
+      'budget 5m'
     )
   })
 })

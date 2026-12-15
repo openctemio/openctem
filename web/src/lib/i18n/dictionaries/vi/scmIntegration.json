@@ -8,6 +8,7 @@
   "scmIntegration.actions.testing": "Đang kiểm tra...",
   "scmIntegration.col.connection": "Kết nối",
   "scmIntegration.col.lastVerified": "Xác minh lần cuối",
+  "scmIntegration.col.noOrganization": "Không giới hạn trong một tổ chức",
   "scmIntegration.col.organization": "Tổ chức",
   "scmIntegration.col.provider": "Nhà cung cấp",
   "scmIntegration.col.repositories": "Kho mã nguồn",

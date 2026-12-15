@@ -421,6 +421,9 @@ func (h *ScanHandler) CreateScan(w http.ResponseWriter, r *http.Request) {
 		apierror.BadRequest("Invalid request body").WriteJSON(w)
 		return
 	}
+	if !requestIDs(w, "asset_group_ids", &req.AssetGroupIDs, maxSettingRequestIDs) {
+		return
+	}
 
 	if err := h.validator.Validate(req); err != nil {
 		h.handleValidationError(w, err)
@@ -1860,8 +1863,7 @@ func (h *ScanHandler) handleServiceError(w http.ResponseWriter, err error) {
 		}
 		apierror.Forbidden("").WriteJSON(w)
 	default:
-		h.logger.Error("service error", "error", err)
-		apierror.InternalError(err).WriteJSON(w)
+		apierror.WriteServiceError(w, h.logger, err, "")
 	}
 }
 

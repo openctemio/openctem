@@ -2,7 +2,8 @@ package tenant
 
 import (
 	"context"
-	"fmt"
+
+	"github.com/openctemio/openctem/server/pkg/notifymsg"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
@@ -42,7 +43,7 @@ func (s *TenantService) SuspendExternalMembersFromHome(ctx context.Context, host
 	}
 	if done > 0 {
 		s.notifyAdminsMsg(ctx, host, notificationdom.Msg("trust.members_suspended", "count", done), "External members suspended",
-			fmt.Sprintf("%d member(s) from an organization you no longer trust were suspended. Open Members to review them.", done),
+			suspendedMembersBody(done),
 			notificationdom.SeverityMedium)
 	}
 	return done, nil
@@ -90,4 +91,12 @@ func (s *TenantService) TenantName(ctx context.Context, tenantID shared.ID) stri
 		return ""
 	}
 	return t.Name()
+}
+
+// suspendedMembersBody words the notice with a count that agrees with its verb.
+func suspendedMembersBody(n int) string {
+	if n == 1 {
+		return "1 member from an organization you no longer trust was suspended. Open Members to review them."
+	}
+	return notifymsg.Count(n) + " members from an organization you no longer trust were suspended. Open Members to review them."
 }

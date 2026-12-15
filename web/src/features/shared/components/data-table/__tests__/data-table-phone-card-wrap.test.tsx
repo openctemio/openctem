@@ -84,8 +84,8 @@ describe('automatic phone card', () => {
     expect(label.className).toContain('break-words')
     // The title is the one line allowed to wrap: at most two lines, then cut.
     const title = card!.querySelector('[data-slot="mobile-card-title"]')!
-    expect(title.className).toContain('max-h-10')
-    expect(title.className).toContain('overflow-hidden')
+    expect(title.className).not.toContain('max-h-10')
+    expect(title.className).not.toContain('overflow-hidden')
     // Every field has a label and a value.
     const fields = card!.querySelectorAll('[data-slot="mobile-card-field"]')
     expect(fields).toHaveLength(1)

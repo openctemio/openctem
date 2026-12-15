@@ -5,6 +5,7 @@ import { Command as CommandPrimitive } from 'cmdk'
 import { SearchIcon, X } from 'lucide-react'
 
 import { cn } from '@/lib/utils'
+import { commandFilter } from '@/lib/command-filter'
 import { useTranslation } from '@/context/i18n-provider'
 import { useSurfaceAutoFocus, type TouchTypingSurface } from '@/components/ui/touch-focus'
 import {
@@ -19,10 +20,18 @@ import { Button } from '@/components/ui/button'
 import { ShortcutKeys } from '@/components/layout/shortcut-keys'
 import type { ShortcutKey } from '@/config/keyboard-shortcuts'
 
-function Command({ className, ...props }: React.ComponentProps<typeof CommandPrimitive>) {
+function Command({
+  className,
+  // Every word typed must occur in the entry, and an entry that starts with
+  // the query comes first (the library's own fuzzy score ranked "Used in
+  // ransomware" above "Severity" for "sever"). A list may bring its own.
+  filter = commandFilter,
+  ...props
+}: React.ComponentProps<typeof CommandPrimitive>) {
   return (
     <CommandPrimitive
       data-slot="command"
+      filter={filter}
       className={cn(
         'bg-popover text-popover-foreground flex h-full w-full flex-col overflow-hidden rounded-md',
         className
@@ -68,6 +77,8 @@ function CommandDialog({
   className,
   footer,
   filter,
+  value,
+  onValueChange,
   typingSurface = 'command-menu',
   ...props
 }: React.ComponentProps<typeof Dialog> & {
@@ -80,6 +91,9 @@ function CommandDialog({
   typingSurface?: TouchTypingSurface
   /** cmdk filter; omit for cmdk's default fuzzy score. */
   filter?: React.ComponentProps<typeof CommandPrimitive>['filter']
+  /** The selected row, when the caller controls it (the palette selects a late server row). */
+  value?: string
+  onValueChange?: (value: string) => void
 }) {
   return (
     <Dialog {...props}>
@@ -96,7 +110,15 @@ function CommandDialog({
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
         <CommandDialogContext.Provider value>
-          <Command filter={filter} className={PALETTE_LIST}>
+          <Command
+            // The search field is named by this label (a placeholder is not
+            // a name): the palette's own title.
+            label={typeof title === 'string' ? title : undefined}
+            filter={filter}
+            value={value}
+            onValueChange={onValueChange}
+            className={PALETTE_LIST}
+          >
             {children}
           </Command>
           {footer}

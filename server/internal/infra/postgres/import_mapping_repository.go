@@ -96,7 +96,7 @@ func scanImportMappingVersion(s rowScanner, withDocument bool) (*importmapping.V
 	if withDocument {
 		dest = append(dest, &doc)
 	}
-	if err := s.Scan(dest...); err != nil {
+	if err := scanNullAsZero(s, dest...); err != nil {
 		return nil, err
 	}
 	v.MappingID, _ = shared.IDFromString(mid)

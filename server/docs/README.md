@@ -21,9 +21,10 @@ or use OpenCTEM, see [docs.openctem.io](https://docs.openctem.io)
 
 - [Setup](development/setup.md), [coding style](development/coding-style.md), [testing](development/testing.md), [logging](development/logging.md)
 - [Migrations](development/migrations.md)
-- [CI/CD and releases](development/ci-cd.md), [versioning and releases](architecture/versioning-and-releases.md), [version check](architecture/version-check.md), [versions manifest](architecture/versions-manifest.md), [sensor compatibility](architecture/sensor-compatibility.md), [signing keys](architecture/signing-keys.md)
+- [CI/CD and releases](development/ci-cd.md), [docs snippets of a release](development/docs-snippets.md), [versioning and releases](architecture/versioning-and-releases.md), [version check](architecture/version-check.md), [versions manifest](architecture/versions-manifest.md), [sensor compatibility](architecture/sensor-compatibility.md), [signing keys](architecture/signing-keys.md), [keys and trust (installation key inventory)](architecture/keys-and-trust.md)
 - [Pre-commit and security tooling](development/pre-commit-security.md)
 - [Asset type registry](development/asset-type-registry.md), [relationship types](development/relationship-types.md)
+- [The first-day path of the docs as a test and a release gate](development/docs-path-e2e.md)
 - [Makefile reference](MAKEFILE.md), [Swagger annotations](SWAGGER_GUIDE.md)
 
 ## API
@@ -77,7 +78,7 @@ or use OpenCTEM, see [docs.openctem.io](https://docs.openctem.io)
 - [Validation engine](architecture/validation-engine.md), [continuous retest](architecture/continuous-retest.md), [finding retest checks](architecture/finding-retest-checks.md), [retest strategy by provenance](architecture/finding-retest-strategy.md)
 
 **Mobilization, automation and reporting**
-- [Remediation tasks](architecture/remediation-tasks.md), [remediation campaigns](architecture/remediation-campaigns.md), [campaign Jira sync](architecture/remediation-campaign-jira-sync.md), [ticketing (Jira)](architecture/ticketing-integration.md), [ticket create policy](architecture/ticket-create-policy.md), [GitHub Issues ticketing](architecture/github-issue-ticketing.md), [ticket field and status mapping](architecture/ticket-field-mapping.md)
+- [Remediation tasks](architecture/remediation-tasks.md), [remediation campaigns](architecture/remediation-campaigns.md), [campaign Jira sync](architecture/remediation-campaign-jira-sync.md), [ticketing (Jira)](architecture/ticketing-integration.md), [ticket create policy](architecture/ticket-create-policy.md), [ticket routing](architecture/ticket-routing.md), [GitHub Issues ticketing](architecture/github-issue-ticketing.md), [ticket field and status mapping](architecture/ticket-field-mapping.md)
 - [Automations](architecture/automations.md), [notification system](architecture/notification-system.md), [durable jobs](architecture/durable-jobs.md), [SIEM ingest](architecture/siem-ingest.md)
 - [Dashboards: fact layer](architecture/dashboards.md), [CTEM program metrics](architecture/program-metrics.md), [CTEM definition of done](architecture/ctem-dod-checklist.md), [report PDF export](architecture/report-pdf-export.md), [pentest report templates](architecture/pentest-report-templates.md), [pentest remediation and retest](architecture/pentest-remediation.md), [pentest campaign phases, delivery and sign-off](architecture/pentest-campaign-completion.md), [pentest campaign profile](architecture/pentest-campaign-profile.md), [pentest methodology checklists](architecture/pentest-checklists.md)
 - [API ↔ CTIS decoupling](architecture/api-ctis-decoupling.md)
@@ -110,6 +111,7 @@ because they change with it:
 - [Safe deploy and migrations](deployment/safe-deploy-and-migrations.md)
 - [Least-privilege database roles](deployment/database-roles.md)
 - [Rotating `APP_ENCRYPTION_KEY`](deployment/encryption-key-rotation.md)
+- [Recovery kit: the keys a restore needs, encrypted to a passphrase](deployment/recovery-kit.md)
 - [Docker (development)](deployment/docker.md), [Kubernetes requirements](deployment/kubernetes.md), [Redis](redis-production-guide.md)
 - [Install from the release archives (no containers, systemd)](deployment/binary-install.md)
 - [Private registries and air-gapped installs](deployment/air-gapped.md)

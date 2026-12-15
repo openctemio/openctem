@@ -133,6 +133,9 @@ ARG BUILD_TIME=""
 #     provider-addresses   one-time move of provider shared addresses into
 #                          their names' address history (a dry run by default;
 #                          -apply and -restore take one -tenant)
+#     recovery-kit         the installation's recovery kit: writes it (age,
+#                          to a recovery passphrase) and runs the restore
+#                          drill (deploy/openctem recovery-kit)
 #   openctem-signer  the job signer (RFC-040 §5.6); runs as its own container
 #                    from this image, see deploy/docker-compose.job-signer.yml.
 #                    A binary of its own: it holds the signing key and links

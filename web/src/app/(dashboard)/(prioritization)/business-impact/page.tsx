@@ -2,6 +2,8 @@
 
 import { useMemo } from 'react'
 import { useTranslation } from '@/context/i18n-provider'
+import { getAssetTypeLabel } from '@/features/assets/lib/asset-type-icon'
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Main } from '@/components/layout'
 import Link from '@/components/link'
@@ -57,7 +59,9 @@ function buildColumns(t: TFn): ColumnDef<BusinessUnit>[] {
       accessorKey: 'owner_name',
       header: t('prioritization.businessImpact.col.owner', 'Owner'),
       cell: ({ row }) => (
-        <span className="text-sm text-muted-foreground">{row.original.owner_name || '—'}</span>
+        <span className="text-sm text-muted-foreground">
+          {row.original.owner_name || t('prioritization.businessImpact.unassigned', 'Unassigned')}
+        </span>
       ),
     },
     {
@@ -109,9 +113,13 @@ function buildColumns(t: TFn): ColumnDef<BusinessUnit>[] {
       // risk": say what is missing.
       cell: ({ row }) =>
         row.original.asset_count === 0 ? (
-          <span className="text-sm text-muted-foreground">
-            {t('prioritization.businessImpact.noAssets', 'No assets assigned')}
-          </span>
+          <EmptyCell
+            className="text-sm"
+            title={t(
+              'prioritization.businessImpact.noAssetsTitle',
+              'No assets are assigned to this unit, so there is no risk score'
+            )}
+          />
         ) : (
           <RiskScoreBadge score={Number((row.original.avg_risk_score || 0).toFixed(1))} size="sm" />
         ),
@@ -202,6 +210,7 @@ export default function BusinessImpactPage() {
         ) : (
           <MetricStrip
             loading={isLoading}
+            error={statsError ?? assetStatsError}
             items={[
               {
                 key: 'assets',
@@ -354,7 +363,7 @@ export default function BusinessImpactPage() {
                       <div className="min-w-0">
                         <p className="truncate text-sm font-medium">{asset.name}</p>
                         <p className="flex gap-3 text-xs text-muted-foreground">
-                          <span className="capitalize">{asset.type}</span>
+                          <span>{getAssetTypeLabel(asset.type, t)}</span>
                           <span>
                             {t('prioritization.businessImpact.crown.findings', '{count} findings', {
                               count: asset.finding_count ?? 0,

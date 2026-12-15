@@ -50,10 +50,14 @@ const CLASSIFIED: Record<string, Reason> = {
   'src/components/sign-out-dialog.tsx': 'not-org-data',
   'src/components/ui/image-upload.tsx': 'not-org-data',
   'src/features/account/api/use-preferences.ts': 'not-org-data',
+  // The language this tab last reloaded into, so applying the saved language never loops.
+  'src/features/account/hooks/use-apply-saved-preferences.ts': 'not-org-data',
   'src/features/account/components/account-sign-out.tsx': 'not-org-data',
   'src/features/activity/lib/reactions.ts': 'not-org-data',
   'src/features/announcements/components/platform-announcement-banner.tsx': 'not-org-data',
   'src/features/auth/components/login-form.tsx': 'not-org-data',
+  // The ids of the ownership invitations the person put off (account level, no organization data).
+  'src/features/account/components/ownership-invitation-banner.tsx': 'not-org-data',
   'src/features/auth/lib/invitation-token.ts': 'not-org-data',
   'src/features/dashboards/layout-hint.ts': 'not-org-data',
   // Whether the Compliance benchmarks block is folded (a UI preference).
@@ -62,6 +66,10 @@ const CLASSIFIED: Record<string, Reason> = {
   'src/features/findings/lib/approval-note.ts': 'not-org-data',
   'src/features/remediation-hub/components/task-detail.tsx': 'not-org-data',
   'src/features/sensors/components/tool-settings-list.tsx': 'not-org-data',
+  // The id of the organization this browser opened last, to list it first on
+  // "Select an organization": an id only, matched against the list of the
+  // person signing in, never shown and never sent.
+  'src/features/tenant/lib/last-organization.ts': 'not-org-data',
   // How many placeholder rows a list draws while it loads: a number capped at
   // the page size and the screen, no record values.
   'src/features/shared/components/data-table/loading-rows.ts': 'not-org-data',

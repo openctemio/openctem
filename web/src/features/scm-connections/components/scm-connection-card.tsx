@@ -27,8 +27,9 @@ import { getErrorMessage } from '@/lib/api/error-handler'
 import { ProviderIcon, SCM_PROVIDER_COLORS } from './provider-icon'
 import { SyncRepositoriesDialog } from './sync-repositories-dialog'
 import { EditConnectionDialog } from './edit-connection-dialog'
+import { scmSyncBlockedReason } from '../lib/azure-organization'
 import type { Integration } from '@/features/integrations'
-import { SCM_PROVIDER_LABELS } from '@/features/assets/types/asset.types'
+import { providerLabel } from '@/lib/provider-label'
 import {
   useDeleteIntegrationApi,
   useTestIntegrationApi,
@@ -54,6 +55,11 @@ export function SCMConnectionCard({
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false)
   const [syncDialogOpen, setSyncDialogOpen] = useState(false)
   const [editDialogOpen, setEditDialogOpen] = useState(false)
+
+  // Sync is offered only when it can run: a connection in error, or an Azure
+  // DevOps one without its organization, fails with the same sentence, so say
+  // it here and point at Edit.
+  const syncDisabledReason = scmSyncBlockedReason(connection, t)
 
   const { trigger: deleteConnection, isMutating: isDeleting } = useDeleteIntegrationApi(
     connection.id
@@ -141,8 +147,7 @@ export function SCMConnectionCard({
               <div>
                 <CardTitle className="text-base">{connection.name}</CardTitle>
                 <CardDescription className="text-xs">
-                  {SCM_PROVIDER_LABELS[connection.provider as keyof typeof SCM_PROVIDER_LABELS] ||
-                    connection.provider}
+                  {providerLabel(connection.provider)}
                   {connection.scm_extension?.scm_organization &&
                     ` / ${connection.scm_extension.scm_organization}`}
                 </CardDescription>
@@ -167,6 +172,7 @@ export function SCMConnectionCard({
                   id: 'sync',
                   label: t('scmIntegration.actions.sync', 'Sync repositories'),
                   icon: Download,
+                  disabledReason: syncDisabledReason,
                   onSelect: () => setSyncDialogOpen(true),
                 },
                 {

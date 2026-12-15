@@ -28,6 +28,7 @@ import { ApiClientError } from '@/lib/api/error-handler'
 import type { Program, ProgramScopeSource } from '../api/programs-api.types'
 import { setProgramSource, syncProgram } from '../api/use-programs'
 import { formatDateTime } from '@/lib/app-locale'
+import { BreakText } from '@/features/shared/components/break-text'
 
 export const SCOPE_SOURCE_LABEL: Record<ProgramScopeSource, string> = {
   paste: 'Pasted by hand',
@@ -154,7 +155,9 @@ export function ProgramSource({ program: p, canWrite, onChanged }: ProgramSource
         {p.sync?.url && (
           <>
             <dt className="text-muted-foreground">{t('programs.source.url', 'Scope file')}</dt>
-            <dd className="font-mono text-xs break-all">{p.sync.url}</dd>
+            <dd className="font-mono text-xs [overflow-wrap:anywhere]">
+              <BreakText>{p.sync.url}</BreakText>
+            </dd>
           </>
         )}
         {p.sync?.handle && (

@@ -1,5 +1,6 @@
 'use client'
 
+import { ActivePill } from '@/features/shared/components/active-pill'
 import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { useCallback, useMemo, useState } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
@@ -136,7 +137,7 @@ export default function TargetMappingsPage() {
     {
       key: 'total',
       label: t('admin.scanningTargetMappingsPage.mappings', 'Mappings'),
-      value: s?.total ?? '—',
+      value: s?.total ?? 0,
       active: !status,
       isDefault: true,
       onClick: () => {
@@ -147,14 +148,14 @@ export default function TargetMappingsPage() {
     {
       key: 'active',
       label: t('admin.scanningTargetMappingsPage.active', 'Active'),
-      value: s?.active_count ?? '—',
+      value: s?.active_count ?? 0,
       onClick: () => toggleStatus('active'),
       active: status === 'active',
     },
     {
       key: 'inactive',
       label: t('admin.scanningTargetMappingsPage.inactive', 'Inactive'),
-      value: s?.inactive_count ?? '—',
+      value: s?.inactive_count ?? 0,
       hint: t(
         'admin.scanningTargetMappingsPage.ignoredBySmartFiltering',
         'Ignored by smart filtering'
@@ -236,16 +237,13 @@ export default function TargetMappingsPage() {
           kind: 'status',
           label: t('admin.scanningTargetMappingsPage.status', 'Status'),
         },
-        cell: ({ row }) =>
-          row.original.is_active ? (
-            <Badge variant="secondary">
-              {t('admin.scanningTargetMappingsPage.active', 'Active')}
-            </Badge>
-          ) : (
-            <Badge variant="outline">
-              {t('admin.scanningTargetMappingsPage.inactive', 'Inactive')}
-            </Badge>
-          ),
+        cell: ({ row }) => (
+          <ActivePill
+            active={row.original.is_active}
+            activeLabel={t('admin.scanningTargetMappingsPage.active', 'Active')}
+            inactiveLabel={t('admin.scanningTargetMappingsPage.inactive', 'Inactive')}
+          />
+        ),
       },
       {
         accessorKey: 'description',
@@ -351,7 +349,7 @@ export default function TargetMappingsPage() {
         </PageHeader>
         {/* On a phone the list comes first: the strip's status filters follow it
             (their two rows would push the first card below the fold). */}
-        <MetricStrip items={metrics} loading={stats.isLoading} listFirst />
+        <MetricStrip items={metrics} loading={stats.isLoading} error={stats.error} listFirst />
         <DataTable
           // The view name leads the toolbar row: the filters (on a phone, the
           // Filters button) and Display share its line.

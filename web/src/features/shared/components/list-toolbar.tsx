@@ -531,7 +531,9 @@ export function ListToolbar({
       className={
         statusShown
           ? cn(
-              'flex h-control min-w-0 items-center max-md:h-control-touch',
+              // One line of the chips row's height; on a phone toolbar a line
+              // of its own that grows when the problem wraps.
+              'flex h-control min-w-0 items-center max-md:h-auto max-md:min-h-control-touch @max-md/toolbar:h-auto @max-md/toolbar:min-h-control-touch',
               below
                 ? // Beside the chips row; a phone gives it the last line.
                   'flex-[1_1_0%]'

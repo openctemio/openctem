@@ -40,7 +40,7 @@ export function MoreChip({ label, values, mono = true, count: total }: MoreChipP
           type="button"
           // The row opens the detail sheet on click; "+N" only opens its list.
           onClick={(e) => e.stopPropagation()}
-          aria-label={t('assets.facts.moreAria', '{count} more {label}: {values}', {
+          aria-label={t('assets.facts.moreAria', '{label}, {count} more: {values}', {
             count,
             label,
             values: values.join(', '),
@@ -57,8 +57,10 @@ export function MoreChip({ label, values, mono = true, count: total }: MoreChipP
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-3 border-b px-3 py-2">
-          <p className="text-xs font-medium text-muted-foreground">
-            {t('assets.facts.moreTitle', '{count} more {label}', { count, label })}
+          {/* "{label}: N more" reads right for one value too ("1 more retest
+              results" did not); the label starts the heading, capitalised. */}
+          <p className="text-xs font-medium text-muted-foreground first-letter:uppercase">
+            {t('assets.facts.moreTitle', '{label}: {count} more', { count, label })}
           </p>
           <button
             type="button"

@@ -16,6 +16,7 @@ import { toDisplayText } from '@/lib/untrusted-text'
 import { auditActionLabel } from '../lib/audit-action-label'
 import { formatUtcTime } from '../lib/format-utc'
 import type { AdminAuditEntry } from '../types'
+import { BreakText } from '@/features/shared/components/break-text'
 
 /** GET /admin/audit-logs/{id}: the row plus the (redacted) request. */
 interface AdminAuditDetail extends AdminAuditEntry {
@@ -104,7 +105,9 @@ export function AdminAuditDetailSheet({
             )}
             {data.resource_id && (
               <DetailField label={t('admin.activity.resourceId', 'Resource ID')}>
-                <code className="text-code break-all">{data.resource_id}</code>
+                <code className="text-code [overflow-wrap:anywhere]">
+                  <BreakText>{data.resource_id}</BreakText>
+                </code>
               </DetailField>
             )}
             {data.ip_address && (
@@ -114,7 +117,9 @@ export function AdminAuditDetailSheet({
             )}
             {request && (
               <DetailField label={t('admin.activity.request', 'Request')}>
-                <code className="text-code break-all">{request}</code>
+                <code className="text-code [overflow-wrap:anywhere]">
+                  <BreakText>{request}</BreakText>
+                </code>
               </DetailField>
             )}
             {reason && (

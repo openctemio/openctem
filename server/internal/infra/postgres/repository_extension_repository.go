@@ -344,7 +344,7 @@ func (r *RepositoryExtensionRepository) doScan(scan func(dest ...any) error) (*a
 		repoPushedAt             sql.NullTime
 	)
 
-	err := scan(
+	err := scanNullAsZero(scanFunc(scan),
 		&assetIDStr, &repoID, &fullName, &scmOrganization, &cloneURL, &webURL, &sshURL,
 		&defaultBranch, &visibility, &language, &languages, &topics,
 		&stars, &forks, &watchers, &openIssues, &contributorsCount, &sizeKB,

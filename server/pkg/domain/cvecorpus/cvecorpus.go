@@ -92,7 +92,35 @@ type Chunk struct {
 	Products []Product
 	CVEs     []CVE
 	Ranges   []KeyedRange
+	// Ref names the chunk in its signed manifest.
+	Ref ChunkRef
+	// Snapshot: the chunk belongs to a snapshot, so it holds every record
+	// of its id range and the chunk ledger applies (RFC-143 §14.3).
+	Snapshot bool
 }
+
+// Streams of a vulnerability bundle, in apply order.
+const (
+	StreamProducts = "products"
+	StreamVulns    = "vulns"
+	StreamRanges   = "ranges"
+)
+
+// ChunkRef is a chunk's entry in its signed manifest: its stream, content
+// digest, record count and the first and last record id it holds (ids
+// compare byte-wise).
+type ChunkRef struct {
+	Stream  string
+	SHA256  string
+	FirstID string
+	LastID  string
+	Records int
+}
+
+// LedgerMaxAge is how long the chunk ledger trusts an applied chunk: a
+// chunk applied longer ago is applied again, so any drift heals within a
+// week.
+const LedgerMaxAge = 7 * 24 * time.Hour
 
 // Finish closes a chunked bundle.
 type Finish struct {
@@ -100,6 +128,9 @@ type Finish struct {
 	// Snapshot: CVEs the bundle does not hold are withdrawn; otherwise only
 	// the CVEs it holds are replaced.
 	Snapshot bool
+	// Chunks is how many chunks the snapshot's manifest lists: finishing
+	// it is refused unless the chunk ledger holds every one of them.
+	Chunks int
 	// The removal guard: at most max(MinEmptiedLimit, MaxEmptiedShare of
 	// the stored ranges) ranges may be removed from CVEs left without any
 	// range that were not rejected.
@@ -115,6 +146,11 @@ type FinishResult struct {
 	// re-evaluation).
 	Changed int
 }
+
+// ErrLedgerIncomplete: a snapshot's chunks are not all in the chunk
+// ledger (a bundle started by an importer without the ledger); finishing
+// it is refused, and nothing is removed.
+var ErrLedgerIncomplete = errors.New("refused: the chunk ledger does not hold every chunk of the snapshot")
 
 // ErrRemovalLimit: finishing the bundle would remove more ranges than the
 // removal guard allows.

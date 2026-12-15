@@ -133,6 +133,12 @@ Each closed cycle stores its own metrics over its active window
 (`internal/infra/postgres/ctem_cycle_metrics_repository.go`); charter success
 criteria and the maturity breakdown read them.
 
+These metrics count the whole organization, including assets outside
+the scope frozen into the cycle. The Outcome tab of the cycle says so ("Measured on the whole
+organization"), and warns when the charter narrowed the scope to in-scope
+services, because a criterion can then be unmet through work outside the
+cycle; the Close confirmation says the same before the irreversible close.
+
 - `mttr_hours`, `findings_resolved`, `validation_coverage`, `p0_resolved` and
   `p1_resolved` count only **remediated** findings
   (`vulnerability.RemediatedSQL`): a false positive, an accepted risk or an
@@ -200,7 +206,7 @@ checked later on 50k assets and 200k findings in one tenant: under 25 ms):
 | Metric | Driving scan | Per-row lookups |
 |---|---|---|
 | MTTD | `idx_assets_stale_check` ∪ `idx_assets_internet` | `idx_asset_state_history_asset_time`, `idx_exposure_events_asset`, `idx_findings_tenant_asset_status` |
-| MTTR validated | `idx_validation_evidence_tenant_created` hash-joined to findings (`idx_findings_resolved_at` ∧ `idx_findings_dashboard`) | none |
+| MTTR validated | `idx_validation_evidence_finding` (aggregated per finding) | `ux_findings_id_tenant` |
 | Owner acceptance | `idx_finding_activities_tenant_created` ∧ `idx_finding_activities_type` | `idx_finding_activities_tenant_finding`, `idx_findings_tenant_id_pk` |
 | MTTV | `idx_findings_first_detected` (window) | `idx_validation_evidence_finding` |
 | Time to owner | as MTTD | `idx_asset_owners_asset` |

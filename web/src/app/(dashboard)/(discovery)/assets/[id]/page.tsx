@@ -16,6 +16,7 @@
 
 'use client'
 
+import { permissionName } from '@/lib/permissions/permission-name'
 import * as React from 'react'
 import { useRouter, useParams } from 'next/navigation'
 import {
@@ -415,7 +416,8 @@ export default function AssetDetailPage() {
           title={t('assetDetail.noAccess', 'You do not have access to assets')}
           description={t(
             'assetDetail.noAccessHint',
-            'Ask a team administrator for the assets:read permission.'
+            'Ask a team administrator for the “{permission}” permission.',
+            { permission: permissionName('assets:read', t) }
           )}
         />
       </Main>

@@ -62,8 +62,13 @@ export function DataTableColumnHeader<TData, TValue>({
         }}
         className={cn(
           // A ghost target 28 px tall at least (a long label wraps rather than
-          // being cut); the -mx keeps the label on the column's edge.
-          'group/sort -mx-2 inline-flex min-h-7 min-w-0 items-center gap-1 rounded-md px-2 py-0.5 text-start text-cap-m transition-colors hover:bg-hov focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
+          // being cut); the -mx keeps the label on the column's edge. The
+          // bleed (4 px) stays inside the header cell's own padding (6 px,
+          // `TableHead` px-1.5): an end-aligned header reaches its cell's end,
+          // the next start-aligned one its cell's start, and a wider bleed
+          // drew the two targets over each other ("Assets" over "Risk
+          // score"). Guard: data-table-header-bleed.test.tsx.
+          'group/sort -mx-1 inline-flex min-h-7 min-w-0 items-center gap-1 rounded-md px-1 py-0.5 text-start text-cap-m transition-colors hover:bg-hov focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
           sorted ? 'text-foreground' : 'text-muted-foreground'
         )}
       >

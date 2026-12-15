@@ -61,7 +61,7 @@
   "scanDetail.metric.partial": "Một phần",
   "scanDetail.metric.runs": "Lần chạy",
   "scanDetail.metric.successful": "Thành công",
-  "scanDetail.newScan.runNowNeedsExecute": "Bạn có thể tạo lượt quét nhưng không thể chạy. Hãy nhờ quản trị viên cấp quyền scans:execute.",
+  "scanDetail.newScan.runNowNeedsExecute": "Bạn có thể tạo lượt quét nhưng không thể chạy. Hãy nhờ quản trị viên cấp quyền “{permission}”.",
   "scanDetail.notFound.back": "Quay lại danh sách quét",
   "scanDetail.notFound.desc": "Lượt quét này không tồn tại hoặc bạn không có quyền truy cập.",
   "scanDetail.notFound.title": "Không tìm thấy lượt quét",

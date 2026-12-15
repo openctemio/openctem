@@ -66,7 +66,7 @@ import {
   useSourceView,
 } from './source-view'
 import { StackedBar } from './stacked-bar'
-import { ActHere, StageStateIcon, useStageStateText } from './stage-state'
+import { ActHere, StageStateIcon, useStageFlag, useStageStateText } from './stage-state'
 import { ChartOrTable } from './viz-parts'
 import { receivedBreakdown } from '@/features/shared/lib/receipt-outcomes'
 import type { FlowFigure, FlowResult, IntakeInstance, Stage } from './types'
@@ -988,17 +988,14 @@ function StageRow({
 }) {
   const { t, locale } = useTranslation()
   const stateText = useStageStateText()
+  const flagOf = useStageFlag()
   const items = stages.map((s, i) => {
     const name = s.label_key ? t(s.label_key, s.label ?? s.key) : (s.label ?? s.key)
     const value = formatMetric(s.value, s.unit ?? 'count', locale)
     const metric = t(`dashboardKit.flow.stageMetric.${s.key}`, '')
     const state = s.value == null && s.reason_key ? t(s.reason_key) : stateText(s.state)
-    const act =
-      focus === i
-        ? s.flag_key
-          ? t(s.flag_key)
-          : t('dashboardKit.stage.actHere', 'Act here')
-        : null
+    const flag = flagOf(s.flag_key).key
+    const act = focus === i ? (flag ? t(flag) : t('dashboardKit.stage.actHere', 'Act here')) : null
     // The figure's link reads "{stage}: {value} {metric}, {state}": the
     // words around the visible figure are screen reader text, so the visible
     // label is part of the name in order (label in name).

@@ -135,7 +135,7 @@ func (r *AssetIdentityBackfillRepository) RenamedHostCandidates(ctx context.Cont
 		defer func() { _ = rows.Close() }()
 		for rows.Next() {
 			var x raw
-			if err = rows.Scan(&x.a, &x.b, &x.ip, &x.tool); err != nil {
+			if err = scanNullAsZero(rows, &x.a, &x.b, &x.ip, &x.tool); err != nil {
 				return
 			}
 			found = append(found, x)

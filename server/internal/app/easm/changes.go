@@ -18,6 +18,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/notifymsg"
 )
 
 // ChangeStore reads typed changes and claims weekly digests.
@@ -216,11 +217,7 @@ var digestLabels = map[easmchange.Kind][2]string{
 const ChangesURL = "/attack-surface/changes"
 
 func digestMessage(counts map[easmchange.Kind]int, total int, items []easmchange.Change, from, to time.Time) (title, body, link string) {
-	noun := "changes"
-	if total == 1 {
-		noun = "change"
-	}
-	title = fmt.Sprintf("Attack surface: %d %s in the week to %s", total, noun, to.Format("2 Jan 2006"))
+	title = "Attack surface: " + notifymsg.Counted(total, "change", "changes") + " in the week to " + notifymsg.Date(to)
 	parts := make([]string, 0, len(counts))
 	for _, k := range easmchange.AllKinds() {
 		n := counts[k]
@@ -231,7 +228,7 @@ func digestMessage(counts map[easmchange.Kind]int, total int, items []easmchange
 		if n == 1 {
 			label = digestLabels[k][0]
 		}
-		parts = append(parts, fmt.Sprintf("%d %s", n, label))
+		parts = append(parts, notifymsg.Count(n)+" "+label)
 	}
 	var b strings.Builder
 	b.WriteString(strings.Join(parts, ", "))

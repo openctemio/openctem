@@ -381,7 +381,7 @@ func (r *ScanZoneRepository) RoutableSensors(ctx context.Context, tenantID share
 			c                scanzone.SensorCandidate
 			localPolicy      []byte
 		)
-		if err := rows.Scan(&zoneID, &sensorID, &c.Name, &c.CurrentJobs, &c.MaxConcurrentJobs, &c.ActiveCommands, &localPolicy); err != nil {
+		if err := scanNullAsZero(rows, &zoneID, &sensorID, &c.Name, &c.CurrentJobs, &c.MaxConcurrentJobs, &c.ActiveCommands, &localPolicy); err != nil {
 			return nil, fmt.Errorf("scan routable sensor: %w", err)
 		}
 		zid, err := shared.IDFromString(zoneID)

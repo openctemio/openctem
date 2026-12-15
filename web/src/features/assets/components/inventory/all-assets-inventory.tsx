@@ -371,12 +371,20 @@ export function AllAssetsInventory({ viewSwitcher }: { viewSwitcher?: ReactNode 
     [searchFilters, runFilters.attribution]
   )
   const { total: providerCount, hasLoaded: providerLoaded } = useAssets(providerOnly)
-  const { stats, isLoading: statsLoading, mutate: statsMutate } = useAssetStats()
+  // The counts follow the list's attribution (approved unless a filter is set), so
+  // the default request is the one the sidebar's quick views already sent.
+  const statsAttribution = attributionQuery(runFilters)
+  const {
+    stats,
+    isLoading: statsLoading,
+    mutate: statsMutate,
+  } = useAssetStats({ attribution: statsAttribution })
   // The External surface lens's own counts, for its type tabs (the same request
   // as the tenant-wide stats above everywhere else).
   const inTabsLens = filters.lens === TABS_LENS
   const { stats: lensStats, mutate: lensStatsMutate } = useAssetStats({
     lenses: inTabsLens ? [TABS_LENS] : undefined,
+    attribution: statsAttribution,
   })
   const tabTotals = useMemo(
     () => (inTabsLens ? tabCounts(lensStats.byTypeSubType) : undefined),
@@ -426,6 +434,7 @@ export function AllAssetsInventory({ viewSwitcher }: { viewSwitcher?: ReactNode 
     lenses: !typeView && filters.lens ? [filters.lens] : undefined,
     subType: typeView?.subType,
     countBy: facetKeys.length > 0 ? facetKeys : undefined,
+    attribution: statsAttribution,
   })
   const scopeLabel = typeView?.plural ?? lensLabel
   // Type counts for the Type facet: the open lens's types, or every type,
@@ -992,6 +1001,9 @@ export function AllAssetsInventory({ viewSwitcher }: { viewSwitcher?: ReactNode 
               total={total}
               capped={totalCapped}
               loading={isFirstLoad}
+              // A list that failed to load has no count: "0 assets" over
+              // "Couldn't load assets" would say the inventory is empty.
+              failed={isError}
               label={
                 totalCapped
                   ? t('assets.filters.resultsCapped', '{count}+ assets', {

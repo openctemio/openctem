@@ -155,6 +155,9 @@ func (h *BusinessUnitHandler) RemoveAsset(w http.ResponseWriter, r *http.Request
 }
 
 func (h *BusinessUnitHandler) handleError(w http.ResponseWriter, err error) {
+	if writeUniqueConflict(w, err) {
+		return
+	}
 	switch {
 	case errors.Is(err, shared.ErrNotFound):
 		apierror.NotFound("business unit").WriteJSON(w)

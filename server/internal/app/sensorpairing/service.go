@@ -1261,7 +1261,8 @@ func (s *Service) onApproved(ctx context.Context, actor Actor, res *sensordom.Pa
 	s.notifyAdminsMsg(ctx, actor.TenantID,
 		notificationdom.Msg(code, "sensor", name, "by", actor.Email, "from", fromParam, "sas", p.SAS,
 			"key_fingerprint", pairing.KeyFingerprint(p.Thumbprint), "profile", sensorProfileMessage(profile)),
-		"Sensor "+verb+": "+name, msg, "high")
+		"Sensor "+verb+": "+name,
+		pairedNoticeBody(name, verb, actor.Email, ipString(p), p.SAS, pairing.KeyFingerprint(p.Thumbprint), profile), "high")
 	if res.Repair {
 		s.onRepaired(ctx, actor, res, name)
 	}

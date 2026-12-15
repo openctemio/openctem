@@ -88,6 +88,8 @@ type Importer struct {
 
 	// cards keeps the advisory cards stream (nil: the stream is skipped).
 	cards advisory.Store
+	// ssvc keeps the CISA SSVC stream (nil: the stream is skipped).
+	ssvc threatintel.SSVCStore
 
 	// Chunked (v2) bundles; nil chunks: v1 only.
 	chunks             ChunkStore

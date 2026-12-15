@@ -89,7 +89,7 @@ type GRPCStatus struct {
 	// (the gateway routes by it); hello names it as grpc_alpn_endpoint only.
 	RequiresALPN bool      `json:"requires_alpn,omitempty"`
 	Reason       string    `json:"reason,omitempty"`
-	CheckedAt    time.Time `json:"checked_at,omitempty"`
+	CheckedAt    time.Time `json:"checked_at,omitzero"`
 }
 
 // Advertiser holds what hello says about the gRPC binding. Safe for

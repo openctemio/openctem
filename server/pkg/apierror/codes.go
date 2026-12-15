@@ -51,6 +51,7 @@ var registry = map[Code]Spec{
 	CodeScanProfileInUse:        {http.StatusConflict, "Scans use this scan profile. Choose another profile on those scans, or delete them, then delete the profile."},
 	CodeScanWorkflowInUse:       {http.StatusConflict, "Scans use this scan workflow. Choose another workflow on those scans, or delete them, then delete the workflow."},
 	CodeBulkTooLarge:            {http.StatusBadRequest, "Too many items for one bulk change. Narrow the selection."},
+	CodeTooManyIDs:              {http.StatusBadRequest, "Too many items in one request. Narrow the selection."},
 	CodeBulkNotAllowed:          {http.StatusBadRequest, "This change cannot be made in bulk. Change each item on its own."},
 	CodeOperationRunning:        {http.StatusConflict, "You already have an operation running. Wait for it to finish."},
 	CodeIdempotencyKeyReused:    {http.StatusUnprocessableEntity, "This idempotency key was already used for a different request."},

@@ -10,6 +10,8 @@ import (
 	"math"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/notifymsg"
+
 	"github.com/openctemio/openctem/server/pkg/weblink"
 
 	notificationdom "github.com/openctemio/openctem/server/pkg/domain/notification"
@@ -128,13 +130,13 @@ func (s *SAMLService) alertCertificateExpiry(ctx context.Context, tenantID share
 		s.logger.Error("list owners for saml certificate notice", "tenant_id", tenantID.String(), "error", err)
 		return
 	}
-	orgName := tenantID.String()
+	orgName := "your organization"
 	if s.tenantRepo != nil {
 		if t, terr := s.tenantRepo.GetByID(ctx, tenantID); terr == nil && t != nil {
 			orgName = t.Name()
 		}
 	}
-	date := cert.NotAfter.UTC().Format("2006-01-02")
+	date := notifymsg.Date(cert.NotAfter)
 	var title, body string
 	var msg *notificationdom.Message
 	expiresAt := cert.NotAfter.UTC().Format(time.RFC3339)
@@ -145,7 +147,7 @@ func (s *SAMLService) alertCertificateExpiry(ctx context.Context, tenantID share
 			"SAML sign-in fails until the identity provider's current certificate is uploaded in the SAML settings.", orgName, date)
 	} else {
 		msg = notificationdom.Msg("saml.cert_expiring", "org", orgName, "expires_at", expiresAt, "days", max(level, 1))
-		title = fmt.Sprintf("The SAML identity provider certificate expires in %d day(s)", max(level, 1))
+		title = samlExpiringTitle(level)
 		body = fmt.Sprintf("The signing certificate of %s's SAML identity provider expires on %s. "+
 			"SAML sign-in stops working when it expires: ask the identity provider's administrator for the new certificate "+
 			"and upload it in the SAML settings before then.", orgName, date)
@@ -172,4 +174,8 @@ func (s *SAMLService) alertCertificateExpiry(ctx context.Context, tenantID share
 			s.expiry.mailer.NotifySAMLCertificateExpiry(ctx, o.Email, o.Name, title, body)
 		}
 	}
+}
+
+func samlExpiringTitle(level int) string {
+	return "The SAML identity provider certificate expires in " + notifymsg.Counted(max(level, 1), "day", "days")
 }

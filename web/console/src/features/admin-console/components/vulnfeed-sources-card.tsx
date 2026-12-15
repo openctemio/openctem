@@ -285,8 +285,8 @@ function SourcesForm({
                 ? t('admin.feedSources.rootOfficial', 'Official root')
                 : t('admin.feedSources.rootCustom', 'Custom root (set on the server)')}
               {settings.root_key_id && (
-                <span className="block break-all font-mono text-code text-muted-foreground">
-                  {settings.root_key_id}
+                <span className="block [overflow-wrap:anywhere] font-mono text-code text-muted-foreground">
+                  <BreakText>{settings.root_key_id}</BreakText>
                 </span>
               )}
             </dd>

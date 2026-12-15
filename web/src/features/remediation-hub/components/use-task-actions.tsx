@@ -117,8 +117,11 @@ export function useTaskActions(
         ]
       : []
 
+  // Mark fixed claims the open findings: once none is open (the task is
+  // verifying, or every finding is claimed) there is nothing left to claim.
+  const claimable = task ? task.counts.open + task.counts.in_progress > 0 : false
   const primary =
-    writable && canFix ? (
+    writable && canFix && claimable ? (
       <Button onClick={openFix} aria-keyshortcuts="f">
         <CheckCheck className="size-4" aria-hidden />
         {t('remediationHub.detail.markFixed')}

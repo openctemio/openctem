@@ -170,7 +170,7 @@ func (r *LicensePolicyRepository) Violations(ctx context.Context, tenantID share
 			asset, product, version, typ, ns, name, raw, verdict, rule string
 			lic                                                        pq.StringArray
 		)
-		if err := rows.Scan(&asset, &product, &version, &typ, &ns, &name, &raw, &lic, &verdict, &rule); err != nil {
+		if err := scanNullAsZero(rows, &asset, &product, &version, &typ, &ns, &name, &raw, &lic, &verdict, &rule); err != nil {
 			return nil, fmt.Errorf("scan license violation: %w", err)
 		}
 		v := licapp.Violation{

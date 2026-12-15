@@ -52,7 +52,12 @@ describe('SensorVersionCell', () => {
     expect(cell({ version: 'v0.4.2' }).textContent).toContain('v0.4.2')
     expect(cell({ version: 'v0.4.2' }).textContent).not.toContain('SDK')
     expect(cell({ sdk_version: '0.9.0', sdk_status: 'current' }).textContent).toBe('SDK v0.9.0')
-    expect(cell({ version: '', sdk_version: '' }).textContent).toBe('Not reported')
+    const empty = cell({ version: '', sdk_version: '' })
+    expect(empty.textContent).toBe('—')
+    expect(empty.querySelector('[data-slot="empty-cell"]')).toHaveAttribute(
+      'title',
+      'The sensor has not reported its version'
+    )
   })
 
   it('shows an outdated SDK as information and an SDK advisory as a warning', () => {

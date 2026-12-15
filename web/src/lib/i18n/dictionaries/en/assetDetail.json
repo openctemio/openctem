@@ -14,7 +14,7 @@
   "assetDetail.loading": "Loading asset",
   "assetDetail.moreProperties": "ID, description and tags",
   "assetDetail.noAccess": "You do not have access to assets",
-  "assetDetail.noAccessHint": "Ask a team administrator for the assets:read permission.",
+  "assetDetail.noAccessHint": "Ask a team administrator for the “{permission}” permission.",
   "assetDetail.notFound": "Asset not found",
   "assetDetail.notFoundHint": "The asset may have been deleted or you may not have access.",
   "assetDetail.notFoundTitle": "No asset with this ID",

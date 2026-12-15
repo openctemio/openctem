@@ -16,6 +16,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/notifymsg"
+
 	"github.com/google/uuid"
 
 	"github.com/openctemio/openctem/server/internal/app/outbox"
@@ -141,12 +143,12 @@ func buildWarningParams(event controller.SLAWarningEvent) (outbox.EnqueueParams,
 		EventType:     "sla_warning",
 		AggregateType: "finding",
 		AggregateID:   &fidUUID,
-		Title:         fmt.Sprintf("SLA approaching: %s (%s left)", findingLabel(event.FindingTitle, event.FindingID.String()), remaining),
+		Title:         fmt.Sprintf("SLA approaching: %s (%s left)", findingLabel(event.FindingTitle, event.FindingID.String()), notifymsg.DurationWords(remaining)),
 		Body: fmt.Sprintf(
 			"Finding %s is approaching its SLA deadline (%s) — about %s remaining. Resolve or request an exception before it breaches.",
 			findingLabel(event.FindingTitle, event.FindingID.String()),
-			event.SLADeadline.UTC().Format(time.RFC3339),
-			remaining,
+			event.SLADeadline.UTC().Format(noticeTimeLayout),
+			notifymsg.DurationWords(remaining),
 		),
 		Severity: "medium",
 		Metadata: map[string]any{
@@ -173,13 +175,13 @@ func buildBreachParams(event controller.SLABreachEvent) (outbox.EnqueueParams, e
 		EventType:     "sla_breach",
 		AggregateType: "finding",
 		AggregateID:   &fidUUID,
-		Title:         fmt.Sprintf("SLA breached: %s (overdue %s)", findingLabel(event.FindingTitle, event.FindingID.String()), overdue),
+		Title:         fmt.Sprintf("SLA breached: %s (overdue %s)", findingLabel(event.FindingTitle, event.FindingID.String()), notifymsg.DurationWords(overdue)),
 		Body: fmt.Sprintf(
-			"Finding %s missed its SLA deadline (%s) by %s. The escalation controller marked it breached at %s.",
+			"Finding %s missed its SLA deadline (%s) by %s. It was marked breached at %s.",
 			findingLabel(event.FindingTitle, event.FindingID.String()),
-			event.SLADeadline.UTC().Format(time.RFC3339),
-			overdue,
-			event.At.UTC().Format(time.RFC3339),
+			event.SLADeadline.UTC().Format(noticeTimeLayout),
+			notifymsg.DurationWords(overdue),
+			event.At.UTC().Format(noticeTimeLayout),
 		),
 		Severity: breachSeverity(event.FindingSeverity),
 		Metadata: map[string]any{
@@ -210,3 +212,7 @@ func findingLabel(title, id string) string {
 	}
 	return "finding " + id
 }
+
+// noticeTimeLayout is how notice text writes a time: "6 Jan 2027 14:00 UTC".
+// The metadata keeps RFC 3339 for machines.
+const noticeTimeLayout = "2 Jan 2006 15:04 UTC"

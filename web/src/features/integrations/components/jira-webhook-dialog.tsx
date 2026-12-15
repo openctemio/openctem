@@ -35,6 +35,7 @@ import {
   useSetJiraWebhookSecretApi,
 } from '../api/use-integrations-api'
 import type { Integration } from '../types/integration.types'
+import { BreakText } from '@/features/shared/components/break-text'
 
 const MIN_SECRET_LENGTH = 16
 
@@ -47,8 +48,8 @@ function CopyField({ value, label }: { value: string; label: string }) {
   const { t } = useTranslation()
   return (
     <div className="flex items-center gap-2">
-      <code className="min-w-0 flex-1 break-all rounded bg-muted px-2 py-1.5 font-mono text-xs">
-        {value}
+      <code className="min-w-0 flex-1 [overflow-wrap:anywhere] rounded bg-muted px-2 py-1.5 font-mono text-xs">
+        <BreakText>{value}</BreakText>
       </code>
       <Button
         type="button"

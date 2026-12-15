@@ -1,0 +1,1 @@
+CREATE INDEX CONCURRENTLY IF NOT EXISTS idx_findings_open_severity ON findings USING btree (tenant_id, severity) WHERE ((status)::text = ANY ((ARRAY['new'::character varying, 'confirmed'::character varying, 'in_progress'::character varying])::text[]));

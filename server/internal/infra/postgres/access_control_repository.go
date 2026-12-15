@@ -212,7 +212,7 @@ func (r *AccessControlRepository) GetAssetOwner(ctx context.Context, assetID, gr
 		assignedBy    sql.NullString
 	)
 
-	err := r.db.QueryRowContext(ctx, query, assetID.String(), groupID.String()).Scan(
+	err := scanNullAsZero(r.db.QueryRowContext(ctx, query, assetID.String(), groupID.String()),
 		&idStr,
 		&assetIDStr,
 		&groupIDStr,
@@ -249,7 +249,7 @@ func (r *AccessControlRepository) GetAssetOwnerByID(ctx context.Context, id shar
 		assignedBy    sql.NullString
 	)
 
-	err := r.db.QueryRowContext(ctx, query, id.String()).Scan(
+	err := scanNullAsZero(r.db.QueryRowContext(ctx, query, id.String()),
 		&idStr,
 		&assetIDStr,
 		&groupIDStr,
@@ -286,7 +286,7 @@ func (r *AccessControlRepository) GetAssetOwnerByUser(ctx context.Context, asset
 		assignedBy    sql.NullString
 	)
 
-	err := r.db.QueryRowContext(ctx, query, assetID.String(), userID.String()).Scan(
+	err := scanNullAsZero(r.db.QueryRowContext(ctx, query, assetID.String(), userID.String()),
 		&idStr,
 		&assetIDStr,
 		&groupIDStr,
@@ -430,7 +430,7 @@ func (r *AccessControlRepository) ListAssetOwners(ctx context.Context, assetID s
 			assignedBy    sql.NullString
 		)
 
-		if err := rows.Scan(&idStr, &assetIDStr, &groupIDStr, &userIDStr, &ownershipType, &assignedAt, &assignedBy); err != nil {
+		if err := scanNullAsZero(rows, &idStr, &assetIDStr, &groupIDStr, &userIDStr, &ownershipType, &assignedAt, &assignedBy); err != nil {
 			return nil, fmt.Errorf("failed to scan asset owner: %w", err)
 		}
 
@@ -539,7 +539,7 @@ func (r *AccessControlRepository) ListAssetOwnersByGroupWithDetails(ctx context.
 			groupIDStr, userIDStr, assignedByStr         *string
 			assetName, assetType, assetStatus            string
 		)
-		if err := rows.Scan(&idStr, &assetIDStr, &groupIDStr, &userIDStr, &ownershipType, &assignedAt, &assignedByStr,
+		if err := scanNullAsZero(rows, &idStr, &assetIDStr, &groupIDStr, &userIDStr, &ownershipType, &assignedAt, &assignedByStr,
 			&assetName, &assetType, &assetStatus); err != nil {
 			return nil, 0, fmt.Errorf("failed to scan asset owner with details: %w", err)
 		}
@@ -1589,7 +1589,7 @@ func (r *AccessControlRepository) CreateScopeRule(ctx context.Context, rule *acc
 func (r *AccessControlRepository) GetScopeRule(ctx context.Context, tenantID, id shared.ID) (*accesscontrol.ScopeRule, error) {
 	query := `
 		SELECT id, tenant_id, group_id, name, description, rule_type, match_tags, match_logic,
-			   match_asset_group_ids, ownership_type, priority, is_active, created_at, updated_at, created_by
+			   match_asset_group_ids, ownership_type, priority, COALESCE(is_active, false) AS is_active, created_at, updated_at, created_by
 		FROM group_asset_scope_rules
 		WHERE id = $1 AND tenant_id = $2
 	`
@@ -1658,7 +1658,7 @@ func (r *AccessControlRepository) DeleteScopeRule(ctx context.Context, tenantID,
 func (r *AccessControlRepository) ListScopeRules(ctx context.Context, tenantID, groupID shared.ID, filter accesscontrol.ScopeRuleFilter) ([]*accesscontrol.ScopeRule, error) {
 	query := `
 		SELECT id, tenant_id, group_id, name, description, rule_type, match_tags, match_logic,
-			   match_asset_group_ids, ownership_type, priority, is_active, created_at, updated_at, created_by
+			   match_asset_group_ids, ownership_type, priority, COALESCE(is_active, false) AS is_active, created_at, updated_at, created_by
 		FROM group_asset_scope_rules
 		WHERE group_id = $1 AND tenant_id = $2
 	`
@@ -1715,7 +1715,7 @@ func (r *AccessControlRepository) CountScopeRules(ctx context.Context, tenantID,
 func (r *AccessControlRepository) ListActiveScopeRulesByTenant(ctx context.Context, tenantID shared.ID) ([]*accesscontrol.ScopeRule, error) {
 	query := `
 		SELECT id, tenant_id, group_id, name, description, rule_type, match_tags, match_logic,
-			   match_asset_group_ids, ownership_type, priority, is_active, created_at, updated_at, created_by
+			   match_asset_group_ids, ownership_type, priority, COALESCE(is_active, false) AS is_active, created_at, updated_at, created_by
 		FROM group_asset_scope_rules
 		WHERE tenant_id = $1 AND is_active = TRUE
 		ORDER BY priority DESC, created_at ASC
@@ -1733,7 +1733,7 @@ func (r *AccessControlRepository) ListActiveScopeRulesByTenant(ctx context.Conte
 func (r *AccessControlRepository) ListActiveScopeRulesByGroup(ctx context.Context, tenantID, groupID shared.ID) ([]*accesscontrol.ScopeRule, error) {
 	query := `
 		SELECT id, tenant_id, group_id, name, description, rule_type, match_tags, match_logic,
-			   match_asset_group_ids, ownership_type, priority, is_active, created_at, updated_at, created_by
+			   match_asset_group_ids, ownership_type, priority, COALESCE(is_active, false) AS is_active, created_at, updated_at, created_by
 		FROM group_asset_scope_rules
 		WHERE group_id = $1 AND tenant_id = $2 AND is_active = TRUE
 		ORDER BY priority DESC, created_at ASC
@@ -1982,7 +1982,7 @@ func (r *AccessControlRepository) ListAutoAssignedGroupsForAsset(ctx context.Con
 	var ids []shared.ID
 	for rows.Next() {
 		var idStr string
-		if err := rows.Scan(&idStr); err != nil {
+		if err := scanNullAsZero(rows, &idStr); err != nil {
 			return nil, fmt.Errorf("failed to scan group id: %w", err)
 		}
 		id, err := shared.IDFromString(idStr)
@@ -2136,7 +2136,7 @@ func (r *AccessControlRepository) scanScopeRule(row *sql.Row) (*accesscontrol.Sc
 		createdByStr                   *string
 	)
 
-	err := row.Scan(
+	err := scanNullAsZero(row,
 		&idStr, &tenantIDStr, &groupIDStr, &name, &description,
 		&ruleType, pq.Array(&matchTags), &matchLogic, pq.Array(&matchAssetGroupIDStrs),
 		&ownershipType, &priority, &isActive, &createdAt, &updatedAt, &createdByStr,
@@ -2203,7 +2203,7 @@ func (r *AccessControlRepository) scanScopeRules(rows *sql.Rows) ([]*accesscontr
 			createdByStr                   *string
 		)
 
-		err := rows.Scan(
+		err := scanNullAsZero(rows,
 			&idStr, &tenantIDStr, &groupIDStr, &name, &description,
 			&ruleType, pq.Array(&matchTags), &matchLogic, pq.Array(&matchAssetGroupIDStrs),
 			&ownershipType, &priority, &isActive, &createdAt, &updatedAt, &createdByStr,
@@ -2460,7 +2460,7 @@ func (r *AccessControlRepository) ListAssetOwnersWithNames(ctx context.Context, 
 			assignedByName string
 			source         string
 		)
-		if err := rows.Scan(&idStr, &assetIDStr, &groupIDStr, &userIDStr, &ownershipType,
+		if err := scanNullAsZero(rows, &idStr, &assetIDStr, &groupIDStr, &userIDStr, &ownershipType,
 			&assignedAt, &assignedBy,
 			&userName, &userEmail, &groupName, &assignedByName, &source); err != nil {
 			return nil, fmt.Errorf("failed to scan asset owner with names: %w", err)

@@ -139,6 +139,7 @@ export function SecurityOverview() {
         aria-label={t('securityOverview.score.title', 'Security score')}
         className="space-y-2"
       >
+        {/* metric-error-ok: the figures come from the loaded overview; a failed read returned the error state above */}
         <MetricStrip
           items={[
             {

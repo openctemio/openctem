@@ -51,7 +51,7 @@ func (r *CapabilityRepository) scanCapability(row interface{ Scan(...any) error 
 		updatedAt   sql.NullTime
 	)
 
-	err := row.Scan(
+	err := scanNullAsZero(row,
 		&id, &tenantID, &name, &displayName, &description,
 		&icon, &color, &category, &isBuiltin, &sortOrder,
 		&createdBy, &createdAt, &updatedAt,
@@ -848,7 +848,7 @@ func (r *ToolCapabilityRepository) scanCapability(row interface{ Scan(...any) er
 		updatedAt   sql.NullTime
 	)
 
-	err := row.Scan(
+	err := scanNullAsZero(row,
 		&id, &tenantID, &name, &displayName, &description,
 		&icon, &color, &category, &isBuiltin, &sortOrder,
 		&createdBy, &createdAt, &updatedAt,

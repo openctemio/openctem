@@ -21,6 +21,7 @@ const st = vi.hoisted(() => ({
   invitations: [] as unknown[],
   requests: [] as unknown[],
   lastLogin: undefined as string | undefined,
+  hasVerifiedDomain: undefined as boolean | undefined,
 }))
 
 const invitation = (id: string) => ({
@@ -65,7 +66,12 @@ vi.mock('@/features/access-control', () => ({
   useSetUserRoles: () => ({ setUserRoles: vi.fn(), isSetting: false }),
 }))
 vi.mock('@/features/organization/api/use-tenant-settings', () => ({
-  useTenantSettings: () => ({ settings: undefined }),
+  useTenantSettings: () => ({
+    settings:
+      st.hasVerifiedDomain === undefined
+        ? undefined
+        : { security: { has_verified_domain: st.hasVerifiedDomain } },
+  }),
 }))
 vi.mock('@/features/organization/api/use-ownership-transfer', () => ({
   usePendingOwnershipTransfer: () => ({ transfer: undefined, mutate: vi.fn() }),
@@ -147,6 +153,7 @@ afterEach(() => {
   st.invitations = []
   st.requests = []
   st.lastLogin = undefined
+  st.hasVerifiedDomain = undefined
 })
 
 describe('Members page tabs and counts', () => {
@@ -209,5 +216,34 @@ describe('Members page tabs and counts', () => {
     st.lastLogin = new Date(Date.now() - 61 * 60_000).toISOString()
     renderPage()
     expect(screen.getByText('1 hour ago')).toBeInTheDocument()
+  })
+
+  it('disables Add user with the reason when the organization has no verified domain', () => {
+    st.hasVerifiedDomain = false
+    renderPage()
+    const add = screen.getByRole('button', { name: /Add user/ })
+    expect(add).toBeDisabled()
+    expect(
+      screen.getByLabelText(
+        'You can add people directly only on a verified domain. Invite them instead.'
+      )
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Invite user/ })).toBeEnabled()
+  })
+
+  it('offers Add user once a domain is verified', () => {
+    st.hasVerifiedDomain = true
+    renderPage()
+    expect(screen.getByRole('button', { name: /Add user/ })).toBeEnabled()
+  })
+
+  // UX-344: someone below administrator is not sent when people were last
+  // active, so the list does not claim "Never" for everyone.
+  it('shows no Last active to someone below administrator', () => {
+    st.admin = false
+    st.lastLogin = undefined
+    renderPage()
+    expect(screen.queryByText('Last active')).not.toBeInTheDocument()
+    expect(screen.queryByText('Never')).not.toBeInTheDocument()
   })
 })

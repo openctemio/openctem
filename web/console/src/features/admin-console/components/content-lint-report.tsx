@@ -54,7 +54,7 @@ export function ContentLintReportView({ report }: { report: ContentLintReport })
         {t('admin.cp.lintSummary', '{files} files, {items} items, tier {tier}.', {
           files: report.files ?? 0,
           items: report.items ?? 0,
-          tier: report.tier ?? '-',
+          tier: report.tier ?? t('admin.cp.tierUnknown', 'not stated'),
         })}
         {(report.excluded ?? 0) > 0 && (
           <span className="ms-1 font-medium text-warning">

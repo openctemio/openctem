@@ -15,9 +15,6 @@ const ALLOW_LIST = [
   'src/features/capabilities/components/capability-table.tsx',
   'src/features/findings/components/detail/related-tab.tsx',
   'src/features/my-work/components/finding-queue.tsx',
-  'src/features/pentest/components/pentest-findings-section.tsx',
-  'src/features/pentest/components/pentest-reports-section.tsx',
-  'src/features/pentest/components/pentest-retests-section.tsx',
   'src/features/remediation-hub/components/my-tasks-queue.tsx',
   'src/features/reports/components/report-schedules-section.tsx',
   'src/features/scan-zones/components/scan-zone-table.tsx',
@@ -25,7 +22,6 @@ const ALLOW_LIST = [
   'src/features/scope/components/scope-exclusions-table.tsx',
   'src/features/threat-intel/components/detections-panel.tsx',
   'src/features/threat-intel/components/iocs-panel.tsx',
-  'src/features/threat-intel/components/threat-actors-panel.tsx',
   'src/features/threat-model/components/threat-model-table.tsx',
   'src/features/tools/components/tool-table.tsx',
 ]

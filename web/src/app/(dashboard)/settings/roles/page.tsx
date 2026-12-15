@@ -17,13 +17,15 @@ import {
 import { AddFilterPanel } from '@/features/shared/components/add-filter-panel'
 import { FilterChipsRow } from '@/features/shared/components/filter-chips-row'
 import { RemovableFilterChip } from '@/features/shared/components/removable-filter-chip'
+import { NameOrUntitled } from '@/features/shared/components/name-or-untitled'
+import { nameOrUntitled } from '@/lib/display-name'
 import { RowNameLink } from '@/features/shared/components/row-name-link'
 import { PersonPhoneCard } from '@/features/organization/components/person-phone-card'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import { toast } from 'sonner'
 import { Can, useCanMutate } from '@/lib/permissions'
-import { Plus, Shield, Trash2, Eye, Pencil, Loader2 } from 'lucide-react'
+import { Plus, Shield, Trash2, Eye, Pencil } from 'lucide-react'
 import { useSWRConfig } from 'swr'
 import {
   useRoles,
@@ -35,10 +37,9 @@ import {
 } from '@/features/access-control'
 import type { RoleRisk } from '@/features/access-control/types/role.types'
 import { replaceUrlSearch, useUrlFilter } from '@/hooks/use-url-param'
-import { confirmName } from '@/lib/confirm-name'
 import { toDisplayText } from '@/lib/untrusted-text'
 import { CellNameLine } from '@/features/shared/components/cell-name-line'
-import { ConfirmDialog } from '@/components/confirm-dialog'
+import { DeleteRoleDialog } from '@/features/access-control/components/delete-role-dialog'
 import { useTranslation } from '@/context/i18n-provider'
 import { roleDisplayDescription, roleDisplayName } from '@/features/access-control/lib/system-role'
 import {
@@ -86,6 +87,8 @@ export default function RolesPage() {
   const [editRole, setEditRole] = useState<Role | null>(null)
   const [pendingEditRole, setPendingEditRole] = useState<Role | null>(null)
   const [roleToDelete, setRoleToDelete] = useState<Role | null>(null)
+  // Set when the delete dialog leads to a role's members: the sheet opens on them.
+  const [sheetTab, setSheetTab] = useState<'members' | undefined>(undefined)
   const [filterSheetOpen, setFilterSheetOpen] = useState(false)
   const [searchQuery, setSearchQuery] = useUrlFilter('q', '')
   const [typeParam, setTypeFilter] = useUrlFilter('type', '')
@@ -141,7 +144,11 @@ export default function RolesPage() {
   const roleMenu = useCallback(
     (role: Role) => {
       if (role.is_system || !(canEditRole || canDeleteRole)) return null
-      const name = toDisplayText(role.name, 120)
+      const name = nameOrUntitled(
+        toDisplayText(role.name, 120),
+        t,
+        t('org.rolesPage.untitled', 'Untitled role')
+      )
       const actions: RowAction[] = [
         {
           label: t('org.rolesPage.viewDetails', 'View details'),
@@ -215,7 +222,12 @@ export default function RolesPage() {
         return (
           <CellNameLine
             name={
-              <RowNameLink href={roleHref(role.id)} onOpen={() => openRole(role)} title={name}>
+              <RowNameLink
+                href={roleHref(role.id)}
+                onOpen={() => openRole(role)}
+                title={name}
+                fallback={t('org.rolesPage.untitled', 'Untitled role')}
+              >
                 {name}
               </RowNameLink>
             }
@@ -259,7 +271,16 @@ export default function RolesPage() {
               <DataTableColumnHeader column={column} title={membersLabel} />
             ),
             cell: ({ row }: { row: Row<Role> }) => (
-              <span className="tabular-nums">{row.original.members_count ?? 0}</span>
+              <span className="tabular-nums">
+                {row.original.members_count ?? 0}
+                {(row.original.team_members_count ?? 0) > 0 && (
+                  <span className="ms-1 text-muted-foreground">
+                    {t('org.rolesPage.throughTeams', '({count} through teams)', {
+                      count: row.original.team_members_count ?? 0,
+                    })}
+                  </span>
+                )}
+              </span>
             ),
           },
         ]
@@ -399,19 +420,15 @@ export default function RolesPage() {
   // custom roles, with the way to add one.
   const noCustomYet = typeFilter === 'custom' && customCount === 0 && searchQuery.trim() === ''
 
-  const deleteMembers = roleToDelete?.members_count
-  const deleteImpact =
-    deleteMembers === undefined
-      ? t(
-          'confirm.role.deleteDesc',
-          'Members who have it lose its permissions at once, unless another role grants them. This cannot be undone.'
-        )
-      : t(
-          'confirm.role.deleteImpact',
-          '{members, plural, =0 {Nobody has this role now.} one {# member has this role now and loses its permissions at once, unless another role grants them.} other {# members have this role now and lose its permissions at once, unless another role grants them.}} This cannot be undone.',
-          { members: deleteMembers }
-        )
-
+  // A role with no name is "Untitled role" everywhere, here too: not empty
+  // quotes, and the person types that, not a fragment of its id.
+  const deleteName = roleToDelete
+    ? nameOrUntitled(
+        toDisplayText(roleToDelete.name, 120),
+        t,
+        t('org.rolesPage.untitled', 'Untitled role')
+      )
+    : ''
   return (
     <>
       <SettingsPage
@@ -474,7 +491,12 @@ export default function RolesPage() {
             <PersonPhoneCard
               title={
                 <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                  <span className="min-w-0">{toDisplayText(roleDisplayName(t, role), 200)}</span>
+                  <span className="min-w-0">
+                    <NameOrUntitled
+                      name={toDisplayText(roleDisplayName(t, role), 200)}
+                      fallback={t('org.rolesPage.untitled', 'Untitled role')}
+                    />
+                  </span>
                   {role.is_system && systemBadge}
                 </span>
               }
@@ -547,7 +569,12 @@ export default function RolesPage() {
       <RoleDetailSheet
         role={selectedRole}
         open={!!selectedRole}
-        onOpenChange={(open) => !open && openRole(null)}
+        initialTab={sheetTab}
+        onOpenChange={(open) => {
+          if (open) return
+          openRole(null)
+          setSheetTab(undefined)
+        }}
         onEdit={(role) => {
           setPendingEditRole(role)
           openRole(null)
@@ -568,25 +595,19 @@ export default function RolesPage() {
         }}
       />
 
-      <ConfirmDialog
-        open={!!roleToDelete}
+      <DeleteRoleDialog
+        role={roleToDelete}
+        name={deleteName}
+        isDeleting={isDeleting}
         onOpenChange={(open) => {
           if (!open) setRoleToDelete(null)
         }}
-        destructive
-        title={t('confirm.role.deleteTitle', 'Delete the role "{name}"?', {
-          name: roleToDelete ? toDisplayText(roleToDelete.name, 120) : '',
-        })}
-        desc={deleteImpact}
-        confirmText={
-          <>
-            {isDeleting ? <Loader2 className="animate-spin" aria-hidden /> : <Trash2 aria-hidden />}
-            {t('confirm.role.delete', 'Delete role')}
-          </>
-        }
-        isLoading={isDeleting}
-        typeToConfirm={roleToDelete ? confirmName(roleToDelete.name, roleToDelete.id) : undefined}
-        handleConfirm={handleDeleteRole}
+        onDelete={handleDeleteRole}
+        onShowMembers={(role) => {
+          setRoleToDelete(null)
+          setSheetTab('members')
+          openRole(role)
+        }}
       />
     </>
   )

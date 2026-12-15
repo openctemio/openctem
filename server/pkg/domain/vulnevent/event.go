@@ -25,6 +25,7 @@ const (
 	KindSeverityUp    Kind = "severity_up"
 	KindKEVAdded      Kind = "kev_added"
 	KindEPSSCrossed   Kind = "epss_crossed"
+	KindSSVCRaised    Kind = "ssvc_raised"
 	KindRejected      Kind = "rejected"
 	// Advisory card events: the vuln id is the card id.
 	KindCardPublished Kind = "card_published"
@@ -34,7 +35,7 @@ const (
 
 // AllKinds lists every kind.
 func AllKinds() []Kind {
-	return []Kind{KindPublished, KindRangesAdded, KindRangesWidened, KindSeverityUp, KindKEVAdded, KindEPSSCrossed, KindRejected,
+	return []Kind{KindPublished, KindRangesAdded, KindRangesWidened, KindSeverityUp, KindKEVAdded, KindEPSSCrossed, KindSSVCRaised, KindRejected,
 		KindCardPublished, KindCardUpdated, KindCardWithdrawn}
 }
 
@@ -187,6 +188,11 @@ type Store interface {
 	// SyncEPSS emits epss_crossed for each tracked CVE whose EPSS score
 	// rose into a higher band (none on the first call).
 	SyncEPSS(ctx context.Context) (int, error)
+	// SyncSSVC emits ssvc_raised for each tracked CVE whose CISA SSVC
+	// exploitation rose to poc or active since the last call. The first call
+	// after the stream was first applied only records the state (no events);
+	// before any stream was applied it does nothing.
+	SyncSSVC(ctx context.Context) (int, error)
 	// Prune deletes events older than before.
 	Prune(ctx context.Context, before time.Time) (int64, error)
 }

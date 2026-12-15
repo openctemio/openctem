@@ -396,3 +396,24 @@ func TestService_PolicyChangesInvalidateTheGoverningTagSet(t *testing.T) {
 		}
 	}
 }
+
+// A policy whose saved windows could not be read (read back empty) cannot be
+// edited field by field: storing it would save the windows empty and quietly
+// lift a blackout. Deleting it is still possible.
+func TestService_UnreadablePolicyIsNotEditedInPlace(t *testing.T) {
+	f := newSvcFixture()
+	spec := bizSpec()
+	spec.Kind = swdom.KindBlackout
+	v, err := f.svc.Create(context.Background(), f.tenant, spec, f.actx())
+	if err != nil {
+		t.Fatal(err)
+	}
+	stored := f.policies.m[v.ID]
+	stored.Slots, stored.Unreadable = nil, true
+	if _, err := f.svc.Update(context.Background(), f.tenant, v.ID.String(), func(s *swdom.Spec) { s.Name = "renamed" }, f.actx()); !errors.Is(err, shared.ErrValidation) {
+		t.Fatalf("edit of an unreadable policy: %v", err)
+	}
+	if err := f.svc.Delete(context.Background(), f.tenant, v.ID.String(), f.actx()); err != nil {
+		t.Fatalf("delete: %v", err)
+	}
+}

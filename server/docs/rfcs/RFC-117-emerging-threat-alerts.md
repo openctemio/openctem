@@ -43,6 +43,7 @@ written by the platform only:
 | `severity_up` | the severity band rises, or CVSS crosses 9.0 within the band |
 | `kev_added` | the CVE enters the CISA KEV catalog (`detail.ransomware`) |
 | `epss_crossed` | the EPSS score rises into a higher band (0.1, 0.5) |
+| `ssvc_raised` | CISA's SSVC exploitation value for a tracked CVE rises to `poc` or `active` (`detail.from`, `detail.to`); the first apply of the stream emits nothing |
 | `rejected` | the CVE record is rejected or withdrawn |
 
 Not material: description and reference edits, a CVSS move inside its band,
@@ -102,6 +103,13 @@ The breakdown is stored with the alert and shown ("why am I seeing this");
 `poc_public`, `epss_high`, `epss`). Card statuses come from reviewed advisory
 cards (§3.5), each citing its public sources; a day-0 vulnerability has no KEV
 entry and no EPSS score, so a card is what lets its exploitation count.
+
+The recommended action shown with an alert ("patch now", "confirm", "patch
+within your SLA") follows the stored breakdown when it explains the score.
+When it does not (parts not recorded), the exploitation points are worked out
+again from the vulnerability record joined with the exploit facts stored on
+the alert itself (KEV, KEV ransomware use, EPSS), the same facts the alert is
+shown with, so a known exploited alert is never advised as not exploited.
 
 | Level | Rule (defaults; organization-tunable within bounds) |
 |---|---|

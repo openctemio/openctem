@@ -14,6 +14,7 @@ import Link from '@/components/link'
 import { Badge } from '@/components/ui/badge'
 import { useTranslation } from '@/context/i18n-provider'
 import { useIsMobile } from '@/hooks/use-mobile'
+import { getAssetTypeLabel } from '@/features/assets/lib/asset-type-icon'
 import { DataTable, KeyValueList, type KeyValueItem } from '@/features/shared'
 import type {
   AssetTier,
@@ -28,10 +29,6 @@ const TIER_ORDER: AssetTier[] = ['confirmed', 'likely', 'possible']
 const PAGE_SIZES = [25, 50, 100]
 
 export type HostRow = EmergingThreatHost & { tier: AssetTier; key: string }
-
-function Dash() {
-  return <EmptyCell />
-}
 
 /** The row's name: the host, and under it each service as a link to its asset. */
 export function HostTitle({ row }: { row: HostRow }) {
@@ -52,7 +49,9 @@ export function HostTitle({ row }: { row: HostRow }) {
         </span>
       )}
       {single ? (
-        <span className="text-xs text-muted-foreground">{single.asset_type}</span>
+        <span className="text-xs text-muted-foreground">
+          {getAssetTypeLabel(single.asset_type, t)}
+        </span>
       ) : (
         <ul
           aria-label={t('emergingThreats.assets.servicesOf', undefined, { host: row.host })}
@@ -82,15 +81,18 @@ export function HostTitle({ row }: { row: HostRow }) {
 function ServiceLinks({
   row,
   link,
+  empty,
 }: {
   row: HostRow
   link: (s: EmergingThreatHostService) => React.ReactNode
+  /** Why the cell is empty, as the empty mark's hover text. */
+  empty: string
 }) {
   const links = row.services.flatMap((s) => {
     const node = link(s)
     return node ? [{ s, node }] : []
   })
-  if (links.length === 0) return <Dash />
+  if (links.length === 0) return <EmptyCell title={empty} />
   const labelled = row.services.length > 1
   return (
     <ul className="flex flex-col gap-0.5">
@@ -133,6 +135,7 @@ export function AffectedAssets({
     const finding = (row: HostRow) => (
       <ServiceLinks
         row={row}
+        empty={t('emergingThreats.assets.noFinding', 'No finding linked yet')}
         link={(s) =>
           s.finding_id ? (
             <Link href={`/findings/${s.finding_id}`} className="hover:underline">
@@ -145,6 +148,7 @@ export function AffectedAssets({
     const task = (row: HostRow) => (
       <ServiceLinks
         row={row}
+        empty={t('emergingThreats.assets.noTask', 'No remediation task yet')}
         link={(s) =>
           s.task_id ? (
             <Link href={`/remediation/tasks/${s.task_id}`} className="hover:underline">
@@ -179,7 +183,15 @@ export function AffectedAssets({
         enableSorting: false,
         cell: ({ row }) => {
           const criticality = cells.criticality(row.original)
-          if (!row.original.internet_facing && !criticality) return <Dash />
+          if (!row.original.internet_facing && !criticality)
+            return (
+              <EmptyCell
+                title={t(
+                  'emergingThreats.assets.noExposure',
+                  'Not internet-facing, no criticality set'
+                )}
+              />
+            )
           return (
             <span className="flex flex-col items-start gap-1">
               {row.original.internet_facing && (
@@ -205,7 +217,12 @@ export function AffectedAssets({
         cell: ({ row }) => {
           const products = row.original.products.join(', ')
           const versions = row.original.versions.join(', ')
-          if (!products && !versions) return <Dash />
+          if (!products && !versions)
+            return (
+              <EmptyCell
+                title={t('emergingThreats.assets.noProduct', 'No product or version detected')}
+              />
+            )
           return (
             <span className="flex flex-col gap-0.5">
               {products && <span>{products}</span>}

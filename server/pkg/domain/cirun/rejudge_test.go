@@ -13,9 +13,9 @@ const rjIssuer = "https://gitlab.example.test"
 // A GitLab merge request pipeline: the token names the source branch.
 func rjGitLabMR() Claims {
 	c := ParseGitLabClaims(map[string]any{
-		"iss": rjIssuer, "jti": "j1", "project_path": "cybersec/cicd-lab", "project_id": "7",
-		"ref": "feature/SDLCLAB-7-template-mr", "ref_type": "branch", "sha": "abc123",
-		"pipeline_source": "merge_request_event", "ci_config_ref_uri": "gitlab.example.test/cybersec/cicd-lab//.gitlab-ci.yml@refs/heads/feature/SDLCLAB-7-template-mr",
+		"iss": rjIssuer, "jti": "j1", "project_path": "example/ci-lab", "project_id": "7",
+		"ref": "feature/PROJ-7-template-mr", "ref_type": "branch", "sha": "abc123",
+		"pipeline_source": "merge_request_event", "ci_config_ref_uri": "gitlab.example.test/example/ci-lab//.gitlab-ci.yml@refs/heads/feature/PROJ-7-template-mr",
 	})
 	c.Audience = "aud-1"
 	return c
@@ -202,10 +202,10 @@ func TestAdmittingRule(t *testing.T) {
 		rule, value string
 	}{
 		{Rules{Refs: []string{"main", "feature/*"}}, RefuseRef, "refs", "feature/*"},
-		{Rules{Refs: []string{"refs/heads/feature/SDLCLAB-7-template-mr"}}, RefuseRef, "refs", "refs/heads/feature/SDLCLAB-7-template-mr"},
+		{Rules{Refs: []string{"refs/heads/feature/PROJ-7-template-mr"}}, RefuseRef, "refs", "refs/heads/feature/PROJ-7-template-mr"},
 		{Rules{}, RefuseRef, "refs", ""},
-		{Rules{Repositories: []string{"cybersec/*"}}, RefuseRepository, "repositories", "cybersec/*"},
-		{Rules{Owners: []string{"cybersec"}}, RefuseOwner, "owners", "cybersec"},
+		{Rules{Repositories: []string{"example/*"}}, RefuseRepository, "repositories", "example/*"},
+		{Rules{Owners: []string{"example"}}, RefuseOwner, "owners", "example"},
 		{Rules{AllRepositories: true}, RefuseRepository, "all_repositories", ""},
 		{Rules{Events: []string{"merge_request_event"}}, RefuseEvent, "events", "merge_request_event"},
 		{Rules{}, RefuseForkPullRequest, "allow_fork_pull_requests", ""},

@@ -214,7 +214,7 @@ func (d *PlatformUserDirectory) List(ctx context.Context, f PlatformUserFilter, 
 	}
 	//nolint:gosec // every fragment is a constant of this file; values are bound
 	countSQL := `SELECT ` + strings.Join(sel, ", ") + ` FROM users u WHERE ` + search
-	if err := d.db.QueryRowContext(ctx, countSQL, args...).Scan(dest...); err != nil {
+	if err := scanNullAsZero(d.db.QueryRowContext(ctx, countSQL, args...), dest...); err != nil {
 		return nil, 0, nil, fmt.Errorf("count users: %w", err)
 	}
 	for i, st := range PlatformUserStates {

@@ -19,6 +19,7 @@ import { useUnverifiedRefusals } from '../api/use-ci'
 import { defaultAudience } from '../lib/ci'
 import { differenceText, explainUnverified } from '../lib/unverified-refusals'
 import type { CIUnverifiedRefusal } from '../types'
+import { EmptyState } from '@/features/shared/components/empty-state'
 
 const HEADING_ID = 'ci-unverified-refusals-heading'
 
@@ -52,9 +53,11 @@ export function CIUnverifiedRefusals({ canWrite }: { canWrite: boolean }) {
       ) : isLoading ? (
         <Skeleton className="h-16 w-full" />
       ) : list.length === 0 ? (
-        <p className="text-sm text-muted-foreground" data-testid="ci-unverified-none">
-          {t('scans.ci.unverified.none', 'No token was refused before verification.')}
-        </p>
+        <EmptyState
+          card={false}
+          title={t('scans.ci.unverified.none', 'No token was refused before verification')}
+          data-testid="ci-unverified-none"
+        />
       ) : (
         <ul className="divide-y rounded-lg border" data-testid="ci-unverified-list">
           {list.map((r) => (

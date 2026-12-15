@@ -32,6 +32,26 @@ function escapeChar(ch: string): string {
   return `\\u{${ch.codePointAt(0)!.toString(16).toUpperCase().padStart(4, '0')}}`
 }
 
+const PICTO_BEFORE = /\p{Extended_Pictographic}[\uFE0F\u{1F3FB}-\u{1F3FF}]?$/u
+const PICTO_AFTER = /^\p{Extended_Pictographic}/u
+
+/**
+ * A zero-width joiner between two pictographs is part of one emoji (a person
+ * at a laptop, a family): it stays. Anywhere else it can hide text and is
+ * shown as an escape like the other controls.
+ */
+function isEmojiJoiner(ch: string, offset: number, s: string): boolean {
+  return (
+    ch === '\u200D' &&
+    PICTO_BEFORE.test(s.slice(Math.max(0, offset - 4), offset)) &&
+    PICTO_AFTER.test(s.slice(offset + 1, offset + 3))
+  )
+}
+
+function escapeControl(ch: string, offset: number, s: string): string {
+  return isEmojiJoiner(ch, offset, s) ? ch : escapeChar(ch)
+}
+
 /**
  * The value as it is safe to show: line breaks become a visible "⏎", tabs a
  * space, bidi and other control characters visible `\u{XXXX}` escapes, and
@@ -51,7 +71,7 @@ export function toDisplayText(value: unknown, max: number = MAX_DISPLAY_CHARS): 
     .replace(/\r\n|\r|\n/g, ' ⏎ ')
     .replace(/\t/g, ' ')
     .replace(BIDI_CONTROLS, escapeChar)
-    .replace(OTHER_CONTROLS, escapeChar)
+    .replace(OTHER_CONTROLS, escapeControl)
   return cut ? `${s}…` : s
 }
 
@@ -78,7 +98,7 @@ export function toDisplayBlock(value: unknown, max: number = MAX_DISPLAY_BLOCK_C
     .replace(/\r\n/g, '\n')
     .replace(/\r/g, escapeChar)
     .replace(BIDI_CONTROLS, escapeChar)
-    .replace(OTHER_CONTROLS, escapeChar)
+    .replace(OTHER_CONTROLS, escapeControl)
   return cut ? `${s}\n… (cut for display; Copy copies the whole text)` : s
 }
 
@@ -87,6 +107,10 @@ export function hasHiddenCharacters(value: string): boolean {
   return (
     /\r|\n/.test(value) ||
     new RegExp(BIDI_CONTROLS.source).test(value) ||
-    new RegExp(OTHER_CONTROLS.source).test(value)
+    new RegExp(OTHER_CONTROLS.source).test(
+      value.replace(OTHER_CONTROLS, (ch, offset: number, all: string) =>
+        isEmojiJoiner(ch, offset, all) ? '' : ch
+      )
+    )
   )
 }

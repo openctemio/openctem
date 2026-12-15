@@ -18,7 +18,16 @@ func main() {
 	seedFile := flag.String("file", "migrations/seed/seed_data.sql", "Path to seed SQL file")
 	clean := flag.Bool("clean", false, "Clean existing data before seeding (destructive, needs -yes)")
 	yes := flag.Bool("yes", false, "Confirm -clean")
+	opts := registerProfileFlags()
 	flag.Parse()
+
+	if opts.Profile != "" {
+		if err := runProfile(opts); err != nil {
+			fmt.Println("Error:", err)
+			os.Exit(1)
+		}
+		return
+	}
 
 	if err := confirmClean(*clean, *yes); err != nil {
 		fmt.Println("Error:", err)
@@ -88,13 +97,13 @@ func main() {
 func cleanDatabase(ctx context.Context, db *sql.DB) error {
 	// Order matters due to foreign key constraints
 	tables := []string{
-		"findings",
+		tblFindings,
 		"exposures",
 		"software_versions",
-		"assets",
+		tblAssets,
 		"tenant_invitations",
 		"tenant_members",
-		"tenants",
+		tblTenants,
 		"vulnerabilities",
 		// Don't delete users as they might be linked to sessions
 	}

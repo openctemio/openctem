@@ -63,7 +63,10 @@ type RoleResponse struct {
 	// /roles): users holding the role directly or through a team, and the
 	// pending finding approval requests the role's holders may decide
 	// (the role holds findings:approve).
-	MembersCount     *int      `json:"members_count,omitempty"`
+	MembersCount *int `json:"members_count,omitempty"`
+	// TeamMembersCount is how many of MembersCount hold the role only
+	// through a team (the role's own member list does not show them).
+	TeamMembersCount *int      `json:"team_members_count,omitempty"`
 	PendingApprovals *int      `json:"pending_approvals,omitempty"`
 	CreatedAt        time.Time `json:"created_at"`
 	UpdatedAt        time.Time `json:"updated_at"`
@@ -133,6 +136,9 @@ type PermissionResponse struct {
 	Name        string `json:"name"`
 	Description string `json:"description,omitempty"`
 	IsActive    bool   `json:"is_active"`
+	// ViewOnly is true when the permission only shows data (a read that is
+	// not a secret read); "All read" in the role editor selects these only.
+	ViewOnly bool `json:"view_only"`
 }
 
 // RoleListResponse represents a list of roles.
@@ -271,6 +277,7 @@ func toPermissionResponse(p *role.Permission) PermissionResponse {
 		Name:        p.Name,
 		Description: p.Description,
 		IsActive:    p.IsActive,
+		ViewOnly:    permission.IsViewOnly(p.ID),
 	}
 }
 
@@ -347,8 +354,7 @@ func (h *RoleHandler) handleServiceError(w http.ResponseWriter, err error) {
 		}
 		apierror.Conflict(msg).WriteJSON(w)
 	default:
-		h.logger.Error("service error", "error", err)
-		apierror.InternalError(err).WriteJSON(w)
+		apierror.WriteServiceError(w, h.logger, err, "")
 	}
 }
 
@@ -470,8 +476,9 @@ func (h *RoleHandler) ListRoles(w http.ResponseWriter, r *http.Request) {
 	for i, ro := range roles {
 		resp[i] = toRoleResponse(ro)
 		u := usage[ro.ID()]
-		members, pending := u.Members, u.PendingApprovals
+		members, teamOnly, pending := u.Members, u.TeamOnlyMembers, u.PendingApprovals
 		resp[i].MembersCount = &members
+		resp[i].TeamMembersCount = &teamOnly
 		resp[i].PendingApprovals = &pending
 	}
 

@@ -8,6 +8,7 @@ import { Loader2, Plus, X, ChevronDown, ChevronRight, Terminal, Tag } from 'luci
 import type { Tool } from '@/lib/api/tool-types'
 
 import { Button } from '@/components/ui/button'
+import { IconButton } from '@/components/ui/icon-button'
 import {
   Dialog,
   DialogContent,
@@ -53,6 +54,7 @@ import {
 } from '../schemas/tool-schema'
 import { ToolCategoryIcon } from './tool-category-icon'
 import { useTranslation } from '@/context/i18n-provider'
+import { useExamplePlaceholder } from '@/features/shared/lib/example-placeholder'
 
 interface AddToolDialogProps {
   open: boolean
@@ -64,6 +66,7 @@ interface AddToolDialogProps {
 
 export function AddToolDialog({ open, onOpenChange, onSuccess, tool }: AddToolDialogProps) {
   const { t } = useTranslation()
+  const example = useExamplePlaceholder()
   const [tagInput, setTagInput] = useState('')
   const [capabilityInput, setCapabilityInput] = useState('')
   const [targetInput, setTargetInput] = useState('')
@@ -271,8 +274,7 @@ export function AddToolDialog({ open, onOpenChange, onSuccess, tool }: AddToolDi
                           <FormControl>
                             <Input
                               {...field}
-                              // i18n-ok: example tool identifier
-                              placeholder="semgrep"
+                              placeholder={example('semgrep')}
                               className="font-mono"
                             />
                           </FormControl>
@@ -290,11 +292,7 @@ export function AddToolDialog({ open, onOpenChange, onSuccess, tool }: AddToolDi
                             {t('scans.tools.form.displayName', 'Display name *')}
                           </FormLabel>
                           <FormControl>
-                            <Input
-                              {...field}
-                              // i18n-ok: example product name
-                              placeholder="Semgrep"
-                            />
+                            <Input {...field} placeholder={example('Semgrep')} />
                           </FormControl>
                           <FormMessage />
                         </FormItem>
@@ -396,7 +394,11 @@ export function AddToolDialog({ open, onOpenChange, onSuccess, tool }: AddToolDi
                         <FormItem>
                           <FormLabel>{t('scans.tools.form.githubUrl', 'GitHub URL')}</FormLabel>
                           <FormControl>
-                            <Input {...field} type="url" placeholder="https://github.com/..." />
+                            <Input
+                              {...field}
+                              type="url"
+                              placeholder={example('https://github.com/...')}
+                            />
                           </FormControl>
                           <FormMessage />
                         </FormItem>
@@ -410,7 +412,11 @@ export function AddToolDialog({ open, onOpenChange, onSuccess, tool }: AddToolDi
                         <FormItem>
                           <FormLabel>{t('scans.tools.form.docsUrl', 'Docs URL')}</FormLabel>
                           <FormControl>
-                            <Input {...field} type="url" placeholder="https://docs.example.com" />
+                            <Input
+                              {...field}
+                              type="url"
+                              placeholder={example('https://docs.example.com')}
+                            />
                           </FormControl>
                           <FormMessage />
                         </FormItem>
@@ -454,7 +460,7 @@ export function AddToolDialog({ open, onOpenChange, onSuccess, tool }: AddToolDi
                             <Input
                               {...field}
                               // i18n-ok: example command
-                              placeholder="go install github.com/example/tool@latest"
+                              placeholder={example('go install github.com/example/tool@latest')}
                               className="font-mono text-sm"
                             />
                           </FormControl>
@@ -475,7 +481,7 @@ export function AddToolDialog({ open, onOpenChange, onSuccess, tool }: AddToolDi
                             <Input
                               {...field}
                               // i18n-ok: example command
-                              placeholder="go install github.com/example/tool@latest"
+                              placeholder={example('go install github.com/example/tool@latest')}
                               className="font-mono text-sm"
                             />
                           </FormControl>
@@ -497,7 +503,7 @@ export function AddToolDialog({ open, onOpenChange, onSuccess, tool }: AddToolDi
                               <Input
                                 {...field}
                                 // i18n-ok: example command
-                                placeholder="tool --version"
+                                placeholder={example('tool --version')}
                                 className="font-mono text-sm"
                               />
                             </FormControl>
@@ -517,7 +523,7 @@ export function AddToolDialog({ open, onOpenChange, onSuccess, tool }: AddToolDi
                             <FormControl>
                               <Input
                                 {...field}
-                                placeholder="v?(\d+\.\d+\.\d+)"
+                                placeholder={example('v?(\\d+\\.\\d+\\.\\d+)')}
                                 className="font-mono text-sm"
                               />
                             </FormControl>
@@ -536,7 +542,11 @@ export function AddToolDialog({ open, onOpenChange, onSuccess, tool }: AddToolDi
                             {t('scans.tools.form.minVersion', 'Minimum version')}
                           </FormLabel>
                           <FormControl>
-                            <Input {...field} placeholder="3.2.0" className="font-mono text-sm" />
+                            <Input
+                              {...field}
+                              placeholder={example('3.2.0')}
+                              className="font-mono text-sm"
+                            />
                           </FormControl>
                           <FormDescription>
                             {t(
@@ -592,14 +602,14 @@ export function AddToolDialog({ open, onOpenChange, onSuccess, tool }: AddToolDi
                             }
                           }}
                         />
-                        <Button
+                        <IconButton
+                          label={t('common.add', 'Add')}
                           type="button"
                           variant="outline"
-                          size="icon"
                           onClick={() => addArrayItem('tags', tagInput, setTagInput)}
                         >
                           <Plus className="h-4 w-4" />
-                        </Button>
+                        </IconButton>
                       </div>
                       {(form.watch('tags')?.length ?? 0) > 0 && (
                         <div className="mt-2 flex flex-wrap gap-1">
@@ -607,6 +617,7 @@ export function AddToolDialog({ open, onOpenChange, onSuccess, tool }: AddToolDi
                             <Badge key={tag} variant="secondary" className="gap-1 text-xs">
                               {tag}
                               <button
+                                aria-label={t('common.removeNamed', 'Remove {name}', { name: tag })}
                                 type="button"
                                 onClick={() => removeArrayItem('tags', tag)}
                                 className="hover:text-destructive"
@@ -637,16 +648,16 @@ export function AddToolDialog({ open, onOpenChange, onSuccess, tool }: AddToolDi
                             }
                           }}
                         />
-                        <Button
+                        <IconButton
+                          label={t('common.add', 'Add')}
                           type="button"
                           variant="outline"
-                          size="icon"
                           onClick={() =>
                             addArrayItem('capabilities', capabilityInput, setCapabilityInput)
                           }
                         >
                           <Plus className="h-4 w-4" />
-                        </Button>
+                        </IconButton>
                       </div>
                       {(form.watch('capabilities')?.length ?? 0) > 0 && (
                         <div className="mt-2 flex flex-wrap gap-1">
@@ -654,6 +665,7 @@ export function AddToolDialog({ open, onOpenChange, onSuccess, tool }: AddToolDi
                             <Badge key={cap} variant="outline" className="gap-1 text-xs">
                               {cap}
                               <button
+                                aria-label={t('common.removeNamed', 'Remove {name}', { name: cap })}
                                 type="button"
                                 onClick={() => removeArrayItem('capabilities', cap)}
                                 className="hover:text-destructive"
@@ -687,16 +699,16 @@ export function AddToolDialog({ open, onOpenChange, onSuccess, tool }: AddToolDi
                             }
                           }}
                         />
-                        <Button
+                        <IconButton
+                          label={t('common.add', 'Add')}
                           type="button"
                           variant="outline"
-                          size="icon"
                           onClick={() =>
                             addArrayItem('supported_targets', targetInput, setTargetInput)
                           }
                         >
                           <Plus className="h-4 w-4" />
-                        </Button>
+                        </IconButton>
                       </div>
                       {(form.watch('supported_targets')?.length ?? 0) > 0 && (
                         <div className="mt-2 flex flex-wrap gap-1">
@@ -704,6 +716,9 @@ export function AddToolDialog({ open, onOpenChange, onSuccess, tool }: AddToolDi
                             <Badge key={target} variant="outline" className="gap-1 text-xs">
                               {target}
                               <button
+                                aria-label={t('common.removeNamed', 'Remove {name}', {
+                                  name: target,
+                                })}
                                 type="button"
                                 onClick={() => removeArrayItem('supported_targets', target)}
                                 className="hover:text-destructive"
@@ -737,16 +752,16 @@ export function AddToolDialog({ open, onOpenChange, onSuccess, tool }: AddToolDi
                             }
                           }}
                         />
-                        <Button
+                        <IconButton
+                          label={t('common.add', 'Add')}
                           type="button"
                           variant="outline"
-                          size="icon"
                           onClick={() =>
                             addArrayItem('output_formats', formatInput, setFormatInput)
                           }
                         >
                           <Plus className="h-4 w-4" />
-                        </Button>
+                        </IconButton>
                       </div>
                       {(form.watch('output_formats')?.length ?? 0) > 0 && (
                         <div className="mt-2 flex flex-wrap gap-1">
@@ -754,6 +769,9 @@ export function AddToolDialog({ open, onOpenChange, onSuccess, tool }: AddToolDi
                             <Badge key={format} variant="outline" className="gap-1 text-xs">
                               {format}
                               <button
+                                aria-label={t('common.removeNamed', 'Remove {name}', {
+                                  name: format,
+                                })}
                                 type="button"
                                 onClick={() => removeArrayItem('output_formats', format)}
                                 className="hover:text-destructive"
@@ -777,7 +795,7 @@ export function AddToolDialog({ open, onOpenChange, onSuccess, tool }: AddToolDi
                             <Input
                               {...field}
                               type="url"
-                              placeholder="https://example.com/logo.png"
+                              placeholder={example('https://example.com/logo.png')}
                             />
                           </FormControl>
                           <FormMessage />

@@ -1,5 +1,10 @@
 'use client'
 
+import {
+  FieldError,
+  fieldErrorProps,
+  focusFirstInvalid,
+} from '@/features/shared/components/forms/field-error'
 import { useCallback, useMemo, useState } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Main } from '@/components/layout'
@@ -50,7 +55,7 @@ import { toast } from 'sonner'
 import { post, put, del } from '@/lib/api/client'
 import { useRegisterPages } from '@/lib/api/use-register-pages'
 import { Can, Permission } from '@/lib/permissions'
-import { CRITICALITY_BADGE_SOFT } from '@/lib/criticality-colors'
+import { CriticalityBadge } from '@/features/assets/components/classification-badges'
 import { useUrlFilter } from '@/hooks/use-url-param'
 import {
   CRITICALITY_LABELS,
@@ -58,6 +63,9 @@ import {
   type RatedCriticality,
 } from '@/lib/criticality'
 import { useTranslation } from '@/context/i18n-provider'
+import { EmptyCell } from '@/features/shared/components/empty-cell'
+import { ChipList } from '@/features/assets/components/service-cells'
+import { formatCount } from '@/lib/format-metric'
 import { confirmName } from '@/lib/confirm-name'
 
 type Criticality = RatedCriticality
@@ -83,8 +91,6 @@ interface BusinessService {
 }
 
 const COMPLIANCE_FRAMEWORKS = ['PCI-DSS', 'HIPAA', 'SOC2', 'GDPR', 'ISO27001', 'NIST'] as const
-
-const criticalityColors: Record<Criticality, string> = CRITICALITY_BADGE_SOFT
 
 interface FormState {
   name: string
@@ -139,6 +145,7 @@ export default function BusinessServicesPage() {
 
   const [isDialogOpen, setIsDialogOpen] = useState(false)
   const [editingService, setEditingService] = useState<BusinessService | null>(null)
+  const [nameError, setNameError] = useState<string | null>(null)
   const [deletingService, setDeletingService] = useState<BusinessService | null>(null)
   // The service whose linked assets are open in the side sheet.
   const [assetsService, setAssetsService] = useState<BusinessService | null>(null)
@@ -218,6 +225,7 @@ export default function BusinessServicesPage() {
     () => [
       {
         accessorKey: 'name',
+        meta: { kind: 'name' },
         header: ({ column }) => (
           <DataTableColumnHeader
             column={column}
@@ -230,7 +238,7 @@ export default function BusinessServicesPage() {
             <TooltipProvider>
               <Tooltip>
                 <TooltipTrigger asChild>
-                  <span className="cursor-help font-medium">{service.name}</span>
+                  <span className="block cursor-help truncate font-medium">{service.name}</span>
                 </TooltipTrigger>
                 {service.description && (
                   <TooltipContent className="max-w-sm">{service.description}</TooltipContent>
@@ -242,61 +250,63 @@ export default function BusinessServicesPage() {
       },
       {
         accessorKey: 'criticality',
+        meta: { kind: 'status' },
         header: ({ column }) => (
           <DataTableColumnHeader
             column={column}
             title={t('businessContext.services.col.criticality', 'Criticality')}
           />
         ),
-        cell: ({ row }) => (
-          <Badge variant="outline" className={criticalityColors[row.original.criticality]}>
-            {criticalityLabel(row.original.criticality)}
-          </Badge>
-        ),
+        cell: ({ row }) => <CriticalityBadge criticality={row.original.criticality} size="sm" />,
       },
       {
         id: 'data_handling',
+        meta: { kind: 'tags' },
         header: t('businessContext.services.col.dataHandling', 'Data handling'),
         enableSorting: false,
         cell: ({ row }) => {
           const service = row.original
+          const kinds = [
+            service.handles_pii && t('businessContext.services.badge.pii', 'PII'),
+            service.handles_phi && t('businessContext.services.badge.phi', 'PHI'),
+            service.handles_financial && t('businessContext.services.badge.financial', 'Financial'),
+          ].filter((k): k is string => Boolean(k))
+          if (kinds.length === 0) return <EmptyCell />
           return (
-            <div className="flex flex-wrap gap-1">
-              {service.handles_pii && (
-                <Badge variant="secondary" className="text-xs">
-                  {t('businessContext.services.badge.pii', 'PII')}
-                </Badge>
-              )}
-              {service.handles_phi && (
-                <Badge variant="secondary" className="text-xs">
-                  {t('businessContext.services.badge.phi', 'PHI')}
-                </Badge>
-              )}
-              {service.handles_financial && (
-                <Badge variant="secondary" className="text-xs">
-                  {t('businessContext.services.badge.financial', 'Financial')}
-                </Badge>
-              )}
-            </div>
+            <ChipList
+              label={t('businessContext.services.col.dataHandling', 'Data handling')}
+              items={kinds.map((k) => ({
+                key: k,
+                text: k,
+                node: <Badge variant="secondary">{k}</Badge>,
+              }))}
+            />
           )
         },
       },
       {
         id: 'compliance_scope',
+        meta: { kind: 'tags' },
         header: t('businessContext.services.col.compliance', 'Compliance scope'),
         enableSorting: false,
-        cell: ({ row }) => (
-          <div className="flex flex-wrap gap-1">
-            {(row.original.compliance_scope ?? []).map((framework) => (
-              <Badge key={framework} variant="outline" className="text-xs">
-                {framework}
-              </Badge>
-            ))}
-          </div>
-        ),
+        cell: ({ row }) => {
+          const frameworks = row.original.compliance_scope ?? []
+          if (frameworks.length === 0) return <EmptyCell />
+          return (
+            <ChipList
+              label={t('businessContext.services.col.compliance', 'Compliance scope')}
+              items={frameworks.map((framework) => ({
+                key: framework,
+                text: framework,
+                node: <Badge variant="outline">{framework}</Badge>,
+              }))}
+            />
+          )
+        },
       },
       {
         accessorKey: 'owner_name',
+        meta: { kind: 'owner' },
         header: ({ column }) => (
           <DataTableColumnHeader
             column={column}
@@ -305,13 +315,14 @@ export default function BusinessServicesPage() {
         ),
         cell: ({ row }) => (
           <StackedCell
-            primary={row.original.owner_name || '—'}
+            primary={row.original.owner_name || t('businessContext.unassigned', 'Unassigned')}
             secondary={row.original.owner_email}
           />
         ),
       },
       {
         accessorKey: 'asset_count',
+        meta: { kind: 'number' },
         header: ({ column }) => (
           <DataTableColumnHeader
             column={column}
@@ -320,19 +331,20 @@ export default function BusinessServicesPage() {
         ),
         cell: ({ row }) =>
           row.original.asset_count === undefined ? (
-            '—'
+            <EmptyCell />
           ) : (
             <button
               type="button"
               className="tabular-nums hover:underline"
               onClick={() => setAssetsService(row.original)}
             >
-              {row.original.asset_count}
+              {formatCount(row.original.asset_count)}
             </button>
           ),
       },
       {
         accessorKey: 'availability_target',
+        meta: { kind: 'number' },
         header: ({ column }) => (
           <DataTableColumnHeader
             column={column}
@@ -340,12 +352,20 @@ export default function BusinessServicesPage() {
           />
         ),
         cell: ({ row }) =>
-          row.original.availability_target != null
-            ? `${row.original.availability_target.toFixed(2)}%`
-            : '—',
+          row.original.availability_target != null ? (
+            `${row.original.availability_target.toFixed(2)}%`
+          ) : (
+            <EmptyCell
+              title={t(
+                'businessContext.services.noAvailabilityTitle',
+                'No availability target is set'
+              )}
+            />
+          ),
       },
       {
         id: 'actions',
+        meta: { kind: 'actions' },
         header: '',
         enableSorting: false,
         enableHiding: false,
@@ -382,8 +402,7 @@ export default function BusinessServicesPage() {
         ),
       },
     ],
-
-    [t, criticalityLabel]
+    [t]
   )
 
   function toggleCompliance(framework: string) {
@@ -400,7 +419,8 @@ export default function BusinessServicesPage() {
 
   async function handleSave() {
     if (!form.name.trim()) {
-      toast.error(t('businessContext.services.toast.nameRequired', 'Name is required.'))
+      setNameError(t('businessContext.services.error.name'))
+      focusFirstInvalid(document.querySelector('[role="dialog"]'))
       return
     }
 
@@ -494,7 +514,7 @@ export default function BusinessServicesPage() {
           label={t('businessContext.sectionsLabel', 'Business context sections')}
         />
 
-        <MetricStrip loading={isLoading} items={metrics} listFirst />
+        <MetricStrip loading={isLoading} error={error} items={metrics} listFirst />
 
         {isLoading ? (
           <div className="space-y-2 rounded-xl border p-3">
@@ -558,12 +578,17 @@ export default function BusinessServicesPage() {
                   <Input
                     id="name"
                     value={form.name}
-                    onChange={(e) => setForm({ ...form, name: e.target.value })}
+                    onChange={(e) => {
+                      setForm({ ...form, name: e.target.value })
+                      setNameError(null)
+                    }}
                     placeholder={t(
                       'businessContext.services.form.namePh',
                       'e.g. Customer Payment Service'
                     )}
+                    {...fieldErrorProps('name', nameError).control}
                   />
+                  <FieldError {...fieldErrorProps('name', nameError).message} />
                 </div>
 
                 <div className="grid gap-2">

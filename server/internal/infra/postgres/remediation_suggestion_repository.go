@@ -452,7 +452,7 @@ func scanSuggestion(scan func(dest ...any) error, extra ...any) (*remediation.Su
 		&s.RiskPoints, &risk, &s.HasUrgent, &deadline, &s.Confidence, &spec, &state,
 		&s.DismissReason, &s.StateNote, &decidedBy, &decidedAt, &snoozed, &surf,
 		&s.Version, &s.CreatedAt, &s.UpdatedAt}
-	if err := scan(append(dest, extra...)...); err != nil {
+	if err := scanNullAsZero(scanFunc(scan), append(dest, extra...)...); err != nil {
 		return nil, err
 	}
 	s.Kind, s.State = remediation.SuggestionKind(kind), remediation.SuggestionState(state)

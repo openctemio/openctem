@@ -9,6 +9,7 @@ import { StatusLozenge } from '@/components/ui/status-lozenge'
 import { useTranslation } from '@/context/i18n-provider'
 import { copyToClipboard } from '@/lib/clipboard'
 import { formatDateTime } from '@/lib/app-locale'
+import { BreakText } from '@/features/shared/components/break-text'
 
 /**
  * What the API returns after creating an account for someone (or re-issuing
@@ -85,10 +86,10 @@ export function OneTimeSetupLink({ token, url, expiresAt, email }: OneTimeSetupL
         </p>
         <div className="flex min-w-0 items-center gap-2">
           <code
-            className="min-w-0 flex-1 rounded bg-muted px-2 py-1.5 font-mono text-xs break-all select-all"
+            className="min-w-0 flex-1 rounded bg-muted px-2 py-1.5 font-mono text-xs [overflow-wrap:anywhere] select-all"
             data-testid="setup-link"
           >
-            {link}
+            <BreakText>{link}</BreakText>
           </code>
           <Button
             type="button"

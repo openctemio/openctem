@@ -72,7 +72,7 @@ type withExtra struct {
 	extra []any
 }
 
-func (w withExtra) Scan(dest ...any) error { return w.sc.Scan(append(dest, w.extra...)...) }
+func (w withExtra) Scan(dest ...any) error { return scanNullAsZero(w.sc, append(dest, w.extra...)...) }
 
 // ListForAsset returns every ledger row of an asset of the tenant.
 func (r *AssetCoverageRepository) ListForAsset(ctx context.Context, tenantID, assetID shared.ID) ([]coverage.Row, error) {

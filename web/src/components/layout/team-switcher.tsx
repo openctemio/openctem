@@ -87,15 +87,21 @@ export function TeamSwitcher() {
   // The organizations to list. If the API returned none but we know the
   // current one (from the cookie), list that.
   const organizations = React.useMemo<OrgCardOrganization[]>(() => {
-    if (tenants.length > 0)
-      return tenants.map((o) => ({
+    if (tenants.length > 0) {
+      const rows = tenants.map((o) => ({
         id: o.id,
         name: o.name,
         role: o.role,
         external: o.kind === 'external',
         accessExpiresAt: o.access_expires_at,
         blockedReason: o.blocked_reason,
+        organizationSuspended: o.organization_suspended === true,
       }))
+      // A suspended organization is listed last, as in the sign-in picker
+      // (the current one keeps its place: it is the one open now).
+      const last = (o: OrgCardOrganization) => o.organizationSuspended && o.id !== currentTenant?.id
+      return [...rows.filter((o) => !last(o)), ...rows.filter(last)]
+    }
     if (currentTenant) {
       return [
         {
@@ -116,6 +122,8 @@ export function TeamSwitcher() {
     async (tenantId: string) => {
       if (isTransitioning) return
       const target = organizations.find((o) => o.id === tenantId)
+      // Not offered (the row is disabled); the API refuses it in any case.
+      if (target?.organizationSuspended && target.id !== currentTenant?.id) return
       try {
         await switchTeam(tenantId)
         setIsOpen(false)
@@ -130,7 +138,7 @@ export function TeamSwitcher() {
         )
       }
     },
-    [switchTeam, isTransitioning, organizations, t]
+    [switchTeam, isTransitioning, organizations, currentTenant?.id, t]
   )
 
   // Keyboard shortcuts: ⌘⇧1-9 / Ctrl+Shift+1-9.
@@ -144,7 +152,8 @@ export function TeamSwitcher() {
       const match = event.code.match(/^Digit([1-9])$/)
       if (!match) return
       const index = parseInt(match[1], 10) - 1
-      if (index < organizations.length && !organizations[index].blockedReason) {
+      const target = organizations[index]
+      if (target && !target.blockedReason && !target.organizationSuspended) {
         event.preventDefault()
         handleSelect(organizations[index].id)
       }

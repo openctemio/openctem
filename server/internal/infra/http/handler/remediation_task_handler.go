@@ -355,6 +355,10 @@ func (h *RemediationTaskHandler) Create(w http.ResponseWriter, r *http.Request) 
 		apierror.BadRequest("invalid request body").WriteJSON(w)
 		return
 	}
+	if !requestIDs(w, "finding_ids", &req.FindingIDs, maxBulkRequestIDs) ||
+		!requestIDs(w, "related_finding_ids", &req.RelatedFindingIDs, maxBulkRequestIDs) {
+		return
+	}
 	in := remediationapp.CreateTaskInput{TenantID: tid, ActorID: callerID(r), Title: req.Title, Description: req.Description,
 		CanExtendOwnerAccess: middleware.HasPermission(r.Context(), permission.FindingsAssign.String()), ConfirmOwnerAccess: req.ConfirmOwnerAccess}
 	var err error
@@ -656,6 +660,9 @@ func (h *RemediationTaskHandler) AddMembers(w http.ResponseWriter, r *http.Reque
 	var req AddRemediationTaskMembersRequest
 	if err := decodeTaskBody(w, r, &req); err != nil {
 		apierror.BadRequest("invalid request body").WriteJSON(w)
+		return
+	}
+	if !requestIDs(w, "finding_ids", &req.FindingIDs, maxBulkRequestIDs) {
 		return
 	}
 	ids, err := parseIDList("finding_ids", req.FindingIDs)

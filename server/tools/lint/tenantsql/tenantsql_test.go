@@ -123,6 +123,54 @@ func TestNoNewTenantlessStatements(t *testing.T) {
 	}
 }
 
+// The allowlist ceilings. The stale-entry check above stops an entry from
+// outliving its statement; these stop the list from growing. Fixing a
+// statement lowers the count, and the test then asks for the ceiling to come
+// down with it, so the list ratchets towards empty.
+//
+//   - maxBaselineEntries never goes up: a new tenantless statement gets the
+//     tenant predicate, or a ...ForPlatform / ...Unscoped method, not a
+//     "D-11 baseline" line.
+//   - maxAllowlistEntries goes up only together with a reviewed permanent
+//     exception whose reason says why the id alone is safe.
+const (
+	maxBaselineEntries  = 48
+	maxAllowlistEntries = 57
+)
+
+// baselineMarker starts the reason of an entry that predates the guard.
+const baselineMarker = "D-11 baseline"
+
+// TestAllowlistOnlyShrinks pins the size of allowlist.txt so it can only
+// shrink.
+func TestAllowlistOnlyShrinks(t *testing.T) {
+	allow := loadAllowlist(t)
+	baseline := 0
+	for _, reason := range allow {
+		if strings.HasPrefix(reason, baselineMarker) {
+			baseline++
+		}
+	}
+	switch {
+	case baseline > maxBaselineEntries:
+		t.Errorf("%s has %d %q entries, the ceiling is %d. Do not add baseline entries: add the tenant predicate "+
+			"(AND tenant_id = $n) or move a cross-tenant caller to a ...ForPlatform / ...Unscoped method.",
+			allowlistFile, baseline, baselineMarker, maxBaselineEntries)
+	case baseline < maxBaselineEntries:
+		t.Errorf("%s has %d %q entries: lower maxBaselineEntries from %d to %d so the list cannot grow back.",
+			allowlistFile, baseline, baselineMarker, maxBaselineEntries, baseline)
+	}
+	switch n := len(allow); {
+	case n > maxAllowlistEntries:
+		t.Errorf("%s has %d entries, the ceiling is %d. A tenantless statement gets the tenant predicate; only a "+
+			"reviewed permanent exception (its reason says why the id alone is safe) may raise maxAllowlistEntries.",
+			allowlistFile, n, maxAllowlistEntries)
+	case n < maxAllowlistEntries:
+		t.Errorf("%s has %d entries: lower maxAllowlistEntries from %d to %d.",
+			allowlistFile, n, maxAllowlistEntries, n)
+	}
+}
+
 // reCallPlatform matches a call of a ...ForPlatform / ...Unscoped method.
 var reCallPlatform = regexp.MustCompile(`\.\w+(?:ForPlatform|Unscoped)(?:In\w*)?\(`)
 
@@ -322,5 +370,55 @@ func TestScanFoldsLongConcatenation(t *testing.T) {
 	}
 	if len(fs) != 0 {
 		t.Fatalf("a long concatenation lost its tenant predicate: %v", fs)
+	}
+}
+
+// TestNoFlagOnlySystemBranch fails on a repository statement that shares a
+// row with every tenant because of its system flag alone (`tenant_id = $1 OR
+// is_system = true`). A platform system row is flagged AND owned by the
+// system tenant: use sqlSystemScanProfile / sqlSystemScanWorkflow
+// (internal/infra/postgres/system_rows.go). No allowlist.
+func TestNoFlagOnlySystemBranch(t *testing.T) {
+	findings, err := ScanSystemBranches(repoDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bad := make([]string, 0, len(findings))
+	for _, f := range findings {
+		bad = append(bad, fmt.Sprintf("%s:%d %s (%s):\n    %s", f.File, f.Line, f.Func, f.Table, f.SQL))
+	}
+	if len(bad) > 0 {
+		t.Errorf("%d repository statement(s) treat a row as shared by every tenant because of its system flag alone.\n"+
+			"A system row is flagged AND owned by the system tenant: use sqlSystemScanProfile or\n"+
+			"sqlSystemScanWorkflow (internal/infra/postgres/system_rows.go) for the OR branch.\n\n%s",
+			len(bad), strings.Join(bad, "\n"))
+	}
+}
+
+func TestFlagOnlySystemBranches(t *testing.T) {
+	const sys = "'00000000-0000-0000-0000-000000000000'::uuid"
+	cases := []struct {
+		sql  string
+		want int
+	}{
+		{"SELECT 1 FROM scan_profiles WHERE id = $2 AND (tenant_id = $1 OR is_system = true)", 1},
+		{"SELECT 1 FROM scan_workflows WHERE (tenant_id = $1 OR is_system_template = TRUE)", 1},
+		{"SELECT 1 FROM v JOIN scan_workflows w ON true WHERE (v.tenant_id = $2 OR w.is_system_template)", 1},
+		{"SELECT 1 FROM scan_workflows WHERE (tenant_id = $1 OR (is_system_template))", 1},
+		{"SELECT 1 FROM scan_workflows WHERE (tenant_id = $1 OR (is_system_template AND tenant_id = $2))", 1},
+		{"SELECT 1 FROM scan_profiles WHERE (tenant_id = $1 or\n  is_system)", 1},
+		// The shared predicates.
+		{"SELECT 1 FROM scan_profiles WHERE (tenant_id = $1 OR (is_system AND tenant_id = " + sys + "))", 0},
+		{"SELECT 1 FROM scan_workflows WHERE (tenant_id = $1 OR (is_system_template AND tenant_id = " + sys + ")) FOR UPDATE", 0},
+		// Not a sharing branch.
+		{"SELECT 1 FROM scan_workflows WHERE tenant_id = $1 AND NOT is_system_template", 0},
+		{"SELECT 1 FROM scan_profiles WHERE tenant_id = $1 AND is_system = false", 0},
+		{"SELECT is_default, is_system FROM scan_profiles ORDER BY is_system DESC", 0},
+		{"SELECT 1 FROM roles WHERE is_system_role OR x", 0},
+	}
+	for _, c := range cases {
+		if got := FlagOnlySystemBranches(c.sql); len(got) != c.want {
+			t.Errorf("FlagOnlySystemBranches(%q) = %v, want %d finding(s)", c.sql, got, c.want)
+		}
 	}
 }

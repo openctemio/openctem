@@ -22,8 +22,10 @@ import {
   type MetricStripItem,
   ErrorState,
   CappedNotice,
+  StackedCell,
 } from '@/features/shared'
 import { BUSINESS_CONTEXT_SECTION_TABS } from '@/config/section-tabs'
+import { formatCount } from '@/lib/format-metric'
 import { Can, Permission, useHasPermission, usePermissions } from '@/lib/permissions'
 import { useCsvExport, type ExportFieldConfig } from '@/hooks/use-csv-export'
 import { useUrlFilter } from '@/hooks/use-url-param'
@@ -73,6 +75,11 @@ import {
 } from '@/components/ui/command'
 import { cn } from '@/lib/utils'
 import { ConfirmDialog } from '@/components/confirm-dialog'
+import {
+  FieldError,
+  fieldErrorProps,
+  focusFirstInvalid,
+} from '@/features/shared/components/forms/field-error'
 import { TabsCount } from '@/components/ui/tab-strip'
 import { BusinessUnitAssets } from '@/features/business-units/components/business-unit-assets'
 import { toast } from 'sonner'
@@ -83,12 +90,11 @@ import {
   useUpdateBusinessUnit,
 } from '@/features/business-units/api/use-business-units'
 import { del } from '@/lib/api/client'
-import { CRITICALITY_BADGE_SOFT, CRITICALITY_DOT_COLORS } from '@/lib/criticality-colors'
+import { CRITICALITY_DOT_COLORS } from '@/lib/criticality-colors'
+import { CriticalityBadge } from '@/features/assets/components/classification-badges'
 import { CRITICALITY_LABELS, RATED_CRITICALITY_LEVELS } from '@/lib/criticality'
 import { useTranslation } from '@/context/i18n-provider'
 import { confirmName } from '@/lib/confirm-name'
-
-const criticalityColors: Record<Criticality, string> = CRITICALITY_BADGE_SOFT
 
 /** English fallbacks; the display text comes from businessContext.tolerance.* keys. */
 const RISK_TOLERANCE_FALLBACK: Record<RiskTolerance, string> = {
@@ -360,7 +366,14 @@ export default function BusinessUnitsPage() {
     })
   }, [businessUnits, filterCriticality, filterRiskTolerance, searchQuery])
 
+  // What is missing, under each field (the dialog's button stays enabled).
+  const [fieldErrors, setFieldErrors] = useState<{
+    name?: string
+    owner?: string
+    ownerEmail?: string
+  }>({})
   const resetForm = () => {
+    setFieldErrors({})
     setFormData({
       name: '',
       description: '',
@@ -373,11 +386,21 @@ export default function BusinessUnitsPage() {
     })
   }
 
-  const handleCreate = async () => {
-    if (!formData.name || !formData.owner || !formData.ownerEmail) {
-      toast.error(t('businessContext.units.toast.required', 'Fill in all required fields.'))
-      return
+  const missingFields = () => {
+    const errors: typeof fieldErrors = {}
+    if (!formData.name.trim()) errors.name = t('businessContext.units.error.name')
+    if (!formData.owner.trim()) errors.owner = t('businessContext.units.error.owner')
+    if (!formData.ownerEmail.trim()) errors.ownerEmail = t('businessContext.units.error.ownerEmail')
+    setFieldErrors(errors)
+    if (Object.keys(errors).length > 0) {
+      focusFirstInvalid(document.querySelector('[role="dialog"]'))
+      return true
     }
+    return false
+  }
+
+  const handleCreate = async () => {
+    if (missingFields()) return
     try {
       await createBU({
         name: formData.name,
@@ -406,10 +429,7 @@ export default function BusinessUnitsPage() {
   }
 
   const handleEdit = async () => {
-    if (!editUnit || !formData.name || !formData.owner || !formData.ownerEmail) {
-      toast.error(t('businessContext.units.toast.required', 'Fill in all required fields.'))
-      return
-    }
+    if (!editUnit || missingFields()) return
     try {
       await updateBU({
         id: editUnit.id,
@@ -469,6 +489,7 @@ export default function BusinessUnitsPage() {
   const columns: ColumnDef<BusinessUnit>[] = [
     {
       accessorKey: 'name',
+      meta: { kind: 'name' },
       header: ({ column }) => (
         <DataTableColumnHeader
           column={column}
@@ -500,7 +521,7 @@ export default function BusinessUnitsPage() {
             <Building2 className="h-4 w-4 shrink-0 text-muted-foreground" />
             <div className="min-w-0">
               <div className="truncate font-medium">{unit.name}</div>
-              {context && <div className="text-xs text-muted-foreground">{context}</div>}
+              {context && <div className="truncate text-xs text-muted-foreground">{context}</div>}
             </div>
           </div>
         )
@@ -508,21 +529,19 @@ export default function BusinessUnitsPage() {
     },
     {
       accessorKey: 'criticality',
+      meta: { kind: 'status' },
       header: ({ column }) => (
         <DataTableColumnHeader
           column={column}
           title={t('businessContext.units.col.criticality', 'Criticality')}
         />
       ),
-      cell: ({ row }) => (
-        <Badge variant="outline" className={criticalityColors[row.original.criticality]}>
-          {criticalityLabel(row.original.criticality)}
-        </Badge>
-      ),
+      cell: ({ row }) => <CriticalityBadge criticality={row.original.criticality} size="sm" />,
       filterFn: (row, id, value) => value.includes(row.getValue(id)),
     },
     {
       accessorKey: 'riskTolerance',
+      meta: { kind: 'status' },
       header: ({ column }) => (
         <DataTableColumnHeader
           column={column}
@@ -537,16 +556,20 @@ export default function BusinessUnitsPage() {
     },
     {
       accessorKey: 'assetCount',
+      meta: { kind: 'number' },
       header: ({ column }) => (
         <DataTableColumnHeader
           column={column}
           title={t('businessContext.units.col.assets', 'Assets')}
         />
       ),
-      cell: ({ row }) => <span className="tabular-nums">{row.original.assetCount}</span>,
+      cell: ({ row }) => (
+        <span className="tabular-nums">{formatCount(row.original.assetCount)}</span>
+      ),
     },
     {
       accessorKey: 'riskScore',
+      meta: { kind: 'risk' },
       header: ({ column }) => (
         <DataTableColumnHeader
           column={column}
@@ -557,6 +580,7 @@ export default function BusinessUnitsPage() {
     },
     {
       accessorKey: 'owner',
+      meta: { kind: 'owner' },
       header: ({ column }) => (
         <DataTableColumnHeader
           column={column}
@@ -564,14 +588,15 @@ export default function BusinessUnitsPage() {
         />
       ),
       cell: ({ row }) => (
-        <div className="text-sm">
-          <div className="font-medium">{row.original.owner || unassigned}</div>
-          <div className="text-muted-foreground text-xs">{row.original.ownerEmail}</div>
-        </div>
+        <StackedCell
+          primary={row.original.owner || unassigned}
+          secondary={row.original.ownerEmail}
+        />
       ),
     },
     {
       id: 'actions',
+      meta: { kind: 'actions' },
       cell: ({ row }) => {
         const unit = row.original
         return (
@@ -645,9 +670,14 @@ export default function BusinessUnitsPage() {
         <Input
           id="name"
           value={formData.name}
-          onChange={(e) => setFormData({ ...formData, name: e.target.value })}
+          onChange={(e) => {
+            setFormData({ ...formData, name: e.target.value })
+            setFieldErrors((f) => ({ ...f, name: undefined }))
+          }}
           placeholder={t('businessContext.units.form.namePh', 'e.g., Technology & Engineering')}
+          {...fieldErrorProps('name', fieldErrors.name).control}
         />
+        <FieldError {...fieldErrorProps('name', fieldErrors.name).message} />
       </div>
 
       <div className="space-y-2">
@@ -734,9 +764,14 @@ export default function BusinessUnitsPage() {
           <Input
             id="owner"
             value={formData.owner}
-            onChange={(e) => setFormData({ ...formData, owner: e.target.value })}
+            onChange={(e) => {
+              setFormData({ ...formData, owner: e.target.value })
+              setFieldErrors((f) => ({ ...f, owner: undefined }))
+            }}
             placeholder={t('businessContext.units.form.ownerPh', 'e.g., John Doe')}
+            {...fieldErrorProps('owner', fieldErrors.owner).control}
           />
+          <FieldError {...fieldErrorProps('owner', fieldErrors.owner).message} />
         </div>
         <div className="space-y-2">
           <Label htmlFor="ownerEmail">
@@ -746,9 +781,14 @@ export default function BusinessUnitsPage() {
             id="ownerEmail"
             type="email"
             value={formData.ownerEmail}
-            onChange={(e) => setFormData({ ...formData, ownerEmail: e.target.value })}
+            onChange={(e) => {
+              setFormData({ ...formData, ownerEmail: e.target.value })
+              setFieldErrors((f) => ({ ...f, ownerEmail: undefined }))
+            }}
             placeholder={t('businessContext.units.form.ownerEmailPh', 'e.g., john@company.com')}
+            {...fieldErrorProps('ownerEmail', fieldErrors.ownerEmail).control}
           />
+          <FieldError {...fieldErrorProps('ownerEmail', fieldErrors.ownerEmail).message} />
         </div>
       </div>
 
@@ -798,7 +838,7 @@ export default function BusinessUnitsPage() {
             label={t('businessContext.sectionsLabel', 'Business context sections')}
           />
 
-          <MetricStrip loading={isLoading} items={metrics} listFirst />
+          <MetricStrip loading={isLoading} error={loadError} items={metrics} listFirst />
 
           <div>
             <DataTable
@@ -941,9 +981,7 @@ export default function BusinessUnitsPage() {
               title={viewUnit.name}
               badges={
                 <>
-                  <Badge variant="outline" className={criticalityColors[viewUnit.criticality]}>
-                    {criticalityLabel(viewUnit.criticality)}
-                  </Badge>
+                  <CriticalityBadge criticality={viewUnit.criticality} />
                   <Badge variant={riskToleranceVariant[viewUnit.riskTolerance]}>
                     {t('businessContext.tolerance.badge', '{level} risk tolerance', {
                       level: toleranceLabel(viewUnit.riskTolerance),
@@ -1108,9 +1146,7 @@ export default function BusinessUnitsPage() {
                             <Building2 className="h-4 w-4 shrink-0 text-muted-foreground" />
                             <span className="font-medium break-words">{child.name}</span>
                           </span>
-                          <Badge variant="outline" className={criticalityColors[child.criticality]}>
-                            {criticalityLabel(child.criticality)}
-                          </Badge>
+                          <CriticalityBadge criticality={child.criticality} size="sm" />
                         </button>
                       </li>
                     ))}

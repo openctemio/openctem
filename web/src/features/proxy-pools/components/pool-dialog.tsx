@@ -40,6 +40,7 @@ import { hasNoProxyLines } from '../lib/endpoints-text'
 import { maskPasteText } from '../lib/mask'
 import type { ProxyPool, ProxyStrategy } from '../types'
 import { PasteListField } from './paste-list-field'
+import { FieldError, fieldErrorProps } from '@/features/shared/components/forms/field-error'
 
 interface PoolDialogProps {
   open: boolean
@@ -68,6 +69,7 @@ export function PoolDialog({ open, onOpenChange, pool, asDefault = false }: Pool
   const [text, setText] = useState('')
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [listError, setListError] = useState<string | null>(null)
   const defaultName = t('proxyPools.default.name', 'Organization default')
 
   useEffect(() => {
@@ -78,6 +80,7 @@ export function PoolDialog({ open, onOpenChange, pool, asDefault = false }: Pool
     setStrategy(pool?.strategy ?? 'sticky')
     setText(maskPasteText(pool?.endpoints_text ?? ''))
     setError(null)
+    setListError(null)
   }, [open, pool, asDefault, defaultName])
 
   // The API refuses an enabled pool without a proxy: scans would fail closed.
@@ -85,8 +88,34 @@ export function PoolDialog({ open, onOpenChange, pool, asDefault = false }: Pool
   const willBeEnabled = asDefault ? (pool?.enabled ?? false) : enabled
   const needsProxy = willBeEnabled && hasNoProxyLines(text)
 
+  const [nameError, setNameError] = useState<string | null>(null)
+
+  // Save stays pressable; pressing it without a proxy marks the list and says
+  // what is missing there, instead of a button disabled with no reason.
+  const needsProxyText = asDefault
+    ? t(
+        'proxyPools.dialog.defaultNeedsProxy',
+        'Turn proxies off on the page before removing every proxy: scans fail closed when the pool has none.'
+      )
+    : t(
+        'proxyPools.dialog.needsProxy',
+        'Add at least one proxy before enabling the pool: scans fail closed when it has none.'
+      )
+
   async function submit() {
-    if (needsProxy) return
+    // Every missing field is marked on the first press, and the focus goes
+    // to the first one from the top (the name, then the list).
+    const needsName = name.trim() === ''
+    if (needsName) setNameError(t('proxyPools.error.name'))
+    if (needsProxy) setListError(needsProxyText)
+    if (needsName) {
+      document.getElementById('pool-name')?.focus()
+      return
+    }
+    if (needsProxy) {
+      document.querySelector<HTMLTextAreaElement>('[data-testid="proxy-paste-list"]')?.focus()
+      return
+    }
     setSaving(true)
     setError(null)
     try {
@@ -170,9 +199,14 @@ export function PoolDialog({ open, onOpenChange, pool, asDefault = false }: Pool
                 id="pool-name"
                 value={name}
                 maxLength={100}
-                onChange={(e) => setName(e.target.value)}
+                onChange={(e) => {
+                  setName(e.target.value)
+                  setNameError(null)
+                }}
                 disabled={saving}
+                {...fieldErrorProps('pool-name', nameError).control}
               />
+              <FieldError {...fieldErrorProps('pool-name', nameError).message} />
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="pool-description">
@@ -197,20 +231,19 @@ export function PoolDialog({ open, onOpenChange, pool, asDefault = false }: Pool
                 <Label htmlFor="pool-enabled">{t('proxyPools.field.enabled', 'Enabled')}</Label>
               </div>
             )}
-            {needsProxy && (
+            {needsProxy && !listError && (
               <p className="text-sm text-muted-foreground" data-testid="pool-needs-proxy">
-                {asDefault
-                  ? t(
-                      'proxyPools.dialog.defaultNeedsProxy',
-                      'Turn proxies off on the page before removing every proxy: scans fail closed when the pool has none.'
-                    )
-                  : t(
-                      'proxyPools.dialog.needsProxy',
-                      'Add at least one proxy before enabling the pool: scans fail closed when it has none.'
-                    )}
+                {needsProxyText}
               </p>
             )}
-            <PasteListField value={text} onChange={setText} error={error} />
+            <PasteListField
+              value={text}
+              onChange={(v) => {
+                setText(v)
+                setListError(null)
+              }}
+              error={error ?? (needsProxy ? listError : null)}
+            />
             <Collapsible>
               <CollapsibleTrigger asChild>
                 <Button type="button" variant="ghost" size="sm" className="-ms-2">
@@ -255,7 +288,7 @@ export function PoolDialog({ open, onOpenChange, pool, asDefault = false }: Pool
             >
               {t('common.cancel', 'Cancel')}
             </Button>
-            <Button type="submit" disabled={saving || name.trim() === '' || needsProxy}>
+            <Button type="submit" disabled={saving}>
               {saving && <Loader2 className="size-4 animate-spin" aria-hidden />}
               {t('proxyPools.save', 'Save')}
             </Button>

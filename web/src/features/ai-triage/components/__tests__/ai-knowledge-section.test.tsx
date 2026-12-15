@@ -91,7 +91,7 @@ describe('AI knowledge section', () => {
     expect(row).toHaveTextContent('Restricted')
     expect(row).toHaveTextContent('Approved')
     expect(row).toHaveTextContent('2 pending')
-    expect(row).toHaveTextContent('2.0 KB')
+    expect(row).toHaveTextContent('32 KB')
   })
 
   it('renders nothing without ai_knowledge:read', () => {

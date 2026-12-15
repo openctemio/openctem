@@ -14,7 +14,8 @@ import Link from '@/components/link'
 import { usePathname } from 'next/navigation'
 import { Menu } from 'lucide-react'
 import { cn } from '@/lib/utils'
-import { Button } from '@/components/ui/button'
+import { IconButton } from '@/components/ui/icon-button'
+import { useTranslation } from '@/context/i18n-provider'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -49,6 +50,7 @@ type TopNavProps = React.HTMLAttributes<HTMLElement> & {
 
 export function TopNav({ className, links, ...props }: TopNavProps) {
   const pathname = usePathname()
+  const { t } = useTranslation()
 
   return (
     <>
@@ -56,9 +58,9 @@ export function TopNav({ className, links, ...props }: TopNavProps) {
       <div className="lg:hidden">
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger asChild>
-            <Button size="icon" variant="outline">
+            <IconButton label={t('common.openMenu', 'Open menu')} variant="outline" tooltip={false}>
               <Menu />
-            </Button>
+            </IconButton>
           </DropdownMenuTrigger>
 
           <DropdownMenuContent side="bottom" align="start">

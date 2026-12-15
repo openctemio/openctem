@@ -19,11 +19,14 @@ import (
 )
 
 var vulnCatalogTableRe = regexp.MustCompile(`\b(cve_records|vulnerability_affected|kev_catalog|epss_scores|` +
-	`epss_percentile_curve|epss_score_history|vuln_id_aliases|vuln_events|vuln_event_state|cve_feed_products)\b`)
+	`epss_percentile_curve|epss_score_history|vuln_id_aliases|vuln_events|vuln_event_state|cve_feed_products|vuln_ssvc)\b`)
 
 var vulnCatalogTableFiles = map[string]bool{
 	// The reader itself.
 	"internal/infra/postgres/vulncatalog_reader.go": true,
+	// The synthetic data generator writes catalog rows the way the feed
+	// writers do (reserved CVE-2099-* ids, never read by the product).
+	"cmd/seed/catalog.go": true,
 	// Not yet behind the reader.
 	"internal/app/exposure/enrichment.go":                     true,
 	"internal/app/finding/cve_exposure.go":                    true,

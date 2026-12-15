@@ -15,6 +15,8 @@ import { MFA_CHALLENGE_COOKIE } from '@/features/auth/lib/oauth-cookies'
 import { redirect } from 'next/navigation'
 
 import { env } from '@/lib/env'
+import { supportedLocales } from '@/lib/i18n'
+import { LOCALE_COOKIE } from '@/lib/middleware/i18n'
 import { validateRedirectUrl } from '@/lib/redirect'
 import { setServerCookie, removeServerCookie } from '@/lib/cookies-server'
 import { devLog } from '@/lib/logger'
@@ -25,6 +27,7 @@ import {
   requestAccountToken,
   storeAccountSession,
 } from '@/features/auth/lib/account-session'
+import { pendingTenantsFromSignIn } from '@/features/auth/lib/sign-in-landing'
 
 import type { AuthSuccessResponse, AuthErrorResponse } from '../schemas/auth.schema'
 
@@ -93,6 +96,9 @@ export interface LoginBackendResponse {
     id: string
     email: string
     name: string
+    /** The account's saved preferences (empty: not set). */
+    theme?: string
+    language?: string
   }
   tenants: Array<{
     id: string
@@ -139,6 +145,11 @@ export interface LoginResult {
   error?: string
   /** The API's error code, e.g. CAPTCHA_REQUIRED. */
   code?: string
+  /**
+   * ACCOUNT_LOCKED after the password was right (the second-factor step): when
+   * the lock ends (RFC 3339). The password step never says "locked".
+   */
+  lockedUntil?: string
   /** The API's HTTP status when it refused the call; 0 when it did not answer. */
   status?: number
   /** The API's Retry-After header (seconds or an HTTP date) on a refusal. */
@@ -265,6 +276,8 @@ async function backendFetchWithMeta<T>(
     const errorData = await response.json().catch(() => ({ message: response.statusText }))
     const err = new Error(errorData.message || errorData.error || `HTTP ${response.status}`)
     if (typeof errorData.code === 'string') (err as Error & { code?: string }).code = errorData.code
+    const until = errorData.details?.params?.until
+    if (typeof until === 'string') (err as Error & { lockedUntil?: string }).lockedUntil = until
     ;(err as Error & { status?: number }).status = response.status
     const retryAfter = response.headers.get('Retry-After')
     if (retryAfter) (err as Error & { retryAfter?: string }).retryAfter = retryAfter
@@ -329,6 +342,9 @@ export async function registerAction(
       success: false,
       error: error instanceof Error ? error.message : 'Registration failed',
       code: (error as { code?: unknown } | null)?.code as string | undefined,
+      ...(typeof (error as { retryAfter?: unknown } | null)?.retryAfter === 'string'
+        ? { retryAfter: (error as { retryAfter: string }).retryAfter }
+        : {}),
     }
   }
 }
@@ -429,6 +445,21 @@ async function completeLoginTenants(
     path: '/',
   })
 
+  // The account's saved language opens the very first page (one setting for
+  // every browser; the app shell applies the theme).
+  if (
+    loginData.user.language &&
+    (supportedLocales as readonly string[]).includes(loginData.user.language)
+  ) {
+    await setServerCookie(LOCALE_COOKIE, loginData.user.language, {
+      httpOnly: false,
+      secure: process.env.SECURE_COOKIES !== 'false',
+      sameSite: 'lax',
+      maxAge: 365 * 24 * 60 * 60,
+      path: '/',
+    })
+  }
+
   // Build user response
   const user: LocalUser = {
     id: loginData.user.id,
@@ -515,7 +546,10 @@ async function completeLoginTenants(
     // tenant names/ids the user already belongs to), so a longer TTL has
     // no security cost. /login also falls back to a server-side API call
     // when this cookie is missing as a defence-in-depth.
-    await setServerCookie(env.cookies.pendingTenants, JSON.stringify(loginData.tenants), {
+    // An organization a platform administrator suspended is listed too,
+    // marked: the picker shows the same list as when it is opened later.
+    const pickerTenants = pendingTenantsFromSignIn(loginData.tenants, loginData.suspended_tenants)
+    await setServerCookie(env.cookies.pendingTenants, JSON.stringify(pickerTenants), {
       httpOnly: false, // Client needs to read this
       secure: process.env.SECURE_COOKIES !== 'false',
       sameSite: 'lax',
@@ -627,6 +661,12 @@ function errorCode(error: unknown): string | undefined {
   return typeof code === 'string' ? code : undefined
 }
 
+/** When a lockout the person already knows about ends (ACCOUNT_LOCKED only). */
+function errorLockedUntil(error: unknown): string | undefined {
+  const until = (error as { lockedUntil?: unknown } | null)?.lockedUntil
+  return typeof until === 'string' ? until : undefined
+}
+
 const MFA_EXPIRED_MESSAGE = 'Your sign-in expired. Please enter your password again.'
 
 /**
@@ -666,6 +706,7 @@ export async function verifyMfaAction(input: {
       success: false,
       error: error instanceof Error ? error.message : 'Verification failed',
       code: errorCode(error),
+      lockedUntil: errorLockedUntil(error),
     }
   }
 }
@@ -1075,11 +1116,15 @@ interface CreateFirstTeamResponse {
   tenant_slug: string
   tenant_name: string
   role: string
+  /** The organization exists but its owner must set up two-factor first. */
+  mfa_required?: boolean
 }
 
 export interface CreateFirstTeamInput {
   teamName: string
   teamSlug: string
+  /** The starting set (a module preset id); the server applies it at creation. */
+  modulePresetId?: string
 }
 
 export interface CreateFirstTeamResult {
@@ -1134,31 +1179,32 @@ export async function createFirstTeamAction(
       body: JSON.stringify({
         team_name: input.teamName,
         team_slug: input.teamSlug,
+        ...(input.modulePresetId ? { module_preset_id: input.modulePresetId } : {}),
         refresh_token: refreshToken,
       }),
     })
 
     if (!response.ok) {
       const errorData = await response.json().catch(() => ({ message: response.statusText }))
-      // The new organization requires two-factor authentication for its
-      // owner: it exists, and the owner signs in again to set up 2FA.
-      if (errorData.code === 'MFA_ENROLLMENT_REQUIRED') {
-        return { success: false, error: errorData.message, mfaEnrollmentRequired: true }
-      }
       throw new Error(errorData.message || errorData.error || `HTTP ${response.status}`)
     }
 
     const data: CreateFirstTeamResponse = await response.json()
     devLog.log('[CreateFirstTeam] Team created successfully:', data.tenant_name)
 
-    // Store access token in httpOnly cookie
-    await setServerCookie(env.auth.cookieName, data.access_token, {
-      httpOnly: true,
-      secure: process.env.SECURE_COOKIES !== 'false',
-      sameSite: 'lax',
-      maxAge: data.expires_in || 900,
-      path: '/',
-    })
+    // Store access token in httpOnly cookie. An owner who still needs two-factor
+    // authentication gets none yet: the session (rotated refresh token below)
+    // stays, and the second factor is set up in place before the organization
+    // opens.
+    if (!data.mfa_required) {
+      await setServerCookie(env.auth.cookieName, data.access_token, {
+        httpOnly: true,
+        secure: process.env.SECURE_COOKIES !== 'false',
+        sameSite: 'lax',
+        maxAge: data.expires_in || 900,
+        path: '/',
+      })
+    }
 
     // Store new refresh token
     await setServerCookie(env.auth.refreshCookieName, data.refresh_token, {
@@ -1195,7 +1241,8 @@ export async function createFirstTeamAction(
     devLog.log('[CreateFirstTeam] All cookies set, team creation complete')
 
     return {
-      success: true,
+      success: !data.mfa_required,
+      mfaEnrollmentRequired: data.mfa_required === true,
       tenant: {
         id: data.tenant_id,
         slug: data.tenant_slug,

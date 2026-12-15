@@ -15,7 +15,9 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
 // The form has its own tests; here we only care whether it is offered.
 vi.mock('../create-team-form', () => ({
-  CreateTeamForm: () => <form aria-label="create team form" />,
+  CreateTeamForm: ({ isFirstTeam }: { isFirstTeam?: boolean }) => (
+    <form aria-label="create team form" data-first-team={String(!!isFirstTeam)} />
+  ),
 }))
 
 const base: OnboardingOptions = {
@@ -47,6 +49,16 @@ describe('TeamOnboarding (onboarding fork)', () => {
     render(<TeamOnboarding hasOtherTeams={false} />)
     expect(await screen.findByRole('form', { name: /create team form/i })).toBeInTheDocument()
     expect(screen.getByText('Set up your first organization')).toBeInTheDocument()
+  })
+
+  it('uses the ordinary create call for an account that has organizations (UX-360)', async () => {
+    options.mockResolvedValue({
+      success: true,
+      options: { ...base, can_create_organization: true },
+    })
+    render(<TeamOnboarding hasOtherTeams />)
+    const form = await screen.findByRole('form', { name: /create team form/i })
+    expect(form).toHaveAttribute('data-first-team', 'false')
   })
 
   it('tells an account with nothing offered to ask its administrator', async () => {

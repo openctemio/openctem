@@ -7,6 +7,7 @@
  * (put on hold, resume); every other state follows the findings.
  */
 
+import { nameOrUntitled } from '@/lib/display-name'
 import { useCallback, useMemo, useState } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import type { ColumnDef } from '@tanstack/react-table'
@@ -133,9 +134,9 @@ export function TasksView({ defaultView = 'open' }: { defaultView?: TaskView }) 
               href={`/remediation/tasks/${row.original.id}`}
               onClick={(e) => opensSheet(e, () => openSheet(row.original.id))}
               className="block truncate font-medium hover:underline"
-              title={row.original.title}
+              title={nameOrUntitled(row.original.title, t)}
             >
-              {row.original.title}
+              {nameOrUntitled(row.original.title, t)}
             </Link>
             {row.original.action_title && row.original.action_title !== row.original.title && (
               <div className="text-muted-foreground truncate text-xs">
@@ -505,10 +506,11 @@ export function TaskCard({
   owner: string
   className?: string
 }) {
+  const { t } = useTranslation()
   return (
     <div className={cn('bg-card rounded-md border p-3 text-sm', className)}>
       <Link href={`/remediation/tasks/${task.id}`} className="font-medium hover:underline">
-        {task.title}
+        {nameOrUntitled(task.title, t)}
       </Link>
       <div className="text-muted-foreground mt-1 truncate text-xs">{owner}</div>
       <div className="mt-2 flex flex-wrap items-center gap-2">
@@ -546,9 +548,9 @@ export function TaskPhoneCard({
           onClick={onOpen ? (e) => opensSheet(e, onOpen) : undefined}
           data-cut-tooltip
           className="min-w-0 truncate font-medium hover:underline"
-          title={task.title}
+          title={nameOrUntitled(task.title, t)}
         >
-          {task.title}
+          {nameOrUntitled(task.title, t)}
         </Link>
         <TaskStatePill state={task.state} className="shrink-0" />
       </div>

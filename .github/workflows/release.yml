@@ -29,7 +29,7 @@ env:
 
 jobs:
   # The release archives: server, signer, migrations, gateway, web, console,
-  # bootstrap-admin and the image kit (release-dist.yml, the same build a pull
+  # bootstrap-admin, the image kit and the docs snippets (release-dist.yml, the same build a pull
   # request dry-runs).
   dist:
     name: Archives
@@ -38,6 +38,18 @@ jobs:
     with:
       version: ${{ github.ref_name }}
       full: true
+
+  # The first-day path of the public docs (docs-path-e2e.yml) on this tag's
+  # bundle, docs snippets and images: install, first organization, a sensor
+  # paired with the console's command, a first scan. A release gate: Create
+  # Release needs it, so a tag whose documented first day fails is not
+  # published (no GitHub Release, no feed, no docs rebuild).
+  first-day:
+    name: First-day path (docs)
+    needs: [dist]
+    uses: ./.github/workflows/docs-path-e2e.yml
+    with:
+      version: ${{ github.ref_name }}
 
   release:
     name: Create Release
@@ -49,7 +61,7 @@ jobs:
       attestations: write
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    needs: [dist]
+    needs: [dist, first-day]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -60,8 +72,14 @@ jobs:
           path: /tmp/artifacts
           pattern: dist-*
           merge-multiple: true
-      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
-      - uses: anchore/sbom-action/download-syft@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+      # The first-day timings (first-day-vX.Y.Z.json), published with the
+      # release and listed in its signed checksums.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: /tmp/artifacts
+          name: first-day-${{ github.ref_name }}
+      - uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+      - uses: anchore/sbom-action/download-syft@dfcb83b97731532d72be422cbc51ee64adb6fd56 # v0.24.4
       # One SPDX SBOM per archive, from its unpacked contents (Go module
       # versions of every binary, npm packages of the web bundles).
       - name: SBOMs
@@ -79,7 +97,7 @@ jobs:
         working-directory: /tmp/artifacts
         run: |
           set -euo pipefail
-          sha256sum -- *.tar.gz *.zip *.spdx.json > checksums-sha256.txt
+          sha256sum -- *.tar.gz *.zip *.spdx.json first-day-*.json > checksums-sha256.txt
           cosign sign-blob --yes --bundle checksums-sha256.txt.sigstore.json checksums-sha256.txt
           cosign verify-blob checksums-sha256.txt --bundle checksums-sha256.txt.sigstore.json \
             --certificate-identity "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yml@${GITHUB_REF}" \
@@ -164,7 +182,7 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           bash .github/scripts/release/publish-release.sh "$TAG" /tmp/release-header.md \
-            /tmp/artifacts/*.tar.gz /tmp/artifacts/*.zip /tmp/artifacts/*.spdx.json \
+            /tmp/artifacts/*.tar.gz /tmp/artifacts/*.zip /tmp/artifacts/*.spdx.json /tmp/artifacts/first-day-*.json \
             /tmp/artifacts/checksums-sha256.txt /tmp/artifacts/checksums-sha256.txt.sigstore.json
       - name: Sanitize release notes
         # Escape @mentions that are not "by @login" credits; drop raw emails

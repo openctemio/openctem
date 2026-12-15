@@ -17,7 +17,7 @@ describe('permission denied explanation', () => {
   it('names a missing permission, who holds it and who grants it', () => {
     const why = describePermissionDenied({ missing_permissions: ['audit:read'] })
     expect(why).toBe(
-      'You need the permission audit:read. Owners and administrators have it. Ask an owner or administrator to give it to you through a role.'
+      'You need the permission View the audit log. Owners and administrators have it. Ask an owner or administrator to give it to you through a role.'
     )
   })
 
@@ -42,13 +42,13 @@ describe('permission denied explanation', () => {
       missing_permissions: ['findings:write', 'ai_triage:trigger'],
     })
     expect(why).toMatch(/^You need the permissions /)
-    expect(why).toContain('findings:write, ai_triage:trigger')
+    expect(why).toContain('Change findings, Start AI triage')
   })
 
   it('names the alternatives of an any-of gate', () => {
     const why = describePermissionDenied({ any_of: ['sensors:read', 'scans:ci:read'] })
     expect(why).toMatch(/^You need one of these permissions: /)
-    expect(why).toContain('scans:ci:read')
+    expect(why).toContain('View CI scanning')
   })
 
   it('names the required team role', () => {
@@ -74,7 +74,7 @@ describe('permission denied explanation', () => {
     )
     expect(toast.error).toHaveBeenCalledWith(
       'Permission needed',
-      expect.objectContaining({ description: expect.stringContaining('findings:verify') })
+      expect.objectContaining({ description: expect.stringContaining('Verify findings') })
     )
   })
 

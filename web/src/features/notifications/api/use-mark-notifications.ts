@@ -38,15 +38,27 @@ export function useMarkNotifications() {
     [t]
   )
 
-  const markAllRead = useCallback(async (): Promise<void> => {
-    try {
-      await markAllNotificationsAsRead()
-      await setUnreadCountZero()
-      await invalidateNotificationsCache()
-    } catch {
-      toast.error(t('notifications.markAllFailed', "Couldn't mark the notifications as read."))
-    }
-  }, [t])
+  /**
+   * Marks everything read, or under a severity filter only what that filter
+   * shows: the notifications of other severities stay unread, so the unread
+   * count is read again instead of being set to zero.
+   */
+  const markAllRead = useCallback(
+    async (only?: { severity?: string }): Promise<void> => {
+      try {
+        if (only?.severity) {
+          await markAllNotificationsAsRead({ severity: only.severity })
+        } else {
+          await markAllNotificationsAsRead()
+          await setUnreadCountZero()
+        }
+        await invalidateNotificationsCache()
+      } catch {
+        toast.error(t('notifications.markAllFailed', "Couldn't mark the notifications as read."))
+      }
+    },
+    [t]
+  )
 
   return { markRead, markAllRead }
 }

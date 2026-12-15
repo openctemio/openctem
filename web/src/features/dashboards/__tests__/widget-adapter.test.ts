@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { reasonKeyOf, specOf, widgetModel } from '../api/widget-adapter'
+import { legacyTileTitle, reasonKeyOf, specOf, widgetModel } from '../api/widget-adapter'
 import type { WidgetValue } from '../api/widget-data'
 import type { WidgetSpec } from '../api/widget-spec'
 
@@ -435,5 +435,17 @@ describe('exposure flow and intake', () => {
     expect(nuc.assets).toBe(0)
     expect(nuc.instances).toBeUndefined()
     expect(m.result.intake.totals.assets).toBe(50)
+  })
+})
+
+describe('legacyTileTitle', () => {
+  const t = (_k: string, fb?: string) => fb ?? _k
+  it('names a tile saved before typed widgets by its id', () => {
+    expect(legacyTileTitle('assets_total', t)).toBe('Assets')
+    expect(legacyTileTitle('my_open_tasks', t)).toBe('My open tasks')
+  })
+  it('keeps the generic name only for a tile with no id', () => {
+    expect(legacyTileTitle(undefined, t)).toBe('Earlier tile')
+    expect(legacyTileTitle('metric', t)).toBe('Earlier tile')
   })
 })

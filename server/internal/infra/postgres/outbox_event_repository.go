@@ -363,7 +363,7 @@ func (r *OutboxEventRepository) scanEvent(row *sql.Row) (*outbox.Event, error) {
 		processedAt           time.Time
 	)
 
-	err := row.Scan(
+	err := scanNullAsZero(row,
 		&id, &tenantID, &eventType, &aggregateType, &aggregateID,
 		&title, &body, &severity, &url, &metadata,
 		&status, &integrationsTotal, &integrationsMatched,
@@ -415,7 +415,7 @@ func (r *OutboxEventRepository) scanEventRows(rows *sql.Rows) ([]*outbox.Event, 
 			processedAt           time.Time
 		)
 
-		err := rows.Scan(
+		err := scanNullAsZero(rows,
 			&id, &tenantID, &eventType, &aggregateType, &aggregateID,
 			&title, &body, &severity, &url, &metadata,
 			&status, &integrationsTotal, &integrationsMatched,

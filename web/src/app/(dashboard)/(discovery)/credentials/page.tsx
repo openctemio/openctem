@@ -199,6 +199,7 @@ export default function CredentialsPage() {
   const {
     data: credentialStats,
     isLoading: statsLoading,
+    error: statsError,
     mutate: mutateStats,
   } = useCredentialStatsApi()
 
@@ -847,6 +848,7 @@ export default function CredentialsPage() {
           <ListSettle>
             <MetricStrip
               loading={statsLoading && !credentialStats}
+              error={statsError && !credentialStats ? statsError : undefined}
               items={metrics}
               listFirst
               listEmpty={!listLoading && total === 0 && !narrowed}

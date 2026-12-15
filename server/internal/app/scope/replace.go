@@ -189,7 +189,7 @@ func (s *Service) replaceTarget(ctx context.Context, in ReplaceTargetInput, prev
 		s.notifyRequested(ctx, next)
 	} else if !in.Actor.system() {
 		s.NotifyAdminsMsg(ctx, tenantID, "Scope entry pattern replaced",
-			fmt.Sprintf("%s %s replaced %s (%s). Reason: %s", targetType, pattern, old.Pattern(), res.Change, reason),
+			fmt.Sprintf("%s %s replaced %s (%s). Reason: %s", targetType.Label(), pattern, old.Pattern(), res.Change, reason),
 			replacedMessage(targetType, pattern, old.Pattern(), res.Change, reason))
 	}
 	if next.IsActive() {

@@ -9,12 +9,16 @@
 #                  /metrics is blocked, 8080/3000 are bound to 127.0.0.1 only
 #   GATEWAY=on without OPENCTEM_HOSTNAME -> refuses to start (exit 64)
 # Environment:
-#   SMOKE_NETWORK  docker network to join (default: host — CI service containers)
+#   SMOKE_NETWORK  docker network to join. CI passes the job's service network
+#                  (hosts postgres / redis). The default, host, shares the
+#                  machine's ports: the GATEWAY=on run then needs 80, 443 and
+#                  8443 free on every address, which a CI runner does not promise.
 #   DB_HOST DB_PORT DB_USER DB_PASSWORD DB_NAME REDIS_HOST REDIS_PORT
 #   (CI and 02-verify run Postgres with trust auth: DB_PASSWORD stays empty)
 set -euo pipefail
 img="$1"
 net="${SMOKE_NETWORK:-host}"
+echo "== network: $net"
 name="openctem-smoke-$$"
 common=(
   --network "$net"

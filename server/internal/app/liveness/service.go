@@ -23,6 +23,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	tenantdom "github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/notifymsg"
 )
 
 // Batch bounds how many assets a pass re-decides per kind, and how many
@@ -348,18 +349,7 @@ func (s *Service) notify(ctx context.Context, tenantID shared.ID, res Result) {
 	if s.admins == nil || s.inApp == nil {
 		return
 	}
-	title := fmt.Sprintf("%d finding(s) closed: their assets are gone", len(res.Closed))
-	body := fmt.Sprintf("%d open finding(s) (%d critical, P0 or KEV) were closed as obsolete asset, not as fixed: "+
-		"their names have had no address long enough. They reopen by themselves if an asset is seen again.",
-		len(res.Closed), res.ClosedCritical)
-	if res.GoneHeld > 0 {
-		if len(res.Closed) == 0 {
-			title = fmt.Sprintf("%d asset(s) wait to be marked gone", res.GoneHeld)
-			body = ""
-		}
-		body += fmt.Sprintf(" %d more asset(s) met the gone rule but wait for tomorrow: the daily limit was reached. "+
-			"Check the sensors' DNS if this is unexpected.", res.GoneHeld)
-	}
+	title, body := closedNoticeText(len(res.Closed), res.ClosedCritical, res.GoneHeld)
 	msg := notificationdom.Msg("liveness.closed", "count", len(res.Closed), "critical", res.ClosedCritical, "held", res.GoneHeld)
 	if len(res.Closed) == 0 {
 		msg = notificationdom.Msg("liveness.held", "held", res.GoneHeld)
@@ -390,4 +380,30 @@ func sample(ids []shared.ID, n int) []string {
 		out = append(out, id.String())
 	}
 	return out
+}
+
+// closedNoticeText words the administrators' notice in plain English: counts
+// with thousands separators and agreeing nouns.
+func closedNoticeText(closed, critical, held int) (title, body string) {
+	title = notifymsg.Counted(closed, "finding", "findings") + " closed: their assets are gone"
+	body = fmt.Sprintf("%s (%s critical or known to be exploited) %s closed as obsolete, not as fixed: "+
+		"their names have had no address for long enough. They reopen by themselves if an asset is seen again.",
+		notifymsg.Counted(closed, "open finding", "open findings"), notifymsg.Count(critical), pluralWas(closed))
+	if held > 0 {
+		const tail = " the gone rule but wait for tomorrow: the daily limit was reached. Check the sensors' DNS if this is unexpected."
+		if closed == 0 {
+			title = notifymsg.Counted(held, "asset waits", "assets wait") + " to be marked gone"
+			body = notifymsg.Counted(held, "asset", "assets") + " met" + tail
+		} else {
+			body += " " + notifymsg.Count(held) + " more " + map[bool]string{true: "asset", false: "assets"}[held == 1] + " met" + tail
+		}
+	}
+	return title, body
+}
+
+func pluralWas(n int) string {
+	if n == 1 {
+		return "was"
+	}
+	return "were"
 }

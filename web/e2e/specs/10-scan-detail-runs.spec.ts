@@ -41,14 +41,14 @@ test(
       const active = runs.filter((r) => ['pending', 'queued', 'running'].includes(r.status))
       if (active.length === 0) continue
 
-      // The "Runs" metric counts the in-progress runs (MetricStrip: a label
-      // and a value holding the number and its hint). A tile is a link, a filter
-      // button or a plain cell, so find it by its slot.
+      // The "Runs" fact counts the in-progress runs (ScanFacts: a DetailStat
+      // whose label is a <dt> and whose value is a <dd> holding the total as a
+      // link; the caption lists the parts and "N in progress").
       const card = page
-        .locator('[data-slot="metric-strip"] > [data-slot="metric-tile"]')
-        .filter({ has: page.locator('[data-slot="metric-label"]', { hasText: /^Runs$/ }) })
+        .locator('[data-slot="scan-facts"] [data-slot="detail-stat"]')
+        .filter({ has: page.locator('dt', { hasText: /^Runs$/ }) })
       await expect(card).toContainText(`${active.length} in progress`)
-      const totalText = await card.locator('[data-slot="metric-value"] span').first().innerText()
+      const totalText = await card.locator('dd').first().innerText()
       const total = Number(totalText.replace(/,/g, '').trim())
       expect(total).toBeGreaterThanOrEqual(active.length)
 

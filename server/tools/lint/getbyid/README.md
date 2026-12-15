@@ -31,7 +31,7 @@ at once.
 
 ## Wire into CI
 
-Add to `.github/workflows/ci.yml` (Go tests job):
+Add to `.github/workflows/api-ci.yml` (Go tests job):
 
 ```yaml
       - name: Tenant-scope lint
@@ -47,10 +47,10 @@ baseline). Enforced as a regression test in
 `baseline_test.go:TestGetByIDLinter_BaselineNotRegressed` — adding a new
 unscoped `GetByID` will fail CI.
 
-Category breakdown (per `docs/audits/2026-04-unscoped-getbyid-audit.md`):
+Category breakdown (per the April 2026 unscoped GetByID audit):
 
 - **Category A (annotated, `//getbyid:unsafe`):** user, tenant, session,
-  refresh_token, vulnerability, asset_type, tool, toolcategory,
+  refresh_token, vulnerability, asset_type, toolcategory,
   target_mapping, compliance_control, rule, rule_bundle, rule_source,
   asset_source, finding_source, finding_source_category, admin.
   These are global catalogs or primary-key-is-identity tables — safe
@@ -67,7 +67,7 @@ Category breakdown (per `docs/audits/2026-04-unscoped-getbyid-audit.md`):
 To make the linter a hard CI gate:
 
 1. Lower `baselineCeiling` in `baseline_test.go` to 0.
-2. Add this step to `.github/workflows/security.yml` under
+2. Add this step to `.github/workflows/api-security.yml` under
    `ctem-gates`:
 
    ```yaml

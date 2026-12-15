@@ -134,6 +134,31 @@ describe('DataTable cut cells', () => {
     const cell = screen.getAllByText('alpha')[0].closest('td')!
     expect(cell.className).toContain('sticky')
     expect(cell.className).not.toContain('overflow-hidden')
+    // Clipped with a margin as wide as the shadow, so a long value cannot
+    // paint over the next cell (cycles and business services at 1440 px with
+    // a 4,000-character name).
+    expect(cell.className).toContain('overflow-clip')
+    expect(cell.className).toContain('[overflow-clip-margin:0.75rem]')
+    expect(cell.className).toContain('text-ellipsis')
+  })
+
+  it('cuts the first column a table pins by default when it has no kind', () => {
+    const plain: ColumnDef<Row>[] = [
+      { accessorKey: 'name', header: 'Name' },
+      { accessorKey: 'due', header: 'Due', meta: { kind: 'due', label: 'Due' } },
+    ]
+    render(
+      <DataTable
+        columns={plain}
+        data={rows}
+        getRowId={(r) => r.id}
+        pagination={{ pageIndex: 0, pageSize: 25 }}
+        onPaginationChange={() => {}}
+      />
+    )
+    const cell = screen.getAllByText('alpha')[0].closest('td')!
+    if (cell.className.includes('sticky')) expect(cell.className).toContain('overflow-clip')
+    else expect(cell.className).toContain('overflow-hidden')
   })
   it('keeps a switch whole in a one-line cell, with the box around it', () => {
     // /scans Schedule at 1440 and 1280: the plain box around the switch (its

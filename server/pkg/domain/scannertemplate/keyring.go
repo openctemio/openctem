@@ -128,14 +128,21 @@ func NewKeyring(master []byte) (*Keyring, error) {
 // encryption key (domain-separated with HKDF), for deployments that set no
 // dedicated APP_TEMPLATE_SIGNING_KEY.
 func NewKeyringFromEncryptionKey(encryptionKey []byte) (*Keyring, error) {
-	if len(encryptionKey) != 32 {
-		return nil, fmt.Errorf("encryption key must be 32 bytes, got %d", len(encryptionKey))
-	}
-	master, err := hkdf.Key(sha256.New, encryptionKey, nil, masterFromEncryptionInfo, 32)
+	master, err := MasterFromEncryptionKey(encryptionKey)
 	if err != nil {
 		return nil, err
 	}
 	return NewKeyring(master)
+}
+
+// MasterFromEncryptionKey is the master an unset APP_TEMPLATE_SIGNING_KEY
+// stands for: the value that, set as APP_TEMPLATE_SIGNING_KEY, keeps the
+// same template keys when the encryption key changes.
+func MasterFromEncryptionKey(encryptionKey []byte) ([]byte, error) {
+	if len(encryptionKey) != 32 {
+		return nil, fmt.Errorf("encryption key must be 32 bytes, got %d", len(encryptionKey))
+	}
+	return hkdf.Key(sha256.New, encryptionKey, nil, masterFromEncryptionInfo, 32)
 }
 
 // tenantKey is tenantID's signing key.

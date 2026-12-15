@@ -3,12 +3,13 @@
  * can't I move this?"), translated (en + vi).
  */
 
+import { permissionName, permissionNames } from '@/lib/permissions/permission-name'
 import type { TransitionBlock, EvaluatedTransition } from '../api/use-finding-transitions'
 
 type Translate = (key: string, fallback?: string, vars?: Record<string, string | number>) => string
 
 const FALLBACK: Record<string, string> = {
-  missing_permission: 'Needs the {permission} permission',
+  missing_permission: 'Your role cannot make this change (permission: {permission})',
   not_a_lifecycle_move: 'Not a step of the finding lifecycle from here',
   not_fix_owner: 'Only the assignee, an assigned group member or the asset owner can claim a fix',
   not_a_person: 'A fix is claimed by a person',
@@ -32,8 +33,8 @@ const FALLBACK: Record<string, string> = {
 export function transitionReason(t: Translate, b: TransitionBlock): string {
   const fallback = FALLBACK[b.code] ?? b.code
   return t(`findings.transitionReason.${b.code}`, fallback, {
-    permission: b.params?.permission ?? '',
-    any_of: (b.params?.any_of ?? '').split(',').join(', '),
+    permission: b.params?.permission ? permissionName(b.params.permission, t) : '',
+    any_of: permissionNames((b.params?.any_of ?? '').split(',').filter(Boolean), t).join(', '),
     fields: b.params?.fields ?? '',
     n: b.params?.n ?? '',
   })

@@ -44,7 +44,7 @@ func (r *PermissionRepository) ListModulesWithPermissions(ctx context.Context) (
 		var m role.Module
 		var description, icon sql.NullString
 
-		if err := moduleRows.Scan(&m.ID, &m.Name, &description, &icon, &m.DisplayOrder, &m.IsActive); err != nil {
+		if err := scanNullAsZero(moduleRows, &m.ID, &m.Name, &description, &icon, &m.DisplayOrder, &m.IsActive); err != nil {
 			return nil, fmt.Errorf("failed to scan module: %w", err)
 		}
 
@@ -62,7 +62,7 @@ func (r *PermissionRepository) ListModulesWithPermissions(ctx context.Context) (
 
 	// Then get all permissions
 	permQuery := `
-		SELECT id, module_id, name, description, is_active
+		SELECT id, module_id, name, description, COALESCE(is_active, false) AS is_active
 		FROM permissions
 		WHERE is_active = TRUE
 		ORDER BY id ASC
@@ -99,7 +99,7 @@ func (r *PermissionRepository) ListModulesWithPermissions(ctx context.Context) (
 // ListPermissions returns all permissions.
 func (r *PermissionRepository) ListPermissions(ctx context.Context) ([]*role.Permission, error) {
 	query := `
-		SELECT id, module_id, name, description, is_active
+		SELECT id, module_id, name, description, COALESCE(is_active, false) AS is_active
 		FROM permissions
 		WHERE is_active = TRUE
 		ORDER BY module_id, id ASC
@@ -131,7 +131,7 @@ func (r *PermissionRepository) ListPermissions(ctx context.Context) ([]*role.Per
 // GetByID retrieves a permission by its ID.
 func (r *PermissionRepository) GetByID(ctx context.Context, id string) (*role.Permission, error) {
 	query := `
-		SELECT id, module_id, name, description, is_active
+		SELECT id, module_id, name, description, COALESCE(is_active, false) AS is_active
 		FROM permissions
 		WHERE id = $1
 	`
@@ -139,7 +139,7 @@ func (r *PermissionRepository) GetByID(ctx context.Context, id string) (*role.Pe
 	var p role.Permission
 	var moduleID, description sql.NullString
 
-	err := r.db.QueryRowContext(ctx, query, id).Scan(&p.ID, &moduleID, &p.Name, &description, &p.IsActive)
+	err := scanNullAsZero(r.db.QueryRowContext(ctx, query, id), &p.ID, &moduleID, &p.Name, &description, &p.IsActive)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, role.ErrInvalidPermission

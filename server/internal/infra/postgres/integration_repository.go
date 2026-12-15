@@ -609,7 +609,7 @@ func (r *IntegrationRepository) scanIntegration(row *sql.Row) (*integration.Inte
 		createdBy            sql.NullString
 	)
 
-	err := row.Scan(
+	err := scanNullAsZero(row,
 		&id, &tenantID, &name, &description, &category, &provider,
 		&status, &statusMessage, &statusCode, &authType, &baseURL, &credentialsEncrypted,
 		&lastSyncAt, &nextSyncAt, &syncIntervalMinutes, &syncError,
@@ -657,7 +657,7 @@ func (r *IntegrationRepository) scanIntegrationRow(rows *sql.Rows) (*integration
 		createdBy            sql.NullString
 	)
 
-	err := rows.Scan(
+	err := scanNullAsZero(rows,
 		&id, &tenantID, &name, &description, &category, &provider,
 		&status, &statusMessage, &statusCode, &authType, &baseURL, &credentialsEncrypted,
 		&lastSyncAt, &nextSyncAt, &syncIntervalMinutes, &syncError,

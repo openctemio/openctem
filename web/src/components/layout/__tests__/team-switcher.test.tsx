@@ -14,7 +14,13 @@ const push = vi.fn()
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push }) }))
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
 
-type Org = { id: string; name: string; slug: string; role?: string }
+type Org = {
+  id: string
+  name: string
+  slug: string
+  role?: string
+  organization_suspended?: boolean
+}
 const tenantState = {
   currentTenant: {
     id: '7f3c2a1e-0000-4000-8000-000000000001',
@@ -242,6 +248,31 @@ describe('TeamSwitcher', () => {
     renderSwitcher()
     const { user, card } = await openCard()
     await user.click(within(card).getAllByTestId('org-card-switch-item')[0])
+    expect(tenantState.switchTeam).not.toHaveBeenCalled()
+  })
+
+  // UX-394: the same list as the sign-in picker.
+  it('lists a suspended organization last, marked, and does not offer it', async () => {
+    tenantState.tenants = [
+      { ...org('t-susp', 'Paused org'), organization_suspended: true },
+      org(ORG_ID, 'ORG tenant', 'owner'),
+      org('t2', 'Second org'),
+    ]
+    renderSwitcher()
+    const { user, card } = await openCard()
+    const items = within(card).getAllByTestId('org-card-switch-item')
+    expect(items.map((i) => i.textContent)).toEqual([
+      expect.stringContaining('ORG tenant'),
+      expect.stringContaining('Second org'),
+      expect.stringContaining('Paused org'),
+    ])
+    const paused = items[2]
+    expect(paused).toHaveTextContent('Suspended. Contact support.')
+    expect(paused).toBeDisabled()
+    expect(paused).toHaveAttribute('data-suspended', 'true')
+    await user.click(paused)
+    // The shortcut skips it too (third position).
+    await user.keyboard('{Control>}{Shift>}3{/Shift}{/Control}')
     expect(tenantState.switchTeam).not.toHaveBeenCalled()
   })
 })

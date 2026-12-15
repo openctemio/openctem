@@ -91,6 +91,10 @@ export interface CveExposure {
   intel: {
     aliases: CveAlias[]
     cwes: string[]
+    /** True when the CVE corpus (the record the emerging threat page reads) holds the CVE. */
+    in_corpus?: boolean
+    /** The corpus description, for a CVE the vulnerability catalog has no row for yet. */
+    corpus_description?: string
     feeds: FeedFreshness[]
     emerging?: CveEmergingAlert
   }

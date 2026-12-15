@@ -407,6 +407,9 @@ func (h *UserDashboardHandler) Share(w http.ResponseWriter, r *http.Request) {
 	if !decodeDashboardBody(w, r, &req) {
 		return
 	}
+	if !requestIDs(w, "user_ids", &req.UserIDs, dashboard.MaxShareRecipients) {
+		return
+	}
 	ids := make([]shared.ID, 0, len(req.UserIDs))
 	for _, raw := range req.UserIDs {
 		id, err := shared.IDFromString(raw)
@@ -611,6 +614,9 @@ func (h *UserDashboardHandler) ReorderOrg(w http.ResponseWriter, r *http.Request
 	}
 	var req DashboardOrderRequest
 	if !decodeDashboardBody(w, r, &req) {
+		return
+	}
+	if !requestOrderedIDs(w, "ids", &req.IDs, dashboard.MaxOrgPerTenant) {
 		return
 	}
 	if err := h.service.ReorderOrg(r.Context(), c, req.IDs); err != nil {

@@ -242,9 +242,11 @@ jobs:
         run: bash deploy/allinone/child-env.test.sh
       - name: All-in-one, both gateway modes, against Postgres + Redis
         env:
-          SMOKE_NETWORK: host
-          DB_HOST: localhost
-          REDIS_HOST: localhost
+          # The job's own service network, not the runner's: on the host network
+          # the gateway's :443 collides with whatever the runner image listens on.
+          SMOKE_NETWORK: ${{ job.services.postgres.network }}
+          DB_HOST: postgres
+          REDIS_HOST: redis
         run: bash .github/scripts/smoke-allinone.sh local/openctem:ci
       - name: Set up trivy (image guard)
         uses: ./.github/actions/setup-trivy

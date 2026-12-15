@@ -10,7 +10,7 @@ description: What a pull request in this repository needs before it is ready - v
   top of the newest develop). It stops on a conflict it cannot resolve so you resolve it locally, warns about
   other open PRs touching the same files, then runs what CI's lint and static gates run (API: gofmt, vet,
   staticcheck, golangci-lint on new code; web: prettier, eslint, tsc, separator gate, sorted catalogs). The
-  pre-push hook refuses an unpushed branch that is behind its base and a pushed branch that conflicts with it.
+  pre-push hook refuses a branch that conflicts with its base; one that is only behind but merges cleanly passes.
 - Several agents work at once: run it right before pushing, not only when the branch was created.
 
 ## Verify (from `server/` or `web/`)

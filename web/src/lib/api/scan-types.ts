@@ -502,8 +502,8 @@ export interface RunZoneRoute {
   jobs: number
   /** Jobs waiting for a healthy sensor of the zone. */
   queued_jobs: number
-  /** Sensors the jobs were pinned to. */
-  sensor_ids: string[]
+  /** Sensors the jobs were pinned to (null on runs recorded before the server sent an empty list). */
+  sensor_ids?: string[] | null
 }
 
 export interface RunZoneRouting {

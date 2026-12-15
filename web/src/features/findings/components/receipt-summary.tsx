@@ -14,6 +14,7 @@ import { RelativeTime } from '@/features/shared/components/relative-time'
 import { DetailSection } from '@/features/shared/components/detail-sheet'
 import { KeyValueList } from '@/features/shared/components/text-layout'
 import { cn } from '@/lib/utils'
+import { formatNumber } from '@/lib/app-locale'
 import {
   RECEIPT_OUTCOME_CODES,
   receiptOutcomeLabel,
@@ -52,7 +53,7 @@ function Cell({
           tone === 'danger' && value ? 'text-destructive' : undefined
         )}
       >
-        {pending ?? (value === null ? '—' : value)}
+        {pending ?? (value === null ? '—' : formatNumber(value))}
       </div>
     </div>
   )

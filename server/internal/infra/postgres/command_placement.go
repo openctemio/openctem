@@ -27,7 +27,7 @@ var _ command.PlacementReader = (*CommandRepository)(nil)
 func (r *CommandRepository) PlacementPredicates(ctx context.Context, tenantID, commandID shared.ID, maxSensors int) (command.PlacementJob, []command.SensorClaim, error) {
 	var job command.PlacementJob
 	var status string
-	err := r.db.QueryRowContext(ctx, `
+	err := scanNullAsZero(r.db.QueryRowContext(ctx, `
 		SELECT commands.status, COALESCE(commands.is_platform_job, FALSE),
 		       COALESCE(commands.expires_at IS NULL OR commands.expires_at > NOW(), FALSE),
 		       COALESCE(`+scheduledDuePredicate+`, FALSE),
@@ -36,9 +36,8 @@ func (r *CommandRepository) PlacementPredicates(ctx context.Context, tenantID, c
 		       COALESCE(commands.withheld_reason, ''), commands.withheld_at
 		FROM commands
 		WHERE commands.tenant_id = $1 AND commands.id = $2`,
-		tenantID.String(), commandID.String(), command.ReleasedBySensorPrefix+command.ReleaseReasonHostsBusy).
-		Scan(&status, &job.IsPlatformJob, &job.NotExpired, &job.Due, &job.HostFree, &job.SensorHostsBusy,
-			&job.WithheldReason, &job.WithheldAt)
+		tenantID.String(), commandID.String(), command.ReleasedBySensorPrefix+command.ReleaseReasonHostsBusy), &status, &job.IsPlatformJob, &job.NotExpired, &job.Due, &job.HostFree, &job.SensorHostsBusy,
+		&job.WithheldReason, &job.WithheldAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return job, nil, fmt.Errorf("%w: command not found", shared.ErrNotFound)
 	}

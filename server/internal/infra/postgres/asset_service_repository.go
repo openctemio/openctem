@@ -668,7 +668,7 @@ func (r *AssetServiceRepository) scanService(row *sql.Row) (*asset.AssetService,
 		createdAt, updatedAt          time.Time
 	)
 
-	err := row.Scan(
+	err := scanNullAsZero(row,
 		&id, &tenantID, &assetID,
 		&name, &protocol, &port, &serviceType,
 		&product, &version, &banner, &cpe, &technologies,
@@ -719,7 +719,7 @@ func (r *AssetServiceRepository) scanServices(rows *sql.Rows) ([]*asset.AssetSer
 			createdAt, updatedAt          time.Time
 		)
 
-		err := rows.Scan(
+		err := scanNullAsZero(rows,
 			&id, &tenantID, &assetID,
 			&name, &protocol, &port, &serviceType,
 			&product, &version, &banner, &cpe, &technologies,

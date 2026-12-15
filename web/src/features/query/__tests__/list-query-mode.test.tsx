@@ -217,6 +217,121 @@ describe('the list search field Query mode', () => {
     expect(query()).toHaveAttribute('aria-pressed', 'true')
   })
 
+  // UX-381: the bar reads a long-form condition typed without "findings
+  // where" as the condition, like the task dialog, not as a search for its
+  // words (0 findings and no hint).
+  describe('a bare long-form condition', () => {
+    const TYPED = 'severity in (critical, high)'
+    const WORDS = result({
+      form: 'short',
+      text: TYPED,
+      chips: [{ kind: 'text', text: TYPED }],
+      params: { search: TYPED },
+    })
+    const CONDITION = result({
+      form: 'long',
+      text: 'severity=critical,high',
+      query: 'findings where severity in (critical, high)',
+      chips: [{ kind: 'condition', field: 'severity', text: 'severity=critical,high' }],
+      params: { severity: 'critical,high' },
+    })
+
+    it('Enter applies the condition, not a text search', async () => {
+      serve({ [TYPED]: WORDS, [`findings where ${TYPED}`]: CONDITION })
+      const onApply = vi.fn()
+      render(<Harness onApply={onApply} />)
+      fireEvent.click(query())
+      await settle()
+      fireEvent.change(box(), { target: { value: TYPED } })
+      fireEvent.keyDown(box(), { key: 'Enter' })
+      await settle()
+      expect(onApply).toHaveBeenCalledTimes(1)
+      const applied = onApply.mock.calls[0][0] as ParseResult
+      expect(applied.params).toEqual({ severity: 'critical,high' })
+      expect(applied.text).toBe('severity=critical,high')
+    })
+
+    it('the switch to Basic applies the condition too', async () => {
+      serve({ [TYPED]: WORDS, [`findings where ${TYPED}`]: CONDITION })
+      const onApply = vi.fn()
+      render(<Harness onApply={onApply} />)
+      fireEvent.click(query())
+      await settle()
+      fireEvent.change(box(), { target: { value: TYPED } })
+      fireEvent.click(basic())
+      await settle()
+      expect((onApply.mock.calls[0][0] as ParseResult).params).toEqual({
+        severity: 'critical,high',
+      })
+    })
+
+    it('a value that is not one of the field is said in the bar and nothing is applied', async () => {
+      const typed = 'severity in (urgent)'
+      const prefix = 'findings where '
+      serve({
+        [typed]: result({ form: 'short', text: typed, chips: [{ kind: 'text', text: typed }] }),
+        [prefix + typed]: result({
+          valid: false,
+          form: 'long',
+          problems: [
+            {
+              code: 'unknown_value',
+              message: 'must be one of: critical, high, medium, low, info, none',
+              start: prefix.length + 13,
+              end: prefix.length + 19,
+              line: 1,
+              column: prefix.length + 14,
+            },
+          ],
+        }),
+      })
+      const onApply = vi.fn()
+      render(<Harness onApply={onApply} />)
+      fireEvent.click(query())
+      await settle()
+      fireEvent.change(box(), { target: { value: typed } })
+      fireEvent.keyDown(box(), { key: 'Enter' })
+      await settle()
+      expect(onApply).not.toHaveBeenCalled()
+      expect(box()).toHaveAttribute('aria-invalid', 'true')
+    })
+
+    it('words that are not a condition stay a text search', async () => {
+      const typed = 'login is broken'
+      const words = result({
+        form: 'short',
+        text: typed,
+        chips: [{ kind: 'text', text: typed }],
+        params: { search: typed },
+      })
+      serve({
+        [typed]: words,
+        [`findings where ${typed}`]: result({
+          valid: false,
+          form: 'long',
+          problems: [
+            {
+              code: 'unknown_field',
+              message: 'unknown field',
+              start: 15,
+              end: 20,
+              line: 1,
+              column: 16,
+            },
+          ],
+        }),
+      })
+      const onApply = vi.fn()
+      render(<Harness onApply={onApply} />)
+      fireEvent.click(query())
+      await settle()
+      fireEvent.change(box(), { target: { value: typed } })
+      fireEvent.keyDown(box(), { key: 'Enter' })
+      await settle()
+      expect(onApply).toHaveBeenCalledWith(words)
+    })
+  })
+
   it('Enter on the text already in force writes nothing (an open saved view keeps its own scope)', async () => {
     serve({ [PRINTED.text]: PRINTED })
     const onApply = vi.fn()
@@ -254,7 +369,8 @@ describe('the list search field Query mode', () => {
     await settle()
     expect(onApply).not.toHaveBeenCalled()
     expect(box()).toHaveAttribute('aria-invalid', 'true')
-    expect(screen.getByText(/Column 11\./)).toBeTruthy()
+    // A problem never carries a column number.
+    expect(screen.queryByText(/Column \d+/)).toBeNull()
     // The field selects the problem, so it scrolls there.
     expect(box().selectionStart).toBe(10)
     expect(box().selectionEnd).toBe(13)
@@ -292,7 +408,9 @@ describe('the list search field Query mode', () => {
     // token chips and the page's chips row).
     expect(status).toHaveClass(
       'h-control',
-      'max-md:h-control-touch',
+      'max-md:min-h-control-touch',
+      // UX-391: on a phone the row grows with a wrapped problem.
+      '@max-md/toolbar:h-auto',
       'basis-full',
       '@max-md/toolbar:row-start-4',
       '@max-md/toolbar:col-end-4'
@@ -304,10 +422,14 @@ describe('the list search field Query mode', () => {
     expect(line()).toHaveAttribute('data-drawn', '')
     expect(toolbar.querySelector('[data-slot="query-status"]')).toBeNull()
     // Long problems are cut on that one line, in full in the title.
-    const text = screen.getByText(/Unknown field\. Column 1\./)
+    const text = screen.getByText(/^Unknown field\.$/)
     expect(text).toHaveClass('truncate')
-    expect(text).toHaveAttribute('title', 'Unknown field. Column 1.')
+    expect(text).toHaveAttribute('title', 'Unknown field.')
     expect(text.parentElement).toHaveClass('flex-nowrap')
+    // UX-391: on a phone toolbar the sentence wraps instead ("K…" was all a
+    // phone showed of "Not a value of severity. Try: ...").
+    expect(text).toHaveClass('@max-md/toolbar:whitespace-normal')
+    expect(text.parentElement).toHaveClass('@max-md/toolbar:flex-wrap')
     // The fix stays a button that keeps its size, and it works.
     const fix = screen.getByRole('button', { name: 'severity' })
     expect(status.contains(fix)).toBe(true)
@@ -398,7 +520,8 @@ describe('the list search field Query mode', () => {
     expect(query()).toHaveAttribute('aria-pressed', 'true')
     expect(box().value).toBe('practice!=compliance severity=critical state=open (severity=bogus)')
     expect(box()).toHaveAttribute('aria-invalid', 'true')
-    expect(screen.getByText(/Column 11\./)).toBeTruthy()
+    // A problem never carries a column number.
+    expect(screen.queryByText(/Column \d+/)).toBeNull()
   })
 
   it('switching to Query mode by hand checks nothing more and takes the focus', async () => {

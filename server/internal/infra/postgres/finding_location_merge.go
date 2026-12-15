@@ -207,7 +207,7 @@ func (r *LocationMergeRepository) listCandidates(ctx context.Context, q location
 	var out []mergeCandidate
 	for rows.Next() {
 		var c mergeCandidate
-		if err := rows.Scan(&c.id, &c.assetID, &c.assetName, &c.status, &c.closure, &c.verification, &c.resolution, &c.cve,
+		if err := scanNullAsZero(rows, &c.id, &c.assetID, &c.assetName, &c.status, &c.closure, &c.verification, &c.resolution, &c.cve,
 			&c.productID, &c.versionID, &c.version, &c.linkLocation, &c.evidence, &c.fingerprint, &c.assignee, &c.transport,
 			&c.port, &c.created, &c.sla); err != nil {
 			return nil, fmt.Errorf("scan version-match finding: %w", err)

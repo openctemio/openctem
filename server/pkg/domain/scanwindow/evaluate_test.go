@@ -314,6 +314,25 @@ func TestPolicySource(t *testing.T) {
 	}
 }
 
+// A blackout whose stored windows could not be read (read back empty) stays
+// in force: it must not turn into "no blackout".
+func TestPolicySource_UnreadableFailsClosed(t *testing.T) {
+	now := utc("2026-10-07T10:00:00Z")
+	p, err := NewPolicy(shared.NewID(), Spec{Name: "freeze", Kind: KindBlackout, MinTier: 1, Timezone: "UTC",
+		Slots: []Slot{{Days: weekdays, Start: "00:00", End: "01:00"}}, Enabled: true}, nil, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.Slots, p.Unreadable = nil, true
+	s := PolicySource(p)
+	if !s.Broken {
+		t.Fatal("an unreadable policy must make its source fail closed")
+	}
+	if d := Decide([]Source{s}, 1, now); d.Open {
+		t.Fatalf("an unreadable blackout let scanning through: %+v", d)
+	}
+}
+
 func TestOverrides(t *testing.T) {
 	now := utc("2026-10-07T10:00:00Z")
 	tenant := shared.NewID()

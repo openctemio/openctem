@@ -5,10 +5,12 @@ import { useForm } from 'react-hook-form'
 import { zodResolver } from '@hookform/resolvers/zod'
 import { Loader2, Settings, Eye, EyeOff } from 'lucide-react'
 import { toast } from 'sonner'
+import { azureOrganizationMissing, getScmOrganization } from '../lib/azure-organization'
 import { useTranslation } from '@/context/i18n-provider'
 import { z } from 'zod'
 
 import { Button } from '@/components/ui/button'
+import { IconButton } from '@/components/ui/icon-button'
 import {
   Dialog,
   DialogContent,
@@ -33,26 +35,13 @@ import { Input } from '@/components/ui/input'
 import { ProviderIcon } from './provider-icon'
 import type { Integration } from '@/features/integrations'
 import type { SCMConnection } from '@/features/repositories/types/repository.types'
-import { SCM_PROVIDER_LABELS } from '@/features/assets/types/asset.types'
+import { providerLabel } from '@/lib/provider-label'
 import {
   useUpdateIntegrationApi,
   useTestIntegrationApi,
   invalidateSCMIntegrationsCache,
 } from '@/features/integrations'
 import { getErrorMessage } from '@/lib/api/error-handler'
-
-// Helper to get scmOrganization from either Integration or SCMConnection
-function getScmOrganization(connection: Integration | SCMConnection): string {
-  // SCMConnection uses camelCase
-  if ('scmOrganization' in connection && connection.scmOrganization) {
-    return connection.scmOrganization
-  }
-  // Integration uses scm_extension
-  if ('scm_extension' in connection && connection.scm_extension?.scm_organization) {
-    return connection.scm_extension.scm_organization
-  }
-  return ''
-}
 
 const editConnectionSchema = z.object({
   name: z.string().min(1, 'Name is required').max(100, 'Name must be less than 100 characters'),
@@ -112,6 +101,16 @@ export function EditConnectionDialog({
   }, [open, connection, form])
 
   const onSubmit = async (data: EditConnectionFormData) => {
+    if (azureOrganizationMissing(connection.provider, data.scmOrganization)) {
+      form.setError('scmOrganization', {
+        message: t(
+          'scmConnections.field.organizationRequired',
+          'Enter the Azure DevOps organization: the name in dev.azure.com/<organization>.'
+        ),
+      })
+      form.setFocus('scmOrganization')
+      return
+    }
     try {
       // Only include fields that have changed
       const updateData: { name?: string; credentials?: string; scm_organization?: string } = {}
@@ -204,8 +203,7 @@ export function EditConnectionDialog({
           </DialogTitle>
           <DialogDescription className="flex items-center gap-2">
             <ProviderIcon provider={connection.provider} className="h-4 w-4" />
-            {SCM_PROVIDER_LABELS[connection.provider as keyof typeof SCM_PROVIDER_LABELS] ||
-              connection.provider}
+            {providerLabel(connection.provider)}
           </DialogDescription>
         </DialogHeader>
 
@@ -246,7 +244,12 @@ export function EditConnectionDialog({
                 render={({ field }) => (
                   <FormItem>
                     <FormLabel>
-                      {t('scmConnections.field.organization', 'Organization or group (optional)')}
+                      {connection.provider === 'azure_devops'
+                        ? t('scmConnections.field.organizationAzure', 'Organization')
+                        : t(
+                            'scmConnections.field.organization',
+                            'Organization or group (optional)'
+                          )}
                     </FormLabel>
                     <FormControl>
                       <Input
@@ -258,10 +261,15 @@ export function EditConnectionDialog({
                       />
                     </FormControl>
                     <FormDescription>
-                      {t(
-                        'scmConnections.field.organizationHelp',
-                        'Limit repositories to a specific organization or group'
-                      )}
+                      {connection.provider === 'azure_devops'
+                        ? t(
+                            'scmConnections.field.organizationAzureHelp',
+                            'Required. Azure DevOps lists repositories inside one organization: the name in dev.azure.com/<organization>.'
+                          )
+                        : t(
+                            'scmConnections.field.organizationHelp',
+                            'Limit repositories to a specific organization or group'
+                          )}
                     </FormDescription>
                     <FormMessage />
                   </FormItem>
@@ -288,7 +296,12 @@ export function EditConnectionDialog({
                           className="pe-10"
                           {...field}
                         />
-                        <Button
+                        <IconButton
+                          label={
+                            showToken
+                              ? t('common.secret.hide', 'Hide value')
+                              : t('common.secret.show', 'Show value')
+                          }
                           type="button"
                           variant="ghost"
                           size="icon-sm"
@@ -300,7 +313,7 @@ export function EditConnectionDialog({
                           ) : (
                             <Eye className="h-4 w-4 text-muted-foreground" />
                           )}
-                        </Button>
+                        </IconButton>
                       </div>
                     </FormControl>
                     <FormDescription>

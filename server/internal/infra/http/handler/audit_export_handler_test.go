@@ -244,3 +244,26 @@ func TestAuditExport_IsAudited(t *testing.T) {
 		t.Fatal("the export listed its own event")
 	}
 }
+
+// The export keeps what the list shows: the message and the metadata, so a
+// reader of the file knows which member and which campaign a row is about.
+func TestAuditExportCSVRow_KeepsMessageAndMetadata(t *testing.T) {
+	l := exportTestRow("Campaign A", "")
+	l.WithMessage("Changed role of member@example.com in campaign Campaign A: reviewer → tester").WithMetadata("new_role", "tester")
+	row := auditExportCSVRow(l)
+	if len(row) != len(auditExportHeader) {
+		t.Fatalf("row has %d cells, header %d", len(row), len(auditExportHeader))
+	}
+	idx := func(name string) int {
+		for i, h := range auditExportHeader {
+			if h == name {
+				return i
+			}
+		}
+		t.Fatalf("no %s column", name)
+		return -1
+	}
+	if !strings.Contains(row[idx(auditExportMessageColumn)], "member@example.com") || !strings.Contains(row[idx("metadata")], `"new_role":"tester"`) {
+		t.Fatalf("message/metadata lost: %q / %q", row[idx(auditExportMessageColumn)], row[idx("metadata")])
+	}
+}

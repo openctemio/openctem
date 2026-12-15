@@ -1,10 +1,11 @@
 'use client'
 
-import { useState, type FormEvent } from 'react'
+import { useState, type FormEvent, type ReactNode } from 'react'
 import { useRouter } from 'next/navigation'
 import { Loader2 } from 'lucide-react'
 
 import { EntryActions, EntryBanner, EntryCard, EntryHeader } from '@/components/entry'
+import Link from '@/components/link'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
@@ -29,14 +30,26 @@ export function DeviceCodeView() {
   const { currentTenant } = useTenant()
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<ReactNode>(null)
+  // Whether the last edit held characters the field left out.
+  const [dropped, setDropped] = useState(false)
 
   const normalized = normalizeUserCode(code)
 
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
     if (!normalized) {
-      setError(t('mcp.device.malformed', 'Enter the 8 characters your terminal shows.'))
+      // The field leaves out characters a code never has (vowels, digits).
+      // Someone who typed such a code typed a wrong one, not a short one:
+      // do not answer "enter the 8 characters" to the 8 they entered.
+      setError(
+        dropped
+          ? t(
+              'mcp.device.invalid',
+              'This code is not valid. Check the code your terminal shows; a code works once and expires after 10 minutes.'
+            )
+          : t('mcp.device.malformed', 'Enter the 8 characters your terminal shows.')
+      )
       focusFirstInvalid(e.currentTarget)
       return
     }
@@ -50,11 +63,19 @@ export function DeviceCodeView() {
       if (status === 429) {
         setError(t('mcp.device.tooMany', 'Too many attempts. Wait a minute and try again.'))
       } else if (status === 403) {
+        // The API refuses for either switch with one answer; name both and
+        // where they are, so a member knows whom to ask and an
+        // administrator where to go.
         setError(
-          t(
-            'mcp.device.disabled',
-            'Your organization does not allow signing a terminal in with a code.'
-          )
+          <>
+            {t(
+              'mcp.device.disabled',
+              'Your organization does not let a terminal connect: AI assistants are off, or terminal sign-in with a code is. An administrator can turn them on.'
+            )}{' '}
+            <Link href="/settings/mcp" className="underline underline-offset-4">
+              {t('mcp.device.disabledLink', 'AI assistant settings')}
+            </Link>
+          </>
         )
       } else {
         setError(
@@ -83,7 +104,12 @@ export function DeviceCodeView() {
           <Input
             id="device-user-code"
             value={code}
-            onChange={(e) => setCode(formatUserCodeInput(e.target.value))}
+            onChange={(e) => {
+              const next = formatUserCodeInput(e.target.value)
+              const typed = e.target.value.replace(/[\s-]/g, '').length
+              setDropped(typed > next.replace('-', '').length)
+              setCode(next)
+            }}
             placeholder="XXXX-XXXX"
             autoComplete="off"
             autoCapitalize="characters"

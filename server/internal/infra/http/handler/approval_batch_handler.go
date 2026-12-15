@@ -5,6 +5,7 @@ package handler
 // /approvals/batches.
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -20,6 +21,7 @@ import (
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
+	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
 // TaskExceptionRequest asks for one exception over a task's open findings.
@@ -65,26 +67,39 @@ type GroupExceptionPreviewResponse struct {
 
 // ApprovalBatchResponse is a group exception.
 type ApprovalBatchResponse struct {
-	ID                 string  `json:"id"`
-	SourceType         string  `json:"source_type"`
-	SourceID           string  `json:"source_id"`
-	SourceTitle        string  `json:"source_title,omitempty"`
-	RequestedStatus    string  `json:"requested_status"`
-	ClosureReason      string  `json:"closure_reason"`
-	Justification      string  `json:"justification"`
-	ExpiresAt          *string `json:"expires_at,omitempty"`
-	RequestedBy        string  `json:"requested_by,omitempty"`
-	Tier               string  `json:"tier" enums:"peer,security,dual"`
-	RiskClass          string  `json:"risk_class"`
-	ApprovalsRequired  int     `json:"approvals_required"`
-	ApprovalsCollected int     `json:"approvals_collected"`
-	Status             string  `json:"status"`
-	DecideBy           string  `json:"decide_by"`
-	MemberCount        int     `json:"member_count"`
-	DecidedBy          *string `json:"decided_by,omitempty"`
-	DecidedAt          *string `json:"decided_at,omitempty"`
-	RejectionReason    string  `json:"rejection_reason,omitempty"`
-	CreatedAt          string  `json:"created_at"`
+	ID              string  `json:"id"`
+	SourceType      string  `json:"source_type"`
+	SourceID        string  `json:"source_id"`
+	SourceTitle     string  `json:"source_title,omitempty"`
+	RequestedStatus string  `json:"requested_status"`
+	ClosureReason   string  `json:"closure_reason"`
+	Justification   string  `json:"justification"`
+	ExpiresAt       *string `json:"expires_at,omitempty"`
+	RequestedBy     string  `json:"requested_by,omitempty"`
+	// RequestedByName is the requester's display name, named only while they
+	// are a current member of this organization (empty reads "Former member").
+	RequestedByName    string `json:"requested_by_name,omitempty"`
+	Tier               string `json:"tier" enums:"peer,security,dual"`
+	RiskClass          string `json:"risk_class"`
+	ApprovalsRequired  int    `json:"approvals_required"`
+	ApprovalsCollected int    `json:"approvals_collected"`
+	Status             string `json:"status"`
+	DecideBy           string `json:"decide_by"`
+	MemberCount        int    `json:"member_count"`
+	// PendingCount: the members still waiting for the decision (a member left
+	// out or canceled is not counted); member_count keeps every member.
+	PendingCount int `json:"pending_count"`
+	// ApprovedCount, LeftOutCount and SkippedCount: the members by their own
+	// outcome, so a decided group lists what it did (1 approved, 2 left
+	// out). LeftOutCount is every member of a rejected group; SkippedCount
+	// changed meanwhile and was canceled.
+	ApprovedCount   int     `json:"approved_count"`
+	LeftOutCount    int     `json:"left_out_count"`
+	SkippedCount    int     `json:"skipped_count"`
+	DecidedBy       *string `json:"decided_by,omitempty"`
+	DecidedAt       *string `json:"decided_at,omitempty"`
+	RejectionReason string  `json:"rejection_reason,omitempty"`
+	CreatedAt       string  `json:"created_at"`
 	// SelfApprovalAvailable (list and read): the caller requested this
 	// pending group and is the organization's only active person and its
 	// owner, so they may approve it themselves
@@ -116,7 +131,8 @@ func toApprovalBatchResponse(b *vulnerability.ApprovalBatch) ApprovalBatchRespon
 		RequestedStatus: string(b.RequestedStatus), ClosureReason: b.ClosureReason.String(), Justification: b.Justification,
 		ExpiresAt: rfc3339Ptr(b.ExpiresAt), RequestedBy: b.RequestedBy.StringOrEmpty(), Tier: b.Tier, RiskClass: b.RiskClass,
 		ApprovalsRequired: b.RequiredApprovals, ApprovalsCollected: b.ApprovalsCollected, Status: string(b.Status),
-		DecideBy: b.DecideBy.UTC().Format(time.RFC3339), MemberCount: b.MemberCount, DecidedAt: rfc3339Ptr(b.DecidedAt),
+		DecideBy: b.DecideBy.UTC().Format(time.RFC3339), MemberCount: b.MemberCount, PendingCount: b.PendingMembers, DecidedAt: rfc3339Ptr(b.DecidedAt),
+		ApprovedCount: b.ApprovedMembers, LeftOutCount: b.RejectedMembers, SkippedCount: b.CanceledMembers,
 		RejectionReason: b.RejectionReason, CreatedAt: b.CreatedAt.UTC().Format(time.RFC3339),
 	}
 	if b.DecidedBy != nil {
@@ -270,10 +286,14 @@ func (h *VulnerabilityHandler) ListApprovalBatches(w http.ResponseWriter, r *htt
 		return
 	}
 	selfOK := h.batchSelfApprovalFor(r, res.Data)
+	names := h.batchRequesterNames(r.Context(), tid, res.Data)
 	items := make([]ApprovalBatchResponse, 0, len(res.Data))
 	for _, b := range res.Data {
 		item := toApprovalBatchResponse(b)
 		item.SelfApprovalAvailable = selfOK(b)
+		if !b.RequestedBy.IsZero() {
+			item.RequestedByName = names[b.RequestedBy.String()]
+		}
 		items = append(items, item)
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"data": items, "total": res.Total, "page": res.Page, "per_page": res.PerPage})
@@ -319,6 +339,9 @@ func (h *VulnerabilityHandler) GetApprovalBatch(w http.ResponseWriter, r *http.R
 func (h *VulnerabilityHandler) batchDetailResponse(r *http.Request, b *vulnerability.ApprovalBatch, members []vulnerability.ApprovalBatchMember) ApprovalBatchResponse {
 	out := toApprovalBatchResponse(b)
 	out.SelfApprovalAvailable = h.batchSelfApprovalFor(r, []*vulnerability.ApprovalBatch{b})(b)
+	if !b.RequestedBy.IsZero() {
+		out.RequestedByName = h.batchRequesterNames(r.Context(), b.TenantID, []*vulnerability.ApprovalBatch{b})[b.RequestedBy.String()]
+	}
 	out.Members = make([]ApprovalBatchMemberResponse, 0, len(members))
 	for _, m := range members {
 		out.Members = append(out.Members, ApprovalBatchMemberResponse{
@@ -327,6 +350,36 @@ func (h *VulnerabilityHandler) batchDetailResponse(r *http.Request, b *vulnerabi
 		})
 	}
 	return out
+}
+
+// batchRequesterNames names the people who asked for these groups, from the
+// organization's current members only (the same rule as the approvals list).
+// Best effort: without names the rows read "Former member".
+func (h *VulnerabilityHandler) batchRequesterNames(ctx context.Context, tid shared.ID, batches []*vulnerability.ApprovalBatch) map[string]string {
+	if h.memberNames == nil || len(batches) == 0 {
+		return nil
+	}
+	seen := make(map[string]struct{}, len(batches))
+	ids := make([]string, 0, len(batches))
+	for _, b := range batches {
+		if b.RequestedBy.IsZero() {
+			continue
+		}
+		id := b.RequestedBy.String()
+		if _, dup := seen[id]; !dup {
+			seen[id] = struct{}{}
+			ids = append(ids, id)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	names, err := h.memberNames.MemberNames(ctx, tid, ids)
+	if err != nil {
+		h.logger.Warn("group exceptions: name requesters", "error", logger.SanitizeError(err))
+		return nil
+	}
+	return names
 }
 
 // batchSelfApprovalFor answers, per group, whether the caller may approve

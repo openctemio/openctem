@@ -256,6 +256,7 @@ export default function ValidationOverviewPage() {
             onRetry={() => void retryCoverage()}
           />
         ) : null}
+        {/* metric-error-ok: each tile shows its own dash when its read fails (no count, or coverageError) */}
         <MetricStrip items={metrics} loading={coverageLoading} />
         <WaitingForYou items={waiting} starts={starts} />
         <ModulesOffHint modules={off} />

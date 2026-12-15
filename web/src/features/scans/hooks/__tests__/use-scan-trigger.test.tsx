@@ -185,16 +185,9 @@ describe('useScanTrigger', () => {
 
   // A refused run start said only what was wrong ("No target of scan ... is
   // authorized") and not what to do; its code now brings the fix.
-  // A code with its own error text (SCAN_APPROVAL_REQUIRED) shows that text as
-  // the title; the others keep the server's message.
   it.each([
     ['ALL_TARGETS_UNCONFIRMED', 'Scoping', 'refused'],
     ['NO_COMPATIBLE_TARGETS', 'Pick a scanner', 'refused'],
-    [
-      'SCAN_APPROVAL_REQUIRED',
-      'Submit it for approval',
-      'This scan needs an approval before it runs. Submit the scan for approval from Scans, or start an emergency run.',
-    ],
   ])('says what to do about a %s refusal', async (code, fix, title) => {
     const { toast } = await import('sonner')
     getMock.mockRejectedValue(notFound)
@@ -204,6 +197,29 @@ describe('useScanTrigger', () => {
     const call = vi.mocked(toast.error).mock.calls.at(-1)
     expect(call?.[0]).toBe(title)
     expect(String((call?.[1] as { description?: string })?.description)).toContain(fix)
+  })
+
+  // A code with its own error text shows that text as the title, and that
+  // sentence already says what happens next: one sentence, never the same
+  // thing twice ("It runs once an approver approves it" in title and line).
+  it.each([
+    [
+      'SCAN_APPROVAL_REQUIRED',
+      'This scan needs an approval before it runs. Submit the scan for approval from Scans, or start an emergency run.',
+    ],
+    [
+      'SCAN_APPROVAL_PENDING',
+      'This scan is waiting for approval. It runs once an approver approves it.',
+    ],
+  ])('a worded %s refusal is one sentence with no repeated hint', async (code, title) => {
+    const { toast } = await import('sonner')
+    getMock.mockRejectedValue(notFound)
+    postMock.mockRejectedValue(new ApiClientError('this scan is waiting', code, 403))
+    render(<Harness />)
+    await triggerAndConfirm()
+    const call = vi.mocked(toast.error).mock.calls.at(-1)
+    expect(call?.[0]).toBe(title)
+    expect((call?.[1] as { description?: string })?.description).toBeUndefined()
   })
 
   it('adds no hint for a code without one', async () => {

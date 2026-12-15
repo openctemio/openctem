@@ -94,7 +94,7 @@ func (r *GroupRepository) GetByTenantAndID(ctx context.Context, tenantID, id sha
 	query := `
 		SELECT id, tenant_id, name, slug, description, group_type,
 			   external_id, external_source, settings, notification_config,
-			   metadata, is_active, created_at, updated_at
+			   metadata, COALESCE(is_active, false) AS is_active, created_at, updated_at
 		FROM groups
 		WHERE tenant_id = $1 AND id = $2
 	`
@@ -107,7 +107,7 @@ func (r *GroupRepository) GetBySlug(ctx context.Context, tenantID shared.ID, slu
 	query := `
 		SELECT id, tenant_id, name, slug, description, group_type,
 			   external_id, external_source, settings, notification_config,
-			   metadata, is_active, created_at, updated_at
+			   metadata, COALESCE(is_active, false) AS is_active, created_at, updated_at
 		FROM groups
 		WHERE tenant_id = $1 AND slug = $2
 	`
@@ -269,7 +269,7 @@ func (r *GroupRepository) ListByIDs(ctx context.Context, ids []shared.ID) ([]*gr
 	query := fmt.Sprintf(`
 		SELECT id, tenant_id, name, slug, description, group_type,
 			   external_id, external_source, settings, notification_config,
-			   metadata, is_active, created_at, updated_at
+			   metadata, COALESCE(is_active, false) AS is_active, created_at, updated_at
 		FROM groups
 		WHERE id IN (%s)
 	`, strings.Join(placeholders, ", "))
@@ -297,7 +297,7 @@ func (r *GroupRepository) GetByExternalID(ctx context.Context, tenantID shared.I
 	query := `
 		SELECT id, tenant_id, name, slug, description, group_type,
 			   external_id, external_source, settings, notification_config,
-			   metadata, is_active, created_at, updated_at
+			   metadata, COALESCE(is_active, false) AS is_active, created_at, updated_at
 		FROM groups
 		WHERE tenant_id = $1 AND external_source = $2 AND external_id = $3
 	`
@@ -343,7 +343,7 @@ func (r *GroupRepository) AddMember(ctx context.Context, member *group.Member) e
 // GetMember retrieves a member by group and user ID.
 func (r *GroupRepository) GetMember(ctx context.Context, groupID, userID shared.ID) (*group.Member, error) {
 	query := `
-		SELECT group_id, user_id, role, joined_at, added_by, expires_at, COALESCE(expiry_reason, '')
+		SELECT group_id, user_id, COALESCE(role, 'member') AS role, joined_at, added_by, expires_at, COALESCE(expiry_reason, '')
 		FROM group_members
 		WHERE group_id = $1 AND user_id = $2
 	`
@@ -404,7 +404,7 @@ func (r *GroupRepository) RemoveMember(ctx context.Context, groupID, userID shar
 // ListMembers lists all members of a group.
 func (r *GroupRepository) ListMembers(ctx context.Context, groupID shared.ID) ([]*group.Member, error) {
 	query := `
-		SELECT group_id, user_id, role, joined_at, added_by, expires_at, COALESCE(expiry_reason, '')
+		SELECT group_id, user_id, COALESCE(role, 'member') AS role, joined_at, added_by, expires_at, COALESCE(expiry_reason, '')
 		FROM group_members
 		WHERE group_id = $1
 		ORDER BY joined_at ASC
@@ -447,7 +447,7 @@ func (r *GroupRepository) ListMembersWithUserInfo(ctx context.Context, groupID s
 
 	query := `
 		SELECT
-			gm.group_id, gm.user_id, gm.role, gm.joined_at, gm.added_by,
+			gm.group_id, gm.user_id, COALESCE(gm.role, 'member') AS role, gm.joined_at, gm.added_by,
 			u.email, u.name, u.avatar_url, u.last_login_at,
 			COALESCE(ab.name, ab.email, '') AS added_by_name,
 			gm.expires_at, COALESCE(gm.expiry_reason, ''),
@@ -483,7 +483,7 @@ func (r *GroupRepository) ListMembersWithUserInfo(ctx context.Context, groupID s
 			external, service              bool
 		)
 
-		if err := rows.Scan(
+		if err := scanNullAsZero(rows,
 			&groupIDStr, &userIDStr, &roleStr, &joinedAt, &addedByStr,
 			&email, &name, &avatarURL, &lastLoginAt,
 			&addedByName, &expiresAt, &expiryReason,
@@ -651,8 +651,8 @@ func (r *GroupRepository) ListGroupsByUser(ctx context.Context, tenantID, userID
 		SELECT
 			g.id, g.tenant_id, g.name, g.slug, g.description, g.group_type,
 			g.external_id, g.external_source, g.settings, g.notification_config,
-			g.metadata, g.is_active, g.created_at, g.updated_at,
-			gm.role
+			g.metadata, COALESCE(g.is_active, false) AS is_active, g.created_at, g.updated_at,
+			COALESCE(gm.role, 'member') AS role
 		FROM groups g
 		INNER JOIN group_members gm ON g.id = gm.group_id
 		WHERE g.tenant_id = $1 AND gm.user_id = $2 AND g.is_active = true
@@ -677,7 +677,7 @@ func (r *GroupRepository) ListGroupsByUser(ctx context.Context, tenantID, userID
 			roleStr                                      string
 		)
 
-		err := rows.Scan(
+		err := scanNullAsZero(rows,
 			&idStr, &tenantIDStr, &name, &slug, &description, &groupTypeStr,
 			&externalID, &externalSource, &settingsJSON, &notifConfigJSON,
 			&metadataJSON, &isActive, &createdAt, &updatedAt,
@@ -806,7 +806,7 @@ func (r *GroupRepository) buildListQuery(tenantID shared.ID, filter group.ListFi
 	query := fmt.Sprintf(`
 		SELECT id, tenant_id, name, slug, description, group_type,
 			   external_id, external_source, settings, notification_config,
-			   metadata, is_active, created_at, updated_at
+			   metadata, COALESCE(is_active, false) AS is_active, created_at, updated_at
 		FROM groups
 		WHERE %s
 		ORDER BY %s %s
@@ -828,7 +828,7 @@ func (r *GroupRepository) scanGroup(row *sql.Row) (*group.Group, error) {
 		createdAt, updatedAt                         time.Time
 	)
 
-	err := row.Scan(
+	err := scanNullAsZero(row,
 		&idStr, &tenantIDStr, &name, &slug, &description, &groupTypeStr,
 		&externalID, &externalSource, &settingsJSON, &notifConfigJSON,
 		&metadataJSON, &isActive, &createdAt, &updatedAt,
@@ -857,7 +857,7 @@ func (r *GroupRepository) scanGroupRow(rows *sql.Rows) (*group.Group, error) {
 		createdAt, updatedAt                         time.Time
 	)
 
-	err := rows.Scan(
+	err := scanNullAsZero(rows,
 		&idStr, &tenantIDStr, &name, &slug, &description, &groupTypeStr,
 		&externalID, &externalSource, &settingsJSON, &notifConfigJSON,
 		&metadataJSON, &isActive, &createdAt, &updatedAt,
@@ -925,7 +925,7 @@ func (r *GroupRepository) scanMember(row *sql.Row) (*group.Member, error) {
 		expiryReason                   string
 	)
 
-	err := row.Scan(&groupIDStr, &userIDStr, &roleStr, &joinedAt, &addedByStr, &expiresAt, &expiryReason)
+	err := scanNullAsZero(row, &groupIDStr, &userIDStr, &roleStr, &joinedAt, &addedByStr, &expiresAt, &expiryReason)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, group.ErrMemberNotFound
@@ -959,7 +959,7 @@ func (r *GroupRepository) scanMemberRow(rows *sql.Rows) (*group.Member, error) {
 		expiryReason                   string
 	)
 
-	err := rows.Scan(&groupIDStr, &userIDStr, &roleStr, &joinedAt, &addedByStr, &expiresAt, &expiryReason)
+	err := scanNullAsZero(rows, &groupIDStr, &userIDStr, &roleStr, &joinedAt, &addedByStr, &expiresAt, &expiryReason)
 	if err != nil {
 		return nil, fmt.Errorf("failed to scan member: %w", err)
 	}

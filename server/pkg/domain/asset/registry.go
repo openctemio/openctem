@@ -1,5 +1,7 @@
 package asset
 
+import "strings"
+
 // The asset type registry (RFC-042 §6.3, docs/rfcs/RFC-042-asset-inventory-v2.md).
 //
 // Every asset type is declared once, in server/configs/asset-types.yaml. The
@@ -390,4 +392,28 @@ type TypeInput struct {
 	SubType    string
 	Provider   Provider
 	Attributes map[string]string
+}
+
+// properTypeWords keep their capital inside a sentence.
+// properNounKubernetes is a proper name in type labels.
+const properNounKubernetes = "Kubernetes"
+
+var properTypeWords = map[string]bool{properNounKubernetes: true}
+
+// TypeWords is an asset type as it reads inside an English sentence: the
+// registry label in lower case, acronyms and proper names kept ("IP address",
+// "HTTP service", "Kubernetes cluster"). An unknown type reads as its words.
+func TypeWords(t AssetType) string {
+	d, ok := LookupType(t)
+	if !ok || d.Label == "" {
+		return strings.Join(strings.Fields(strings.ReplaceAll(string(t), "_", " ")), " ")
+	}
+	words := strings.Fields(d.Label)
+	for i, w := range words {
+		if properTypeWords[w] || strings.ToUpper(w) == w {
+			continue
+		}
+		words[i] = strings.ToLower(w)
+	}
+	return strings.Join(words, " ")
 }

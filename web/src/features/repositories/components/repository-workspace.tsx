@@ -707,6 +707,7 @@ function OverviewTab({
   branches,
   findings,
   activities,
+  error,
   onScan,
   onOpenTab,
 }: {
@@ -714,6 +715,8 @@ function OverviewTab({
   branches: BranchDetail[]
   findings: FindingDetail[]
   activities: ActivityLog[]
+  /** The failed read behind the figures (findings or branches), if any. */
+  error?: unknown
   onScan?: () => void
   /** Opens another tab of the workspace (a figure's list). */
   onOpenTab?: (tab: 'findings' | 'branches') => void
@@ -769,6 +772,7 @@ function OverviewTab({
       )}
       {/* Key figures: the shared metric strip, each number opening the tab it counts. */}
       <MetricStrip
+        error={error}
         items={[
           {
             key: 'critical-high',
@@ -1996,6 +2000,7 @@ function SettingsTab({ repository, onDelete }: { repository: Repository; onDelet
                   <GitBranch className="h-3 w-3" />
                   {pattern}
                   <button
+                    aria-label={t('common.removeNamed', 'Remove {name}', { name: pattern })}
                     className="ms-1 hover:text-destructive"
                     onClick={() => handleRemovePattern(pattern)}
                   >
@@ -2236,9 +2241,11 @@ export function RepositoryWorkspace({ repositoryId }: { repositoryId: string }) 
 
   // Fetch branches from API — skipped entirely when the `branches` module is
   // disabled (endpoint would 403 MODULE_NOT_ENABLED).
-  const { data: branchesData, isLoading: _branchesLoading } = useRepositoryBranches(
-    repositoryData && branchesEnabled ? repositoryId : null
-  )
+  const {
+    data: branchesData,
+    isLoading: _branchesLoading,
+    error: branchesError,
+  } = useRepositoryBranches(repositoryData && branchesEnabled ? repositoryId : null)
 
   // Transform API response to RepositoryView
   const repository = useMemo(() => {
@@ -2248,7 +2255,7 @@ export function RepositoryWorkspace({ repositoryId }: { repositoryId: string }) 
 
   // This repository's findings, once the repository has loaded. (Passing no
   // filters instead would fetch the tenant's unfiltered first page.)
-  const { data: findingsData } = useFindingsApi(
+  const { data: findingsData, error: findingsError } = useFindingsApi(
     { asset_id: repositoryId, per_page: 20 },
     { enabled: !!repositoryData }
   )
@@ -2587,6 +2594,10 @@ export function RepositoryWorkspace({ repositoryId }: { repositoryId: string }) 
               branches={branches}
               findings={findings}
               activities={activities}
+              error={
+                (findingsError && !findingsData ? findingsError : undefined) ??
+                (branchesError && !branchesData ? branchesError : undefined)
+              }
               onScan={() => setShowScanDialog(true)}
               onOpenTab={(tab) => {
                 if (tab !== 'branches' || branchesEnabled) setActiveTab(tab)

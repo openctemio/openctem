@@ -1,0 +1,7 @@
+{
+  "dialog": {
+    "show": "Show the command",
+    "steps": ["What will this sensor scan?", "Add sensor"],
+    "count": 3
+  }
+}

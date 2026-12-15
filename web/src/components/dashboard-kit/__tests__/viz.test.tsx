@@ -423,10 +423,10 @@ describe('ItemsViz row grid', () => {
       />
     )
     expect(screen.getAllByTestId('items-severity-dot')).toHaveLength(3)
-    expect(screen.getAllByText('No due date')).toHaveLength(2)
+    expect(screen.getAllByTitle('No due date')).toHaveLength(2)
     const odd = screen.getByRole('link', { name: /Odd/ })
     expect(within(odd).getByText('Unknown')).toBeInTheDocument()
     const bare = screen.getByRole('link', { name: /Bare/ })
-    expect(within(bare).getByText('Info')).toBeInTheDocument()
+    expect(within(bare).getByText('Informational')).toBeInTheDocument()
   })
 })

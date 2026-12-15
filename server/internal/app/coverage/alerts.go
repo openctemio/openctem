@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/notifymsg"
+
 	"github.com/openctemio/openctem/server/internal/app/outbox"
 	"github.com/openctemio/openctem/server/internal/metrics"
 	covdom "github.com/openctemio/openctem/server/pkg/domain/coverage"
@@ -103,22 +105,24 @@ func (s *Service) detect(ctx context.Context, tenantID shared.ID, rules []covdom
 // it reaches integrations and in-app notifications verbatim, with counts
 // and capability names only (never a host name).
 func describeCondition(c covdom.AlertCondition) (title, body string) {
+	name := covdom.CapabilityName(c.Capability)
+	assets := notifymsg.Counted(c.Count, "asset", "assets")
 	switch c.Kind {
 	case covdom.AlertReadiness:
-		return "Coverage paused: " + c.Capability,
-			fmt.Sprintf("%s is paused on %d assets: %s.", c.Capability, c.Count, covdom.ReadinessText(c.Reason))
+		return "Coverage paused: " + name,
+			fmt.Sprintf("%s is paused on %s: %s.", name, assets, covdom.ReadinessText(c.Reason))
 	case covdom.AlertOutputDrop:
-		return "Coverage: " + c.Capability + " produces nothing",
-			fmt.Sprintf("In the last 24 hours %s ran on %d assets that should have produced output and produced none. The tool may be broken or blocked.", c.Capability, c.Count)
+		return "Coverage: " + name + " produces nothing",
+			fmt.Sprintf("In the last 24 hours %s ran on %s that should have produced output and produced none. The tool may be broken or blocked.", name, assets)
 	case covdom.AlertFailing:
-		return "Coverage: " + c.Capability + " keeps failing",
-			fmt.Sprintf("%s failed %d or more times in a row on %d assets.", c.Capability, covdom.FailingStreak, c.Count)
+		return "Coverage: " + name + " keeps failing",
+			fmt.Sprintf("%s failed %d or more times in a row on %s.", name, covdom.FailingStreak, assets)
 	case covdom.AlertUnreachable:
-		return "Coverage: " + c.Capability + " targets unreachable",
-			fmt.Sprintf("%d assets did not answer %s from your sensors; they are checked again on a widening schedule.", c.Count, c.Capability)
+		return "Coverage: " + name + " targets unreachable",
+			fmt.Sprintf("%s did not answer %s from your sensors; they are checked again on a widening schedule.", assets, name)
 	default:
-		return "Coverage gap: " + c.Capability,
-			fmt.Sprintf("%d assets that need %s have not had it for more than twice its cadence (or never).", c.Count, c.Capability)
+		return "Coverage gap: " + name,
+			fmt.Sprintf("%s that need %s have not had it for more than twice its cadence (or never).", assets, name)
 	}
 }
 
@@ -143,7 +147,7 @@ func describeAlert(send []covdom.AlertCondition) (title, body, url string, msg *
 			url = "/assets"
 		}
 	}
-	return fmt.Sprintf("Coverage: %d changes", len(send)), strings.Join(lines, "\n"), url,
+	return "Coverage: " + notifymsg.Counted(len(send), "change", "changes"), strings.Join(lines, "\n"), url,
 		notificationdom.Lines("coverage.digest", items, "count", len(send))
 }
 

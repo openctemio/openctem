@@ -114,7 +114,9 @@ func (s *VulnerabilityService) GetCVEExposure(ctx context.Context, c FilterCalle
 	if err != nil {
 		return nil, err
 	}
-	out.InCatalog = inCatalog
+	// The CVE corpus is the record the emerging threat page reads: a CVE it
+	// holds is known, even before the vulnerability catalog has a row.
+	out.InCatalog = inCatalog || out.Intel.InCorpus
 	// The EPSS history exists only for CVEs some organization has a finding
 	// of: show it only when the caller has one in scope, never for a CVE id
 	// alone (it would tell one organization what another one runs).

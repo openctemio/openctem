@@ -80,6 +80,8 @@ export interface ApprovalBatch {
   justification: string
   expires_at?: string
   requested_by?: string
+  /** The requester's name while they are a current member (else "Former member"). */
+  requested_by_name?: string
   tier: ApprovalTier
   risk_class: RiskClass
   approvals_required: number
@@ -87,6 +89,19 @@ export interface ApprovalBatch {
   status: ApprovalStatus
   decide_by: string
   member_count: number
+  /**
+   * Members still waiting for the decision: a member left out or canceled is
+   * not counted. member_count keeps every member the group started with.
+   */
+  pending_count?: number
+  /**
+   * The members by their own outcome: a decided group says what it did
+   * (1 approved, 2 left out), not how many it was asked for. left_out_count
+   * is every member of a rejected group; skipped_count changed meanwhile.
+   */
+  approved_count?: number
+  left_out_count?: number
+  skipped_count?: number
   decided_by?: string
   decided_at?: string
   rejection_reason?: string

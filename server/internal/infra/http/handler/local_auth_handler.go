@@ -15,9 +15,12 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/orgdeletion"
 	"github.com/openctemio/openctem/server/internal/config"
 	"github.com/openctemio/openctem/server/internal/infra/http/middleware"
+	"github.com/openctemio/openctem/server/internal/safego"
 	"github.com/openctemio/openctem/server/pkg/apierror"
+	moduledom "github.com/openctemio/openctem/server/pkg/domain/module"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	signupdom "github.com/openctemio/openctem/server/pkg/domain/signup"
+	userdom "github.com/openctemio/openctem/server/pkg/domain/user"
 	"github.com/openctemio/openctem/server/pkg/httpsec"
 	"github.com/openctemio/openctem/server/pkg/logger"
 	"github.com/openctemio/openctem/server/pkg/password"
@@ -208,7 +211,7 @@ func (h *LocalAuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 		u := result.User
 		token := result.VerificationToken
 		duration := h.authConfig.EmailVerificationDuration
-		go func() {
+		safego.Go(h.logger, "auth:verification-email", func() {
 			ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 30*time.Second)
 			defer cancel()
 			if err := h.emailService.SendVerificationEmail(ctx, u.Email(), u.Name(), token, duration); err != nil {
@@ -218,7 +221,7 @@ func (h *LocalAuthHandler) Register(w http.ResponseWriter, r *http.Request) {
 					"error", logger.SanitizeError(err),
 				)
 			}
-		}()
+		})
 	}
 
 	w.Header().Set("Content-Type", "application/json")
@@ -284,6 +287,17 @@ type UserInfo struct {
 	ID    string `json:"id"`
 	Email string `json:"email"`
 	Name  string `json:"name"`
+	// Theme and Language are the account's saved preferences, so the console
+	// applies them on every browser right at sign-in (empty: not set).
+	Theme    string `json:"theme,omitempty"`
+	Language string `json:"language,omitempty"`
+}
+
+// signedInUserInfo is the user block of a completed sign-in: who signed in
+// and their own saved theme and language. Only the signed-in person reads it.
+func signedInUserInfo(u *userdom.User) UserInfo {
+	p := u.Preferences()
+	return UserInfo{ID: u.ID().String(), Email: u.Email(), Name: u.Name(), Theme: p.Theme, Language: p.Language}
 }
 
 // Login handles user login.
@@ -409,9 +423,11 @@ func (h *LocalAuthHandler) writeLoginSuccess(w http.ResponseWriter, r *http.Requ
 		TokenType: "Bearer",
 		ExpiresIn: expiresIn,
 		User: UserInfo{
-			ID:    result.User.ID().String(),
-			Email: result.User.Email(),
-			Name:  result.User.Name(),
+			ID:       result.User.ID().String(),
+			Email:    result.User.Email(),
+			Name:     result.User.Name(),
+			Theme:    result.User.Preferences().Theme,
+			Language: result.User.Preferences().Language,
 		},
 		Tenants:          tenants,
 		SuspendedTenants: suspendedTenants,
@@ -735,6 +751,10 @@ func (h *LocalAuthHandler) RefreshToken(w http.ResponseWriter, r *http.Request) 
 type CreateFirstTeamRequest struct {
 	TeamName string `json:"team_name" validate:"required,min=2,max=100"`
 	TeamSlug string `json:"team_slug" validate:"required,min=3,max=50"`
+	// ModulePresetID is the starting set picked on the form (for example
+	// "vm_essentials" or "minimal"); empty keeps every module on. An unknown
+	// id is refused before anything is created.
+	ModulePresetID string `json:"module_preset_id,omitempty" validate:"omitempty,max=64"`
 	// RefreshToken authenticates the call when sent server-to-server; a
 	// browser uses the refresh_token cookie plus the CSRF pair instead.
 	RefreshToken string `json:"refresh_token,omitempty"`
@@ -750,6 +770,11 @@ type CreateFirstTeamResponse struct {
 	TenantSlug   string `json:"tenant_slug"`
 	TenantName   string `json:"tenant_name"`
 	Role         string `json:"role"`
+	// MFARequired: the organization was created but requires two-factor
+	// authentication from its owner. access_token is empty; the rotated
+	// refresh token keeps the session, and the owner sets the factor up in
+	// place (POST /auth/mfa/enroll/session) before opening the organization.
+	MFARequired bool `json:"mfa_required,omitempty"`
 }
 
 // CreateFirstTeam handles creating the first team for a new user.
@@ -768,6 +793,11 @@ func (h *LocalAuthHandler) CreateFirstTeam(w http.ResponseWriter, r *http.Reques
 		return
 	}
 
+	if req.ModulePresetID != "" && moduledom.FindPreset(req.ModulePresetID) == nil {
+		apierror.BadRequest("Unknown starting set").WriteJSON(w)
+		return
+	}
+
 	refreshToken, ok := h.refreshTokenFrom(w, r, req.RefreshToken)
 	if !ok {
 		return
@@ -778,11 +808,12 @@ func (h *LocalAuthHandler) CreateFirstTeam(w http.ResponseWriter, r *http.Reques
 	}
 
 	result, err := h.authService.CreateFirstTeam(r.Context(), auth.CreateFirstTeamInput{
-		RefreshToken: refreshToken,
-		TeamName:     req.TeamName,
-		TeamSlug:     req.TeamSlug,
-		IPAddress:    getClientIP(r),
-		UserAgent:    r.UserAgent(),
+		RefreshToken:   refreshToken,
+		TeamName:       req.TeamName,
+		TeamSlug:       req.TeamSlug,
+		ModulePresetID: req.ModulePresetID,
+		IPAddress:      getClientIP(r),
+		UserAgent:      r.UserAgent(),
 	})
 	if err != nil {
 		h.handleAuthError(w, err)
@@ -790,9 +821,14 @@ func (h *LocalAuthHandler) CreateFirstTeam(w http.ResponseWriter, r *http.Reques
 	}
 
 	expiresIn := int64(h.authConfig.AccessTokenDuration.Seconds())
+	refreshExpiresAt := result.ExpiresAt.Add(h.authConfig.RefreshTokenDuration)
+	if result.MFARequired {
+		// No access token was minted: the refresh token lives from now.
+		expiresIn = 0
+		refreshExpiresAt = time.Now().Add(h.authConfig.RefreshTokenDuration)
+	}
 
 	// Set new refresh token in httpOnly cookie
-	refreshExpiresAt := result.ExpiresAt.Add(h.authConfig.RefreshTokenDuration)
 	SetRefreshTokenCookie(w, result.RefreshToken, refreshExpiresAt, h.cookieConfig)
 
 	// Set tenant cookie so frontend knows user now has a tenant (JSON format with id, slug, role)
@@ -816,6 +852,7 @@ func (h *LocalAuthHandler) CreateFirstTeam(w http.ResponseWriter, r *http.Reques
 		TenantSlug:   result.Tenant.TenantSlug,
 		TenantName:   result.Tenant.TenantName,
 		Role:         result.Tenant.Role,
+		MFARequired:  result.MFARequired,
 	}
 
 	h.logger.Info("first team created via API",
@@ -1099,7 +1136,7 @@ func (h *LocalAuthHandler) sendResetLinkAsync(r *http.Request, email string) {
 	}
 	ipAddress := getClientIP(r)
 	resetDuration := h.authConfig.PasswordResetDuration
-	go func() {
+	safego.Go(h.logger, "auth:password-reset", func() {
 		// Detach from the request context (which is canceled once we
 		// respond) but keep request-scoped values for tracing.
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 30*time.Second)
@@ -1118,7 +1155,7 @@ func (h *LocalAuthHandler) sendResetLinkAsync(r *http.Request, email string) {
 				"error", logger.SanitizeError(err),
 			)
 		}
-	}()
+	})
 }
 
 // EmailDeliveryAvailable reports whether this server can send email. When it
@@ -1160,7 +1197,7 @@ func (h *LocalAuthHandler) ResendVerification(w http.ResponseWriter, r *http.Req
 	// the response.
 	if h.EmailDeliveryAvailable() {
 		duration := h.authConfig.EmailVerificationDuration
-		go func() {
+		safego.Go(h.logger, "auth:resend-verification", func() {
 			ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), 30*time.Second)
 			defer cancel()
 			res, err := h.authService.ResendVerification(ctx, req.Email)
@@ -1174,7 +1211,7 @@ func (h *LocalAuthHandler) ResendVerification(w http.ResponseWriter, r *http.Req
 			if err := h.emailService.SendVerificationEmail(ctx, req.Email, res.UserName, res.Token, duration); err != nil {
 				h.logger.Error("failed to send verification email", "error", logger.SanitizeError(err))
 			}
-		}()
+		})
 	}
 
 	w.Header().Set("Content-Type", "application/json")

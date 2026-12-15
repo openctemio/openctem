@@ -10,6 +10,7 @@ import useSWR from 'swr'
 import { mutate as globalMutate } from '@/lib/swr-mutate'
 import useSWRMutation from 'swr/mutation'
 import { get, post, del } from '@/lib/api/client'
+import { normalizeApiKeyList } from '@/features/api-keys/lib/normalize-api-key'
 import { useTenant } from '@/context/tenant-provider'
 import type {
   APIKey,
@@ -74,7 +75,7 @@ export function useDeleteServiceAccount() {
 export function useServiceAccountKeys(accountId: string | null) {
   return useSWR<{ data: APIKey[]; total: number }>(
     accountId ? `${serviceAccountKeysUrl(accountId)}?per_page=100` : null,
-    (url: string) => get<{ data: APIKey[]; total: number }>(url)
+    (url: string) => get<{ data: APIKey[]; total: number }>(url).then(normalizeApiKeyList)
   )
 }
 

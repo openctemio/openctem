@@ -109,14 +109,14 @@ describe('OverflowChips', () => {
     render(<OverflowChips label="IP" values={['192.0.2.1', '192.0.2.2', '192.0.2.3']} />)
     expect(screen.getByText('192.0.2.1')).toBeInTheDocument()
     expect(
-      screen.getByRole('button', { name: '2 more IP: 192.0.2.2, 192.0.2.3' })
+      screen.getByRole('button', { name: 'IP, 2 more: 192.0.2.2, 192.0.2.3' })
     ).toHaveTextContent('+2')
   })
 
   it('"+N" opens a list of every hidden value on click (touch and keyboard, not hover only)', async () => {
     render(<OverflowChips label="IP" values={['192.0.2.1', '192.0.2.2', '192.0.2.3']} />)
     expect(screen.queryByText('192.0.2.3')).not.toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /^2 more IP/ }))
+    fireEvent.click(screen.getByRole('button', { name: /^IP, 2 more/ }))
     expect(await screen.findByText('192.0.2.3')).toBeInTheDocument()
     expect(screen.getByText('192.0.2.2')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Copy all' })).toBeInTheDocument()

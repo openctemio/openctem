@@ -98,6 +98,7 @@ import { RelativeTime } from '../relative-time'
 import { PAGE_TITLE_ID } from '../page-header'
 import { TableRefreshBar } from './table-refresh-bar'
 import { bulkSelectColumn, useRangeSelection, type DataTableBulk } from './data-table-selection'
+import { onRowOpenKey, ROW_FOCUS_CLASS, rowTabStop } from './row-open'
 import { BulkActionBar } from '../bulk-action-bar'
 import {
   DEFAULT_TABLE_PAGE_SIZE,
@@ -108,6 +109,7 @@ import {
 import { PhoneMoreFooter } from './phone-more-footer'
 import { isTextCut, syncCutTitle } from './cut-title'
 import { formatNumber } from '@/lib/app-locale'
+import { NameOrUntitled } from '../name-or-untitled'
 import { useSettleSignal } from '../settle-group'
 import {
   knownRowCount,
@@ -508,8 +510,15 @@ const NAME_COLUMN_FLOOR = 'min-w-[min(12rem,36vw)]'
  * and the room left, never by its text: a long title is cut by its ellipsis instead of
  * widening the table past its frame (a one-line, truncating cell still asks
  * for its whole text as its narrowest width).
+ *
+ * A button shrinks to its text, and under that containment its text counts
+ * as nothing: a name drawn as a bare button was laid out 0 px wide (the
+ * Request cell of a group exception at 1440 px was blank). A button that is
+ * the cell's own child therefore takes the cell's width, its text at the
+ * start as a link's would be.
  */
-const NAME_SIZED_BY_FLOOR = '[&>*]:[contain:inline-size]'
+export const NAME_SIZED_BY_FLOOR =
+  '[&>*]:[contain:inline-size] [&>button]:w-full [&>button]:justify-start [&>button]:text-start'
 
 /** Fixed width of the selection column, so the pinned column after it knows its offset. */
 const SELECT_COL_WIDTH = PIN_SELECT_WIDTH
@@ -534,6 +543,9 @@ const STICKY_HEAD_PINNED_CLASS = 'z-[3]'
 /** Soft edge after the start-pinned columns, shown while content is hidden under them. */
 const PINNED_START_EDGE_CLASS =
   "after:pointer-events-none after:absolute after:inset-y-0 after:-end-3 after:w-3 after:bg-gradient-to-r after:from-foreground/10 after:to-transparent after:opacity-0 after:transition-opacity after:content-[''] rtl:after:bg-gradient-to-l group-data-[hidden-start=true]/table:after:opacity-100"
+
+/** A pinned body cell's cut: clipped at its edge, its edge shadow (12 px outside) kept. */
+const PINNED_CUT_CLASS = 'overflow-clip [overflow-clip-margin:0.75rem] text-ellipsis'
 
 /** Soft edge before the end-pinned actions column, shown while content remains to scroll. */
 const PINNED_END_EDGE_CLASS =
@@ -603,8 +615,9 @@ function valueSays(el: Element | null | undefined, titleText: string): boolean {
  * row one line): its text and flex rows do not wrap. Text that is longer
  * than its column ends in an ellipsis; a cell whose content cannot (chips, a
  * time beside a badge) keeps its column at its content width
- * (measure-columns.ts `uncut`). A stacked cell (two lines, StackedCell)
- * keeps its two lines. An owner (a person, a team, an e-mail) is one line
+ * (measure-columns.ts `uncut`). A stacked cell (StackedCell) is one line
+ * too at the default and compact densities (STACKED_CELL_INLINE_CLASS); it
+ * keeps its two lines at the comfortable one. An owner (a person, a team, an e-mail) is one line
  * too: a row of a list is one line (owner 2026-11-30).
  */
 /**
@@ -670,6 +683,35 @@ const ONE_LINE_CELL_CLASS = cn(
   '[&_[data-slot=status-chip]~*]:shrink-[1000] [&_[data-slot=status-lozenge]~*]:shrink-[1000] [&_[data-slot=health-status]~*]:shrink-[1000]'
 )
 
+/**
+ * A StackedCell in a row of the default (40 px) or compact (32 px) density
+ * is one line: its secondary follows the primary, muted, at the note's size,
+ * and gives way first (it takes only the room the primary leaves, basis 0,
+ * ending in its ellipsis with its text in the cell's title), as
+ * `CellNameLine` draws a name and its note (decision D6). Two lines there
+ * sat 1 px from the row's edges (/priority-rules, /settings/teams, console
+ * target mappings). The comfortable (52 px) density has room and keeps the
+ * two lines; a phone card is outside the table frame and keeps them too.
+ * Written out in full: Tailwind only builds the classes it finds as text.
+ * Exported for the test.
+ */
+export const STACKED_CELL_INLINE_CLASS = cn(
+  'in-data-[density=default]:[&_[data-slot=stacked-cell]]:flex in-data-[density=compact]:[&_[data-slot=stacked-cell]]:flex',
+  'in-data-[density=default]:[&_[data-slot=stacked-cell]]:items-baseline in-data-[density=compact]:[&_[data-slot=stacked-cell]]:items-baseline',
+  'in-data-[density=default]:[&_[data-slot=stacked-cell]]:gap-2 in-data-[density=compact]:[&_[data-slot=stacked-cell]]:gap-2',
+  'in-data-[density=default]:[&_[data-slot=stacked-cell-primary]]:min-w-0 in-data-[density=compact]:[&_[data-slot=stacked-cell-primary]]:min-w-0',
+  'in-data-[density=default]:[&_[data-slot=stacked-cell-secondary]]:min-w-0 in-data-[density=compact]:[&_[data-slot=stacked-cell-secondary]]:min-w-0',
+  'in-data-[density=default]:[&_[data-slot=stacked-cell-secondary]]:flex-[1_1_0%] in-data-[density=compact]:[&_[data-slot=stacked-cell-secondary]]:flex-[1_1_0%]',
+  'in-data-[density=default]:[&_[data-slot=stacked-cell-secondary]]:truncate in-data-[density=compact]:[&_[data-slot=stacked-cell-secondary]]:truncate',
+  'in-data-[density=default]:[&_[data-slot=stacked-cell-secondary]]:text-sm in-data-[density=compact]:[&_[data-slot=stacked-cell-secondary]]:text-sm',
+  // What the secondary holds (a block that wraps, `whitespace-normal`) is cut
+  // with the line, never bare: it is one line too and ends in its own ellipsis.
+  'in-data-[density=default]:[&_[data-slot=stacked-cell-secondary]>*]:block in-data-[density=compact]:[&_[data-slot=stacked-cell-secondary]>*]:block',
+  'in-data-[density=default]:[&_[data-slot=stacked-cell-secondary]>*]:max-w-full in-data-[density=compact]:[&_[data-slot=stacked-cell-secondary]>*]:max-w-full',
+  'in-data-[density=default]:[&_[data-slot=stacked-cell-secondary]>*]:truncate in-data-[density=compact]:[&_[data-slot=stacked-cell-secondary]>*]:truncate',
+  'in-data-[density=default]:[&_[data-slot=stacked-cell-secondary]>*]:whitespace-nowrap in-data-[density=compact]:[&_[data-slot=stacked-cell-secondary]>*]:whitespace-nowrap'
+)
+
 /** A status in a cell: when its label ends in an ellipsis, the cell's title holds it whole. */
 const STATUS_IN_CELL =
   '[data-slot=status-chip], [data-slot=status-lozenge], [data-slot=health-status]'
@@ -729,12 +771,40 @@ function columnHasName<TData>(
 
 /**
  * The phone card's title: the name cell as drawn in the table, allowed to
- * wrap to two lines (then cut) instead of being cut on one. Widths a table
- * cell sets for its column (`w-0 min-w-full`, a fixed `max-w-*`) give way
- * to the card's width, so the name is never squeezed out of sight.
+ * wrap (then end in an ellipsis) instead of being cut on one line. It is
+ * bounded by lines, never by height: a height cap cut a stacked name and its
+ * second line mid-glyph with no ellipsis.
+ *
+ * The cell is drawn inside one box (`mobile-card-title-text`) that is itself
+ * a line clamp, so no shape of cell can run on: bare text, a span, a
+ * paragraph, a block, a `.truncate` the table cuts on one line, a link, a
+ * StackedCell, an e-mail. A line clamp counts the lines of the blocks inside
+ * it, so the box ends after two lines when the cell is one line of text and
+ * after four (two title lines) when it stacks blocks. Inside it every line
+ * clamps itself to two (CARD_TITLE_LINE_SELECTOR, in globals.css), so a long
+ * name never pushes its second line out. An e-mail's parts flow as inline
+ * text: as inline-blocks they wrap inside themselves as one atom that a line
+ * clamp never counts. Widths a table cell sets for its column
+ * (`w-0 min-w-full`, a fixed `max-w-*`) give way to the card's width, so the
+ * name is never squeezed out of sight.
  */
-const CARD_TITLE_CLASS =
-  'max-h-10 overflow-hidden text-sm leading-5 font-medium [overflow-wrap:anywhere] [&_*]:whitespace-normal [&_.flex]:flex-nowrap [&_a]:line-clamp-2 [&>*]:w-auto [&>*]:max-w-full [&_span.truncate]:whitespace-nowrap'
+const CARD_TITLE_CLASS = 'text-sm leading-5 font-medium'
+const CARD_TITLE_TEXT_CLASS = cn(
+  'line-clamp-4 [&:not(:has(div,p))]:line-clamp-2',
+  '[overflow-wrap:anywhere] [&_*]:whitespace-normal [&_.flex]:flex-nowrap [&_span.truncate]:whitespace-nowrap',
+  // A line that sets its own clamp (a link, a StackedCell line held to one
+  // line in the table) takes two here too.
+  '[&_a]:line-clamp-2 [&_[data-slot=stacked-cell-primary]]:line-clamp-2 [&_[data-slot=stacked-cell-secondary]]:line-clamp-2',
+  '[&_[data-email-part]]:inline [&>*]:w-auto [&>*]:max-w-full'
+)
+
+/**
+ * A line of the phone card's title: a block or paragraph holding text, or a
+ * text beside an icon in a row. globals.css clamps it to two lines; the
+ * selector is kept here for the test that holds every title shape to it.
+ */
+export const CARD_TITLE_LINE_SELECTOR =
+  ':is(div, p, .flex > span):not(.flex, .inline-flex, .grid, :has(div, p))'
 
 /**
  * A control in the card's title line (a chip that opens a popover beside the
@@ -862,7 +932,10 @@ function CardFieldValue({
   )
 }
 
-/** A card that takes the focus after "Show more" (never in the tab order). */
+/**
+ * A card that takes the focus after "Show more". It is in the tab order only
+ * when it opens on a tap and holds no link of its own (`rowTabStop`).
+ */
 const PHONE_CARD_FOCUS_CLASS =
   'outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset'
 
@@ -894,11 +967,14 @@ function AutoMobileCard<TData>({
   row,
   labels,
   onRowClick,
+  openHintId,
   showSelect = true,
 }: {
   row: Row<TData>
   labels: Map<string, string>
   onRowClick?: (row: TData) => void
+  /** The table's hidden "Press Enter to open" text, describing a card that opens. */
+  openHintId?: string
   /** False outside select mode: the card has no checkbox then. */
   showSelect?: boolean
 }) {
@@ -952,6 +1028,8 @@ function AutoMobileCard<TData>({
     subtitle: boolean
     statusLine: boolean
     actionsLine: boolean
+    // The name cell drew no text (a blank name): the card says "Untitled".
+    blankTitle: boolean
   } | null>(null)
   const pick = chosen && chosen.of === row.original ? chosen : null
   // Measured with the fallback font, a field fits that the web font then
@@ -1012,6 +1090,7 @@ function AutoMobileCard<TData>({
       fields,
       wide,
       subtitle: valueSays(subtitleRef.current, titleText),
+      blankTitle: !!titleRef.current && titleText === '',
       // A status that overflows its place, or whose chip cuts its own label
       // ("Không có sensor phù hợp đang trự…"), gets a line of its own.
       statusLine:
@@ -1039,7 +1118,8 @@ function AutoMobileCard<TData>({
     <div
       data-slot="mobile-card"
       data-phone-card=""
-      tabIndex={-1}
+      ref={(el) => rowTabStop(el, !!onRowClick)}
+      aria-describedby={onRowClick ? openHintId : undefined}
       data-state={row.getIsSelected() ? 'selected' : undefined}
       className={cn(
         PHONE_CARD_FOCUS_CLASS,
@@ -1052,6 +1132,7 @@ function AutoMobileCard<TData>({
         if (target.closest(INTERACTIVE_SELECTOR)) return
         onRowClick?.(row.original)
       }}
+      onKeyDown={onRowClick ? (e) => onRowOpenKey(e, () => onRowClick(row.original)) : undefined}
     >
       {/* Title line, never wrapped: the name (up to two lines), the status
           chip and the row menu, centred on one line. The menu and any control
@@ -1070,7 +1151,13 @@ function AutoMobileCard<TData>({
             data-column-kind="name"
             className={cn('min-w-0 flex-1', CARD_TITLE_CLASS)}
           >
-            {flexRender(title.column.columnDef.cell, title.getContext())}
+            <div data-slot="mobile-card-title-text" className={CARD_TITLE_TEXT_CLASS}>
+              {pick?.blankTitle ? (
+                <NameOrUntitled name={null} />
+              ) : (
+                flexRender(title.column.columnDef.cell, title.getContext())
+              )}
+            </div>
           </div>
         )}
         {status && !pick?.statusLine && (
@@ -1843,7 +1930,13 @@ export function DataTable<TData, TValue>({
   ])
 
   // After every render: does any row of the page draw an action? (A page's
-  // actions cell returns nothing for a row that has none.)
+  // actions cell returns nothing for a row that has none.) It has no
+  // dependency list on purpose: whether a cell draws an action can follow any
+  // prop or state of the page (a permission that loads later, a row's own
+  // state), not only the rows and the columns, so a list would leave the
+  // column stale. It cannot loop: the setter returns the previous value when
+  // nothing changed, and React then skips the render.
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- runs after every render on purpose, see above
   React.useLayoutEffect(() => {
     if (!actionsPinned) return
     const cells = tableWrapRef.current?.querySelectorAll('tbody td[data-pinned-actions]')
@@ -2090,7 +2183,7 @@ export function DataTable<TData, TValue>({
           layout.kind !== 'select' &&
           layout.kind !== 'actions' &&
           layout.kind !== 'decisions' &&
-          ONE_LINE_CELL_CLASS,
+          cn(ONE_LINE_CELL_CLASS, STACKED_CELL_INLINE_CLASS),
         // A column header is never cut: a long label wraps onto a second line.
         head &&
           layout.kind !== 'select' &&
@@ -2107,6 +2200,18 @@ export function DataTable<TData, TValue>({
           layout.kind !== 'actions' &&
           layout.kind !== 'decisions' &&
           'overflow-hidden text-ellipsis',
+        // A pinned body cell is cut too, or a long value (a 4,000-character
+        // name in a table without column kinds) paints over the cells after
+        // it. `clip` with a margin keeps the edge shadow, which hangs 12 px
+        // past the cell; the ellipsis still ends the text at the cell's edge.
+        !head &&
+          pin.className &&
+          columnId !== 'actions' &&
+          layout.kind !== 'name' &&
+          layout.kind !== 'select' &&
+          layout.kind !== 'actions' &&
+          layout.kind !== 'decisions' &&
+          PINNED_CUT_CLASS,
         head && stickyHeader && STICKY_HEAD_CLASS,
         head && stickyHeader && pin.className && STICKY_HEAD_PINNED_CLASS,
         // The page's scroller is <main>, under the app header: top 0 sticks the
@@ -2124,7 +2229,8 @@ export function DataTable<TData, TValue>({
     const cells = tableWrapRef.current?.querySelectorAll<HTMLElement>('tbody td')
     cells?.forEach((td) => {
       const cut =
-        (td.classList.contains('overflow-hidden') && td.scrollWidth > td.clientWidth + 1) ||
+        ((td.classList.contains('overflow-hidden') || td.classList.contains('overflow-clip')) &&
+          td.scrollWidth > td.clientWidth + 1) ||
         ((td.dataset.columnKind === 'name' || td.querySelector(STATUS_IN_CELL) !== null) &&
           isTextCut(td))
       syncCutTitle(td, cut)
@@ -2256,6 +2362,7 @@ export function DataTable<TData, TValue>({
   // Without a known total there is no last page to go to: the button stays,
   // disabled, and says why.
   const lastPageReasonId = React.useId()
+  const openHintId = React.useId()
   const lastPageReason = countUnavailable
     ? t('common.table.lastPageUnknown', 'The total is not known yet')
     : rowCountCapped
@@ -2484,6 +2591,7 @@ export function DataTable<TData, TValue>({
                             row={row}
                             labels={mobileLabels}
                             onRowClick={onRowClick}
+                            openHintId={openHintId}
                             showSelect={cardsSelectable}
                           />
                         )
@@ -2650,8 +2758,17 @@ export function DataTable<TData, TValue>({
                         data-tone={rowTone?.(row.original)}
                         className={cn(
                           'group/row',
-                          onRowClick && 'cursor-pointer hover:bg-muted/50'
+                          onRowClick && cn('cursor-pointer hover:bg-muted/50', ROW_FOCUS_CLASS)
                         )}
+                        // Keyboard: a row that opens on click is a tab stop
+                        // (unless its name is a link), Enter or Space opens it.
+                        ref={(el: HTMLTableRowElement | null) => rowTabStop(el, !!onRowClick)}
+                        aria-describedby={onRowClick ? openHintId : undefined}
+                        onKeyDown={
+                          onRowClick
+                            ? (e) => onRowOpenKey(e, () => onRowClick(row.original))
+                            : undefined
+                        }
                         onClick={(e) => {
                           const target = e.target as HTMLElement
                           // React bubbles events out of portals: a click inside a row's
@@ -2676,7 +2793,9 @@ export function DataTable<TData, TValue>({
                             <TableCell
                               key={cell.id}
                               {...props}
-                              className={cn(props.className, waiting && 'opacity-50')}
+                              // The menu inside dims, not the cell: a dimmed
+                              // cell would also fade the row's focus ring.
+                              className={cn(props.className, waiting && '[&>*]:opacity-50')}
                               onClickCapture={
                                 cell.column.id === 'select'
                                   ? (e) => onSelectCellClickCapture(e, row)
@@ -2765,6 +2884,11 @@ export function DataTable<TData, TValue>({
       <div role="status" aria-live="polite" className="sr-only" data-slot="table-announcer">
         {announce}
       </div>
+      {onRowClick && (
+        <span id={openHintId} hidden data-slot="row-open-hint">
+          {t('common.table.rowOpenHint', 'Press Enter to open')}
+        </span>
+      )}
 
       {bulk && (
         <BulkActionBar

@@ -272,10 +272,17 @@ export function SignupPolicyForm({ policy, canEdit, onSaved }: SignupPolicyFormP
         <SettingsSwitchRow
           id={`${codeId}-ra`}
           label={t('admin.signup.requestAccess')}
-          hint={t('admin.signup.requestAccessHint')}
+          // Requests are only taken while administrators create the
+          // organizations: with self-service the switch changes nothing, so
+          // it is off limits and says why. The stored choice is kept.
+          hint={
+            mode === 'self_service'
+              ? t('admin.signup.requestAccessNeedsAdminOnly')
+              : t('admin.signup.requestAccessHint')
+          }
           checked={requestAccess}
           onCheckedChange={setRequestAccess}
-          disabled={!canEdit}
+          disabled={!canEdit || mode === 'self_service'}
         />
       </SettingsSection>
       {canEdit && (

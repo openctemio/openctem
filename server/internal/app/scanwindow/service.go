@@ -16,6 +16,7 @@ import (
 	swdom "github.com/openctemio/openctem/server/pkg/domain/scanwindow"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/notifymsg"
 )
 
 // AuditLogger records audit events (*auditapp.AuditService).
@@ -213,6 +214,12 @@ func (s *Service) Update(ctx context.Context, tenantID shared.ID, id string, mut
 	p, err := s.repo.GetByID(ctx, tenantID, pid)
 	if err != nil {
 		return PolicyView{}, err
+	}
+	if p.Unreadable {
+		// Its saved windows could not be read and read as empty: an edit of
+		// another field would store them empty and quietly lift a blackout.
+		return PolicyView{}, fmt.Errorf("%w: this policy's saved windows cannot be read; create it again with its windows, then delete this one",
+			shared.ErrValidation)
 	}
 	before := describe(p)
 	spec := p.Spec()
@@ -558,7 +565,7 @@ func (s *Service) CreateOverride(ctx context.Context, in OverrideInput, actx aud
 		WithMetadata("second_factor", "totp"))
 	s.notify(ctx, in.TenantID, o.ID,
 		"Scan windows overridden",
-		fmt.Sprintf("%s is suspended until %s. Reason: %s. Bug-bounty program windows still apply.", scope, until, o.Reason),
+		overrideBody(scope, o.EndsAt, o.Reason),
 		notificationdom.Msg("scan_window.overridden", "scope", scopeMsg, "until_at", until, "reason", o.Reason))
 	s.release(ctx, in.TenantID)
 	return o, nil
@@ -660,4 +667,8 @@ func (s *Service) tagRulesChanged(tenantID shared.ID) {
 	if s.tagRules != nil {
 		s.tagRules.Invalidate(tenantID)
 	}
+}
+
+func overrideBody(scope string, until time.Time, reason string) string {
+	return fmt.Sprintf("%s is suspended until %s. Reason: %s. Bug-bounty program windows still apply.", scope, notifymsg.Time(until), reason)
 }

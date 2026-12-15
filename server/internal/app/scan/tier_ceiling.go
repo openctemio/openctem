@@ -46,6 +46,8 @@ func scanDispatchGate(ctx context.Context, sc *scan.Scan, run *scanrun.Run) *com
 		// The claim refuses the job above the scan's intensity (RFC-071).
 		Intensity:     string(sc.EffectiveIntensity()),
 		NoZoneRouting: zoneRoutingSkipped(ctx),
+		// A scan that picked its zone is re-checked inside that zone.
+		ZonePinned: sc.ScanZoneID != nil && !sc.ScanZoneID.IsZero(),
 	}
 	// A managed scan's runs act with their policy's system authority and
 	// have no actor.

@@ -418,8 +418,8 @@ func TestCIRefusal_SharedIssuerUnavailableWithholdsCause(t *testing.T) {
 func TestCIRefusal_JudgedAgainByCurrentRules(t *testing.T) {
 	r := newCIRig(t)
 	ctx := context.Background()
-	cfg := r.trust(r.tenant, cirun.Rules{Owners: []string{"cybersec"}, Refs: []string{"main"}})
-	raw := r.idp.token(t, cfg.Audience, "cybersec/cicd-lab", "feature/SDLCLAB-7-template-mr",
+	cfg := r.trust(r.tenant, cirun.Rules{Owners: []string{"example"}, Refs: []string{"main"}})
+	raw := r.idp.token(t, cfg.Audience, "example/ci-lab", "feature/PROJ-7-template-mr",
 		"7777777777777777777777777777777777777777", map[string]any{"pipeline_source": "merge_request_event"})
 	if code, _ := r.exchange(r.tenant, raw); code != http.StatusUnauthorized {
 		t.Fatalf("refused first: %d", code)
@@ -429,8 +429,8 @@ func TestCIRefusal_JudgedAgainByCurrentRules(t *testing.T) {
 		t.Fatalf("refusals: %v %v", list, err)
 	}
 	got := list[0]
-	if got.Claims == nil || got.Claims.Branch != "feature/SDLCLAB-7-template-mr" || got.Event != "merge_request_event" ||
-		got.Ref != "refs/heads/feature/SDLCLAB-7-template-mr" {
+	if got.Claims == nil || got.Claims.Branch != "feature/PROJ-7-template-mr" || got.Event != "merge_request_event" ||
+		got.Ref != "refs/heads/feature/PROJ-7-template-mr" {
 		t.Fatalf("kept claims: %+v %+v", got, got.Claims)
 	}
 	if got.Now.State != cirun.RejudgeRefused || len(got.Now.Reasons) != 1 || got.Now.Reasons[0] != cirun.RefuseRef {
@@ -438,7 +438,7 @@ func TestCIRefusal_JudgedAgainByCurrentRules(t *testing.T) {
 	}
 
 	// Another tenant with rules that would admit it changes nothing here.
-	r.trust(r.other, cirun.Rules{Owners: []string{"cybersec"}, Refs: []string{"feature/*"}})
+	r.trust(r.other, cirun.Rules{Owners: []string{"example"}, Refs: []string{"feature/*"}})
 	if list, _ = r.svc.RecentRefusals(ctx, r.tenant, 1); list[0].Now.State != cirun.RejudgeRefused {
 		t.Fatalf("judged by another tenant's rules: %+v", list[0].Now)
 	}

@@ -20,6 +20,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
 	"github.com/openctemio/openctem/server/pkg/logger"
+	"github.com/openctemio/openctem/server/pkg/sqlnull"
 )
 
 // PriorityRuleHandler handles priority override rule CRUD endpoints.
@@ -45,12 +46,12 @@ func (h *PriorityRuleHandler) SetAuditService(a *auditapp.AuditService) { h.audi
 func (h *PriorityRuleHandler) ruleAuditView(ctx context.Context, tenantID, id string) *priorityRuleResponse {
 	var resp priorityRuleResponse
 	var createdAt, updatedAt time.Time
-	err := h.db.QueryRowContext(ctx, `
+	err := sqlnull.ScanAsZero(h.db.QueryRowContext(ctx, `
 		SELECT id, name, COALESCE(description,''), priority_class, conditions,
 			is_active, evaluation_order, created_at, updated_at
 		FROM priority_override_rules
 		WHERE tenant_id = $1 AND id = $2
-	`, tenantID, id).Scan(&resp.ID, &resp.Name, &resp.Description, &resp.PriorityClass,
+	`, tenantID, id), &resp.ID, &resp.Name, &resp.Description, &resp.PriorityClass,
 		&resp.Conditions, &resp.IsActive, &resp.EvaluationOrder, &createdAt, &updatedAt)
 	if err != nil {
 		return nil
@@ -192,7 +193,7 @@ func (h *PriorityRuleHandler) List(w http.ResponseWriter, r *http.Request) {
 	for rows.Next() {
 		var resp priorityRuleResponse
 		var createdAt, updatedAt time.Time
-		if err := rows.Scan(&resp.ID, &resp.Name, &resp.Description, &resp.PriorityClass,
+		if err := sqlnull.ScanAsZero(rows, &resp.ID, &resp.Name, &resp.Description, &resp.PriorityClass,
 			&resp.Conditions, &resp.IsActive, &resp.EvaluationOrder,
 			&createdAt, &updatedAt); err != nil {
 			h.logger.Error("scan priority rule", "error", err)
@@ -201,6 +202,11 @@ func (h *PriorityRuleHandler) List(w http.ResponseWriter, r *http.Request) {
 		resp.CreatedAt = createdAt.Format(time.RFC3339)
 		resp.UpdatedAt = updatedAt.Format(time.RFC3339)
 		result = append(result, resp)
+	}
+	if err := rows.Err(); err != nil {
+		h.logger.Error("list priority rules", "error", err)
+		apierror.InternalServerError("internal error").WriteJSON(w)
+		return
 	}
 
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -219,12 +225,12 @@ func (h *PriorityRuleHandler) Get(w http.ResponseWriter, r *http.Request) {
 
 	var resp priorityRuleResponse
 	var createdAt, updatedAt time.Time
-	err := h.db.QueryRowContext(r.Context(), `
+	err := sqlnull.ScanAsZero(h.db.QueryRowContext(r.Context(), `
 		SELECT id, name, COALESCE(description,''), priority_class, conditions,
 			is_active, evaluation_order, created_at, updated_at
 		FROM priority_override_rules
 		WHERE tenant_id = $1 AND id = $2
-	`, tenantID, id).Scan(&resp.ID, &resp.Name, &resp.Description, &resp.PriorityClass,
+	`, tenantID, id), &resp.ID, &resp.Name, &resp.Description, &resp.PriorityClass,
 		&resp.Conditions, &resp.IsActive, &resp.EvaluationOrder, &createdAt, &updatedAt)
 	if err != nil {
 		if err == sql.ErrNoRows {
@@ -521,6 +527,7 @@ func (h *PriorityRuleHandler) DryRun(w http.ResponseWriter, r *http.Request) {
 		"evaluated":             result.Evaluated,
 		"open_findings":         result.OpenFindings,
 		"matched":               result.Matched,
+		"changed":               result.Changed,
 		"floored":               result.Floored,
 		"capped":                result.Capped,
 		"cap":                   result.Cap,

@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/notifymsg"
+
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/audit"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
@@ -87,8 +89,8 @@ func (s *TenantService) UpdateClosureSettings(
 		at := view.PendingAt.UTC().Format(time.RFC3339)
 		event = event.WithSeverity(audit.SeverityHigh).WithMetadata("takes_effect_at", at)
 		s.notifyPolicyLoosenedWith(ctx, tenantID, actx, "settings.closing_mode_loosened", "Closing mode loosened",
-			fmt.Sprintf("how findings close (mode %s, critical findings without review: %t), taking effect at %s unless an owner or administrator cancels it",
-				next.EffectiveMode(), next.CriticalAutoClose, at),
+			fmt.Sprintf("how findings close (mode %s, critical findings without review: %s), taking effect at %s unless an owner or administrator cancels it",
+				notifymsg.Words(string(next.EffectiveMode())), yesNo(next.CriticalAutoClose), view.PendingAt.UTC().Format("2 Jan 2006 15:04 UTC")),
 			"/settings/closing-findings", closureLoosenedParams(next, at)...)
 	}
 	s.logAudit(ctx, actx, event)
@@ -135,4 +137,12 @@ func (s *TenantService) requireOrgOwner(ctx context.Context, tenantID shared.ID,
 		return ErrCriticalAutoCloseOwnerOnly
 	}
 	return nil
+}
+
+// yesNo words a switch for notice text.
+func yesNo(on bool) string {
+	if on {
+		return "yes"
+	}
+	return "no"
 }

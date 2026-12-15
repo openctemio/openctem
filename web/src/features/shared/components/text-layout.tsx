@@ -3,6 +3,7 @@
 import * as React from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/utils'
+import { BreakText } from './break-text'
 import { useDetailSurface } from './detail/detail-surface'
 import { PropertyRow, PropertyRows } from './detail/property-list'
 
@@ -151,8 +152,10 @@ export interface KeyValueItem {
 
 /**
  * Label and value pairs. Two columns from `sm` (labels sized to the longest,
- * up to 12rem), stacked on a phone. Label and value share one size; the
- * label is muted. On a record's page (inside `DetailSectionList`) the list is
+ * up to 12rem) when the list's own box is at least 20rem wide, stacked on a
+ * phone and in a narrow card: two columns in a 16rem card left the value
+ * 3rem and broke "6 months ago" as "6 / month / s ago". Label and value
+ * share one size; the label is muted. On a record's page (inside `DetailSectionList`) the list is
  * the page's `PropertyRow`s instead, so its values line up with the rail.
  */
 export function KeyValueList({
@@ -179,7 +182,9 @@ export function KeyValueList({
             className="md:items-baseline"
           >
             {item.token ? (
-              <span className="font-mono [overflow-wrap:anywhere]">{item.value}</span>
+              <span className="font-mono [overflow-wrap:anywhere]">
+                <BreakText>{item.value}</BreakText>
+              </span>
             ) : (
               item.value
             )}
@@ -188,29 +193,31 @@ export function KeyValueList({
       </PropertyRows>
     )
   return (
-    <dl
-      {...props}
-      data-slot="key-value-list"
-      className={cn(
-        'grid grid-cols-1 gap-x-4 gap-y-1 sm:grid-cols-[minmax(6rem,max-content)_minmax(0,1fr)] sm:gap-y-2',
-        size === 'meta' ? 'text-meta' : 'text-body',
-        className
-      )}
-    >
-      {items.map((item) => (
-        <div key={item.key} className="contents">
-          <dt className="text-muted-foreground sm:max-w-48">{item.label}</dt>
-          <dd
-            className={cn(
-              'min-w-0',
-              item.token ? 'font-mono [overflow-wrap:anywhere]' : 'break-words'
-            )}
-          >
-            {item.value}
-          </dd>
-        </div>
-      ))}
-    </dl>
+    <div className="@container/kv min-w-0">
+      <dl
+        {...props}
+        data-slot="key-value-list"
+        className={cn(
+          'grid grid-cols-1 gap-x-4 gap-y-1 sm:gap-y-2 sm:@xs/kv:grid-cols-[minmax(6rem,max-content)_minmax(0,1fr)]',
+          size === 'meta' ? 'text-meta' : 'text-body',
+          className
+        )}
+      >
+        {items.map((item) => (
+          <div key={item.key} className="contents">
+            <dt className="text-muted-foreground sm:max-w-48">{item.label}</dt>
+            <dd
+              className={cn(
+                'min-w-0',
+                item.token ? 'font-mono [overflow-wrap:anywhere]' : 'break-words'
+              )}
+            >
+              {item.token ? <BreakText>{item.value}</BreakText> : item.value}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </div>
   )
 }
 
@@ -239,7 +246,7 @@ export function TokenText({
   const short = middleTruncate(value, max)
   const text = (
     <span data-slot="token-text" className={cn('font-mono [overflow-wrap:anywhere]', className)}>
-      {short}
+      <BreakText>{short}</BreakText>
     </span>
   )
   if (short === value) return text
@@ -255,7 +262,7 @@ export function TokenText({
         </span>
       </TooltipTrigger>
       <TooltipContent className="max-w-sm font-mono text-meta [overflow-wrap:anywhere]">
-        {value}
+        <BreakText>{value}</BreakText>
       </TooltipContent>
     </Tooltip>
   )

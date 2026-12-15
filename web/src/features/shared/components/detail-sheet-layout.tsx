@@ -75,7 +75,10 @@ import { useIsMobile } from '@/hooks/use-mobile'
 import { useUrlFilter } from '@/hooks/use-url-param'
 import { safeHref } from '@/lib/safe-href'
 import { cn } from '@/lib/utils'
+import { breakLongWords } from './break-text'
+import { TITLE_LINES, useClamp } from './clamped-text'
 import { keepIdsWhole } from './keep-ids-whole'
+import { isBlankName, NameOrUntitled, useUntitledLabel } from './name-or-untitled'
 import { MetaLine } from './text-layout'
 
 // ============================================================================
@@ -435,10 +438,16 @@ export interface DetailMenuItem {
 
 export interface DetailHeaderProps {
   /**
-   * The record's name. It wraps onto more lines rather than being cut: it is
-   * often the only identifier on screen.
+   * The record's name. It wraps onto at most two lines (`TITLE_LINES`); a
+   * longer name ends in an ellipsis with the whole name as its title and a
+   * "Show more", so data never decides the header's height.
    */
   title: React.ReactNode
+  /**
+   * Muted words shown when the title is blank, naming the kind of record
+   * ("Untitled rule"). Default: "Untitled".
+   */
+  titleFallback?: string
   /** State and tags right after the title (status pill, "Platform", …). */
   badges?: React.ReactNode
   /** What it is and where: short parts on one wrapping line under the title (MetaLine, no glyph). */
@@ -475,6 +484,7 @@ const HEADER_ICON_BUTTON = 'relative size-8 after:absolute after:-inset-1.5'
 
 export function DetailHeader({
   title,
+  titleFallback,
   badges,
   meta,
   actions,
@@ -485,6 +495,11 @@ export function DetailHeader({
   const { t } = useTranslation()
   const fullPageLabel = t('common.openFullPage', 'Open full page')
   const moreLabel = t('common.actionMenu.more', 'More actions')
+  // A record with a blank name still gets a title to read.
+  const untitled = useUntitledLabel(titleFallback)
+  const blankTitle = isBlankName(title)
+  const titleRef = React.useRef<HTMLHeadingElement>(null)
+  const titleClamp = useClamp(titleRef, TITLE_LINES, typeof title === 'string' ? title : '')
   // The record's own page first, then the caller's items; a divider
   // (separatorBefore) starts a new section.
   const moreItems: ActionMenuEntry[] = []
@@ -537,11 +552,25 @@ export function DetailHeader({
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-            <SheetTitle className="min-w-0 text-lg leading-tight font-semibold break-words">
-              {typeof title === 'string' ? keepIdsWhole(title) : title}
+            <SheetTitle
+              ref={titleRef}
+              {...titleClamp.textProps}
+              className={cn(
+                'min-w-0 text-lg leading-tight font-semibold break-words',
+                titleClamp.textProps.className
+              )}
+            >
+              {blankTitle ? (
+                <NameOrUntitled name={null} fallback={untitled} />
+              ) : typeof title === 'string' ? (
+                keepIdsWhole(title, breakLongWords)
+              ) : (
+                title
+              )}
             </SheetTitle>
             {!badgesBelow && badges}
           </div>
+          {titleClamp.toggle}
           {!hasActions && metaLine}
           {parts.length === 0 && (
             // Radix wants a description; keep it for screen readers only.
@@ -569,7 +598,7 @@ export function DetailHeader({
           {moreItems.length > 0 && (
             <ActionMenu
               items={moreItems}
-              title={typeof title === 'string' ? title : moreLabel}
+              title={blankTitle ? untitled : typeof title === 'string' ? title : moreLabel}
               label={moreLabel}
               trigger={
                 <Button

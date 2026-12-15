@@ -21,8 +21,8 @@ name: CLA
 # - CLA_SIGNATURES_TOKEN is a fine-grained token with Contents read/write on
 #   openctemio/cla-signatures only. The action uses it only to read and update
 #   the signature file there.
-# - The action is archived upstream; it is pinned to the full commit SHA of
-#   its last release, so its code cannot change under us.
+# - The action is the org maintained copy (openctemio/cla-action, Node 24) of the archived upstream; it is pinned to the full commit SHA of
+#   its v2.6.1-node24 release, so its code cannot change under us.
 #
 # Allowlist (CLA_ALLOWLIST): the maintainer and the bots that open pull
 # requests here. A pull request opened by one of them is checked only when it
@@ -119,7 +119,7 @@ jobs:
           (github.event_name == 'issue_comment' &&
             (github.event.comment.body == 'recheck' ||
              startsWith(github.event.comment.body, 'I have read the CLA Document and I hereby sign the CLA')))
-        uses: contributor-assistant/github-action@ca4a40a7d1004f18d9960b404b97e5f30a505a08 # v2.6.1
+        uses: openctemio/cla-action@fe54dedec661c1683a2337d8bb064e185ff260da # v2.6.1-node24
         env:
           GITHUB_TOKEN: ${{ github.token }}
           PERSONAL_ACCESS_TOKEN: ${{ secrets.CLA_SIGNATURES_TOKEN }}

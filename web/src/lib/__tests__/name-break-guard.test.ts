@@ -1,30 +1,39 @@
 /**
- * Names and addresses never break inside a word (acceptance review K1):
- * "Payments platform" read "Paym|ents platf|orm" on every asset phone card
- * because the name carried `break-all`.
+ * Words never break inside themselves (acceptance review K1, UI review U37):
+ * "Payments platform" read "Paym|ents platf|orm" on every asset phone card,
+ * and a redirect address read "…/auth/callbac" / "k/google", because the
+ * text carried `break-all`, which breaks a word at any letter even when a
+ * separator or a space is free on the line.
  *
- * - `break-all` (breaks every word at any letter, even when it fits) is kept only for
- *   machine values drawn in a mono font (hashes, keys, tokens, code): a line
- *   that uses them must also say `mono`, `<code` or `<pre`.
  * - Names, host names, e-mail addresses and URLs use `break-words` with
  *   `<BreakText>` (features/shared/components/break-text), which adds break
  *   opportunities at their separators only.
- * - A block of several lines (`whitespace-pre-wrap`) never uses `break-all`,
- *   even in mono: the sensor install commands read "tha / t" and
- *   "OPENCTE / M_CA". Such a block is `<CodeBlock>`
- *   (features/shared/components/code-block): commands scroll inside it, data
- *   wraps at spaces and breaks a long token only where it has to.
+ * - Machine values in mono (URLs, environment variables, paths, keys,
+ *   hashes) use `[overflow-wrap:anywhere]` with `<BreakText>`: they wrap at
+ *   a separator first and inside a part only when that part alone is wider
+ *   than the line. Mono is no exception any more: `break-all` is wrong for
+ *   a URL or a variable name, and a hash wraps the same way without it.
+ * - A block of several lines is `<CodeBlock>` (features/shared/components/
+ *   code-block): commands scroll inside it, data wraps at spaces.
+ *
+ * Lines written before this rule are listed in name-break-debt.json with the
+ * number of `break-all` lines each file still has. A file that is not listed
+ * may have none; a listed file may not go above its count; a file that went
+ * below its count lowers it (counts only go down):
+ *
+ *   UPDATE_NAME_BREAK_DEBT=1 npx vitest run src/lib/__tests__/name-break-guard.test.ts
  */
-import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import debt from './name-break-debt.json'
 
 const SRC = join(__dirname, '..', '..')
-const CONSOLE_SRC = join(SRC, '..', 'console', 'src')
+const WEB = join(SRC, '..')
+const CONSOLE_SRC = join(WEB, 'console', 'src')
+const DEBT_FILE = join(__dirname, 'name-break-debt.json')
 const SKIP_DIR = new Set(['__tests__', '__mocks__', 'generated', 'dictionaries'])
 const ANYWHERE = /\bbreak-all\b|wordBreak:\s*['"]break-all/
-const MACHINE = /mono|<code|<pre/
-const PRE_WRAP = /\bwhitespace-pre-wrap\b/
 
 function sources(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
@@ -35,34 +44,92 @@ function sources(dir: string): string[] {
   })
 }
 
+/** Lines (1-based) that break words at any letter. A comment line is prose, not a class. */
 export function anywhereBreaks(source: string): number[] {
-  return source
-    .split('\n')
-    .flatMap((line, i) =>
-      ANYWHERE.test(line) && (!MACHINE.test(line) || PRE_WRAP.test(line)) ? [i + 1] : []
-    )
+  return source.split('\n').flatMap((line, i) => {
+    const code = line.trim()
+    if (code.startsWith('*') || code.startsWith('//') || code.startsWith('/*')) return []
+    return ANYWHERE.test(line) ? [i + 1] : []
+  })
 }
 
-describe('names break only at separators', () => {
-  it('flags break-all on a name and allows it on a mono value', () => {
+function census(): Record<string, number> {
+  const out: Record<string, number> = {}
+  for (const file of [...sources(SRC), ...sources(CONSOLE_SRC)]) {
+    const n = anywhereBreaks(readFileSync(file, 'utf8')).length
+    if (n > 0) out[relative(WEB, file)] = n
+  }
+  return out
+}
+
+const baseline = debt as Record<string, number>
+
+describe('words break only at separators', () => {
+  it('flags break-all on a name and on a mono value alike', () => {
     expect(anywhereBreaks('<p className="break-all font-medium">{a.name}</p>')).toEqual([1])
-    expect(anywhereBreaks('<code className="break-all font-mono">{hash}</code>')).toEqual([])
+    expect(anywhereBreaks('<code className="break-all font-mono">{url}</code>')).toEqual([1])
+    expect(anywhereBreaks("<span style={{ wordBreak: 'break-all' }}>{v}</span>")).toEqual([1])
     expect(
       anywhereBreaks('<p className="break-words"><BreakText>{a.name}</BreakText></p>')
     ).toEqual([])
-  })
-
-  it('flags break-all on a block of lines, even in mono', () => {
     expect(
-      anywhereBreaks('<pre className="font-mono whitespace-pre-wrap break-all">{cmd}</pre>')
-    ).toEqual([1])
-    expect(anywhereBreaks('<CodeBlock wrap className="p-3">{json}</CodeBlock>')).toEqual([])
+      anywhereBreaks(
+        '<code className="font-mono [overflow-wrap:anywhere]"><BreakText>{url}</BreakText></code>'
+      )
+    ).toEqual([])
+    expect(anywhereBreaks(' * never `break-all`, which breaks a word')).toEqual([])
   })
 
-  it('no text outside mono/code values breaks at any letter', () => {
-    const hits = [...sources(SRC), ...sources(CONSOLE_SRC)].flatMap((file) =>
-      anywhereBreaks(readFileSync(file, 'utf8')).map((n) => `${relative(SRC, file)}:${n}`)
+  const found = census()
+
+  if (process.env.UPDATE_NAME_BREAK_DEBT === '1') {
+    it('writes the baseline', () => {
+      for (const [file, n] of Object.entries(found)) {
+        if (baseline[file] === undefined || n > baseline[file]) {
+          throw new Error(
+            `${file}: ${n} break-all lines, more than the ${baseline[file] ?? 0} allowed`
+          )
+        }
+      }
+      const sorted = Object.fromEntries(
+        Object.entries(found).sort(([a], [b]) => a.localeCompare(b))
+      )
+      writeFileSync(DEBT_FILE, `${JSON.stringify(sorted, null, 2)}\n`)
+    })
+    return
+  }
+
+  it('no file outside the list breaks words at any letter', () => {
+    const fresh = Object.entries(found)
+      .filter(([file]) => baseline[file] === undefined)
+      .map(([file]) => {
+        const lines = anywhereBreaks(readFileSync(join(WEB, file), 'utf8'))
+        return `${file}:${lines.join(',')}`
+      })
+    expect(
+      fresh,
+      'use [overflow-wrap:anywhere] with <BreakText> (mono values) or break-words with <BreakText> (names)'
+    ).toEqual([])
+  })
+
+  it('no listed file gains a break-all line', () => {
+    const grown = Object.entries(found)
+      .filter(([file, n]) => baseline[file] !== undefined && n > baseline[file])
+      .map(([file, n]) => `${file}: ${n} > ${baseline[file]}`)
+    expect(grown).toEqual([])
+  })
+
+  it('a file that dropped break-all lowers its count (UPDATE_NAME_BREAK_DEBT=1)', () => {
+    const stale = Object.entries(baseline)
+      .filter(([file, n]) => (found[file] ?? 0) < n)
+      .map(([file, n]) => `${file}: ${found[file] ?? 0} < ${n}`)
+    expect(stale).toEqual([])
+  })
+
+  it('the console and the shared parts carry no debt', () => {
+    const shared = Object.keys(baseline).filter(
+      (file) => file.startsWith('console/') || file.startsWith('src/features/shared/')
     )
-    expect(hits).toEqual([])
+    expect(shared).toEqual([])
   })
 })

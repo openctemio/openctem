@@ -10,6 +10,7 @@ import { Label } from '@/components/ui/label'
 import { Textarea } from '@/components/ui/textarea'
 import { useTranslation } from '@/context/i18n-provider'
 import { RelativeTime, SecretField as SecretInput, SettingsField } from '@/features/shared'
+import { BreakText } from '@/features/shared/components/break-text'
 import { AdminApiError } from '@console/lib/admin-api/client'
 import type { SettingChange } from '../types'
 
@@ -22,24 +23,14 @@ import type { SettingChange } from '../types'
 
 /**
  * A server environment variable an administrator has to set by hand: drawn
- * as code (it is typed exactly), wrapping only after its underscores or
- * slashes. Plain sentences say "the server's setting" instead; only a step
+ * as code (it is typed exactly), wrapping only after its separators
+ * (underscores, slashes, dots), never inside a part. Plain sentences say "the server's setting" instead; only a step
  * the reader takes on the server names the variable.
  */
 export function ServerVariable({ name }: { name: string }) {
-  const parts = name.split(/([_/])/)
   return (
-    <code className="font-mono">
-      {parts.map((part, i) =>
-        part === '_' || part === '/' ? (
-          <span key={i}>
-            {part}
-            <wbr />
-          </span>
-        ) : (
-          part
-        )
-      )}
+    <code className="font-mono [overflow-wrap:anywhere]">
+      <BreakText>{name}</BreakText>
     </code>
   )
 }

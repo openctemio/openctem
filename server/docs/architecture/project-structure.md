@@ -100,6 +100,7 @@ Most tests live next to the code they test. See [Testing](../development/testing
 | `tools/lint/openapicontract`, `openapischema` | The spec, the annotations and the registered routes agree |
 | `tools/lint/routeperm` | Every route has a permission gate |
 | `tools/lint/tenantsql`, `getbyid` | Tenant-scoped SQL ([tenantsql](../../tools/lint/tenantsql/README.md), [getbyid](../../tools/lint/getbyid/README.md)) |
+| `tools/lint/nullscan` | Nullable columns scanned into types that cannot hold NULL ([nullscan](../../tools/lint/nullscan/README.md)) |
 | `tools/lint/sensorvocab` | No "agent" identifiers for sensor concepts |
 | `tools/openapidiff` | Contract diff posted on pull requests |
 | `tools/gen` | Code generators |

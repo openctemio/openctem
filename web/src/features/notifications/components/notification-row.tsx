@@ -1,5 +1,6 @@
 'use client'
 
+import { useRef } from 'react'
 import Link from '@/components/link'
 import { Info } from 'lucide-react'
 import { SeverityBadge } from '@/features/shared/components/severity-badge'
@@ -10,6 +11,7 @@ import { safeInternalHref } from '@/lib/safe-href'
 import { hasServerText, messageOf, serverText } from '@/lib/server-text'
 import { toDisplayBlock, toDisplayText } from '@/lib/untrusted-text'
 import { cn } from '@/lib/utils'
+import { DESCRIPTION_LINES, useClamp } from '@/features/shared/components/clamped-text'
 import type { UserNotification } from '../api/use-notification-api'
 import { legacyCoverageMessage } from '../lib/legacy-message'
 import { NOTIFICATION_TYPE_ICONS, NOTIFICATION_TYPE_LABELS } from '../lib/notification-types'
@@ -77,6 +79,10 @@ export function NotificationRow({
   const body = coded && storedBody ? serverText(t, locale, raw, storedBody, 'body') : storedBody
   const titleTranslated = coded || Boolean(titleKey)
   const bodyTranslated = coded
+  // The list shows three lines of the message, the rest behind "Show more"
+  // (outside the row's link, so the button is never inside a link).
+  const bodyRef = useRef<HTMLDivElement>(null)
+  const bodyClamp = useClamp(bodyRef, DESCRIPTION_LINES, body, { expandable: !compact })
   const unread = !notification.is_read
   const severity = (notification.severity || '').toLowerCase()
 
@@ -111,21 +117,22 @@ export function NotificationRow({
           </p>
           <SeverityBadge severity={severity as Severity} className="flex-shrink-0" />
         </div>
-        {/* The list shows the whole message; the bell's compact row keeps
-            two lines, the rest in its title. */}
+        {/* The bell's compact row keeps two lines, the rest in its title. */}
         {body && (
-          <p
+          <div
             dir="auto"
             translate={bodyTranslated ? undefined : 'no'}
-            data-cut-tooltip={compact ? '' : undefined}
-            title={compact ? body : undefined}
+            ref={compact ? undefined : bodyRef}
+            {...(compact ? {} : bodyClamp.textProps)}
+            data-cut-tooltip={compact ? '' : bodyClamp.textProps['data-cut-tooltip']}
+            title={compact ? body : bodyClamp.textProps.title}
             className={cn(
               'break-words whitespace-pre-line text-muted-foreground [unicode-bidi:isolate]',
-              compact ? 'text-cap line-clamp-2' : 'text-xs'
+              compact ? 'text-cap line-clamp-2' : cn('text-xs', bodyClamp.textProps.className)
             )}
           >
-            {body}
-          </p>
+            <NotificationBody text={body} />
+          </div>
         )}
         <p className={cn(compact ? 'text-cap text-fg-dim' : 'text-xs text-muted-foreground')}>
           {typeLabel}, {formatTimeAgo(notification.created_at, locale)}
@@ -147,19 +154,16 @@ export function NotificationRow({
   const rowClassName = cn(
     'flex items-start gap-3 transition-colors hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:outline-none',
     compact ? 'px-4 py-3' : 'p-4',
-    !compact && unread && 'bg-primary/5'
+    // With a "Show more" under it the wrapper carries the unread tint.
+    !compact && unread && !bodyClamp.toggle && 'bg-primary/5'
   )
 
   const href = safeInternalHref(notification.url)
-  if (href) {
-    return (
-      <Link href={href} className={rowClassName} onClick={activate}>
-        {content}
-      </Link>
-    )
-  }
-
-  return (
+  const row = href ? (
+    <Link href={href} className={rowClassName} onClick={activate}>
+      {content}
+    </Link>
+  ) : (
     <div
       className={cn(rowClassName, 'cursor-pointer')}
       role="button"
@@ -174,5 +178,51 @@ export function NotificationRow({
     >
       {content}
     </div>
+  )
+  if (!bodyClamp.toggle) return row
+  // The toggle sits under the row's text column (past the 20 px icon and its
+  // 12 px gap), outside the link or button.
+  return (
+    <div data-slot="notification-row" className={cn(unread && 'bg-primary/5')}>
+      {row}
+      <div className="-mt-3 flex ps-12 pe-4 pb-3">{bodyClamp.toggle}</div>
+    </div>
+  )
+}
+
+/**
+ * A notice body as lines: a run of "- " lines (a digest's changes) is a real
+ * list, other lines are paragraphs. Text stays React text (never markup).
+ */
+export function NotificationBody({ text }: { text: string }) {
+  const blocks: ({ kind: 'line'; text: string } | { kind: 'list'; items: string[] })[] = []
+  for (const raw of text.split('\n')) {
+    const line = raw.trim()
+    if (!line) continue
+    const item = line.match(/^(?:-\s+)+(.*)$/)
+    if (item) {
+      const last = blocks[blocks.length - 1]
+      if (last && last.kind === 'list') last.items.push(item[1])
+      else blocks.push({ kind: 'list', items: [item[1]] })
+    } else {
+      blocks.push({ kind: 'line', text: line })
+    }
+  }
+  return (
+    <>
+      {blocks.map((b, i) =>
+        b.kind === 'list' ? (
+          <ul key={i} className="list-disc space-y-0.5 ps-4 whitespace-normal">
+            {b.items.map((it, j) => (
+              <li key={j}>{it}</li>
+            ))}
+          </ul>
+        ) : (
+          <p key={i} className="whitespace-normal">
+            {b.text}
+          </p>
+        )
+      )}
+    </>
   )
 }

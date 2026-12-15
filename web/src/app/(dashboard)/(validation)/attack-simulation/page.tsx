@@ -1,5 +1,6 @@
 'use client'
 
+import { clampRate, formatRate } from '@/lib/format-metric'
 import { useCallback, useMemo, useState } from 'react'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Main } from '@/components/layout'
@@ -18,6 +19,7 @@ import { Button } from '@/components/ui/button'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { Progress } from '@/components/ui/progress'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { Swords, Play } from 'lucide-react'
 import { toast } from 'sonner'
 import { useTranslation } from '@/context/i18n-provider'
@@ -131,6 +133,7 @@ export default function AttackSimulationPage() {
     () => [
       {
         accessorKey: 'name',
+        meta: { kind: 'name' },
         header: ({ column }) => (
           <DataTableColumnHeader
             column={column}
@@ -154,6 +157,7 @@ export default function AttackSimulationPage() {
       },
       {
         accessorKey: 'mitre_tactic',
+        meta: { kind: 'status' },
         header: ({ column }) => (
           <DataTableColumnHeader
             column={column}
@@ -168,6 +172,7 @@ export default function AttackSimulationPage() {
       },
       {
         accessorKey: 'last_run_at',
+        meta: { kind: 'date' },
         header: ({ column }) => (
           <DataTableColumnHeader
             column={column}
@@ -184,6 +189,7 @@ export default function AttackSimulationPage() {
       },
       {
         accessorKey: 'detection_rate',
+        meta: { kind: 'number' },
         header: ({ column }) => (
           <DataTableColumnHeader
             column={column}
@@ -192,13 +198,14 @@ export default function AttackSimulationPage() {
         ),
         cell: ({ row }) => (
           <div className="flex flex-wrap items-center gap-2">
-            <Progress value={row.original.detection_rate} className="h-2 w-16" />
-            <span className="text-sm tabular-nums">{Math.round(row.original.detection_rate)}%</span>
+            <Progress value={clampRate(row.original.detection_rate) * 100} className="h-2 w-16" />
+            <span className="text-sm tabular-nums">{formatRate(row.original.detection_rate)}</span>
           </div>
         ),
       },
       {
         accessorKey: 'last_result',
+        meta: { kind: 'status' },
         header: ({ column }) => (
           <DataTableColumnHeader
             column={column}
@@ -209,6 +216,7 @@ export default function AttackSimulationPage() {
       },
       {
         accessorKey: 'status',
+        meta: { kind: 'status' },
         header: ({ column }) => (
           <DataTableColumnHeader
             column={column}
@@ -223,21 +231,51 @@ export default function AttackSimulationPage() {
         meta: { kind: 'decisions' },
         enableSorting: false,
         enableHiding: false,
-        cell: ({ row }) => (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-7 gap-1"
-            disabled={row.original.status !== 'active'}
-            onClick={(e) => {
-              e.stopPropagation()
-              setRunTarget(row.original)
-            }}
-          >
-            <Play className="h-3.5 w-3.5" />
-            {t('validation.simulation.run', 'Run')}
-          </Button>
-        ),
+        cell: ({ row }) => {
+          const runnable = row.original.status === 'active'
+          const run = (
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-7 gap-1"
+              disabled={!runnable}
+              onClick={(e) => {
+                e.stopPropagation()
+                setRunTarget(row.original)
+              }}
+            >
+              <Play className="h-3.5 w-3.5" />
+              {t('validation.simulation.run', 'Run')}
+            </Button>
+          )
+          if (runnable) return run
+          // A disabled button takes no pointer or focus events: the reason
+          // sits on a focusable wrapper, for hover and for the keyboard.
+          const reason = t(
+            'validation.simulation.runNeedsActive',
+            'Only an active simulation can be run. This one is: {status}.',
+            {
+              status: t(
+                `validation.simulation.status.${row.original.status || 'draft'}`,
+                row.original.status || 'draft'
+              ),
+            }
+          )
+          return (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span
+                  tabIndex={0}
+                  className="inline-flex"
+                  aria-label={`${t('validation.simulation.run', 'Run')}: ${reason}`}
+                >
+                  {run}
+                </span>
+              </TooltipTrigger>
+              <TooltipContent side="left">{reason}</TooltipContent>
+            </Tooltip>
+          )
+        },
       },
     ],
     [t]
@@ -312,7 +350,11 @@ export default function AttackSimulationPage() {
           }}
         />
 
-        <MetricStrip items={metrics} listFirst />
+        <MetricStrip
+          items={metrics}
+          listFirst
+          error={error ? t('common.metricsFailed', 'Could not read these numbers.') : undefined}
+        />
 
         {simulations.length === 0 && !error ? (
           <EmptyState

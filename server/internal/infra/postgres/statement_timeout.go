@@ -78,7 +78,7 @@ func execWithTimeout(ctx context.Context, db *sql.DB, d time.Duration, query str
 // it into dest.
 func queryRowWithTimeout(ctx context.Context, db *sql.DB, d time.Duration, query string, args []any, dest ...any) error {
 	return withStatementTimeout(ctx, db, d, func(tx *sql.Tx) error {
-		return tx.QueryRowContext(ctx, query, args...).Scan(dest...)
+		return scanNullAsZero(tx.QueryRowContext(ctx, query, args...), dest...)
 	})
 }
 

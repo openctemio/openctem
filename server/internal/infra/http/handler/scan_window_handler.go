@@ -448,6 +448,9 @@ func (h *ScanWindowHandler) Evaluate(w http.ResponseWriter, r *http.Request) {
 	if !decodeScanWindowBody(w, r, &req) {
 		return
 	}
+	if !requestIDs(w, "asset_ids", &req.AssetIDs, maxBulkRequestIDs) {
+		return
+	}
 	in := swapp.EvaluateInput{TenantID: tid, Targets: req.Targets, AssetIDs: req.AssetIDs, Tier: req.Tier}
 	if req.ScanZoneID != "" {
 		zid, err := shared.IDFromString(req.ScanZoneID)
@@ -552,6 +555,9 @@ func (h *ScanWindowHandler) RevokeOverride(w http.ResponseWriter, r *http.Reques
 }
 
 func (h *ScanWindowHandler) handleError(w http.ResponseWriter, err error) {
+	if writeUniqueConflict(w, err) {
+		return
+	}
 	var de *shared.DomainError
 	code := func(fallback apierror.Code) apierror.Code {
 		if errors.As(err, &de) && de.Code != "" {
@@ -571,7 +577,6 @@ func (h *ScanWindowHandler) handleError(w http.ResponseWriter, err error) {
 	case errors.Is(err, shared.ErrValidation):
 		apierror.New(http.StatusBadRequest, code(apierror.CodeBadRequest), cleanErrorMessage(err, "Invalid scan window")).WriteJSON(w)
 	default:
-		h.logger.Error("scan window error", "error", err)
-		apierror.InternalError(err).WriteJSON(w)
+		apierror.WriteServiceError(w, h.logger, err, "")
 	}
 }

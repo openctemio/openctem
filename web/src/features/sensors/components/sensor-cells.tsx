@@ -1,5 +1,6 @@
 'use client'
 
+import { sensorName } from '../lib/format'
 import type { SensorGrantSummary } from '@/lib/api/sensor-grant-hooks'
 import { AlertTriangle, CheckCircle2, ShieldAlert } from 'lucide-react'
 
@@ -7,6 +8,7 @@ import { useTranslation } from '@/context/i18n-provider'
 import { cn } from '@/lib/utils'
 import { HealthStatus } from '@/components/ui/health-status'
 import { Tag } from '@/components/ui/tag'
+import { EmptyCell } from '@/features/shared/components/empty-cell'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { DetailChipList } from '@/features/shared/components/detail-sheet'
 import type { Sensor, SensorSdkStatus, SensorVersionStatus } from '@/lib/api/sensor-types'
@@ -180,9 +182,9 @@ export function SensorNameCell({
           dir="auto"
           className="block min-w-0 truncate font-medium [unicode-bidi:isolate]"
           data-slot="sensor-name"
-          title={sensor.name}
+          title={sensorName(sensor, t)}
         >
-          {sensor.name}
+          {sensorName(sensor, t)}
         </span>
         <SensorFlags flags={flags} max={1} />
       </span>
@@ -192,7 +194,7 @@ export function SensorNameCell({
     <div className="flex min-w-0 flex-col">
       <span className="flex min-w-0 items-center gap-1.5">
         <span className="truncate font-medium" data-slot="sensor-name">
-          {sensor.name}
+          {sensorName(sensor, t)}
         </span>
         <ProtocolTag sensor={sensor} />
         <ConfigHealthTag health={sensor.config_health} />
@@ -236,15 +238,10 @@ export function SensorHostCell({ sensor }: { sensor: Sensor }) {
     if (sensor.hostname) {
       return <span className="block truncate text-sm">{sensor.hostname}</span>
     }
-    // Nothing reported: a quiet dash, the words in the hover text and for a
-    // screen reader (the same words on every such row read as noise).
+    // Nothing reported: the shared empty value, the words in its hover text
+    // (the same words on every such row read as noise).
     const words = isOneShotSensor(sensor) ? t('sensors.cells.oneShot') : t('sensors.cells.noHost')
-    return (
-      <span className={cn('text-sm', muted)} title={words} data-slot="sensor-host-none">
-        <span aria-hidden>—</span>
-        <span className="sr-only">{words}</span>
-      </span>
-    )
+    return <EmptyCell className="text-sm" title={words} />
   }
   const title = [
     host ? `${t('sensors.cells.hostTitle')}: ${host}` : null,
@@ -632,9 +629,10 @@ export function SensorVersionCell({
   const sdk = sensorSdkVersion(sensor)
   if (!v && !sdk) {
     return (
-      <span className={cn('text-sm', muted)}>
-        {t('sensors.version.notReported', 'Not reported')}
-      </span>
+      <EmptyCell
+        className="text-sm"
+        title={t('sensors.version.emptyTitle', 'The sensor has not reported its version')}
+      />
     )
   }
   const { latest, min } = releaseLineOf(sensor, channel?.products)
@@ -743,7 +741,15 @@ export function SensorVersionCell({
 export function SensorJobsCell({ sensor }: { sensor: Sensor }) {
   const { t } = useTranslation()
   if (isOneShotSensor(sensor) || sensor.status !== 'active') {
-    return <span className={muted}>—</span>
+    return (
+      <EmptyCell
+        title={
+          isOneShotSensor(sensor)
+            ? t('sensors.cells.oneShot')
+            : t('sensors.cells.jobsInactiveTitle', 'The sensor is not active, so it runs no jobs')
+        }
+      />
+    )
   }
   // Running against the capacity dispatch uses: the smallest of the
   // sensor's slots, its operator's cap and the limit set on it.
@@ -786,13 +792,16 @@ export function SensorJobsCell({ sensor }: { sensor: Sensor }) {
 export function SensorOutboxCell({ sensor, inline = false }: { sensor: Sensor; inline?: boolean }) {
   const { t } = useTranslation()
   const ob = sensor.outbox
-  if (!ob && sensor.status !== 'active') return <span className={muted}>—</span>
   if (!ob) {
-    return (
-      <span className={cn('text-sm', muted)} title={t('sensors.cells.outboxUnreported')}>
-        {isOneShotSensor(sensor) ? '—' : t('sensors.cells.notReported')}
-      </span>
-    )
+    const why = isOneShotSensor(sensor)
+      ? t('sensors.cells.oneShot')
+      : sensor.status !== 'active'
+        ? t(
+            'sensors.cells.outboxInactiveTitle',
+            'The sensor is not active, so it reports no outbox'
+          )
+        : t('sensors.cells.outboxUnreported')
+    return <EmptyCell className="text-sm" title={why} />
   }
   const lost = ob.dead_letter_count + ob.evicted_count
   if (ob.pending_count === 0 && lost === 0) {
@@ -870,7 +879,11 @@ function SensorKeyExpiry({
   const k = keyExpiry(expiresAt, now)
   switch (k.kind) {
     case 'unknown':
-      return <span className={muted}>—</span>
+      return (
+        <EmptyCell
+          title={t('sensors.cells.keyUnknownTitle', 'The sensor key has no recorded expiry')}
+        />
+      )
     case 'never':
       return (
         <span className={cn('whitespace-nowrap text-sm', muted)}>
@@ -915,7 +928,12 @@ export function SensorToolsCell({
   const { t } = useTranslation()
   const list = tools ?? []
   if (list.length === 0) {
-    return <span className={cn('text-sm', muted)}>{t('sensors.cells.toolsNone')}</span>
+    return (
+      <EmptyCell
+        className="text-sm"
+        title={t('sensors.cells.toolsNoneTitle', 'The sensor reports no installed scanning tools')}
+      />
+    )
   }
   const shown = list.slice(0, max).join(', ')
   const more = list.length - max

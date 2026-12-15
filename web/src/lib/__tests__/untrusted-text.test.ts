@@ -54,6 +54,14 @@ describe('toDisplayText', () => {
     expect(toDisplayText(emoji, 10)).toBe('x'.repeat(9) + '…')
   })
 
+  it('keeps the joiner inside an emoji and escapes it anywhere else', () => {
+    const coder = c(0x1f469) + '‍' + c(0x1f4bb)
+    expect(toDisplayText('Emoji ' + coder)).toBe('Emoji ' + coder)
+    expect(hasHiddenCharacters(coder)).toBe(false)
+    expect(toDisplayText('pay‍pal')).toBe('pay\\u{200D}pal')
+    expect(hasHiddenCharacters('pay‍pal')).toBe(true)
+  })
+
   it('treats empty values as empty', () => {
     expect(toDisplayText(undefined)).toBe('')
     expect(toDisplayText(null)).toBe('')

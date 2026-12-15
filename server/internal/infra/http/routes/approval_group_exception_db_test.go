@@ -54,6 +54,7 @@ func newGroupExceptionHarness(t *testing.T) *groupExceptionHarness {
 		vh := handler.NewVulnerabilityHandler(svc, validator.New(), log)
 		vh.SetAuditService(auditapp.NewAuditService(postgres.NewAuditRepository(db), log))
 		vh.SetFindingApprovalSettings(ts)
+		vh.SetApprovalMemberNamer(actors)
 		hs.Vulnerability = vh
 		tasks := remediationapp.NewTaskService(postgres.NewRemediationTaskRepository(db), log)
 		tasks.SetExceptionRequester(svc)
@@ -368,6 +369,56 @@ func TestGroupException_ListFiltersBySource_DB(t *testing.T) {
 	h.expect(requester, http.MethodGet, "/api/v1/approvals/batches?source_id=not-an-id", "", http.StatusBadRequest)
 }
 
+// The group exceptions list names each requester (UX-043), from the caller's
+// organization only: a current member is named, a user of another
+// organization is not, and a member who leaves is no longer named.
+func TestGroupException_ListNamesRequester_DB(t *testing.T) {
+	h := newGroupExceptionHarness(t)
+	org, other := h.org(), h.tenant()
+	requester, reader := h.member(org, "admin"), h.member(org, "admin")
+	outsider := h.member(other, "owner")
+	h.exec(`UPDATE users SET name = 'Lan Requester' WHERE id = $1`, requester.id)
+	h.exec(`UPDATE users SET name = 'Other Org Person' WHERE id = $1`, outsider.id)
+	f1, _ := h.findingOnAsset(org, "low")
+	f2, _ := h.findingOnAsset(org, "low")
+	t1, t2 := h.task(org, f1), h.task(org, f2)
+	for _, task := range []string{t1, t2} {
+		h.expect(requester, http.MethodPost, "/api/v1/remediation/tasks/"+task+"/exception", h.acceptBodyAt(task, 30), http.StatusCreated)
+	}
+	// A group whose requester belongs to another organization (as after a
+	// data move): never named here.
+	h.exec(`UPDATE approval_batches SET requested_by = $1 WHERE tenant_id = $2 AND source_id = $3`, outsider.id, org, t2)
+	type row struct {
+		SourceID        string `json:"source_id"`
+		RequestedBy     string `json:"requested_by"`
+		RequestedByName string `json:"requested_by_name"`
+	}
+	list := func() map[string]row {
+		var out struct {
+			Data []row `json:"data"`
+		}
+		if err := json.Unmarshal([]byte(h.expect(reader, http.MethodGet, "/api/v1/approvals/batches", "", http.StatusOK)), &out); err != nil {
+			t.Fatal(err)
+		}
+		m := map[string]row{}
+		for _, r := range out.Data {
+			m[r.SourceID] = r
+		}
+		return m
+	}
+	got := list()
+	if got[t1].RequestedByName != "Lan Requester" {
+		t.Fatalf("member requester not named: %+v", got[t1])
+	}
+	if r := got[t2]; r.RequestedByName != "" || r.RequestedBy != outsider.id {
+		t.Fatalf("a user of another organization was named: %+v", r)
+	}
+	h.exec(`UPDATE tenant_members SET status = 'offboarded' WHERE user_id = $1 AND tenant_id = $2`, requester.id, org)
+	if r := list()[t1]; r.RequestedByName != "" {
+		t.Fatalf("an offboarded member is still named: %+v", r)
+	}
+}
+
 // An exception request names the task version it was based on: none is a 400,
 // a stale one a 409, and nothing is created for either.
 func TestGroupException_RequestNeedsCurrentTaskVersion_DB(t *testing.T) {
@@ -407,13 +458,16 @@ func TestGroupException_RequesterToldOfDecision_DB(t *testing.T) {
 		}
 		return out
 	}
-	request := func() batchOut {
-		f1, _ := h.findingOnAsset(org, "low")
-		f2, _ := h.findingOnAsset(org, "medium")
-		task := h.task(org, f1, f2)
+	requestWith := func(findings ...string) batchOut {
+		task := h.task(org, findings...)
 		var b batchOut
 		_ = json.Unmarshal([]byte(h.expect(requester, http.MethodPost, "/api/v1/remediation/tasks/"+task+"/exception", h.acceptBodyAt(task, 30), http.StatusCreated)), &b)
 		return b
+	}
+	request := func() batchOut {
+		f1, _ := h.findingOnAsset(org, "low")
+		f2, _ := h.findingOnAsset(org, "medium")
+		return requestWith(f1, f2)
 	}
 
 	b := request()
@@ -426,8 +480,62 @@ func TestGroupException_RequesterToldOfDecision_DB(t *testing.T) {
 	b = request()
 	h.rec.reset()
 	h.expect(a1, http.MethodPost, "/api/v1/approvals/batches/"+b.ID+"/approve", "", http.StatusOK)
-	if got := toRequester(); len(got) != 1 || got[0] != "Your accepted risk group request was approved | 2 findings" {
+	if got := toRequester(); len(got) != 1 || got[0] != "Your accepted risk group request was approved | 2 findings approved" {
 		t.Fatalf("approved group notice: %v", got)
+	}
+
+	// One finding left out, the rest approved: the notice counts what was
+	// approved (2), not what was asked for (3), and says one was left out.
+	f1, _ := h.findingOnAsset(org, "low")
+	f2, _ := h.findingOnAsset(org, "medium")
+	f3, _ := h.findingOnAsset(org, "low")
+	b = requestWith(f1, f2, f3)
+	h.expect(a1, http.MethodPost, "/api/v1/approvals/batches/"+b.ID+"/items/"+f3+"/reject", `{"reason":"SECRET-BATCH-REASON"}`, http.StatusOK)
+	h.rec.reset()
+	h.expect(a1, http.MethodPost, "/api/v1/approvals/batches/"+b.ID+"/approve", "", http.StatusOK)
+	if got := toRequester(); len(got) != 1 || got[0] != "Your accepted risk group request was approved | 2 findings approved, 1 left out" {
+		t.Fatalf("approved group notice after a finding was left out: %v", got)
+	}
+	for _, p := range h.rec.inApp {
+		if p.Message == nil || p.AudienceID == nil || p.AudienceID.String() != requester.id {
+			continue
+		}
+		if p.Message.Code != "finding.approval.batch_approved" || p.Message.Params["count"] != 2 {
+			t.Fatalf("approved group message: %+v", p.Message)
+		}
+	}
+	// The list and the read of the decided group count what it did: 2
+	// approved, 1 left out, out of the 3 it was asked for.
+	type groupCounts struct {
+		ID       string `json:"id"`
+		Members  int    `json:"member_count"`
+		Pending  int    `json:"pending_count"`
+		Approved int    `json:"approved_count"`
+		LeftOut  int    `json:"left_out_count"`
+		Skipped  int    `json:"skipped_count"`
+	}
+	var counted groupCounts
+	_ = json.Unmarshal([]byte(h.expect(a1, http.MethodGet, "/api/v1/approvals/batches/"+b.ID, "", http.StatusOK)), &counted)
+	if counted.Members != 3 || counted.Pending != 0 || counted.Approved != 2 || counted.LeftOut != 1 || counted.Skipped != 0 {
+		t.Fatalf("decided group counts (read): %+v", counted)
+	}
+	var listed struct {
+		Data []json.RawMessage `json:"data"`
+	}
+	_ = json.Unmarshal([]byte(h.expect(a1, http.MethodGet, "/api/v1/approvals/batches?status=approved", "", http.StatusOK)), &listed)
+	found := false
+	for _, raw := range listed.Data {
+		var row groupCounts
+		_ = json.Unmarshal(raw, &row)
+		if row.ID == b.ID {
+			found = true
+			if row.Approved != 2 || row.LeftOut != 1 || row.Members != 3 {
+				t.Fatalf("decided group counts (list): %+v", row)
+			}
+		}
+	}
+	if !found {
+		t.Fatal("the decided group is not listed")
 	}
 
 	b = request()

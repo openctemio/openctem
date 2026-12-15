@@ -15,9 +15,9 @@
 #    code (`make -C server lint-ci`). Web: prettier, eslint on changed files,
 #    tsc, the separator gate and sorted message catalogs.
 #
-# --verify (the pre-push hook): never changes the branch; fails when a branch
-# not pushed yet is behind its base, or a pushed one conflicts with it, and
-# tells you to run `make precheck`.
+# --verify (the pre-push hook): never changes the branch; fails only when the
+# branch conflicts with its base (pushed or not), and tells you to run
+# `make precheck`. A branch that is merely behind but merges cleanly passes.
 set -euo pipefail
 top=$(git rev-parse --show-toplevel)
 cd "$top"
@@ -48,6 +48,13 @@ if ! git merge-base --is-ancestor "$base" HEAD; then
   if [ "$pushed" = 1 ] && git merge-tree --write-tree HEAD "$base" >/dev/null 2>&1; then
     echo "precheck: $branch is behind $base but merges cleanly; not merging (the merge queue tests it on top of $base)"
     need_sync=0
+  # The pre-push check of a branch not pushed yet: `make precheck` rebased it
+  # just before, but the checks take long enough that the base often moves
+  # again before the push. Refusing then sends the author round the same loop
+  # forever; a clean merge is all the queue needs, so only a conflict refuses.
+  elif [ "$verify" = 1 ] && git merge-tree --write-tree HEAD "$base" >/dev/null 2>&1; then
+    echo "pre-push: $branch is behind $base but merges cleanly; pushing (the merge queue tests it on top of $base)"
+    need_sync=0
   fi
 fi
 if [ "$need_sync" = 1 ]; then
@@ -55,7 +62,7 @@ if [ "$need_sync" = 1 ]; then
     if [ "$pushed" = 1 ]; then
       echo "pre-push: $branch conflicts with $base. Run: make precheck (it merges, then checks)"
     else
-      echo "pre-push: $branch is behind $base. Run: make precheck (it rebases, then checks)"
+      echo "pre-push: $branch conflicts with $base. Run: make precheck (it rebases, then checks)"
     fi
     exit 1
   fi
@@ -87,7 +94,8 @@ fail=0
 
 if printf '%s\n' "$changed" | grep -q '^server/.*\.go$'; then
   echo "precheck: api"
-  bad=$(printf '%s\n' "$changed" | grep '^server/.*\.go$' | xargs gofmt -l 2>/dev/null || true)
+  # A gofmt that cannot parse a file exits non-zero: that fails the step too.
+  bad=$(printf '%s\n' "$changed" | grep '^server/.*\.go$' | xargs gofmt -l) || { echo "precheck: gofmt failed"; fail=1; }
   [ -n "$bad" ] && { echo "gofmt needed:"; echo "$bad"; fail=1; }
   make -s -C server lint-ci BASE_REF="$base" || fail=1
 fi
@@ -103,19 +111,23 @@ if printf '%s\n' "$changed" | grep -qE '^web/(src/|e2e/|scripts/|package(-lock)?
     make -s generate || fail=1
   fi
   files=$(printf '%s\n' "$changed" | grep -E '^web/src/.*\.(ts|tsx)$' | sed 's#^web/##' || true)
-  (
-    cd web
-    if [ -n "$files" ]; then
-      # shellcheck disable=SC2086
-      npx --no-install prettier --check $files
-      # shellcheck disable=SC2086
-      npx --no-install eslint $files
-    fi
-    npm run -s type-check
-    bash scripts/check-separators.sh "$base"
-    node scripts/check-copy.mjs "$base"
-    node scripts/i18n-json.mjs sort --check
-  ) || fail=1
+  # Every step is its own command with its own status: a subshell group
+  # `( a; b; c ) || fail=1` runs under no `set -e`, so only c's status counted
+  # (an eslint killed for lack of memory still ended in "precheck: ok").
+  step() { # <name> <command...>, run in web/
+    local name=$1; shift
+    (cd web && "$@") || { echo "precheck: FAILED: $name"; fail=1; }
+  }
+  if [ -n "$files" ]; then
+    # shellcheck disable=SC2086
+    step prettier npx --no-install prettier --check $files
+    # shellcheck disable=SC2086
+    step eslint npx --no-install eslint $files
+  fi
+  step type-check npm run -s type-check
+  step separators bash scripts/check-separators.sh "$base"
+  step copy node scripts/check-copy.mjs "$base"
+  step i18n-sort node scripts/i18n-json.mjs sort --check
 fi
 
 [ "$fail" = 0 ] && echo "precheck: ok" || { echo "precheck: failed (fix before pushing)"; exit 1; }

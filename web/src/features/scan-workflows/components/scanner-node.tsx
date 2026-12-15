@@ -3,7 +3,7 @@
 import { TAG_SWATCH_CLASS, tagColorForName } from '@/lib/tag-colors'
 import { memo, useState, useCallback, useMemo, useEffect } from 'react'
 import { Handle, Position, type NodeProps, type Node } from '@xyflow/react'
-import { Radar, Play, Flag, Clock, Link2, AlertTriangle } from 'lucide-react'
+import { Radar, Play, Flag, Link2, AlertTriangle } from 'lucide-react'
 import { cn } from '@/lib/utils'
 import { useTranslation } from '@/context/i18n-provider'
 import { Input } from '@/components/ui/input'
@@ -19,25 +19,12 @@ import {
 import { CapabilityBadgeList } from '@/components/capability-badge'
 import { PortChips, TypedHandle } from '@/components/flow/typed-handle'
 import { capabilityLabel } from '@/lib/capability-label'
+import { KeyValueList } from '@/features/shared/components/text-layout'
+import { formatTimeout, TimeoutField } from './timeout-field'
 
 // =============================================================================
 // UTILITIES
 // =============================================================================
-
-/**
- * Format timeout seconds to human readable
- */
-function formatTimeout(seconds: number): string {
-  if (seconds >= 3600) {
-    const hours = Math.floor(seconds / 3600)
-    const mins = Math.floor((seconds % 3600) / 60)
-    return mins > 0 ? `${hours}h ${mins}m` : `${hours}h`
-  }
-  if (seconds >= 60) {
-    return `${Math.floor(seconds / 60)}m`
-  }
-  return `${seconds}s`
-}
 
 // =============================================================================
 // SCANNER NODE - Main workflow step node with full inline editing
@@ -75,6 +62,8 @@ export type ScannerNodeData = {
   issues?: string[]
   // Warnings for this step (it may not run now, e.g. no sensor offers its tool)
   warnings?: string[]
+  /** A read-only view: values are shown as text, not as inputs. */
+  readOnly?: boolean
   // Callbacks for inline editing
   onLabelChange?: (label: string) => void
   onToolChange?: (tool: string) => void
@@ -169,13 +158,17 @@ function ScannerNodeComponent({ data, selected }: NodeProps<ScannerNode>) {
   )
 
   const handleTimeoutChange = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => {
-      const newTimeout = parseInt(e.target.value) || 3600
-      setLocalTimeout(newTimeout)
-      data.onTimeoutChange?.(newTimeout)
+    (timeout: number) => {
+      setLocalTimeout(timeout)
+      data.onTimeoutChange?.(timeout)
     },
     [data]
   )
+
+  const toolText =
+    data.toolDisplayName ||
+    data.tool ||
+    (data.capabilityName ? t('workflowStages.node.anyTool') : t('workflowStages.node.noScanner'))
 
   // Get display names for dependencies (read-only, managed via drag-drop arrows)
   const dependencyLabels = useMemo(() => {
@@ -231,62 +224,111 @@ function ScannerNodeComponent({ data, selected }: NodeProps<ScannerNode>) {
               <Radar className="h-3.5 w-3.5 text-muted-foreground" />
             )}
           </div>
-          <Input
-            value={localLabel}
-            onChange={handleLabelChange}
-            className="h-7 px-1.5 text-sm font-medium border-0 bg-transparent focus-visible:ring-0 focus-visible:ring-offset-0 p-0"
-            placeholder={t('workflowStages.node.stepName')}
-            aria-label={t('workflowStages.node.stepName')}
-          />
+          {data.readOnly ? (
+            <span className="min-w-0 truncate text-sm font-medium" title={localLabel}>
+              {localLabel}
+            </span>
+          ) : (
+            <Input
+              value={localLabel}
+              onChange={handleLabelChange}
+              className="h-7 px-1.5 text-sm font-medium border-0 bg-transparent focus-visible:ring-0 focus-visible:ring-offset-0 p-0"
+              placeholder={t('workflowStages.node.stepName')}
+              aria-label={t('workflowStages.node.stepName')}
+            />
+          )}
         </div>
       </div>
 
-      {/* Body with inline form */}
+      {/* Body: the step's settings, each with its visible label */}
       <div className="px-3 py-2 space-y-2">
-        {/* Step Key (auto-generated) */}
-        <div className="flex items-center gap-1.5">
-          <span className="text-xs text-muted-foreground w-12 shrink-0">
-            {t('workflowStages.node.key')}
-          </span>
-          <Input
-            value={localStepKey}
-            onChange={handleStepKeyChange}
-            readOnly={data.stepKeyLocked}
-            aria-label={t('workflowStages.node.stepKeyAria')}
-            title={data.stepKeyLocked ? t('workflowStages.node.keyLocked') : undefined}
-            className="h-5 px-1 text-xs font-mono border-dashed border-border bg-muted focus-visible:ring-0"
-            placeholder={t('workflowStages.node.keyPlaceholder')}
-          />
-        </div>
-
-        {/* Tool Selector */}
-        <Select value={data.tool || '__none__'} onValueChange={handleToolChange}>
-          <SelectTrigger
-            aria-label={t('workflowStages.node.scannerAria')}
-            className={cn(
-              'h-7 text-xs bg-muted',
-              !isValid ? 'border-destructive' : 'border-border'
-            )}
-          >
-            <SelectValue placeholder={t('workflowStages.node.selectScanner')}>
-              {data.toolDisplayName ||
-                data.tool ||
-                (data.capabilityName
-                  ? t('workflowStages.node.anyTool')
-                  : t('workflowStages.node.noScanner'))}
-            </SelectValue>
-          </SelectTrigger>
-          <SelectContent position="popper" className="max-h-60">
-            <SelectItem value="__none__">
-              <span className="text-muted-foreground">{t('workflowStages.node.noScanner')}</span>
-            </SelectItem>
-            {data.availableTools?.map((tool) => (
-              <SelectItem key={tool.name} value={tool.name}>
-                {tool.displayName}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
+        {/* Label beside value even in the 280 px card: the labels are short. */}
+        <KeyValueList
+          size="meta"
+          className="grid-cols-[auto_minmax(0,1fr)] items-center gap-x-2 gap-y-1.5 sm:gap-y-1.5"
+          items={[
+            {
+              key: 'key',
+              label: t('workflowStages.node.key'),
+              value: (
+                <>
+                  {data.readOnly ? (
+                    <span className="block truncate font-mono" translate="no" title={localStepKey}>
+                      {localStepKey}
+                    </span>
+                  ) : (
+                    <Input
+                      value={localStepKey}
+                      onChange={handleStepKeyChange}
+                      readOnly={data.stepKeyLocked}
+                      aria-label={t('workflowStages.node.stepKeyAria')}
+                      title={data.stepKeyLocked ? t('workflowStages.node.keyLocked') : undefined}
+                      className="h-5 px-1 text-xs font-mono border-dashed border-border bg-muted focus-visible:ring-0"
+                      placeholder={t('workflowStages.node.keyPlaceholder')}
+                    />
+                  )}
+                </>
+              ),
+            },
+            {
+              key: 'tool',
+              label: t('workflowStages.node.tool'),
+              value: (
+                <>
+                  {data.readOnly ? (
+                    <span className="block truncate">{toolText}</span>
+                  ) : (
+                    <Select value={data.tool || '__none__'} onValueChange={handleToolChange}>
+                      <SelectTrigger
+                        aria-label={t('workflowStages.node.scannerAria')}
+                        className={cn(
+                          'h-7 text-xs bg-muted',
+                          !isValid ? 'border-destructive' : 'border-border'
+                        )}
+                      >
+                        <SelectValue placeholder={t('workflowStages.node.selectScanner')}>
+                          {toolText}
+                        </SelectValue>
+                      </SelectTrigger>
+                      <SelectContent position="popper" className="max-h-60">
+                        <SelectItem value="__none__">
+                          <span className="text-muted-foreground">
+                            {t('workflowStages.node.noScanner')}
+                          </span>
+                        </SelectItem>
+                        {data.availableTools?.map((tool) => (
+                          <SelectItem key={tool.name} value={tool.name}>
+                            {tool.displayName}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  )}
+                </>
+              ),
+            },
+            {
+              key: 'timeout',
+              label: t('workflowStages.node.timeout'),
+              value: (
+                <>
+                  {data.readOnly ? (
+                    <span className="tabular-nums">{formatTimeout(localTimeout)}</span>
+                  ) : (
+                    <TimeoutField
+                      seconds={localTimeout}
+                      min={60}
+                      max={86400}
+                      onCommit={handleTimeoutChange}
+                      ariaLabel={t('workflowStages.node.timeoutAria')}
+                      className="h-6 px-1.5 text-xs border-border"
+                    />
+                  )}
+                </>
+              ),
+            },
+          ]}
+        />
 
         {/* Validation Warning */}
         {!isValid && validationMessage && (
@@ -295,24 +337,6 @@ function ScannerNodeComponent({ data, selected }: NodeProps<ScannerNode>) {
             <span>{validationMessage}</span>
           </div>
         )}
-
-        {/* Timeout */}
-        <div className="flex items-center gap-1.5">
-          <Clock className="h-3 w-3 text-muted-foreground shrink-0" />
-          <Input
-            type="number"
-            min={60}
-            max={86400}
-            step={60}
-            value={localTimeout}
-            onChange={handleTimeoutChange}
-            aria-label={t('workflowStages.node.timeoutAria')}
-            className="h-6 px-1.5 text-xs flex-1 border-border"
-          />
-          <Badge variant="secondary" className="text-xs px-1 py-0 shrink-0">
-            {formatTimeout(localTimeout)}
-          </Badge>
-        </div>
 
         {/* Capability contract: typed ports (what may be wired in and out) */}
         {data.capabilityName ? (
@@ -375,8 +399,14 @@ function ScannerNodeComponent({ data, selected }: NodeProps<ScannerNode>) {
           </div>
         )}
 
-        {/* Description toggle and textarea */}
-        {!showDescription ? (
+        {/* Description: text in a read-only view, else a toggle and a textarea */}
+        {data.readOnly ? (
+          localDescription && (
+            <p className="text-xs text-muted-foreground whitespace-pre-wrap break-words">
+              {localDescription}
+            </p>
+          )
+        ) : !showDescription ? (
           <button
             type="button"
             onClick={() => setShowDescription(true)}

@@ -107,6 +107,8 @@ export interface FleetHealthStripProps {
   summary: FleetSummary
   channel: ReleaseChannel
   loading?: boolean
+  /** The sensors could not be read: each value shows "—" with this reason. */
+  error?: string
   /** The table shows only the sensors that are not connected. */
   notConnectedActive: boolean
   onToggleNotConnected: () => void
@@ -132,6 +134,7 @@ export function FleetHealthStrip({
   summary,
   channel,
   loading,
+  error,
   notConnectedActive,
   onToggleNotConnected,
   attentionActive,
@@ -237,5 +240,5 @@ export function FleetHealthStrip({
       active: protocolV1Active,
     })
   }
-  return <MetricStrip className={className} loading={loading} items={items} />
+  return <MetricStrip className={className} loading={loading} error={error} items={items} />
 }

@@ -11,7 +11,15 @@
  * view is linkable.
  */
 
-import { useMemo, useState } from 'react'
+import { ActivePill } from '@/features/shared/components/active-pill'
+import {
+  FieldError,
+  fieldErrorProps,
+  focusFirstInvalid,
+} from '@/features/shared/components/forms/field-error'
+import { DialogSubmitError } from '@/components/ui/dialog-submit-error'
+import { iocFormatProblem } from '../lib/ioc-format'
+import { useMemo, useRef, useState } from 'react'
 import Link from '@/components/link'
 import type { ColumnDef } from '@tanstack/react-table'
 import { Plus, Eye, Trash2, ShieldAlert, Loader2, AlertCircle, RefreshCw, Copy } from 'lucide-react'
@@ -33,7 +41,6 @@ import {
   type DetailMenuItem,
 } from '@/features/shared'
 import { copyToClipboard } from '@/lib/clipboard'
-import { cn } from '@/lib/utils'
 import { Can, Permission, usePermissions } from '@/lib/permissions'
 import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
@@ -378,17 +385,11 @@ function IOCDetailSheet({
               <Badge variant="outline" className="text-xs">
                 {typeLabel}
               </Badge>
-              <Badge
-                variant="outline"
-                className={cn(
-                  'text-xs',
-                  ioc.active && 'border-success/30 bg-success/10 text-success'
-                )}
-              >
-                {ioc.active
-                  ? t('threatIntel.iocs.active', 'Active')
-                  : t('threatIntel.iocs.inactive', 'Inactive')}
-              </Badge>
+              <ActivePill
+                active={!!ioc.active}
+                activeLabel={t('threatIntel.iocs.active', 'Active')}
+                inactiveLabel={t('threatIntel.iocs.inactive', 'Inactive')}
+              />
               {ioc.source && (
                 <Badge variant="secondary" className="text-xs">
                   {iocSourceLabel(t, ioc.source)}
@@ -422,11 +423,12 @@ function IOCDetailSheet({
                 label={t('threatIntel.iocs.detail.sourceFinding', 'Source finding')}
                 full
               >
+                {/* A link to the finding, never its internal id as text. */}
                 <Link
                   href={`/findings/${ioc.source_finding_id}`}
-                  className="font-mono text-xs break-all text-primary hover:underline"
+                  className="text-primary hover:underline"
                 >
-                  {ioc.source_finding_id}
+                  {t('threatIntel.detections.untitledFinding', 'Open the finding')}
                 </Link>
               </DetailField>
             )}
@@ -464,9 +466,13 @@ function IOCMatchesSection({ iocId }: { iocId: string }) {
       {isLoading ? (
         <Skeleton className="h-12 w-full" />
       ) : matches.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          {t('threatIntel.iocs.matches.empty', 'No live event has matched this indicator yet.')}
-        </p>
+        <EmptyState
+          card={false}
+          title={t(
+            'threatIntel.iocs.matches.empty',
+            'No live event has matched this indicator yet'
+          )}
+        />
       ) : (
         <ul className="divide-y rounded-lg border">
           {matches.map((m) => (
@@ -487,7 +493,8 @@ function IOCMatchesSection({ iocId }: { iocId: string }) {
                   href={`/findings/${m.finding_id}`}
                   className="mt-1 inline-block break-words text-primary hover:underline"
                 >
-                  {m.finding_title || m.finding_id}
+                  {m.finding_title ||
+                    t('threatIntel.detections.untitledFinding', 'Open the finding')}
                 </Link>
               )}
             </li>
@@ -516,23 +523,38 @@ function CreateIOCDialog({
   const [source, setSource] = useState<IOCSource>('manual')
   const [confidence, setConfidence] = useState('75')
 
+  const [fieldErrors, setFieldErrors] = useState<{ value?: string; confidence?: string }>({})
+  const [submitError, setSubmitError] = useState<string | null>(null)
+  const formRef = useRef<HTMLDivElement>(null)
+
   const reset = () => {
     setType('ip')
     setValue('')
     setSource('manual')
     setConfidence('75')
+    setFieldErrors({})
+    setSubmitError(null)
   }
 
   const handleSubmit = async () => {
+    const errors: { value?: string; confidence?: string } = {}
     if (!value.trim()) {
-      toast.error(t('threatIntel.iocs.create.valueRequired', 'Value is required'))
-      return
+      errors.value = t('threatIntel.iocs.create.valueRequired', 'Enter a value for the indicator.')
+    } else {
+      const problem = iocFormatProblem(type, value)
+      if (problem) errors.value = t(problem)
     }
     const conf = Number(confidence)
-    if (Number.isNaN(conf) || conf < 0 || conf > 100) {
-      toast.error(
-        t('threatIntel.iocs.create.confidenceRange', 'Confidence must be between 0 and 100')
+    if (confidence.trim() === '' || Number.isNaN(conf) || conf < 0 || conf > 100) {
+      errors.confidence = t(
+        'threatIntel.iocs.create.confidenceRange',
+        'Confidence is a number from 0 to 100.'
       )
+    }
+    setFieldErrors(errors)
+    setSubmitError(null)
+    if (errors.value || errors.confidence) {
+      focusFirstInvalid(formRef.current)
       return
     }
     const payload: CreateIOCInput = {
@@ -549,9 +571,17 @@ function CreateIOCDialog({
       onOpenChange(false)
       onCreated()
     } catch (err) {
-      toast.error(
-        getErrorMessage(err, t('threatIntel.iocs.create.addFailed', 'Failed to add indicator'))
-      )
+      if ((err as { statusCode?: number }).statusCode === 409) {
+        // The same indicator is already in the list: say so beside the value.
+        setFieldErrors({
+          value: t('threatIntel.iocs.create.exists', 'This indicator already exists in the list.'),
+        })
+        focusFirstInvalid(formRef.current)
+      } else {
+        setSubmitError(
+          getErrorMessage(err, t('threatIntel.iocs.create.addFailed', 'Failed to add indicator'))
+        )
+      }
     } finally {
       setSubmitting(false)
     }
@@ -570,7 +600,7 @@ function CreateIOCDialog({
           </DialogDescription>
         </DialogHeader>
         <DialogBody>
-          <div className="space-y-4 py-2">
+          <div ref={formRef} className="space-y-4 py-2">
             <div className="space-y-2">
               <Label htmlFor="ioc-type">{t('threatIntel.iocs.create.type', 'Type')}</Label>
               <Select value={type} onValueChange={(v) => setType(v as IOCType)}>
@@ -591,9 +621,14 @@ function CreateIOCDialog({
               <Input
                 id="ioc-value"
                 value={value}
-                onChange={(e) => setValue(e.target.value)}
+                onChange={(e) => {
+                  setValue(e.target.value)
+                  setFieldErrors((f) => ({ ...f, value: undefined }))
+                }}
                 placeholder={t('threatIntel.iocs.create.valuePlaceholder', 'e.g. 203.0.113.10')}
+                {...fieldErrorProps('ioc-value', fieldErrors.value).control}
               />
+              <FieldError {...fieldErrorProps('ioc-value', fieldErrors.value).message} />
             </div>
             <div className="grid grid-cols-2 gap-4">
               <div className="space-y-2">
@@ -621,19 +656,27 @@ function CreateIOCDialog({
                   min={0}
                   max={100}
                   value={confidence}
-                  onChange={(e) => setConfidence(e.target.value)}
+                  onChange={(e) => {
+                    setConfidence(e.target.value)
+                    setFieldErrors((f) => ({ ...f, confidence: undefined }))
+                  }}
+                  {...fieldErrorProps('ioc-confidence', fieldErrors.confidence).control}
+                />
+                <FieldError
+                  {...fieldErrorProps('ioc-confidence', fieldErrors.confidence).message}
                 />
               </div>
             </div>
           </div>
         </DialogBody>
+        <DialogSubmitError message={submitError} />
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={submitting}>
             {t('threatIntel.iocs.create.cancel', 'Cancel')}
           </Button>
           <Button onClick={handleSubmit} disabled={submitting}>
             {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
-            {t('threatIntel.iocs.create.submit', 'Add IOC')}
+            {t('threatIntel.iocs.create.submit', 'Add indicator')}
           </Button>
         </DialogFooter>
       </DialogContent>

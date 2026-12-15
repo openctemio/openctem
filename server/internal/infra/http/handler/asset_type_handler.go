@@ -130,18 +130,16 @@ func toAssetTypeWithCategoryResponse(atc *assettype.AssetTypeWithCategory) Asset
 
 // handleServiceError converts service errors to API errors.
 func (h *AssetTypeHandler) handleServiceError(w http.ResponseWriter, err error) {
+	if writeUniqueConflict(w, err) {
+		return
+	}
 	switch {
 	case errors.Is(err, assettype.ErrAssetTypeNotFound):
 		apierror.NotFound("Asset Type").WriteJSON(w)
 	case errors.Is(err, assettype.ErrCategoryNotFound):
 		apierror.NotFound("Category").WriteJSON(w)
-	case errors.Is(err, shared.ErrNotFound):
-		apierror.NotFound("Resource").WriteJSON(w)
-	case errors.Is(err, shared.ErrValidation):
-		apierror.BadRequest(err.Error()).WriteJSON(w)
 	default:
-		h.logger.Error("service error", "error", err)
-		apierror.InternalError(err).WriteJSON(w)
+		apierror.WriteServiceError(w, h.logger, err, "Resource")
 	}
 }
 

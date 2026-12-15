@@ -601,6 +601,8 @@ func (r *CommandRepository) ClaimForSensor(ctx context.Context, tenantID, comman
 		    ` + clearProgressSQL + `,
 		    lease_expires_at = NOW() + make_interval(secs => $4)
 		WHERE id = $1 AND tenant_id = $2 AND status = 'pending'
+		  -- an expired command is the expiry pass's, never a sensor's
+		  AND (expires_at IS NULL OR expires_at > NOW())
 		  AND (sensor_id IS NULL OR sensor_id = $3)
 		  AND ` + tenantJobPredicate + `
 		  AND ` + zoneClaimPredicate("$3") + `
@@ -963,7 +965,7 @@ func (r *CommandRepository) scanCommand(row *sql.Row) (*command.Command, error) 
 
 	var errorMessage sql.NullString
 
-	err := row.Scan(
+	err := scanNullAsZero(row,
 		&id,
 		&tenantID,
 		&sensorID,
@@ -1112,7 +1114,7 @@ func (r *CommandRepository) scanCommandFromRows(rows *sql.Rows) (*command.Comman
 
 	var errorMessage sql.NullString
 
-	err := rows.Scan(
+	err := scanNullAsZero(rows,
 		&id,
 		&tenantID,
 		&sensorID,
@@ -1952,7 +1954,7 @@ func (r *CommandRepository) StepSensorShares(ctx context.Context, tenantID, runI
 	for rows.Next() {
 		var sh command.StepSensorShare
 		var sensorID sql.NullString
-		if err := rows.Scan(&sh.StepKey, &sensorID, &sh.SensorName, &sh.Platform,
+		if err := scanNullAsZero(rows, &sh.StepKey, &sensorID, &sh.SensorName, &sh.Platform,
 			&sh.Total, &sh.Queued, &sh.Running, &sh.Completed, &sh.Failed,
 			&sh.QueuedHostsBusy, &sh.QueuedRefused); err != nil {
 			return nil, fmt.Errorf("step sensor shares: %w", err)
