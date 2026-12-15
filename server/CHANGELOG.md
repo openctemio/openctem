@@ -8,6 +8,29 @@ with images, checksums and upgrade commands, are on
 
 Unreleased changes are kept one file per change in [`changelog.d/`](changelog.d/README.md) and folded in here at release.
 
+## v0.32.1 (2026-12-15)
+
+### Changed: connection errors from integrations, program sync and content sources are reported in fixed words
+
+- A failed connection test, rule source test or sync, bug bounty program scope sync, ticket move and notification delivery now say what went wrong in one of a fixed set of sentences (could not connect, timed out, certificate not trusted, credentials refused, not found, rate limited, server error), instead of the underlying network error or the remote server's answer. The detail is in the server log.
+- A URL whose host does not resolve and one whose host resolves to an address the platform does not connect to now get the same answer, in integration settings, rule sources and CI issuer key fetches.
+- Docs: server/docs/architecture/error-responses.md
+
+### Changed: program scope sync reads public addresses only
+
+- A bug bounty program's scope file and researcher API are read from public addresses only. A private network range an operator opened for the installation's integrations no longer applies to a scope file URL: a URL on a private address, or on a name that resolves to one, fails with "could not connect".
+- Docs: server/docs/architecture/bounty-programs.md
+
+### Fixed: the release cut no longer breaks the docs snippet tests
+
+- The golden commands of `render-snippets` hold a placeholder for the sensor tag, which every release cut moves; two migrations on tables of a few rows carry reviewed lock markers.
+- Docs: none (test and migration comments only)
+
+### Fixed: the image signing job checks out its provenance action
+
+- The release's image signing job ran the repository's own provenance action before any checkout, so it stopped after signing: no provenance or SBOM attestation and no Docker Hub copy for v0.32.0. It now checks out the action first, and Workflow Lint refuses any job that uses a local action before a checkout.
+- Docs: none (CI only)
+
 ## v0.30.0 (2026-12-02)
 
 ### Upgrade notes
