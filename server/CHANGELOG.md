@@ -31,6 +31,1382 @@ Unreleased changes are kept one file per change in [`changelog.d/`](changelog.d/
 - The release's image signing job ran the repository's own provenance action before any checkout, so it stopped after signing: no provenance or SBOM attestation and no Docker Hub copy for v0.32.0. It now checks out the action first, and Workflow Lint refuses any job that uses a local action before a checkout.
 - Docs: none (CI only)
 
+## v0.32.0 (2026-12-15)
+
+### Upgrade notes
+
+#### Before you upgrade
+
+- **Security: rotating the encryption key no longer silently breaks paired sensors**: before your next encryption key rotation, run step 0 of the runbook. No migration.
+- **Added: the recovery kit, one install step that keeps the keys a restore needs**: existing installs make their first kit with `./openctem recovery-kit create` (or by running `./install.sh` again at a terminal), and a new one after every key rotation.
+- **Changed: migrations wait at most 10 seconds for a table lock, and CI checks new migrations for long locks**: on a busy database a migration may now stop with "waited longer than the statement lock timeout"; run the migration job again when the table is quieter, or pass a larger `-statement-lock-timeout`.
+
+#### Behaviour changes, removals and deprecations
+
+- Behaviour change: a taken organization URL answers 409 with its own code (`tenant-slug-conflict.md`)
+- Behaviour change: a typed asset name must be a name of its type (`ux17-asset-name-check.md`)
+
+### Security: rotating the encryption key no longer silently breaks paired sensors
+
+- The content signing keys every paired sensor pins, and the template signing keys operators copy to sensors, are derived from `APP_ENCRYPTION_KEY` while `APP_CONTENT_SIGNING_KEY` / `APP_TEMPLATE_SIGNING_KEY` are unset, so a rotation used to change them and sensors stopped accepting content packs or custom templates without any warning.
+- `rekey -apply` now refuses (exit 4, nothing written) while a sensor that is not revoked holds such a key and its variable is unset or invalid. The message says why and what to do; the dry run lists the same keys without refusing. `-accept-sensor-re-pair` rotates anyway when every listed sensor will be paired again.
+- New `rekey -write-signing-keys DIR` writes the values the current key derives into mode-600 files (never printed, no database needed). Set them as `APP_CONTENT_SIGNING_KEY` and `APP_TEMPLATE_SIGNING_KEY` before the rotation: the keys stay the same and sensors notice nothing.
+- The rotation runbook lists every key sensors hold, including the sensor pairing key, which still follows the encryption key: paired sensors keep working, but pairing requests in progress start again and `SENSOR_PLATFORM_KEY` must be updated where it is set.
+- **Upgrade note:** before your next encryption key rotation, run step 0 of the runbook. No migration.
+- Docs: server/docs/deployment/encryption-key-rotation.md
+
+### Security: tool and vulnerability catalog writes by id are tenant-scoped or removed
+
+- Removed service methods that read or wrote a tool or a vulnerability catalog row by id alone and had no caller: the old tool update, delete, activate, deactivate and version update, the list by capability, and the vulnerability create, update, delete and lookup by CVE. The custom tool routes are unchanged.
+- The tool repository now reads a tool by id only as the calling organization sees it (a platform tool or its own custom tool) and writes only the organization's own custom tool. Its unscoped by-id update, delete and bulk version update are gone, and the vulnerability catalog repository has no by-id write left.
+- The tenant SQL guard now pins the size of its allowlist, so the list of statements that read or write a tenant row by id without the tenant can only shrink. No API, data or migration change.
+- Docs: server/tools/lint/tenantsql/README.md
+
+### Security: the scope check no longer answers from the platform's own network
+
+- A target typed as a URL or `host:port` now follows the rule of a bare name: a single-label host (`https://db`, `https://cache:6379`) is refused as an invalid target, in the scope check, scan create and every dispatch.
+- The platform never resolves a name only a network knows (a single label, a special-use suffix such as `.local`, `.internal`, `.svc`, a name in its hosts file) and looks every other name up without the resolver's search domains. Zone routing treats such a name as unresolved unless one of the organization's sensors resolves it; the shared-sensor check treats it as internal.
+- The scope check and scan refusals no longer show the address a refused name resolved to (`resolved` is never set).
+- Docs: server/docs/architecture/scan-zones.md
+
+### Security: "All read" in the role editor selects view-only permissions only
+
+- "All read" matched permission names, so one click also gave a role approve, fix-apply, evidence reveal and people and role management permissions, and counted them as reads. The API now classifies each permission (`view_only` on `GET /api/v1/permissions` and `/api/v1/permissions/modules`: a read that is not a secret read), and the role editor and role sheet select, colour and count reads from that classification only; a permission without it counts as a change.
+- Roles saved before keep their permissions: review custom roles widened with "All read" (Settings > Roles shows each role's risk and areas).
+- Docs: server/docs/architecture/authorization-matrix.md
+
+### Security: the web session token stays in its httpOnly cookie
+
+- The web's session refresh no longer returns the access token in its response body, and the browser keeps no copy of it. The browser store holds only the signed-in user and the session expiry; tabs share a refresh by announcing that summary, not a token.
+- Every browser request, file uploads included, goes through the same-origin proxy, which adds the token from the cookie on the server side. Sign-in, refresh, sign-out, two-factor setup and single sign-on are unchanged for users.
+- Docs: web/docs/security-architecture.md
+
+### Behaviour change: a taken organization URL answers 409 with its own code
+
+- Creating an organization, renaming its URL in the organization settings and creating the first organization at sign-up now answer 409 with the code ORGANIZATION_URL_NOT_AVAILABLE when the URL is taken or reserved, instead of a 400 validation error. The answer still names no URL and no organization.
+- The console shows "This URL is not available. Choose another one." (en and vi) on the URL field of the create-organization form and of the organization settings.
+- API clients that matched the 400 status for a taken URL should match 409 or the code.
+- Docs: server/docs/architecture/user-onboarding.md
+
+### Behaviour change: a typed asset name must be a name of its type
+
+- Add asset and Edit asset check the name for the type and say what is wrong under the field, in English and Vietnamese: a host name for a domain or subdomain, an address for an IP address, a web address for a website, an HTTP service or a discovered URL, host:port for an open port, and a real range for a network written as one. Before, "not a domain !!" was saved as the domain "not a domain" and "999.1.2.3 nonsense" as an IP address.
+- `POST /assets` and `PUT /assets/{id}` refuse such a name with 422 `VALIDATION_FAILED` and `details: [{field: "name", message, reason}]`; nothing is stored. API clients that created domains or IP addresses with free-text names get this answer now.
+- Unchanged: the documented cleanup (letter case, a scheme, a port or a path around a host name, a trailing dot) is still applied, free-text types (host, application, API, repository, ...) take any name, an edit that keeps the stored name is never refused, and scanners, sensors, connectors and file imports keep every name they report.
+- Docs: server/docs/architecture/asset-identity-resolution.md ("Names typed by hand")
+
+### Added: the documented first day is tested before every release
+
+- A new CI job runs the quickstart of the public docs on two throwaway hosts: the one-command
+  install from the release's docs snippets, the first administrator, organization and owner, a
+  scope entry, a sensor paired with the console's Add sensor command (approved with the
+  fingerprint pick and an authenticator code, then trusted), and a Web scan of a test page. It
+  checks install under 5 minutes, sensor online under 3 minutes, a completed or partial run with
+  only expected reasons, and at least one asset.
+- On a release tag it is a gate: the GitHub Release is not created when the first day fails. The
+  timings are published with the release as `first-day-vX.Y.Z.json` (listed in the signed
+  `checksums-sha256.txt`). It also runs nightly on develop and, report-only, on pull requests that
+  change the Compose bundle, the sensor templates or the snippet renderer.
+- Docs: server/docs/development/docs-path-e2e.md
+
+### Added: every release carries the commands the docs show
+
+- A new release archive, `docs-snippets-vX.Y.Z.tar.gz` (listed in `checksums-sha256.txt`, so signed with
+  the other archives), holds the commands the public documentation includes: every command of the
+  console's Add sensor dialog (Docker, Compose, Kubernetes, Linux service, several sensors on one host,
+  for each answer to "What will this sensor scan?"), the one-command install of the Compose bundle,
+  the help of `install.sh`, `setup.sh`, `bootstrap-admin` and the sensor, and the web console's English
+  strings. They are rendered by the code that renders them in the product, so the docs no longer keep
+  hand-written copies.
+- The documented one-command install checks the signature with cosign in the container the installer
+  already pins, so the host needs Docker only (no cosign on the host).
+- Docs: https://docs.openctem.io/quickstart/ (the first-day pages include the archive) and server/docs/development/docs-snippets.md
+
+### Added: Keys and trust page in the platform console
+
+- Settings > General > Keys and trust lists the installation's keys, certificates and signature roots in one place, read-only: the job signer's keys and root, the sensor CA, the platform CA, the pairing, content and template signing keys, the organizations' SAML certificates, the encryption and fingerprint keys and the keys derived from the encryption key. Each shows what it is for, where it comes from, its public key id or fingerprint, its expiry, a status (healthy, expires soon, expired, unknown) and how many sensors follow it. Keys that must never be rotated show a lock and the reason.
+- New read-only route `GET /api/v1/admin/keys` (console session with `platform.settings.read`). It never returns key material or secret values. No migration, no upgrade step.
+- Docs: server/docs/architecture/keys-and-trust.md
+
+### Added: layout checks for six defect classes the matrix missed
+
+- The web layout matrix reports text running under a row's action or decision buttons, text drawn under
+  12 px after zoom or scaling, i18n templates and keys printed raw, blank name cells and titles, code
+  values split inside a word, and numbers of five or more digits without grouping
+  (`web/e2e/helpers/text-classes.ts`). They are reported only until a sweep over every covered route
+  has fixed or recorded what they find.
+- Docs: none (test tooling for contributors; the kinds are described in the helper)
+
+### Added: the recovery kit, one install step that keeps the keys a restore needs
+
+- `install.sh` (Docker Compose) now writes a recovery kit once the stack is healthy: one file,
+  encrypted with age to a recovery passphrase the administrator sets (typed twice, never echoed),
+  holding what a restore needs besides the database dump: `.env` (`APP_ENCRYPTION_KEY`,
+  `FINGERPRINT_KEY` and the other secrets), the job signer's key, the gateway's CA, the sensor CA
+  and the off-host backup's `cipher_pass`. The file is mode 0600, outside the deploy directory by
+  default (`~/openctem-recovery-kit-<host>-<date>.age`), never written over an existing file. The
+  installer shows a 6-character check code and asks for it back; at a terminal the step cannot be
+  skipped. The console never blocks sign-in over it.
+- Unattended installs: `--recovery-kit-out <path>` and `--recovery-passphrase-file <file>` (first
+  line). Without them an install with no terminal writes no kit, nothing secret in clear, and ends
+  with one warning naming the command to run.
+- `./openctem recovery-kit create` makes a new kit (after any key change), `verify <kit>` is the
+  restore drill (opens the kit, checks every checksum, compares the encryption and fingerprint keys
+  with `.env` and the running API by keyed check values, and the signer key, CAs and `cipher_pass`
+  with their volumes; prints PASS or the piece that is missing or differs), and `extract <kit> <dir>`
+  unpacks it on a new host. The kit is a standard age file (`age -d` opens it too).
+- `install.sh` creates `backup-secrets/cipher_pass` (0600) when it is missing, so the off-host backup
+  overlay no longer needs it made by hand.
+- New operator command `recovery-kit` in the API image (a link to the server binary), run by the
+  `recovery-kit` Compose service (profile `tools`: no network, read-only mounts, only
+  `DAC_READ_SEARCH`, no container log). New dependency: `filippo.io/age`.
+- **Upgrade note:** existing installs make their first kit with `./openctem recovery-kit create`
+  (or by running `./install.sh` again at a terminal), and a new one after every key rotation.
+- Docs: https://docs.openctem.io/operations/backup-restore/
+
+### Added: full-coverage synthetic seed for review stacks
+
+- `seed -profile full|volume|fill|report` fills a disposable stack with synthetic data in every
+  feature: people in every role, assets of every registry type, every tenant write operation of
+  the API contract (required fields, then every field with edge-case values), and a schema-driven
+  filler for tables without a write API. `volume` gives one organization production-like row
+  counts; `report` writes per-table coverage, filled columns, database size and slow statements.
+- Writes only into `seedfull-*` organizations whose members all have synthetic addresses, and
+  only to a loopback database unless told otherwise. Development tool; nothing changes for
+  installed systems.
+- Docs: server/scripts/seeds/README.md
+
+### Added: CISA SSVC exploitation values feed the emerging-threat alerts
+
+- The vulnerability release's signed intel manifest can carry a new `ssvc` stream (the SSVC decision points of the CISA ADP container of each CVE List record). The importer applies it when it is newer than the copy held, refuses a truncated one, and leaves the copy as it is for an older release without the stream.
+- Emerging-threat scoring counts CISA's exploitation value: `active` as exploited (shown "exploited (CISA SSVC)", 40 points like an in-the-wild report) and `poc` as a public proof of concept (20 points). A rise to `poc` or `active` on a tracked CVE writes an `ssvc_raised` event; the first apply of the stream writes none.
+- Migrations `20261207110622_vuln_ssvc` (new empty tables `vuln_ssvc` and `vuln_ssvc_state`, one column with a constant default on `vuln_event_state`, the new event kind added NOT VALID) and `20261207110624_vuln_ssvc_kind_validate`. No upgrade step; no API stop needed.
+- Docs: none (internal feed; described in server/docs/architecture/intelligence-feeds.md)
+
+### Added: one ticket route table per organization across its Jira sites
+
+- Settings API `GET/PUT /api/v1/integrations/ticket-routes`: an ordered table of routes, each with conditions (severity, priority class, KEV, source, finding type, tool, CWE, tag, asset scope, criticality, type, the asset, its asset groups, its owner teams), a destination (integration, project, optional issue type), a mode (`suggest` or `never`) and an optional restriction to that destination. The first enabled match wins.
+- Every finding create (a person's Create ticket, a workflow's `create_ticket`, the hold release job) follows the matched route; the create policy, daily cap and holds are those of the destination integration. A `never` route, a restricted route asked for another destination, or a route whose integration was deleted refuses the create instead of sending it elsewhere.
+- `GET /api/v1/findings/{id}/ticket-route` says where a finding's issue would go and why; `POST .../ticket-route/test` tries draft routes (also needs `integrations:manage`).
+- Saving checks each destination against Jira with the integration's own credentials (the project exists; the issue type, by id or name, exists in that project and is not a sub-task type; its required fields are filled by the built-in create or a published mapping profile) and is audited (`ticket_routes.updated`, before and after); a stale revision answers 409.
+- Upgrade: migration `20261130100116_ticket_routes` adds two empty tables. Nothing changes until an organization saves its table: the per-integration routing applies as before, and the table starts from those rules.
+- Docs: server/docs/architecture/ticket-routing.md
+
+### Changed: every list of ids in a request has a ceiling
+
+- Request lists of ids (`asset_ids`, `finding_ids`, `ids`, `zone_ids` and the
+  others) are read through one shared helper that trims them, removes
+  duplicates and answers `400 TOO_MANY_IDS` above a named ceiling. The message
+  and `details.params.max` name the ceiling. 45 request fields that had no
+  ceiling now have one, among them linking assets and findings to a
+  compensating control (500) and attacker profiles to a cycle (100).
+- The ceilings follow what the console sends (one page of rows for a bulk
+  bar, the by-filter routes for more), so the console is not affected.
+  Existing ceilings keep their numbers; their answer is now the shared
+  `TOO_MANY_IDS` error, except bulk dismiss, which keeps
+  `BULK_DISMISS_TOO_LARGE`.
+- A governance test fails when a handler reads an id list from a request
+  without a ceiling.
+- Docs: server/docs/architecture/api-conventions.md (section 4.3, Lists of ids)
+
+### Changed: pipeline snippets pin CI runner v0.7.0
+
+- The console's pipeline snippets (GitHub Actions, GitLab CI) now pin openctemio/ci v0.7.0, whose signed images are pinned by digest in the release. The minimum runner version is unchanged (v0.4.0), so runners on older releases keep working and show "update available".
+- Docs: server/docs/how-to/connect-ci-pipelines.md
+
+### Changed: a CI scanner whose tool is not installed says so
+
+- The console now explains the CI runner reason `tool_missing` (the capability's tool is not installed on the runner) and points to the capability's image in the Pipeline snippet, instead of "the runner did not say why". The `scan_failed` text no longer claims a missing tool. No server change: reasons are stored as the runner sent them.
+- Docs: server/docs/how-to/connect-ci-pipelines.md#a-degraded-pipeline
+
+### Changed: documentation matches the code
+
+- The README image list no longer names an image no workflow builds, `server/README.md` speaks of sensors and no longer quotes counts that go stale, `web/README.md` and `web/CLAUDE.md` describe where the platform console lives and how the web console fetches data, and `SECURITY.md` drops its decorative separators.
+- Broken links are fixed and backticked file paths that no longer exist are corrected or reworded.
+- `scripts/docs_check.py` now fails on a backticked repository path that does not exist; intentional exceptions are listed in `scripts/docs_check_paths_allow.txt`.
+- Docs: none (this change is the documentation fix itself)
+
+### Changed: writes to findings no longer maintain an unread index
+
+- The index `idx_findings_fix_applied` (fix_applied findings by last update) is dropped. It was the only index on findings that read `updated_at`, which every update sets, so no update of a finding could stay inside its table page: each one also wrote to all of the table's indexes. Priority stamps, comment counts and scoring times now write about a third fewer buffers (2 000 findings: 37k dirtied buffers before, 12-17k after, on a 500k-finding dataset).
+- Upgrade: the index is dropped concurrently (no lock that blocks reads or writes of findings); no data changes; the API keeps running.
+- Docs: none (internal index; no behaviour, setting or API change)
+
+### Changed: findings carry 36 fewer indexes, so writes and query planning are cheaper
+
+- 36 indexes on findings are dropped: 31 that no query reads (no filter, join or sort in the code uses their columns; production statistics over about eight weeks show no scan for 26 of them and at most 5 one-off scans for the rest) and 5 whose columns another index already serves (`idx_findings_asset_id_notnull`, `idx_findings_component_id`, `idx_findings_dashboard`, `idx_findings_open_severity`, `idx_findings_priority_class`). Findings go from 102 indexes to 66.
+- On the 500k-finding dataset: an SLA escalation batch of 1 000 findings takes 635 ms instead of 932 ms (2 912 dirtied buffers instead of 6 420), an ingest re-sighting of 1 000 findings 704 ms instead of 930 ms, and planning a findings list or count query takes 4-6 ms instead of 8-12 ms. No list, filter, search or dashboard query got slower.
+- Unique, foreign-key and worker indexes are kept, and so are the indexes behind list filters and sorts that production has not used yet (CVSS, EPSS, port, family, compliance result, reachable, file path, severity sort).
+- Upgrade: each index is dropped concurrently in its own migration (no lock that blocks reads or writes of findings); no data changes; the API keeps running. The down migrations build them again.
+- Docs: none (internal indexes; no behaviour, setting or API change)
+
+### Changed: migrations wait at most 10 seconds for a table lock, and CI checks new migrations for long locks
+
+- `openctem-migrate` runs every migration file with a PostgreSQL `lock_timeout` (new flag `-statement-lock-timeout`, default `10s`, `0` waits forever), so a migration that cannot get a table lock fails fast instead of making every query on that table wait behind it. A file that runs as one transaction is tried 3 times; after that nothing of it is applied and the database is left clean (not dirty), so the next `up` runs it again. A file that builds or drops an index `CONCURRENTLY` runs without the timeout.
+- **Upgrade note:** on a busy database a migration may now stop with "waited longer than the statement lock timeout"; run the migration job again when the table is quieter, or pass a larger `-statement-lock-timeout`.
+- The "Migration Safety" check also fails a new migration on statements that lock a populated table for long: an index built without `CONCURRENTLY`, a foreign key or check added without `NOT VALID` or validated in the same file, `SET NOT NULL` without a validated check, a column type change, and a top-level `UPDATE` or `DELETE`. A reviewed statement opts out with `-- lock-ok(<rule>): <reason>`. Merged migrations are not checked.
+- Docs: server/docs/development/migrations.md
+
+### Changed: the synthetic seed fills the vulnerability catalog and intel tables
+
+- `seed -profile catalog` (and the `full` profile, before the schema filler) writes the 33 catalog and intel tables the signed feeds normally fill: CVE records, KEV, EPSS and its history, aliases, affected ranges, version-by-CVE rows, catalog products, taxonomy and definition links, advisory cards with their revisions, public programs, relay rounds and files, and feed bookkeeping.
+- Every row uses reserved names (`CVE-2099-*`, `OCA-2099-*`, example.com); the CVE ids the findings already use get records, so the vulnerability pages, exposures and the emerging-threats widget join real rows. Edge values (maximum widths, nulls, unicode, empty text) are included, reruns add nothing, and rows of a real feed are never changed. The coverage report lists the catalog tables with their filled columns.
+- Developer tool only: no API, schema or migration change.
+- Docs: none (internal developer tool)
+
+### Changed: CISA SSVC exploitation raises finding priority
+
+- The CISA SSVC exploitation value of a finding's CVE (the signed `ssvc` stream) is now a priority input next to EPSS and CISA KEV: `active` (exploited in the wild) gets the KEV treatment (P0 when reachable or on a crown jewel, P1 when reachability is unknown, at least P1 after controls and rules), `poc` (public proof of concept) raises a P3 or P2 finding one level, never into P0, and `none` changes nothing.
+- The value is stored on the finding with its source and the publisher's date (`exploit_feed`, `exploit_feed_source`, `exploit_feed_at`), apart from the scanner's own `exploit_available`, which is kept. Both appear on the finding (API, export, priority explanation `feed_exploitation`) and the finding detail's "Why it matters" panel shows the feed evidence with its source.
+- The intel sweep queues only open findings whose stored value differs from the feed, and the worker writes a row only when a derived value changed. The stream's first import is a baseline: findings that first get a value from it change priority without one notification per finding (a move into P0 still notifies). A KEV finding's priority reason is unchanged.
+- Migration `finding_exploit_feed`: three nullable columns and a `NOT VALID` check on `findings` (no rewrite, no scan, no backfill), and `vuln_ssvc_state.first_applied_at`. The API need not stop during the upgrade; no data changes.
+- Docs: server/docs/architecture/scoring-versions.md ("Feed exploitation evidence"), server/docs/architecture/intelligence-feeds.md, server/docs/architecture/priority-explainability.md
+
+### Changed: a hook test no longer trips the link lint rule of newer lint versions
+
+- Web tests: the unsaved-changes guard test clicks a plain anchor on purpose (that is what the guard intercepts). Its in-app path is no longer a real page, so the rule that asks for the link component on real pages does not flag it.
+- Docs: none (test only)
+
+### Changed: taking back an approval request is called Withdraw everywhere
+
+- The finding page, the approvals queue, the grouped exceptions panel, the exposure decision band and content package requests now say "Withdraw request", "Withdraw this approval request?" and "Approval request withdrawn", the words My work and scan approvals already used. They used to say "Cancel request" and "Approval request canceled", three names for one act. A withdrawn request's status reads "Withdrawn" instead of "Canceled", and the audit log names the act the same way. Vietnamese uses "Rút lại" throughout.
+- "Cancel" stays the word for leaving a dialog and for stopping a run. Nothing changes in what the action does or who may use it.
+- Docs: web/docs/ui-style-contract.md
+
+### Changed: closed pentest campaigns have their own figure, and a disabled Run says why
+
+- Pentest > Campaigns: the first figure above the list reads "Open campaigns" (it never counted closed ones), and a new "Closed" figure shows how many campaigns are closed and opens them. A closed campaign used to leave "All campaigns" and could only be found by ticking Filters > Status > Closed.
+- Attack simulation: Run on a simulation that is not active is still disabled, and now says why on hover and on keyboard focus ("Only an active simulation can be run. This one is: Draft.").
+- The figures above the campaign list are Open campaigns, Testing, Reporting, Remediation and Closed. Planning is no longer a figure there (a strip holds at most five); it stays a status in the Filters panel.
+- Docs: none (labels, one figure and a tooltip; the API and what each list holds are unchanged)
+
+### Changed: three confirmations say what will happen before it happens
+
+- Settings > Roles, Delete role: a role that members still hold offers no delete. The dialog says how many members have it now, says to remove them first and has a button that opens the role's member list. Delete (with the role's name typed) is offered once nobody holds the role. The count is read when the dialog opens, so it is right after members were removed a moment ago. It used to say the members lose the role at once, ask for the name, and then fail with "role is assigned to users".
+- Assets > Duplicates, Merge: the confirmation asks to type the name of the asset that is kept instead of the number of assets that go away. What a merge does is unchanged: the findings of the merged assets move to the kept asset.
+- Console > System > Legal: when the built-in legal pages are on and the legal name, postal address, governing law or effective date is empty, the save confirmation lists the empty fields and says visitors will read "to be confirmed" in their place. The administrator can cancel to fill them in or confirm.
+- Docs: none (dialog text and one typed word; the API, the permissions and the stored data are unchanged)
+
+### Changed: the owner of a compliance control is chosen from the members, or typed
+
+- Compliance > Controls > Update status: Owner is a picker that lists the organization's members (searchable) and also takes a typed name as it is, for an owner outside the organization. It used to be a plain text field.
+- Nothing stored changes: the owner is still saved as a name, and an owner already stored that is not a member's name is shown and kept until someone changes it.
+- Docs: none (one form field; the API field and the stored values are unchanged)
+
+### Changed: a dashboard figure and "Mark all as read" cover what they say
+
+- Dashboards: the link of a figure opens a findings list with the same total. A priority or SLA figure (for example "P0-P1 open") counts informational findings, and its link now asks the list to show them, so the number no longer changes on arrival. "Within SLA" opens the findings within their SLA, the list its percentage counts; it used to open the overdue list.
+- Notifications: "Mark all as read" under a severity filter marks only the unread notifications of that severity, and the button says so ("Mark all Critical as read"). The others stay unread. A list filtered to read notifications offers no mark button. `POST /api/v1/notifications/read-all` accepts `severity` and `type` (the list's values) for this; without them it marks everything, as before. The marked rows are selected by the list's own conditions (organization, audience, preferences, data scope).
+- Docs: server/docs/architecture/findings-work-views.md, server/docs/architecture/console-api-screens.md
+
+### Changed: the findings CSV export has its columns in words
+
+- Findings: "Export as CSV" saves the file with its header row in words, in the console's language (Title, Priority, Known exploited) instead of the API's column names (`display_title`, `priority_class`, `is_in_kev`). Only the header row changes; every row is the API's own bytes.
+- "Export as CSV (raw column names)" in the same menu keeps the API's column names, for scripts that read them. The API response, the JSON export and the vulnerability export are unchanged.
+- Docs: web/docs/findings-list.md
+
+### Changed: creating a priority rule shows what it changes first
+
+- Prioritization > Priority rules: Create on a new rule that would be active opens the preview of the findings it re-prioritizes before anything is saved. From there the rule is created active ("Create and activate"), saved switched off ("Save as inactive"), or the person goes back to the form. A new rule used to be active the moment it was created, and the test run existed only afterwards.
+- Unchanged: a rule whose Active switch is off in the form is saved at once, as is an edit of an existing rule; the preview is the same evaluation as "Test run".
+- Docs: none (one step in a dialog; the API and the rule model are unchanged)
+
+### Changed: the mails that ask you to own an organization read as invitations
+
+- "You are invited to own an organization" and "You have been asked to own <organization>" carry a button to the page where you answer (Ownership invitations, the Members page) and close with "Not expecting this? You can ignore this email. Nothing changes until you accept." They no longer end with the security advice to change your password and sign out other sessions, which belongs to notices about a change that already happened.
+- The links carry no token: the pages ask for your own sign-in, and accepting still asks you to confirm your identity.
+- Docs: none (mail wording; the flows are unchanged)
+
+### Changed: a cycle's outcome says what its criteria were measured on
+
+- The success criteria of a CTEM cycle are measured on the whole organization, but the Outcome tab did not say so: a cycle scoped to a few assets could close as "0 of 1 met" on figures from outside its scope with no explanation. The outcome now reads "Measured on the whole organization", and shows a notice when the scope of the cycle is smaller than the organization (the charter names in-scope services). The Close confirmation and the not-yet-closed Outcome tab say the same before the irreversible close. How the metrics are computed is unchanged.
+- The outcome block (rate, verdicts, measured values) is now translated; it was English only.
+- Docs: server/docs/architecture/program-metrics.md
+
+### Changed: a vulnerability snapshot writes only what changed
+
+- A snapshot of the vulnerability feed no longer rewrites every CVE and range row. A chunk the database already holds as published is skipped before it is read, and a chunk that changed writes only the records whose content changed. On one install, snapshots had rewritten 13.9 million range rows in a month (RFC-143 §14.3).
+- Re-applying the vulnerability id alias map and the feed's product list writes only the entries that changed.
+- Migrations:
+  - `20261208090632` adds the chunk ledger (`vuln_catalog_chunks`, `vuln_catalog_pending_removals`);
+  - `20261208090633` and `20261208090634` replace the range id index with the same index in byte order;
+  - `20261208090635` and `20261208090636` add byte-order indexes on CVE ids and bundle product keys.
+  All indexes are built and dropped concurrently, with no write lock. The first snapshot after the upgrade applies every chunk once.
+- Docs: server/docs/architecture/feed-transfer.md (Chunk ledger)
+
+### Changed: the web lint has no warnings and keeps it that way
+
+- Session-ending navigations in the error pages, two-factor setup and onboarding now use the shared session navigation helper; unused variables and one effect's dependency list are fixed. The web lint script fails on any warning.
+- Docs: none (lint hygiene)
+
+### Fixed: asset ports and domain membership batches no longer deadlock each other
+
+- Two batches of the asset-ports or asset-domain-membership worker running at
+  once (several API replicas) could rewrite the same address or name in
+  opposite orders, and Postgres aborted one of them as a deadlock; the tick
+  then ended with an error and the batch was retried later. A batch now locks
+  every asset it rewrites in one order before writing, so batches wait for
+  each other instead. No migration, no data change.
+- Docs: server/docs/architecture/asset-ports.md
+
+### Fixed: the asset list says "In scope" only when a scope entry covers the asset
+
+- The inventory's scope chip was driven by "a scan may reach it", which is also true for an asset no
+  scope entry covers when the organization's setting for assets outside scope lets scans check it.
+  Such an asset read "In scope" in the list and "Out of scope" on its page.
+- `GET /assets?with_triage=true` rows now carry `triage.scope_status` (`in_scope`, `not_covered`,
+  `excluded`, `internal`), computed for the page with the same scope rule the asset page and the
+  scan dispatcher use. `scan_allowed` is unchanged and still equals the dispatcher's decision.
+- The chip reads "In scope" only for `in_scope`; "Not in scope" (with a tooltip saying whether scans
+  still reach it), "Excluded" and "Internal" otherwise. English and Vietnamese.
+- Docs: server/docs/architecture/easm.md
+
+### Fixed: upgrading with automation counters near 2147483647 no longer fails
+
+- Database: the run counters of an automation (`total_runs`, `successful_runs`, `failed_runs`) are now bigint. The check that successes plus failures never exceed the total added them as integers, so a row holding values near 2147483647 made the upgrade stop with "integer out of range" instead of keeping the check NOT VALID with a notice as documented, and such a write failed with an overflow instead of the check violation. The new migration sorts before the check migrations, so a database that has not applied them yet and one that has both end with the same schema. No value changes.
+- An integration test covers counters at the integer limit (rejected as a check violation, and validation keeps the check NOT VALID).
+- Docs: none (internal data type; the counters keep their API shape and range)
+
+### Fixed: a panic in background work no longer stops the server
+- Work started after a sensor reports a finished or failed job, the bulk change by filter, sign-up, password reset and verification e-mails, security notice e-mails and the admin audit writes now run under the shared recovery helper: a panic is logged with its stack and counted, and the server keeps running.
+- The notification outbox, scan scheduler, command expiry, sensor liveness writer, job notifications and cache invalidation loops recover per tick: one failing tick is logged and the next one runs.
+- A new test fails on any goroutine started outside the helper; the remaining older sites are listed in an allowlist that may only shrink.
+- Docs: none (internal reliability change)
+
+### Fixed: a record with an empty name is never a blank row, card or title
+
+- A workflow, priority rule, credential, pentest template, ticket field mapping, remediation task or custom role whose name is empty or only spaces showed a blank name cell, a phone card with no title or a detail sheet with no title. It now shows muted words that name the kind of record ("Untitled rule", "Untitled template", ...), so the row can be read and opened.
+- The shared name parts of every list (the row name link, the two-line name cell, the detail sheet title and the phone card title) do this for any list: a page that forgets still gets "Untitled".
+- Docs: none (presentation of existing pages; no behaviour or API change)
+
+### Fixed: the outdated CI runner refusal names the current minimum
+
+- A job refused as `runner_outdated` told people to pin openctemio/ci v0.3.0 or later; the platform's minimum is
+  v0.4.0 (versions.yaml `ci.min`), so following the advice still failed. The hint now says v0.4.0 (en and vi).
+- The trust form's branch examples, its Check a branch placeholder, the how-tos and the tests use a neutral ticket key
+  (`feature/PROJ-*`).
+- Docs: server/docs/how-to/connect-ci-pipelines.md, server/docs/how-to/gitlab-ci.md
+
+### Fixed: a CI trust no longer adds a scope entry for a repository its wider pattern already covers
+
+- A CI trust that names both a namespace and a repository under it (for example `git.example.com/team/*` and
+  `git.example.com/team/sub/app`) now keeps one Repository entry, for the namespace. The narrower pattern is shown
+  on the trust as "Inside git.example.com/team/*", and a verified pipeline from that repository is recorded on the
+  namespace's entry, so the misleading "No verified pipeline yet" on a redundant entry is gone.
+- Existing redundant entries the trust created are retired on the trust's next save or its next verified pipeline
+  run, only after the namespace's entry is in effect, so no repository leaves scope. Entries a person created are
+  never touched, and exclusions are unaffected. Removing the namespace from the trust brings the repository's own
+  entry back in the same save. No migration; the dry run (`ci-trust-scope-plan`) reports the new `covered` outcome.
+- Docs: server/docs/rfcs/RFC-054-scope-model.md
+
+### Fixed: messages name the current console menu paths
+
+- The feed status banner and the vulnerability feed mirror hint, the AI settings notice, the access requests empty
+  state, the environment variable reference and three how-tos pointed at "System > Threat intelligence",
+  "System > Private networks", "System > AI provider" and "System > Sign-up". They now name the console menu as it is:
+  Sensors and scanning > Threat intelligence, Settings > General > Private networks, Settings > AI > AI provider,
+  Settings > Sign-up; the console notice on pending SSO changes names Settings › Sign-in and oversight › Sign-in ›
+  Joining › SSO changes, where owners approve them (en and vi). The server README, the installer message and
+  `.env.example` use the same paths.
+- Docs: server/docs/configuration/environment-variables.md, server/docs/how-to/connect-ci-pipelines.md
+
+### Fixed: dashboard figures catch up several times faster after large changes
+
+- The per-asset recompute of the dashboard facts no longer plans its statement again on every call. At 500k findings and 50k assets a claim of 200 dirty assets went from 2.9 s to 0.45 s, so the dirty queue drains faster after imports, SLA escalations and bulk changes, and the maintainer holds the database for less time.
+- Upgrade: the migration only changes a setting of two functions; it takes no table lock and rewrites no data.
+- Docs: server/docs/architecture/dashboards.md (facts maintainer, dirty queue)
+
+### Fixed: row buttons no longer drawn over the cell before them
+
+- A table's row controls (the row menu column and a queue's decision buttons) now take their whole
+  measured width before the other columns are fitted, with no cap. Before, two labelled buttons
+  wider than the column's cap (Merge and Keep separate on Possible duplicates, Confirm close and
+  Keep open on Ready to close) were held under their width when room was short, and the buttons
+  covered the end of the cell before them with no ellipsis. The other columns now give way, or an
+  optional column steps aside, instead.
+- Docs: web/docs/ui-style-contract.md (column sizing by content)
+
+### Fixed: empty sections use the shared empty state
+
+- Empty sections, cards and panels that wrote their own sentence ("No active session.", "No rules: ...") now show
+  the shared empty state (a short title, one line on why, at most one action) in both the app and the console:
+  user detail, security keys, private networks and platform scan zones in the console; scan approval rules, scan
+  window overrides, program scope entries, remediation task findings, the vulnerability page cards, the pentest
+  campaign overview, asset, CI, findings, sensor and automation panels in the app.
+- On a first run the dashboard shows one prompt with the step that brings findings in, instead of one "No data yet"
+  card per widget; a widget that cannot measure its figure says why instead of showing a lone dash.
+- A ratchet test refuses a new hand-built empty section; the remaining ones are listed and only go down.
+- Docs: none (in-app wording and layout of empty states only)
+
+### Fixed: empty values on sensors, pentest, remediation, business units and organizations
+
+- Empty cells that were typed by hand ("-", "—", "Not reported", "None", "No team") now show
+  the shared empty mark with hover text that says why the value is missing, or the one word
+  "Unassigned" where nobody is assigned. Pages: sensors (list, details and pairing), pentest
+  campaigns, checklists, findings, retests and reports, remediation tasks and campaigns,
+  business impact and services, crown jewels, asset groups, and in the console the
+  organizations list and its single sign-on column.
+- A missing due date, deadline or end date reads "No due date" in one shared piece on every
+  list, sheet and card.
+- Docs: none (display fix, no documented behaviour changes)
+
+### Fixed: empty values show the shared empty mark with a reason
+
+- Empty cells that were typed by hand ("-", "—", a blank) now show the shared empty mark, with
+  hover text that says why the value is missing ("No reason given", "No finding linked yet",
+  "No key set"). Pages: finding approvals, SCM connections, emerging threat affected assets,
+  tool sources, and in the console the approvals, content catalog, content packs,
+  announcements, organization dashboard data and audit chain views. Console sentences that
+  printed "-" for a missing part now use a word ("unknown", "none set").
+- The target mappings figures in the console say the numbers could not be read instead of
+  showing dashes.
+- Docs: none (display fix, no documented behaviour changes)
+
+### Fixed: Create token says why nothing was created
+
+- When the identity confirmation of Create token (sensor enrollment tokens) was cancelled, the reason was written at the end of the scrolling form, out of view, so the form looked as if nothing happened. It now shows above the buttons, as in every other dialog. A token created after the confirmation is shown once, as before (now covered by a test of the whole flow).
+- Docs: none (bug fix)
+
+### Fixed: exceptions can be created from the Exceptions page again
+
+- The New exception form had no reason field while the API requires `reason_code`, so every create failed. The form now asks for the reason (the same picker the finding dismiss flows use: false-positive justifications for a false-positive rule, accepted-risk reasons for accepted risk and won't fix) and requires the note; a refusal of the API shows under the field it is about.
+- `POST /suppressions` is now in the API contract with `name`, `description`, `suppression_type` and `reason_code` marked required, and the web types its request from the contract, so a form that leaves out a required field fails the type check.
+- Docs: none (bug fix; the form now matches the documented rule)
+
+### Fixed: the Asset column of the top risks table keeps a readable width
+
+- Web: on the executive summary, the Asset column of the top risks table is sized as an asset column, so it keeps its minimum width when every asset name on the page is short (it followed its content before and could come out a pixel under the readable width, which also made a layout check fail now and then).
+- Docs: none (layout fix of an existing table)
+
+### Fixed: finding filters and search on asset type, domain or name stay fast at volume
+
+- Filtering findings by asset type, asset domain or asset name, and searching for a word that matches many findings, no longer compares every finding with every matching asset. On 500k findings and 30k matching assets: "asset type is not subdomain" 10.2 s to 0.4 s, "asset type is subdomain" 1.1 s to 0.8 s, a search for a word in most titles about twice as fast (the remaining time is reading the matching findings), while a rare word keeps its index plan (10 ms).
+- Docs: none (same filters and results; only the query plan changes)
+
+### Fixed: notifications and software updates no longer show raw templates or keys
+
+- A notification text whose plural part holds a value of its own (for example "and 20 more (3 of them on a shared provider edge, ...)") is shown as a sentence instead of its raw template. Plural parts now accept values and nested plural parts.
+- Console, System, Software updates: a last-check error that is not one of the known codes shows a plain sentence instead of the text key.
+- Docs: none (display fix, no behaviour or API change)
+
+### Fixed: list rows open from the keyboard, and icon-only buttons have names
+
+- A list row or phone card that opens a detail on click is now reachable with Tab and opens with Enter or Space; keys on the row's own checkbox, menu or links stay with them, and Escape returns the focus to the row. A row whose name is already a link keeps the link as its one tab stop.
+- Every icon-only button now has an accessible name in English and Vietnamese, the same words as its tooltip (37 buttons that a screen reader announced only as "button": show or hide a secret, remove a tag, add, refresh, previous and next page, the phone navigation menu, remove image). The image upload area opens the file picker from the keyboard too.
+- Docs: web/docs/ui-style-contract.md
+
+### Fixed: layout checks no longer report what nobody can see
+
+- The layout pass of the design gate and the e2e specs (`web/e2e/design/layout-checks.ts`) read
+  boxes as they are drawn. The page behind an open dialog, sheet or menu and collapsed (inert)
+  sidebar groups are no longer compared with the open layer; a sidebar item scrolled past the end
+  of the sidebar's scroll area is no longer an overlap with the footer; text below the fold of a
+  scrolling sheet body is no longer "cut off" by the sheet; the skip link parked above the screen
+  is no longer cut by the shell; and an icon button whose only text is its screen-reader label no
+  longer "spills" its text. Real overlaps and cuts in the same structures are still reported
+  (`web/e2e/specs/75-layout-checks-detector.spec.ts`).
+- Docs: none (test tooling only, no product behaviour change)
+
+### Fixed: re-running the database roles script no longer drops the API's table privileges
+
+- The least-privilege roles script (`deploy/postgres/least-privilege-roles.sql`) runs on every `up`, also
+  while the API is connected. It revoked every table privilege of the app role and granted them back in
+  separate statements, so a running API could fail with "permission denied" for a moment (a fresh install
+  lost its first vulnerability bundle import this way), and the app role briefly held write on the
+  console's identity tables until the console section took it back. The grant sections now run as one
+  transaction: other sessions see the privileges before or after the run, never in between.
+- Docs: server/docs/deployment/database-roles.md
+
+### Fixed: addresses, variable names and values no longer split inside a word
+
+- Detail sheet and record page titles that hold an address ("https://app.example.com") wrap after a dot
+  or a slash, not inside the last word.
+- Redirect addresses on the console's Social login page, environment variable names, links, keys and
+  other code values wrap at their separators (`/`, `_`, `.`, `-`) and break inside a part only when that
+  part alone is wider than the line.
+- A label and value list in a narrow card stacks the value under its label instead of squeezing it to a
+  few letters ("6 months ago" no longer reads "6 / month / s ago").
+- Docs: none (layout fix, no behaviour or setting changes)
+
+### Fixed: multi-statement saves are stored all or nothing
+
+- Saving an automation (create, a graph save that replaces its nodes and edges, delete) writes the row, nodes and edges in one transaction: a failure part way leaves the previous graph intact instead of a half-built or emptied one.
+- Cloning a scan workflow stores the copy and its steps in one transaction; a failed clone no longer leaves a copy without steps.
+- Removing a member deletes the membership and the member's roles in that organization together, and reports a failure to remove the roles instead of ignoring it.
+- Linking assets or findings to a compensating control, and attacker profiles to a CTEM cycle, writes every requested link in one statement, still only for rows of the caller's organization.
+- Docs: server/docs/architecture/automations.md, server/docs/development/testing.md
+
+### Fixed: the remaining notification texts say codes, times and counts in plain words
+
+- Notification text (in-app, e-mail, chat) no longer shows raw codes, ISO timestamps, "(s)" plurals or unformatted counts in the rest of the places that write it: closed-finding and held-asset notices (counts, "critical or known to be exploited" instead of "P0 or KEV"), sensor pairing, enrollment and grant notices (grant profile and changed grant settings by name, times as "6 Jan 2027 14:00 UTC", the sensor named "an unnamed sensor" instead of its id), CI gate notices (loosened settings by name, counts), approval digests, bulk decisions, asset risk and finding-change notices (lowered fields and change signals by name), retest results, scan approval, scan window override, bug-bounty program, remediation task move, API key and SAML certificate expiry, content catalog and SSO change notices, and a member whose name is unknown ("A member", not an id). Shared helpers `notifymsg.Time`, `notifymsg.Date` and `notifymsg.List` sit in `server/pkg/notifymsg/plain.go`; `notifymsg.RawTextProblems` now also flags ISO timestamps and ids.
+- The console catalog (`serverText`, English and Vietnamese) words the new grant-setting names (`sensor.grant_dim.*`) and the closed-findings notice.
+- Machine fields (event types, message codes, ids in payload metadata, audit text) are unchanged.
+- Docs: none (wording of existing notifications only)
+
+### Fixed: a NULL in a nullable column no longer fails whole lists with a 500
+
+- Reads that scanned a nullable column into a string, bool, number or time failed for the whole list as
+  soon as one row held NULL. Rows like that come from older releases, restores and imports. The lists hit
+  included approvals, capabilities, commands, groups, integrations, remediation campaigns, scan profiles,
+  scanner templates, scope exclusions and targets, the secret store, tool categories, tools and asset state
+  history. Such a NULL now reads as the empty value at all 125 read sites found. Background jobs that read
+  these tables (command expiry, coverage readiness) no longer stop for every organization on one such row.
+- Columns that gate access or a limit read NULL as the value that fails closed, not as empty: an API key
+  whose rate limit was lost keeps the default limit (1000 an hour, never unlimited), a scope exclusion
+  whose status was lost stays in force, and a group, identity provider, permission, scope rule or sensor
+  key whose active flag was lost is off. A command whose state was lost takes no more log lines.
+- A new CI gate (`server/tools/lint/nullscan`) fails a new read that scans a nullable column into a type
+  that cannot hold NULL.
+- Docs: server/tools/lint/nullscan/README.md
+
+### Fixed: counts, sizes and durations are written one way everywhere
+
+- Counts in tables, sheets and sentences are grouped in the reader's language ("2,147,483,647",
+  "2.147.483.647" in Vietnamese); a number of four digits or more passed into a translated
+  sentence is grouped too, except numbers that name something (a port, a year, a version).
+  Before, one screen could show "2147483647" beside "2,147,483,647" (asset groups, scan
+  detail, scan runs, import receipts, the editor's character counter).
+- File sizes go up to GB, TB and PB ("8 GB", not "8589934592.0 MB") on report templates,
+  pentest attachments and reports, evidence files, scanner templates, AI knowledge sources,
+  sensors and the platform console; the console now writes "GB" like the app.
+- Durations go up to days and years ("73y 42d", not "640500h 15m") on scan runs, run
+  deadlines, sensors and workflow step timeouts.
+- The KEV "added" date on an emerging threat is a localized date, not "2026-07-06".
+- Docs: none (display formatting only, no documented behaviour changes)
+
+### Fixed: canceling an organization deletion that just finished says the deletion started
+
+- An owner who cancels a scheduled organization deletion at the moment the purge removes the organization now gets "the deletion has started and can no longer be canceled" instead of "the organization is not scheduled for deletion".
+- Docs: none (error wording of an existing race; no behaviour or API change)
+
+### Fixed: pentest report templates and checklists are lists with search and a row menu
+
+- Settings, Pentest methodology: Report templates and Checklists now list their records in the
+  shared table (search, sortable columns, cards on a phone) instead of a stack of cards with
+  buttons on each. Every action (preview, download, delete; view, edit, clone, export, archive,
+  restore) is in the row's menu; delete still asks for the name first. On a phone the report
+  template names no longer break one letter per line.
+- A web governance test now refuses new hand-built lists (a card per item, a raw table, the
+  bare kit table); the pages still built that way are listed as debt that only goes down.
+- Docs: none (layout of existing settings pages; no behaviour or wording a guide describes changes)
+
+### Fixed: phone card names are no longer cut in the middle of a line
+
+- On a phone, a card title made of a name and a second line (for example an e-mail address) was cut by a fixed height with no ellipsis. Each line now holds two lines and ends in an ellipsis when it is longer.
+- Docs: none (visual fix, no behaviour change)
+
+### Fixed: a long name on a phone card no longer pushes the card off the screen
+
+- On a phone, a list card's name drawn as a plain block or as paragraphs (for example on the scanning credentials and pentest templates lists) wrapped without limit. Every card title now ends in an ellipsis after two lines per line of text, whatever the list draws in its name column.
+- Docs: none (visual fix, no behaviour change)
+
+### Fixed: one unreadable row no longer stops a background job or fails a whole list
+
+- **Scheduled scans:** a scan whose saved step settings this release cannot read stopped the scheduler for
+  every organization ("failed to list due scans"). The scheduler now leaves that scan out and takes it out
+  of its schedule. The scan shows a missed run with the reason "its saved step settings could not be read".
+  The scan still lists and opens. Its stored settings are never written over by another change (pausing it,
+  for example), it cannot be run or activated, and an edit is refused until the unreadable settings are set
+  again, so it never runs with default step settings or without the targets it leaves out. Other scans run
+  as usual.
+- **Sensor tasks:** a task addressed to one sensor whose sensor was removed while it held the task made
+  the lease re-queue fail with a foreign-key error on every pass, so no expired lease of any organization
+  was taken back. Such a task now expires and its scan run is told; no other sensor takes it. A sensor can
+  no longer claim an expired task by its id.
+- **Lists that read stored JSON:**
+  - An AI use case setting that cannot be read is off with public data only (never the default), instead
+    of failing the organization's AI settings.
+  - Import history shows unreadable stored detail as a `receipt_detail_unreadable` entry instead of a 500.
+  - A bug-bounty program whose pending scope change cannot be read lists without the pending change, so
+    nobody can accept an empty scope. A stored scope item that cannot be read is left out of the program's
+    item list (its scope entries are kept). The next sync fetches both again. Each case is logged.
+  - A scan approval request that cannot be read is shown as expired, and logged: it cannot be approved, and
+    no run relies on it.
+- **Scan windows:** a window policy whose saved windows, selector or one-off dates cannot be read is
+  listed instead of failing the organization's policy list and previews. It fails closed: such an allow
+  window is never open and such a blackout is always in force, for every target. It cannot be edited in
+  place (that would store its windows empty); create it again and delete the unreadable one.
+- **Tag edits:** when the tag rules cannot be read, the refusal ("try again") is now logged with its cause.
+  The refusal itself stays: a rule that cannot be read may govern the tag.
+- Docs: server/docs/architecture/scan-lifecycle.md
+
+### Fixed: one extreme row no longer stops the remediation suggestion run
+
+- The version of a remediation suggestion is now bigint (migration `20261210220627_remediation_suggestions_version_bigint`). A suggestion whose version sat at the integer maximum made every run of its organization fail with "integer out of range", so suggestions were neither refreshed nor expired. The migration keeps every value and rewrites a small table; the API keeps running during the upgrade.
+- The monthly AI token totals add prompt and completion tokens in bigint, so one row with extreme counts cannot make the budget read fail.
+- Docs: none (bug fix, no behaviour change to document)
+
+### Fixed: query results are always closed, also on an early return
+
+- The asset lifecycle worker, the SLA escalation controller, the ingest job claim and the campaign member role checks now close their query results with a deferred close right after the query, so a failure or panic part way through a read can no longer hold a database connection. The explicit early close stays where the same transaction runs further statements.
+- A unit test reads the whole server tree and fails on a query result that is closed without a deferred close.
+- Docs: none (internal correctness fix, no behaviour or API change)
+
+### Fixed: database read and write errors are no longer lost
+
+- Twenty-one list reads (automation nodes, edges and step runs, scans, scanner templates, branches, finding comments, audit log views, asset identifiers, priority rules, compensating control links) now check for an error after reading their rows, so a read that breaks part way returns an error instead of a short list that looks complete.
+- Writes made after an earlier failure now report their own error instead of dropping it: marking a scan run or a workflow run failed, marking an AI triage job failed when it cannot be queued, giving back a report segment reservation, removing a partly created integration, group, managed role, workflow or template copy, and saving the threat alert planner position. Where the write follows an error that is returned, both errors are returned together; where nothing is returned, the failure is logged with the record it concerns.
+- Best-effort writes that used to drop their error (grant revocation on a refused or reused credential, last-used times, state history, sync requests, rule status) now log it.
+- A test in the unit suite fails the build on a rows loop without an error check, and on a repository write whose error is discarded in an application service.
+- Docs: none (correctness fix; no API, setting or behaviour change apart from errors that were lost being reported)
+
+### Fixed: a run that waits for a sensor opens again
+
+- Opening the run of a scan whose zone had no sensor to take the job showed the error page: the run's zone routing sent `sensor_ids: null` for that zone. The server now always sends a list (also for runs recorded before), and the run sheet reads a missing list as empty.
+- Docs: none (bug fix, no behaviour change to document)
+
+### Fixed: a scan that picked its scan zone is checked inside that zone, and scan windows never stop a scan from being saved
+
+- A target that several sites' scan zones hold (the same private range at two sites) is no longer refused as ambiguous once the scan has picked its zone: the scope check (`scan_zone_id` in `POST /scope/check`) and the claim-time re-check of the scan's jobs route the target inside the picked zone, as the trigger does. Before, a run on such a target failed after queueing with a false "the scope changed" reason, and the New scan review kept asking for a zone that was already picked.
+- A scan whose targets have scan windows that never open can be saved (workflow or single check): the review says so, counts those targets, and the wizard saves the scan without running it instead of disabling the button. Starting it stays refused until a policy changes.
+- Docs: none (correctness fix of existing pages and endpoints)
+
+### Fixed: the seed catalog test no longer fails at random in CI
+
+- The test that checks the seed's catalog writer fills every catalog table and adds nothing on a rerun now runs on its own private database. The catalog tables are shared by every tenant, and other packages' tests write them at the same time, so whole-table counts on the shared test database sometimes changed between the run and the rerun. The seed itself was already idempotent; only the test was wrong. The test also no longer deletes catalog rows that other tests use.
+- Docs: none (test-only change; no documented behaviour changes)
+
+### Fixed: the synthetic seed never changes platform rows
+
+- The schema filler of `seed -profile full|fill|volume` no longer adds rows under platform parents to tables without their own tenant column (built-in roles' permissions, built-in compliance frameworks' controls, built-in tools' capabilities): those rows only point at the synthetic tenant's own rows.
+- Generated values never mark a synthetic row as a system, built-in, global or platform row, nor give it a platform scope.
+- The writing profiles refuse a database that holds any organization other than the system tenant and `seedfull-*` tenants.
+- A database test fingerprints every platform row and the built-in roles' permissions before and after a full fill.
+- Docs: server/scripts/seeds/README.md (Safety)
+
+### Fixed: duplicates answer 409, the served API spec is valid YAML, usage limits read large storage
+
+- **Duplicates:** a request that would repeat a unique value (a second business unit of the same name, and
+  every other mapper that answered 500 for it) now gets 409 "Resource conflict" instead of 500. The answer
+  never names the constraint or the value. Sign-in flows and the Jira webhook keep their generic answers, so
+  an outsider learns nothing about existing accounts. A CI test keeps new handler error mappers from
+  answering 500 for a duplicate.
+- **API spec:** `/openapi.yaml` sets only the spec's top-level `host` to the host it was fetched from. It
+  used to rewrite every line starting with `host: `, description text included, which made the served spec
+  invalid YAML. A Host header that is not a plain host and port is never written into the spec.
+- **Organization limits:** `GET /organization/limits` no longer fails with "integer out of range" when the
+  stored attachments or content packs add up to more than 2^31 MB.
+- **Finding source:** the database no longer accepts `api` as a finding's source. The source is the
+  technique that found the issue, not the channel that reported it, and the API never accepted `api`.
+  Migration `20261206140436_findings_source_no_channel` replaces the check constraint with the API's list,
+  as `NOT VALID`: no table scan, a short lock only, and no stored row is changed. A test keeps the two
+  lists equal.
+- Docs: none (error status and validation fixes; behaviour matches the documented API)
+
+### Fixed: one mapping from service errors to API responses
+
+- Handlers now turn a service error into a response through one shared mapper, so the same kind of error gets the same status everywhere: not found 404, a duplicate or conflicting change 409, invalid input 400, a refusal 403, a query that took too long 503. About 50 handler mappers that answered 500 for some of these now answer the right status; for example creating a custom tool with the name of a platform tool answers 409 instead of 500, and a refused tool change gives its real reason instead of one fixed sentence about built-in tools.
+- A group slug that is already taken answers 409, like every other duplicate name (it answered 400).
+- Errors written by middleware (an unregistered account, an unsupported or unreadable compressed body, a recovered failure) and a missing API description now use the JSON error shape instead of plain text.
+- Every other 5xx keeps a generic message; the error text stays in the server log with the request id.
+- Docs: server/docs/architecture/error-responses.md
+
+### Fixed: simulation and automation rates stay within 0 to 100 %
+
+- A simulation's detection and prevention rates are now the mean over all its runs, not the outcome of the last run. Both are fractions in 0..1 in the API.
+- The attack simulation page showed the detection rate without converting the fraction to a percentage; the simulation, control testing and automation pages now write every rate through one shared formatter that never prints more than 100 % or less than 0 %.
+- New checks keep `attack_simulations` rates in 0..1 and `automations` run counters consistent (no negative count, successes plus failures never above the total). They are added NOT VALID and validated in a second migration; a database that already holds out-of-range rows keeps them NOT VALID with a notice, and no row is changed. The API clamps such values on read and writes them back in range on the next run.
+- The synthetic data generator writes rates in 0..1 and run counters that never add up to more than their total.
+- Docs: server/docs/rfcs/RFC-012-real-bas-execution.md
+
+### Fixed: a name and its description stay on one line in list rows
+
+- In a list row at the default or compact density, a cell with two facts (a name and its
+  description, a state and its reason) shows the second one after the first on the same line,
+  muted, ending in an ellipsis with its full text on hover. Before, the two lines touched the
+  row's edges (priority rules, scope, integrations, credentials, teams, and in the platform
+  console target mappings and content packs). The comfortable density and phone cards still
+  show the second fact under the first.
+- Docs: web/docs/ui-style-contract.md
+
+### Fixed: states and criticality look the same on every page
+
+- An on or off state (workflows, automations, assignment rules, indicators, threat actors, console
+  target mappings) is now one shared state pill with an icon and the word, as on the console
+  Organizations list. Trusts, owner invitations, member and account two-factor, platform user
+  states and SCIM tokens use the same pill instead of a coloured badge or a bold word.
+- Criticality on business services, business units, crown jewels, asset groups, attack paths,
+  campaign service pickers, vulnerability affected assets and exposure context is the shared
+  criticality badge (bars and the word), never a tinted badge.
+- Supporting facts (internet-facing, KEV, EPSS, attack path, package ecosystem, license, fix
+  available) and capability usage ("3 tools", "0 sensors" in words) are neutral chips.
+- A new test fails when a page puts a colour class on a badge or hand-styles a coloured state
+  pill, in both the app and the platform console; the remaining instances are listed and may only
+  go down.
+- Docs: none (visual consistency fix, no behaviour change)
+
+### Fixed: starter scan profiles and workflows are shared only when the platform owns them
+
+- A scan profile or scan workflow is shared with every organization only when it is marked as a starter (system) row and is owned by the platform's system tenant. An organization's own profile or workflow that carries the starter mark is treated as an ordinary row of that organization: only that organization lists, opens, runs, pins a version of or copies it. Platform starter profiles and workflows are unchanged.
+- One shared database predicate is used by every query that shares these rows, and a repository lint rule refuses a new query that decides sharing by the mark alone.
+- No migration, no data change; the API does not need to stop during the upgrade.
+- Docs: server/tools/lint/tenantsql/README.md
+
+### Fixed: table header sort buttons no longer run into each other
+
+- A sortable column header's button reached 2 px past its cell into the next one, so a number or date header (aligned to the end of its column) and the header after it were drawn over each other, for example "Findings" and "Risk score" on asset groups, "Time" and "Action" on the audit log. The button now stays inside its cell on every table, leaving a gap between neighbouring headers.
+- Docs: none (visual fix, no behaviour or setting changes)
+
+### Fixed: Jira routing rules with an asset group condition now match
+
+- A routing rule's `asset_group` condition (`config.ticketing.routing`) was read but never filled, so such a rule never matched and the finding's issue went to the default project. The finding's asset groups are now read (the tenant's own groups only), and a value matches a group by its id or its name, case-insensitively.
+- Behaviour change: an organization that saved such a rule gets issues in the rule's project from now on.
+- Docs: none (the routing reference in the architecture doc is updated; the console editor has no asset group field)
+
+### Fixed: long names and descriptions no longer decide how tall a header or card is
+
+- A record name in a detail sheet, on a record's own page or as a page title (an asset group's page) shows at most two lines, and a text description under a page title at most three. A longer text ends in an ellipsis, keeps the whole text as its hover title, and offers "Show more" (only when the text is really cut).
+- The same clamp is used for framework card titles on Compliance, notification messages, scan cards on a phone, the asset group description (page header and sheet), scan window policy names and descriptions, the workflow name on scan cards, phone cards of people and scan profiles, the organization sign-in list on Account security, role descriptions in the role picker and the latest event on a finding's Activity card (two lines instead of one cut line).
+- Template names and previews in the pentest finding template picker are clamped; previews are no longer cut mid-word after 160 characters: they end in an ellipsis on the second line.
+- Docs: none (presentation of existing pages; no behaviour or API change)
+
+### Fixed: scan headline counts match the scans list
+
+- `GET /api/v1/scans/stats` counted archived scans (and every status of them) that the scans list leaves out, so the headline numbers on the Scans page were higher than the rows shown. The counts now compile through the same filter builder as the list (`scan.CompileList`: tenant first, archived scans and unsaved quick scans left out), so the two cannot drift.
+- Docs: none (the counts now agree with the list the page already documents)
+
+### Fixed: notification text says codes and numbers in plain words
+
+- Server-written notification text (in-app title and body, e-mail and chat) no longer shows raw codes or unformatted numbers: scope target types ("IP address", not `ip_address`), tiers ("intrusive probes", not `t2`), durations ("30 days", not `30d`; "51 hours", not `51h0m0s`), coverage capabilities by name ("Network ownership lookup", not `lookup.asn`), approval tiers ("Peer review"), finding statuses ("in progress"), times ("6 Jan 2027 14:00 UTC") and counts with thousands separators and agreeing nouns ("1,500 hosts", "1 approval"). Shared helpers live in `server/pkg/notifymsg/plain.go`; tests run builder output through `notifymsg.RawTextProblems`.
+- The intrusive-duration notice now carries the duration as a nested message (`scope.t2_duration.days` with `days`, or `scope.t2_duration.permanent`); until the web catalog has the new key, the console shows the server's English text for that notice.
+- Docs: none (wording of existing notifications only)
+
+### Fixed: an action that cannot work is offered disabled with the reason, and its refusal reads in plain words
+
+- Console: Start progress, Resolve and Reactivate on an exposure are disabled with the permission they need for a read-only person, before any dialog opens; Run now on a scan that waits for approval says so; Create Jira epic says "Connect Jira first" when no Jira is connected; Quick scan disables Start with the reason when no online sensor has the scanner; New scan saves a scan without running it (and says so) when no online sensor has its scanner, instead of creating it and then failing the start. One shared gate (`ActionGate`, built from the API's own route gates) decides each.
+- API: creating a campaign epic with no Jira connected answers `NO_TICKETING_INTEGRATION` (HTTP 400, as before) so the console words it in the reader's language; a refused approval is worded per reason (own asset, own request, assignee), never as the server's lowercase sentence.
+- Docs: none (correctness fix of existing pages and error wording)
+
+### Fixed: command menu, My work, home dashboard, sign-in and settings navigation defects from the UX audit
+
+- Command menu: a finding, asset or task found by the server is selected, so Enter opens it, and "No results found." no longer shows above it.
+- My work: a queue that holds more than it shows has a visible "View all N in Findings" link beside "Top 15 of N", and finding titles use the width the screen gives them instead of stopping at 520 px.
+- SLA cells read "295 days overdue" and "In 3 hours" in full words (the Vietnamese text already did); the shared column is a little wider so the longest text is never cut.
+- Home dashboard: tiles carried over from the earlier dashboard that have no widget now are folded into one notice with a Customize button instead of a wall of identical "not available" cards. A person who is in no team, or who cannot import, is told the real reason instead of being asked to import results.
+- Sign-in and registration: Tab goes Email, Password, then "Forgot password?"; where the server cannot send email the page says who can help instead of linking to a dead end; the language and legal links and the "Show more" link are at least 36 px tall on a phone; the invitation address is read-only on the sign-up form and the Vietnamese form lists the family name first; the registration notice and the recovery codes step (buttons, file text, hints) are translated.
+- Settings on a tablet (768 to 1023 px): the rail of unlabelled icons is replaced by Back, All settings and one "Settings sections" button that opens the labelled list.
+- Shell: the ownership invitation notice has a Later button (hidden for the browser session); the account header logo link has a name; "?" opens the keyboard shortcuts list; the Vietnamese bell action reads "Đánh dấu đã đọc"; the notice shown to an organization owner who cannot create organizations names the platform administrator.
+- A test keeps the recovery codes panel free of hard-coded text and covers each fix above.
+- Docs: none (no new setting or page; texts and layout of existing screens)
+
+### Fixed: actions that cannot work are not offered, and empty lists name the true reason
+
+- Create ticket and Link an existing issue are not offered while no ticket tracker is connected; a bulk Assign lists only people who can see every selected finding and says in plain words when one is refused.
+- A person in no team, or with a narrow reach, no longer reads "No findings yet. Run a scan": the findings, imports and components lists say what is true and offer no way to create.
+- Dismiss waits for the first request (no double submit) and says why it is greyed out; the severity level is "Informational" everywhere; a blocked status move says what the role cannot do; query suggestions use plain words and no column numbers.
+- The header theme menu also writes the account theme preference; Account and Your membership link to each other; after a rate-limit answer with a retry time, Create account waits with a countdown; the sidebar pin buttons are out of the Tab order (P pins the focused row).
+- Docs: none (presentation of existing pages; no request or response of the API changes)
+
+### Fixed: missing scores stay missing, and the Add member dialog tells what joining a team grants
+
+- A finding with no CVSS score no longer shows "Critical (0)", and one with no EPSS percentile no longer reads "0th percentile (raises priority)": the web maps every nullable score at the API boundary and a test fails when a CVSS, EPSS or percentile value is turned into 0 anywhere in the web code.
+- New `GET /api/v1/pentest/groups/{group_id}/campaign-roles` (permission to manage group members): how many pentest campaigns a team is on, per role, without naming a campaign. The team's Add member dialog uses it to say, before confirming, what the person gets (team roles, data access, campaign roles).
+- Docs: server/docs/architecture/pentest-campaign-team.md
+
+### Fixed: the workflow step timeout keeps what is typed, and dialogs show form errors one way
+
+- Console: the step timeout of a workflow (on the canvas node and in the side panel, now one editor) accepts what it shows ("2h", "90m", "1h 30m", a bare number of seconds) and is read when the field is left, never per keystroke; typing "2h" no longer ends as ten hours. Text that is not a duration, or is outside 1 minute to 24 hours, says so and keeps the old value.
+- Console: Connect Jira, Designate a crown jewel, New business service, New business unit, New proxy pool, New wordlist and Add sensor product show a translated error under each missing field (all at once) instead of the browser's own English bubble, a toast in the corner, or a Save button that is disabled with no reason; a test refuses a new dialog form that relies on the browser's own validation.
+- Console: adding a role to a team now says what the role lets members do and that it adds to each member's own organization role, and each role bound to a team shows what it grants.
+- Docs: none (correctness fix of existing pages)
+
+### Fixed: asset pickers show the type in words and can be used with a keyboard
+
+- Teams > Assign asset: the asset list is a list of options a keyboard and a screen reader can choose from (it was made of plain blocks only a mouse could click, so Assign stayed off without one). An asset the team already has is announced as unavailable.
+- The asset type reads "IP address", "Cloud account" in the person's language in the asset pickers of teams (assign one, assign many), asset groups (add assets, quick view), the manual finding dialog, the pentest campaign asset picker and the crown jewels of Business impact. It used to be the stored code ("ip_address", "Ip_address").
+- Compliance > Update control status: the Status, Priority, Owner, Due date and Notes labels are tied to their fields, so each field has a name and a click on the label focuses it.
+- Docs: none (labels and keyboard access of existing screens; no behaviour to document)
+
+### Fixed: a record that is not there leads back to its list, and empty lists say why they are empty
+
+- A pentest campaign or a remediation task that cannot be found (deleted, an old link, or outside what the person can see) now offers "All campaigns" / "Back to tasks" instead of a dead end, and the sentence says it may be outside what you can see. The campaign page no longer adds a "Not found" error toast on top of that state.
+- Pentest campaigns: a person who cannot create campaigns and is on none reads "You are not on any campaign yet" with "Ask a campaign lead to add you", not "Create your first pentest campaign". The campaign picker of a new pentest finding says the same when no campaign the person is on is open.
+- Remediation campaigns: a person who cannot create one is told the list shows the campaigns in the data they can see and who to ask, not "Create a campaign".
+- Threat model: a model with no threats and no filter set says "No threats in this model yet" and how they appear, instead of "No threats match these filters".
+- Assets: while the list fails to load (for example under a rate limit) the header no longer counts "0 assets"; it says the total could not be counted.
+- Access rules are unchanged: the same records are refused as before, only the words and the way back changed.
+- Docs: none (wording of empty, not-found and failed states; no behaviour to document)
+
+### Fixed: permission names are fully translated, and two labels say what they mean
+
+- A refusal in Vietnamese names the whole permission in Vietnamese ("Bạn cần quyền Xem quy tắc ưu tiên"); it used to translate only the verb ("Xem priority rules", "Thay đổi the team"). The page name in "You do not have access to ..." keeps its capital outside English, so the General settings page no longer reads "xem chung".
+- My work: the chip "SLA due in 72 hours" is now "Overdue or due in 72 hours", which is what it has always listed.
+- Console > System > Email: the helper under "Send email" describes the state the switch is in ("On: ... e-mails are sent through this server") instead of always describing Off.
+- Docs: none (wording only; permissions and the lists behind the labels are unchanged)
+
+### Fixed: the console says which button ends the elevation, who may see approvals and why a control is off
+
+- Console header: the button that ends an elevation reads "End elevation" (a page such as Announcements has its own "End now"), and ending it confirms "Elevation ended. You are read-only again."
+- Console > Security > Approvals: a platform owner who has not elevated is offered "Elevate" on the page instead of "Only a platform owner can see approvals"; the page lists every act under the two-person rule, including resetting a user's two-factor authentication.
+- Console > System > Sign-up: "Let people request access" is disabled, with the reason, while anyone who signs up creates an organization (requests are only taken when administrators create organizations). The stored choice is kept.
+- Console > Organizations > Limits: the Reason field of a limit is marked required and says so, instead of only keeping Save disabled.
+- The console sign-in page has a heading for screen readers.
+- Docs: none (wording, labels and disabled states only; permissions and the approval rules are unchanged)
+
+### Fixed: entry pages say up front what will not work, and remember the organization opened last
+
+- Request access: when the installation takes sign-ups (or takes no requests at all), the page says so before anyone fills the form in, with a "Sign up" button where sign-up is open. It used to refuse only after the form was sent.
+- Connect a terminal (`/oauth/device`): a code with characters no code has (for example ABCD-EFGH) is called not valid instead of "Enter the 8 characters"; a refusal names both switches that can cause it (AI assistants, terminal sign-in with a code) and links to the settings; after Allow, "Connected applications" is a link.
+- Select an organization: the organization opened last in this browser is listed first, marked "opened last" and focused, so Enter opens it; a name the row cuts short shows in full on hover. Only the organization's id is kept, in the browser's local storage.
+- Docs: none (entry page wording and order only; what the API accepts is unchanged)
+
+### Fixed: one toast per act and one word per action in asset groups and scans
+
+- Asset groups: creating a group shows one confirmation (it showed two), and a failed create one error. Deleting a group no longer shows "Not found" errors before "Asset group deleted": the deleted group's own data is dropped instead of being requested again. The Review step of New group no longer says "0 total" for a group whose members come from a rule or a pasted list; with hand-picked assets beside a rule it says how many were picked by hand.
+- Scan profiles: creating, editing or deleting a profile shows its own confirmation only; "Scan profiles refreshed" is kept for the Refresh button.
+- Scan workflows: a system template is cloned with "Clone" everywhere (the detail view said "Add to my workflows" while the row menu said "Clone").
+- Scans: starting a scan from the New scan wizard and from Run now use the same words, 'Scan "name" started'.
+- Docs: none (toasts and labels only)
+
+### Fixed: New task from a filter starts empty and says what Create still needs; the CI gate names the EPSS range
+
+- Remediation > Tasks > New task from a filter: the Query box opens empty with an example as its placeholder (it used to hold a real query that typing appended to). Once previewed, the task is named after the query in words ("Fix critical findings") instead of "Fix findings matching a query", and its owner defaults to the common owner of the findings or, when there is none, to the person creating it. While Create task is disabled the dialog says why: nothing can join, no name, no reason for the findings to move.
+- CI/CD > Gate > edit a policy: an EPSS threshold outside 0 to 1 says "EPSS must be between 0 and 1" under the field instead of only greying Save.
+- Docs: none (dialog defaults and messages only; the task and gate APIs are unchanged)
+
+### Fixed: role member counts, scan approval requesters, run dispatch and open campaigns say the same thing everywhere
+
+- Roles: the list answer gains `team_members_count`, the holders who have the role only through a team. The roles list, the role sheet and the delete dialog name that part ("4 through teams"), and the delete dialog no longer says "Nobody has this role" while people hold it through a team (the API keeps refusing that delete).
+- Scan approvals: the requester, the decider and the approvers are named (current members of the organization only), so an approver sees who asked.
+- Scan runs: while a run is in progress its Dispatch block says the targets were sent to sensors, not "Every target was scanned".
+- Pentest campaigns: a canceled campaign is no longer counted or listed among the open campaigns (the Canceled status filter still shows it).
+- Docs: none (corrections of figures and names shown in the console; the new response field is additive and documented in the generated API reference)
+
+### Fixed: the console offers only actions that can work, and a refusal says why once
+
+- Members: the organization settings answer gains `security.has_verified_domain`; with no verified email domain, Add user is disabled with the reason ("Invite them instead") instead of failing after the form.
+- Ownership invitations: an invitation to an organization that has an owner by now is no longer listed, and accepting it answers 409 `OWNER_INVITATION_ORGANIZATION_OWNED` ("no longer valid: the organization already has an owner") instead of a bare 404; the console says it in one sentence. Every acceptance check stays (only the invited account reaches it, recent sign-in, no membership granted).
+- Scans: after a scan is submitted for approval the page reloads it, so Run now is disabled with "Waiting for approval" at once; a refused start whose code has its own sentence shows that sentence once, not the same thing twice.
+- Quick scan: an unavailable scanner says it cannot run now, never "the scan is saved".
+- Findings: a person in no team is offered no Add finding and no Triage; triage Undo no longer counts a decision the lifecycle cannot walk back.
+- Docs: none (console behaviour of existing pages; the new response field and error code are documented in the generated API reference)
+
+### Fixed: one record per number on findings, vulnerabilities, emerging threats and priority previews
+
+- Vulnerabilities list and page: a CVE the vulnerability catalog has no row for, but the CVE corpus holds (the record the emerging threat page reads), is no longer "Not in the catalog yet"; the list title and the page description fall back to the corpus description. The exposure answer gains `intel.in_corpus` and `intel.corpus_description`.
+- Emerging threats: an alert marked not affected answers `recommended_action: not_affected` instead of patch advice.
+- Priority rule test run: the answer gains `changed` (matches whose class would really change); the sample lists only real changes, the headline counts them, and the evaluated total is the one figure shown.
+- Findings: the EPSS score and rank shown together come from one record, and a rank under 1 next to a probability of 1% or more is shown as unknown, never "0th percentile".
+- Docs: none (corrections of figures shown in the console; the new response fields are additive and documented in the generated API reference)
+
+### Fixed: figures and states that contradicted each other on approvals, maturity, MCP and source code connections
+
+- API: a group exception made from a bulk dismissal is named after its own members ("1 finding"), not the whole selection, so its name agrees with its Findings count; the group exceptions list and read now carry `requested_by_name` (named only while the requester is a current member of the organization, as on the finding requests list).
+- Console: the Group exceptions tab has a Requester column, shared with the Finding requests tab.
+- API: CTEM maturity no longer scores Resolution throughput when a cycle opened and resolved nothing (0 of 0 is no sample), so such a cycle reads "cannot be computed yet" instead of a failing 0/100; new detail code `no_findings_moved`.
+- Console: while MCP is turned off, Test connection says the server refuses every request and the Generate key dialog says the key is refused until an owner turns MCP on.
+- Console: Sync repositories is offered disabled, with the fix, on a source code connection in Error in the connections table too (as on its card); the sync dialog shows a refusal once, with no extra toast and no Retry that cannot help.
+- Console: an access request names each unknown permission once by its own name instead of repeating "Other access".
+- Docs: none (correctness fixes of existing pages; the new response field is in the generated API reference)
+
+### Fixed: one name per thing, correct plurals and toasts that say what happens next
+
+- Console: the Exceptions page, its button and its dialog say "exception" throughout (no "New exception" beside "New suppression rule").
+- Console: a closed pentest campaign is "Closed" everywhere, with "Reopen campaign" (no "archived" or "Unarchive" beside "Closed").
+- Console: a system workflow offers Clone in its row menu, the same verb as its sheet.
+- Console: plurals per count ("1 finding is already in a task and is left there", "1 published finding stays open"); an emerging threat with no severity says Unknown.
+- Console: a member on no pentest campaign reads "You are not on any campaign yet", not "No campaigns yet", while the organization has campaigns.
+- Console: the threat intelligence header names the failing feed and links to the feeds tab.
+- Console: a task created from a query is suggested a name without "Count of".
+- Console: after a passed retest the toast says who resolves the finding (a lead or reviewer, or that it is resolved).
+- Docs: none (wording of existing pages)
+
+### Fixed: disabled actions say why, forms keep what was typed, and a one-time link asks before it is lost
+
+- Console: the scan approval rule editor says what is missing beside a disabled Save rule and Try it on existing scans (for example "Give the rule a name first.").
+- Console: Create a task from a query says "Write a query and preview it first." before the first preview; from selected vulnerabilities it names the picked CVEs in words, with the query folded behind "Show as a query".
+- Console: Add user > Invite instead opens the invite form with the address already typed.
+- Console: Add threat actor marks an empty name under the field and moves focus there instead of only a toast.
+- Console: example placeholders in the scan profile and credential forms start with "e.g." so they do not read as typed values.
+- Console: Connect a CI provider says before Connect that connecting adds the named projects to scope, says why Connect is off while nothing is named, and adds an owner, group or project typed without Enter when the field loses focus.
+- Console: the Invitation created link dialog asks "Close without copying the link?" on Escape, the close button or Done before the link is copied, like every other one-time secret.
+- Docs: none (correctness fixes of existing pages)
+
+### Fixed: the New scan review gives one verdict for targets whose scan windows never open
+
+- Console: a target whose scan windows never open is counted as skipped (its own reason, with the fix) in "What this scan covers" instead of "Will scan 1, Skipped 0, Every target will be scanned", and the Targets row no longer says "all can be scanned" above "1 target cannot start".
+- Console: a workflow scan with such a target can be saved again (Save scan, it starts once the windows allow it); the workflow preview no longer reads the trigger's window refusal as "The scan would not start as it is".
+- Console: when the review already lists a target the scope refuses, the coverage box no longer repeats the server's raw refusal text above it.
+- Docs: none (correctness fix of an existing page)
+
+### Fixed: an unknown query value names its field, the console says platform owner, and a new organization's first owner gets the right mail
+
+- API: a query problem for an unknown value carries `field` (the schema field) and, when no allowed value is close, offers the allowed values as suggestions; the console then reads "Not a value of severity. Try: critical, high, medium, low, info, none."
+- API and console: a change that needs a second approval says "Another platform owner must approve this change first."; the console calls the role "platform owner" in every message (no "super admin" beside "platform owner").
+- Email: the set-password mail of an organization's first owner (an approved access request, or an organization a platform administrator created) says the administrator of the installation created the organization for them and made them its owner, instead of "An administrator of <organization> created an account for you".
+- Docs: none (wording of existing messages; the new `field` on query problems is in the generated API reference)
+
+### Fixed: small gaps on sign-in, the dashboard loop, assets, campaign groups and members
+
+- Console: on a phone, Sign up and the terms and privacy links on the sign-in page are 36 px touch targets (vertical padding, same line).
+- Console: the CTEM loop on the dashboard no longer offers "Designate crown jewels" to someone who cannot designate them; they read "No crown jewels designated yet".
+- Console: after Add asset, the toast has Open, which goes to the new asset.
+- Console: Add team member > Group shows a group with no members as "No members" and does not let it be picked.
+- Console: someone below administrator, who is not sent when members were last active, no longer sees "Never" for everyone: the Last active column and detail line are shown to owners and administrators only.
+- Docs: none (correctness fixes of existing pages)
+
+### Fixed: accepting a benchmark control suggestion and creating a second organization from the account page
+
+- Accept on a remediation suggestion whose kind of fix cannot be stored as a remediation action (a group of benchmark control findings) answered a server error ("Something went wrong"). It now answers with a plain reason and the way on (create the task from those findings by hand); nothing is created and the suggestion stays open.
+- Create an organization on the account page answered "Invalid request" for a person who already belongs to an organization: the form used the first-organization call. It now uses the ordinary create call for them, the same as Settings > Create organization; a person without an organization keeps the first-organization flow. The create-organization page reached from the organization picker had the same fault and is fixed the same way.
+- Docs: none (defect fixes; the documented behaviour is unchanged)
+
+### Fixed: counts that match what a decision changes, and actions that say why before they refuse
+
+- Group exceptions: once a finding is left out of a pending group, the list row, the sheet heading, the confirmation and the task banner count only the findings still waiting. The API returns `pending_count` on a group exception (member_count still counts every member the group started with).
+- Exceptions: an approver whom the approval policy refuses (they requested the rule, own the asset it matches, or already signed) sees Approve disabled with the reason before any confirmation. The read of one pending rule returns `viewer_approval_refusal` (code and reason) to holders of the approve permission. Approve still checks everything.
+- Remediation tasks: after Mark fixed, the result names what was done ("1 finding claimed fixed.") and the next step for each finding: a queued re-check, or a reviewer under Ready to close for a finding nothing re-checks. Mark fixed is no longer offered when the task has no open finding.
+- A person whose open organization is suspended can open their other organizations or their account settings from the suspension screen, besides signing out.
+- Docs: none (the behaviour of each action is unchanged; the screens say more about it)
+
+### Fixed: a campaign report renders when finding text holds characters outside the report font
+
+- Generate report (PDF) no longer fails with a server error when a finding, the campaign or a team member's name holds a character the report font cannot draw (an emoji, for example): the character is printed as a replacement mark and the report is generated.
+- If the PDF writer still stops, the report ends as failed with a plain reason that names the finding it stopped on, instead of staying "generating"; any other renderer failure also ends the report as failed.
+- Completing a campaign counts only completed reports as generated: a failed or unfinished report no longer shows in "Reports: N generated".
+- Docs: none (a defect fix; report generation works as documented)
+
+### Fixed: notification bodies, the starting sets in Vietnamese, the package breadcrumb and the administrator contact
+
+- Notifications: a digest's change lines show as a real list, and a line is never dashed twice. A notice that carries a title and a description shows them on separate lines instead of joined by return marks.
+- The bell's "Mark all as read" says "all" on phones too (en and vi), with the same Vietnamese wording as the Notifications page.
+- Create organization: the "Starting set" heading, "Optional", and every starting set's name, description and audience are translated (en and vi). A starting set this build does not know keeps the server's text.
+- A package page's breadcrumb ends with the package name instead of "Details".
+- When only the platform administrator creates organizations, the notice links to the installation's contact (the support page or e-mail set under Branding in the console), when one is set.
+- Docs: none (wording and presentation; no behaviour or API change)
+
+### Fixed: Approve says why before it refuses, exceptions have one name, and a button that waits for a reason says so
+
+- Exceptions: Approve from the row menu gets the same answer as the detail sheet. A person the policy does not let approve (the requester, the owner of the matched asset, someone who already approved) sees "You cannot approve this exception" with the reason, and has no Approve to press. The approve call keeps every check.
+- Exceptions: the page, its dialogs and its messages say "exception" throughout (approve, reject, delete, review), in English and Vietnamese, instead of "rule" and "suppression rule".
+- A confirm button that stays off until a reason is typed now says "Type a reason to continue." under the field and as the button's description: scan approval changes, rejecting an exception or a group exception, the review queues, and every confirmation that requires a reason.
+- Docs: none (wording and presentation; no behaviour or API change)
+
+### Fixed: a group exception asked from selected findings is named by the findings still waiting
+
+- Approval requests, Group exceptions: the Request cell and the heading of the group's sheet no longer repeat the number selected when the exception was asked ("2 findings") after a finding was left out. They state the findings still waiting, the same figure as the Findings column, the list heading and the Approve button, and keep the filter the selection was made with.
+- The name of such a group opens the group instead of linking to a remediation task that does not exist.
+- Docs: none (presentation only; no behaviour or API change)
+
+### Fixed: screens no longer state what cannot be true
+
+- New scan, Review: the green "Every step can run." is not shown while a target's scan windows never open (the notice under it says the scan will not start). Each step shows its name; its capability id is on hover.
+- Organization picker: a suspended organization is listed last, marked Suspended, and cannot be chosen (choosing it only led back to the suspension page).
+- AI application access requests: a repeat count above 999 reads "more than 999 requests", and a time that lies in the future is left out instead of "in about 73 years". The time is now written in the console language.
+- Notifications: a security-settings change with one item reads as one sentence, without a list dash inside it; several items start a list on a new line.
+- Docs: none (defect fixes; no documented behaviour changes)
+
+### Fixed: query suggestions in plain words, a condition without "findings where", the severity score and Vietnamese sentences for one finding
+
+- Findings, Query mode: after `state=` or `status=` each suggested value shows its plain words beside the token ("dispositioned" Dismissed, "in_progress" In progress), in the reader's language.
+- New task from a filter: a condition typed without "findings where", such as `severity in (critical, high)`, is read as that condition instead of a search for its words. When its value is not one of the field, the box says so. The suggested task title follows the latest preview until the person types their own.
+- Finding page: the severity control shows the finding's own score, named "CVSS 8.0", and no number when only the finding's CVE has a score. The CVE's score stays under Identifiers and scores.
+- Vietnamese: Mark fixed, the exploration result and the scan targets step word a single item as one item instead of "each of the 1" and "them".
+- Docs: none (wording and presentation; the query language and API are unchanged)
+
+### Fixed: the PDF report prints Arabic, names emoji, and a report that stopped generating reads Failed
+
+- Report PDF: Arabic text (a finding title, a person's name, a description) prints as written, with joined letters and in right-to-left order, instead of a row of replacement marks. Hebrew and Arabic lines are ordered line by line after wrapping. No font was added: the embedded DejaVu Sans already draws Arabic in regular and bold, and an italic piece falls back to regular.
+- Report PDF: an emoji or symbol the font cannot draw is written as its name in square brackets ("[rocket]", "[flag VN]") instead of a mark.
+- Report PDF: letters of a script the font lacks (Han or Thai, for example) still print as a mark, and the report now ends with a note that names those scripts and points to the HTML and JSON versions for the exact text.
+- Report PDF: direction marks and overrides in finding text are not printed and cannot reorder the report's text.
+- Reports list: a report left "Generating" by a request that ended without finishing it is shown as Failed with the reason after 15 minutes; a failed report offers Generate again (same type, format and options; the failed attempt is removed once the new report exists) and Delete.
+- Docs: server/docs/architecture/report-pdf-export.md
+
+### Fixed: settings dialogs say what is missing, example values read as hints, and /settings/scanning opens
+
+- New pool and Upload template keep their button pressable: pressing it on an unfinished form marks the field and says what is missing there (a pool that is on needs a proxy; a template needs a type, a name and content), instead of a button disabled with no reason.
+- Example values in empty fields read as hints ("e.g. semgrep") in Add tool, Upload template and the proxy list, in English and Vietnamese.
+- /settings/scanning opens the Settings index; /insights, /pentest and /about open their first page. These paths answered "Page not found".
+- Members: for a person who may not add or invite, the two disabled header buttons stay in one row.
+- Docs: none (defect fixes; no documented behaviour changes)
+
+### Fixed: the Add asset flow reads in Vietnamese
+
+- With Vietnamese chosen, the Add asset type picker (type and group names), the form title, the labels Name, Description and Labels, the "Not known" choice, the Yes / No choices, the list placeholder and the "added" toast are in Vietnamese. English is unchanged, except that the Labels example now reads "e.g. production, web".
+- Docs: none (translation of existing screens)
+
+### Fixed: exceptions can be opened, approved and rejected on a phone, and a group exception shows its name
+
+- Exceptions on a phone: each card now opens the exception on a tap (or Enter) and carries the same menu as the table row, so Approve, Reject with its reason, Edit and Delete are there at every width. Before, a card had no menu and a tap did nothing.
+- Approval requests, Group exceptions: the Request cell of a group asked from selected findings was blank on a wide screen, because its name was laid out with no width. In every table a name that is a button now takes the width of its cell.
+- Docs: none (presentation only; no behaviour, permission or API change)
+
+### Fixed: Add user offers Invite instead for every refusal that an invitation fixes
+
+- Members, Add user: an address outside the organization and an email that already has an account are now refused in the console's own words, in English and Vietnamese, with an Invite instead button, as an address on an unverified domain already was. The button opens the invite form with the address filled in and the typed name shown; before, the raw server sentence was shown and what was typed was lost.
+- `POST /tenants/{tenant}/users` marks these refusals: 400 with code `EXTERNAL_NEEDS_INVITATION` for an outside address (it was a plain 400), and `details.reason: account_exists` on the 409 for an existing account. The rules themselves, the statuses and who may add whom are unchanged.
+- Docs: none (the refusals and the invitation flow are documented as they are; only the wording and the button changed)
+
+### Fixed: a group approval notice counts what was approved, and a notice names a finding in the reader's language
+
+- When an approver leaves a finding out of a group exception and approves the rest, the requester's notice now says how many findings were approved and how many were left out ("2 findings approved, 1 left out"). Before, it gave the number asked for. A finding skipped because it had already changed while the group waited is counted apart as well.
+- Approval requests, reminders and decision notices shown in Vietnamese no longer keep the English "on" between a finding's title and where it is ("... trên app.example.com:443"). The e-mail and the API's English text are unchanged.
+- No change to who is told: the same people, under the same data scope checks.
+- Docs: server/docs/architecture/finding-display-title.md
+
+### Fixed: the organization picker shows the same list right after sign-in and later
+
+- Right after sign-in the picker now lists an organization a platform administrator suspended too, last and marked as suspended (it cannot be opened), the same list "Open another organization" shows. Before, sign-in listed 4 organizations and the later picker 5.
+- The list still comes from the sign-in answer for the signed-in person; choosing an organization is checked by the API as before.
+- Docs: none (defect fix; no documented behaviour changes)
+
+### Fixed: query bars read a bare condition as a condition, and two findings sentences read plainly
+
+- Findings, Assets and Scans, Query mode: a condition typed without its "findings where" (`severity in (critical, high)`, `cvss_score between 7 and 10`) is applied as that condition, as the task dialog already did, and the bar then shows it in its short form. Before, the bar searched for the words and showed 0 results with no hint. A real field with a value that is not one of its values says so in the bar; words that are not a condition stay a text search.
+- Findings with no match: the sentence reads "All 403 findings are hidden by your search." (it opened with the bare number and read like error 403), in English and Vietnamese, with its own wording for a single finding.
+- New task from a filter: the suggested title says the conditions in the reader's language with the fields' display labels ("known exploited (KEV)", not `is_in_kev`). A query that has no such sentence (an OR, a group) keeps the English description with field labels for an English reader and gets the plain default title in Vietnamese.
+- Docs: none (defect fixes; the query language and its forms are documented as they are)
+
+### Fixed: a recorded pentest retest shows on its row at once
+
+- Campaign Retests tab and the Retest queue: after a retest was recorded, the finding's row still read as never retested ("Previous retests" empty), and under History "Retest results" read 0/0 with no last retest, because the finding lists carried no retest data. The lists now carry each finding's retest figures, so the row counts the new retest as soon as it is recorded.
+- A finding whose latest retest passed but which is still fix applied (a tester recorded it) says that it waits for a lead or reviewer.
+- API: findings in `GET /api/v1/pentest/findings` and `GET /api/v1/pentest/campaigns/{id}/findings` have an optional `retest_summary` (`passed`, `failed`, `partial`, `inconclusive`, `last_result`, `last_at`). It is present only for a caller who holds `pentest:retests:read` and only on a finding that has a retest with a result. No migration.
+- Docs: server/docs/architecture/pentest-remediation.md
+
+### Fixed: New exception, Add asset and Mark fixed say what is missing
+
+- New exception, Add asset and Mark fixed no longer keep their main button off with no reason. The button can be pressed at once; a press marks every missing field under it and moves to the first one, and nothing is sent until they are filled.
+- Example values in these dialogs read as examples ("e.g. semgrep"), not as text someone typed.
+- Docs: web/docs/ui-style-contract.md
+
+### Fixed: settings forms mark every invalid field at once, in the reader's language
+
+- Settings, General: an organization name that is too short, a web address that is not one and an invalid name in the web address are all marked on the first press of Save, each with its own sentence in English and Vietnamese, and nothing is sent. Before, only the name was marked, with the server's English "must be at least 2 characters", and the web site was not marked at all.
+- Every form that shows the API's validation sentences ("is required", "must be at least 2 characters", "must be one of: ...") now shows them in the reader's language; English is unchanged.
+- Scanning, Proxies, New pool: a missing name and a missing proxy list are marked together on the first press and the name gets the focus. Before, each press reported one field, the lower one first.
+- Docs: none (defect fixes; no documented behaviour changes)
+
+### Fixed: dialogs say what is missing, a decided group exception counts what it did, Invite instead leads after a refusal
+
+- The finding page's Mark fix applied and Resolve, and Change severity, keep their button pressable; a press without the note or reason says what is missing under the field and moves there.
+- New pool draws its name and proxy list messages in one style (field messages use one shared look).
+- Group exceptions: a decided group lists the findings it approved and how many were left out ("1", "2 left out"), not the number it was asked for. `GET /api/v1/approvals/batches` and `GET /api/v1/approvals/batches/{id}` add `approved_count`, `left_out_count` and `skipped_count`.
+- Add user: after a refusal an invitation fixes (an address outside the organization, an unverified domain, an existing account), Invite instead is the primary button and Add user the secondary one; typing a new address makes Add user primary again.
+- Docs: none (defect fix; the new list fields are described in the generated API reference)
+
+### Fixed: the organization switcher lists a suspended organization last, marked, and does not offer it
+
+- The header organization switcher shows the same list as the sign-in picker: an organization a platform administrator suspended is listed last, marked "Suspended. Contact support.", and cannot be chosen (before: listed first, unmarked, and choosing it only gave a toast).
+- `GET /api/v1/users/me/tenants` adds `organization_suspended` to each membership. It is display only: opening an organization is checked by the API as before.
+- Docs: none (defect fix; the new field is described in the generated API reference)
+
+### Fixed: the query bar reads conditions joined with "and" or "or" without "findings where"
+
+- A long-form condition typed without "findings where" and joined with "and" or "or" ("severity in (critical, high) and status = new") is read as the whole condition, in the findings query bar and in New task from a filter, instead of a text search with 0 results. The query parser decides; text that is not a condition stays a text search.
+- On a phone the bar's message about a wrong value wraps under the bar and can be read in full, instead of being cut to its first letter.
+- Docs: none (defect fix; no documented behaviour changes)
+
+### Fixed: the Retests tab says why a retested finding stays pending, on a phone too
+
+- A pending finding whose latest retest passed says "Waits for a lead or reviewer to close it" on a line of its own, never folded into the "+1" of the retest figures. History lists closed findings only; its empty text now says so, and that a finding with a passed retest stays under Pending until a lead or reviewer closes it.
+- On a phone the Pending card shows the retest figure ("2 passed") and the waiting note.
+- History reads "Not retested" for a closed finding that was never retested, instead of "0/0 passed" and 0 %.
+- The Retest queue names the campaign of a finding from a closed (archived) campaign, marked "(closed)", instead of "Unknown campaign".
+- The "+N" popover of every chip list is headed "{what}: 1 more" ("retest results: 1 more"), which reads right for one value too.
+- Docs: none (defect fix; no documented behaviour changes)
+
+### Fixed: the audit log names the person who acted, and the export keeps the message
+
+- Audit rows written with only the actor's id (campaign member role changes and every other write that did not pass an address) now record the actor's address when written, and the list, the detail and the export fall back to the user's address for rows already stored, so an owner's own change no longer reads "System". Only a row with no actor id reads as the system.
+- The campaign member role change message names the member and the campaign, and the row carries the campaign name.
+- The audit export gains `message` and `metadata` columns at the end of each row.
+- Docs: server/docs/architecture/security-overview.md lists the export columns and the actor rule.
+
+### Fixed: an Azure DevOps connection without its organization is refused when saved and answers 400 when synced
+
+- Creating, editing or testing an Azure DevOps connection without the organization is refused with a plain sentence. A connection already stored without one answers "Add the Azure DevOps organization name in the connection's settings, then try again." (400) when its repositories are listed or read, instead of "An internal error occurred" (500).
+- Docs: none (the organization was already described as required for Azure DevOps in the connection form help; no setting, route or wording of the docs changes)
+
+### Fixed: the CVE lookup, the vulnerability list and emerging threats read one record per CVE
+
+- The threat-intelligence CVE lookup answered with flat figures while its page read nested records, so it always said "not in the CISA KEV catalog" and "no data". The answer now carries the `epss` and `kev` records (model version, feed date, vendor, product, due date) and `enriched_at`, next to the existing flat fields.
+- The vulnerabilities list described a CVE the catalog has no row for by what one scanner wrote on a finding (for example "Low 7.5" or "High 2.0"), while the emerging-threat page showed the CVE record's own Critical 9.8. The list now takes the severity and the score together from the catalog row, then the CVE record, and only then from the findings.
+- An emerging-threat alert whose CVE the source rejected is closed with the reason `rejected_upstream` on every planner pass, even when the alert was written after the rejection; its detail reports `rejected: true` and the recommended action `no_action` (no "Patch within your SLA"). The alert is resolved, not deleted.
+- Docs: server/docs/architecture/emerging-threat-alerts.md describes the rejected-CVE rule.
+
+### Fixed: adding an indicator that already exists says so instead of creating it again
+
+- Adding an indicator with the same type and value as an active one answers 409 "This indicator already exists." and names the existing indicator (`existing_id`), where it used to answer 201 with an id nothing stored. The first record keeps its own source and confidence. Adding a value that was switched off still switches it on again, and the answer carries the stored row.
+- Docs: none (the indicator catalog has no page that described duplicate handling; the API reference is generated from the handler)
+
+### Fixed: smaller wrong labels, silent forms and missing reasons
+
+- Vulnerabilities list: a missing CVSS score is no longer shown as 0.0 beside a Critical label.
+- Threat intelligence, CVE lookup: an empty or malformed id is explained under the field and cleared when typing, not in toasts that stay on screen.
+- Priority rules: a rule with no condition cannot be switched on (the switch is off with "Add a condition first"), and an untitled rule is named "Untitled rule" in its labels and confirmation.
+- Compensating controls: the New control form shows what is wrong under the field (name, reduction range) and moves focus there; the list column is called "Stated reduction (reference)" since the percentage is shown for reference only.
+- Pentest, New campaign: Next checks the step it is on and stays there with the errors beside the fields; the step is not ticked as done while its required fields are empty.
+- Pentest, Team: the remove button names the person it removes, or says why it is off.
+- Docs: none (corrections to labels, validation and reasons on existing pages)
+
+### Fixed: pentest reports, CI wizard, threat-intelligence feeds and campaign start say what will happen
+
+- Pentest reports: Generate report is shown to a campaign lead and to an organization administrator; a tester or observer sees it disabled with "Only the campaign lead can generate reports" instead of a 403 after filling the dialog. A client sees each delivered report as Delivered (one status), with Download and Preview, and no selection column.
+- Pentest campaigns: Start testing asks first when the readiness line still lists something missing (dates, authorization letter, lead and tester, scope), naming it. Closing a campaign refreshes its test credentials list at once, since the server deleted them. A finding in review shows its decision menu as Review. The new-finding campaign picker gives the real reason (testing is finished) for a campaign in reporting.
+- CI, Connect a provider: the projects step says that connecting also adds the projects to the scope.
+- Threat intelligence, Sync status: read only (the platform runs the feeds): no Sync now and no on/off switch that failed with "HTTP error"; feeds have names and descriptions (GitHub advisories, NVD, OSV, advisory cards, program feed); a next import in the past reads "overdue".
+- Docs: none (these are corrections to what the existing pages offer; no setting, route or documented behaviour changes)
+
+### Fixed: one verb for confirming a finding, and a precise campaign limit
+
+- Pentest finding editor: the review decision reads Confirm on the button, the dialog ("Confirm this finding") and the toast ("Finding confirmed."), instead of Publish, Confirm and published.
+- Pentest campaign sheet: the lock chip says "No new findings" (what it limits) instead of "Read-only" next to actions the person can still take.
+- Docs: none (wording of existing controls)
+
+### Fixed: lookups, lists and forms that showed the wrong thing
+
+- Threat intelligence, CVE lookup: shows the KEV entry and the EPSS score the API returns (it read fields the API does not send, so it always said "not in KEV" and "no data").
+- Emerging threats: an alert of a CVE the source rejected reads "No action needed" and offers no remediation task as its main action.
+- CI, Override a commit: the repository list shows every repository by name (a pipeline stored without a name no longer gives a blank row), and each field says what is wrong (commit id length, reason length, hours 1 to 168).
+- Compliance: Export on the Frameworks tab exports the frameworks and their counts instead of "No data to export"; Missing counts the controls nobody assessed, as the Controls tab lists them; the Controls tab with no controls says which framework is shown and offers the others; the header button and tabs are translated.
+- Program health: a fall in open findings reads "922 fewer open than at the start" instead of "-922 open", and the validation row says "Too few" when the share is under the target range.
+- CTEM maturity: a part with nothing to measure reads "Not scored" and the overall says it cannot be computed yet, instead of a red 0 / 100.
+- Add indicator (threat intelligence): what is wrong shows under Value and Confidence with the format of the chosen type, a duplicate says "This indicator already exists in the list", and the button and title use one name (indicator).
+- Security, SCM connections: Add and Edit require the organization for an Azure DevOps connection and say so; Sync repositories is disabled with the reason for a connection in error or without its organization.
+- Docs: none (corrections to what existing pages show; no setting, route or documented behaviour changes)
+
+### Fixed: key and connection permissions in words, control test figures that add up, console sign-in pointer
+
+- Access requests and connections list each requested permission in plain words ("View attack paths") from the shared permission names; only a value that is not a permission shows "Other access", so three different requests no longer read as three identical chips.
+- Control testing: a control that is neither passed nor failed counts as untested, so the figures always add up to the total.
+- Console: the note on an organization's single sign-on form points to Settings > Sign-in, the page where the owner approves the change.
+- Docs: none (in-app wording en and vi; no API change).
+
+### Fixed: pickers list people only, cancelling a task dialog keeps the selection, a new campaign opens
+
+- Pickers that add a person (team member, role member, campaign team, task owner, asset owner) no longer offer service accounts, whose made-up addresses cannot sign in; a test lists the pickers.
+- Vulnerabilities: cancelling "Create a task from a query" keeps the rows the person selected.
+- Pentest: after "Campaign created" the new campaign's page opens.
+- Scope: the figures above the entries read "Assets in scope", "Assets excluded" and "Internet-facing assets no entry covers" (they count assets, not entries), and an exclusion without a reason says "Say why scans must skip it".
+- Docs: none (no new behaviour of the API; the pickers use the existing `account=person` filter of the members list).
+
+### Fixed: Members page for viewers and members, one-time secrets, API key list and settings wording
+
+- Settings > Members no longer shows the full-page error to a viewer or member: a row that arrives without a name or address shows a dash instead of breaking the table.
+- One shared guard for every dialog that shows a secret once (API key, invitation link, sensor key and token): Escape, the close button and Done ask "Close without copying?" until the secret was copied, with wording per kind.
+- API keys: a key with no name reads "Unnamed key", a last-used time in the future reads "Unknown", an active key with no expiry carries the "Over the maximum" mark (the API sets `exceeds_org_max` for it), and deleting a revoked key says what really happens.
+- Adding a person directly on a domain the organization has not verified answers with the code `DIRECT_ADD_NEEDS_VERIFIED_DOMAIN`; the dialog says so in plain words and offers "Invite instead".
+- Pending invitations show one date format; Edit team and View details become one "Open team" entry; the delete-role confirm names an unnamed role "Untitled role"; the delete-organization confirm no longer states asset and finding counts that leave some statuses out; the no-access notice for a settings page names the page and the permission "Manage organization settings".
+- Docs: none (in-app wording, en and vi; the API change is the new error code on POST /api/v1/tenants/{tenant}/users (400, documented in the swagger description) and the broader `exceeds_org_max` meaning on GET /api/v1/api-keys, both described in the OpenAPI spec)
+
+### Fixed: scan approvals, intensity words, sensor rows, install files and plural wording
+
+- Scan approval requests: the details say the tool, the intensity (Passive, Probing, Intrusive (full), the words the scan wizard uses) and the schedule in plain words, with real singular and plural counts; the approval-rule editor and its Try it table use the same intensity words.
+- The scans list offers Pause and Resume only on a scan that has a schedule.
+- Sensors: a sensor with no name shows "Unnamed sensor" with the start of its key or id; an added time that is not a real date no longer reads as 56 years; the status and the fact under it no longer say "never connected" twice.
+- Generated sensor install files no longer tell a tenant to edit an operator file on the API host (a test keeps it that way).
+- One label, "Authentication code", for the step-up code field in all four places, and a count before a plural verb ("1 are out of scope") now uses plural forms; two tests keep both from coming back.
+- Docs: none (in-app wording en and vi; install-file comment lines only).
+
+### Fixed: a suspended organization says so to signed-in members, and the MCP page says when MCP is off
+
+- A member who is signed in when the organization is suspended now sees "Organization suspended. Contact support." with Sign out, not "Can't reach the server" with a Retry that can never help. A test covers the gate for the 403 `ORGANIZATION_SUSPENDED` answer and keeps a real outage on the connection screen.
+- Settings > AI assistants (MCP): while the organization's MCP switch is Off, a notice at the top says keys and connections are refused until it is turned on, with "Turn on in Policy" for an owner and "Ask an owner" for anyone else.
+- Docs: none (in-app wording en and vi; no API change).
+
+### Fixed: approving an access request from a person with no account
+
+- Approving the access request of a person who has no account yet (the usual case) failed with a server error, so the request stayed pending. A repository "user not found" error did not match the user-not-found check; every not-found error for users now matches both checks. A real failure now says that the request is still pending.
+- With sign-up closed and access requests on, the sign-in page shows "Need access? Request access" and the closed sign-up page offers Request access, so the request form no longer has to be typed in by hand.
+- Docs: server/docs/architecture/user-onboarding.md
+
+### Fixed: group exception counts after leaving a finding out
+
+- In a group exception, after an approver leaves one finding out, the Approve button and its confirmation now count only the findings still in the group ("Approve 2 findings", "the 2 findings still in the group change") instead of the number the group started with.
+- Docs: none (wording of an existing dialog; no behaviour of the API changes)
+
+### Fixed: finding changes after your own comment, and findings added by hand
+
+- After a person's own comment or watcher change, setting the status, severity or assignee of a finding was refused with "Someone else changed this finding". Every update of a finding moves its version; a `409 FINDING_CHANGED` now also names the stored `severity` and `assignee_id`, and the console sends the write again on the new version when the field it writes did not change. A change of that same field is still reported as someone else's change.
+- A finding added with Add finding is stored with the title and description the person typed (`title` and `description` on `POST /findings`), so it is listed, searched and shown like any other finding, and its status, severity and assignee can be changed (only pentest, bug bounty and red team findings are managed in their own module). The confirmation links to the new finding.
+- Docs: server/docs/architecture/finding-row-version.md
+
+### Fixed: "This server cannot send email" shown on servers that send it
+
+- `GET /me/bootstrap` always answered `email_delivery: false`: it read the sign-in handler before that handler was built. It now reads the e-mail service directly, the same answer as `GET /auth/providers`. Pending invitations no longer tell the administrator to copy every link by hand on a server that mails them, and the invitation dialog no longer hedges with "When email is configured"; it says the invitation was emailed (the copy link stays when mail is really off).
+- Docs: none (the documented behaviour, one e-mail capability answered by both endpoints, now holds; no doc described the defect)
+
+### Fixed: creating and leaving an organization
+
+- The starting set picked when creating an organization was ignored: the new organization had every module on. The set now travels with the create request (`module_preset_id` on `POST /auth/create-first-team` and `POST /tenants`) and the server applies it while the organization is new; an unknown set is refused before anything is created.
+- When a new organization requires two-factor authentication from its owner, creating it no longer ends the session and sends the owner to an empty sign-in form. `POST /auth/create-first-team` answers 201 with `mfa_required: true` and a rotated refresh token (no access token); the owner sets up the second factor in place and the new organization opens. Setting it up still needs a sign-in within the last 15 minutes.
+- Leaving an organization no longer signs the person out. That organization's access ends at once and the sessions its identity provider started end; other sessions stay, also when no organization is left (the person lands in the account space).
+- Docs: server/docs/architecture/user-onboarding.md
+
+### Fixed: saved theme and language follow the person
+
+- Theme and language are one setting per person, kept on the account (Account > Preferences). Saved values were shown on the Preferences page of a new browser but not applied, and the user menu, top bar and command menu switches changed only the current browser. Now every signed-in switch saves to the account, the sign-in sets the saved language before the first page (the user block of the sign-in answers carries the saved `theme` and `language`), and the app applies the saved theme and language on every browser from the profile it already loads (no extra request).
+- Docs: server/docs/architecture/tenantless-account-space.md
+
+### Fixed: lockout and invitation sign-in wording
+
+- Where the person already knows the account is locked (the second-factor step after a right password, step-up, changing the password and the account security dialogs), `403 ACCOUNT_LOCKED` now carries the end of the lock (`details.params.until`) and the console says "Too many attempts on this account. Try again after <time>, or reset your password." in the person's own time, with the same words everywhere. The second-factor miss that locks the account says so at once. The password step of the sign-in still answers a locked account like a wrong password; after three refused passwords the sign-in page explains, for every account, that repeated failures lock an account for a few minutes.
+- On an invitation opened while signed in with another account, "Sign in with a different account" now signs this account out (after a confirmation) and opens sign-in with the invited address filled in; it used to bounce back to the invitation.
+- Docs: server/docs/architecture/tenantless-account-space.md
+
+### Fixed: an automation notification step picks its channel by name
+
+- A Slack, Teams or webhook step in the automation builder offered only the kind and a raw JSON box; it passed validation only with the channel's internal id typed into the JSON. The step now has "Send to", listing the organization's configured channels of that kind by name (with "Add channel" when there is none), and stores the choice for the step; the JSON box stays for further settings. The kind picker is now labelled "Send by".
+- Docs: server/docs/architecture/automations.md
+
+### Fixed: console recovery codes work without security keys
+
+- On a console without security keys (no `ADMIN_PUBLIC_URL` or `APP_URL`), "Generate recovery codes" failed with WEBAUTHN_UNAVAILABLE after the step-up, so a platform administrator could finish two-step setup with no way back in after losing the phone. Recovery codes are now a factor of their own: they are generated, counted and accepted at sign-in whether or not security keys are configured, and the second sign-in step offers a recovery code once the administrator holds unused ones. Security keys still need the console origin.
+- Docs: server/docs/architecture/platform-console.md
+
+### Fixed: confirming, retesting and delivering in pentest campaigns
+
+- Confirming a finding from the campaign's finding sheet sends the chosen proof basis (or the reason to confirm without one); it was always refused before. A refused status change now shows the server's reason instead of "Failed to update status".
+- A campaign reviewer confirms a finding from the full finding page as a status change: the page no longer offers a reviewer "Save changes" and no longer sends a field edit the reviewer is not allowed to make.
+- Pentest finding responses carry `created_by` again, so the tester who wrote a finding can retest, edit and delete it in the web as the server already allowed; who may verify a fix is unchanged (a tester's passed retest still waits for a reviewer or the lead).
+- "Deliver report" marks the reports ticked in its dialog (the newest generated report by default) delivered after the campaign moves to remediation, so the client can read the report; with no report ticked the dialog says the client sees none yet.
+- Docs: server/docs/architecture/pentest-campaign-completion.md
+
+### Fixed: a refused sensor approval says why
+
+- Approving a sensor with networks outside the private ranges showed only "Could not approve the sensor". The reason now shows under "Networks it scans" (private networks only, no wider than /8), with the field focused; any other refusal the pairing flow has no words for shows the server's own reason.
+- Docs: none (error wording only; the allowed ranges are already listed in the field's hint and the sensor pairing guide)
+
+### Fixed: emerging threat advice follows the alert's own exploit facts
+
+- An emerging threat whose score parts were not recorded could show "Patch within your SLA: it is not known to be exploited yet" beside "Known exploited (KEV): Yes", ransomware use and a high EPSS. The advice now counts the exploit facts stored on the alert as well as the vulnerability record's, so a known exploited alert on a confirmed asset is advised "patch now".
+- Docs: server/docs/rfcs/RFC-117-emerging-threat-alerts.md
+
+### Fixed: closing the scan workflow form asks before dropping what was typed
+
+- On Scans > Workflows, Escape, a click outside, the close button or Cancel on the create or edit form now asks "Discard your changes?" when something was typed or chosen; with nothing changed it closes at once. Before, a second Escape after choosing in a step menu closed the form and lost the name, steps and settings.
+- Docs: none (the form now behaves like every other form in a dialog; no documented behaviour changes)
+
+### Fixed: entry pages say what is wrong in place and always offer a way on
+
+- Cancelling the two-factor step of a signed-in session no longer ends on "Two-factor setup did not finish" with only Try again: the page says the step was cancelled and offers Start again and Back to your account.
+- Sign-in, sign-up, forgot password and the "send a new verification link" form say a wrong e-mail address under the field in the app's language, instead of the browser's own bubble.
+- The sign-in page starts with the address it was given (after creating an account, from an invitation).
+- After verifying an e-mail address in the tab where an invitation was opened, Sign in returns to that invitation.
+- An invitation link that was cut short says so ("Open the link from your invitation email again") instead of "Try again".
+- After accepting an organization's ownership, its row says "You own this organization" with Open, instead of still offering Accept and Decline until a reload.
+- Docs: none (wording and states of existing pages; no setting or workflow changes)
+
+### Fixed: built-in role names follow the language; clearer words in several places
+
+- The role pickers of Invite user, Add user and Manage roles name and describe the built-in roles in the reader's language (they stayed in English in Vietnamese), and the administrator role is called "Administrator" everywhere (some places said "Admin").
+- The close button of every dialog is announced in the reader's language, and the search field of the command palette has a name of its own for screen readers.
+- The Link assets dialog shows an asset's type and criticality in words ("IP address", "High"), not as stored.
+- Outside English an EPSS percentile is a plain number ("phân vị thứ 42"), not an English ordinal ("42nd", "0th").
+- Vietnamese: the attack-surface rating is "Mức an toàn" (was "Tư thế"), pairing a sensor is "ghép nối" everywhere, and the watch-only state has one name ("Chỉ theo dõi").
+- English: an asset that is only watched reads "Watch only" in the list, the filter and the scan refusal, as the menu that sets it does; merging duplicates "cannot be undone"; pausing automatic status changes no longer mentions a "lifecycle worker"; the join question of a domain reads "Who can join with an address at example.com?".
+- Docs: none (wording and labels; no setting or workflow changes)
+
+### Fixed: a proxy pool's health keeps following the sensors' reports
+
+- A proxy endpoint's health counters (failures in a row, quarantines, clean connections in probation) stop at the largest value their columns hold. A counter that had reached it made every later report of the pool fail to save (the sensor's egress report answered 500), so the pool kept showing its last health, for example "Healthy, 100%", while every job reported the proxy down.
+- No upgrade step: the next report of an affected pool is stored again.
+- Docs: none (no setting or workflow changes)
+
+### Fixed: organization URLs keep Vietnamese letters; field search puts the exact match first
+
+- The URL suggested from an organization's name (and the slugs of new roles and teams) keeps the letters of names with marks: "Công ty Cổ phần An ninh Mạng" gives "cong-ty-co-phan-an-ninh-mang" (it used to drop the accented letters), and a long name is cut on a whole word.
+- Search in pickers built on the shared command list (Add filter on Findings, the inventory filter bar, the owner and time zone pickers) shows only entries that contain every word typed and puts the one that starts with the query first: "sever" now selects Severity, not "Used in ransomware (KEV)". Vietnamese entries match text typed without marks, "đ" included.
+- The only owner of an organization gets a "Transfer ownership" button next to "Transfer ownership to another member first."
+- Docs: none (no setting or workflow changes)
+
+### Fixed: actions a person may not use are off before the click, with one name per permission
+
+- Automations: for a person who may not change automations, the row menu's "Edit in builder", "Run now" and "Duplicate" are off with the reason (Duplicate used to be offered and then refused). Findings grouped by owner: "Assign to asset owners" is off with the reason for a person who may not assign findings, instead of failing after the confirm. Control testing: "Add control test" is off with the reason for a person who may not add one, instead of refusing a filled form with "Failed to create control test"; a refusal that still arrives says what the server said.
+- A control disabled for a missing permission now says the same sentence as a refusal ("You need the permission Change automations. Owners and administrators have it. Ask an owner or administrator to give it to you through a role."), in the person's language. It used to read "Required permission: Edit Automations" in English only, a second name for the same permission.
+- Control testing: an empty "Add control test" form says "Give the control test a name." and "Choose a framework." under the fields instead of doing nothing visible.
+- The API checks are unchanged; these controls only stop an offer that can only fail.
+- Docs: none (controls follow the existing permissions; no new behaviour to document)
+
+### Fixed: scoping tables give their width to the name, not to empty room
+
+- Attacker profiles, Business services, Business units, Compliance, Crown jewels, Cycles, External attack surface, Letters of authorization and the scope entries and exclusions tables: every column says what it holds (name, status, date, number, person, chips), so dates, chips, counts and statuses are shown whole and the row's name takes the spare width instead of leaving room empty before the row menu.
+- Several chips in one cell (attacker capabilities, data handling, compliance scope, crown-jewel finding counts) stay on one line and fold into "+N" instead of wrapping the row.
+- External attack surface: the service facts are one line that folds into "+N", as on the asset inventory.
+- Letters of authorization: "Valid from" and "Valid until" are two date columns instead of one range cut at its edge.
+- Docs: none (layout of existing tables, no documented behaviour changes)
+
+### Fixed: validation and mobilization tables give their width to the name, not to empty room
+
+- Attack simulation, Controls, Control testing, Automations (workflows and recent runs), Priority rules, Exceptions and Retests: every column says what it holds (name, status, date, number, chips), so dates, chips, counts and schedules are shown whole and the row's name takes the spare width instead of leaving hundreds of pixels empty before the row menu.
+- Every table: a value longer than its usual width (a count with its rate, a long date) is shown whole before a long name takes the spare room, and a row with a blank name no longer holds the name column at its widest name, which made the other columns drop.
+- Automations: the success rate is its own column.
+- Several chips in one cell (workflow steps, rule conditions, retest results) stay on one line and fold into "+N" instead of wrapping the row.
+- Docs: none (layout of existing tables, no documented behaviour changes)
+
+### Fixed: failed loads no longer show zeros, error titles read as sentences
+
+- The headline numbers above lists, tables and panels (about 45 pages and panels) show "—" with the reason when the read behind them failed, instead of zeros that look like data. A test fails when a new strip of numbers neither passes the failed read nor says why none can fail.
+- The pentest findings, reports and retests tables show a failed load as an error instead of an empty list.
+- An error title reads as part of the sentence: "Couldn't load programs", not "Couldn't load Programs"; acronyms and product names keep their capitals.
+- Docs: none (display fixes; no setting or workflow changes)
+
+### Fixed: settings pages no longer crash on an empty or unfamiliar value
+
+- API keys and the keys of a service account: a key with no scopes in the database (the column allows null) is read as a key with an empty scope list, so the page shows the list instead of "This page could not be shown".
+- Scanner templates: a template with no status, or a status this build does not know, shows an "Unknown" chip with a neutral icon instead of crashing the page; an unknown source shows its own name.
+- Docs: none (a page that failed to show now shows, no documented behaviour changes)
+
+### Fixed: long names no longer paint over table columns; one toast for server errors
+
+- A long value in the first column of a list (a cycle, business service or scheduled report name) is cut with an ellipsis at the column's edge, with the full text on hover, instead of running over the columns after it.
+- When the server fails several reads on one page, one "Server error" toast is shown and replaced, instead of one per failed read and retry covering the page; each panel keeps its own error with Retry.
+- Headline numbers above a list that could not be loaded (Attack simulation, Control testing, Sensors) show "—" with the reason instead of zeros.
+- The error text for a server failure says the server ran into a problem instead of "did not answer".
+- Docs: none (display fixes; no setting or workflow changes)
+
+### Fixed: values from real data read correctly everywhere
+
+- Emoji made of several characters (a person at a laptop, flags with skin tones) keep their joiner instead of showing `\u{200D}`; a joiner used to hide text in a name is still shown.
+- Exposures name their source in words ("Bug bounty") instead of the code.
+- Detections and the indicator detail link "Open the finding" instead of showing a finding's internal id when it has no title.
+- Counts read with group separators on the Findings informational chip and SLA compliance breakdowns ("89,515", not "89515").
+- Program health draws open findings oldest first and leaves out snapshots dated after today, so the axis and the trend's direction are right.
+- A priority rule condition stored in a shape the page does not know reads as itself instead of "undefined undefined".
+- Asset types read in words ("Cloud account") on emerging threat detail, the duplicates queue and component usages, instead of the code.
+- Docs: none (display fixes; no setting or workflow changes)
+
+### Fixed: readable names, labels and long text across the console
+
+- A notice about a missing permission names it in words ("View organization dashboards") instead of the permission code, in every place that names one.
+- Notification channels, source control and ticketing share one provider name list; a provider the list does not know yet shows as words, not as `azure_devops`.
+- The extra details of an exposure read "Has MX record" and "Certificates in transparency logs" instead of "Has mx" and "Ct certificates".
+- A remediation task, detection rule or wordlist with no name shows "Untitled" instead of an empty link.
+- Long descriptions in cards (compliance frameworks, import mappings, pentest checklists and report templates, proxy pools) and long suggestion titles stop after two lines, with the full text on hover and "Show more" on long ones.
+- Wordlists and Detection rules keep the "In use" switch and the Edit and Delete buttons in view on a phone by moving Version under the name.
+- A finding whose title is its CVE id shows the id once.
+- Tiles saved before typed widgets show their own name instead of "Earlier tile".
+- The asset inventory's counts follow the list's attribution, so the page and the sidebar share one request.
+- Docs: none (display fixes; no setting or workflow changes)
+
+### Fixed: wordlists and detection rules are lists with search and a row menu
+
+- Settings, Scanning: Wordlists and Detection rules now list their records in the shared
+  table (search, sortable columns, cards on a phone) instead of a hand-built table with
+  Edit and trash buttons on each row. Edit and Delete are in the row's menu; for a member
+  without the permission to change them they stay visible, disabled, with the reason.
+  The platform rule packs are a table too, with each pack's rule count and checksum.
+- A list or rule with a blank name reads "Untitled list" or "Untitled rule"; counts use
+  the reader's number format.
+- Docs: none (layout of existing settings pages; no behaviour or wording a guide describes changes)
+
+### Fixed: workflow canvases stay readable
+
+- Scan workflow pages, the scan workflow step graph, the automations visual builder and the graph canvases (attack paths, asset relationships) no longer shrink a large graph until its text is a few pixels high. Fitting the view stops at the zoom where node text is 12 px or more; a larger graph opens from its start and is panned. Zoom out still goes smaller when the person asks for it.
+- A read-only scan workflow shows each step's key, tool, timeout and description as plain text with labels, instead of inputs that look editable.
+- Labels on the connections between steps are drawn at the 12 px text size and are no longer cut; columns of steps saved too close together are opened up on screen so a label fits between them.
+- The step timeout shows one value: the duration ("1h"); the seconds appear only while the field is being edited, with their unit.
+- Docs: none (presentation of existing pages; no behaviour or API change)
+
+### Fixed: a time that was never set shows as empty, not as a date decades ago
+
+- API: optional times that were sent as `0001-01-01T00:00:00Z` when unset (validation evidence start and end, a finding's first detected and last seen, certificate expiry on the system status, the sensor transport check time, credential import date, scan governance facts) are now left out of the response, as their documentation already said.
+- Web and console: every shared date and relative-time formatter treats a missing, invalid, zero (0001-01-01) or epoch (1970) time as no date, so tables show the empty cell instead of "almost 57 years ago" or "Jan 1, 1970" (wordlists, detection rules, import and ticket mappings and every other list using the shared formatters).
+- A server test fails on a time field whose `omitempty` has no effect, and on a new handler time named like an optional moment that is not omitted when unset.
+- Docs: none (correctness fix of existing pages and responses; the documented fields already said they are absent when unset)
+
 ## v0.30.0 (2026-12-02)
 
 ### Upgrade notes
