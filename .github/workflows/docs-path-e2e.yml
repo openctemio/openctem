@@ -66,7 +66,7 @@ jobs:
     name: First-day path
     runs-on: ubuntu-latest
     # A tag waits for its images (docker-publish.yml builds them on the same tag).
-    timeout-minutes: ${{ inputs.version != '' && inputs.mode == '' && 150 || 50 }}
+    timeout-minutes: ${{ inputs.version != '' && inputs.mode == '' && 190 || 50 }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -152,6 +152,15 @@ jobs:
           done
           echo "::error::the images of $VERSION were not published within 100 minutes"
           exit 1
+
+      # docker-publish.yml signs the images a few minutes after it publishes
+      # them, in parallel with this job; the installer refuses an unsigned
+      # image, so wait until each verifies as the installer will check it.
+      - name: Wait for this tag's image signatures
+        if: steps.what.outputs.kind == 'tag'
+        env:
+          VERSION: ${{ steps.what.outputs.version }}
+        run: bash server/deploy/e2e/wait-signed.sh --version "$VERSION" --interval 30 --limit 2400
 
       - name: First day
         env:

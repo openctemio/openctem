@@ -61,4 +61,27 @@ echo "selftest: a renamed command variable fails the command check, as it must"
 # 2c. The same command check accepts the unbroken commands it is applied to.
 python3 -I "$e2e/firstday.py" check-command "$tmp/good/sensor/console/internal/docker.sh" --code ABCD-2345 --private
 python3 -I "$e2e/firstday.py" check-command "$tmp/good/sensor/private-ca/internal/docker.sh" --code ABCD-2345 --private --ca
+# 3. The tag's wait for signatures (wait-signed.sh) with a stub verifier: it
+# succeeds once the third check passes, and gives up at its bound.
+(
+	# shellcheck source=wait-signed.sh
+	. "$e2e/wait-signed.sh"
+	: >"$tmp/calls"
+	verify_one() { # migrations is signed on the third round, the others at once
+		[[ "$1" != *"/migrations:"* ]] && return 0
+		echo x >>"$tmp/calls"
+		[[ "$(wc -l <"$tmp/calls")" -ge 3 ]]
+	}
+	out="$(wait_signed v1.2.3 "openctem-server migrations" 0 100)" || fail "wait_signed did not return once the third check passed"
+	[[ "$(wc -l <"$tmp/calls")" -eq 3 ]] || fail "wait_signed checked migrations $(wc -l <"$tmp/calls") times, not 3"
+	verify_one() { [[ "$1" != *"/migrations:"* ]]; }
+	if out="$(wait_signed v1.2.3 "openctem-server migrations" 0 0 2>&1)"; then
+		fail "wait_signed passed with an image that never verifies"
+	fi
+	grep -q 'still not signed.*: migrations' <<<"$out" || fail "the failure does not name the unsigned image: $out"
+	grep -q 'openctem-server' <<<"${out#*still not signed}" && fail "the failure names a signed image"
+	exit 0
+) || fail "wait-signed.sh"
+echo "selftest: the wait for signatures returns when they appear and fails at its bound, as it must"
+
 echo "selftest: passed"
