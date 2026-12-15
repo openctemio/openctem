@@ -165,20 +165,30 @@ SELECT u.email FROM tenant_members m JOIN users u ON u.id = m.user_id WHERE m.te
 	return id, nil
 }
 
-func runProfile(o *ProfileOptions) error {
+// profileDatabaseURL checks the options a profile run needs before it opens
+// the database, and answers the database URL.
+func profileDatabaseURL(o *ProfileOptions) (string, error) {
 	dbURL := os.Getenv("DATABASE_URL")
 	if dbURL == "" {
-		return errors.New("DATABASE_URL is required")
+		return "", errors.New("DATABASE_URL is required")
 	}
 	if err := CheckDBURL(dbURL, o.AllowRemoteDB); err != nil {
-		return err
+		return "", err
 	}
 	for _, s := range []string{o.TenantSlug, o.VolumeSlug, o.PeerSlug} {
 		if err := CheckSlug(s); err != nil {
-			return err
+			return "", err
 		}
 	}
 	if err := os.MkdirAll(o.StateDir, 0o700); err != nil {
+		return "", err
+	}
+	return dbURL, nil
+}
+
+func runProfile(o *ProfileOptions) error {
+	dbURL, err := profileDatabaseURL(o)
+	if err != nil {
 		return err
 	}
 	ctx := context.Background()
