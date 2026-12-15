@@ -263,7 +263,8 @@ func (s *Service) syncFloor(ctx context.Context, tenantID shared.ID) (int, error
 func (s *Service) checkHost(ctx context.Context, tenantID shared.ID, rawURL string) error {
 	private, err := s.private(rawURL)
 	if err != nil {
-		return shared.NewDomainError("VALIDATION", err.Error(), shared.ErrValidation)
+		s.logger.Info("rule source host refused", "error", logger.SanitizeError(err))
+		return shared.NewDomainError("VALIDATION", hostRefusal(err, rawURL), shared.ErrValidation)
 	}
 	if private {
 		return s.requireFeature(ctx, tenantID, limits.FeatureContentPrivateGit)

@@ -31,7 +31,7 @@ func TestIssuerCause(t *testing.T) {
 		err  error
 		want string
 	}{
-		"blocked":         {wrap(httpsec.ErrBlockedDestination), IssuerCauseBlockedAddress},
+		"blocked":         {wrap(httpsec.ErrBlockedDestination), IssuerCauseDNS}, // one class with a missing name
 		"unresolvable":    {wrap(httpsec.ErrUnresolvable), IssuerCauseDNS},
 		"dns":             {wrap(&net.DNSError{Err: "no such host", Name: "gitlab.example.com", IsNotFound: true}), IssuerCauseDNS},
 		"unknown CA":      {wrap(x509.UnknownAuthorityError{}), IssuerCauseTLS},
@@ -49,8 +49,9 @@ func TestIssuerCause(t *testing.T) {
 	}
 }
 
-// The real client: an issuer whose host the guard refuses comes back as a
-// blocked address, through every wrapping layer.
+// The real client: an issuer whose host the guard refuses comes back as the
+// class of a name that does not resolve, through every wrapping layer: a
+// refused name and a missing name are told alike.
 func TestIssuerCause_ThroughOIDCClient(t *testing.T) {
 	c := oidc.NewClient(&http.Client{Transport: failingTransport{}}, func(string) error { return httpsec.ErrBlockedDestination })
 	tok := jwtv5.NewWithClaims(jwtv5.SigningMethodHS256, jwtv5.MapClaims{"iss": "https://gitlab.example.com", "aud": "a",
@@ -64,8 +65,8 @@ func TestIssuerCause_ThroughOIDCClient(t *testing.T) {
 	if !errors.Is(err, oidc.ErrJWKSUnavailable) {
 		t.Skipf("the verifier refused the token before fetching keys: %v", err)
 	}
-	if got := IssuerCause(err); got != IssuerCauseBlockedAddress {
-		t.Fatalf("IssuerCause = %q (%v), want blocked_address", got, err)
+	if got := IssuerCause(err); got != IssuerCauseDNS {
+		t.Fatalf("IssuerCause = %q (%v), want dns", got, err)
 	}
 }
 
@@ -86,8 +87,8 @@ func TestIssuerUnavailableMessage(t *testing.T) {
 			t.Fatalf("%s: %q", c, m)
 		}
 	}
-	if !strings.Contains(IssuerUnavailableMessage(IssuerCauseBlockedAddress), "Private networks") {
-		t.Fatal("the blocked address text does not say where it is opened")
+	if !strings.Contains(IssuerUnavailableMessage(IssuerCauseDNS), "Private networks") {
+		t.Fatal("the unresolved-host text does not say where a private range is opened")
 	}
 	if !strings.Contains(IssuerUnavailableMessage(IssuerCauseTLS), "SSL_CERT_FILE") {
 		t.Fatal("the TLS text does not say how a private certificate authority is trusted")

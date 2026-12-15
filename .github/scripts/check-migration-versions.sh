@@ -30,7 +30,9 @@
 #        a new version). A fix is a new migration. One exception: a migration
 #        baseline (NNNNNN_baseline, RFC-053) added as the lowest version
 #        replaces, and so removes, the files up to its version.
-#      Down files may be fixed: they run only on a rollback.
+#      Down files may be fixed: they run only on a rollback. An up file may
+#      gain whole-line reviewed lock markers (-- lock-ok(<rule>): <reason>)
+#      and nothing else: they are comments, the statements stay the same.
 #
 # Base commit: the PR's base branch on pull_request, merge_group.base_sha in the
 # merge queue, develop before the push on a push to develop, none otherwise
@@ -52,6 +54,17 @@ base_diff() { # base_diff <git diff options>
   if [[ "$bdir" == "$dir" ]]; then git diff "$@" "$base" HEAD -- "$dir/"; else git diff "$@" "$base:$bdir" "HEAD:$dir" | sed -E "s#^([A-Z][0-9]*\t)?#\1$dir/#"; fi
 }
 pattern='^([0-9]+)_(.+)\.(up|down)\.sql$'
+# only_lock_markers_added <path>: the file differs from the base only by added
+# whole-line lock-ok markers (no line removed or changed).
+only_lock_markers_added() {
+  local changes
+  changes="$(base_diff --unified=0 --no-renames | awk -v f="$1" '
+    /^diff --git / { on = index($0, " b/" f) > 0; hdr = 1; next }
+    /^@@/ { hdr = 0; next }
+    on && !hdr && /^[-+]/ { print }')"
+  [[ -n "$changes" ]] || return 1
+  ! grep -qvE '^\+[[:space:]]*-- lock-ok\([a-z-]+\): [^[:space:]]' <<<"$changes"
+}
 fail=0
 dup_mode="${MIGRATION_DUPLICATE:-error}"
 err() { echo "::error::$*"; fail=1; }
@@ -130,6 +143,15 @@ if [[ -n "$base" ]]; then
     [[ "$f" =~ $pattern && "${BASH_REMATCH[3]}" == up ]] || continue
     v=$((10#${BASH_REMATCH[1]}))
     if [[ "$status" == D && -n "$baseline_added" ]] && (( v <= baseline_added )); then continue; fi
+    # The one change a merged up file may take: added reviewed lock markers
+    # (-- lock-ok(<rule>): <reason>, read by tools/migcheck). They are SQL
+    # comments, so a database that applied the file runs exactly the same
+    # statements; a release diff needs them on migrations that a later,
+    # stricter lock rule flags.
+    if [[ "$status" == M ]] && only_lock_markers_added "$path"; then
+      echo "$path: reviewed lock marker added (comment only)"
+      continue
+    fi
     case "$status" in
       M) what="changed" ;;
       D) what="removed or renamed" ;;

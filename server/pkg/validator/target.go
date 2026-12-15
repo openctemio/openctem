@@ -659,17 +659,11 @@ func ValidateWebhookURL(rawURL string) error {
 	// scope). It re-checks the scheme and the dangerous aliases, resolves
 	// every A/AAAA record and fails closed on a lookup failure; the private
 	// ranges an operator opened are open here exactly as at dial time.
+	// A name that does not resolve and a name that resolves to a blocked
+	// address get one answer: two would tell which names exist inside the
+	// platform's network (httpsec.DestinationRefusal).
 	if _, err := httpsec.ValidateURL(rawURL); err != nil {
-		switch {
-		case errors.Is(err, httpsec.ErrUnresolvable):
-			return fmt.Errorf("URL host does not resolve")
-		case errors.Is(err, httpsec.ErrBlockedDestination) && net.ParseIP(host) != nil:
-			return fmt.Errorf("internal IP addresses are not allowed")
-		case errors.Is(err, httpsec.ErrBlockedDestination):
-			return fmt.Errorf("URL host resolves to a blocked address")
-		default:
-			return fmt.Errorf("invalid URL format")
-		}
+		return errors.New(httpsec.DestinationRefusal(err, host))
 	}
 
 	return nil

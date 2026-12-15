@@ -34,11 +34,23 @@ func TestValidateWebhookURL_LiteralAddressesUseTheSharedGuard(t *testing.T) {
 	}
 }
 
-// A name that does not resolve says so: it used to be reported as "resolves
-// to a blocked address", which sent people looking for an address problem.
-func TestValidateWebhookURL_UnresolvableNameSaysSo(t *testing.T) {
-	err := ValidateWebhookURL("https://no-such-host.invalid/hook")
-	if err == nil || !strings.Contains(err.Error(), "does not resolve") {
-		t.Fatalf("err = %v, want \"does not resolve\"", err)
+// A name that does not resolve is told so, in the same words as a name that
+// resolves to a blocked address: two answers would tell which names exist
+// inside the platform's network.
+func TestValidateWebhookURL_UnresolvableAndBlockedNamesAnswerAlike(t *testing.T) {
+	missing := ValidateWebhookURL("https://no-such-host.invalid/hook")
+	if missing == nil || !strings.Contains(missing.Error(), "does not resolve") {
+		t.Fatalf("err = %v, want \"does not resolve\"", missing)
+	}
+	// metadata.google.internal is refused by the guard as a blocked name,
+	// without a lookup.
+	blocked := ValidateWebhookURL("https://metadata.google.internal/hook")
+	if blocked == nil || blocked.Error() != missing.Error() {
+		t.Fatalf("blocked name: err = %v, want the same words as a missing name (%v)", blocked, missing)
+	}
+	for _, err := range []error{missing, blocked} {
+		if strings.Contains(err.Error(), "blocked") {
+			t.Errorf("err = %q names the refusal", err)
+		}
 	}
 }

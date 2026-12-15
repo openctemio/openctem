@@ -3,6 +3,9 @@ package jira
 import (
 	"context"
 	"errors"
+	"fmt"
+	"net"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -11,6 +14,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/ticketlink"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
+	"github.com/openctemio/openctem/server/pkg/httpsec"
 )
 
 type taskStore struct {
@@ -248,4 +252,37 @@ func TestTaskIssueDone_ClaimsTheMembersFix(t *testing.T) {
 		t.Fatalf("the echo applied to %v", app.ids)
 	}
 	_ = c
+}
+
+// A failure to reach the ticketing server is stored on the link in fixed
+// words: never the address the platform dialed or the guard's refusal. A
+// workflow problem keeps its own sentence.
+func TestSyncTaskIssue_ConnectionFailureFixedWords(t *testing.T) {
+	dial := &url.Error{Op: "Post", URL: "https://jira.example.com/rest/api/2/issue/SEC-1/transitions", Err: &net.OpError{
+		Op: "dial", Net: "tcp", Addr: &net.TCPAddr{IP: net.ParseIP("198.51.100.23"), Port: 443},
+		Err: errors.New("connect: connection refused"),
+	}}
+	for name, err := range map[string]error{
+		"dial":    fmt.Errorf("jira api call: %w", dial),
+		"blocked": fmt.Errorf("jira api call: ssrf guard: %w", httpsec.ErrBlockedDestination),
+		"missing": fmt.Errorf("jira api call: ssrf guard: %w", httpsec.ErrUnresolvable),
+	} {
+		s, c, links, task, tid := linkedTask(t, remediation.TaskStateOpen)
+		task.State = remediation.TaskStateInProgress
+		c.transitionErr = err
+		if serr := s.SyncTaskIssue(context.Background(), tid, task.ID); serr == nil {
+			t.Fatalf("%s: want the error", name)
+		}
+		if links.syncNote != httpsec.OutboundMessage(httpsec.OutboundUnreachable) {
+			t.Errorf("%s: note %q", name, links.syncNote)
+		}
+		for _, leak := range []string{"198.51.100.23", "dial", "ssrf", "blocked", "jira.example.com"} {
+			if strings.Contains(links.syncNote, leak) {
+				t.Errorf("%s: note %q carries %q", name, links.syncNote, leak)
+			}
+		}
+	}
+	if got := linkSyncText(errors.New("the workflow has no move to Done")); got != "the workflow has no move to Done" {
+		t.Errorf("workflow note = %q", got)
+	}
 }
