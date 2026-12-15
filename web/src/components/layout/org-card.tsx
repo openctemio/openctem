@@ -44,6 +44,11 @@ export interface OrgCardOrganization {
   accessExpiresAt?: string
   /** Why it cannot be opened now (blocked_reason); the row is disabled. */
   blockedReason?: string
+  /**
+   * A platform administrator suspended the organization itself: the row is
+   * marked Suspended and disabled, as in the sign-in picker.
+   */
+  organizationSuspended?: boolean
 }
 
 /** Above this many organizations the list gets a search box. */
@@ -298,8 +303,13 @@ export function OrgCard({
             >
               {shown.map((org) => {
                 const active = org.id === current.id
-                const blocked = !active && !!org.blockedReason
-                const reason = blocked ? blockedReasonText(org.blockedReason) : ''
+                const suspended = !active && !!org.organizationSuspended
+                const blocked = !active && (!!org.blockedReason || suspended)
+                const reason = suspended
+                  ? t('org.organizationSuspended', 'Suspended. Contact support.')
+                  : blocked
+                    ? blockedReasonText(org.blockedReason)
+                    : ''
                 const ends =
                   org.accessExpiresAt && !blocked
                     ? t('org.accessEnds', 'Access ends {date}', {
@@ -322,6 +332,7 @@ export function OrgCard({
                       onClick={() => (active || blocked ? undefined : onSwitch(org.id))}
                       data-testid="org-card-switch-item"
                       data-blocked={blocked || undefined}
+                      data-suspended={suspended || undefined}
                     >
                       <OrgAvatar name={org.name} size="sm" />
                       <span className="flex min-w-0 flex-1 flex-col text-start">
