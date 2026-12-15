@@ -17,6 +17,7 @@ import { Textarea } from '@/components/ui/textarea'
 import { useTranslation } from '@/context/i18n-provider'
 import { useExamplePlaceholder } from '@/features/shared/lib/example-placeholder'
 import { DetailCallout, DetailDisclosure } from '@/features/shared'
+import { FieldError } from '@/features/shared/components/forms/field-error'
 
 import {
   PROXY_SCHEMES,
@@ -69,16 +70,7 @@ export function PasteListField({
         aria-describedby={`${id}-help${error ? ` ${id}-error` : ''}`}
         data-testid="proxy-paste-list"
       />
-      {error && (
-        <p
-          id={`${id}-error`}
-          role="alert"
-          className="text-sm text-destructive"
-          data-testid="proxy-paste-error"
-        >
-          {error}
-        </p>
-      )}
+      <FieldError id={`${id}-error`} error={error} data-testid="proxy-paste-error" />
       <p id={`${id}-help`} className="text-xs text-muted-foreground">
         {t(
           'proxyPools.paste.help',
@@ -233,11 +225,12 @@ function LineBuilder({ onAdd }: { onAdd: (line: string) => void }) {
           />
         </div>
       </div>
-      {problem && (
-        <p role="alert" className="mt-2 text-sm text-destructive" data-testid="proxy-builder-error">
-          {problem}
-        </p>
-      )}
+      <FieldError
+        id={`${id}-builder-error`}
+        error={problem}
+        className="mt-2"
+        data-testid="proxy-builder-error"
+      />
       <div className="mt-3 flex justify-end">
         <Button type="button" variant="outline" size="sm" onClick={add}>
           {t('proxyPools.builder.add', 'Add line')}

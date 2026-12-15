@@ -31,14 +31,22 @@ export function FieldError({
   id,
   error,
   className,
+  'data-testid': testId,
 }: {
   id: string
   error?: string | null
+  /** Spacing only: the type role and colour are the same for every field. */
   className?: string
+  'data-testid'?: string
 }) {
   if (!error) return null
   return (
-    <p id={id} role="alert" className={cn('text-destructive text-cap font-medium', className)}>
+    <p
+      id={id}
+      role="alert"
+      data-testid={testId}
+      className={cn('text-destructive text-cap font-medium', className)}
+    >
       {error}
     </p>
   )
