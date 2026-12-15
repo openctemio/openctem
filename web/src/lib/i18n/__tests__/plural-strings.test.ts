@@ -59,6 +59,20 @@ describe('plural strings', () => {
     expect(bad).toEqual([])
   })
 
+  it('never puts a count before a noun given as a placeholder ("{count} more {label}")', () => {
+    // The noun arrives already in one form, so "1 more retest results" cannot
+    // be avoided: such strings name the noun first ("{label}: {count} more").
+    const countBeforePlaceholderNoun = /\{(count|n|total)\} more \{\w+\}/
+    const bad: string[] = []
+    for (const file of readdirSync(EN_DIR).filter((f) => f.endsWith('.json'))) {
+      const dict = JSON.parse(readFileSync(join(EN_DIR, file), 'utf8')) as Record<string, string>
+      for (const [key, value] of Object.entries(dict)) {
+        if (countBeforePlaceholderNoun.test(value)) bad.push(`${key}: ${value}`)
+      }
+    }
+    expect(bad).toEqual([])
+  })
+
   it('keeps the verb with its counted subject (1 target has, 2 targets have)', () => {
     // A plural block that starts a clause and is followed by a plural verb reads
     // "1 target have" for one: the verb belongs inside the branches.
