@@ -246,19 +246,15 @@ func (f *Filler) candidates(ctx context.Context, child *Table, fk ForeignKey) ([
 	}
 	var where string
 	args := []any{}
-	switch {
-	case fk.RefTable == tblTenants:
+	switch fk.RefTable {
+	case tblTenants:
 		where = "x.id = ANY($1::uuid[])"
 		args = append(args, pq.Array([]string{f.TenantID}))
-	case fk.RefTable == tblUsers || fk.RefTable == "admin_users":
-		if fk.RefTable == tblUsers {
-			where = "x.id IN (SELECT user_id FROM tenant_members WHERE tenant_id = $1)"
-		} else {
-			where = "x.email LIKE '%seedfull.example.com'"
-		}
-		if fk.RefTable == tblUsers {
-			args = append(args, f.TenantID)
-		}
+	case tblUsers:
+		where = "x.id IN (SELECT user_id FROM tenant_members WHERE tenant_id = $1)"
+		args = append(args, f.TenantID)
+	case "admin_users":
+		where = "x.email LIKE '%seedfull.example.com'"
 	default:
 		var bind bool
 		if where, bind = parentWhere(child, p, f.scopes[fk.RefTable]); bind {
