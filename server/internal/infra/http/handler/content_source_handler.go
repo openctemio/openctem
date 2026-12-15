@@ -134,7 +134,7 @@ func toContentSourceResponse(s *cs.Source, tenantID shared.ID) ContentSourceResp
 	if out.Webhook.Enabled {
 		out.Webhook.Path = "/hooks/content-sources/" + s.ID.String()
 	}
-	out.LastSyncAt, out.LastSyncStatus, out.LastSyncError, out.LastSyncCommit = s.LastSyncAt, string(s.LastSyncStatus), s.LastSyncError, s.LastSyncCommit
+	out.LastSyncAt, out.LastSyncStatus, out.LastSyncError, out.LastSyncCommit = s.LastSyncAt, string(s.LastSyncStatus), storedOutboundError(s.LastSyncError), s.LastSyncCommit
 	if len(s.LastSyncReport) > 0 {
 		out.LastSyncReport = json.RawMessage(s.LastSyncReport)
 	}

@@ -144,7 +144,7 @@ func toProgramResponse(p *bp.Program) ProgramResponse {
 	}
 	if p.ScopeSource != bp.ScopeSourcePaste && p.ScopeSource != "" {
 		out.Sync = &ProgramSyncResponse{URL: p.Sync.URL, Handle: p.Sync.Handle, Username: p.Sync.Username,
-			HasToken: p.Sync.TokenEncrypted != "", LastSyncedAt: p.Sync.LastSyncedAt, LastError: p.Sync.LastError}
+			HasToken: p.Sync.TokenEncrypted != "", LastSyncedAt: p.Sync.LastSyncedAt, LastError: storedOutboundError(p.Sync.LastError)}
 	}
 	if p.Pending != nil {
 		out.PendingTermsSHA256 = p.Pending.TermsSHA256

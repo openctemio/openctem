@@ -7,8 +7,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
 	"strings"
 	"time"
+
+	"github.com/go-git/go-git/v5/plumbing"
+	"github.com/go-git/go-git/v5/plumbing/transport"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
 	"github.com/openctemio/openctem/server/internal/app/contentpack"
@@ -20,6 +24,8 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/limits"
 	moduledom "github.com/openctemio/openctem/server/pkg/domain/module"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/httpsec"
+	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
 // Sync bounds.
@@ -80,7 +86,8 @@ func (s *Service) fetchAndBuild(ctx context.Context, src *dom.Source, token stri
 	tenantID := src.TenantID
 	private, err := s.private(src.URL)
 	if err != nil {
-		return nil, nil, nil, false, syncErr("HOST_REFUSED", "%s", err.Error())
+		s.logger.Info("rule source host refused", "source_id", src.ID.String(), "error", logger.SanitizeError(err))
+		return nil, nil, nil, false, &SyncError{Code: "HOST_REFUSED", Message: hostRefusal(err, src.URL)}
 	}
 	// SECURITY: private-range access is decided per organization, and again
 	// per connection at dial time (PrivateOK), so a host that resolves
@@ -101,7 +108,8 @@ func (s *Service) fetchAndBuild(ctx context.Context, src *dom.Source, token stri
 		return nil, nil, nil, false, dom.ErrLowDisk
 	}
 	if err != nil {
-		return nil, nil, nil, false, syncErr("FETCH_FAILED", "fetch failed: %s", err.Error())
+		s.logger.Info("rule source fetch failed", "source_id", src.ID.String(), "error", logger.SanitizeError(err))
+		return nil, nil, nil, false, &SyncError{Code: "FETCH_FAILED", Message: "fetch failed: " + fetchFailure(err)}
 	}
 	if len(snap.Files) == 0 {
 		return nil, nil, nil, false, syncErr("EMPTY", "the ref has no files under the path")
@@ -135,6 +143,60 @@ func (s *Service) fetchAndBuild(ctx context.Context, src *dom.Source, token stri
 		return rep, nil, nil, false, &SyncError{Code: "SECRETS_FOUND", Message: fmt.Sprintf("the content holds %d value(s) that look like credentials", len(lint.Secrets)), Report: rep}
 	}
 	return rep, arc, rules, dup, nil
+}
+
+// fetchFailureWords are the fetcher's own refusals: fixed sentences that
+// name no address and quote nothing the remote server sent.
+var fetchFailureWords = []error{
+	fetchers.ErrRepositoryTooLarge, fetchers.ErrRefNotFound, fetchers.ErrPathNotFound, fetchers.ErrLFSPointer,
+	fetchers.ErrTooManyFiles, fetchers.ErrTooMuchContent, fetchers.ErrFileTooLarge, fetchers.ErrHTTPSOnly,
+}
+
+// fetchFailure words a failed fetch in fixed words. The cause (a dial error
+// with the address the platform connected to, the guard's refusal, the Git
+// server's response body) is logged by the caller, never stored or
+// returned: the sync status is read by every member who sees the source,
+// and the words must not tell what the platform can reach or resolve.
+func fetchFailure(err error) string {
+	for _, known := range fetchFailureWords {
+		if errors.Is(err, known) {
+			return known.Error()
+		}
+	}
+	switch {
+	case errors.Is(err, transport.ErrAuthenticationRequired), errors.Is(err, transport.ErrAuthorizationFailed),
+		errors.Is(err, transport.ErrInvalidAuthMethod):
+		return "the server refused the credentials"
+	case errors.Is(err, transport.ErrRepositoryNotFound):
+		return "the repository was not found, or the credentials cannot read it"
+	case errors.Is(err, transport.ErrEmptyRemoteRepository):
+		return "the repository is empty"
+	}
+	f := httpsec.ClassifyOutbound(err)
+	// Another HTTP status: the Git client wraps it in an error that does
+	// not unwrap.
+	var ue *plumbing.UnexpectedError
+	if errors.As(err, &ue) {
+		var sc httpsec.StatusCoder
+		if errors.As(ue.Err, &sc) {
+			k := httpsec.KindForStatus(sc.StatusCode())
+			f = httpsec.OutboundFailure{Kind: k, Message: httpsec.OutboundMessage(k)}
+		}
+	}
+	return strings.TrimSuffix(strings.ToLower(f.Message[:1])+f.Message[1:], ".")
+}
+
+// hostRefusal words a refused repository host. A name that does not
+// resolve and one that resolves to a blocked address are one answer.
+func hostRefusal(err error, rawURL string) string {
+	if errors.Is(err, httpsec.ErrBlockedDestination) || errors.Is(err, httpsec.ErrUnresolvable) {
+		host := ""
+		if u, perr := url.Parse(rawURL); perr == nil {
+			host = u.Hostname()
+		}
+		return "the repository host is not allowed: " + httpsec.DestinationRefusal(err, host)
+	}
+	return "the repository host is not allowed: " + httpsec.RefusedURLMessage
 }
 
 func tarOf(files []fetchers.File) ([]byte, error) {
