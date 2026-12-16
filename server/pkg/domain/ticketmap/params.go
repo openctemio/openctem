@@ -20,4 +20,5 @@ const (
 	paramStatus     = "status"
 	paramType       = "type"
 	paramValue      = "value"
+	paramValues     = "values"
 )
