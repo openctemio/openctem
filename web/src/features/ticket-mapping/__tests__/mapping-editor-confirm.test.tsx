@@ -17,6 +17,7 @@ const api = vi.hoisted(() => ({
   dryRun: false,
   setDryRun: vi.fn(),
   remove: vi.fn(),
+  suggest: vi.fn(),
   push: vi.fn(),
   // The editor syncs its draft from `data` in an effect, so the mock must return the
   // same object while nothing changed (a fresh object per render loops forever).
@@ -62,13 +63,18 @@ vi.mock('@/components/link', () => ({
     <a href={href}>{children}</a>
   ),
 }))
-vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }))
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() } }))
 vi.mock('@/lib/permissions', async (orig) => ({
   ...(await orig<typeof import('@/lib/permissions')>()),
   usePermissions: () => ({ can: () => true }),
 }))
 vi.mock('../components/field-mapper', () => ({
-  FieldMapper: () => null,
+  FieldMapper: ({ onSuggest }: { onSuggest?: () => void }) =>
+    onSuggest ? (
+      <button type="button" onClick={onSuggest}>
+        Suggest rows
+      </button>
+    ) : null,
   MappingSettingsBar: () => null,
 }))
 vi.mock('../components/workflow-mapper', () => ({ WorkflowMapper: () => null }))
@@ -82,6 +88,7 @@ vi.mock('../api/use-ticket-mapping-api', () => ({
   mappingApi: {
     setDryRun: (...a: unknown[]) => api.setDryRun(...a),
     remove: (...a: unknown[]) => api.remove(...a),
+    suggest: (...a: unknown[]) => api.suggest(...a),
     verify: vi.fn(async () => ({ issues: [] })),
     exportUrl: () => '',
   },
@@ -94,6 +101,17 @@ describe('MappingEditor confirmations', () => {
     api.dryRun = false
     api.setDryRun.mockReset().mockResolvedValue(undefined)
     api.remove.mockReset().mockResolvedValue(undefined)
+    api.suggest.mockReset().mockResolvedValue({ rows: [], spec: {}, notes: [] })
+  })
+
+  it('Suggest sends the editor spec, so unsaved rows are not suggested again', async () => {
+    const user = userEvent.setup()
+    render(<MappingEditor id="mp1" />)
+    await user.click(await screen.findByRole('button', { name: 'Suggest rows' }))
+    await waitFor(() => expect(api.suggest).toHaveBeenCalledTimes(1))
+    const [id, spec] = api.suggest.mock.calls[0]
+    expect(id).toBe('mp1')
+    expect(spec).toEqual(expect.objectContaining({ fields: expect.any(Array) }))
   })
 
   it('turning dry run off asks first and then writes', async () => {
