@@ -58,6 +58,9 @@ export interface MappingRow {
   sync?: SyncMode
   winner?: Winner
   transform?: MappingTransform
+  /** Filled in by the platform from the field's name and type; shown as
+   *  "Suggested" until the admin accepts or changes the row. */
+  suggested?: boolean
 }
 
 export interface StatusTarget {
@@ -287,4 +290,13 @@ export interface IssueTypeRef {
   id: string
   name: string
   subtask: boolean
+}
+
+/** What the suggest action returns: suggestions for unmapped fields, and the
+ *  spec fitted to the live create screen (nothing saved). */
+export interface SuggestResult {
+  rows: MappingRow[]
+  spec: MappingSpec
+  /** Rows left out because their field is not on the create screen (info). */
+  notes: ValidationIssue[]
 }

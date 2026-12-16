@@ -11,7 +11,11 @@
 > move onto it from the `findings.work_item_uris` strings (display only).
 > Field and status mapping profiles per destination and object (finding or
 > task) are described in [ticket field and status mapping](ticket-field-mapping.md)
-> ([RFC-097](../rfcs/RFC-097-ticket-field-mapping.md)).
+> ([RFC-097](../rfcs/RFC-097-ticket-field-mapping.md)). A profile created from a
+> preset is fitted to the project's create screen: preset rows for fields the
+> screen lacks are left out with a note, and required fields with a clear name
+> (English or Vietnamese) are filled in and marked suggested
+> ([fitting a draft](ticket-field-mapping.md#fitting-a-draft-to-the-create-screen)).
 
 ## Overview
 
