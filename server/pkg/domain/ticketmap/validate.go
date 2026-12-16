@@ -169,6 +169,15 @@ func Validate(kind ObjectKind, s Spec, meta *ProjectMeta) []Issue {
 			continue
 		}
 		out = append(out, typeCheck(kind, r, attr, f)...)
+		if r.Suggested {
+			src := r.Source.Attr
+			if src == "" {
+				src = string(r.Source.Kind)
+			}
+			add(IssueInfo, "suggested_row", r.ID, r.Target.FieldID,
+				fmt.Sprintf("field %q was filled in automatically from %q: check it, then accept or change it", f.Name, src),
+				P{paramName: f.Name, paramAttr: src})
+		}
 	}
 
 	if meta != nil {
@@ -278,11 +287,21 @@ func typeCheck(kind ObjectKind, r Row, attr Attribute, f FieldMeta) []Issue {
 			}
 			checkAllowed(append(vals, r.Transform.Default)...)
 			if attr.Type == TypeEnum {
+				var toDefault []string
 				for _, e := range attr.Enum {
 					if _, ok := r.Transform.Map[e]; !ok && r.Transform.Default == "" {
 						out = append(out, Issue{Severity: IssueWarning, Code: "value_map_gap", RowID: r.ID, FieldID: f.ID,
 							Message: fmt.Sprintf("%q has no value for %q and no default", f.Name, e), Params: P{paramName: f.Name, paramValue: e}})
+					} else if !ok {
+						toDefault = append(toDefault, e)
 					}
+				}
+				// A map built automatically says which values it could not
+				// match by name and sends as the default.
+				if r.Suggested && len(toDefault) > 0 {
+					out = append(out, Issue{Severity: IssueWarning, Code: "value_map_default", RowID: r.ID, FieldID: f.ID,
+						Message: fmt.Sprintf("%q has no option matching %s: they are sent as %q", f.Name, strings.Join(toDefault, ", "), r.Transform.Default),
+						Params:  P{paramName: f.Name, paramValues: strings.Join(toDefault, ", "), paramValue: r.Transform.Default}})
 				}
 			}
 		case r.Source.Kind == SourceTemplate:
