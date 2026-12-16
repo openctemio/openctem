@@ -275,7 +275,9 @@ export function MappingEditor({ id }: { id: string }) {
   const suggest = async () => {
     if (!spec) return
     try {
-      const res = await mappingApi.suggest(id)
+      // Send the editor's spec: suggestions must skip fields its unsaved rows
+      // already map, and their ids must not collide with those rows.
+      const res = await mappingApi.suggest(id, spec)
       if (res.rows.length === 0) {
         toast.info(
           t('ticketMapping.editor.noSuggestions', 'No suggestions for the unmapped fields')
