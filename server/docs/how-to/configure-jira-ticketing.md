@@ -83,12 +83,11 @@ starting point (a preset such as "Security bug", or an empty mapping).
   left out, and the problems list says which, as information, not an error.
 - Required fields whose name makes the meaning clear are filled in for you,
   in English or Vietnamese, in any case, with or without accents: a severity
-  or "Mức độ" list from the finding severity (its options matched by name:
-  Critical / Nghiêm trọng, High / Cao, Medium / Trung bình, Low / Thấp, Info /
-  Thông tin), a location, path or URL field from the finding location, a
-  source or "Nguồn" field from the finding source, a tool or scanner field
-  from the tool, an affected system or "Hệ thống bị ảnh hưởng" field from the
-  asset name, a due date or "Hạn xử lý" field from the SLA deadline. Each such
+  list from the finding severity (its options matched by name: Critical,
+  High, Medium, Low, Info, or their Vietnamese names), a location, path or
+  URL field from the finding location, a source field from the finding
+  source, a tool or scanner field from the tool, an affected system field
+  from the asset name, a due date field from the SLA deadline. Each such
   row shows **Suggested** until you **Accept** or change it. A severity level
   with no matching option is sent as the row's default, and a warning names it.
 - A required field nothing matches (for example "Target Environment") stays a

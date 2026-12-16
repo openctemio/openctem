@@ -76,22 +76,24 @@ spec to the live metadata:
   the admin accepts or edits the row. Every suggested row still goes through
   `Validate`, which adds an info `suggested_row` (params `name`, `attr`).
 - `SuggestRows` matches field names after normalization (lower case, no
-  diacritics, `đ` to `d`) against English and Vietnamese words: severity / mức
-  độ, priority / ưu tiên (option fields from the severity), location / path /
-  url / vị trí / đường dẫn, source / nguồn, tool / scanner / công cụ, asset /
-  system / affected / application / hệ thống / ứng dụng / tài sản, due /
-  deadline / hạn xử lý, assignee / owner, CVSS, EPSS, CVE, CWE. A hint applies
+  diacritics, the Vietnamese letter d-with-stroke folded to `d`) against
+  English words and their Vietnamese console equivalents (the word lists in
+  `server/pkg/domain/ticketmap/fit.go`): severity, priority (option fields
+  from the severity), location / path / url, source, tool / scanner, asset /
+  system / affected / application, due / deadline, assignee / owner, CVSS,
+  EPSS, CVE, CWE. A hint applies
   only to a field shape its attribute fits (text, number, date, user, labels,
   option) and only to catalog attributes (`LookupAttr`): nothing is invented.
   There is no environment attribute, so an environment field stays
   `required_unmapped`.
 - For an option field the value map is built by matching option names to the
-  enum values (severity levels: critical / nghiêm trọng / highest, high / cao,
-  medium / trung bình, low / thấp, info / thông tin / lowest; finding sources by
-  technique name). The longest matching phrase wins ("Rất cao" is critical). An
+  enum values (severity levels: critical / highest, high, medium, low, info /
+  lowest, each with its Vietnamese name; finding sources by technique name).
+  The longest matching phrase wins (the Vietnamese for "very high" is
+  critical, not high). An
   option field none of whose options match gets no suggestion. Unmatched values
-  go to the default (the option of the nearest level, or an "Other" / "Khác"
-  option), and `Validate` warns `value_map_default` (params `name`, `values`,
+  go to the default (the option of the nearest level, or an "Other" option, in
+  English or Vietnamese), and `Validate` warns `value_map_default` (params `name`, `values`,
   `value`) for a suggested row.
 
 Where it runs: `CreateProfile` from a preset (when the metadata can be read;

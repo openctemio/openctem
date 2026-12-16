@@ -801,10 +801,11 @@ function MappingRowCard({
               key={idx}
               className={cn(
                 'rounded px-1.5 py-0.5',
+                // A border carries the state colour; the text keeps AA contrast.
                 i.severity === 'error'
-                  ? 'bg-destructive/10 text-destructive'
+                  ? 'border border-destructive/50 text-destructive'
                   : i.severity === 'warning'
-                    ? 'bg-warning/10 text-warning'
+                    ? 'border border-warning/60 text-foreground'
                     : 'bg-muted text-muted-foreground'
               )}
             >
