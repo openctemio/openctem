@@ -85,7 +85,11 @@ describe('ClosingModeForm', () => {
   })
 
   it('starts with "a note is enough" and says when less proof is asked', async () => {
-    api.put.mockResolvedValue({ mode: 'auto', critical_auto_close: false, proof_to_close: 'critical' })
+    api.put.mockResolvedValue({
+      mode: 'auto',
+      critical_auto_close: false,
+      proof_to_close: 'critical',
+    })
     const { unmount } = render(
       <ClosingModeForm initial={{ mode: 'auto', critical_auto_close: false }} isOwner formId="f1" />
     )
