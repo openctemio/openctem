@@ -597,6 +597,7 @@
   "scans.ci.gatePolicy.baselineFirstRunSwitch": "Ghi đường cơ sở của cổng ở lần chạy nhánh mặc định đã xác minh đầu tiên của kho mã",
   "scans.ci.gatePolicy.baselineSecretsSwitch": "Bí mật trong đường cơ sở vẫn chặn lần chạy trên nhánh mặc định",
   "scans.ci.gatePolicy.builtIn": "Mặc định sẵn có: chưa đặt chính sách tổ chức.",
+  "scans.ci.gatePolicy.builtInWarn": "Pipeline chưa bị đánh trượt: gate báo những gì sẽ trượt và vẫn cho qua. Để đánh trượt, hãy đặt chính sách tổ chức với chế độ Enforce.",
   "scans.ci.gatePolicy.businessUnit": "Đơn vị kinh doanh",
   "scans.ci.gatePolicy.businessUnitId": "ID đơn vị kinh doanh",
   "scans.ci.gatePolicy.deleteReason": "Lý do (bắt buộc khi việc này nới lỏng cổng kiểm tra)",
