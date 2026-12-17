@@ -36,7 +36,11 @@ describe('OverrideDialog', () => {
 
   it('shows a refusal in the dialog', async () => {
     createMock.mockImplementation(async () => {
-      throw new ApiClientError('a bug-bounty window cannot be lifted', 'WINDOW_OVERRIDE_NOT_ALLOWED', 400)
+      throw new ApiClientError(
+        'a bug-bounty window cannot be lifted',
+        'WINDOW_OVERRIDE_NOT_ALLOWED',
+        400
+      )
     })
     render(<OverrideDialog open onOpenChange={vi.fn()} policies={[]} />)
     fill()
