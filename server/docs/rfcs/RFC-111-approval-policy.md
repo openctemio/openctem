@@ -199,6 +199,10 @@ threshold), `exploit_validated`, `exposure_raised` (the asset became internet-ex
 - It creates one `approval_batches` row and one pending finding request per open primary member, linked by
   `batch_id`. Members that cannot make the move, or already have a pending request, are listed as skipped.
 - **Tier:** the highest member tier, never below `peer`; the exclusions are the union over members.
+  *Amended 2026-12-17 (blocking rules off by default):* the highest member tier under the organization's
+  levels: when every member may be decided alone by the requester (tier `single` for each, the requester
+  holds `findings:approve` through a person's session), the group is decided alone at once, each member a
+  single-person decision; otherwise `peer` or above as before.
 - **Per-member caps:** each member's end is the earlier of the requested end and that member's cap; the
   preview lists every member with its tier and end.
 - **One decision:** `POST /api/v1/approvals/batches/{id}/approve | reject | cancel`. Sign-offs are on the
