@@ -383,6 +383,7 @@
   "scope.exclusion.status.rejected.label": "Rejected",
   "scope.exclusion.submitAdd": "Add exclusion",
   "scope.exclusion.submitRequest": "Request exclusion",
+  "scope.exclusion.suggestedReason": "Marked as not ours in the asset list.",
   "scope.exclusion.testingNeedsApprover": "Changing how a path may be tested needs the exclusion approve permission.",
   "scope.exclusion.testingPill": "Testing: {mode}",
   "scope.exclusion.toast.excludedAgain": "{pattern} excluded again.",
