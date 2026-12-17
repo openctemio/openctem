@@ -135,7 +135,7 @@ func (s *Service) builtinPolicy(ctx context.Context, tenantID shared.ID, ps []ci
 
 // SetBuiltinVerdicts wires the reader that tells whether the gate judged an
 // organization under the built-in mode. Without it the built-in policy is
-// enforced for everyone (the behaviour before warn became the default).
+// enforced for everyone (the behavior before warn became the default).
 func (s *Service) SetBuiltinVerdicts(r cirun.BuiltinVerdictReader) { s.builtinVerdicts = r }
 
 // judgedUnderBuiltin reports whether the gate judged the tenant's pipelines
