@@ -57,7 +57,7 @@ type CIAcceptedProject struct {
 	Name       string     `json:"name"`
 	Group      string     `json:"group"`
 	FirstSeen  time.Time  `json:"first_seen"`
-	LastSeen   time.Time  `json:"last_seen"`
+	LastSeen   time.Time  `json:"last_seen,omitzero"`
 	Count      int64      `json:"count"`
 	ProjectID  string     `json:"project_id,omitempty"`
 	AcceptedAt *time.Time `json:"accepted_at,omitempty"`
