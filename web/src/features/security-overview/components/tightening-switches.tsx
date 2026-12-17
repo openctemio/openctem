@@ -54,7 +54,10 @@ export function TighteningSwitches({ switches }: { switches: TighteningSwitch[] 
             label={
               <span className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
                 <span className="min-w-0">{title}</span>
-                <span className="text-dense text-muted-foreground" data-testid={`switch-state-${s.id}`}>
+                <span
+                  className="text-dense text-muted-foreground"
+                  data-testid={`switch-state-${s.id}`}
+                >
                   {s.tightened
                     ? t('securityOverview.switches.tightened', undefined, { state })
                     : t('securityOverview.switches.default', undefined, { state })}
@@ -63,7 +66,9 @@ export function TighteningSwitches({ switches }: { switches: TighteningSwitch[] 
                   <TextLink
                     href={href}
                     className="text-dense font-medium text-signal-text"
-                    aria-label={t('securityOverview.switches.changeNamed', undefined, { name: title })}
+                    aria-label={t('securityOverview.switches.changeNamed', undefined, {
+                      name: title,
+                    })}
                   >
                     {t('securityOverview.switches.change')}
                   </TextLink>
