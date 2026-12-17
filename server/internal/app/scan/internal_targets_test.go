@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/openctemio/openctem/server/pkg/domain/assetgroup"
+	scopedom "github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -65,6 +66,14 @@ func TestResolveScanTargets_InternalAddressesOnlyInsideZones(t *testing.T) {
 	var de *shared.DomainError
 	if err := recordResolvedTargets(only, got, map[string]any{}); !errors.As(err, &de) || de.Code != "INTERNAL_TARGET_OUTSIDE_ZONES" {
 		t.Fatalf("err = %v, want INTERNAL_TARGET_OUTSIDE_ZONES", err)
+	}
+	// The refusal names the targets with the add_zone fix, so the console
+	// offers to create a zone for exactly these ranges.
+	details, _ := de.Details.(map[string]any)
+	refused, _ := details["refused"].([]scopedom.Refusal)
+	if len(refused) != 1 || refused[0].Target != "192.168.1.1" || refused[0].Code != scopedom.RefusalZoneNone ||
+		len(refused[0].Fixes) == 0 || refused[0].Fixes[0].Action != scopedom.FixAddZone {
+		t.Fatalf("refused details = %+v, want 192.168.1.1 zone_none with add_zone", de.Details)
 	}
 
 	// The zone lookup failing stops the run (fail closed).

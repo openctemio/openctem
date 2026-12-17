@@ -10,9 +10,14 @@ import type { ReactNode } from 'react'
 
 const api = vi.hoisted(() => ({ get: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn() }))
 vi.mock('@/lib/api/client', () => api)
+const perm = vi.hoisted(() => ({ zones: true }))
 vi.mock('@/lib/permissions', async (orig) => {
   const actual = await orig<typeof import('@/lib/permissions')>()
-  return { ...actual, useHasPermission: () => true, usePermissions: () => ({ can: () => true }) }
+  return {
+    ...actual,
+    useHasPermission: (p: string) => p !== 'sensors:zones:write' || perm.zones,
+    usePermissions: () => ({ can: () => true }),
+  }
 })
 vi.mock('@/context/tenant-provider', () => ({
   useTenant: () => ({ currentTenant: { id: 't1', name: 'ORG' } }),
@@ -21,7 +26,7 @@ const toast = vi.hoisted(() => ({ success: vi.fn(), warning: vi.fn(), error: vi.
 vi.mock('sonner', () => ({ toast }))
 vi.mock('@/hooks/use-display-user', () => ({ useDisplayUser: () => ({ id: 'u-me' }) }))
 
-const { ScopeCheckList, refusedFromError, fixHref, viaText } =
+const { ScopeCheckList, ScopeRefusalPanel, refusedFromError, fixHref, viaText } =
   await import('../scope-check-results')
 
 globalThis.ResizeObserver ??= class {
@@ -203,5 +208,32 @@ describe('refusals from errors', () => {
       'Allowed under the verified domain acme.io'
     )
     expect(viaText({ kind: 'internal' })).toBe('Private target: routed by its scan zone')
+  })
+})
+
+describe('ScopeRefusalPanel: no scan zone', () => {
+  const zoneNone = [
+    { target: '10.0.0.0/16', code: 'zone_none', fixes: [{ action: 'add_zone' }] },
+    { target: '192.168.1.1', code: 'zone_none', fixes: [{ action: 'add_zone' }] },
+    { target: 'a.net', code: 'no_entry', fixes: [] },
+  ]
+
+  it('offers one step to create a zone with exactly the refused private ranges', async () => {
+    perm.zones = true
+    const user = userEvent.setup()
+    wrap(<ScopeRefusalPanel refused={zoneNone} />)
+    await user.click(screen.getByRole('button', { name: 'Create a zone for these ranges' }))
+    const ranges = await screen.findByLabelText(/ranges/i, { selector: 'textarea' })
+    expect(ranges).toHaveValue('10.0.0.0/16\n192.168.1.1')
+  })
+
+  it('offers nothing without sensors:zones:write, or when no refusal is about a zone', () => {
+    perm.zones = false
+    const { unmount } = wrap(<ScopeRefusalPanel refused={zoneNone} />)
+    expect(screen.queryByTestId('refusal-create-zone')).toBeNull()
+    unmount()
+    perm.zones = true
+    wrap(<ScopeRefusalPanel refused={[zoneNone[2]]} />)
+    expect(screen.queryByTestId('refusal-create-zone')).toBeNull()
   })
 })
