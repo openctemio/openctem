@@ -24,7 +24,7 @@ decides:
 | Re-run | Attempt evidence | Outcome (`reason_code`) | Finding |
 |---|---|---|---|
 | matched | any | `still_vulnerable` (`matched`) | open: unchanged · `resolved` → `confirmed` (regression) · `fix_applied` → `in_progress`; validation `reproducible`, observation `present` |
-| no match | request to the finding's endpoint, answered 1xx–4xx except 401/403/407/429, with no edge marker | `confirmed_fixed` (`not_matched`) | status unchanged, validation `not_reproducible` ("verified fixed — awaiting confirmation"); → `resolved` (`fixed` / `retest`) only with `settings.retest.auto_resolve` and when the organization's closing mode closes a verified retest (`auto`; `review` records a Ready to close proposal, `off` keeps it); `resolved` stays |
+| no match | request to the finding's endpoint, answered 1xx–4xx except 401/403/407/429, with no edge marker | `confirmed_fixed` (`not_matched`) | status unchanged, validation `not_reproducible` ("verified fixed — awaiting confirmation"); → `resolved` (`fixed` / `retest`) only with `settings.retest.auto_resolve` (on when never saved; a saved `false` keeps every confirmed fix waiting) and when the organization's closing mode closes a verified retest (`auto`; `review` records a Ready to close proposal, `off` keeps it); `resolved` stays |
 | no match | any answer carrying a CDN or WAF challenge or block marker (a vendor header or error page), or a throttle with a vendor marker | `inconclusive` (`edge_blocked`), never a fix | unchanged |
 | no match | origin 401 / 403 (no edge marker), exposure-class platform template, second sighting (the previous completed retest, at least an hour earlier, was the same origin refusal) | `confirmed_fixed` (`access_denied`), "access now denied by the server" | as for any confirmed fix |
 | no match | origin 401 / 403, exposure-class template, first sighting, or less than an hour after the first | `inconclusive` (`access_denied`) | unchanged |
@@ -250,7 +250,7 @@ A run whose reports disagree on the release counts as reporting none.
 |---|---|
 | `POST /api/v1/findings/{id}/retests` — Retest now (202) | `findings:verify` + data scope |
 | `GET /api/v1/findings/{id}/retests` — history, newest first | `findings:read` + data scope |
-| `GET/PUT /api/v1/organization/settings/retest` — `auto_enabled`, `interval_hours`, `daily_cap`, `auto_resolve` (audited `tenant.retest_updated`; turning `auto_resolve` on needs step-up re-authentication, is audited high and tells every owner and administrator) | team admin |
+| `GET/PUT /api/v1/organization/settings/retest` — `auto_enabled`, `interval_hours`, `daily_cap`, `auto_resolve` (absent when never saved, which reads on: a confirmed retest follows the closing mode, research note 549 F21; audited `tenant.retest_updated`; turning `auto_resolve` on from a saved `false` needs step-up re-authentication, is audited high and tells every owner and administrator) | team admin |
 
 Auto-retest is **off** for every tenant until an admin turns it on (owner
 ordering: until the scans redesign P1 lands).

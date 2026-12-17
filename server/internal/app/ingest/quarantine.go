@@ -136,6 +136,33 @@ func (s *Service) ResultPolicy(ctx context.Context, tenantID shared.ID) sensorre
 	return p
 }
 
+// unsolicitedMode is the mode an unsolicited report of agt gets in the
+// tenant: the stored policy as saved, else warn for the tenant's own trusted
+// sensor and quarantine for any other (sensorresult.Policy.ModeFor). Trust is
+// read from the sensor's grant in this tenant; a shared sensor, a sensor of
+// another tenant, a missing or unreadable grant, or no grant reader at all
+// count as not trusted (fail toward quarantine).
+func (s *Service) unsolicitedMode(ctx context.Context, agt *sensor.Sensor, tenantID shared.ID) sensorresult.Mode {
+	p := s.ResultPolicy(ctx, tenantID)
+	if p.Stored || s.results == nil {
+		return p.Mode
+	}
+	return p.ModeFor(s.trustedOwnSensor(ctx, agt, tenantID))
+}
+
+// trustedOwnSensor reports whether agt is one of the tenant's own sensors
+// and its grant in the tenant is Trusted.
+func (s *Service) trustedOwnSensor(ctx context.Context, agt *sensor.Sensor, tenantID shared.ID) bool {
+	if agt == nil || agt.ID.IsZero() || agt.IsShared() || agt.TenantID == nil || *agt.TenantID != tenantID || s.grants == nil {
+		return false
+	}
+	g, err := s.grants.Get(ctx, tenantID, agt.ID)
+	if err != nil || g == nil {
+		return false
+	}
+	return g.TrustLevel == sensor.TrustTrusted
+}
+
 // OpenCommand returns the command a sensor's report names when it is assigned
 // to that sensor and open: claimed and not finished, or finished less than
 // protov2.CommandGraceAfterFinish ago (RFC-023 C-8). When the sensor states
@@ -270,7 +297,7 @@ func (s *Service) admitUnsolicited(ctx context.Context, agt *sensor.Sensor, tena
 		metrics.SensorUnsolicitedResultsTotal.WithLabelValues("applied").Inc()
 		return false, nil
 	}
-	if s.ResultPolicy(ctx, tenantID).Mode == sensorresult.ModeWarn {
+	if s.unsolicitedMode(ctx, agt, tenantID) == sensorresult.ModeWarn {
 		metrics.SensorUnsolicitedResultsTotal.WithLabelValues("warned").Inc()
 		s.logger.Warn("unsolicited sensor report applied (tenant mode warn; quarantine mode would hold it for review)",
 			"sensor_id", agt.ID.String(), "sensor_type", string(sensorType), "tenant_id", tenantID.String(),
