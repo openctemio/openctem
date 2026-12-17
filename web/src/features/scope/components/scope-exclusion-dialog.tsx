@@ -49,6 +49,7 @@ import { criticalClosuresOf } from '@/features/assets/api/triage-api'
 import { SCOPE_EXCLUSION_KINDS, scopeExclusionKindLabel } from '../lib/exclusion-kind'
 import type { ScopeExclusionKind } from '../api/scope-api.types'
 import { ScopeExistingNotice } from './scope-existing-notice'
+import { RuleSuggestions } from '@/features/shared/components/rule-suggestions'
 import { coversText } from '../lib/scope-entry'
 import {
   HTTP_METHODS,
@@ -66,6 +67,12 @@ import {
 } from './scope-target-type'
 
 const MAX_DAYS = 365
+
+/** A suggested exclusion: something a person already marked as not ours. */
+interface ExclusionSuggestion {
+  pattern: string
+  kind: ScopeExclusionKind
+}
 
 /** An ISO time n days from now (an event-time helper, not render). */
 export function daysFromNow(n: number, now: number = Date.now()): string {
@@ -250,6 +257,22 @@ export function ScopeExclusionDialog({
         </DialogHeader>
         <DialogBody>
           <form id={id} onSubmit={submit} className="space-y-4">
+            {/* Only what a person already marked as not ours is suggested;
+                Use fills the form, nothing is out of scope until it is saved. */}
+            <RuleSuggestions<ExclusionSuggestion>
+              kind="scope-exclusion"
+              enabled={open && !initial}
+              onUse={(sg) => {
+                setPathOnly(false)
+                setWhat(sg.rule.pattern)
+                setOverride(null)
+                setExclusionKind(sg.rule.kind)
+                setReason(
+                  t('scope.exclusion.suggestedReason', 'Marked as not ours in the asset list.')
+                )
+                setError(null)
+              }}
+            />
             {critical !== null && (
               <div
                 role="alert"
