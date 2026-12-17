@@ -259,7 +259,7 @@ organization settings (`tenant.MCPSettings`), audited as
 | `enabled` | on | off: every MCP request of the organization (tokens and `oct_` keys) and every consent is refused |
 | `any_client` | off | off: only verified applications. Verified = registered by this organization (or by the platform operator), or a metadata document whose host is in `client_hosts` or in `MCP_OAUTH_TRUSTED_CLIENT_HOSTS`. On: any application, unverified ones marked |
 | `client_hosts` | none | host names (no scheme, path or wildcard), at most 50 |
-| `scopes` | all read scopes | the scopes members may grant; the write scope `mcp:findings.comment` only when listed |
+| `scopes` | every scope (an empty list), write scopes included | the scopes members may grant; a list narrows it (the policy card stores a narrower choice as a list). A write scope is offered only through an `insufficient_scope` challenge, the member approves it, each write runs only after the person confirms it in the console, within their own permissions |
 | `api_keys_allowed` | on | off: `oct_` keys are `403` on the MCP endpoint (`middleware.MCPKeyPolicyGate`); still valid on the REST API |
 | `refresh_days` | 90 | a connection ends this many days after the person approved it |
 | `require_dpop` | off | only DPoP-bound tokens (below) |

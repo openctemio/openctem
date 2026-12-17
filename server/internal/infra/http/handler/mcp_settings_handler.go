@@ -50,7 +50,7 @@ type MCPSettingsResponse struct {
 	// AnyClient: members may connect applications nobody vouches for.
 	AnyClient   bool     `json:"any_client"`
 	ClientHosts []string `json:"client_hosts"`
-	// Scopes members may grant; empty means every read scope.
+	// Scopes members may grant; empty means every scope.
 	Scopes         []string `json:"scopes"`
 	APIKeysAllowed bool     `json:"api_keys_allowed"`
 	// RefreshDays: 0 means 90.
