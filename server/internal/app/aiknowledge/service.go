@@ -57,6 +57,7 @@ type AIAgentLookup interface {
 type Service struct {
 	repo      kdom.Repository
 	aiAgents  AIAgentLookup
+	second    SecondApproverPolicy
 	audit     *auditapp.AuditService
 	sanitizer *aiprompt.Sanitizer
 	logger    *logger.Logger
@@ -66,6 +67,24 @@ type Service struct {
 func New(repo kdom.Repository, aiAgents AIAgentLookup, audit *auditapp.AuditService, log *logger.Logger) *Service {
 	return &Service{repo: repo, aiAgents: aiAgents, audit: audit, sanitizer: aiprompt.NewSanitizer(),
 		logger: log.With("service", "ai_knowledge")}
+}
+
+// SecondApproverPolicy says whether the organization asks a second person
+// to approve high-risk automations and AI knowledge
+// (tenantdom.SecuritySettings.HighRiskSecondApprover, off by default; owner
+// decision 2026-12-17, research note 549 OD-7).
+type SecondApproverPolicy interface {
+	HighRiskSecondApprover(ctx context.Context, tenantID shared.ID) bool
+}
+
+// SetSecondApproverPolicy wires the organization's switch. Without it a
+// second person approves, as before the switch (fail closed).
+func (s *Service) SetSecondApproverPolicy(p SecondApproverPolicy) { s.second = p }
+
+// secondPersonRequired reports whether knowledge its author approves needs
+// another person in the organization.
+func (s *Service) secondPersonRequired(ctx context.Context, tenantID shared.ID) bool {
+	return s.second == nil || s.second.HighRiskSecondApprover(ctx, tenantID)
 }
 
 func (s *Service) log(ctx context.Context, actx auditapp.AuditContext, action audit.Action, id shared.ID, name, msg string, meta map[string]any) {
@@ -320,9 +339,11 @@ func (s *Service) injected(title string, chunks []kdom.Chunk) bool {
 	return false
 }
 
-// Approve approves a source and its pending document versions. The
-// approver must not be the author of the source or of a pending version,
-// unless they are the organization owner (recorded as a self-approval).
+// Approve approves a source and its pending document versions. When the
+// organization asks a second person (HighRiskSecondApprover), the approver
+// must not be the author of the source or of a pending version unless they
+// are the organization owner; otherwise the author may approve. Either way
+// an author's own approval is recorded as a self-approval.
 // Quarantined versions need ackQuarantine.
 func (s *Service) Approve(ctx context.Context, a Actor, id shared.ID, ackQuarantine bool, actx auditapp.AuditContext) (*kdom.Source, error) {
 	if err := a.valid(); err != nil {
@@ -351,7 +372,10 @@ func (s *Service) Approve(ctx context.Context, a Actor, id shared.ID, ackQuarant
 			quarantined++
 		}
 	}
-	if self && !a.Owner {
+	// The author approves their own knowledge only as the owner, or when the
+	// organization does not ask a second person (the default). The approval
+	// is recorded as self_approved either way.
+	if self && !a.Owner && s.secondPersonRequired(ctx, a.TenantID) {
 		return nil, ErrSelfApproval
 	}
 	if quarantined > 0 && !ackQuarantine {

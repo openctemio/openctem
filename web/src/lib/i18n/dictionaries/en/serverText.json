@@ -567,6 +567,7 @@
   "serverText.settings.security.change.mfa_admins_off": "two-factor no longer required for administrators",
   "serverText.settings.security.change.mfa_off": "two-factor no longer required",
   "serverText.settings.security.change.personal_relaxed": "personal accounts policy relaxed",
+  "serverText.settings.security.change.second_approver_off": "high-risk automations and AI knowledge no longer need a second person",
   "serverText.settings.security.change.sso_exception_added": "single sign-on exception added",
   "serverText.settings.security.change.sso_mfa_evidence_off": "identity provider no longer has to prove two-factor",
   "serverText.settings.security.change.sso_off": "single sign-on no longer enforced",

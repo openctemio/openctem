@@ -2152,6 +2152,9 @@ type UpdateSecuritySettingsInput struct {
 	// (RFC-060 §4.1).
 	ToolHTTPUserAgent     *string `json:"tool_http_user_agent"`
 	ForbidToolInsecureTLS *bool   `json:"forbid_tool_insecure_tls"`
+	// HighRiskSecondApprover: see tenantdom.SecuritySettings. Turning it off
+	// is a loosening (audited high, owners and administrators told).
+	HighRiskSecondApprover *bool `json:"high_risk_second_approver"`
 	// ToolHTTPHeaders replaces the organization's scan identification
 	// headers (nil: unchanged; empty: none).
 	ToolHTTPHeaders *[]scanident.Header `json:"tool_http_headers"`
@@ -2307,6 +2310,9 @@ func (s *TenantService) UpdateSecuritySettings(ctx context.Context, tenantID str
 		}
 		if input.ForbidToolInsecureTLS != nil {
 			security.ForbidToolInsecureTLS = *input.ForbidToolInsecureTLS
+		}
+		if input.HighRiskSecondApprover != nil {
+			security.HighRiskSecondApprover = *input.HighRiskSecondApprover
 		}
 		if input.ToolHTTPHeaders != nil {
 			security.ToolHTTPHeaders = scanident.Normalize(*input.ToolHTTPHeaders)

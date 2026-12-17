@@ -3560,6 +3560,9 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		apikey.NewHolderPermissions(repos.Tenant, rolePermissionSource{repos.Role}), s.DataScope,
 		aianalysis.SettingsConsent{Repo: repos.TenantAISettings}, s.Audit, log)
 	s.AIKnowledge = aiknowledge.New(repos.AIKnowledge, repos.AIAnalysis, s.Audit, log)
+	// A second person approves an author's knowledge only when the
+	// organization asks for one (research note 549 OD-7).
+	s.AIKnowledge.SetSecondApproverPolicy(s.Tenant)
 	if s.AIExecutor != nil {
 		s.AIExecutor.SetAIAgents(s.AIAnalysis)
 		s.AIExecutor.SetKnowledge(s.AIKnowledge)

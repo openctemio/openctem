@@ -31,14 +31,17 @@ const (
 
 // WorkflowService handles workflow-related business operations.
 type WorkflowService struct {
-	workflowRepo automationdom.WorkflowRepository
-	nodeRepo     automationdom.NodeRepository
-	edgeRepo     automationdom.EdgeRepository
-	runRepo      automationdom.RunRepository
-	nodeRunRepo  automationdom.NodeRunRepository
-	versions     automationdom.VersionRepository
-	deliveries   automationdom.DeliveryRepository
-	scope        ScopeChecker
+	// secondApprover is the organization's "high-risk automations need a
+	// second person" switch (nil: always, fail closed).
+	secondApprover SecondApproverPolicy
+	workflowRepo   automationdom.WorkflowRepository
+	nodeRepo       automationdom.NodeRepository
+	edgeRepo       automationdom.EdgeRepository
+	runRepo        automationdom.RunRepository
+	nodeRunRepo    automationdom.NodeRunRepository
+	versions       automationdom.VersionRepository
+	deliveries     automationdom.DeliveryRepository
+	scope          ScopeChecker
 	// Preview and validate (preview.go).
 	sampler      SubjectSampler
 	evaluator    StepEvaluator

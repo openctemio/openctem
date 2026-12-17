@@ -1447,6 +1447,9 @@ func wireStepUpGate(handlers *routes.Handlers, svc *Services, policies middlewar
 	if svc.Workflow != nil {
 		// Publishing elevated and high-risk automations (RFC-125 D6).
 		svc.Workflow.SetStepUpGate(gate)
+		// A high-risk version waits for a second person only when the
+		// organization asks for one (research note 549 OD-7).
+		svc.Workflow.SetSecondApproverPolicy(svc.Tenant)
 	}
 	if svc.Group != nil {
 		// Edits of the approval policy's security pool group.
