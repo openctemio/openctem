@@ -36,7 +36,7 @@ func toAPIKeySettingsResponse(s tenant.APIKeySettings) APIKeySettingsResponse {
 
 // GetAPIKeySettings handles GET /api/v1/organization/settings/api-keys.
 // @Summary      Get the API key policy
-// @Description  The maximum lifetime of a new API key in this organization (default 90 days), the default and the platform ceiling (365 days). Every member who can read or create API keys, so the key dialog offers only allowed lifetimes.
+// @Description  The maximum lifetime of a new API key in this organization (by default the platform ceiling, 365 days), the default and the ceiling. Every member who can read or create API keys, so the key dialog offers only allowed lifetimes.
 // @Tags         Tenants
 // @Produce      json
 // @Success      200     {object}  APIKeySettingsResponse
