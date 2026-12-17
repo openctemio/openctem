@@ -48,6 +48,10 @@ type TaskExceptionInput struct {
 	ActorID         shared.ID
 	// Approved lets an over-ceiling group through the bulk abuse guard.
 	Approved bool
+	// CanApprove: the caller holds findings:approve through a person's
+	// session (never a delegated credential), so the group may be decided
+	// alone when the organization's levels let every member be.
+	CanApprove bool
 }
 
 func (s *TaskService) exceptionInput(ctx context.Context, in TaskExceptionInput) (finding.GroupExceptionInput, *remediationdom.Task, error) {
@@ -71,7 +75,7 @@ func (s *TaskService) exceptionInput(ctx context.Context, in TaskExceptionInput)
 	return finding.GroupExceptionInput{
 		TenantID: in.TenantID, SourceType: vulnerability.ApprovalBatchSourceTask, SourceID: in.TaskID, FindingIDs: ids,
 		RequestedStatus: in.RequestedStatus, ClosureReason: in.ClosureReason, Justification: in.Justification,
-		ExpiresAt: in.ExpiresAt, RequestedBy: in.ActorID,
+		ExpiresAt: in.ExpiresAt, RequestedBy: in.ActorID, CanApprove: in.CanApprove,
 	}, t, nil
 }
 
@@ -110,6 +114,7 @@ func (s *TaskService) RequestException(ctx context.Context, in TaskExceptionInpu
 		WithMetadata("batch_id", res.Batch.ID.String()).
 		WithMetadata("requested_status", in.RequestedStatus).
 		WithMetadata("members", res.Batch.MemberCount).
-		WithMetadata("tier", res.Batch.Tier))
+		WithMetadata("tier", res.Batch.Tier).
+		WithMetadata("decided_alone", res.DecidedAlone))
 	return res, nil
 }
