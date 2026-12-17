@@ -2688,7 +2688,10 @@ and narrows dispatch:
   wildcard entry as both the name and `*.name`; entries the sensor would
   refuse to load, such as loopback or metadata addresses, are left out and
   counted). Active network and name exclusions become `targets.deny` in both
-  cases. The scope part is read only for a caller with
+  cases. Custom templates and out-of-band callbacks follow the platform:
+  the template writes `allow_custom_templates: true` (the sensor reads an
+  absent key as false; `false` keeps them off on that host) and leaves
+  `allow_interactsh` commented out (absent follows the platform). The scope part is read only for a caller with
   `attack_surface:scope:read` (`handler.SensorPolicyPrefill`); others get the
   zones. Tools come from the sensor; custom templates and interactsh are off.
   The prefill is text a person reviews: the host writes the file and the
