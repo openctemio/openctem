@@ -216,8 +216,11 @@ func cellKey(k Kind, c Class) string { return string(k) + "." + string(c) }
 //   - accepted risk: peer, and security from high up; the organization's
 //     risk acceptance level (high_and_above, off) is the only way below it,
 //     applied by Evaluate, never a policy cell;
-//   - suppression rules decide many findings, including future ones: never
-//     single; an accepted-risk rule follows the accepted-risk floors.
+//   - suppression rules decide many findings, including future ones: peer
+//     (an accepted-risk rule follows the accepted-risk floors); the
+//     organization's false-positive or risk acceptance level is the only
+//     way below it (research note 549 OD-6), applied by Evaluate, never a
+//     policy cell.
 func Floor(k Kind, c Class) Tier {
 	switch k {
 	case KindFalsePositive:

@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/openctemio/openctem/server/pkg/domain/approvalpolicy"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
@@ -262,6 +263,13 @@ func (s *Service) CreateRule(ctx context.Context, input CreateRuleInput) (*Rule,
 		"tier":             rule.Tier(),
 	}); err != nil {
 		return nil, err
+	}
+	// The organization's level lets the requester decide it alone: it is
+	// approved at once by its requester (research note 549 OD-6).
+	if rule.Tier() == string(approvalpolicy.TierSingle) && s.policy != nil {
+		if err := s.approveAlone(ctx, rule); err != nil {
+			return nil, err
+		}
 	}
 
 	return rule, nil
