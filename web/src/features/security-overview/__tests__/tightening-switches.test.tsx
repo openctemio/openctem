@@ -21,19 +21,28 @@ describe('TighteningSwitches', () => {
             changed_at: '2026-12-16T10:00:00Z',
             link: '/settings/approvals',
           },
-          { id: 'scanning.scan_approval', group: 'scanning', state: 'off', tightened: false, link: '/settings/scanning/scan-approval' },
+          {
+            id: 'scanning.scan_approval',
+            group: 'scanning',
+            state: 'off',
+            tightened: false,
+            link: '/settings/scanning/scan-approval',
+          },
         ]}
       />
     )
     expect(screen.getByText('1 is tightened.', { exact: false })).toBeInTheDocument()
-    expect(screen.getByTestId('switch-state-findings.fp_level')).toHaveTextContent('Tightened: always')
-    expect(screen.getByTestId('switch-state-scanning.scan_approval')).toHaveTextContent('Default: off')
+    expect(screen.getByTestId('switch-state-findings.fp_level')).toHaveTextContent(
+      'Tightened: always'
+    )
+    expect(screen.getByTestId('switch-state-scanning.scan_approval')).toHaveTextContent(
+      'Default: off'
+    )
     expect(screen.getByText(/Last changed by owner@example.com/)).toBeInTheDocument()
     expect(screen.getByText('Never changed: the default applies.')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Change: False positives need a second person' })).toHaveAttribute(
-      'href',
-      '/settings/approvals'
-    )
+    expect(
+      screen.getByRole('link', { name: 'Change: False positives need a second person' })
+    ).toHaveAttribute('href', '/settings/approvals')
   })
 
   it('renders nothing without switches', () => {
