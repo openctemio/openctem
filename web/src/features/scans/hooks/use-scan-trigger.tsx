@@ -270,7 +270,11 @@ export function useScanTrigger({ onTriggered, onSettled, onViewRun }: UseScanTri
             </DialogTitle>
             <DialogDescription>{t('scans.trigger.refusedDesc')}</DialogDescription>
           </DialogHeader>
-          <DialogBody>{refusal && <ScopeRefusalPanel refused={refusal.refused} />}</DialogBody>
+          <DialogBody>
+            {refusal && (
+              <ScopeRefusalPanel refused={refusal.refused} onApplied={() => setRefusal(null)} />
+            )}
+          </DialogBody>
         </DialogContent>
       </Dialog>
     </>

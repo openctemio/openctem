@@ -7,6 +7,10 @@
  */
 
 import type { ApiScopeCheckResult, ApiScopeFix } from '@/features/scope'
+import {
+  internalAddressOf as sharedInternalAddressOf,
+  zoneRangesOfTargets,
+} from '@/features/scope/lib/zone-ranges'
 
 /** What one group asks the user to do. */
 export type RefusalGroupKind =
@@ -187,20 +191,13 @@ export function groupRemedy(g: RefusalGroup, action: RemedyAction): GroupRemedy 
   return g.remedies.find((r) => r.action === action)
 }
 
-const IPV4 = /^\d{1,3}(\.\d{1,3}){3}$/
-
 /**
  * The internal address a zone refusal is about: what the hostname resolved
  * to, or the target itself when it is an address. Undefined otherwise.
  */
 export function internalAddressOf(r: ApiScopeCheckResult): string | undefined {
-  if (r.resolved && r.resolved.length > 0) return r.resolved[0]
-  const t = (r.target ?? '').trim()
-  if (IPV4.test(t) || (t.includes(':') && /^[0-9a-f:]+$/i.test(t))) return t
-  return undefined
+  return sharedInternalAddressOf(r)
 }
-
-const RANGE = /^(\d{1,3}(\.\d{1,3}){3}(\/\d{1,2})?|[0-9a-f]*:[0-9a-f:]+(\/\d{1,3})?)$/i
 
 /**
  * The addresses and ranges to start a scan zone with for a zone group: the
@@ -208,11 +205,5 @@ const RANGE = /^(\d{1,3}(\.\d{1,3}){3}(\/\d{1,2})?|[0-9a-f]*:[0-9a-f:]+(\/\d{1,3
  * Distinct, in the group's order.
  */
 export function zoneRangesOf(g: RefusalGroup): string[] {
-  const out: string[] = []
-  for (const r of g.results) {
-    const t = (r.target ?? '').trim()
-    const v = RANGE.test(t) ? t : internalAddressOf(r)
-    if (v && !out.includes(v)) out.push(v)
-  }
-  return out
+  return zoneRangesOfTargets(g.results)
 }

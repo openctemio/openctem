@@ -97,7 +97,10 @@ export const GRANT_PROFILES: GrantProfileOption[] = [
   },
 ]
 
-export const DEFAULT_GRANT_PROFILE = 'internal-network-scanner'
+/** The internal network scanner profile. */
+export const INTERNAL_SCANNER_PROFILE = 'internal-network-scanner'
+
+export const DEFAULT_GRANT_PROFILE = INTERNAL_SCANNER_PROFILE
 
 /** Profiles that take the one connector or tool the sensor runs. */
 export const PARAMETERISED_PROFILES = ['collector', 'scan-connector']
