@@ -26,6 +26,7 @@ const (
 	SwitchAcceptLevel        = "findings.accept_level"
 	SwitchClosingMode        = "findings.closing_mode"
 	SwitchCriticalAutoClose  = "findings.critical_auto_close"
+	SwitchProofToClose       = "findings.proof_to_close"
 	SwitchRetestAutoResolve  = "findings.retest_closes"
 	SwitchVulnMatching       = "findings.vuln_matching"
 	SwitchScanApproval       = "scanning.scan_approval"
@@ -117,6 +118,11 @@ var switchSpecs = []switchSpec{
 		// Off is the safer side and the default: listed, never "tightened".
 		func(s tenant.Settings, now time.Time) (string, bool) {
 			return onOff(s.Closure.EffectiveAt(now).CriticalAutoClose), false
+		}},
+	{SwitchProofToClose, SwitchGroupFindings, string(audit.ActionTenantClosureUpdated), "/settings/finding-lifecycle",
+		func(s tenant.Settings, _ time.Time) (string, bool) {
+			p := s.Closure.EffectiveProofToClose()
+			return string(p), p != tenant.ProofNone
 		}},
 	{SwitchRetestAutoResolve, SwitchGroupFindings, string(audit.ActionTenantRetestUpdated), "/settings/finding-lifecycle",
 		func(s tenant.Settings, _ time.Time) (string, bool) {
