@@ -111,7 +111,18 @@ func TestFindingApprovalLowering_Detected(t *testing.T) {
 	f := newSettingsFixture(t)
 	ctx := context.Background()
 	now := time.Now()
+	// A never-saved organization reads off (one person); saving "Always"
+	// for both levels is a raise, never a scheduled lowering.
 	before, after, err := f.svc.UpdateFindingApprovalSettings(ctx, f.tenantID, func(s *tenantdom.FindingApprovalSettings) error {
+		if err := s.SetFPApproval("all", now); err != nil {
+			return err
+		}
+		return s.SetAcceptApproval("all", now)
+	}, noAudit())
+	if err != nil || tenantdom.ApprovalLoweringScheduled(*before, *after) {
+		t.Fatalf("raising from the default is not a lowering: %v", err)
+	}
+	before, after, err = f.svc.UpdateFindingApprovalSettings(ctx, f.tenantID, func(s *tenantdom.FindingApprovalSettings) error {
 		return s.SetAcceptApproval("off", now)
 	}, noAudit())
 	if err != nil {
