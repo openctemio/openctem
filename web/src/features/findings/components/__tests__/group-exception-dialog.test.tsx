@@ -161,6 +161,34 @@ describe('GroupExceptionDialog', () => {
     expect(props.onCreated).toHaveBeenCalled()
   })
 
+  it('applies at once when the levels let the caller decide every member alone', async () => {
+    const user = userEvent.setup()
+    api.preview.mockResolvedValue({
+      ...preview,
+      decided_alone: true,
+      evaluation: {
+        ...evaluation,
+        tier: 'single',
+        floor: 'single',
+        approvals_required: 0,
+        min_note_length: 0,
+      },
+    })
+    api.request.mockResolvedValue({
+      id: 'b-1',
+      member_count: 2,
+      tier: 'single',
+      status: 'approved',
+    })
+    renderDialog()
+    await chooseReason(user, 'Risk accepted')
+    await screen.findByTestId('approval-evaluation')
+    // No note needed for members that are not serious; the button says what happens.
+    await user.click(await screen.findByRole('button', { name: 'Apply exception' }))
+    await waitFor(() => expect(api.request).toHaveBeenCalledTimes(1))
+    expect(toast.success).toHaveBeenCalledWith('Exception applied', expect.anything())
+  })
+
   it('explains a pending exception (409) and refreshes the task', async () => {
     const user = userEvent.setup()
     api.request.mockRejectedValue(new ApiClientError('pending', 'CONFLICT', 409))
