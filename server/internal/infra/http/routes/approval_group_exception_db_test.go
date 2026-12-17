@@ -69,6 +69,10 @@ func newGroupExceptionHarness(t *testing.T) *groupExceptionHarness {
 
 func (h *groupExceptionHarness) org() string {
 	id := h.tenantWithFindings()
+	// These tests are about a second person deciding the group: the levels
+	// ask for one (the default is one person, see
+	// TestGroupException_DecidedAloneUnderTheLevels_DB).
+	setFPLevel(h.findingApprovalHarness, id, `{"fp_approval":"all","accept_approval":"all"}`)
 	h.t.Cleanup(func() {
 		for _, q := range []string{
 			`DELETE FROM approval_batches WHERE tenant_id = $1`,
@@ -544,4 +548,78 @@ func TestGroupException_RequesterToldOfDecision_DB(t *testing.T) {
 	if got := toRequester(); len(got) != 0 {
 		t.Fatalf("withdrawal produced a decision notice: %v", got)
 	}
+}
+
+// Task exceptions follow the organization's levels (research note 549 F22):
+// when the levels let the requester decide every member alone, the group is
+// decided alone at once (tier single, each member a single-person decision);
+// one member that needs a second person (an asset the requester owns) makes
+// the whole group wait for one; a member without findings:approve never
+// decides alone; another organization reaches nothing.
+func TestGroupException_DecidedAloneUnderTheLevels_DB(t *testing.T) {
+	h := newGroupExceptionHarness(t)
+	org, other := h.org(), h.org()
+	setFPLevel(h.findingApprovalHarness, org, `{"fp_approval":"off","accept_approval":"off"}`)
+	requester, member := h.member(org, "admin"), h.member(org, "member")
+	outsider := h.member(other, "owner")
+
+	low, _ := h.findingOnAsset(org, "low")
+	medium, _ := h.findingOnAsset(org, "medium")
+	task := h.task(org, low, medium)
+
+	var p struct {
+		previewOut
+		DecidedAlone bool `json:"decided_alone"`
+	}
+	_ = json.Unmarshal([]byte(h.expect(requester, http.MethodPost, "/api/v1/remediation/tasks/"+task+"/exception/preview", acceptBody(30), http.StatusOK)), &p)
+	if !p.DecidedAlone || p.Evaluation.Tier != "single" || p.Evaluation.Required != 0 || p.Included != 2 {
+		t.Fatalf("preview under level never: %+v", p)
+	}
+	h.expect(outsider, http.MethodPost, "/api/v1/remediation/tasks/"+task+"/exception", h.acceptBodyAt(task, 30), http.StatusNotFound)
+
+	var b batchOut
+	_ = json.Unmarshal([]byte(h.expect(requester, http.MethodPost, "/api/v1/remediation/tasks/"+task+"/exception", h.acceptBodyAt(task, 30), http.StatusCreated)), &b)
+	if b.Status != "approved" || b.Tier != "single" || b.Members != 2 {
+		t.Fatalf("batch decided alone: %+v", b)
+	}
+	for _, f := range []string{low, medium} {
+		if st := findingStatusOf(h.findingApprovalHarness, f); st != "accepted" {
+			t.Fatalf("member %s: %s, want accepted", f, st)
+		}
+	}
+	if n := h.countRows(`SELECT COUNT(*) FROM finding_status_approvals WHERE batch_id = $1 AND status = 'approved' AND single_person`, b.ID); n != 2 {
+		t.Fatalf("members recorded as decided alone: %d, want 2", n)
+	}
+
+	// One member on an asset the requester owns: the whole group waits.
+	g1, asset := h.findingOnAsset(org, "low")
+	g2, _ := h.findingOnAsset(org, "low")
+	h.exec(`INSERT INTO asset_owners (asset_id, user_id, ownership_type) VALUES ($1, $2, 'primary')`, asset, requester.id)
+	t.Cleanup(func() { h.removeAssetOwners(asset) })
+	task2 := h.task(org, g1, g2)
+	_ = json.Unmarshal([]byte(h.expect(requester, http.MethodPost, "/api/v1/remediation/tasks/"+task2+"/exception", h.acceptBodyAt(task2, 30), http.StatusCreated)), &b)
+	if b.Status != "pending" || b.Tier == "single" {
+		t.Fatalf("group with a member on the requester's asset: %+v", b)
+	}
+	if findingStatusOf(h.findingApprovalHarness, g2) != "confirmed" {
+		t.Fatal("a member moved before a second person decided")
+	}
+
+	// A member without findings:approve never decides alone.
+	m1, _ := h.findingOnAsset(org, "low")
+	task3 := h.task(org, m1)
+	if status, body := h.do(member, http.MethodPost, "/api/v1/remediation/tasks/"+task3+"/exception", h.acceptBodyAt(task3, 30)); status == http.StatusCreated {
+		_ = json.Unmarshal([]byte(body), &b)
+		if b.Status != "pending" {
+			t.Fatalf("member without findings:approve decided alone: %+v", b)
+		}
+	}
+	if findingStatusOf(h.findingApprovalHarness, m1) != "confirmed" {
+		t.Fatal("a member without findings:approve moved a finding")
+	}
+}
+
+// removeAssetOwners clears the owners a test gave an asset.
+func (h *groupExceptionHarness) removeAssetOwners(assetID string) {
+	_, _ = h.db.ExecContext(context.Background(), `DELETE FROM asset_owners WHERE asset_id = $1`, assetID)
 }

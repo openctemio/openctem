@@ -265,8 +265,10 @@ func TestFindingAcceptPolicy_LoweringWaits24Hours_DB(t *testing.T) {
 	}
 }
 
-// No bypass: under off, a bulk status move to accepted is refused and a
-// group exception over a remediation task still waits for its approvers.
+// No bypass: under off, a bulk status move to accepted is refused; a group
+// exception over a remediation task follows the level like a single request
+// (research note 549 F22): decided alone, each member recorded as a
+// single-person decision, never by a bulk status move.
 func TestFindingAcceptPolicy_NoBulkOrGroupPath_DB(t *testing.T) {
 	h := newGroupExceptionHarness(t)
 	org := h.org()
@@ -289,13 +291,11 @@ func TestFindingAcceptPolicy_NoBulkOrGroupPath_DB(t *testing.T) {
 	task := h.task(org, low, medium)
 	var b batchOut
 	_ = json.Unmarshal([]byte(h.expect(requester, http.MethodPost, "/api/v1/remediation/tasks/"+task+"/exception", h.acceptBodyAt(task, 30), http.StatusCreated)), &b)
-	if b.Status != "pending" || b.Tier == "single" || b.Required < 1 {
+	if b.Status != "approved" || b.Tier != "single" || b.Required != 0 || b.Applied == nil || *b.Applied != 2 {
 		t.Fatalf("group exception under off: %+v", b)
 	}
-	for _, f := range []string{low, medium} {
-		if s := findingStatusOf(h.findingApprovalHarness, f); s == "accepted" {
-			t.Fatal("a group exception accepted a risk without a second person")
-		}
+	if n := h.countRows(`SELECT COUNT(*) FROM finding_status_approvals WHERE batch_id = $1 AND single_person AND expires_at IS NOT NULL`, b.ID); n != 2 {
+		t.Fatalf("members decided alone with an end: %d, want 2", n)
 	}
 }
 

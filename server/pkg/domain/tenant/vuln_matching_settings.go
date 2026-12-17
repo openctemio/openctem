@@ -19,8 +19,10 @@ const (
 // inventory vulnerability matching (RFC-066 §9). Matches below the policy
 // are still shown on the asset; the policy decides which become findings.
 //
-// Enabled is true for organizations created after the feature shipped
-// (DefaultSettings) and false for existing ones until an admin turns it on.
+// Enabled is true by default: for a new organization (DefaultSettings) and
+// for one that never saved the section (absent reads the default; migration
+// vuln_matching_never_chosen turned on the older organizations whose stored
+// false nobody chose). A saved value is kept.
 type VulnMatchingSettings struct {
 	Enabled bool `json:"enabled"`
 	// MinConfidence (0-100); 0 = DefaultVulnMatchMinConfidence.

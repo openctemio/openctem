@@ -481,10 +481,10 @@ func applyBatchMemberTx(ctx context.Context, tx *sql.Tx, a *vulnerability.Approv
 		res, err := tx.ExecContext(ctx, `
 			UPDATE finding_status_approvals SET status = 'approved', approved_by = $3, approved_at = $4, expires_at = $5,
 				version = version + 1, decision_facts = COALESCE($6, decision_facts),
-				self_approved = $7, self_approval_reason = NULLIF($8, '')
+				self_approved = $7, self_approval_reason = NULLIF($8, ''), single_person = $9
 			WHERE tenant_id = $1 AND id = $2 AND status = 'pending'`,
 			a.TenantID.String(), a.ID.String(), a.ApprovedBy.String(), a.ApprovedAt, a.ExpiresAt, nullJSON(a.DecisionFacts),
-			a.SelfApproved, a.SelfApprovalReason)
+			a.SelfApproved, a.SelfApprovalReason, a.SinglePerson)
 		if err == nil {
 			if n, _ := res.RowsAffected(); n == 1 {
 				err = applyApprovedInTx(ctx, tx, a, entry)
