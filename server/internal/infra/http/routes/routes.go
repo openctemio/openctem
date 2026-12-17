@@ -388,6 +388,8 @@ type Handlers struct {
 	AdminSharedSensor *handler.AdminSharedSensorHandler
 	// ScanGovernance: the organization's scan approval settings (RFC-073).
 	ScanGovernance *handler.ScanGovernanceHandler
+	// RuleSuggestion: suggested rules for the add-rule forms.
+	RuleSuggestion *handler.RuleSuggestionHandler
 	// SignupPolicy answers the sign-up policy to the public auth endpoints.
 	SignupPolicy        signupdom.PolicySource
 	AdminAuthMiddleware *middleware.AdminAuthMiddleware
@@ -813,6 +815,7 @@ func Register(
 	registerLicensePolicySettingsRoutes(router, h.Tenant, authMiddleware, userSync)
 	registerBranchStateSettingsRoutes(router, h.Tenant, authMiddleware, userSync)
 	registerScanGovernanceRoutes(router, h.ScanGovernance, authMiddleware, userSync)
+	registerRuleSuggestionRoutes(router, h.RuleSuggestion, authMiddleware, userSync)
 	registerScanApprovalRoutes(router, h.Scan.Approvals(), authMiddleware, userSync)
 	registerAssetReconciliationSettingsRoutes(router, h.Tenant, authMiddleware, userSync)
 	// Finding evidence: masked proof per detection / retest + audited reveal.

@@ -23,6 +23,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/aiknowledge"
 	dashfactsapp "github.com/openctemio/openctem/server/internal/app/dashboard/facts"
 	"github.com/openctemio/openctem/server/internal/app/finding"
+	"github.com/openctemio/openctem/server/internal/app/rulesuggest"
 	scmappsvc "github.com/openctemio/openctem/server/internal/app/scmapp"
 	"github.com/openctemio/openctem/server/internal/infra/scm/githubapp"
 
@@ -1196,6 +1197,15 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	// Shared sensor enrollment tokens (RFC-100): super admin, console step-up.
 	if svc.SensorPairing != nil {
 		handlers.AdminSharedSensor = handler.NewAdminSharedSensorHandler(svc.SensorPairing, adminConsoleSvc, log)
+	}
+	// Suggested rules for the add-rule forms (read-only).
+	if svc.Tenant != nil {
+		var ds handler.DataScopeEnforcer
+		if svc.DataScope != nil {
+			ds = svc.DataScope
+		}
+		handlers.RuleSuggestion = handler.NewRuleSuggestionHandler(rulesuggest.NewService(
+			postgres.NewRuleSuggestionRepository(deps.DB), svc.Tenant, repos.AccessControl), ds, log)
 	}
 	// Scan approval governance (RFC-073): settings, requests, the inbox and
 	// the scan list badge.
