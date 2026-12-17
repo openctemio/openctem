@@ -35,7 +35,7 @@ interface McpPolicyCardProps {
 
 type PolicyDraft = Omit<McpPolicyUpdate, 'any_client' | 'client_hosts'>
 
-/** The draft holds the explicit selection (the server's empty list = every read scope). */
+/** The draft holds the explicit selection (the server's empty list = every scope). */
 function draftOf(p: McpPolicy): PolicyDraft {
   return {
     enabled: p.enabled,
@@ -48,9 +48,9 @@ function draftOf(p: McpPolicy): PolicyDraft {
   }
 }
 
-/** An empty scope list on the server means every read scope. */
+/** An empty scope list on the server means every scope, write scopes included. */
 export function effectiveScopes(p: Pick<McpPolicy, 'scopes' | 'available_scopes'>): string[] {
-  return p.scopes.length ? p.scopes : p.available_scopes.filter((s) => !s.write).map((s) => s.scope)
+  return p.scopes.length ? p.scopes : p.available_scopes.map((s) => s.scope)
 }
 
 /**
@@ -152,11 +152,11 @@ export function McpPolicyCard({ policy, canEdit }: McpPolicyCardProps) {
     setConfirming(false)
     setSaving(true)
     try {
-      // Exactly every read scope is stored as the empty list, so read scopes
-      // added later are included too.
-      const allReads = readScopes.map((s) => s.scope).sort()
+      // Exactly every scope is stored as the empty list, so scopes added
+      // later are included too; any narrower choice is stored as listed.
+      const all = policy.available_scopes.map((s) => s.scope).sort()
       const chosen = [...draft.scopes].sort()
-      const scopes = chosen.join() === allReads.join() ? [] : chosen
+      const scopes = chosen.join() === all.join() ? [] : chosen
       await patchMcpPolicy(policy, { ...draft, scopes })
       toast.success(
         t('mcp.policy.saved', 'Policy saved. It applies to existing connections at once.')
@@ -257,7 +257,7 @@ export function McpPolicyCard({ policy, canEdit }: McpPolicyCardProps) {
                       <span className="text-muted-foreground block text-xs">
                         {t(
                           'mcp.policy.writeHint',
-                          'Off by default. The application asks for it only when it needs it, the member approves it, and nothing it writes is saved until a person confirms it in {product}.'
+                          "On by default; untick it to keep assistants from asking. The application asks for it only when it needs it, the member approves it, it acts only within that member's own permissions, and nothing it writes is saved until a person confirms it in {product}."
                         )}
                       </span>
                     </span>
