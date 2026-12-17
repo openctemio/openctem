@@ -62,6 +62,11 @@ func newRulePolicyHarness(t *testing.T) *rulePolicyHarness {
 
 func (h *rulePolicyHarness) org() string {
 	id := h.tenant()
+	// These tests are about a second person deciding a rule: the levels
+	// ask for one (the default lets one person decide, see
+	// TestRulePolicy_DecidedAloneUnderTheLevels_DB).
+	h.exec(`UPDATE tenants SET settings = jsonb_set(COALESCE(settings, '{}'::jsonb), '{finding_approvals}',
+		COALESCE(settings->'finding_approvals', '{}'::jsonb) || '{"fp_approval":"all","accept_approval":"all"}'::jsonb) WHERE id = $1`, id)
 	h.t.Cleanup(func() {
 		for _, q := range []string{
 			`DELETE FROM finding_suppressions WHERE suppression_rule_id IN (SELECT id FROM suppression_rules WHERE tenant_id = $1)`,

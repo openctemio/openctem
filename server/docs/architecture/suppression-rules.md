@@ -32,9 +32,19 @@ Rules follow the organization's approval policy (RFC-111,
 - **Tier** from the worst open finding the rule matches now (at most
   `MaxFindingsAppliedOnApprove`): a false-positive rule is `peer` for standard
   findings and `security` for high and critical by default (floor `peer`; a
-  rule decides future findings too, so it is never `single`); an accepted-risk
+  rule decides future findings too, so it is `single` only under the levels below); an accepted-risk
   or won't-fix rule is `peer` / `security` / `dual` (floors `peer` /
   `security` / `security`). The organization's policy may raise any cell.
+- **The levels** (research note 549 OD-6): a rule follows the organization's
+  false-positive level (false-positive rules) or risk acceptance level
+  (accepted-risk and won't-fix rules), judged on the worst match. Where the
+  level lets the requester decide alone (they hold
+  `findings:suppressions:approve`, the rule was made by a person, they own no
+  matched asset), the rule is stamped `single` (0 approvals) and approved at
+  once by its requester at creation (`Service.approveAlone`: the policy is
+  judged again under the rule's lock, the sign-off and the approval are one
+  transaction, the rule's audit records it with `decided_alone`). An
+  organization cell above the platform default still applies.
 - **Who approves:** members with `findings:suppressions:approve` (owners and
   admins included), never the requester (except the lone-owner path above) and
   never an owner of the asset of a matched finding or of the rule's asset.

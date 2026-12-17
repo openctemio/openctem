@@ -155,9 +155,14 @@ func TestProperty_NeverBelowFloor(t *testing.T) {
 		p := randomPolicy(rng)
 		f := randomFacts(rng)
 		k := Kinds[rng.Intn(len(Kinds))]
-		r := Evaluate(p, Request{Kind: k, Facts: f, RequesterID: u[0], RequesterCanApprove: rng.Intn(2) == 0,
-			FPLevel: levels[rng.Intn(len(levels))], Approvers: pool(u, u[1]), SecurityPoolConfigured: p.SecurityPoolGroupID != ""})
-		if r.Tier.Rank() < Floor(k, r.Class).Rank() {
+		canApprove, level := rng.Intn(2) == 0, levels[rng.Intn(len(levels))]
+		r := Evaluate(p, Request{Kind: k, Facts: f, RequesterID: u[0], RequesterCanApprove: canApprove,
+			FPLevel: level, Approvers: pool(u, u[1]), SecurityPoolConfigured: p.SecurityPoolGroupID != ""})
+		// A false-positive rule may go below the floor only where the
+		// organization's level lets its requester decide alone (research
+		// note 549 OD-6), and only for a requester who may approve rules.
+		ruleAlone := k == KindRuleFalsePositive && hasReason(r, ReasonRuleLevel) && canApprove && r.Tier == TierSingle
+		if r.Tier.Rank() < Floor(k, r.Class).Rank() && !ruleAlone {
 			t.Fatalf("iteration %d: tier %s below floor %s (%+v %+v)", i, r.Tier, Floor(k, r.Class), p, f)
 		}
 		if k.IsAcceptance() && r.Required < 1 {
