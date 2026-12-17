@@ -68,7 +68,7 @@ The overview's `switches` list is the one place that shows each such switch
 audited change of the setting it lives in (`changed_by`, `changed_at`, read
 from `audit_logs` per action, tenant-scoped) and the console page that changes
 it (`link`). Switches: false-positive and risk acceptance levels, closing mode,
-critical auto-close, retest closes, version matching, scan approval, review
+critical auto-close, proof needed to close, retest closes, version matching, scan approval, review
 before inventory, CI scope proof, custom templates, local policy for private
 targets, sensor results without a command, AI assistant scopes, API key
 lifetime, SSO join approval, end of external access, re-verification of
