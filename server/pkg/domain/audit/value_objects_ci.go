@@ -9,6 +9,9 @@ const (
 	// ActionCINewRepositoriesDecided records an administrator approving,
 	// blocking or unblocking new repositories of an all-projects trust.
 	ActionCINewRepositoriesDecided Action = "ci_trust_config.new_repositories_decided"
+	// ActionCIRepositoryAutoApproved records a project an all-projects trust
+	// accepted automatically (new projects are not held for approval).
+	ActionCIRepositoryAutoApproved Action = "ci_trust_config.repository_auto_approved"
 
 	// ActionCISettingsUpdated records a change of the tenant's CI settings
 	// (OIDC required for CI results).
@@ -107,6 +110,7 @@ var _ = registerActions("ci", map[Action]Severity{
 	ActionCITrustConfigCreated:        SeverityHigh,
 	ActionCITrustConfigUpdated:        SeverityHigh,
 	ActionCINewRepositoriesDecided:    SeverityHigh,
+	ActionCIRepositoryAutoApproved:    SeverityMedium,
 	ActionCITrustConfigDeleted:        SeverityMedium,
 	ActionCISettingsUpdated:           SeverityMedium,
 	ActionCIRunnerKeyRefused:          SeverityMedium,

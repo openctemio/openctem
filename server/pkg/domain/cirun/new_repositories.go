@@ -9,8 +9,12 @@ import (
 )
 
 // New repositories of an all_repositories trust configuration: projects seen
-// for the first time (pending) and projects or groups an administrator
-// blocked. Approved ones join the configuration's Repositories or Owners.
+// for the first time and projects or groups an administrator blocked. A new
+// project is accepted automatically (an approved row decided by
+// DecidedAutomatic) unless the configuration holds new projects
+// (Rules.HoldsNewRepositories): then it is pending until an administrator
+// approves it, and approved ones join the configuration's Repositories or
+// Owners.
 
 // Kinds of a new repository row.
 const (
@@ -25,6 +29,10 @@ const (
 	NewRepoBlocked  = "blocked"
 	NewRepoApproved = "approved"
 )
+
+// DecidedAutomatic is the decided_by of a project accepted automatically
+// (never an e-mail address or a user id, which a person's decision records).
+const DecidedAutomatic = "automatic"
 
 // Decision actions.
 const (
@@ -41,6 +49,16 @@ const MaxPendingRepositories = 500
 // one user who creates many projects or personal namespaces cannot fill the
 // configuration's list and push out everyone else's.
 const MaxPendingPerGroup = 25
+
+// MaxAcceptedRepositories and MaxAcceptedPerGroup bound the projects
+// recorded as accepted automatically per configuration and per top-level
+// group. Past either a new project is still admitted, but not recorded (so
+// not bound to its project id, not listed and not added to scope); the
+// outcome says which bound was reached and the server logs it.
+const (
+	MaxAcceptedRepositories = 2000
+	MaxAcceptedPerGroup     = 500
+)
 
 // MaxDecisionItems bounds one decision.
 const MaxDecisionItems = 100
@@ -62,6 +80,11 @@ type NewRepository struct {
 	Count         int64
 	DecidedBy     string
 	DecidedAt     *time.Time
+}
+
+// Automatic reports whether the row is a project accepted automatically.
+func (n NewRepository) Automatic() bool {
+	return n.State == NewRepoApproved && n.DecidedBy == DecidedAutomatic
 }
 
 // NewRepositoryItem names one project (full path) or group.
@@ -96,7 +119,29 @@ const (
 	SightingRecorded  = "recorded"
 	SightingGroupFull = "group_full"
 	SightingListFull  = "list_full"
+	// SightingAccepted: the project was accepted automatically now (a new
+	// row, or a pending row of the first sighting approved).
+	SightingAccepted = "accepted"
+	// SightingKnown: the project was already accepted.
+	SightingKnown = "known"
+	// SightingBlocked: the project was blocked meanwhile; nothing changed.
+	SightingBlocked = "blocked"
+	// SightingIDMismatch: the project has a row bound to another project id
+	// (Acceptance.ProjectID); nothing changed, the caller refuses the job.
+	SightingIDMismatch = "id_mismatch"
 )
+
+// Acceptance is what AcceptRepository did.
+type Acceptance struct {
+	// Outcome is SightingAccepted, SightingKnown, SightingBlocked,
+	// SightingIDMismatch, SightingGroupFull or SightingListFull.
+	Outcome string
+	// ProjectID is the project id the accepted row is bound to: the id of
+	// its first sighting. Empty when nothing was recorded.
+	ProjectID string
+	// FirstOfGroup: the project's group had no row before.
+	FirstOfGroup bool
+}
 
 // NewRepositoryStore keeps the new repositories.
 type NewRepositoryStore interface {
@@ -109,4 +154,15 @@ type NewRepositoryStore interface {
 	ApprovedProjectID(ctx context.Context, tenantID, configID shared.ID, project string) (string, bool, error)
 	ListNewRepositories(ctx context.Context, tenantID, configID shared.ID) ([]NewRepository, error)
 	ApplyNewRepositoryDecision(ctx context.Context, tenantID, configID shared.ID, d NewRepositoryDecision, by string, at time.Time) error
+	// AcceptRepository records a project as accepted automatically
+	// (approved, decided by DecidedAutomatic) with the ids of its first
+	// sighting: a pending or an earlier approved row keeps the ids it has,
+	// a new row takes the sighting's. Never called for a blocked project.
+	AcceptRepository(ctx context.Context, tenantID, configID shared.ID, s Sighting, at time.Time) (Acceptance, error)
+	// AcceptedRepositories lists the project paths accepted automatically
+	// whose group is not blocked.
+	AcceptedRepositories(ctx context.Context, tenantID, configID shared.ID) ([]string, error)
+	// RepositoryAccepted reports whether the project is accepted
+	// automatically and its group is not blocked.
+	RepositoryAccepted(ctx context.Context, tenantID, configID shared.ID, project string) (bool, error)
 }

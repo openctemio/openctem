@@ -195,6 +195,7 @@
   "auditLog.action.ci_trust_config.created": "CI trust config created",
   "auditLog.action.ci_trust_config.deleted": "CI trust config deleted",
   "auditLog.action.ci_trust_config.new_repositories_decided": "CI trust new repositories decided",
+  "auditLog.action.ci_trust_config.repository_auto_approved": "CI trust project accepted automatically",
   "auditLog.action.ci_trust_config.updated": "CI trust config updated",
   "auditLog.action.code_scan.rebaseline_requested": "Code scan rebaseline requested",
   "auditLog.action.code_scan_settings.updated": "Code scan settings updated",

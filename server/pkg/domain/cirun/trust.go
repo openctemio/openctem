@@ -105,7 +105,10 @@ type Rules struct {
 	// RequireProtectedRef admits only pipelines on a protected branch or tag.
 	// GitLab: the token's ref_protected claim. GitHub tokens carry no such
 	// claim: the job must run in one of Environments (required with this
-	// switch), whose deployment branch rules admit only protected refs.
+	// switch), whose deployment branch rules admit only protected refs. Off
+	// unless an administrator turns it on: every branch and tag is accepted
+	// by default, while findings seen only on a feature branch still stay
+	// out of exposure views and baselines come only from counting branches.
 	RequireProtectedRef bool `json:"require_protected_ref,omitempty"`
 	// WorkflowRefs, when set, admit only jobs that run one of these pipeline
 	// definitions: "<path>@<ref>", where the path names the file exactly
@@ -126,22 +129,53 @@ type Rules struct {
 	// AllRepositories ("Every project on this GitLab") admits projects of
 	// any group of a self-managed GitLab without naming its groups. Refused
 	// for gitlab.com and every other provider: on a shared issuer it would
-	// admit anyone in the world. Any user of the instance can create a
-	// personal project and protect its branches, so a project seen for the
-	// first time is a new repository an administrator approves (the project,
-	// or its whole group, which is then added to Owners) or blocks; Owners
-	// and Repositories hold what was approved. Only approved projects reach
-	// scope (ManageScope).
+	// admit anyone in the world. A project seen for the first time is a new
+	// repository: accepted automatically (NewRepositories accept, the
+	// default: recorded as approved, bound to the ids it was seen with,
+	// listed with a Block button) or held until an administrator approves
+	// it (NewRepositories hold). Owners and Repositories hold what an
+	// administrator approved by hand. Approved projects, automatic ones
+	// included, reach scope (ManageScope).
 	AllRepositories bool `json:"all_repositories,omitempty"`
-	// AdmitNewRepositories (with AllRepositories) admits a new repository's
-	// runs before it is approved: results are imported, but the repository is
-	// not added to scope until approved. Off (the default): its token is
-	// refused (repository_pending_approval) until approved.
+	// NewRepositories (with AllRepositories) decides a project seen for the
+	// first time: NewRepositoriesAccept (also when empty) or
+	// NewRepositoriesHold. See HoldsNewRepositories.
+	NewRepositories string `json:"new_repositories,omitempty"`
+	// AdmitNewRepositories is the switch NewRepositories replaced (admit a
+	// new project's runs before approval, without scope). Kept so a stored
+	// value is still read where it decides something: the upgrade of
+	// existing connections. The exchange does not read it.
 	AdmitNewRepositories bool `json:"admit_new_repositories,omitempty"`
 	// NotifyNewGroups (with AllRepositories) tells the organization's
 	// administrators, in the app and on its channels subscribed to
 	// ci.new_repository_group, when a project of a group not seen before asks.
 	NotifyNewGroups bool `json:"notify_new_groups,omitempty"`
+}
+
+// What an all-projects configuration does with a project seen for the first
+// time (Rules.NewRepositories).
+const (
+	// NewRepositoriesAccept approves it automatically: its runs are admitted
+	// and imported, it is recorded as approved by "automatic" with the
+	// project id it was seen with, audited, and listed with a Block button.
+	NewRepositoriesAccept = "accept"
+	// NewRepositoriesHold refuses its jobs (repository_pending_approval)
+	// until an administrator approves the project or its group.
+	NewRepositoriesHold = "hold"
+)
+
+// HoldsNewRepositories reports whether an all-projects configuration holds a
+// new project until an administrator approves it. False (accept) when
+// NewRepositories is empty: blocking work is something an organization turns
+// on, never the default.
+func (r Rules) HoldsNewRepositories() bool {
+	return r.AllRepositories && r.NewRepositories == NewRepositoriesHold
+}
+
+// AcceptsNewRepositories reports whether an all-projects configuration
+// accepts a new project automatically.
+func (r Rules) AcceptsNewRepositories() bool {
+	return r.AllRepositories && !r.HoldsNewRepositories()
 }
 
 // TrustConfig is one tenant's trust in one CI issuer.
@@ -333,6 +367,10 @@ func (r Rules) normalized() Rules {
 		}
 	}
 	r.WorkflowRefs = refs
+	r.NewRepositories = strings.ToLower(strings.TrimSpace(r.NewRepositories))
+	if !r.AllRepositories {
+		r.NewRepositories = ""
+	}
 	return r
 }
 
@@ -460,6 +498,11 @@ func (r Rules) validate() error {
 	}
 	if !r.AllRepositories && (r.AdmitNewRepositories || r.NotifyNewGroups) {
 		return invalid("admit_new_repositories and notify_new_groups apply with all_repositories only")
+	}
+	switch r.NewRepositories {
+	case "", NewRepositoriesAccept, NewRepositoriesHold:
+	default:
+		return invalid("new_repositories must be %s or %s", NewRepositoriesAccept, NewRepositoriesHold)
 	}
 	for name, list := range map[string][]string{
 		"owners": r.Owners, "repositories": r.Repositories, "refs": r.Refs,
