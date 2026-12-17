@@ -1036,6 +1036,7 @@
   "findings.filter.field.created_at": "Created",
   "findings.filter.field.cve_id": "CVE",
   "findings.filter.field.cvss_score": "CVSS score",
+  "findings.filter.field.decided_alone": "Decided by one person",
   "findings.filter.field.epss_score": "EPSS score",
   "findings.filter.field.exploit_available": "Exploit available",
   "findings.filter.field.family": "Family",

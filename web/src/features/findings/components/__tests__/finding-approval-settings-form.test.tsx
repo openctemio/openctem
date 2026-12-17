@@ -66,10 +66,10 @@ describe('Approvals editors: the backup contact', () => {
 })
 
 describe('Approvals editors: the risk acceptance level', () => {
-  it('defaults to a second person for every accepted risk', async () => {
+  it('reads a missing level as the default, one person', async () => {
     render(<FindingApprovalsForm settings={settingsOf({ accept_approval: undefined })} canEdit />)
     const dialog = await openEditor(user, 'Accepted risks')
-    expect(dialog.getByRole('radio', { name: /always/i })).toBeChecked()
+    expect(dialog.getByRole('radio', { name: /^never/i })).toBeChecked()
   })
 
   it('warns on off, says a lowering waits 24 hours, and saves only accept_approval', async () => {
@@ -164,5 +164,46 @@ describe('Approvals editors: the false-positive level', () => {
     await user.clear(input)
     await user.type(input, '2')
     expect(dialog.getByText(/lower second-look share takes effect 24 hours/i)).toBeInTheDocument()
+  })
+})
+
+describe('Approvals editors: the default level', () => {
+  it('says one person decides when the organization never chose, without the warning', async () => {
+    render(
+      <FindingApprovalsForm
+        settings={settingsOf({
+          fp_approval: 'off',
+          fp_approval_default: true,
+          accept_approval: 'off',
+          accept_approval_default: true,
+        })}
+        canEdit
+      />
+    )
+    const dialog = await openEditor(user, 'False positives')
+    expect(dialog.getByTestId('approval-level-default-fp')).toHaveTextContent(
+      /not chosen yet: one person decides/i
+    )
+    expect(dialog.queryByText(/one person can hide any finding/i)).not.toBeInTheDocument()
+    expect(dialog.getByRole('radio', { name: /^never/i })).toBeChecked()
+    // Choosing "Always" asks a second person; it is a raise, saved at once.
+    update.mockResolvedValue(settingsOf({ fp_approval: 'all' }))
+    await user.click(dialog.getByRole('radio', { name: /^always/i }))
+    expect(dialog.queryByTestId('approval-level-default-fp')).not.toBeInTheDocument()
+    await user.click(dialog.getByRole('button', { name: 'Save' }))
+    expect(update).toHaveBeenCalledWith({ fp_approval: 'all' })
+  })
+
+  it('keeps the warning for an organization that saved "Never"', async () => {
+    render(<FindingApprovalsForm settings={settingsOf({ fp_approval: 'off' })} canEdit />)
+    const dialog = await openEditor(user, 'False positives')
+    expect(dialog.queryByTestId('approval-level-default-fp')).not.toBeInTheDocument()
+    expect(dialog.getByText(/one person can hide any finding/i)).toBeInTheDocument()
+  })
+
+  it('labels "Always" without calling it recommended', async () => {
+    render(<FindingApprovalsForm settings={settingsOf()} canEdit />)
+    const dialog = await openEditor(user, 'Accepted risks')
+    expect(dialog.queryByText(/recommended/i)).not.toBeInTheDocument()
   })
 })

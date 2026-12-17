@@ -713,6 +713,10 @@ const (
 	ActionExposureDispositionRejected     Action = "exposure.disposition_rejected"
 	// A refused own approval of a disposition, at High.
 	ActionExposureDispositionSelfApprovalRefused Action = "exposure.disposition_self_approval_refused"
+	// One person set the disposition of a high or critical exposure alone
+	// because the organization's false-positive or risk acceptance level
+	// lets them (nobody else looked), at High.
+	ActionExposureDispositionDecidedAlone Action = "exposure.disposition_decided_alone"
 	// An analyst set or removed the severity override of an exposure.
 	ActionExposureSeverityChanged Action = "exposure.severity_changed"
 
@@ -1048,7 +1052,7 @@ func (a Action) IsValid() bool {
 		ActionScopeExclusionApproved, ActionScopeExclusionRejected,
 		ActionScopeEffectsApplied,
 		ActionExposureDispositionRequested, ActionExposureDispositionApproved, ActionExposureDispositionSelfApproved, ActionExposureDispositionRejected,
-		ActionExposureDispositionSelfApprovalRefused, ActionExposureSeverityChanged,
+		ActionExposureDispositionSelfApprovalRefused, ActionExposureDispositionDecidedAlone, ActionExposureSeverityChanged,
 		ActionSuppressionRuleApproved, ActionSuppressionRuleSelfApproved, ActionSuppressionRuleSelfApprovalRefused,
 		ActionSuppressionRuleReviewed, ActionSuppressionRuleSigned, ActionSuppressionRuleApprovalRefused, ActionSuppressionRuleDeleted,
 		ActionReportScheduleCreated, ActionReportScheduleActivated, ActionReportScheduleDeleted, ActionReportScheduleDeactivated,
@@ -1207,7 +1211,7 @@ func (a Action) Category() string {
 	case ActionSuppressionRuleReviewed, ActionSuppressionRuleSigned, ActionSuppressionRuleApprovalRefused, ActionSuppressionRuleDeleted:
 		return "suppression"
 	case ActionExposureDispositionRequested, ActionExposureDispositionApproved, ActionExposureDispositionSelfApproved, ActionExposureDispositionRejected,
-		ActionExposureDispositionSelfApprovalRefused, ActionExposureSeverityChanged:
+		ActionExposureDispositionSelfApprovalRefused, ActionExposureDispositionDecidedAlone, ActionExposureSeverityChanged:
 		return "exposure"
 	case ActionReportScheduleCreated, ActionReportScheduleActivated, ActionReportScheduleDeleted, ActionReportScheduleDeactivated:
 		return "report_schedule"
@@ -1464,6 +1468,8 @@ func SeverityForAction(a Action) Severity {
 		ActionAssetDeleted,
 		// A refused own approval: someone tried to skip the second approver.
 		ActionSuppressionRuleSelfApprovalRefused, ActionExposureDispositionSelfApprovalRefused,
+		// A high or critical exposure hidden or accepted by one person alone.
+		ActionExposureDispositionDecidedAlone,
 		// Findings closed because their assets went out of scope (an insider
 		// could use it to hide findings: it is reviewed like a deletion).
 		ActionScopeEffectsApplied,

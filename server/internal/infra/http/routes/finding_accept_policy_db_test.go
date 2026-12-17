@@ -59,7 +59,7 @@ func requestAcceptance(h *findingApprovalHarness, u policyUser, findingID string
 	return out
 }
 
-// Each level against each kind of finding: all (default) always needs a
+// Each level against each kind of finding: a saved all always needs a
 // second person; high_and_above lets one person accept a finding that is not
 // material and never a critical, high, KEV, P0/P1, validated, crown-jewel or
 // internet-exposed one; off lets one person accept any. Only a holder of
@@ -141,7 +141,7 @@ func TestFindingAcceptPolicy_LevelsGateAcceptance_DB(t *testing.T) {
 
 	// off: a member without findings:approve still needs a second person, and
 	// the false-positive level (all) still applies to false positives.
-	setFPLevel(h, org, `{"accept_approval":"off"}`)
+	setFPLevel(h, org, `{"accept_approval":"off","fp_approval":"all"}`)
 	f := h.newFinding(org, "low")
 	if got := requestAcceptance(h, writer, f); got.Status != "pending" {
 		t.Fatal("a member without findings:approve accepted a risk alone")
