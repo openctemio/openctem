@@ -178,11 +178,14 @@ type ImportFileResponse struct {
 	// opened on purpose (people and credential data, images).
 	SkippedByPolicy      []ImportSkippedPath `json:"skipped_by_policy,omitempty"`
 	SkippedByPolicyTotal int                 `json:"skipped_by_policy_total,omitempty"`
-	// Candidates are the imported hosts outside the organization's scope:
-	// held for review, never scanned.
-	Candidates int                  `json:"candidates,omitempty"`
-	VEX        *ImportVEXSummary    `json:"vex,omitempty"`
-	Ingest     *ImportIngestSummary `json:"ingest,omitempty"`
+	// Candidates are the imported hosts outside the organization's scope;
+	// never probed until a scope entry covers them. CandidatesHeld: they
+	// wait for review outside the inventory (the organization keeps "Review
+	// discovered assets first"); false, they joined it as discovered.
+	Candidates     int                  `json:"candidates,omitempty"`
+	CandidatesHeld bool                 `json:"candidates_held,omitempty"`
+	VEX            *ImportVEXSummary    `json:"vex,omitempty"`
+	Ingest         *ImportIngestSummary `json:"ingest,omitempty"`
 }
 
 // ImportSkippedPath is a file of a bundle that was not read, with the reason.
@@ -644,7 +647,7 @@ func toImportFileResponse(fr *findingimport.FileResult) ImportFileResponse {
 			Components: fr.Stats.Components, Statements: fr.Stats.Statements, Skipped: fr.Stats.Skipped,
 			Endpoints: fr.Stats.Endpoints,
 		},
-		UnmappedTotal: fr.UnmappedTotal, Layout: fr.Layout, Candidates: fr.Candidates,
+		UnmappedTotal: fr.UnmappedTotal, Layout: fr.Layout, Candidates: fr.Candidates, CandidatesHeld: fr.CandidatesHeld,
 		SkippedByPolicyTotal: fr.SkippedByPolicyTotal,
 	}
 	for _, sp := range fr.SkippedByPolicy {

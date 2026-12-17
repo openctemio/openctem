@@ -322,6 +322,10 @@ describe('ImportResultsDialog', () => {
     expect(screen.getByTestId('recon-candidates')).toHaveTextContent(
       /3 hosts are outside your scope/
     )
+    // Review discovered assets first is off: they joined the inventory.
+    expect(screen.getByTestId('recon-candidates')).toHaveTextContent(
+      /joined the inventory as discovered/
+    )
     expect(recon).toHaveTextContent('2 files skipped on purpose')
     expect(screen.getByText('1 file not recognized')).toBeInTheDocument()
     await user.click(screen.getByText('2 files skipped on purpose'))

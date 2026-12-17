@@ -518,6 +518,8 @@ type sgPasteWorld struct {
 	created []string
 	held    []string
 	h       *sgHarness
+	// review is the organization's "Review discovered assets first".
+	review bool
 }
 
 func (w *sgPasteWorld) paste() asset.PasteAssets {
@@ -549,13 +551,13 @@ func (w *sgPasteWorld) paste() asset.PasteAssets {
 			}
 			return out, nil
 		},
-		HoldCandidates: func(_ context.Context, _ shared.ID, created []asset.CreatedPasteAsset) error {
+		HoldCandidates: func(_ context.Context, _ shared.ID, created []asset.CreatedPasteAsset) (bool, error) {
 			w.mu.Lock()
 			defer w.mu.Unlock()
 			for _, c := range created {
 				w.held = append(w.held, c.Name)
 			}
-			return nil
+			return w.review, nil
 		},
 	}
 }
@@ -610,7 +612,7 @@ func TestSmartGroup_PasteMatchesValidatesAndCreatesThroughTheScopeCheck(t *testi
 	}
 	slices.Sort(world.created)
 	if !slices.Equal(world.created, []string{"new.example.com", "stranger.example.net"}) ||
-		!slices.Equal(world.held, []string{"stranger.example.net"}) || res.Created != 2 || res.Outside != 1 {
+		!slices.Equal(world.held, []string{"stranger.example.net"}) || res.Created != 2 || res.Outside != 1 || res.OutsideHeld {
 		t.Fatalf("created=%v held=%v res=%+v", world.created, world.held, res)
 	}
 	if len(h.memberIDs(h.groupA)) != 5 {

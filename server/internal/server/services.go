@@ -2793,6 +2793,7 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 		stamper := easmapp.NewScanStamper(repos.Attribution, repos.VerifiedNames)
 		stamper.SetScopeJoin(s.ScopeJoin)
 		stamper.SetProgramAssigner(programRepo)
+		stamper.SetSettings(s.Tenant)
 		s.Ingest.SetScanAttributionStamper(stamper)
 		s.Ingest.SetImportCandidateHolder(stamper)
 	}
@@ -3004,7 +3005,9 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	// A pasted list may create the assets it names that do not exist: the
 	// scope check decides which join the inventory and which wait for review
 	// as candidates (the same hold an import gets).
-	s.AssetGroup.SetPasteAssets(newPasteAssets(s.Asset, s.ActiveGate, easmapp.NewScanStamper(repos.Attribution, repos.VerifiedNames)))
+	pasteStamper := easmapp.NewScanStamper(repos.Attribution, repos.VerifiedNames)
+	pasteStamper.SetSettings(s.Tenant)
+	s.AssetGroup.SetPasteAssets(newPasteAssets(s.Asset, s.ActiveGate, pasteStamper, s.Tenant))
 	// RFC-065 §16.8: signed jobs for sensors that enforce scope limits carry
 	// the limits of port- and path-limited targets.
 	s.Command.SetScopeLimits(s.ActiveGate)

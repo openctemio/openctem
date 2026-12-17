@@ -548,11 +548,17 @@ function ReconSummary({ file }: { file: ImportFileResponse }) {
       </div>
       {(file.candidates ?? 0) > 0 && (
         <p className="text-xs" data-testid="recon-candidates">
-          {t(
-            'findings.importResults.candidatesNote',
-            '{count} hosts are outside your scope. They wait for review, are never scanned, and their findings are tagged candidate.',
-            { count: file.candidates ?? 0 }
-          )}
+          {file.candidates_held
+            ? t(
+                'findings.importResults.candidatesNote',
+                '{count} hosts are outside your scope. They wait for review, are never scanned, and their findings are tagged candidate.',
+                { count: file.candidates ?? 0 }
+              )
+            : t(
+                'findings.importResults.candidatesDiscoveredNote',
+                '{count} hosts are outside your scope. They joined the inventory as discovered and get passive checks only until a scope entry covers them.',
+                { count: file.candidates ?? 0 }
+              )}
         </p>
       )}
       {skipped.length > 0 && (
