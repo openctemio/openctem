@@ -1213,6 +1213,8 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 		ciPolicies := cirunapp.NewService(cirunapp.Deps{Repo: repos.CIRun}, cirunapp.Config{}, log)
 		ciPolicies.SetBuiltinVerdicts(repos.CIRun)
 		suggest.SetPipelineKinds(suggestStore, ciPolicies, repos.Integration)
+		suggest.SetContentKinds(suggestStore, postgres.NewTenantContentRuleRepository(deps.DB))
+		suggest.SetTicketingKinds(suggestStore)
 		handlers.RuleSuggestion = handler.NewRuleSuggestionHandler(suggest, ds, log)
 	}
 	// Scan approval governance (RFC-073): settings, requests, the inbox and
