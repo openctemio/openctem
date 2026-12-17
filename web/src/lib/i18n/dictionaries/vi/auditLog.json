@@ -195,6 +195,7 @@
   "auditLog.action.ci_trust_config.created": "Đã tạo cấu hình tin cậy CI",
   "auditLog.action.ci_trust_config.deleted": "Đã xóa cấu hình tin cậy CI",
   "auditLog.action.ci_trust_config.new_repositories_decided": "Đã quyết định các kho mã mới của tin cậy CI",
+  "auditLog.action.ci_trust_config.repository_auto_approved": "Tin cậy CI đã tự động chấp nhận một dự án",
   "auditLog.action.ci_trust_config.updated": "Đã cập nhật cấu hình tin cậy CI",
   "auditLog.action.code_scan.rebaseline_requested": "Đã yêu cầu đặt lại mốc quét mã",
   "auditLog.action.code_scan_settings.updated": "Đã cập nhật cài đặt quét mã",

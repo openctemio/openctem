@@ -288,100 +288,154 @@ subdomains), the hosted GitLab services jihulab.com and gitlab.cn, every
 GitHub issuer (including `*.ghe.com` data residency) and every other
 provider: on a shared issuer it would admit anyone in the world
 (`cirun.SharedIssuer`, checked when the configuration is saved). A
-self-managed GitLab with open sign-up has the same exposure; there the
-pending approval below is what protects the configuration.
+self-managed GitLab with open sign-up has the same exposure; there holding
+new projects for approval (below) is the switch to turn on.
 
 Risk: any user of the instance can create a personal project and protect its
-branches, so "protected branches only" does not stop them. Therefore:
+branches, so "protected branches only" does not stop them. Blocking work is
+something an organization turns on, never the default (research 549, owner
+decision 2026-12-17), so a new project is accepted automatically, and what
+protects the organization is that every acceptance is bound, recorded,
+audited and reversible:
 
-- A project seen for the first time is a **new repository**: recorded as
-  pending (`ci_trust_new_repositories`) with the verified `project_id`,
-  `namespace_path` and `namespace_id` of that first sighting and, by
-  default, refused with `CI_TOKEN_REPOSITORY_PENDING_APPROVAL` until an
-  administrator approves it. At most 25 pending projects per top-level group
-  and 500 per configuration: one instance user creating many projects or
-  personal namespaces fills only their own group's list. Past either bound a
-  project is refused without being listed, and the list names the full
-  groups (`full_groups`) or says the whole list is full (`list_full`).
-- Approval binds to what the administrator saw. Approving pins each covered
-  namespace to the `namespace_id` its pending projects were seen with (an
-  existing pin to another id, or sightings that disagree, refuse the
-  approval), and an approved project keeps its row (state `approved`, not
-  listed) with the `project_id` seen: its runs must carry that id, or they
-  are refused with `CI_TOKEN_REPOSITORY_BINDING`. When the configuration no
-  longer lists the project, its next sighting makes it pending again with the
-  new ids. With `admit_new_repositories` its runs are
-  admitted and imported while it waits, but it is not added to scope.
+- A project seen for the first time is a **new repository**. What happens is
+  `rules.new_repositories`:
+  - `accept` (the default, also when the field is absent): the project is
+    **accepted automatically**. Its row in `ci_trust_new_repositories` is
+    written with state `approved`, `decided_by = automatic`, and the
+    verified `project_id`, `namespace_path` and `namespace_id` of that first
+    sighting. Its runs are admitted and imported, it is audited once as
+    `ci_trust_config.repository_auto_approved` (project, group, the ids, and
+    `policy = accept`), and it joins scope when the configuration manages
+    scope (below). It is not added to the configuration's Repositories (the
+    configuration stays small). A row already pending from a time the
+    configuration held new projects is accepted on the project's next run,
+    bound to the ids of its first sighting. At most 500 accepted projects per
+    top-level group and 2000 per configuration are recorded; past either a
+    new project is still admitted but not recorded (so not bound, not listed,
+    not in scope), and the server logs it.
+  - `hold` (the opt-in, "Hold new projects until an administrator approves
+    them"): the project is recorded as pending with the same verified ids and
+    refused with `CI_TOKEN_REPOSITORY_PENDING_APPROVAL` until an
+    administrator approves it. At most 25 pending projects per top-level
+    group and 500 per configuration: one instance user creating many projects
+    or personal namespaces fills only their own group's list. Past either
+    bound a project is refused without being listed, and the list names the
+    full groups (`full_groups`) or says the whole list is full (`list_full`).
+    A project accepted automatically before the switch to `hold` stays
+    accepted.
+  - The legacy `admit_new_repositories` switch is no longer read by the
+    exchange; the upgrade of existing connections reads it once.
+- Acceptance and approval bind to what was seen. A project accepted
+  automatically, or approved by an administrator, keeps its row with the
+  `project_id` seen: its runs must carry that id, or they are refused with
+  `CI_TOKEN_REPOSITORY_BINDING`, whatever the mode (a project that takes the
+  path over is never accepted under the old project's row). Approving pins
+  each covered namespace to the `namespace_id` its pending projects were seen
+  with (an existing pin to another id, or sightings that disagree, refuse the
+  approval). When the configuration no longer lists a project an
+  administrator approved, its next sighting makes it new again with the new
+  ids.
 - Approving a project adds it to the configuration's Repositories; approving
   a whole group adds the group to Owners, approves its pending projects at
   once, and admits every current and future project of the group with no
-  further approval (a group already approved never produces a pending item
-  again). Only approved groups and projects become scope patterns
-  (`ScopePatterns`), so Manage scope applies only after approval.
+  further approval (a group already approved never produces a new item
+  again).
+- Scope: approved groups and projects, and projects accepted automatically,
+  become scope patterns (`ScopePatternsWith`) when the configuration manages
+  scope. A repository scope entry authorizes code scanning of that
+  repository only, never a network probe. The entry of a project accepted
+  automatically is created by the platform on the organization's behalf
+  (scope actor `Automatic`, under the organization's scope approval rules:
+  it waits for approvers when the organization asks for approvals), because
+  the administrator who saved the configuration with "Trust and add to
+  scope" held scope write. Turning manage scope on for a configuration that
+  accepts new projects counts as widening scope and needs scope write.
 - Blocking a project or a group refuses it at once
-  (`CI_TOKEN_REPOSITORY_BLOCKED`), takes it out of the configuration and
-  lists it as blocked; unblocking makes it new again. A block wins over an
-  approved group.
+  (`CI_TOKEN_REPOSITORY_BLOCKED`), takes it out of the configuration and out
+  of scope (a project accepted automatically too; a blocked group's accepted
+  projects leave scope with it), and lists it as blocked; unblocking makes it
+  new again (accepted again on its next run under `accept`). A block wins
+  over an approved group.
+- The one-click fix of a refused branch or pipeline file
+  (`POST /trust-configs/{id}/allow`) works for a project the configuration
+  would accept: approved, accepted automatically, or not seen yet while the
+  configuration accepts new projects (its next run is accepted anyway). A
+  blocked project or group never passes, and while the configuration holds
+  new projects a project it has not approved is refused
+  (`approve the project first`).
 - Approving a whole group trusts its name, not an id: a GitLab token carries
   no top-level group id, only the id of the project's direct namespace. The
   approval pins the namespaces already seen in the group's pending rows, so a
   group renamed or re-registered afterwards is refused for those names, but a
   subgroup never seen before (`acme/new`) is pinned on its first use and
   admitted if the top-level name has changed hands. Prefer approving single
-  projects where the group's owners can change. Follow-up (not in this
-  change): a configuration option "Approve projects one by one" as the
-  default, with "Approve whole groups" as the explicit choice.
-- A user allowed to create top-level groups (the self-managed default) can fill
-  the pending list with new groups (500 rows, 25 per group, 10 notices per
-  hour). Existing decisions are unaffected, and blocking a group in bulk
-  clears its pending rows; watch the held-back count in the notice.
+  projects where the group's owners can change.
+- A user allowed to create top-level groups (the self-managed default) can
+  create many projects. Under `accept` they are accepted and listed (block
+  the group in one decision); under `hold` they fill the pending list (500
+  rows, 25 per group, 10 notices per hour). Existing decisions are
+  unaffected; watch the held-back count in the notice.
 - Approval is never guessed from the namespace: a GitLab token does not say
   whether a namespace is a group or a personal namespace.
-- Saved with all_repositories, a new configuration always turns on
-  "Protected branches and tags only" and "Notify me when a new group asks",
-  whatever the request sends; so does an existing configuration when an edit
-  switches it to all_repositories (later edits may turn them off)
-  (`notify_new_groups`: in the app and on the organization's channels
-  subscribed to `ci.new_repository_group`, once per group, at most 10 per
-  configuration and hour per server; the first notice after a busy hour says
-  how many were held back); an administrator may turn them off by editing it.
+- Saved with all_repositories, a new configuration turns on "Tell
+  administrators when a project of a new group appears"; so does an existing
+  configuration when an edit switches it to all_repositories (later edits may
+  turn it off) (`notify_new_groups`: in the app and on the organization's
+  channels subscribed to `ci.new_repository_group`, once per group, at most
+  10 per configuration and hour per server; the first notice after a busy
+  hour says how many were held back). Under `accept` the notice says the
+  project was accepted and how to block it. Every other rule stays as the
+  request sends it: "Protected branches and tags only"
+  (`require_protected_ref`) is off unless an administrator turns it on.
+  Branch handling protects the organization either way: a finding seen only
+  on a feature branch stays out of exposure views until a counting branch
+  sees it, a baseline is taken only from the default or a protected branch,
+  and a run closes only what its own branch reported
+  (`branch-only-findings.md`, "Invariants" below).
 - Approving or blocking changes the configuration's owners or repositories.
   That keeps the owner pins of every name still listed: only the pins of
   names no longer listed are dropped (any configuration, not only this kind).
   A routine approval therefore never lets a group renamed on the instance
   and registered again by someone else take its old name over.
 - The trust preview reports the same step as the exchange: a project the
-  draft does not approve is refused as pending approval, or admitted with
-  `pending_approval` when the draft admits new repositories. The configuration's response carries a
-  plain-words warning (`warnings`).
+  draft does not approve is admitted with `pending_approval` (accepted on its
+  first run) or, when the draft holds new projects, refused as pending
+  approval. The configuration's response carries a plain-words warning
+  (`warnings`).
 
 Console: for a self-managed GitLab (any address but gitlab.com) the trust
 form has one switch, "Accept every project on this GitLab", for a new or an
 existing connection. Turning it on asks first (any user of the instance can
-create a project; new projects wait for approval; the two safe defaults are
-turned on) and explains the mode while it is on; owners and repositories
-become optional and hold what was approved. Turning it off keeps the
-approved names as the connection's list (at least one is needed). "Accept
-jobs of new projects before approval" (`admit_new_repositories`) and "Tell
-administrators when a project of a new group appears" (`notify_new_groups`)
-are folded under More rules. The API refuses the mode on a shared issuer
-whatever the form shows. The connection's sheet has a **New repositories**
-tab (CI write): pending projects by group, blocked items and the approved
-names; every decision asks first, with the full path (and, for a project,
-how many of its jobs were refused), and approving a whole group shows the
-group takeover warning above. A failed load shows an error, never
-"nothing waiting".
+create a project; new projects are accepted automatically, bound to their
+project id and listed with a Block button; holding them is the switch under
+More rules) and explains the mode while it is on; owners and repositories
+become optional and hold what was approved by hand. Turning it off keeps the
+approved names as the connection's list (at least one is needed). "Hold new
+projects until an administrator approves them" (`new_repositories`) and
+"Tell administrators when a project of a new group appears"
+(`notify_new_groups`) are folded under More rules (opened when holding is
+on). The setup wizard preselects "Every branch, merge requests included" for
+GitLab, with "Only protected branches and tags" as the tighter choice. The
+API refuses the mode on a shared issuer whatever the form shows. The
+connection's sheet has a **New repositories** tab (CI write): pending
+projects by group, projects accepted automatically (with Block), blocked
+items and the approved names; every decision asks first, with the full path
+(and, for a project, how many of its jobs were refused), and approving a
+whole group shows the group takeover warning above. A failed load shows an
+error, never "nothing waiting".
 
 API (CI write, `scans:ci:write`; decisions need a recent sign-in):
 
 - `GET /api/v1/ci/trust-configs/{id}/new-repositories`:
-  `{all_repositories, admit_new_repositories, pending: [{group, full,
-  projects: [{name, first_seen, last_seen, count, project_id,
-  namespace_id}]}], blocked: [{kind, name, blocked_by, blocked_at}],
-  approved_groups, approved_projects, list_full, full_groups}`.
+  `{all_repositories, new_repositories: accept | hold, pending: [{group,
+  full, projects: [{name, first_seen, last_seen, count, project_id,
+  namespace_id}]}], accepted: [{name, group, first_seen, last_seen, count,
+  project_id, accepted_at}], blocked: [{kind, name, blocked_by,
+  blocked_at}], approved_groups, approved_projects, list_full, full_groups}`.
 - `POST /api/v1/ci/trust-configs/{id}/new-repositories/decisions`:
   `{decision: approve | block | unblock, items: [{kind: project | group,
-  name}]}` (1 to 100 items, so several pending projects or groups are decided
+  name}]}` (1 to 100 items, so several projects or groups are decided
   together); answers the list as above. Audited as
   `ci_trust_config.new_repositories_decided` with its items, plus the
   ordinary `ci_trust_config.updated` with before and after when the

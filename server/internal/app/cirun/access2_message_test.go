@@ -125,7 +125,7 @@ func TestAuditVerdict_BreakGlassUsedMessage(t *testing.T) {
 func TestNoticeNewGroup_AlertMessage(t *testing.T) {
 	s, al, tenant, _ := a2Service(t)
 	cfg := &cirun.TrustConfig{ID: shared.NewID(), Name: "gitlab-all"}
-	s.noticeNewGroup(context.Background(), tenant, cfg, "team-a", "team-a/app")
+	s.noticeNewGroup(context.Background(), tenant, cfg, "team-a", "team-a/app", false)
 	m := a2Msg(t, al)
 	if m.Code != "ci.new_group_asks" || m.Params["group"] != "team-a" || m.Params["project"] != "team-a/app" || m.Params["trust"] != "gitlab-all" {
 		t.Errorf("message = %+v", m)
@@ -137,9 +137,21 @@ func TestNoticeNewGroup_AlertMessage(t *testing.T) {
 	}
 	s.now = func() time.Time { return now.Add(newGroupNoticeWindow + time.Minute) }
 	al.got = nil
-	s.noticeNewGroup(context.Background(), tenant, cfg, "team-b", "team-b/app")
+	s.noticeNewGroup(context.Background(), tenant, cfg, "team-b", "team-b/app", false)
 	m = a2Msg(t, al)
 	if m.Code != "ci.new_group_asks_more" || m.Params["held"] != 4 {
+		t.Errorf("message = %+v", m)
+	}
+}
+
+// A project accepted automatically tells the administrators with its own
+// message: it was accepted, and Block is the way to refuse it.
+func TestNoticeNewGroup_AcceptedMessage(t *testing.T) {
+	s, al, tenant, _ := a2Service(t)
+	cfg := &cirun.TrustConfig{ID: shared.NewID(), Name: "gitlab-all"}
+	s.noticeNewGroup(context.Background(), tenant, cfg, "team-a", "team-a/app", true)
+	m := a2Msg(t, al)
+	if m.Code != "ci.new_group_accepted" || m.Params["group"] != "team-a" || m.Params["project"] != "team-a/app" {
 		t.Errorf("message = %+v", m)
 	}
 }

@@ -107,10 +107,11 @@ func (s *Service) CreateTrustConfig(ctx context.Context, tenantID shared.ID, in 
 		c.CreatedBy = &uid
 	}
 	if c.Rules.AllRepositories {
-		// Safe defaults of an all-projects trust, which an administrator
-		// may turn off later by editing it: protected branches and tags
-		// only, and a notice when a new group asks.
-		c.Rules.RequireProtectedRef, c.Rules.NotifyNewGroups = true, true
+		// An all-projects trust tells the administrators when a project of
+		// a new group shows up. Protected branches only and holding new
+		// projects stay as the request sends them: blocking work is turned
+		// on by whoever needs it, never forced.
+		c.Rules.NotifyNewGroups = true
 	}
 	applySigningKeys(c, in, now)
 	c.Normalize()
@@ -151,10 +152,10 @@ func (s *Service) UpdateTrustConfig(ctx context.Context, tenantID, id shared.ID,
 		next.ManageScope = *in.ManageScope
 	}
 	if next.Rules.AllRepositories && !cur.Rules.AllRepositories {
-		// Switched to every project of the GitLab: the same safe defaults
-		// as a new all-projects configuration (protected refs only, a notice
-		// per new group), which a later edit may turn off.
-		next.Rules.RequireProtectedRef, next.Rules.NotifyNewGroups = true, true
+		// Switched to every project of the GitLab: a notice per new group,
+		// as for a new all-projects configuration, which a later edit may
+		// turn off. The other rules stay as the request sends them.
+		next.Rules.NotifyNewGroups = true
 	}
 	applySigningKeys(&next, in, s.now().UTC())
 	next.Normalize()
@@ -205,8 +206,12 @@ var ErrManageScopeForbidden = shared.NewDomainError("MANAGE_SCOPE_FORBIDDEN",
 	"adding the trusted repositories to scope needs the scope write permission; turn off Trust and add to scope or ask an administrator",
 	shared.ErrForbidden)
 
-// widensScope reports whether next claims a repository pattern cur did not.
+// widensScope reports whether next claims a repository pattern cur did not,
+// or starts adding the projects it accepts automatically to scope.
 func widensScope(cur, next *cirun.TrustConfig) bool {
+	if acceptsIntoScope(next) && !acceptsIntoScope(cur) {
+		return true
+	}
 	had := map[string]bool{}
 	for _, p := range cirun.ScopePatterns(cur) {
 		had[p] = true
@@ -217,6 +222,12 @@ func widensScope(cur, next *cirun.TrustConfig) bool {
 		}
 	}
 	return false
+}
+
+// acceptsIntoScope: the configuration adds every project it accepts
+// automatically to scope.
+func acceptsIntoScope(c *cirun.TrustConfig) bool {
+	return c.Enabled && c.ManageScope && c.Rules.AcceptsNewRepositories()
 }
 
 // DeleteTrustConfig removes a trust configuration (audited). Runs it

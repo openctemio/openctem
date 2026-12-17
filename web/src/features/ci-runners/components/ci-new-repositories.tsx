@@ -2,11 +2,14 @@
 
 /**
  * New repositories of a connection that accepts every project of its
- * self-managed GitLab (rules.all_repositories, api RFC-051): a project seen
- * for the first time is refused until an administrator approves it or its
- * top-level group. Approving a group trusts its name, and every current and
- * future project of it; blocking refuses at once and can be undone.
- * Decisions need a recent sign-in and are audited (the API enforces both).
+ * self-managed GitLab (rules.all_repositories, api RFC-051). By default a
+ * project seen for the first time is accepted automatically, bound to its
+ * project id and listed here with a Block button; a connection that holds new
+ * projects (rules.new_repositories hold) refuses it until an administrator
+ * approves it or its top-level group. Approving a group trusts its name, and
+ * every current and future project of it; blocking refuses at once and can be
+ * undone. Decisions need a recent sign-in and are audited (the API enforces
+ * both).
  */
 
 import { useState } from 'react'
@@ -81,20 +84,22 @@ export function CINewRepositories({
   if (isLoading || !data) return <Skeleton className="h-24 w-full" />
 
   const pending = data.pending ?? []
+  const accepted = data.accepted ?? []
   const blocked = data.blocked ?? []
+  const hold = data.new_repositories === 'hold'
   const approved = [...(data.approved_groups ?? []), ...(data.approved_projects ?? [])]
 
   return (
     <div className="space-y-4 text-sm" data-testid="ci-new-repos">
       <p className="text-muted-foreground">
-        {data.admit_new_repositories
+        {hold
           ? t(
-              'scans.ci.newRepos.admitted',
-              'Projects seen for the first time are accepted and listed here. Block any you do not trust.'
-            )
-          : t(
               'scans.ci.newRepos.description',
               'Jobs of a project seen for the first time are refused until you approve the project or its top-level group.'
+            )
+          : t(
+              'scans.ci.newRepos.acceptedDescription',
+              'Projects seen for the first time are accepted automatically, bound to their project id, and listed here. Block any you do not trust. To approve each new project first, turn on "Hold new projects until an administrator approves them" in the connection\'s rules.'
             )}
       </p>
       {data.list_full && (
@@ -106,13 +111,17 @@ export function CINewRepositories({
         </p>
       )}
 
-      {pending.length === 0 ? (
+      {pending.length === 0 && accepted.length === 0 ? (
         <EmptyState
           card={false}
-          title={t('scans.ci.newRepos.none', 'No project is waiting for approval')}
+          title={
+            hold
+              ? t('scans.ci.newRepos.none', 'No project is waiting for approval')
+              : t('scans.ci.newRepos.noneSeen', 'No new project has sent a job yet')
+          }
           data-testid="ci-new-repos-none"
         />
-      ) : (
+      ) : pending.length === 0 ? null : (
         <ul className="space-y-3" data-testid="ci-new-repos-groups">
           {pending.map((g) => (
             <li key={g.group} className="rounded-lg border" data-testid="ci-new-repos-group">
@@ -213,6 +222,46 @@ export function CINewRepositories({
         </ul>
       )}
 
+      {accepted.length > 0 && (
+        <section className="space-y-2" data-testid="ci-new-repos-accepted">
+          <h3 className="font-medium">
+            {t('scans.ci.newRepos.acceptedTitle', 'Accepted automatically')}
+          </h3>
+          <ul className="divide-y rounded-lg border">
+            {accepted.map((a) => (
+              <li
+                key={a.name}
+                className="flex flex-wrap items-center justify-between gap-2 p-3"
+                data-testid="ci-new-repos-accepted-project"
+              >
+                <div className="min-w-0 space-y-0.5">
+                  <p className="min-w-0 break-words font-mono" title={a.name}>
+                    <BreakText>{a.name ?? ''}</BreakText>
+                  </p>
+                  <p className="text-muted-foreground">
+                    {t('scans.ci.newRepos.count', '{count, plural, one {# job} other {# jobs}}', {
+                      count: a.count ?? 0,
+                    })}
+                    {', '}
+                    {t('scans.ci.newRepos.lastSeen', 'last')} <RelativeTime date={a.last_seen} />
+                  </p>
+                </div>
+                <GatedButton
+                  allowed={canWrite}
+                  reason={noWrite}
+                  size="sm"
+                  variant="ghost"
+                  disabled={isMutating}
+                  onClick={() => ask({ decision: 'block', kind: 'project', name: a.name ?? '' })}
+                >
+                  {t('scans.ci.newRepos.block', 'Block')}
+                </GatedButton>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {blocked.length > 0 && (
         <section className="space-y-2" data-testid="ci-new-repos-blocked">
           <h3 className="font-medium">{t('scans.ci.newRepos.blockedTitle', 'Blocked')}</h3>
@@ -288,12 +337,17 @@ export function CINewRepositories({
               : confirm?.decision === 'block'
                 ? t(
                     'scans.ci.newRepos.blockDesc',
-                    'Its jobs are refused at once. You can unblock it later.'
+                    'Its jobs are refused at once and it leaves your scope. You can unblock it later.'
                   )
-                : t(
-                    'scans.ci.newRepos.unblockDesc',
-                    'Its jobs wait for approval again; nothing is approved by unblocking.'
-                  )
+                : hold
+                  ? t(
+                      'scans.ci.newRepos.unblockDesc',
+                      'Its jobs wait for approval again; nothing is approved by unblocking.'
+                    )
+                  : t(
+                      'scans.ci.newRepos.unblockAcceptDesc',
+                      'Its next job is accepted automatically again, as a new project.'
+                    )
         }
         preview={
           confirm

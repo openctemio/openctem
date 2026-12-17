@@ -111,12 +111,14 @@ export function branchRules(
 }
 
 /**
- * The branch choices a provider supports, safest useful first. GitLab tokens say
- * whether a ref is protected; other tokens do not, and their pull request
- * builds run on the source branch, so every branch stays their default.
+ * The branch choices a provider supports, the default first. Every branch is
+ * the default everywhere: refusing work is something a person turns on, and a
+ * finding seen only on a feature branch stays out of exposure views anyway.
+ * GitLab tokens say whether a ref is protected, so GitLab also offers
+ * "Only protected branches" as the tighter choice.
  */
 export function branchChoices(provider: CIProvider): BranchChoice[] {
-  return provider === 'gitlab' ? ['protected', 'default', 'all'] : ['all', 'default']
+  return provider === 'gitlab' ? ['all', 'protected', 'default'] : ['all', 'default']
 }
 
 /** Where a pipeline's top-level configuration file is. */

@@ -178,10 +178,11 @@ function TrustConfigFields({
   const [signingKeys, setSigningKeys] = useState(config?.signing_keys ?? '')
   const traits = PROVIDER_TRAITS[provider]
   // "Every project on this GitLab" (rules.all_repositories): only for a
-  // self-managed GitLab. Turning it on asks first; new projects then wait for
-  // approval in the connection's New repositories tab.
+  // self-managed GitLab. Turning it on asks first; a new project is then
+  // accepted automatically and listed in the connection's New repositories
+  // tab, unless "Hold new projects" (rules.new_repositories hold) is on.
   const [allRepos, setAllRepos] = useState(!!config?.rules?.all_repositories)
-  const [admitNew, setAdmitNew] = useState(!!config?.rules?.admit_new_repositories)
+  const [holdNew, setHoldNew] = useState(config?.rules?.new_repositories === 'hold')
   const [notifyNew, setNotifyNew] = useState(
     config?.rules?.all_repositories ? !!config.rules.notify_new_groups : true
   )
@@ -240,7 +241,7 @@ function TrustConfigFields({
       ...(allProjects
         ? {
             all_repositories: true,
-            admit_new_repositories: admitNew,
+            new_repositories: holdNew ? 'hold' : 'accept',
             notify_new_groups: notifyNew,
           }
         : {}),
@@ -284,7 +285,7 @@ function TrustConfigFields({
       !!config?.rules?.events?.length ||
       !!config?.rules?.workflow_refs?.length ||
       !!config?.rules?.allow_fork_pull_requests ||
-      !!config?.rules?.admit_new_repositories ||
+      config?.rules?.new_repositories === 'hold' ||
       !!(config?.rules as RulesWithRunCap | undefined)?.max_runs_per_hour
   )
   const wholeGroup =
@@ -454,10 +455,15 @@ function TrustConfigFields({
       )}
       {allProjects && (
         <p className="rounded-md border p-3 text-sm" data-testid="ci-trust-all-projects">
-          {t(
-            'scans.ci.trust.allProjectsOn',
-            'Every project on this GitLab can use this connection, including personal projects any of its users can create. A project seen for the first time waits in New repositories until you approve it or its group. Owners and repositories below are optional: they hold what you approved.'
-          )}
+          {holdNew
+            ? t(
+                'scans.ci.trust.allProjectsOnHold',
+                'Every project on this GitLab can use this connection, including personal projects any of its users can create. A project seen for the first time waits in New repositories until you approve it or its group. Owners and repositories below are optional: they hold what you approved.'
+              )
+            : t(
+                'scans.ci.trust.allProjectsOnAccept',
+                'Every project on this GitLab can use this connection, including personal projects any of its users can create. A project seen for the first time is accepted automatically and listed in New repositories, where you can block it or its group. Owners and repositories below are optional: they hold what you approved by hand.'
+              )}
         </p>
       )}
       <ConfirmDialog
@@ -465,14 +471,13 @@ function TrustConfigFields({
         onOpenChange={(o) => !o && setConfirmAll(false)}
         title={t('scans.ci.trust.allProjectsConfirmTitle', 'Accept every project on this GitLab?')}
         desc={t(
-          'scans.ci.trust.allProjectsConfirmDesc',
-          'Any user of this GitLab can create a project. Jobs of a project seen for the first time are refused until you approve it, or its group, in New repositories. Protected branches and tags only, and a notice when a new group appears, are turned on; you can change them after saving.'
+          'scans.ci.trust.allProjectsConfirmAccept',
+          'Any user of this GitLab can create a project. A project seen for the first time is accepted automatically, bound to its project id, and listed in New repositories, where you can block it. To approve each new project first, turn on "Hold new projects until an administrator approves them" under More rules. A notice when a new group appears is turned on; you can change it after saving.'
         )}
         confirmText={t('scans.ci.trust.allProjectsConfirm', 'Accept every project')}
         handleConfirm={() => {
           setConfirmAll(false)
           setAllRepos(true)
-          setProtectedRef(true)
           setNotifyNew(true)
         }}
       />
@@ -591,13 +596,13 @@ function TrustConfigFields({
           {allProjects && (
             <>
               <SwitchRow
-                id="ci-admit-new"
+                id="ci-hold-new"
                 label={t(
-                  'scans.ci.trust.admitNew',
-                  'Accept jobs of new projects before approval (not added to scope until approved)'
+                  'scans.ci.trust.holdNew',
+                  'Hold new projects until an administrator approves them'
                 )}
-                checked={admitNew}
-                onChange={setAdmitNew}
+                checked={holdNew}
+                onChange={setHoldNew}
               />
               <SwitchRow
                 id="ci-notify-new"

@@ -109,7 +109,7 @@ export function CISetupWizard({
   const [repoChoice, setRepoChoice] = useState<RepoChoice>('group')
   const [groups, setGroups] = useState<string[]>([])
   const [projects, setProjects] = useState<string[]>([])
-  const [branchChoice, setBranchChoice] = useState<BranchChoice>('protected')
+  const [branchChoice, setBranchChoice] = useState<BranchChoice>('all')
   const [defaultBranch, setDefaultBranch] = useState('main')
   const [created, setCreated] = useState<CITrustConfig | null>(null)
   // True when an existing configuration already admits the projects and the
@@ -466,15 +466,15 @@ export function CISetupWizard({
                   </p>
                 )}
                 {wholeGroup && branch === 'all' && (
-                  <Alert data-testid="ci-connect-all-branches">
-                    <TriangleAlert />
-                    <AlertDescription>
-                      {t(
-                        'scans.ci.connect.allBranchesWarning',
-                        'Anyone who can push a branch to a project in this group can then send results. Keep "Only protected branches" unless merge requests must be checked.'
-                      )}
-                    </AlertDescription>
-                  </Alert>
+                  <p
+                    className="text-xs text-muted-foreground"
+                    data-testid="ci-connect-all-branches"
+                  >
+                    {t(
+                      'scans.ci.connect.allBranchesHint',
+                      'Merge requests and feature branches are checked too. A finding seen only on such a branch stays out of your exposure views until a main or protected branch sees it. Choose "Only protected branches" to refuse jobs on other branches.'
+                    )}
+                  </p>
                 )}
               </fieldset>
 
