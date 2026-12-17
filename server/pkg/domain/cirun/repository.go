@@ -27,6 +27,16 @@ var (
 		shared.ErrConflict)
 )
 
+// BuiltinVerdictReader tells whether the gate judged an organization's
+// pipelines under the built-in mode (BuiltinGatePolicy).
+type BuiltinVerdictReader interface {
+	// GateJudgedUnderBuiltin reports whether the tenant has a run verdict on
+	// record judged in enforce mode that may have come from the built-in
+	// policy: its policy source is not the organization's own policy (only
+	// that policy sets every field). Tenant-scoped.
+	GateJudgedUnderBuiltin(ctx context.Context, tenantID shared.ID) (bool, error)
+}
+
 // Repository persists CI trust, runs, gate policies and overrides. Every
 // method but the token and replay lookups is tenant-scoped.
 type Repository interface {
