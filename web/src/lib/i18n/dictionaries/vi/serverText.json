@@ -546,6 +546,8 @@
   "serverText.settings.easm_loosened.title": "Giám sát bề mặt tấn công đã được nới lỏng",
   "serverText.settings.pentest_loosened.body": "{who} đã thay đổi cài đặt kiểm thử xâm nhập (giới hạn TLP của hệ thống theo dõi hoặc việc ủy quyền trước khi kiểm thử).",
   "serverText.settings.pentest_loosened.title": "Chính sách kiểm thử xâm nhập đã được nới lỏng",
+  "serverText.settings.proof_to_close_lowered.body": "{who} đã giảm mức bằng chứng cần có khi một người tự đóng phát hiện.",
+  "serverText.settings.proof_to_close_lowered.title": "Đã giảm bằng chứng cần để đóng",
   "serverText.settings.scan_approval_lowered.body": "{who} đã thay đổi phê duyệt quét từ {from_mode} sang {to_mode} (ít lượt quét phải chờ người phê duyệt hơn).",
   "serverText.settings.scan_approval_lowered.title": "Phê duyệt quét đã được hạ xuống",
   "serverText.settings.scan_approval_mode.off": "tắt",
