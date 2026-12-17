@@ -166,7 +166,7 @@ type verificationPlanInput struct {
 	RetestReason    string
 	CoverageMode    string
 	// Closure is the organization's closing policy; it decides only when
-	// CoverageMode is enforce (an empty mode reads as review).
+	// CoverageMode is enforce (an empty mode reads as auto).
 	Closure  tenantdom.ClosureSettings
 	Evidence resolveEvidence
 	CallerID shared.ID
@@ -366,10 +366,14 @@ func (s *VulnerabilityService) GetVerificationPlan(ctx context.Context, tenantID
 		PriorityClass: priorityClassString(f), IsKEV: f.IsInKEV(), CoverageMode: s.coverageAutoResolveMode,
 	}
 	in.CallerID, _ = shared.IDFromString(callerID)
-	if in.CoverageMode == "enforce" && s.closureSettings != nil {
-		// A read failure leaves the empty policy: review.
-		if cs, err := s.closureSettings.GetClosureSettings(ctx, tid.String()); err == nil && cs != nil {
-			in.Closure = *cs
+	if in.CoverageMode == "enforce" {
+		// No reader, or a read failure: review (an empty policy now reads
+		// auto, research note 549 OD-10, so it is not the fail-closed value).
+		in.Closure = tenantdom.ClosureSettings{Mode: tenantdom.ClosingModeReview}
+		if s.closureSettings != nil {
+			if cs, err := s.closureSettings.GetClosureSettings(ctx, tid.String()); err == nil && cs != nil {
+				in.Closure = *cs
+			}
 		}
 	}
 	if !f.AssetID().IsZero() && s.assetRepo != nil {
