@@ -22,6 +22,10 @@ vi.mock('@/features/findings/api/use-findings-api', () => ({
   updateFindingApprovalSettings: vi.fn(),
 }))
 const scanMode: { data?: { mode: string } } = {}
+// The second-approver row has its own test.
+vi.mock('@/features/organization/components/second-approver-row', () => ({
+  SecondApproverRow: () => null,
+}))
 vi.mock('@/lib/api/scan-approval-hooks', () => ({
   useScanGovernance: () => scanMode,
 }))

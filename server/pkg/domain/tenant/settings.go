@@ -298,6 +298,13 @@ type SecuritySettings struct {
 	// first).
 	ToolHTTPUserAgent     string `json:"tool_http_user_agent,omitempty"`
 	ForbidToolInsecureTLS bool   `json:"forbid_tool_insecure_tls,omitempty"`
+	// HighRiskSecondApprover: a high-risk automation version, and an AI
+	// knowledge source or document version, go live only once a second
+	// person approves them. Off by default (owner decision 2026-12-17,
+	// research note 549 OD-7): the publisher's re-verification and the audit
+	// record stand alone. The prompt-injection quarantine and the secret
+	// refusal of AI knowledge apply either way.
+	HighRiskSecondApprover bool `json:"high_risk_second_approver,omitempty"`
 	// ToolHTTPHeaders are the organization's scan identification headers:
 	// free names and values its sensors' tools send to targets, merged with
 	// the platform's layer (docs/architecture/scan-identification.md).
