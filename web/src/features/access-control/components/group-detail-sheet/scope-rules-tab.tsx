@@ -358,6 +358,7 @@ export function ScopeRulesTab({ groupId }: ScopeRulesTabProps) {
       <ScopeRuleDialog
         open={dialogOpen}
         onOpenChange={setDialogOpen}
+        groupId={groupId}
         isSubmitting={isCreating}
         onSubmit={handleCreate}
       />
