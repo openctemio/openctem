@@ -2059,8 +2059,12 @@ func newFindingImportService(cfg *config.Config, repos *Repositories, svc *Servi
 	}
 	if svc.ActiveGate != nil {
 		// Recon directories: the organization's scope decides which hosts
-		// are its own; the rest wait for review.
+		// are its own; the rest join the inventory as discovered, or wait
+		// for review when the organization keeps that gate.
 		imp.SetScopeCover(svc.ActiveGate)
+	}
+	if svc.Tenant != nil {
+		imp.SetScopeSettings(svc.Tenant)
 	}
 	if svc.ImportMapping != nil {
 		imp.SetMappingResolver(svc.ImportMapping)

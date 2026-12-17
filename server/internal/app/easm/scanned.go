@@ -68,7 +68,15 @@ type ScanStamper struct {
 	// programs assigns new assets a program covers to its group, so the
 	// program's researchers see what their scan found.
 	programs ProgramAssigner
+	// settings reads the tenant's "Review discovered assets first" switch
+	// for the names a person brought (HoldImportCandidates); nil holds them.
+	settings ScopeJoinSettings
 }
+
+// SetSettings wires the tenant's scope settings: names a person pasted or
+// imported that no scope entry covers join the inventory as discovered
+// unless the tenant keeps the review gate (review_before_inventory).
+func (s *ScanStamper) SetSettings(r ScopeJoinSettings) { s.settings = r }
 
 // SetProgramAssigner wires the program data scope.
 func (s *ScanStamper) SetProgramAssigner(p ProgramAssigner) { s.programs = p }
@@ -222,13 +230,35 @@ func (s *ScanStamper) StampScanned(ctx context.Context, tenantID shared.ID, asse
 	return nil
 }
 
-// HoldImportCandidates gives the new internet-facing assets an import
-// created, whose scope the organization did not confirm, a candidate record
-// (ingest.ImportCandidateHolder). A person's decision or an existing record
-// is never touched.
+// HoldImportCandidates records the new internet-facing assets a person
+// brought (a pasted group list, an imported recon bundle) whose names no
+// scope entry covers (ingest.ImportCandidateHolder). It follows the tenant's
+// "Review discovered assets first" switch, as discovery does: off (the
+// default) they join the inventory as discovered, passive only (the active
+// gate still refuses every probe until a scope entry covers them); on, or
+// when the setting cannot be read, they are held as candidates outside the
+// inventory. A person's decision or an existing record is never touched.
 func (s *ScanStamper) HoldImportCandidates(ctx context.Context, tenantID shared.ID, assets []ingest.ScannedAsset) error {
 	defer s.linkChildren(ctx, tenantID)
-	return s.holdUnsolicited(ctx, tenantID, assets)
+	state := attribution.StateCandidate
+	if !ReviewBeforeInventory(ctx, s.settings, tenantID) {
+		state = attribution.StateDiscovered
+	}
+	return s.recordNew(ctx, tenantID, assets, state)
+}
+
+// ReviewBeforeInventory reports whether the tenant keeps the review gate
+// for names outside its scope. No reader, or a read that fails, keeps it
+// (fail closed: the names wait for a person).
+func ReviewBeforeInventory(ctx context.Context, r ScopeJoinSettings, tenantID shared.ID) bool {
+	if r == nil {
+		return true
+	}
+	ss, err := r.GetScopeSettings(ctx, tenantID.String())
+	if err != nil || ss == nil {
+		return true
+	}
+	return ss.ReviewBeforeInventory
 }
 
 func (s *ScanStamper) linkChildren(ctx context.Context, tenantID shared.ID) {
@@ -281,6 +311,12 @@ func splitSharedFrontEnds(fresh []string, byID map[string]ingest.ScannedAsset) (
 // report a candidate record: hidden from the inventory and never probed
 // until a person decides.
 func (s *ScanStamper) holdUnsolicited(ctx context.Context, tenantID shared.ID, assets []ingest.ScannedAsset) error {
+	return s.recordNew(ctx, tenantID, assets, attribution.StateCandidate)
+}
+
+// recordNew gives each new internet-facing asset without a record the
+// automatic state given.
+func (s *ScanStamper) recordNew(ctx context.Context, tenantID shared.ID, assets []ingest.ScannedAsset, state attribution.State) error {
 	var ids []string
 	for _, a := range assets {
 		if a.Created && heldForReviewOnCreate(a.Type.Type, a.Type.SubType) {
@@ -298,7 +334,7 @@ func (s *ScanStamper) holdUnsolicited(ctx context.Context, tenantID shared.ID, a
 		if _, has := records[id]; has {
 			continue
 		}
-		if err := s.store.SaveAutomatic(ctx, tenantID, id, attribution.Decision{State: attribution.StateCandidate}); err != nil {
+		if err := s.store.SaveAutomatic(ctx, tenantID, id, attribution.Decision{State: state}); err != nil {
 			return err
 		}
 	}

@@ -1361,6 +1361,7 @@
   "findings.importHistory.title": "Import history",
   "findings.importResults.assets": "Assets",
   "findings.importResults.candidates": "Hosts outside your scope",
+  "findings.importResults.candidatesDiscoveredNote": "{count, plural, one {# host is} other {# hosts are}} outside your scope. They joined the inventory as discovered and get passive checks only until a scope entry covers them.",
   "findings.importResults.candidatesNote": "{count, plural, one {# host is} other {# hosts are}} outside your scope. They wait for review, are never scanned, and their findings are tagged candidate.",
   "findings.importResults.close": "Close",
   "findings.importResults.components": "Components",
