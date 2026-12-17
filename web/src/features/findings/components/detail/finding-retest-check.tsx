@@ -15,8 +15,10 @@
  * HTTP assertion. "Retest now" and the proof of fix re-run it on a sensor.
  * Reading needs findings:read; attaching, editing and removing need
  * findings:retest_checks:write; approving an intrusive check needs scope
- * approval rights and a recent sign-in. The API is the authority; the
- * permission checks here only hide actions it would refuse.
+ * approval rights (and a second person when the organization's scan
+ * approval asks for one) and the re-verification its step-up policy asks.
+ * The API is the authority; the permission checks here only hide actions it
+ * would refuse.
  */
 
 import { useState } from 'react'
@@ -260,7 +262,7 @@ function SavedCheck({ check, findingId }: { check: RetestCheck; findingId: strin
               ? toDisplayText(err.message, 300)
               : t(
                   'findings.retestCheck.approveConflictDesc',
-                  'A second person must approve the version you wrote, or the check needs no approval.'
+                  "Your organization's scan approval asks a second person to approve this check, or the check needs no approval."
                 ),
           }
         )
@@ -416,7 +418,7 @@ function HowChecksWork() {
         <li>
           {t(
             'findings.retestCheck.howApproval',
-            'Intrusive (T2) checks need approval by a second person with scope approval rights. Editing a check resets its approval and calibration.'
+            "Intrusive (T2) checks run once someone with scope approval rights approves them. The organization's scan approval decides whether that may be the author (Off, or On when no rule catches the check) or must be a second person (Strict). Editing a check resets its approval and calibration."
           )}
         </li>
         <li>
