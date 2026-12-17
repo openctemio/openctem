@@ -30,8 +30,10 @@ const (
 // INGEST_COVERAGE_AUTO_RESOLVE stays the ceiling: when it is off or dry_run
 // nothing closes, whatever the mode.
 type ClosureSettings struct {
-	// Mode: empty means review (organizations created before the setting
-	// existed); new organizations start in auto.
+	// Mode: empty (never saved) means auto, as for a new organization
+	// (owner decision 2026-12-17, research note 549 F9/OD-10); critical,
+	// P0 and KEV findings a plain scan no longer sees still wait for a
+	// person unless CriticalAutoClose. A saved mode is kept.
 	Mode ClosingMode `json:"mode,omitempty"`
 	// CriticalAutoClose lets a plain covered scan close critical, P0 and KEV
 	// findings in auto mode. Off by default; only the owner may turn it on.
@@ -60,10 +62,10 @@ func (s ClosureSettings) Validate() error {
 	return fmt.Errorf("%w: mode must be auto, review or off", shared.ErrValidation)
 }
 
-// EffectiveMode returns the mode, review when unset.
+// EffectiveMode returns the mode, auto when never saved.
 func (s ClosureSettings) EffectiveMode() ClosingMode {
 	if s.Mode == "" {
-		return ClosingModeReview
+		return ClosingModeAuto
 	}
 	return s.Mode
 }
