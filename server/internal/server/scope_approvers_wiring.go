@@ -8,6 +8,7 @@ import (
 
 	"github.com/openctemio/openctem/server/internal/app/auth"
 	"github.com/openctemio/openctem/server/internal/app/finding"
+	retestcheckapp "github.com/openctemio/openctem/server/internal/app/retestcheck"
 	scangovapp "github.com/openctemio/openctem/server/internal/app/scangov"
 	"github.com/openctemio/openctem/server/internal/app/scanpolicy"
 	scopeapp "github.com/openctemio/openctem/server/internal/app/scope"
@@ -180,6 +181,16 @@ func wireScanGovernance(svc *Services, repos *Repositories, log *logger.Logger) 
 		svc.ScanGovernance.SetScans(svc.Scan)
 		svc.ScanGovernance.SetScanLister(svc.Scan)
 		svc.Scan.SetApprovalGate(svc.ScanGovernance, repos.ScanApproval)
+	}
+	// Intrusive retest checks follow the same scan approval: under Off the
+	// author approves their own check, under On the rules decide, under
+	// Strict a second person.
+	if svc.RetestCheck != nil {
+		var assets retestcheckapp.AssetReader
+		if repos.Asset != nil {
+			assets = repos.Asset
+		}
+		svc.RetestCheck.SetScanApproval(svc.ScanGovernance, assets)
 	}
 }
 

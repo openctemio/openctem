@@ -18,9 +18,9 @@ template library**, plus two pieces of state the platform owns:
 | `kind` | `nuclei` (written or picked from the library) or `http_assertion` (a declarative request + matchers, compiled to a nuclei template by the platform) |
 | `owns_template` | the template was created for this check; editing the check edits it, removing the check deletes it when nothing else uses it. A library template picked for a finding is never edited from the finding |
 | `tier`, `tier_reason` | T0 / T1 / T2 from the content-pack classifier; T2 = state-changing, out-of-band or high-volume |
-| `approved_digest`, `approved_by` | a second person's approval of an intrusive (T2) check, bound to the exact content digest |
+| `approved_digest`, `approved_by` | the approval of an intrusive (T2) check, bound to the exact content digest (who may give it: [Approval](#approval-of-intrusive-checks)) |
 | `calibrated_digest`, `calibrated_at` | the content digest that **matched the finding once** |
-| `author_id` | who wrote the current version (cannot approve it) |
+| `author_id` | who wrote the current version (cannot approve it when a second person is asked for) |
 
 Table `finding_retest_checks`, one row per finding (`UNIQUE (tenant_id,
 finding_id)`); composite foreign keys `(finding_id, tenant_id)` and
@@ -62,7 +62,7 @@ reported with; the asset, target and active-probe gate rules are unchanged
 (the target is always the server-computed origin of the finding's asset).
 Before anything is recorded the retest is refused when:
 
-- the check's current version is T2 and not approved by a second person;
+- the check's current version is T2 and not approved (see below);
 - its template is not an active nuclei template or no longer passes validation;
 - its template version awaits approval for sensors (organizations with a job
   signer and a template approval count);
@@ -101,6 +101,27 @@ never match cannot close a finding. Editing the content resets approval and
 calibration. The rest follows [continuous retest](continuous-retest.md)
 (auto-resolve setting, regression reopen, evidence kept, cooldown and caps).
 
+## Approval of intrusive checks
+
+An intrusive (T2) check runs only once its current version is approved, and
+who may approve follows the organization's scan approval, as intrusive scope
+entries do (`Service.Approve`, `approvalRule` in
+`internal/app/retestcheck/service.go`):
+
+| Scan approval | Who approves an intrusive check |
+|---|---|
+| Off (the default) | anyone with `scope:approve`, the author of the version included: the author approves and so runs their own check |
+| On | the organization's scan approval rules decide, read with the facts of a scan of intensity intrusive, tool `nuclei`, one target, the finding's asset tags, criticality and crown-jewel flag, and the approver as requester: a check no blocking rule catches is approved like under Off; a check a rule catches needs a second person |
+| Strict | a second person, never the author of the version or of the template's content |
+
+Without the scan approval wired, or when it cannot be read, a second person
+is asked (fail closed). Saving a check never approves it: the author still
+calls Approve. The route keeps `scope:approve` and the re-verification the
+organization's step-up policy asks for. The approval is audited
+(`finding.retest_check_approved`) with `rule = scan_approval`, the mode as
+`policy`, `second_person`, `decided_alone` (the author approved their own
+version) and the rule that asked for a second person (`matched_rule_id`).
+
 ## API
 
 | Route | Permission |
@@ -125,7 +146,7 @@ Retest history entries carry `retest_check_id` and `check_digest`.
 |---|---|
 | Run code on a sensor | validator refuses code-class templates; the sensor checks content again; the digest is signed |
 | Point a check at a third party | server-computed target; target-bound rules; active-probe gate; sensor web scope and forwarder; no OOB |
-| Intrusive or high-volume check | T2 needs a second person's approval (step-up), bound to the digest; request-volume cap of the validator |
+| Intrusive or high-volume check | T2 needs an approval bound to the digest, by a second person when the organization's scan approval asks for one (Strict, or an On rule that catches it); `scope:approve` and the step-up policy's re-verification always; request-volume cap of the validator |
 | Close a finding with a check that never matches | calibration rule; provenance on every attempt; the risk-tier resolve gate still applies |
 | Edit after approval or calibration | both are bound to the digest and reset on change; the signer ledger needs the new digest |
 | Cross-tenant use | tenant-scoped queries, composite foreign keys, per-tenant ledger; 404 |
