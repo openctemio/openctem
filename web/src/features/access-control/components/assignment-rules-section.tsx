@@ -58,6 +58,7 @@ import { Can, useCanMutate } from '@/lib/permissions'
 import { SEVERITY_LEVELS } from '@/lib/severity'
 import { ConfirmDialog } from '@/components/confirm-dialog'
 import { useTranslation } from '@/context/i18n-provider'
+import { RuleSuggestions } from '@/features/shared/components/rule-suggestions'
 
 type FilterType = 'all' | 'active' | 'inactive'
 
@@ -574,6 +575,19 @@ export function AssignmentRulesSection({ frame }: SectionProps) {
           </DialogHeader>
 
           <DialogBody className="grid gap-4">
+            {/* A new rule starts from the suggestions; Use fills the name and
+                conditions, the person picks the team. */}
+            <RuleSuggestions<{ conditions: Record<string, string[]> }>
+              kind="assignment"
+              enabled={createDialogOpen}
+              onUse={(sg, text) =>
+                setCreateForm((f) => ({
+                  ...f,
+                  name: text.slice(0, 200),
+                  conditions: { ...sg.rule.conditions },
+                }))
+              }
+            />
             <div className="space-y-4">
               <div className="space-y-2">
                 <Label htmlFor="rule-name">{t('org.assignmentRules.name', 'Name')}</Label>

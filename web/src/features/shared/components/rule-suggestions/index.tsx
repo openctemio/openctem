@@ -23,7 +23,8 @@ import { get } from '@/lib/api/client'
 import { cn } from '@/lib/utils'
 
 /** The rule kinds with suggestions (one API route each). */
-export type RuleSuggestionKind = 'scan-approval' | 'group-scope' | 'license-policy'
+export type RuleSuggestionKind =
+  'scan-approval' | 'group-scope' | 'license-policy' | 'scan-window' | 'sla-policy' | 'assignment'
 
 export interface RuleSuggestion<R = unknown> {
   id: string
