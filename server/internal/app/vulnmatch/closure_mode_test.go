@@ -45,7 +45,7 @@ func TestReconcile_VersionChangeClosesUnderClosingMode(t *testing.T) {
 	}{
 		{"off", tenant.ClosureSettings{Mode: tenant.ClosingModeOff}, false, 0, 0},
 		{"review", tenant.ClosureSettings{Mode: tenant.ClosingModeReview}, false, 0, 1},
-		{"unset mode is review", tenant.ClosureSettings{}, false, 0, 1},
+		{"unset mode (never saved) is auto", tenant.ClosureSettings{}, false, 1, 0},
 		{"no reader wired is review", tenant.ClosureSettings{}, true, 0, 1},
 		{"auto", tenant.ClosureSettings{Mode: tenant.ClosingModeAuto}, false, 1, 0},
 	}

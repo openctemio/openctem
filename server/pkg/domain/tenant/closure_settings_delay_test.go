@@ -7,7 +7,7 @@ import (
 
 func TestClosureSettings_ChooseWaitsOnLoosening(t *testing.T) {
 	now := time.Date(2026, 10, 30, 10, 0, 0, 0, time.UTC)
-	var s ClosureSettings // review
+	s := ClosureSettings{Mode: ClosingModeReview}
 
 	waits, err := s.Choose(ClosureSettings{Mode: ClosingModeAuto, CriticalAutoClose: true}, now)
 	if err != nil || !waits {
