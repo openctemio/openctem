@@ -120,8 +120,13 @@ func TestPolicyMatrix(t *testing.T) {
 		{"fp off, critical raised by the organization", Policy{Tiers: map[string]Tier{"false_positive.critical": TierSecurity}}, KindFalsePositive, critical, FPLevelOff, true, TierSecurity, 1, true},
 		{"fp off, organization cell peer for standard", Policy{Tiers: map[string]Tier{"false_positive.standard": TierPeer}}, KindFalsePositive, low, FPLevelOff, true, TierPeer, 1, false},
 
-		// Suppression rules: never single.
-		{"rule fp low", Policy{}, KindRuleFalsePositive, low, FPLevelOff, true, TierPeer, 1, false},
+		// Suppression rules follow the organization's level (research note
+		// 549 OD-6); unknown or "all" keeps the platform tiers.
+		{"rule fp low, level off", Policy{}, KindRuleFalsePositive, low, FPLevelOff, true, TierSingle, 0, false},
+		{"rule fp critical, level off", Policy{}, KindRuleFalsePositive, critical, FPLevelOff, true, TierSingle, 0, false},
+		{"rule fp critical, high_and_above", Policy{}, KindRuleFalsePositive, critical, FPLevelHighAndAbove, true, TierSecurity, 1, true},
+		{"rule fp low, level off, requester cannot approve", Policy{}, KindRuleFalsePositive, low, FPLevelOff, false, TierPeer, 1, false},
+		{"rule fp low, level all", Policy{}, KindRuleFalsePositive, low, FPLevelAll, true, TierPeer, 1, false},
 		{"rule fp high", Policy{}, KindRuleFalsePositive, high, "", true, TierSecurity, 1, true},
 		{"rule accept critical", Policy{}, KindRuleAccepted, critical, "", true, TierDual, 2, true},
 		{"rule fp critical relaxed to the floor", Policy{Tiers: map[string]Tier{"rule_false_positive.critical": TierPeer}}, KindRuleFalsePositive, critical, "", true, TierPeer, 1, false},
@@ -136,7 +141,7 @@ func TestPolicyMatrix(t *testing.T) {
 				t.Fatalf("tier=%s required=%d stepUp=%v, want %s/%d/%v (reasons %v)",
 					r.Tier, r.Required, r.StepUp, tc.wantTier, tc.wantReq, tc.stepUp, r.Reasons)
 			}
-			if r.Tier.Rank() < Floor(tc.kind, r.Class).Rank() {
+			if r.Tier.Rank() < Floor(tc.kind, r.Class).Rank() && !hasReason(r, ReasonRuleLevel) {
 				t.Fatalf("tier %s below floor %s", r.Tier, Floor(tc.kind, r.Class))
 			}
 		})
