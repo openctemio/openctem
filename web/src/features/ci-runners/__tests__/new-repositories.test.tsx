@@ -26,6 +26,7 @@ const config = {
 const now = new Date().toISOString()
 const listed = {
   all_repositories: true,
+  new_repositories: 'hold',
   pending: [
     {
       group: 'platform',
@@ -124,9 +125,51 @@ describe('CINewRepositories', () => {
   })
 
   it('says when nothing is waiting', () => {
-    state = { data: { all_repositories: true, pending: [], blocked: [] } }
+    state = { data: { all_repositories: true, new_repositories: 'hold', pending: [], blocked: [] } }
     render(<CINewRepositories config={config} canWrite onChanged={vi.fn()} />)
-    expect(screen.getByTestId('ci-new-repos-none')).toBeInTheDocument()
+    expect(screen.getByTestId('ci-new-repos-none')).toHaveTextContent(
+      'No project is waiting for approval'
+    )
+  })
+
+  it('lists projects accepted automatically with a Block button (the default)', async () => {
+    state = {
+      data: {
+        all_repositories: true,
+        new_repositories: 'accept',
+        pending: [],
+        accepted: [
+          { name: 'alice/tool', group: 'alice', count: 2, first_seen: now, last_seen: now },
+        ],
+        blocked: [],
+      },
+    }
+    render(<CINewRepositories config={config} canWrite onChanged={vi.fn()} />)
+    expect(screen.getByTestId('ci-new-repos')).toHaveTextContent('accepted automatically')
+    expect(screen.queryByTestId('ci-new-repos-none')).not.toBeInTheDocument()
+    const row = screen.getByTestId('ci-new-repos-accepted-project')
+    expect(row).toHaveTextContent('alice/tool')
+    expect(row).toHaveTextContent('2 jobs')
+    await userEvent.click(within(row).getByRole('button', { name: 'Block' }))
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent('leaves your scope')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Block' }))
+    await waitFor(() =>
+      expect(mockDecide).toHaveBeenCalledWith({
+        decision: 'block',
+        items: [{ kind: 'project', name: 'alice/tool' }],
+      })
+    )
+  })
+
+  it('says when no new project has run yet under accept', () => {
+    state = {
+      data: { all_repositories: true, new_repositories: 'accept', pending: [], blocked: [] },
+    }
+    render(<CINewRepositories config={config} canWrite onChanged={vi.fn()} />)
+    expect(screen.getByTestId('ci-new-repos-none')).toHaveTextContent(
+      'No new project has sent a job yet'
+    )
   })
 
   it('disables decisions for someone without CI write', () => {

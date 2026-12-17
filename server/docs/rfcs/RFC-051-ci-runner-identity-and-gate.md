@@ -75,12 +75,29 @@ Per tenant (`ci_trust_configs`, migration 001077):
 | `rules.refs` | Branches or tags (`main`, `release/*`, `refs/tags/v*`); for a pull request, its source branch |
 | `rules.environments`, `rules.events` | Optional allowlists of the deployment environment and the trigger event |
 | `rules.allow_fork_pull_requests` | Admit `pull_request_target`, `workflow_run`, `issue_comment` and `external_pull_request_event`, which run fork code with the base repository's identity. Off by default |
-| `rules.require_protected_ref` | Only protected branches and tags. GitLab: the `ref_protected` claim. GitHub tokens carry no such claim: the configuration must list `environments` and the job must run in one of them (environments whose deployment branch rules admit only protected refs); a GitHub configuration with the switch and no environments is refused |
+| `rules.require_protected_ref` | Off by default, never forced (amendment below). Only protected branches and tags. GitLab: the `ref_protected` claim. GitHub tokens carry no such claim: the configuration must list `environments` and the job must run in one of them (environments whose deployment branch rules admit only protected refs); a GitHub configuration with the switch and no environments is refused |
 | `rules.workflow_refs` | Optional: admit only jobs that run one of these pipeline definitions, `<path>@<ref>` (the path exact, the ref a pattern like `refs`). GitHub: the `job_workflow_ref` claim (`acme/security/.github/workflows/scan.yml@refs/heads/main`), so an organization can trust only its central reusable workflow, and a pull request that edits or adds a workflow file is refused (`workflow_not_allowed`). GitLab: the `ci_config_ref_uri` claim (`gitlab.example.com/grp/ci//scan.yml@refs/heads/main`). At most 20 entries. Other providers' tokens do not name the definition: the rule is refused when the configuration is saved, and a token without the claim is refused |
 | `default_branch` | The baseline branch when the platform does not know the repository's default branch yet. A pipeline cannot set it |
 | `rules.workspace_uuid` | Bitbucket only, required: the workspace's immutable id, compared with the token's `workspaceUuid` |
 | `key_source` | `fetch` (default): the issuer's discovery document and JWKS are fetched (section 4). `pasted`: tokens are verified with `signing_keys` only and nothing is ever fetched (section 3.2) |
 | `signing_keys` | The provider's public JWKS document as an administrator pasted it (migration `ci_trust_signing_keys`); with `signing_keys_updated_at` and `last_key_id` (the kid that verified the last admitted token) |
+
+Amendment (2026-12-17, blocking rules off by default): a rule that refuses
+work is turned on by whoever needs it, never by default. The server no longer
+forces `require_protected_ref` on an all-projects configuration (it saves what
+the request sends), and the setup wizard preselects every branch for GitLab;
+branch-only findings, baselines from counting branches and per-branch closing
+already keep unprotected branches from changing exposure. On an all-projects
+configuration (`rules.all_repositories`, self-managed GitLab) a project seen
+for the first time is accepted automatically (`rules.new_repositories`
+`accept`, the default): recorded as approved with the project id it was seen
+with (a later token with another id is refused), audited
+(`ci_trust_config.repository_auto_approved`), listed with a Block button and,
+when the configuration manages scope, added to scope as a repository entry
+(code scanning only). `hold` is the opt-in that refuses it until an
+administrator approves it. Existing connections are upgraded by a separate
+migration. Details: `docs/architecture/ci-runner-identity.md` ("Every project
+on this GitLab").
 
 A configuration must name at least one owner or repository: there is no "any
 repository" trust. Several configurations may exist; the first that admits the

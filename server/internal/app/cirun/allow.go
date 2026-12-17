@@ -28,31 +28,30 @@ const (
 var ErrAllowNotApplicable = fmt.Errorf("%w: only a pipeline definition or a branch or tag this configuration refused can be added", shared.ErrValidation)
 
 // ErrAllowRepositoryNotApproved refuses a one-click fix for a project an
-// all-projects configuration has not approved: such a configuration skips the
-// owner and repository rules, so any project of the instance can produce a
-// ref or pipeline-file refusal, and adding its value would widen the rules of
-// every approved project.
+// all-projects configuration that holds new projects has not approved: such
+// a configuration skips the owner and repository rules, so any project of
+// the instance can produce a ref or pipeline-file refusal, and an
+// administrator who chose to hold new projects approves the project first.
 var ErrAllowRepositoryNotApproved = fmt.Errorf("%w: approve the project first, then add its branch or pipeline file", shared.ErrValidation)
 
 // AllowRepositoryGate says whether a refusal's repository may have its value
-// added to cur: false when cur admits every project and the repository is
-// not approved on it. The all-projects approval state lives with that
-// feature, which sets the gate (SetAllowRepositoryGate); without one every
-// refusal's repository is accepted (a configuration naming its owners and
-// repositories already admitted this one).
+// added to cur: false when cur admits every project and would not admit this
+// one (blocked, or new while cur holds new projects). The all-projects
+// approval state lives with that feature, which sets the gate
+// (SetAllowRepositoryGate); without one every refusal's repository is
+// accepted (a configuration naming its owners and repositories already
+// admitted this one).
 type AllowRepositoryGate func(ctx context.Context, tenantID shared.ID, cur *cirun.TrustConfig, repository string) (bool, error)
 
 // SetAllowRepositoryGate wires the AllowRepositoryGate.
 func (s *Service) SetAllowRepositoryGate(g AllowRepositoryGate) { s.allowGate = g }
 
-// ApprovedRepositoryGate is the AllowRepositoryGate of the server: a
+// ApprovedRepositoryGate is the gate without a store of new repositories: a
 // configuration that names its owners and repositories already admitted the
 // refused token's project, so it passes; a configuration that admits every
-// project (rules.all_repositories) passes only a project it has approved
-// (its owner or repository lists name it, as an approval records it).
-// Pending, new and blocked projects are not approved, so one click never
-// adds a stranger's branch or pipeline file to the rules of every approved
-// project.
+// project passes a project an administrator approved (its owner or
+// repository lists name it), and any other project only when it accepts new
+// projects automatically.
 func ApprovedRepositoryGate(_ context.Context, _ shared.ID, cur *cirun.TrustConfig, repository string) (bool, error) {
 	if !cur.Rules.AllRepositories {
 		return true, nil
@@ -61,7 +60,41 @@ func ApprovedRepositoryGate(_ context.Context, _ shared.ID, cur *cirun.TrustConf
 	if repository == "" {
 		return false, nil
 	}
-	return cur.Rules.ApprovedRepository(cirun.Claims{Repository: repository}), nil
+	if cur.Rules.ApprovedRepository(cirun.Claims{Repository: repository}) {
+		return true, nil
+	}
+	return cur.Rules.AcceptsNewRepositories(), nil
+}
+
+// NewApprovedRepositoryGate is the AllowRepositoryGate of the server. On an
+// all-projects configuration a blocked project or group never passes (one
+// click must not undo a block); a project an administrator approved or one
+// accepted automatically passes; a project not seen yet passes when the
+// configuration accepts new projects (its next run is accepted anyway, so
+// the one-click fix for its refused branch works before it was ever
+// recorded), and is refused while the configuration holds new projects.
+func NewApprovedRepositoryGate(st cirun.NewRepositoryStore) AllowRepositoryGate {
+	return func(ctx context.Context, tenantID shared.ID, cur *cirun.TrustConfig, repository string) (bool, error) {
+		if !cur.Rules.AllRepositories {
+			return true, nil
+		}
+		repository = strings.ToLower(strings.TrimSpace(repository))
+		if repository == "" || !strings.Contains(repository, "/") {
+			return false, nil
+		}
+		group, _, _ := strings.Cut(repository, "/")
+		blocked, err := st.NewRepositoryBlocked(ctx, tenantID, cur.ID, group, repository)
+		if err != nil {
+			return false, fmt.Errorf("check blocked repository: %w", err)
+		}
+		if blocked {
+			return false, nil
+		}
+		if ok, err := ApprovedRepositoryGate(ctx, tenantID, cur, repository); err != nil || ok {
+			return ok, err
+		}
+		return st.RepositoryAccepted(ctx, tenantID, cur.ID, repository)
+	}
 }
 
 // Allowed is what a one-click fix added.

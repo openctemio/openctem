@@ -107,7 +107,7 @@ describe('Connect a CI provider', () => {
     )
   })
 
-  it('admits several GitLab groups with one configuration, protected branches by default', async () => {
+  it('admits several GitLab groups with one configuration, every branch by default', async () => {
     mockSave.mockResolvedValue({
       id: 'trust-g',
       provider: 'gitlab',
@@ -122,7 +122,7 @@ describe('Connect a CI provider', () => {
     expect(
       within(dialog).getByRole('radio', { name: /every project in these groups/i })
     ).toBeChecked()
-    expect(within(dialog).getByRole('radio', { name: /only protected branches/i })).toBeChecked()
+    expect(within(dialog).getByRole('radio', { name: /every branch/i })).toBeChecked()
     expect(within(dialog).getByText(/one configuration covers many groups/i)).toBeVisible()
     // The step says from the start that connecting also adds the named
     // projects to the scope, before the person confirms (UX-167), and why
@@ -142,14 +142,18 @@ describe('Connect a CI provider', () => {
     expect(body.issuer).toBe('https://gitlab.example.com')
     expect(body.rules.owners).toEqual(['acme'])
     expect(body.rules.repositories).toEqual(['beta/team/**'])
-    expect(body.rules.require_protected_ref).toBe(true)
+    expect(body.rules.require_protected_ref).toBe(false)
     expect(body.rules.refs).toEqual([])
     expect(await within(dialog).findByTestId('ci-setup-snippet')).toHaveTextContent('t-123')
   })
 
-  it('warns when a whole group is opened to every branch', async () => {
+  it('says what every branch means for a whole group, and offers protected branches', async () => {
     const dialog = await open()
     await userEvent.click(within(dialog).getByRole('button', { name: /next/i }))
+    expect(within(dialog).getByTestId('ci-connect-all-branches')).toHaveTextContent(
+      /stays out of your exposure views/i
+    )
+    await userEvent.click(within(dialog).getByRole('radio', { name: /only protected branches/i }))
     expect(within(dialog).queryByTestId('ci-connect-all-branches')).not.toBeInTheDocument()
     await userEvent.click(within(dialog).getByRole('radio', { name: /every branch/i }))
     expect(within(dialog).getByTestId('ci-connect-all-branches')).toBeVisible()

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  branchChoices,
   branchRules,
   privateRangesInConsole,
   causesApplied,
@@ -70,8 +71,15 @@ describe('repoRules', () => {
   })
 })
 
+describe('branchChoices', () => {
+  it('offers every branch first (the default) for every provider', () => {
+    expect(branchChoices('gitlab')).toEqual(['all', 'protected', 'default'])
+    expect(branchChoices('github')).toEqual(['all', 'default'])
+  })
+})
+
 describe('branchRules', () => {
-  it('defaults to protected refs and maps the other choices', () => {
+  it('maps each choice to its rules', () => {
     expect(branchRules('protected', 'main')).toEqual({ refs: [], require_protected_ref: true })
     expect(branchRules('default', 'develop')).toEqual({
       refs: ['develop'],

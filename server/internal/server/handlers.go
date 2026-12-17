@@ -2168,8 +2168,9 @@ func newCIRunService(cfg *config.Config, repos *Repositories, svc *Services, log
 	// All-projects trust configurations record new repositories here.
 	ciSvc.SetNewRepositoryStore(repos.CIRun)
 	// The one-click "allow" of a refusal needs the refusal's project to be
-	// approved on an all-projects configuration (review R2 of #4126).
-	ciSvc.SetAllowRepositoryGate(cirunapp.ApprovedRepositoryGate)
+	// approved, or accepted automatically, on an all-projects configuration
+	// that holds new projects, and never to be blocked (review R2 of #4126).
+	ciSvc.SetAllowRepositoryGate(cirunapp.NewApprovedRepositoryGate(repos.CIRun))
 	if svc.Suppression != nil {
 		ciSvc.SetSuppressionRules(svc.Suppression)
 	}
