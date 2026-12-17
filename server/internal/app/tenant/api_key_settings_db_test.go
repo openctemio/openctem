@@ -50,7 +50,7 @@ func (g *keyPolicyGate) RequireRecentAuth(context.Context, string) error { retur
 var errKeyPolicyStepUp = errors.New("step up required")
 
 // The organization's maximum API key lifetime against the real settings
-// table: 90 days by default; a shorter maximum needs no step-up and tells
+// table: the platform ceiling (365 days) by default; a shorter maximum needs no step-up and tells
 // nobody; a longer one is refused on an old sign-in (nothing saved), then
 // saved with a fresh one and every owner and administrator is told; the
 // platform ceiling is never exceeded. Requires DATABASE_URL.
