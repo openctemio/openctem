@@ -212,7 +212,7 @@
   "mcp.policy.saveFailed": "Could not save the policy",
   "mcp.policy.saved": "Policy saved. It applies to existing connections at once.",
   "mcp.policy.title": "Policy",
-  "mcp.policy.writeHint": "Off by default. The application asks for it only when it needs it, the member approves it, and nothing it writes is saved until a person confirms it in {product}.",
+  "mcp.policy.writeHint": "On by default; untick it to keep assistants from asking. The application asks for it only when it needs it, the member approves it, it acts only within that member's own permissions, and nothing it writes is saved until a person confirms it in {product}.",
   "mcp.publishers.add": "Add publisher",
   "mcp.publishers.addDesc": "Every member can then connect applications whose identity document is published on this host. Each person still approves what it may do.",
   "mcp.publishers.addTitle": "Approve a publisher",

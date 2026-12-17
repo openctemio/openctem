@@ -212,7 +212,7 @@
   "mcp.policy.saveFailed": "Không lưu được chính sách",
   "mcp.policy.saved": "Đã lưu chính sách. Chính sách áp dụng ngay cho các kết nối hiện có.",
   "mcp.policy.title": "Chính sách",
-  "mcp.policy.writeHint": "Tắt theo mặc định. Ứng dụng chỉ xin quyền này khi cần, thành viên phê duyệt, và mọi thứ ứng dụng ghi chỉ được lưu sau khi một người xác nhận trong {product}.",
+  "mcp.policy.writeHint": "Bật theo mặc định; bỏ chọn để trợ lý không xin quyền này. Ứng dụng chỉ xin quyền này khi cần, thành viên phê duyệt, ứng dụng chỉ hành động trong quyền hạn của chính thành viên đó, và mọi thứ ứng dụng ghi chỉ được lưu sau khi một người xác nhận trong {product}.",
   "mcp.publishers.add": "Thêm nhà phát hành",
   "mcp.publishers.addDesc": "Khi đó mọi thành viên có thể kết nối các ứng dụng có tài liệu định danh được phát hành trên máy chủ này. Mỗi người vẫn tự phê duyệt những gì ứng dụng được làm.",
   "mcp.publishers.addTitle": "Phê duyệt nhà phát hành",

@@ -28,7 +28,8 @@ var mcpHostRe = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-
 // MCPSettings is the organization's policy for AI applications that connect
 // to the MCP server (RFC-062 §8). The zero value is the default: MCP on,
 // only verified applications (registered by the organization or published
-// on a host in ClientHosts or the platform list), every read scope, oct_ keys
+// on a host in ClientHosts or the platform list), every scope (write scopes
+// included: each write still waits for the person's confirmation), oct_ keys
 // accepted, refresh for up to 90 days. Stored as "disabled" flags so a
 // tenant that never saved the section gets the defaults.
 type MCPSettings struct {
@@ -41,8 +42,7 @@ type MCPSettings struct {
 	// ClientHosts are host names whose Client ID Metadata Documents count
 	// as verified, in addition to the platform list.
 	ClientHosts []string `json:"client_hosts,omitempty"`
-	// Scopes the organization's members may grant; empty means every read
-	// scope.
+	// Scopes the organization's members may grant; empty means every scope.
 	Scopes []string `json:"scopes,omitempty"`
 	// APIKeysDisabled refuses oct_ keys on the MCP endpoint (they keep
 	// working on the REST API).
