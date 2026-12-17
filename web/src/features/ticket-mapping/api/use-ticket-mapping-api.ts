@@ -22,7 +22,7 @@ import type {
   ProjectMeta,
   Simulation,
   SpecChange,
-  MappingRow,
+  SuggestResult,
   ValidationIssue,
 } from '../types/ticket-mapping.types'
 
@@ -165,7 +165,10 @@ export const mappingApi = {
       version,
       target: { ...target, object_kind: '' },
     }),
-  suggest: (id: string) => post<{ rows: MappingRow[] }>(`${BASE}/${id}/suggest`, {}),
+  /** Suggestions for unmapped fields, and `spec` (the given one, else the
+   *  stored draft) fitted to the live create screen. Nothing is saved. */
+  suggest: (id: string, spec?: MappingSpec) =>
+    post<SuggestResult>(`${BASE}/${id}/suggest`, spec ? { spec } : {}),
   simulate: (
     id: string,
     input: {

@@ -34,6 +34,7 @@ import {
   useIssueTypes,
   useMappingCatalog,
 } from '../api/use-ticket-mapping-api'
+import { rememberFitNotes } from '../lib/mapping-utils'
 import type { ObjectKind } from '../types/ticket-mapping.types'
 
 /** A destination to start from (from the integration's issue types). */
@@ -101,6 +102,7 @@ export function CreateMappingDialog({ open, onOpenChange, initial }: Props) {
         preset: preset || undefined,
       })
       await invalidateMappings()
+      rememberFitNotes(res.mapping.profile.id, res.issues ?? [])
       toast.success(t('ticketMapping.create.created', 'Mapping created as a draft'))
       onOpenChange(false)
       reset()

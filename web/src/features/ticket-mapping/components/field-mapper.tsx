@@ -1,11 +1,12 @@
 'use client'
 
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import {
   ArrowLeft,
   ArrowLeftRight,
   ArrowRight,
   Asterisk,
+  Check,
   Calendar,
   Hash,
   List,
@@ -65,6 +66,12 @@ interface Props {
   issues?: ValidationIssue[]
   readOnly: boolean
   onSuggest?: () => void
+  /** A field the admin chose to map (from the problems list): the next
+   *  attribute picked on the left is connected to it. */
+  targetFieldId?: string | null
+  onTargetDone?: () => void
+  /** A row to bring into view (just added). */
+  focusRowId?: string | null
 }
 
 function FieldIcon({ field }: { field?: FieldMeta }) {
@@ -104,6 +111,9 @@ export function FieldMapper({
   issues,
   readOnly,
   onSuggest,
+  targetFieldId,
+  onTargetDone,
+  focusRowId,
 }: Props) {
   const { t } = useTranslation()
   const [attrQuery, setAttrQuery] = useState('')
@@ -128,9 +138,21 @@ export function FieldMapper({
       f.id.toLowerCase().includes(fieldQuery.toLowerCase())
   )
 
+  const targetField = targetFieldId ? fieldById.get(targetFieldId) : undefined
+
+  useEffect(() => {
+    if (!focusRowId) return
+    document.getElementById(`tm-row-${focusRowId}`)?.scrollIntoView?.({ block: 'center' })
+  }, [focusRowId])
+  useEffect(() => {
+    if (!targetFieldId) return
+    document.getElementById('tm-target-field')?.scrollIntoView?.({ block: 'center' })
+  }, [targetFieldId])
+
   const setRows = (rows: MappingRow[]) => onChange({ ...spec, fields: rows })
+  // Any change to a suggested row is the admin's decision: it stops being a suggestion.
   const updateRow = (id: string, patch: Partial<MappingRow>) =>
-    setRows(spec.fields.map((r) => (r.id === id ? { ...r, ...patch } : r)))
+    setRows(spec.fields.map((r) => (r.id === id ? { ...r, ...patch, suggested: false } : r)))
 
   const connect = (attrPath: string, field: FieldMeta) => {
     const attr = attrByPath.get(attrPath)
@@ -185,7 +207,15 @@ export function FieldMapper({
                   aria-selected={pickedAttr === a.path}
                   draggable={!readOnly}
                   onDragStart={(e) => e.dataTransfer.setData('text/x-openctem-attr', a.path)}
-                  onClick={() => !readOnly && setPickedAttr(pickedAttr === a.path ? null : a.path)}
+                  onClick={() => {
+                    if (readOnly) return
+                    if (targetField) {
+                      connect(a.path, targetField)
+                      onTargetDone?.()
+                      return
+                    }
+                    setPickedAttr(pickedAttr === a.path ? null : a.path)
+                  }}
                   className={cn(
                     'flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-start text-sm hover:bg-muted',
                     pickedAttr === a.path && 'bg-primary/10 ring-1 ring-primary'
@@ -304,6 +334,36 @@ export function FieldMapper({
         </section>
       </div>
 
+      {targetField && !readOnly && (
+        <div
+          id="tm-target-field"
+          className="flex flex-wrap items-center gap-2 rounded-md border border-primary/40 bg-primary/5 p-3 text-sm"
+          role="status"
+        >
+          <span className="min-w-0 flex-1">
+            {t(
+              'ticketMapping.fix.pickSource',
+              'Map "{field}": pick a {product} attribute in the list above, or use a template.',
+              { field: targetField.name }
+            )}
+          </span>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              addTemplateRow(targetField)
+              onTargetDone?.()
+            }}
+          >
+            <Wand2 className="me-1 h-4 w-4" aria-hidden />
+            {t('ticketMapping.fields.addTemplate', 'Template row')}
+          </Button>
+          <Button variant="ghost" size="sm" onClick={() => onTargetDone?.()}>
+            {t('ticketMapping.common.cancel', 'Cancel')}
+          </Button>
+        </div>
+      )}
+
       {missing.length > 0 && (
         <div
           className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm"
@@ -360,6 +420,9 @@ export function FieldMapper({
                 onChange={(patch) => updateRow(r.id, patch)}
                 onRemove={() => setRows(spec.fields.filter((x) => x.id !== r.id))}
                 onEditTransform={() => setEditing(r)}
+                onAccept={() =>
+                  setRows(spec.fields.map((x) => (x.id === r.id ? { ...x, suggested: false } : x)))
+                }
               />
             ))}
           </ul>
@@ -390,6 +453,7 @@ interface RowProps {
   onChange: (patch: Partial<MappingRow>) => void
   onRemove: () => void
   onEditTransform: () => void
+  onAccept: () => void
 }
 
 function MappingRowCard({
@@ -401,6 +465,7 @@ function MappingRowCard({
   onChange,
   onRemove,
   onEditTransform,
+  onAccept,
 }: RowProps) {
   const { t, locale } = useTranslation()
   const attr = row.source.attr
@@ -426,7 +491,30 @@ function MappingRowCard({
     })
 
   return (
-    <li className={cn('rounded-lg border p-3 2xl:max-w-4xl', hasError && 'border-destructive')}>
+    <li
+      id={`tm-row-${row.id}`}
+      className={cn('rounded-lg border p-3 2xl:max-w-4xl', hasError && 'border-destructive')}
+    >
+      {row.suggested && (
+        <div className="mb-2 flex flex-wrap items-center gap-2 text-xs">
+          <Badge variant="secondary" className="gap-1">
+            <Sparkles className="h-3 w-3" aria-hidden />
+            {t('ticketMapping.fields.suggestedBadge', 'Suggested')}
+          </Badge>
+          <span className="text-muted-foreground">
+            {t(
+              'ticketMapping.fields.suggestedHint',
+              'Filled in from the field name. Check it, then accept or change it.'
+            )}
+          </span>
+          {!readOnly && (
+            <Button variant="outline" size="sm" onClick={onAccept}>
+              <Check className="me-1 h-3 w-3" aria-hidden />
+              {t('ticketMapping.fields.accept', 'Accept')}
+            </Button>
+          )}
+        </div>
+      )}
       {/* The row is capped like a settings form from 1536 px, its frame
           included: on a wide screen the transform and remove buttons end the
           row beside the Jira field, never mid-way along a wider frame. Below
@@ -705,19 +793,25 @@ function MappingRowCard({
             )}
           </Badge>
         )}
-        {(issues ?? []).map((i, idx) => (
-          <span
-            key={idx}
-            className={cn(
-              'rounded px-1.5 py-0.5',
-              i.severity === 'error'
-                ? 'bg-destructive/10 text-destructive'
-                : 'bg-warning/10 text-warning'
-            )}
-          >
-            {issueText(t, locale, i)}
-          </span>
-        ))}
+        {(issues ?? [])
+          // The badge above already says a row is suggested.
+          .filter((i) => i.code !== 'suggested_row')
+          .map((i, idx) => (
+            <span
+              key={idx}
+              className={cn(
+                'rounded px-1.5 py-0.5',
+                // A border carries the state colour; the text keeps AA contrast.
+                i.severity === 'error'
+                  ? 'border border-destructive/50 text-destructive'
+                  : i.severity === 'warning'
+                    ? 'border border-warning/60 text-foreground'
+                    : 'bg-muted text-muted-foreground'
+              )}
+            >
+              {issueText(t, locale, i)}
+            </span>
+          ))}
       </div>
     </li>
   )
