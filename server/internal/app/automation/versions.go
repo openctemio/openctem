@@ -273,6 +273,28 @@ func (s *WorkflowService) Rollback(ctx context.Context, in PublishInput, version
 		fmt.Sprintf("rolled back to version %d", old.Version))
 }
 
+// SecondApproverPolicy says whether the organization asks a second person
+// to approve high-risk automation versions
+// (tenantdom.SecuritySettings.HighRiskSecondApprover, off by default; owner
+// decision 2026-12-17, research note 549 OD-7).
+type SecondApproverPolicy interface {
+	HighRiskSecondApprover(ctx context.Context, tenantID shared.ID) bool
+}
+
+// SetSecondApproverPolicy wires the organization's switch. Without it a
+// high-risk version waits for a second person, as before (fail closed).
+func (s *WorkflowService) SetSecondApproverPolicy(p SecondApproverPolicy) { s.secondApprover = p }
+
+// needsSecondApprover reports whether a version of class goes live only once
+// a second person approves it: a high-risk version, when the organization
+// asks for one. Publishing it still needs the re-verification of its class.
+func (s *WorkflowService) needsSecondApprover(ctx context.Context, tenantID shared.ID, class automationdom.RiskClass) bool {
+	if !class.NeedsSecondApprover() {
+		return false
+	}
+	return s.secondApprover == nil || s.secondApprover.HighRiskSecondApprover(ctx, tenantID)
+}
+
 // requireStepUp checks the caller re-authenticated recently (fail closed
 // without a gate).
 func (s *WorkflowService) requireStepUp(ctx context.Context, userID shared.ID) error {
@@ -310,7 +332,8 @@ func (s *WorkflowService) publishDefinition(ctx context.Context, in PublishInput
 	if err := s.versions.RetirePending(ctx, tenantID, w.ID); err != nil {
 		return nil, err
 	}
-	if v.RiskClass.NeedsSecondApprover() {
+	needsSecond := s.needsSecondApprover(ctx, tenantID, v.RiskClass)
+	if needsSecond {
 		if err := s.versions.Create(ctx, v); err != nil {
 			return nil, err
 		}
@@ -323,7 +346,7 @@ func (s *WorkflowService) publishDefinition(ctx context.Context, in PublishInput
 			WithMetadata("digest", v.Digest).WithMetadata("risk_class", string(v.RiskClass)).
 			WithSeverity(audit.SeverityMedium)
 	}
-	if v.RiskClass.NeedsSecondApprover() {
+	if needsSecond {
 		s.logAudit(ctx, actx, event(audit.ActionWorkflowPublishRequested,
 			fmt.Sprintf("Automation '%s' version %d (%s risk) waits for a second person to approve it", w.Name, v.Version, v.RiskClass)))
 		return &PublishResult{Version: v, Live: false}, nil
