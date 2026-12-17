@@ -344,6 +344,12 @@ bearer-key sunset, §7).
 > `allow_advisory_evidence` (default off). Review:
 > `/api/v1/sensors/quarantined-results` (list, get, approve, reject). Details:
 > [architecture/sensor-result-binding.md](../architecture/sensor-result-binding.md).
+>
+> **Amendment (2026-12-17, blocking rules off by default).** A tenant with no
+> policy row applies the unsolicited reports of its own trusted sensors
+> (`warn`, with the limits, audit and metric) and quarantines every other
+> sensor's (New, shared, another tenant's). Saving `quarantine` holds every
+> sensor's reports; a saved mode is kept as saved.
 
 #### 5.3.1 Amendment (2026-10-31): bound results stay inside the job's targets
 

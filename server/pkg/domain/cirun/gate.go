@@ -181,11 +181,29 @@ type GatePolicy struct {
 	UpdatedAt time.Time
 }
 
-// DefaultGatePolicy is the built-in policy: new findings of high severity
-// or above, or on the KEV list, fail; secrets always fail.
+// DefaultGatePolicy is the built-in policy of an organization whose
+// pipelines the gate already judged: new findings of high severity or
+// above, or on the KEV list, fail; secrets always fail. See
+// BuiltinGatePolicy for an organization the gate never judged.
 func DefaultGatePolicy() GatePolicy {
 	return GatePolicy{ScopeType: ScopeDefault, Enabled: true, Mode: ModeEnforce, FailOnSeverity: "high",
 		NewFindingsOnly: true, FailOnKEV: true, AllowRepoPolicy: true, BaselineOnFirstRun: true, BaselineSecretsBlock: true, Fields: slices.Clone(PolicyFields)}
+}
+
+// BuiltinGatePolicy is the built-in policy of an organization. A rule that
+// fails pipelines is turned on by whoever needs it, never by default: an
+// organization with no gate verdict on record that the built-in mode may
+// have decided (judged false) gets it in warn mode (every reason is reported
+// as "would fail" and the run passes). An organization whose pipelines the
+// gate already judged under the built-in mode keeps enforce (judged true):
+// switching it silently would let through merges that are blocked today. A
+// saved policy's mode always wins over either.
+func BuiltinGatePolicy(judged bool) GatePolicy {
+	p := DefaultGatePolicy()
+	if !judged {
+		p.Mode = ModeWarn
+	}
+	return p
 }
 
 // Validate checks a policy. Every error wraps shared.ErrValidation.

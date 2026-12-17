@@ -130,6 +130,9 @@ type DispositionRepository interface {
 	CountEligibleApprovers(ctx context.Context, tenantID shared.ID, perms []string) (int, error)
 	// IsTenantOwner reports whether the user is an active owner.
 	IsTenantOwner(ctx context.Context, tenantID, userID shared.ID) (bool, error)
+	// IsAssetOwner reports whether the user owns the asset of the tenant
+	// (a primary or secondary owner, directly or through a group).
+	IsAssetOwner(ctx context.Context, tenantID, assetID, userID shared.ID) (bool, error)
 	// RecentMemberRemoval answers the latest member suspension, removal,
 	// offboarding or membership expiry in the tenant after since (nil: none).
 	RecentMemberRemoval(ctx context.Context, tenantID shared.ID, since time.Time) (*time.Time, error)

@@ -23,6 +23,7 @@ import (
 	"github.com/openctemio/openctem/server/internal/app/aiknowledge"
 	dashfactsapp "github.com/openctemio/openctem/server/internal/app/dashboard/facts"
 	"github.com/openctemio/openctem/server/internal/app/finding"
+	"github.com/openctemio/openctem/server/internal/app/rulesuggest"
 	scmappsvc "github.com/openctemio/openctem/server/internal/app/scmapp"
 	"github.com/openctemio/openctem/server/internal/infra/scm/githubapp"
 
@@ -1197,6 +1198,17 @@ func NewHandlers(deps *HandlerDeps) routes.Handlers {
 	if svc.SensorPairing != nil {
 		handlers.AdminSharedSensor = handler.NewAdminSharedSensorHandler(svc.SensorPairing, adminConsoleSvc, log)
 	}
+	// Suggested rules for the add-rule forms (read-only).
+	if svc.Tenant != nil {
+		var ds handler.DataScopeEnforcer
+		if svc.DataScope != nil {
+			ds = svc.DataScope
+		}
+		suggestStore := postgres.NewRuleSuggestionRepository(deps.DB)
+		suggest := rulesuggest.NewService(suggestStore, svc.Tenant, repos.AccessControl)
+		suggest.SetMoreKinds(suggestStore, repos.ScanWindowPolicy, repos.SLA, repos.AccessControl)
+		handlers.RuleSuggestion = handler.NewRuleSuggestionHandler(suggest, ds, log)
+	}
 	// Scan approval governance (RFC-073): settings, requests, the inbox and
 	// the scan list badge.
 	if svc.ScanGovernance != nil {
@@ -2049,8 +2061,12 @@ func newFindingImportService(cfg *config.Config, repos *Repositories, svc *Servi
 	}
 	if svc.ActiveGate != nil {
 		// Recon directories: the organization's scope decides which hosts
-		// are its own; the rest wait for review.
+		// are its own; the rest join the inventory as discovered, or wait
+		// for review when the organization keeps that gate.
 		imp.SetScopeCover(svc.ActiveGate)
+	}
+	if svc.Tenant != nil {
+		imp.SetScopeSettings(svc.Tenant)
 	}
 	if svc.ImportMapping != nil {
 		imp.SetMappingResolver(svc.ImportMapping)
@@ -2168,8 +2184,12 @@ func newCIRunService(cfg *config.Config, repos *Repositories, svc *Services, log
 	// All-projects trust configurations record new repositories here.
 	ciSvc.SetNewRepositoryStore(repos.CIRun)
 	// The one-click "allow" of a refusal needs the refusal's project to be
-	// approved on an all-projects configuration (review R2 of #4126).
-	ciSvc.SetAllowRepositoryGate(cirunapp.ApprovedRepositoryGate)
+	// approved, or accepted automatically, on an all-projects configuration
+	// that holds new projects, and never to be blocked (review R2 of #4126).
+	ciSvc.SetAllowRepositoryGate(cirunapp.NewApprovedRepositoryGate(repos.CIRun))
+	// The built-in gate policy is warn until the gate judged the
+	// organization's pipelines under its enforce mode.
+	ciSvc.SetBuiltinVerdicts(repos.CIRun)
 	if svc.Suppression != nil {
 		ciSvc.SetSuppressionRules(svc.Suppression)
 	}

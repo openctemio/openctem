@@ -1,8 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { SWRConfig } from 'swr'
 
 const updateLicensePolicy = vi.fn()
+const apiGet = vi.hoisted(() => vi.fn())
+vi.mock('@/lib/api/client', async (orig) => ({
+  ...(await orig<typeof import('@/lib/api/client')>()),
+  get: apiGet,
+}))
 vi.mock('../api', async (orig) => ({
   ...(await orig<typeof import('../api')>()),
   updateLicensePolicy: (...a: unknown[]) => updateLicensePolicy(...a),
@@ -18,7 +24,11 @@ globalThis.ResizeObserver ??= class {
   disconnect() {}
 } as unknown as typeof ResizeObserver
 
-beforeEach(() => updateLicensePolicy.mockReset())
+beforeEach(() => {
+  updateLicensePolicy.mockReset()
+  apiGet.mockReset()
+  apiGet.mockResolvedValue({ kind: 'license-policy', suggestions: [] })
+})
 
 describe('license rule match', () => {
   it('accepts SPDX ids, WITH exceptions and categories', () => {
@@ -114,5 +124,39 @@ describe('license policy form', () => {
     expect(
       (screen.getByLabelText('License or category, rule 1') as HTMLInputElement).disabled
     ).toBe(true)
+  })
+})
+
+describe('license policy suggestions', () => {
+  it('Add rule offers suggested rules; Use fills the new row', async () => {
+    apiGet.mockResolvedValue({
+      kind: 'license-policy',
+      suggestions: [
+        {
+          id: 'data.license.gpl-3.0-only',
+          source: 'data',
+          tighten: false,
+          text: 'licensePolicy.reviewLicense',
+          params: { license: 'GPL-3.0-only', count: '4', category: 'copyleft' },
+          rule: { match: 'GPL-3.0-only', action: 'review' },
+        },
+      ],
+    })
+    // Its own cache: earlier tests read an empty list for the same route.
+    render(
+      <SWRConfig value={{ provider: () => new Map() }}>
+        <LicensePolicyForm initial={{ enabled: true }} formId="lp4" canEdit />
+      </SWRConfig>
+    )
+    expect(apiGet).not.toHaveBeenCalled()
+    await userEvent.click(screen.getByRole('button', { name: 'Add rule' }))
+    await userEvent.click(
+      await screen.findByRole('button', {
+        name: 'Use: Review packages under GPL-3.0-only (4 in use)',
+      })
+    )
+    expect(screen.getByLabelText('License or category, rule 1')).toHaveValue('GPL-3.0-only')
+    expect(screen.queryByLabelText('License or category, rule 2')).toBeNull()
+    expect(updateLicensePolicy).not.toHaveBeenCalled()
   })
 })

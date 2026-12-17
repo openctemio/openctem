@@ -125,6 +125,14 @@ function GatePolicySection({ canWrite }: { canWrite: boolean }) {
                         'Built-in default: no organization policy is set.'
                       )}
                 </p>
+                {!tenantPolicy && data?.default?.mode === 'warn' && (
+                  <p className="text-sm text-muted-foreground" data-testid="ci-gate-builtin-warn">
+                    {t(
+                      'scans.ci.gatePolicy.builtInWarn',
+                      'Pipelines are not failed yet: the gate reports what would fail and lets them pass. To fail them, set the organization policy with mode Enforce.'
+                    )}
+                  </p>
+                )}
                 {shown && (
                   <div className="text-sm">
                     <PolicySummary p={shown} />
@@ -137,7 +145,9 @@ function GatePolicySection({ canWrite }: { canWrite: boolean }) {
                 size="sm"
                 variant="outline"
                 className="shrink-0 self-start"
-                onClick={() => setEditing(tenantPolicy ?? { scope_type: 'tenant' })}
+                onClick={() =>
+                  setEditing(tenantPolicy ?? { scope_type: 'tenant', mode: data?.default?.mode })
+                }
               >
                 {tenantPolicy
                   ? t('scans.ci.edit', 'Edit')

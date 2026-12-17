@@ -526,12 +526,14 @@ type PairingApproveRequest struct {
 	// REPAIR_NOT_ACKNOWLEDGED. A re-pair ignores name, type, zone_ids and
 	// grant_profile: the sensor keeps its registration and grant.
 	RepairSensorID string `json:"repair_sensor_id"`
-	// Trusted makes the new sensor Trusted for active scanning at once.
-	// Only for a request that attached to this organization's console code
-	// (view.trust_eligible), a profile without credentials or push ingest
-	// (internal-network-scanner, easm-external, scan-connector), and an
-	// approver with sensors:grant:widen; else 400 TRUST_NOT_ALLOWED or 403.
-	// Audited and notified like a promotion.
+	// Trusted makes the new sensor Trusted at once (active scanning, or for
+	// a collector its asset reports). Only for a request that attached to
+	// this organization's console code (view.trust_eligible), a profile
+	// without credentials (internal-network-scanner, easm-external,
+	// scan-connector, ai-worker, collector), and an approver with
+	// sensors:grant:widen; else 400 TRUST_NOT_ALLOWED or 403. The console
+	// ticks it by default for those profiles. Audited and notified like a
+	// promotion.
 	Trusted bool `json:"trusted"`
 	// Ranges are the private networks the sensor scans (CIDRs, addresses or
 	// a-b ranges inside 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 or

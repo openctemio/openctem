@@ -274,3 +274,26 @@ policy injected, with a project bot token, once per revision
 (`gate_job_retried_revision`); the approval mode on GitLab; the merge
 request note naming the role ("the security team"), never a value.
 
+
+## 10. Amendment: the built-in policy warns until an organization is judged (2026-12-17)
+
+A rule that fails pipelines is turned on by whoever needs it, never by
+default. The built-in gate policy (`cirun.BuiltinGatePolicy`) keeps its
+thresholds (new findings of high severity and above, KEV, live secrets) but
+its mode is **warn** for an organization with no verdict on record that the
+built-in enforce mode may have decided: every reason, the fail-closed ones
+included (no results, a failed capability, too many findings), is reported as
+"would fail" and the run passes. An organization whose pipelines already got
+an enforce verdict not taken from its own saved policy
+(`GateJudgedUnderBuiltin`: a run verdict with `policy.mode = enforce` and
+`policy.source` other than `tenant`) keeps **enforce**: switching it silently
+would let through merges that are blocked today. A warn verdict never counts,
+so an organization on the warn default stays on it; runs are kept 400 days.
+A saved mode (organization, business unit or repository policy) always wins,
+and the verdicts are not read when the organization's own policy sets the
+mode. Without the reader, or when reading fails, the mode is enforce (never a
+silent switch to warn). Re-judging a run (section 9) uses its snapshot, so a
+stored verdict keeps the mode it was judged with. A new policy whose mode is
+left out starts from the organization's built-in mode. The Gate tab shows the
+built-in mode and, under warn, one sentence saying pipelines are not failed
+yet and how to enforce (Scanning > CI/CD > Gate > Set policy, mode Enforce).

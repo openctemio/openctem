@@ -10,7 +10,8 @@ package scope
 // CreateTarget's own decision (their step-up and approval rights, the
 // organization's approval mode), so it is in effect at once only where a
 // person adding it by hand would get that too. Only a caller who may change
-// scope creates entries (MayCreate). Patterns the trust no longer claims are
+// scope creates entries (MayCreate), or the platform for a project an
+// all-projects trust accepted automatically (Actor.Automatic). Patterns the trust no longer claims are
 // unlinked, and a ci_trust entry with no link left is retired. An entry a
 // person deleted is never created again for the same link
 // (TargetRemovedAt). A verified pipeline run under a pattern is recorded on
@@ -57,7 +58,10 @@ type CITrustScope struct {
 	Actor Actor
 	// MayCreate: the user may change scope (attack_surface:scope:write), so
 	// missing entries are created; otherwise only existing equal entries
-	// are linked.
+	// are linked. With an Automatic actor (a project an all-projects trust
+	// accepted automatically, on a trust a person with scope write set to
+	// add its repositories to scope) entries are created as the platform,
+	// under the organization's approval rules.
 	MayCreate bool
 }
 
@@ -131,7 +135,7 @@ func (s *Service) SyncCITrust(ctx context.Context, tenantID shared.ID, in CITrus
 // notifyCITrustAdded tells the administrators which entries a trust added,
 // as any widening by a person is told.
 func (s *Service) notifyCITrustAdded(ctx context.Context, tenantID shared.ID, in CITrustScope, out []scopedom.CITrustSyncOutcome) {
-	if in.Actor.system() {
+	if in.Actor.system() && !in.Actor.Automatic {
 		return
 	}
 	var added []string
@@ -166,7 +170,7 @@ func (s *Service) ensureCITrustEntry(ctx context.Context, tenantID shared.ID, in
 	if existing != nil {
 		return link(existing.ID, scopedom.CITrustLinked)
 	}
-	if !in.MayCreate || in.Actor.system() {
+	if !in.MayCreate || (in.Actor.system() && !in.Actor.Automatic) {
 		o.Action, o.Err = scopedom.CITrustRefused, scopedom.ErrCITrustNoScopeWrite
 		return o, nil
 	}

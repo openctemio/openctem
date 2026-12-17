@@ -40,13 +40,17 @@ type PasteLine struct {
 
 // PasteResult says what a pasted list matched and did.
 type PasteResult struct {
-	Lines    int `json:"lines"`
-	Matched  int `json:"matched"`
-	Added    int `json:"added"`
-	Created  int `json:"created"`
-	Outside  int `json:"candidates"` // created outside the organization's scope
-	Skipped  int `json:"skipped"`    // named an asset the caller cannot reach
-	NotFound int `json:"not_found"`
+	Lines   int `json:"lines"`
+	Matched int `json:"matched"`
+	Added   int `json:"added"`
+	Created int `json:"created"`
+	Outside int `json:"candidates"` // created outside the organization's scope
+	// OutsideHeld: those wait for review outside the inventory (the
+	// organization keeps "Review discovered assets first"); false, they
+	// joined the inventory as discovered, passive only.
+	OutsideHeld bool `json:"candidates_held,omitempty"`
+	Skipped     int  `json:"skipped"` // named an asset the caller cannot reach
+	NotFound    int  `json:"not_found"`
 	// MissingSample lists the first values with no asset (at most 50).
 	MissingSample []PasteLine                   `json:"missing_sample"`
 	Rejected      []assetgroupdom.PasteRejected `json:"rejected"`
@@ -255,8 +259,10 @@ func addMissing(res *PasteResult, it assetgroupdom.PasteItem) {
 
 // createMissing creates the missing names of a paste through the scope
 // check: the names the organization's scope covers join the inventory; the
-// others are held as candidates (out of the inventory, never probed until a
-// person decides). An address range is never created.
+// others follow "Review discovered assets first": discovered in the
+// inventory by default, held as candidates when the organization keeps the
+// review gate. None is probed until a scope entry covers it. An address
+// range is never created.
 func (s *AssetGroupService) createMissing(ctx context.Context, tenantID shared.ID, missing []assetgroupdom.PasteItem, res *PasteResult) ([]CreatedPasteAsset, error) {
 	if s.paste.Create == nil {
 		return nil, fmt.Errorf("%w: creating assets from a list is not available", shared.ErrValidation)
@@ -318,9 +324,11 @@ func (s *AssetGroupService) createMissing(ctx context.Context, tenantID shared.I
 		if s.paste.HoldCandidates == nil {
 			return created, fmt.Errorf("created assets outside the scope could not be held for review")
 		}
-		if err := s.paste.HoldCandidates(ctx, tenantID, outside); err != nil {
+		held, err := s.paste.HoldCandidates(ctx, tenantID, outside)
+		if err != nil {
 			return created, fmt.Errorf("created assets outside the scope could not be held for review: %w", err)
 		}
+		res.OutsideHeld = held
 	}
 	return created, nil
 }

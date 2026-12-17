@@ -5,8 +5,8 @@
 // The check's content lives in the organization's template library (one
 // content system: versioned by content digest, approved for sensors as the
 // organization's policy says, signed on delivery). This package adds the
-// rules a check must pass (rules.go), approval of intrusive checks by a
-// second person, and calibration: a check proves a fix only after the same
+// rules a check must pass (rules.go), approval of intrusive checks as the
+// organization's scan approval says, and calibration: a check proves a fix only after the same
 // version matched the finding once.
 package retestcheck
 
@@ -20,8 +20,10 @@ import (
 	"time"
 
 	auditapp "github.com/openctemio/openctem/server/internal/app/audit"
+	"github.com/openctemio/openctem/server/pkg/domain/asset"
 	auditdom "github.com/openctemio/openctem/server/pkg/domain/audit"
 	dom "github.com/openctemio/openctem/server/pkg/domain/retestcheck"
+	"github.com/openctemio/openctem/server/pkg/domain/scangov"
 	"github.com/openctemio/openctem/server/pkg/domain/scannertemplate"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -61,14 +63,37 @@ type AuditLogger interface {
 	LogEvent(ctx context.Context, actx auditapp.AuditContext, event auditapp.AuditEvent) error
 }
 
+// ScanApproval applies the organization's scan approval (mode and rules) to
+// a scan's facts (*scangov.Service in internal/app/scangov).
+type ScanApproval interface {
+	Evaluate(ctx context.Context, tenantID shared.ID, f scangov.Facts, userID string) (scangov.Evaluation, error)
+}
+
+// AssetReader reads one asset of a tenant (the facts the scan approval
+// rules read about a check's target).
+type AssetReader interface {
+	GetByID(ctx context.Context, tenantID, id shared.ID) (*asset.Asset, error)
+}
+
 // Service manages retest checks.
 type Service struct {
-	repo      dom.Repository
-	findings  FindingReader
-	templates TemplateStore
-	audit     AuditLogger
-	now       func() time.Time
-	logger    *logger.Logger
+	repo         dom.Repository
+	findings     FindingReader
+	templates    TemplateStore
+	audit        AuditLogger
+	scanApproval ScanApproval
+	assets       AssetReader
+	now          func() time.Time
+	logger       *logger.Logger
+}
+
+// SetScanApproval wires the organization's scan approval, which decides
+// whether an intrusive check needs a person other than its author: Off
+// lets the author approve it, On lets the rules decide, Strict always asks
+// a second person. Without it every intrusive check needs a second person
+// (fail closed). assets may be nil (the rules then see no asset facts).
+func (s *Service) SetScanApproval(a ScanApproval, assets AssetReader) {
+	s.scanApproval, s.assets = a, assets
 }
 
 // NewService wires the service.
@@ -311,7 +336,15 @@ func (s *Service) Remove(ctx context.Context, actx auditapp.AuditContext, tenant
 }
 
 // Approve records actor's approval of the check's current version (an
-// intrusive check runs only once a second person approved it).
+// intrusive check runs only once its current version is approved). Who may
+// approve follows the organization's scan approval, as intrusive scope
+// entries do: under Off the author approves (and so runs) their own check;
+// under On the rules decide, and a check no rule catches is the author's
+// to approve; under Strict, or when a rule catches it, a second person
+// approves it, never the author of this version or of the template's
+// content. The route requires scope:approve and the re-verification the
+// organization's step-up policy asks for; every approval is audited with
+// the rule that applied.
 func (s *Service) Approve(ctx context.Context, actx auditapp.AuditContext, tenantID, findingID, actor shared.ID) (*View, error) {
 	v, err := s.Get(ctx, tenantID, findingID)
 	if err != nil {
@@ -323,19 +356,94 @@ func (s *Service) Approve(ctx context.Context, actx auditapp.AuditContext, tenan
 	if v.Check.Approved(v.Digest()) && v.Check.NeedsApproval() {
 		return v, nil
 	}
-	// Neither the person who attached this version nor the author of the
-	// template's content approves it.
-	if a := v.Template.ContentAuthorID; a != nil && *a == actor && v.Check.NeedsApproval() {
-		return nil, dom.ErrAuthorCannotApprove
+	if !v.Check.NeedsApproval() {
+		return nil, dom.ErrApprovalNotNeeded
 	}
-	if err := v.Check.Approve(actor, v.Digest(), s.now().UTC()); err != nil {
+	gov := s.approvalRule(ctx, tenantID, findingID, actor)
+	author := v.Check.AuthorID != nil && *v.Check.AuthorID == actor
+	if a := v.Template.ContentAuthorID; a != nil && *a == actor {
+		author = true
+	}
+	now := s.now().UTC()
+	if gov.secondPerson {
+		// Neither the person who attached this version nor the author of
+		// the template's content approves it.
+		if author {
+			return nil, dom.ErrAuthorCannotApprove
+		}
+		err = v.Check.Approve(actor, v.Digest(), now)
+	} else {
+		err = v.Check.ApproveAlone(actor, v.Digest(), now)
+	}
+	if err != nil {
 		return nil, err
 	}
 	if err := s.repo.Upsert(ctx, v.Check); err != nil {
 		return nil, err
 	}
-	s.auditEvent(ctx, actx, auditdom.ActionFindingRetestCheckApproved, v.Check, v.Template, "Retest check approved")
+	msg := "Retest check approved"
+	if author {
+		msg = "Retest check approved by its author: the organization's scan approval does not ask a second person for it"
+	}
+	s.auditEventWith(ctx, actx, auditdom.ActionFindingRetestCheckApproved, v.Check, v.Template, msg, map[string]any{
+		"rule":            "scan_approval",
+		"policy":          string(gov.mode),
+		"second_person":   gov.secondPerson,
+		"decided_alone":   author,
+		"matched_rule_id": gov.decisive,
+	})
 	return v, nil
+}
+
+// approvalDecision is how the organization's scan approval answers an
+// intrusive check: its mode, whether a person other than the author must
+// approve, and the rule that asked for one (On).
+type approvalDecision struct {
+	mode         scangov.Mode
+	secondPerson bool
+	decisive     string
+}
+
+// approvalRule evaluates the organization's scan approval for an intrusive
+// check on the finding, approved by actor. Not wired, or unreadable: a
+// second person (fail closed, mode strict).
+func (s *Service) approvalRule(ctx context.Context, tenantID, findingID, actor shared.ID) approvalDecision {
+	closed := approvalDecision{mode: scangov.ModeStrict, secondPerson: true}
+	if s.scanApproval == nil {
+		return closed
+	}
+	facts := scangov.Facts{IntensityTier: 2, Tools: []string{"nuclei"}, TargetCount: 1, WidestCIDRPrefix: -1,
+		SensorPlacement: "auto", At: s.now().UTC()}
+	if s.assets != nil {
+		f, err := s.findings.GetByID(ctx, tenantID, findingID)
+		if err != nil {
+			s.logger.Warn("retest check approval: read the finding", "error", logger.SanitizeError(err))
+			return closed
+		}
+		if id := f.AssetID(); !id.IsZero() {
+			a, err := s.assets.GetByID(ctx, tenantID, id)
+			if err != nil {
+				s.logger.Warn("retest check approval: read the asset", "error", logger.SanitizeError(err))
+				return closed
+			}
+			facts.AssetTags, facts.MaxCriticality, facts.CrownJewel = a.Tags(), string(a.Criticality()), a.IsCrownJewel()
+		}
+	}
+	ev, err := s.scanApproval.Evaluate(ctx, tenantID, facts, actor.String())
+	if err != nil {
+		s.logger.Warn("retest check approval: scan approval unreadable; a second person approves", "error", logger.SanitizeError(err))
+		return closed
+	}
+	d := approvalDecision{mode: ev.Mode.Normalized(), decisive: ev.Decisive}
+	switch d.mode {
+	case scangov.ModeOff:
+		d.secondPerson = false
+	case scangov.ModeOn:
+		d.secondPerson = ev.Required
+	default:
+		d.secondPerson = true
+	}
+	return d
 }
 
 // Runnable is a check ready to be sent with a retest.
@@ -421,6 +529,12 @@ func (s *Service) dropOwnedTemplate(ctx context.Context, tenantID, templateID sh
 func (s *Service) auditEvent(ctx context.Context, actx auditapp.AuditContext, action auditdom.Action,
 	c *dom.Check, t *scannertemplate.ScannerTemplate, msg string,
 ) {
+	s.auditEventWith(ctx, actx, action, c, t, msg, nil)
+}
+
+func (s *Service) auditEventWith(ctx context.Context, actx auditapp.AuditContext, action auditdom.Action,
+	c *dom.Check, t *scannertemplate.ScannerTemplate, msg string, extra map[string]any,
+) {
 	if s.audit == nil {
 		return
 	}
@@ -433,6 +547,9 @@ func (s *Service) auditEvent(ctx context.Context, actx auditapp.AuditContext, ac
 		WithMetadata("digest", t.ContentDigest()).
 		WithMetadata("kind", string(c.Kind)).
 		WithMetadata("tier", c.Tier)
+	for k, v := range extra {
+		event = event.WithMetadata(k, v)
+	}
 	if err := s.audit.LogEvent(ctx, actx, event); err != nil {
 		s.logger.Warn("failed to audit retest check", "finding_id", c.FindingID.String(), "error", err)
 	}

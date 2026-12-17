@@ -330,6 +330,8 @@ func TestRetestDB_NoMatchWithoutEndpointProofIsNotReproduced(t *testing.T) {
 func TestRetestDB_ConfirmedFixAwaitsAPersonUnlessAutoResolve(t *testing.T) {
 	fx := newFixture(t)
 	svc := fx.service()
+	// A saved "off" keeps every confirmed fix waiting for a person.
+	fx.autoResolve(false)
 	settle := func(f shared.ID, url string, status int) *retestdom.Retest {
 		t.Helper()
 		rt := fx.request(svc, f)
@@ -1061,5 +1063,36 @@ func TestRetestDB_DenialGapIsMeasuredAtCheckTime(t *testing.T) {
 	fx.exec(`UPDATE findings SET last_seen_at = NOW() - interval '2 hours', last_reopened_at = NULL WHERE id = $1`, f.String())
 	if got := settle(f, "60 minutes"); got.Outcome != retestdom.OutcomeInconclusive {
 		t.Fatalf("checks 30 minutes apart closed the finding: %s (%s)", got.Outcome, got.Reason)
+	}
+}
+
+// Never saved, auto_resolve follows the closing mode (research note 549,
+// F21): under auto a confirmed fix resolves the finding, under review it is
+// proposed in Ready to close and stays open.
+func TestRetestDB_NeverSavedAutoResolveFollowsClosingMode(t *testing.T) {
+	fx := newFixture(t)
+	svc := fx.service()
+	settle := func(f shared.ID, url string) *retestdom.Retest {
+		t.Helper()
+		rt := fx.request(svc, f)
+		fx.finishAttempt(rt.CheckCommandID, "not_detected", url, 200)
+		fx.finish(rt.ReachCommandID, "detected", "target answered")
+		svc.OnCommandFinished(context.Background(), fx.tenant, *rt.ReachCommandID)
+		return fx.retest(rt.ID)
+	}
+
+	// The fixture's organization never saved its retest settings; mode auto.
+	f := fx.newFinding(fx.newAsset("never.example.com"), "confirmed", "never-saved-1")
+	fx.exec(`UPDATE findings SET file_path = 'https://never.example.com/admin' WHERE id = $1`, f.String())
+	if got := settle(f, "https://never.example.com/admin"); got.ResultStatus != "resolved" {
+		t.Fatalf("never saved, mode auto: retest = %+v, want resolved", got)
+	}
+
+	fx.closingMode("review")
+	g := fx.newFinding(fx.newAsset("review.example.com"), "confirmed", "never-saved-2")
+	fx.exec(`UPDATE findings SET file_path = 'https://review.example.com/admin' WHERE id = $1`, g.String())
+	settle(g, "https://review.example.com/admin")
+	if status, _, _ := fx.findingState(g); status != "confirmed" {
+		t.Errorf("never saved, mode review: finding = %s, want confirmed (proposed, not closed)", status)
 	}
 }

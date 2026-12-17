@@ -34,11 +34,15 @@ import type {
   UpdateScopeRuleInput,
 } from '@/features/access-control/types'
 import { useTranslation } from '@/context/i18n-provider'
+import { RuleSuggestions } from '@/features/shared/components/rule-suggestions'
+import { Permission, usePermissions } from '@/lib/permissions'
 
 interface ScopeRuleDialogProps {
   open: boolean
   onOpenChange: (open: boolean) => void
   rule?: ScopeRule | null
+  /** The team the rule is added to: its suggested rules (add only). */
+  groupId?: string | null
   isSubmitting: boolean
   onSubmit: (data: CreateScopeRuleInput | UpdateScopeRuleInput) => Promise<void>
 }
@@ -47,10 +51,12 @@ export function ScopeRuleDialog({
   open,
   onOpenChange,
   rule,
+  groupId,
   isSubmitting,
   onSubmit,
 }: ScopeRuleDialogProps) {
   const { t } = useTranslation()
+  const { can } = usePermissions()
   const isEditing = !!rule
 
   const [name, setName] = useState('')
@@ -152,6 +158,26 @@ export function ScopeRuleDialog({
 
         <DialogBody>
           <div className="space-y-4 py-4">
+            {/* Adding a rule starts from the suggestions; Use fills this form. */}
+            <RuleSuggestions<{
+              rule_type: ScopeRuleType
+              match_tags?: string[]
+              match_logic?: MatchLogic
+              match_asset_group_ids?: string[]
+              ownership_type: OwnershipType
+            }>
+              kind="group-scope"
+              query={{ group_id: groupId ?? undefined }}
+              enabled={open && !isEditing && !!groupId && can(Permission.GroupsRead)}
+              onUse={(s, text) => {
+                setName(text.slice(0, 200))
+                setRuleType(s.rule.rule_type)
+                setMatchTags(s.rule.match_tags ?? [])
+                setMatchLogic(s.rule.match_logic ?? 'any')
+                setMatchAssetGroupIds(s.rule.match_asset_group_ids ?? [])
+                setOwnershipType(s.rule.ownership_type)
+              }}
+            />
             {/* Name */}
             <div className="space-y-2">
               <Label htmlFor="rule-name">{t('org.scopeRuleDialog.name', 'Name')}</Label>

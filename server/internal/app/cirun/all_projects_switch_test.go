@@ -10,8 +10,9 @@ import (
 )
 
 // Switching an existing GitLab connection to every project of its instance
-// gets the safe defaults of a new all-projects connection; a later edit may
-// turn them off; gitlab.com is refused; switching back needs a list.
+// turns on the new-group notice (a later edit may turn it off) and keeps the
+// other rules as the request sends them: protected refs only is never forced;
+// gitlab.com is refused; switching back needs a list.
 func TestUpdateTrustConfigSwitchToAllProjects(t *testing.T) {
 	tenant := shared.NewID()
 	repo := &keysRepo{}
@@ -28,8 +29,8 @@ func TestUpdateTrustConfigSwitchToAllProjects(t *testing.T) {
 	if err != nil {
 		t.Fatalf("switch on: %v", err)
 	}
-	if !got.Rules.AllRepositories || !got.Rules.RequireProtectedRef || !got.Rules.NotifyNewGroups {
-		t.Fatalf("switch on without the safe defaults: %+v", got.Rules)
+	if !got.Rules.AllRepositories || got.Rules.RequireProtectedRef || !got.Rules.NotifyNewGroups || got.Rules.HoldsNewRepositories() {
+		t.Fatalf("switch on: %+v", got.Rules)
 	}
 	if len(got.Rules.Owners) != 1 || got.Rules.Owners[0] != "acme" {
 		t.Fatalf("approved owners lost: %v", got.Rules.Owners)
@@ -55,6 +56,39 @@ func TestUpdateTrustConfigSwitchToAllProjects(t *testing.T) {
 	// Another tenant cannot switch it.
 	if _, err := svc.UpdateTrustConfig(ctx, shared.NewID(), c.ID, on, Actor{}); !errors.Is(err, shared.ErrNotFound) {
 		t.Fatalf("cross-tenant switch: %v", err)
+	}
+}
+
+// A new all-projects connection keeps what the request sends: every branch
+// unless protected refs only is asked for, new projects accepted unless
+// holding them is asked for. Only the new-group notice is set.
+func TestCreateTrustConfigAllProjectsKeepsRequest(t *testing.T) {
+	ctx := context.Background()
+	for _, c := range []struct {
+		name string
+		in   cirun.Rules
+		prot bool
+		hold bool
+	}{
+		{"defaults", cirun.Rules{AllRepositories: true}, false, false},
+		{"protected asked", cirun.Rules{AllRepositories: true, RequireProtectedRef: true}, true, false},
+		{"hold asked", cirun.Rules{AllRepositories: true, NewRepositories: "HOLD "}, false, true},
+		{"accept named", cirun.Rules{AllRepositories: true, NewRepositories: cirun.NewRepositoriesAccept}, false, false},
+	} {
+		svc := NewService(Deps{Repo: &keysRepo{}, Audit: &recordingAuditor{}}, Config{}, nil)
+		got, err := svc.CreateTrustConfig(ctx, shared.NewID(), TrustConfigInput{Name: "gl", Provider: "gitlab",
+			Issuer: "https://gitlab.example.com", Rules: c.in}, Actor{})
+		if err != nil {
+			t.Fatalf("%s: %v", c.name, err)
+		}
+		if got.Rules.RequireProtectedRef != c.prot || got.Rules.HoldsNewRepositories() != c.hold || !got.Rules.NotifyNewGroups {
+			t.Errorf("%s: %+v", c.name, got.Rules)
+		}
+	}
+	svc := NewService(Deps{Repo: &keysRepo{}, Audit: &recordingAuditor{}}, Config{}, nil)
+	if _, err := svc.CreateTrustConfig(ctx, shared.NewID(), TrustConfigInput{Name: "gl", Provider: "gitlab",
+		Issuer: "https://gitlab.example.com", Rules: cirun.Rules{AllRepositories: true, NewRepositories: "maybe"}}, Actor{}); !errors.Is(err, shared.ErrValidation) {
+		t.Fatalf("unknown new_repositories: %v", err)
 	}
 }
 

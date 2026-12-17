@@ -398,3 +398,29 @@ func TestTrustableAtApproval(t *testing.T) {
 		}
 	}
 }
+
+// A person's interactive approval may also trust a collector (its push
+// ingest only writes the organization's own reports in); profiles that
+// receive credentials, the CI runner and the endpoint agent never.
+func TestTrustableAtInteractiveApproval(t *testing.T) {
+	for profile, want := range map[string]bool{
+		ProfileInternalScanner:            true,
+		ProfileEASMExternal:               true,
+		ProfileScanConnector:              true,
+		ProfileScanConnector + ":tenable": true,
+		ProfileAIWorker:                   true,
+		ProfileCollector:                  true,
+		ProfileCollector + ":aws":         true,
+		ProfileAuthenticatedScanner:       false,
+		ProfileCIRunner:                   false,
+		ProfileEndpoint:                   false,
+		ProfileLegacyBroad:                false,
+		ProfileCustom:                     false,
+		ProfileCollector + ":":            false,
+		"":                                false,
+	} {
+		if got := TrustableAtInteractiveApproval(profile); got != want {
+			t.Errorf("TrustableAtInteractiveApproval(%q) = %v, want %v", profile, got, want)
+		}
+	}
+}
