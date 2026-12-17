@@ -174,32 +174,35 @@ func (c Config) caps() cirun.PipelineCaps {
 // Service is the CI run service.
 type Service struct {
 	allowGate AllowRepositoryGate
-	orgs      tenantdom.AccessGate
-	repo      cirun.Repository
-	verifier  TokenVerifier
-	assets    AssetStore
-	branches  BranchStore
-	baseline  BaselineReader
-	ingester  ReportIngester
-	units     BusinessUnits
-	audit     Auditor
-	alerts    AdminAlerter
-	cfg       Config
-	log       *logger.Logger
-	now       func() time.Time
-	purgeMu   sync.Mutex
-	lastPurge time.Time
-	images    ImageLinker
-	stepUp    shared.RecentAuthGate
-	rules     SuppressionRules
-	scope     ScopeLinker
-	gitlab    GitLabClients
-	identity  RepositoryIdentity
-	secrets   SecretExposureRaiser
-	uploads   UploadQueue
-	vex       VEXApplier
-	kev       KEVChecker
-	mappings  MappingResolver
+	// builtinVerdicts tells whether the gate judged an organization under
+	// the built-in mode (SetBuiltinVerdicts).
+	builtinVerdicts cirun.BuiltinVerdictReader
+	orgs            tenantdom.AccessGate
+	repo            cirun.Repository
+	verifier        TokenVerifier
+	assets          AssetStore
+	branches        BranchStore
+	baseline        BaselineReader
+	ingester        ReportIngester
+	units           BusinessUnits
+	audit           Auditor
+	alerts          AdminAlerter
+	cfg             Config
+	log             *logger.Logger
+	now             func() time.Time
+	purgeMu         sync.Mutex
+	lastPurge       time.Time
+	images          ImageLinker
+	stepUp          shared.RecentAuthGate
+	rules           SuppressionRules
+	scope           ScopeLinker
+	gitlab          GitLabClients
+	identity        RepositoryIdentity
+	secrets         SecretExposureRaiser
+	uploads         UploadQueue
+	vex             VEXApplier
+	kev             KEVChecker
+	mappings        MappingResolver
 	// heads and ruleReader serve re-judging after a decision (rejudge.go).
 	heads        HeadChecker
 	ruleReader   SuppressionRuleReader

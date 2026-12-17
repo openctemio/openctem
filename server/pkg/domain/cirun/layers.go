@@ -245,7 +245,13 @@ var sourceRank = map[string]int{ScopeDefault: 0, ScopeTenant: 1, ScopeBusinessUn
 // active at now. A business unit or repository value looser than the value
 // above it is dropped when a layer above locks the field.
 func Resolve(ps []GatePolicy, now time.Time) Resolution {
-	eff := DefaultGatePolicy()
+	return ResolveOn(DefaultGatePolicy(), ps, now)
+}
+
+// ResolveOn is Resolve over the given built-in policy (BuiltinGatePolicy).
+func ResolveOn(builtin GatePolicy, ps []GatePolicy, now time.Time) Resolution {
+	eff := builtin
+	eff.Fields = slices.Clone(builtin.Fields)
 	fields := make(map[string]*FieldResolution, len(PolicyFields))
 	for _, f := range PolicyFields {
 		fields[f] = &FieldResolution{Field: f, Source: ScopeDefault}

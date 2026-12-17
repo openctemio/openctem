@@ -766,6 +766,23 @@ A decision made on the platform holds on the next run of the same repository:
   again. The job's claims (`suppressed` flags, inline ignore comments) are
   never decisions; only the platform's are.
 
+### Upgrade of existing connections to accept by default
+
+Migration `ci_connections_upgrade` (the same model as
+`step_up_creation_default_sensitive_off`) gives an existing connection the
+defaults of a new one where no audited edit (`ci_trust_config.updated`,
+before and after) ever changed the value: an all-projects connection accepts
+every branch and new projects (`new_repositories: accept`, or `hold` when an
+edit changed the old "Accept jobs of new projects before approval" and left
+it off), and a GitLab connection that names its groups or projects accepts
+every branch (its lists stay as typed). The protected-only value the server
+forced when an edit switched a connection to every project is not a choice;
+the value a named connection had before that switch is. GitHub connections
+and connections already saved with `new_repositories` are not touched. The
+migration reads the audit log once, writes no audit entry, runs in batches of
+500 and its down changes nothing (the old values cannot be told apart from a
+choice afterwards).
+
 ## Invariants
 
 - A run never creates a sensor row and has no heartbeat; offline alerts never
