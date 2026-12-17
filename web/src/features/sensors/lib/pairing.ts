@@ -114,11 +114,18 @@ export function grantProfileValue(profile: string, integration: string): string 
 }
 
 /**
- * Profiles a sensor may be trusted for at its approval: no credentials, no
- * push ingest (api sensordom.TrustableAtApproval). Every other profile
+ * Profiles a person approving a pairing may trust in the same step: no
+ * credentials (api sensordom.TrustableAtInteractiveApproval), the collector
+ * included. The box is ticked by default for them. Every other profile
  * starts New and is promoted afterwards.
  */
-export const TRUSTABLE_AT_APPROVAL = ['internal-network-scanner', 'easm-external', 'scan-connector']
+export const TRUSTABLE_AT_APPROVAL = [
+  'internal-network-scanner',
+  'easm-external',
+  'scan-connector',
+  'ai-worker',
+  'collector',
+]
 
 /** Profiles whose grant scans zone networks (the approval may set them up). */
 export const ZONE_PROFILES = ['internal-network-scanner', 'authenticated-scanner', 'scan-connector']

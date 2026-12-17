@@ -440,8 +440,10 @@ describe('EnterCodePanel', () => {
       scope.bulk.mockResolvedValue({ created: 1 })
       const user = userEvent.setup()
       render(review({}, ['10.0.0.0/16']))
-      const trusted = await screen.findByRole('checkbox', { name: /trusted for active scanning/i })
-      await user.click(trusted)
+      // Ticked by default: the approver compared the fingerprint.
+      const trusted = await screen.findByRole('checkbox', {
+        name: /trusted: it may run active checks now/i,
+      })
       expect(trusted).toBeChecked()
       expect(screen.getByLabelText(/networks it scans/i)).toHaveValue('10.0.0.0/16')
       await user.type(screen.getByLabelText(/networks it scans/i), ', 192.168.5.7')
@@ -476,14 +478,17 @@ describe('EnterCodePanel', () => {
       expect(scope.report).toHaveBeenCalled()
     })
 
-    it('starts with Trusted unticked: an explicit choice, never a default', async () => {
+    it('starts with Trusted ticked; unticking keeps the sensor New', async () => {
       perms.granted = new Set(setupPerms)
       api.approve.mockResolvedValue({ ...pendingView(), status: 'approved', sensor_id: 's1' })
       const user = userEvent.setup()
       render(review({}, ['10.0.0.0/16']))
-      expect(
-        await screen.findByRole('checkbox', { name: /trusted for active scanning/i })
-      ).not.toBeChecked()
+      const trusted = await screen.findByRole('checkbox', {
+        name: /trusted: it may run active checks now/i,
+      })
+      expect(trusted).toBeChecked()
+      await user.click(trusted)
+      expect(trusted).not.toBeChecked()
       await user.click(screen.getByRole('checkbox', { name: /also add these networks to scope/i }))
       await pick(user)
       await user.type(screen.getByLabelText('Authentication code'), '123456')
@@ -491,6 +496,38 @@ describe('EnterCodePanel', () => {
       await waitFor(() => expect(api.approve).toHaveBeenCalledTimes(1))
       expect(api.approve.mock.calls[0][1].trusted).toBeUndefined()
       expect(scope.bulk).not.toHaveBeenCalled()
+    })
+
+    it('ticks Trusted for a collector too, worded for its reports', async () => {
+      perms.granted = new Set(setupPerms)
+      api.approve.mockResolvedValue({ ...pendingView(), status: 'approved', sensor_id: 's1' })
+      const user = userEvent.setup()
+      render(review())
+      await openMoreOptions(user)
+      await user.click(await screen.findByTestId('grant-profile'))
+      await user.click(await screen.findByRole('option', { name: /^collector$/i }))
+      const trusted = await screen.findByRole('checkbox', {
+        name: /trusted: its asset reports are accepted now/i,
+      })
+      expect(trusted).toBeChecked()
+      await pick(user)
+      await user.type(screen.getByLabelText('Authentication code'), '123456')
+      await user.click(screen.getByRole('button', { name: /^approve into acme$/i }))
+      await waitFor(() => expect(api.approve).toHaveBeenCalledTimes(1))
+      expect(api.approve).toHaveBeenCalledWith(
+        'p1',
+        expect.objectContaining({ trusted: true, grant_profile: 'collector' })
+      )
+    })
+
+    it('offers no Trusted box for a profile that receives credentials', async () => {
+      perms.granted = new Set(setupPerms)
+      const user = userEvent.setup()
+      render(review())
+      await openMoreOptions(user)
+      await user.click(await screen.findByTestId('grant-profile'))
+      await user.click(await screen.findByRole('option', { name: /authenticated/i }))
+      expect(screen.queryByRole('checkbox', { name: /trusted/i })).toBeNull()
     })
 
     it('offers no Trusted box for a sensor-started code, without the widen permission, or on a re-pair', async () => {
