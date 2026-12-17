@@ -100,7 +100,10 @@ export function OverrideDialog({ open, onOpenChange, policies }: OverrideDialogP
       onOpenChange(false)
     } catch (err) {
       setError(
-        getErrorMessage(err, t('scanWindows.override.failed', 'Could not override the scan windows.'))
+        getErrorMessage(
+          err,
+          t('scanWindows.override.failed', 'Could not override the scan windows.')
+        )
       )
     } finally {
       setSaving(false)
