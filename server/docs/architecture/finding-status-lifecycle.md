@@ -751,7 +751,7 @@ instead).
   **false positive** can always be approved this way; an **accepted risk**
   only when the organization's risk acceptance level is `high_and_above` or
   `off` (its end is then cut to `vulnerability.SoloAcceptanceLimit`). Under
-  the default level `all` a sole member's accepted-risk request is refused
+  the level `all` a sole member's accepted-risk request is refused
   with 403 `SELF_APPROVAL_FALSE_POSITIVE_ONLY` (audited as a refusal, no code
   spent) and stays pending until a second member approves it. The request carries `self_approved` and the
   reason; the audit row is `finding_approval.self_approved` (high); every
@@ -970,9 +970,34 @@ accepted risk. Each is set on its own.
 
 | Level | A second person is needed for |
 |---|---|
-| `all` (default) | every decision |
+| `all` | every decision |
 | `high_and_above` | a material finding: critical or high, KEV, P0/P1, EPSS at or above the threshold, a validated exploit (`validation_outcome = reproducible`), a crown-jewel or internet-exposed asset (`approvalpolicy.MaterialForFalsePositive`, one classifier for both levels) |
-| `off` | none |
+| `off` (default) | none (the floors below still apply) |
+
+**Default: one person decides.** A level the organization never saved
+(`fp_approval` or `accept_approval` absent from the settings) reads `off`
+(`tenant.FPApprovalDefault`, `effectiveLevel` in
+`pkg/domain/tenant/finding_approvals.go`): a rule that blocks work is off
+until the organization turns it on. A saved level, `all` included, is kept
+exactly as saved; nothing is written for an organization that never chose,
+and no data migration exists. `GET /organization/settings/finding-approvals`
+answers `fp_approval_default` / `accept_approval_default` (true: never saved)
+so Settings > Approvals says the default applies. Raising a level from the
+default takes effect at once; lowering a saved one waits 24 hours as before.
+Because severity downgrades (`severity_override.go`), asset risk lowering
+([asset-risk-governance.md](asset-risk-governance.md)), bulk dismissals and
+high or critical exposure dispositions follow the same two levels, all of
+them are decided by one person by default too. The floors do not move with
+the level: a person who owns the asset, a member without
+`findings:approve`, a delegated credential, and any request made by
+automation or AI still wait for a second person; every decision made alone
+is audited `finding_approval.single_person_decided` with `decided_alone`,
+the `rule` (`fp_approval` or `accept_approval`) and its level as `policy`,
+and the findings list filter `decided_alone=true` ("Decided by one person")
+lists the findings whose current false positive or accepted risk one person
+decided ([list-query-contract.md](list-query-contract.md)). To ask a second
+person again: Settings > Approvals > False positive or Risk acceptance,
+"Always" or "Only for serious findings".
 
 When the level lets one person decide (and the approval policy gives the
 request the `single` tier: the requester holds `findings:approve`, has the
@@ -1153,10 +1178,24 @@ Key files: `internal/app/finding/vulnerability_service.go`
 
 Accepting the risk of, or marking a false positive, an exposure or a leaked
 credential (`/exposures/{id}/accept`, `/false-positive`, and the same routes
-under `/credentials`) is the same disposition a finding reaches only through an
-approval. For an item whose **highest severity ever** was high or critical it
-takes two people (`exposure_events.peak_severity` only goes up, so a re-ingest
-that reports the same exposure as low does not lift the rule):
+under `/credentials`) is the same disposition a finding reaches through an
+approval, and it follows the same organization levels: the false-positive
+level for a false positive, the risk acceptance level for an accepted risk
+(`DispositionGate.SetApprovalLevels`). An item whose **highest severity
+ever** was high or critical is serious (`exposure_events.peak_severity`
+only goes up, so a re-ingest that reports the same exposure as low does not
+lift the rule), so:
+
+- Under `off` (the default of an organization that never saved a level) the
+  approver's call applies the disposition at once (200). The route still
+  requires the approver permissions, a person must make the call, and a
+  person who owns the exposure's asset (primary or secondary, directly or
+  through a group) never decides alone: their call files a request as
+  below. The decision is audited High as
+  `exposure.disposition_decided_alone` with `decided_alone`, `rule` and
+  `policy` (the level). A request the same person filed earlier under a
+  stricter level is decided with the call.
+- Under `all` or `high_and_above` it takes two people:
 
 1. The first approver's call stores a pending request in
    `exposure_disposition_requests` (one per exposure) and answers 202 with the
@@ -1187,6 +1226,9 @@ is in the audit log (`exposure.disposition_*`) and the state change keeps both
 reasons in the exposure's state history. Low and medium items keep the
 one-step path. A request is created only for an exposure of the caller's
 tenant and data scope (the insert selects the exposure under the tenant).
+
+Without the levels wired, or when they cannot be read, the two-person rule
+applies (fail closed).
 
 Key files: `pkg/domain/exposure/disposition.go`,
 `internal/app/exposure/disposition.go` (`DispositionGate`),

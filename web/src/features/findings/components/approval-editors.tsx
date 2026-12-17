@@ -137,7 +137,8 @@ export function ApprovalEditorBody({
           <LevelSelector
             kind="fp"
             value={levels.fpLevel}
-            inForce={settings.fp_approval ?? 'all'}
+            inForce={settings.fp_approval ?? 'off'}
+            isDefault={settings.fp_approval_default === true}
             pending={settings.pending_fp_approval}
             pendingAt={settings.pending_fp_approval_at}
             changed={changed.fp}
@@ -208,7 +209,8 @@ export function ApprovalEditorBody({
           <LevelSelector
             kind="accept"
             value={levels.acceptLevel}
-            inForce={settings.accept_approval ?? 'all'}
+            inForce={settings.accept_approval ?? 'off'}
+            isDefault={settings.accept_approval_default === true}
             pending={settings.pending_accept_approval}
             pendingAt={settings.pending_accept_approval_at}
             changed={changed.accept}

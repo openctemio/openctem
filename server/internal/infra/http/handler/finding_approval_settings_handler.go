@@ -113,9 +113,15 @@ type FindingApprovalSettingsResponse struct {
 	// PendingFPApprovalAt (a lowering waits 24 hours).
 	PendingFPApproval   string  `json:"pending_fp_approval,omitempty"`
 	PendingFPApprovalAt *string `json:"pending_fp_approval_at,omitempty"`
+	// FPApprovalDefault: the organization never saved a false-positive
+	// level, so the default (off: one person decides) applies.
+	FPApprovalDefault bool `json:"fp_approval_default"`
 	// AcceptApproval is the risk acceptance approval level in force: all,
 	// high_and_above or off.
 	AcceptApproval string `json:"accept_approval" enums:"all,high_and_above,off"`
+	// AcceptApprovalDefault: the organization never saved a risk acceptance
+	// level, so the default (off: one person decides) applies.
+	AcceptApprovalDefault bool `json:"accept_approval_default"`
 	// PendingAcceptApproval is a lower level that takes effect at
 	// PendingAcceptApprovalAt (a lowering waits 24 hours).
 	PendingAcceptApproval   string  `json:"pending_accept_approval,omitempty" enums:"high_and_above,off"`
@@ -233,10 +239,12 @@ func platformTierTables() (floors, defaults map[string]string) {
 func toFindingApprovalSettingsResponse(s *tenantdom.FindingApprovalSettings) FindingApprovalSettingsResponse {
 	now := time.Now()
 	out := FindingApprovalSettingsResponse{
-		BackupContactEmail: s.BackupContactEmail,
-		FPApproval:         s.EffectiveFPApproval(now),
-		AcceptApproval:     s.EffectiveAcceptApproval(now),
-		SecondLookPercent:  s.EffectiveSecondLookPercent(now),
+		BackupContactEmail:    s.BackupContactEmail,
+		FPApproval:            s.EffectiveFPApproval(now),
+		AcceptApproval:        s.EffectiveAcceptApproval(now),
+		SecondLookPercent:     s.EffectiveSecondLookPercent(now),
+		FPApprovalDefault:     !s.FPApprovalChosen(),
+		AcceptApprovalDefault: !s.AcceptApprovalChosen(),
 	}
 	if level, at := s.PendingAcceptApprovalIn(now); level != "" {
 		v := at.UTC().Format(time.RFC3339)
@@ -424,10 +432,16 @@ func (h *VulnerabilityHandler) UpdateFindingApprovalSettings(w http.ResponseWrit
 var errApprovalLoweringOwnerOnly = errors.New("lowering approval requires the owner")
 
 // lowersApprovalLevel reports whether choosing next while current is in
-// force lowers the level. An unknown value is not a lowering here (the
-// setter refuses it).
+// force lowers the level. next is read as the setter reads it (an empty
+// value is the default level, one person), so an empty value cannot slip a
+// lowering past the owner check. An unknown value is not a lowering here
+// (the setter refuses it).
 func lowersApprovalLevel(current, next string) bool {
-	return tenantdom.FPApprovalLevelRank(next) < tenantdom.FPApprovalLevelRank(current)
+	parsed, err := tenantdom.ParseFPApprovalLevel(next)
+	if err != nil {
+		return false
+	}
+	return tenantdom.FPApprovalLevelRank(parsed) < tenantdom.FPApprovalLevelRank(current)
 }
 
 // approvalSettingsChangeNotice is the body of the notice the approvers get
