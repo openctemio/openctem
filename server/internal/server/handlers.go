@@ -2170,6 +2170,9 @@ func newCIRunService(cfg *config.Config, repos *Repositories, svc *Services, log
 	// The one-click "allow" of a refusal needs the refusal's project to be
 	// approved on an all-projects configuration (review R2 of #4126).
 	ciSvc.SetAllowRepositoryGate(cirunapp.ApprovedRepositoryGate)
+	// The built-in gate policy is warn until the gate judged the
+	// organization's pipelines under its enforce mode.
+	ciSvc.SetBuiltinVerdicts(repos.CIRun)
 	if svc.Suppression != nil {
 		ciSvc.SetSuppressionRules(svc.Suppression)
 	}

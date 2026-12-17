@@ -23,6 +23,12 @@ import (
 	"github.com/openctemio/openctem/server/pkg/logger"
 )
 
+// builtinGatePolicies answers the organization's built-in gate policy (warn
+// until the gate judged its pipelines, enforce from then on).
+type builtinGatePolicies interface {
+	BuiltinGatePolicy(ctx context.Context, tenantID shared.ID) cirun.GatePolicy
+}
+
 // CIAdminService is what the CI administration endpoints need.
 type CIAdminService interface {
 	ListTrustConfigs(ctx context.Context, tenantID shared.ID) ([]cirun.TrustConfig, error)
@@ -484,8 +490,10 @@ func toCIPolicyResponse(p *cirun.GatePolicy) CIGatePolicyResponse {
 
 // CIGatePolicyListResponse lists the gate policies and the built-in default.
 type CIGatePolicyListResponse struct {
-	Data    []CIGatePolicyResponse `json:"data"`
-	Default CIGatePolicyResponse   `json:"default"`
+	Data []CIGatePolicyResponse `json:"data"`
+	// Default is the organization's built-in policy: mode warn until the
+	// gate judged its pipelines under it, enforce from then on.
+	Default CIGatePolicyResponse `json:"default"`
 	// OverrideCounts counts, per field, the active repository policies
 	// (among those the caller may see) that set it.
 	OverrideCounts map[string]int `json:"override_counts"`
@@ -933,7 +941,7 @@ func (h *CIAdminHandler) GetRun(w http.ResponseWriter, r *http.Request) {
 
 // ListGatePolicies handles GET /api/v1/ci/gate-policies
 // @Summary      List CI gate policies
-// @Description  The organization's, business units' and repositories' gate policies, and the built-in default used when none applies.
+// @Description  The organization's, business units' and repositories' gate policies, and the built-in default used when none applies. The built-in default's mode is warn (report what would fail, never fail) for an organization the gate never judged under it, and enforce once it has.
 // @Tags         CI
 // @Produce      json
 // @Security     BearerAuth
@@ -950,6 +958,9 @@ func (h *CIAdminHandler) ListGatePolicies(w http.ResponseWriter, r *http.Request
 		return
 	}
 	def := cirun.DefaultGatePolicy()
+	if b, ok := h.svc.(builtinGatePolicies); ok {
+		def = b.BuiltinGatePolicy(r.Context(), tenantID)
+	}
 	out := CIGatePolicyListResponse{Data: make([]CIGatePolicyResponse, 0, len(list)), Default: toCIPolicyResponse(&def),
 		OverrideCounts: map[string]int{}}
 	now := time.Now()
