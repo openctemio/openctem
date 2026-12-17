@@ -31,9 +31,20 @@ type RetestSettings struct {
 	// 0 = DefaultRetestDailyCap.
 	DailyCap int `json:"daily_cap,omitempty"`
 	// AutoResolve: a confirmed fix (the endpoint answered and the check did
-	// not match) resolves the finding. Off (default): it moves the
-	// finding's validation not_reproducible for a person with findings:verify to close.
-	AutoResolve bool `json:"auto_resolve"`
+	// not match) may resolve the finding; the organization's closing mode
+	// still decides (auto closes, review proposes it in Ready to close, off
+	// keeps it open). Never saved (nil, the default): on, so a confirmed
+	// retest follows the closing mode like any other proof (research note
+	// 549, F21). Saved false: the finding's validation moves to
+	// not_reproducible for a person with findings:verify to close.
+	AutoResolve *bool `json:"auto_resolve,omitempty"`
+}
+
+// EffectiveAutoResolve reports whether a confirmed fix may resolve the
+// finding (subject to the closing mode): the saved value, on when never
+// saved.
+func (s RetestSettings) EffectiveAutoResolve() bool {
+	return s.AutoResolve == nil || *s.AutoResolve
 }
 
 // Validate checks the bounds. Zero means "use the default".
