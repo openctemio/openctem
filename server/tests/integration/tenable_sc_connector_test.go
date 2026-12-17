@@ -99,6 +99,9 @@ func TestTenableSCConnector_Flow(t *testing.T) {
 		sensorRepo, postgres.NewBranchRepository(db), postgres.NewTenantRepository(db),
 		postgres.NewAuditRepository(db), logger.NewNop())
 	ing.SetSourceResolveMode(ingest.SourceResolveEnforce)
+	// An organization whose closing mode lets a source's mitigation close the
+	// finding; the default (review) proposes it instead (finding-closure.md).
+	ing.SetClosureSettings(autoClosing{})
 	tid := tenant
 	agt := &sensor.Sensor{ID: connSensor, TenantID: &tid, Type: sensor.SensorTypeWorker, Status: sensor.SensorStatusActive}
 	cmdID := res.CommandID
