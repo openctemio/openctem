@@ -148,7 +148,7 @@ organization may only tighten below it.
 | Layer | Value | Where |
 |---|---|---|
 | Platform ceiling | 365 days (settings decision B14) | `tenant.APIKeyLifetimeCeilingDays`, also `apikey.MaxExpiresInDays` |
-| Organization default | 90 days | `tenant.DefaultAPIKeyMaxLifetimeDays` |
+| Organization default | the ceiling, 365 days (90 days before 2026-12-17; blocking rules off by default, research note 549 U13) | `tenant.DefaultAPIKeyMaxLifetimeDays` |
 | Organization maximum | 1 to the ceiling | settings section `api_keys.max_lifetime_days` |
 
 - `GET /api/v1/organization/settings/api-keys` answers `{max_lifetime_days,
