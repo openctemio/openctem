@@ -243,7 +243,46 @@ func (s *Service) RecentRefusals(ctx context.Context, tenantID shared.ID, limit 
 	now := s.now()
 	for i := range list {
 		j := cirun.RejudgeRefusal(list[i], configs, now)
+		s.rejudgeNewRepository(ctx, tenantID, configs, list[i], &j)
 		list[i].Now = &j
 	}
 	return list, nil
+}
+
+// rejudgeNewRepository completes the judgement of a project that waited for
+// approval with what the store of new repositories knows: a project blocked
+// since is still refused (blocked), and one accepted automatically (or
+// approved and bound) by a configuration that now holds new projects is
+// admitted. Errors leave the rules' judgement as it is (display only).
+func (s *Service) rejudgeNewRepository(ctx context.Context, tenantID shared.ID, configs []cirun.TrustConfig, t cirun.TokenRefusal, j *cirun.Rejudgement) {
+	if s.newRepos == nil || !slices.Contains(t.Reasons, cirun.RefuseRepositoryPending) || t.Repository == "" {
+		return
+	}
+	project := strings.ToLower(t.Repository)
+	group, _, _ := strings.Cut(project, "/")
+	switch j.State {
+	case cirun.RejudgeAdmitted:
+		id, err := shared.IDFromString(j.ConfigID)
+		if err != nil {
+			return
+		}
+		if blocked, err := s.newRepos.NewRepositoryBlocked(ctx, tenantID, id, group, project); err == nil && blocked {
+			*j = cirun.Rejudgement{State: cirun.RejudgeRefused, Reasons: []string{cirun.RefuseRepositoryBlocked}}
+		}
+	case cirun.RejudgeRefused:
+		if !slices.Equal(j.Reasons, []string{cirun.RefuseRepositoryPending}) {
+			return
+		}
+		for i := range configs {
+			c := &configs[i]
+			if !c.Enabled || !c.Rules.AllRepositories ||
+				(t.Issuer != "" && strings.TrimRight(c.Issuer, "/") != strings.TrimRight(t.Issuer, "/")) {
+				continue
+			}
+			if ok, err := s.newRepos.RepositoryAccepted(ctx, tenantID, c.ID, project); err == nil && ok {
+				*j = cirun.Rejudgement{State: cirun.RejudgeAdmitted, ConfigID: c.ID.String(), ConfigName: c.Name, Rule: "accepted", Value: project}
+				return
+			}
+		}
+	}
 }

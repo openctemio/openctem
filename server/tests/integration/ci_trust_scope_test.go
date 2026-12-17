@@ -600,3 +600,68 @@ func TestCITrustScope_ReadFollowsDataScope(t *testing.T) {
 		t.Fatalf("another tenant read: %v %v", other, err)
 	}
 }
+
+// A project an all-projects trust accepts automatically joins scope when the
+// trust manages scope (the administrator who saved it may change scope): one
+// repository entry, created by the platform on the organization's behalf.
+// Blocking the project takes it out of scope at once. A trust saved by a
+// member without scope write does not manage scope and adds nothing.
+func TestCITrustScope_AcceptedProjectJoinsScope(t *testing.T) {
+	r := newCIScopeRig(t)
+	ctx := context.Background()
+	r.svc.SetNewRepositoryStore(r.repo)
+	cfg := r.scopeTrust(r.tenant, cirun.Rules{AllRepositories: true})
+	if !cfg.ManageScope || cfg.Rules.HoldsNewRepositories() {
+		t.Fatalf("trust: manage_scope=%v rules=%+v", cfg.ManageScope, cfg.Rules)
+	}
+	pattern := r.host + "/alice/tool"
+	tok := func(job string) string {
+		return r.idp.token(t, cfg.Audience, "alice/tool", "feature/x", strings.Repeat("c", 40),
+			map[string]any{"project_id": "70", "job_id": job})
+	}
+	if code, out := r.exchange(r.tenant, tok("1")); code != http.StatusCreated {
+		t.Fatalf("exchange: %d %v", code, out)
+	}
+	e := r.entry(r.tenant, pattern)
+	if e == nil || e.Status() != scopedom.StatusActive || e.Origin() != scopedom.OriginCITrust {
+		t.Fatalf("entry of the accepted project: %+v", e)
+	}
+	links := r.links(r.tenant, cfg.ID)
+	if len(links) != 1 || links[0].Pattern != pattern || links[0].SeenAt == nil {
+		t.Fatalf("links: %+v", links)
+	}
+	// A second run keeps the entry (no retire through the evidence path).
+	if code, _ := r.exchange(r.tenant, tok("2")); code != http.StatusCreated {
+		t.Fatal("second run refused")
+	}
+	if r.entry(r.tenant, pattern) == nil {
+		t.Fatal("entry retired by a later run")
+	}
+	if _, err := r.svc.DecideNewRepositories(ctx, r.tenant, cfg.ID, cirun.NewRepositoryDecision{Action: cirun.DecisionBlock,
+		Items: []cirun.NewRepositoryItem{{Kind: cirun.NewRepoProject, Name: "alice/tool"}}}, r.admin); err != nil {
+		t.Fatal(err)
+	}
+	if e := r.entry(r.tenant, pattern); e != nil {
+		t.Fatalf("entry after block: %+v", e)
+	}
+
+	// Saved by a member who may not change scope: no scope at all.
+	mine, err := r.svc.CreateTrustConfig(ctx, r.other, cirunapp.TrustConfigInput{Name: "ci-only", Provider: "gitlab",
+		Issuer: r.idp.url, Rules: cirun.Rules{AllRepositories: true}}, r.ciOnly)
+	if err != nil || mine.ManageScope {
+		t.Fatalf("ci-only trust: %+v %v", mine, err)
+	}
+	if code, _ := r.exchange(r.other, r.idp.token(t, mine.Audience, "dave/app", "main", strings.Repeat("d", 40),
+		map[string]any{"project_id": "88"})); code != http.StatusCreated {
+		t.Fatal("ci-only trust refused the job")
+	}
+	if e := r.entry(r.other, r.host+"/dave/app"); e != nil {
+		t.Fatalf("a trust without scope write added %+v", e)
+	}
+	// Turning manage_scope on later widens scope: refused without scope write.
+	on := true
+	if _, err := r.svc.UpdateTrustConfig(ctx, r.other, mine.ID, cirunapp.TrustConfigInput{Name: mine.Name, Issuer: mine.Issuer,
+		Audience: mine.Audience, Rules: mine.Rules, ManageScope: &on}, r.ciOnly); !errors.Is(err, cirunapp.ErrManageScopeForbidden) {
+		t.Fatalf("manage scope on without scope write: %v", err)
+	}
+}

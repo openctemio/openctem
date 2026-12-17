@@ -140,8 +140,8 @@ type CITrustSigningKey struct {
 
 // AllRepositoriesWarning is the note on an all-projects configuration.
 const AllRepositoriesWarning = "This configuration accepts CI results from every project on this GitLab, including personal projects any of its users can create. " +
-	"A project seen for the first time is listed under New repositories and is not added to scope until you approve it; " +
-	"keep \"Protected branches and tags only\" on, and approve whole groups only when everyone who can create projects in them is trusted."
+	"A project seen for the first time is accepted automatically, bound to its project id and listed under New repositories, where you can block it or its group; " +
+	"turn on \"Tighten: hold new projects until an administrator approves them\" to approve each new project first, and \"Tighten: protected branches and tags only\" to refuse jobs on unprotected branches."
 
 // CITrustScopeEntry is one repository pattern a trust configuration claims.
 type CITrustScopeEntry struct {

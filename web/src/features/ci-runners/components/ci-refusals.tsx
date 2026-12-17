@@ -71,6 +71,10 @@ export function fixLabel(fix: RefusalFix, t: TFn): string {
       return t('scans.ci.fix.openDefinitions', 'Open pipeline files')
     case 'protectedBranch':
       return t('scans.ci.fix.protectedBranch', 'Change the branch rule')
+    case 'approveProject':
+      return t('scans.ci.fix.approveProject', 'Approve this project')
+    case 'approveGroup':
+      return t('scans.ci.fix.approveGroup', 'Approve its group {value}', { value: fix.value })
   }
 }
 
