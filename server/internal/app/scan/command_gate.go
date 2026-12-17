@@ -48,6 +48,9 @@ type GatedCommand struct {
 	// Tier is the probe tier the targets were checked at (the scanner's
 	// ProbeTier); the claim re-checks them at it.
 	Tier scopedom.Tier
+	// Notices say what was dropped from the payload instead of refusing
+	// it (out-of-band callbacks the organization has not enabled).
+	Notices []string
 }
 
 // GateCommandPayload checks a `scan` command payload created outside a scan
@@ -75,7 +78,8 @@ func (s *Service) GateCommandPayload(ctx context.Context, tenantID shared.ID, se
 	if err != nil {
 		return nil, err
 	}
-	if err := s.refuseDisabledOptInPayload(ctx, tenantID, fields); err != nil {
+	optInNotice, err := s.applyOptInsToPayload(ctx, tenantID, fields)
+	if err != nil {
 		return nil, err
 	}
 
@@ -135,7 +139,11 @@ func (s *Service) GateCommandPayload(ctx context.Context, tenantID shared.ID, se
 	if err != nil {
 		return nil, fmt.Errorf("encode scan command payload: %w", err)
 	}
-	return &GatedCommand{Payload: out, Targets: checked, ScanZoneID: zoneID, Tier: tier}, nil
+	gated := &GatedCommand{Payload: out, Targets: checked, ScanZoneID: zoneID, Tier: tier}
+	if optInNotice != "" {
+		gated.Notices = append(gated.Notices, optInNotice)
+	}
+	return gated, nil
 }
 
 // refuseGovernedCommand refuses every scan command while the organization's

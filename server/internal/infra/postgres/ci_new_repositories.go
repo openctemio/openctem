@@ -108,15 +108,16 @@ func (r *CIRunRepository) ApprovedProjectID(ctx context.Context, tenantID, confi
 	return id, true, nil
 }
 
-// ListNewRepositories lists the configuration's pending and blocked rows,
-// by group then name.
+// ListNewRepositories lists the configuration's pending, blocked and
+// automatically accepted rows, by state, group then name.
 func (r *CIRunRepository) ListNewRepositories(ctx context.Context, tenantID, configID shared.ID) ([]cirun.NewRepository, error) {
 	rows, err := r.db.QueryContext(ctx, `
 		SELECT kind, name, group_name, state, first_seen, last_seen, count, decided_by, decided_at,
 			project_id, namespace_path, namespace_id
-		FROM ci_trust_new_repositories WHERE tenant_id = $1 AND config_id = $2 AND state IN ('pending', 'blocked')
+		FROM ci_trust_new_repositories WHERE tenant_id = $1 AND config_id = $2
+			AND (state IN ('pending', 'blocked') OR (state = 'approved' AND decided_by = $4))
 		ORDER BY state, group_name, kind DESC, name LIMIT $3`,
-		tenantID.String(), configID.String(), cirun.MaxPendingRepositories*2)
+		tenantID.String(), configID.String(), cirun.MaxPendingRepositories*2+cirun.MaxAcceptedRepositories, cirun.DecidedAutomatic)
 	if err != nil {
 		return nil, fmt.Errorf("list ci new repositories: %w", err)
 	}
@@ -184,4 +185,133 @@ func (r *CIRunRepository) ApplyNewRepositoryDecision(ctx context.Context, tenant
 		}
 	}
 	return tx.Commit()
+}
+
+// AcceptRepository records a project as accepted automatically, under the
+// same per-configuration lock as RecordPendingRepository. A row the project
+// already has (pending from an earlier sighting, or approved) keeps the ids
+// it was first seen with, so the caller's binding check compares the token
+// with them; a new row takes the sighting's ids, within
+// cirun.MaxAcceptedPerGroup and cirun.MaxAcceptedRepositories.
+func (r *CIRunRepository) AcceptRepository(ctx context.Context, tenantID, configID shared.ID, sg cirun.Sighting, at time.Time) (cirun.Acceptance, error) {
+	var out cirun.Acceptance
+	tx, err := r.db.BeginTx(ctx, nil)
+	if err != nil {
+		return out, err
+	}
+	defer func() { _ = tx.Rollback() }()
+	tid, cid := tenantID.String(), configID.String()
+	if _, err := tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtext('ci_new_repo:' || $1))`, cid); err != nil {
+		return out, err
+	}
+	var groupSeen bool
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM ci_trust_new_repositories
+		WHERE tenant_id = $1 AND config_id = $2 AND group_name = $3)`, tid, cid, sg.Group).Scan(&groupSeen); err != nil {
+		return out, err
+	}
+	var state, decidedBy, projectID string
+	err = tx.QueryRowContext(ctx, `SELECT state, decided_by, project_id FROM ci_trust_new_repositories
+		WHERE tenant_id = $1 AND config_id = $2 AND kind = 'project' AND name = $3 FOR UPDATE`,
+		tid, cid, sg.Project).Scan(&state, &decidedBy, &projectID)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		var inGroup, total int
+		if err := tx.QueryRowContext(ctx, `SELECT count(*) FILTER (WHERE group_name = $3), count(*)
+			FROM ci_trust_new_repositories WHERE tenant_id = $1 AND config_id = $2 AND state = 'approved' AND decided_by = $4`,
+			tid, cid, sg.Group, cirun.DecidedAutomatic).Scan(&inGroup, &total); err != nil {
+			return out, err
+		}
+		if inGroup >= cirun.MaxAcceptedPerGroup {
+			return cirun.Acceptance{Outcome: cirun.SightingGroupFull}, nil
+		}
+		if total >= cirun.MaxAcceptedRepositories {
+			return cirun.Acceptance{Outcome: cirun.SightingListFull}, nil
+		}
+		res, err := tx.ExecContext(ctx, `
+			INSERT INTO ci_trust_new_repositories (tenant_id, config_id, kind, name, group_name, state, first_seen, last_seen, count,
+				project_id, namespace_path, namespace_id, decided_by, decided_at)
+			SELECT $1, $2, 'project', $3, $4, 'approved', $5, $5, 1, $6, $7, $8, $9, $5
+			WHERE EXISTS (SELECT 1 FROM ci_trust_configs WHERE id = $2 AND tenant_id = $1)`,
+			tid, cid, sg.Project, sg.Group, at.UTC(), sg.ProjectID, sg.NamespacePath, sg.NamespaceID, cirun.DecidedAutomatic)
+		if err != nil {
+			return out, err
+		}
+		if n, _ := res.RowsAffected(); n == 0 {
+			return out, fmt.Errorf("accept ci repository: %w", shared.ErrNotFound)
+		}
+		out = cirun.Acceptance{Outcome: cirun.SightingAccepted, ProjectID: sg.ProjectID}
+	case err != nil:
+		return out, err
+	case state == cirun.NewRepoBlocked:
+		return cirun.Acceptance{Outcome: cirun.SightingBlocked}, nil
+	case projectID != "" && projectID != sg.ProjectID:
+		// Another project took the path over: the row stays as it is, bound
+		// to the id it was first seen with.
+		return cirun.Acceptance{Outcome: cirun.SightingIDMismatch, ProjectID: projectID}, nil
+	default:
+		// A pending row (seen while new projects were held) or a row an
+		// administrator approved: accepted now, bound to the ids it has.
+		if _, err := tx.ExecContext(ctx, `
+			UPDATE ci_trust_new_repositories
+			SET state = 'approved', last_seen = GREATEST(last_seen, $4), count = count + 1,
+				decided_at = CASE WHEN state = 'approved' AND decided_by = $5 THEN decided_at ELSE $4 END,
+				decided_by = $5,
+				project_id = CASE WHEN project_id = '' THEN $6 ELSE project_id END,
+				namespace_path = CASE WHEN project_id = '' THEN $7 ELSE namespace_path END,
+				namespace_id = CASE WHEN project_id = '' THEN $8 ELSE namespace_id END
+			WHERE tenant_id = $1 AND config_id = $2 AND kind = 'project' AND name = $3`,
+			tid, cid, sg.Project, at.UTC(), cirun.DecidedAutomatic, sg.ProjectID, sg.NamespacePath, sg.NamespaceID); err != nil {
+			return out, err
+		}
+		if projectID == "" {
+			projectID = sg.ProjectID
+		}
+		out = cirun.Acceptance{Outcome: cirun.SightingAccepted, ProjectID: projectID}
+		if state == cirun.NewRepoApproved && decidedBy == cirun.DecidedAutomatic {
+			out.Outcome = cirun.SightingKnown
+		}
+	}
+	out.FirstOfGroup = !groupSeen
+	if err := tx.Commit(); err != nil {
+		return cirun.Acceptance{}, err
+	}
+	return out, nil
+}
+
+// acceptedFilter is the SQL of a project accepted automatically whose group
+// is not blocked ($1 tenant, $2 configuration, $3 cirun.DecidedAutomatic).
+const acceptedFilter = `a.tenant_id = $1 AND a.config_id = $2 AND a.kind = 'project' AND a.state = 'approved' AND a.decided_by = $3
+	AND NOT EXISTS (SELECT 1 FROM ci_trust_new_repositories b WHERE b.tenant_id = $1 AND b.config_id = $2
+		AND b.kind = 'group' AND b.state = 'blocked' AND b.name = a.group_name)`
+
+// AcceptedRepositories lists the projects accepted automatically whose group
+// is not blocked, by name.
+func (r *CIRunRepository) AcceptedRepositories(ctx context.Context, tenantID, configID shared.ID) ([]string, error) {
+	rows, err := r.db.QueryContext(ctx, `SELECT a.name FROM ci_trust_new_repositories a WHERE `+acceptedFilter+`
+		ORDER BY a.name LIMIT $4`, tenantID.String(), configID.String(), cirun.DecidedAutomatic, cirun.MaxAcceptedRepositories)
+	if err != nil {
+		return nil, fmt.Errorf("list accepted ci repositories: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := []string{}
+	for rows.Next() {
+		var n string
+		if err := rows.Scan(&n); err != nil {
+			return nil, err
+		}
+		out = append(out, n)
+	}
+	return out, rows.Err()
+}
+
+// RepositoryAccepted reports whether the project is accepted automatically
+// and its group is not blocked.
+func (r *CIRunRepository) RepositoryAccepted(ctx context.Context, tenantID, configID shared.ID, project string) (bool, error) {
+	var ok bool
+	err := r.db.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM ci_trust_new_repositories a WHERE `+acceptedFilter+` AND a.name = $4)`,
+		tenantID.String(), configID.String(), cirun.DecidedAutomatic, project).Scan(&ok)
+	if err != nil {
+		return false, fmt.Errorf("check accepted ci repository: %w", err)
+	}
+	return ok, nil
 }

@@ -158,8 +158,9 @@ func TestPairing_ApproveTrustedRefusals_DB(t *testing.T) {
 	refused("forward code", a, fid, in, sensorpairing.ErrTrustNotAllowed)
 
 	id, _ := f.expected(a, "x")
-	// Profiles with credentials or push ingest keep the separate promotion.
-	for _, profile := range []string{sensordom.ProfileAuthenticatedScanner, sensordom.ProfileCollector, sensordom.ProfileCIRunner} {
+	// Profiles that receive credentials, and the CI runner and endpoint
+	// agent, keep the separate promotion.
+	for _, profile := range []string{sensordom.ProfileAuthenticatedScanner, sensordom.ProfileCIRunner, sensordom.ProfileEndpoint} {
 		in := approve(a, "")
 		in.Profile, in.Trusted = profile, true
 		refused(profile, a, id, in, sensorpairing.ErrTrustNotAllowed)
@@ -303,5 +304,48 @@ func TestPairing_CreateWithSensorTxRecountsZones_DB(t *testing.T) {
 	defer func() { _ = tx.Rollback() }()
 	if err := repo.CreateWithSensorTx(ctx, tx, z, shared.NewID(), &uid); !errors.Is(err, scanzone.ErrTooManyZones) {
 		t.Fatalf("err = %v, want ErrTooManyZones", err)
+	}
+}
+
+// A person approving a collector in the console may trust it in the same
+// step (its push ingest only writes the organization's own reports in): the
+// grant is Trusted with push ingest and no credentials, recorded as a
+// promotion. Without asking it stays New.
+func TestPairing_ApproveTrustedCollector_DB(t *testing.T) {
+	f := newFixture(t)
+	ctx := context.Background()
+	grants := f.withGrants()
+	a := f.org("org-trust-collector")
+	a.CanWiden = true
+
+	id, s := f.expected(a, "cloud-collector")
+	in := approve(a, "")
+	in.Profile, in.Trusted = sensordom.ProfileCollector+":aws", true
+	if _, err := f.approveP(ctx, a, id, in); err != nil {
+		t.Fatalf("approve: %v", err)
+	}
+	g := f.grant(grants, a.TenantID, f.status(s).Identity.SensorID)
+	if g.TrustLevel != sensordom.TrustTrusted || !g.AllowPushIngest || g.AllowCredentials {
+		t.Fatalf("collector grant: %+v", g)
+	}
+
+	id2, s2 := f.expected(a, "cloud-collector-2")
+	in2 := approve(a, "")
+	in2.Profile = sensordom.ProfileCollector
+	if _, err := f.approveP(ctx, a, id2, in2); err != nil {
+		t.Fatalf("approve untrusted: %v", err)
+	}
+	if g := f.grant(grants, a.TenantID, f.status(s2).Identity.SensorID); g.TrustLevel != sensordom.TrustNew {
+		t.Fatalf("trusted without asking: %+v", g)
+	}
+
+	// Without sensors:grant:widen the collector is not trusted.
+	noWiden := a
+	noWiden.CanWiden = false
+	id3, _ := f.expected(a, "cloud-collector-3")
+	in3 := approve(a, "")
+	in3.Profile, in3.Trusted = sensordom.ProfileCollector, true
+	if _, err := f.approveP(ctx, noWiden, id3, in3); !errors.Is(err, sensorgrant.ErrWidenForbidden) {
+		t.Fatalf("no widen: %v", err)
 	}
 }

@@ -249,8 +249,9 @@ export function SensorInstallFlow({
   const [zoneId, setZoneId] = useState<string>('')
   const [created, setCreated] = useState<{ sensor: Sensor; apiKey: string } | null>(null)
   const [assigning, setAssigning] = useState(false)
-  // Trust is an explicit choice for a collector only, off by default.
-  const [trustCollector, setTrustCollector] = useState(false)
+  // A collector you install yourself is trusted in the same step, ticked by
+  // default (untick to keep its reports refused until it is promoted).
+  const [trustCollector, setTrustCollector] = useState(true)
   const { t } = useTranslation()
   const heading = title ?? t('sensors.installFlow.title')
 
@@ -480,7 +481,7 @@ export function SensorInstallFlow({
                     {canTrust
                       ? t(
                           'sensors.install.trustCollector.help',
-                          'A new collector starts untrusted, and the platform refuses every report it sends until it is trusted.'
+                          'Ticked: the collector is trusted as it is created and its asset reports are accepted. Untick to keep it untrusted: the platform then refuses every report it sends until it is trusted.'
                         )
                       : t(
                           'sensors.install.trustCollector.noPermission',

@@ -64,6 +64,7 @@ import { cn } from '@/lib/utils'
 
 import {
   DEFAULT_GRANT_PROFILE,
+  INTERNAL_SCANNER_PROFILE,
   GRANT_PROFILES,
   PAIRING_CODE_LENGTH,
   PARAMETERISED_PROFILES,
@@ -641,8 +642,10 @@ function ApprovalForm({
   const [rangesError, setRangesError] = useState<string | null>(null)
   const rangesRef = useRef<HTMLInputElement>(null)
   const [alsoScope, setAlsoScope] = useState(true)
-  // Trusting a sensor widens what it may do: an explicit choice, never ticked by default.
-  const [trustChoice, setTrustChoice] = useState(false)
+  // The approver compared the fingerprint and re-verifies to approve: for a
+  // profile without credentials trust comes in the same step, ticked by
+  // default (untick to keep it New: passive work only).
+  const [trustChoice, setTrustChoice] = useState(true)
   const [secret, setSecret] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<'approve' | 'reject' | null>(null)
@@ -654,6 +657,15 @@ function ApprovalForm({
   // What the approval may also set up (the API decides again).
   const showNetworks = !repair && canWriteZones && ZONE_PROFILES.includes(profile)
   const rangeList = showNetworks ? parseRangeList(ranges) : []
+  // The person answered "internal networks" in Add sensor (defaultRanges is
+  // set, even when empty): an internal scanner then needs its networks, so
+  // its zone exists at approval and the first internal scan runs. Picking an
+  // existing zone under More options answers it too.
+  const networksRequired =
+    showNetworks &&
+    defaultRanges !== undefined &&
+    profile === INTERNAL_SCANNER_PROFILE &&
+    zoneIds.length === 0
   const showScope = rangeList.length > 0 && canWriteScope
   const showTrust =
     !repair && !!view.trust_eligible && canWiden && TRUSTABLE_AT_APPROVAL.includes(profile)
@@ -668,6 +680,7 @@ function ApprovalForm({
     !closed &&
     pick !== '' &&
     (repair || (name.trim() !== '' && integrationOk)) &&
+    (!networksRequired || rangeList.length > 0) &&
     (!needsSecret ||
       (stepUp === 'totp' ? secret.length === TOTP_CODE_LENGTH : secret.trim() !== '')) &&
     busy === null
@@ -785,7 +798,11 @@ function ApprovalForm({
                   <Label htmlFor={ids.ranges}>
                     {t('sensors.pair.setup.ranges')}{' '}
                     <span className="font-normal text-muted-foreground">
-                      ({t('sensors.pair.optional')})
+                      (
+                      {networksRequired
+                        ? t('sensors.pair.setup.rangesRequired')
+                        : t('sensors.pair.optional')}
+                      )
                     </span>
                   </Label>
                   <Input
@@ -796,6 +813,7 @@ function ApprovalForm({
                     placeholder="10.0.0.0/16"
                     spellCheck={false}
                     className="font-mono"
+                    aria-required={networksRequired || undefined}
                     aria-invalid={rangesError ? true : undefined}
                     aria-describedby={rangesError ? `${ids.ranges}-error` : undefined}
                     onChange={(e) => {
@@ -809,7 +827,9 @@ function ApprovalForm({
                     </p>
                   ) : (
                     <p className="text-xs text-muted-foreground">
-                      {t('sensors.pair.setup.rangesHint')}
+                      {networksRequired && rangeList.length === 0
+                        ? t('sensors.pair.setup.rangesNeeded')
+                        : t('sensors.pair.setup.rangesHint')}
                     </p>
                   )}
                 </div>
@@ -828,8 +848,16 @@ function ApprovalForm({
                   id={ids.trusted}
                   checked={trusted}
                   onChange={setTrustChoice}
-                  label={t('sensors.pair.setup.trusted')}
-                  hint={t('sensors.pair.setup.trustedHint')}
+                  label={
+                    profile === 'collector'
+                      ? t('sensors.pair.setup.trustedCollector')
+                      : t('sensors.pair.setup.trusted')
+                  }
+                  hint={
+                    profile === 'collector'
+                      ? t('sensors.pair.setup.trustedCollectorHint')
+                      : t('sensors.pair.setup.trustedHint')
+                  }
                 />
               )}
             </fieldset>

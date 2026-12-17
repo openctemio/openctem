@@ -57,6 +57,7 @@ import {
   branchChoices,
   branchRules,
   looksPrivate,
+  issuerHost,
   normaliseIssuer,
   repoRules,
   type BranchChoice,
@@ -107,9 +108,12 @@ export function CISetupWizard({
   const [provider, setProvider] = useState<CIProvider>('gitlab')
   const [issuer, setIssuer] = useState('')
   const [repoChoice, setRepoChoice] = useState<RepoChoice>('group')
+  // A self-managed GitLab is the organization's own: every project of it is
+  // accepted by default; naming groups or projects is the tighter choice.
+  const [allProjects, setAllProjects] = useState(true)
   const [groups, setGroups] = useState<string[]>([])
   const [projects, setProjects] = useState<string[]>([])
-  const [branchChoice, setBranchChoice] = useState<BranchChoice>('protected')
+  const [branchChoice, setBranchChoice] = useState<BranchChoice>('all')
   const [defaultBranch, setDefaultBranch] = useState('main')
   const [created, setCreated] = useState<CITrustConfig | null>(null)
   // True when an existing configuration already admits the projects and the
@@ -169,10 +173,11 @@ export function CISetupWizard({
     : traits.repositoriesById
       ? { owners: [], repositories: projects }
       : { owners: groups, repositories: [] }
-  const scopeNamed = scope.owners.length + scope.repositories.length > 0
+  const everyProject = selfManaged && allProjects
+  const scopeNamed = everyProject || scope.owners.length + scope.repositories.length > 0
   const choices = branchChoices(provider)
   const branch = choices.includes(branchChoice) ? branchChoice : choices[0]
-  const wholeGroup = grouped && repoChoice !== 'list'
+  const wholeGroup = everyProject || (grouped && repoChoice !== 'list')
   const canCreate = scopeNamed && !issuerInvalid && (!needsIssuer || !!issuer.trim())
 
   const chooseProvider = (p: CIProvider) => {
@@ -182,10 +187,19 @@ export function CISetupWizard({
   }
 
   const create = async () => {
-    const names = [...scope.owners, ...scope.repositories]
-    const existing = !scope.repositories.length
-      ? findCoveringTrust(trusts.data?.data ?? [], provider, issuerValue, scope.owners)
-      : null
+    const names = everyProject
+      ? [issuerHost(gitlabIssuer)]
+      : [...scope.owners, ...scope.repositories]
+    const existing = everyProject
+      ? ((trusts.data?.data ?? []).find(
+          (c) =>
+            c.provider === 'gitlab' &&
+            !!c.rules?.all_repositories &&
+            normaliseIssuer(c.issuer ?? '') === gitlabIssuer
+        ) ?? null)
+      : !scope.repositories.length
+        ? findCoveringTrust(trusts.data?.data ?? [], provider, issuerValue, scope.owners)
+        : null
     if (existing) {
       setSince(sinceNow())
       setCreated(existing)
@@ -205,8 +219,11 @@ export function CISetupWizard({
       default_branch: defaultBranch.trim() || 'main',
       enabled: true,
       rules: {
-        owners: scope.owners,
-        repositories: scope.repositories,
+        owners: everyProject ? [] : scope.owners,
+        repositories: everyProject ? [] : scope.repositories,
+        ...(everyProject
+          ? { all_repositories: true, new_repositories: 'accept', notify_new_groups: true }
+          : {}),
         environments: [],
         events: [],
         allow_fork_pull_requests: false,
@@ -352,7 +369,52 @@ export function CISetupWizard({
 
           {step === 'projects' && (
             <div className="space-y-5">
-              {grouped ? (
+              {selfManaged ? (
+                <fieldset className="space-y-2" data-testid="ci-connect-every-project">
+                  <legend className="text-sm font-medium">
+                    {t('scans.ci.connect.which', 'Which projects may send results')}
+                  </legend>
+                  <RadioGroup
+                    value={allProjects ? 'all' : 'named'}
+                    onValueChange={(v) => setAllProjects(v === 'all')}
+                  >
+                    <div className="flex items-start gap-2">
+                      <RadioGroupItem value="all" id="ci-repo-all" className="mt-0.5" />
+                      <Label htmlFor="ci-repo-all" className="font-normal">
+                        {t(
+                          'scans.ci.connect.repo.all',
+                          'Every project on this GitLab, new projects accepted automatically'
+                        )}
+                      </Label>
+                    </div>
+                    <div className="flex items-start gap-2">
+                      <RadioGroupItem value="named" id="ci-repo-named" className="mt-0.5" />
+                      <Label htmlFor="ci-repo-named" className="font-normal">
+                        {t(
+                          'scans.ci.connect.repo.named',
+                          'Tighten: only groups or projects I name'
+                        )}
+                      </Label>
+                    </div>
+                  </RadioGroup>
+                  {allProjects && (
+                    <p className="text-xs text-muted-foreground">
+                      {t(
+                        'scans.ci.connect.everyProjectHint',
+                        "Any job whose token this GitLab signed is accepted. You can block a project or group later in the connection's New repositories tab."
+                      )}
+                    </p>
+                  )}
+                </fieldset>
+              ) : (
+                <p className="text-xs text-muted-foreground" data-testid="ci-connect-shared">
+                  {t(
+                    'scans.ci.connect.sharedIssuer',
+                    'Anyone can run pipelines on a shared service like this one, so name your own group or organization: every project, branch and new project inside it is accepted.'
+                  )}
+                </p>
+              )}
+              {everyProject ? null : grouped ? (
                 <fieldset className="space-y-2">
                   <legend className="text-sm font-medium">
                     {t('scans.ci.connect.which', 'Which projects may send results')}
@@ -372,7 +434,7 @@ export function CISetupWizard({
                   </RadioGroup>
                 </fieldset>
               ) : null}
-              {(!grouped || repoChoice !== 'list') && !traits.repositoriesById && (
+              {!everyProject && (!grouped || repoChoice !== 'list') && !traits.repositoriesById && (
                 <div className="space-y-1.5">
                   <Label htmlFor="ci-setup-owners">{groupLabel}</Label>
                   <TagInput
@@ -416,7 +478,7 @@ export function CISetupWizard({
                   )}
                 </div>
               )}
-              {((grouped && repoChoice === 'list') || traits.repositoriesById) && (
+              {!everyProject && ((grouped && repoChoice === 'list') || traits.repositoriesById) && (
                 <div className="space-y-1.5">
                   <Label htmlFor="ci-setup-projects">
                     {traits.repositoriesById
@@ -466,15 +528,15 @@ export function CISetupWizard({
                   </p>
                 )}
                 {wholeGroup && branch === 'all' && (
-                  <Alert data-testid="ci-connect-all-branches">
-                    <TriangleAlert />
-                    <AlertDescription>
-                      {t(
-                        'scans.ci.connect.allBranchesWarning',
-                        'Anyone who can push a branch to a project in this group can then send results. Keep "Only protected branches" unless merge requests must be checked.'
-                      )}
-                    </AlertDescription>
-                  </Alert>
+                  <p
+                    className="text-xs text-muted-foreground"
+                    data-testid="ci-connect-all-branches"
+                  >
+                    {t(
+                      'scans.ci.connect.allBranchesHint',
+                      'Merge requests and feature branches are checked too. A finding seen only on such a branch stays out of your exposure views until a main or protected branch sees it. Choose "Only protected branches" to refuse jobs on other branches.'
+                    )}
+                  </p>
                 )}
               </fieldset>
 

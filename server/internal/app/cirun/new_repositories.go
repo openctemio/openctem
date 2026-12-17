@@ -1,14 +1,18 @@
 package cirun
 
 // New repositories of an all-projects trust configuration (rules
-// all_repositories, self-managed GitLab only). Any user of the instance can
-// create a project and protect its branches, so a project seen for the first
-// time is not trusted on sight: it is recorded as pending for an
-// administrator, who approves the project (it joins Repositories), its whole
-// group (the group joins Owners: every current and future project of that
-// group is admitted with no further approval) or blocks either (refused at
-// once, reversible). Only approved projects reach scope. Design:
-// docs/architecture/ci-runner-identity.md ("Every project on this GitLab").
+// all_repositories, self-managed GitLab only). A project seen for the first
+// time is accepted automatically by default: recorded as approved (decided
+// by "automatic") with the verified project id it was seen with, audited
+// (ci_trust_config.repository_auto_approved), listed with a Block button, and
+// added to scope when the configuration manages scope. An organization that
+// wants a person to look first turns on "Hold new projects until an
+// administrator approves them" (rules.new_repositories hold): a new project is
+// then recorded as pending and refused until an administrator approves the
+// project (it joins Repositories) or its whole group (it joins Owners).
+// Blocking a project or group refuses it at once, in both modes, and takes it
+// out of scope. Design: docs/architecture/ci-runner-identity.md ("Every
+// project on this GitLab").
 
 import (
 	"context"
@@ -33,7 +37,9 @@ import (
 func (s *Service) SetNewRepositoryStore(st cirun.NewRepositoryStore) { s.newRepos = st }
 
 // pendingRefusal is the refusal of a project the configuration has not
-// approved, or nil when it is approved. The preview and the exchange share it.
+// approved by hand (its owners and repositories), or nil when it has. The
+// preview and the exchange share it; under accept the exchange accepts the
+// project instead of refusing it.
 func pendingRefusal(cfg *cirun.TrustConfig, c cirun.Claims) *cirun.Refusal {
 	if cfg.Rules.ApprovedRepository(c) {
 		return nil
@@ -42,11 +48,22 @@ func pendingRefusal(cfg *cirun.TrustConfig, c cirun.Claims) *cirun.Refusal {
 		Detail: fmt.Sprintf("project %q is new and waits for an administrator's approval", strings.ToLower(c.Repository))}
 }
 
+// bindingRefusal refuses a token whose project id differs from the id the
+// project was approved or accepted with: a project that took the path over.
+func bindingRefusal(project, boundID string, c cirun.Claims) *cirun.Refusal {
+	if boundID == "" || boundID == strings.TrimSpace(c.RepositoryID) {
+		return nil
+	}
+	return &cirun.Refusal{Code: RefuseRepositoryBinding,
+		Detail: fmt.Sprintf("project %q was approved with project id %s; the token names id %s", project, boundID, c.RepositoryID)}
+}
+
 // checkNewRepository decides a job's repository under an all-projects
-// configuration: blocked (refused), approved (admitted when it carries the
-// project id it was approved with), or new (recorded as pending with its
-// verified ids, refused until approved unless the configuration admits new
-// repositories).
+// configuration: blocked (refused), approved by an administrator or
+// accepted automatically before (admitted when it carries the project id it
+// was approved with), or new: accepted automatically now (the default) or,
+// when the configuration holds new projects, recorded as pending with its
+// verified ids and refused until approved.
 func (s *Service) checkNewRepository(ctx context.Context, tenantID shared.ID, cfg *cirun.TrustConfig, c cirun.Claims) (*cirun.Refusal, error) {
 	group, project := strings.ToLower(c.Owner()), strings.ToLower(c.Repository)
 	if s.newRepos != nil {
@@ -70,31 +87,90 @@ func (s *Service) checkNewRepository(ctx context.Context, tenantID shared.ID, cf
 		if err != nil {
 			return nil, fmt.Errorf("check approved repository: %w", err)
 		}
-		if ok && approvedID != "" && approvedID != strings.TrimSpace(c.RepositoryID) {
-			return &cirun.Refusal{Code: RefuseRepositoryBinding,
-				Detail: fmt.Sprintf("project %q was approved with project id %s; the token names id %s", project, approvedID, c.RepositoryID)}, nil
+		if ok {
+			return bindingRefusal(project, approvedID, c), nil
 		}
 		return nil, nil
 	}
 	if s.newRepos == nil {
+		if cfg.Rules.AcceptsNewRepositories() {
+			return nil, nil
+		}
 		return pending, nil
 	}
-	outcome, firstOfGroup, err := s.newRepos.RecordPendingRepository(ctx, tenantID, cfg.ID, cirun.Sighting{
-		Group: group, Project: project, ProjectID: clip(c.RepositoryID, 64),
-		NamespacePath: clip(c.OwnerName, 500), NamespaceID: clip(c.OwnerID, 64)}, s.now())
+	sighting := cirun.Sighting{Group: group, Project: project, ProjectID: clip(c.RepositoryID, 64),
+		NamespacePath: clip(c.OwnerName, 500), NamespaceID: clip(c.OwnerID, 64)}
+	if cfg.Rules.HoldsNewRepositories() {
+		// A project accepted automatically before the configuration started
+		// holding new projects is not new: it stays accepted, bound to its id.
+		accepted, err := s.newRepos.RepositoryAccepted(ctx, tenantID, cfg.ID, project)
+		if err != nil {
+			return nil, fmt.Errorf("check accepted repository: %w", err)
+		}
+		if accepted {
+			return s.acceptRepository(ctx, tenantID, cfg, c, sighting)
+		}
+		outcome, firstOfGroup, err := s.newRepos.RecordPendingRepository(ctx, tenantID, cfg.ID, sighting, s.now())
+		if err != nil {
+			return nil, fmt.Errorf("record new repository: %w", err)
+		}
+		if outcome != cirun.SightingRecorded {
+			s.log.Warn("ci new repository not recorded: pending list full", "trust_config_id", cfg.ID.String(), "outcome", outcome)
+		}
+		if outcome == cirun.SightingRecorded && firstOfGroup && cfg.Rules.NotifyNewGroups {
+			s.noticeNewGroup(ctx, tenantID, cfg, group, project, false)
+		}
+		return pending, nil
+	}
+	return s.acceptRepository(ctx, tenantID, cfg, c, sighting)
+}
+
+// acceptRepository accepts a new project automatically (or confirms one
+// accepted before): recorded as approved with the ids of its first sighting,
+// so a project that takes the path over later is refused; audited when it is
+// accepted now, and added to scope when the configuration manages scope.
+// Past the bounds of the accepted list the job is admitted without a record.
+func (s *Service) acceptRepository(ctx context.Context, tenantID shared.ID, cfg *cirun.TrustConfig, c cirun.Claims, sg cirun.Sighting) (*cirun.Refusal, error) {
+	acc, err := s.newRepos.AcceptRepository(ctx, tenantID, cfg.ID, sg, s.now())
 	if err != nil {
-		return nil, fmt.Errorf("record new repository: %w", err)
+		return nil, fmt.Errorf("accept new repository: %w", err)
 	}
-	if outcome != cirun.SightingRecorded {
-		s.log.Warn("ci new repository not recorded: pending list full", "trust_config_id", cfg.ID.String(), "outcome", outcome)
-	}
-	if outcome == cirun.SightingRecorded && firstOfGroup && cfg.Rules.NotifyNewGroups {
-		s.noticeNewGroup(ctx, tenantID, cfg, group, project)
-	}
-	if cfg.Rules.AdmitNewRepositories {
+	switch acc.Outcome {
+	case cirun.SightingBlocked:
+		return &cirun.Refusal{Code: cirun.RefuseRepositoryBlocked,
+			Detail: fmt.Sprintf("project %q or its group %q is blocked", sg.Project, sg.Group)}, nil
+	case cirun.SightingGroupFull, cirun.SightingListFull:
+		s.log.Warn("ci new repository admitted without a record: accepted list full",
+			"trust_config_id", cfg.ID.String(), "outcome", acc.Outcome)
 		return nil, nil
 	}
-	return pending, nil
+	if r := bindingRefusal(sg.Project, acc.ProjectID, c); r != nil {
+		return r, nil
+	}
+	if acc.Outcome == cirun.SightingIDMismatch {
+		// The store saw another id than the claims carry: never admitted.
+		return &cirun.Refusal{Code: RefuseRepositoryBinding,
+			Detail: fmt.Sprintf("project %q was approved with another project id", sg.Project)}, nil
+	}
+	if acc.Outcome != cirun.SightingAccepted {
+		return nil, nil
+	}
+	s.logAudit(ctx, tenantID, Actor{}, auditapp.NewSuccessEvent(auditdom.ActionCIRepositoryAutoApproved, auditdom.ResourceTypeCITrustConfig, cfg.ID.String()).
+		WithResourceName(cfg.Name).
+		WithMessage(fmt.Sprintf("CI trust configuration %q accepted the new project %s automatically (policy: accept new projects)",
+			cfg.Name, logger.SanitizeValue(sg.Project))).
+		WithMetadata("project", sg.Project).
+		WithMetadata("group", sg.Group).
+		WithMetadata("project_id", sg.ProjectID).
+		WithMetadata("bound_project_id", acc.ProjectID).
+		WithMetadata("namespace_path", sg.NamespacePath).
+		WithMetadata("namespace_id", sg.NamespaceID).
+		WithMetadata("policy", cirun.NewRepositoriesAccept))
+	if acc.FirstOfGroup && cfg.Rules.NotifyNewGroups {
+		s.noticeNewGroup(ctx, tenantID, cfg, sg.Group, sg.Project, true)
+	}
+	s.syncScopeAutomatic(ctx, tenantID, cfg)
+	return nil, nil
 }
 
 // clip trims v; a value longer than n bytes is not a real id and is dropped.
@@ -166,8 +242,9 @@ func (g *groupNotices) take(cfgID string, now time.Time) (send bool, held int) {
 }
 
 // noticeNewGroup tells the administrators that a project of a group not seen
-// before asks, within the per-configuration budget.
-func (s *Service) noticeNewGroup(ctx context.Context, tenantID shared.ID, cfg *cirun.TrustConfig, group, project string) {
+// before asks (held for approval) or was accepted automatically (accepted),
+// within the per-configuration budget.
+func (s *Service) noticeNewGroup(ctx context.Context, tenantID shared.ID, cfg *cirun.TrustConfig, group, project string, accepted bool) {
 	send, held := s.groupNotices.take(cfg.ID.String(), s.now())
 	if !send {
 		return
@@ -175,16 +252,25 @@ func (s *Service) noticeNewGroup(ctx context.Context, tenantID shared.ID, cfg *c
 	body := fmt.Sprintf("Project %s of group %s ran a CI job under the trust configuration %q, which admits every project "+
 		"on its GitLab. Approve the project or its whole group, or block it, under Discovery > CI/CD > Connections, in the connection's New repositories tab.",
 		project, group, cfg.Name)
+	if accepted {
+		body = fmt.Sprintf("Project %s of group %s ran a CI job under the trust configuration %q, which accepts every project "+
+			"on its GitLab, and was accepted automatically. To refuse it, block the project or its whole group under Discovery > CI/CD > Connections, in the connection's New repositories tab.",
+			project, group, cfg.Name)
+	}
 	if held > 0 {
 		body += " " + notifymsg.Counted(held, "more new group asked", "more new groups asked") + " since the last notice; they are in the same list."
 	}
-	msg := notificationdom.Msg("ci.new_group_asks", "group", group, "project", project, "trust", cfg.Name)
+	code, title := "ci.new_group_asks", fmt.Sprintf("A new GitLab group asks to send CI results: %s", group)
+	if accepted {
+		code, title = "ci.new_group_accepted", fmt.Sprintf("A new GitLab group sends CI results: %s", group)
+	}
+	msg := notificationdom.Msg(code, "group", group, "project", project, "trust", cfg.Name)
 	if held > 0 {
-		msg = notificationdom.Msg("ci.new_group_asks_more", "group", group, "project", project, "trust", cfg.Name, "held", held)
+		msg = notificationdom.Msg(code+"_more", "group", group, "project", project, "trust", cfg.Name, "held", held)
 	}
 	s.alertAdmins(ctx, tenantID, newGroupAlert(AdminAlert{
 		Message: msg,
-		Title:   fmt.Sprintf("A new GitLab group asks to send CI results: %s", group),
+		Title:   title,
 		Body:    body,
 		URL:     "/ci-cd?tab=connections&connection=" + cfg.ID.String(), Metadata: map[string]any{"trust_config_id": cfg.ID.String(),
 			"group": group, "project": project, "held_back": held},
@@ -327,8 +413,9 @@ func (s *Service) pinApprovedNamespaces(ctx context.Context, tenantID, configID 
 // an all-projects configuration. Approving adds them to the configuration
 // (a group to Owners: every current and future project of the group is
 // admitted; a project to Repositories) and clears their pending rows;
-// blocking refuses them at once (and takes them out of the configuration);
-// unblocking makes them new again. The configuration change is the ordinary
+// blocking refuses them at once (and takes them out of the configuration and
+// out of scope, a project accepted automatically included); unblocking makes
+// them new again. The configuration change is the ordinary
 // audited change, and the decision is audited with its items.
 func (s *Service) DecideNewRepositories(ctx context.Context, tenantID, configID shared.ID, d cirun.NewRepositoryDecision, a Actor) (*cirun.TrustConfig, error) {
 	d, err := cleanDecision(d)
@@ -387,6 +474,11 @@ func (s *Service) DecideNewRepositories(ctx context.Context, tenantID, configID 
 		}
 		if next, err = updateConfig(); err != nil {
 			return nil, err
+		}
+		if next == cur {
+			// A project accepted automatically is not in the configuration:
+			// the block alone takes it out of scope.
+			s.syncScope(ctx, tenantID, cur, false, a)
 		}
 	} else {
 		if next, err = updateConfig(); err != nil {

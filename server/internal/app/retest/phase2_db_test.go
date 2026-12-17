@@ -144,6 +144,8 @@ func TestPhase2DB_RetestFixIsAnnouncedUnknownIsNot(t *testing.T) {
 	svc := fx.service()
 	ann := &recordingAnnouncer{}
 	svc.SetAnnouncer(ann)
+	// Saved off: the first fix awaits a person.
+	fx.autoResolve(false)
 
 	awaiting := fx.newFinding(fx.newAsset("await.example.com"), "confirmed", "tpl-await")
 	fx.exec(`UPDATE findings SET file_path = 'https://await.example.com/admin' WHERE id = $1`, awaiting.String())
@@ -189,6 +191,8 @@ func TestPhase2DB_ProofOfFixRetestsAFixAppliedFinding(t *testing.T) {
 	svc := fx.service()
 	fallback := &fallbackValidator{}
 	pof := retestapp.NewProofOfFix(svc, fallback)
+	// Saved off: a verified fix waits for a person.
+	fx.autoResolve(false)
 
 	f := fx.newFinding(fx.asset, "fix_applied", "tpl-pof")
 	id, err := pof.ValidateFinding(context.Background(), fx.tenant, f)

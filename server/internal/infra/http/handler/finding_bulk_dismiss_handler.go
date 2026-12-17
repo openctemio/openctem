@@ -355,10 +355,10 @@ func (h *VulnerabilityHandler) writeBulkDismissError(w http.ResponseWriter, err 
 // bulk (high severity when more than 100 were decided alone).
 func (h *VulnerabilityHandler) auditBulkDismiss(r *http.Request, out *finding.BulkDismissResult) {
 	for _, a := range out.Applied {
-		h.auditApproval(r, auditapp.NewSuccessEvent(auditdom.ActionFindingApprovalSinglePerson, auditdom.ResourceTypeFindingApproval, a.ID.String()).
+		h.auditApproval(r, decidedAloneAudit(auditapp.NewSuccessEvent(auditdom.ActionFindingApprovalSinglePerson, auditdom.ResourceTypeFindingApproval, a.ID.String()).
 			WithMetadata("closure_reason", a.ClosureReason.String()).
 			WithMetadata("bulk_id", out.BulkID).
-			WithMessage("Dismissed a finding alone in a bulk dismiss: the organization's level does not require a second person for it"), a)
+			WithMessage("Dismissed a finding alone in a bulk dismiss: the organization's level does not require a second person for it"), a), a)
 	}
 	ev := auditapp.NewSuccessEvent(auditdom.ActionFindingsBulkDismissed, auditdom.ResourceTypeFindingBulkDismissal, out.BulkID).
 		WithMetadata("bulk_id", out.BulkID).

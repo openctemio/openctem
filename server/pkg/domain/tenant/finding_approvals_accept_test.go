@@ -9,14 +9,14 @@ import (
 )
 
 // The risk acceptance level follows the false-positive level's rule on its
-// own: unset is all (two people); lowering waits 24 hours, raising is
+// own: a saved all stays all (two people); lowering waits 24 hours, raising is
 // immediate and cancels the wait; CancelPending keeps the level in force;
 // an unknown value is refused, stored or pending.
 func TestFindingApprovalSettings_SetAcceptApproval(t *testing.T) {
 	now := time.Date(2026, 10, 23, 12, 0, 0, 0, time.UTC)
-	var s FindingApprovalSettings
+	s := FindingApprovalSettings{FPApproval: FPApprovalAll, AcceptApproval: FPApprovalAll}
 	if got := s.EffectiveAcceptApproval(now); got != FPApprovalAll {
-		t.Fatalf("default: %s", got)
+		t.Fatalf("saved all: %s", got)
 	}
 	if err := s.SetAcceptApproval("off", now); err != nil {
 		t.Fatal(err)

@@ -63,6 +63,9 @@ func TestRetestDB_TemplateDigestDriftIsInconclusive(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			fx := newFixture(t)
+			// Saved off: a confirmed fix keeps the status, so the outcome
+			// alone is what this test reads.
+			fx.autoResolve(false)
 			f := fx.newFinding(fx.asset, "confirmed", "exposed-admin-panel")
 			fx.baseline(f, digestA)
 			got := fx.settle(f, tc.retestRan, tc.outcome)

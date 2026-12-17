@@ -2841,7 +2841,7 @@ func (s *TenantService) UpdateRetestSettings(
 		before = t.TypedSettings().Retest
 		// Auto-resolve closes findings without a person: turning it on needs
 		// a recent sign-in.
-		if rs.AutoResolve && !before.AutoResolve {
+		if rs.EffectiveAutoResolve() && !before.EffectiveAutoResolve() {
 			if err := s.requireStepUpSensitive(ctx, actx.ActorID); err != nil {
 				return err
 			}
@@ -2862,9 +2862,10 @@ func (s *TenantService) UpdateRetestSettings(
 		WithMetadata("interval_hours_after", rs.IntervalHours).
 		WithMetadata("daily_cap_before", before.DailyCap).
 		WithMetadata("daily_cap_after", rs.DailyCap).
-		WithMetadata("auto_resolve_before", before.AutoResolve).
-		WithMetadata("auto_resolve_after", rs.AutoResolve)
-	if rs.AutoResolve && !before.AutoResolve {
+		WithMetadata("auto_resolve_before", before.EffectiveAutoResolve()).
+		WithMetadata("auto_resolve_after", rs.EffectiveAutoResolve()).
+		WithMetadata("auto_resolve_saved", rs.AutoResolve != nil)
+	if rs.EffectiveAutoResolve() && !before.EffectiveAutoResolve() {
 		event = event.WithSeverity(audit.SeverityHigh)
 		s.notifyPolicyLoosenedCode(ctx, tenantID, actx, "settings.auto_resolve_on", "Auto-resolve turned on",
 			"auto-retest now closes findings without a person", "/findings")

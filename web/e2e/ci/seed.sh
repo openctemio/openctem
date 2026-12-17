@@ -595,6 +595,16 @@ log "approval requests and closes waiting for a person (queue pages)"
 # finding: the triage spec (36) decides those, and a request already waiting on
 # one makes its false positive request answer 409. The list's order mixes them
 # with the others, so taking rows by position alone made spec 36 flaky.
+# The organization saves "Always" for both approval levels first: a level it
+# never chose lets one person decide, and the queue pages need requests that
+# wait for a second person.
+docker run --rm -i --network "$NETWORK" -e PGCONNECT_TIMEOUT=10 "${PSQL_IMAGE:-postgres:17-alpine}" \
+  psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -qtA -v tid="$TENANT_ID" >/dev/null <<'SQL'
+UPDATE tenants
+   SET settings = jsonb_set(COALESCE(settings, '{}'::jsonb), '{finding_approvals}',
+                            COALESCE(settings->'finding_approvals', '{}'::jsonb) || '{"fp_approval":"all","accept_approval":"all"}'::jsonb)
+ WHERE id = :'tid'::uuid;
+SQL
 ACCESS_TOKEN=
 JAR="$WORK/watcher-again-cookies"
 XFF=198.18.250.30

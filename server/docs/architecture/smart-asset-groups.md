@@ -91,9 +91,11 @@ assets of the tenant inside the caller's scope; an asset the caller cannot see c
 nothing about it. A range matches the address assets inside it and is never created.
 
 With `create_missing` (needs the assets write permission) the missing names are created, at most 1,000 per paste,
-through the scope check: a name the organization's scope covers joins the inventory; any other becomes a
-**candidate** (out of the inventory, never probed or scanned until a person decides), exactly as an import does. Dry
-runs report the same counts and change nothing.
+through the scope check: a name the organization's scope covers joins the inventory; any other follows
+"Review discovered assets first", exactly as an import and discovery do: off (the default) it joins the inventory
+as **discovered** (passive checks only), on it becomes a **candidate** (out of the inventory until a person
+decides). Either way no probe reaches it until a scope entry covers it. The result says which
+(`candidates`, `candidates_held`). Dry runs report the same counts and change nothing.
 
 ## Add all matching
 

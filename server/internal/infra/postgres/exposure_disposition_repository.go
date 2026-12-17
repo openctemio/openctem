@@ -165,6 +165,21 @@ func (r *ExposureDispositionRepository) IsTenantOwner(ctx context.Context, tenan
 	return ok, nil
 }
 
+// IsAssetOwner reports whether the user owns the asset (a primary or
+// secondary owner, directly or as a member of an owner group of the
+// tenant). The asset must belong to the tenant.
+func (r *ExposureDispositionRepository) IsAssetOwner(ctx context.Context, tenantID, assetID, userID shared.ID) (bool, error) {
+	var ok bool
+	err := r.db.QueryRowContext(ctx, `
+		SELECT EXISTS (SELECT 1 FROM assets WHERE id = $2 AND tenant_id = $1)
+		   AND $3::uuid IN (`+fmt.Sprintf(assetOwnersSQL, "$2")+`)`,
+		tenantID.String(), assetID.String(), userID.String()).Scan(&ok)
+	if err != nil {
+		return false, fmt.Errorf("check asset owner: %w", err)
+	}
+	return ok, nil
+}
+
 // RecentMemberRemoval answers the latest time after since at which the
 // tenant lost a possible second approver: a member suspended, offboarded,
 // removed, expired, demoted, or a role change that can strip the approve

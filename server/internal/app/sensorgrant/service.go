@@ -432,7 +432,9 @@ func (s *Service) OnApproved(tenantID shared.ID, profile string, zones []shared.
 			return err
 		}
 		if trusted {
-			if !sensordom.TrustableAtApproval(profile) {
+			// Only the interactive approval asks for trust (an enrollment
+			// token's approval passes false), after AuthorizeTrust.
+			if !sensordom.TrustableAtInteractiveApproval(profile) {
 				return fmt.Errorf("%w: profile %s cannot be trusted at approval", shared.ErrValidation, profile)
 			}
 			g.TrustLevel = sensordom.TrustTrusted

@@ -39,6 +39,7 @@ import { PRIORITY_WINDOWS, SEVERITY_WINDOWS } from './sla-windows'
 import { buildSlaPolicyPayload } from '../lib/sla-policy-payload'
 import { COMPLIANCE_WINDOWS, DEFAULT_KEV_CAP_DAYS, NO_SLA } from '../schemas/sla-policy-schema'
 import { ChoiceGroup } from '@/components/ui/choice-group'
+import { RuleSuggestions } from '@/features/shared/components/rule-suggestions'
 
 import {
   slaPolicySchema,
@@ -52,6 +53,16 @@ import {
   invalidateSlaPoliciesCache,
   type SlaPolicy,
 } from '../api/use-sla-policies-api'
+
+/** The windows a suggested SLA policy sets (the API's sla-policy suggestion). */
+const SLA_SUGGESTION_FIELDS = [
+  'critical_days',
+  'high_days',
+  'medium_days',
+  'low_days',
+  'kev_cap_days',
+] as const
+type SlaSuggestion = Partial<Record<(typeof SLA_SUGGESTION_FIELDS)[number], number>>
 
 interface SlaPolicyDialogProps {
   open: boolean
@@ -163,6 +174,20 @@ export function SlaPolicyDialog({ open, onOpenChange, policy, onSuccess }: SlaPo
         <Form {...form}>
           <DialogForm onSubmit={form.handleSubmit(onSubmit)}>
             <DialogBody className="space-y-6">
+              {/* A new policy starts from the suggestions; Use fills the
+                  windows it names and keeps the others. */}
+              <RuleSuggestions<SlaSuggestion>
+                kind="sla-policy"
+                enabled={open && !isEdit}
+                onUse={(sg, text) => {
+                  const next: SlaPolicyFormData = { ...form.getValues(), name: text.slice(0, 100) }
+                  for (const k of SLA_SUGGESTION_FIELDS) {
+                    const v = sg.rule[k]
+                    if (v) next[k] = v
+                  }
+                  reset(next)
+                }}
+              />
               <FormField
                 control={form.control}
                 name="name"
