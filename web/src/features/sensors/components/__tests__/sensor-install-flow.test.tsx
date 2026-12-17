@@ -91,27 +91,14 @@ describe('SensorInstallFlow', () => {
     const trustBox = () =>
       screen.getByRole('checkbox', { name: /Trust this collector to push asset reports/ })
 
-    it('shows the trust checkbox only for a collector, off by default, and explains it', async () => {
-      perms.granted.add('sensors:grant:widen')
-      render(<SensorInstallFlow />)
-      expect(screen.queryByRole('checkbox')).toBeNull()
-      await pickCollector()
-      expect(trustBox()).not.toBeChecked()
-      expect(trustBox()).toHaveAccessibleDescription(/refuses every report/)
-      await userEvent.click(screen.getByRole('button', { name: /Create and show the command/ }))
-      expect(api.create).toHaveBeenCalledWith({
-        name: 'ad-collector',
-        type: 'collector',
-        execution_mode: 'daemon',
-      })
-    })
-
-    it('sends trusted only when ticked', async () => {
+    it('shows the trust checkbox only for a collector, ticked by default, and explains it', async () => {
       perms.granted.add('sensors:grant:widen')
       api.create.mockResolvedValue({ ...created, trusted: true })
       render(<SensorInstallFlow />)
+      expect(screen.queryByRole('checkbox')).toBeNull()
       await pickCollector()
-      await userEvent.click(trustBox())
+      expect(trustBox()).toBeChecked()
+      expect(trustBox()).toHaveAccessibleDescription(/refuses every report/)
       await userEvent.click(screen.getByRole('button', { name: /Create and show the command/ }))
       expect(api.create).toHaveBeenCalledWith({
         name: 'ad-collector',
@@ -122,12 +109,25 @@ describe('SensorInstallFlow', () => {
       expect(toasts.warning).not.toHaveBeenCalled()
     })
 
+    it('sends no trust when unticked', async () => {
+      perms.granted.add('sensors:grant:widen')
+      render(<SensorInstallFlow />)
+      await pickCollector()
+      await userEvent.click(trustBox())
+      expect(trustBox()).not.toBeChecked()
+      await userEvent.click(screen.getByRole('button', { name: /Create and show the command/ }))
+      expect(api.create).toHaveBeenCalledWith({
+        name: 'ad-collector',
+        type: 'collector',
+        execution_mode: 'daemon',
+      })
+    })
+
     it('warns when the collector was created but not trusted', async () => {
       perms.granted.add('sensors:grant:widen')
       api.create.mockResolvedValue({ ...created, trusted: false })
       render(<SensorInstallFlow />)
       await pickCollector()
-      await userEvent.click(trustBox())
       await userEvent.click(screen.getByRole('button', { name: /Create and show the command/ }))
       await waitFor(() => expect(toasts.warning).toHaveBeenCalledTimes(1))
     })
