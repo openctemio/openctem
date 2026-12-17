@@ -53,6 +53,8 @@ func securityChangeSeverity(before, after tenantdom.SecuritySettings) audit.Seve
 		personalPolicyRank(after.PersonalAccounts) < personalPolicyRank(before.PersonalAccounts),
 		before.JITRequiresApproval && !after.JITRequiresApproval,
 		before.SSORequireMFAEvidence && !after.SSORequireMFAEvidence,
+		// High-risk automations and AI knowledge no longer need a second person.
+		before.HighRiskSecondApprover && !after.HighRiskSecondApprover,
 		addsSSOExceptions(before.SSOExceptions, after.SSOExceptions),
 		stepup.Looser(before.EffectiveStepUp(), after.EffectiveStepUp()):
 		return audit.SeverityHigh
@@ -129,6 +131,7 @@ func loosenedParts(before, after tenantdom.SecuritySettings) (signIn, sensorJobs
 	add(&signIn, before.EffectiveInvitees() != tenantdom.InviteesAny && after.EffectiveInvitees() == tenantdom.InviteesAny, "anyone_invited", "anyone may be invited")
 	add(&signIn, before.ExternalAccessEndRequired && !after.ExternalAccessEndRequired, "external_end_optional", "end date no longer required for external access")
 	add(&signIn, stepup.Looser(before.EffectiveStepUp(), after.EffectiveStepUp()), "stepup_looser", "re-verification asked less often")
+	add(&signIn, before.HighRiskSecondApprover && !after.HighRiskSecondApprover, "second_approver_off", "high-risk automations and AI knowledge no longer need a second person")
 	add(&sensorJobs, !before.AllowSensorInteractsh && after.AllowSensorInteractsh, "interactsh", "sensor out-of-band interaction allowed")
 	add(&sensorJobs, !before.AllowSensorCustomTemplates && after.AllowSensorCustomTemplates, "custom_templates", "sensor custom templates allowed")
 	add(&sensorJobs, before.RequireSensorLocalPolicyForPrivateTargets && !after.RequireSensorLocalPolicyForPrivateTargets, "local_policy_off", "sensor local policy no longer required for private targets")
@@ -281,4 +284,16 @@ func (s *TenantService) auditStepUpPolicy(ctx context.Context, actx auditapp.Aud
 		WithMetadata("before", before).
 		WithMetadata("after", after)
 	s.logAudit(ctx, actx, event)
+}
+
+// HighRiskSecondApprover reports whether the organization asks a second
+// person to approve high-risk automation versions and AI knowledge
+// (SecuritySettings.HighRiskSecondApprover, off by default). An organization
+// that cannot be read asks for one (fail closed).
+func (s *TenantService) HighRiskSecondApprover(ctx context.Context, tenantID shared.ID) bool {
+	t, err := s.repo.GetByID(ctx, tenantID)
+	if err != nil || t == nil {
+		return true
+	}
+	return t.TypedSettings().Security.HighRiskSecondApprover
 }

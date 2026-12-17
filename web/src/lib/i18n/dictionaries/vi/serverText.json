@@ -567,6 +567,7 @@
   "serverText.settings.security.change.mfa_admins_off": "không còn bắt buộc xác thực hai yếu tố cho quản trị viên",
   "serverText.settings.security.change.mfa_off": "không còn bắt buộc xác thực hai yếu tố",
   "serverText.settings.security.change.personal_relaxed": "chính sách tài khoản cá nhân đã được nới lỏng",
+  "serverText.settings.security.change.second_approver_off": "tự động hóa rủi ro cao và tri thức AI không còn cần người thứ hai",
   "serverText.settings.security.change.sso_exception_added": "đã thêm ngoại lệ đăng nhập một lần",
   "serverText.settings.security.change.sso_mfa_evidence_off": "nhà cung cấp danh tính không còn phải chứng minh xác thực hai yếu tố",
   "serverText.settings.security.change.sso_off": "không còn bắt buộc đăng nhập một lần (SSO)",
