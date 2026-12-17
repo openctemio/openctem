@@ -641,8 +641,10 @@ function ApprovalForm({
   const [rangesError, setRangesError] = useState<string | null>(null)
   const rangesRef = useRef<HTMLInputElement>(null)
   const [alsoScope, setAlsoScope] = useState(true)
-  // Trusting a sensor widens what it may do: an explicit choice, never ticked by default.
-  const [trustChoice, setTrustChoice] = useState(false)
+  // The approver compared the fingerprint and re-verifies to approve: for a
+  // profile without credentials trust comes in the same step, ticked by
+  // default (untick to keep it New: passive work only).
+  const [trustChoice, setTrustChoice] = useState(true)
   const [secret, setSecret] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState<'approve' | 'reject' | null>(null)
@@ -828,8 +830,16 @@ function ApprovalForm({
                   id={ids.trusted}
                   checked={trusted}
                   onChange={setTrustChoice}
-                  label={t('sensors.pair.setup.trusted')}
-                  hint={t('sensors.pair.setup.trustedHint')}
+                  label={
+                    profile === 'collector'
+                      ? t('sensors.pair.setup.trustedCollector')
+                      : t('sensors.pair.setup.trusted')
+                  }
+                  hint={
+                    profile === 'collector'
+                      ? t('sensors.pair.setup.trustedCollectorHint')
+                      : t('sensors.pair.setup.trustedHint')
+                  }
                 />
               )}
             </fieldset>
