@@ -78,6 +78,7 @@
   "queryFields.findings.created_at": "When the record was created",
   "queryFields.findings.cve_id": "CVE identifier, e.g. cve=CVE-2024-3094",
   "queryFields.findings.cvss_score": "CVSS base score 0 to 10, e.g. cvss>=7",
+  "queryFields.findings.decided_alone": "Its false positive or accepted risk was decided by one person",
   "queryFields.findings.description": "Text in the description",
   "queryFields.findings.epss_score": "Exploit probability 0 to 1, e.g. epss>=0.5",
   "queryFields.findings.exploit_available": "A public exploit exists",

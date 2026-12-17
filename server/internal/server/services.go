@@ -1611,10 +1611,13 @@ func NewServices(deps *ServiceDeps) (*Services, error) {
 	s.Exposure.SetSeverityStore(repos.Exposure)
 	s.Exposure.SetItemReader(repos.Exposure)
 	s.Exposure.SetAuditService(s.Audit)
-	// Four-eyes on accepting or dismissing a high or critical exposure or
-	// leaked credential (one gate for both routes).
+	// Accepting or dismissing a high or critical exposure or leaked
+	// credential (one gate for both routes).
 	exposureDispositions := exposure.NewDispositionGate(
 		postgres.NewExposureDispositionRepository(&postgres.DB{DB: deps.DB}), s.Audit, log)
+	// The gate follows the organization's false-positive and risk
+	// acceptance levels (one person decides under "off", the default).
+	exposureDispositions.SetApprovalLevels(s.Tenant)
 	s.Exposure.SetDispositionGate(exposureDispositions)
 	s.ThreatIntel = threat.NewIntelService(repos.ThreatIntel, log)
 	if s.FeedLimits != nil {

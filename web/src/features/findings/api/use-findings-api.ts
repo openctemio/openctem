@@ -702,7 +702,8 @@ export function selfApproveFindingApproval(id: string, input: { reason: string; 
 /**
  * An approval level: who decides a false positive (fp_approval) or an
  * accepted risk (accept_approval). all: a second person always;
- * high_and_above: only for a material finding; off: one person.
+ * high_and_above: only for a material finding; off: one person (the
+ * default of an organization that never chose).
  */
 export type FPApprovalLevel = 'all' | 'high_and_above' | 'off'
 
@@ -711,11 +712,15 @@ export interface FindingApprovalSettings {
   backup_contact_email: string
   /** The false-positive approval level in force. */
   fp_approval?: FPApprovalLevel
+  /** True when the organization never saved a false-positive level (the default, off, applies). */
+  fp_approval_default?: boolean
   /** A lower level chosen less than 24 hours ago, in force at pending_fp_approval_at. */
   pending_fp_approval?: FPApprovalLevel
   pending_fp_approval_at?: string
   /** The risk acceptance approval level in force. */
   accept_approval?: FPApprovalLevel
+  /** True when the organization never saved a risk acceptance level (the default, off, applies). */
+  accept_approval_default?: boolean
   /** A lower level chosen less than 24 hours ago, in force at pending_accept_approval_at. */
   pending_accept_approval?: FPApprovalLevel
   pending_accept_approval_at?: string

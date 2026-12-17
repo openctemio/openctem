@@ -1036,6 +1036,7 @@
   "findings.filter.field.created_at": "Ngày tạo",
   "findings.filter.field.cve_id": "CVE",
   "findings.filter.field.cvss_score": "Điểm CVSS",
+  "findings.filter.field.decided_alone": "Do một người tự quyết",
   "findings.filter.field.epss_score": "Điểm EPSS",
   "findings.filter.field.exploit_available": "Có mã khai thác",
   "findings.filter.field.family": "Họ",

@@ -1,5 +1,5 @@
 {
-  "findingApprovals.acceptLevel.all": "Always (recommended)",
+  "findingApprovals.acceptLevel.all": "Always",
   "findingApprovals.acceptLevel.allHelp": "Every accepted risk needs a second person to approve it.",
   "findingApprovals.acceptLevel.description": "When accepting the risk of a finding needs a second person. Bulk changes, suppression rules, task exceptions, imports and automation always need one.",
   "findingApprovals.acceptLevel.high_and_above": "Only for serious findings",
@@ -38,8 +38,10 @@
   "findingApprovals.evaluation.whoDual": "Two different people approve, at least one from the security reviewer group. Eligible: {count, plural, one {# approver} other {# approvers}}, {pool} in the security reviewer group.",
   "findingApprovals.evaluation.whoPool": "An approver from the security reviewer group decides. Eligible there: {count}.",
   "findingApprovals.evaluation.why": "Why: {reasons}.",
-  "findingApprovals.fpLevel.all": "Always (recommended)",
+  "findingApprovals.fpLevel.all": "Always",
   "findingApprovals.fpLevel.allHelp": "Every false positive needs a second person to approve it.",
+  "findingApprovals.fpLevel.defaultBody": "Your organization has not chosen a level, so the default applies: anyone with approval permission decides alone. A second person is still needed when they own the asset, and for requests made by automation or AI. Every decision made alone is audited and can be listed with the findings filter \"Decided by one person\". Choose \"Always\" or \"Only for serious findings\" to ask a second person.",
+  "findingApprovals.fpLevel.defaultTitle": "Not chosen yet: one person decides",
   "findingApprovals.fpLevel.description": "When marking a finding a false positive needs a second person.",
   "findingApprovals.fpLevel.high_and_above": "Only for serious findings",
   "findingApprovals.fpLevel.high_and_aboveHelp": "A second person approves a false positive on a critical or high finding, a known exploited vulnerability (KEV), highest priority (P0 or P1), a validated exploit, or a business-critical or internet-exposed asset. Anyone with approval permission may decide the others alone.",

@@ -301,6 +301,7 @@
   "auditLog.action.exploration.lead_state_changed": "Đã đổi trạng thái bước khám phá",
   "auditLog.action.exploration.lead_verdict": "Đã trả lời bước khám phá",
   "auditLog.action.exposure.disposition_approved": "Người duyệt thứ hai đã duyệt xử lý phơi nhiễm",
+  "auditLog.action.exposure.disposition_decided_alone": "Một người tự quyết cách xử lý điểm phơi nhiễm",
   "auditLog.action.exposure.disposition_rejected": "Đã từ chối xử lý phơi nhiễm",
   "auditLog.action.exposure.disposition_requested": "Đã yêu cầu xử lý phơi nhiễm",
   "auditLog.action.exposure.disposition_self_approval_refused": "Không cho tự duyệt cách xử lý điểm phơi nhiễm",

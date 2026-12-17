@@ -12,7 +12,7 @@
  */
 
 import { useId } from 'react'
-import { AlertTriangle, Clock } from 'lucide-react'
+import { AlertTriangle, Clock, Info } from 'lucide-react'
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert'
 import { Label } from '@/components/ui/label'
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group'
@@ -52,7 +52,7 @@ export function fpLevelText(t: TFn, level: FPApprovalLevel): { label: string; he
       }
     default:
       return {
-        label: t('findingApprovals.fpLevel.all', 'Always (recommended)'),
+        label: t('findingApprovals.fpLevel.all', 'Always'),
         help: t(
           'findingApprovals.fpLevel.allHelp',
           'Every false positive needs a second person to approve it.'
@@ -82,7 +82,7 @@ export function acceptLevelText(t: TFn, level: FPApprovalLevel): { label: string
       }
     default:
       return {
-        label: t('findingApprovals.acceptLevel.all', 'Always (recommended)'),
+        label: t('findingApprovals.acceptLevel.all', 'Always'),
         help: t(
           'findingApprovals.acceptLevel.allHelp',
           'Every accepted risk needs a second person to approve it.'
@@ -108,6 +108,8 @@ export interface LevelSelectorProps {
   pendingAt?: string
   changed: boolean
   canEdit: boolean
+  /** The organization never saved this level: the default (one person) applies. */
+  isDefault?: boolean
   onChange: (level: FPApprovalLevel) => void
 }
 
@@ -133,6 +135,7 @@ export function LevelSelector({
   pendingAt,
   changed,
   canEdit,
+  isDefault = false,
   onChange,
 }: LevelSelectorProps) {
   const { t } = useTranslation()
@@ -142,6 +145,9 @@ export function LevelSelector({
       ? t('findingApprovals.acceptLevel.title', 'Risk acceptance')
       : t('findingApprovals.fpLevel.title', 'False positive')
   const at = pendingAt ? formatDateTime(new Date(pendingAt)) : ''
+  // Never chosen and not being changed: say what the default means instead
+  // of warning about a choice nobody made.
+  const showDefault = isDefault && !changed && !pending
   return (
     <fieldset className="min-w-0 space-y-3" aria-labelledby={`${id}-title`}>
       {/* The editor's title says what the choice is about: named for readers only. */}
@@ -187,7 +193,21 @@ export function LevelSelector({
           )
         })}
       </RadioGroup>
-      {value === 'off' && (
+      {showDefault && (
+        <Alert data-testid={`approval-level-default-${kind}`}>
+          <Info className="h-4 w-4" aria-hidden />
+          <AlertTitle>
+            {t('findingApprovals.fpLevel.defaultTitle', 'Not chosen yet: one person decides')}
+          </AlertTitle>
+          <AlertDescription>
+            {t(
+              'findingApprovals.fpLevel.defaultBody',
+              'Your organization has not chosen a level, so the default applies: anyone with approval permission decides alone. A second person is still needed when they own the asset, and for requests made by automation or AI. Every decision made alone is audited and can be listed with the findings filter "Decided by one person". Choose "Always" or "Only for serious findings" to ask a second person.'
+            )}
+          </AlertDescription>
+        </Alert>
+      )}
+      {value === 'off' && !showDefault && (
         <Alert variant="destructive">
           <AlertTriangle className="h-4 w-4" aria-hidden />
           <AlertTitle>
@@ -232,8 +252,8 @@ export interface LevelsDraft {
 export function levelsFromSettings(s: FindingApprovalSettings): LevelsDraft {
   return {
     email: s.backup_contact_email ?? '',
-    fpLevel: s.pending_fp_approval ?? s.fp_approval ?? 'all',
-    acceptLevel: s.pending_accept_approval ?? s.accept_approval ?? 'all',
+    fpLevel: s.pending_fp_approval ?? s.fp_approval ?? 'off',
+    acceptLevel: s.pending_accept_approval ?? s.accept_approval ?? 'off',
     percent: s.pending_second_look_percent ?? s.second_look_percent ?? 0,
   }
 }

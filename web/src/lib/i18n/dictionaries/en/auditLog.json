@@ -301,6 +301,7 @@
   "auditLog.action.exploration.lead_state_changed": "Exploration step state changed",
   "auditLog.action.exploration.lead_verdict": "Exploration step answered",
   "auditLog.action.exposure.disposition_approved": "Exposure disposition approved by a second approver",
+  "auditLog.action.exposure.disposition_decided_alone": "Exposure disposition decided by one person",
   "auditLog.action.exposure.disposition_rejected": "Exposure disposition rejected",
   "auditLog.action.exposure.disposition_requested": "Exposure disposition requested",
   "auditLog.action.exposure.disposition_self_approval_refused": "Exposure disposition self approval refused",

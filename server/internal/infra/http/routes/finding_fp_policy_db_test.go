@@ -30,11 +30,13 @@ func newFPPolicyHarness(t *testing.T) *findingApprovalHarness {
 	})
 }
 
-// setFPLevel writes the organization's level directly (a lowering through
-// the API waits 24 hours; that rule has its own test).
+// setFPLevel merges the given levels into the organization's saved ones
+// directly (a lowering through the API waits 24 hours; that rule has its
+// own test).
 func setFPLevel(h *findingApprovalHarness, tenantID, section string) {
 	h.t.Helper()
-	h.exec(`UPDATE tenants SET settings = jsonb_set(COALESCE(settings, '{}'::jsonb), '{finding_approvals}', $2::jsonb) WHERE id = $1`, tenantID, section)
+	h.exec(`UPDATE tenants SET settings = jsonb_set(COALESCE(settings, '{}'::jsonb), '{finding_approvals}',
+		COALESCE(settings->'finding_approvals', '{}'::jsonb) || $2::jsonb) WHERE id = $1`, tenantID, section)
 }
 
 // requestFP posts a false-positive request and answers the request's status
@@ -62,7 +64,7 @@ func findingStatusOf(h *findingApprovalHarness, id string) string {
 	return s
 }
 
-// Each level against each severity: all (default) always needs a second
+// Each level against each severity: a saved all always needs a second
 // person; high_and_above lets one person decide medium and low but never
 // critical or high (nor KEV, P0/P1, a validated exploit, a crown-jewel or
 // internet-exposed asset); off lets one person decide any. Only a holder of
