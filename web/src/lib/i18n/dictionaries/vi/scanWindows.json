@@ -136,6 +136,7 @@
   "scanWindows.override.policy": "Khung giờ cần bỏ qua",
   "scanWindows.override.reason": "Lý do",
   "scanWindows.override.reasonHint": "Từ {min} đến {max} ký tự, được lưu trong nhật ký kiểm toán.",
+  "scanWindows.override.reverifyHint": "Bạn xác nhận danh tính trước khi ghi đè bắt đầu, bằng bất kỳ cách đăng nhập nào của bạn: passkey hoặc khóa bảo mật, mã từ ứng dụng xác thực, hoặc mật khẩu.",
   "scanWindows.override.setup": "Mở bảo mật tài khoản",
   "scanWindows.override.started": "Đã vượt quyền khung giờ quét",
   "scanWindows.override.started_at": "Bắt đầu {at}",

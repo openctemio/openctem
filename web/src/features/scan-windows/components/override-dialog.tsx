@@ -3,18 +3,18 @@
 /**
  * Emergency override: suspends one policy, or every policy of the
  * organization, for 15 minutes to 24 hours. Needs scans:windows:override
- * (owners and administrators), a reason and a current code from the
- * caller's authenticator app. It is audited and every owner and
+ * (owners and administrators), a reason and a recent re-verification with
+ * any factor the person has (the shared re-verification dialog opens when the
+ * API asks for it: passkey, authenticator code, password; research note 549
+ * OD-11). It is audited and every owner and
  * administrator is notified. Bug-bounty program windows are never
  * suspended (the API enforces all of this; the dialog only explains it).
  */
 
 import { useEffect, useState } from 'react'
-import Link from '@/components/link'
 import { Loader2, ShieldAlert } from 'lucide-react'
 import { toast } from 'sonner'
 
-import { TOTP_CODE_LENGTH, VerificationCodeInput } from '@/components/security'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -40,11 +40,6 @@ import { useTranslation } from '@/context/i18n-provider'
 import { getErrorMessage } from '@/lib/api/error-handler'
 
 import { createScanWindowOverride, invalidateScanWindows } from '../api/use-scan-windows'
-import {
-  apiErrorCode,
-  WINDOW_OVERRIDE_INVALID_CODE,
-  WINDOW_OVERRIDE_NEEDS_TOTP,
-} from '../lib/decision'
 import type { ScanWindowPolicy } from '../types'
 
 export const MIN_REASON = 10
@@ -75,8 +70,7 @@ export function OverrideDialog({ open, onOpenChange, policies }: OverrideDialogP
   const [policyId, setPolicyId] = useState<string>(ALL)
   const [reason, setReason] = useState('')
   const [duration, setDuration] = useState('60')
-  const [code, setCode] = useState('')
-  const [error, setError] = useState<{ text: string; setup?: boolean } | null>(null)
+  const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
 
   useEffect(() => {
@@ -84,53 +78,30 @@ export function OverrideDialog({ open, onOpenChange, policies }: OverrideDialogP
     setPolicyId(ALL)
     setReason('')
     setDuration('60')
-    setCode('')
     setError(null)
   }, [open])
 
   const reasonOk = reason.trim().length >= MIN_REASON && reason.trim().length <= MAX_REASON
-  const codeOk = code.length === TOTP_CODE_LENGTH
-
-  const submit = async (totp: string = code) => {
-    if (!reasonOk || totp.length !== TOTP_CODE_LENGTH || saving) return
+  const submit = async () => {
+    if (!reasonOk || saving) return
     setSaving(true)
     setError(null)
     try {
+      // The API asks for a re-verification when the session has none recent
+      // enough; the shared dialog then takes any factor and the request is
+      // sent again.
       await createScanWindowOverride({
         policy_id: policyId === ALL ? undefined : policyId,
         reason: reason.trim(),
         duration_minutes: Number(duration),
-        totp_code: totp,
       })
       toast.success(t('scanWindows.override.started', 'Scan windows overridden'))
       await invalidateScanWindows()
       onOpenChange(false)
     } catch (err) {
-      const c = apiErrorCode(err)
-      if (c === WINDOW_OVERRIDE_NEEDS_TOTP) {
-        setError({
-          text: t(
-            'scanWindows.override.needsTotp',
-            'An override needs a code from an authenticator app, and your account has none. Set one up in account security, then try again.'
-          ),
-          setup: true,
-        })
-      } else if (c === WINDOW_OVERRIDE_INVALID_CODE) {
-        setError({
-          text: t(
-            'scanWindows.override.invalidCode',
-            'That code is not valid. Enter the current code from your authenticator app.'
-          ),
-        })
-      } else {
-        setError({
-          text: getErrorMessage(
-            err,
-            t('scanWindows.override.failed', 'Could not override the scan windows.')
-          ),
-        })
-      }
-      setCode('')
+      setError(
+        getErrorMessage(err, t('scanWindows.override.failed', 'Could not override the scan windows.'))
+      )
     } finally {
       setSaving(false)
     }
@@ -211,22 +182,11 @@ export function OverrideDialog({ open, onOpenChange, policies }: OverrideDialogP
                 )}
               </p>
             </div>
-            <VerificationCodeInput
-              id="override-code"
-              label={t('scanWindows.override.codeLabel', 'Authentication code')}
-              value={code}
-              onChange={setCode}
-              onComplete={(c) => void submit(c)}
-              disabled={saving}
-            />
+            <p className="text-xs text-muted-foreground">
+              {t('scanWindows.override.reverifyHint')}
+            </p>
           </DialogBody>
-          <DialogSubmitError message={error?.text} testId="override-error">
-            {error?.setup && (
-              <Link href="/account/security" className="font-medium underline underline-offset-2">
-                {t('scanWindows.override.setup', 'Open account security')}
-              </Link>
-            )}
-          </DialogSubmitError>
+          <DialogSubmitError message={error ?? undefined} testId="override-error" />
 
           <DialogFooter>
             <Button
@@ -237,7 +197,7 @@ export function OverrideDialog({ open, onOpenChange, policies }: OverrideDialogP
             >
               {t('common.cancel', 'Cancel')}
             </Button>
-            <Button type="submit" variant="destructive" disabled={saving || !reasonOk || !codeOk}>
+            <Button type="submit" variant="destructive" disabled={saving || !reasonOk}>
               {saving ? (
                 <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
               ) : (

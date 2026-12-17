@@ -17,6 +17,7 @@ import (
 	"github.com/openctemio/openctem/server/pkg/domain/scangov"
 	scopedom "github.com/openctemio/openctem/server/pkg/domain/scope"
 	"github.com/openctemio/openctem/server/pkg/domain/shared"
+	"github.com/openctemio/openctem/server/pkg/domain/stepup"
 	"github.com/openctemio/openctem/server/pkg/domain/suppression"
 	tenantdom "github.com/openctemio/openctem/server/pkg/domain/tenant"
 	"github.com/openctemio/openctem/server/pkg/domain/vulnerability"
@@ -25,11 +26,22 @@ import (
 
 // scopeTOTP is the fresh authenticator check for an owner's own approval of
 // a scope entry (RFC-054 §7), in the scope service's error terms.
-type scopeTOTP struct{ auth *auth.AuthService }
+type scopeTOTP struct {
+	auth *auth.AuthService
+	// reverify: without a code, a recent re-verification with any factor
+	// (research note 549 OD-11); nil refuses a missing code.
+	reverify shared.RecentAuthGate
+}
 
 var _ scopeapp.TOTPVerifier = scopeTOTP{}
 
 func (v scopeTOTP) VerifyFreshTOTP(ctx context.Context, userID, code string) error {
+	if code == "" {
+		if v.reverify == nil {
+			return scopedom.ErrSelfApprovalBadCode
+		}
+		return stepup.Require(ctx, v.reverify, userID, stepup.TierCritical)
+	}
 	err := v.auth.VerifyFreshTOTP(ctx, userID, code)
 	switch {
 	case err == nil:
@@ -258,9 +270,18 @@ type freshTOTP struct {
 	auth        *auth.AuthService
 	notEnrolled error
 	badCode     error
+	// reverify: without a code, a recent re-verification with any factor
+	// (research note 549 OD-11); nil refuses a missing code.
+	reverify shared.RecentAuthGate
 }
 
 func (v freshTOTP) VerifyFreshTOTP(ctx context.Context, userID, code string) error {
+	if code == "" {
+		if v.reverify == nil {
+			return v.badCode
+		}
+		return stepup.Require(ctx, v.reverify, userID, stepup.TierCritical)
+	}
 	err := v.auth.VerifyFreshTOTP(ctx, userID, code)
 	switch {
 	case err == nil:
@@ -308,4 +329,29 @@ func (m emergingThreatMailer) SendEmergingThreatMail(_ context.Context, tenantID
 			m.log.Warn("emerging threat digest email failed", "error", logger.SanitizeError(err))
 		}
 	}()
+}
+
+// wireSelfApprovalReverify lets an owner's own approval (a finding, an
+// exposure disposition, a suppression rule, a scope entry) be proven with a
+// recent re-verification of any factor when no authenticator code is sent
+// (research note 549 OD-11): the verifiers wired above, with the gate.
+func wireSelfApprovalReverify(svc *Services, gate shared.RecentAuthGate) {
+	if svc.Auth == nil {
+		return
+	}
+	if svc.Exposure != nil {
+		svc.Exposure.SetDispositionTOTP(freshTOTP{auth: svc.Auth, reverify: gate,
+			notEnrolled: exposuredom.ErrDispositionSelfApprovalNeedsTOTP, badCode: exposuredom.ErrDispositionSelfApprovalBadCode})
+	}
+	if svc.Suppression != nil {
+		svc.Suppression.SetTOTPVerifier(freshTOTP{auth: svc.Auth, reverify: gate,
+			notEnrolled: suppression.ErrSelfApprovalNeedsTOTP, badCode: suppression.ErrSelfApprovalBadCode})
+	}
+	if svc.Vulnerability != nil {
+		svc.Vulnerability.SetSoloApprovalVerifier(freshTOTP{auth: svc.Auth, reverify: gate,
+			notEnrolled: vulnerability.ErrSoloApprovalNeedsTOTP, badCode: vulnerability.ErrSoloApprovalBadCode})
+	}
+	if svc.Scope != nil {
+		svc.Scope.SetSelfApprovalVerifier(scopeTOTP{auth: svc.Auth, reverify: gate})
+	}
 }

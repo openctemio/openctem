@@ -75,6 +75,12 @@ func (s *VulnerabilityService) SetSoloApproval(owners SoleOwnerChecker, totp App
 	s.soleOwners, s.approvalTOTP, s.approvalSettings = owners, totp, settings
 }
 
+// SetSoloApprovalVerifier replaces the check of the sole member's own
+// approval (wired again with the re-verification gate once it exists).
+func (s *VulnerabilityService) SetSoloApprovalVerifier(totp ApprovalTOTPVerifier) {
+	s.approvalTOTP = totp
+}
+
 // SelfApproveInput is a sole member's approval of their own request.
 type SelfApproveInput struct {
 	TenantID   string
@@ -188,9 +194,8 @@ func (s *VulnerabilityService) SelfApproveSolo(ctx context.Context, in SelfAppro
 	if s.approvalTOTP == nil {
 		return nil, vulnerability.ErrSoloApprovalNeedsTOTP
 	}
-	if strings.TrimSpace(in.Code) == "" {
-		return nil, vulnerability.ErrSoloApprovalBadCode
-	}
+	// No code: the verifier asks for a recent re-verification with any
+	// factor instead (research note 549 OD-11).
 	if err := s.approvalTOTP.VerifyFreshTOTP(ctx, in.UserID, strings.TrimSpace(in.Code)); err != nil {
 		return nil, err
 	}
@@ -504,9 +509,8 @@ func (s *VulnerabilityService) soloBatchAllowed(ctx context.Context, store batch
 	if s.approvalTOTP == nil {
 		return nil, nil, false, "", vulnerability.ErrSoloApprovalNeedsTOTP
 	}
-	if strings.TrimSpace(in.Code) == "" {
-		return nil, nil, false, "", vulnerability.ErrSoloApprovalBadCode
-	}
+	// No code: the verifier asks for a recent re-verification with any
+	// factor instead (research note 549 OD-11).
 	if err := s.approvalTOTP.VerifyFreshTOTP(ctx, in.UserID.String(), strings.TrimSpace(in.Code)); err != nil {
 		return nil, nil, false, "", err
 	}
