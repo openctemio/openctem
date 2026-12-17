@@ -52,6 +52,8 @@
   "ruleSuggestions.text.slaPolicy.kevData": "Fix known exploited vulnerabilities within 14 days ({count} open now)",
   "ruleSuggestions.text.suppression.acceptedRisk": "Exception for {tool} rule {rule}: {count, plural, one {# finding} other {# findings}} already accepted as a risk, {open} still open",
   "ruleSuggestions.text.suppression.falsePositive": "Exception for {tool} rule {rule}: {count, plural, one {# finding} other {# findings}} already closed as false positive, {open} still open",
+  "ruleSuggestions.text.ticketMapping.defaultProject": "Map the fields of {project}, the default project of {integration}, which has no field mapping yet",
+  "ruleSuggestions.text.ticketMapping.routedProject": "Map the fields of {project}, where a routing rule of {integration} sends tickets, which has no field mapping yet",
   "ruleSuggestions.text.ticketRouting.criticalAssetsData": "Tickets for findings on critical assets ({count} open now) go to the project you pick",
   "ruleSuggestions.text.ticketRouting.external": "Tickets for findings on external assets go to the project you pick",
   "ruleSuggestions.text.ticketRouting.scope.cloud": "Tickets for findings on cloud assets ({count} open now) go to the project you pick",

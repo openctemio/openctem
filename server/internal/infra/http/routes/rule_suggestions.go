@@ -29,5 +29,6 @@ func registerRuleSuggestionRoutes(router Router, h *handler.RuleSuggestionHandle
 		r.GET("/ci-gate", h.CIGate, middleware.Require(permission.CIRead))
 		r.GET("/ticket-routing", h.TicketRouting, middleware.Require(permission.IntegrationsRead))
 		r.GET("/content-rule", h.ContentRule, middleware.Require(permission.ContentPacksRead))
+		r.GET("/ticket-mapping", h.TicketMapping, middleware.Require(permission.IntegrationsRead))
 	}, buildTokenTenantMiddlewares(authMiddleware, userSyncMiddleware)...)
 }
