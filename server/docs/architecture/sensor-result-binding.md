@@ -50,8 +50,8 @@ sequenceDiagram
 | **Bound**: names a command assigned to the submitting sensor and open (acknowledged or running, or finished less than 15 minutes ago) | Everything it did before, limited to the command: it changes existing assets the command's targets cover, reopens findings a person resolved on them, and auto-resolves only on those assets. Its tool must be the command's tool. |
 | **Cross-sensor or stale command**: names a command of another sensor, one finished long ago, or one that does not exist | Refused: `404 command-not-found` (v2 problem). Nothing is stored. |
 | **Unsolicited**: names no command, from a **collector** or **CI runner** (`type` `collector`, `runner`) | Applied with the unsolicited limits (below), whatever the tenant's mode. |
-| **Unsolicited**, any other role (`worker`, `sensor`), tenant mode **warn** | Applied with the unsolicited limits; the ingest audit entry carries `unsolicited_warned: true`, the response `"unsolicited_warned": true`, and `sensor_unsolicited_results_total{outcome="warned"}` counts it. |
-| **Unsolicited**, any other role, tenant mode **quarantine** | Stored in the quarantine, not applied. The receiver accepts the segments; the worker decides once per segment (`admitV2Segment`) and the report status counts every item under `quarantined`, with item error `quarantined_no_command`. Audited as `sensor.results_quarantined`. |
+| **Unsolicited**, any other role (`worker`, `sensor`), tenant mode **warn** (saved, or never saved and the sensor is the tenant's own trusted one) | Applied with the unsolicited limits; the ingest audit entry carries `unsolicited_warned: true`, the response `"unsolicited_warned": true`, and `sensor_unsolicited_results_total{outcome="warned"}` counts it. |
+| **Unsolicited**, any other role, tenant mode **quarantine** (saved, or never saved and the sensor is not trusted) | Stored in the quarantine, not applied. The receiver accepts the segments; the worker decides once per segment (`admitV2Segment`) and the report status counts every item under `quarantined`, with item error `quarantined_no_command`. Audited as `sensor.results_quarantined`. |
 | Server-side ingest (tenant upload, DefectDojo, an accepted quarantine item) | Trusted: unchanged behavior. |
 
 **Unsolicited limits.** An unsolicited report may create assets and findings
@@ -269,7 +269,17 @@ bound and apply as before.
 `quarantine`) and `allow_advisory_evidence` (default false). Migration 000317
 gives every tenant that exists at upgrade time `warn`, because sensors on old
 SDKs could not name their command at the time. A tenant without a row
-(every tenant created later) is on `quarantine`. An administrator switches
+(every tenant created later) never chose, and gets the default per sensor
+(owner decision 2026-12-17, research note 549 N7; `Policy.ModeFor`,
+`Service.unsolicitedMode`): `warn` for its own **trusted** sensors (a person
+promoted them; their reports are applied with the unsolicited limits,
+audited and counted) and `quarantine` for every other sensor (New, shared,
+another tenant's, or a grant that cannot be read). Saving `quarantine`
+("Quarantine every unsolicited result") holds every sensor's reports again;
+a saved mode applies exactly as saved. The policy response names both
+defaults (`default_mode`, `default_trusted_mode`). The output-type binding
+(out-of-contract items of a bound report) still follows the stored mode
+only. An administrator switches
 with `PUT /api/v1/sensors/result-policy` (`sensors:write`, audited as
 `sensor.result_policy_updated`). RFC-040 §7: the switch is forced to
 quarantine at the bearer-key sunset.

@@ -549,6 +549,37 @@ describe('EnterCodePanel', () => {
       expect(screen.queryByTestId('approval-setup')).toBeNull()
     })
 
+    it('needs the networks after an "internal networks" answer, and approves once they are named', async () => {
+      perms.granted = new Set(setupPerms)
+      api.approve.mockResolvedValue({ ...pendingView(), status: 'approved', sensor_id: 's1' })
+      const user = userEvent.setup()
+      // The Add sensor answer was internal, with no networks typed yet.
+      render(review({}, []))
+      const networks = await screen.findByLabelText(/networks it scans/i)
+      expect(networks).toHaveAttribute('aria-required', 'true')
+      expect(screen.getByText(/approval creates their scan zone/i)).toBeInTheDocument()
+      await pick(user)
+      await user.type(screen.getByLabelText('Authentication code'), '123456')
+      const approve = screen.getByRole('button', { name: /^approve into acme$/i })
+      expect(approve).toBeDisabled()
+      await user.type(networks, '10.20.0.0/16')
+      expect(approve).toBeEnabled()
+      await user.click(approve)
+      await waitFor(() => expect(api.approve).toHaveBeenCalledTimes(1))
+      expect(api.approve.mock.calls[0][1].ranges).toEqual(['10.20.0.0/16'])
+    })
+
+    it('keeps the networks optional without an internal answer (another way in than Add sensor)', async () => {
+      perms.granted = new Set(setupPerms)
+      const user = userEvent.setup()
+      render(review())
+      const networks = await screen.findByLabelText(/networks it scans/i)
+      expect(networks).not.toHaveAttribute('aria-required')
+      await pick(user)
+      await user.type(screen.getByLabelText('Authentication code'), '123456')
+      expect(screen.getByRole('button', { name: /^approve into acme$/i })).toBeEnabled()
+    })
+
     it('hides the networks without sensors:zones:write, and scope without scope:write', async () => {
       perms.granted = new Set(setupPerms.filter((p) => p !== 'sensors:zones:write'))
       const { unmount } = render(review({}, ['10.0.0.0/16']))

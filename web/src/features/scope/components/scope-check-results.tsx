@@ -26,6 +26,9 @@ import { VerifyDomainDialog } from '@/features/attack-surface/components/easm-ve
 import { assetDetailHref, isLinkableAssetId } from '@/features/findings/lib/asset-link'
 import { safeInternalHref } from '@/lib/safe-href'
 import { cn } from '@/lib/utils'
+import { Permission, useHasPermission } from '@/lib/permissions'
+import { ScanZoneDialog } from '@/features/scan-zones/components/scan-zone-dialog'
+import { zoneRangesOfTargets } from '../lib/zone-ranges'
 import {
   approveScopeTarget,
   invalidateScopeCache,
@@ -376,11 +379,18 @@ interface ScopeRefusalPanelProps {
 
 /**
  * A refused request (`TARGET_OUT_OF_SCOPE`) inside the dialog that sent it:
- * which targets, why, and the fixes, instead of one long toast.
+ * which targets, why, and the fixes, instead of one long toast. Private
+ * targets refused because no scan zone covers them (`zone_none`, also the
+ * details of a refused run, INTERNAL_TARGET_OUTSIDE_ZONES) get one step to
+ * fix them all: create a zone with exactly those ranges. The zone API decides
+ * again (sensors:zones:write); the button only shows to people who hold it.
  */
 export function ScopeRefusalPanel({ refused, onApplied, className }: ScopeRefusalPanelProps) {
   const { t } = useTranslation()
+  const canWriteZones = useHasPermission(Permission.ScanZonesWrite)
+  const [zoneOpen, setZoneOpen] = useState(false)
   if (refused.length === 0) return null
+  const zoneRanges = zoneRangesOfTargets(refused.filter((r) => r.code === 'zone_none'))
   return (
     <div
       role="alert"
@@ -393,6 +403,24 @@ export function ScopeRefusalPanel({ refused, onApplied, className }: ScopeRefusa
       </p>
       <p className="text-xs text-muted-foreground">{t('scope.error.TARGET_OUT_OF_SCOPE')}</p>
       <ScopeCheckList results={refused} onApplied={onApplied} className="mt-2" />
+      {canWriteZones && zoneRanges.length > 0 && (
+        <>
+          <div className="mt-2" data-testid="refusal-create-zone">
+            <Button type="button" size="sm" variant="outline" onClick={() => setZoneOpen(true)}>
+              {t('scope.refusalPanel.createZone')}
+            </Button>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {t('scope.refusalPanel.createZoneHint')}
+            </p>
+          </div>
+          <ScanZoneDialog
+            open={zoneOpen}
+            onOpenChange={setZoneOpen}
+            initialRanges={zoneRanges}
+            onSaved={() => onApplied?.()}
+          />
+        </>
+      )}
     </div>
   )
 }

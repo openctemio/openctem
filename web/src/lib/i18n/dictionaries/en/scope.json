@@ -625,6 +625,8 @@
   "scope.refusal.message.zone_no_sensor": "The scan zone of this target has no sensors.",
   "scope.refusal.message.zone_none": "No scan zone covers this private target.",
   "scope.refusal.message.zone_sensor_mismatch": "The chosen sensor is not in this target's scan zone.",
+  "scope.refusalPanel.createZone": "Create a zone for these ranges",
+  "scope.refusalPanel.createZoneHint": "Private addresses are scanned only inside a scan zone. The zone starts with the ranges above; review them, then run the scan again.",
   "scope.refusalPanel.headingMany": "{count, plural, one {# target} other {# targets}} may not be scanned",
   "scope.refusalPanel.headingOne": "1 target may not be scanned",
   "scope.replace.added": "Added",
