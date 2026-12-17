@@ -178,4 +178,30 @@ describe('CINewRepositories', () => {
     const approve = within(project).getByRole('button', { name: 'Approve' })
     expect(approve).toBeDisabled()
   })
+
+  it('opens the approval a refusal fix asks for, and decides only on confirm', async () => {
+    render(
+      <CINewRepositories
+        config={config}
+        canWrite
+        onChanged={vi.fn()}
+        ask={{
+          decision: 'approve',
+          kind: 'project',
+          name: 'platform/team-a/sub-b/very-long-project-name',
+        }}
+      />
+    )
+    const dialog = await screen.findByRole('alertdialog')
+    expect(dialog).toHaveTextContent('Approve this project?')
+    expect(dialog).toHaveTextContent('4 jobs were refused so far')
+    expect(mockDecide).not.toHaveBeenCalled()
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Approve' }))
+    await waitFor(() =>
+      expect(mockDecide).toHaveBeenCalledWith({
+        decision: 'approve',
+        items: [{ kind: 'project', name: 'platform/team-a/sub-b/very-long-project-name' }],
+      })
+    )
+  })
 })

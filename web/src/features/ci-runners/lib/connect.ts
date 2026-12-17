@@ -75,6 +75,19 @@ export function looksPrivate(issuer: string): boolean {
 export type RepoChoice = 'group' | 'direct' | 'list'
 
 /**
+ * Whether an issuer is shared by everyone (gitlab.com and the other hosted
+ * CI services): anyone can run a pipeline there, so a connection must name
+ * the organization's own group or organization, and everything inside it is
+ * accepted. A self-managed GitLab is the organization's own: a new
+ * connection accepts every project of it by default.
+ */
+export function sharedIssuer(provider: CIProvider, issuer: string): boolean {
+  if (provider === 'gitlab') return !isSelfManagedGitlab(issuer)
+  if (provider === 'jenkins') return false
+  return true
+}
+
+/**
  * The owners and repositories rules of a repository choice. One
  * configuration covers any number of groups:
  * - group: every project in each group and its subgroups (a top-level group
@@ -200,6 +213,17 @@ export type RefusalFix =
   | { kind: 'addDefinition'; value: string }
   | { kind: 'openDefinitions' }
   | { kind: 'protectedBranch' }
+  /** Approve a project waiting in New repositories (an all-projects connection that holds new projects). */
+  | { kind: 'approveProject'; value: string }
+  /** Approve the waiting project's whole top-level group. */
+  | { kind: 'approveGroup'; value: string }
+
+/** Whether a fix is a decision in New repositories rather than a rules edit. */
+export function isNewRepositoryFix(
+  fix: RefusalFix
+): fix is Extract<RefusalFix, { kind: 'approveProject' | 'approveGroup' }> {
+  return fix.kind === 'approveProject' || fix.kind === 'approveGroup'
+}
 
 /** The pipeline definition a refusal's message names (the token's exact value), '' when absent. */
 export function refusedDefinition(message = ''): string {
@@ -249,6 +273,15 @@ export function fixApplied(fix: RefusalFix, rules: FixRules, r: CITokenRefusal):
     }
     case 'protectedBranch':
       return !rules.require_protected_ref
+    case 'approveProject':
+    case 'approveGroup':
+      // Admitted once the project or its group is listed, or once the
+      // connection accepts new projects (the default).
+      return (
+        !rules.all_repositories ||
+        rules.new_repositories !== 'hold' ||
+        configNames({ rules }, r.repository ?? fix.value)
+      )
   }
 }
 
@@ -270,6 +303,12 @@ export function refusalFixes(r: CITokenRefusal, rules?: FixRules): RefusalFix[] 
       const def = refusedDefinition(r.message) || r.workflow_definition || ''
       out.push(def ? { kind: 'addDefinition', value: def } : { kind: 'openDefinitions' })
     } else if (code === 'ref_not_protected') out.push({ kind: 'protectedBranch' })
+    else if (code === 'repository_pending_approval' && r.repository) {
+      const project = r.repository.toLowerCase()
+      out.push({ kind: 'approveProject', value: project })
+      const group = project.split('/')[0]
+      if (group && group !== project) out.push({ kind: 'approveGroup', value: group })
+    }
   }
   return rules ? out.filter((f) => !fixApplied(f, rules, r)) : out
 }
@@ -289,6 +328,8 @@ export function causesApplied(r: CITokenRefusal, rules: FixRules): boolean {
       return (
         !!r.repository && fixApplied({ kind: 'allowRepository', value: r.repository }, rules, r)
       )
+    if (code === 'repository_pending_approval')
+      return !!r.repository && fixApplied({ kind: 'approveProject', value: r.repository }, rules, r)
     return false
   })
 }

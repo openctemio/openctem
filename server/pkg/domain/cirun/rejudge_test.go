@@ -138,7 +138,7 @@ func TestRejudgeRefusal_OldRecordNeverOverAdmits(t *testing.T) {
 
 func TestRejudgeRefusal_NotARuleNeverJudged(t *testing.T) {
 	cfg := rjConfig(Rules{})
-	for _, code := range []string{"replay", RefuseMissingClaims, RefuseSSHRerun, RefuseRepositoryPending, "no_matching_configuration", "pipeline_cap"} {
+	for _, code := range []string{"replay", RefuseMissingClaims, RefuseSSHRerun, RefuseRepositoryBlocked, "no_matching_configuration", "pipeline_cap"} {
 		rec := rjRefusal(rjGitLabMR(), cfg, code, false)
 		if got := RejudgeRefusal(rec, []TrustConfig{cfg}, time.Now()); got.State != RejudgeUnknown {
 			t.Fatalf("%s: %+v", code, got)
@@ -287,5 +287,38 @@ func TestRejudgeRefusal_OldRecordWithoutIssuerOrConfigs(t *testing.T) {
 	rec := rjRefusal(c, judged, RefuseRef, true)
 	if got := RejudgeRefusal(rec, []TrustConfig{judged, rjConfig(Rules{Refs: []string{"feature/*"}})}, now); got.State != RejudgeRefused {
 		t.Fatalf("judged configuration still there: %+v", got)
+	}
+}
+
+// A project that waited for approval is judged again: still waiting while
+// the configuration holds new projects and has not approved it; allowed once
+// its group or the project is listed, or once the configuration accepts new
+// projects; and a hold configuration's other rules still refuse first.
+func TestRejudgeRefusal_PendingProject(t *testing.T) {
+	now := time.Now()
+	job := rjGitLabMR()
+	for _, legacy := range []bool{false, true} {
+		cfg := rjConfig(Rules{AllRepositories: true, NewRepositories: NewRepositoriesHold})
+		rec := rjRefusal(job, cfg, RefuseRepositoryPending, legacy)
+		got := RejudgeRefusal(rec, []TrustConfig{cfg}, now)
+		if got.State != RejudgeRefused || len(got.Reasons) != 1 || got.Reasons[0] != RefuseRepositoryPending {
+			t.Fatalf("legacy=%v still held: %+v", legacy, got)
+		}
+		cfg.Rules.Owners = []string{"example"}
+		if got := RejudgeRefusal(rec, []TrustConfig{cfg}, now); got.State != RejudgeAdmitted || got.Rule != "owners" || got.Value != "example" {
+			t.Fatalf("legacy=%v group approved: %+v", legacy, got)
+		}
+		cfg.Rules.Owners, cfg.Rules.Repositories = nil, []string{"example/ci-lab"}
+		if got := RejudgeRefusal(rec, []TrustConfig{cfg}, now); got.State != RejudgeAdmitted || got.Value != "example/ci-lab" {
+			t.Fatalf("legacy=%v project approved: %+v", legacy, got)
+		}
+		cfg.Rules.Repositories, cfg.Rules.NewRepositories = nil, NewRepositoriesAccept
+		if got := RejudgeRefusal(rec, []TrustConfig{cfg}, now); got.State != RejudgeAdmitted || got.Rule != "new_repositories" {
+			t.Fatalf("legacy=%v accepts new projects: %+v", legacy, got)
+		}
+		cfg.Rules.NewRepositories, cfg.Rules.Refs = NewRepositoriesHold, []string{"main"}
+		if got := RejudgeRefusal(rec, []TrustConfig{cfg}, now); got.State != RejudgeRefused || got.Reasons[0] != RefuseRef {
+			t.Fatalf("legacy=%v branch rule first: %+v", legacy, got)
+		}
 	}
 }

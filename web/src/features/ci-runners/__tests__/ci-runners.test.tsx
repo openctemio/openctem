@@ -1262,7 +1262,13 @@ describe('Every rule (the full form, from Connect a CI provider)', () => {
     await openEveryRule()
     await userEvent.click(screen.getByRole('button', { name: /more rules/i }))
     const several = 'Several values: separate them with commas.'
-    for (const label of ['Owners', 'Repositories', 'Branches and tags', 'Environments', 'Events']) {
+    for (const label of [
+      'Owners',
+      'Repositories',
+      'Tighten: branches and tags',
+      'Environments',
+      'Events',
+    ]) {
       const hint = screen.getByLabelText(label).parentElement?.querySelector('p')
       expect(hint?.textContent, label).toContain(several)
     }
@@ -1423,7 +1429,9 @@ describe('Every rule (the full form, from Connect a CI provider)', () => {
     await userEvent.click(screen.getByRole('button', { name: /more rules/i }))
     expect(screen.getByTestId('ci-fixed-audience')).toHaveTextContent('api://AzureADTokenExchange')
     expect(screen.queryByLabelText('Audience')).not.toBeInTheDocument()
-    expect(screen.queryByLabelText('Protected branches and tags only')).not.toBeInTheDocument()
+    expect(
+      screen.queryByLabelText('Tighten: protected branches and tags only')
+    ).not.toBeInTheDocument()
     expect(screen.getByText(/cannot tell a fork/i)).toBeInTheDocument()
     expect(screen.queryByTestId('ci-trust-preview')).not.toBeInTheDocument()
   })
@@ -1460,7 +1468,7 @@ describe('Every rule (the full form, from Connect a CI provider)', () => {
   it('explains that GitHub proves protected refs with deployment environments', async () => {
     await openEveryRule()
     expect(screen.queryByText(/deployment branch rules/i)).not.toBeInTheDocument()
-    await userEvent.click(screen.getByLabelText('Protected branches and tags only'))
+    await userEvent.click(screen.getByLabelText('Tighten: protected branches and tags only'))
     expect(screen.getByText(/deployment branch rules/i)).toBeInTheDocument()
   })
 

@@ -478,3 +478,38 @@ func TestCIAllProjects_PreviewShowsPendingApproval(t *testing.T) {
 		t.Fatalf("approved group preview: admitted=%v pending=%v %+v", out.Admitted, out.PendingApproval, out.Refusal)
 	}
 }
+
+// A job refused while its project waited for approval is judged again for
+// the Health tab: still waiting, allowed once its group is approved, and
+// refused as blocked once the project is blocked.
+func TestCIAllProjects_PendingRefusalJudgedAgain(t *testing.T) {
+	r := newCIRig(t)
+	ctx := context.Background()
+	cfg := r.allProjectsTrust(r.tenant, true)
+	if _, out := r.exchange(r.tenant, r.sighting(t, cfg.Audience, "alice/tool", "70", "500", "1")); out["code"] != "CI_TOKEN_REPOSITORY_PENDING_APPROVAL" {
+		t.Fatalf("pending: %v", out)
+	}
+	now := func() *cirun.Rejudgement {
+		t.Helper()
+		list, err := r.svc.RecentRefusals(ctx, r.tenant, 10)
+		if err != nil || len(list) == 0 {
+			t.Fatalf("refusals: %v %v", list, err)
+		}
+		return list[0].Now
+	}
+	if j := now(); j.State != cirun.RejudgeRefused || len(j.Reasons) != 1 || j.Reasons[0] != cirun.RefuseRepositoryPending {
+		t.Fatalf("still waiting: %+v", j)
+	}
+	if err := r.decide(r.tenant, cfg.ID, cirun.DecisionApprove, cirun.NewRepositoryItem{Kind: cirun.NewRepoGroup, Name: "alice"}); err != nil {
+		t.Fatal(err)
+	}
+	if j := now(); j.State != cirun.RejudgeAdmitted || j.Value != "alice" {
+		t.Fatalf("group approved: %+v", j)
+	}
+	if err := r.decide(r.tenant, cfg.ID, cirun.DecisionBlock, cirun.NewRepositoryItem{Kind: cirun.NewRepoProject, Name: "alice/tool"}); err != nil {
+		t.Fatal(err)
+	}
+	if j := now(); j.State != cirun.RejudgeRefused || j.Reasons[0] != cirun.RefuseRepositoryBlocked {
+		t.Fatalf("blocked: %+v", j)
+	}
+}
