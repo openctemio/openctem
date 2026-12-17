@@ -35,6 +35,8 @@ export type RuleSuggestionKind =
   | 'scope-exclusion'
   | 'ci-gate'
   | 'ticket-routing'
+  | 'content-rule'
+  | 'ticket-mapping'
 
 export interface RuleSuggestion<R = unknown> {
   id: string

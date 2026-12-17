@@ -35,6 +35,7 @@ import {
   useMappingCatalog,
 } from '../api/use-ticket-mapping-api'
 import { rememberFitNotes } from '../lib/mapping-utils'
+import { RuleSuggestions } from '@/features/shared/components/rule-suggestions'
 import type { ObjectKind } from '../types/ticket-mapping.types'
 
 /** A destination to start from (from the integration's issue types). */
@@ -43,6 +44,13 @@ export interface MappingPreset {
   kind: ObjectKind
   projectKey: string
   issueTypeId: string
+}
+
+/** A suggested destination: a project tickets already go to (the API's ticket-mapping suggestion). */
+interface MappingSuggestion {
+  integration_id: string
+  kind: ObjectKind
+  project_key: string
 }
 
 interface Props {
@@ -135,6 +143,19 @@ export function CreateMappingDialog({ open, onOpenChange, initial }: Props) {
             </p>
           ) : (
             <div className="grid gap-4">
+              {/* Projects tickets already go to without a mapping; Use fills
+                  the site, kind and project, the person picks the issue type. */}
+              <RuleSuggestions<MappingSuggestion>
+                kind="ticket-mapping"
+                enabled={open && !initial}
+                onUse={(sg) => {
+                  setIntegrationId(sg.rule.integration_id)
+                  setKind(sg.rule.kind)
+                  setProjectKey(sg.rule.project_key)
+                  setIssueTypeId('')
+                  setPreset('')
+                }}
+              />
               {sites.length > 1 && (
                 <div className="grid gap-2">
                   <Label htmlFor="tm-site">{t('ticketMapping.create.site', 'Jira site')}</Label>

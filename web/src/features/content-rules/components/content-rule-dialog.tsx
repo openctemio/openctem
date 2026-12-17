@@ -28,6 +28,7 @@ import {
 import { Textarea } from '@/components/ui/textarea'
 import { useTranslation } from '@/context/i18n-provider'
 import { getErrorMessage } from '@/lib/api/error-handler'
+import { RuleSuggestions } from '@/features/shared/components/rule-suggestions'
 
 import {
   createContentRule,
@@ -49,7 +50,19 @@ import {
   TECH_CATEGORIES,
   toRule,
 } from '../lib/rule-form'
-import type { ContentRule, ContentRuleTestResult, MatcherLocation, RuleKind } from '../types'
+import type {
+  ContentRule,
+  ContentRuleTestResult,
+  DetectionRule,
+  MatcherLocation,
+  RuleKind,
+} from '../types'
+
+/** A suggested rule: its kind and the rule (the API's content-rule suggestion). */
+interface ContentRuleSuggestion {
+  kind: RuleKind
+  rule: DetectionRule
+}
 
 /** The largest sample the API tests a rule against (256 KiB). */
 const MAX_SAMPLE_BYTES = 256 * 1024
@@ -207,6 +220,17 @@ export function ContentRuleDialog({ open, onOpenChange, rule }: ContentRuleDialo
           }}
         >
           <DialogBody className="space-y-5">
+            {/* A new rule may start from a suggestion: Use fills the whole
+                form (test it on a sample before saving). */}
+            <RuleSuggestions<ContentRuleSuggestion>
+              kind="content-rule"
+              enabled={open && !rule}
+              onUse={(sg) => {
+                setForm(fromRule(sg.rule.kind, sg.rule.rule))
+                setResult(null)
+                setError(null)
+              }}
+            />
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-1.5">
                 <Label htmlFor={`${uid}-kind`}>{t('contentRules.field.kind', 'Kind')}</Label>
